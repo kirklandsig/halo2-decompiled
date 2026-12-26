@@ -83,7 +83,7 @@ could not be read or the program does not match the save.
 `game_state_header_fits_build` checks the game version, the state's base address and the checksum
 of the allocation sizes in order. It also checks the stored path and session options.
 Changing an allocation size can make an earlier checkpoint unusable. If no checkpoint fits,
-the game asks to restart the level.
+the level starts from its beginning, and the game does not say why.
 
 ## A change that must change nothing
 

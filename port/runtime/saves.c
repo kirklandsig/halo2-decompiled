@@ -2,9 +2,8 @@
    the old one, its signature last. Here it writes beside the old one: the new
    file is flushed, renamed to .port-whole and then to the name it is to have.
    Where a rename fails, the next start still tries to put what is left there
-   in its place. On a full disk the room kept for a campaign is given up, or the new
-   file is gathered in memory for one write in place at its close.
-   save_folders.h names the files about the saves' folders. */
+   in its place. save_full_disk.c has what is done where the disk has no room
+   for a second file. save_folders.h names the files about the saves' folders. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -18,7 +17,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include <sys/statvfs.h>
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
@@ -37,13 +35,6 @@
 #define PORT_SAVE_TURNS 6
 /* Leave recent side files alone. Another process may still be writing. */
 #define PORT_SAVE_LEFT_SECONDS 30
-#define PORT_SAVE_ROOM_FILE "port~saves.room"
-#define PORT_SAVE_GATHERED 0x400000 /* the largest file gathered: more than a campaign */
-#define PORT_SAVE_ROOM 0x3ff000 /* a campaign's 0x3fe014 bytes, in whole blocks */
-/* what the game looks for before a player signs in: 281 blocks of 16 KB
-   (minimal_storage_size_in_blocks, window_manager.cpp). With less it shows a
-   page whose first choice ends the program */
-#define PORT_SAVE_ROOM_WANTED 0x464000
 
 static pthread_mutex_t port_save_files_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct port_file *port_save_files; /* under the lock */
@@ -78,72 +69,6 @@ static void port_side_name(const char *host_path, char *side, size_t size)
 		__atomic_compare_exchange_n(&number, &none, made ? made : 1, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED);
 	}
 	snprintf(side, size, "%s" PORT_SAVE_SIDE "%08lx", host_path, __atomic_load_n(&number, __ATOMIC_RELAXED));
-}
-
-/* ---- room for one more campaign ---- */
-
-static int port_save_room_missing; /* no room kept yet, or given up and not made again */
-
-/* the room given up for a file of a save: whether there was any */
-static int port_save_room_give(const char *host_path)
-{
-	char path[PORT_SAVE_PATH_SIZE];
-	const char *name = strrchr(host_path, '/');
-	snprintf(path, sizeof(path), "%.*s" PORT_SAVE_ROOM_FILE, (int)(name - host_path) - 8, host_path);
-	if (unlink(path) != 0)
-		return 0;
-	__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
-	return 1;
-}
-
-/* written, and not only given its length: most systems keep no room for a
-   length alone */
-void port_save_room_keep(const char *host_root)
-{
-	char path[PORT_SAVE_PATH_SIZE];
-	struct statvfs disk;
-	struct stat status;
-	uint64_t room;
-	char *block;
-	int file, left = PORT_SAVE_ROOM;
-	const int e = errno;
-	snprintf(path, sizeof(path), "%s/" PORT_SAVE_ROOM_FILE, host_root);
-	if (lstat(path, &status) == 0 && status.st_size == PORT_SAVE_ROOM)
-		left = 0;
-	__atomic_store_n(&port_save_room_missing, left != 0, __ATOMIC_RELAXED);
-	if (statvfs(host_root, &disk) != 0)
-	{
-		errno = e;
-		return;
-	}
-	room = (uint64_t)disk.f_bavail * disk.f_frsize;
-	/* never the room that the game misses then: with it the player signs in */
-	if (!left && room < PORT_SAVE_ROOM_WANTED && room + PORT_SAVE_ROOM >= PORT_SAVE_ROOM_WANTED && unlink(path) == 0)
-		__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
-	/* (no try where it cannot work: it would fill the disk for a moment) */
-	if (!left || room < PORT_SAVE_ROOM || (room >= PORT_SAVE_ROOM_WANTED && room - PORT_SAVE_ROOM < PORT_SAVE_ROOM_WANTED))
-	{
-		errno = e;
-		return;
-	}
-	file = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-	block = (char *)calloc(1, 0x10000);
-	while (file >= 0 && block && left > 0)
-	{
-		const ssize_t n = write(file, block, left < 0x10000 ? (size_t)left : 0x10000);
-		if (n <= 0)
-			break;
-		left -= (int)n;
-	}
-	free(block);
-	if (file >= 0)
-	{
-		if (close(file) != 0 || left > 0)
-			unlink(path); /* no part of it: the player's own files need the room */
-		else
-			__atomic_store_n(&port_save_room_missing, 0, __ATOMIC_RELAXED);
-	}
-	errno = e;
 }
 
 /* ---- the new file in the place of the old one ---- */
@@ -411,7 +336,7 @@ static void port_side_clear(const char *host_path, int descriptor)
 
 /* whether a call failed because another program has the file open: Windows
    says so, and a Windows PC's folder on the network does to Linux. (There
-   EACCES is the file's own rights, the player's choice) */
+   EACCES is the file's own rights) */
 static int port_file_is_held(int e)
 {
 #ifdef _WIN32
@@ -481,7 +406,7 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 	/* a link is not replaced: the file it names is the player's choice */
 	if (there ? !S_ISREG(status.st_mode) : errno != ENOENT || !(open_flags & O_CREAT) || strcmp(newest, host_path) != 0)
 		return -1;
-	/* one the game may not write is refused as before, by the open in place */
+	/* one the game may not write is refused by the open in place */
 	if (there)
 	{
 		from = port_old_open(host_path, status.st_mode);
@@ -507,79 +432,6 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 	if (from >= 0)
 		close(from);
 	return to;
-}
-
-/* ---- a save written in place ---- */
-
-/* a save that has to be written in place: its bytes in memory, for the game to
-   write over. Without the memory it writes to the file */
-void port_save_gather(struct port_file *file, const char *host_path)
-{
-	struct stat status;
-	off_t got = 0;
-	const int from = open(host_path, O_RDONLY | O_CLOEXEC);
-	if (from < 0)
-		return;
-	if (fstat(from, &status) == 0 && status.st_size > 0 && status.st_size <= PORT_SAVE_GATHERED &&
-		(file->gathered = (char *)malloc((size_t)status.st_size)) != NULL)
-	{
-		while (got < status.st_size)
-		{
-			const ssize_t n = read(from, file->gathered + got, (size_t)(status.st_size - got));
-			if (n <= 0)
-				break;
-			got += n;
-		}
-		if (got == status.st_size && pthread_mutex_init(&file->gathered_lock, NULL) == 0)
-			file->gathered_size = got;
-		else
-		{
-			free(file->gathered);
-			file->gathered = NULL;
-		}
-	}
-	close(from);
-}
-
-/* what was gathered, into the file; later writes go there too. The memory
-   goes even on failure. 0, or errno's number */
-int port_save_gathered_out(struct port_file *file)
-{
-	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
-	off_t done = 0;
-	int e = position < 0 || lseek(file->descriptor, 0, SEEK_SET) != 0 ? errno : 0;
-	while (!e && done < file->gathered_size)
-	{
-		const ssize_t n = write(file->descriptor, file->gathered + done, (size_t)(file->gathered_size - done));
-		if (n > 0)
-			done += n;
-		else if (n == 0 || errno != EINTR)
-			e = n == 0 ? EIO : errno;
-	}
-	if (!e && lseek(file->descriptor, position, SEEK_SET) != position)
-		e = errno;
-	free(file->gathered);
-	file->gathered = NULL;
-	if (e)
-		__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
-	return e;
-}
-
-/* a write that lies within the gathered bytes: 1; else they go out first,
-   and the write is the file's: 0 (-1 when that failed) */
-int port_save_gathered_write(struct port_file *file, const void *buffer, DWORD size)
-{
-	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
-	int e;
-	if (position >= 0 && position + (off_t)size <= file->gathered_size &&
-		lseek(file->descriptor, position + (off_t)size, SEEK_SET) == position + (off_t)size)
-	{
-		memcpy(file->gathered + position, buffer, size);
-		return 1;
-	}
-	e = port_save_gathered_out(file);
-	errno = e;
-	return e ? -1 : 0;
 }
 
 /* ---- opened and closed ---- */
@@ -618,12 +470,7 @@ void port_save_file_end(struct port_file *file, int e)
 	}
 	else if (!file->side_target && file->before == PORT_WAS_ABSENT)
 		unlink(file->save_target); /* no part of a save that could not be written */
-	if (__atomic_load_n(&port_save_room_missing, __ATOMIC_RELAXED))
-	{
-		char root[PORT_PATH_SIZE];
-		snprintf(root, sizeof(root), "%.*s", (int)(strrchr(file->save_target, '/') - file->save_target) - 9, file->save_target);
-		port_save_room_keep(root);
-	}
+	port_save_room_again(file->save_target);
 }
 
 /* Prepares a save file for reading or writing and returns a side file descriptor or -1 for the caller to open it.

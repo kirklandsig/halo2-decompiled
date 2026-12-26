@@ -40,6 +40,12 @@ static void port_save_search_close(void *object)
 	free(search);
 }
 
+/* the game keeps this many characters of a save's directory
+   (k_saved_game_directory_capacity) and finds no file by a part of a longer one. A
+   copy that a file manager made beside its original is a save for the game
+   where that fits ("00000001 - Copy"), and else none ("00000001 - Kopie") */
+#define PORT_SAVE_DIRECTORY_KEPT 19
+
 /* the folder search's current entry as a save of the root: its display
    name and console directory filled in; 0 when the entry is not a save */
 static int port_save_fill(void *find, const char *root, XGAME_FIND_DATA *data)
@@ -55,7 +61,7 @@ static int port_save_fill(void *find, const char *root, XGAME_FIND_DATA *data)
 		return 0;
 	if (port_save_folder_named(name))
 		port_save_settle(folder); /* before the game looks which of its files are there */
-	return port_save_directory(root, name, data->szSaveGameDirectory, sizeof(data->szSaveGameDirectory)) == 0;
+	return port_save_directory(root, name, data->szSaveGameDirectory, PORT_SAVE_DIRECTORY_KEPT + 1) == 0;
 }
 
 static int port_save_order(const void *a, const void *b)
@@ -63,10 +69,11 @@ static int port_save_order(const void *a, const void *b)
 	return strcmp(((const XGAME_FIND_DATA *)a)->wfd.cFileName, ((const XGAME_FIND_DATA *)b)->wfd.cFileName);
 }
 
-/* Collects the saves matching pattern under root and sorts them by folder name.
+/* Collects the saves matching pattern under root, sorts them by folder name and gives the second of two with one
+   name another (save_names.c). HOST_ROOT is the root on the PC.
    Returns 1 for a nonempty list, 0 for no results or a failed search open, and -1 if the array cannot grow.
    Reports a failed open here because the game shows an unreadable folder as one with no saves. */
-static int port_save_list(struct port_save_search *search, const char *root, const char *pattern)
+static int port_save_list(struct port_save_search *search, const char *root, const char *host_root, const char *pattern)
 {
 	XGAME_FIND_DATA entry;
 	size_t room = 0;
@@ -100,7 +107,10 @@ static int port_save_list(struct port_save_search *search, const char *root, con
 	} while (port_find_continue(find, &entry.wfd));
 	port_find_free(find);
 	if (search->count > 1)
+	{
 		qsort(search->saves, search->count, sizeof(*search->saves), port_save_order);
+		port_save_names_apart(search->saves, search->count, host_root);
+	}
 	return search->count > 0;
 }
 
@@ -126,7 +136,7 @@ HANDLE WINAPI port_XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data)
 	snprintf(pattern, sizeof(pattern), "%s%s*", root, root[strlen(root) - 1] == '\\' ? "" : "\\");
 	memset(data, 0, sizeof(*data));
 	port_save_begin(root);
-	listed = port_save_list(search, root, pattern);
+	listed = port_save_list(search, root, host_root, pattern);
 	port_save_end();
 	if (listed <= 0)
 	{

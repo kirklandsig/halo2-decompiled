@@ -7,9 +7,11 @@
 
      save_folders.c     the game's calls that make, find and delete a save
      save_search.c      the game's search for saves
+     save_names.c       their display names, and two saves of one name
      save_contents.c    what a save's folder holds
      save_renames.c     a save that takes another's place, and one that goes
      saves.c            the files inside a save, written and mended
+     save_full_disk.c   the same on a disk with no room for a second file
      save_signatures.c  the signature the main file and campaign end in */
 #ifndef PORT_RUNTIME_SAVE_FOLDERS_H
 #define PORT_RUNTIME_SAVE_FOLDERS_H
@@ -32,6 +34,18 @@ int port_save_root(const char *root, char *host_root, size_t size);
 /* the console directory of a save: the root, the folder and a backslash. 0,
    or -1 when it does not fit */
 int port_save_directory(const char *root, const char *folder_name, char *path, size_t size);
+
+/* ---- save_names.c ---- */
+
+int port_save_same_name(const WCHAR *a, const WCHAR *b);
+size_t port_save_name_length(const WCHAR *name);
+/* A name into the file FILE_NAME of a save's folder, on the disk now, as the
+   game has its own files: else a power cut could leave the save's data without
+   its name. 0, or -1 with errno set and no such file */
+int port_save_name_write(const char *folder, const char *file_name, const WCHAR *name);
+/* Each of these saves that has the name of one before it gets another, on the
+   disk and in the list; under the lock. */
+void port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, const char *host_root);
 
 /* ---- save_contents.c; all under the lock ---- */
 

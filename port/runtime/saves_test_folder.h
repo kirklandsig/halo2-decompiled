@@ -226,6 +226,94 @@ static void waiting_name()
 	XDeleteSaveGame("u:\\", g_second_name);
 }
 
+/* The saves of two PCs in one folder. The game deletes a save by its name, so no two may have one. */
+static const struct { const char *folder; const wchar_t *copied, *listed; } g_namesakes[] = {
+	{"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001"},
+	{"u:\\00000002", L"Profile: Halo0001 2", L"Profile: Halo0001 2"},
+	{"u:\\00000003", L"Profile: Halo0001", L"Profile: Halo0001 3"},
+	{"u:\\00000004", L"Slayer: Halo0001", L"Slayer: Halo0001"},
+	{"u:\\00000005", L"Profile: ABCDEFGHIJKLMNOP", L"Profile: ABCDEFGHIJKLMNOP"},
+	{"u:\\00000006", L"Profile: ABCDEFGHIJKLMNOP", L"Profile: ABCDEFGHIJKLMN 2"}}; /* (the game keeps 16 letters) */
+enum { NAMESAKES = sizeof(g_namesakes) / sizeof(g_namesakes[0]) };
+
+/* whether the search gives these names in this order, and no more */
+static bool namesakes_listed()
+{
+	XGAME_FIND_DATA data;
+	int count = 0;
+	bool good = true;
+	HANDLE find = XFindFirstSaveGame("u:\\", &data);
+	if (find == INVALID_HANDLE_VALUE)
+		return false;
+	do
+	{
+		int i = 0;
+		while (count < NAMESAKES && data.szSaveGameName[i] && data.szSaveGameName[i] == g_namesakes[count].listed[i])
+			i++;
+		good = good && count < NAMESAKES && data.szSaveGameName[i] == g_namesakes[count].listed[i];
+		count++;
+	} while (XFindNextSaveGame(find, &data));
+	XFindClose(find);
+	return good && count == NAMESAKES;
+}
+
+/* a save's folder as a player's copying makes it; HOST: the host path of its profile */
+static void copied_save(const char *folder, const wchar_t *name, char *host, int host_size)
+{
+	char path[300];
+	int length = 0;
+	while (name[length])
+		length++;
+	CreateDirectoryA(folder, NULL);
+	sprintf(path, "%s\\savename.port", folder);
+	port_host_path(path, host, host_size);
+	make_file(host, name, length * sizeof(wchar_t));
+	sprintf(path, "%s\\profile", folder);
+	port_host_path(path, host, host_size);
+	make_file(host, "words", 5);
+}
+
+/* Two saves whose names fill the game's record to its last letter, as only a damaged or a made-up one can: the number of
+   the second has to fit in as well. */
+static void saves_with_the_longest_name()
+{
+	XGAME_FIND_DATA data;
+	const int room = sizeof(data.szSaveGameName) / sizeof(data.szSaveGameName[0]);
+	wchar_t name[sizeof(data.szSaveGameName) / sizeof(data.szSaveGameName[0])];
+	char host[1100];
+	for (int i = 0; i < room - 1; i++)
+		name[i] = i == room - 6 ? L':' : i == room - 5 ? L' ' : L'n';
+	name[room - 1] = 0;
+	copied_save("u:\\00000001", name, host, sizeof(host));
+	copied_save("u:\\00000002", name, host, sizeof(host));
+	HANDLE find = XFindFirstSaveGame("u:\\", &data);
+	bool good = find != INVALID_HANDLE_VALUE && XFindNextSaveGame(find, &data) && data.szSaveGameName[room - 3] == ' ' &&
+		data.szSaveGameName[room - 2] == '2' && data.szSaveGameName[room - 1] == 0;
+	XFindClose(find);
+	TEST_CHECK("XFindFirstSaveGame", "the number behind the longest name takes the place of its end", good);
+	XDeleteSaveGame("u:\\", data.szSaveGameName);
+	XDeleteSaveGame("u:\\", name);
+}
+
+static void saves_of_two_players()
+{
+	char host[1100];
+	for (int i = 0; i < NAMESAKES; i++)
+		copied_save(g_namesakes[i].folder, g_namesakes[i].copied, host, sizeof(host));
+	copied_save("u:\\00000001 - Kopie", g_namesakes[0].copied, host, sizeof(host));
+	TEST_CHECK("XFindFirstSaveGame", "of two saves with one name the second gets another", namesakes_listed());
+	TEST_CHECK("XFindFirstSaveGame", "and has it from then on", namesakes_listed());
+	XDeleteSaveGame("u:\\", g_namesakes[2].listed);
+	TEST_CHECK("XDeleteSaveGame", "a delete of the second leaves the first", list() == NAMESAKES - 1 &&
+		GetFileAttributesA("u:\\00000001\\profile") != 0xFFFFFFFF && GetFileAttributesA("u:\\00000003") == 0xFFFFFFFF);
+	for (int i = 0; i < NAMESAKES; i++)
+		XDeleteSaveGame("u:\\", g_namesakes[i].listed);
+	const bool left = GetFileAttributesA("u:\\00000001 - Kopie\\profile") != 0xFFFFFFFF;
+	XDeleteSaveGame("u:\\", g_namesakes[0].copied);
+	TEST_CHECK("XFindFirstSaveGame", "a copy in a folder whose name is too long for the game stays as it is", left &&
+		GetFileAttributesA("u:\\00000001 - Kopie") == 0xFFFFFFFF);
+}
+
 static void broken()
 {
 	retry_name();
@@ -234,6 +322,8 @@ static void broken()
 	strange_neighbours();
 	lost_names();
 	half_made_saves();
+	saves_of_two_players();
+	saves_with_the_longest_name();
 #ifdef __ELF__
 	strange_dates();
 #endif

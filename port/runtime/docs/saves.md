@@ -24,6 +24,10 @@ game lists the profiles in one order on every system.
 - **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game says so.
 - **A delete** takes the name first and finishes at the next start when it was cut off. While another program holds the
   name the save stays, whole. The game takes no notice, so the runtime tells the player.
+- **Two saves of one name.** The game asks for a save and deletes it by its name alone, and offers "Halo0001" to the
+  first player on every PC. When the saves of two PCs lie in one folder, the search gives the later one another name
+  before the game sees it ("Halo0001 2"), and the log says which folder that is. Without this a delete of the one
+  would take the other (`save_names.c`).
 - **A full disk.** The game's screen says the same thing whether a campaign was saved or not. The runtime tries
   to keep about 4 MB in `u:\port~saves.room` for a campaign or a replacement of an existing nonempty file.
   It avoids taking free space below the 4.6 MB the game checks for at sign-in. After using the reserve it tries

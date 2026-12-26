@@ -90,22 +90,12 @@ void port_save_end(void)
 
 /* ---- a save by its name ---- */
 
-static int port_same_name(const WCHAR *a, const WCHAR *b)
-{
-	while (*a && *a == *b)
-	{
-		a++;
-		b++;
-	}
-	return *a == *b;
-}
-
 /* the folder name of the save with that display name; 0 when none, -1
    (errno set) when it may be one that could not be read: "none" would then
    let a second save of the name be made. Should two folders hold the same
-   name (a user's copy or an unfinished save may leave two), the first in
-   the save search's order (by folder name) is the one, whatever the host's
-   order. */
+   name (a player has just copied one there, or an unfinished save left two;
+   the next search gives the second another: save_names.c), the first in the
+   search's order (by folder name) is the one, whatever the host's order. */
 static int port_save_find(const char *host_root, const WCHAR *name, char *folder_name, size_t size)
 {
 	DIR *directory = opendir(host_root);
@@ -123,7 +113,7 @@ static int port_save_find(const char *host_root, const WCHAR *name, char *folder
 			continue;
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, entry->d_name);
 		named = port_save_name(folder, stored, PORT_SAVE_NAME_LENGTH);
-		if (named > 0 && port_same_name(stored, name))
+		if (named > 0 && port_save_same_name(stored, name))
 		{
 			strcpy(folder_name, entry->d_name);
 			found = 1;
@@ -148,42 +138,6 @@ int port_save_directory(const char *root, const char *folder_name, char *path, s
 
 /* ---- a new save ---- */
 
-static size_t port_wide_length(const WCHAR *text)
-{
-	size_t length = 0;
-	while (text[length])
-		length++;
-	return length;
-}
-
-/* the file with a new save's name, on the disk now, as the game has its own
-   files: else a power cut could leave the save's data without its name. A
-   full disk may show only at the flush, and then not again at the close, or
-   only at the close. 0, or -1 with errno set */
-static int port_save_name_write(const char *folder, const WCHAR *name)
-{
-	const ssize_t bytes = (ssize_t)(port_wide_length(name) * sizeof(WCHAR));
-	char path[PORT_PATH_SIZE + 96];
-	ssize_t written;
-	int file, fault = 0;
-	snprintf(path, sizeof(path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
-	file = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
-	if (file < 0)
-		return -1;
-	written = write(file, name, (size_t)bytes);
-	if (written != bytes)
-		fault = written < 0 ? errno : ENOSPC; /* room for a part of it alone */
-	else
-		fault = port_file_flush(file);
-	if (close(file) != 0 && !fault)
-		fault = errno;
-	if (!fault)
-		return 0;
-	unlink(path);
-	errno = fault;
-	return -1;
-}
-
 /* a new save's folder, the first free number, with its name in it */
 static DWORD port_save_make(const char *host_root, const WCHAR *name, char *folder_name, size_t folder_name_size)
 {
@@ -199,7 +153,7 @@ static DWORD port_save_make(const char *host_root, const WCHAR *name, char *fold
 			return port_error_from_errno(errno, 1);
 	}
 	port_save_made_note(folder_name);
-	if (port_save_name_write(folder, name) != 0)
+	if (port_save_name_write(folder, PORT_SAVE_NAME_FILE, name) != 0)
 	{
 		/* a save without its name is none: nothing of it stays */
 		const int fault = errno;
@@ -221,7 +175,7 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 	char host_root[PORT_PATH_SIZE];
 	char folder_name[64];
 	int exists;
-	if (!name || !*name || port_wide_length(name) >= PORT_SAVE_NAME_LENGTH)
+	if (!name || !*name || port_save_name_length(name) >= PORT_SAVE_NAME_LENGTH)
 		return PORT_ERROR_INVALID_PARAMETER;
 	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return ERROR_PATH_NOT_FOUND;

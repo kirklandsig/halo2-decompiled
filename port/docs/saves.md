@@ -23,11 +23,16 @@ file itself stays where it was. Here is what to look for in the drives' folder.
 | `data-folder.txt` | where your copy of the game is; delete it to be asked again |
 | `shapes.bin` | what the graphics card was asked to draw, so that the next start is ready for it |
 
-- **To keep your saves**, close the game and copy `u` somewhere else. **To start from nothing**, delete
+- **To keep your saves**, close the game and copy `u` somewhere else. To have them back, close the game and copy
+  what is in that copy into `u`. **To start from nothing**, delete
   the drives' folder. This also deletes any files copied from a disc image into `d` and any map packs there.
 - **Everything in one folder**, on a USB stick for example: make an empty folder named `drives` beside the program
   before you start it. Profiles, saved games, `settings.txt` and the cache are then in it. What you have in the usual
   place already you can move into it while no game runs.
+- **To add a save from another PC**, close the game and copy the save's folder, such as `00000001`, into `u`. If that
+  number is taken, give the copy one that is free: eight digits, from 0 to 9 and A to F in capitals. The game
+  sees no folder whose name is longer than 15 characters. If two of your profiles then have the same name, it
+  shows the second with a number behind it.
 - **A newer version** finds the usual saves wherever you unpack it. If you keep them in `drives`
   beside the program, move that folder beside the new program. On Windows, if you have no saves
   in the usual place yet, the first start also looks for an older copy nearby and copies its saves.
