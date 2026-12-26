@@ -18,7 +18,7 @@
 #include "record_pool.h"
 #include "color_conversion.h"
 
-c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index,
+c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point, long index,
 	s_widget_grid_block *definition);
 
 #if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
@@ -403,7 +403,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
    their height. Nested groups place themselves. The extra height adjustment for them affects only
    a local copy of their bounds. */
 // @retail 0x2bacbc
-void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition *group, s_widget_point *point)
+void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition *group, short_point2d *point)
 {
 	long i;
 
@@ -497,7 +497,7 @@ void widget_group_build_children(c_ui_widget *widget, s_widget_group_definition 
    cells row by row or column by column; an index past the grid builds nothing. A row or
    column count below 1 counts as 1. */
 // @retail 0x2afdbc
-void c_widget_group::place(s_widget_point *origin)
+void c_widget_group::place(short_point2d *origin)
 {
 	if (definition->tag_index != NONE)
 	{
@@ -540,10 +540,10 @@ void c_widget_group::place(s_widget_point *origin)
 		}
 		if (PIN(column, 0, columns - 1) == column && PIN(row, 0, rows - 1) == row)
 		{
-			s_widget_point point;
+			short_point2d point;
 			s_widget_bounds group_bounds;
 
-			point = *(s_widget_point *)&definition->x;
+			point = *(short_point2d *)&definition->x;
 			point.x += definition->x_step * (short)column + origin->x;
 			point.y += definition->y_step * (short)row + origin->y;
 			widget_group_build_children(this, group, &point);
@@ -555,7 +555,7 @@ void c_widget_group::place(s_widget_point *origin)
 
 // Creates the group for one cell of a grid, adds it to the parent and builds its widgets.
 // @retail 0x2baf5d
-c_widget_group *widget_add_grid_group(c_ui_widget *parent, s_widget_point *point, long index,
+c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point, long index,
 	s_widget_grid_block *definition)
 {
 	c_widget_group *widget = new c_widget_group(index, definition);

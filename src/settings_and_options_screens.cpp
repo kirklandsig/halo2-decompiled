@@ -276,7 +276,7 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long screen_r
 	bounds.right += x;
 	bounds.top += y;
 	bounds.bottom += y;
-	window_fill_rectangle((s_short_rectangle_edges const *)&bounds, color);
+	window_fill_rectangle((short_rectangle2d const *)&bounds, color);
 	if (show_label)
 	{
 		// the debug display: the widget's number and an outline

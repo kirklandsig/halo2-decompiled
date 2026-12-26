@@ -19,7 +19,7 @@
 
 PRIVATE inline s_render_model_tag_view *render_model_view_get(long render_model_index)
 {
-	return (s_render_model_tag_view *)g_tag_instances[render_model_index & k_model_tag_index_mask].bytes;
+	return (s_render_model_tag_view *)g_tag_instances[render_model_index & k_tag_index_mask].bytes;
 }
 
 // Empty and missing names never select a group.

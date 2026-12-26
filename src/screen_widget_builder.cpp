@@ -89,7 +89,7 @@ c_widget_group *screen_add_widget_group(c_ui_screen *screen, long cell_index, s_
 
 	if (widget)
 	{
-		s_widget_point origin;
+		short_point2d origin;
 
 		widget->is_heap_allocated = true;
 		screen->add_child(widget);

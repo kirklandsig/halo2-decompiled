@@ -3,6 +3,7 @@
 
 #include "havok_box_manifold_entry.h"
 #include "layout_checks.h"
+#include "havok_query_transform.h"
 #include <xmmintrin.h>
 
 /* A face contact gives one corner in both frames. kind is the face axis (0 to 2 on the first
@@ -21,13 +22,6 @@ struct s_havok_box_contact_candidate
 	unsigned short second_edge_key;
 };
 
-// This transform places the second box in the first box's frame.
-struct s_havok_relative_box_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
 struct s_havok_box_face_candidate;
 struct s_havok_edge_axis_pair;
 
@@ -39,7 +33,7 @@ public:
 	__m128 first_extents;
 	__m128 second_extents;
 	char unknown40[0x30];
-	s_havok_relative_box_transform transform;
+	c_query_transform transform; // Places the second box in the first box's frame.
 	__m128 first_frame_center_offset;
 	__m128 second_frame_center_offset;
 
@@ -161,7 +155,6 @@ CHECK_OFFSET(c_havok_second_face_contact, transform, 0x14);
 CHECK_OFFSET(c_havok_second_face_contact, directions, 0x18);
 CHECK_SIZE(c_havok_second_face_contact, 0x1c);
 
-struct s_havok_edge_contact_transform;
 struct s_havok_world_edge_contact;
 struct s_havok_edge_contact_key;
 struct s_havok_local_edge_contact;
@@ -171,7 +164,7 @@ class c_havok_edge_contact_builder
 {
 public:
 	char unknown0[0x14];
-	s_havok_edge_contact_transform *transform;
+	c_query_transform *transform;
 
 	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
 };

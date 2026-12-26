@@ -9,8 +9,6 @@
 #include "real_math_types.h"
 #include "geometry_cache.h"
 
-#define k_model_tag_index_mask 0xffff
-
 enum
 {
 	k_render_model_level_count = 6,

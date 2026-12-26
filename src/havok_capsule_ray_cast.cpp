@@ -2,7 +2,7 @@
 // Havok (third-party physics library): casting a segment against a capsule, and the two searches it uses:
 // the closest points of two infinite lines, and the point of a segment closest to a given point.
 
-#include "havok_capsule_endpoints.h"
+#include "havok_shape_type_names.h"
 #include "havok_tag_shape_queries.h"
 #include <math.h>
 #include <xmmintrin.h>
@@ -185,7 +185,7 @@ __forceinline __m128 havok_capsule_interpolate_point(__m128 const &start, __m128
 // A start inside the capsule misses. Entry into the infinite cylinder selects the side or an end cap.
 // The side accepts fraction 1 and tangencies. The sphere test for a cap excludes both.
 // @retail 0x2de1b0
-s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit)
+s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment(s_havok_segment const *segment, s_havok_sphere_ray_hit *hit)
 {
 	// Reject segments that start inside the capsule.
 	__m128 start;
@@ -300,6 +300,6 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 	cap.end = end;
 	{
 		c_havok_sphere_shape sphere(radius);
-		return ((c_havok_sphere_cast_view const *)&sphere)->havok_sphere_cast_segment((s_havok_sphere_cast_segment const *)&cap, hit);
+		return ((c_havok_sphere_cast_view const *)&sphere)->havok_sphere_cast_segment((s_havok_segment const *)&cap, hit);
 	}
 }

@@ -136,16 +136,29 @@ struct s_actor_jump_parameters
 };
 CHECK_SIZE(s_actor_jump_parameters, 0x10);
 
+/* A slot in the pool of objects. Behaviors and movement use a byte pointer for the different object types. */
+struct s_object_header_view
+{
+	short salt;
+	byte flags;
+	byte type;
+	short cluster_index;
+	short size; /* Allocated bytes. */
+	byte *object;
+};
+
 /* What the present order keeps for the actor, or for each creature of its swarm.
    For a move by heading, direction is the travel direction and facing_mode_or_ticks the facing axis.
    For a jump, direction.i and .j hold forward and upward speeds. facing_mode_or_ticks counts down
-   the run before or after the jump request, while ticks limits the whole order. */
+   the run before or after the jump request, while ticks limits the whole order.
+   In a swarm, bit 0 of action_flags selects direction and takes precedence over bit 6, which selects
+   swarm_destination. */
 struct s_cs_state
 {
-	short ticks;
-	byte wait_flags;
+	short ticks; /* Swarm movement orders finish by distance and leave this timer unused. */
+	byte wait_flags; /* Unused by swarm orders. */
 	byte action_flags;
-	short order_result;
+	short order_result; /* 0 running, 1 done, 2 failed. */
 	byte unknown6[2];
 	union
 	{

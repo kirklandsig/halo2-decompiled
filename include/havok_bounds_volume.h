@@ -8,6 +8,7 @@
 #include "observed_query_volume.h"
 #include "havok_growable_array.h"
 #include "havok_overlap_listeners.h"
+#include "physics_allocator.h"
 #include <xmmintrin.h>
 
 struct s_havok_bounds_volume_body;
@@ -41,7 +42,7 @@ public:
 	enum { _havok_memory_tag_volume = 0x2c, _havok_query_volume_box = 0, k_havok_bounds_corner_count = 2 };
 
 	c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
-	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_volume, s_havok_volume_allocation_header,
+	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_volume, s_havok_block_header,
 		havok_query_volume_free_block)
 	virtual ~c_contact_query_bounds_volume();
 

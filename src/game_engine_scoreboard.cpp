@@ -1049,12 +1049,6 @@ struct s_game_engine_scoreboard
 	long player_count;
 };
 
-struct s_short_point2d
-{
-	short x;
-	short y;
-};
-
 /* Shows the rounds won if the options have more than one round, for the players only without teams. */
 PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboard *panel)
 {
@@ -1108,7 +1102,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	// Center the board and clamp this local player's scroll position.
 	short width = (short)(g_render_view_storage.camera.safe_area.right - g_render_view_storage.camera.safe_area.left);
 	long screen_height = (short)(g_render_view_storage.camera.safe_area.bottom - g_render_view_storage.camera.safe_area.top);
-	s_short_point2d origin;
+	short_point2d origin;
 	origin.x = (short)(width / 2 - g_render_view_storage.camera.left + g_render_view_storage.camera.safe_area.left - k_scoreboard_half_width);
 	if (height < screen_height)
 		g_game_engine_local_state.scoreboard_scroll[local_player->user_index] = 0.0f;
@@ -1117,7 +1111,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 			PIN(g_game_engine_local_state.scoreboard_scroll[local_player->user_index], 0.0f, (real)(height - screen_height));
 	origin.y = (short)(g_render_view_storage.camera.safe_area.top -
 		(long)g_game_engine_local_state.scoreboard_scroll[local_player->user_index] - g_render_view_storage.camera.top);
-	s_short_point2d row_position = origin;
+	short_point2d row_position = origin;
 	long row_number = 0;
 
 	// The local status message doubles as the title.

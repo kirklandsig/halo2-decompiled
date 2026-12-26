@@ -22,7 +22,6 @@ enum
 	_vocalization_subject_source = 1
 };
 
-#define k_dialogue_tag_index_mask 0xffff
 #define k_dialogue_look_seconds 1.5f
 #define k_dialogue_look_extra_seconds 1.0f
 
@@ -314,7 +313,7 @@ static __forceinline s_vocalization_table *vocalization_get_definitions(void)
 	{
 		long tag_index = globals->ai_globals->dialogue_tag_index;
 		if (tag_index != NONE)
-			result = (s_vocalization_table *)g_tag_instances[tag_index & k_dialogue_tag_index_mask].bytes;
+			result = (s_vocalization_table *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	}
 	return result;
 }

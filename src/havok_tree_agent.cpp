@@ -344,12 +344,6 @@ __forceinline void havok_child_agents_rebuild(c_havok_bounded_pair_agent *self, 
 	havok_child_agents_assign(&self->elements, &fresh);
 }
 
-struct s_havok_tree_side_placement
-{
-	char unknown0[0x20];
-	c_query_transform transform;
-};
-
 // Slot 6 computes the shape's bounds in the given frame and expands them by the tolerance.
 struct s_havok_shape_bounds_interface
 {
@@ -366,15 +360,8 @@ struct s_havok_tree_pair_side
 {
 	void const *shape;
 	long key;
-	s_havok_tree_side_placement const *placement;
+	s_havok_query_placement const *placement;
 	void const *parent;
-};
-
-struct s_havok_tree_query_tolerance
-{
-	void *dispatcher;
-	void *filter;
-	float tolerance;
 };
 
 // Clearing this flag forces a new tree search even when the bounds have barely moved.
@@ -415,14 +402,14 @@ void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(
 	{
 		c_query_transform transform;
 		{
-			s_havok_tree_side_placement const *const placement_b = side_b->placement;
-			s_havok_tree_side_placement const *const placement_a = side_a->placement;
+			s_havok_query_placement const *const placement_b = side_b->placement;
+			s_havok_query_placement const *const placement_a = side_a->placement;
 			transform.inverse_product(&placement_b->transform, &placement_a->transform);
 		}
 		{
-			float const half = ((s_havok_tree_query_tolerance const *)input)->tolerance * 0.5f;
+			float const half = ((s_havok_contact_query_input const *)input)->tolerance * 0.5f;
 			((s_havok_shape_bounds_interface const *)side_a->shape)->bounds_in(&transform,
-				((s_havok_tree_query_tolerance const *)input)->tolerance + half, &bounds);
+				((s_havok_contact_query_input const *)input)->tolerance + half, &bounds);
 			if (g_havok_tree_agent_reuse_enabled &&
 				havok_corner_is_within_limit(self->maximum, bounds.maximum, half).value &&
 				havok_corner_is_within_limit(self->minimum, bounds.minimum, half).value)

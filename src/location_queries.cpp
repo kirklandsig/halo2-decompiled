@@ -54,7 +54,7 @@ bool location_is_hard_to_see_in(s_location const *location)
 		s_loop_path_sound *entry = bsp->sounds + cluster->sound_index;
 		if (entry->tag != NONE)
 			result = (((s_looping_sound_tag_flags const *)
-				g_tag_instances[entry->tag & k_sound_tag_index_mask].bytes)->flags &
+				g_tag_instances[entry->tag & k_tag_index_mask].bytes)->flags &
 				_looping_sound_hard_to_see_flag) != 0;
 	}
 	return result;

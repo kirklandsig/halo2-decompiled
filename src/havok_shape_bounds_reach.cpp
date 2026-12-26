@@ -2,6 +2,7 @@
 // The local bounding box gives an upper bound on how far a shape reaches in a given direction.
 
 #include "shape_bounds_projection.h"
+#include "havok_query_transform.h"
 
 static __declspec(align(16)) const unsigned long reach_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
@@ -30,12 +31,6 @@ struct s_havok_bounds_transform
 	}
 };
 
-struct s_havok_local_bounds
-{
-	__m128 lower;
-	__m128 upper;
-};
-
 // The signs of the direction components select the farthest corner of the local box.
 // The result is its dot product with the direction, which need not be a unit vector.
 // @retail 0x2df220
@@ -43,7 +38,7 @@ float c_havok_bounded_shape::havok_shape_reach_from_bounds(__m128 const &directi
 {
 	s_havok_bounds_transform identity;
 	identity.load_unit_columns();
-	s_havok_local_bounds bounds;
+	s_havok_bounds bounds;
 	slot_6(identity, 0.0f, bounds);
 	__m128 const d = direction;
 	__m128 const lower = bounds.lower;

@@ -142,7 +142,7 @@ struct s_havok_list_child_agents
 class c_havok_collection_agent_base : public c_sized_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_pair_agent_block,
+	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_block_header,
 		havok_pair_agent_free_block)
 
 	long contact_manager;

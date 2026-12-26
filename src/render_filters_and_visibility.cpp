@@ -1063,9 +1063,9 @@ bool weather_particles_set_shader(bool alternate)
 // Draws a line strip of one color through a list of screen points. The device takes the color with red and
 // blue exchanged.
 // @retail 0x1ed70
-void immediate_draw_line_strip(color4f const *color, s_screen_point const *points, short count)
+void immediate_draw_line_strip(color4f const *color, short_point2d const *points, short count)
 {
-	s_screen_point const *const *points_reference = &points;
+	short_point2d const *const *points_reference = &points;
 	short const *count_reference = &count;
 	short vertex_count = *count_reference;
 	dword packed = pack_color4f(color);
@@ -1080,7 +1080,7 @@ void immediate_draw_line_strip(color4f const *color, s_screen_point const *point
 	device[0] = (dword)(push + 2);
 	if (vertex_count > 0)
 	{
-		s_screen_point const *point = *points_reference;
+		short_point2d const *point = *points_reference;
 		long remaining = (word)vertex_count;
 		do
 		{

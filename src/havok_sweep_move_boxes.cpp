@@ -204,7 +204,7 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 }
 
 // Even values mark lower endpoints and odd values mark upper endpoints.
-__forceinline void havok_sweep_quantize_moved_box(c_havok_axis_sweep const *sweep, s_havok_sweep_bounds const &box, s_havok_bounds16 &out)
+__forceinline void havok_sweep_quantize_moved_box(c_havok_axis_sweep const *sweep, s_havok_bounds const &box, s_havok_bounds16 &out)
 {
 	s_havok_quantized_corner lower;
 	s_havok_quantized_corner upper;
@@ -235,7 +235,7 @@ __forceinline void havok_sweep_move_box(c_havok_axis_sweep *sweep, long *owner, 
 // Move boxes in the supplied order. A pair can appear in both lists as the endpoints move.
 // The broad-phase dispatcher skips matching pairs after the caller prepares both lists.
 // @retail 0x2e0350
-void c_havok_axis_sweep::havok_sweep_move_boxes(long *const *owners, s_havok_sweep_bounds const *bounds, long count, s_havok_sweep_pair_array *added, s_havok_sweep_pair_array *removed)
+void c_havok_axis_sweep::havok_sweep_move_boxes(long *const *owners, s_havok_bounds const *bounds, long count, s_havok_sweep_pair_array *added, s_havok_sweep_pair_array *removed)
 {
 	long *const *end = owners + count;
 	for (long *const *owner = owners; owner < end; owner++)

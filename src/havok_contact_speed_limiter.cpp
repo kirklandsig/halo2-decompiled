@@ -16,6 +16,7 @@
 #include "havok_contact_listener_free.h"
 #include "havok_contact_impact.h"
 #include "havok_world_contact_events.h"
+#include "physics_allocator.h"
 
 enum
 {
@@ -45,7 +46,7 @@ typedef c_havok_world_removal_listener c_havok_world_release_listener;
 class c_havok_contact_speed_limiter : public c_havok_referenced_object, public c_havok_contact_event_listener, public c_havok_world_release_listener
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0xb, s_havok_contact_listener_block, havok_contact_listener_free_block)
+	REFERENCED_NEW_WITH_RELEASE(0xb, s_havok_block_header, havok_contact_listener_free_block)
 
 	void *world;
 

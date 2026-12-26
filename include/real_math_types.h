@@ -88,6 +88,22 @@ struct hsv3f
 	real value;
 };
 
+/* A position or offset in pixels. */
+struct short_point2d
+{
+	short x;
+	short y;
+};
+
+/* Edges in pixels, measured from the upper left. */
+struct short_rectangle2d
+{
+	short top;
+	short left;
+	short bottom;
+	short right;
+};
+
 /* Lower and upper ends of a range. */
 struct real_bounds
 {

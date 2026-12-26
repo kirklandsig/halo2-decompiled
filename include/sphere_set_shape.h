@@ -8,8 +8,8 @@
 #include "havok_shape_type_names.h"
 #include "layout_checks.h"
 
-struct s_havok_multisphere_transform;
-struct s_havok_multisphere_bounds;
+struct c_query_transform;
+struct s_havok_bounds;
 struct s_havok_multisphere_ray_body;
 class c_havok_multisphere_hit_collector;
 
@@ -40,8 +40,8 @@ struct c_sphere_set_shape : c_model_shape
 	virtual long shape_kind() const { return _havok_shape_type_multisphere; }
 
 	/* Enclose all transformed spheres and expand each side by tolerance. */
-	virtual void get_bounds(s_havok_multisphere_transform const *transform, float tolerance,
-		s_havok_multisphere_bounds *out) const;
+	virtual void get_bounds(c_query_transform const *transform, float tolerance,
+		s_havok_bounds *out) const;
 
 	/* Return the largest dot product of direction with a corner of the local bounding box.
 	   The direction need not have unit length. */

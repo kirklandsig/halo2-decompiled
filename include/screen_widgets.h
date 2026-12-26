@@ -381,13 +381,6 @@ struct s_widget_group_definition
 	s_widget_grid_block *widget_grids;
 };
 
-/* Builders place each group relative to this pixel origin. */
-struct s_widget_point
-{
-	short x;
-	short y;
-};
-
 /* A screen builds the buttons or list first, then the other widgets in this pane. */
 struct s_screen_pane
 {
@@ -1273,7 +1266,7 @@ public:
 	virtual void initialize();
 
 	/* Build children relative to origin. Skip a missing group tag or an index outside the grid. */
-	void place(s_widget_point *origin);
+	void place(short_point2d *origin);
 
 	long index;
 	s_widget_grid_block *definition;

@@ -19,7 +19,7 @@ static void port_test(void)
 	c_havok_axis_sweep *sweep = (c_havok_axis_sweep *)port_sweep;
 	static s_havok_sweep_endpoint ends[3][2];
 	s_havok_sweep_box element;
-	s_havok_sweep_bounds bounds;
+	s_havok_bounds bounds;
 	int wrong = 0;
 
 	sweep->scale.m128_f32[0] = 327.67f;

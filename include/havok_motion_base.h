@@ -16,10 +16,10 @@ enum
 	k_havok_motion_axis_count = 3
 };
 
-struct s_havok_motion_allocation;
+struct s_havok_block_header;
 
 /* Release the entire motion block using its recorded size in bytes. */
-void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
+void __cdecl havok_motion_free_storage(s_havok_block_header *object);
 
 /* The object records its block size for havok_motion_free_storage. */
 #define HAVOK_OPERATOR_NEW_ALLOCATE \
@@ -35,7 +35,7 @@ void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 	HAVOK_OPERATOR_NEW_ALLOCATE \
 	static void operator delete(void *object) \
 	{ \
-		havok_motion_free_storage((s_havok_motion_allocation *)object); \
+		havok_motion_free_storage((s_havok_block_header *)object); \
 	}
 
 struct hkRotation;

@@ -139,7 +139,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 	// Only flying bipeds need an action to finish the approach.
 	if (allow_flight_landing)
 	{
-		s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[actor->unit_index & 0xffff];
+		s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[actor->unit_index & 0xffff];
 
 		if (header->type == _object_kind_biped)
 			physics_mode = ((s_biped_record *)header->object)->physics_mode;

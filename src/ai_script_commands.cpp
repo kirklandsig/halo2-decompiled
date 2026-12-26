@@ -8,7 +8,7 @@
 #include "tag_links.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
-#include "script_time.h"
+#include "game_time_conversion.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "squads.h"

@@ -147,7 +147,6 @@ enum
 	_detonation_marker_reverse = 3,
 	k_detonation_marker_count = 4,
 	k_projectile_material_variant = 0,
-	k_projectile_salt_shift = 16,
 	k_material_effect_layers = 3,
 	k_maximum_hits_per_tick = 10,
 	k_flyby_listener_count = 4,
@@ -1595,10 +1594,10 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 
 		// Offset the two curves by the projectile salt so shots fired together can wander apart.
 		long ticks = g_game_time_globals->game_time;
-		real pitch_time = (real)((ticks + (projectile_index >> (long)k_projectile_salt_shift) * k_pitch_phase_ticks) & 0xffff) *
+		real pitch_time = (real)((ticks + (projectile_index >> (long)k_record_pool_salt_shift) * k_pitch_phase_ticks) & 0xffff) *
 			g_game_time_globals->seconds_per_tick;
 		real yaw = curve_evaluate_periodic(k_projectile_wander_curve,
-			(real)((ticks + (projectile_index >> (long)k_projectile_salt_shift) * k_yaw_phase_ticks) & 0xffff) *
+			(real)((ticks + (projectile_index >> (long)k_record_pool_salt_shift) * k_yaw_phase_ticks) & 0xffff) *
 			g_game_time_globals->seconds_per_tick * (1.0f / k_wander_period)) * k_unit_full_turn;
 		s_projectile_aim_angles angles;
 		angles.pitch = k_unit_half_turn - curve_evaluate_periodic(k_projectile_wander_curve,

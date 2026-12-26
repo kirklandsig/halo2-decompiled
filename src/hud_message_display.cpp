@@ -539,7 +539,7 @@ void hud_draw_player_messages(long local_player_index)
 		long line_height = font_table_entry_line_spacing(font);
 		point2f origin;
 		short top;
-		s_widget_point position;
+		short_point2d position;
 		short_rectangle2d bounds;
 		short_rectangle2d text_bounds;
 		word text[k_hud_message_text_length];

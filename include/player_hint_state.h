@@ -59,15 +59,6 @@ enum
 	k_hint_request_priority_toggle = 1 << _hint_request_priority_toggle_bit
 };
 
-/* Screen edges in pixels used to draw the background behind a hint. */
-struct s_hint_screen_bounds
-{
-	short top;
-	short left;
-	short bottom;
-	short right;
-};
-
 /* The local player's history replaces the oldest request when another arrives. */
 struct s_player_request_history_entry
 {

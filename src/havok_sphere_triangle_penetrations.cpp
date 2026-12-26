@@ -25,7 +25,7 @@ void c_havok_sphere_triangle_agent::get_penetrations(void const *sphere_body, vo
 	havok_timer_try_append("TtSphereTriangle");
 	s_havok_sphere_triangle_test_shape const *sphere = a->shape;
 	s_havok_sphere_triangle_test_shape const *triangle = b->shape;
-	s_havok_sphere_triangle_test_transform const *frame = &b->placement->transform;
+	c_query_transform const *frame = &b->placement->transform;
 	__m128 const world_offset = _mm_sub_ps(a->placement->transform.position, frame->position);
 	__m128 row0 = frame->axes[0];
 	__m128 row1 = frame->axes[1];
@@ -56,7 +56,7 @@ void __cdecl havok_sphere_triangle_penetrations(void const *sphere_body, void co
 	s_havok_sphere_triangle_test_shape const *sphere = a->shape;
 	s_havok_sphere_triangle_test_shape const *triangle = b->shape;
 	havok_triangle_prepare_barycentric_terms(triangle->corners, terms);
-	s_havok_sphere_triangle_test_transform const *frame = &b->placement->transform;
+	c_query_transform const *frame = &b->placement->transform;
 	__m128 const world_offset = _mm_sub_ps(a->placement->transform.position, frame->position);
 	__m128 row0 = frame->axes[0];
 	__m128 row1 = frame->axes[1];

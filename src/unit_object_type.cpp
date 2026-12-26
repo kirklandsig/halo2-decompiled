@@ -5802,8 +5802,8 @@ bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index
 
 			if (pickup_check > 0)
 			{
-				if (*(short *)((byte *)weapon + i * sizeof(s_magazine_state_view) + offsetof(s_weapon_firing_view, magazines[0].rounds_loaded)) == 0 &&
-					*(short *)((byte *)weapon + i * sizeof(s_magazine_state_view) + offsetof(s_weapon_firing_view, magazines[0].rounds_unloaded)) == 0)
+				if (*(short *)((byte *)weapon + i * sizeof(s_weapon_magazine) + offsetof(s_weapon_firing_view, magazines[0].rounds_loaded)) == 0 &&
+					*(short *)((byte *)weapon + i * sizeof(s_weapon_magazine) + offsetof(s_weapon_firing_view, magazines[0].rounds_unloaded)) == 0)
 				{
 					has_empty_magazine = true;
 				}

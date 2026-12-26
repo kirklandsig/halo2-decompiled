@@ -5,6 +5,7 @@
 #include <math.h>
 #include "sphere_set_shape.h"
 #include "havok_shape_collection.h"
+#include "havok_query_transform.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
@@ -16,12 +17,6 @@ inline float havok_multisphere_ray_dot3(__m128 const &a, __m128 const &b)
 		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	return result;
 }
-
-struct s_havok_multisphere_segment
-{
-	__m128 start;
-	__m128 end;
-};
 
 struct s_havok_multisphere_element
 {
@@ -36,13 +31,13 @@ public:
 	int sphere_count;
 	s_havok_multisphere_element spheres[1];
 
-	s_havok_sphere_set_hit havok_multisphere_cast_ray(s_havok_multisphere_segment const *segment, s_havok_collection_ray_hit *hit) const;
+	s_havok_sphere_set_hit havok_multisphere_cast_ray(s_havok_segment const *segment, s_havok_collection_ray_hit *hit) const;
 };
 
 // Only an entry before the current hit and before the segment end counts. Tangencies and exits
 // from inside a sphere are ignored. A hidden pointer carries the one-byte result back to the caller.
 // @retail 0x2fc670
-s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray(s_havok_multisphere_segment const *segment, s_havok_collection_ray_hit *hit) const
+s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray(s_havok_segment const *segment, s_havok_collection_ray_hit *hit) const
 {
 	bool found = false;
 	for (int i = 0; i < sphere_count; i++)
@@ -99,5 +94,5 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 s_havok_sphere_set_hit c_sphere_set_shape::cast_ray(void const *query, __m128 *out) const
 {
 	return ((c_havok_multisphere_ray_query const *)this)->havok_multisphere_cast_ray(
-		(s_havok_multisphere_segment const *)query, (s_havok_collection_ray_hit *)out);
+		(s_havok_segment const *)query, (s_havok_collection_ray_hit *)out);
 }

@@ -506,7 +506,7 @@ void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	ui_project_point(&b, screen);
 	ui_project_point(&c, screen);
 	ui_project_point(&d, screen);
-	s_screen_point points[k_rectangle_outline_point_count];
+	short_point2d points[k_rectangle_outline_point_count];
 	points[0].x = (short)a.x;
 	points[0].y = (short)a.y;
 	points[1].x = (short)c.x;

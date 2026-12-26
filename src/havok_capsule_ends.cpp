@@ -2,7 +2,7 @@
 // Havok (third-party physics library): setting a capsule from its description, and finding the end of a
 // capsule's segment that lies furthest along a direction.
 #include "havok_capsule_description.h"
-#include "havok_vertex_id.h"
+#include "havok_shape_vertex_layout.h"
 #include "physics_part_tables.h"
 #include "shape_user_value.h"
 

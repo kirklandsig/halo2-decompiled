@@ -4,6 +4,7 @@
 // leaf indices for branches wholly inside the query volume.
 #include <xmmintrin.h>
 #include "havok_tree_visibility.h"
+#include "havok_query_transform.h"
 
 #define k_havok_tree_root_span 16777216.0f
 
@@ -145,7 +146,7 @@ public:
 			group->d = _mm_add_ps(distance, group->d);
 		}
 	}
-	void havok_tree_collect_within_planes(s_havok_tree_walk_state *pending, void const *root, s_havok_tree_node_box const *root_box);
+	void havok_tree_collect_within_planes(s_havok_tree_walk_state *pending, void const *root, s_havok_bounds const *root_box);
 };
 #undef c_havok_tree_plane_setup_view
 
@@ -160,7 +161,7 @@ void __cdecl havok_tree_collect_in_planes(void *tree_data, s_visibility_plane_qu
 	void const *root = tree->root;
 	walk.leaf_indices = leaf_indices;
 	s_havok_tree_walk_state pending;
-	s_havok_tree_node_box root_box;
+	s_havok_bounds root_box;
 	root_box.lower = _mm_setzero_ps();
 	long const count = query->count;
 	s_havok_plane_quad *group = walk.groups;

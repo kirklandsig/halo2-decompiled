@@ -53,7 +53,7 @@ struct s_havok_owned_island_action
 };
 
 // @retail 0x316c50
-void c_havok_island_membership::havok_island_queue_pair(s_havok_pending_island_pair const *pair)
+void c_havok_island_membership::havok_island_queue_pair(s_havok_overlap_pair const *pair)
 {
 	pairs.append_copy(*pair);
 }

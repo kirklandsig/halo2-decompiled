@@ -22,7 +22,7 @@ struct s_havok_sphere_triangle_update_point
 {
 	__m128 value;
 
-	void set_transformed(s_havok_sphere_triangle_test_transform const *transform, __m128 const *point)
+	void set_transformed(c_query_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
 		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
@@ -40,7 +40,7 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 	havok_timer_try_append("TtSphereTriangle");
 	s_havok_sphere_triangle_test_body const *a = (s_havok_sphere_triangle_test_body const *)sphere_body;
 	s_havok_sphere_triangle_test_body const *b = (s_havok_sphere_triangle_test_body const *)triangle_body;
-	s_havok_sphere_triangle_test_input const *input = (s_havok_sphere_triangle_test_input const *)query;
+	s_havok_contact_query_input const *input = (s_havok_contact_query_input const *)query;
 	s_havok_sphere_triangle_results *results = (s_havok_sphere_triangle_results *)collector;
 	s_havok_agent_contact_point *contact = &results->points->next_slot();
 	int contact_kind;
@@ -48,7 +48,7 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 		s_havok_sphere_triangle_test_shape const *sphere = a->shape;
 		s_havok_sphere_triangle_test_shape const *triangle = b->shape;
 		__m128 const *centre = &a->placement->transform.position;
-		s_havok_sphere_triangle_test_transform const *frame = &b->placement->transform;
+		c_query_transform const *frame = &b->placement->transform;
 		s_havok_sphere_triangle_update_point corners[3];
 		__m128 const *vertex = triangle->corners;
 		s_havok_sphere_triangle_update_point *corner = corners;

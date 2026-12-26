@@ -8,15 +8,9 @@
 #include "havok_multiray_convex_queries.h"
 #include "havok_pair_linear_cast.h"
 #include "havok_query_transform.h"
+#include "havok_multiray_shape.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
-
-struct s_havok_multiray_query_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	c_query_transform transform;
-};
 
 // The fourth component of the starting point holds the ray length.
 struct s_havok_multiray_query_ray
@@ -30,15 +24,6 @@ struct s_havok_multiray_query_shape
 	char unknown0[0x10];
 	s_havok_multiray_query_ray const *rays;
 	long ray_count;
-};
-
-// The convex shape takes both endpoints in its local frame.
-struct s_havok_multiray_query_cast_input
-{
-	__m128 from;
-	__m128 to;
-	long field_20;
-	long filter;
 };
 
 struct s_havok_multiray_query_cast_output
@@ -69,7 +54,7 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual c_havok_multiray_query_ray_hit cast_ray(s_havok_multiray_query_cast_input const *ray, s_havok_multiray_query_cast_output *output) const
+	virtual c_havok_multiray_query_ray_hit cast_ray(s_havok_multiray_cast_input const *ray, s_havok_multiray_query_cast_output *output) const
 	{
 		return c_havok_multiray_query_ray_hit();
 	}
@@ -79,7 +64,7 @@ struct s_havok_multiray_query_body
 {
 	void const *shape;
 	long key;
-	s_havok_multiray_query_placement const *placement;
+	s_havok_query_placement const *placement;
 	s_havok_multiray_query_body const *parent;
 };
 
@@ -117,7 +102,7 @@ void __cdecl havok_multiray_convex_closest_points(void const *multiray_body_arg,
 	s_havok_multiray_query_contact hit;
 	hit.a = multiray_body;
 	hit.b = convex_body;
-	s_havok_multiray_query_cast_input input_ray;
+	s_havok_multiray_cast_input input_ray;
 	input_ray.filter = 0;
 	for (long remaining_rays = ray_count; remaining_rays > 0; remaining_rays--)
 	{

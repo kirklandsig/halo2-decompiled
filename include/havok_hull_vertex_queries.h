@@ -4,7 +4,7 @@
 #define HAVOK_HULL_VERTEX_QUERIES_H
 
 #include <xmmintrin.h>
-#include "havok_vertex_id.h"
+#include "havok_shape_vertex_layout.h"
 
 #define k_havok_hull_vertex_block_shift 2
 #define k_havok_hull_vertex_lane_mask 3

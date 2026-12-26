@@ -513,13 +513,13 @@ void visibility_move_lit_models_first(s_bit_vector_pool *query)
 			continue;
 		}
 		s_model_tag_view *model =
-			(s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_model_tag_index_mask].bytes;
+			(s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 		if (!model || model->render_model_index == NONE)
 		{
 			continue;
 		}
 		s_render_model_tag_view *render_model =
-			(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_model_tag_index_mask].bytes;
+			(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_tag_index_mask].bytes;
 		if (render_model->light_transfer_count > 0)
 		{
 			if (i != kept)

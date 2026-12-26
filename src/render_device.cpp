@@ -1144,17 +1144,11 @@ void texture_stage_bind_render_target(short stage, short index)
 	g_texture_stage_storage.textures[1][texture_slot] = texture;
 }
 
-struct s_mask_offset
-{
-	short x;
-	short y;
-};
-
 /* The patterns repeat every 4 by 4 pixels, so opacity has this many steps. */
 enum { k_stipple_pattern_pixels = 16 };
 
 /* The order in which the pixels of a block of 4 by 4 are filled as opacity rises */
-s_mask_offset const g_stipple_pixel_order_table[k_stipple_pattern_pixels] =
+short_point2d const g_stipple_pixel_order_table[k_stipple_pattern_pixels] =
 {
 	{0, 0}, {2, 2}, {0, 2}, {2, 0},
 	{1, 1}, {3, 3}, {3, 1}, {1, 3},
@@ -5397,7 +5391,6 @@ real g_placement_fade_scale_table[3], g_placement_fade_bias_table[3];
 
 inline vector3f *vector3f_normalize_in_place(vector3f *vector);
 real g_placement_full_turn_radians = g_real_math_two_pi;
-
 
 struct s_placement_block_contents
 {

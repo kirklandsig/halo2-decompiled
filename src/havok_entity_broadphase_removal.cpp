@@ -6,13 +6,7 @@
 #include "placed_query_shape.h"
 #include "pair_island_recorder.h"
 
-struct s_havok_ended_collision_pair
-{
-	long first;
-	long second;
-};
-
-HAVOK_GROWABLE_ARRAY(s_havok_ended_pair_batch, s_havok_ended_collision_pair);
+HAVOK_GROWABLE_ARRAY(s_havok_ended_pair_batch, s_havok_overlap_pair);
 
 // The removal queue follows the additions in s_havok_island_pair_queue.
 struct s_havok_island_pending_removals
@@ -79,7 +73,7 @@ void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_isla
 				s_havok_island_pending_removals *group = (s_havok_island_pending_removals *)recorder.values.data[i];
 				long const pending_count = group->pending.size;
 				((c_havok_island_pair_collector *)group)->havok_island_update_pairs(
-					0, 0, (s_havok_stack_pair_entry *)group->pending.data, pending_count);
+					0, 0, (s_havok_overlap_pair *)group->pending.data, pending_count);
 				group->pending.resize(0);
 			}
 		}

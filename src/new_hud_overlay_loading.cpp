@@ -44,7 +44,7 @@ bool new_hud_overlay_is_ready(byte const *widget_bytes, long local_player_index)
 	if (effect_index != NONE && widget->bitmap_tag_index != NONE)
 	{
 		s_bitmap_tag *tag =
-			(s_bitmap_tag *)g_tag_instances[widget->bitmap_tag_index & k_bitmap_tag_index_mask].bytes;
+			(s_bitmap_tag *)g_tag_instances[widget->bitmap_tag_index & k_tag_index_mask].bytes;
 		long sequence_index = 0;
 		switch (layout_size)
 		{

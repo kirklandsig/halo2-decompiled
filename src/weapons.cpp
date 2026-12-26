@@ -325,20 +325,6 @@ struct s_weapon_trigger
 CHECK_OFFSET(s_weapon_trigger, flags, 4);
 CHECK_SIZE(s_weapon_trigger, 0xc);
 
-struct s_weapon_magazine
-{
-	short state;
-	short ticks;
-	short reload_reference_ticks;
-	short rounds_unloaded;
-	short rounds_loaded;
-	short rounds_fraction;
-	short remaining_load_ticks;
-	short initial_load_ticks;
-};
-
-CHECK_SIZE(s_weapon_magazine, 0x10);
-
 // The holder supplies input_commands. The weapon's pending flag tells the update loop to check its barrels.
 struct s_weapon
 {
@@ -434,15 +420,6 @@ CHECK_SIZE(s_weapon_header, 0xc);
 
 #define WEAPON_GET(index) (((s_weapon_header *)g_object_headers->data)[(index) & 0xffff].weapon)
 #define WEAPON_DEFINITION(weapon) ((s_weapon_definition *)g_tag_instances[(weapon)->definition_index & 0xffff].bytes)
-
-// Several firing paths keep a particular header table across callbacks.
-struct s_weapon_unit_header
-{
-	byte unknown00[8];
-	s_unit_record *unit;
-};
-
-CHECK_SIZE(s_weapon_unit_header, 0xc);
 
 // Disables the barrel so weapon_barrel_can_fire rejects new requests. The index must be nonnegative.
 // @retail 0x100390
@@ -2025,8 +2002,8 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 			if (TEST_FIELD_BIT(animated->in_inventory) && animated->unit_index != NONE)
 				unit_index = animated->unit_index;
 			if (unit_index != NONE &&
-				((s_weapon_unit_header *)objects->data)[unit_index & 0xffff].unit->current_weapon_index != NONE &&
-				((s_weapon_unit_header *)objects->data)[unit_index & 0xffff].unit->secondary_weapon_index != NONE)
+				((s_unit_header *)objects->data)[unit_index & 0xffff].unit->current_weapon_index != NONE &&
+				((s_unit_header *)objects->data)[unit_index & 0xffff].unit->secondary_weapon_index != NONE)
 				weapon_class = _animation_dual_weapon_class;
 			if (animation->animation_set(_string_id_current, weapon_class, _string_id_default, _animation_put_away,
 				k_weapon_animation_flags, k_channel_usual_flags))
@@ -2046,12 +2023,12 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 
 		if (TEST_FIELD_BIT(put_away->in_inventory) && put_away->unit_index != NONE)
 		{
-			short slot = ((s_weapon_unit_header *)units->data)[put_away->unit_index & 0xffff].unit->current_weapon_index;
+			short slot = ((s_unit_header *)units->data)[put_away->unit_index & 0xffff].unit->current_weapon_index;
 			long current_weapon_index = NONE;
 
 			if (slot != NONE)
 				current_weapon_index =
-					((s_weapon_unit_header *)units->data)[put_away->unit_index & 0xffff].unit->weapon_object_indices[slot];
+					((s_unit_header *)units->data)[put_away->unit_index & 0xffff].unit->weapon_object_indices[slot];
 			// Stowing checks whether this is the current weapon to match the original's code.
 			// It ignores the result.
 			volatile bool is_current = weapon_index == current_weapon_index;
@@ -2092,7 +2069,7 @@ bool weapon_consume_reserve_rounds(long magazine_index, long weapon_index, long 
 		if (weapon->unit_index != NONE && taken < count)
 		{
 			s_record_pool *pool = g_object_headers;
-			s_unit_record *unit = ((s_weapon_unit_header *)pool->data)[weapon->unit_index & 0xffff].unit;
+			s_unit_record *unit = ((s_unit_header *)pool->data)[weapon->unit_index & 0xffff].unit;
 
 			for (long i = 0; i < k_unit_weapon_slot_count; i++)
 			{
@@ -2687,13 +2664,13 @@ bool __stdcall weapon_request_unit_reload(long weapon_index, short magazine_inde
 	bool result = false;
 	if (unit_index != NONE)
 	{
-		s_unit_record *unit = ((s_weapon_unit_header *)*headers)[unit_index & 0xffff].unit;
+		s_unit_record *unit = ((s_unit_header *)*headers)[unit_index & 0xffff].unit;
 		short current_slot = unit->current_weapon_index;
 		long current_weapon = NONE;
 		if (current_slot != NONE)
 			current_weapon = unit->weapon_object_indices[current_slot];
 		bool current = weapon_index == current_weapon;
-		unit = ((s_weapon_unit_header *)*headers)[unit_index & 0xffff].unit;
+		unit = ((s_unit_header *)*headers)[unit_index & 0xffff].unit;
 		short other_slot = unit->secondary_weapon_index;
 		long other_weapon = NONE;
 		if (other_slot != NONE)
@@ -3398,12 +3375,12 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 			long owner = weapon_find_operating_unit(weapon_index);
 			if (owner != NONE)
 			{
-				s_unit_record *owner_unit = ((s_weapon_unit_header *)objects->data)[owner & 0xffff].unit;
+				s_unit_record *owner_unit = ((s_unit_header *)objects->data)[owner & 0xffff].unit;
 				if (owner_unit->controlling_player != NONE)
 					player_marker_set_activity(owner_unit->controlling_player, k_marker_activity_firing);
 			}
 		}
-		if (unit_index != NONE && ((s_weapon_unit_header *)objects->data)[unit_index & 0xffff].unit->controlling_player != NONE)
+		if (unit_index != NONE && ((s_unit_header *)objects->data)[unit_index & 0xffff].unit->controlling_player != NONE)
 			unit_camouflage_weaken(unit_index, definition->camouflage_weakening, definition->camouflage_limit);
 		weapon->heat += BARREL_SETTING(real, barrel_tag, heat_per_shot);
 		if (!TEST_FIELD_BIT(((s_weapon_item_flags_view *)weapon)->is_held_by_player) &&

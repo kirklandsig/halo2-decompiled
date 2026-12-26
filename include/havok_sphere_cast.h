@@ -4,6 +4,7 @@
 #define HAVOK_SPHERE_CAST_H
 
 #include "layout_checks.h"
+#include "havok_query_transform.h"
 #include <xmmintrin.h>
 
 /* The cast returns its one-byte result through a hidden pointer. */
@@ -11,13 +12,6 @@ struct s_havok_sphere_cast_answer
 {
 	char value;
 	s_havok_sphere_cast_answer(bool hit) : value((char)hit) {}
-};
-
-/* The caller supplies both endpoints in the sphere frame. */
-struct s_havok_sphere_cast_segment
-{
-	__m128 start;
-	__m128 end;
 };
 
 /* The caller supplies space for the first entry along the segment. */
@@ -37,7 +31,7 @@ public:
 
 	/* Return true and overwrite the hit for entry fractions in [0, 1). Tangents and rays starting
 	   inside the sphere miss and leave the hit alone. */
-	s_havok_sphere_cast_answer havok_sphere_cast_segment(s_havok_sphere_cast_segment const *segment,
+	s_havok_sphere_cast_answer havok_sphere_cast_segment(s_havok_segment const *segment,
 		s_havok_sphere_ray_hit *hit) const;
 };
 

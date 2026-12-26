@@ -9,6 +9,7 @@
 #include "havok_referenced_objects.h"
 #include "havok_components.h"
 #include "havok_object_base.h"
+#include "havok_overlap_pair.h"
 
 enum
 {
@@ -22,7 +23,7 @@ enum s_havok_world_step_flag
 	havok_world_step_flag_clear = 0
 };
 
-struct s_havok_world_allocation;
+struct s_havok_block_header;
 class c_havok_rigid_body;
 class c_havok_simulation_island;
 class c_havok_axis_sweep;
@@ -69,13 +70,6 @@ public:
 			} \
 		} \
 	};
-
-/* Each request stores two body pointers so the world can find their current islands at merge time. */
-struct s_havok_pending_island_merge
-{
-	long first;
-	long second;
-};
 
 HAVOK_WORLD_ARRAY(s_havok_groups, c_havok_body_group *)
 HAVOK_WORLD_ARRAY(s_havok_merges, s_havok_pending_island_merge)
@@ -144,7 +138,7 @@ struct s_havok_solver_iteration_factors
 };
 
 /* If construction fails, return the block using the size in its allocation header. */
-void __cdecl havok_world_free_storage(s_havok_world_allocation *object);
+void __cdecl havok_world_free_storage(s_havok_block_header *object);
 
 /* The world owns the collision system, the fixed island and the lists of active and sleeping islands. */
 class c_havok_world : public c_havok_object_base
@@ -301,7 +295,7 @@ public:
 		c_havok_world_resource_destructor *contact_threshold_listener_destructor;
 	};
 
-	REFERENCED_NEW_WITH_RELEASE(k_havok_world_allocation_tag, s_havok_world_allocation, havok_world_free_storage)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_world_allocation_tag, s_havok_block_header, havok_world_free_storage)
 
 	/* Report a version other than 0x4f4c and continue building the world from the settings. */
 	c_havok_world(s_havok_world_settings const &description, long version);

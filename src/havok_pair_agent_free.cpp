@@ -4,15 +4,8 @@
 #include "physics_allocator.h"
 #include "pair_agent_base.h"
 
-struct s_havok_pair_agent_block
-{
-	void *vtable;
-	unsigned short allocation_size;
-	short reference_count;
-};
-
 // @retail 0x2dae10
-void __cdecl havok_pair_agent_free_block(s_havok_pair_agent_block *block)
+void __cdecl havok_pair_agent_free_block(s_havok_block_header *block)
 {
 	havok_allocator()->release(block, block->allocation_size, c_havok_pair_agent_base::block_category);
 }

@@ -171,7 +171,7 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 					identity.columns[1].m128_f32[1] = 1.0f;
 					identity.columns[2].m128_f32[2] = 1.0f;
 					identity.columns[3] = _mm_setzero_ps();
-					s_extent_bounds bounds;
+					s_havok_bounds bounds;
 					shape->bounds(&identity, 0.0f, &bounds);
 					bounds.lower = _mm_sub_ps(bounds.upper, bounds.lower);
 					real width = EXTENT_MAX(bounds.lower.m128_f32[0], EXTENT_MAX(bounds.lower.m128_f32[1], bounds.lower.m128_f32[2]));

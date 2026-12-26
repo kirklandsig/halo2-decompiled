@@ -58,18 +58,11 @@ public:
 	virtual void bounds(c_query_transform const *transform, float tolerance, s_havok_mopp_cast_box *out) const {}
 };
 
-struct s_havok_mopp_cast_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	c_query_transform transform;
-};
-
 struct s_havok_mopp_cast_side
 {
 	c_havok_mopp_cast_shape const *shape;
 	long key;
-	s_havok_mopp_cast_placement const *placement;
+	s_havok_query_placement const *placement;
 	s_havok_mopp_cast_side const *parent;
 };
 

@@ -65,7 +65,6 @@ enum
 {
 	k_havok_component_alignment_bits = 4,
 
-
 	k_havok_child_shape_buffer_quads = 16,
 	k_maximum_component_contacts = 28,
 
@@ -1974,12 +1973,6 @@ void havok_constraint_pivots_get(s_havok_component_constraint const *component_j
 	}
 }
 
-struct s_component_bounds
-{
-	__m128 lower;
-	__m128 upper;
-};
-
 class c_component_bounds_lookup
 {
 public:
@@ -1991,7 +1984,7 @@ public:
 	virtual void slot5() = 0;
 	virtual void slot6() = 0;
 	virtual void slot7() = 0;
-	virtual void bounds(void *handle, s_component_bounds *output) = 0;
+	virtual void bounds(void *handle, s_havok_bounds *output) = 0;
 };
 
 struct s_component_bounds_world
@@ -2035,7 +2028,7 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 			s_component_transform_definition *definition = (s_component_transform_definition *)definition_bytes;
 			s_component_collision_model_link *model = (s_component_collision_model_link *)g_tag_instances[definition->model_index & 0xffff].bytes;
 			s_component_bounds_model *physics = (s_component_bounds_model *)g_tag_instances[model->physics_model_index & 0xffff].bytes;
-			s_component_bounds combined;
+			s_havok_bounds combined;
 			for (long i = 0; i < component->rigid_bodies.size; i++)
 			{
 				long model_body_count = component->rigid_bodies.data[i].model_body_count;
@@ -2047,7 +2040,7 @@ bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component,
 					s_component_bounds_body *node_body = &physics->bodies[body->model_body_indices[j]];
 					padding = padding > node_body->padding ? padding : node_body->padding;
 				}
-				s_component_bounds bounds;
+				s_havok_bounds bounds;
 				((s_component_bounds_world *)g_physics_simulation_world)->lookup->bounds(shape ? (byte *)shape + 0x10 : NULL, &bounds);
 				if (padding != 0.0f)
 				{

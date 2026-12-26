@@ -110,7 +110,7 @@ CHECK_OFFSET(s_combat_unit_view, crouch, 0x2c4);
 
 static inline s_combat_unit_view *combat_unit_get(long object_index)
 {
-	return (s_combat_unit_view *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	return (s_combat_unit_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))

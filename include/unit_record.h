@@ -360,7 +360,8 @@ CHECK_SIZE(s_unit_record, 0x348);
 
 /* This view of s_object_header_datum uses an s_unit_record pointer to match the original's code.
    Scripted animation loads it once for both uses. The weapon lookups there use only definition_index,
-   which all objects share. units.cpp and unit_eye_position.cpp use their own object pointer types. */
+   which all objects share. Several firing paths in weapons.cpp keep a particular header table across callbacks.
+   units.cpp and unit_eye_position.cpp use their own object pointer types. */
 struct s_unit_header
 {
 	byte unknown00[8];

@@ -7,7 +7,7 @@
 #include "havok_overlap_dispatcher.h"
 
 // The dispatcher needs both the endpoints within each pair and the pairs themselves in key order.
-void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
+void __cdecl havok_broadphase_prepare_pair_list(s_havok_overlap_pair *pairs, long count);
 
 struct s_havok_broad_phase_tolerance
 {
@@ -66,7 +66,7 @@ public:
 	long member_count;
 	char unknown44[0x68 - 0x44];
 	s_havok_island_overlap_array entries;
-	s_havok_stack_pair_entry *pending;
+	s_havok_overlap_pair *pending;
 	long pending_count;
 	char unknown7c[0x98 - 0x7c];
 	s_havok_broad_phase_tolerance *tolerance;
@@ -76,7 +76,7 @@ public:
 	s_havok_island_cache_entry *end;
 	s_havok_island_cache_entry *write;
 
-	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count, s_havok_stack_pair_entry *removed, long removed_count);
+	void havok_island_update_pairs(s_havok_overlap_pair *added, long added_count, s_havok_overlap_pair *removed, long removed_count);
 };
 
 // This view of c_havok_island_collision_detection in havok_island_step.h has the pair collector as its base to match
@@ -107,7 +107,7 @@ inline void havok_island_replace_pair_records(s_havok_island_overlap_array &entr
 // The island's callbacks merge changes into the stack buffer, advancing read and write.
 // After dispatch, the unread tail of the old list passes through unchanged.
 // @retail 0x3173f0
-void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count, s_havok_stack_pair_entry *removed, long removed_count)
+void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_overlap_pair *added, long added_count, s_havok_overlap_pair *removed, long removed_count)
 {
 	if (added_count == 0 && removed_count == 0)
 	{
@@ -265,7 +265,7 @@ void c_havok_island_collision_detection::havok_broad_phase_sweep_island(void con
 		if (capacity < size)
 		{
 			capacity *= 2;
-			havok_array_set_capacity(&added, size >= capacity ? size : capacity, sizeof(s_havok_stack_pair_entry));
+			havok_array_set_capacity(&added, size >= capacity ? size : capacity, sizeof(s_havok_overlap_pair));
 		}
 		added.size = size;
 		for (int j = 0; j < pending_count; j++)

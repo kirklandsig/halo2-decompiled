@@ -324,7 +324,7 @@ void *object_section_get_node_position(long tag, byte const *indices, long regio
 	void *result = NULL;
 	if (tag != NONE)
 	{
-		s_model_section_list_view *definition = (s_model_section_list_view *)g_tag_instances[tag & k_model_tag_index_mask].bytes;
+		s_model_section_list_view *definition = (s_model_section_list_view *)g_tag_instances[tag & k_tag_index_mask].bytes;
 		s_model_section_nodes_view *section = &definition->sections[indices[region_index]];
 		if (geometry_cache_block_acquire(&section->block, k_geometry_block_read_and_wait))
 		{

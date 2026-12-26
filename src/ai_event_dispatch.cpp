@@ -278,14 +278,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_index, long o
 	}
 }
 
-/* The iterator skips all clumps while the AI is inactive. */
-struct s_clump_walk
-{
-	s_data_datum_iterator iterator;
-	long clump_index;
-};
-
-static inline void clump_walk_begin(s_clump_walk *iterator)
+static inline void clump_walk_begin(s_clump_datum_walk *iterator)
 {
 	if (g_ai_shared_state->active)
 	{
@@ -295,7 +288,7 @@ static inline void clump_walk_begin(s_clump_walk *iterator)
 	}
 }
 
-static inline s_clump *clump_walk_step(s_clump_walk *iterator)
+static inline s_clump *clump_walk_step(s_clump_datum_walk *iterator)
 {
 	s_clump *clump = NULL;
 
@@ -374,7 +367,7 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	else if (dispatch_mode >= _ai_dispatch_nearby_nonhostile)
 	{
 		// Allow for members up to one clump radius beyond the center.
-		s_clump_walk iterator;
+		s_clump_datum_walk iterator;
 		s_clump *clump;
 
 		clump_walk_begin(&iterator);

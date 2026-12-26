@@ -11,6 +11,7 @@
 #include "havok_stack_arrays.h"
 #include "layout_checks.h"
 #include "havok_overlap_dispatcher.h"
+#include "physics_allocator.h"
 
 /* A volume keeps listeners or overlapping bodies here. The high capacity bit marks borrowed storage. */
 struct s_havok_volume_pointer_array
@@ -230,7 +231,7 @@ public:
 	CONTACT_VOLUME_SLOTS
 
 	REFERENCED_NEW_WITH_RELEASE(k_havok_volume_allocation_tag,
-		s_havok_volume_allocation_header, havok_query_volume_free_block)
+		s_havok_block_header, havok_query_volume_free_block)
 
 	s_havok_volume_pointer_array bodies;
 };
@@ -247,6 +248,6 @@ public:
 };
 
 /* Puts the smaller key first in each pair and sorts the pairs by first key, then second key. */
-void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
+void __cdecl havok_broadphase_prepare_pair_list(s_havok_overlap_pair *pairs, long count);
 
 #endif

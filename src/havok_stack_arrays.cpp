@@ -22,17 +22,17 @@ s_havok_stack_word_array::~s_havok_stack_word_array()
 // @retail 0x30d870
 s_havok_stack_pair_array::s_havok_stack_pair_array(long capacity)
 {
-	void *block = havok_stack_array_allocate((capacity * sizeof(s_havok_stack_pair_entry) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
-	data = (s_havok_stack_pair_entry *)block;
+	void *block = havok_stack_array_allocate((capacity * sizeof(s_havok_overlap_pair) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
+	data = (s_havok_overlap_pair *)block;
 	capacity_and_flags = capacity | k_havok_array_unowned_flag;
-	stack_block = (s_havok_stack_pair_entry *)block;
+	stack_block = (s_havok_overlap_pair *)block;
 	stack_capacity = capacity;
 }
 
 // @retail 0x30d900
 s_havok_stack_pair_array::~s_havok_stack_pair_array()
 {
-	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_stack_pair_entry) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_overlap_pair) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }
 
 // @retail 0x30d9a0

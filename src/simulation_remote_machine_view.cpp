@@ -30,7 +30,7 @@
 
 enum
 {
-	// The view omits _connection_client_packets_flag. Establishment enables its client through include_all_clients.
+	// The view omits _connection_client_packets_flag. Establishment enables its client through is_established.
 	k_view_handler_flags = _connection_client_unused_flag | _connection_client_retired_flag | _connection_client_can_close_flag,
 	k_simulation_owner_flag = 1 << _simulation_channel_owner,
 	k_view_stall_timeout_ms = 2000

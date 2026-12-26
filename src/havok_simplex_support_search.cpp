@@ -67,7 +67,7 @@ c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_fi
 	s_havok_shape_pair_support_view support;
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(
 		&direction, (s_havok_shape_pair_support *)&support);
-	((c_havok_simplex_builder *)this)->add((s_havok_simplex_support_vertex const *)&support);
+	((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&support);
 	__m128 const *difference = differences;
 	if (havok_simplex_support_dot3(*difference, *difference) <= 0.001f * 0.001f)
 	{
@@ -99,11 +99,11 @@ void c_havok_simplex_support_search::havok_simplex_add_second_vertex()
 	float const against_distance_squared = havok_simplex_support_dot3(against_offset, against_offset);
 	if (along_distance_squared >= against_distance_squared)
 	{
-		((c_havok_simplex_builder *)this)->add((s_havok_simplex_support_vertex const *)&along);
+		((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&along);
 	}
 	else
 	{
-		((c_havok_simplex_builder *)this)->add((s_havok_simplex_support_vertex const *)&against);
+		((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&against);
 	}
 }
 
@@ -157,10 +157,10 @@ void c_havok_simplex_support_search::havok_simplex_add_third_vertex()
 	havok_simplex_choose_farther_support(&second_perpendicular.value, differences, &second_support);
 	if (first_support.distance > second_support.distance)
 	{
-		((c_havok_simplex_builder *)this)->add((s_havok_simplex_support_vertex const *)&first_support);
+		((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&first_support);
 	}
 	else
 	{
-		((c_havok_simplex_builder *)this)->add((s_havok_simplex_support_vertex const *)&second_support);
+		((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&second_support);
 	}
 }

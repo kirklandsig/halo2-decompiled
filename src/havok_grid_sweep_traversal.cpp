@@ -172,11 +172,11 @@ __forceinline void havok_grid_scale_endpoint(__m128 &value, float factor)
 // On an axis split, a closer hit can shorten the segment enough to skip the other child.
 // The walk modifies the caller's segment in place.
 // @retail 0x301a60
-void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_grid_sweep_segment const *segment)
+void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_segment const *segment)
 {
 	unsigned char const *commands = (unsigned char const *)cells;
 	s_havok_grid_sweep_state copy;
-	s_havok_grid_sweep_segment child_segment;
+	s_havok_segment child_segment;
 	long first_offset;
 	long second_offset;
 	long key;
@@ -350,17 +350,17 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 					havok_grid_walk_sweep_cells(walk, (char const *)(commands - second_offset + first_offset), &child_segment);
 					if (end_minus_low * start_minus_low < 0.0f)
 					{
-						((s_havok_grid_sweep_segment *)segment)->start = havok_grid_sweep_lerp(
+						((s_havok_segment *)segment)->start = havok_grid_sweep_lerp(
 							segment->start, segment->end, start_minus_low / (start_minus_low - end_minus_low));
 					}
 					if (fraction < last_fraction)
 					{
 						last_fraction = fraction;
 						// The hit fraction refers to the full input path. Convert its endpoint back to this cell.
-						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(
+						((s_havok_segment *)segment)->end = _mm_sub_ps(
 							havok_grid_sweep_lerp(input->start, input->end, fraction), grid->origin);
-						havok_grid_scale_endpoint(((s_havok_grid_sweep_segment *)segment)->end, walk->scale);
-						havok_grid_subtract_offset(((s_havok_grid_sweep_segment *)segment)->end, walk->offset.value);
+						havok_grid_scale_endpoint(((s_havok_segment *)segment)->end, walk->scale);
+						havok_grid_subtract_offset(((s_havok_segment *)segment)->end, walk->offset.value);
 						if (axis < k_havok_grid_axis_count && segment->end.m128_f32[axis] < second_start)
 						{
 							return;
@@ -377,16 +377,16 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 					havok_grid_walk_sweep_cells(walk, (char const *)commands, &child_segment);
 					if (end_minus_high * start_minus_high < 0.0f)
 					{
-						((s_havok_grid_sweep_segment *)segment)->start = havok_grid_sweep_lerp(
+						((s_havok_segment *)segment)->start = havok_grid_sweep_lerp(
 							segment->start, segment->end, start_minus_high / (start_minus_high - end_minus_high));
 					}
 					if (fraction < last_fraction)
 					{
 						last_fraction = fraction;
-						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(
+						((s_havok_segment *)segment)->end = _mm_sub_ps(
 							havok_grid_sweep_lerp(input->start, input->end, fraction), grid->origin);
-						havok_grid_scale_endpoint(((s_havok_grid_sweep_segment *)segment)->end, walk->scale);
-						havok_grid_subtract_offset(((s_havok_grid_sweep_segment *)segment)->end, walk->offset.value);
+						havok_grid_scale_endpoint(((s_havok_segment *)segment)->end, walk->scale);
+						havok_grid_subtract_offset(((s_havok_segment *)segment)->end, walk->offset.value);
 						if (axis < k_havok_grid_axis_count && segment->end.m128_f32[axis] > first_end)
 						{
 							return;
@@ -456,14 +456,14 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 				if (start_minus_high * end_minus_high < 0.0f)
 				{
 					// The two adjacent vectors are start and end. flip selects the one at the low limit.
-					(&((s_havok_grid_sweep_segment *)segment)->start)[1 - flip] =
+					(&((s_havok_segment *)segment)->start)[1 - flip] =
 						havok_grid_sweep_lerp(start, end, start_minus_high / (start_minus_high - end_minus_high));
 				}
 				float const start_minus_low = start_projection - low;
 				float const end_minus_low = end_projection - low;
 				if (start_minus_low * end_minus_low < 0.0f)
 				{
-					(&((s_havok_grid_sweep_segment *)segment)->start)[flip] =
+					(&((s_havok_segment *)segment)->start)[flip] =
 						havok_grid_sweep_lerp(start, end, start_minus_low / (start_minus_low - end_minus_low));
 				}
 			}
@@ -491,10 +491,10 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			corner.m128_f32[3] = 0.0f;
 			float const factor = (float)(1 << code);
 			__m128 const factor4 = havok_grid_traversal_splat(factor);
-			havok_grid_subtract_offset(((s_havok_grid_sweep_segment *)segment)->start, corner);
-			havok_grid_subtract_offset(((s_havok_grid_sweep_segment *)segment)->end, corner);
-			((s_havok_grid_sweep_segment *)segment)->start = _mm_mul_ps(segment->start, factor4);
-			((s_havok_grid_sweep_segment *)segment)->end = _mm_mul_ps(segment->end, factor4);
+			havok_grid_subtract_offset(((s_havok_segment *)segment)->start, corner);
+			havok_grid_subtract_offset(((s_havok_segment *)segment)->end, corner);
+			((s_havok_segment *)segment)->start = _mm_mul_ps(segment->start, factor4);
+			((s_havok_segment *)segment)->end = _mm_mul_ps(segment->end, factor4);
 			copy.offset.value = _mm_mul_ps(_mm_add_ps(walk->offset.value, corner), factor4);
 			copy.precision_bits = walk->precision_bits + op;
 			copy.scale = factor * walk->scale;

@@ -15,7 +15,7 @@ void looping_sound_definition_request_first_chunks(long definition_index)
 	if (definition_index != NONE)
 	{
 		s_looping_sound_tag *definition =
-			(s_looping_sound_tag *)g_tag_instances[definition_index & k_sound_tag_index_mask].bytes;
+			(s_looping_sound_tag *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 		for (short i = 0; i < definition->track_count; i++)
 			sound_definition_request_first_chunk(definition->tracks[i].loop_sound_index);
 	}

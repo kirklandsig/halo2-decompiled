@@ -92,7 +92,7 @@ void split_screen_draw_dividers(void)
 // The bounds are fractions of the original bitmap. Null bounds draw the whole bitmap.
 // The alpha value ranges from 0 for transparent to 1 for opaque. Drawing requires a screen view.
 // @retail 0x13e703
-void bitmap_draw_about_origin(byte const *bitmap, s_bitmap_screen_position const *screen_position,
+void bitmap_draw_about_origin(byte const *bitmap, short_point2d const *screen_position,
 	box2f const *bounds, real scale, real angle, real alpha)
 {
 	box2f full_bounds = { 0.0f, 1.0f, 0.0f, 1.0f };

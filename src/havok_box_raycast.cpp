@@ -3,6 +3,7 @@
 // each face that it crosses.
 #include "box_shape.h"
 #include "havok_shape_collection.h"
+#include "havok_query_transform.h"
 
 #define k_havok_vector_xyz_mask 7
 #define k_havok_axis_last_offset 8
@@ -20,17 +21,11 @@ enum
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_vector_lane_count] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
-struct s_havok_box_cast_segment
-{
-	__m128 start;
-	__m128 end;
-};
-
 // Returns true and fills the hit on entry up to hit->fraction. The test ignores the rounding radius.
 // A start strictly inside misses, but a start on a face can hit at fraction zero when moving inward.
 // Both endpoints on or beyond the same face miss. A hit sets key to _havok_box_key_none.
 // @retail 0x2fe550
-s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_collection_ray_hit *hit) const
+s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_segment const *segment, s_havok_collection_ray_hit *hit) const
 {
 	__m128 const extents = half_extents;
 	__m128 const negative_extents = _mm_xor_ps(extents, *(__m128 const *)g_havok_vector_sign_mask);

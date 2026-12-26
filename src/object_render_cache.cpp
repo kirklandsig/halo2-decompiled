@@ -185,7 +185,7 @@ void render_model_get_shown_sections(
 	(void)&detail_level;
 	signed char *current = NULL;
 	s_render_model_tag_view *definition =
-		(s_render_model_tag_view *)g_tag_instances[render_model_index & k_model_tag_index_mask].bytes;
+		(s_render_model_tag_view *)g_tag_instances[render_model_index & k_tag_index_mask].bytes;
 	if (object_index != NONE)
 		current = object_render_state_get_permutations(object_index);
 	for (long i = 0; i < definition->region_count; ++i)

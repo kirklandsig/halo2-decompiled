@@ -166,7 +166,6 @@ struct s_havok_sphere_weld_hit
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_weld_hits, s_havok_sphere_weld_hit);
 
 struct s_havok_sphere_triangle_test_body;
-struct s_havok_sphere_triangle_test_input;
 
 class c_havok_sphere_triangle_agent;
 
@@ -266,7 +265,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			s_havok_triangle_contact_candidate *contact = &contacts.data[index];
 			contact->found = havok_sphere_triangle_get_contact(
 				(s_havok_sphere_triangle_test_body const *)a, (s_havok_sphere_triangle_test_body const *)&part,
-				(s_havok_sphere_triangle_test_input const *)input, agent->terms, (s_havok_sphere_triangle_test_contact *)contact);
+				(s_havok_contact_query_input const *)input, agent->terms, (s_havok_sphere_triangle_test_contact *)contact);
 		}
 		else
 		{

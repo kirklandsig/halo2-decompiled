@@ -32,13 +32,6 @@ __forceinline void havok_timer_add_mark(char const *label)
 	}
 }
 
-struct s_havok_distance_side_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	c_query_transform transform;
-};
-
 typedef s_havok_relative_bounds s_havok_part_search_box;
 
 // Slot 12 fills the same buffer as s_havok_overlap_key_array. Distance queries use a signed
@@ -253,8 +246,8 @@ void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *oth
 {
 	havok_timer_add_mark("LtBvTree");
 	c_query_transform a_in_b;
-	c_query_transform const *transform_b = &((s_havok_distance_side_placement const *)tree_body->placement)->transform;
-	c_query_transform const *transform_a = &((s_havok_distance_side_placement const *)other_body->placement)->transform;
+	c_query_transform const *transform_b = &((s_havok_query_placement const *)tree_body->placement)->transform;
+	c_query_transform const *transform_a = &((s_havok_query_placement const *)other_body->placement)->transform;
 	a_in_b.inverse_product(transform_b, transform_a);
 	s_havok_part_search_box bounds;
 	((c_havok_distance_shape_view const *)other_body->shape)->bounds(&a_in_b, input->tolerance, &bounds);

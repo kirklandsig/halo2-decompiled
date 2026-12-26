@@ -4,7 +4,7 @@
 
 #include "object_kinds.h"
 #include "base_definitions.h"
-#include "script_time.h"
+#include "game_time_conversion.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"

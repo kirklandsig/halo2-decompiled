@@ -171,10 +171,10 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
 			s_visibility_sphere_query query;
 			enclosed_ranges.list.indices = enclosed_ranges.indices;
 			enclosed_ranges.list.count = 0;
-			enclosed_ranges.list.capacity = (long)(k_visibility_sphere_result_capacity | k_visibility_list_is_callers_flag);
+			enclosed_ranges.list.capacity = (long)(k_visibility_sphere_result_capacity | k_havok_array_unowned_flag);
 			leaf_indices.list.indices = leaf_indices.indices;
 			leaf_indices.list.count = 0;
-			leaf_indices.list.capacity = (long)(k_visibility_sphere_result_capacity | k_visibility_list_is_callers_flag);
+			leaf_indices.list.capacity = (long)(k_visibility_sphere_result_capacity | k_havok_array_unowned_flag);
 			point3f query_center;
 			query_center.x = center->x;
 			query_center.y = center->y;
@@ -221,7 +221,7 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
 								{
 									transform4x3f transform;
 									s_render_model_tag_view *definition =
-										(s_render_model_tag_view *)g_tag_instances[tag & k_model_tag_index_mask].bytes;
+										(s_render_model_tag_view *)g_tag_instances[tag & k_tag_index_mask].bytes;
 									matrix4x3_concatenate(&nodes[bound->transform_index],
 										&definition->nodes[bound->transform_index].inverse, &transform);
 									matrix4x3_unapply_point(&transform, center, &test_center);

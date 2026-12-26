@@ -10,7 +10,7 @@ struct s_havok_transform_factory_table;
 class c_havok_triangle_sphere_agent;
 class c_havok_transform_type_view;
 struct s_havok_sphere_triangle_test_body;
-struct s_havok_sphere_triangle_test_input;
+struct s_havok_contact_query_input;
 struct s_havok_sphere_triangle_test_contact;
 
 /* Both factories use only the triangle and contact owner. The triangle must have nonzero area.
@@ -28,7 +28,7 @@ c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(
    triangle holds the signed gap in w. At zero face distance the corner order determines the normal. */
 int __cdecl havok_sphere_triangle_get_contact(
 	s_havok_sphere_triangle_test_body const *sphere_body, s_havok_sphere_triangle_test_body const *triangle_body,
-	s_havok_sphere_triangle_test_input const *input, float const *terms,
+	s_havok_contact_query_input const *input, float const *terms,
 	s_havok_sphere_triangle_test_contact *contact);
 
 #endif

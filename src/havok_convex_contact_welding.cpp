@@ -41,13 +41,6 @@ __forceinline void havok_welder_mark_time(char const *label)
 	}
 }
 
-struct s_havok_weld_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	c_query_transform transform;
-};
-
 // A wrapper stores its child in the fourth word.
 class c_havok_weld_shape
 {
@@ -76,7 +69,7 @@ struct s_havok_weld_body
 {
 	c_havok_weld_shape const *shape;
 	long key;
-	s_havok_weld_placement const *placement;
+	s_havok_query_placement const *placement;
 	s_havok_weld_body const *parent;
 
 	s_havok_weld_body() {}

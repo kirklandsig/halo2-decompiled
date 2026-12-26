@@ -17,7 +17,7 @@ public:
 };
 
 // The transform places a local corner or sphere centre in world space.
-inline void havok_multisphere_overlap_place_point(__m128 &out, s_havok_multisphere_query_transform const *frame, __m128 const &local_point)
+inline void havok_multisphere_overlap_place_point(__m128 &out, c_query_transform const *frame, __m128 const &local_point)
 {
 	out = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(frame->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00)),
@@ -25,7 +25,7 @@ inline void havok_multisphere_overlap_place_point(__m128 &out, s_havok_multisphe
 		_mm_add_ps(_mm_mul_ps(frame->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), frame->position));
 }
 
-__forceinline void havok_multisphere_overlap_place_points(__m128 *out, s_havok_multisphere_query_transform const *frame, __m128 const *in, int count)
+__forceinline void havok_multisphere_overlap_place_points(__m128 *out, c_query_transform const *frame, __m128 const *in, int count)
 {
 	for (int i = count - 1; i >= 0; i--)
 	{
@@ -46,7 +46,7 @@ void c_havok_multisphere_triangle_agent::get_penetrations(void const *multispher
 	__m128 corners[k_havok_triangle_corner_count];
 	__m128 *placed_corners = corners;
 	__m128 const *corner = triangle->corners;
-	s_havok_multisphere_query_transform const *frame = &triangle_side->placement->transform;
+	c_query_transform const *frame = &triangle_side->placement->transform;
 	for (int i = 0; i < k_havok_triangle_corner_count; i++)
 	{
 		havok_multisphere_overlap_place_point(placed_corners[i], frame, corner[i]);
@@ -80,7 +80,7 @@ void __cdecl havok_multisphere_triangle_penetrations(void const *multisphere_bod
 	__m128 corners[k_havok_triangle_corner_count];
 	__m128 *placed_corners = corners;
 	__m128 const *corner = triangle->corners;
-	s_havok_multisphere_query_transform const *frame = &triangle_side->placement->transform;
+	c_query_transform const *frame = &triangle_side->placement->transform;
 	for (int i = 0; i < k_havok_triangle_corner_count; i++)
 	{
 		havok_multisphere_overlap_place_point(placed_corners[i], frame, corner[i]);

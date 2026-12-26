@@ -7,13 +7,6 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
-struct s_havok_simplex_support_vertex
-{
-	__m128 first;
-	__m128 second;
-	__m128 second_placed;
-};
-
 // The search keeps the second support point in both local frames so it can subtract points
 // in the first frame and still recover the original pair.
 struct s_havok_shape_pair_support
@@ -46,10 +39,9 @@ public:
 	char unknown4c[4];
 	__m128 *differences;
 
-	void add(s_havok_simplex_support_vertex const *vertex);
+	void add(s_havok_shape_pair_support const *vertex);
 };
 
 CHECK_SIZE(s_havok_shape_pair_support, 0x30);
-CHECK_SIZE(s_havok_simplex_support_vertex, 0x30);
 
 #endif

@@ -40,20 +40,12 @@ public:
 	float radius;
 };
 
-/* The body's motion supplies two world centers and the current shape transform. */
-struct s_havok_convex_body_placement
-{
-	__m128 previous_position; // Fourth lane holds the distance swept by rotation
-	__m128 current_position; // Fourth lane holds the sweep fraction
-	c_query_transform transform;
-};
-
 /* The query links each child shape back to the body that supplied it. */
 struct s_havok_convex_query_body
 {
 	c_havok_pair_support_shape const *shape;
 	long key; // Child key in the parent shape
-	s_havok_convex_body_placement const *placement;
+	s_havok_query_placement const *placement;
 	s_havok_convex_query_body const *parent;
 };
 

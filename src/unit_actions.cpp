@@ -2609,9 +2609,9 @@ void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, boo
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
-	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_model_tag_index_mask].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 	s_render_model_tag_view *render_model =
-		(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_model_tag_index_mask].bytes;
+		(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_tag_index_mask].bytes;
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 	vector3f velocity;
 	transform4x3f matrix_storage;
@@ -3591,7 +3591,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 						{
 							s_object_definition *biped_definition = (s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 							s_model_tag_view *biped_model =
-								(s_model_tag_view *)g_tag_instances[biped_definition->model_tag_index & k_model_tag_index_mask].bytes;
+								(s_model_tag_view *)g_tag_instances[biped_definition->model_tag_index & k_tag_index_mask].bytes;
 
 							if (biped_model->physics_model_index != NONE)
 							{
@@ -4508,9 +4508,9 @@ bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long 
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[UNIT_RECORD_AT(unit_index)->definition_index & 0xffff].bytes;
-	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_model_tag_index_mask].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
 	s_render_model_tag_view *render_model =
-		(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_model_tag_index_mask].bytes;
+		(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_tag_index_mask].bytes;
 	s_render_model_node *root = render_model->nodes;
 	transform4x3f inverse_root = root->inverse;
 	point3f root_position = root->default_translation;

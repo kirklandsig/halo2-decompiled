@@ -9,7 +9,7 @@
 #include "havok_multisphere_triangle_geometry.h"
 
 // This applies the same local-to-world transformation as c_transformed_point::transform.
-__forceinline void __cdecl havok_multisphere_query_place_points(s_havok_multisphere_query_transform const *transform, __m128 *out, __m128 const *point, int count)
+__forceinline void __cdecl havok_multisphere_query_place_points(c_query_transform const *transform, __m128 *out, __m128 const *point, int count)
 {
 	while (--count >= 0)
 	{
@@ -72,7 +72,7 @@ void __cdecl havok_multisphere_triangle_closest_points(void const *multisphere_b
 			float const radii = sphere->m128_f32[3] + triangle->radius;
 			s_havok_point_triangle_distance closest;
 			havok_triangle_get_point_distance(centre, corners, terms, &closest);
-			if (radii + ((s_havok_multisphere_query_input const *)input)->tolerance > closest.distance)
+			if (radii + ((s_havok_contact_query_input const *)input)->tolerance > closest.distance)
 			{
 				__m128 const contact_offset = _mm_set_ss(triangle->radius - closest.distance);
 				__m128 const scale = _mm_shuffle_ps(contact_offset, contact_offset, 0);

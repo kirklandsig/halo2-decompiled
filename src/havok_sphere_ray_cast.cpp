@@ -20,7 +20,7 @@ inline float havok_sphere_ray_dot3(__m128 const &a, __m128 const &b)
 // When the closest point on the line is more than ten radii ahead, the quadratic uses that
 // point as its origin to reduce rounding error. The hit fraction still refers to the original segment.
 // @retail 0x2deda0
-s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
+s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
 	float radius_squared = radius * radius;
 	__m128 start = segment->start;

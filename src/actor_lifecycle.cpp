@@ -503,7 +503,7 @@ void actor_refresh_movement_state(long actor_index)
 		{
 			long resolved = carrier;
 			long root = object_get_controlling_parent(carrier);
-			if (((s_moving_object_header *)g_object_headers->data)[root & 0xffff].type == _object_kind_vehicle)
+			if (((s_object_header_view *)g_object_headers->data)[root & 0xffff].type == _object_kind_vehicle)
 				resolved = root;
 			s_unit_record *carrier_object = (s_unit_record *)moving_object_get(resolved);
 			actor->vehicle_index = resolved;
@@ -541,7 +541,7 @@ void actor_refresh_movement_state(long actor_index)
 		parent_index = object->parent_index;
 		if (parent_index != NONE)
 		{
-			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[parent_index & 0xffff];
+			s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[parent_index & 0xffff];
 			if ((1 << header->type) & k_object_unit_mask)
 			{
 				parent = (s_unit_record *)header->object;
@@ -599,7 +599,7 @@ void actor_refresh_movement_state(long actor_index)
 		if (actor->is_gunner)
 		{
 			long holder_index = actor->weapon_holder_index;
-			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[holder_index & 0xffff];
+			s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[holder_index & 0xffff];
 			s_unit_record *holder = (s_unit_record *)header->object;
 			byte aim_along_facing = 0;
 			if (header->type == _object_kind_vehicle)

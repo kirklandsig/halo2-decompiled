@@ -4,19 +4,7 @@
 #include <xmmintrin.h>
 #include "havok_shape_type_names.h"
 #include "layout_checks.h"
-
-struct s_havok_multisphere_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_multisphere_query_placement
-{
-	__m128 previous_position;
-	__m128 current_position;
-	s_havok_multisphere_query_transform transform;
-};
+#include "havok_query_transform.h"
 
 struct s_havok_multisphere_query_triangle
 {
@@ -42,18 +30,10 @@ struct s_havok_multisphere_query_body
 {
 	void const *shape;
 	long key;
-	s_havok_multisphere_query_placement const *placement;
+	s_havok_query_placement const *placement;
 	s_havok_multisphere_query_body const *parent;
 };
 
-struct s_havok_multisphere_query_input
-{
-	long field_0;
-	long field_4;
-	float tolerance;
-};
-
-CHECK_OFFSET(s_havok_multisphere_query_placement, transform, 0x20);
 CHECK_OFFSET(s_havok_multisphere_query_shape, count, 0xc);
 CHECK_OFFSET(s_havok_multisphere_query_shape, spheres, 0x10);
 CHECK_SIZE(s_havok_multisphere_query_shape, 0x90);

@@ -33,7 +33,7 @@ struct s_havok_sphere_update_results
 // The contact lies halfway between the two surfaces along the line of centres.
 // If the owner returns 0xffff for a new contact, the agent discards the result.
 // @retail 0x2efe60
-void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input, s_havok_sphere_update_results *results)
+void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input, s_havok_sphere_update_results *results)
 {
 	havok_timer_try_append("TtSphereSphere");
 	s_havok_sphere_contact_shape const *a_shape = first_body->shape;

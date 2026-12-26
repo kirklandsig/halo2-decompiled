@@ -281,7 +281,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 		triangle->triangle_index = NONE;
 		triangle->render_model_index = NONE;
 		triangle->collision_model_index = NONE;
-		s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+		s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 		// The section: that of the permutation that the region shows, at the detail level for the light
 		byte *regions;
 		long region_count;

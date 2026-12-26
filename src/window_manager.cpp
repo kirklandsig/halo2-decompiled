@@ -1532,19 +1532,10 @@ void window_manager_initialize()
 	memset(&g_window_manager.message_local_time, 0, sizeof(g_window_manager.message_local_time));
 }
 
-/* a short_rectangle2d, copied as a whole */
-struct s_short_rectangle_edges
-{
-	short top;
-	short left;
-	short bottom;
-	short right;
-};
-
 // @retail 0x147cbc
-void window_fill_rectangle(s_short_rectangle_edges const *rectangle, dword color)
+void window_fill_rectangle(short_rectangle2d const *rectangle, dword color)
 {
-	s_short_rectangle_edges bounds = *rectangle;
+	short_rectangle2d bounds = *rectangle;
 	/* The original keeps this parameter on the stack; taking the address does that here. */
 	dword const *color_reference = &color;
 	interface_rectangle_fill((short_rectangle2d const *)&bounds, *color_reference);
@@ -1554,7 +1545,7 @@ void window_fill_rectangle(s_short_rectangle_edges const *rectangle, dword color
 // @retail 0x147cdb
 void c_render_window::window_fill_background(dword color)
 {
-	s_short_rectangle_edges bounds = *(s_short_rectangle_edges const *)this;
+	short_rectangle2d bounds = *(short_rectangle2d const *)this;
 	short top = -bounds.top;
 	short left = -bounds.left;
 	bounds.top += top;

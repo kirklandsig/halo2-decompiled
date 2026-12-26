@@ -89,8 +89,8 @@ public:
 class c_havok_island_pair_update_view
 {
 public:
-	void havok_island_update_pairs(s_havok_stack_pair_entry *added, long added_count,
-		s_havok_stack_pair_entry *removed, long removed_count);
+	void havok_island_update_pairs(s_havok_overlap_pair *added, long added_count,
+		s_havok_overlap_pair *removed, long removed_count);
 };
 #undef c_havok_island_pair_update_view
 

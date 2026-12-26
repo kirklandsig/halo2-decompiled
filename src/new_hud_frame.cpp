@@ -41,13 +41,7 @@ extern color3f const g_motion_sensor_blip_color_table[k_sensor_blip_type_count] 
 };
 
 /* the motion sensor's offset in pixels from the bottom left corner of the safe area, for each layout size */
-struct s_screen_offset
-{
-	short x;
-	short y;
-};
-
-extern s_screen_offset const g_new_hud_motion_sensor_offset_table[k_hud_layout_size_count] =
+extern short_point2d const g_new_hud_motion_sensor_offset_table[k_hud_layout_size_count] =
 	{ { 41, -42 }, { 31, -31 }, { 31, -31 } };
 
 /* The original puts no function in line from here on. */

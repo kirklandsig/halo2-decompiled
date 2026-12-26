@@ -3,12 +3,6 @@
 // a contact in the world.
 #include "havok_box_contact_candidate.h"
 
-struct s_havok_edge_contact_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
 struct s_havok_edge_contact_key
 {
 	unsigned short index;
@@ -40,7 +34,7 @@ struct s_havok_world_edge_contact
 void c_havok_edge_contact_builder::havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const
 {
 	out->id = key->id;
-	s_havok_edge_contact_transform const *first_transform = transform;
+	c_query_transform const *first_transform = transform;
 	__m128 const local_point = feature->point;
 	out->point = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(first_transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00)),

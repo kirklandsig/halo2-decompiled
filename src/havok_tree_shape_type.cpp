@@ -34,7 +34,7 @@ void *c_physics_model_shape_tree::get_type_descriptor()
     return &g_havok_tree_shape_type;
 }
 
-void c_physics_model_shape_tree::get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const
+void c_physics_model_shape_tree::get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_bounds &bounds) const
 {
 	((c_havok_shape_ray_query const *)child)->bounds(&transform, tolerance, (s_havok_shape_collection_bounds *)&bounds);
 }

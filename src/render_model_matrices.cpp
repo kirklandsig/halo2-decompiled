@@ -22,7 +22,7 @@ enum
 // @retail 0x137650
 long render_model_count_matrices(long model_index, long detail_level, byte const *region_sections)
 {
-	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 	long count;
 
 	if (model->flags & k_render_model_has_region_nodes_flag)
@@ -51,7 +51,7 @@ long render_model_count_matrices(long model_index, long detail_level, byte const
 // @retail 0x1376c0
 long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes)
 {
-	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
+	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 
 	for (long node_index = 0; node_index < model->node_count; node_index++)
 	{

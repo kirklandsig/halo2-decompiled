@@ -24,7 +24,6 @@
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
 #include "base_definitions.h"
-#include "script_time.h"
 #include "main_globals.h"
 #include "globals.h"
 #include "cache_tag_instances.h"

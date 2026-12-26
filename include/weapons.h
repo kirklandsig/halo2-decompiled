@@ -113,7 +113,7 @@ enum
 };
 
 /* Each magazine counts down separately to the load event and the end of the reload animation. */
-struct s_magazine_state_view
+struct s_weapon_magazine
 {
 	short state;  /* e_magazine_states */
 	short ticks;  /* ticks left in this phase, or NONE without a timer */
@@ -124,11 +124,11 @@ struct s_magazine_state_view
 	short remaining_load_ticks;  /* NONE without a pending load event */
 	short initial_load_ticks;  /* original countdown for the halfway test */
 };
-CHECK_OFFSET(s_magazine_state_view, ticks, 2);
-CHECK_OFFSET(s_magazine_state_view, reload_reference_ticks, 4);
-CHECK_OFFSET(s_magazine_state_view, rounds_unloaded, 6);
-CHECK_OFFSET(s_magazine_state_view, rounds_loaded, 8);
-CHECK_SIZE(s_magazine_state_view, 0x10);
+CHECK_OFFSET(s_weapon_magazine, ticks, 2);
+CHECK_OFFSET(s_weapon_magazine, reload_reference_ticks, 4);
+CHECK_OFFSET(s_weapon_magazine, rounds_unloaded, 6);
+CHECK_OFFSET(s_weapon_magazine, rounds_loaded, 8);
+CHECK_SIZE(s_weapon_magazine, 0x10);
 
 /* The control packet consumes the barrel's unreported dry fire. s_weapon_barrel in weapons.cpp
    describes the rest of its firing and recovery state. */
@@ -221,7 +221,7 @@ struct s_weapon_firing_view
 		char primary_trigger_code;
 		s_trigger_state_view triggers[k_weapon_trigger_slots];
 	};
-	s_magazine_state_view magazines[k_weapon_magazine_slots];
+	s_weapon_magazine magazines[k_weapon_magazine_slots];
 	long overheat_effect_index;  /* NONE without an effect */
 	long last_shot_time;  /* game tick */
 	long last_target_time;  /* game tick of the last target update */

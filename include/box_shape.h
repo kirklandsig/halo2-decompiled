@@ -58,7 +58,7 @@ struct s_havok_box_cast_result
 	s_havok_box_cast_result(bool value_) : value((char)value_) {}
 };
 
-struct s_havok_box_cast_segment;
+struct s_havok_segment;
 struct s_havok_collection_ray_hit;
 
 // The cast uses the half extents of c_box_shape and ignores its rounding radius.
@@ -68,7 +68,7 @@ public:
 	char unknown0[0x10];
 	__m128 half_extents;
 
-	s_havok_box_cast_result havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_collection_ray_hit *hit) const;
+	s_havok_box_cast_result havok_box_cast_ray(s_havok_segment const *segment, s_havok_collection_ray_hit *hit) const;
 };
 
 #endif

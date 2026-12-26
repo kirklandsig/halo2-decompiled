@@ -17,10 +17,10 @@ inline float havok_point_bounds_min(float a, float b)
 // in their fourth component.
 // @retail 0x2fe730
 void __cdecl havok_compute_strided_point_bounds(
-	const void *points, long count, long stride, s_havok_point_array_bounds *output)
+	const void *points, long count, long stride, s_havok_bounds *output)
 {
 	float const *point = (float const *)points;
-	s_havok_point_array_bounds &out = *output;
+	s_havok_bounds &out = *output;
 	out.lower.m128_f32[0] = point[0];
 	out.lower.m128_f32[1] = point[1];
 	out.lower.m128_f32[2] = point[2];

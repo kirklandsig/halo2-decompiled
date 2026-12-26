@@ -36,10 +36,11 @@ enum e_havok_shape_type
 	_havok_shape_type_empty = 27
 };
 
-/* Sphere and triangle agents cache four barycentric terms from the three corners.
+/* A capsule has two end points. Sphere and triangle agents cache four barycentric terms from the three corners.
    A multisphere agent keeps one contact ID per sphere. An unused ID is 0xffff. */
 enum
 {
+	k_capsule_endpoint_count = 2,
 	k_havok_multisphere_capacity = 8,
 	k_havok_triangle_corner_count = 3,
 	k_havok_triangle_term_count = 4,

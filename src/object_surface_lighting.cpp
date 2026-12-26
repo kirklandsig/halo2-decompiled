@@ -1585,7 +1585,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 		if (section_index != NONE)
 		{
 			s_render_model_tag_view *definition =
-				(s_render_model_tag_view *)g_tag_instances[triangle->render_model_index & k_model_tag_index_mask].bytes;
+				(s_render_model_tag_view *)g_tag_instances[triangle->render_model_index & k_tag_index_mask].bytes;
 			s_draw_geometry *geometry = TABLE_ENTRY(s_model_section_record, definition->sections, section_index)->geometry;
 			word const *corners = geometry->indices + triangle->first_index;
 			// Only light transfer changes the return code. Mesh colors alone can fill the sample while the result

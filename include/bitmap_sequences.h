@@ -8,8 +8,6 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-#define k_bitmap_tag_index_mask 0xffff
-
 /* Sprite tags select parts of images. */
 enum e_bitmap_kind
 {

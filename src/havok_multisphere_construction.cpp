@@ -23,7 +23,7 @@ void *c_havok_allocated_sphere_set::get_type_descriptor()
 void c_havok_allocated_sphere_set::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
 	((c_sphere_set_shape const *)this)->c_sphere_set_shape::get_bounds(
-		(s_havok_multisphere_transform const *)transform, tolerance, (s_havok_multisphere_bounds *)out);
+		(c_query_transform const *)transform, tolerance, (s_havok_bounds *)out);
 }
 
 c_havok_ray_test_result c_havok_allocated_sphere_set::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const

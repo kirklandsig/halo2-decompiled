@@ -286,7 +286,7 @@ long first_person_character_to_interface(long character)
 void first_person_nodes_remap(transform4x3f const *base, transform4x3f *model_nodes, long model_node_capacity,
 	transform4x3f const *nodes, long const *node_map, long render_model_index)
 {
-	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[render_model_index & k_model_tag_index_mask].bytes;
+	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[render_model_index & k_tag_index_mask].bytes;
 	long count = model->node_count;
 	long model_node_index;
 
@@ -1717,10 +1717,10 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 			first_person_object_definition_get((s_object_common_datum *)weapon_object);
 		long interface_index = first_person_character_to_interface(user->character_index);
 		s_render_model_tag_view *weapon_model = (s_render_model_tag_view *)
-			g_tag_instances[definition->player_animations[interface_index].render_model_index & k_model_tag_index_mask].bytes;
+			g_tag_instances[definition->player_animations[interface_index].render_model_index & k_tag_index_mask].bytes;
 		s_render_model_tag_view *arms_model = (s_render_model_tag_view *)
 			g_tag_instances[((s_first_person_globals_view *)g_globals_tag)->representations[
-				user->character_index].arms_render_model_index & k_model_tag_index_mask].bytes;
+				user->character_index].arms_render_model_index & k_tag_index_mask].bytes;
 		s_animation_state *state = &weapon->animation;
 		c_animation_channel channel;
 		byte *orientations;
@@ -1972,7 +1972,7 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 						if (arms_render_model_index != NONE && weapon_render_model_index != NONE)
 						{
 							s_render_model_tag_view *arms_definition =
-								(s_render_model_tag_view *)g_tag_instances[arms_render_model_index & k_model_tag_index_mask].bytes;
+								(s_render_model_tag_view *)g_tag_instances[arms_render_model_index & k_tag_index_mask].bytes;
 
 							// Resolve the pair against the arms and weapon models separately.
 							long arms_group_index = render_model_marker_group_index(arms_render_model_index, iterator.marker_name);
@@ -1982,7 +1982,7 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 							{
 								s_render_model_marker_group *arms_group = &arms_definition->marker_groups[arms_group_index];
 								s_render_model_marker_group *weapon_group = &((s_render_model_tag_view *)
-									g_tag_instances[weapon_render_model_index & k_model_tag_index_mask].bytes)->marker_groups[weapon_group_index];
+									g_tag_instances[weapon_render_model_index & k_tag_index_mask].bytes)->marker_groups[weapon_group_index];
 
 								/* Read this way to match the original's code. */
 								long arms_marker_count = *(volatile long *)&arms_group->marker_count;
@@ -2060,7 +2060,7 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 					if (model_index != NONE)
 					{
 						long render_model_index = ((s_model_tag_view *)
-							g_tag_instances[model_index & k_model_tag_index_mask].bytes)->render_model_index;
+							g_tag_instances[model_index & k_tag_index_mask].bytes)->render_model_index;
 
 						if (render_model_index != NONE)
 						{
@@ -2127,9 +2127,9 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 				if (count < maximum_count && body_render_model_index != NONE && unit_render_model_index != NONE && unit_nodes)
 				{
 					s_render_model_tag_view *unit_model =
-						(s_render_model_tag_view *)g_tag_instances[unit_render_model_index & k_model_tag_index_mask].bytes;
+						(s_render_model_tag_view *)g_tag_instances[unit_render_model_index & k_tag_index_mask].bytes;
 					s_render_model_tag_view *body =
-						(s_render_model_tag_view *)g_tag_instances[body_render_model_index & k_model_tag_index_mask].bytes;
+						(s_render_model_tag_view *)g_tag_instances[body_render_model_index & k_tag_index_mask].bytes;
 
 					// The body borrows the unit's pose only if the nodes agree. A model
 					// can also hide the body until the camera tilts down far enough.

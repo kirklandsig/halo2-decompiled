@@ -10,8 +10,6 @@
 #include "vehicle_sphere_shapes.h"
 #include "vehicle_tag_definition.h"
 
-#define k_external_child_storage 0x80000000
-
 enum
 {
 	k_model_shape_reference_count = 0x80,
@@ -28,7 +26,7 @@ inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *list, 
 	*(long volatile *)&user_value = 0;
 	*(long volatile *)&shape_count = count;
 	*(s_vehicle_sphere_set_child *volatile *)&sphere_set_children = list;
-	*(dword volatile *)&capacity_and_flags = count | k_external_child_storage;
+	*(dword volatile *)&capacity_and_flags = count | k_havok_array_unowned_flag;
 }
 
 inline c_physics_model_shape_list::c_physics_model_shape_list(s_vehicle_sphere_set_child *list, long count)

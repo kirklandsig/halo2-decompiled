@@ -838,7 +838,7 @@ void game_engine_record_betrayal_assist(long victim_index, long player_index, s_
 	}
 }
 
-void player_hint_build_quad(s_hint_screen_bounds const *bounds, point2f *points, long first_corner);
+void player_hint_build_quad(short_rectangle2d const *bounds, point2f *points, long first_corner);
 
 enum
 {
@@ -859,7 +859,7 @@ enum
 // The local player's HUD style selects the panel textures. An unset shader or bitmap allows
 // text alone. If a configured texture is unavailable, the caller skips the text too.
 // @retail 0x1e9140
-bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
+bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 {
 	s_hud_globals_definition *definition = g_hud_tag_settings;
 	long shader_index = definition->hint_shader_index;
@@ -913,7 +913,7 @@ bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 		if (result)
 		{
 			// Inset the text bounds and translate them into screen coordinates.
-			s_hint_screen_bounds inner;
+			short_rectangle2d inner;
 			inner.left = bounds->left + k_hint_panel_inset;
 			inner.top = bounds->top + k_hint_panel_inset;
 			inner.right = bounds->right - k_hint_panel_inset;
@@ -924,7 +924,7 @@ bool __stdcall player_hint_draw_background(s_hint_screen_bounds const *bounds)
 			inner.top += g_render_view_storage.camera.top;
 
 			// Fill the center with the whole texture.
-			s_hint_screen_bounds piece = inner;
+			short_rectangle2d piece = inner;
 			real coordinates[4];
 			coordinates[0] = 0.0f;
 			coordinates[1] = 1.0f;
@@ -1137,14 +1137,14 @@ void player_hint_draw(long local_player_index)
 	limits.bottom = (short)(center_y + half_height);
 
 	// Wait for the panel textures before showing the message.
-	if (player_hint_draw_background((s_hint_screen_bounds const *)&limits))
+	if (player_hint_draw_background((short_rectangle2d const *)&limits))
 		text_draw_string(&limits, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
 }
 
 /* first_corner selects which point receives the top left corner. The remaining corners
    follow clockwise, rotating the texture in quarter turns. The point pointers match the original's code. */
 // @retail 0x1e90b0
-void player_hint_build_quad(const s_hint_screen_bounds *bounds, point2f *points, long first_corner)
+void player_hint_build_quad(const short_rectangle2d *bounds, point2f *points, long first_corner)
 {
 	real left = (real)bounds->left;
 	real right = (real)bounds->right;

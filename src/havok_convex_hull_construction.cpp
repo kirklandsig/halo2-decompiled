@@ -44,7 +44,7 @@ void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride_by
 	}
 
 	// The bounds use the original point count and stride.
-	s_havok_point_array_bounds bounds;
+	s_havok_bounds bounds;
 	havok_compute_strided_point_bounds(points, count, stride_bytes, &bounds);
 	centre.set_add(bounds.lower, bounds.upper);
 	centre.scale(0.5f);

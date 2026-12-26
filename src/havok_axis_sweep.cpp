@@ -179,7 +179,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 		sweep->scale = _mm_set_ps1(1.0f);
 		float low = 10.0f;
 		float high = 11.0f;
-		s_havok_sweep_bounds probe;
+		s_havok_bounds probe;
 		s_havok_bounds16 quantized;
 		for (int step = 0; step < k_havok_sweep_bias_search_steps; step++)
 		{

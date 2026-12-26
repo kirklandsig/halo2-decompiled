@@ -68,7 +68,7 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	walk.half_extents.value = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), input_->half_extents);
 	char const *const &cells = grid->cells;
 	walk.diagonal_reach = havok_grid_sum_half_extents(input_->half_extents) * 3.0f;
-	s_havok_grid_sweep_segment segment;
+	s_havok_segment segment;
 	__m128 const origin = grid->origin;
 	segment.start = _mm_sub_ps(input_->start, origin);
 	segment.end = _mm_sub_ps(input_->end, origin);

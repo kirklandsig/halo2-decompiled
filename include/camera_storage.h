@@ -7,15 +7,6 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* Screen edges in pixels, measured from the upper left. */
-struct short_rectangle2d
-{
-	short top;
-	short left;
-	short bottom;
-	short right;
-};
-
 /* The full picture and the area left after allowing for the edges a television may cut off. */
 struct s_screen_rectangles
 {

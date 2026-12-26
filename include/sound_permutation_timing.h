@@ -7,12 +7,10 @@
 #include "globals.h"
 #include "sound_definition_records.h"
 
-#define k_sound_tag_index_mask 0xffff
-
 /* The low half of a valid sound tag index selects its entry in the map. */
 static inline s_sound_definition *sound_definition_get(long definition_index)
 {
-	return (s_sound_definition *)g_tag_instances[definition_index & k_sound_tag_index_mask].bytes;
+	return (s_sound_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 }
 
 /* Return the indexed rate limit, or NULL for NONE. */

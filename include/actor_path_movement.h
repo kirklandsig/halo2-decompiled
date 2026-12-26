@@ -171,18 +171,6 @@ CHECK_OFFSET(s_actor_moving, launch_horizontal_speed, offsetof(s_actor_view, lau
 CHECK_OFFSET(s_actor_moving, launch_vertical_speed, offsetof(s_actor_view, launch_vertical_speed));
 CHECK_OFFSET(s_actor_moving, vehicle_turn, 0x654);
 
-/* This is the same slot as s_object_header_view in slot_handler.h. Keeping it here lets
-   movement look up both units and vehicles without including the behavior headers. */
-struct s_moving_object_header
-{
-	short salt;
-	byte flags;
-	byte type;
-	short cluster_index;
-	short size; /* Allocated bytes. */
-	byte *object;
-};
-
 /* The arrival test reads the unit or vehicle through its object header. */
 struct s_moving_object
 {
@@ -198,7 +186,7 @@ inline s_actor_moving *actor_moving_get(long actor_index)
 
 inline s_moving_object *moving_object_get(long object_index)
 {
-	return (s_moving_object *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	return (s_moving_object *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
 /* Return the goal override or the vehicle or character radius, with a minimum of 0.2 units. */

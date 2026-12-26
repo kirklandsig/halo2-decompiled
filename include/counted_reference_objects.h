@@ -3,9 +3,9 @@
 #ifndef COUNTED_REFERENCE_OBJECTS_H
 #define COUNTED_REFERENCE_OBJECTS_H
 
-#include "havok_capsule_endpoints.h"
 #include "havok_shape_type_names.h"
 #include "havok_referenced_objects.h"
+#include "havok_query_transform.h"
 #include <xmmintrin.h>
 
 enum
@@ -77,7 +77,7 @@ public:
 	/* An entry hit writes the fraction along the segment and the outward normal.
 	   A segment starting inside the capsule misses. */
 	virtual struct s_havok_sphere_cast_answer cast_ray(
-		struct s_havok_sphere_cast_segment const *segment, struct s_havok_sphere_ray_hit *hit) const;
+		struct s_havok_segment const *segment, struct s_havok_sphere_ray_hit *hit) const;
 	virtual void collect_hit(void const *query, struct s_havok_hit_body_view const *body,
 		class c_havok_ray_hit_collector *collector) const;
 	virtual struct s_havok_shape_vertex_layout get_descriptor() const;

@@ -4,7 +4,6 @@
 #ifndef PHYSICS_PART_TABLES_H
 #define PHYSICS_PART_TABLES_H
 
-#include "havok_capsule_endpoints.h"
 #include "havok_shape_type_names.h"
 #include "base_definitions.h"
 #include <xmmintrin.h>
@@ -34,7 +33,7 @@ public:
 struct s_havok_shape_transform;
 struct s_havok_shape_bounds;
 struct s_havok_sphere_cast_answer;
-struct s_havok_sphere_cast_segment;
+struct s_havok_segment;
 struct s_havok_sphere_ray_hit;
 struct s_havok_hit_body_view;
 class c_havok_ray_hit_collector;
@@ -89,7 +88,7 @@ public:
 	/* Maximum vertex projection plus the radius. */
 	virtual float reach(__m128 const *direction) const;
 	virtual s_havok_sphere_cast_answer cast_ray(
-		s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const = 0;
+		s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const = 0;
 	virtual void collect_hit(
 		void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
 };
@@ -110,7 +109,7 @@ public:
 	virtual void get_bounds(
 		s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const;
 	virtual s_havok_sphere_cast_answer cast_ray(
-		s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const;
+		s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const;
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
 	/* get_vertices returns out with the origin and the radius in the fourth lane.
 	   The other vertex queries write zero in all four lanes, regardless of direction or index. */
@@ -179,7 +178,7 @@ public:
 	virtual void get_bounds(
 		s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const;
 	virtual s_havok_sphere_cast_answer cast_ray(
-		s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const;
+		s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const;
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
 	/* Returns the start of the endpoint array regardless of index. */
 	virtual long *get_vertex_storage(long index);

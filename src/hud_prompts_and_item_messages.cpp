@@ -460,7 +460,7 @@ void hud_draw_teammate_marker(long player_index)
 			bitmap_tag_get_sequence_bitmap(interface_globals_tag_at(_interface_tag_teammate_marker), 0, 0);
 		if (bitmap_request_texture((s_bitmap_view *)bitmap, 0.0f))
 		{
-			s_bitmap_screen_position screen;
+			short_point2d screen;
 			screen.x = (short)(real_to_long(projected.x) - g_render_view_storage.camera.left);
 			screen.y = (short)(real_to_long(projected.y) - g_render_view_storage.camera.top);
 			real fraction = 1.0f - ((-transformed.z - g_render_view_storage.camera.near_distance) *

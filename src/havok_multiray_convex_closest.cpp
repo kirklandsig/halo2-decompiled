@@ -7,22 +7,6 @@
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
-struct s_havok_multiray_agent_cast_input
-{
-	__m128 from;
-	__m128 to;
-	long field_20;
-	long filter;
-};
-
-struct s_havok_multiray_agent_cast_output
-{
-	__m128 normal;
-	float field_10;
-	float fraction;
-	char unknown18[8];
-};
-
 // The cast returns the hit flag through a hidden result pointer.
 class c_havok_multiray_agent_ray_hit
 {
@@ -44,7 +28,7 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual c_havok_multiray_agent_ray_hit cast_ray(s_havok_multiray_agent_cast_input const *input, s_havok_multiray_agent_cast_output *ray_output) const
+	virtual c_havok_multiray_agent_ray_hit cast_ray(s_havok_multiray_cast_input const *input, s_havok_multiray_cast_output *ray_output) const
 	{
 		c_havok_multiray_agent_ray_hit result;
 		result.value = false;
@@ -52,17 +36,11 @@ public:
 	}
 };
 
-struct s_havok_multiray_agent_motion
-{
-	char unknown0[0x20];
-	c_query_transform transform;
-};
-
 struct s_havok_multiray_agent_body
 {
 	void const *shape;
 	long key;
-	s_havok_multiray_agent_motion const *motion;
+	s_havok_query_placement const *motion;
 };
 
 struct s_havok_multiray_agent_contact
@@ -95,17 +73,17 @@ void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(
 	c_query_transform multiray_in_convex;
 	multiray_in_convex.inverse_product(&convex_body->motion->transform, &ray_body->motion->transform);
 	int const count = rays->ray_count;
-	s_havok_multiray_agent_ray const *current_ray = rays->rays;
+	s_havok_segment const *current_ray = rays->rays;
 	s_havok_multiray_agent_contact touch;
 	touch.first = ray_body;
 	touch.second = convex_body;
-	s_havok_multiray_agent_cast_input ray;
+	s_havok_multiray_cast_input ray;
 	ray.filter = 0;
 	for (int i = count; i > 0; i--)
 	{
 		ray.from = multiray_in_convex.apply(current_ray->start);
 		ray.to = multiray_in_convex.apply(current_ray->end);
-		s_havok_multiray_agent_cast_output output;
+		s_havok_multiray_cast_output output;
 		output.fraction = 1.0f;
 		c_havok_multiray_agent_ray_hit hit = convex->cast_ray(&ray, &output);
 		if (hit.value)

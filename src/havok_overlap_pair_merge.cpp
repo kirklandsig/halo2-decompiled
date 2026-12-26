@@ -214,7 +214,7 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 		// Returning before out advances leaves this slot available for the next insertion.
 		if (!island->can_add_pairs_directly)
 		{
-			((c_havok_island_membership *)island)->havok_island_queue_pair((s_havok_pending_island_pair const *)pair);
+			((c_havok_island_membership *)island)->havok_island_queue_pair((s_havok_overlap_pair const *)pair);
 			return;
 		}
 		if (!first->fixed && !second->fixed)

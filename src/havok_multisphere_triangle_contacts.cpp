@@ -10,7 +10,7 @@
 #include "havok_multisphere_triangle_geometry.h"
 
 // Only x, y and z enter the transform. The radius stays in the original sphere vector.
-inline __m128 havok_multisphere_update_place_point(s_havok_multisphere_query_transform const *transform, __m128 const *point)
+inline __m128 havok_multisphere_update_place_point(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 local_point = *point;
 	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), transform->position);
@@ -60,7 +60,7 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 	// Transform the triangle corners into world space.
 	__m128 corners[k_havok_triangle_corner_count];
 	{
-		s_havok_multisphere_query_transform const *frame = &triangle_side->placement->transform;
+		c_query_transform const *frame = &triangle_side->placement->transform;
 		__m128 const *corner = triangle->corners;
 		__m128 *placed = corners;
 		for (int count = k_havok_triangle_corner_count; count != 0; count--)
@@ -76,7 +76,7 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 	__m128 const *first_sphere = spheres->spheres;
 	__m128 centres[k_havok_multisphere_capacity];
 	{
-		s_havok_multisphere_query_transform const *frame = &multisphere_side->placement->transform;
+		c_query_transform const *frame = &multisphere_side->placement->transform;
 		__m128 const *sphere = first_sphere;
 		__m128 *placed = centres;
 		for (int i = sphere_count - 1; i >= 0; i--)
@@ -98,7 +98,7 @@ void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(vo
 		float const radii = radius + triangle->radius;
 		s_havok_point_triangle_distance closest;
 		havok_triangle_get_point_distance(centre, corners, terms, &closest);
-		if (radii + ((s_havok_multisphere_query_input const *)input)->tolerance > closest.distance)
+		if (radii + ((s_havok_contact_query_input const *)input)->tolerance > closest.distance)
 		{
 			// Place the contact on the sphere surface and acquire or reuse its ID.
 			s_havok_multisphere_kept_contacts *contacts = results->contacts;

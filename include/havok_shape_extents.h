@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"
+#include "havok_query_transform.h"
 #include <xmmintrin.h>
 
 enum { k_havok_transform_column_count = 4 };
@@ -25,12 +26,6 @@ static __forceinline bool shape_kind_is_list(long kind)
 		(kind > _havok_shape_type_list - 1 && kind <= _havok_shape_type_triangle_collection);
 }
 
-struct s_extent_bounds
-{
-	__m128 lower;
-	__m128 upper;
-};
-
 class c_extent_shape
 {
 public:
@@ -40,7 +35,7 @@ public:
 	virtual void slot3() {}
 	virtual void slot4() {}
 	virtual long shape_kind() { return 0; }
-	virtual void bounds(s_extent_transform const *transform, real tolerance, s_extent_bounds *result) {}
+	virtual void bounds(s_extent_transform const *transform, real tolerance, s_havok_bounds *result) {}
 	virtual void slot7() {}
 	virtual void slot8() {}
 	virtual void slot9() {}

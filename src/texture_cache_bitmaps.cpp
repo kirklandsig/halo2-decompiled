@@ -56,8 +56,7 @@ enum
 	k_texture_cache_recent_frames = 5,  /* also protected from ordinary loads */
 	k_texture_loan_long_updates = 90,
 	k_last_texture_wait_frame = 1,
-	k_shared_texture_mipmap_count = 0,
-	k_request_salt_shift = 16
+	k_shared_texture_mipmap_count = 0
 };
 
 #define k_texture_cache_page_mask 0xfffff000
@@ -663,7 +662,7 @@ void texture_cache_empty_everything(void)
 		while ((index = slot_walk_find_used(requests, index + 1)) != NONE)
 		{
 			s_texture_cache_request *request = (s_texture_cache_request *)(requests->data + requests->size * index);
-			long datum_index = (request->salt << (long)k_request_salt_shift) | index;
+			long datum_index = (request->salt << (long)k_record_pool_salt_shift) | index;
 			request->bitmap->flags &= ~k_bitmap_is_requested_flag;
 			record_pool_release(requests, datum_index);
 		}

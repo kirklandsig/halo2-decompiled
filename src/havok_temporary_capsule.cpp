@@ -50,7 +50,7 @@ float c_havok_temporary_capsule::reach(__m128 const *direction) const
 }
 
 /* Slots 8 and 9 use havok_capsule_cast_segment and havok_shape_report_hit. */
-s_havok_sphere_cast_answer c_havok_temporary_capsule::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
+s_havok_sphere_cast_answer c_havok_temporary_capsule::cast_ray(s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
 	return temporary_capsule_as_physics_capsule(this)->c_physics_capsule_shape::cast_ray(segment, hit);
 }

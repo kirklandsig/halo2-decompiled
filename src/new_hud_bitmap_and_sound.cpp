@@ -25,7 +25,7 @@ void new_hud_get_widget_bitmap(long local_player_index, s_new_hud_bitmap_widget 
 	*bitmap_index = NONE;
 	if (widget->shader_index != NONE && widget->bitmap_tag != NONE)
 	{
-		s_bitmap_tag const *tag = (s_bitmap_tag const *)g_tag_instances[widget->bitmap_tag & k_bitmap_tag_index_mask].bytes;
+		s_bitmap_tag const *tag = (s_bitmap_tag const *)g_tag_instances[widget->bitmap_tag & k_tag_index_mask].bytes;
 		long sequence_index = 0;
 		switch (layout_size)
 		{

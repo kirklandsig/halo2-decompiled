@@ -3,6 +3,7 @@
 // transform.
 #include <xmmintrin.h>
 #include "havok_box_transformed_bounds.h"
+#include "havok_query_transform.h"
 
 enum
 {
@@ -20,12 +21,6 @@ struct s_havok_box_bounds_transform
 	__m128 translation;
 };
 
-struct s_havok_transformed_box_bounds
-{
-	__m128 lower;
-	__m128 upper;
-};
-
 // Computes the lower and upper corners of the transformed box in out. The reach along each axis of the
 // world is the sum of the absolute values of the three turned half extents, and the tolerance is added to it.
 // get_bounds includes the box's rounding radius in tolerance. The order of the operations is there to match the
@@ -34,7 +29,7 @@ struct s_havok_transformed_box_bounds
 void __cdecl havok_box_compute_transformed_bounds(void const *box_transform, const __m128 *half_extents, float tolerance, void *out)
 {
 	s_havok_box_bounds_transform const *transform = (s_havok_box_bounds_transform const *)box_transform;
-	s_havok_transformed_box_bounds *bounds = (s_havok_transformed_box_bounds *)out;
+	s_havok_bounds *bounds = (s_havok_bounds *)out;
 	__m128 *upper = &bounds->upper;
 	__m128 *lower = &bounds->lower;
 	__m128 const extents = *half_extents;

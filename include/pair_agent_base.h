@@ -6,12 +6,13 @@
 
 #include "pair_agent_allocation.h"
 #include "havok_reference_base.h"
+#include "physics_allocator.h"
 
 /* Every pair agent is reference counted and uses allocation tag 0x1a. */
 class c_havok_pair_agent_base : public c_havok_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_pair_agent_block,
+	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_block_header,
 		havok_pair_agent_free_block)
 	c_havok_pair_agent_base() {}
 	explicit c_havok_pair_agent_base(e_havok_preserve_reference_count keep) : c_havok_reference_base(keep) {}

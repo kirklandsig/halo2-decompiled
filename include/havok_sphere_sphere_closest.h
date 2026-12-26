@@ -5,7 +5,7 @@
 
 class c_havok_sphere_pair_agent;
 struct s_havok_sphere_contact_body;
-struct s_havok_sphere_contact_input;
+struct s_havok_contact_query_input;
 class c_havok_sphere_contact_collector;
 
 /* Only the contact manager is used. The new agent has no contact yet. */
@@ -16,6 +16,6 @@ c_havok_sphere_pair_agent *__cdecl havok_sphere_sphere_agent_create(
    The normal points toward the first centre and defaults to positive X for coincident centres. */
 void __cdecl havok_sphere_sphere_closest_points(
 	s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body,
-	s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector);
+	s_havok_contact_query_input const *input, c_havok_sphere_contact_collector *collector);
 
 #endif

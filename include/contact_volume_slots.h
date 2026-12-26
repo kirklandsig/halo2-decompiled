@@ -6,12 +6,12 @@
 #include <xmmintrin.h>
 #include <stddef.h>
 
-struct s_havok_volume_allocation_header;
+struct s_havok_block_header;
 struct s_havok_volume_cast_request;
 class c_havok_query_volume_shape;
 
 /* Returns the block to the physics allocator using the size stored in the object. */
-void __cdecl havok_query_volume_free_block(s_havok_volume_allocation_header *object);
+void __cdecl havok_query_volume_free_block(s_havok_block_header *object);
 
 /* placed_query_shape.h and havok_transform_query_volume.h declare the same volume over different bases.
    Both use this virtual table order and keep the overlapping bodies at 0xc0.

@@ -17,7 +17,7 @@ inline __m128 havok_box_face_broadcast_side(float value)
 }
 
 // Places a point by a transform.
-inline __m128 havok_box_face_transform_point(s_havok_relative_box_transform const *transform, __m128 const *point)
+inline __m128 havok_box_face_transform_point(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 const p = *point;
 	__m128 const z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);

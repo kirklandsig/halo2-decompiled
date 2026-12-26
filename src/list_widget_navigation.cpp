@@ -634,12 +634,12 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 		short width = 0;
 		short height = 0;
 		s_widget_group_definition *skin = (s_widget_group_definition *)ui_definition_get_skin(definition->skin_index);
-		s_widget_point point;
+		short_point2d point;
 		s_widget_bounds bounds;
 		long i;
 
 		// Place the next row below the children of the current one.
-		point = *(s_widget_point const *)&definition->x;
+		point = *(short_point2d const *)&definition->x;
 		for (i = 0; i < definition->item_count && item; i++)
 		{
 			s_widget_bounds child_extents;

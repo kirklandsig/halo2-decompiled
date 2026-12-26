@@ -406,7 +406,7 @@ static inline short heading_unit_get_state(s_heading_unit *unit)
 bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	s_heading_unit *unit = (s_heading_unit *)((s_moving_object_header *)g_object_headers->data)[actor->unit_index & 0xffff].object;
+	s_heading_unit *unit = (s_heading_unit *)((s_object_header_view *)g_object_headers->data)[actor->unit_index & 0xffff].object;
 	bool result = false;
 
 	if (unit->object_type == _object_kind_biped)

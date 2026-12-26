@@ -10,12 +10,7 @@
 #include <math.h>
 #include "havok_sphere_capsule_queries.h"
 #include "havok_triangle_distance_queries.h"
-
-struct s_havok_sphere_capsule_sphere
-{
-	char unknown0[0xc];
-	float radius;
-};
+#include "sphere_pair_agent.h"
 
 struct s_havok_sphere_capsule_capsule
 {
@@ -24,30 +19,18 @@ struct s_havok_sphere_capsule_capsule
 	__m128 ends[2];
 };
 
-struct s_havok_sphere_capsule_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_sphere_capsule_motion
-{
-	char unknown0[0x20];
-	s_havok_sphere_capsule_transform transform;
-};
-
 struct s_havok_sphere_capsule_body
 {
 	void const *shape;
 	long key;
-	s_havok_sphere_capsule_motion const *motion;
+	s_havok_query_placement const *motion;
 };
 
 struct s_havok_sphere_capsule_world_point
 {
 	__m128 value;
 
-	void set_transformed(s_havok_sphere_capsule_transform const *transform, __m128 const *point)
+	void set_transformed(c_query_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
 		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
@@ -55,13 +38,6 @@ struct s_havok_sphere_capsule_world_point
 		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, 0x00));
 		value = _mm_add_ps(_mm_add_ps(x, y), z);
 	}
-};
-
-struct s_havok_sphere_capsule_input
-{
-	long field_0;
-	long field_4;
-	float tolerance;
 };
 
 // The fourth component of the point holds the signed separation. Negative values mean overlap.
@@ -137,15 +113,15 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 	havok_timer_try_append("TtSphereCapsule");
 	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)sphere_body;
 	s_havok_sphere_capsule_body const *b = (s_havok_sphere_capsule_body const *)capsule_body;
-	s_havok_sphere_capsule_input const *input = (s_havok_sphere_capsule_input const *)query;
+	s_havok_contact_query_input const *input = (s_havok_contact_query_input const *)query;
 	s_havok_sphere_capsule_results *results = (s_havok_sphere_capsule_results *)collector;
 	s_havok_sphere_capsule_kept_contact *contact = &results->contacts->next_slot();
-	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)a->shape;
+	s_havok_sphere_contact_shape const *sphere = (s_havok_sphere_contact_shape const *)a->shape;
 	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
 	s_havok_sphere_capsule_world_point ends[2];
 	__m128 const *vertex = capsule->ends;
-	s_havok_sphere_capsule_transform const *transform = &b->motion->transform;
+	c_query_transform const *transform = &b->motion->transform;
 	s_havok_sphere_capsule_world_point *end = ends;
 	for (int count = 2; count != 0; count--)
 	{
@@ -236,9 +212,9 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 {
 	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)a_;
 	s_havok_sphere_capsule_body const *b = (s_havok_sphere_capsule_body const *)b_;
-	s_havok_sphere_capsule_input const *input = (s_havok_sphere_capsule_input const *)input_;
+	s_havok_contact_query_input const *input = (s_havok_contact_query_input const *)input_;
 	havok_timer_try_append("TtSphereCapsule");
-	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)a->shape;
+	s_havok_sphere_contact_shape const *sphere = (s_havok_sphere_contact_shape const *)a->shape;
 	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
 	s_havok_sphere_capsule_contact contact;
@@ -246,7 +222,7 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 	contact.b = b;
 	s_havok_sphere_capsule_world_point ends[2];
 	__m128 const *vertex = capsule->ends;
-	s_havok_sphere_capsule_transform const *transform = &b->motion->transform;
+	c_query_transform const *transform = &b->motion->transform;
 	s_havok_sphere_capsule_world_point *end = ends;
 	for (int count = 2; count != 0; count--)
 	{
@@ -329,12 +305,12 @@ void __cdecl havok_sphere_capsule_closest_points(void const *sphere_body, void c
 void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *sphere_body, s_havok_sphere_capsule_body const *capsule_body, void const *input, c_havok_capsule_overlap_collector *collector)
 {
 	havok_timer_try_append("TtSphereCapsule");
-	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)sphere_body->shape;
+	s_havok_sphere_contact_shape const *sphere = (s_havok_sphere_contact_shape const *)sphere_body->shape;
 	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)capsule_body->shape;
 	__m128 const *centre = &sphere_body->motion->transform.position;
 	s_havok_sphere_capsule_world_point ends[2];
 	__m128 const *vertex = capsule->ends;
-	s_havok_sphere_capsule_transform const *transform = &capsule_body->motion->transform;
+	c_query_transform const *transform = &capsule_body->motion->transform;
 	s_havok_sphere_capsule_world_point *end = ends;
 	for (int count = 2; count != 0; count--)
 	{

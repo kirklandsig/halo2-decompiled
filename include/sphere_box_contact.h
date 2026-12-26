@@ -34,19 +34,12 @@ struct s_havok_rounded_box_geometry
 	__m128 half_extents;
 };
 
-/* Each body's motion supplies its current transform. */
-struct s_havok_sphere_box_placement
-{
-	char previous_and_current_positions[0x20]; // Two vectors before the transform. A placed query uses its bounds here.
-	c_query_transform transform;
-};
-
 /* One side of the pair passed to the collision agent. */
 struct s_havok_sphere_box_body
 {
 	void const *shape;
 	long key; // Child key in the parent shape, -1 for a standalone shape.
-	s_havok_sphere_box_placement const *motion;
+	s_havok_query_placement const *motion;
 };
 
 /* Only the maximum gap between surfaces matters to this query. */
