@@ -18,6 +18,30 @@ enum
 
 enum
 {
+	k_actor_priority_none = 0,
+	k_actor_priority_minimum = 1,
+	k_actor_priority_high = 3,
+	k_actor_result_continue = -2,
+	k_actor_result_abort = -3
+};
+
+// The melee request selects the strike animation before airborne overrides.
+enum
+{
+	_actor_strike_normal = 0,
+	_actor_strike_rear = 1,
+	_actor_strike_restricted = 2,
+	_actor_strike_extended = 3
+};
+
+enum
+{
+	k_behavior_type_word_shift = 5,
+	k_behavior_type_bit_mask = 31
+};
+
+enum
+{
 	_actor_aim_requested = 2,
 	_actor_aim_while_moving = 3,
 	_actor_aim_to_fire = 4
@@ -33,6 +57,8 @@ enum
 // Handler masks use bits 0 to 9 for alertness, 10 for walking, 11 for driving and 12 for riding.
 enum
 {
+	k_any_alert_on_foot_or_driver_mask = 0xfff,
+	k_target_search_states = 0xffc, // Alert states 2 through 9 on foot or driving.
 	k_any_alert_driver_mask = 0xbff,
 	k_any_alert_on_foot_mask = 0x7ff,
 	k_retreat_wait_states = 0x1ffc,
@@ -73,6 +99,9 @@ enum
 	_behavior_target_search = 0x22,
 	_behavior_inspect = 0x23,
 	_behavior_track_target = 0x24,
+	_behavior_share_sightings = 0x25,
+	_behavior_search_area = 0x26,
+	_behavior_after_search = 0x27,
 	_behavior_request_support = 0x28,
 	_behavior_cover_group = 0x2a,
 	_behavior_take_cover = 0x2b,
@@ -96,6 +125,7 @@ enum
 	_behavior_retreat_casualty = 0x3f,
 	_behavior_retreat_pressure = 0x40,
 	_behavior_retreat_proximity = 0x41,
+	_behavior_aggression_trigger = 0x42,
 	_behavior_retreat_surprise = 0x43,
 	_behavior_retreat_overheat = 0x44,
 	_behavior_rally = 0x46,
@@ -133,6 +163,7 @@ enum
 	_behavior_squad_area = 0x6b,
 	_behavior_point_circuit = 0x6c,
 	_behavior_patrol_route = 0x6d,
+	_behavior_group_pause = 0x70,
 	_behavior_swarm_root = 0x72,
 	_behavior_release_creature = 0x77,
 	_behavior_group_assault = 0x78,
@@ -141,6 +172,7 @@ enum
 	_behavior_vehicle_melee = 0x7c,
 	_behavior_hold_formation = 0x7e,
 	_behavior_provoke_ally = 0x7f,
+	_behavior_impulse_reaction = 0x80,
 	_behavior_path_recovery = 0x81,
 	_behavior_deploy_weapon = 0x82
 };
@@ -149,6 +181,30 @@ enum
 {
 	k_flee_request_ticks = 1,
 	k_flee_request_priority = 3
+};
+
+// Members of a joint search compare their targets before sharing sightings.
+struct s_target_search_slot
+{
+	s_slot_header header;
+	bool unknown0c;
+	byte unknown0d;
+	short duration_ticks;
+	short callout_delay_ticks;
+	byte unknown12[2];
+	long start_time;
+	long prop_ref_index;
+	byte unknown1c[sizeof(s_slot) - 0x1c];
+};
+CHECK_SIZE(s_target_search_slot, sizeof(s_slot));
+CHECK_OFFSET(s_target_search_slot, prop_ref_index, 0x18);
+
+enum
+{
+	k_joint_invitation_priority = 3,
+	k_joint_pair_size = 2,
+	k_joint_behavior_flag = 1,
+	_joint_running = 1
 };
 
 /* In behavior 4 the actor runs the script named by its active_command_script_index. */
@@ -255,12 +311,20 @@ CHECK_SIZE(s_counter_behavior_state, 0x40);
 struct s_vehicle_board_slot_state
 {
 	s_slot_header header;
-	byte unknown0c[0x1b - 0xc];
+	long prop_ref_index;
+	long vehicle_index;
+	short target_seat_index;
+	short boarding_seat_index;
+	bool entry_complete;
+	bool requested_target_seat;
+	bool can_approach_vertically;
 	bool has_aim_direction;
 	point3f aim_direction;
 	byte unknown28[0x40 - 0x28];
 };
 CHECK_SIZE(s_vehicle_board_slot_state, 0x40);
+CHECK_OFFSET(s_vehicle_board_slot_state, target_seat_index, 0x14);
+CHECK_OFFSET(s_vehicle_board_slot_state, entry_complete, 0x18);
 CHECK_OFFSET(s_vehicle_board_slot_state, aim_direction, 0x1c);
 
 /* behavior type 0x15: the actor keeps its distance from its target */

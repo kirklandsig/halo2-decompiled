@@ -1,33 +1,41 @@
 // @flags /O2 /arch:SSE /Gr
-/* The impulse reaction behavior (type 0x80): a strong impulse briefly puts the actor in a reaction pose. */
+// A strong impulse briefly puts the actor in a reaction pose.
+
 #include "base_definitions.h"
-#include "slot_handler.h"
+#include "actor_behavior.h"
 #include "actor_behavior_impulse_reaction.h"
 #include "character_tag_accessors.h"
 #include "x87_round.h"
 
-/* The behavior's state: the ticks left and the direction of the impulse. */
-struct s_slot_80
+enum
 {
-	s_slot_header header;
-	short ticks;
-	byte unknown0e[2];
-	vector3f vector;
-	byte unknown1c[0x40 - 0x1c];
+	_animation_mode_impulse_reaction = 0x70000c9
 };
 
-// Returns priority three if the actor has received an impulse above its character's reaction threshold.
+#define k_impulse_forward_threshold 0.1
+
+struct s_impulse_reaction_slot
+{
+	s_slot_header header;
+	short remaining_ticks;
+	byte unknown0e[2];
+	vector3f impulse_direction;
+	byte unknown1c[sizeof(s_slot) - 0x1c];
+};
+
+CHECK_SIZE(s_impulse_reaction_slot, sizeof(s_slot));
+
 // @retail 0x1b7740
 short __stdcall actor_behavior_impulse_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (actor_get(actor_index)->has_pending_impulse)
-		result = 3;
+		result = k_actor_priority_high;
 	return result;
 }
 
-// Saves the impulse direction; its strength scales the random part of the time above the lower bound.
+// Saves the impulse direction. Its strength scales the random part of the time above the lower bound.
 // @retail 0x1b7770
 bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 {
@@ -36,15 +44,17 @@ bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 
 	if (actor->has_pending_impulse)
 	{
-		s_character_vitality_settings *bounds = (s_character_vitality_settings *)character_vitality_settings_get(actor->character_index);
+		s_character_vitality_settings *vitality =
+			(s_character_vitality_settings *)character_vitality_settings_get(actor->character_index);
 
-		if (bounds->impulse_time_upper > 0.0f)
+		if (vitality->impulse_time_upper > 0.0f)
 		{
-			s_slot_80 *state = (s_slot_80 *)slot;
-			real offset = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.0f, bounds->impulse_time_upper - bounds->impulse_time_lower);
-			real seconds = bounds->impulse_time_lower + offset * actor->impulse_magnitude;
-			state->ticks = (short)real_to_long(seconds * g_game_time_globals->ticks_per_second);
-			state->vector = actor->impulse_direction;
+			s_impulse_reaction_slot *state = (s_impulse_reaction_slot *)slot;
+			real extra_seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
+				0.0f, vitality->impulse_time_upper - vitality->impulse_time_lower);
+			real seconds = vitality->impulse_time_lower + extra_seconds * actor->impulse_magnitude;
+			state->remaining_ticks = (short)real_to_long(seconds * g_game_time_globals->ticks_per_second);
+			state->impulse_direction = actor->impulse_direction;
 			result = true;
 		}
 	}
@@ -54,28 +64,27 @@ bool __stdcall actor_behavior_impulse_start(long actor_index, s_slot *slot)
 // @retail 0x1b7850
 void __stdcall actor_behavior_impulse_tick(long actor_index, s_slot *slot)
 {
-	s_slot_80 *state = (s_slot_80 *)slot;
+	s_impulse_reaction_slot *state = (s_impulse_reaction_slot *)slot;
 
-	state->ticks--;
+	state->remaining_ticks--;
 }
 
-// Requests the reaction pose and prevents firing. The actor moves along the impulse only if its
-// direction has a dot product greater than 0.1 with the actor's forward vector.
+// Let the impulse carry the actor forward only if it pushes along the facing direction.
 // @retail 0x1b7860
 void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_80 *state = (s_slot_80 *)slot;
+	s_impulse_reaction_slot *state = (s_impulse_reaction_slot *)slot;
 
-	actor->requested_animation_mode = 0x70000c9;
-	if (dot3f(&state->vector, &actor->forward) > 0.1)
+	actor->requested_animation_mode = _animation_mode_impulse_reaction;
+	if (dot3f(&state->impulse_direction, &actor->forward) > k_impulse_forward_threshold)
 	{
 		actor->has_direct_movement = true;
-		actor->direct_movement_vector = state->vector;
+		actor->direct_movement_vector = state->impulse_direction;
 	}
 	actor->wants_to_fire = false;
-	actor->aiming_mode = 2;
-	actor->aiming_direction_type = 0;
+	actor->aiming_mode = _actor_aim_requested;
+	actor->aiming_direction_type = _actor_direction_path;
 }
 
 // Ends the impulse reaction when the timer reaches zero.
@@ -83,22 +92,23 @@ void __stdcall actor_behavior_impulse_shake_set_pose(long actor_index, s_slot *s
 short __stdcall actor_behavior_impulse_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	long result = (long)g_actor_behavior_result_continue;
-	s_slot_80 *state = (s_slot_80 *)slot;
+	s_impulse_reaction_slot *state = (s_impulse_reaction_slot *)slot;
 
-	if (state->ticks <= 0)
+	if (state->remaining_ticks <= 0)
 		result = (long)g_actor_behavior_result_none;
 	return result;
 }
 
-long g_actor_behavior_impulse_mask = 0x7ff;
+long g_actor_behavior_impulse_mask = k_any_alert_on_foot_mask;
 
 s_slot_handler_2 g_actor_behavior_impulse_reaction =
 {
 	{
-		0x80, 2, 0, -2, 0,
+		_behavior_impulse_reaction, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 		actor_behavior_impulse_priority, actor_behavior_impulse_evaluate, actor_behavior_impulse_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	0, actor_behavior_impulse_tick, actor_behavior_impulse_shake_set_pose
 };
-static c_slot_mask_initializer actor_impulse_reaction_initialize_mask(g_actor_behavior_impulse_reaction.head.mask, g_actor_behavior_impulse_mask);
+static c_slot_mask_initializer actor_impulse_reaction_initialize_mask(g_actor_behavior_impulse_reaction.head.mask,
+	g_actor_behavior_impulse_mask);

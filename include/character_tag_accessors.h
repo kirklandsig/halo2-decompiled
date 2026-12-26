@@ -317,6 +317,22 @@ void *__fastcall actor_get_character_evasion_settings(long actor_index);
 /* the settings for taking cover (block 5) */
 void *__fastcall actor_get_character_cover_settings(long actor_index);
 
+// The search draws its duration in seconds. Inspection uses the same block to score distances.
+struct s_character_tracking_settings
+{
+	union
+	{
+		dword flags;
+		byte low_flags;
+	};
+	real minimum_time;
+	real maximum_time;
+	real minimum_inspection_distance;
+	real full_score_distance;
+};
+CHECK_SIZE(s_character_tracking_settings, 0x14);
+CHECK_OFFSET(s_character_tracking_settings, minimum_inspection_distance, 0xc);
+
 /* the settings for tracking a target (block 7) */
 void *__fastcall actor_get_character_tracking_settings(long actor_index);
 

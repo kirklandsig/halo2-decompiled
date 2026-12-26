@@ -7,8 +7,7 @@
 #include "base_definitions.h"
 #include "actor_datum.h"
 #include "unit_record.h"
-#include "slot_handler.h"
-#include "ai_object_iterators.h"
+#include "actor_behavior.h"
 #include "props.h"
 #include "object_markers.h"
 #include "actor_behavior_taunt.h"
@@ -18,34 +17,46 @@
 #include "actor_threat_assessment.h"
 #include "actor_behavior_command_script.h"
 #include "actor_targeting.h"
-#include "actor_props.h"
 #include "unit_animation_control.h"
 
-/* What the taunt keeps in its slot: the ticks left. */
-struct s_slot_79_state
+enum
 {
-	s_slot_header header;
-	short timer;
-	byte unknown0e[0x40 - 0xe];
+	_weapon_slot_first = 0,
+	_weapon_slot_second = 1,
+	_weapon_slot_third = 2,
+	k_no_weapon_slot = 0xff,
+	_marker_first_weapon_slot = 0xb000683,
+	_marker_third_weapon_slot = 0xf000684,
+	_marker_second_weapon_slot = 0xe000685,
+	k_blast_enemy_threshold = 3
 };
 
-/* The character's taunt settings give the damage threshold and duration in seconds.
-   Nonpositive values select the defaults. */
-struct s_character_79_view
+#define k_first_slot_range_scale 1.5f
+#define k_blast_enemy_radius 2.5f
+#define k_blast_friendly_radius 3.f
+#define k_default_taunt_threshold 0.35f
+#define k_default_taunt_seconds 5.f
+
+struct s_taunt_slot
+{
+	s_slot_header header;
+	short remaining_ticks;
+	byte unknown0e[sizeof(s_slot) - 0xe];
+};
+
+// Nonpositive damage thresholds or durations select the defaults.
+struct s_character_taunt_settings
 {
 	byte unknown0[4];
 	real threshold;
-	real duration;
+	real duration_seconds;
 };
 
-struct s_actor_79_view
-{
-	byte unknown000[0x318];
-	real damage_since_taunt;
-};
+CHECK_SIZE(s_taunt_slot, sizeof(s_slot));
+CHECK_OFFSET(s_character_taunt_settings, duration_seconds, 8);
 
-short g_actor_behavior_taunt_done = -1;
-short g_actor_behavior_taunt_continue = -2;
+short g_actor_behavior_taunt_done = NONE;
+short g_actor_behavior_taunt_continue = k_actor_result_continue;
 
 short __stdcall actor_behavior_taunt_priority(long actor_index);
 short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool active);
@@ -54,25 +65,27 @@ bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot);
 s_slot_handler_2 g_actor_behavior_taunt =
 {
 	{
-		0x79, 2, NONE, -2, 0,
+		_behavior_taunt, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
 		actor_behavior_taunt_priority, actor_behavior_taunt_evaluate, actor_behavior_taunt_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	0, 0, slot_proc_nothing
 };
 
-short g_actor_behavior_choose_weapon_done = -1;
+short g_actor_behavior_choose_weapon_done = NONE;
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot);
-s_slot_handler_0 g_actor_behavior_choose_weapon = {0x7b, 0, 0x7ff, -2, 0, actor_behavior_choose_weapon_trigger};
+s_slot_handler_0 g_actor_behavior_choose_weapon =
+{
+	_behavior_choose_weapon, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
+	actor_behavior_choose_weapon_trigger
+};
 
-// Unless firing_state is 2, the actor chooses among three slots by target strength and distance.
-// Each needs a marker and weapon settings. Slots 1 and 2 use different markers but both look up
-// the weapon in slot 1, as in the original.
+// Between bursts, choose a weapon for the target and the nearby group.
 // @retail 0x257320
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (actor->prop_ref_index != NONE && actor->firing_state != 2)
+	if (actor->prop_ref_index != NONE && actor->firing_state != _actor_firing_burst)
 	{
 		s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
 		s_prop_datum *target = prop_ref_get(actor->prop_ref_index);
@@ -86,46 +99,60 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 		real x_offset = target_position->x - actor->position.x;
 		real y_offset = target_position->y - actor->position.y;
 		real horizontal_distance = (real)sqrt(y_offset * y_offset + x_offset * x_offset);
+
+		// The second and third markers both use the weapon in the second slot.
+		// Keep the separate unit lookups so the compiler reloads the slots between calls.
 		s_object_marker marker;
-		long weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[0];
-		if (weapon_index != NONE && object_find_markers(actor->unit_index, 0xb000683, &marker, 1, false) > 0)
-			first_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
-		long third_weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[1];
-		if (third_weapon_index != NONE && object_find_markers(actor->unit_index, 0xf000684, &marker, 1, false) > 0)
-			third_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, object_get(third_weapon_index)->tag_index);
-		weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[1];
-		if (weapon_index != NONE && object_find_markers(actor->unit_index, 0xe000685, &marker, 1, false) > 0)
-			second_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
+		long weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[_weapon_slot_first];
+		if (weapon_index != NONE && object_find_markers(actor->unit_index, _marker_first_weapon_slot, &marker, 1, false) > 0)
+			first_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index,
+				object_get(weapon_index)->tag_index);
+		long weapon_for_third_marker =
+			((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[_weapon_slot_second];
+		if (weapon_for_third_marker != NONE && object_find_markers(actor->unit_index, _marker_third_weapon_slot,
+			&marker, 1, false) > 0)
+			third_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index,
+				object_get(weapon_for_third_marker)->tag_index);
+		weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[_weapon_slot_second];
+		if (weapon_index != NONE && object_find_markers(actor->unit_index, _marker_second_weapon_slot, &marker, 1, false) > 0)
+			second_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index,
+				object_get(weapon_index)->tag_index);
+
+		// Keep the first slot longer against a strong target when it is already selected.
 		long chosen_slot;
 		if (first_settings && ((is_strong_target && (!second_settings || second_settings->minimum_range > horizontal_distance ||
-			(current_slot == 0 && second_settings->minimum_range * 1.5f > horizontal_distance))) ||
+			(current_slot == _weapon_slot_first &&
+				second_settings->minimum_range * k_first_slot_range_scale > horizontal_distance))) ||
 			(!third_settings && (!second_settings || second_settings->minimum_range > target->distance))))
 		{
-			chosen_slot = 0;
+			chosen_slot = _weapon_slot_first;
 		}
 		else if (second_settings && (horizontal_distance >= second_settings->minimum_range &&
-			(actor_behavior_find_level(actor_index, 0x1e) != NONE || is_strong_target) || !third_settings))
+			(actor_behavior_find_level(actor_index, _behavior_suppressive_fire) != NONE || is_strong_target) ||
+				!third_settings))
 		{
-			chosen_slot = 1;
+			chosen_slot = _weapon_slot_second;
 		}
 		else if (third_settings)
 		{
-			chosen_slot = 2;
+			chosen_slot = _weapon_slot_third;
 			if (second_settings)
 			{
 				short enemy_count = 0;
-				/* Prefer slot 1 for four or more enemies within 2.5 units and no ally within 3. */
-				if (actor_is_blast_area_safe(actor_index, target_position, 2.5f, 3.f, &enemy_count) && enemy_count > 3)
-					chosen_slot = 1;
+				// Switch to the second slot for a cluster of enemies clear of allies.
+				if (actor_is_blast_area_safe(actor_index, target_position, k_blast_enemy_radius, k_blast_friendly_radius,
+					&enemy_count) && enemy_count > k_blast_enemy_threshold)
+					chosen_slot = _weapon_slot_second;
 			}
 		}
 		else
 		{
 			goto done;
 		}
-		/* Request the chosen primary slot and no secondary weapon. */
-		((byte *)unit)[0x216] = (byte)chosen_slot;
-		((byte *)unit)[0x217] = 0xff;
+
+		// Request a single weapon. Write both slot numbers as unsigned bytes.
+		*(byte *)&unit->desired_primary_slot = (byte)chosen_slot;
+		*(byte *)&unit->desired_secondary_slot = k_no_weapon_slot;
 	}
 done:
 	return g_actor_behavior_choose_weapon_done;
@@ -136,25 +163,26 @@ done:
 // @retail 0x257160
 short __stdcall actor_behavior_taunt_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 	long unit_index = actor->unit_index;
 
 	if (!unit_animation_blocks_new_action(unit_index) && !actor->is_airborne)
 	{
-		s_character_79_view *character = (s_character_79_view *)character_taunt_settings_get(actor->character_index);
+		s_character_taunt_settings *character =
+			(s_character_taunt_settings *)character_taunt_settings_get(actor->character_index);
 
 		if (character)
 		{
-			real threshold = 0.35f;
+			real threshold = k_default_taunt_threshold;
 			if (character->threshold > 0.f)
 			{
 				threshold = character->threshold;
 			}
 
-			if (((s_actor_79_view *)actor)->damage_since_taunt > threshold)
+			if (actor->damage_since_taunt > threshold)
 			{
-				result = 3;
+				result = k_actor_priority_high;
 			}
 		}
 	}
@@ -166,44 +194,44 @@ short __stdcall actor_behavior_taunt_priority(long actor_index)
 bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_79_state *state = (s_slot_79_state *)slot;
-	s_character_79_view *character = (s_character_79_view *)character_taunt_settings_get(actor->character_index);
+	s_taunt_slot *state = (s_taunt_slot *)slot;
+	s_character_taunt_settings *character = (s_character_taunt_settings *)character_taunt_settings_get(actor->character_index);
 
 	if (character)
 	{
-		((s_actor_79_view *)actor)->damage_since_taunt = 0.f;
-		if (character->duration > 0.f)
+		actor->damage_since_taunt = 0.f;
+		if (character->duration_seconds > 0.f)
 		{
-			state->timer = (short)real_to_long(g_game_time_globals->ticks_per_second * character->duration);
+			state->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * character->duration_seconds);
 			return true;
 		}
 
-		state->timer = (short)real_to_long(g_game_time_globals->ticks_per_second * 5.f);
+		state->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_default_taunt_seconds);
 	}
 	return true;
 }
 
-// Repeats the melee flurry (request 0x34) until time runs out and lets the last flurry finish.
+// Repeats the melee flurry until time runs out and lets the last flurry finish.
 // The timer advances only when the unit reports its current animation.
 // @retail 0x257290
 short __stdcall actor_behavior_taunt_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	short result = g_actor_behavior_taunt_continue;
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_79_state *state = (s_slot_79_state *)slot;
-	long first;
-	long second;
+	s_taunt_slot *state = (s_taunt_slot *)slot;
+	long mode_name;
+	long action_name;
 
-	if (unit_animation_get_current_names(actor->unit_index, &first, &second))
+	if (unit_animation_get_current_names(actor->unit_index, &mode_name, &action_name))
 	{
-		if (state->timer > 0)
+		if (state->remaining_ticks > 0)
 		{
-			state->timer--;
+			state->remaining_ticks--;
 		}
 
-		if (second != _animation_melee_flurry)
+		if (action_name != _animation_melee_flurry)
 		{
-			if (state->timer <= 0)
+			if (state->remaining_ticks <= 0)
 			{
 				return g_actor_behavior_taunt_done;
 			}

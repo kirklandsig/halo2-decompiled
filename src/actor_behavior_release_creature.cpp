@@ -1,22 +1,31 @@
 // @flags /O2 /Gr
-/* The release creature behavior (type 0x77): the actor's biped moves on for two to four seconds, then it
-   tries to release a creature and the biped is marked to die. The step that creates the creature is in
-   actor_behavior_release_creature_spawn.cpp. */
+// The biped walks on until actor_behavior_release_creature_evaluate tries to release
+// the creature and marks the unit or its swarm to die.
 
 #include "string_handles.h"
 #include "base_definitions.h"
-#include "slot_handler.h"
+#include "actor_behavior.h"
 #include "ai_object_iterators.h"
 #include "actor_behavior_release_creature.h"
 #include "actor_behavior_release_creature_spawn.h"
 
-/* The timer counts down in ticks to the attempt to release the creature. */
-struct s_slot_77_state
+enum
+{
+	k_combat_restriction_no_melee = 1,
+	k_combat_restriction_no_firing = 2,
+	_facing_axis_forward = 0
+};
+
+#define k_release_delay_seconds 2.f
+
+struct s_release_creature_slot
 {
 	s_slot_header header;
-	short timer;
-	byte unknown0e[0x40 - 0xe];
+	short release_ticks;
+	byte unknown0e[sizeof(s_slot) - 0xe];
 };
+
+CHECK_SIZE(s_release_creature_slot, sizeof(s_slot));
 
 short __stdcall actor_behavior_release_creature_priority(long actor_index);
 bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *slot);
@@ -25,20 +34,19 @@ void __stdcall actor_behavior_release_creature_update_movement(long actor_index,
 s_slot_handler_2 g_actor_behavior_release_creature =
 {
 	{
-		0x77, 2, NONE, -2, 0,
-		actor_behavior_release_creature_priority, actor_behavior_release_creature_evaluate, actor_behavior_release_creature_start, 0, NONE, {0},
+		_behavior_release_creature, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
+		actor_behavior_release_creature_priority, actor_behavior_release_creature_evaluate,
+			actor_behavior_release_creature_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	0, 0, actor_behavior_release_creature_update_movement
 };
 
-// Gives priority 3 when the actor's unit is a biped with bits 0 and 1 of its combat restrictions set.
-// Destroyed parts of the body set these bits, and a body that has both is of no use to a swarm
-// (prop_ref_is_usable_body).
+// Once damage disables both attacks, the swarm can no longer use this body.
 // @retail 0x256b00
 short __stdcall actor_behavior_release_creature_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->unit_index != NONE)
@@ -46,9 +54,11 @@ short __stdcall actor_behavior_release_creature_priority(long actor_index)
 		s_object_header_view *header = object_header_get(actor->unit_index);
 		s_handler_object_view *object = handler_object_get(actor->unit_index);
 
-		if (!header->type && (object->combat_restrictions & 1) && (object->combat_restrictions & 2))
+		if (header->type == _object_kind_biped &&
+			(object->combat_restrictions & k_combat_restriction_no_melee) &&
+			(object->combat_restrictions & k_combat_restriction_no_firing))
 		{
-			result = 3;
+			result = k_actor_priority_high;
 		}
 	}
 	return result;
@@ -58,13 +68,13 @@ short __stdcall actor_behavior_release_creature_priority(long actor_index)
 // @retail 0x256b60
 bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *slot)
 {
-	s_slot_77_state *state = (s_slot_77_state *)slot;
-	real seconds = (slot_random() + 1.f) * 2.f;
-	state->timer = (short)real_to_long(seconds * g_game_time_globals->ticks_per_second);
+	s_release_creature_slot *state = (s_release_creature_slot *)slot;
+	real seconds = (slot_random() + 1.f) * k_release_delay_seconds;
+	state->release_ticks = (short)real_to_long(seconds * g_game_time_globals->ticks_per_second);
 	return true;
 }
 
-// Keeps the actor moving the way it faces, in animation mode 0x6000085.
+// Keep walking forward while the release timer runs.
 // @retail 0x257010
 void __stdcall actor_behavior_release_creature_update_movement(long actor_index, s_slot *slot)
 {
@@ -73,5 +83,5 @@ void __stdcall actor_behavior_release_creature_update_movement(long actor_index,
 	actor->has_direct_movement = true;
 	actor->direct_movement_vector = actor->forward;
 	actor->requested_animation_mode = _animation_mode_after_script;
-	*(short *)actor->axis_override = 0;
+	*(short *)actor->axis_override = _facing_axis_forward;
 }

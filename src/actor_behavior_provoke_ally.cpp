@@ -1,12 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* The provoke ally behavior (type 0x7f), which two actors of a clump perform together. The first, of behavior
-   class 2, walks up to one of class 0; that one turns to it and gestures, and the first then retreats. */
+// A Grunt approaches a nearby Elite. When the Elite faces it and flinches,
+// the Grunt retreats.
 
 #include "string_handles.h"
 #include "base_definitions.h"
-#include "slot_handler.h"
+#include "actor_behavior.h"
 #include "ai_joint_behaviors.h"
-#include "ai_object_iterators.h"
 #include "actor_behavior_provoke_ally.h"
 #include "render_light_setup.h"
 #include "view_projection_and_weather.h"
@@ -14,121 +13,116 @@
 #include "actor_path_maneuvers.h"
 #include "ai_path_locations.h"
 
-/* The behavior's state with its slot header. following is set for the first actor. */
-struct s_slot_7f_state
+enum
 {
-	s_slot_header header;
-	bool following;
-	byte unknown0d[3];
-	long joint_index;
-	byte unknown14[0x40 - 0x14];
+	_behavior_class_elite = 0,
+	_behavior_class_grunt = 2,
+	k_provoke_states = 0x402, // Baseline alertness on foot.
+	k_provoke_retreat_seconds = 3
 };
 
-/* The part of an actor that holds the position of its head. */
-struct s_actor_7f_view
-{
-	byte unknown000[0x22c];
-	point3f head_position;
-};
+#define k_provoke_cooldown_seconds 30.f
+#define k_provoke_facing_cosine 0.8
+#define k_provoke_partner_distance 1.f
+#define k_initial_partner_distance 3.4028235e38f
+#define k_provoke_invitation_seconds 1.0f
 
-/* The part of a clump that holds the time at which this behavior last started or ended there. */
-struct s_clump_7f_view
+struct s_provoke_clump
 {
 	byte unknown00[0x4c];
-	long time;
+	long last_provocation_time;
 };
+CHECK_SIZE(s_provoke_clump, sizeof(s_clump));
 
-/* The first byte of the joint target's prop_ref_index records whether the gesture request succeeded. */
-struct s_joint_7f_view
+// The gesture occupies the first byte of the space other joints use for a prop reference.
+struct s_provoke_joint
 {
 	byte unknown00[0x88];
-	bool started;
+	bool gesture_started;
 };
+CHECK_OFFSET(s_provoke_joint, gesture_started, 0x88);
 
-/* The request for retreat (type 0x3a) names the actor to flee and sets the timer in ticks. */
-struct s_slot_3a_request
-{
-	s_slot_header header;
-	short timer;
-	byte unknown0e[0x1c - 0xe];
-	long target_index;
-	bool has_retreat_target;
-};
-
-short g_actor_behavior_provoke_ally_done = -1;
-short g_actor_behavior_provoke_ally_continue = -2;
+short g_actor_behavior_provoke_ally_done = NONE;
+short g_actor_behavior_provoke_ally_continue = k_actor_result_continue;
 
 short __stdcall actor_behavior_provoke_ally_priority(long actor_index);
 short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *next);
-void __stdcall actor_behavior_provoke_ally_forget_actor(long actor_index, s_slot *slot, long index);
+void __stdcall actor_behavior_provoke_ally_forget_actor(long actor_index, s_slot *slot, long removed_actor_index);
 long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot *slot, long index);
+void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot *slot, long joint_address);
 bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot *slot, s_actor_joint_state *joint);
 void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *list);
-short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, long joint_index, s_slot *slot, long unknown);
+short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, long joint_index, s_slot *slot,
+	long invitation_request_address);
 
-long g_actor_behavior_provoke_ally_mask = 0x402;
+long g_actor_behavior_provoke_ally_mask = k_provoke_states;
 
 s_slot_handler_2x g_actor_behavior_provoke_ally =
 {
 	{
 		{
-			0x7f, 2, 0, -2, 0,
-			actor_behavior_provoke_ally_priority, (t_slot_evaluate)actor_behavior_provoke_ally_evaluate, joint_initiate, joint_leave, NONE, {0},
-			actor_behavior_provoke_ally_forget_actor, 0, 0, 0, 0, 0, 1
+			_behavior_provoke_ally, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+			actor_behavior_provoke_ally_priority, (t_slot_evaluate)actor_behavior_provoke_ally_evaluate, joint_initiate,
+				joint_leave, NONE, {0},
+			actor_behavior_provoke_ally_forget_actor, 0, 0, 0, 0, 0, k_joint_behavior_flag
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},
-	(t_slot_proc)actor_behavior_provoke_ally_create_joint, actor_behavior_provoke_ally_leave_joint, (t_slot_release)actor_behavior_provoke_ally_update_joint, 0, actor_behavior_provoke_ally_face_partner, (t_slot_proc4)actor_behavior_provoke_ally_invite_partner,
-	2, 2, 1.0f, 0
+	(t_slot_proc)actor_behavior_provoke_ally_create_joint, actor_behavior_provoke_ally_leave_joint,
+	(t_slot_release)actor_behavior_provoke_ally_update_joint, 0, actor_behavior_provoke_ally_face_partner,
+	(t_slot_proc4)actor_behavior_provoke_ally_invite_partner,
+	k_joint_pair_size, k_joint_pair_size, k_provoke_invitation_seconds, 0
 };
-static c_slot_mask_initializer actor_provoke_ally_initialize_mask(g_actor_behavior_provoke_ally.base.head.mask, g_actor_behavior_provoke_ally_mask);
+static c_slot_mask_initializer actor_provoke_ally_initialize_mask(g_actor_behavior_provoke_ally.base.head.mask,
+	g_actor_behavior_provoke_ally_mask);
 
+// The priority check forces both pool lookups inline.
 PRIVATE __forceinline s_actor_view *actor_record_get_inlined(long actor_index)
 {
 	return (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 }
 
-PRIVATE __forceinline s_clump_7f_view *clump_get_joint_view(long clump_index)
+PRIVATE __forceinline s_provoke_clump *clump_get_joint_view(long clump_index)
 {
-	return (s_clump_7f_view *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
+	return (s_provoke_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 }
 
-// Class 2 gets priority 3 if the clump has no recorded start or end time or more than 30 seconds
-// have passed since that time. Other classes get priority 3 on invitation.
+// The cooldown applies only to the initiator. Its partner needs an invitation.
 // @retail 0x257630
 short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 {
-	short result = 0;
+	short result = k_actor_priority_none;
 	s_actor_view *actor = actor_record_get_inlined(actor_index);
 
 	if (actor->clump_index != NONE)
 	{
-		s_clump_7f_view *clump = clump_get_joint_view(actor->clump_index);
+		s_provoke_clump *clump = clump_get_joint_view(actor->clump_index);
 
-		if (actor->behavior_class == 2)
+		if (actor->behavior_class == _behavior_class_grunt)
 		{
-			if (clump->time == NONE || (g_game_time_globals->game_time - clump->time) * g_game_time_globals->seconds_per_tick > 30.f)
+			if (clump->last_provocation_time == NONE ||
+				(g_game_time_globals->game_time - clump->last_provocation_time) *
+					g_game_time_globals->seconds_per_tick > k_provoke_cooldown_seconds)
 			{
-				result = 3;
+				result = k_actor_priority_high;
 			}
 		}
-		else if (actor_has_joint_invitation(actor_index, 0x7f))
+		else if (actor_has_joint_invitation(actor_index, _behavior_provoke_ally))
 		{
-			result = 3;
+			result = k_actor_priority_high;
 		}
 	}
 	return result;
 }
 
-// Once the second actor faces the first and its gesture request succeeds, the first actor requests
-// a retreat with a three-second timer. The retreat can still end early if no position is found.
+// The Grunt requests three seconds of retreat as soon as the Elite's gesture starts.
+// The retreat can still end early if no position is found.
 // @retail 0x2576c0
 short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {
 	short result = g_actor_behavior_provoke_ally_continue;
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_7f_state *state = (s_slot_7f_state *)slot;
+	s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 	s_actor_joint_state *joint = joint_state_get(state->joint_index);
 	long leader_index = joint->target.object_or_leader_index;
 
@@ -144,17 +138,17 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		goto done;
 	}
 
-	if (state->following)
+	if (state->is_initiator)
 	{
-		if (((s_joint_7f_view *)joint)->started)
+		if (((s_provoke_joint *)joint)->gesture_started)
 		{
-			s_slot_3a_request *request = (s_slot_3a_request *)next;
-			long timer = g_game_time_globals->ticks_per_second * 3;
+			s_retreat_slot_state *request = (s_retreat_slot_state *)next;
+			long retreat_ticks = g_game_time_globals->ticks_per_second * k_provoke_retreat_seconds;
 
-			request->has_retreat_target = true;
-			request->target_index = target_index;
-			request->timer = (short)timer;
-			result = 0x3a;
+			request->route.is_initialized = true;
+			request->route.threat_actor_index = target_index;
+			request->route.forced_retreat_ticks = (short)retreat_ticks;
+			result = _behavior_retreat;
 			goto done;
 		}
 	}
@@ -166,10 +160,10 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		direction.x = leader_position->x - actor->position.x;
 		direction.y = leader_position->y - actor->position.y;
 		normalize2d(&direction);
-		if (direction.y * actor->forward.j + direction.x * actor->forward.i > 0.8 &&
+		if (direction.y * actor->forward.j + direction.x * actor->forward.i > k_provoke_facing_cosine &&
 			actor_request_animation(actor_index, _animation_flinch, (long const *)&direction))
 		{
-			((s_joint_7f_view *)joint)->started = true;
+			((s_provoke_joint *)joint)->gesture_started = true;
 			result = g_actor_behavior_provoke_ally_done;
 			goto done;
 		}
@@ -178,6 +172,7 @@ done:
 	return result;
 }
 
+// This loop forces the advance inline and keeps the next index in a local.
 struct s_joint_partner_iterator
 {
 	long index;
@@ -205,27 +200,28 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 	s_actor_view *actor = actor_get(actor_index);
 	long result = NONE;
 
-	if (actor->behavior_class == 2)
+	if (actor->behavior_class == _behavior_class_grunt)
 	{
 		if (actor->clump_index != NONE)
 		{
 			s_clump *clump = clump_get_by_index(actor->clump_index);
-			real best_distance = 3.4028235e38f;
+			real best_distance = k_initial_partner_distance;
 			long best_index = NONE;
 			s_joint_partner_iterator iterator;
 			s_actor_view *other;
 
+			// Pick the closest Elite in this clump within reach.
 			iterator.next = clump->first_actor_index;
 			while ((other = actor_provoke_next_member(&iterator)) != NULL)
 			{
-				if (other != actor && other->behavior_class == 0)
+				if (other != actor && other->behavior_class == _behavior_class_elite)
 				{
 					vector3f delta;
 					real distance;
 
 					vector3d_from_points3d(&actor->position, &other->position, &delta);
 					distance = (real)sqrt(delta.j * delta.j + delta.i * delta.i + delta.k * delta.k);
-					if (distance < 1.f && distance < best_distance)
+					if (distance < k_provoke_partner_distance && distance < best_distance)
 					{
 						best_distance = distance;
 						best_index = iterator.index;
@@ -233,34 +229,37 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 				}
 			}
 
+			// Record both actors before inviting the partner.
 			if (best_index != NONE)
 			{
 				long joint_index = joint_create(actor_index);
 
 				if (joint_index != NONE)
 				{
-					s_slot_7f_state *state = (s_slot_7f_state *)slot;
+					s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 					s_actor_joint_state *joint;
 
-					state->following = true;
+					state->is_initiator = true;
 					state->joint_index = joint_index;
 					joint = joint_state_get(joint_index);
 					joint->target.partner_or_object_index = best_index;
 					joint->target.object_or_leader_index = actor_index;
-					((s_clump_7f_view *)clump)->time = g_game_time_globals->game_time;
+					((s_provoke_clump *)clump)->last_provocation_time = g_game_time_globals->game_time;
 				}
 				result = joint_index;
 			}
 		}
 	}
-	else if (actor->behavior_class == 0)
+	else if (actor->behavior_class == _behavior_class_elite)
 	{
 		s_slot_entry_iterator iterator;
 
+		// The Elite accepts the first live invitation it can join.
 		iterator.actor_index = actor_index;
-		iterator.reference.block_or_type = 0x7f;
+		iterator.reference.block_or_type = _behavior_provoke_ally;
 		iterator.reference.entry_index = NONE;
-		for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
+		for (s_slot_memory_entry *entry = joint_next_unexpired_invitation(&iterator); entry; entry =
+			joint_next_unexpired_invitation(&iterator))
 		{
 			if (joint_accept_invitation(actor_index, iterator.reference.entry_index, (s_joint_behavior_state *)slot))
 			{
@@ -274,17 +273,17 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 
 // Notes in the clump when the joint ended.
 // @retail 0x257a40
-void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot *slot, long index)
+void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot *slot, long joint_address)
 {
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->clump_index != NONE)
 	{
-		((s_clump_7f_view *)clump_get_by_index(actor->clump_index))->time = g_game_time_globals->game_time;
+		((s_provoke_clump *)clump_get_by_index(actor->clump_index))->last_provocation_time = g_game_time_globals->game_time;
 	}
 }
 
-// Moves the first actor to its partner while the partner holds its position; false when either is gone.
+// Moves the first actor to its partner while the partner holds its position.
 // @retail 0x257a90
 bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot *slot, s_actor_joint_state *joint)
 {
@@ -294,16 +293,17 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 	{
 		result = false;
 	}
-	else if (((s_slot_7f_state *)slot)->following)
+	else if (((s_joint_behavior_state *)slot)->is_initiator)
 	{
 		if (actor_get(actor_index)->can_update_path)
 		{
-			s_actor_view *leader = (s_actor_view *)record_pool_lookup(g_actors, joint->target.partner_or_object_index);
+			s_actor_view *partner = (s_actor_view *)record_pool_lookup(g_actors, joint->target.partner_or_object_index);
 
-			if (leader)
+			if (partner)
 			{
 				actor_update_path_location(joint->target.partner_or_object_index);
-				result = actor_set_point_goal(actor_index, &leader->path_location.point, leader->path_location.sector_index, NONE, false);
+				result = actor_set_point_goal(actor_index, &partner->path_location.point,
+					partner->path_location.sector_index, NONE, false);
 			}
 			else
 			{
@@ -328,34 +328,35 @@ bool __stdcall actor_behavior_provoke_ally_update_joint(long actor_index, s_slot
 // @retail 0x257b60
 void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot *slot, s_slot_target_list *list)
 {
-	s_slot_7f_state *state = (s_slot_7f_state *)slot;
+	s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 	s_actor_joint_state *joint = (s_actor_joint_state *)list;
-	long target_index = state->following ? joint->target.partner_or_object_index : joint->target.object_or_leader_index;
-	s_actor_7f_view *target = (s_actor_7f_view *)datum_get_inlined(g_actors, target_index);
+	long target_index = state->is_initiator ? joint->target.partner_or_object_index : joint->target.object_or_leader_index;
+	s_actor_view *target = (s_actor_view *)datum_get_inlined(g_actors, target_index);
 
 	if (target)
 	{
 		vector3f direction;
 
-		direction.i = target->head_position.x - ((s_actor_7f_view *)actor)->head_position.x;
-		direction.j = target->head_position.y - ((s_actor_7f_view *)actor)->head_position.y;
-		direction.k = target->head_position.z - ((s_actor_7f_view *)actor)->head_position.z;
+		direction.i = target->head_position.x - actor->head_position.x;
+		direction.j = target->head_position.y - actor->head_position.y;
+		direction.k = target->head_position.z - actor->head_position.z;
 		vector3f_normalize_get_length(&direction);
-		actor->aiming_mode = 3;
-		actor->aiming_direction_type = 4;
+		actor->aiming_mode = _actor_aim_while_moving;
+		actor->aiming_direction_type = _actor_direction_vector;
 		actor->aiming_target.vector = direction;
 	}
 }
 
 // Invites the chosen partner to the joint and returns how many were invited.
 // @retail 0x257c60
-short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, long joint_index, s_slot *slot, long unknown)
+short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, long joint_index, s_slot *slot,
+	long invitation_request_address)
 {
 	s_actor_joint_state *joint = joint_state_get(joint_index);
 	short result = 0;
 
-	if (joint_add_candidate(joint_index, joint->target.partner_or_object_index, 3, 1.0f))
+	if (joint_add_candidate(joint_index, joint->target.partner_or_object_index, k_joint_invitation_priority, 1.0f))
 	{
 		result = 1;
 	}
@@ -364,12 +365,13 @@ short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, lon
 
 // Clears both actors of the joint when one of them is the given index.
 // @retail 0x257cb0
-void __stdcall actor_behavior_provoke_ally_forget_actor(long actor_index, s_slot *slot, long index)
+void __stdcall actor_behavior_provoke_ally_forget_actor(long actor_index, s_slot *slot, long removed_actor_index)
 {
-	s_slot_7f_state *state = (s_slot_7f_state *)slot;
+	s_joint_behavior_state *state = (s_joint_behavior_state *)slot;
 	s_actor_joint_state *joint = joint_state_get(state->joint_index);
 
-	if (joint->target.object_or_leader_index == index || joint->target.partner_or_object_index == index)
+	if (joint->target.object_or_leader_index == removed_actor_index ||
+		joint->target.partner_or_object_index == removed_actor_index)
 	{
 		joint->target.object_or_leader_index = NONE;
 		joint->target.partner_or_object_index = NONE;

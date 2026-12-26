@@ -3,114 +3,107 @@
    place where the target is believed to be, or to a corner from which it can peek at it. */
 
 #include "base_definitions.h"
-#include "slot_handler.h"
+#include "actor_behavior.h"
+#include "actor_path_movement.h"
+#include "props.h"
+#include "ai_visibility_probes.h"
 #include "actor_shared_records.h"
 #include "actor_behavior_inspect.h"
 #include "vocalization_selection.h"
-#include "actor_props.h"
 #include "actor_path_planning.h"
 #include "character_tag_accessors.h"
 #include "actor_path_maneuvers.h"
-#include "firing_position_ownership.h"
 #include "actor_behavior_take_cover.h"
 #include "structure_point_cluster.h"
 #include "actor_movement_goals.h"
 #include "ai.h"
 
-/* The behavior's state with its slot header. s_slot_23_data is the same state without the header. */
-struct s_slot_23
+enum
 {
-	s_slot_header header;
+	k_tracking_half_throttle_flag = 2,
+	k_allow_perches_flag = 1,
+	_sight_blocked_near_source = 2,
+	_firing_position_search_inspect = 3,
+	k_default_inspection_distance = 100,
+	_cover_pose_none = 0,
+	_cover_side_none = 0
+};
+
+#define k_inspection_look_ahead_distance 2.0f
+#define k_inspection_pull_weight 2.0f
+
+struct s_inspection_state
+{
 	bool is_finished;
 	bool has_move_goal;
 	short look_ahead_delay_ticks;
-	byte unknown10[0x1b - 0x10];
-	bool unknown1b;
-	bool unknown1c;
-	char unknown1d;
-	byte unknown1e[2];
+	real maximum_distance;
+	byte unknown08[0x0f - 0x08];
+	bool has_cover_goal;
+	bool has_requested_pose;
+	char cover_pose_type;
+	byte unknown12[2];
 	s_path_node_position point;
 	vector3f facing;
-	byte unknown3c[0x40 - 0x3c];
+	byte unknown30[sizeof(s_slot) - sizeof(s_slot_header) - 0x30];
 };
 
-struct s_slot_23_data
+// Keep whole-slot access in start and evaluate. The other callbacks address local_variables.
+struct s_inspection_slot
 {
-    bool is_finished;
-    bool has_move_goal;
-    short look_ahead_delay_ticks;
-    real maximum_distance;
-    byte unknown08[0x0f - 0x08];
-    bool has_cover_goal;
-    bool has_requested_pose;
-    char cover_pose_type;
-    byte unknown12[2];
-    s_path_node_position point;
-    vector3f facing;
-    byte unknown30[0x34 - 0x30];
+	s_slot_header header;
+	s_inspection_state inspection;
 };
+CHECK_SIZE(s_inspection_slot, sizeof(s_slot));
+CHECK_OFFSET(s_inspection_slot, inspection.point, 0x20);
 
-short __stdcall actor_behavior_inspect_priority(long actor_index);
 bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot);
 
-// With close approach disabled, a lost target gets priority three if its last position is unchecked.
-// Search mode 1 also qualifies when that position has already been checked.
+// A chosen investigation point still needs a visit after the last known position has been checked.
 // @retail 0x1b84a0
 short __stdcall actor_behavior_inspect_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (actor->prop_ref_index != NONE && !actor->is_close_approach_enabled)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && node->state >= 3 && (view->search_mode == 1 || !prop_is_last_position_checked(node)))
-			result = 3;
+		if (view && node->state >= _prop_remembered &&
+			(view->search_mode == _search_investigation_point || !prop_is_last_position_checked(node)))
+			result = k_actor_priority_high;
 	}
 	return result;
 }
 
-// Starts only with a target whose visibility is below 2. Clears the finish flag, move goal flag and
-// look-ahead delay.
+// Start only after the actor loses clear visual contact.
 // @retail 0x1b8540
 bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 {
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->visibility < 2)
+	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->visibility < _detection_clear)
 	{
-		s_slot_23 *state = (s_slot_23 *)slot;
+		s_inspection_slot *state = (s_inspection_slot *)slot;
 
-		state->is_finished = false;
-		state->has_move_goal = false;
-		state->look_ahead_delay_ticks = 0;
+		state->inspection.is_finished = false;
+		state->inspection.has_move_goal = false;
+		state->inspection.look_ahead_delay_ticks = 0;
 		result = true;
 	}
 	return result;
 }
 
-/* The part of the character's tracking settings read here. Bit 1 of flags keeps the actor at half throttle
-   while its alert state is at most 3; the distances go into the search for a position. */
-struct s_character_db0_flags
-{
-	byte flags;
-	byte unknown01[0xc - 1];
-	real minimum_inspection_distance;
-	real full_score_distance;
-};
-
-// Finishes on arrival, allowing one request for a cover pose first. In search mode 0, checking the last
-// position can also end the search early and add the firing position to the actor's history.
+// Request a peek once on arrival. Checking the last sighting can end the
+// search early unless the actor has a separate investigation point.
 // @retail 0x1b89d0
 void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_slot_23_data *state = (s_slot_23_data *)slot->local_variables;
+	s_inspection_state *state = (s_inspection_state *)slot->local_variables;
 
 	if (actor->prop_ref_index != NONE)
 	{
@@ -136,7 +129,7 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 			state->is_finished = false;
 		}
 
-		if (view->search_mode != 0 || !prop_is_last_position_checked(node))
+		if (view->search_mode != _search_inactive || !prop_is_last_position_checked(node))
 			return;
 
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
@@ -146,9 +139,8 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 		state->is_finished = true;
 }
 
-// Looks toward the target in search mode 0 or the investigation point in mode 1. With at least two units
-// of path left, the actor looks ahead instead unless delayed. The delay starts at zero and resets to one
-// second whenever the visibility rating differs from 2.
+// A close obstruction lets the actor look down the path. Other sight ratings
+// delay that switch for a second. Near the goal, keep watching the search point.
 // @retail 0x1b8ae0
 void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_slot *slot)
 {
@@ -162,65 +154,67 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 		if (!view)
 			return;
 #endif
-		s_slot_23_data *state = (s_slot_23_data *)slot->local_variables;
+		s_inspection_state *state = (s_inspection_state *)slot->local_variables;
 
 		actor->wants_weapon_raised = true;
-		if (view->visibility_rating != 2)
+		if (view->visibility_rating != _sight_blocked_near_source)
 			state->look_ahead_delay_ticks = g_game_time_globals->ticks_per_second;
 		else if (state->look_ahead_delay_ticks > 0)
 			state->look_ahead_delay_ticks--;
 
 		s_actor_view *current = actor_get(actor_index);
-		if (current->has_valid_path && current->route_status == 1 &&
-			!(actor_get_remaining_path_length(actor_index) < 2.0f) && state->look_ahead_delay_ticks <= 0)
+		if (current->has_valid_path && current->route_status == k_route_following &&
+			!(actor_get_remaining_path_length(actor_index) < k_inspection_look_ahead_distance) &&
+			state->look_ahead_delay_ticks <= 0)
 		{
-			actor->aiming_mode = 3;
-			actor->aiming_direction_type = 0;
+			actor->aiming_mode = _actor_aim_while_moving;
+			actor->aiming_direction_type = _actor_direction_path;
 		}
-		else if (view->search_mode == 0)
+		else if (view->search_mode == _search_inactive)
 		{
-			actor->aiming_direction_type = 2;
-			actor->aiming_mode = 4;
+			actor->aiming_direction_type = _actor_direction_target;
+			actor->aiming_mode = _actor_aim_to_fire;
 		}
-		else if (view->search_mode == 1)
+		else if (view->search_mode == _search_investigation_point)
 		{
 			point3f point;
 
 			path_point_get_world_position(&view->investigation_destination, &point);
-			actor->aiming_direction_type = 3;
+			actor->aiming_direction_type = _actor_direction_point;
 			actor->aiming_target.point = point;
-			actor->aiming_mode = 4;
+			actor->aiming_mode = _actor_aim_to_fire;
 		}
 
 		if (actor->is_flying)
 			actor->can_flight_boost = true;
 
-		s_character_db0_flags *character = (s_character_db0_flags *)actor_get_character_tracking_settings(actor_index);
+		s_character_tracking_settings *character =
+			(s_character_tracking_settings *)actor_get_character_tracking_settings(actor_index);
 
-		if (character && (character->flags & 2) && actor->alert_state <= 3)
+		if (character && (character->low_flags & k_tracking_half_throttle_flag) && actor->alert_state <= k_alert_fast_notice)
 			actor->uses_half_throttle = true;
 	}
 }
 
-// Ends the behavior once its finished flag is set.
 // @retail 0x1b8c60
 short __stdcall actor_behavior_inspect_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_slot_23 *state = (s_slot_23 *)slot;
+	s_inspection_slot *state = (s_inspection_slot *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (state->is_finished)
+	if (state->inspection.is_finished)
 		result = g_actor_behavior_result_none;
 	return result;
 }
 
-long g_actor_behavior_inspect_mask = 0xffc;
+long g_actor_behavior_inspect_mask = k_target_search_states;
 
 s_slot_handler_2 g_actor_behavior_inspect =
 {
 	{
-		0x23, 2, 0, -2, 0,
-		actor_behavior_inspect_priority, actor_behavior_inspect_evaluate, actor_behavior_inspect_start, slot_proc_nothing, NONE, {0},
+		_behavior_inspect, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
+		actor_behavior_inspect_priority, actor_behavior_inspect_evaluate, actor_behavior_inspect_start,
+			slot_proc_nothing, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_inspect_move, actor_behavior_inspect_tick, actor_behavior_inspect_check_position_look
@@ -232,134 +226,149 @@ static c_slot_mask_initializer actor_inspect_initialize_mask(g_actor_behavior_in
 // @retail 0x1b85a0
 bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 {
-    bool result = true;
-    s_actor_view *actor = actor_get(actor_index);
-    s_slot_23_data *state = (s_slot_23_data *)slot->local_variables;
-    if (actor->prop_ref_index == NONE)
-        result = false;
-    else if (*((bool *)actor + 0x40))
-    {
-        byte *character;
-        bool has_markers;
-        s_object_marker markers[32];
-        short marker_indices[32];
-        s_firing_position_request request;
-        real distance;
-        {
-            s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-            s_prop_view_fields *view = prop_node_view(node);
-            character = (byte *)actor_get_character_crouch_settings(actor_index);
-            state->has_cover_goal = false;
-            state->has_requested_pose = false;
-            state->cover_pose_type = 0;
-            has_markers = false;
-            if (!*((bool *)actor + 0x3c) && actor->has_reached_firing_position)
-            {
-                s_prop_state_view *node_state = prop_node_state(node);
-                has_markers = actor_collect_object_cover_positions(actor_index, &node_state->position,
-                    markers, marker_indices);
-            }
+	bool result = true;
+	s_actor_view *actor = actor_get(actor_index);
+	s_inspection_state *state = (s_inspection_state *)slot->local_variables;
+	if (actor->prop_ref_index == NONE)
+		result = false;
+	else if (actor->can_update_path)
+	{
+		byte *crouch_flags;
+		bool has_markers;
+		s_object_marker markers[k_cover_marker_capacity];
+		short marker_types[k_cover_marker_capacity];
+		s_firing_position_request request;
+		real distance;
 
-            memset(&request, 0, sizeof(request));
-            request.type = 3;
-            if (view && view->search_mode == 1)
-            {
-                path_point_get_world_position(&view->investigation_destination, &request.explicit_point);
-                short cluster = view->investigation_destination.output_index == NONE ?
-                    view->investigation_cluster_index :
-                    structure_find_cluster_above_point(g_loaded_level_section, &request.explicit_point);
-                request.has_explicit_point = true;
-                request.explicit_location.point = view->investigation_destination;
-                request.explicit_location.sector_index = view->investigation_sector_index;
-                request.explicit_cluster_index = cluster;
-                distance = path_point_world_distance(&view->investigation_destination, &actor->position);
-            }
-            else
-            {
-                *((bool *)&request + 0x52) = false;
-                distance = node->distance;
-            }
-    }
-        s_character_db0_flags const *movement = (s_character_db0_flags const *)actor_get_character_tracking_settings(actor_index);
-        long minimum;
-        if (movement)
-        {
-            minimum = (long)(movement->minimum_inspection_distance > distance ? distance : movement->minimum_inspection_distance);
-            request.minimum_inspection_distance = minimum;
-            request.preferred_inspection_distance = (long)movement->full_score_distance;
-    }
-        else
-        {
-            minimum = 0;
-            request.minimum_inspection_distance = 0;
-            request.preferred_inspection_distance = 100;
-    }
-        request.pull_weight = 2.0f;
-        request.uses_target_attractor = true;
-        request.attractor_radius = (real)minimum;
-        request.allows_traversing_attractor = true;
-        *((bool *)&request + 0x59) = character && (*character & 1);
-        s_object_marker *request_markers = has_markers ? markers : NULL;
-        request.cover_markers = request_markers;
-        if (state->maximum_distance != 0.0f)
-            request.maximum_distance = state->maximum_distance;
-        if (actor->has_valid_path && actor_get(actor_index)->route_status != 2)
-        {
-            s_reference actor_reference = actor->claimed_firing_position;
-            if (!REFERENCE_EQUAL(actor_reference, g_firing_position_none))
-            {
-                request.has_preferred_position = true;
-                request.preferred_reference = actor_reference;
-            }
-    }
+		// Gather corners near the current firing position before choosing the next one.
+		{
+			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
+			s_prop_view_fields *view = prop_node_view(node);
+			crouch_flags = (byte *)actor_get_character_crouch_settings(actor_index);
+			state->has_cover_goal = false;
+			state->has_requested_pose = false;
+			state->cover_pose_type = _cover_pose_none;
+			has_markers = false;
+			if (!actor->is_awaiting_squad && actor->has_reached_firing_position)
+			{
+				s_prop_state_view *node_state = prop_node_state(node);
+				has_markers = actor_collect_object_cover_positions(actor_index, &node_state->position,
+					markers, marker_types);
+			}
 
-        byte *scratch = ai_scratch_buffer_get();
-        s_firing_position_candidate_view entry;
-        {
-            long other_actor;
-            bool unknown;
-            s_reference reference = firing_position_search_with_fallback((s_firing_position_search *)&request, actor_index,
-                &entry, &other_actor, scratch, &unknown);
-            if (REFERENCE_EQUAL(reference, g_firing_position_none) || entry.visibility_rating > 1)
-            {
-                state->is_finished = true;
-                g_actor_behavior_handler_table[0x23]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
-            }
-            else
-            {
-                s_firing_position_definition_view *location = firing_position_resolve_reference(reference);
-                bool available = false;
-                bool success = false;
-                if (entry.cover_side != 0 &&
-                    location->sector_index != NONE &&
-                    location->sector_index != 0xffff)
-                {
-                    success = actor_set_cover_pose_goal((s_actor_cover_pose const *)&entry, actor_index, reference,
-                        (s_actor_cover_marker const *)request_markers, true, &state->point, &state->facing,
-                        (signed char *)&state->cover_pose_type, &available);
-                    if (success)
-                    {
-                        state->has_cover_goal = true;
-                        state->has_requested_pose = false;
-                    }
-                    else if (available)
-                        reference = g_firing_position_none;
-                }
-                if (!available && !success)
-                    reference = actor_adopt_firing_position(actor_index, reference, other_actor, scratch, unknown, true);
-                if (!REFERENCE_EQUAL(reference, g_firing_position_none))
-                {
-                    state->has_move_goal = true;
-                    actor->can_pass_through = true;
-                }
-                else
-                {
-                    state->is_finished = true;
-                    g_actor_behavior_handler_table[0x23]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
-                }
-            }
-    }
-        ai_scratch_buffer_release(scratch);
-    }
-    return result;
+			// A chosen investigation point supplies its own sector and cluster.
+			memset(&request, 0, sizeof(request));
+			request.type = _firing_position_search_inspect;
+			if (view && view->search_mode == _search_investigation_point)
+			{
+				path_point_get_world_position(&view->investigation_destination, &request.explicit_point);
+				short cluster = view->investigation_destination.output_index == NONE ?
+					view->investigation_cluster_index :
+					structure_find_cluster_above_point(g_loaded_level_section, &request.explicit_point);
+				request.has_explicit_point = true;
+				request.explicit_location.point = view->investigation_destination;
+				request.explicit_location.sector_index = view->investigation_sector_index;
+				request.explicit_cluster_index = cluster;
+				distance = path_point_world_distance(&view->investigation_destination, &actor->position);
+			}
+			else
+			{
+				request.retreat_search_flag = false;
+				distance = node->distance;
+			}
+		}
+
+		// Cap the minimum stand-off distance at the distance still to travel.
+		s_character_tracking_settings const *tracking =
+			(s_character_tracking_settings const *)actor_get_character_tracking_settings(actor_index);
+		long minimum_distance;
+		if (tracking)
+		{
+			minimum_distance = (long)(tracking->minimum_inspection_distance > distance ? distance :
+				tracking->minimum_inspection_distance);
+			request.minimum_inspection_distance = minimum_distance;
+			request.preferred_inspection_distance = (long)tracking->full_score_distance;
+		}
+		else
+		{
+			minimum_distance = 0;
+			request.minimum_inspection_distance = 0;
+			request.preferred_inspection_distance = k_default_inspection_distance;
+		}
+		request.pull_weight = k_inspection_pull_weight;
+		request.uses_target_attractor = true;
+		request.attractor_radius = (real)minimum_distance;
+		request.allows_traversing_attractor = true;
+		*(bool *)&request.allows_perches = crouch_flags && (*crouch_flags & k_allow_perches_flag);
+		s_object_marker *request_markers = has_markers ? markers : NULL;
+		request.cover_markers = request_markers;
+		if (state->maximum_distance != 0.0f)
+			request.maximum_distance = state->maximum_distance;
+
+		// Prefer the current claim while the actor is on its way there.
+		if (actor->has_valid_path && actor_get(actor_index)->route_status != k_route_arrived)
+		{
+			s_reference actor_reference = actor->claimed_firing_position;
+			if (!REFERENCE_EQUAL(actor_reference, g_firing_position_none))
+			{
+				request.has_preferred_position = true;
+				request.preferred_reference = actor_reference;
+			}
+		}
+
+		// Reject positions without at least partial sight of the search point.
+		byte *scratch = ai_scratch_buffer_get();
+		s_firing_position_candidate_view entry;
+		{
+			long displaced_actor_index;
+			bool has_valid_search_path;
+			s_reference reference = firing_position_search_with_fallback((s_firing_position_search *)&request, actor_index,
+				&entry, &displaced_actor_index, scratch, &has_valid_search_path);
+			if (REFERENCE_EQUAL(reference, g_firing_position_none) || entry.visibility_rating > _sight_partial)
+			{
+				state->is_finished = true;
+				g_actor_behavior_handler_table[_behavior_inspect]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
+			}
+			else
+			{
+				s_firing_position_definition_view *location = firing_position_resolve_reference(reference);
+				bool pose_available = false;
+				bool has_pose_goal = false;
+
+				// Try a peek first. Fall back to a normal claim only if no pose was available.
+				if (entry.cover_side != _cover_side_none &&
+					location->sector_index != NONE &&
+					location->sector_index != k_invalid_sector_index)
+				{
+					has_pose_goal = actor_set_cover_pose_goal((s_actor_cover_pose const *)&entry, actor_index, reference,
+						(s_actor_cover_marker const *)request_markers, true, &state->point, &state->facing,
+						(signed char *)&state->cover_pose_type, &pose_available);
+					if (has_pose_goal)
+					{
+						state->has_cover_goal = true;
+						state->has_requested_pose = false;
+					}
+					else if (pose_available)
+						reference = g_firing_position_none;
+				}
+				if (!pose_available && !has_pose_goal)
+					reference = actor_adopt_firing_position(actor_index, reference, displaced_actor_index, scratch,
+						has_valid_search_path, true);
+				if (!REFERENCE_EQUAL(reference, g_firing_position_none))
+				{
+					state->has_move_goal = true;
+					actor->can_pass_through = true;
+				}
+				else
+				{
+					state->is_finished = true;
+					g_actor_behavior_handler_table[_behavior_inspect]->disabled_decision_stamp =
+						g_actor_behavior_decision_stamp;
+				}
+			}
+		}
+
+		ai_scratch_buffer_release(scratch);
+	}
+	return result;
 }

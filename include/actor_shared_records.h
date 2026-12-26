@@ -21,16 +21,27 @@
 /* the character's melee settings (0x40 bytes), which actor_get_character_melee_settings returns */
 struct s_character_melee_settings
 {
-	long unknown00;
+	union { long unknown00; byte flags; };
 	real initiation_range;
 	real attack_probability;
 	real strike_range;
 	real pursuit_range;
-	long maximum_approach_time;
+	union { long maximum_approach_time; real maximum_pursuit_time; };
 	real cooldown_time;
-	byte unknown1c[0x3c - 0x1c];
+	real minimum_leap_distance;
+	real maximum_leap_distance;
+	real leap_probability;
+	real launch_speed;
+	real maximum_launch_speed;
+	byte unknown30[4];
+	real leap_cooldown_time;
+	byte unknown38[4];
 	long flinch_weapon_index;
 };
+CHECK_OFFSET(s_character_melee_settings, strike_range, 0xc);
+CHECK_OFFSET(s_character_melee_settings, maximum_pursuit_time, 0x14);
+CHECK_OFFSET(s_character_melee_settings, launch_speed, 0x28);
+CHECK_OFFSET(s_character_melee_settings, leap_cooldown_time, 0x34);
 CHECK_OFFSET(s_character_melee_settings, flinch_weapon_index, 0x3c);
 CHECK_SIZE(s_character_melee_settings, 0x40);
 

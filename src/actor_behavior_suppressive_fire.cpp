@@ -3,9 +3,9 @@
    now behind cover. */
 
 #include "base_definitions.h"
-#include "slot_handler.h"
+#include "actor_behavior.h"
 #include "path_point_positions.h"
-#include "unit_weapon_views.h"
+#include "game_loop.h"
 #include "actor_behavior_suppressive_fire.h"
 #include "x87_round.h"
 #include "vocalization_selection.h"
@@ -14,16 +14,29 @@
 #include "actor_path_movement.h"
 #include "actor_unit_management.h"
 
-/* What the behavior keeps in its slot: the point to fire at, the ticks left until the unit calls out, and the
-   delay in ticks before the target's position matters. */
-struct s_slot_1e
+enum
+{
+	_sight_blocked_near_target = 3,
+	_dialogue_suppressive_fire = 0x20,
+	k_suppression_states = 0x1ff8, // Alert states 3 through 9 in any seat or on foot.
+	_actor_look_requested = 2,
+	_pattern_easy_or_normal = 0,
+	_pattern_heroic = 1,
+	_pattern_legendary = 2,
+	k_suppression_pattern_count = 3
+};
+
+#define k_maximum_suppression_start_distance 3.0f
+#define k_extra_callout_seconds 2.0f
+
+struct s_suppression_slot
 {
 	s_slot_header header;
 	long start_time;
 	s_path_node_position point;
-	short ticks;
-	short delay;
-	byte unknown24[0x40 - 0x24];
+	short callout_ticks;
+	short distance_check_delay_ticks;
+	byte unknown24[sizeof(s_slot) - 0x24];
 };
 
 /* the start of a character's search settings, with times in seconds */
@@ -32,49 +45,48 @@ struct s_character_search_settings
 	byte unknown00[8];
 	real maximum_grace_time;
 	byte unknown0c[0x14 - 0xc];
-	real distance;
+	real maximum_target_displacement;
 	byte unknown18[4];
 	real minimum_suppression_grace_time;
 	real maximum_suppression_grace_time;
 };
 
-short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool active);
-bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot);
-void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot);
+CHECK_SIZE(s_suppression_slot, sizeof(s_slot));
+CHECK_OFFSET(s_character_search_settings, maximum_target_displacement, 0x14);
+CHECK_OFFSET(s_character_search_settings, maximum_suppression_grace_time, 0x20);
+
 void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slot *slot);
 
 // Measures how far the target's known location is from where the actor last saw it.
 PRIVATE __forceinline real actor_suppression_target_distance(s_prop_node_view *node, s_prop_view_fields *view)
 {
-    s_prop_state_view *state = prop_node_state(node);
-    return path_point_distance(&state->location, &view->last_seen_position);
+	s_prop_state_view *state = prop_node_state(node);
+	return path_point_distance(&state->location, &view->last_seen_position);
 }
 
-// Gives priority 1 when the line of sight is blocked near the target (rating 3) and its recorded
-// location is less than 3 units from where the actor last saw it.
+// Suppress only if the target disappeared behind nearby cover and has barely moved.
 // @retail 0x1b7920
 short __stdcall actor_behavior_suppress_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_view_fields *view = prop_node_view(node);
 
-		if (view && view->visibility_rating == 3 &&
-			actor_suppression_target_distance(node, view) < 3.0f)
+		if (view && view->visibility_rating == _sight_blocked_near_target &&
+			actor_suppression_target_distance(node, view) < k_maximum_suppression_start_distance)
 		{
-			result = 1;
+			result = k_actor_priority_minimum;
 		}
 	}
 	return result;
 }
 
-// Clears the movement goal and saves the last seen position plus the target's sight point offset.
-// The callout timer uses the maximum search grace time plus up to two seconds. The separate suppression
-// delay controls the distance check. The order of the draws matches the original's code.
+// Raise the last sighting to the target's sight point. Draw the callout time before
+// the grace period so the random sequence stays in order, as in the original.
 // @retail 0x1b79d0
 bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 {
@@ -86,20 +98,20 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 
 	if (view && view->last_seen_time != NONE && character)
 	{
-		s_slot_1e *state = (s_slot_1e *)slot;
-		real sample = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
-		real ticks = character->maximum_grace_time + sample * 2.0f;
+		s_suppression_slot *state = (s_suppression_slot *)slot;
+		real callout_draw = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
+		real callout_seconds = character->maximum_grace_time + callout_draw * k_extra_callout_seconds;
 		real upper = character->maximum_suppression_grace_time;
 		real lower = character->minimum_suppression_grace_time;
-		real sample2 = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
-		real delay = (real)(lower + (upper - lower) * sample2);
+		real grace_draw = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
+		real grace_seconds = (real)(lower + (upper - lower) * grace_draw);
 
 		state->point = view->last_seen_position;
 		state->point.point.z += prop_state->sight_point_z - prop_state->position.z;
 		actor_reset_movement_goal(actor_index);
-		state->ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * ticks);
+		state->callout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * callout_seconds);
 		state->start_time = g_game_time_globals->game_time;
-		state->delay = (short)real_to_long(g_game_time_globals->ticks_per_second * delay);
+		state->distance_check_delay_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * grace_seconds);
 		result = true;
 	}
 	return result;
@@ -107,23 +119,24 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 
 /* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
-// Requires a target and search settings throughout. After the suppression delay, stops if the tracking
-// view is missing or the target's world position is too far from where it was last seen.
+// After the grace period, stop if tracking ends or the target has moved too far.
 // @retail 0x1b7b90
 short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool active)
 {
+	// With inlining off, spell out the pool lookups to avoid calls to the accessors.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	s_character_search_settings *character = (s_character_search_settings *)actor_get_character_search_settings(actor_index);
 	short result = g_actor_behavior_result_none;
 
 	if (character && actor->prop_ref_index != NONE)
 	{
-		s_slot_1e *state = (s_slot_1e *)slot;
+		s_suppression_slot *state = (s_suppression_slot *)slot;
 
 		result = g_actor_behavior_result_continue;
-		if (g_game_time_globals->game_time - state->start_time > state->delay)
+		if (g_game_time_globals->game_time - state->start_time > state->distance_check_delay_ticks)
 		{
-			s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (actor->prop_ref_index & 0xffff) * sizeof(s_prop_node_view));
+			s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (actor->prop_ref_index & 0xffff) *
+				sizeof(s_prop_node_view));
 			s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
 
 			if (view)
@@ -131,7 +144,7 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 				point3f position;
 
 				object_get_world_position(node->object_index, &position);
-				if (path_point_world_distance(&view->last_seen_position, &position) > character->distance)
+				if (path_point_world_distance(&view->last_seen_position, &position) > character->maximum_target_displacement)
 					result = g_actor_behavior_result_none;
 			}
 			else
@@ -144,52 +157,53 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 }
 #pragma inline_depth()
 
-// Has the unit call out (0x20) once, when the ticks run out.
+// Call out once when the countdown reaches zero.
 // @retail 0x1b7c70
 void __stdcall actor_behavior_suppress_tick(long actor_index, s_slot *slot)
 {
-	s_slot_1e *state = (s_slot_1e *)slot;
+	s_suppression_slot *state = (s_suppression_slot *)slot;
 
-	if (state->ticks > 0 && --state->ticks == 0)
+	if (state->callout_ticks > 0 && --state->callout_ticks == 0)
 	{
 		long unit_index = actor_get(actor_index)->unit_index;
 
 		if (unit_index != NONE)
-			vocalization_request(0x20, unit_index, NONE, NONE, NONE, NULL);
+			vocalization_request(_dialogue_suppressive_fire, unit_index, NONE, NONE, NONE, NULL);
 	}
 }
 
-/* The actor states in which the behavior may run: bits 0 to 9 stand for the alert states, bits 10 to 12 for
-   an actor on foot, driving or riding along. It is copied into the handler at start-up. */
-long g_actor_behavior_suppress_mask = 0x1ff8;
+long g_actor_behavior_suppress_mask = k_suppression_states;
 
 s_slot_handler_2 g_actor_behavior_suppressive_fire =
 {
 	{
-		0x1e, 2, 0, -2, 0,
+		_behavior_suppressive_fire, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 		actor_behavior_suppress_priority, actor_behavior_suppress_evaluate, actor_behavior_suppress_start, 0, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	0, actor_behavior_suppress_tick, actor_behavior_suppress_covering_fire_aim
 };
-static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_behavior_suppressive_fire.head.mask, g_actor_behavior_suppress_mask);
+static c_slot_mask_initializer actor_suppressive_fire_initialize_mask(g_actor_behavior_suppressive_fire.head.mask,
+	g_actor_behavior_suppress_mask);
 
-/* How the actor's character uses its weapon: the first entry is for difficulty 0 and 1, the others for 2 and
-   3. */
+// Easy and Normal share a firing pattern. Heroic and Legendary each have their own.
 struct s_weapon_difficulty_entry
 {
-	long unknown0;
-	long final_blend;
-	long unknown8;
+	long unknown00;
+	long firing_pattern_blend;
+	long unknown08;
 };
 
-struct s_character_weapon_1e
+struct s_suppression_weapon_settings
 {
 	byte unknown00[0x98];
-	s_weapon_difficulty_entry difficulty[3];
+	s_weapon_difficulty_entry difficulty[k_suppression_pattern_count];
 };
 
-// Converts a path point to world coordinates.
+CHECK_OFFSET(s_suppression_weapon_settings, difficulty, 0x98);
+CHECK_SIZE(s_weapon_difficulty_entry, 0xc);
+
+// Force the conversion inline and keep the stored point if its node has gone away.
 PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_position const *source_point, point3f *world_point)
 {
 	if (source_point->output_index != NONE)
@@ -205,22 +219,21 @@ PRIVATE __forceinline point3f *actor_suppression_get_world_point(s_path_node_pos
 	return world_point;
 }
 
-// Aims, looks and fires at the saved point, whether or not the target is seen, with a firing pattern set by
-// the difficulty. Outside the campaign the difficulty counts as 1.
+// Fire at the saved point through cover, using Normal difficulty outside the campaign.
 // @retail 0x1b7cc0
 void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	long weapon_index = actor_find_active_weapon(actor_index);
-	s_slot_1e *state = (s_slot_1e *)slot;
+	s_suppression_slot *state = (s_suppression_slot *)slot;
 	point3f point;
 
 	actor_suppression_get_world_point(&state->point, &point);
-	actor->aiming_mode = 3;
-	actor->aiming_direction_type = 3;
+	actor->aiming_mode = _actor_aim_while_moving;
+	actor->aiming_direction_type = _actor_direction_point;
 	actor->aiming_target.point = point;
-	actor->looking_mode = 2;
-	actor->looking_direction_type = 3;
+	actor->looking_mode = _actor_look_requested;
+	actor->looking_direction_type = _actor_direction_point;
 	actor->looking_target.point = point;
 	actor->unknown444 = NONE;
 	actor->wants_to_fire = true;
@@ -229,26 +242,28 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 	actor->requested_target_position = state->point;
 	if (weapon_index != NONE)
 	{
-		s_character_weapon_1e *weapon = (s_character_weapon_1e *)actor_get_character_weapon_settings(actor_index, object_get(weapon_index)->tag_index);
+		s_suppression_weapon_settings *weapon = (s_suppression_weapon_settings *)actor_get_character_weapon_settings(
+			actor_index, object_get(weapon_index)->tag_index);
 
 		if (weapon)
 		{
 			s_weapon_difficulty_entry *entry;
-			short difficulty_level = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : 1;
+			short difficulty_level = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty :
+				_game_difficulty_normal;
 
 			switch (difficulty_level)
 			{
-			case 2:
-				entry = &weapon->difficulty[1];
+			case _game_difficulty_heroic:
+				entry = &weapon->difficulty[_pattern_heroic];
 				break;
-			case 3:
-				entry = &weapon->difficulty[2];
+			case _game_difficulty_legendary:
+				entry = &weapon->difficulty[_pattern_legendary];
 				break;
 			default:
-				entry = &weapon->difficulty[0];
+				entry = &weapon->difficulty[_pattern_easy_or_normal];
 				break;
 			}
-			actor->firing_pattern_blend = entry->final_blend;
+			actor->firing_pattern_blend = entry->firing_pattern_blend;
 		}
 	}
 }

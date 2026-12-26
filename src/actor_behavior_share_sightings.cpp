@@ -2,8 +2,8 @@
 /* The share sightings behavior (type 0x25): actors that search for the same target wait for each other in a
    joint and leave it with the newest sighting and search direction that any of them had. */
 
-#include "base_definitions.h"
-#include "slot_handler.h"
+#include "actor_behavior.h"
+#include "props.h"
 #include "ai_joint_behaviors.h"
 #include "data_array.h"
 #include "actor_behavior_share_sightings.h"
@@ -11,27 +11,38 @@
 #include "x87_round.h"
 #include "actor_behavior_command_script.h"
 
-struct s_slot_25
+enum
 {
-	s_slot_header header;
-	bool is_initiator;
-	byte unknown0d[3];
-	long joint_index;
-	byte unknown14[0x1c - 0x14];
-	short exit_delay_ticks;
-	byte unknown1e[0x40 - 0x1e];
+	k_invitation_wait_seconds = 10,
+	_dialogue_wait_for_sightings = 0x4d,
+	_dialogue_join_exchange = 0x4e,
+	_dialogue_report_sighting = 0x4f
 };
 
-/* where to search for a prop: mode 0 near its last known position, mode 1 at a chosen point */
+#define k_sighting_invitation_seconds 150.0f
+#define k_maximum_exit_delay_seconds 3.0f
+#define k_no_sighting_time -1.0f
+
+struct s_share_sightings_slot
+{
+	s_joint_behavior_state participation;
+	short exit_delay_ticks;
+	byte unknown1e[sizeof(s_slot) - 0x1e];
+};
+CHECK_OFFSET(s_share_sightings_slot, exit_delay_ticks, 0x1c);
+CHECK_SIZE(s_share_sightings_slot, sizeof(s_slot));
+
+// Copy the entire investigation point along with the mode that selects it.
 struct s_prop_sighting
 {
 	short search_mode;
-	byte unknown2[2];
-	dword unknown4[5];
+	short investigation_cluster_index;
+	long investigation_sector_index;
+	s_path_node_position investigation_destination;
 };
 
 /* the part of a prop's tracking view that this behavior reads */
-struct s_prop_view_25
+struct s_sighting_view
 {
 	byte unknown00[0xc];
 	long last_detection_time;
@@ -41,21 +52,16 @@ struct s_prop_view_25
 	vector3f search_direction;
 };
 
-struct s_joint_participant_25
-{
-	long actor_index;
-	short status;
-	short priority;
-	real score;
-};
+CHECK_SIZE(s_prop_sighting, 0x18);
+CHECK_OFFSET(s_sighting_view, search_target, 0x70);
+CHECK_OFFSET(s_sighting_view, search_direction, 0x94);
 
-/* A joint (an element of g_joint_states) as this behavior uses it. A participant with status 0 has not
-   answered its invitation yet. Each time stays at -1 until its sighting or direction has a valid time. */
+// Keep separate times because a newer report may have no direction.
 struct s_shared_sighting_joint
 {
 	short salt;
 	short state;
-	s_joint_participant_25 participants[10];
+	joint_participant participants[k_maximum_joint_participants];
 	byte unknown7c[0x80 - 0x7c];
 	bool is_exchange_complete;
 	bool has_announced_wait;
@@ -70,12 +76,11 @@ struct s_shared_sighting_joint
 	vector3f search_direction;
 };
 
-short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool active);
-long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slot);
+CHECK_SIZE(s_shared_sighting_joint, sizeof(joint_state));
+CHECK_OFFSET(s_shared_sighting_joint, search_target, 0x94);
 
-// Accepts the first invitation about the actor's target and declines the others, or starts a joint when there
-// is none, and returns the index of the joint. What the actor knows goes into the joint where it is newer.
-// The actor draws up to three seconds that it stays after the exchange is complete.
+// Join the first exchange about this target or start one. Each actor contributes
+// what it knows and chooses how long to linger after the exchange.
 // @retail 0x1b6120
 long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slot)
 {
@@ -86,120 +91,110 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 	if (actor->prop_ref_index != NONE)
 	{
 		node = prop_node_get(actor->prop_ref_index);
-		s_prop_view_25 *view = (s_prop_view_25 *)prop_node_view(node);
+		s_sighting_view *view = (s_sighting_view *)prop_node_view(node);
 
 		if (view)
 		{
 			s_slot_entry_iterator iterator;
 			s_slot_memory_entry *entry;
 
+			// Decline every invitation except the first one accepted for this object.
 			iterator.actor_index = actor_index;
-			iterator.reference.block_or_type = 0x25;
+			iterator.reference.block_or_type = _behavior_share_sightings;
 			iterator.reference.entry_index = NONE;
 			for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 			{
-				long current_reference = *(long *)&iterator.reference;
-				if (joint_index == NONE && joint_state_get(entry->joint_index)->target.partner_or_object_index == node->object_index &&
-					joint_accept_invitation(actor_index, current_reference, (s_joint_behavior_state *)slot))
+				long invitation_reference = *(long *)&iterator.reference;
+				if (joint_index == NONE &&
+					joint_state_get(entry->joint_index)->target.partner_or_object_index == node->object_index &&
+					joint_accept_invitation(actor_index, invitation_reference, (s_joint_behavior_state *)slot))
 				{
 					joint_index = entry->joint_index;
 				}
 				else
 				{
-					joint_decline(actor_index, current_reference);
+					joint_decline(actor_index, invitation_reference);
 				}
 			}
 
+			// Without a match the actor leads a new exchange.
 			if (joint_index == NONE)
 			{
 				long allocated_index = joint_create(actor_index);
 				if (allocated_index != NONE)
 				{
-					((s_slot_25 *)slot)->is_initiator = true;
-					((s_slot_25 *)slot)->joint_index = allocated_index;
+					((s_share_sightings_slot *)slot)->participation.is_initiator = true;
+					((s_share_sightings_slot *)slot)->participation.joint_index = allocated_index;
 				}
 				joint_index = allocated_index;
 			}
 
 			if (joint_index != NONE)
 			{
-				s_shared_sighting_joint *element = (s_shared_sighting_joint *)joint_state_get(joint_index);
+				s_shared_sighting_joint *joint = (s_shared_sighting_joint *)joint_state_get(joint_index);
 
-				if (((s_slot_25 *)slot)->is_initiator)
+				if (((s_share_sightings_slot *)slot)->participation.is_initiator)
 				{
-					element->is_exchange_complete = false;
-					element->has_announced_wait = false;
-					element->invitation_wait_ticks = 0;
-					element->object_index = node->object_index;
-					element->last_detection_time = -1.0f;
-					element->search_direction_time = -1.0f;
+					joint->is_exchange_complete = false;
+					joint->has_announced_wait = false;
+					joint->invitation_wait_ticks = 0;
+					joint->object_index = node->object_index;
+					joint->last_detection_time = k_no_sighting_time;
+					joint->search_direction_time = k_no_sighting_time;
 				}
 				else if (clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 				{
-					ai_dialogue_request_actor_line(0x4e, actor_index, NULL, node->object_index, NONE);
+					ai_dialogue_request_actor_line(_dialogue_join_exchange, actor_index, NULL, node->object_index, NONE);
 				}
 
-				if (element->last_detection_time == -1.0f || (real)view->last_detection_time > element->last_detection_time)
+				// Compare position and direction independently.
+				if (joint->last_detection_time == k_no_sighting_time ||
+					(real)view->last_detection_time > joint->last_detection_time)
 				{
-					element->last_detection_time = (real)view->last_detection_time;
-					element->search_target = view->search_target;
+					joint->last_detection_time = (real)view->last_detection_time;
+					joint->search_target = view->search_target;
 				}
 				if (length_sq3f(&view->search_direction) > 0.0f)
 				{
-					if (element->search_direction_time == -1.0f || (real)view->last_detection_time > element->search_direction_time)
+					if (joint->search_direction_time == k_no_sighting_time ||
+						(real)view->last_detection_time > joint->search_direction_time)
 					{
-						element->search_direction_time = (real)view->last_detection_time;
-						element->search_direction = view->search_direction;
+						joint->search_direction_time = (real)view->last_detection_time;
+						joint->search_direction = view->search_direction;
 					}
 				}
-				real draw_in_unit_range = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
-				real draw_per_frame = draw_in_unit_range * 3.0f;
-				long value = real_to_long(draw_per_frame * g_game_time_globals->ticks_per_second);
-				((s_slot_25 *)slot)->exit_delay_ticks = (short)value;
+
+				// Stagger departures so the group does not move off all at once.
+				real random_fraction = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
+				real delay_seconds = random_fraction * k_maximum_exit_delay_seconds;
+				long delay_ticks = real_to_long(delay_seconds * g_game_time_globals->ticks_per_second);
+				((s_share_sightings_slot *)slot)->exit_delay_ticks = (short)delay_ticks;
 			}
 		}
 	}
 	return joint_index;
 }
 
-short __stdcall actor_behavior_share_sightings_invite(long actor_index, long leader_index, long a, long b);
-
-/* what the target search group (type 0x22) of another actor keeps in its slot */
-struct s_slot_22
+// Passing the index to an inline function keeps its load ahead of the pool lookup.
+inline s_ai_prop *prop_get_search_callout_view(long prop_index)
 {
-	s_slot_header header;
-	byte unknown0c[0x18 - 0xc];
-	long prop_ref_index;
-	byte unknown1c[0x40 - 0x1c];
-};
-
-/* the part of a prop (an element of g_props) that this behavior uses */
-struct s_prop_search_callout_view
-{
-	byte unknown00[0x33];
-	bool has_announced_search;
-	byte unknown34[0xc4 - 0x34];
-};
-
-inline s_prop_search_callout_view *prop_get_search_callout_view(long index)
-{
-	return (s_prop_search_callout_view *)(g_props->data + (index & 0xffff) * sizeof(s_prop_search_callout_view));
+	return prop_get(prop_index);
 }
 
-// Waits while this actor receives updates and an invitee able to share has yet to answer. The wait ends
-// once the counter exceeds ten seconds. Each actor copies the latest sighting and nonzero direction on
-// exit. The actor that ends the exchange skips its exit delay, and a missing target ends all waits.
+// Wait for eligible invitees. Each actor takes the newest sighting and direction
+// when it leaves. The actor that ends the exchange skips its exit delay.
 // @retail 0x1b6450
 short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot *slot, bool active)
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-	s_slot_25 *state = (s_slot_25 *)slot;
-	s_shared_sighting_joint *joint = (s_shared_sighting_joint *)joint_state_get(state->joint_index);
+	s_share_sightings_slot *state = (s_share_sightings_slot *)slot;
+	s_shared_sighting_joint *joint = (s_shared_sighting_joint *)joint_state_get(state->participation.joint_index);
 
 	bool finished = false;
 
+	// Losing the shared object cancels even the individual exit delays.
 	if (joint->object_index == NONE)
 		finished = true;
 	else if (joint->is_exchange_complete)
@@ -209,47 +204,52 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 	}
 	else if (joint->last_invitation_check_time < g_game_time_globals->game_time)
 	{
-		bool found = false;
+		// Only one member checks outstanding invitations per tick.
+		bool waiting_for_reply = false;
 
 		joint->last_invitation_check_time = g_game_time_globals->game_time;
-		for (short i = 0; i < 10; i++)
+		for (short i = 0; i < k_maximum_joint_participants; i++)
 		{
-			s_joint_participant_25 *participant = &joint->participants[i];
+			joint_participant *participant = &joint->participants[i];
 
-			if (participant->actor_index != NONE && participant->status == 0)
+			if (participant->actor_index != NONE && participant->status == _participant_invited)
 			{
 				s_actor_view *other = (s_actor_view *)record_pool_lookup(g_actors, participant->actor_index);
 
 				if (other && other->can_share_sightings && actor->is_awake)
 				{
-					found = true;
+					waiting_for_reply = true;
 					break;
 				}
 			}
 		}
-		if (!found)
+
+		// Announce a report once per prop, or keep waiting for replies.
+		if (!waiting_for_reply)
 		{
-			s_prop_view_25 *view = (s_prop_view_25 *)prop_node_view(node);
+			s_sighting_view *view = (s_sighting_view *)prop_node_view(node);
 
-			if (view && view->search_target.search_mode == 0 && clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
+			if (view && view->search_target.search_mode == _search_inactive &&
+				clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 			{
-				s_prop_search_callout_view *element = prop_get_search_callout_view(node->prop_index);
+				s_ai_prop *prop = prop_get_search_callout_view(node->prop_index);
 
-				if (!element->has_announced_search)
-					element->has_announced_search = ai_dialogue_request_actor_line(0x4f, actor_index, NULL, joint->object_index, NONE);
+				if (!prop->was_report_announced)
+					prop->was_report_announced = ai_dialogue_request_actor_line(_dialogue_report_sighting, actor_index,
+						NULL, joint->object_index, NONE);
 			}
 			finished = true;
 		}
 		else
 		{
-			if (joint->invitation_wait_ticks > 10 * g_game_time_globals->ticks_per_second)
+			if (joint->invitation_wait_ticks > k_invitation_wait_seconds * g_game_time_globals->ticks_per_second)
 				finished = true;
 			else
 			{
 				joint->invitation_wait_ticks++;
-				if (joint->state == 1 && !joint->has_announced_wait &&
+				if (joint->state == _joint_running && !joint->has_announced_wait &&
 					clump_can_announce_search(node->prop_index, actor_index, actor->clump_index) &&
-					ai_dialogue_request_actor_line(0x4d, actor_index, NULL, joint->object_index, NONE))
+					ai_dialogue_request_actor_line(_dialogue_wait_for_sightings, actor_index, NULL, joint->object_index, NONE))
 				{
 					joint->has_announced_wait = true;
 				}
@@ -257,19 +257,20 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 		}
 	}
 
+	// The member that closes the exchange can use the results immediately.
 	if (finished)
 	{
 		result = g_actor_behavior_result_none;
 		joint->is_exchange_complete = true;
 		if (actor->prop_ref_index != NONE)
 		{
-			s_prop_view_25 *view = (s_prop_view_25 *)prop_node_view(node);
+			s_sighting_view *view = (s_sighting_view *)prop_node_view(node);
 
 			if (view)
 			{
-				if (joint->last_detection_time != -1.0f)
+				if (joint->last_detection_time != k_no_sighting_time)
 					view->search_target = joint->search_target;
-				if (joint->search_direction_time != -1.0f)
+				if (joint->search_direction_time != k_no_sighting_time)
 					view->search_direction = joint->search_direction;
 			}
 		}
@@ -278,9 +279,10 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 }
 
 // Counts clump members added as candidates for an invitation. They must be able to share sightings
-// and be searching for the same object in group 0x22.
+// and be searching for the same object.
 // @retail 0x1b6740
-short __stdcall actor_behavior_share_sightings_invite(long actor_index, long leader_index, long a, long b)
+short __stdcall actor_behavior_share_sightings_invite(long actor_index, long joint_index, long behavior_address,
+	long invitation_request_address)
 {
 	long count = 0;
 	s_actor_view *actor = actor_get(actor_index);
@@ -299,18 +301,19 @@ short __stdcall actor_behavior_share_sightings_invite(long actor_index, long lea
 
 			if (other != actor && other->can_share_sightings)
 			{
-				short slot_index = actor_behavior_find_level(other_index, 0x22);
+				short slot_index = actor_behavior_find_level(other_index, _behavior_target_search);
 
 				if (slot_index != NONE)
 				{
-					s_slot_22 *state = (s_slot_22 *)&other->slots[slot_index];
+					s_target_search_slot *state = (s_target_search_slot *)&other->slots[slot_index];
 
 					if (state->prop_ref_index != NONE)
 					{
-						s_prop_node_view *other_node = (s_prop_node_view *)record_pool_lookup(g_prop_references, state->prop_ref_index);
+						s_prop_node_view *other_node = (s_prop_node_view *)record_pool_lookup(g_prop_references,
+							state->prop_ref_index);
 
 						if (other_node && node->object_index == other_node->object_index &&
-							joint_add_candidate(leader_index, other_index, 3, 1.0f))
+							joint_add_candidate(joint_index, other_index, k_joint_invitation_priority, 1.0f))
 						{
 							count++;
 						}
@@ -331,13 +334,13 @@ void __stdcall actor_behavior_share_sightings_control(long actor_index, s_slot *
 
 // Clears the shared target when that object is deleted.
 // @retail 0x1b68b0
-void __stdcall actor_behavior_share_sightings_release(long actor_index, s_slot *slot, long index)
+void __stdcall actor_behavior_share_sightings_release(long actor_index, s_slot *slot, long object_index)
 {
-	s_slot_25 *state = (s_slot_25 *)slot;
-	s_actor_joint_state *element = joint_state_get(state->joint_index);
+	s_share_sightings_slot *state = (s_share_sightings_slot *)slot;
+	s_actor_joint_state *joint = joint_state_get(state->participation.joint_index);
 
-	if (element->target.partner_or_object_index == index)
-		element->target.partner_or_object_index = NONE;
+	if (joint->target.partner_or_object_index == object_index)
+		joint->target.partner_or_object_index = NONE;
 }
 
 // Clears the shared target when the locations stored for the current level geometry are cleared, if the joint
@@ -345,24 +348,24 @@ void __stdcall actor_behavior_share_sightings_release(long actor_index, s_slot *
 // @retail 0x1b68f0
 void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *slot)
 {
-	s_slot_25 *state = (s_slot_25 *)slot;
-	s_actor_joint_state *element = joint_state_get(state->joint_index);
+	s_share_sightings_slot *state = (s_share_sightings_slot *)slot;
+	s_actor_joint_state *joint = joint_state_get(state->participation.joint_index);
 
-	if (element->target.sighting_type == 1)
-		element->target.partner_or_object_index = NONE;
+	if (joint->target.sighting_type == _search_investigation_point)
+		joint->target.partner_or_object_index = NONE;
 }
 
-/* a joint of two to ten actors, whose invitations expire after 150 seconds */
 s_slot_handler_2x g_actor_behavior_share_sightings =
 {
 	{
 		{
-			0x25, 2, 0, -2, 0,
+			_behavior_share_sightings, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 			actor_behavior_priority_high, actor_behavior_share_sightings_evaluate, joint_initiate, joint_leave, NONE, {0},
-			0, 0, actor_behavior_share_sightings_release, actor_behavior_share_sightings_reset, 0, 0, 1
+			0, 0, actor_behavior_share_sightings_release, actor_behavior_share_sightings_reset, 0, 0, k_joint_behavior_flag
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},
-	(t_slot_proc)actor_behavior_share_sightings_join, 0, 0, 0, actor_behavior_share_sightings_control, (t_slot_proc4)actor_behavior_share_sightings_invite,
-	2, 10, 150.0f, 0
+	(t_slot_proc)actor_behavior_share_sightings_join, 0, 0, 0, actor_behavior_share_sightings_control,
+		(t_slot_proc4)actor_behavior_share_sightings_invite,
+	k_joint_pair_size, k_maximum_joint_participants, k_sighting_invitation_seconds, 0
 };
