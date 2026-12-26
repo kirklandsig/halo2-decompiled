@@ -23,7 +23,7 @@ from pathlib import Path
 
 import game_tests
 
-HOST = "port/compat/limits_host.c"
+HOST = "port/compat/limits_test_host.c"
 RUNTIME = "port/compat/msvc_runtime.c"
 ARM = "port/compat/not_x86"
 SECONDS = 120       # of a run that never ends by itself
@@ -81,7 +81,7 @@ class Wine:
         if bad:
             raise Failed("%s does not compile" % bad)
         self.library = self.probe.windows_import_libraries(self.tools, dlls, out, run)["msvcrt"][0]
-        host = out / "limits_host.obj"
+        host = out / "limits_test_host.obj"
         must(self.probe.WINDOWS_PORT_CC + ["-c", HOST, "-o", host])
         runtime = out / "msvc_runtime.obj"
         must(self.probe.windows_runtime_command(argparse.Namespace(compat="port/compat"), runtime))

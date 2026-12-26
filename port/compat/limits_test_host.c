@@ -1,4 +1,4 @@
-/* port/compat/limits_host.c: what the tests of network_limits, file_limits and level_limits ask of the system. */
+/* port/compat/limits_test_host.c: what the tests of network_limits, file_limits and level_limits ask of the system. */
 #ifdef _WIN32
 __declspec(dllimport) void *__stdcall VirtualAlloc(void *address, unsigned long size, unsigned long kind, unsigned long access);
 __declspec(dllimport) int __stdcall VirtualProtect(void *address, unsigned long size, unsigned long access, unsigned long *before);

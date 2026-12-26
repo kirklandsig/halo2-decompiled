@@ -16,7 +16,8 @@ bool campaign_list_player_units(long) { return false; }
 
 static s_record_pool *new_pool(char const *name, long count, long size)
 {
-	s_record_pool *pool = (s_record_pool *)memory_before_a_wall(sizeof(s_record_pool) + count * size + (count + 31) / 32 * sizeof(dword));
+	s_record_pool *pool = (s_record_pool *)memory_before_a_wall(
+		sizeof(s_record_pool) + count * size + (count + 31) / 32 * sizeof(dword));
 	record_pool_initialize_in_place(pool, name, count, size, 0, NULL);
 	record_pool_activate(pool);
 	return pool;
