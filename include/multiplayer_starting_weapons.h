@@ -31,9 +31,6 @@ enum
 	_listed_weapon_slot_17 = 17
 };
 
-struct point2f;
-union point3f;
-
 struct s_multiplayer_equipment;
 
 /* A nearby player keeps a vehicle from being replaced. Hills and assault sites share the ring
@@ -112,13 +109,5 @@ long __fastcall weighted_vehicle_choice_random(long tag_index, long *model_varia
    the weapons with up to two distinct choices. The variant can override either slot. The rule can clear
    both supplied grenade counts or add the first to the second and clear the first. */
 void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades, long *second_grenades);
-
-/* Draw a vertical band from center->z up by height in world units. The draw repeats the first vertex
-   to close the ring. A tag of NONE selects the default material. Count stage from the group's first
-   stage and pass from that stage's first pass. Horizontal distance from the camera to the center sets
-   the fade range, and distance to each vertex controls the opacity there. */
-void __fastcall hill_ring_draw(
-	long tag, long group, long stage, long pass, void *sort_record, point2f const *vertices, long count,
-	point3f const *center, real radius, real perimeter, point3f const *color, real height);
 
 #endif

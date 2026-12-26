@@ -5,21 +5,16 @@
 
 #include "object_kinds.h"
 #include "base_definitions.h"
-#include "player_datum.h"
 #include "globals.h"
 #include "cache_tag_instances.h"
 #include "sound_sources.h"
 #include "impacts.h"
-#include "main_messages.h"
-#include <math.h>
 #include "material_impact_response.h"
 #include "object_queries.h"
 #include "camera_observer_motion.h"
 #include "vector3d_compression.h"
 #include "sound_play_requests.h"
 #include "effect_new_from_impact.h"
-#include "unit_record.h"
-#include "gamepad_preferences.h"
 #include "model_tag.h"
 #include "object_tag_definitions.h"
 
@@ -84,57 +79,6 @@ enum
 #define k_continuous_contact_radius 15.0f
 #define k_detonation_radius 50.0f
 #define k_projectile_contact_radius 20.0f
-
-// The first local player's controller supplies the setting. Without a controller the result is false.
-// @retail 0x187ec0
-bool player_control_is_look_inverted(void)
-{
-	bool result = false;
-	long local_player_index = local_player_first_index();
-
-	if (local_player_index != NONE)
-	{
-		long player_index = g_local_player_assignments->entries[local_player_index];
-		// Keep the index addressable and copy the whole settings record for the original compiler.
-		long const &player_index_ref = player_index;
-		long controller_index = PLAYER_DATUM_AT(player_index_ref)->controller_index;
-		if (controller_index != NONE)
-		{
-			s_gamepad_preferences preferences;
-			preferences = ((s_gamepad_preferences *)g_input_gamepad_globals)[controller_index];
-			result = preferences.is_look_inverted;
-		}
-	}
-	return result;
-}
-
-// The first local player's pitch is in radians above the horizontal, or zero without a unit.
-// @retail 0x187f30
-real player_control_get_look_pitch(void)
-{
-	real result = 0.0f;
-	long local_player_index = local_player_first_index();
-
-	if (local_player_index != NONE)
-	{
-		long player_index = g_local_player_assignments->entries[local_player_index];
-		// Keep the test and the three vector components as references for the original compiler.
-		bool const &has_player = player_index != NONE;
-		if (has_player)
-		{
-			long unit_index = PLAYER_DATUM_AT(player_index)->unit_index;
-			if (unit_index != NONE)
-			{
-				vector3f look_vector = ((s_unit_record *)OBJECT_DATUM_AT(unit_index))->look_vector;
-				real const &i = look_vector.i;
-				real const &j = look_vector.j;
-				real const &k = look_vector.k;
-				result = (real)atan2(k, sqrt(i * i + j * j));
-			}
-		}
-	}
-	return result;
-}
 
 /* The wrapper returns the block index through memory to match the original's code. */
 class c_block_index

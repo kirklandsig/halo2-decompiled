@@ -339,6 +339,7 @@ weapon_fire_event.cpp
 weapon_effect_event.cpp
 simulation_object_definition_default.cpp
 simulation_update_minimum_size.cpp
+object_damage_info.cpp
 game_engine_state_sync.cpp
 simulation_objects.cpp
 simulation_entity_object.cpp
@@ -369,6 +370,7 @@ object_lifecycle.cpp
 scenario_object_placement.cpp
 object_set_placement.cpp
 object_transforms.cpp
+scripted_lighting.cpp
 object_velocity_change.cpp
 object_creation.cpp
 object_deletion.cpp
@@ -471,6 +473,7 @@ box2f_include_points.cpp
 real_quantization.cpp
 box3f_points_and_edges.cpp
 polygon_clip_and_projection.cpp
+two_bone_chain.cpp
 vector_dominant_axis.cpp
 saved_preferences.cpp
 font_table_startup.cpp
@@ -696,6 +699,7 @@ game_variant_validation.cpp
 game_engine_event_responses.cpp
 marker_search.cpp
 multiplayer_starting_weapons.cpp
+hill_ring_drawing.cpp
 localized_string_tables.cpp
 async_file_tasks.cpp
 page_heap.cpp
@@ -832,6 +836,7 @@ game_difficulty_table.cpp
 collision_bsp_queries.cpp
 object_list_creation.cpp
 object_list_storage.cpp
+bounding_sphere.cpp
 actor_swarm_conversion.cpp
 actor_unit_management.cpp
 actor_object_lookup.cpp
@@ -849,6 +854,7 @@ physics_model_blocks.cpp
 havok_convex_hull_disposal.cpp
 physics_globals.cpp
 biped_lunge_and_ragdoll.cpp
+kill_volumes.cpp
 havok_scenery_map_setup.cpp
 havok_bsp_surface_shapes.cpp
 havok_bsp_surface_keys.cpp
@@ -1054,6 +1060,7 @@ online_account_picker.cpp
 player_slot_sign_in.cpp
 list_widget_navigation.cpp
 hud_message_display.cpp
+widget_event_delegates.cpp
 hud_state_allocation.cpp
 hud_messages_after_load.cpp
 hud_scripted_waypoints.cpp
@@ -1122,6 +1129,8 @@ animation_node_sampling.cpp
 swarm_placement.cpp
 swarm_creature_spawn.cpp
 swarm_add_creature.cpp
+network_startup_steps.cpp
+render_sort_type.cpp
 swarm_creature_steering.cpp
 swarm_body_attachment.cpp
 swarm_perception.cpp
@@ -1354,6 +1363,7 @@ havok_sweep_queries.cpp
 havok_array_remove_two.cpp
 havok_sweep_box_bounds.cpp
 havok_sweep_origin_shift.cpp
+havok_sweep_sorting.cpp
 havok_sweep_move_boxes.cpp
 havok_sweep_axis_insert.cpp
 havok_sweep_all_bounds.cpp
@@ -1608,6 +1618,7 @@ havok_point_array_bounds.cpp
 havok_default_query_response.cpp
 havok_pair_linear_cast.cpp
 havok_convex_search_initialization.cpp
+havok_tree_leaf_walks.cpp
 havok_surface_tree_queries.cpp
 havok_surface_tree_release.cpp
 havok_surface_tree_raycast.cpp

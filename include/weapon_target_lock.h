@@ -30,10 +30,4 @@ bool __fastcall weapon_charged_shot_can_track(s_weapon_target_reference *target)
 /* Test the first trigger for charge on hold. Unless ignore_charge_state is set it must be fully charged. */
 bool __fastcall weapon_charges_on_hold(long object_index, bool ignore_charge_state);
 
-/* Allocate room for 1024 device groups and leave g_device_groups.initialized false. */
-void __fastcall device_groups_initialize();
-
-/* Do nothing unless g_device_groups.initialized is set. Release the pool and clear the flag. */
-void __fastcall device_groups_dispose();
-
 #endif

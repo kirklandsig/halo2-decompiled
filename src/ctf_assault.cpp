@@ -56,6 +56,7 @@
 #include "player_lifecycle.h"
 #include "new_hud_warning_pulses.h"
 #include "multiplayer_starting_weapons.h"
+#include "hill_ring_drawing.h"
 #include "player_hud_markers.h"
 #include "local_player_lookup.h"
 #include "player_datum.h"

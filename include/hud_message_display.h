@@ -20,8 +20,6 @@ enum
 	k_hud_prompt_capacity = 0x110
 };
 
-struct s_list_head;
-struct s_widget_event;
 struct s_hud_element;
 
 /* One entry in the local player's queue. Pickup totals can stay visible after counting stops. */
@@ -102,12 +100,6 @@ struct s_hud_flags
 
 extern s_hud_state *g_hud_state;
 extern s_hud_flags *g_hud_visibility_flags;
-
-/* Calls each delegate in order with the same argument, such as a focused record or an input event. */
-void __fastcall delegate_broadcast_argument(s_list_head *list, long argument);
-
-/* Passes the input event and selected list item or button key to each registered delegate. */
-void __fastcall delegate_broadcast_widget_activation(void *list_pointer, s_widget_event **event, long *key);
 
 /* Selects a tutorial message by index when tutorials are enabled and the map has a message tag. */
 void __fastcall hud_set_tutorial_message(short message_index);

@@ -45,6 +45,7 @@
 #include <string.h>
 
 #include "biped_lunge_and_ragdoll.h"
+#include "kill_volumes.h"
 #include "unit_object_type.h"
 #include "bipeds.h"
 #include "biped_airborne.h"

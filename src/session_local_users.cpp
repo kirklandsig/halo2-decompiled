@@ -20,7 +20,6 @@
 #include "layout_checks.h"
 #include "network_session_host_and_peers.h"
 #include "network_session_leave_query.h"
-#include "render_device.h"
 #include "network_session_leader_query.h"
 #include "network_session_state_queries.h"
 #include "online_session_and_ratings.h"

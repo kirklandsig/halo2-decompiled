@@ -116,3 +116,36 @@ void __stdcall swarm_creature_convert_parent_unit(long object_index)
 		}
 	}
 }
+
+enum
+{
+	_creature_controller_swarm = 0
+};
+
+// Copies the creature's pending launch velocity from the swarm and clears the pending flag.
+// Returns false if the swarm does not control the creature or no velocity is waiting.
+// @retail 0x211680
+bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)
+{
+	// The velocity output pointer is stored on the stack to match the original's code.
+	point3f *const *velocity_reference = &velocity;
+	s_creature_datum *creature = (s_creature_datum *)OBJECT_DATUM_AT(object_index);
+	bool result = false;
+	if (creature->controller_type == _creature_controller_swarm)
+		result = swarm_creature_get_pending_velocity(object_index, *velocity_reference);
+	return result;
+}
+
+// When the animation ends, the swarm can revive the dead biped the creature rides
+// and try to give it an actor in the swarm leader's squad.
+// The swarm removes the creature even if actor creation fails.
+// @retail 0x2116c0
+void creature_on_animation_end(long object_index, long active_stance, long current_set)
+{
+	/* The addresses of the two unused parameters are taken to match the original's code. */
+	long const *stance_reference = &active_stance;
+	long const *set_reference = &current_set;
+	s_creature_datum *creature = (s_creature_datum *)OBJECT_DATUM_AT(object_index);
+	if (creature->controller_type == _creature_controller_swarm)
+		swarm_creature_convert_parent_unit(object_index);
+}

@@ -51,7 +51,6 @@
 #include <string.h>
 #include <math.h>
 #include <xmmintrin.h>
-#include "party_and_match_sessions.h"
 #include "effects.h"
 #include "timed_effect.h"
 #include "layout_checks.h"
@@ -1311,63 +1310,6 @@ bool __stdcall geometry_draw_indexed(D3DPRIMITIVETYPE type, word const *indices,
 	texture_stages_apply();
 	D3DDevice_DrawIndexedVertices(type, count, indices);
 	return true;
-}
-
-struct s_network_session_state_view
-{
-	byte unknown00[0x741c];
-	long session_state;
-};
-
-// Gets the session that the current network mode works on; false if there is none in use.
-// @retail 0x597d0
-bool network_session_manager_get_active(s_network_session_state_view **out)
-{
-	bool result = false;
-	long mode = 0;
-	if (g_session_lifecycle_state.initialized)
-		mode = g_session_lifecycle_state.state;
-
-	// The states are listed at s_session_states (party_and_match_sessions.h).
-	switch (mode)
-	{
-	// from pre-game to matchmaking: the party's session
-	case 1:
-	case 2:
-	case 3:
-	case 4:
-	case 5:
-	case 6:
-		result = false;
-		if (g_session_lifecycle_state.initialized)
-		{
-			s_network_session_state_view *object = g_session_lifecycle_state.party_session;
-			if (object->session_state)
-			{
-				if (out)
-					*out = object;
-				result = true;
-			}
-		}
-		break;
-	// start-match, in-match and post-match: the match's session
-	case 7:
-	case 8:
-	case 9:
-		result = false;
-		if (g_session_lifecycle_state.initialized)
-		{
-			s_network_session_state_view *object = g_session_lifecycle_state.match_session;
-			if (object->session_state)
-			{
-				if (out)
-					*out = object;
-				result = true;
-			}
-		}
-		break;
-	}
-	return result;
 }
 
 /* A vertex program of the game itself, with the vertex layout that it is used with */

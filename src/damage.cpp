@@ -458,7 +458,6 @@ bool havok_component_has_fixed_body(s_havok_component const *component);
 
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *event);
 
-long object_get_damage_info(long object_index);
 real game_get_allegiance_modifier(short kind, short team);
 bool object_dispatch_parent_destroyed(long object_index);
 void simulation_entity_mark_changed(long index, dword mask);

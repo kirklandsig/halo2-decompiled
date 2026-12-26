@@ -14,6 +14,7 @@
 #include "map_transfer_status.h"
 #include "map_copy_signal.h"
 #include "render_device.h"
+#include "party_and_match_sessions.h"
 #include "player_slot_state.h"
 #include "movie_player.h"
 #include "user_interface_attract_mode.h"

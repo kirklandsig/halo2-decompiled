@@ -6,7 +6,7 @@
 #include "havok_sweep_search.h"
 #include "havok_referenced_objects.h"
 #include <new>
-#include "havok_sweep_origin_shift.h"
+#include "havok_sweep_sorting.h"
 
 // Returns the first entry whose key is at least as large as the target. Halves the search range until
 // its span is at most 16 entries, then scans forward. The scan can pass end and stops at the latest at

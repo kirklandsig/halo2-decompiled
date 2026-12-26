@@ -1,8 +1,8 @@
 /* The sweep sorts endpoint slots for batch removal. A separate operation reorders boxes by
    their lower x coordinates. */
 
-#ifndef HAVOK_SWEEP_ORIGIN_SHIFT_H
-#define HAVOK_SWEEP_ORIGIN_SHIFT_H
+#ifndef HAVOK_SWEEP_SORTING_H
+#define HAVOK_SWEEP_SORTING_H
 
 struct s_havok_slot_order
 {

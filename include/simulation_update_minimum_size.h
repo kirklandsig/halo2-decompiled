@@ -14,7 +14,4 @@ class c_game_engine_entity_definition;
 long __fastcall game_engine_globals_minimum_update_bits(
 	c_game_engine_entity_definition const *definition, dword *flags_pointer);
 
-/* Returns the address of the model's damage information, or zero for NONE or a missing model or block. */
-long __fastcall object_get_damage_info(long object_index);
-
 #endif

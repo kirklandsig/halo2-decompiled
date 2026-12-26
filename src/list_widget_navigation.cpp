@@ -13,7 +13,7 @@
 #include "record_pool_last.h"
 #include "ui_drawing_and_resources.h"
 #include "widget_groups.h"
-#include "hud_message_display.h"
+#include "widget_event_delegates.h"
 
 enum
 {

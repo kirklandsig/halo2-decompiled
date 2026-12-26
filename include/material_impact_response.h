@@ -54,9 +54,6 @@ union point3f;
 union vector3f;
 struct s_location;
 
-/* Returns pitch in radians above the horizontal, or zero if the first local player or their unit is absent. */
-real __fastcall player_control_get_look_pitch(void);
-
 /* Both lookups use the material table in the globals tag. The first matching key wins.
    A missing key or an index outside the table gives NULL. */
 s_global_material *__fastcall global_material_get_by_key(long key);

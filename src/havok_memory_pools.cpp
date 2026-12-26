@@ -355,3 +355,9 @@ long havok_memory_get_pressure(void)
 	}
 	return MAX(scratch_level, MAX(pool_level, physical_level));
 }
+
+// @retail 0x46220
+c_havok_block_release_view *havok_get_memory_allocator(void)
+{
+	return g_havok_memory_allocator;
+}

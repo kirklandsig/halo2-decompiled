@@ -70,4 +70,10 @@ void __fastcall player_control_update_action_flags(
    most 1/512 turn per call. Movement can pull pitch toward the camera target or back to level. */
 void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, real pitch_delta);
 
+/* Returns pitch in radians above the horizontal, or zero if the first local player or their unit is absent. */
+real __fastcall player_control_get_look_pitch(void);
+
+/* Read the first local player's setting. Return false without a controller. */
+bool player_control_is_look_inverted(void);
+
 #endif

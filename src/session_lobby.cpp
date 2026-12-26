@@ -55,7 +55,6 @@
 #include "main_requests.h"
 #include "game_loop_status.h"
 #include "session_joining_screen.h"
-#include "render_device.h"
 #include "simulation_session_tracking.h"
 #include "map_types.h"
 #include "online_player_status_texts.h"

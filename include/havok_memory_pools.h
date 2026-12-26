@@ -194,6 +194,7 @@ struct s_fixed_memory_entry
 	long offset; /* Bytes from the start of the buffer. */
 	long size; /* Bytes requested. */
 };
+class c_havok_block_release_view;
 
 /* The startup and overflow pools reuse gaps between live blocks without moving the blocks. */
 class c_havok_fixed_memory : public c_havok_fixed_memory_base
@@ -266,5 +267,7 @@ void __fastcall havok_overflow_pools_dispose(void);
 /* Return the existing pool or borrow 8 MiB from the texture cache, halving on failure down to 1 MiB.
    If all requests fail, the function still returns a pool with a null buffer and a size of 512 KiB. */
 c_havok_abstract_allocator *__fastcall havok_physical_pool_get(void);
+
+c_havok_block_release_view *__fastcall havok_get_memory_allocator(void);
 
 #endif

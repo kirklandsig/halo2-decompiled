@@ -61,7 +61,7 @@
 #include "game_allegiances.h"
 #include "player_hint_state.h"
 #include "physics_globals.h"
-#include "biped_lunge_and_ragdoll.h"
+#include "kill_volumes.h"
 #include "scenario_unit_playback.h"
 #include "hs_scheduler.h"
 #include "hs_node_disposal.h"

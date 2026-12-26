@@ -365,4 +365,7 @@ bool __fastcall object_advance_timers(long object_index);
    Rebuilds physics when both a model and a physics component exist. */
 void __stdcall damage_apply_constraint_changes(long object_index, short break_mask, short loosen_mask);
 
+/* Returns the address of the model's damage information, or zero for NONE or a missing model or block. */
+long __fastcall object_get_damage_info(long object_index);
+
 #endif

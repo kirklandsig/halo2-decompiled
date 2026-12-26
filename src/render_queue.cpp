@@ -54,7 +54,7 @@
 #include "effects.h"
 #include "array_sort.h"
 #include "render_pass_states.h"
-#include "swarm_add_creature.h"
+#include "render_sort_type.h"
 #include "color_packing.h"
 #include "shader_pass_parameters.h"
 #include "render_visibility_lists.h"

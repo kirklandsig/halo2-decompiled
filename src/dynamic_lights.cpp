@@ -42,7 +42,7 @@
 #include "structure_cluster_portals.h"
 #include "tag_function.h"
 #include "vehicles.h"
-#include "object_list_storage.h"
+#include "bounding_sphere.h"
 #include "first_person_users.h"
 #include "object_transforms.h"
 #include "render_lights_shadows_sky.h"

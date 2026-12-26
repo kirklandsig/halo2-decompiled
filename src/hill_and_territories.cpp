@@ -50,6 +50,7 @@
 #include "game_engine_team_color.h"
 #include "game_results_recording.h"
 #include "multiplayer_starting_weapons.h"
+#include "hill_ring_drawing.h"
 #include "game_loop.h"
 #include "render_queue.h"
 #include "render_queue_sources.h"
