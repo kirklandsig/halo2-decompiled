@@ -10,8 +10,9 @@
 #include "structure_geometry.h"
 #include "structure_location.h"
 
-/* Requires a cluster with a fog reference and a material. A plane divides the cluster only when its flag is
-   set, in which case the point must lie strictly below it. On success, writes the material if requested. */
+/* Returns whether the point is submerged. Without a cluster, a fog reference or a material it is not.
+   If the reference has the plane flag, the point must lie strictly below the plane. Without the flag the whole
+   cluster is submerged. On success, writes the material if requested. */
 __forceinline bool location_point_in_zone_inline(s_location const *location, point3f const *point, short *material_type)
 {
 	bool result = false;

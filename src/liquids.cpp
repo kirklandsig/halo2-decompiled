@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Objects can carry liquid effects whose arcs start at a named marker.
-   The game keeps up to 64 liquids in a pool and advances the noise of each arc separately. */
+/* A liquid is an effect drawn as strips of sprites along arcs. Objects can carry liquids whose arcs start at a named
+   marker. The game keeps up to 64 liquids in a pool and advances the noise of each arc separately.
+   liquid_create_or_retarget creates a liquid or uses a projectile to move the far end of existing ones.
+   liquid_submit_for_draw finds the marker, applies the fade and queues the liquid for liquid_draw. */
 
 #include "object_kinds.h"
 #include "object_datum.h"
@@ -25,43 +27,42 @@
 enum
 {
 	k_maximum_liquids = 64,
-	_liquid_kind_effect_driven = 0,
-	_liquid_kind_targeted,
-	_liquid_kind_retarget,
 	_liquid_draw_pass_view = 0
 };
 
 #define k_liquid_maximum_arcs 3
-#define k_liquid_arc_noise_size 0x50
+#define k_liquid_arc_noise_size 0x50	/* s_liquid_arc_noise in liquid_draw.cpp */
 #define k_liquid_active_flag 1
+#define k_liquid_unused_flag 2	/* Creation clears it. Nothing sets or reads it. */
 #define k_liquid_no_fade_time -1.0f
 #define k_liquid_fade_duration (1.0f / 3.0f)
 #define k_liquid_fade_rate 3.0f
 
 s_record_pool *g_liquids;
 
-/* Effect-driven liquids use value as their opacity. Targeted liquids fade from time
-   (in game seconds) and end at point, initially the origin until a projectile supplies a position. */
+/* One liquid in the pool. Effect-driven liquids use the opacity that their effect sets. Targeted liquids fade
+   from fade_start_time (in game seconds) and end at endpoint, the origin until a projectile supplies a position. */
 struct s_liquid_instance
 {
 	short salt;
 	byte flags;
-	byte field_3;	/* Creation clears this byte. Nothing reads it. */
-	real time;
+	byte unused03;	/* Creation clears this byte. Nothing reads it. */
+	real fade_start_time;	/* k_liquid_no_fade_time for an effect-driven liquid */
 	long tag_index;
 	long object_index;
-	real value;
-	point3f point;
-	byte entries[k_liquid_maximum_arcs * k_liquid_arc_noise_size];
+	real opacity;
+	point3f endpoint;
+	byte arc_noise[k_liquid_maximum_arcs * k_liquid_arc_noise_size];
 };
 
+// Creates the pool of liquids in the game state.
 // @retail 0xc3a40
 void liquids_initialize()
 {
 	g_liquids = data_new_inlined("liquid", k_maximum_liquids, sizeof(s_liquid_instance), 0, g_game_state_allocator);
 }
 
-// Activation discards any liquids left in the pool.
+// Makes the pool ready for use. Any liquids left in it are discarded.
 // @retail 0xc3a80
 void liquids_activate()
 {
@@ -77,7 +78,7 @@ void liquids_deactivate()
 	g_liquids->valid = false;
 }
 
-// The game state allocator owns the storage, so disposal only drops the reference.
+// Drops the reference to the pool. The game state allocator owns the storage.
 // @retail 0xc3ab0
 void liquids_dispose()
 {
@@ -85,6 +86,7 @@ void liquids_dispose()
 		g_liquids = 0;
 }
 
+// Releases one liquid. An inactive pool or an index of NONE has no effect.
 // @retail 0xc3cc0
 void __stdcall liquid_delete(long index)
 {
@@ -118,7 +120,7 @@ long liquid_get_arc_count(s_liquid_definition const *definition)
 }
 #endif
 
-// Each liquid has room for three 80-byte noise records. The caller supplies the arc index.
+// Returns the noise record of one arc. Each liquid has room for three of 80 bytes. The caller supplies the arc index.
 // An inactive pool or a liquid index of NONE gives a null result.
 // @retail 0xc4210
 byte *liquid_get_arc_noise(long index, long arc_index)
@@ -127,33 +129,34 @@ byte *liquid_get_arc_noise(long index, long arc_index)
 	byte *result = 0;
 	if (array && array->valid && index != NONE)
 	{
-		s_liquid_instance *liquid = (s_liquid_instance *)array->data + (index & 0xffff);
-		result = liquid->entries + arc_index * k_liquid_arc_noise_size;
+		s_liquid_instance *liquid = (s_liquid_instance *)array->data + (index & k_record_pool_index_mask);
+		result = liquid->arc_noise + arc_index * k_liquid_arc_noise_size;
 	}
 	return result;
 }
 
-// The collision test uses this index to ignore the source object. An inactive pool or
-// a liquid index of NONE gives NONE. The lookup does not check whether the slot is occupied.
+// Returns the index of the object that carries the liquid. The collision test of an arc ignores that object.
+// An inactive pool or a liquid index of NONE gives NONE. The lookup does not check whether the slot is occupied.
 // @retail 0xc4250
 long liquid_get_object(long index)
 {
 	s_record_pool *array = g_liquids;
 	long result = NONE;
 	if (array && array->valid && index != NONE)
-		result = ((s_liquid_instance *)array->data)[index & 0xffff].object_index;
+		result = ((s_liquid_instance *)array->data)[index & k_record_pool_index_mask].object_index;
 	return result;
 }
 
+// Looks for an object in a tree of attached objects. Returns the target index on a match and NONE otherwise.
 // The search visits the starting object and its descendants before moving to the next sibling.
-// It returns the target index on a match and NONE otherwise.
 // @retail 0xc4280
 long __stdcall object_tree_find_object(long object_index, long target_index)
 {
 	long result = NONE;
 	if (object_index == target_index)
 		return object_index;
-	s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object_common_datum *object =
+		((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	if (object->first_child_index != NONE)
 		result = object_tree_find_object(object->first_child_index, target_index);
 	if (result == NONE && object->next_sibling_index != NONE)
@@ -161,7 +164,7 @@ long __stdcall object_tree_find_object(long object_index, long target_index)
 	return result;
 }
 
-// Effects set the opacity of every matching kind 0 liquid on the object. The value stays in
+// Sets the opacity of every effect-driven liquid with this tag on the object. The value stays in
 // the range 0 to 1 and can follow the fraction of an effect event still to run.
 // @retail 0xc40f0
 void liquid_set_opacity_on_object(long tag_index, long object_index, real opacity)
@@ -170,17 +173,18 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real opacit
 
 	if (array && array->valid && tag_index != NONE && object_index != NONE)
 	{
-		s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		long datum = data_datum_index(array, record_pool_get_next_used_index(array, 0));
 
 		while (datum != NONE)
 		{
-			s_liquid_instance *liquid = (s_liquid_instance *)array->data + (datum & 0xffff);
+			s_liquid_instance *liquid = (s_liquid_instance *)array->data + (datum & k_record_pool_index_mask);
 
 			// Both lookups refer to the same tag after the index comparison. The repeated kind check matches the
 			// original's code.
 			if (liquid->object_index == object_index && liquid->tag_index == tag_index &&
-				((s_liquid_definition *)g_tag_instances[liquid->tag_index & 0xffff].bytes)->kind == _liquid_kind_effect_driven &&
+				((s_liquid_definition *)g_tag_instances[liquid->tag_index & k_tag_index_mask].bytes)->kind ==
+					_liquid_kind_effect_driven &&
 				definition->kind == _liquid_kind_effect_driven)
 			{
 				real clamped;
@@ -191,14 +195,15 @@ void liquid_set_opacity_on_object(long tag_index, long object_index, real opacit
 					clamped = 1.0f;
 				else
 					clamped = opacity;
-				liquid->value = clamped;
+				liquid->opacity = clamped;
 			}
-			datum = data_datum_index(array, record_pool_get_next_used_index(array, datum == NONE ? 0 : (datum & 0xffff) + 1));
+			datum = data_datum_index(array, record_pool_get_next_used_index(array,
+				datum == NONE ? 0 : (datum & k_record_pool_index_mask) + 1));
 		}
 	}
 }
 
-
+// Returns the full index of the liquid in a pool slot, with its salt above the slot number. NONE gives NONE.
 static __forceinline long liquid_datum_get(s_record_pool *pool, long index)
 {
 	long result = NONE;
@@ -210,9 +215,9 @@ static __forceinline long liquid_datum_get(s_record_pool *pool, long index)
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Creating a liquid requires a marker name. Kind 2 always returns NONE.
-// On a projectile, kind 2 moves the endpoints of kind 1 liquids in the owner's object tree
-// to the projectile's current position and restarts their fade.
+// Creates a liquid on the object and returns its index, or NONE on failure. The tag needs a marker name.
+// A tag of the retarget kind creates nothing and always returns NONE. On a projectile, it moves the endpoints
+// of the targeted liquids in the owner's object tree to the projectile's current position and restarts their fade.
 // @retail 0xc3ad0
 long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 {
@@ -225,10 +230,11 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 			time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
 		else
 			time = 0.0f;
-		s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		if (definition->kind == _liquid_kind_retarget)
 		{
-			s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+			s_object_header_datum *header =
+				&((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 			if (header->type == _object_kind_projectile)
 			{
 				long owner = header->object->owner_object_index;
@@ -239,13 +245,15 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 					long index = liquid_datum_get(pool, record_pool_get_next_used_index(pool, 0));
 					while (index != NONE)
 					{
-						s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[index & 0xffff];
-						s_liquid_definition *liquid_definition = (s_liquid_definition *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
+						s_liquid_instance *liquid =
+							&((s_liquid_instance *)pool->data)[index & k_record_pool_index_mask];
+						s_liquid_definition *liquid_definition =
+							(s_liquid_definition *)g_tag_instances[liquid->tag_index & k_tag_index_mask].bytes;
 						if (liquid_definition->kind == _liquid_kind_targeted &&
 							object_tree_find_object(tag_index, liquid->object_index) != NONE)
 						{
-							object_get_world_position(object_index, &liquid->point);
-							liquid->time = time;
+							object_get_world_position(object_index, &liquid->endpoint);
+							liquid->fade_start_time = time;
 						}
 						index = record_pool_next_used(pool, index);
 					}
@@ -257,10 +265,10 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 			result = record_pool_allocate(pool);
 			if (result != NONE)
 			{
-				s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[result & 0xffff];
-				liquid->flags = (liquid->flags & ~2) | k_liquid_active_flag;
-				liquid->time = definition->kind == _liquid_kind_effect_driven ? k_liquid_no_fade_time : 0.0f;
-				liquid->field_3 = 0;
+				s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[result & k_record_pool_index_mask];
+				liquid->flags = (liquid->flags & ~k_liquid_unused_flag) | k_liquid_active_flag;
+				liquid->fade_start_time = definition->kind == _liquid_kind_effect_driven ? k_liquid_no_fade_time : 0.0f;
+				liquid->unused03 = 0;
 				/* A new effect-driven liquid is invisible until its effect sets the opacity. The repeated stores and
 				   the barrier match the original's code. */
 				real opacity;
@@ -275,14 +283,14 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 					_ReadWriteBarrier();
 					liquid->object_index = object_index;
 				}
-				liquid->value = opacity;
+				liquid->opacity = opacity;
 				liquid->tag_index = tag_index;
 #if GAME_BUILD
 				for (long i = 0; i < liquid_get_arc_count(definition); i++)
 #else
 				for (long i = 0; i < definition->arc_count; i++)
 #endif
-					liquid_noise_randomize((s_random_draw *)(liquid->entries + i * k_liquid_arc_noise_size));
+					liquid_noise_randomize((s_liquid_arc_noise *)(liquid->arc_noise + i * k_liquid_arc_noise_size));
 			}
 		}
 	}
@@ -293,8 +301,8 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 
 #include "object_markers.h"
 
-// Only pass zero queues the liquid. In first person, the weapon or arms model supplies the marker.
-// Kind 0 keeps its assigned opacity and uses time -1 to skip the age test. Other liquids fade
+// Queues the liquid for drawing, on pass zero only. In first person, the weapon or arms model supplies the marker.
+// An effect-driven liquid keeps its assigned opacity and uses time -1 to skip the age test. Other liquids fade
 // to zero over a third of a second.
 // @retail 0xc3cf0
 void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
@@ -307,11 +315,13 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 			time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
 		else
 			time = 0.0f;
-		s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[liquid_index & 0xffff];
+		s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[liquid_index & k_record_pool_index_mask];
 		if ((liquid->flags & k_liquid_active_flag) && liquid->object_index != NONE &&
-			(liquid->time == k_liquid_no_fade_time || liquid->time >= time - k_liquid_fade_duration))
+			(liquid->fade_start_time == k_liquid_no_fade_time ||
+				liquid->fade_start_time >= time - k_liquid_fade_duration))
 		{
-			s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
+			s_liquid_definition *definition =
+				(s_liquid_definition *)g_tag_instances[liquid->tag_index & k_tag_index_mask].bytes;
 			byte weapon_view = 0;
 			s_object_marker marker;
 			long marker_count;
@@ -336,7 +346,7 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 				real opacity;
 				if (definition->kind != _liquid_kind_effect_driven)
 				{
-					real faded = (time - liquid->time - k_liquid_fade_duration) * -k_liquid_fade_rate;
+					real faded = (time - liquid->fade_start_time - k_liquid_fade_duration) * -k_liquid_fade_rate;
 					if (faded < 0.0f)
 						return;
 					if (faded > 1.0f)
@@ -345,16 +355,17 @@ void __stdcall liquid_submit_for_draw(short pass, long liquid_index)
 						opacity = faded;
 				}
 				else
-					opacity = liquid->value;
+					opacity = liquid->opacity;
 				if (opacity > 0.0f)
 					liquid_queue_draw(weapon_view, liquid->object_index, liquid->tag_index, liquid_index,
-						&marker.matrix.position, &liquid->point, &marker.matrix.forward, &marker.matrix.up, opacity);
+						&marker.matrix.position, &liquid->endpoint, &marker.matrix.forward, &marker.matrix.up, opacity);
 			}
 		}
 	}
 }
 
-// A hidden object or parent normally hides the liquid too. An item held in hand still shows it.
+// Queues the active liquids for drawing. A hidden object or parent normally hides the liquid too. An item held in
+// hand still shows it.
 // @retail 0xc3e90
 void liquids_submit_visible()
 {
@@ -364,25 +375,27 @@ void liquids_submit_visible()
 		long index = liquid_datum_get(pool, record_pool_get_next_used_index(pool, 0));
 		while (index != NONE)
 		{
-			s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[index & 0xffff];
+			s_liquid_instance *liquid = &((s_liquid_instance *)pool->data)[index & k_record_pool_index_mask];
 			if ((liquid->flags & k_liquid_active_flag) && liquid->object_index != NONE)
 			{
 				long object_index = liquid->object_index;
 				if (object_or_parent_hidden(object_index))
 				{
-					s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+					s_object_header_datum *header =
+						&((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 					if (!((1 << header->type) & k_object_item_mask) || !item_is_held_in_hand(object_index))
 						goto next;
 				}
 				liquid_submit_for_draw(_liquid_draw_pass_view, index);
 			}
 		next:
-			index = liquid_datum_get(pool, record_pool_get_next_used_index(pool, index == NONE ? 0 : (index & 0xffff) + 1));
+			index = liquid_datum_get(pool, record_pool_get_next_used_index(pool,
+				index == NONE ? 0 : (index & k_record_pool_index_mask) + 1));
 		}
 	}
 }
 
-// Each active arc advances by the step in seconds. If game time moves backwards, a liquid's
+// Advances the noise of each active arc by the step in seconds. If game time moves backwards, a liquid's
 // fade cannot start later than the new game time.
 // @retail 0xc3f90
 void __stdcall liquids_update(real step)
@@ -399,10 +412,11 @@ void __stdcall liquids_update(real step)
 		long index = liquid_datum_get(g_liquids, record_pool_get_next_used_index(g_liquids, 0));
 		while (index != NONE)
 		{
-			s_liquid_instance *liquid = &((s_liquid_instance *)g_liquids->data)[index & 0xffff];
-			s_liquid_definition *definition = (s_liquid_definition *)g_tag_instances[liquid->tag_index & 0xffff].bytes;
-			if (liquid->time > time)
-				liquid->time = time;
+			s_liquid_instance *liquid = &((s_liquid_instance *)g_liquids->data)[index & k_record_pool_index_mask];
+			s_liquid_definition *definition =
+				(s_liquid_definition *)g_tag_instances[liquid->tag_index & k_tag_index_mask].bytes;
+			if (liquid->fade_start_time > time)
+				liquid->fade_start_time = time;
 			if ((liquid->flags & k_liquid_active_flag) && liquid->object_index != NONE)
 			{
 #if GAME_BUILD
@@ -410,10 +424,11 @@ void __stdcall liquids_update(real step)
 #else
 				for (long i = 0; i < definition->arc_count; i++)
 #endif
-					liquid_noise_advance((s_random_draw *)(liquid->entries + i * k_liquid_arc_noise_size),
-						(const s_random_draw_definition *)&definition->arc_list[i], *step_reference);
+					liquid_noise_advance((s_liquid_arc_noise *)(liquid->arc_noise + i * k_liquid_arc_noise_size),
+						&definition->arc_list[i], *step_reference);
 			}
-			index = liquid_datum_get(g_liquids, record_pool_get_next_used_index(g_liquids, index == NONE ? 0 : (index & 0xffff) + 1));
+			index = liquid_datum_get(g_liquids, record_pool_get_next_used_index(g_liquids,
+				index == NONE ? 0 : (index & k_record_pool_index_mask) + 1));
 		}
 	}
 }

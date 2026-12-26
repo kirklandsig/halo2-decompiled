@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Loop allocators keep blocks in address order. The object pool can move blocks
-   together to recover space. The voice and UI pools keep addresses fixed and reuse gaps. */
+/* A loop allocator is a pool of memory that keeps its blocks in address order. The object pool can move blocks
+   together to recover space. The voice and UI pools keep addresses fixed and reuse gaps.
+   loop_allocate chooses the place of a new block. A block that can move remembers the caller's pointer as its
+   owner, and loop_compact updates that pointer after a move. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,12 +10,12 @@
 #include <xtl.h>
 #include <string.h>
 
-#define LOOP_SIGNATURE 0x706f6f6c
-#define LOOP_BLOCK_SIGNATURE 0x68656164
+#define LOOP_SIGNATURE 0x706f6f6c /* 'pool' */
+#define LOOP_BLOCK_SIGNATURE 0x68656164 /* 'head' */
 #define k_loop_alignment 16
 #define k_loop_alignment_mask 15
 
-// The list links point to the regular header even when a debug header comes first.
+// Returns the first byte of a block. The list links point to the regular header even when a debug header comes first.
 static inline byte *loop_block_get_address(s_loop_allocator *loop, s_loop_block *block)
 {
 	byte *address = (byte *)block;
@@ -25,6 +27,7 @@ static inline byte *loop_block_get_address(s_loop_allocator *loop, s_loop_block 
 	return address;
 }
 
+// Returns the size of all headers in front of a block's data.
 static inline long loop_block_header_size(s_loop_allocator *loop)
 {
 	long size = sizeof(s_loop_block);
@@ -36,6 +39,7 @@ static inline long loop_block_header_size(s_loop_allocator *loop)
 	return size;
 }
 
+// Copies a string, cut short if necessary, and always ends it with a zero.
 static inline char *string_copy_bounded(char *destination, char const *source, dword size)
 {
 	strncpy(destination, source, size);
@@ -43,7 +47,7 @@ static inline char *string_copy_bounded(char *destination, char const *source, d
 	return destination;
 }
 
-// The caller supplies storage for both the header and the pool. Only the pool counts toward size.
+// Sets up an empty pool behind its header in the caller's storage. Only the pool counts toward size.
 // @retail 0x18e250
 void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *name, c_memory_source *source)
 {
@@ -80,7 +84,7 @@ s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, cons
 	return loop;
 }
 
-// Only pools with a memory source can return their storage this way.
+// Clears the header and returns the storage to its memory source. Only pools with a source can end this way.
 // @retail 0x18e230
 void loop_allocator_destroy(s_loop_allocator *loop)
 {
@@ -90,7 +94,8 @@ void loop_allocator_destroy(s_loop_allocator *loop)
 	source->release(loop);
 }
 
-// The caller supplies a free span including the headers and sets the owner after insertion.
+// Writes the headers of a new block, links it between its neighbors and returns it. The caller supplies a free
+// span including the headers and sets the owner after insertion.
 // @retail 0x18e4f0
 inline s_loop_block *loop_block_insert(s_loop_allocator *loop, byte *address, long size, char const *file, long line,
 	s_loop_block *previous, s_loop_block *next)
@@ -128,7 +133,8 @@ inline s_loop_block *loop_block_insert(s_loop_allocator *loop, byte *address, lo
 	return block;
 }
 
-// The requested size includes the headers. Free space before the last block cannot help here.
+// Inserts a block after the last one and returns it, or null if the space there is too small. The requested
+// size includes the headers. Free space before the last block cannot help here.
 // @retail 0x18e560
 s_loop_block *loop_allocate_at_end(s_loop_allocator *loop, long size, char const *file, long line)
 {
@@ -152,7 +158,8 @@ s_loop_block *loop_allocate_at_end(s_loop_allocator *loop, long size, char const
 	return result;
 }
 
-// The free space at the front ends before the first block's optional debug header.
+// Inserts a block before the first one and returns it, or null if the space there is too small. The free space
+// at the front ends before the first block's optional debug header.
 // @retail 0x18e600
 s_loop_block *loop_allocate_at_start(s_loop_allocator *loop, long size, char const *file, long line)
 {
@@ -181,7 +188,8 @@ s_loop_block *loop_allocate_at_start(s_loop_allocator *loop, long size, char con
 	return result;
 }
 
-// Use the first gap large enough between two blocks. The caller checks the ends separately.
+// Inserts a block in the first gap large enough between two blocks and returns it, or null if there is none.
+// The caller checks the ends separately.
 // The indirect access to loop and the common exit match the original's code.
 // @retail 0x18e690
 s_loop_block *loop_allocate_in_gap(s_loop_allocator *loop, long size, char const *file, long line)
@@ -214,9 +222,11 @@ s_loop_block *loop_allocate_in_gap(s_loop_allocator *loop, long size, char const
 	return result;
 }
 
-// By default, new blocks go at the end. Pools that reuse gaps try interior gaps first,
-// then the start and finally the end. If blocks can move, the caller must keep the
-// pointer slot alive so compaction can update it.
+// Allocates a block for size bytes of data and stores the address of the data in *pointer. Without room it returns
+// false and leaves *pointer unchanged. The placement functions above take the size of the whole block, with its
+// headers and padding. By default, new blocks go at the end. Pools that reuse gaps try interior gaps first, then
+// the start and finally the end. If blocks can move, the caller must keep the pointer slot alive so compaction can
+// update it.
 // @retail 0x18e2b0
 bool loop_allocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line)
 {
@@ -282,7 +292,7 @@ void loop_free(s_loop_allocator *loop, void **pointer)
 
 // Resizes a block in place if it fits, otherwise moves it and updates the caller's pointer.
 // With debug headers the last block has one debug header's worth of space less for resizing in place.
-// If the replacement allocation fails, the original block stays intact.
+// If the replacement allocation fails, it returns false and the original block stays intact.
 // @retail 0x18e340
 bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line)
 {

@@ -1234,7 +1234,7 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 			light->attachment_index = NONE;
 			light->parent_index = NONE;
 			light->parent_node_index = NONE;
-			light->name = 0;
+			light->function_name = 0;
 			light->color_index = 0;
 			light->flags = k_light_datum_enabled_flag | k_light_datum_placed_flag;
 			light->tag_index = tag_index;
@@ -1342,7 +1342,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 		pair_second.alpha = 1.0f;
 		pair_first.alpha = 1.0f;
 		real *fraction = &light->fraction;
-		object_find_named_value(object_index, light->name, fraction);
+		object_find_named_value(object_index, light->function_name, fraction);
 		object_get_tint_color(object_index, light->color_index, (point3f *)&tint);
 		color_interpolate_with_tint(&first, &second, definition->interpolation_flags,
 			&light->primary_color, &tint, *fraction);
@@ -1504,7 +1504,7 @@ long __stdcall light_create_for_attachment(long tag_index, long object_index, sh
 		word *flags = &light->flags;
 		*flags = 0;
 		light->attachment_index = attachment_index;
-		light->name = function_name;
+		light->function_name = function_name;
 		light->start_time = NONE;
 		light->scenario_index = NONE;
 		light->color_index = color_index;
@@ -1578,7 +1578,7 @@ long light_create_for_effect(long tag_index, long object_index, long node_index,
 		light->flags = 0;
 		light->tag_index = tag_index;
 		light->start_time = g_game_time_globals->game_time;
-		light->name = 0;
+		light->function_name = 0;
 		light->color_index = 0;
 		light->scenario_index = NONE;
 		light->owner_index = NONE;

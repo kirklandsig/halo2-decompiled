@@ -30,11 +30,12 @@ void __fastcall network_samples_add(s_network_samples *samples, long sample);
 /* Closes and frees the endpoints and clears m_open. The connections and routes remain. */
 void __fastcall network_link_close(c_packet_link *link);
 
-/* All four endpoints must open together. Only the message gateway on port 1001 can broadcast. */
+/* Opens the sockets of the link and returns whether it is open. All four endpoints must open together. Only the
+   message gateway on port 1001 can broadcast. */
 bool __fastcall network_link_open(c_packet_link *link);
 
-/* The link starts a two-second traffic window in each direction. Initialization returns true even if the
-   endpoints fail to open. Only m_open records that result. */
+/* Opens the endpoints and starts a two-second traffic window in each direction. Returns true even if the endpoints
+   fail to open. Only m_open records that result. */
 bool __fastcall network_link_initialize(c_packet_link *link);
 
 /* Returns the first matching connection index or NONE. The address comparison ignores the port.
@@ -42,16 +43,20 @@ bool __fastcall network_link_initialize(c_packet_link *link);
 long __fastcall network_link_find_connection(
 	c_packet_link *link, long endpoint_index, s_network_address_and_port const *address);
 
-/* Adding the same connection twice succeeds. A replacement at the same address and loopback end needs a
-   different local sequence number. A full route table also prevents insertion. */
+/* Routes the packets of an address to a connection. Returns false if it cannot, and true if the route is there
+   already. Another connection at the same address and loopback end is disposed of and replaced, but only if the
+   local_sequence numbers in the two connections differ. The local_sequence argument is just stored in the new route.
+   A full route table also prevents insertion. */
 bool __fastcall network_link_add_route(
 	c_packet_link *link, long connection_index, long local_sequence, s_network_address_and_port const *address);
 
-/* Closing a connection moves the last route into its slot. The loop skips that replacement, so some
-   connections can stay open even though the final count discards all routes. */
+/* Closes the connections and discards all routes. Closing a connection moves the last route into its slot. The loop
+   skips that replacement, so some connections can stay open. */
 void __fastcall network_link_close_connections(c_packet_link *link);
 
-/* After each update, a route to a machine that cannot be reached closes its open connection. */
+/* Updates the connections in route order and closes one whose machine cannot be reached. A connection that closes
+   can bring the last route into its slot. The loop skips that connection's update and can clear its
+   host_unreachable flag without closing it. */
 void __fastcall network_link_update_connections(c_packet_link *link);
 
 /* Sends a message without a connection. If supplied, size_out receives the estimated bytes on the wire
@@ -60,18 +65,21 @@ void __fastcall network_link_update_connections(c_packet_link *link);
 void network_link_send_out_of_band(
 	c_packet_link *link, s_bitstream const *stream, s_network_address_and_port const *address, long *size_out);
 
-/* Sends game data, extra_size bytes of voice data or both. A null stream omits the game data.
-   Each loopback end sends to the other end's receiving port. The optional size_out gets zero if the connection
-   is unusable or either part exceeds its buffer. Otherwise it gets the estimated wire size in bytes even if
-   the combined packet exceeds k_maximum_packet_bytes and is never sent. */
+/* Sends game data, voice_size bytes of voice data or both. A null stream omits the game data.
+   A slot that is free or has not connected yet cannot send, though a closed connection still can to another
+   machine. A connection within this machine must be open and have a loopback end flag. Each loopback end sends to
+   the other end's receiving port. The optional size_out gets zero if the connection cannot send or either part
+   exceeds its buffer. Otherwise it gets the estimated wire size in bytes even if the combined packet exceeds
+   k_maximum_packet_bytes and is never sent. */
 void __fastcall network_link_send_connection_packet(
-	c_packet_link *link, long connection_index, s_bitstream const *stream, long extra_size,
-	void const *extra, long *size_out);
+	c_packet_link *link, long connection_index, s_bitstream const *stream, long voice_size,
+	void const *voice, long *size_out);
 
-/* After each packet the search starts again at endpoint zero. A full pass without a packet from a valid
-   address ends the receive loop. */
+/* Receives the packets that wait at the endpoints and passes them on. After each packet the search starts again at
+   endpoint zero. A full pass without a packet from a valid address ends the receive loop. */
 void __fastcall network_link_receive(c_packet_link *link);
 
+/* Returns whether the address is this machine itself. */
 static inline bool link_address_is_loopback(s_network_address_and_port const *address)
 {
 	bool result = false;

@@ -18,7 +18,8 @@
 // The UTF-16 conversion calls string_table_find out of line to match the original's code.
 __declspec(noinline) const char *string_table_find(s_string_table *table, long first, long count, long string_handle);
 
-/* Search only the list's range in a loaded table. A missing handle yields an empty string. */
+/* Returns the text of a string handle in a loaded table. The search covers only the list's range, count references
+   from first on. A missing handle yields an empty string. */
 // @retail 0x1a02d0
 const char *string_table_find(s_string_table *table, long first, long count, long string_handle)
 {
@@ -32,7 +33,8 @@ const char *string_table_find(s_string_table *table, long first, long count, lon
 	return "";
 }
 
-/* An empty translation still counts as present if its handle is in the loaded table. */
+/* Returns whether the list's range in the table contains the handle. An unloaded table contains none. An empty
+   translation still counts as present. */
 // @retail 0x1a0310
 bool string_table_has_string(s_string_table *table, long first, long count, long string_handle)
 {
@@ -77,7 +79,7 @@ bool unicode_string_list_has_string(long tag_index, long string_handle)
 	if (tag_index != NONE)
 	{
 		long language = get_current_language();
-		s_unicode_string_list *list = (s_unicode_string_list *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_unicode_string_list *list = (s_unicode_string_list *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		s_string_table_globals *globals = (s_string_table_globals *)g_globals_tag;
 
 		result = string_table_has_string(&globals->tables[language], list->languages[language].first,
@@ -94,7 +96,7 @@ void localized_text_copy(long tag_index, long string_handle, word *buffer)
 	if (tag_index != NONE)
 	{
 		long language = get_current_language();
-		s_unicode_string_list *list = (s_unicode_string_list *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_unicode_string_list *list = (s_unicode_string_list *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		s_string_table_globals *globals = (s_string_table_globals *)g_globals_tag;
 
 		string_table_get_string(&globals->tables[language], list->languages[language].first,
