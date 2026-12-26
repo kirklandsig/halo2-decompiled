@@ -20,6 +20,15 @@ enum
 		k_gamepad_thumbstick_axis_count * sizeof(short)
 };
 
+/* The order of s_input_controller_sample::thumbsticks. */
+enum e_gamepad_thumbstick_axis
+{
+	_thumbstick_left_x = 0,
+	_thumbstick_left_y,
+	_thumbstick_right_x,
+	_thumbstick_right_y
+};
+
 enum e_gamepad_type
 {
 	_gamepad_type_none = 0,
@@ -42,7 +51,7 @@ struct s_input_controller_sample
 			byte button_frames_down[k_gamepad_button_count];
 			word analog_button_msec_down[k_gamepad_analog_button_count];
 			word button_msec_down[k_gamepad_button_count];
-			/* Left x, y then right x, y after dead zone removal. */
+			/* e_gamepad_thumbstick_axis selects one. The dead zone is already removed. */
 			short thumbsticks[k_gamepad_thumbstick_axis_count];
 		};
 		byte values[k_gamepad_sample_value_bytes];
@@ -128,8 +137,8 @@ void __fastcall input_update_all(void);
 /* Returns the port's e_gamepad_type, or _gamepad_type_none for an absent or unrecognized pad. */
 long __fastcall input_get_gamepad_type(short gamepad_index);
 
-/* Writes 'u' for drive 0 or the mounted letter for drives 1 through 8. An unmounted drive writes zero
-   and returns false. */
+/* Looks up the drive letter of a memory unit and returns whether it is mounted. Writes 'u' for drive 0,
+   the built-in one, or the mounted letter for drives 1 through 8. An unmounted drive writes zero. */
 bool __fastcall memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
 
 /* Stores the left and right motor speeds for the next input update. Stores zero for both if the

@@ -31,6 +31,8 @@ public:
 	~c_havok_list_description_storage();
 };
 
+// After the empty body, the two array destructors free their owned storage.
+// Neither destructor changes the child shapes' reference counts.
 // The description holds the list's user value followed by the two arrays.
 // @retail 0x2fdf00
 c_havok_list_description_storage::~c_havok_list_description_storage()

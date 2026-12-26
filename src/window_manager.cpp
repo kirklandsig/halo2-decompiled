@@ -1006,7 +1006,7 @@ void window_manager_dispose_old_map(void)
 	g_window_manager.active = false;
 	g_window_manager.main_menu_music.applied_request = 0;
 	g_window_manager.main_menu_music.wanted = 0;
-	g_window_manager.main_menu_music.time = 0;
+	g_window_manager.main_menu_music.last_change_time_ms = 0;
 	g_window_manager.main_menu_music.enabled = 0;
 }
 

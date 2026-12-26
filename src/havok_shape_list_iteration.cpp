@@ -5,6 +5,7 @@
 
 #include "shape_child_list.h"
 
+// Returns the next child index, or NONE at the end of the list.
 // @retail 0x2fc1b0
 int c_havok_shape_list::next(int index) const
 {
@@ -16,8 +17,9 @@ int c_havok_shape_list::next(int index) const
 	return index;
 }
 
+// Returns the collision filter stored alongside the child shape.
 // @retail 0x2fc1e0
-long c_havok_shape_list::child_collision_filter_key(long index) const
+long c_havok_shape_list::get_child_collision_filter(long index) const
 {
 	return entries[index].collision_filter;
 }

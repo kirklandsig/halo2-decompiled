@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
 /* Keeps the list of widgets attached to each object and calls their types to update and draw them.
-   Antennas, cloth and liquids share the list. Each widget holds a handle into its own type's pool. */
+   Antennas, cloth and liquids share the list. Each widget holds a handle into its own type's pool.
+   object_widgets_new builds the list. render_queue_fill_surface_record near the end chooses the shaders for one
+   pass of a surface in the render queue, for cloth and also for the rings around a hill or a bomb site. */
 
 #include "tag_groups.h"
 #include "shader_pass_records.h"
@@ -110,7 +112,7 @@ s_widget_type g_object_widget_type_table[k_object_widget_type_count] =
 	}
 };
 
-// A definition can ask for a tag group that has no widget type.
+// Returns the widget type for a tag group. A definition can ask for a group that has none, which gives NONE.
 PRIVATE short widget_type_find(long group_tag)
 {
 	short i;
@@ -335,7 +337,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long det
 		if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 			reference = particle_get_tag_interface(tag)->shader_reference();
 		else
-			reference = (long const *)((s_material_shader *)g_tag_instances[tag & 0xffff].bytes)->data;
+			reference = &((s_material_shader *)g_tag_instances[tag & 0xffff].bytes)->data->template_index;
 		s_shader_pass_tables *tables = ((s_material_shader_template *)g_tag_instances[*reference & 0xffff].bytes)->tables;
 		s_shader_stage_group const *row = TABLE_ENTRY(s_shader_stage_group const, tables->groups, detail_pass);
 		long group = SHADER_RANGE_FIRST(row->stage_range);

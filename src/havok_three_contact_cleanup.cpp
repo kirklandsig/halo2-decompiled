@@ -1,14 +1,15 @@
 // @flags /O2 /GL-
-// The capsule and triangle collision agent returns up to three contact IDs to their
-// owner before deleting itself.
+// The capsule pair and capsule-triangle collision agents use the same cleanup routine.
+// It returns up to three contact IDs to their owner and then deletes the agent.
 
 #include "havok_capsule_triangle.h"
 
+// Only release_id is called through this view of the contact manager.
 class c_havok_three_contact_owner
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
+	virtual void destroy() = 0;
+	virtual void add_contact() = 0;
 	virtual void release_id(unsigned short id) = 0;
 };
 

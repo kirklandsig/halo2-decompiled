@@ -122,7 +122,7 @@ public:
 	/* Finds the spawn and goal markers and clears the item timers. Always returns true. */
 	virtual bool initialize_for_map();
 	/* A base needs a spawn marker or a goal. */
-	virtual bool can_use_team(long base_index);
+	virtual bool can_use_base(long base_index);
 	/* Welcomes a player who has a team and announces the sole defender if there is one. */
 	virtual void on_player_ready(long player_index);
 	/* The host or local game chooses the defender and creates the objectives. */

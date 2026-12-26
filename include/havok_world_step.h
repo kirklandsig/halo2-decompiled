@@ -38,7 +38,7 @@ struct s_havok_solver_timing
 // after the preceding store to match the original's code.
 inline void s_havok_solver_step_times::set_from(s_havok_solver_timing const *terms)
 {
-	scaled_delta = terms->scaled_delta;
+	substep_time = terms->scaled_delta;
 	inverse_substep_time = terms->inverse_substep_time;
 	full_step_time = terms->solver_iteration_count * terms->scaled_delta;
 	inverse_full_step_time = terms->iteration_time_fraction * terms->inverse_substep_time;

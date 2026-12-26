@@ -5,21 +5,22 @@
 #define HAVOK_TRANSFORM_SHAPE_H
 
 #include "havok_shape_base.h"
+#include "havok_shape_extents.h"
+#include "child_transform_sizes.h"
 #include "havok_reference.h"
 #include "layout_checks.h"
 #if GAME_BUILD // The PC build uses the child transform for virtual calls.
 #include "child_transform.h"
 #endif
 
-enum { k_havok_transform_column_count = 4 };
-
-/* The factory reads the child pointer and four columns initialized by s_havok_transform_shape_description.
+/* The factory builds a transform shape from the child pointer and four placement columns.
+   s_havok_transform_shape_description starts with a null child and the identity transform.
+   The caller must set child before construction because the constructor takes a reference to it.
    The export view in havok_transform_type_get_description.h names each column separately. */
 struct s_havok_transform_shape_input : s_havok_shape_description_header
 {
 	c_havok_reference_counted *child;
-	long unknown8;
-	long unknownc;
+	long alignment_padding[2];
 	__m128 transform[k_havok_transform_column_count];
 };
 
@@ -31,8 +32,8 @@ class c_havok_transform_shape : public c_havok_shape_base
 {
 public:
 	/* This allocator tags the block but leaves the size unrecorded. */
-	enum allocation_category { block_category = 0x22 };
-	enum { k_transform_shape_size = 0x50 };
+	enum allocation_category { block_category = k_child_transform_allocation_tag };
+	enum { k_transform_shape_size = k_child_transform_block_size };
 
 	static void *operator new(unsigned int size, allocation_category category = block_category)
 	{

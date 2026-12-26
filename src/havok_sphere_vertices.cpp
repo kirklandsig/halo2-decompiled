@@ -1,21 +1,24 @@
 // @flags /O2 /GL-
-// A sphere has one support vertex at its local origin, regardless of direction.
-// Support queries return zero in all four components. The vertex returned by
-// havok_sphere_get_vertices carries the radius in its fourth component.
+// These queries give a sphere's support vertex and world bounds.
+// The support vertex, the furthest vertex in a given direction, is always the local origin.
+// Support queries return zero in all four components. The separate vertex query
+// havok_sphere_get_vertices puts the radius in the fourth component.
 #include <xmmintrin.h>
 #include "havok_shape_vertex_layout.h"
+#include "havok_query_transform.h"
 #include "havok_tag_shape_queries.h"
 
 struct s_havok_sphere_placement
 {
-	char unknown0[0x30];
+	__m128 axes[k_havok_query_axis_count];
 	__m128 centre;
 };
+CHECK_OFFSET(s_havok_sphere_placement, centre, 0x30);
 
 // @retail 0x2decd0
 s_havok_shape_vertex_layout c_havok_centered_sphere::get_descriptor() const
 {
-	return s_havok_shape_vertex_layout(1, 0x10, true);
+	return s_havok_shape_vertex_layout(1, (long)sizeof(__m128), /* uses_caller_storage */ true);
 }
 
 // @retail 0x2decf0

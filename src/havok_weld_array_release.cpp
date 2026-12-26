@@ -7,13 +7,15 @@
 #include "physics_allocator.h"
 #include "havok_referenced_objects.h"
 
+// Releases the allocated block if the array has grown beyond its built-in storage.
 // The allocator takes the size of the whole block, including unused slots, and its allocation tag 0x12.
 // @retail 0x2f9ef0
 inline s_havok_inline_weld_array::~s_havok_inline_weld_array()
 {
 	if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity_and_flags & k_havok_array_capacity_mask) * 0x80, k_havok_array_block_tag);
+		havok_allocator()->release(data, (capacity_and_flags & k_havok_array_capacity_mask) *
+			(long)sizeof(s_havok_weld_entry_block), k_havok_array_block_tag);
 	}
 }
 #endif

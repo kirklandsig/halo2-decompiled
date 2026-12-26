@@ -26,6 +26,8 @@ static __forceinline bool shape_kind_is_list(long kind)
 		(kind > _havok_shape_type_list - 1 && kind <= _havok_shape_type_triangle_collection);
 }
 
+/* The dimension query calls only the named methods. The numbered methods reserve
+   the unused slots so each call reaches the right entry in the shape's virtual table. */
 class c_extent_shape
 {
 public:

@@ -28,8 +28,8 @@ void __cdecl havok_query_volume_free_block(s_havok_block_header *object);
 	virtual long kind() { return k_transform_volume_kind; } \
 	/* Writes minimum and maximum corners expanded by the world tolerance. */ \
 	virtual void get_bounds(__m128 *out) const; \
-	/* Listeners may veto entry. With check set, a duplicate triggers notification without insertion. */ \
-	virtual void add_body(void *item, bool check); \
+	/* Listeners may veto entry. With check_duplicates set, a duplicate triggers notification without insertion. */ \
+	virtual void add_body(void *item, bool check_duplicates); \
 	/* Ignores shapeless bodies. Otherwise notifies listeners even on a miss and removes the last match if present. */ \
 	virtual void remove_body(void *entry); \
 	virtual void empty_overlap_callback(); /* empty callback */ \

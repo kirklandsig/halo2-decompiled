@@ -1,5 +1,6 @@
-/* The Havok world groups bodies into simulation islands and holds the collision and solver settings for
-   each step. While the world is locked, it queues requests to remove bodies and constraints. */
+/* The Havok world groups bodies into simulation islands that wake and sleep together.
+   It holds the collision and solver settings for each step. While the world is locked, it queues
+   requests to remove bodies and constraints. */
 
 #ifndef HAVOK_WORLD_H
 #define HAVOK_WORLD_H
@@ -289,7 +290,8 @@ public:
 
 	REFERENCED_NEW_WITH_RELEASE(k_havok_world_allocation_tag, s_havok_block_header, havok_world_free_storage)
 
-	/* Report a version other than 0x4f4c and continue building the world from the settings. */
+	/* Builds a world from settings with a nonzero solver iteration count.
+	   A version other than 0x4f4c triggers a report and construction continues. */
 	c_havok_world(s_havok_world_settings const &description, long version);
 
 	/* Finish pending merges and remove volumes and bodies before notifying destruction listeners. */
@@ -313,7 +315,9 @@ public:
 	void havok_world_disable_contact_threshold();
 
 	void havok_world_add_island_listener(c_havok_island_listener *island_listener);
-	/* Selects which pairs need a search for the time of first contact. */
+	/* Replaces the filter that selects pairs for a search for the time of first contact.
+	   The caller must supply a nonnull filter. The world takes a reference to it before
+	   releasing the old filter, so the caller can install the same filter again. */
 	void havok_world_set_pair_filter(unsigned char *filter);
 };
 

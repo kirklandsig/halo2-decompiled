@@ -34,9 +34,10 @@ enum
 #define k_body_depleted_distance_scale 1.7f
 #define k_model_camouflage_strength 0.99f
 
-// Sets up an object's render batch, choosing the detail level and overlays. Returns the number of models
-// to draw, or zero when hidden. Nonzero query_mode (light and shadow queries) skips vertex lighting
-// and all overlays except camouflage.
+// Sets the flags, overlays and sort levels of an object's render batch and chooses the detail level. Returns the
+// number of models to draw, or zero when hidden. object_render_batch_prepare then fills the rest of the batch, with
+// the models and their sections. Nonzero query_mode (light and shadow queries) skips vertex lighting and all
+// overlays except camouflage.
 // @retail 0x4bcc0
 short object_render_batch_setup(byte *batch_storage, long object_index, real distance, long query_mode,
 	bool *uses_first_person_models, bool ignores_first_person, signed char *detail_level)
@@ -53,6 +54,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 		visible = true;
 		is_target = object_index == g_first_person_render_models.object_index;
 	}
+	// The pointer is required in spite of this test. A visible object reads it again below.
 	if (uses_first_person_models)
 		*uses_first_person_models = is_target;
 	if (visible)

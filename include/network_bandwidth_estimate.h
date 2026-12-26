@@ -10,8 +10,8 @@ struct s_network_observer;
 struct s_estimate_configuration;
 struct s_qos_result;
 
-/* Drop the configured fraction from each end and return the integer mean. Supply at most 128 samples
-   and leave at least one after trimming. */
+/* Return the integer mean without the configured fraction of the lowest and the same fraction of the highest
+   values. The samples can come in any order. Supply at most 128 samples and leave at least one after trimming. */
 long __fastcall samples_trimmed_mean(const long *samples, long count);
 
 /* Stores pointers to the observer and settings, clears the in-memory samples and returns true. The first calculation
@@ -23,13 +23,13 @@ bool __fastcall bandwidth_estimate_initialize(
    when the history fills. */
 void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result);
 
-/* Measurement runs only while this machine hosts a distributed game. */
+/* Start a measurement when this machine begins to host a distributed game and end it when the hosting ends. */
 void __fastcall bandwidth_estimate_update(void);
 
-/* Start with the lower of the average peak upload rate and the average smoothed rate less a reserve.
-   Probes can supply a missing estimate or raise it in steps. Without an estimate, including when
-   estimation is disabled, allow a full session. Each calculation also resets the observer's bandwidth
-   counters and updates its voice limits. */
+/* Work out the upload rate and the player limit from the saved samples. The rate starts at the lower of the
+   average peak and the average smoothed rate less a reserve. Probes can supply a missing estimate or raise it
+   in steps. Without an estimate, including when estimation is disabled, allow a full session. Each calculation
+   also resets the observer's bandwidth counters and updates its voice limits. */
 void __fastcall bandwidth_estimate_recalculate(void);
 
 #endif

@@ -9,7 +9,8 @@ inline s_havok_sweep_index_array::~s_havok_sweep_index_array()
 {
 	if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity_and_flags & k_havok_array_capacity_mask) * 2, k_havok_array_block_tag);
+		havok_allocator()->release(data, (capacity_and_flags & k_havok_array_capacity_mask) * (long)sizeof(*data),
+			k_havok_array_block_tag);
 	}
 }
 #else

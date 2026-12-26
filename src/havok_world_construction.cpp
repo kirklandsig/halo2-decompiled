@@ -22,6 +22,9 @@
 #include "havok_world_body_access.h"
 
 #include "havok_agent_table.h"
+#include "havok_entity_registry.h"
+#include "boundary_overlap_listener.h"
+#include "havok_shape_owner.h"
 
 typedef s_havok_collision_dispatcher s_havok_world_collision_dispatcher;
 
@@ -30,10 +33,11 @@ struct s_havok_fixed_body_description : s_havok_body_description
 {
 	~s_havok_fixed_body_description()
 	{
-		if ((properties.capacity_and_flags & 0x80000000) == 0)
+		if ((properties.capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			g_havok_block_allocator->release_block(properties.data,
-				(properties.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_description_property), 0x12);
+				(properties.capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_description_property),
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -44,7 +48,7 @@ struct s_havok_fixed_body_description : s_havok_body_description
 class c_havok_fixed_body_view : public hkEntity
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x28, s_havok_entity_allocation_header, havok_entity_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_entity_allocation_tag, s_havok_entity_allocation_header, havok_entity_free_block)
 
 	char unknown48[0xa0 - sizeof(hkEntity)];
 
@@ -68,7 +72,7 @@ typedef c_havok_volume_pair_notifier c_havok_world_volume_listener;
 // Collision queries and simulation steps use the same tolerances for contacts and casts.
 struct s_havok_collision_step_settings
 {
-	HAVOK_BLOCK_NEW(0x1a)
+	HAVOK_BLOCK_NEW(k_havok_world_query_tag)
 
 	bool can_cache_separation;
 	float contact_merge_distance;
@@ -131,8 +135,23 @@ struct s_havok_world_construction_settings_view
 };
 #undef s_havok_world_construction_settings_view
 
-// The version identifies the Havok build used by the caller. A mismatch triggers a report
-// before the world sets up collision detection and creates its fixed island.
+enum
+{
+	k_havok_world_version_error = 0x53c94b42,
+	k_havok_first_fixed_id = 0xfffffff,
+	k_havok_body_volume_slot =
+		_havok_collidable_kind_rigid_body * k_havok_broadphase_kind_count + k_havok_broadphase_volume_kind,
+	k_havok_volume_body_slot =
+		k_havok_broadphase_volume_kind * k_havok_broadphase_kind_count + _havok_collidable_kind_rigid_body,
+	k_havok_volume_volume_slot =
+		k_havok_broadphase_volume_kind * k_havok_broadphase_kind_count + k_havok_broadphase_volume_kind
+};
+
+#define k_havok_solver_coupling_scale 0.99f
+
+// Builds the world's collision system, fixed island, anchor body and solver from the description.
+// The solver iteration count must be nonzero. The version identifies the caller's Havok build.
+// A mismatch triggers a report before the world sets up collision detection and its fixed island.
 // @retail 0x3101c0
 c_havok_world::c_havok_world(s_havok_world_settings const &description, long version) : c_havok_object_base(1)
 {
@@ -145,17 +164,19 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 			->havok_text_stream_write_string("], used with code built with [")
 			->havok_text_stream_write_unsigned(version)
 			->havok_text_stream_write_string("]. **");
-		g_havok_error_handler->report("Error", 0x53c94b42, buffer, ".\\world\\hkWorld.cpp", 0xa74);
+		g_havok_error_handler->report("Error", k_havok_world_version_error, buffer, ".\\world\\hkWorld.cpp", 0xa74);
 	}
 
 	// Fixed body IDs count down. Other bodies and query volumes share the counter that counts up.
 	next_id = 1;
-	next_fixed_id = 0xfffffff;
+	next_fixed_id = k_havok_first_fixed_id;
 	gravity = description.gravity_vector;
 	uses_separate_islands = description.uses_separate_islands;
 	allows_island_deactivation = description.allows_island_sleep;
 	strict_sleep_test_time = description.strict_sleep_test_time;
 	relaxed_sleep_test_time = description.relaxed_sleep_test_time;
+
+	// The broad phase tracks overlapping boxes before any detailed shape test.
 	broadphase_minimum = description.bounds_minimum;
 	broadphase_maximum = description.bounds_maximum;
 	sweep_division_count = description.grid_subdivision_count;
@@ -164,11 +185,13 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	update_pair_capacity = pair_capacity / 2;
 	pair_dispatch_table = new c_havok_pair_dispatch_table();
 	volume_pair_listener = new c_havok_world_volume_listener();
+
 	// The 8 by 8 table starts with empty listeners. A body has type 1 and a volume has type 2.
 	// Slots 10, 17 and 18 cover both orders of a body and a volume, and pairs of volumes.
-	pair_dispatch_table->havok_broadphase_set_pair_listener(10, volume_pair_listener);
-	pair_dispatch_table->havok_broadphase_set_pair_listener(17, volume_pair_listener);
-	pair_dispatch_table->havok_broadphase_set_pair_listener(18, volume_pair_listener);
+	pair_dispatch_table->havok_broadphase_set_pair_listener(k_havok_body_volume_slot, volume_pair_listener);
+	pair_dispatch_table->havok_broadphase_set_pair_listener(k_havok_volume_body_slot, volume_pair_listener);
+	pair_dispatch_table->havok_broadphase_set_pair_listener(k_havok_volume_volume_slot, volume_pair_listener);
+
 	c_havok_contact_constraint_factory *default_contact_factory = new c_havok_contact_constraint_factory(this);
 	// Each of the dispatcher's 64 response pairs takes a reference to the default contact factory.
 	dispatcher = new s_havok_world_collision_dispatcher(havok_get_empty_pair_agent, (c_havok_referenced_object *)default_contact_factory);
@@ -188,6 +211,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	collision_input->values->cast_iteration_count = description.cast_iteration_count;
 	collision_input->filter = collision_filter;
 	((c_havok_pair_factory_setup *)this)->havok_world_register_contact_factories();
+
 	// The fixed island belongs to neither list. Motion kind 7 fixes the body in place.
 	fixed_island = new c_havok_simulation_island((long)this);
 	fixed_island->list_index = NONE;
@@ -203,6 +227,8 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 
 	// The simulation step takes a copy of the query input and shares its contact and cast settings.
 	step_collision_input = *(s_havok_collision_input_fields *)collision_input;
+
+	// Each solver iteration takes an equal share of the step.
 	s_havok_solver_step_parameters &steps = solver_parameters;
 	steps.unused_solver_value = 1.0f;
 	steps.error_scale = description.solver_error_scale;
@@ -210,11 +236,13 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	steps.friction_scale = description.solver_error_scale * 0.5f;
 	steps.iteration_count = description.solver_iteration_count;
 	steps.inverse_iteration_count = 1.0f / description.solver_iteration_count;
-	steps.coupling_scale = 0.99f;
+	steps.coupling_scale = k_havok_solver_coupling_scale;
 	s_havok_solver_iteration_factors &pair = iteration_factors;
 	pair.inverse_iteration_count = steps.inverse_iteration_count;
 	pair.coupling_scale = steps.coupling_scale;
 	delta_time = 0;
+
+	// The threshold listener can reject new contacts based on their separation.
 	contact_threshold_listener = 0;
 	is_contact_threshold_enabled = false;
 	is_listener_registered = false;

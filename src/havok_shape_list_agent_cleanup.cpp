@@ -4,6 +4,7 @@
 
 #include "havok_shape_list_agent.h"
 
+// This view skips the destructor and four query slots to reach cleanup.
 class c_havok_shape_list_releasable_child
 {
 public:
@@ -22,5 +23,5 @@ void c_havok_shape_list_cleanup_view::havok_shape_list_agent_cleanup()
 	{
 		children[i]->cleanup();
 	}
-	slot0(1);
+	deleting_destructor(k_havok_list_free_storage_flag);
 }

@@ -908,7 +908,7 @@ void *voice_get_players(void)
 
 c_memory_source *g_voice_menu_pool_memory_source = (c_memory_source *)&g_texture_cache_memory_source;
 
-// Allocates memory from the menu pool when use_pool2 is set and from the regular voice pool otherwise.
+// Allocates memory for the voice engine from the menu pool when use_menu_pool is set and from the chat pool otherwise.
 // Voice mail in the online menu borrows memory from the texture cache.
 // A request for zero bytes gets a small block. The attributes are ignored.
 // @retail 0x53290
@@ -919,10 +919,10 @@ void *voice_allocate(long size, long attributes)
 	long const *unused = &attributes;
 	if (!size)
 		size = k_empty_voice_allocation_size;
-	if (g_voice_globals.use_pool2)
-		loop_allocate(g_voice_globals.pool2, &result, size, NULL, 0);
+	if (g_voice_globals.use_menu_pool)
+		loop_allocate(g_voice_globals.menu_pool, &result, size, NULL, 0);
 	else
-		loop_allocate(g_voice_globals.pool, &result, size, NULL, 0);
+		loop_allocate(g_voice_globals.chat_pool, &result, size, NULL, 0);
 	return result;
 }
 
@@ -933,10 +933,10 @@ void voice_free(void *pointer, long attributes)
 	long const *unused = &attributes;
 	if (pointer)
 	{
-		if (g_voice_globals.use_pool2)
-			loop_free(g_voice_globals.pool2, &pointer);
+		if (g_voice_globals.use_menu_pool)
+			loop_free(g_voice_globals.menu_pool, &pointer);
 		else
-			loop_free(g_voice_globals.pool, &pointer);
+			loop_free(g_voice_globals.chat_pool, &pointer);
 	}
 }
 
@@ -981,15 +981,15 @@ PRIVATE __forceinline s_loop_allocator *voice_pool_allocate(c_memory_source *sou
 // @retail 0x53420
 void voice_initialize_menu_pool(void)
 {
-	if (g_voice_globals.type == _voice_pool_mail)
+	if (g_voice_globals.stage_pool_mode == _voice_pool_mail)
 	{
-		g_voice_globals.use_pool2 = true;
-		g_voice_globals.pool2 = voice_pool_allocate(g_voice_menu_pool_memory_source, k_voice_menu_pool_size, "voice y menu pool");
-		if (g_voice_globals.pool2)
+		g_voice_globals.use_menu_pool = true;
+		g_voice_globals.menu_pool = voice_pool_allocate(g_voice_menu_pool_memory_source, k_voice_menu_pool_size, "voice y menu pool");
+		if (g_voice_globals.menu_pool)
 		{
-			g_voice_globals.pool2->disables_compaction = true;
-			g_voice_globals.pool2->reuses_gaps = true;
-			g_voice_globals.pool2->voice_pool_flag = true;
+			g_voice_globals.menu_pool->disables_compaction = true;
+			g_voice_globals.menu_pool->reuses_gaps = true;
+			g_voice_globals.menu_pool->voice_pool_flag = true;
 			voice_start_engine();
 		}
 	}
@@ -1006,15 +1006,15 @@ PRIVATE __forceinline void voice_menu_pool_release(s_loop_allocator *pool)
 // @retail 0x534a0
 void voice_dispose_menu_pool(void)
 {
-	if (g_voice_globals.type == _voice_pool_mail)
+	if (g_voice_globals.stage_pool_mode == _voice_pool_mail)
 	{
-		if (g_voice_globals.pool2)
+		if (g_voice_globals.menu_pool)
 		{
 			voice_stop_engine();
-			voice_menu_pool_release(g_voice_globals.pool2);
-			g_voice_globals.pool2 = NULL;
+			voice_menu_pool_release(g_voice_globals.menu_pool);
+			g_voice_globals.menu_pool = NULL;
 		}
-		g_voice_globals.use_pool2 = false;
+		g_voice_globals.use_menu_pool = false;
 	}
 }
 
@@ -1821,10 +1821,10 @@ void voice_reset_globals(void)
 	g_voice_globals.mode = _voice_mode_off;
 	g_voice_globals.session_kind = _network_session_kind_none;
 	g_voice_globals.pool_mode = _voice_pool_none;
-	g_voice_globals.type = _voice_pool_none;
-	g_voice_globals.pool = NULL;
-	g_voice_globals.pool2 = NULL;
-	g_voice_globals.use_pool2 = false;
+	g_voice_globals.stage_pool_mode = _voice_pool_none;
+	g_voice_globals.chat_pool = NULL;
+	g_voice_globals.menu_pool = NULL;
+	g_voice_globals.use_menu_pool = false;
 	g_voice_recipient_mask_table.enabled = true;
 	g_voice_routing.enabled = true;
 	voice_channels_initialize(&g_voice_channels);
@@ -2824,8 +2824,10 @@ static __forceinline bool voice_route_contains_member(dword members, long member
 	return (bool)(tested_members & member_bit);
 }
 
-// Takes eligible members in index order. When preserving a relay slot, skips the relay and leaves
-// the last slot free unless a single direct delivery would finish the route.
+// Moves allowed members from remaining, those still without voice, to selected, those who get it directly.
+// They go in index order, and each takes one of the direct deliveries that capacity counts.
+// With reserve_relay_slot the relay is skipped and the last delivery is kept for it. A member gets that one only
+// if it is the last to remain and nobody before it needed the relay. Otherwise needs_relay becomes true.
 // @retail 0x56790
 void voice_route_take_members(dword *remaining, long *capacity, dword allowed, word *selected,
 	bool reserve_relay_slot, long relay, bool *needs_relay)
@@ -2862,7 +2864,8 @@ long __stdcall voice_write_packet(long member_index, byte *output, long capacity
 
 // Chooses which members receive voice directly and which receive it through the relay. Direct routes favor
 // party members in a match. A reachable relay takes the last slot if needed, or everything under a routing
-// restriction.
+// restriction. Where no relay can be used, members out of reach or beyond the limit of direct deliveries get no
+// voice.
 // @retail 0x565c0
 void __stdcall voice_routing_build_route(s_voice_routing *routing, dword remaining, s_voice_route *output)
 {
@@ -2948,7 +2951,8 @@ void voice_channels_reset_on_player_change(void)
 		}
 	}
 
-	// A new user can occupy an old slot without changing the player mask.
+	// A new user can occupy an old slot without changing the player mask. The identity compared here and saved
+	// below is the XUID that a player record starts with (user_id and user_flags), or zeros for an empty slot.
 	s_network_session_player *players = voice_player_records(session_players);
 	char reason[k_voice_text_size];
 	reason[0] = 0;
@@ -3306,6 +3310,8 @@ void voice_player_settings_update(s_voice_player_settings *settings)
 	{
 		if (voice_mode_is_active())
 		{
+			// c_voice_observer adds functions to these settings and no fields. The proximity update takes only
+			// their start, the flag and proximity_masks, as an s_voice_player_masks.
 			voice_observer_play_death_cutoff((c_voice_observer *)settings);
 			voice_player_settings_update_proximity((s_voice_player_masks *)settings);
 			voice_observer_update_local_talkers((c_voice_observer *)settings);

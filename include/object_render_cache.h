@@ -74,9 +74,10 @@ void __fastcall object_render_state_update_colors(long object_index, bool force)
    record starts with the object's current permutations in all four views. */
 signed char *__fastcall object_render_state_get_permutations(long object_index);
 
-/* Returns the shared scripted light if selected, otherwise checks the topmost parent's light.
-   Returns NULL without a computed sample. Unlike object_lighting_for_drawing, this lookup neither
-   reads baked lighting nor takes a new sample. */
+/* Returns the lighting last computed for the object. An object lit by a script gets the shared scripted
+   light, and an attached object gets its topmost parent's. Returns NULL if none has been computed.
+   The lookup takes a cache slot if the object has none, which can evict another object's state.
+   Unlike object_lighting_for_drawing, it neither reads baked lighting nor takes a new sample. */
 s_lighting_record *__stdcall object_render_state_get_lighting(long object_index);
 
 /* Writes one section index per region for detail_level 0 through 5, or NONE for a hidden region.

@@ -1,6 +1,9 @@
 // @flags /O2 /Gr
-/* The game reserves memory for its subsystems according to the kind of game being played.
-   Each map gets a separate heap for its caches. The main menu loads as a map too. */
+/* Memory for maps, and requests for the next map. The game divides memory among its subsystems by the kind
+   of game (a memory stage) and gives each map a separate heap for its caches. Start at game_memory_switch_stage
+   for the subsystems and at main_map_activate_caches for the caches.
+   The main menu loads as a map too. Start at main_request_map_change to see how a request reaches the main loop
+   and when the game keeps its network session. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -22,6 +25,8 @@ extern s_record_pool *g_animation_cache_requests;
 extern bool g_animation_cache_initialized;
 extern bool g_animation_cache_active;
 
+/* Values of main_map_resources.h, game_loop.h, game_memory_stage_callbacks.h and window_manager.h,
+   which this file leaves out for the same reason. */
 enum
 {
 	_main_map_no_heap = 0,
@@ -64,7 +69,7 @@ void main_map_enter_loading_state(bool reuse_heap)
 
 void texture_cache_initialize_for_new_map(void);
 
-/* The unloaded state still needs a texture cache for the interface. */
+/* Starts a heap with only a texture cache, which the interface needs while no map is loaded. */
 // @retail 0x18ee60
 void main_map_enter_unloaded_state(void)
 {
@@ -98,8 +103,9 @@ static inline long current_language()
 /* The repeated cleanup and the limits on inlining match the original's code. In particular
    both paths look up the current language here even though activation uses current_language. */
 #pragma inline_depth(0)
-// A failed load passes false to release the heap before the caches have become active.
-// A full unload first closes the caches and clears references to the scenario and its BSP.
+// Releases the map's heap and sets the map state to _main_map_no_heap.
+// With unload set, first closes the caches and clears the references to the scenario and its BSP (section
+// of the map). The only caller passes false after a failed load, when the caches are not active yet.
 // @retail 0x18ed00
 void main_map_release_memory_stage(bool unload)
 {
@@ -150,8 +156,8 @@ static inline char *string_copy_bounded(char *destination, char const *source, d
 }
 
 #pragma inline_depth(0)
-// Once the caches, language table and map name are clear, main_unload_current_map
-// can release the scenario and the map heap.
+// Closes the map's caches and clears its text table for the current language and the active map path.
+// main_unload_current_map then releases the scenario and the map heap.
 // @retail 0x18edb0
 void main_map_unload_caches(void)
 {
@@ -223,8 +229,8 @@ struct s_callback_pair
 extern s_callback_pair g_game_memory_stage_callback_table[k_game_memory_stage_callback_count];
 long g_game_memory_stage;
 
-// Maps that use the same stage share the subsystem allocations. A change of stage
-// releases the old heap between the cleanup and startup callbacks.
+// Gives the subsystems the memory that the next game needs. Maps that use the same stage share the
+// subsystem allocations. A change of stage releases the old heap between the cleanup and startup callbacks.
 // @retail 0x18ef00
 void game_memory_switch_stage(s_game_options const *options)
 {
@@ -264,7 +270,7 @@ void __stdcall window_manager_open_initial_screen(long reason);
 void main_request_map_change(s_game_options const *options);
 
 #pragma inline_depth(0)
-// The menu map starts with one local player. If the menu is already running,
+// Requests the menu map with one local player. If the menu is already running,
 // the window manager opens the requested screen immediately.
 // @retail 0x18f1c0
 void __stdcall main_menu_request(long reason)
@@ -295,7 +301,7 @@ s_game_options g_main_pending_game_options;
 
 void network_session_manager_reset(void);
 
-// The request keeps a copy of the options for the main loop. Null options request an unload.
+// Asks the main loop to load a map with a copy of these options. Null options request an unload.
 // A running game or match keeps its session for another network game or for menu reasons
 // that open the lobby or the postgame statistics.
 // @retail 0x18e790
@@ -329,7 +335,7 @@ void main_request_map_change(s_game_options const *options)
 	}
 }
 
-// Map failure recovery uses these options to enter the main menu with one local player.
+// Fills in the options that load the main menu with one local player. Map failure recovery uses them.
 // @retail 0x18f170
 void main_menu_build_game_options(s_game_options *options, long reason)
 {
@@ -350,7 +356,7 @@ extern long g_texture_cache_wait_frame_count;
 extern long g_texture_cache_frame_index;
 extern s_record_pool *g_sound_cache_entries;
 
-// A fresh map needs its own caches and the strings for the current language.
+// Starts the caches of a newly loaded map and loads its strings for the current language.
 // A reused map only needs its active state and path restored.
 // @retail 0x18ec60
 void main_map_activate_caches(bool reuse_caches, char const *map_name)

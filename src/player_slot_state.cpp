@@ -59,8 +59,6 @@ enum
 	/* How long a stick or a directional pad button has to be held to act once more. */
 	k_menu_repeat_milliseconds = 250,
 	k_first_button_frame = 1,
-	_thumbstick_left_x = 0,
-	_thumbstick_left_y = 1,
 
 	// Stick events use the first value beyond the button range.
 	k_menu_event_value_stick = k_all_gamepad_buttons_count,

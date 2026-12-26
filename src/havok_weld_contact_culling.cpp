@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // The convex welder checks candidates against nearer contacts and points already in each
-// part's contact manifold. Hidden candidates move to the end of the array so the welder
-// can still refresh every part's manifold.
+// part's contact manifold, the set of points kept between steps. Hidden candidates move
+// to the end of the array so the welder can still refresh every part's manifold.
 #include "havok_weld_entry.h"
 
 // A swap copies all four components together, including the separation stored in a surface point.
@@ -50,7 +50,9 @@ CHECK_SIZE(s_havok_weld_surface_view, sizeof(s_havok_weld_surface));
 CHECK_OFFSET(s_havok_weld_candidate_view, surface, 0x50);
 CHECK_SIZE(s_havok_weld_candidate_view, sizeof(s_havok_weld_candidate));
 
-// The range starts at first and excludes end. The return value is the new end index.
+// Moves weldable candidates hidden by one contact's ray to the end of the range.
+// The range includes first and excludes end. Hidden entries stay in the array
+// at and beyond the returned end index.
 // After a swap the loop rechecks the current slot if it is still in range.
 // @retail 0x2fa0d0
 int c_havok_contact_welding_test::havok_weld_cull_hidden_contacts(s_havok_welding_surface_ray const *ray, s_havok_weld_range *entries, int first, int end, s_havok_weld_limits const *limits)

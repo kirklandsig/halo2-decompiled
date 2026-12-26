@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The main loop measures frame time in vertical blanks and converts it to seconds.
+/* The main loop measures frame time in vertical blanks, the pauses between two refreshes of the display,
+   and converts it to seconds.
    It also keeps a millisecond clock that continues across wraps of the system tick count. */
 
 #include "vertical_blank_counts.h"
@@ -70,7 +71,7 @@ void __cdecl main_vblank_callback(D3DVBLANKDATA *vblank_data)
 	}
 }
 
-// The frame clock and the display callback start before the first frame.
+// Starts the frame clock and the display callback before the first frame.
 // @retail 0x12b070
 void main_frame_timing_reset(void)
 {
@@ -83,14 +84,15 @@ void main_frame_timing_reset(void)
 	memset(g_frame_timing.history.counts, 0, sizeof(g_frame_timing.history.counts));
 }
 
-/* The display updates the live count while the main loop waits. Network timers use
-   the last frame's scheduled end, which can still be ahead of the display. */
-#define VBLANK_COUNT (*(__int64 volatile *)&g_vertical_blank_counts.current)
+/* The display updates the live count while the main loop waits, so every read goes to memory.
+   Network timers use the last frame's scheduled end, which can still be ahead of the display. */
+#define VBLANK_COUNT (*(__int64 volatile *)&g_vertical_blank_counts.current.value)
 
 __int64 g_main_time_wait_begin_vblank_count;
 __int64 g_main_time_wait_end_vblank_count;
 
-/* The wait ends one blank before the target so the buffers can swap on the next blank.
+/* Waits for the last frame's scheduled end and records whether the frame is on time.
+   The wait ends one blank before the target so the buffers can swap on the next blank.
    Both samples include that next blank. A late frame leaves frame_due clear. */
 // @retail 0x12b2e0
 void main_time_wait_for_vblank(void)
@@ -120,7 +122,8 @@ void main_time_wait_for_vblank(void)
 	}
 }
 
-// Movie playback can override synchronization once a game is running with a display interval set.
+// Returns true if frames should follow the display's vertical blanks. That needs a running game and
+// a display interval. Movie playback can then override the answer.
 // @retail 0x12b3c0
 bool main_time_is_synced_to_vblank(void)
 {
@@ -153,9 +156,9 @@ short g_video_refresh_rate;
 long g_main_time_last_game_time;
 __int64 g_main_time_last_update_vblank_count;
 
-/* The next interval starts at the later of the last target and the first blank after the wait.
-   If the display has passed the new target, its count takes precedence. The result is the
-   frame length in seconds, limited to the range 0 to 10. */
+/* Schedules the end of the next frame and returns the time from the last target to it in seconds,
+   limited to the range 0 to 10. The next interval starts at the later of the last target and
+   the first blank after the wait. If the display has passed the new target, its count takes precedence. */
 // @retail 0x12b0e0
 real main_time_advance_frame(void)
 {

@@ -144,9 +144,9 @@ public:
 		return list().c_havok_shape_list::make_shape(index, storage);
 	}
 	/* The same index selects a child's filter key here and the child itself in slot_15. */
-	virtual long child_collision_filter_key(long index) const
+	virtual long get_child_collision_filter(long index) const
 	{
-		return list().c_havok_shape_list::child_collision_filter_key(index);
+		return list().c_havok_shape_list::get_child_collision_filter(index);
 	}
 	virtual void const *slot_15(long index) const
 	{

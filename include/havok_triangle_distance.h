@@ -12,17 +12,19 @@ struct s_havok_point_triangle_distance
 {
 	__m128 normal;
 	float distance;
-	char unknown14[0x20 - 0x14];
+	char padding_after_distance[0x20 - 0x14];
 };
 
 /* Bit n is set when corner n's weight passes the tolerance test. With one bit set, choices gives
    the corner whose two edges to test. With two bits set, add eight to the negative choice to get i.
-   The edge joins indices[i] and indices[i + 2]. No bits select corner zero twice. All three skip the table. */
+   The edge joins indices[i] and indices[i + 2]. With no bits set, both indices select corner 0.
+   All three bits skip the table. */
 struct s_triangle_corner_tables
 {
 	enum
 	{
 		k_weight_mask_count = 8,
+		k_all_corner_weights = k_weight_mask_count - 1,
 		k_corner_index_count = k_weight_mask_count + 2
 	};
 
@@ -32,8 +34,9 @@ struct s_triangle_corner_tables
 
 extern const s_triangle_corner_tables g_triangle_corner_tables;
 
-/* Supply three corners of a triangle with nonzero area and the four floats from
-   havok_triangle_prepare_barycentric_terms in the same corner order. Writes distance and normal to out.
+/* Writes the distance and normal from the triangle to the point.
+   Supply three corners of a triangle with nonzero area and the four floats from
+   havok_triangle_prepare_barycentric_terms in the same corner order.
    Returns 0 if all three weights are greater than -0.001, so a point just outside can count as a face
    projection. Returns 1 for an edge or corner. */
 int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const *corners, float const *terms,

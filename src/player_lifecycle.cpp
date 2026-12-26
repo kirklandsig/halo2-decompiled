@@ -143,17 +143,6 @@ enum
 	k_spawn_prediction_interval_ms = 250
 };
 
-enum
-{
-	_respawn_clear = 0,
-	_respawn_blocked_by_cutscene = 2,
-	_respawn_blocked_by_delay = 3,
-	_respawn_blocked_by_unit = 4,
-	_respawn_blocked_by_enemies = 5,
-	_respawn_blocked_by_airborne_teammate = 6,
-	_respawn_blocked_by_revert = 8
-};
-
 #define k_coop_respawn_seconds 3.0f
 #define k_pickup_flash_seconds 2.0f
 #define k_spawn_score_floor -1000.0f

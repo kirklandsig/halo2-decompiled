@@ -322,7 +322,7 @@ c_game_engine *g_game_engine_ctf_assault = &g_ctf_assault_engine;
 
 // Tells whether a base can be used on this map: it needs a place for an item or a goal.
 // @retail 0x2420a0
-bool c_game_engine_markers::can_use_team(long base_index)
+bool c_game_engine_markers::can_use_base(long base_index)
 {
 	long none = NONE;
 

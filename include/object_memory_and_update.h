@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 
+/* An object without a shadow: the flag in its definition's flags_low and the bit in its own object_flags. */
 enum
 {
 	k_definition_shadow_disabled = 1,
@@ -13,6 +14,7 @@ enum
 	k_object_shadow_disabled = 1 << _object_shadow_disabled_bit
 };
 
+/* True values for remove and add in object_relink_attached_lights. */
 enum
 {
 	k_remove_attached_lights = 1,
@@ -31,7 +33,7 @@ void object_set_never_fades(long object_index, bool never_fades);
 /* Selects the shared scripted lights when true and the object's usual lighting when false. */
 void object_set_uses_scripted_lighting(long object_index, bool use_scripted_lighting);
 
-/* Applies the next time the object connects to the map. */
+/* Sets whether the object asks for every cluster of the map the next time it connects to the map. */
 void object_set_in_all_clusters(long object_index, bool in_all_clusters);
 
 /* Tries the sphere center, then the first leaf touched by the sphere. Only if no leaf is touched does it
@@ -52,12 +54,14 @@ void __fastcall object_adjust_node_matrices(long object_index);
    A definition of NONE is ready. */
 bool __fastcall object_definition_request_with_bitmaps(long definition_index);
 
-/* Requests all resources except bitmaps. Returns true when ready or for a definition of NONE. */
+/* Reports whether the definition's resources other than bitmaps are ready. Requests missing geometry and
+   vertex colors but only checks the cache for sounds. A definition of NONE is ready. */
 bool __fastcall object_definition_request_without_bitmaps(long definition_index);
 
 /* Reads the player, object and team that own an object. */
 void __fastcall object_get_owner(long object_index, s_damage_owner *owner);
 
+/* Checks whether an object holds an animation state. */
 bool __fastcall object_has_animation_state(long object_index);
 
 /* Checks whether an object keeps the orientations of its nodes. */
@@ -82,8 +86,9 @@ void __fastcall object_widgets_and_attachments_new(long object_index);
    is skipped along with its entire subtree. */
 void __stdcall object_refresh_nodes_and_bounds(long object_index);
 
-/* identifier_words points to the first word of a whole s_placement_identifier. Only source 0 also
-   compares the origin BSP. Returns the last match in table order or NONE for an unset source or no match. */
+/* Finds a live object by its placement identifier. Returns the last match in table order or NONE for an
+   unset source or no match. identifier_words points to the first word of a whole s_placement_identifier.
+   Only _placement_source_with_origin_bsp also compares the origin BSP. */
 long __fastcall object_find_by_identifier(long const *identifier_words);
 
 /* Reserves a header and clears size bytes. Returns the object index or NONE, releasing the header on failure. */

@@ -29,15 +29,6 @@
 #include "multiplayer_starting_weapons.h"
 #include "value_limits.h"
 
-/* Bit of s_unit_seat_definition::flag_bits. */
-enum { _seat_controls_weapon_bit = 3 };
-
-/* The unit tag lets the parent act as the variant child's gunner. */
-enum
-{
-	_unit_lends_weapon_to_parent_bit = 26
-};
-
 /* Fills in what the HUD of a local player shows: the layouts of the unit, its seat, its weapons and the score
    display, and the values that their widgets read. A missing layout stays at NONE. Multiplayer uses the second
    unit and seat layouts when available. */
@@ -106,18 +97,19 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 			{
 				s_object_common_datum const *parent =
 					(s_object_common_datum const *)((byte const *)OBJECT_DATUM_AT(unit->parent_index));
-				byte const *parent_tag = g_tag_instances[parent->definition_index & 0xffff].bytes;
-				byte const *seat =
-					*(byte *const *)(parent_tag + offsetof(s_unit_definition,
-					unit.seats.address)) + unit_obj->parent_seat_index * sizeof(s_unit_seat_definition);
+				s_unit_definition const *parent_definition =
+					(s_unit_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+				s_unit_seat_definition const *seat =
+					(s_unit_seat_definition const *)parent_definition->unit.seats.address + unit_obj->parent_seat_index;
+				/* Written as a plain byte, the flag keeps the second read of the tag table in the call below. */
 				status_data[offsetof(s_hud_player_status, in_seat)] = true;
 				status->seat_layout_index =
 					new_hud_get_seat_layout(
 						(s_unit_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
 						unit_obj->parent_seat_index, g_current_game->game_type == _game_state_multiplayer);
-				if (!(bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_allows_weapons_bit) & 1))
+				if (!(bool)((seat->flag_bits >> _seat_allows_weapons_bit) & 1))
 					hide_personal_weapons = true;
-				if ((bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_controls_weapon_bit) & 1))
+				if ((bool)((seat->flag_bits >> _seat_controls_weapon_bit) & 1))
 				{
 					long mounted_weapon = unit_inventory_weapon_index(unit_obj->parent_index,
 						UNIT_RECORD_AT(unit_obj->parent_index)->weapon_slots[_unit_hand_primary]);
@@ -131,7 +123,7 @@ void hud_player_status_build(s_hud_player_status *status, long local_player_inde
 							if ((bool)((child->object_flags >> _object_variant_child_bit) & 1)
 								&& ((1 << child->object_type) & k_object_unit_mask)
 								&& (bool)((((s_unit_definition *)g_tag_instances[child->definition_index & 0xffff].bytes)
-									->unit.flags >> _unit_lends_weapon_to_parent_bit) & 1))
+									->unit.flags >> _unit_parent_is_gunner_bit) & 1))
 							{
 								mounted_weapon = unit_inventory_weapon_index(child_index, child->weapon_slots[_unit_hand_primary]);
 								if (mounted_weapon != NONE)

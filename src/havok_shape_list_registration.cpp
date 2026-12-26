@@ -21,6 +21,7 @@ public:
 	}
 
 	// Each query receives the list as the second body.
+	// The swapped methods take the other body's address and the collector addresses as words.
 	virtual void get_penetrations(void const *other, s_havok_shape_list_side const *description, void const *input, void *collector)
 	{
 		havok_shape_list_agent_penetrations_swapped((long)other, description, (long)input, (long)collector);
@@ -60,6 +61,7 @@ CHECK_LAYOUT(offsetof(c_havok_shape_list_agent_swapped, children) +
 // @retail 0x2ee1c0 destructor c_havok_shape_list_agent_swapped
 // @retail 0x2ee190 deleting c_havok_shape_list_agent_swapped
 
+// Creates the agent for a pair whose second body holds the list.
 // @retail 0x2ee1d0
 c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(
 	c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description,
@@ -68,10 +70,12 @@ c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(
 	return new c_havok_shape_list_agent_swapped(other, description, context, pair_contact_manager);
 }
 
+// Registers list agent factories and one-time collection queries for both body orders.
 // Type 10 identifies a shape list. The dispatcher expands -1 to shape types 1 through 31.
 // @retail 0x2ee240
 void __cdecl havok_shape_list_agent_register(s_havok_collision_dispatcher *table)
 {
+	// The table stores all four callback signatures as s_havok_agent_callback.
 	s_havok_agent_callbacks handlers;
 	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_shape_list_agent_create;
 	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_collection_query_penetrations;

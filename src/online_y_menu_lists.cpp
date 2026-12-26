@@ -180,7 +180,8 @@ void c_y_menu_friends_list::bind_item_row(c_ui_widget *item, long unused)
 	}
 }
 
-/* Returns a pointer to the player or friend ID, or null for other request types. */
+/* Returns a pointer to the player or friend ID, or null for other request types. Both records start
+   with the ID, so the two cases give the same address. */
 static __forceinline unsigned __int64 *name_request_xuid(s_target_player_selection *request)
 {
 	unsigned __int64 *xuid = 0;
@@ -188,7 +189,7 @@ static __forceinline unsigned __int64 *name_request_xuid(s_target_player_selecti
 	switch (request->type)
 	{
 	case _target_player_user:
-		xuid = (unsigned __int64 *)request->player.id;
+		xuid = &request->xuid.qwUserID;
 		break;
 	case _target_player_friend:
 		xuid = &request->xuid.qwUserID;
@@ -231,8 +232,10 @@ void recent_player_get_name_request(s_recent_player const *player, s_player_name
 	request->gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 }
 
-/* Selecting a recent player opens a pending game invitation or, if none exists, the player's actions.
-   The first check includes the slot salt. The second checks just the player ID. */
+/* Selecting a recent player with an account ID opens a pending game invitation or, if none exists, the
+   player's actions. The first check only rejects a slot whose bytes from the salt through the account ID are
+   all zero. It does not compare the salt with the one in datum_index. The menu makes the player its target
+   before the second check, which tests the ID alone. */
 // @retail 0x2b3e4d
 void c_y_menu_recent_players_list::handle_item(s_controller_reference **controller, long *datum_index)
 {

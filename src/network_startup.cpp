@@ -98,7 +98,9 @@ static bool network_session_list_initialize(s_network_session_list *session_list
 }
 
 /* Sets up the packet link, message handlers, channel observer and sessions for parties, joining and matchmaking.
-   Startup marks the subsystems running even if the packet link fails to open. */
+   Startup marks the subsystems running even if the packet link fails to open: network_link_initialize returns
+   true all the same and notes the result only in the link's m_open. After any other step that fails, startup
+   calls shutdown, which skips its cleanup because the running flag is still clear. */
 // @retail 0x8d9f0
 void network_create_subsystems(void)
 {
@@ -160,6 +162,8 @@ void network_create_subsystems(void)
 				network_session_interface_initialize(g_network_session_list))
 			{
 				memset(&g_matchmaking_statistics, 0, k_matchmaking_statistics_size);
+				// Sets the first field, s_hopper_statistics_globals::initialized, which nothing reads. The cast stands
+				// because the record is defined only in online_session_and_ratings.cpp.
 				*(bool *)&g_matchmaking_statistics = true;
 				ONLINE_ROUND->task = NONE;
 				if (bandwidth_estimate_initialize(g_network_channel_monitor,

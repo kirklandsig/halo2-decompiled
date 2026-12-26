@@ -10,9 +10,9 @@ bool __cdecl havok_object_is_cache_resident(long value);
 
 struct s_havok_registration
 {
-	c_sized_reference_base *(__cdecl *create)();
+	c_sized_reference_base *(__cdecl *create)(); // Returns null while another service that it needs is missing.
 	s_havok_registration *next;
-	c_sized_reference_base **storage;
+	c_sized_reference_base **storage; // The global that holds the service.
 };
 
 // The records that a pass over the list has set aside. The top bit of capacity_and_flags says that the array does not

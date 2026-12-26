@@ -1,5 +1,6 @@
-/* Each player's HUD takes a snapshot of the unit, weapons and score for its widgets.
-   Between frames it keeps the fading shield, warning flashes and sounds for each local player. */
+/* Each player's HUD takes a snapshot of the unit, weapons and score for its widgets, in s_hud_player_status.
+   Between frames s_new_hud_user keeps the fading shield, warning flashes and sounds of one local player.
+   s_new_hud_globals holds these records for all local players and what they share. */
 
 #ifndef HUD_STATUS_H
 #define HUD_STATUS_H
@@ -19,11 +20,20 @@ enum
 	k_hud_warning_sound_count = 6
 };
 
+/* The kind of game that a score belongs to. */
+enum e_score_display_type
+{
+	_score_display_none = 0,
+	_score_display_normal,
+	_score_display_flag,
+	_score_display_bomb
+};
+
 /* The local player's score and rival, clock and objectives, passed from the game rules to the HUD.
    The score or number of rounds needed to fill the HUD bar is its limit. */
 struct s_player_score_display
 {
-	long type;
+	long score_display_type; /* e_score_display_type, which the HUD never reads. */
 	bool teams;
 	byte unknown05[3];
 	long limit;
@@ -136,7 +146,7 @@ struct s_hud_weapon_record
 	bool is_overheated;
 	bool is_magazine_busy;
 	bool is_trigger_pressed;
-	bool is_charged; /* Copies the weapon's charging flag. */
+	bool is_charged; /* The first trigger, held to charge a shot, has reached its full charge. */
 	bool can_lock_on;
 	bool is_locking_on;
 	bool has_target_lock;
@@ -344,7 +354,9 @@ CHECK_OFFSET(s_interface_pulse, fade_ticks, 0x1);
 CHECK_OFFSET(s_interface_pulse, flashes_left, 0x2);
 
 /* The HUD's state for one local player. When the shield drops, shown_shield holds the old level for
-   half a second. shield_fade_time stays at zero during the hold and counts seconds afterwards. */
+   half a second and shield_fade_time stays at zero. A further drop does not prolong the hold. At its
+   end shown_shield takes the current level, and shield_fade_time goes on from the length of the hold,
+   in seconds. A shield that rises above the shown level ends both at once. */
 struct s_new_hud_user
 {
 	real shown_shield;

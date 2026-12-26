@@ -263,7 +263,8 @@ void objects_system_end_map(void)
 	invalidate_record_pool(g_partition_noncolliding_storage.data_references);
 }
 
-// The object header walk is forced inline to match the original's code.
+// Returns the next occupied object header and records its slot and object index in the iterator. At the end it
+// returns NULL and sets the object index to NONE. The walk is forced inline to match the original's code.
 // The pool iterator in data_array.h uses a different search for the next occupied slot.
 static __forceinline s_object_header_datum *step_to_next_object_header(s_record_pool_iterator *iterator)
 {

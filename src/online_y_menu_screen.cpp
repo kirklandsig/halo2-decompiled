@@ -48,9 +48,10 @@ static inline void widget_set_user_flags(c_ui_widget *widget, word user_flags)
 extern char g_window_manager_shell_mode;
 #endif
 
-/* The icons at the head of a tab, and the frames that they show. */
+/* The images of a tab, and the frames that they show. */
 enum
 {
+	_tab_image_tab_bar = 1,         /* tells which tab is open, with the frames below */
 	_tab_unused_icon = 4,
 	_tab_image_voice = 5,
 	_tab_image_online = 6,
@@ -61,7 +62,7 @@ enum
 	_tab_online_frame = 0
 };
 
-/* The frames of the icon in the tab bar. */
+/* The frames of _tab_image_tab_bar. */
 enum
 {
 	_tab_bar_frame_friends = 0,
@@ -210,8 +211,9 @@ c_y_menu_friends_screen::c_y_menu_friends_screen(long channel, long window_slot,
 // @retail 0x2318bc destructor c_y_menu_friends_screen
 // @retail 0x2316d0 destructor c_y_menu_friends_list
 
-/* X opens the friends options, which fill the entries of the list; B, Y and back
-   close the menu. */
+/* X opens the friends options and lends them two buffers of the friends list: name for a typed gamertag
+   and entries for the ids of the friends that a message goes to. The visible rows are not touched.
+   B, Y and back close the menu. */
 // @retail 0x231703
 bool c_y_menu_friends_screen::handle_event(s_widget_event *event)
 {
@@ -436,7 +438,7 @@ void c_online_y_menu_screen::update_tree()
 	}
 	if (current)
 	{
-		c_ui_widget *bitmap = current->find_child(_ui_widget_image, 1, false);
+		c_ui_widget *bitmap = current->find_child(_ui_widget_image, _tab_image_tab_bar, false);
 
 		if (bitmap)
 		{
@@ -496,6 +498,7 @@ void c_online_y_menu_screen::load(void *parameters)
 
 	/* The three tabs and their lists. */
 	strangers_messages_deleted = false;
+	// one is the bit that each list below shifts by its controller. Here it only stands for true.
 	long one = 1;
 	friends_list_reset(one != 0);
 	friends_lists_create(controller_index);
@@ -524,7 +527,8 @@ void c_online_y_menu_screen::load(void *parameters)
 		list->user_flags = (word)(one << list->controller_index);
 	}
 
-	/* The unused store to parameters matches the original's code. */
+	/* The unused store to parameters matches the original's code. The table below then sets parameters
+	   to the friends list, which gets the initial focus at the end. */
 	*(void *volatile *)&parameters = (void *)ui_definition_get_screen_tag(screen_id);
 	{
 		s_screen_layout layout =

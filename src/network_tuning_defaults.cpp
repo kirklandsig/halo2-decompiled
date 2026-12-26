@@ -1,6 +1,8 @@
 // The built-in settings in g_network_configuration govern sessions, matchmaking, simulation,
 // bandwidth control and voice chat. The online file network_configuration.dat can replace them.
 // Most times are in milliseconds and most bandwidths are in bits per second.
+// Start at network_configuration_set_defaults near the end. Two of its parts are functions of their own:
+// network_configuration_set_simulation_defaults and network_configuration_set_observer_defaults.
 #include "simulation_types.h"
 #include "base_definitions.h"
 #include "network_session_records.h"
@@ -520,8 +522,9 @@ void network_configuration_set_entity_update_defaults()
 	ENTITY_DEFAULTS[_simulation_entity_breakable_surface_group].update_maximum_distance = k_simulation_priority_distance;
 }
 
-// Distance and aim affect how much an update matters to a player. These defaults also set
+// Sets the simulation's defaults: how soon and with what priority events, entities and player controls are sent,
 // the limits for connection quality levels and the retry counts and timeouts for joining players.
+// Distance and aim affect how much an update matters to a player.
 // @retail 0x678d0
 void network_configuration_set_simulation_defaults()
 {
@@ -625,7 +628,8 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.callback_payload_bytes = k_callback_payload_bytes;
 	OBSERVER_DEFAULTS.target_frame_fraction = 0.33333334f;
 
-	// Adjust the shared budget as channels become congested or recover.
+	// Adjust the shared budget as channels become congested or recover. The first setting is the least bandwidth to
+	// assume, in bits per second. The budget with its reserve, steps and margin is in units of 1,024 bits per second.
 	OBSERVER_DEFAULTS.minimum_observer_bandwidth = 10240;
 	OBSERVER_DEFAULTS.budget_update_time = k_budget_update_ms;
 	OBSERVER_DEFAULTS.congested_channel_fraction = 0.5f;
@@ -712,6 +716,7 @@ __forceinline void voice_bandwidth_thresholds_initialize(s_voice_bandwidth_thres
 	}
 }
 
+// Sets the whole network configuration to its built-in defaults.
 // Settings without an explicit default keep the zero value from the initial clear.
 // @retail 0x66330
 void network_configuration_set_defaults()
@@ -813,6 +818,8 @@ void network_configuration_set_defaults()
 	configuration->maximum_scored_session_time = k_maximum_scored_session_seconds;
 	configuration->session_age_weight = 2.0;
 	configuration->host_upgrade_bonus = 100;
+	// One score for each 100 milliseconds of the median round trip time, from 0 to 900. The search interpolates
+	// between two of them and gives longer times the last one.
 	configuration->latency_scores[0] = 100;
 	configuration->latency_scores[1] = 80;
 	configuration->latency_scores[2] = 50;
@@ -1105,7 +1112,8 @@ void network_configuration_set_defaults()
 	configuration->clan_member_refresh_time = k_clan_refresh_seconds;
 }
 
-// Supplies the defaults when the file cannot be downloaded.
+// Supplies the defaults at network startup and when the file cannot be downloaded. Returns true, which marks
+// them as usable contents of the file.
 // @retail 0x662e0
 PRIVATE bool __stdcall network_configuration_initialize_defaults(s_pending_request *request)
 {

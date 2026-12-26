@@ -114,7 +114,7 @@ public:
 	bool has_session_details;
 	bool can_show_presence;
 	bool is_confirmed_contact;
-	bool in_session;
+	bool has_session_id; /* The presence names a session, which need not be the user's own. */
 	long mode;
 };
 CHECK_SIZE(c_y_menu_player_selected_screen, 0x10ec);
@@ -134,7 +134,7 @@ c_y_menu_player_selected_screen::c_y_menu_player_selected_screen(long channel, l
 	has_session_details(false),
 	can_show_presence(false),
 	is_confirmed_contact(false),
-	in_session(false),
+	has_session_id(false),
 	mode(_selected_player_any)
 {
 	s_menu_user_words user;
@@ -188,9 +188,9 @@ void c_y_menu_player_selected_screen::update_selection()
 	xuid = selection_get_xuid(&selection);
 	if (xuid && xuid->qwUserID != 0)
 	{
-		friends_lists_get_user(xuid, &on_friends_list, &on_clan_members_list, (dword *)&flags, &title_id, &in_session,
-			&friend_record);
-		if (!in_session)
+		friends_lists_get_user(xuid, &on_friends_list, &on_clan_members_list, (dword *)&flags, &title_id,
+			&has_session_id, &friend_record);
+		if (!has_session_id)
 		{
 			has_session_details = false;
 		}
@@ -260,7 +260,9 @@ static __forceinline long user_flags_get_controller(word user_flags)
 	return controller_index;
 }
 
-// Creates the screen in a mode.
+// Opens the player's actions without looking for a message from the player. mode is an e_selected_player_source
+// and tells the screen and its list where the player was selected. Returns the queued screen, or NULL if it
+// could not be allocated.
 // @retail 0x2b71a6
 c_ui_screen *y_menu_player_load_mode(s_screen_parameters *parameters, long mode)
 {
@@ -403,7 +405,8 @@ struct s_friend_elapsed_time
 	short session_minutes;
 };
 
-/* Format a positive duration as hours and minutes. */
+/* Writes the friend's activity time in hours and minutes, or the session time if the activity time is not
+   positive. Returns false and leaves result_string alone if neither is. */
 // @retail 0x2b6db1
 bool y_menu_format_elapsed_time(s_friend_elapsed_time *time, c_widget *screen, word *result_string)
 {
@@ -741,6 +744,11 @@ enum
 /* A field of friend_game_details. The original reads it by its offset. */
 #define DETAIL_AT(type, field) (*(type *)(details + offsetof(c_y_menu_player_selected_screen, friend_game_details.field)))
 
+/* The same for one element of an array in friend_game_details. */
+#define DETAIL_ELEMENT(type, field, index) \
+	(*(type *)(details + offsetof(c_y_menu_player_selected_screen, friend_game_details.field) + \
+		(index) * sizeof(friend_game_details.field[0])))
+
 /* Shows a single status for a player in the user's party or session. For others, fills the detail rows from the
    session description, or from the presence alone when the description or its state is missing. A lookup can
    start when the friend has a session and the last refresh is over a minute old. */
@@ -776,9 +784,8 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 	}
 	// A pending search or connection test delays the next lookup.
 	if (task_index == NONE && qos_handle == NONE &&
-		g_window_manager_time_ms - session_refresh_time > k_session_refresh_milliseconds && in_session == true)
-		task_index =
-			online_match_session_find((XNKID const *)((byte const *)friend_ + offsetof(XONLINE_FRIEND, sessionID)));
+		g_window_manager_time_ms - session_refresh_time > k_session_refresh_milliseconds && has_session_id == true)
+		task_index = online_match_session_find(&friend_->sessionID);
 	// Party membership takes precedence over a shared session.
 	if (is_on_leader_machine)
 	{
@@ -1014,9 +1021,8 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 								best = *player_score;
 						}
 						format.load((c_widget *)this, _player_text_player_scores);
-						unicode_string_format(message.text, format.text,
-							*(long *)(details + offsetof(c_y_menu_player_selected_screen,
-							friend_game_details.player_scores) + selected * sizeof(long)), best);
+						unicode_string_format(message.text, format.text, DETAIL_ELEMENT(long, player_scores, selected),
+							best);
 					}
 					else
 					{
@@ -1030,9 +1036,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 								best = *team_score;
 						}
 						format.load((c_widget *)this, _player_text_team_scores);
-						unicode_string_format(message.text, format.text,
-							*(long *)(details + offsetof(c_y_menu_player_selected_screen,
-							friend_game_details.team_scores) + team * sizeof(long)), best);
+						unicode_string_format(message.text, format.text, DETAIL_ELEMENT(long, team_scores, team), best);
 					}
 					show_friend_detail(text, row, message.text);
 				}
@@ -1046,8 +1050,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 				long index = (first_player_index + i) % friend_game_details.player_count;
 				format.load((c_widget *)this, _player_text_player_name);
 				unicode_string_format(message.text, format.text, index + 1,
-					details + offsetof(c_y_menu_player_selected_screen,
-					friend_game_details.player_names) + index * sizeof(friend_game_details.player_names[0]));
+					&DETAIL_ELEMENT(wchar_t, player_names, index));
 				show_friend_detail(text, row, message.text);
 			}
 		}

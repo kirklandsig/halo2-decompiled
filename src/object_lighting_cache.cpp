@@ -38,6 +38,7 @@ void first_person_render_models_update()
 	if (g_first_person_render_models.object_index == NONE)
 	{
 		g_first_person_render_models.object_index = g_first_person_fallback_unit_index;
+		// View type zero is _camera_view_first_person.
 		if (g_first_person_render_models.object_index == NONE &&
 			g_render_view_storage.view_context.local_user != NONE &&
 			!camera_get_view_type(g_render_view_storage.view_context.local_user))
@@ -94,6 +95,7 @@ s_lighting_record *object_lighting_for_drawing(long object_index, real screen_si
 	if ((bool)((definition->flags >> _object_definition_takes_several_light_samples_bit) & 1))
 		takes_several_samples |= 1;
 	s_light_sample sample;
+	// The 1 is hits_objects. The rays can hit any type of object with lightmap models, not only scenery and machines.
 	object_lighting_sample_environment(root_index, 1, &sample);
 	object_lighting_build_record(definition->object_type, &sample, takes_several_samples, &g_object_lighting_uncached_record);
 	return &g_object_lighting_uncached_record;

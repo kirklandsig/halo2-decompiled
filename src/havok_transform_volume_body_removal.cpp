@@ -16,12 +16,13 @@ public:
 	s_havok_departing_volume_body **entries;
 	int entry_count;
 
-	void tell_listeners(long value, bool flag)
+	// An absent body still triggers a removal event. The last listener receives it first.
+	void tell_listeners(long body, bool was_present)
 	{
 		s_havok_volume_removal_event event;
-		event.body = value;
+		event.body = body;
 		event.source = this;
-		event.was_present = flag;
+		event.was_present = was_present;
 		for (int i = listener_count - 1; i >= 0; i--)
 		{
 			c_havok_overlap_removal_listener *listener = listeners[i];

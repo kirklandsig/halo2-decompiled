@@ -27,7 +27,8 @@
 c_packet_link *g_network_packet_transport;
 s_network_observer *g_network_channel_monitor;
 
-/* network_create_subsystems registers both transport callbacks. Each takes an unused context
+/* Reopens the packet link when the transport starts, if the network is running and the link exists.
+   network_create_subsystems registers this callback and the next one. Each takes an unused context
    argument to match the original calling convention. */
 // @retail 0x8e090 standard
 void __stdcall network_link_on_transport_startup(long unused)
@@ -60,8 +61,9 @@ void __stdcall network_link_on_transport_shutdown(long unused)
 s_network_message_gateway *g_network_out_of_band_sender;
 c_network_game_session *g_network_game_sessions;
 
-// All three sessions and the observer use the same timestamp while preparing outgoing traffic.
-// The distributed host flushes changed entities before the connections send their packets.
+// Runs the three sessions and the observer, then sends what waits on the connections and in the gateway.
+// All of them use the same timestamp. The distributed host flushes changed entities before the connections
+// send their packets.
 // @retail 0x8dfc0
 void network_send_frame_updates(void)
 {
@@ -92,8 +94,8 @@ void network_send_frame_updates(void)
 
 void voice_run_frame(void);
 
-// The transport runs even while the other services are stopped. Once active, searches, voice
-// and online tasks share a fixed network time for this update.
+// Updates the transport and, while the network is running, searches, voice and online tasks.
+// Those share a fixed network time for this update.
 // @retail 0x8df50
 void network_update_services(void)
 {

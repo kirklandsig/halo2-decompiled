@@ -43,8 +43,9 @@
 #include "biped_airborne.h"
 #include "render_view_records.h"
 
-// For the switch prompt, an empty first magazine with capacity and no reserve rounds
-// counts as depleted even if the weapon has no reserve capacity. A fully spent battery also qualifies.
+// True if the weapon has nothing left to fire, so that the prompt can suggest another one.
+// An empty first magazine with capacity and no reserve rounds counts as depleted even if the weapon has
+// no reserve capacity. A fully spent battery also qualifies.
 // @retail 0x1916dc
 bool weapon_status_is_depleted(s_weapon_status const *status)
 {
@@ -60,7 +61,8 @@ bool weapon_status_is_depleted(s_weapon_status const *status)
 	return depleted;
 }
 
-/* A grenade pickup adds one to the total and can change the message to its plural form. */
+/* Adds one item to the count in the player's pickup message, as a grenade pickup does.
+   The new total can change the message to its plural form. */
 // @retail 0x191e51
 void __stdcall hud_message_item_announce_single(long definition_index, long local_player_index)
 {
@@ -99,7 +101,8 @@ void __stdcall hud_message_item_announce_quantity(long local_player_index, long 
 	}
 }
 
-// The old total stays visible, but the next pickup starts a new count.
+// Ends the count of an item in the player's pickup message. The old total stays visible, but the next
+// pickup starts a new count.
 // @retail 0x191f3a
 void __stdcall hud_message_expire_item_count(long local_player_index, long definition_index)
 {
@@ -153,15 +156,6 @@ enum e_hud_prompt_key
 	k_prompt_key_board_with_grenade = 0x10000
 };
 
-/* The values of s_players_globals::respawn_block_reason with a message of their own. Nothing sets the last. */
-enum
-{
-	_respawn_blocked_by_unit = 4,
-	_respawn_blocked_by_enemies,
-	_respawn_blocked_by_airborne_teammate,
-	_respawn_blocked_7
-};
-
 enum
 {
 	_hud_string_respawn_blocked_by_unit = 0x1a0006a6,
@@ -170,9 +164,9 @@ enum
 	_hud_string_respawn_blocked_7 = 0x1b0006a9
 };
 
+/* Where the interaction target of the first user lies in the player controls. */
 enum
 {
-	_seat_controls_weapon_bit = 3,
 	k_player_control_target_offset = offsetof(s_player_control_globals_view, entries) +
 		offsetof(s_player_control_action_state, interaction_targets)
 };
@@ -203,7 +197,7 @@ void hud_update_action_prompt(long user_index)
 		user_index * sizeof(s_player_control_view) + k_player_control_target_offset);
 
 	// While the player waits to respawn, only the reason for the delay can supply a prompt.
-	if (respawn_block_reason != 0 && player->unit_index == NONE)
+	if (respawn_block_reason != _respawn_clear && player->unit_index == NONE)
 	{
 		switch (respawn_block_reason)
 		{
@@ -284,6 +278,7 @@ void hud_update_action_prompt(long user_index)
 			// Offer the first usable spare when every held weapon has run out.
 			if (primary != NONE && allow_weapon_switch)
 			{
+				// One buffer takes the status of each weapon in turn.
 				byte status[sizeof(s_weapon_status)];
 				weapon_get_status(primary, (s_weapon_status *)status);
 				bool depleted = weapon_status_is_depleted((s_weapon_status *)status);

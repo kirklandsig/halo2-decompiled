@@ -29,9 +29,11 @@ s_location *object_get_root_location(long object_index, s_location *location);
    from the root object. Either output may be NULL. */
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity);
 
-/* region_count is required. Each array output may be NULL. The first two arrays hold one byte per
-   region for the current permutation and the one saved at creation. The last holds one
-   s_region_permutation_choice per region. saved_permutations and choices receive addresses as longs. */
+/* Writes the number of model regions and the addresses of three arrays inside the live object, with one
+   entry per region. The arrays move with the object when it grows or garbage collection compacts memory.
+   region_count is required. Each array output may be NULL. The first two arrays hold one byte per region for
+   the current permutation and the one saved at creation. The last holds one s_region_permutation_choice per
+   region. saved_permutations and choices receive addresses as longs. */
 void __fastcall object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,
 	long *saved_permutations, long *choices);
 

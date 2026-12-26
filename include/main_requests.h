@@ -1,5 +1,5 @@
 /* The main loop handles map changes, restarts, checkpoint and profile saves, and the opening movie. Pending
-   requests can cut a frame's game ticks short. */
+   requests can cut a frame's game ticks short. A structure BSP is a section of the map that loads as a whole. */
 
 #ifndef MAIN_REQUESTS_H
 #define MAIN_REQUESTS_H
@@ -14,8 +14,9 @@ extern dword g_main_map_change_request_time;  /* System time in milliseconds. */
 extern long g_texture_cache_wait_frame_count;
 extern char g_launch_argument_string[k_launch_argument_capacity];
 
-/* Stops the remaining ticks for a pending map change, BSP switch, restart, revert, save or quit to the
-   menu, or while waiting for textures or geometry. A pending core load alone does not stop the ticks. */
+/* Returns true if game_loop_run_ticks should skip the rest of this frame's ticks. The reason is a pending map
+   change, BSP switch, restart, revert, save or quit to the menu, or a wait for textures or geometry. A pending
+   core load, which restores the game's memory from a file, does not give this result by itself. */
 bool __fastcall main_has_pending_request(void);
 
 /* Restarts a running game unless its clock is active and paused. Otherwise leaves the request pending. */

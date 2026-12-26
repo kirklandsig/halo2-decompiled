@@ -156,7 +156,6 @@ enum
 	_unit_limit_flinch_bit = 7,
 	_unit_fixed_hit_facing_bit = 9,
 	_unit_gun_for_parent_bit = 25,
-	_unit_parent_is_gunner_bit = 26,
 	_unit_share_weapons_bit = 27,
 	_unit_has_boost_bit = 28,
 	_weapon_override_melee_damage_bit = 15,
@@ -169,7 +168,6 @@ enum
 // The seat flags describe the rider. The power slots belong to the parent.
 enum
 {
-	_seat_controls_weapon_bit = 3,
 	_seat_third_person_camera_bit = 4,
 	_seat_transition_camera_bit = 6,
 	_seat_requires_driver_bit = 9,

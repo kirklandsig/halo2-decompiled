@@ -26,6 +26,8 @@ enum
 	k_maximum_bandwidth_estimate = 1024 * 1024  /* bits per second */
 };
 
+// Gives the integer mean of the samples that remain after trimming. The samples can come in any order.
+// They are sorted here, unless the configured fraction of the count comes to less than one sample.
 // @retail 0x7f190
 long samples_trimmed_mean(const long *samples, long count)
 {
@@ -191,7 +193,7 @@ void bandwidth_estimate_end_measurement(void)
 	}
 }
 
-// Measurement runs only while this machine hosts a distributed game.
+// Starts a measurement when this machine begins to host a distributed game and ends it when the hosting ends.
 // @retail 0x7f070
 void bandwidth_estimate_update(void)
 {
@@ -238,8 +240,13 @@ static inline void observer_pin_rate(s_network_observer *observer, long bandwidt
 	network_observer_set_voice_capacities(observer);
 }
 
-// The estimate starts at the lower of the average peak and the average smoothed rate less a reserve.
-// Probes can supply a rate on their own or raise a measured rate in steps after the grace count.
+// Works out the upload rate of this machine and the largest number of players it can host.
+// With enough hosting measurements the rate starts at the lower of the average peak and the average smoothed
+// rate less a reserve. Without them the average rate of the probes supplies it.
+// Probes can also raise a measured rate. bandwidth_estimate_add_probe_result counts each probe that beats the
+// estimate by more than the configured margin. The first few, up to the configured grace count, leave the rate
+// alone. Each one after that adds a step, but never past the average rate of the probes. A new hosting
+// measurement sets the count back to zero.
 // The highest player count the rate supports sets the limit. Without an estimate the limit stays at 16.
 // @retail 0x7f410
 void bandwidth_estimate_recalculate(void)

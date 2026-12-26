@@ -30,7 +30,7 @@ public:
 	virtual void dispose_from_map() {}
 	virtual bool prepare_round() { return false; }
 	/* Tests a map designator before teams are assigned to bases. */
-	virtual bool can_use_team(long base_index) { return false; }
+	virtual bool can_use_base(long base_index) { return false; }
 
 	virtual void on_player_joined(long player_index) {}
 	/* The player's machine is ready to receive the game type's announcements. */
@@ -39,7 +39,7 @@ public:
 	virtual void on_player_returned(long player_index) {}
 	virtual void on_player_index_changed(long old_player_index, long new_player_index) {}
 	virtual void on_player_team_changed(long player_index) {}
-	/* Slot 11 corresponds to p11 in c_game_engine. Its purpose is unknown. */
+	/* Slot 11. No game type overrides it and nothing calls it, so its purpose is unknown. */
 	virtual void callback_11() {}
 
 	/* Called after the round becomes active and the host has tried to create the match entities. */

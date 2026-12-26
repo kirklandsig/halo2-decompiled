@@ -95,6 +95,10 @@ enum e_online_logon_status
    connection. Sign-in itself needs only the transport. */
 #define k_online_error_not_connected 0x80151000
 
+/* The error of a change of the signed-in users that failed for one of them.
+   online_task_get_change_logon_status tells more. */
+#define k_change_users_error_of_a_user 0x80151300
+
 /* The error for a session that the service does not list (any more). */
 #define k_online_error_unknown_session 0x80155100
 
@@ -159,7 +163,9 @@ extern long g_online_logon_task_index;
 extern bool g_online_is_development_machine;
 extern bool g_online_logon_message_waiting;
 
-/* Returns null for a missing task or a reused slot. online_task_from_index calls this lookup. */
+/* Returns the task, or null for NONE, a free slot or a slot whose task has another salt.
+   online_task_restart gives the new task the old salt, so an index still works after a restart.
+   online_task_from_index calls this lookup. */
 static inline s_online_operation_record *online_task_try_get(long task_index)
 {
 	s_online_operation_record *result = 0;
@@ -172,7 +178,7 @@ static inline s_online_operation_record *online_task_try_get(long task_index)
 		if (index < data->high_water_index)
 		{
 			byte *datum = data->data + data->size * index;
-			short salt = *(short *)datum;
+			short salt = ((s_online_operation_record *)datum)->salt;
 
 			if (salt != 0 && salt == (task_index >> k_online_task_salt_shift))
 			{
@@ -184,8 +190,9 @@ static inline s_online_operation_record *online_task_try_get(long task_index)
 	return result;
 }
 
-/* The search and statistics calls read the salt through the task itself. Keep both reads here
-   for the original compiler. online_task_try_get above saves the salt in a local instead. */
+/* Returns the task or null after the same checks as online_task_try_get. The search and statistics
+   calls use this version. It reads the salt twice through the task itself, where online_task_try_get
+   saves it in a local: the original's code has both forms. */
 static inline s_online_operation_record *online_task_try_and_get(long task_index)
 {
 	s_online_operation_record *task = 0;
@@ -228,7 +235,8 @@ long online_task_find(long type, long controller_index);
 /* Return 1 for any match and 0 otherwise, even if several tasks match. */
 long online_task_exists(long type, long controller_index);
 
-/* Return NULL if the task is gone or its slot has been reused. */
+/* Return the task, or NULL for NONE, a free slot or a slot whose task has another salt. The index
+   stays valid across online_task_restart. */
 s_online_operation_record *online_task_from_index(long task_index);
 
 /* Finish any friends or presence cleanup, close the request and free its slot. Ignore stale indices. */

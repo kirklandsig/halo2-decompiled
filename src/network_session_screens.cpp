@@ -2,7 +2,8 @@
 /* The squad browser lets players host a game or join a squad. In the lobby, players can
    change teams and the leader can start the countdown. The matchmaking screen shows the
    search progress, the players gathered so far and the game they will play.
-   Start at c_network_squad_browser_screen::update_tree and c_matchmaking_screen::update_tree near the end. */
+   Start at c_network_squad_browser_screen::update_tree and c_matchmaking_screen::update_tree near the end.
+   The lobby's own update_tree, which calls the session_lobby_screen functions here, is in session_lobby_screen.cpp. */
 
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
@@ -170,7 +171,7 @@ void game_variant_setting_show_text(s_game_variant *variant, long index, c_ui_wi
 		if (reference->tag_index != NONE)
 		{
 			s_game_variant_setting_definition *definition =
-				(s_game_variant_setting_definition *)g_tag_instances[reference->tag_index & 0xffff].bytes;
+				(s_game_variant_setting_definition *)g_tag_instances[reference->tag_index & k_tag_index_mask].bytes;
 			s_game_variant_setting_option *option = game_variant_setting_find_option(definition,
 				game_variant_read_menu_option(variant, definition->setting_index));
 			localized_text_copy(definition->string_list_index, definition->name_string, title);
@@ -187,7 +188,7 @@ void game_variant_setting_show_text(s_game_variant *variant, long index, c_ui_wi
 	}
 }
 
-/* Each lobby layout has its own privacy label. Offline games hide it. */
+/* Shows in the lobby who may join. Each lobby layout has its own privacy label. Offline games hide it. */
 // @retail 0x250155
 void c_session_lobby_screen::update_privacy_text()
 {
@@ -429,7 +430,7 @@ public:
 
 void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list);
 
-/* Only rows for existing squads have an index into the current search. */
+/* One entry of the squad browser's list. Only rows for existing squads have an index into the current search. */
 struct s_network_squad_datum
 {
 	short salt;
@@ -439,7 +440,7 @@ struct s_network_squad_datum
 	byte unknown09[3];
 };
 
-long g_network_squad_browser_focused_index = NONE;
+long g_network_squad_browser_focused_index = NONE;     /* nothing reads it */
 
 // @retail 0x252b72
 c_squad_browser_list::c_squad_browser_list(word user_flags, bool is_online) :
@@ -495,7 +496,7 @@ void c_squad_browser_list::handle_item(s_controller_reference **controller, long
 	}
 }
 
-// The browser tracks the focused search result by its index after each refresh.
+// Refreshes the rows from the search and records the index of the focused search result.
 // @retail 0x252ea0
 void c_squad_browser_list::update_tree()
 {
@@ -878,7 +879,8 @@ void session_lobby_clear_leader_in_settings(void)
 	}
 }
 
-/* The lobby needs both a map and variant data. Without a campaign ID, the game type check accepts unused slots too. */
+/* Tells whether the lobby has a game to start. It needs both a map and variant data. Without a campaign ID, the game
+   type check accepts unused slots too. */
 // @retail 0x2510e1
 bool session_lobby_has_valid_game(void)
 {
@@ -922,7 +924,8 @@ bool session_lobby_repair_custom_game(void)
 	return true;
 }
 
-/* The team selector always has at least one choice, even if the map or game type is missing. */
+/* Returns how many teams the map allows in the variant's game type. The team selector always has at least one choice,
+   even if the map or game type is missing. */
 // @retail 0x251139
 long session_lobby_get_maximum_teams(void)
 {
@@ -1076,6 +1079,7 @@ void session_lobby_leader_ask_to_leave(long controller, bool has_one_successor)
 	}
 }
 
+// Handles B or Back in the lobby when the press cancels neither a team choice nor the countdown.
 // Guests can leave directly. The last local account may need to confirm leaving the party
 // or pass leadership to another machine.
 // @retail 0x2511b6
@@ -1164,8 +1168,9 @@ enum
 	_matchmaking_image_game_type = 12
 };
 
-// The status shows how many players are needed to reach the minimum for a match.
-// The screen checks for a new announcement from time to time and keeps the last one if the read fails.
+// Updates the gathering pane: the title, an announcement and the status, which shows how many players are
+// needed to reach the minimum for a match. The screen checks for a new announcement from time to time and
+// keeps the last one if the read fails.
 // @retail 0x251f8d
 void matchmaking_screen_update_gathering(c_matchmaking_screen *screen)
 {
@@ -1275,7 +1280,8 @@ enum { _matchmaking_row_open_slot = k_session_player_slot_count };
 
 enum { k_name_list_length = 0x100 };
 
-/* The first player on each team supplies its name. The screen supplies the separator between names. */
+/* Appends the names of the match's teams to the text in the buffer. The first player on each team supplies its
+   name. The screen supplies the separator between names. */
 // @retail 0x251c91
 void matchmaking_append_team_names(c_ui_screen *screen, word *buffer)
 {
@@ -1317,7 +1323,7 @@ void matchmaking_append_team_names(c_ui_screen *screen, word *buffer)
 
 /* Players appear in team order, those with the highest level first within each team. */
 // @retail 0x251384
-int __cdecl matchmaking_compare_team_and_value(void const *first, void const *second)
+int __cdecl matchmaking_compare_team_and_level(void const *first, void const *second)
 {
 	s_matchmaking_player *first_player =
 		(s_matchmaking_player *)session_match_get_player_properties(*(long const *)first);
@@ -1356,7 +1362,7 @@ int __cdecl matchmaking_compare_team(void const *first, void const *second)
 
 /* The highest levels appear first. */
 // @retail 0x2513fc
-int __cdecl matchmaking_compare_value(void const *first, void const *second)
+int __cdecl matchmaking_compare_level(void const *first, void const *second)
 {
 	s_matchmaking_player *first_player =
 		(s_matchmaking_player *)session_match_get_player_properties(*(long const *)first);
@@ -1370,8 +1376,9 @@ int __cdecl matchmaking_compare_value(void const *first, void const *second)
 	return first_player->displayed_level > second_player->displayed_level ? -1 : 0;
 }
 
-/* The caller can also request the current player count. A zero capacity means the counts are unavailable.
-   Without a hopper, the count lookup writes through a null pointer. */
+/* Returns how many players the match can hold, or zero if the counts are unavailable. The caller can also request
+   the current player count. This call gives no address for the minimum. Without a playlist, the count lookup
+   writes the minimum anyway, through a null pointer. */
 static __forceinline long matchmaking_maximum_player_count(long *players)
 {
 	long maximum = 0;
@@ -1379,7 +1386,7 @@ static __forceinline long matchmaking_maximum_player_count(long *players)
 	return session_matchmaking_get_counts((long)players, (long)&maximum, 0) ? maximum : 0;
 }
 
-/* The pane and party limits determine whether the list shows the party or the whole match.
+/* Rebuilds the rows of players. The pane and party limits determine whether the list shows the party or the whole match.
    The final pane can sort the match roster by team, level or both. */
 // @retail 0x2514fd
 void c_matchmaking_list::update_tree()
@@ -1393,7 +1400,8 @@ void c_matchmaking_list::update_tree()
 	bool has_teams = session_hopper_has_teams();
 	long i;
 
-	// the players to show: those of the party during the search, then those of the match
+	// the players to show: those of the party during the search, then those of the match. A playlist with party
+	// limits keeps showing the party while players gather and wait, until the game pane
 	if (pane != _matchmaking_pane_game && (pane < _matchmaking_pane_gathering || has_party_limits))
 	{
 		long count = session_party_player_count();
@@ -1449,7 +1457,7 @@ void c_matchmaking_list::update_tree()
 			{
 				if (has_party_limits && has_teams)
 				{
-					qsort(indices, index_count, sizeof(long), matchmaking_compare_team_and_value);
+					qsort(indices, index_count, sizeof(long), matchmaking_compare_team_and_level);
 				}
 				else if (has_teams)
 				{
@@ -1457,7 +1465,7 @@ void c_matchmaking_list::update_tree()
 				}
 				else if (has_party_limits)
 				{
-					qsort(indices, index_count, sizeof(long), matchmaking_compare_value);
+					qsort(indices, index_count, sizeof(long), matchmaking_compare_level);
 				}
 			}
 		}
@@ -1640,8 +1648,8 @@ long network_clock_elapsed(long time);
 enum
 {
 	_text_matchmaking_title_none = 0x1400043a,
-	_text_matchmaking_title_mode_1 = 0x1200043b,
-	_text_matchmaking_title_mode_4 = 0x1300043c,
+	_text_matchmaking_title_inactive = 0x1200043b,
+	_text_matchmaking_title_stopped = 0x1300043c,
 	_text_matchmaking_title_searching = 0x1300043d,
 	_text_matchmaking_title_gathering = 0xe00043e,
 	_text_matchmaking_title_joining = 0xc00043f,
@@ -1649,6 +1657,8 @@ enum
 	_text_matchmaking_title_match_found = 0x16000441
 };
 
+// Returns the text of the screen's title for the stage of matchmaking. Mode 1 is the stage of inactive matchmaking,
+// mode 4 that of a stopped search.
 // @retail 0x251bff
 long c_matchmaking_screen::get_title()
 {
@@ -1657,9 +1667,9 @@ long c_matchmaking_screen::get_title()
 	case _matchmaking_stage_none:
 		return _text_matchmaking_title_none;
 	case _matchmaking_stage_mode_1:
-		return _text_matchmaking_title_mode_1;
+		return _text_matchmaking_title_inactive;
 	case _matchmaking_stage_mode_4:
-		return _text_matchmaking_title_mode_4;
+		return _text_matchmaking_title_stopped;
 	case _matchmaking_stage_searching:
 		return _text_matchmaking_title_searching;
 	case _matchmaking_stage_gathering:
@@ -1699,7 +1709,8 @@ bool __stdcall matchmaking_leave_confirmed(long controller)
 	return true;
 }
 
-// Even after the first minute, the waiting and game panes close the leave prompt as in the original.
+// Tells whether an open leave prompt closes by itself. The waiting and game panes always close it, although
+// after their first minute a player can open it again, as in the original.
 // @retail 0x252166
 bool __stdcall matchmaking_leave_dialog_is_outdated(c_ui_screen *screen, long dialog_id)
 {
@@ -1862,8 +1873,8 @@ void c_session_lobby_screen::set_team_choice_open(long controller, bool open)
 	}
 }
 
-/* The selector wraps at the map's team limit. If the variant allows players without a team,
-   NONE comes just before the first team. */
+/* Moves a player's pending team choice by delta. The selector wraps at the map's team limit. If the variant
+   allows players without a team, NONE comes just before the first team. */
 // @retail 0x250d5c
 void c_session_lobby_screen::change_team(long controller, long delta)
 {
@@ -2154,7 +2165,8 @@ bool c_session_lobby_screen::handle_event(s_widget_event *event)
 					}
 					result = true;
 					break;
-				// confirms a team choice, or stops or delays the countdown before a new choice
+				// Confirms a team choice. Otherwise the press first tries to stop or delay a running countdown.
+				// If that works, the press ends there and it takes another one to open the team selector.
 				case _gamepad_button_x:
 					if (teams[controller].valid)
 					{
@@ -2432,7 +2444,8 @@ enum
 	_text_choose_team_7 = 0x5000215
 };
 
-/* A local player's pending team choice overrides the party's team and adds a team name to the row.
+/* Fills the lobby's rows with the party's players: name, level, emblem, team and voice icon.
+   A local player's pending team choice overrides the party's team and adds a team name to the row.
    The lobby hides all unused slots, including their voice icons. */
 // @retail 0x25042d
 void session_lobby_screen_update_player_list(c_session_lobby_screen *screen, long lobby_mode, s_game_variant *variant,
@@ -2641,7 +2654,8 @@ void matchmaking_screen_update_map_image(c_ui_widget *screen)
 	}
 }
 
-/* The first row and any results that disappeared during the search have no squad to preview. */
+/* Returns the s_session_description of the focused squad, or NULL. The first row and any results that disappeared
+   during the search have no squad to preview. */
 // @retail 0x2530a4
 byte *network_squad_list_get_focused(c_squad_browser_list *list)
 {
@@ -2665,7 +2679,8 @@ byte *network_squad_list_get_focused(c_squad_browser_list *list)
 	return result;
 }
 
-/* The row for creating a squad counts as an item even when no other machines have replied. */
+/* Tells whether the browser has no rows at all. The row for creating a squad counts as an item even when no other
+   machines have replied. */
 // @retail 0x252b5e
 bool network_squad_list_is_empty(c_squad_browser_list *list)
 {
@@ -2964,7 +2979,7 @@ void c_network_squad_browser_screen::update_tree()
 	}
 	if (bitmap)
 	{
-		// An unknown map leaves the preview picture blank.
+		// The widget's own picture, which zero restores, stands in for no squad or an unknown map.
 		bitmap_widget_set_bitmap((c_ui_image *)bitmap, 0);
 		if (squad)
 		{
@@ -3162,8 +3177,10 @@ void matchmaking_screen_update_game_info(c_matchmaking_screen *screen)
 	matchmaking_screen_update_map_image(screen);
 }
 
+// Shows the pane for the current stage of matchmaking and updates what is on it.
 // A pane change restarts the timer for leaving. The screen closes the online menu as the search
-// advances and plays a sound when the game details appear.
+// advances and plays a sound when the game details appear. When the online connection is lost or no local
+// player is active any more, it asks whether to leave.
 // @retail 0x251b39
 void c_matchmaking_screen::update_tree()
 {
@@ -3200,6 +3217,7 @@ void c_matchmaking_screen::update_tree()
 	poll_members:
 		if (!online_is_logged_on() || !player_slot_count_active())
 		{
+			// Matchmaking counts as inactive from here on.
 			matchmaking_stage = _matchmaking_stage_mode_1;
 			matchmaking_screen_ask_to_leave(this, 0);
 		}

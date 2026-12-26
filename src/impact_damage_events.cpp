@@ -80,13 +80,15 @@ PRIVATE __forceinline void collision_damage_location(dword key, long *instance, 
 	}
 }
 
+/* The material index of a contact, copied into the damage entry as a record of its own. */
 struct s_collision_damage_material
 {
 	short index;
 };
 
-/* A breakable surface needs a contact impulse above 0.4. The caller collects these hits
-   and tries to shatter the surfaces after it finishes scanning the contacts. */
+/* Fills entry for a later shatter test and returns true if the contact's impulse exceeds 0.4.
+   Otherwise it leaves entry alone and returns false. The caller passes only contacts with a breakable
+   surface and tries to shatter those surfaces after it finishes scanning the contacts. */
 // @retail 0x1da550
 bool havok_collision_build_surface_damage(long object_index, long contact_index, s_collision_damage_entry *entry)
 {
@@ -119,7 +121,8 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	return result;
 }
 
-/* The peak impact speed counts for up to 0.35 seconds after the last impact, rounded to whole ticks. */
+/* True while the peak speed of the component's last impact still counts, which is for up to 0.35 seconds,
+   rounded to whole ticks. */
 // @retail 0x1cfdf0
 bool havok_component_last_impact_is_recent(s_havok_component const *component)
 {
@@ -175,7 +178,9 @@ PRIVATE inline bool collision_damage_recent_inlined(s_havok_component const *com
 	return game_time - component->last_impact_time < ticks;
 }
 
-// A recent impact bypasses the speed threshold and the larger adjusted impulse scales damage.
+// Damages object_index, the object whose contacts were scanned, for a hard contact and returns true if it
+// sends a damage event. The object needs a speed above 4 world units per second or a recent impact. The larger of the two
+// impulses sets the damage scale within the limits of the object's tag.
 // @retail 0x1da9e0
 bool havok_collision_apply_speed_damage(long object_index, point3f const *position, real world_impulse, real object_impulse,
 	real speed, bool use_owner, long owner_index)

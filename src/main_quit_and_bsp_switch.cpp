@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// The main loop handles requests to switch sections of a map or quit to the menu.
+// The main loop handles requests to switch sections of a map (structure BSPs) or quit to the menu.
 // A switch updates the campaign HUD. Quitting puts the saves on a shared progress screen.
 
 #include "base_definitions.h"
@@ -24,13 +24,9 @@
 #include "game_loop.h"
 #include "local_players.h"
 
-enum
-{
-	k_hud_message_buffer_length = 256
-};
-
-// The first local campaign player gets the same message when a BSP switch finishes or is
-// cancelled. Even a failed switch queues the message before recovery tries the main menu.
+// Switches to the section of the map (BSP) that was asked for and clears the request.
+// The first local campaign player gets the same message as for a cancelled switch.
+// Even a failed switch queues the message before recovery tries the main menu.
 // @retail 0x12bd40
 void main_perform_change_bsp(void)
 {
@@ -38,6 +34,7 @@ void main_perform_change_bsp(void)
 	if (g_current_game->game_type == _game_state_campaign)
 	{
 		hud_messages_clear_all();
+		// The rest of this block is local_player_first_index and main_print_message written out.
 		long first_player = NONE;
 		for (long slot_index = 0; slot_index < k_local_player_limit; slot_index++)
 		{
@@ -47,7 +44,7 @@ void main_perform_change_bsp(void)
 				break;
 			}
 		}
-		word text[k_hud_message_buffer_length];
+		word text[k_localized_text_capacity];
 		text[0] = 0;
 		if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
 			localized_text_copy(g_hud_tag_settings->string_list, _hud_string_bsp_switch_or_cache_recovery, text);

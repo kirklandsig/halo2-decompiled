@@ -85,6 +85,7 @@ void main_loop_run_frame(void)
 	// Refresh input and the saved games shown by the menus.
 	input_update_all();
 	input_apply_layouts();
+	// The same test and scan as in saved_game_storage_update. The cache is stored as a void pointer.
 	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache &&
 		(g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{

@@ -1,5 +1,6 @@
-// The page heap and the allocator built on it have library base classes.
-// Their constructors and destructor must keep the library's calling conventions.
+// Empty stand-ins for the constructors and the destructor of two library classes: the page heap, and the
+// allocator built on it. The library itself is not part of this source.
+// They are compiled on their own, which keeps the library's calling conventions.
 #include "base_definitions.h"
 #include "ring_buffer_and_page_heap.h"
 

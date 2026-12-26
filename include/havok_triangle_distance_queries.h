@@ -9,7 +9,7 @@ enum { k_havok_box_corner_flip_table_size = 7 };
 
 struct s_havok_triangle_measures;
 
-/* Each column holds one coordinate of all three edge normals and the face normal.
+/* Each of the first three columns holds one coordinate of the three edge normals and the face normal.
    The last column adds the offset for the edge opposite corner zero. */
 struct s_havok_triangle_plane_column
 {
@@ -38,9 +38,9 @@ long __cdecl havok_segment_find_closest_point(
    area. Supply a triangle of nonzero area. */
 void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, float *out);
 
-/* For an offset from corner 0, the first three components give signed distances to the edges
-   opposite corners 0, 1 and 2. Positive means outside. The fourth gives height along the unit
-   face normal, which is also written to normal. */
+/* Builds a matrix that converts an offset from corner 0 into four signed distances.
+   The first three measure distance to the edges opposite corners 0, 1 and 2. Positive means outside.
+   The fourth gives height along the unit face normal, which the function also writes to normal. */
 void __cdecl havok_triangle_build_plane_matrix(
 	__m128 const *corners, s_havok_triangle_measures const *measures, s_havok_triangle_planes *out,
 	__m128 *normal);

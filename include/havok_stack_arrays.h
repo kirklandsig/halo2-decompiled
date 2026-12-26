@@ -8,8 +8,9 @@
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
-/* Return size bytes from the scratch stack or a new overflow page. The caller rounds the size
-   before allocation and releases blocks in reverse order. */
+/* Returns size bytes from the scratch stack or a new overflow page.
+   The caller rounds size up to a multiple of 16 bytes before allocation
+   and releases blocks in reverse order. */
 inline void *havok_stack_array_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -43,7 +44,7 @@ inline void *havok_stack_array_allocate(long size)
 		} \
 	};
 
-/* Both capacities count elements. The stack block size rounds up to 16 bytes on allocation and release.
+/* Both capacities count elements. Allocation and release round the block size up to a multiple of 16 bytes.
    The derived destructor returns that block even if data now points elsewhere. */
 #define HAVOK_STACK_ARRAY(name, base, T) \
 	struct name : base \

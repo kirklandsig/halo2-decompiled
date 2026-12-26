@@ -91,7 +91,7 @@ public:
 class c_havok_collision_group_filter : public pair_filter_base
 {
 public:
-	long leading_word; /* Copied from the description, zero for a new filter. */
+	long leading_word; /* Saved and restored with the masks, zero for a new filter. Nothing tests it. */
 	unsigned long enabled[k_collision_group_count];
 
 	/* Start with all pairs enabled, or copy the masks from the description. */

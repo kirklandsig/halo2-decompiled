@@ -247,7 +247,7 @@ void message_stream_reset(s_network_stream_header *header)
 	stream->m_fragment_bytes = 0;
 }
 
-// Queued fragments need a numbered packet so the stream can track their delivery.
+// Tells whether any fragment waits to be sent. It needs a numbered packet so the stream can track its delivery.
 // @retail 0x94df0
 bool c_network_message_stream::has_data(bool *pending)
 {
@@ -280,7 +280,8 @@ long c_network_message_stream::reserve_bits(long capacity, long available)
 	return k_fragment_end_bits;
 }
 
-// A sequence inside the window has a slot even if its fragment has yet to arrive.
+// Finds the receive slot of a sequence, or NULL outside the window. A sequence inside the window has a slot even if
+// its fragment has yet to arrive.
 // @retail 0x95b70
 inline s_stream_fragment *message_stream_get_fragment(c_network_message_stream *stream, long sequence)
 {
@@ -292,6 +293,7 @@ inline s_stream_fragment *message_stream_get_fragment(c_network_message_stream *
 	return result;
 }
 
+// Stores a received fragment in the window. Returns false if the window or the heap has no room for it.
 // Out-of-order fragments leave gaps in the window. Duplicates have no effect.
 // @retail 0x95bc0
 bool message_stream_add_fragment(c_network_message_stream *stream, long sequence, bool is_final_fragment,
@@ -543,6 +545,7 @@ long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream
 	return packet_result;
 }
 
+// Forgets all packets in both directions and restores the initial round trip estimates.
 // The low eight bits of the scaled clock seed the send window. The receive window stays invalid
 // until a packet from the peer establishes its starting sequence.
 // @retail 0x95cf0
@@ -580,6 +583,7 @@ void acknowledgement_stream_reset(s_network_stream_header *header)
 	stream->m_backoff = 0;
 }
 
+// Tells whether receipts or unfinished sends give a reason to send a packet.
 // Acknowledgements alone can trigger a packet without requesting a new sequence number.
 // @retail 0x95dc0
 bool c_network_acknowledgement_stream::has_data(bool *pending)
@@ -635,7 +639,8 @@ long c_network_acknowledgement_stream::reserve_bits(long capacity, long availabl
 	return k_packet_header_bits + k_extended_gap_format_bits;
 }
 
-// An acknowledgement can refer to a packet that has already left the send window.
+// Finds the record of a sent packet, or NULL, since an acknowledgement can refer to a packet that has already left
+// the send window.
 // @retail 0x966d0
 inline s_sent_packet *acknowledgement_stream_get_message(c_network_acknowledgement_stream *stream, long sequence)
 {
@@ -709,7 +714,7 @@ long c_network_acknowledgement_stream::read_acknowledgement(
 	return _packet_read_done;
 }
 
-// Leave skipped packets unmarked so the next acknowledgement reports them as missing.
+// Marks a packet as received. Skipped packets stay unmarked so the next acknowledgement reports them as missing.
 // A packet that arrives out of order fills its own gap.
 // @retail 0x96860
 void c_network_acknowledgement_stream::mark_received(long sequence)
@@ -736,8 +741,9 @@ void c_network_acknowledgement_stream::mark_received(long sequence)
 	}
 }
 
-// The peer acknowledges the newest packet explicitly. Set bits mark missing packets,
-// starting with the packet immediately before it. Each new receipt supplies a round trip time.
+// Applies the peer's report to the packets sent to it. The packet at the upper bound of the peer's receive window
+// counts as received. Set bits mark missing packets, starting with the packet immediately before it. Each new
+// receipt supplies a round trip time.
 // @retail 0x96910
 long c_network_acknowledgement_stream::apply_acknowledgements(
 	long sequence, long bit_count, dword const *missing_bits, bool complete)
@@ -923,8 +929,9 @@ void c_network_acknowledgement_stream::update_round_trip(
 	}
 }
 
-// The next packet in send order counts as lost on timeout or when an acknowledgement is far enough
-// ahead of it. Reporting the outcome removes the packet's bytes from the outstanding total.
+// Reports whether the next packet in send order arrived or was lost, as soon as that is known. It counts as lost
+// on timeout or when an acknowledgement is far enough ahead of it. Reporting the outcome removes the packet's
+// bytes from the outstanding total.
 // @retail 0x96b00
 bool c_network_acknowledgement_stream::get_next_send(long *event_type, long *sequence, long *size, long *elapsed_time)
 {
@@ -1016,6 +1023,7 @@ long c_network_acknowledgement_stream::get_next_event(long *sequence, long *size
 	return result;
 }
 
+// Opens a send slot for a new packet and returns its sequence, or NONE.
 // A new packet must stay within the send window and fit its distance in seven bits.
 // The stream reports an error if retiring the oldest entry cannot make enough room.
 // @retail 0x96510
@@ -1077,6 +1085,8 @@ static __forceinline bool acknowledgement_stream_can_retire_oldest(
 	return result;
 }
 
+// Takes the oldest packet out of the send window if the stream is done with it. Returns true with its sequence
+// and _packet_event_forgotten, or false with _packet_event_none. A delivered packet can go at once.
 // A lost packet can retire on a late acknowledgement or once its age reaches the current timeout
 // plus the extra retention time.
 // Forced retirement skips the wait but still requires the connection to have processed the packet.

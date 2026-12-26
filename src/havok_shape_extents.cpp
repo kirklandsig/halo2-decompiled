@@ -3,22 +3,43 @@
 // Each shape kind supplies its own estimate of the distance from the origin to its outer edge.
 
 #include "havok_shape_extents.h"
+#include "havok_collection_agent.h"
+#include "havok_matrix_compare.h"
+#include "havok_multisphere_triangle_geometry.h"
 #include "havok_swept_shape.h"
 #include "character_physics_walking.h"
 
 struct s_extent_shape_data
 {
 	void *vtable;
-	byte field_4[8];
-	union { real radius; long count; c_extent_shape *nested; } shape_parameter;
-	__m128 vectors[4];
+	long size_and_reference_count;
+	long user_value;
+	union { real radius; c_extent_shape *nested; } shape_parameter;
+	union
+	{
+		__m128 corners[k_havok_triangle_corner_count];
+		__m128 ends[k_capsule_endpoint_count];
+		struct
+		{
+			__m128 half_extents; // Half the side lengths of a box or a hull's local bounds.
+			__m128 center; // Only present for a hull.
+		};
+		s_extent_transform transform;
+	};
 };
 
+CHECK_OFFSET(s_extent_shape_data, shape_parameter, 0xc);
+CHECK_OFFSET(s_extent_shape_data, transform, 0x10);
+CHECK_OFFSET(s_extent_shape_data, half_extents, 0x10);
+CHECK_OFFSET(s_extent_shape_data, center, 0x20);
+CHECK_SIZE(s_extent_shape_data, 0x50);
+
+// Only x, y and z contribute to the distance, even when the fourth component holds a radius.
 PRIVATE __forceinline real extent_length(__m128 vector)
 {
 	__m128 square = _mm_mul_ps(vector, vector);
-	__m128 y = _mm_shuffle_ps(square, square, 0x55);
-	__m128 z = _mm_shuffle_ps(square, square, 0xaa);
+	__m128 y = _mm_shuffle_ps(square, square, k_havok_splat_y);
+	__m128 z = _mm_shuffle_ps(square, square, k_havok_splat_z);
 	__m128 sum = _mm_add_ss(z, _mm_add_ss(y, square));
 	sum = _mm_sqrt_ss(sum);
 	real result;
@@ -37,26 +58,28 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 	s_extent_transform const *transform, real *minimum, real *maximum)
 {
 	real result = radius;
+	// The virtual interface selects the shape kind, which determines the fields after the header.
 	s_extent_shape_data *data = (s_extent_shape_data *)shape;
 	s_extent_transform local;
 	local.columns[0] = transform->columns[0];
 	local.columns[1] = transform->columns[1];
 	local.columns[2] = transform->columns[2];
 	local.columns[3] = transform->columns[3];
-	if (shape->shape_kind() == 21)
+	if (shape->shape_kind() == _havok_shape_type_transform)
 	{
 		s_extent_transform combined;
-		combined.compose(&local, (s_extent_transform *)data->vectors);
+		combined.compose(&local, &data->transform);
 		c_extent_shape *nested_shape = data->shape_parameter.nested;
 		result = havok_shape_accumulate_extents(nested_shape, radius, &combined, minimum, maximum);
 	}
-	else if (shape->shape_kind() == 9)
+	else if (shape->shape_kind() == _havok_shape_type_multisphere)
 	{
-		// Each entry adds its fourth component to the local distance from the origin.
+		// A multisphere stores each center with its radius in the fourth component.
+		// Each sphere contributes the distance from its center to the local origin plus its radius.
 		// This case ignores the accumulated transform.
-		for (long i = 0; i < data->shape_parameter.count; i++)
+		for (long i = 0; i < ((s_havok_multisphere_query_shape const *)shape)->count; i++)
 		{
-			__m128 const *entry = data->vectors + i;
+			__m128 const *entry = ((s_havok_multisphere_query_shape const *)shape)->spheres + i;
 			real extent = extent_length(*entry);
 			extent += entry->m128_f32[3];
 			if (extent > result) result = extent;
@@ -66,31 +89,34 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 	}
 	else
 	{
+		// Collections can build a temporary child in the buffer for each key.
 		if (shape_kind_is_list(shape->shape_kind()))
 		{
 			for (long key = shape->first_key(); key != NONE; key = shape->next_key(key))
 			{
-				__m128 buffer[16];
+				__m128 buffer[k_havok_collection_child_buffer_vectors];
 				c_extent_shape *child = shape->child(key, buffer);
 				result = havok_shape_accumulate_extents(child, result, &local, minimum, maximum);
 			}
 		}
-		else if (shape->shape_kind() == 19)
+		// A MOPP is a tree for searching a collection. The collection supplies its dimensions.
+		else if (shape->shape_kind() == _havok_shape_type_mopp)
 		{
 			c_extent_shape *child = data->shape_parameter.nested;
 			result = havok_shape_accumulate_extents(child, radius, &local, minimum, maximum);
 		}
 		// A paired shape stores its bounding volume first and its ray target second.
 		// Measure the bounding volume at offset 0xc.
-		else if (shape->shape_kind() == 17)
+		else if (shape->shape_kind() == _havok_shape_type_bounding_volume)
 		{
 			c_extent_shape *child = data->shape_parameter.nested;
 			result = havok_shape_accumulate_extents(child, radius, &local, minimum, maximum);
 		}
-		else if (shape->shape_kind() == 20)
+		else if (shape->shape_kind() == _havok_shape_type_child_wrapper)
 			result = havok_shape_accumulate_extents(data->shape_parameter.nested, radius, &local, minimum, maximum);
-		else if (shape->shape_kind() == 23)
+		else if (shape->shape_kind() == _havok_shape_type_convex_sweep)
 		{
+			// The swept wrapper stores its child separately from the radius at offset 0xc.
 			c_extent_shape *child = (c_extent_shape *)((c_havok_swept_shape *)shape)->child;
 			result = havok_shape_accumulate_extents(child, radius, &local, minimum, maximum);
 		}
@@ -98,8 +124,8 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 		{
 			switch (shape->shape_kind())
 			{
-			// Kind 4 uses the radius for the lower width limit and the diameter for the upper limit.
-			case 4:
+			// A sphere uses its radius for the lower width limit and the diameter for the upper limit.
+			case _havok_shape_type_sphere:
 				{
 					result = data->shape_parameter.radius + extent_length(local.columns[3]);
 					*minimum = EXTENT_MIN(*minimum, data->shape_parameter.radius);
@@ -108,12 +134,12 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 					break;
 				}
 			// A triangle contributes zero width, even when its vertices give it a nonzero reach.
-			case 5:
+			case _havok_shape_type_triangle:
 				{
 					real extent = 0.0f;
 					for (long i = 0; i < shape->vertex_count(); i++)
 					{
-						real length = extent_length(data->vectors[i]);
+						real length = extent_length(data->corners[i]);
 						extent = EXTENT_MAX(extent, length);
 					}
 					result = extent_length(local.columns[3]) + extent;
@@ -122,21 +148,21 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 					*maximum = EXTENT_MAX(*maximum, width);
 				}
 				goto done;
-			case 6:
+			case _havok_shape_type_box:
 				{
-					real extent = extent_length(data->vectors[0]);
+					real extent = extent_length(data->half_extents);
 					real offset = extent_length(local.columns[3]);
-					real width = EXTENT_MIN(data->vectors[0].m128_f32[0],
-						EXTENT_MIN(data->vectors[0].m128_f32[1], data->vectors[0].m128_f32[2])) * 2.0f;
+					real width = EXTENT_MIN(data->half_extents.m128_f32[0],
+						EXTENT_MIN(data->half_extents.m128_f32[1], data->half_extents.m128_f32[2])) * 2.0f;
 					result = offset + extent;
 					*minimum = EXTENT_MIN(*minimum, width);
 					*maximum = EXTENT_MAX(*maximum, width);
 				}
 				goto done;
-			case 7:
+			case _havok_shape_type_capsule:
 				{
 					real shape_radius = data->shape_parameter.radius;
-					real extent = extent_length(_mm_sub_ps(data->vectors[0], data->vectors[1]));
+					real extent = extent_length(_mm_sub_ps(data->ends[0], data->ends[1]));
 					real offset = extent_length(local.columns[3]);
 					result = extent * 0.5f + offset + shape_radius;
 					real width = shape_radius * 2.0f;
@@ -144,22 +170,22 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 					*maximum = EXTENT_MAX(*maximum, width);
 				}
 				break;
-			case 8:
+			case _havok_shape_type_convex_hull:
 				{
 					// The hull stores its box half extents first and its center second.
-					__m128 center = data->vectors[1];
-					real width = EXTENT_MIN(data->vectors[0].m128_f32[0],
-						EXTENT_MIN(data->vectors[0].m128_f32[1], data->vectors[0].m128_f32[2])) * 2.0f;
-					real extent = extent_length(data->vectors[0]);
+					__m128 center = data->center;
+					real width = EXTENT_MIN(data->half_extents.m128_f32[0],
+						EXTENT_MIN(data->half_extents.m128_f32[1], data->half_extents.m128_f32[2])) * 2.0f;
+					real extent = extent_length(data->half_extents);
 					real offset = extent_length(_mm_add_ps(center, local.columns[3]));
 					result = offset + extent;
 					*minimum = EXTENT_MIN(*minimum, width);
 					*maximum = EXTENT_MAX(*maximum, width);
 				}
 				break;
-			// Kind 24 uses the longest full side of its local box as the width.
+			// A surface uses the longest full side of its local box as the width.
 			// Its reach also includes the distance from the origin to the translated shape origin.
-			case 24:
+			case _havok_shape_type_surface:
 				{
 					s_extent_transform identity;
 					identity.columns[0] = _mm_setzero_ps();

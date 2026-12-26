@@ -491,8 +491,8 @@ long online_task_get_title(long task_index)
 	return result;
 }
 
-// Gets the string for the description of the wait screen, in the same way as online_task_get_title. These handles
-// are numbered from 0x64c on.
+// Returns the wait screen's description string id, 0 for a missing task or NONE for a type without a description.
+// The ids start at 0x64c and follow the task types in the same order as the title ids of online_task_get_title.
 // @retail 0x6bd10
 long online_task_get_description(long task_index)
 {
@@ -1028,7 +1028,6 @@ bool online_logon_task_update(s_online_operation_record *task, long task_index)
 /* What the service returns for a change of the logged-on users, besides the errors of a logon. */
 #define k_change_users_pending 0x1513f0
 #define k_change_users_done 0x1513f1
-#define k_change_users_error_of_a_user 0x80151300    /* online_task_get_change_logon_status tells more */
 
 /* Goes on with the task that changes the logged-on users, and keeps the result as a logon status. Every
    failure marks the task finished and failed. */

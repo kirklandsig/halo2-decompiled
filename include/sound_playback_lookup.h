@@ -20,7 +20,7 @@ CHECK_SIZE(s_sound_platform_playback_settings, 0x34);
 
 /* Return true if any track's normal loop sound is music or cinematic music.
    The test ignores start, end and alternate sounds. */
-bool __fastcall looping_sound_has_detached_track(long tag_index);
+bool __fastcall looping_sound_has_music_track(long tag_index);
 
 /* Search the scenario first, then globals. Return NONE for zero, NONE or an unknown label.
    The explicit no-settings label has its own handle so it can suppress the default. */

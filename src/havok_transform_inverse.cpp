@@ -4,10 +4,11 @@
 #include "havok_matrix_transpose.h"
 #include "havok_components.h"
 #include "havok_shape_extents.h"
+#include "havok_matrix_compare.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// The transposed rotation takes the negated translation back into local space.
+// Writes the inverse of source. The transposed rotation takes the negated translation back into local space.
 // The input must be separate from the result because the transpose still reads the original columns.
 // @retail 0x2da3f0
 void hkTransform::transform_set_to_inverse(hkTransform const &source)
@@ -15,16 +16,18 @@ void hkTransform::transform_set_to_inverse(hkTransform const &source)
 	((c_havok_transposed_matrix *)this)->set_transpose(*(c_havok_transposed_matrix const *)&source);
 	__m128 p = _mm_xor_ps(source.m_translation.m_quad, *(const __m128 *)g_havok_vector_sign_mask);
 	m_translation.m_quad = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(m_rotation.m_col0.m_quad, _mm_shuffle_ps(p, p, 0x00)),
-		_mm_mul_ps(m_rotation.m_col1.m_quad, _mm_shuffle_ps(p, p, 0x55))),
-		_mm_mul_ps(m_rotation.m_col2.m_quad, _mm_shuffle_ps(p, p, 0xaa)));
+		_mm_mul_ps(m_rotation.m_col0.m_quad, _mm_shuffle_ps(p, p, k_havok_splat_x)),
+		_mm_mul_ps(m_rotation.m_col1.m_quad, _mm_shuffle_ps(p, p, k_havok_splat_y))),
+		_mm_mul_ps(m_rotation.m_col2.m_quad, _mm_shuffle_ps(p, p, k_havok_splat_z)));
 }
 
+// Replaces this transform with the result of applying right first, then this transform.
 // The copy preserves the left operand while composition overwrites its columns.
 // @retail 0x2da5d0
 void hkTransform::transform_compose_in_place(hkTransform const &right)
 {
-	hkTransform a;
-	a.set(*this);
-	((s_extent_transform *)this)->compose((s_extent_transform const *)&a, (s_extent_transform const *)&right);
+	hkTransform left;
+	left.set(*this);
+	// Both views store three rotation columns followed by the translation.
+	((s_extent_transform *)this)->compose((s_extent_transform const *)&left, (s_extent_transform const *)&right);
 }

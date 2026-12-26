@@ -90,17 +90,16 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 		can_start = false;
 	if (machines && players)
 	{
-		// The roster starts with a machine mask.
-		// The placement of the mask and player index declarations matches the original's code.
+		// The places of the two declarations match the original's code.
 		dword active_mask = 0;
 		long player_index = 0;
 		do
 		{
-			if (((s_session_player *)players)[player_index].active)
+			if (players->players[player_index].active)
 				active_mask |= 1 << player_index;
 			player_index++;
 		} while (player_index < MAXIMUM_PLAYERS_PER_SESSION);
-		if (!machines->data[0] || !active_mask)
+		if (!machines->machine_mask || !active_mask)
 			can_start = false;
 	}
 	else
