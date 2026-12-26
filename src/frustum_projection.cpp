@@ -631,7 +631,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 		projected, &projected_count, &bounds, true, true);
 
 	result->bounds = *g_real_math_empty_bounds3d;
-	result->unknown18 = *g_real_math_empty_bounds3d;
+	result->unused_bounds = *g_real_math_empty_bounds3d;
 	result->hull_count = 0;
 	if (projected_count >= k_frustum_minimum_projected_points)
 	{
@@ -711,6 +711,7 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 			plane = &planes[_clip_plane_far];
 		}
 
+		// Count endpoints on the plane as inside.
 		long i;
 		for (i = 0; i < point_count; i++)
 		{
@@ -718,6 +719,7 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 				plane->n.j * local_points[i].y - plane->d > -k_real_epsilon ? 1 : 0;
 		}
 
+		// Discard outside pairs and trim crossings at the plane.
 		long segment_count = point_count / 2;
 		long segment = 0;
 		if (segment_count > 0)
@@ -770,6 +772,7 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 					projected_point.z = camera_point.z;
 					if (projected_points)
 						*out = projected_point;
+					// Even callers that skip the points get their bounds.
 					if (bounds->x0 > projected_point.x)
 						bounds->x0 = projected_point.x;
 					if (projected_point.x > bounds->x1)
@@ -827,6 +830,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		{
 			bar_count = widget->text[0];
 		}
+		// The black background fades with the scoreboard text.
 		color = *(color4f *)g_color_argb_black;
 		bounds.left = widget->bounds.left + k_connection_border_inset;
 		bounds.right = widget->bounds.right - k_connection_border_inset;
@@ -839,6 +843,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		bounds.right = widget->bounds.right - k_connection_border_inset;
 		bounds.top = widget->bounds.bottom - k_connection_first_bar_top_offset;
 		bounds.bottom = widget->bounds.bottom - k_connection_border_inset;
+		// Connection quality sets one color for the whole stack.
 		if (bar_count >= k_connection_good_bars)
 		{
 			color = *g_color_argb_green;
@@ -852,6 +857,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 			color = *g_color_argb_red;
 		}
 		color.alpha = widget->text_color.alpha;
+		// Stack the bars from the bottom with one pixel between them.
 		for (i = bar_count; i > 0; i--)
 		{
 			solid_rectangle_draw(&bounds, &color);

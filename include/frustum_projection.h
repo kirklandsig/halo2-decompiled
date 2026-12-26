@@ -29,7 +29,7 @@ enum { k_projected_frustum_maximum_hull_points = 12 };
 struct s_projected_frustum
 {
 	s_bounds3d bounds;
-	s_bounds3d unknown18;
+	s_bounds3d unused_bounds; /* Projection leaves these bounds empty. */
 	point2f hull[k_projected_frustum_maximum_hull_points];
 	short hull_count;
 };

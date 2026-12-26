@@ -517,6 +517,7 @@ void title_name_get(WCHAR *name, long name_length, DWORD title_id)
 void friends_list_reset(bool dispose)
 {
 	g_online_player_data.controller_index = NONE;
+	// A full reset also frees the clan lookup tables.
 	if (dispose)
 	{
 		if (g_online_player_data.friends_list)
@@ -548,11 +549,13 @@ void friends_list_reset(bool dispose)
 	}
 	else
 	{
+		// Keep the storage for the next pair of lists.
 		record_pool_release_all(g_online_player_data.friends_list);
 		record_pool_release_all(g_online_player_data.clan_members_list);
 		record_pool_release_all(g_online_player_data.clan_member_reference_data);
 		g_online_player_data.local_clan.is_clan_list_ready = false;
 	}
+	// Stop updates for the previous user.
 	if (g_online_player_data.presence_task_index != NONE)
 	{
 		online_task_close(g_online_player_data.presence_task_index);
@@ -583,6 +586,7 @@ void friends_list_reset(bool dispose)
 		online_task_close(g_online_player_data.task_index_30);
 		g_online_player_data.task_index_30 = NONE;
 	}
+	// Clear the saved player IDs and clan details.
 	memset(&g_online_player_data.first_friend_id, 0, sizeof(g_online_player_data.first_friend_id));
 	memset(&g_online_player_data.first_clan_list_user_id, 0, sizeof(g_online_player_data.first_clan_list_user_id));
 	memset(&g_online_player_data.recent_player_xuid, 0, sizeof(g_online_player_data.recent_player_xuid));
@@ -764,6 +768,7 @@ void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *on_cl
 	if (friend_record)
 		memset(friend_record, 0, sizeof(XONLINE_FRIEND));
 
+	// Prefer the friend's game, session and service record.
 	if (g_online_player_data.friends_list && xuid->qwUserID)
 	{
 		s_list_item_iterator iterator;
@@ -787,6 +792,7 @@ void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *on_cl
 		}
 	}
 
+	// An open friend request lets the clan entry add flags.
 	if (g_online_player_data.clan_members_list && xuid->qwUserID)
 	{
 		s_list_item_iterator iterator;
@@ -962,6 +968,7 @@ long clan_members_list_add_invite_senders(XUID const *excluded, long excluded_co
 			XUID *xuid = message_entry_get_xuid(message);
 			bool is_excluded = false;
 
+			// Skip senders who already have a roster entry.
 			for (long j = 0; j < excluded_count; j++)
 			{
 				if (xuid_equal(xuid, &excluded[j], false))
@@ -969,6 +976,7 @@ long clan_members_list_add_invite_senders(XUID const *excluded, long excluded_co
 			}
 			if (!is_excluded && !clan_members_list_contains(xuid))
 			{
+				// Multiple invitations from one player share a row.
 				long player_index = record_pool_allocate(g_online_player_data.clan_members_list);
 				s_friend_player *player =
 					(s_friend_player *)(g_online_player_data.clan_members_list->data + (player_index & 0xffff) * sizeof(s_friend_player));
@@ -984,6 +992,7 @@ long clan_members_list_add_invite_senders(XUID const *excluded, long excluded_co
 				string_copy(message_sender.gamertag, online_message_get_sender(message), XONLINE_GAMERTAG_SIZE);
 				message_sender.service_flags = k_clan_member_has_incoming_invite_flag;
 				clan_list_entry_set(player, &message_sender, added_count);
+				// Show the gamertag alone when the clan name is missing.
 				if (clan_display_name_find((XUID const *)&player->clan_id, name))
 				{
 					s_ui_string_buffer format;
@@ -1038,9 +1047,11 @@ void friends_list_update()
 	{
 		XONLINE_FRIEND online_friends[MAX_FRIENDS];
 		long friend_count = (word)online_friends_get_latest(g_online_player_data.friends_task_index, online_friends);
+		// Exclude the empty row when comparing friend counts.
 		long previous_count = g_online_player_data.friends_list->actual_count - 1;
 		long i;
 
+		// Keep friends in the order the service supplies.
 		record_pool_release_all(g_online_player_data.friends_list);
 		if (friend_count > 0)
 		{
@@ -1063,6 +1074,7 @@ void friends_list_update()
 				friend_->title_id = copy.title_id;
 				friend_->state_data_size = friend_record->StateDataSize;
 				memcpy(friend_->state_data, friend_record->StateData, sizeof(friend_->state_data));
+				// A known clan name goes beside the gamertag.
 				if (!player_clan_map_find(&friend_->xuid, &friend_->clan_id))
 				{
 					memset(&friend_->clan_id, 0, sizeof(friend_->clan_id));
@@ -1366,6 +1378,7 @@ void clan_members_update()
 			record_pool_release_all(g_online_player_data.clan_members_list);
 			record_pool_release_all(g_online_player_data.clan_member_reference_data);
 			g_online_player_data.local_clan.is_clan_list_ready = false;
+			// Start with invitation senders missing from the roster.
 			added_count = clan_members_list_add_invite_senders(members, member_count);
 			if ((long)member_count > 0)
 			{
@@ -1376,6 +1389,7 @@ void clan_members_update()
 					XONLINE_TEAM_MEMBER member;
 
 					online_team_member_get_details(g_online_player_data.clan_members_task_index, &members[i], &member);
+					// Leave the local player off the clan list.
 					if (!xuid_equal(&member.xuidTeamMember, &user.xuid, false))
 					{
 						long player_index = record_pool_allocate(g_online_player_data.clan_members_list);
@@ -1387,6 +1401,7 @@ void clan_members_update()
 							(reference_index & 0xffff) * sizeof(s_friend_player_reference)))->player_index = player_index;
 
 						clan_list_entry_set(player, (s_online_player const *)&member, i + added_count);
+						// Pending invitations show a gamertag without a rank.
 						if (valid && !(player->status_flags & k_friend_open_clan_invite_flags))
 						{
 							word rank[k_ui_text_capacity];
@@ -1409,6 +1424,7 @@ void clan_members_update()
 					}
 				}
 			}
+			// Sort the players while keeping the empty row last.
 			g_online_player_data.local_clan.is_clan_list_ready = true;
 			clan_members_list_add_empty_entry();
 			clan_members_sort();
@@ -1467,6 +1483,7 @@ void clan_members_update()
 			}
 		}
 	}
+	// A change in list size refreshes presence for both lists.
 	if (g_online_player_data.clan_members_list->actual_count != previous_count)
 		friends_lists_request_presence();
 }
@@ -1579,6 +1596,7 @@ void friends_lists_update_presence()
 							break;
 						}
 					}
+					// Both entries use the friend's game and session.
 					if (g_online_player_data.friends_list)
 					{
 						s_list_item_iterator iterator;
@@ -1605,6 +1623,7 @@ void friends_lists_update_presence()
 					}
 				}
 			}
+			// Online members now move ahead of offline members.
 			clan_members_sort();
 		}
 	}

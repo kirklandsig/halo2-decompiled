@@ -35546,3 +35546,5 @@ field	s_cache_resource.unknown00	read_tag
 identifier	c_z_shape_view::v5	c_z_shape_view::shape_kind
 field	s_havok_ray_body.field_10	sweep_box_index
 field	s_damage_region_accumulator.unknown24	other_damage
+field	s_font_character.unknown02	unused_after_salt
+field	s_projected_frustum.unknown18	unused_bounds

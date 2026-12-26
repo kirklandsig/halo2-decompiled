@@ -141,6 +141,7 @@ struct s_flock_member
 	bool can_steer; /* Set while the creature is active. */
 	byte unknown0f;
 	short inactive_ticks;
+	/* Spawning sets both to NONE. Nothing reads them. */
 	short field_12;
 	long field_14;
 	s_ai_wander_state wander_state;

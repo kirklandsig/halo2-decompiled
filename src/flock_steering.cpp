@@ -112,6 +112,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 				{
 					if (definition->neighbor_radius > neighbor_distance && neighbor_distance > 0.0f)
 					{
+						// Closer neighbors have more say in the creature's heading.
 						real inverse_distance_squared = 1.0f / (neighbor_distance * neighbor_distance);
 						real neighbor_alignment = definition->alignment_weight * inverse_distance_squared;
 						flock_add_direction(&neighbor->forward, neighbor_alignment, &alignment_direction);
@@ -137,6 +138,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 		}
 	}
 
+	// Only ground creatures spend steering strength on wandering.
 	vector3f wander_direction;
 	ai_update_wander_direction(&member->wander_state, is_ground_creature, definition->wander_magnitude,
 		definition->minimum_wander_time, definition->maximum_wander_time, &wander_direction);
@@ -158,6 +160,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 		vector3f_add(&wander_direction, &heading, &heading);
 	}
 
+	// Flying creatures level off unless the boundary pushes them back.
 	bool was_moved = false;
 	vector3f boundary_direction;
 	real boundary_strength;
@@ -172,6 +175,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 	else if (!is_ground_creature)
 		heading.k -= creature->forward.k * definition->leveling_weight;
 
+	// Avoid players and disturbances before following the flock.
 	vector3f threat_avoidance_direction;
 	real threat_avoidance_strength = 0.0f;
 	flock_compute_avoidance(flock, definition,
@@ -184,6 +188,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 		flock_cancel_opposing_wander(member, &threat_avoidance_direction);
 	}
 
+	// Spend the remaining strength on spacing, matching headings, then regrouping.
 	if (neighbor_count > 0)
 	{
 		if (total_strength < k_maximum_steering_strength)
@@ -229,6 +234,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 	else
 		speed = definition->minimum_speed;
 
+	// Spend any remaining steering strength on reaching the destination.
 	if (member->destination_index >= 0 && member->destination_index < definition->destination_count)
 	{
 		s_flock_destination *destination = &definition->destinations[member->destination_index];
@@ -252,6 +258,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 		}
 	}
 
+	// A fleeing creature takes the faster of the two speeds.
 	if (!(speed > avoidance_speed))
 		speed = avoidance_speed;
 	movement.i = speed;

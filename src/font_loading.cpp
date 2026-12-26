@@ -605,6 +605,7 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 		dword type = code >> k_font_pixel_type_shift;
 		long code_bytes;
 
+		// The high bit gives the first pixel its own opacity.
 		if ((long)type > _font_pixels_solid_run)
 		{
 			if (type != _font_pixels_one_and_run)
