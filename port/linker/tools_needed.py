@@ -39,7 +39,7 @@ def port_c_compilers(args):
 
 
 class Tools:
-    """One row per tool, in order of first use, as (name, path, purpose, required).
+    """One row per tool, in the order first added, as (name, path, purpose, required).
     A missing tool has an empty path or None. By default only llvm-* and lld-link get a versioned lookup."""
 
     def __init__(self):
@@ -160,7 +160,7 @@ def link_options_text(args):
 
 
 def list_tools(args):
-    """--check-tools: prints every tool this link uses; 1 when one it needs is missing, else 0."""
+    """--check-tools: prints the tools checked for this link; 1 when a requirement is missing, else 0."""
     lines, missing = tool_report(args, load_probe())
     print("port/link.py --check-tools (%s): the tools this link uses" % link_options_text(args))
     print("\n".join(lines))

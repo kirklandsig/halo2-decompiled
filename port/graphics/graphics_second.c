@@ -1,0 +1,283 @@
+/* port/graphics/graphics_second.c: the queue between the game's thread and the second one, which runs
+   what is in it (graphics_second.h).
+
+   One thread writes and one reads. The queue is a ring of bytes: each call is the function that runs
+   it, the bytes up to the next one, and its own words. Both ends count bytes without end; the calls up
+   to `written` may run, those up to `read` have. The writer shows its calls to the reader in bunches
+   (port_second_go, at each draw), as most calls only set a state.
+
+   A thread that finds nothing to do looks a while and then sleeps. Each side says that it is about to
+   sleep before it looks a last time, and the other looks for that word after it has moved its count: so
+   no call is left with the reader asleep, nor the game's thread with its calls run. */
+
+#define _GNU_SOURCE
+#include <errno.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <xmmintrin.h>
+
+#include "graphics_target.h"
+#include "graphics_raster.h"
+#include "graphics_second.h"
+#include "graphics_thread_id.h"
+#include "graphics_time.h"
+#include "../runtime/host_faults.h" /* port_host_fault_stack */
+
+/* the ring: the heaviest pictures seen need about one megabyte */
+#define PORT_SECOND_ROOM (2u << 20)
+/* the most one call may take of it */
+#define PORT_SECOND_LARGEST (PORT_SECOND_ROOM / 4)
+/* how often a thread looks again before it sleeps */
+#define PORT_SECOND_LOOKS 1000
+/* a wait takes the window's events this often */
+#define PORT_SECOND_ANSWER_NS 20000000
+
+struct port_second_head
+{
+	void (*run)(void const *call); /* NULL: the rest of the ring is left empty */
+	unsigned bytes;                /* from this head to the next */
+};
+static unsigned char port_second_ring[PORT_SECOND_ROOM] __attribute__((aligned(64)));
+static unsigned port_second_filled;                                  /* the writer's: calls put in up to here */
+static unsigned port_second_written __attribute__((aligned(64)));    /* and shown to the reader */
+static unsigned port_second_read __attribute__((aligned(64)));       /* run up to here */
+
+static pthread_mutex_t port_second_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t port_second_more = PTHREAD_COND_INITIALIZER;   /* for the reader: calls, or the end */
+static pthread_cond_t port_second_run = PTHREAD_COND_INITIALIZER;    /* for the writer: calls have run */
+static int port_second_sleeps;                                       /* the reader sleeps */
+static int port_second_waited;                                       /* the writer sleeps until */
+static unsigned port_second_until;                                   /* the calls up to here have run */
+
+static pthread_t port_second_thread;
+static port_thread_id port_second_self;
+static int port_second_runs, port_second_ending, port_second_failed;
+static struct port_second_counts port_second_counted;
+
+int port_second_mode(void)
+{
+	static int mode = -1;
+	if (mode < 0)
+	{
+		char const *v = getenv("HALO2_PORT_SECOND_THREAD");
+		mode = !v || !*v || !strcmp(v, "0") ? PORT_SECOND_OFF : !strcmp(v, "late") ? PORT_SECOND_LATE :
+			!strcmp(v, "check") ? PORT_SECOND_CHECK : PORT_SECOND_ON;
+	}
+	return mode;
+}
+
+void port_second_counts_get(struct port_second_counts *out)
+{
+	*out = port_second_counted;
+}
+
+int port_second_here(void)
+{
+	return port_second_runs && port_same_thread(port_second_self, port_this_thread());
+}
+
+/* ---- the second thread ---- */
+
+static void port_second_sleep(unsigned at)
+{
+	int look;
+	for (look = 0; look < PORT_SECOND_LOOKS; look++)
+	{
+		if (__atomic_load_n(&port_second_written, __ATOMIC_ACQUIRE) != at)
+			return;
+		_mm_pause();
+	}
+	pthread_mutex_lock(&port_second_lock);
+	__atomic_store_n(&port_second_sleeps, 1, __ATOMIC_SEQ_CST);
+	port_second_counted.slept++;
+	while (__atomic_load_n(&port_second_written, __ATOMIC_SEQ_CST) == at && !port_second_ending)
+		pthread_cond_wait(&port_second_more, &port_second_lock);
+	__atomic_store_n(&port_second_sleeps, 0, __ATOMIC_SEQ_CST);
+	pthread_mutex_unlock(&port_second_lock);
+}
+
+static void *port_second_main(void *unused)
+{
+	unsigned at = __atomic_load_n(&port_second_read, __ATOMIC_ACQUIRE), to;
+	(void)unused;
+	port_host_fault_stack();
+	port_time_second_thread();
+	for (;;)
+	{
+		while ((to = __atomic_load_n(&port_second_written, __ATOMIC_ACQUIRE)) == at)
+		{
+			if (__atomic_load_n(&port_second_ending, __ATOMIC_ACQUIRE))
+				return NULL;
+			port_second_sleep(at);
+		}
+		while (at != to)
+		{
+			struct port_second_head const *head =
+				(struct port_second_head const *)(port_second_ring + at % PORT_SECOND_ROOM);
+			if (head->run)
+				head->run(head + 1);
+			at += head->bytes;
+			__atomic_store_n(&port_second_read, at, __ATOMIC_SEQ_CST);
+			if (__atomic_load_n(&port_second_waited, __ATOMIC_SEQ_CST) &&
+				(int)(at - __atomic_load_n(&port_second_until, __ATOMIC_RELAXED)) >= 0)
+			{
+				pthread_mutex_lock(&port_second_lock);
+				pthread_cond_signal(&port_second_run);
+				pthread_mutex_unlock(&port_second_lock);
+			}
+		}
+	}
+}
+
+static void *port_second_begin(void *unused)
+{
+	/* (known to itself before its first call, whenever pthread_create returns) */
+	port_second_self = port_this_thread();
+	__atomic_store_n(&port_second_runs, 1, __ATOMIC_RELEASE);
+	return port_second_main(unused);
+}
+
+int port_second_ready(void)
+{
+	if (port_second_mode() == PORT_SECOND_OFF || port_second_failed)
+		return 0;
+	if (__atomic_load_n(&port_second_runs, __ATOMIC_ACQUIRE))
+		return 1;
+	port_second_ending = 0;
+	if (port_raster_processors() < 2 || pthread_create(&port_second_thread, NULL, port_second_begin, NULL) != 0)
+	{
+		port_second_failed = 1;
+		port_graphics_note("graphics: no second thread for the drawing (one processor, or the host gave none): the game's "
+			"thread draws");
+		return 0;
+	}
+	while (!__atomic_load_n(&port_second_runs, __ATOMIC_ACQUIRE))
+		sched_yield();
+	return 1;
+}
+
+void port_second_end(void)
+{
+	if (!__atomic_load_n(&port_second_runs, __ATOMIC_ACQUIRE) || port_second_here())
+		return;
+	port_second_wait();
+	pthread_mutex_lock(&port_second_lock);
+	__atomic_store_n(&port_second_ending, 1, __ATOMIC_RELEASE);
+	pthread_cond_signal(&port_second_more);
+	pthread_mutex_unlock(&port_second_lock);
+	pthread_join(port_second_thread, NULL);
+	port_second_runs = 0;
+}
+
+/* ---- the game's thread ---- */
+
+static void port_second_show(void)
+{
+	if (port_second_written == port_second_filled)
+		return;
+	__atomic_store_n(&port_second_written, port_second_filled, __ATOMIC_SEQ_CST);
+	if (__atomic_load_n(&port_second_sleeps, __ATOMIC_SEQ_CST))
+	{
+		pthread_mutex_lock(&port_second_lock);
+		pthread_cond_signal(&port_second_more);
+		pthread_mutex_unlock(&port_second_lock);
+	}
+}
+
+void port_second_go(void)
+{
+	if (port_second_mode() != PORT_SECOND_LATE)
+		port_second_show();
+}
+
+static int port_second_has_run(unsigned to)
+{
+	return (int)(__atomic_load_n(&port_second_read, __ATOMIC_SEQ_CST) - to) >= 0;
+}
+
+/* until the calls up to TO have run. As in a long call of the device, the game's blanks past a quarter
+   of a second per picture are held back, and the window, whose events this thread takes, is answered */
+static void port_second_run_to(unsigned to)
+{
+	int look;
+	port_second_show();
+	port_time_enter(PORT_TIME_SECOND);
+	for (look = 0; look < PORT_SECOND_LOOKS && !port_second_has_run(to); look++)
+		_mm_pause();
+	if (!port_second_has_run(to))
+	{
+		port_stop_begin();
+		pthread_mutex_lock(&port_second_lock);
+		__atomic_store_n(&port_second_until, to, __ATOMIC_RELAXED);
+		__atomic_store_n(&port_second_waited, 1, __ATOMIC_SEQ_CST);
+		while (!port_second_has_run(to))
+		{
+			struct timespec until;
+			clock_gettime(CLOCK_REALTIME, &until);
+			until.tv_nsec += PORT_SECOND_ANSWER_NS;
+			if (until.tv_nsec >= 1000000000L)
+			{
+				until.tv_nsec -= 1000000000L;
+				until.tv_sec++;
+			}
+			if (pthread_cond_timedwait(&port_second_run, &port_second_lock, &until) == ETIMEDOUT)
+			{
+				pthread_mutex_unlock(&port_second_lock);
+				port_target_window_answer();
+				pthread_mutex_lock(&port_second_lock);
+			}
+		}
+		__atomic_store_n(&port_second_waited, 0, __ATOMIC_SEQ_CST);
+		pthread_mutex_unlock(&port_second_lock);
+		port_stop_end();
+	}
+	port_time_leave();
+}
+
+void port_second_wait(void)
+{
+	port_second_counted.waits++;
+	port_second_run_to(port_second_filled);
+}
+
+static void port_second_room_for(unsigned bytes)
+{
+	unsigned const held = port_second_filled + bytes - __atomic_load_n(&port_second_read, __ATOMIC_ACQUIRE);
+	if (held > PORT_SECOND_ROOM)
+	{
+		/* (a quarter of the ring at once, so that the next calls do not each wait) */
+		port_second_counted.full++;
+		port_second_run_to(port_second_filled + PORT_SECOND_LARGEST - PORT_SECOND_ROOM);
+	}
+	else if (held > port_second_counted.most)
+		port_second_counted.most = held;
+}
+
+void *port_second_call(void (*run)(void const *call), size_t bytes)
+{
+	unsigned const step = sizeof(struct port_second_head);
+	unsigned const need = step + (((unsigned)bytes + step - 1) & ~(step - 1));
+	struct port_second_head *head;
+	unsigned left;
+	if (bytes > PORT_SECOND_LARGEST - 2 * step)
+		return NULL;
+	left = PORT_SECOND_ROOM - port_second_filled % PORT_SECOND_ROOM;
+	if (left < need)
+	{
+		/* a call lies in one piece: from the ring's start */
+		port_second_room_for(left);
+		head = (struct port_second_head *)(port_second_ring + port_second_filled % PORT_SECOND_ROOM);
+		head->run = NULL;
+		head->bytes = left;
+		port_second_filled += left;
+	}
+	port_second_room_for(need);
+	head = (struct port_second_head *)(port_second_ring + port_second_filled % PORT_SECOND_ROOM);
+	head->run = run;
+	head->bytes = need;
+	port_second_filled += need;
+	port_second_counted.calls++;
+	return head + 1;
+}

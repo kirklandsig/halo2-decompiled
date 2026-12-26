@@ -68,8 +68,8 @@ The commands are `run.py`, `games.py`, `driven.py`, `test.py` and `plan.py`. The
 | `image.py`, `wine.py`, `drives.py`, `paths.py` | the link and what an image says of itself; Wine's prefix and the program's environment; the folders it sees as drives, and the saves; where everything lies |
 | `memory.py`, `watched.py`, `elf.py`, `room.py`, `script_threads.py`, `carriers.py` | what is read of the running program: values by their names in the source, the room left for its addresses, the level's scripts, the objects that carry a box or a floor |
 | `faults.py`, `fault_places.py`, `fault_record.py`, `files_opened.py` | why a run stopped: the program's own account of a crash, the host's record of a signal, the files the program asked for |
-| `pad_scripts.py`, `pad_notes.py`, `title_times.py`, `follow_pad.py`, `live_pad.py`, `pad_library.py` | the gamepad: the script a run reads and when it begins, what the program says of each step, and the two ways of playing it while the run goes |
-| `player/` | the player: the look tests and the first two levels (`view.py`, `device.py`, `guide.py`, `volume.py`), and every level after them (`level.py`, put together from a file for each thing it does: what is waited for, ways and walking, fights, doors, switches, flights) |
+| `pad_scripts.py`, `pad_notes.py`, `title_times.py`, `follow_pad.py` | the gamepad: the script a run reads and when it begins, what the program says of each step, and the lines added to it while the run goes |
+| `player/` | the player: the look tests and the first two levels (`view.py`, `look_tests.py`, `spiral.py`, `device.py`, `volume.py`), and every level after them (`level.py`, put together from a file for each thing it does: what is waited for, ways and walking, fights, doors, switches, flights) |
 | `plan.py`, `planning/` | ways through a level over its collision mesh, in a process beside the harness; `--check` [tries a way file](docs/way_files.md) with no game running |
 | `report.py`, `report_words.py`, `player_report.py`, `level_report.py`, `run_summary.py`, `frame_compare.py` | the report, and two runs compared |
 | `geometry.py` | the few sums on places and angles that all of these share |
@@ -90,7 +90,7 @@ in `build/play/map-letters.tsv`. The same letter can mean different things in tw
 ## What the player reaches
 
 On easy `run.py` has finished the first six levels and most of the seventh. With the extra rules here,
-`port/play`'s driver has finished the rest, with help on the twelfth. [Level by level](docs/reached.md)
+`port/play`'s driver has finished the rest, the twelfth in three parts. [Level by level](docs/reached.md)
 gives the results for both players, what help was given and where they get stuck.
 
 ## What is surprising here

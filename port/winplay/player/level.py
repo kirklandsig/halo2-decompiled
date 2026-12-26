@@ -44,18 +44,18 @@ PARTS = (Vitals, Movers, Steering, Doors, Arms, Pickups, Sight, Aim, Fight, Deck
          Switches, Riding, Blades, Searching, Plans, Saves, Progress, Choosing)
 
 VIEW_NEAR = 1.0                 # the camera this near the player's unit (flat): the player's own view
-LOOK_VIEW_BACK, LOOK_VIEW_NEAR = 3.0, 0.6   # or this near a place the unit had so many seconds ago, for a picture may be old
+LOOK_VIEW_BACK, LOOK_VIEW_NEAR = 3.0, 0.6   # or this near a place the unit had within so many seconds, for a picture may be old
 WAIT_GONE = 3                   # new reads of the scripts in a row without the volume's test: the wait has passed
 BACK_SETTLE = 30.0              # so long after a set back a unit found out of the box was moved by it, not carried
 FRAME_WAIT = 10.0               # seconds waited for a settled read of the player's start before the first push
 # A level's clock falls to this or less as the level begins, which the scripts can show later than its volumes, and again as its
 # opening scene ends. Such a fall is no set back until a walk has moved the unit so much a read: no stick moves it in a scene
 PLAY_FROM, WALKED = 150, 0.05
-# After a set back the unit stands until its shield is full, and longer after each one in a row to the same checkpoint: one
-# that walks on at once is soon lost again
+# After a set back the unit stands longer after each one in a row to the same checkpoint, with extra time for its shield.
+# A hit ends the stand.
 BACK_REST, BACK_REST_MOST = 6.0, 45.0
 SETTLE = 0.3                    # seconds after a push's end before it is judged; two pictures at least
-QUICK_SETTLE = 0.1              # after one of a fight; one picture at least
+QUICK_SETTLE = 0.1              # after a quick push, as in a fight or a dash, before the look's shorter wait applies
 LOOK_WALK_SETTLE = 0.12         # after a walk or a turn judged by the look's own record, which needs no picture
 
 # what one look at the scripts gave. TESTS: the waits, [(script, volume)], None before the first read; FRESH: whether it is a
@@ -68,8 +68,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
     first player's unit's; SCRIPTS: the run's ScriptReader; WATCHER: the run's Watcher, by which all else is read."""
 
     name = "level"
-    look_walk = True            # whether the walk is steered by the look's own record (--camera-walk: not)
-    by_look = False             # whether the newest read was
+    by_look = False             # whether the newest read gave the player's look by its own record
 
     def __init__(self, cols, scripts, watcher=None, tests=LEVEL_VOLUME_TESTS, cell=LEVEL_CELL, fine=LEVEL_FINE_CELL,
                  ways=None):
@@ -85,7 +84,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.target = None              # the wait gone for now: (script, volume)
         self.scripts_at = None          # the run second of the newest read of the scripts
         self.fresh_before, self.fresh_at = None, None   # the run seconds of the last two new ones
-        self.time_high = None           # the highest game time they gave
+        self.time_high = None           # the highest game time since the last fall judged a reset
         self.level_count, self.count_new = None, None   # the level's trigger volumes; another count as just read
         self.levels, self.backs = [], []    # each change of level and each set back, for the report
         self.play_began = False         # whether a walk has moved the unit in this level
@@ -105,7 +104,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         if r is None:
             return None
         r.update(self.box or {})
-        look = self.look_now() if self.look_walk else None
+        look = self.look_now()
         self.by_look = look is not None
         return dict(r, camera=r["direction"], direction=turned_to(r["direction"], look[1])) if self.by_look else r
 
@@ -135,18 +134,26 @@ class LevelAnswer(*PARTS, VolumeAnswer):
     # ---- one look at the level
 
     def poll(self, view, pad, now, second, samples):
-        """One look: everything is read and noted, then at most one thing is done, the first there is to do."""
+        """One look at the level, reading and noting what each part needs until one takes over."""
+        got = self.read_all(view, pad, now, second, samples)
+        if got is not None:
+            self.do_first(view, pad, now, second, samples, *got)
+
+    def read_all(self, view, pad, now, second, samples):
+        """(the newest read, the scripts), with what follows from each noted, or None where the look is over with that: a save
+        under way, a set back, a flight, a push not judged yet, or a wait that has passed."""
         self.last_second = second
-        if self.done_at is None:
-            self.done_at = second
-        if (self.trigger_on or self.left_on) and self.push is None and self.fight is None and not self.dashing(second):
+        if self.first_polled_at is None:
+            self.first_polled_at = second
+        if (self.trigger_may_be_on or self.left_on) and self.push is None and self.fight is None and \
+                not self.dashing(second):
             self.let_go(view, pad, now, "the fight is over")
         if self.save_step(view, pad, now, second):
-            return
+            return None
         self.take_learnt(view)
         scripts = self.read_scripts(second)
         if scripts.fresh and self.clock_went_back(view, pad, now, second):
-            return
+            return None
         if scripts.fresh and self.target is not None and self.change is None:
             self.gone = 0 if self.target in scripts.tests else self.gone + 1
         self.read_vitals(second)
@@ -154,20 +161,24 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.answer_plans(second)
         r = self.read(samples)
         if r is None:
-            return
+            return None
         self.unit_at = r["unit centre"]
         self.read_carrier(second)
         if self.fly_step(view, pad, now, second, r):
-            return
+            return None
         self.read_sight(second, r)
         if self.push:
             r = self.after_push(view, pad, now, second, samples, r)
             if r is None:
-                return
+                return None
         if scripts.tests:
             scripts = scripts._replace(tests=self.standing_boxes(scripts.tests, second, r))
         if self.target is not None and self.wait_over(second, r, scripts.fresh):
-            return
+            return None
+        return r, scripts
+
+    def do_first(self, view, pad, now, second, samples, r, scripts):
+        """The first thing there is to do: what the unit needs, a rest, an errand, a stand, or a step toward the volume."""
         seen = self.view_given(samples, r)
         if seen and self.unit_step(view, pad, now, second, r, scripts):
             return
@@ -198,7 +209,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         """The push that is out judged once it is over; the read to go on by at once after a dash's, else None."""
         p = self.push
         settle = max(QUICK_SETTLE, view.frame_time) if p.get("quick") else max(SETTLE, 2.0 * view.frame_time)
-        if self.look_walk and self.by_look and p["kind"] in ("walk", "turn"):
+        if self.by_look and p["kind"] in ("walk", "turn"):
             settle = min(settle, LOOK_WALK_SETTLE)
         if not self.push_ended(pad, now, second, settle):
             return None
@@ -266,8 +277,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         return False
 
     def stand_step(self, view, pad, now, second, r, scripts):
-        """The stand after a passed wait, as long as its script goes on: (whether the unit stands still for it, that script's
-        own waits once the stand has ended)."""
+        """The stand after a passed wait: (whether the stand goes on, that script's own waits once it ends or all the
+        current waits if it has none)."""
         if self.stand_for is None or scripts.tests is None:
             return False, None
         if self.kept is None:
@@ -303,7 +314,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.kept = None
 
     def wait_over(self, second, r, fresh):
-        """Whether the wait gone for has passed, or its structure change is done or given up."""
+        """Whether the wait gone for has passed, or its structure change is done or given up. Clears the target then."""
         if self.change is not None:
             return self.change_over(second, r, fresh)
         if self.gone < WAIT_GONE:
@@ -580,7 +591,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.back_at = second
 
     def forget_moment(self, gt):
-        """All that is kept only until the next set back; what was done before the game time GT stays done."""
+        """Resets the parts of the player that define anew when the level goes back to game time GT.
+        Forgets the waits passed or left alone but keeps the volumes passed and structures left by GT."""
         self.drop_wait()
         for part in PARTS:
             if "anew" in vars(part):
@@ -612,16 +624,16 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             "state at the end": self.state, "tests": list(self.tests), "cell": self.cell, "fine cell": self.fine_cell,
             "structure tables": self.tables, "way file": self.way_file_summary() if self.ways else None,
             "structure changes": [dict(c) for c in self.changes],
-            "endless": dict((str(k), list(q)) for k, q in self.endless.items()), "stuck": self.stuck_on,
-            "walk by the look": self.look_walk, "searches": self.searches, "set back": self.backs, "levels": self.levels,
+            "endless": dict((str(k), list(q)) for k, q in self.endless.items()),
+            "searches": self.searches, "set back": self.backs, "levels": self.levels,
             "saves": self.saves, "plans": self.plans, "sights": list(self.sights),
             "planner": None if self.planner is None else self.planner.problem or "at work",
-            "began at run second": None if self.done_at is None else round(self.done_at, 1),
+            "began at run second": None if self.first_polled_at is None else round(self.first_polled_at, 1),
             "waits": self.waits, "hops": self.hops, "passed": [list(t) for t in self.passed],
             "left alone": sorted(list(t) for t in self.left),
             "distances": [[k[0], k[1], d] for k, d in sorted(self.distances.items())],
             "walks": self.walks, "turns": self.turns, "steps aside": self.steps_aside, "stalls": self.stalls,
-            "seconds inside": round(inside, 1), "pushes": len(self.rows), "problem": self.problem, "stands": self.stands,
+            "seconds inside": round(inside, 1), "row count": len(self.rows), "problem": self.problem, "stands": self.stands,
             "struck down": list(self.cuts),
             "switches": [dict(volume=n["volume"], place=[round(x, 2) for x in n["place"]], presses=n["note"]["presses"],
                               moved=n["note"]["moved"], **{"run second": n["run second"]}) for n in self.switched],

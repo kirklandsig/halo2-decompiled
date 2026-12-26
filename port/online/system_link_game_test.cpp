@@ -1,7 +1,7 @@
 /* port: a system link game through the game's own code, from the lobby through
    the map to its end and back. The program is the whole game with this test in
-   the place of its start-up. system_link_game_test.py starts it as a host and one
-   to three clients, and once more as a copy that loads the main menu alone, with
+   the place of its start-up. It runs as a host and one to three clients, and
+   once more as a copy that loads the main menu alone, with
    the user's own maps. Each copy checks what it sees, and compares it with what
    the others leave in a folder they share.
 
@@ -30,6 +30,8 @@
           system_link_game_test client DIR
    NAME is the map's; "tables" looks MAP_ID up in the game's level tables, as the
    lobby does. DIR is the folder the copies share.
+   Each copy needs native networking (port/link.py --online-native) and
+   HALO2_PORT_DRIVE_D set to the folder that contains the user's maps folder.
 
    Settings (0, or what is said, when they are not given):
    PORT_TEST_MEMBERS       how many machines the session has, 2 to 4 (2)
@@ -40,7 +42,7 @@
    PORT_TEST_TIME_LIMIT    the game's time limit in seconds, 0 for none (the
                            kind's own)
    PORT_TEST_ACTIONS       what the gamepads do after the first ten seconds, the
-                           walk: 0 they walk on, 1 every button in turn
+                           walk: 0 they walk on, 1 the eight pressure-sensitive buttons in turn
                            (pad_actions), 2 one way without end, 3 the varied
                            cycle (_actions.h), 4 the vehicle fire (_fire.h)
    PORT_TEST_KILL_EDGE     with the vehicle fire: a vehicle is moved to the edge
@@ -108,7 +110,7 @@ static void menu(void)
 		frames(3000, NULL);
 }
 
-/* the last client of a game with the radio: its player goes to the second team
+/* the last client of a game with the radio and two or more clients: its player goes to the second team
    once the session has teams, as by the lobby's screen (set_team_choice_open
    0x250cda) */
 static void radio_other_team(void)
@@ -244,7 +246,7 @@ static void talk_in_the_lobby(const char *directory)
 }
 
 /* the host gives the session its map, as the lobby's map choice does
-   (session_lobby_set_map 0x19a6f2); false when there is none. The lobby takes the
+   (session_lobby_set_map 0x19a6f2); true when there is a path, even if the session refuses it. The lobby takes the
    map's path from the level tables, which the main menu's map fills. The test is
    mostly given the map's name instead: the game makes its file's name of a path's
    last part alone (d:\maps\NAME.map) */
@@ -272,7 +274,7 @@ static bool take_the_map(long map_id)
 }
 
 /* the host gives the session its kind of game, as the lobby's choice does
-   (0x19987f): the kind's default variant */
+   (session_lobby_set_variant 0x19a728): the kind's default variant */
 static void take_the_variant(void)
 {
 	step("host: the game variant (game_variant_initialize_defaults 0x19d220, network_session_interface_set_variant 0x64060)");
@@ -458,7 +460,7 @@ extern "C" int __cdecl system_link_game_test_main(int argc, char **argv)
 	port_net_lag_counts(&lag);
 	if (lag.read)
 		printf("%sthe worse link (PORT_ONLINE_LAG): %u datagrams came, %u of them dropped, %u overtook an earlier one\n", who,
-			lag.read, lag.dropped, lag.overtaken);
+			lag.read, lag.dropped, lag.overtaking);
 	printf("%s%d of %d checks pass\n", who, checks - failures, checks);
 	fflush(NULL);
 	port_link_test_exit(failures != 0);

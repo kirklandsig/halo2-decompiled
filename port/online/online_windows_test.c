@@ -9,7 +9,7 @@
    this file (port_net_host_stand_in) that answer as the library's public
    description says Windows does, or refuse what it refuses; the rest go to
    the library underneath. The headset: the stand-in for the wave devices
-   (online_native_test_server.c), whose devices go away while
+   (online_native_test_server_windows.h), whose devices go away while
    PORT_TEST_WAVE_GONE is set. */
 
 #if defined(PORT_ONLINE_NATIVE) && defined(_WIN32)
@@ -43,7 +43,7 @@ static void check(int passed, const char *what)
 /* ---- the stand-ins for the socket library ---- */
 
 /* the library's error numbers that the stand-ins answer with. The two notices
-   tell of a datagram sent earlier, at any later call of its socket */
+   tell of a datagram sent earlier, at a later read or send of its socket */
 enum
 {
 	NO_ACCESS = 10013,
@@ -96,7 +96,7 @@ static socket_call real_socket;
 static close_call real_close;
 
 /* the next calls that fail, and with what; the calls made; and with
-   strike set, every third call of any thread gets a notice instead */
+   strike set, every third datagram send or read across all threads gets a notice instead */
 static int fail_sends, fail_reads, fail_with;
 static int sends, reads, strike, struck;
 
@@ -404,7 +404,7 @@ static void pause_ms(long milliseconds)
 	nanosleep(&wait, NULL);
 }
 
-/* a datagram that should be there, waited for at most half a second */
+/* a datagram that should be there, tried for half a second on a nonblocking socket */
 static int receive(int s, char *data, int room)
 {
 	struct port_net_address from;
@@ -418,7 +418,7 @@ static int receive(int s, char *data, int room)
 	return result;
 }
 
-/* one read, nothing waited for */
+/* one read without retrying; the socket must be nonblocking to avoid waiting */
 static int receive_now(int s)
 {
 	struct port_net_address from;
@@ -440,7 +440,7 @@ static int send_there(const struct pair *pair, const char *text)
 	return port_net_send_frame(pair->a, &pair->frame, text, (int)strlen(text), &pair->there);
 }
 
-/* the second socket reads that text, whole and once */
+/* the second socket reads that text whole */
 static int arrives(const struct pair *pair, const char *text)
 {
 	char data[64];
@@ -979,7 +979,7 @@ static void test_headset_threads(void)
 	pthread_t threads[2];
 	int i, started = 0;
 	_putenv("PORT_TEST_WAVE_GONE=");
-	/* the earpiece's first, then the microphone's, which any argument stands for */
+	/* the earpiece's first, then the microphone's, which any non-NULL argument stands for */
 	while (started < 2 && !pthread_create(&threads[started], NULL, headset_thread, started ? (void *)&ending : NULL))
 		started++;
 	for (i = 0; i < (int)(sizeof(gone) / sizeof(gone[0])); i++)

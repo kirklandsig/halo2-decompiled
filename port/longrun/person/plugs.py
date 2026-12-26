@@ -1,16 +1,68 @@
 """Test gamepads that disconnect, reconnect or first appear in menus, campaign levels and split screen games."""
 
 from person import screens
-from person.hands import GaveUp
+
+# The gamepads beside the first one, by the ports they get while the keyboard is there: it has the second port, and the last
+# gamepad to come finds none of its own.
+SECOND, THIRD, LAST = 3, 4, 2
 
 
 class Plugs:
-    def plugs(self):
-        yield from self.part("start", self.start())
-        yield from self.part("plugs in the menus", self.plugs_menus())
-        yield from self.part("plugs in split screen", self.plugs_split())
-        yield from self.part("plugs in a level", self.plugs_level())
-        self.note("END %d presses, %d lost" % (self.presses, self.lost))
+    def gamepad_begins(self, kept):
+        """Begin with a gamepad. Others come and go wherever the game can ask for one."""
+        yield from self.comes_at_title(kept)
+        yield from self.plugs_menus()
+        yield from self.plugs_split()
+        yield from self.last_shares()
+        yield from self.to_menu()
+        yield from self.plugs_level()
+        yield from self.close_the_window()
+
+    def comes_at_title(self, kept):
+        """Switch the gamepad on once the title is up. The keyboard has the first port then, but whoever presses first is
+        player one."""
+        yield from self.title()
+        self.say("+0 plug")
+        if not (yield from self.answered(lambda: sum(self.game.pads) == 2, 10)):
+            self.fault("the game did not see the gamepad come")
+        yield from self.wait(2)
+        self.note("ARRIVED the first gamepad at the title: %s" % self.state_words())
+        yield from self.begin(kept)
+        if not self.game.slots[0]:
+            self.fault("the gamepad is not player one, though it was the first to press")
+
+    def keyboard_begins(self, kept):
+        """Begin at the keyboard. A friend with a gamepad comes as player two and plays along on one screen."""
+        self.at_keyboard = True
+        yield from self.begin(kept)
+        yield from self.strange_gamepad(2)
+        self.at_keyboard = True
+        yield from self.main_row(2, screens.SIGN_IN)
+        self.at_keyboard = False
+        yield from self.join(2, screens.SIGN_IN)
+        self.at_keyboard = True
+        yield from self.press("a-button", screens.LOBBY, seconds=25)
+        yield from self.shared_begins()
+        self.at_keyboard = False
+        yield from self.wait(12)
+        yield from self.walk(12, [2])
+        yield from self.pull(2, "split screen game, beside the keyboard", True)
+        yield from self.walk(12, [2])
+        self.at_keyboard = True
+        yield from self.end_shared()
+        yield from self.close_the_window()
+
+    def strange_gamepad(self, pad):
+        """Bring a gamepad with no player on it to the main menu. The menu is the first player's: no press of the other does
+        anything."""
+        self.at_keyboard = False
+        yield from self.arrives(pad, "the menus")
+        before = self.game.seen()
+        for button in ("dpad-down", "a-button", "start-button", "b-button"):
+            self.tap(button, pad)
+            yield from self.settle(3)
+        if self.game.seen() != before:
+            self.fault("the menu went from %s to %s by a gamepad with no player" % (before, self.game.seen()))
 
     def pull(self, pad, place, asks, held=6, pauses=False):
         """Unplug PAD and check whether a dialog appears as ASKS predicts.
@@ -18,20 +70,20 @@ class Plugs:
         word = "pad %d " % pad if pad > 1 else ""
         tick = self.game.tick
         self.say("+0 %sunplug" % word)
-        came = yield from self.until(lambda: pad in self.asked_for(), 10 if asks else held)
+        came = yield from self.answered(lambda: pad in self.asked_for(), 10 if asks else held)
         yield from self.wait(held)
         self.note("PULLED pad %d %s: %s, ticks %s to %s" % (pad, place, self.state_words(), tick, self.game.tick))
         self.stop("pulled pad %d %s" % (pad, place))
         if came != asks:
-            self.note("FAULT the dialog %s" % ("did not come" if asks else "came unasked"))
+            self.fault("the dialog %s" % ("did not come" if asks else "came unasked"))
         if pauses and asks:
             held_at = self.game.tick
             yield from self.wait(3)
             if self.game.tick != held_at:
-                self.note("FAULT the level goes on with its gamepad gone")
+                self.fault("the level goes on with its gamepad gone")
         self.say("+0 %splug" % word)
-        if not (yield from self.until(lambda: self.game.pads[pad - 1], 10)):
-            self.note("FAULT the game did not see gamepad %d come back" % pad)
+        if not (yield from self.answered(lambda: self.game.pads[pad - 1], 10)):
+            self.fault("the game did not see gamepad %d come back" % pad)
         yield from self.wait(3)
         self.note("BACK pad %d %s: %s" % (pad, place, self.state_words()))
         if came:
@@ -42,12 +94,12 @@ class Plugs:
         """A on the gamepad that a dialog asked for, until the dialog goes."""
         for turn in range(3):
             self.tap("a-button", pad)
-            if (yield from self.until(lambda: pad not in self.asked_for(), 8)):
+            if (yield from self.answered(lambda: pad not in self.asked_for(), 8)):
                 break
             self.lost += 1
             self.note("LOST press %d of a-button on pad %d" % (turn + 1, pad))
         else:
-            self.note("FAULT the dialog stays after A")
+            self.fault("the dialog stays after A")
         yield from self.wait(2)
 
     def quick(self, pad, place):
@@ -76,43 +128,70 @@ class Plugs:
         yield from self.main_row(-1, screens.SETTINGS)
         yield from self.pull(1, "settings", True)
         yield from self.press("b-button", screens.MAIN)
-        yield from self.arrives(2, "the menus")
-        yield from self.pull(2, "main menu, nobody on it", False)
+        yield from self.arrives(SECOND, "the menus")
+        yield from self.pull(SECOND, "main menu, nobody on it", False)
 
     def plugs_split(self):
         yield from self.main_row(2, screens.SIGN_IN)
-        yield from self.join(2, screens.SIGN_IN)
-        yield from self.pull(2, "sign-in", True)
+        yield from self.join(SECOND, screens.SIGN_IN)
+        yield from self.pull(SECOND, "sign-in", True)
         yield from self.press("a-button", screens.LOBBY, seconds=25)
-        yield from self.pull(2, "lobby", True)
+        yield from self.pull(SECOND, "lobby", True)
         yield from self.pull(1, "lobby", True)
         yield from self.shared_begins()
         yield from self.wait(12)
-        self.say("+0 stick left 0 1", "+0 pad 2 stick left 0 1")
+        self.say("+0 stick left 0 1", "+0 pad %d stick left 0 1" % SECOND)
         yield from self.wait(2)
-        yield from self.pull(2, "split screen game", True)
-        self.note("the sticks after it: %s %s" % (self.game.sticks(0), self.game.sticks(1)))
+        yield from self.pull(SECOND, "split screen game", True)
+        self.note("the sticks after it: %s %s" % (self.game.sticks(0), self.game.sticks(SECOND - 1)))
         yield from self.pull(1, "split screen game", True)
         yield from self.both_out()
-        yield from self.arrives(3, "the split screen game", "start-button")
-        yield from self.pull(3, "split screen game, nobody on it", False)
-        yield from self.quick(2, "split screen game")
-        yield from self.walk(16, [1, 2])
+        yield from self.arrives(THIRD, "the split screen game", "start-button")
+        yield from self.pull(THIRD, "split screen game, nobody on it", False)
+        yield from self.quick(SECOND, "split screen game")
+        yield from self.walk(16, [1, SECOND])
         yield from self.end_shared()
+
+    def last_shares(self):
+        """Bring one more gamepad, which finds no port of its own and plays for the keyboard's player.
+        When it goes the game asks for it, a key answers, and the keys play on. From the lobby the first player goes back
+        only once nobody else is there."""
+        yield from self.leave_lobby(SECOND)
+        self.say("+0 pad %d plug" % LAST)
+        yield from self.wait(5)
+        yield from self.join_new(LAST)
+        self.note("SIGNED IN by the last gamepad: %s" % self.state_words())
+        self.say("+0 pad %d unplug" % LAST)
+        if not (yield from self.answered(lambda: LAST in self.asked_for(), 10)):
+            self.fault("the game did not ask for the last gamepad")
+        self.note("GONE the last gamepad: %s" % self.state_words())
+        self.at_keyboard = True
+        for press in (1, 2, 3):
+            self.say("+0 press a-button 0.1")       # (as short as a person's)
+            if (yield from self.answered(lambda: self.game.pads[LAST - 1] and not self.asked_for(), 5)):
+                self.note("ANSWERED by the key's press %d: %s" % (press, self.state_words()))
+                break
+        else:
+            self.fault("no key answers for the last gamepad: %s" % self.state_words())
+        yield from self.wait(2)
+        self.tap("b-button")
+        if not (yield from self.answered(lambda: self.game.slots[LAST - 1] is None, 15)):
+            self.fault("the keyboard's player does not leave the lobby by a key")
+        self.at_keyboard = False
 
     def both_out(self):
         """Two gamepads out at once. One is back and answers: the game must go on asking for the other."""
-        self.say("+0 unplug", "+0 pad 2 unplug")
+        self.say("+0 unplug", "+0 pad %d unplug" % SECOND)
         yield from self.wait(6)
         self.note("BOTH OUT: %s" % self.state_words())
         self.stop("both out")
-        self.say("+0 pad 2 plug")
+        self.say("+0 pad %d plug" % SECOND)
         yield from self.wait(4)
-        self.tap("a-button", 2)
+        self.tap("a-button", SECOND)
         yield from self.wait(4)
         self.note("ONE BACK, its A pressed: %s" % self.state_words())
         if 1 not in self.asked_for():
-            self.note("FAULT nobody is asked for the gamepad still out")
+            self.fault("nobody is asked for the gamepad still out")
         self.say("+0 plug")
         yield from self.wait(4)
         self.note("BOTH BACK: %s" % self.state_words())
@@ -125,7 +204,7 @@ class Plugs:
             self.note("answered pad %d: %s" % (asked[0], self.state_words()))
 
     def plugs_level(self):
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         yield from self.to_difficulty()
         self.tap("a-button")
         yield from self.campaign_begins()
@@ -140,8 +219,8 @@ class Plugs:
         yield from self.wait(2)
         self.note("the stick after it: %s" % (self.game.sticks(0),))
         self.stop("level after")
-        yield from self.arrives(2, "the level", "start-button")
-        yield from self.pull(2, "level, nobody on it", False)
+        yield from self.arrives(SECOND, "the level", "start-button")
+        yield from self.pull(SECOND, "level, nobody on it", False)
         yield from self.pull_paused()
         yield from self.quick(1, "level")
         yield from self.walk(12, [1])
@@ -161,26 +240,4 @@ class Plugs:
         yield from self.wait(4)
         self.note("the level goes on: ticks %s to %s" % (tick, self.game.tick))
         if self.game.tick == tick:
-            self.note("FAULT the level stands still after the pause screen")
-
-    def late(self):
-        """The keyboard's player is at the main menu when the first gamepad comes: which player is it?"""
-        if not (yield from self.until(lambda: self.shows(screens.MAIN), 120)):
-            raise GaveUp("the key script did not reach the main menu")
-        yield from self.wait(4)
-        self.note("BEFORE the gamepad: %s" % self.state_words())
-        self.say("+0 plug")
-        yield from self.wait(6)
-        self.note("ARRIVED the first gamepad: %s" % self.state_words())
-        for button in ("dpad-down", "a-button", "start-button", "b-button"):
-            before = self.game.seen()
-            self.tap(button)
-            yield from self.wait(5)
-            self.note("the gamepad's %s: %s to %s" % (button, before, self.game.seen()))
-        self.stop("late gamepad")
-        for pad in (2, 3, 4):
-            yield from self.arrives(pad, "the menus")
-        self.say("+0 unplug")           # (a place for the fourth, which found none beside the keyboard)
-        yield from self.wait(6)
-        self.note("GONE the first gamepad: %s" % self.state_words())
-        self.note("END")
+            self.fault("the level stands still after the pause screen")

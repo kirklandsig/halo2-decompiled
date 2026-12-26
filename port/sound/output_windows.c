@@ -1,4 +1,4 @@
-/* Play stereo or six-channel sound through Windows' wave output.
+/* Plays the mixer's stereo or six-channel sound through Windows' wave output.
    The runtime loads the wave calls (port/runtime/host_wave.h).
    A separate COM query finds the default device's speaker layout. */
 #ifdef _WIN32
@@ -178,7 +178,7 @@ static unsigned wave_holding(void)
     struct port_wave_position position = {PORT_WAVE_SAMPLES, 0, 0};
     if (wave->out_position && !wave->out_position(device, &position, sizeof(position)) &&
         position.kind == PORT_WAVE_SAMPLES && position.samples) {
-        /* Both counts wrap together. Ignore a position ahead of the
+        /* Both counts wrap at 32 bits. Ignore a position ahead of the
            writes or further back than a device can stall. */
         uint32_t left = set->written - position.samples;
         if (left > frames && left <= wave_patience_ms * (sound_output_rate / 1000))
@@ -187,8 +187,9 @@ static unsigned wave_holding(void)
     return frames;
 }
 
-/* If PLAYED is set, restart a paused device and wait for the remaining
-   blocks in submission order. Close the device even if draining fails. */
+/* Tries to close the wave device even if draining it fails. With PLAYED set, it first
+   tries to restart a paused device and waits for the remaining blocks in submission
+   order until a restart or wait fails. */
 static void wave_finish(int played)
 {
     if (!device)
@@ -248,7 +249,7 @@ static const struct component_id audio_client_kind = {0x1cb9ad4c, 0xdbfa, 0x4c32
    answer of a thread set up for one thread only */
 enum { any_thread = 0, from_anywhere = 0x17, output_flow = 0, console_role = 0 };
 #define other_setup ((long)0x80010106)
-/* the calls' places in the tables */
+/* The slots in each COM method table start with QueryInterface, AddRef and Release at 0, 1 and 2. */
 enum { call_default_device = 4, call_activate = 3, call_mix_format = 8 };
 /* the speakers in a mask: the front pair and centre and low frequency, the
    rear pair, the side pair */
@@ -319,9 +320,9 @@ unsigned sound_windows_speakers(void)
     return answer;
 }
 
-/* Open the default device without a callback. Try stereo if six channels
-   fail. Return 1 with the device paused until its blocks are queued,
-   or 0 if opening or pausing fails. */
+/* Opens the default device without a callback and leaves it paused until
+   its blocks are queued. Tries stereo if the device refuses six channels.
+   Returns whether the device opened and paused. */
 static int open_device(void)
 {
     union {

@@ -50,9 +50,9 @@ static int held_loop_of(void *window)
 	return thread.flags & 2 ? 1 : thread.flags & 4 ? 2 : 0;
 }
 
-/* Return 1 if the pointer's clipping rectangle matches the client area
-   in screen coordinates. Wine can drag the window past the top left of
-   the display, where the system clips the rectangle to the display. */
+/* Checks whether the pointer is confined to the inside of the window.
+   Wine can drag the window past the top left of the display, where the
+   system clips the rectangle to the display. */
 static int held_pointer(void)
 {
 	static int (TEST_SYSTEM_CALL *to_screen)(void *window, int32_t *point);
@@ -189,10 +189,9 @@ static void held_turn(void)
 	test_sleep(8);
 }
 
-/* Run the frame and read loop while held_player simulates the hold.
-   menu selects the system menu or title bar. work selects the action
-   listed in held above. A nonzero pause simulates loading by stopping
-   frames and reads for that many milliseconds, 500 ms into the hold. */
+/* Runs the game's frames and reads while held_player holds the title bar or system menu.
+   The work argument selects the action listed in held above. A nonzero pause simulates
+   loading by stopping frames and reads for that many milliseconds during the hold. */
 static void held_run(int menu, unsigned milliseconds, int work, unsigned pause)
 {
 	pthread_t thread;
@@ -328,10 +327,10 @@ static void held_close(void)
 	test_check("close", "the program ended at the close", 0);
 }
 
-static void mode_held(int pc)
+/* the window opened, with the default answers and the raw input that a PC gives (PC) or Wine: 1, or 0 when there is none.
+   OWN: it has a thread of its own */
+static int held_open(int pc, int own)
 {
-	const char *setting = getenv("HALO2_PORT_WINDOW_THREAD");
-	int own = !(setting && strcmp(setting, "0") == 0), i;
 	struct port_window_status status;
 	void *user = dlopen("user32.dll", RTLD_NOW);
 	*(void **)&system_clip_now = dlsym(user, "GetClipCursor");
@@ -349,15 +348,21 @@ static void mode_held(int pc)
 		"with HALO2_PORT_WINDOW_THREAD=0 the window opens on the presenting thread",
 		test_window != NULL && status.state == PORT_WINDOW_OPEN && status.own_thread == own);
 	if (!test_window)
-		return;
+		return 0;
 	if (system_get_focus() != test_window)
 		system_set_focus(test_window);
 	held_turn();
 	test_sleep(200);
 	test_clip_took = system_clip_now && system_clip_now(&test_clip_held) &&
 		!same_rect(&test_clip_held, &test_clip_free);
+	return 1;
+}
 
-	/* held by its title bar, W and the left button down as it begins */
+/* held by its title bar, W and the left button down as it begins */
+static void held_by_title(int pc, int own)
+{
+	struct port_window_status status;
+	int i;
 	post_key(SCAN_W, 1, 0);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
 	test_sleep(100);
@@ -401,8 +406,12 @@ static void mode_held(int pc)
 	post_key(SCAN_Q, 0, 0);
 	test_sleep(100);
 	held_turn();
+}
 
-	/* its system menu open, a key down as it opens and let go in it */
+/* its system menu open, a key down as it opens and let go in it */
+static void held_by_menu(int own)
+{
+	struct port_window_status status;
 	post_key(SCAN_W, 1, 0);
 	test_sleep(100);
 	held_turn();
@@ -417,9 +426,11 @@ static void mode_held(int pc)
 	test_check("held", "the menu closed: no key stays held", nothing_held());
 	post_key(SCAN_D, 0, 0);
 	post_key(SCAN_F, 0, 0);
+}
 
-	/* the game's picture changes its size meanwhile: the window's thread,
-	   in the system's loop, is asked for the new size */
+/* With a thread of its own the window gets the new picture size during the hold, otherwise without a hold. */
+static void held_new_size(int own)
+{
 	if (own)
 	{
 		held_run(0, 2000, 2, 0);
@@ -433,9 +444,12 @@ static void mode_held(int pc)
 		held_resized = 1;
 		held_turn();
 	}
+}
 
-	/* a level's loading meanwhile (no frame, no read), and the window made
-	   larger in it */
+/* a level's loading meanwhile (no frame, no read), and the window made larger in it */
+static void held_loading(int own)
+{
+	struct port_window_status status;
 	held.redrawn = -2;
 	held_run(0, 3000, 3, 2500);
 	held_note("the title bar, with the game loading for 2.5 s of it");
@@ -449,14 +463,23 @@ static void mode_held(int pc)
 	}
 	test_check("held", "after it: the frames go on, nothing held", nothing_held() && held_frames > 5 &&
 		compare_window(160, 120, 160 * 4, 3) == 0);
+}
 
-	/* dragged to a display of another scale; then the full-screen key */
+/* dragged to a display of another scale; the full-screen key after it */
+static void held_other_display(int own)
+{
 	held_run(0, 2000, 5, 0);
 	held_note("the title bar, dragged to a display of another scale");
 	test_check("held", own ? "dragged to a display of another scale, whose settings change: the size the system "
 		"suggests taken within the drag, and the frames go on" : "dragged to a display of another scale, whose "
 		"settings change: the size the system suggests taken within the drag", held.redrawn == 0 &&
 		(!own || held_longest < 1000) && compare_window(160, 120, 160 * 4, 4) == 0 && nothing_held());
+}
+
+static void held_switches(int own)
+{
+	struct port_window_status status;
+	int i;
 	for (i = 0; i < 2; i++)
 	{
 		int turn;
@@ -481,4 +504,18 @@ static void mode_held(int pc)
 			status.fullscreen == !i && !(system_get_long(test_window, -16) & 0x00c00000) == !i &&
 			(!i || client_is(640, 480)));
 	}
+}
+
+static void mode_held(int pc)
+{
+	const char *setting = getenv("HALO2_PORT_WINDOW_THREAD");
+	const int own = !(setting && strcmp(setting, "0") == 0);
+	if (!held_open(pc, own))
+		return;
+	held_by_title(pc, own);
+	held_by_menu(own);
+	held_new_size(own);
+	held_loading(own);
+	held_other_display(own);
+	held_switches(own);
 }

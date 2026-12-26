@@ -30,7 +30,7 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
     """Infer a record's console address from its fields. For example, if g_48574c names a field of
     g_frame_storage, subtract the field's offset from 0x48574c to find the record's base.
     Return (base addresses by record symbol, conflicting address reports, files examined, unread files).
-    Compile small units in outdir to find the offsets. Retry a header through the first .cpp file that includes it.
+    Clear outdir before compiling small units to find the offsets. Retry a header through the first .cpp file that includes it.
     With reuse, keep previous results while the inputs match."""
     kept = outdir / FIELDS_KEPT_FILE
     asks = [list(compile_cmd), hashlib.sha256(Path(inside.__file__).read_bytes()).hexdigest(), list(files),
@@ -87,8 +87,8 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
 
 
 def inside_plan(tables, index, whole, known=True, bases=None):
-    """Return inside.plan's rows and the known pairs absent from them.
-    Report absent pairs only when whole is true, meaning the link requested every game file.
+    """Returns a verdict for each pair of a global and an object it starts inside, and a list of absent known pairs.
+    Reports absent pairs only when whole is true, meaning the link requested every game file.
     known selects the usual list (True), no list (False) or a supplied dict. bases comes from inside_fields."""
     objs = {}
 
@@ -134,8 +134,8 @@ def write_inside(path, rows, obj_src):
 
 
 def inside_lines(rows, gone):
-    """The summary's lines: the names joined, by record; the objects that are no record; the constants; then a line for each
-    pair the known list lacks or the rule would now decide otherwise, and each that cannot be joined."""
+    """The summary's lines: the names joined, by record; the objects left apart; the constants; then a line for each
+    new pair, disagreements with the known list grouped by record and verdict, and each pair that cannot be joined."""
     joined = collections.OrderedDict()
     for r in inside.to_join(rows):
         joined.setdefault(r.record, []).append("%s +0x%x" % (r.ident, r.at))
@@ -191,8 +191,9 @@ def past_places(built, path, jobs):
 
 
 def inside_join(rows, keys, paths, outdir, spell, load=None):
-    """Write modified object copies to outdir and return the paths in their original order.
-    Each key identifies the corresponding path in the join plan. spell maps a symbol to its name in the copy."""
+    """Join globals to their records in copies of the object files and return the updated paths in input order.
+    Delete outdir even if nothing needs joining. Each key identifies its path in the join plan.
+    spell maps a symbol to its name in the copy."""
     if outdir.exists():
         shutil.rmtree(outdir)
     if not inside.to_join(rows):
@@ -265,8 +266,8 @@ def check_joined(link, image):
         link.not_joined.extend("%s is not at %s+0x%x in %s (%s)" % (name, record, at, image.name, where)
                                for name, record, at, where in off)
     link.tell("joined", *("  WRONG: " + words for words in link.not_joined))
-    link.record.update(joined=[[r.ident, r.record, r.at] for r in joined], joined_new=[r.ident for r in link.joined if r.state],
-                       apart_fails=join_refused(link))
+    link.record.update(joined=[[r.ident, r.record, r.at] for r in joined],
+                       joined_to_review=[r.ident for r in link.joined if r.state], apart_fails=join_refused(link))
     if join_refused(link):
         count = len(inside_failing(link.joined)) + len(link.not_joined)
         link.tell("apart", "failed: %d name%s inside a record not joined to it (the lines above; inside.tsv); link.py exits with "

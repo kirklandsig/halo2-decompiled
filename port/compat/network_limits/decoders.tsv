@@ -1,0 +1,135 @@
+# Every function of the game that reads from a network message, and what bounds each count, index and size in it:
+# "here" is the function itself, a name is the function that asks later, and a file in brackets is the test of this
+# folder. network_limits_test.py holds the list against the source. Tabs between: the file, the function, what bounds it.
+# A voice packet is read without the functions for single bits: voice_channels_read_packet and voice_channel_read_entries
+# (network_voice.cpp) hold each count in it against the packet's size (voice_packet.cpp).
+bitstream.h	read_word_string	the caller's room; a text without an end is cut off and fails the message
+bitstream.h	read_byte_string	the caller's room; a text without an end is cut off and fails the message
+bitstream_reading_and_writing.cpp	bitstream_begin_reading	numbers alone
+bitstream_reading_and_writing.cpp	bitstream_read_wide_string	the caller's room; a text without an end is cut off and fails the message
+bitstream_reading_and_writing.cpp	bitstream_read_logarithmic_real	numbers alone
+bitstream_reading_and_writing.cpp	bitstream_read_forward_and_up	a face of 20 in five bits: direction_unpack_unit_vector (packed_direction.cpp)
+bitstream_vectors.cpp	bitstream_read_direction_and_length	a face of 20 in five bits: here (packed_direction.cpp)
+game_engine_entity_definitions.cpp	c_ctf_globals_entity_definition::read_update	the defending team: here. The bomb's planter: ctf_player_index_from_absolute, against the players there are
+game_engine_entity_definitions.cpp	c_king_globals_entity_definition::read_update	the hill: no table; a hill without four markers changes nothing (s_hill_polygon::hill_set)
+game_engine_entity_definitions.cpp	c_territories_globals_entity_definition::read_update	a player's territory of eight: here (territory.cpp). The holders: territory_player_from_slot
+game_engine_entity_definitions.cpp	c_juggernaut_globals_entity_definition::read_update	a mask of 16 players
+game_engine_entity_definitions.cpp	stream_read_signed	numbers alone
+game_engine_entity_definitions.cpp	c_game_engine_statborg_entity_definition::read_update	numbers alone, for each of 16 players and eight teams
+game_engine_state_sync.cpp	game_engine_globals_read_update	the teams' masks and the team of each base: here
+game_results_record_and_updates.cpp	game_results_counters_decode	each value against its statistic's highest
+game_results_record_and_updates.cpp	stream_read_short	numbers alone
+game_results_record_and_updates.cpp	game_results_update_decode	loops of 16; whole records are copied into records of the same size
+join_and_election_messages.cpp	message_join_request_decode	the count of players: here (join_request.cpp)
+join_and_election_messages.cpp	message_join_abort_decode	identities alone
+join_and_election_messages.cpp	message_join_refuse_decode	the reason: compared, never looked up
+join_and_election_messages.cpp	leave_session_decode	identities alone
+join_and_election_messages.cpp	handoff_decode	the successor: compared with this machine's own place and identity
+join_and_election_messages.cpp	session_disband_decode	identities alone
+join_and_election_messages.cpp	host_decline_decode	identities alone
+join_and_election_messages.cpp	election_decode	the count of machines and both masks: here. The new host: looked for by its identity
+join_and_election_messages.cpp	election_refuse_decode	the reason: here
+join_and_election_messages.cpp	time_synchronize_decode	the kind: here
+link_connection.cpp	stream_begin_reading	numbers alone
+link_connection.cpp	link_connection_read_packet	the padding's size against its buffer: here
+link_connection.cpp	packet_stream_begin_writing	numbers alone
+message_type_and_size.cpp	network_message_read_header	the kind against the table of messages, the size against that message's least and most: here
+network_messages_connection.cpp	message_ping_decode	numbers alone
+network_messages_connection.cpp	message_pong_decode	the state: here
+network_messages_connection.cpp	message_broadcast_search_decode	identities alone
+network_messages_connection.cpp	message_broadcast_reply_decode	session_description_decode
+network_messages_connection.cpp	message_connect_request_decode	flags alone
+network_messages_connection.cpp	message_connect_refuse_decode	the reason: compared, never looked up
+network_messages_connection.cpp	message_connect_establish_decode	numbers alone
+network_messages_connection.cpp	message_connect_closed_decode	the reason: here
+network_messages_membership.cpp	message_membership_update_decode	both counts, each member, player, machine slot, controller and status: here. The leader: network_session_handle_membership_update
+network_messages_membership.cpp	message_peer_properties_decode	the states of loading and of the maps: here
+network_messages_membership.cpp	message_delegate_leadership_decode	identities alone
+network_messages_membership.cpp	message_player_add_decode	the slot and the controller: here
+network_messages_membership.cpp	message_player_refuse_decode	the slot: here
+network_messages_membership.cpp	message_player_remove_decode	the slot: here
+network_messages_membership.cpp	message_player_properties_decode	the slot and the controller: here
+network_messages_parameters.cpp	message_parameters_update_decode	each setting and the machine that passes voices on: at its end. The roster: 16 places each, players against the machines there
+network_messages_parameters.cpp	message_parameters_request_decode	each setting: at its end
+network_messages_parameters.cpp	message_countdown_timer_decode	the kind of delay: here
+network_messages_parameters.cpp	message_mode_acknowledge_decode	the mode: here
+network_messages_parameters.cpp	session_destination_decode	the kinds of address and network: here
+network_session_codecs.cpp	player_appearance_decode	colors, model and emblem: player_appearance_is_valid
+network_session_codecs.cpp	player_properties_decode	the name's end: read_word_string. The team of eight: player_configuration_verify, against the teams of the game
+network_session_codecs.cpp	matchmaking_session_decode	the count of groups is at most 15 of 16; the rest: matchmaking_session_is_valid
+network_session_codecs.cpp	game_variant_decode	each setting: game_variant_validate_or_reset
+network_session_description.cpp	session_description_decode	both counts of players and the ends of the names: here (game_in_the_list.cpp); the rest: session_description_valid. The appearances: player_color_from_index
+network_session_membership.cpp	session_summary_decode	both counts: here (party_summary.cpp)
+network_streams.cpp	c_network_message_stream::read_packet	a piece's size is at most its buffer of 32 bytes; its number: against the window of pieces, here
+network_streams.cpp	c_network_acknowledgement_stream::read_packet	at most 127 bits into four words
+network_streams.cpp	stream_begin_payload	numbers alone
+network_streams.cpp	stream_begin_writing	numbers alone
+out_of_band_packets.cpp	gateway_stream_begin	numbers alone
+out_of_band_packets.cpp	s_network_message_gateway::read_packet	network_message_read_header
+replication_entity_channel.cpp	stream_initialize	numbers alone
+replication_entity_channel.cpp	c_replication_entity_channel::read_blocks	the kind, the length of a chain and the count of blocks: here. An entity's number fits its 1,024 places
+replication_event_channel.cpp	c_replication_event_channel::read_blocks	the kind and the count of blocks: here
+simulation_entity_table.cpp	c_link_connection_own_client::read_packet	a flag alone
+simulation_entity_table.cpp	c_simulation_entity_database::read_creation	the kind fits its 32 places, and an empty one is refused. Its update later: apply_update (entity_update.cpp)
+simulation_event_dispatch_and_controls.cpp	c_control_replicator::read_blocks	the control's number and the count of blocks: here
+simulation_item_events.cpp	c_game_engine_request_boot_player_event::v10	both players: v11, against the players there are
+simulation_item_events.cpp	c_weapon_effect_event::v10	the kind of effect: here
+simulation_item_events.cpp	c_weapon_pickup_event::v10	both slots and the kind of pickup: here
+simulation_item_events.cpp	read_event_definition_index	a definition: against the scenario's list
+simulation_item_events.cpp	c_weapon_object_event::v10	the hand and the slot: here
+simulation_item_events.cpp	c_projectile_attached_event::v10	the node: v11 (hit_node.cpp)
+simulation_item_events.cpp	c_game_engine_event::v10	the group: here (event_group.cpp). The players: v11. The teams: game_engine_team_is_active. The territory: c_territories_game_engine::get_event_token_text (territory_name.cpp)
+simulation_item_events.cpp	c_projectile_effect_event::v10	the material: global_material_at
+simulation_item_events.cpp	c_weapon_fire_event::v10	the slot and the barrel: here. The node, and the barrel against the weapon's: v11. The lock's marker: unit_get_lock_on_target and projectile_get_target_point (shot_target.cpp)
+simulation_message_codecs.cpp	message_view_establishment_decode	the state: here
+simulation_message_codecs.cpp	message_player_acknowledge_decode	masks of 16 players
+simulation_message_codecs.cpp	message_synchronous_actions_decode	a mask of four players; each action: player_action_decode
+simulation_message_codecs.cpp	message_synchronous_join_decode	numbers alone
+simulation_message_codecs.cpp	message_synchronous_gamestate_decode	the size against the message's: here. The place of the piece: world_buffer_append. The state's own size: world_buffer_complete (join_data.cpp)
+simulation_message_codecs.cpp	message_game_results_decode	game_results_update_decode
+simulation_message_codecs.cpp	message_test_decode	numbers alone
+simulation_object_entities.cpp	c_turret_entity_definition::v13	an entity's number: simulation_entity_get_object
+simulation_object_entities.cpp	read_impact_scale	numbers alone
+simulation_object_entities.cpp	read_impact_definition	a definition: against the scenario's list
+simulation_object_entities.cpp	c_projectile_impact_effect_event::v10	the material: global_material_at
+simulation_object_entities.cpp	c_projectile_object_impact_effect_event::v10	the material: global_material_at. The node: v11 (hit_node.cpp)
+simulation_object_entities.cpp	item_type_read_update	flags alone
+simulation_object_entities.cpp	c_projectile_type::v15	flags alone
+simulation_object_entities.cpp	read_object_fraction	numbers alone
+simulation_object_entities.cpp	c_device_type::v15	numbers alone
+simulation_object_entities.cpp	c_weapon_type::v15	the objective's slot: here
+simulation_object_entities.cpp	c_projectile_type::v13	the player: here. The target's marker: projectile_get_target_point (shot_target.cpp)
+simulation_objects.cpp	read_object_scalar	numbers alone
+simulation_objects.cpp	simulation_object_read_update	the counts of regions and joints, and each region's state: here
+simulation_objects.cpp	simulation_object_read_creation	the definition and the map's item: here. The place in the scenario: simulation_object_create_from_scenario
+simulation_player_control_encoding.cpp	simulation_read_player_motion	an entity's number: simulation_entity_get_object
+simulation_player_control_encoding.cpp	read_aim_strength	numbers alone
+simulation_player_control_encoding.cpp	simulation_read_aim_target	the marker: unit_get_lock_on_target and projectile_get_target_point (shot_target.cpp)
+simulation_player_control_encoding.cpp	read_control_axis	numbers alone
+simulation_player_control_encoding.cpp	simulation_read_player_control	the weapon slots and the zoom: player_input_state_is_valid
+simulation_position_encoding.cpp	simulation_read_position	numbers alone, and always inside the level
+simulation_position_encoding.cpp	simulation_read_relative_position	numbers alone
+simulation_position_encoding.cpp	simulation_read_machines	a mask of 16 machines
+simulation_unit_entity_update.cpp	c_unit_type::v13	player_appearance_decode
+simulation_unit_entity_update.cpp	unit_update_read_weapon_definition	a definition: against the scenario's list
+simulation_unit_entity_update.cpp	c_unit_type::v15	the weapon slots for both hands: here (weapon_slots.cpp). The player, the actor and the objective: here. The seat: v31, against the vehicle's
+simulation_unit_events.cpp	c_unit_melee_initiate_event_definition::v10	the kind of blow: here
+simulation_unit_events.cpp	c_vehicle_trick_event_definition::v10	the trick: v11
+simulation_unit_events.cpp	c_unit_grenade_initiate_event_definition::v10	the kind of grenade: here
+simulation_unit_events.cpp	c_unit_vehicle_event_definition::v10	the seat, and the types of both objects: v11 of each event (boarding.cpp)
+simulation_unit_events.cpp	c_damage_section_response_event_definition::v10	the section, the response and its kind: v11
+simulation_unit_events.cpp	c_game_engine_player_entity_definition::v13	the player: here
+simulation_unit_events.cpp	c_game_engine_player_entity_definition::v15	the betrayer: apply_player_update, against the players there are
+simulation_unit_events.cpp	c_breakable_surface_group_entity_definition::v13	the group: here (surface_group.cpp)
+simulation_unit_events.cpp	c_breakable_surface_group_entity_definition::v15	a mask as wide as a group
+simulation_unit_events.cpp	event_read_scenario_definition	a definition: against the scenario's list
+simulation_unit_events.cpp	c_unit_grenade_release_event_definition::v10	the kind of grenade: here
+simulation_unit_events.cpp	c_breakable_surface_damage_event_definition::v10	the surface: v11 (broken_surface.cpp)
+simulation_unit_events.cpp	c_damage_aftermath_event_definition::v10	the player: v11. The node: havok_component_find_node_body, which takes the nearest below it. The kinds of damage and reaction: compared, never looked up
+simulation_unit_events.cpp	c_unit_pickup_event_definition::v10	the kind: compared, never looked up
+simulation_unit_events.cpp	c_unit_melee_damage_event_definition::v10	the surface, the material and the kind of damage: v11
+simulation_update_encoding.cpp	simulation_player_update_decode	both players, the kind, the controller and the gamepad: here
+simulation_update_encoding.cpp	player_action_decode	the objects: here (action_objects.cpp). The weapon slots, the grenade and the zoom: player_action_input_has_valid_values
+simulation_update_encoding.cpp	simulation_update_decode	the count of the players' changes: here
+simulation_vehicle_entity.cpp	c_object_type_definition::v13	a name alone
+simulation_world_and_updates.cpp	simulation_update_read_from_buffer	numbers alone

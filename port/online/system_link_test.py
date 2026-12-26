@@ -48,6 +48,8 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 import whole_game  # noqa: E402
 RUN_SECONDS = 90
 SOURCE = "system_link_test.cpp"
+# the one setting of the caller's that the copies get: how long a frame of the join takes (system_link_test.cpp)
+JOIN_FRAME = "PORT_ONLINE_TEST_JOIN_FRAME_MS"
 
 
 def options():
@@ -76,7 +78,7 @@ def options():
 
 def build(args, work, step):
     """{True: the Windows program, False: the Linux one}, as far as the run needs
-    them; None when one is not built."""
+    them; None when one is not built. Removes the old work folder even with --reuse."""
     programs = {}
     if args.mixed and os.path.exists(work):
         shutil.rmtree(work)
@@ -104,7 +106,7 @@ class Copy:
 
     def start(self, programs, wine):
         os.makedirs(self.folder)
-        env = whole_game.copy_environment(self.folder)
+        env = whole_game.copy_environment(self.folder, JOIN_FRAME)
         env.update(PORT_ONLINE_ADDRESS="127.0.0.1", PORT_ONLINE_PORT_BASE=str(self.base))
         if self.other:
             env["PORT_ONLINE_LINK_BASES"] = str(self.other)
@@ -118,9 +120,9 @@ class Copy:
         self.process = whole_game.start_copy(command, self.folder, env, wine[1] if self.on_windows else None)
 
     def end(self, deadline, tell_kind):
-        """Wait until the group's deadline, allowing Windows its extra grace
-        period. Print the end of the output and return whether the exit
-        status is zero. tell_kind labels Windows copies in mixed runs."""
+        """Waits for the copy, prints the end of its output and returns whether it exited successfully.
+        Gives a POSIX copy at least one second to finish before stopping it and gives Windows extra time to end itself.
+        tell_kind labels Windows copies in mixed runs."""
         if self.on_windows:
             code = whole_game.wait_windows(self.process, deadline + whole_game.WINDOWS_GRACE_SECONDS - time.time())
             code = whole_game.describe_windows_status(code) if code else code
@@ -166,12 +168,21 @@ def run(args, work, step):
         deadline = time.time() + RUN_SECONDS
         for copy in group:
             good = copy.end(deadline, args.mixed) and good
-    return good
+    return good and (args.no_join or took_the_frame(work))
+
+
+def took_the_frame(work):
+    """Whether the joining client says that it took the caller's JOIN_FRAME, where there is one."""
+    asked = os.environ.get(JOIN_FRAME)
+    if asked and "joining with a frame every %s ms" % asked not in whole_game.output_of(os.path.join(work, "join-client")):
+        print("the joining client did not take %s=%s" % (JOIN_FRAME, asked))
+        return False
+    return True
 
 
 def main():
     args = options()
-    test_settings.own(os.path.join(ROOT, "build", "port", "online-root"))
+    test_settings.own(os.path.join(ROOT, "build", "port", "online-root"), keep=(JOIN_FRAME,))
     work = os.path.join(ROOT, "build", "port", args.tag,
                         "system-link" + ("-mixed" if args.mixed else "-windows" if args.windows else ""))
     step = whole_game.Steps()

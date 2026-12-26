@@ -133,9 +133,9 @@ struct sound_mix {
 /* What a one-pole filter keeps: its last input and its low band. */
 struct sound_split { double previous, low; };
 
-/* One step of it. Inline, since the rooms take it for every line and frame,
-   and a 32-bit function gives its double back through the x87 unit's stack,
-   which is slow beside the SSE2 arithmetic. */
+/* Advances the one-pole filter by one sample and gives its low band.
+   Inline, since the rooms take this step for every line and frame, and a 32-bit function
+   gives its double back through the x87 unit's stack, which is slow beside the SSE2 arithmetic. */
 static inline double sound_low_band(struct sound_split *s, double input, double step)
 {
     s->low = step * (input + s->previous) + (1 - 2 * step) * s->low;
@@ -143,8 +143,8 @@ static inline double sound_low_band(struct sound_split *s, double input, double 
     return s->low;
 }
 
-/* Once a block, for what a filter keeps: a value too small for a float counts
-   as silence. Left alone it would never get to zero, since each step among
+/* Once a block, for what a filter keeps: a value too small for a normal float counts
+   as silence. Left alone it may never get to zero, since each step among
    the smallest numbers rounds back to the same one, and a processor can take
    a hundred times as long over those. */
 static inline void sound_settle(double *kept)

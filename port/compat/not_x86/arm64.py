@@ -7,7 +7,7 @@
 The game's records and map files hold addresses of 4 bytes, so its code has to keep them, and a phone of today runs
 64-bit programs only. Both go together: an address below 4 GB fits in 4 bytes, and the processor's 64-bit registers take
 it with zeros above. So the game's objects are 64-bit code that keeps an address in 4 bytes wherever it lies in memory,
-and everything they can point to has to lie below 4 GB: the program, its data, the memory and the threads' stacks.
+and everything they can point to has to fit in one 4 GB window, at zero on Linux and higher on macOS.
 
 clang has no such target for Linux, so an object takes four steps:
 
@@ -21,7 +21,7 @@ clang has no such target for Linux, so an object takes four steps:
    (ELFCLASS32), which lld does not link. The text says ".word NAME" for an address in 4 bytes, and a 64-bit object has a
    relocation for that too (R_AARCH64_ABS32), which the linker refuses if the address does not fit.
 
-What a 64-bit C function and a function of the game see of each other is in README.md beside this file."""
+What a 64-bit C function and a function of the game see of each other is in docs/arm64.md."""
 
 import argparse
 import os
@@ -87,11 +87,11 @@ def values_type(value):
 
 
 def variadic(function):
-    """A function that takes any number of values finds them through one pointer that goes from value to value: 4 bytes
-    each, 8 for a double or a 64-bit number at a multiple of 8. The first step has written the game's side of that
-    already. 64-bit ARM hands such values over in registers instead, and its list is a record of five fields. So the
-    caller writes the values into its own frame in the way the first step reads them, and hands their address over as
-    one last pointer. Both sides are the game's own, or a function of the port made for it (OUTSIDE)."""
+    """Rewrites variadic definitions and calls to pass the extra arguments through one final pointer.
+    Native 64-bit ARM passes arguments in registers and uses a five-field argument list. The game's 32-bit
+    code already reads through one pointer, so the caller packs the arguments in its own frame in that layout.
+    Words take 4 bytes. Doubles and 64-bit integers take 8 bytes at multiples of 8. Both sides use this
+    convention, including the port's C functions with the OUTSIDE prefix."""
     if "musttail call" in function:
         # a table's stand-in for a member function: it hands all registers on as they came
         return function
@@ -120,11 +120,13 @@ def variadic(function):
             ", ".join(values[:len(fixed)] + ["ptr noundef " + area]), end)])
 
     body = VARIADIC_CALL.sub(call, body)
-    return head + "\n" + "".join(places) + body
+    label = re.match(r"%s:[^\n]*\n" % NAME, body)       # the first block's, where clang keeps the names
+    start = label.end() if label else 0
+    return head + "\n" + body[:start] + "".join(places) + body[start:]
 
 
 def convert(code, numbers=lambda code: code):
-    """The first step's text for the new processor. numbers: port/probe.py's pc_numbers, a PC's answers where C++ has none
+    """The first step's text for the new processor. port/probe.py supplies numbers for console roundings and pc_numbers.
 
     1. The names of the processor and the layout, and the first one's calling convention, which this one does not have.
        And every name is said to lie in the program itself (dso_local): otherwise its address is read from a table of
@@ -133,7 +135,7 @@ def convert(code, numbers=lambda code: code):
        instructions for it (ldar, stlr) stop the program at an address that is not a multiple of the value's size, and
        the game keeps such values at such addresses.
     3. Variable arguments (variadic, above).
-    4. A record that a function returns is written where a hidden first pointer says, as on an x86 and on 32-bit ARM.
+    4. A record returned through a hidden pointer keeps that pointer first, as on an x86 and on 32-bit ARM.
        64-bit ARM has a register of its own for that pointer (x8), and the game has calls that name the hidden pointer
        as an ordinary argument, as an x86 lets them.
     5. A narrow value, a bool or a short, arrives with nothing said about the register's other bits, as 64-bit C code

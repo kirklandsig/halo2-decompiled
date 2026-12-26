@@ -222,7 +222,7 @@ def main():
             run("codesign", "--force", "--sign", "-", path)
         run("codesign", "--verify", "--deep", "--strict", app)
         if output.exists():
-            os.rename(output, work / "old")  # a game running from it keeps its files
+            os.rename(output, work / "old")  # the old bundle goes with the temporary folder
         os.rename(app, output)
     print("%s: %d libraries, for macOS %s or later" % (output, len(libraries), minimum))
     print("For testers, make a disk image of it with port/macos/dmg.sh.")

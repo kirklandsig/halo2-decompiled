@@ -6,7 +6,7 @@
 
 /* What the last draw set in the command buffer; stencil has the two masks and the reference. The next
    draw records only what differs, as a driver keeps every command, llvmpipe in memory of its own. The
-   state survives a change of render pass. Every pipeline takes the viewport and the scissor from the
+   state survives a change of render pass. Every graphics pipeline takes the viewport and the scissor from the
    commands, but some have the blend colour and the stencil's values fixed, so those are set again
    after a change of pipeline. All of it is forgotten when recording begins, and after any other
    command that binds a pipeline or sets the viewport (port_vk_state_forget). */
@@ -79,7 +79,7 @@ static VkResult port_vk_wait_fence(int at)
 /* gives these command buffers (GIVEN of them, or 0) and waits for everything
    the card was given; *what says what failed. Where the card has no memory
    to take them, what it was given before is waited for all the same: the
-   caller lets go of what those commands use */
+   caller lets go of what those commands use unless the device already hangs */
 static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *commands, char const **what)
 {
 	VkFence fences[PORT_VULKAN_SUBMITS + 1];
@@ -119,10 +119,9 @@ static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *command
 	return waited != VK_SUCCESS ? waited : taken;
 }
 
-/* The driver of a hung device may still be using what it was given. A call that destroys any of that
-   could wait for ever, or free it while it is in use. So port_vk_leave_all(1) puts a function that does
-   nothing in the place of those calls, and port_vk_release only forgets the handles; what the device
-   held stays taken. port_vk_leave_all(0) puts the driver's calls back for the next device. */
+/* Does nothing in place of a hung device's destroy and free calls. The driver may still be using the
+   resources, so releasing them could wait forever or free them while in use. port_vk_leave_all(1) installs
+   this substitute, port_vk_release forgets the handles, and port_vk_leave_all(0) restores the driver's calls. */
 static void PORT_VKAPI port_vk_leave_one(VkDevice device, uint64_t handle, void const *with)
 {
 	(void)device;
@@ -287,7 +286,7 @@ static void port_vk_held_give(void)
 	port_vk_merge_counts[0]++;
 }
 
-/* ends the render pass a draw left open, if any */
+/* ends the render pass a draw or clear left open, if any */
 static void port_vk_close_pass(void)
 {
 	if (!port_vk_open_colour && !port_vk_open_depth)
@@ -312,8 +311,8 @@ static int port_vk_clears_all(struct port_vulkan_image const *image)
 		image->cleared.rect.extent.height == image->height;
 }
 
-/* Reuse the open pass if its attachments match. Otherwise close it and start a new one.
-   Pass NULL for an absent attachment. Each image must already be in its attachment layout.
+/* Opens a render pass on the color image, the depth buffer or both, keeping the current pass if they match.
+   An absent attachment is NULL. Each image must already be in its attachment layout.
    A pending full clear replaces the initial load. A partial clear runs immediately after it. */
 static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan_image *depth)
 {

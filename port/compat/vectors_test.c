@@ -1,8 +1,6 @@
-/* Compare the portable vector operations in not_x86/emmintrin.h with
-   x86 instructions on the same inputs. On other processors the driver
-   compares checksums with the x86 run. Floating-point comparisons accept
-   any two NaNs because processors can propagate different operands.
-   The ordered operations also check which NaN the instruction returns. */
+/* Compares portable vector operations with x86 instructions for x86_in_c_test.py, which compares checksums
+   across processors. Floating-point comparisons accept any two NaNs because processors can propagate
+   different operands. The ordered operations also check which NaN the instruction returns. */
 
 #include <fenv.h>
 #include <stdint.h>
@@ -29,8 +27,8 @@ static uint32_t any(void)
 	state ^= state << 17;
 	return (uint32_t)(state >> 16);
 }
-/* Mix arbitrary bit patterns with ordinary floats, multiples of 0.5,
-   converted integers and special cases near conversion and rounding limits. */
+/* Generates a word of vector test input from arbitrary bits, ordinary floats, multiples of 0.5,
+   converted integers or special cases near conversion and rounding limits. */
 static uint32_t word(void)
 {
 	static uint32_t const parts[] = {0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x00800000, 0x7f7fffff, 0xff7fffff, 0x7f800000,
@@ -72,6 +70,7 @@ static int call_count, at;
 
 static int not_number(uint32_t v) { return (v & 0x7fffffff) > 0x7f800000; }
 enum comparison { exact_bits, four_floats, two_doubles };
+/* Compares the vector results, updates the C result's checksum and saves the first mismatch for each operation. */
 static void compare(char const *name, enum comparison kind)
 {
 	int i, same = 1;
@@ -144,7 +143,7 @@ static void setting(void)
 
 static void loading(int count)
 {
-	char room[64] __attribute__((aligned(16))); /* Offset both operands from a 16-byte boundary. */
+	char room[64] __attribute__((aligned(16))); /* Offset the unaligned loads from a 16-byte boundary. */
 	int k = 4 * (1 + (count & 1));
 	memcpy(room + k, &a, 16);
 	memcpy(room + k + 16, &b, 16);
@@ -289,8 +288,8 @@ static void from_numbers(void)
 	PS(cvtsd_ss, a.ps, b.pd);
 }
 
-/* Use explicit x86 instructions to fix the operand order.
-   Compare every bit, including the sign and payload of a propagated NaN. */
+/* Tests ordered vector multiplication and addition bit for bit, including the sign and payload of a propagated NaN.
+   Explicit x86 instructions fix the operand order. */
 static void ordered_steps(void)
 {
 	__m128 product = a.ps, sum = a.ps;

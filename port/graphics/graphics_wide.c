@@ -27,7 +27,7 @@
      t + (other - t) * 0 gives t.
    - Skip the level of detail when it cannot affect the read (any_level).
 
-   For unsupported reads or a level of detail that is NaN, port_wide_alone
+   For unsupported reads or a NaN in the level calculation, port_wide_alone
    uses the same inputs to read textures one pixel at a time. The combiners
    still run on groups of four. The plan and code checks disable this path.
 
@@ -96,9 +96,9 @@ static enum port_form port_form_best(int without_avx2)
 #endif
 }
 
-/* 4 selects four pixels. halves rules out AVX2, so the processor uses
-   two groups of four if available, otherwise four pixels. The check
-   prefix leaves this choice unchanged. */
+/* Chooses how many pixels to shade at once and how to group them on this processor.
+   HALO2_PORT_PIXEL_WIDE=4 selects four pixels. halves rules out AVX2 and uses two groups of four
+   if available, otherwise four pixels. The check prefix leaves the choice unchanged. */
 enum port_form port_form(void)
 {
 	static int kept = -1;
@@ -488,6 +488,8 @@ static inline __attribute__((always_inline)) void port_wide_fetch_swizzled(
    texel in every level has the same colour. Filtering that colour with
    itself gives it back exactly. port_raster_alike_holds checks each
    triangle's coordinates before the rasteriser relies on this.
+   The game binds a small white, black or gray texture when a program
+   asks for a texture the material lacks.
 
    Mark these stages in plan->alike and save their colours for the
    combiners. They need no coordinates, level of detail or texture reads.
@@ -542,8 +544,8 @@ unsigned port_pixel_plan_alike(struct port_pixel_plan const *plan)
 	return plan->alike;
 }
 
-/* whether a span of the draw side by side asks a triangle's planes for a
-   cube map's or a dot-product read's level (port_lod_planes' NEEDS) */
+/* whether to keep a triangle's planes for cube maps and dot-product
+   reads (port_lod_planes' NEEDS), or for stages read pixel by pixel */
 int port_pixel_plan_points(struct port_pixel_plan const *plan)
 {
 	return plan->points || plan->cube_lods || plan->wide == 2;
@@ -665,14 +667,9 @@ static port_wide_fetch port_wide_fetch_of(int read, int kind)
 	}
 }
 
-/* Build a swizzled volume's levels and three offset tables per level.
-   Leave t->fetch_volume NULL if the volume needs per-pixel reads.
-
-   port_swizzle3 interleaves the low bits of x, y and z, skipping each
-   coordinate when its bits run out. places[k] marks the bits belonging
-   to coordinate k. Set the other bits before adding 1 so the carry
-   skips them, then mask them off. OR the three table entries to get
-   the texel offset. */
+/* Builds a swizzled volume's levels and offset tables and selects its reader, leaving t->fetch_volume NULL
+   for per-pixel reads. Each table holds one coordinate's bits in their swizzled positions. Setting the other
+   bits before adding one lets the carry skip them. The three entries OR together to give the texel offset. */
 static void port_wide_volume_of(struct port_plan_texture *t, struct port_sampler const *s, DWORD levels)
 {
 	unsigned used[3] = { 0, 0, 0 };
@@ -748,10 +745,9 @@ static int port_wide_grey_of(int grey, int borders, DWORD word)
 	return borders && (word & 0xffffff) != red * 0x010101u ? 0 : grey;
 }
 
-/* Return a safe upper bound on rho, the squared change in texels per
-   pixel, for skipping the minification test. With bias B, minification
-   starts when 0.5 * log2(rho) + B > 0. Leave room for rounding in the
-   logarithm. Return 0 when there is no safe bound. */
+/* Returns a safe upper bound on rho, the squared change in texels per pixel, for skipping the minification
+   test. Unless minification is forced, it starts when 0.5 * log2(rho) + B > 0 for nonzero bias B or when
+   rho > 1 for zero bias. The bound allows for rounding in the logarithm and is zero when no bound is used. */
 static float port_plan_near_most(float const numbers[8])
 {
 	if (numbers[6] > 0.5f || !(numbers[2] > -16.0f && numbers[2] < 16.0f))
@@ -896,8 +892,8 @@ static int port_wide_texture_of(struct port_pixel_plan *plan, struct port_pixel_
 	return t->fetch || t->fetch_volume || t->shadow;
 }
 
-/* the flat stages whose level of detail an earlier one's numbers give too
-   (LIKE) */
+/* the flat stages that can share an earlier one's level of detail if
+   their coordinate planes match (LIKE) */
 static void port_wide_like_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD stage, i;
@@ -913,13 +909,10 @@ static void port_wide_like_of(struct port_pixel_plan *plan, struct port_pixel_st
 	}
 }
 
-/* Choose how to shade this draw's spans. plan->wide selects the path.
-   0  Draw one pixel at a time.
-   1  Run the texture stages and combiners in parallel across pixels.
-   2  Read textures per pixel, then run the combiners in parallel.
-   3  As for 1, with dot products whose levels of detail depend on
-      earlier texture reads.
-   plan->wide_reads records which inputs the rasteriser must supply. */
+/* Chooses how to shade this draw's spans and records the inputs for wide shading in plan->wide_reads when enabled.
+   plan->wide selects the ordinary rasterizer path (0), parallel texture stages and combiners (1), per-pixel
+   texture reads with parallel combiners (2), or parallel shading with dot products that use earlier stages'
+   results (3). */
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD u;
@@ -1182,7 +1175,7 @@ static struct port_even_rows *port_even_rows_ready(void)
 }
 
 /* where a stage's texels lie as words in rows: in the texture itself, or in its level
-   kept worked out; 0 when it is not kept */
+   kept worked out; 0 when neither is available */
 static int port_even_words(struct port_plan_texture const *t, BYTE const **bits, size_t *pitch)
 {
 	struct port_plan_level const *l = &t->level[0];

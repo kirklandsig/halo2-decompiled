@@ -91,8 +91,8 @@ def stretches_cleared():
 
 @check
 def stretches_awaited():
-    """At volume 9075, move back and wait for the enemies. After AWAIT_MOST ticks, hunt until CLEAR_MOST.
-    A unit restored beyond the waiting area continues ahead."""
+    """At volume 9075, move back and wait for the enemies, but not for armoured ones, nor where one stands. After AWAIT_MOST
+    ticks, hunt until CLEAR_MOST. A unit restored beyond the waiting area continues ahead."""
     x, y, z = back = stretches.AWAIT[9075]
     foe = [9, 222, 3, (x + 9.0, y, z), 3, 1.0]
     d = unit(Stretches, goal=HALL, actors=[foe])
@@ -102,6 +102,14 @@ def stretches_awaited():
     assert got == [("go", back), "stop", "hunt", "hunt", "hunt", "hunt", "walk"], got
     beyond = unit(Stretches, goal=HALL, actors=[foe])
     assert walked(beyond, (20000, away[2], 9075), (20010, away[1], 9075)) == ["walk", "walk"]
+    hard = unit(Stretches, goal=HALL, actors=[foe], armoured={foe[1]})
+    assert walked(hard, (20000, back, 9075), (20000 + stretches.QUIET, back, 9075)) == ["stop", "walk"], hard.calls
+    other = [10, 230, 3, (x + 12.0, y, z), 3, 1.0]
+    for stands, did in ((foe[3], ("go", back)), ((x + 2.0, y, z), "hunt")):
+        held = unit(Stretches, goal=HALL, actors=[[*foe[:3], stands, 3, 1.0], other], armoured={foe[1]})
+        assert walked(held, (20000, away[1], 9075)) == [did], (stands, held.calls)      # (not back to where an armoured one is)
+    held.s["rush"] = 20000
+    assert walked(held, (20001, away[1], 9075)) == ["walk"], "a run that stops"
 
 
 @check

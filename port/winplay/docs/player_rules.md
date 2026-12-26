@@ -21,10 +21,9 @@ busy machine draws a menu frame every few seconds, so:
 The run reads a changed copy of the script; port/play's file stays as it is. `--then` puts a second script after the
 first, `--then-repeat` repeats it to the time limit.
 
-**Who plays the pad** (`--pad`): `script`, the program's own script reader, as port/play uses it; `follow`, the same
-reader on a copy that it goes on reading, to which the harness adds lines while the run goes; `live`, the harness
-itself, through a stand-in gamepad library. `script` is the default. `--answer-view` works with `live` by
-watching the camera. Answering by the level's counts or going on to the control needs `follow`.
+**Who plays the pad** (`--pad`): `script`, the program's own script reader, as port/play uses it, is the default;
+`follow` is the same reader on a copy that it goes on reading, to which the harness adds lines while the run goes. The
+answers below need `follow`.
 An answer holds the stick for a number of gamepad reads. When a frame takes less than two game ticks,
 the harness allows two ticks per read so the game has time to act on the push.
 
@@ -34,17 +33,15 @@ Each answer is an option of its own. [The whole campaign](running.md#the-whole-c
 them together, which needs `--pad follow`. The report gives them in the order they ran.
 
 - **`--answer-view`**: the second level asks the player to look up, down, up and down. Each answer is a few short taps
-  of the look stick, judged by the level's own two counts (`--look-by counts`): once the view is 15 degrees past level
+  of the look stick, judged by the level's own two counts: once the view is 15 degrees past level
   the way asked, the test passes. Looking the wrong way can select inverted look. The harness shortens its
   taps at 8 degrees and waits for the count without tapping at 30 degrees.
   Then the player walks, in a widening square, until the next answer takes over.
 - **`--answer-device`** walks to the tutorial's control and faces it. The harness tries places 0.75, 0.6 and
   0.45 from its centre, first in front and then from other angles. It waits until the control can be used
   and presses the action button. A device group reading of 0.99 or more counts as success.
-- **`--answer-volume`**, **`--volume-next`**: walks back by the player's own path into the volume the level waits for
+- **`--answer-volume`** walks back by the player's own path into the volume the level waits for
   next, is lifted to the next floor, and walks into the volume there. A ride ends the level.
-- **`--answer-follow`** walks after the guide once the control is used. Choose it in place of
-  `--answer-volume` and `--volume-next`. It cannot lead into `--answer-level`.
 - **`--answer-revert`**: should the player die there, the look tests come again and are answered again.
 
 ## What a level waits for (`--answer-level`)
@@ -97,8 +94,7 @@ as they run, and with them the volume each one tests.
    file's way.
 
 The harness points the move stick at the next place. It estimates how long to hold it from the distance
-earlier pushes moved the unit. It steers by the unit's own record. `--camera-walk` uses the camera,
-whose direction can be as old as the last frame drawn.
+earlier pushes moved the unit. It steers by the unit's own record.
 
 After three pushes in a row that gain nothing, or eight tries at one place, the harness can skip a place
 almost reached or go back one place. It allows up to three steps back on a route from the file and none
@@ -114,7 +110,7 @@ quit. After a fall it allows 12 s to find a way back. If the unit is still more 
 with no route or plan pending, it goes back to the checkpoint. Progress includes a new place, the next
 place of a way, a wait passed, a script that does something else, a fight, a weapon fetched. The clock stands still at a
 door that a group keeps shut, for 900 s at one door. Three times in a row from one checkpoint at most; then it is let
-be. `--no-go-back` turns this off.
+be.
 
 ## Fights
 
@@ -136,7 +132,7 @@ be. `--no-go-back` turns this off.
   per fight at a shielded enemy or a group, from 2.8 to 7.5 away (4.5 to 7.5 on a deck).
 - **Distance.** The unit backs away while firing at a shielded enemy within 3.5 if it has room behind it.
   With nothing loaded it strikes an enemy within 1.1.
-- **Retreat** (`--no-retreat` turns it off). With a shield under 0.45 the unit can retreat if no visible
+- **Retreat.** With a shield under 0.45 the unit can retreat if no visible
   enemy is within 3.0, or 2.0 with cover nearby. It stays put within 2.5 of the box's centre. It goes back along
   its own track to where its shield was last whole, or by a `cover` line's places, stands until it is whole again, and
   goes on. A track begins anew at a jump or a fall; one shorter than 4.0 is replaced by the way's own places, for 8.0.

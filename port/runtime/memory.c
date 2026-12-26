@@ -134,7 +134,7 @@ static int port_region_overlaps(uintptr_t address, size_t size)
 /* ---- virtual memory ---- */
 
 /* The game's cache allocator compares a pointer as a signed number.
-   Keep allocations without a requested address below 0x80000000. */
+   Prefer addresses below 0x80000000 for allocations without a requested address. */
 
 PORT_EXPORT(VirtualAlloc, "_VirtualAlloc@16");
 LPVOID WINAPI port_VirtualAlloc(LPVOID address, SIZE_T size, DWORD allocation_type, DWORD protection)
@@ -186,7 +186,7 @@ BOOL WINAPI port_VirtualFree(LPVOID address, SIZE_T size, DWORD free_type)
    Every range the port needs at an address of its own, held from the
    program's start until its user asks for it: a reservation, with no
    access and nothing behind it. A place starts and ends on a unit
-   boundary (64 KB on Windows, a page on Linux). The game's memory ends
+   boundary (64 KB on Windows, 16 KB with PORT_LOW_IMAGE, otherwise 4 KB). The game's memory ends
    inside a 64 KB unit (0x83145000), whose rest the graphics memory's
    first view takes, and Windows gives a unit to one allocation only: so
    there the first place ends at the last boundary (0x83140000) and the
@@ -292,7 +292,7 @@ int port_places_hold(int given)
 	return lacking;
 }
 
-/* new starts were made, and none had every place (places_windows.c) */
+/* how many new starts were made when restarting failed (places_windows.c) */
 void port_places_tried(int count, const char *holder)
 {
 	port_again_count = count;
@@ -336,7 +336,8 @@ static pthread_mutex_t port_twin_lock = PTHREAD_MUTEX_INITIALIZER;
 /* the block was asked for at both its addresses and could not be had */
 static int port_twin_lacking;
 
-/* the reservation as the calls below use it, once the places are held */
+/* Sets up the game's physical memory reservation from the address ranges held at startup.
+   Gives up the reservation if the part shared with the first graphics view could not be held. */
 static void port_places_start(void)
 {
 	uintptr_t start = PORT_PHYSICAL_BASE | PORT_PHYSICAL_START;
@@ -346,7 +347,7 @@ static void port_places_start(void)
 		return;
 	if (split < end && !port_places[PORT_PLACE_FIRST_VIEW].held)
 	{
-		/* all or nothing: XPhysicalAlloc then maps the block where it can */
+		/* all or nothing: XPhysicalAlloc then tries the fixed address without a reservation */
 		port_pages_free(port_places[PORT_PLACE_GAME].start, port_places[PORT_PLACE_GAME].length);
 		port_places[PORT_PLACE_GAME].held = 0;
 		return;
@@ -367,7 +368,7 @@ __attribute__((constructor(101))) static void port_physical_reserve(void)
 }
 #elif defined(PORT_APP)
 /* an app is a part of a program that is there already: it cannot start again
-   for a place that is taken, and has no terminal and no log of its own */
+   for a place that is taken, and keeps its log in the app's session */
 __attribute__((constructor(101))) static void port_app_start(void)
 {
 	int i = 0;
@@ -395,9 +396,9 @@ __attribute__((constructor(101))) static void port_linux_start(int argc, char **
 	if (port_start_beside)
 		port_start_beside(argc, argv, envp); /* a double click on the program: play.sh takes over */
 	if (port_settings_load)
-		port_settings_load(); /* before anything reads a setting; its lines wait for a place to go */
+		port_settings_load(); /* before the player's log starts; its lines wait for a place to go */
 	if (port_player_start)
-		port_player_start(); /* before any line, and any file, of the program */
+		port_player_start(); /* before the first lines go to the player's log */
 	if (port_settings_say)
 		port_settings_say();
 	port_linux_places(argv, port_again_holder);
@@ -436,7 +437,7 @@ static uintptr_t port_reservation_page(uintptr_t address)
    below the tail's boundary committed in the reservation; above it
    committed in the tail's own reservation, or, when the twin block holds
    the tail, the block's pages zero-filled and given the protection
-   (they are committed already). Whether it worked. */
+   where possible (a shared 16 KB page stays writable). Whether it worked. */
 static int port_reservation_commit(uintptr_t address, size_t length, int protection)
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);
@@ -463,7 +464,7 @@ static int port_reservation_commit(uintptr_t address, size_t length, int protect
 }
 
 /* pages of the reservation given back to it, in each part (in the twin
-   block they stay, without access, until the next commit) */
+   block they stay, without access except on a shared 16 KB page, until the next commit) */
 static int port_reservation_decommit(uintptr_t address, size_t length)
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);
@@ -515,6 +516,10 @@ static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, siz
 		}
 	}
 #endif
+	/* the graphics memory's first place has the end of the game's: what keeps the one out keeps out both,
+	   and has been said */
+	if (__atomic_load_n(&port_twin_lacking, __ATOMIC_ACQUIRE))
+		port_places_end();
 	port_host_place_holder((const void *)start, length, holder, sizeof(holder));
 	snprintf(line, sizeof(line), "the game's memory (0x%08lx to 0x%08lx) could not be had: %s; the game "
 		"cannot run without it. " PORT_PLACE_HELP, low, high, holder);
@@ -558,12 +563,13 @@ void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWO
 	if (result != wanted)
 		port_region_remove(wanted, 0);
 	pthread_mutex_unlock(&port_physical_lock);
-	if (result != wanted)
-		port_physical_refused((uintptr_t)wanted, length); /* ends the program */
 	/* the graphics memory was asked for and could not be had, which has
-	   been said: the game writes there soon (host_memory.h) */
+	   been said: the game writes there soon (host_memory.h). On Windows the
+	   game's memory can be lacking with it, as the two share a unit */
 	if (__atomic_load_n(&port_twin_lacking, __ATOMIC_ACQUIRE))
 		port_places_end();
+	if (result != wanted)
+		port_physical_refused((uintptr_t)wanted, length); /* ends the program */
 }
 
 /* the host code's call for memory with a new user (host_memory.h), or
@@ -589,7 +595,8 @@ void WINAPI port_XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection)
 		return;
 	}
 	uintptr_t low = start, high = end;
-	/* A larger host page may also hold a writable neighbour. */
+	/* A larger host page may also hold a writable neighbor.
+	   The callback still gets the whole range rounded out. */
 	if (page > 4096 && (protection & 0xff) == PAGE_READONLY)
 	{
 		low = ((uintptr_t)address + page - 1) & ~(uintptr_t)(page - 1);
@@ -718,8 +725,8 @@ static int port_tail_allocated(void)
 	return port_region_overlaps(port_tail, port_reserved_start + port_reserved_length - port_tail);
 }
 
-/* whether a view of the block stands in a range already */
-static int port_twin_stands_in(uintptr_t from, uintptr_t to)
+/* whether the range overlaps a place already in use by a view */
+static int port_twin_overlaps(uintptr_t from, uintptr_t to)
 {
 	int i;
 	for (i = PORT_PLACE_FIRST_VIEW; i < PORT_PLACES; i++)
@@ -736,7 +743,7 @@ static int port_twin_lacks_place(int place)
 }
 
 /* the block is there: its places are in use, and the game's part of it waits
-   without access for XPhysicalAlloc, as the reservation did */
+   without access for XPhysicalAlloc, except on a shared 16 KB page */
 static void port_twin_placed(int first_place, int second_place)
 {
 	if (first_place >= 0)
@@ -766,7 +773,7 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 	first_place = port_twin_place(a - lead, size);
 	second_place = second ? port_twin_place(b - lead, size) : -1;
 	/* a place the block itself has already is no fault */
-	ours = port_twin_stands_in(a - lead, a + length) || (second && port_twin_stands_in(b - lead, b + length));
+	ours = port_twin_overlaps(a - lead, a + length) || (second && port_twin_overlaps(b - lead, b + length));
 	if (first_place == PORT_PLACE_FIRST_VIEW && port_tail &&
 		(a < port_reserved_start + port_reserved_length || port_tail_allocated()))
 	{

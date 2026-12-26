@@ -1,8 +1,8 @@
 /* port/runtime/saves.c: the files inside a save. The game writes a file over
    the old one, its signature last. Here it writes beside the old one: the new
    file is flushed, renamed to .port-whole and then to the name it is to have.
-   Where a rename fails, the next start still puts what is left there in its
-   place. On a full disk the room kept for a campaign is given up, or the new
+   Where a rename fails, the next start still tries to put what is left there
+   in its place. On a full disk the room kept for a campaign is given up, or the new
    file is gathered in memory for one write in place at its close.
    save_folders.h names the files about the saves' folders. */
 
@@ -63,7 +63,7 @@ int port_file_of_save(const char *host_path)
 
 static void port_side_name(const char *host_path, char *side, size_t size)
 {
-	static unsigned long number; /* threads that make it at once make the same or the last */
+	static unsigned long number; /* threads that make it at once use the first number that takes */
 	if (!__atomic_load_n(&number, __ATOMIC_RELAXED))
 	{
 		struct timespec now;
@@ -82,7 +82,7 @@ static void port_side_name(const char *host_path, char *side, size_t size)
 
 /* ---- room for one more campaign ---- */
 
-static int port_save_room_given; /* given up by this program and not made again yet */
+static int port_save_room_missing; /* no room kept yet, or given up and not made again */
 
 /* the room given up for a file of a save: whether there was any */
 static int port_save_room_give(const char *host_path)
@@ -92,7 +92,7 @@ static int port_save_room_give(const char *host_path)
 	snprintf(path, sizeof(path), "%.*s" PORT_SAVE_ROOM_FILE, (int)(name - host_path) - 8, host_path);
 	if (unlink(path) != 0)
 		return 0;
-	__atomic_store_n(&port_save_room_given, 1, __ATOMIC_RELAXED);
+	__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
 	return 1;
 }
 
@@ -110,7 +110,7 @@ void port_save_room_keep(const char *host_root)
 	snprintf(path, sizeof(path), "%s/" PORT_SAVE_ROOM_FILE, host_root);
 	if (lstat(path, &status) == 0 && status.st_size == PORT_SAVE_ROOM)
 		left = 0;
-	__atomic_store_n(&port_save_room_given, left != 0, __ATOMIC_RELAXED);
+	__atomic_store_n(&port_save_room_missing, left != 0, __ATOMIC_RELAXED);
 	if (statvfs(host_root, &disk) != 0)
 	{
 		errno = e;
@@ -119,7 +119,7 @@ void port_save_room_keep(const char *host_root)
 	room = (uint64_t)disk.f_bavail * disk.f_frsize;
 	/* never the room that the game misses then: with it the player signs in */
 	if (!left && room < PORT_SAVE_ROOM_WANTED && room + PORT_SAVE_ROOM >= PORT_SAVE_ROOM_WANTED && unlink(path) == 0)
-		__atomic_store_n(&port_save_room_given, 1, __ATOMIC_RELAXED);
+		__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
 	/* (no try where it cannot work: it would fill the disk for a moment) */
 	if (!left || room < PORT_SAVE_ROOM || (room >= PORT_SAVE_ROOM_WANTED && room - PORT_SAVE_ROOM < PORT_SAVE_ROOM_WANTED))
 	{
@@ -141,7 +141,7 @@ void port_save_room_keep(const char *host_root)
 		if (close(file) != 0 || left > 0)
 			unlink(path); /* no part of it: the player's own files need the room */
 		else
-			__atomic_store_n(&port_save_room_given, 0, __ATOMIC_RELAXED);
+			__atomic_store_n(&port_save_room_missing, 0, __ATOMIC_RELAXED);
 	}
 	errno = e;
 }
@@ -318,10 +318,10 @@ static int port_same_save(const char *a, const char *b)
 	return got == 2 && memcmp(marks[0], marks[1], sizeof(marks[0])) == 0;
 }
 
-/* whether the side file SIDE holds a later save than the game's file, which is
-   missing, not whole or older. Every side file begins as a copy of the save
-   there is: one that still is the same save may be another program's, which
-   has just begun to write it */
+/* whether the side file SIDE should replace the game's file, which is
+   missing, not whole, older or different in the same clock tick. A side file
+   that begins as a copy and still is the same save may be another program's,
+   which has just begun to write it */
 static int port_side_is_last(const char *side, const char *host_path)
 {
 	struct stat made, there;
@@ -475,8 +475,9 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 {
 	char side[PORT_SAVE_PATH_SIZE];
 	struct stat status;
-	const int there = lstat(host_path, &status) == 0;
-	int from = -1, to;
+	int there, from = -1, to;
+	port_make_writable(host_path);
+	there = lstat(host_path, &status) == 0;
 	/* a link is not replaced: the file it names is the player's choice */
 	if (there ? !S_ISREG(status.st_mode) : errno != ENOENT || !(open_flags & O_CREAT) || strcmp(newest, host_path) != 0)
 		return -1;
@@ -540,8 +541,8 @@ void port_save_gather(struct port_file *file, const char *host_path)
 	close(from);
 }
 
-/* what was gathered, into the file; later writes go there too. 0, or
-   errno's number */
+/* what was gathered, into the file; later writes go there too. The memory
+   goes even on failure. 0, or errno's number */
 int port_save_gathered_out(struct port_file *file)
 {
 	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
@@ -617,7 +618,7 @@ void port_save_file_end(struct port_file *file, int e)
 	}
 	else if (!file->side_target && file->before == PORT_WAS_ABSENT)
 		unlink(file->save_target); /* no part of a save that could not be written */
-	if (__atomic_load_n(&port_save_room_given, __ATOMIC_RELAXED))
+	if (__atomic_load_n(&port_save_room_missing, __ATOMIC_RELAXED))
 	{
 		char root[PORT_PATH_SIZE];
 		snprintf(root, sizeof(root), "%.*s", (int)(strrchr(file->save_target, '/') - file->save_target) - 9, file->save_target);
@@ -625,9 +626,9 @@ void port_save_file_end(struct port_file *file, int e)
 	}
 }
 
-/* A read can use a complete replacement that is still waiting for a
-   rename. For writes, try a side file first. Remember what an in-place
-   write would replace in case it fails. */
+/* Prepares a save file for reading or writing and returns a side file descriptor or -1 for the caller to open it.
+   A read can use a complete replacement still waiting for a rename. A write-only open tries a side file first
+   when possible and remembers what an in-place write would replace in case it fails. */
 int port_save_open(struct port_file *file, const char *host_path, int open_flags, int write_only, char *newest)
 {
 	struct stat status;
@@ -643,7 +644,7 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 	file->is_save_write = write_only;
 	if (write_only && !file->delete_path && (file->save_target = strdup(host_path)) != NULL)
 	{
-		/* Reserve space for the campaign or an existing save. The game
+		/* Let the campaign or a nonempty save use the room kept. The game
 		   can report a full disk for a new save. */
 		file->may_have_room = strcmp(strrchr(host_path, '/') + 1, PORT_SAVE_CAMPAIGN_FILE) == 0 ||
 			(stat(newest, &status) == 0 && status.st_size > 0);
@@ -656,7 +657,7 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 			else if (stat(newest, &status) != 0)
 				file->before = PORT_WAS_ABSENT;
 			else
-				file->before = port_save_file_whole(newest) ? PORT_WAS_WHOLE : PORT_WAS_NOTHING;
+				file->before = port_save_file_whole(newest) ? PORT_WAS_WHOLE : PORT_WAS_INCOMPLETE;
 		}
 	}
 	if (descriptor < 0 && file->side_target)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""port/longrun/trouble.py: what a player and a PC do to the game that no evening had: the window closed on every screen, a PC that
-sleeps, a sound card that goes and comes back another one, a folder for the saves that is full or may not be written to.
+"""port/longrun/trouble.py: what a player and a PC do to the game that no evening had: the window closed on every screen, gamepads that go
+and come back, a PC that sleeps, a sound card that goes and comes back another one, a folder for the saves that is full or may not
+be written to.
 
     python3 port/longrun/trouble.py --image build/port/TAG/image-run.elf --data FOLDER --xbe FILE [--only NAME ...] [--out FOLDER]
     python3 port/longrun/trouble.py --image build/port/TAG/windows/image-ucrtbase.exe --wine-prefix FOLDER --data FOLDER --xbe FILE
@@ -25,7 +26,7 @@ from person import reading, scenes                                              
 from person.careful import Kept                                                                             # noqa: E402
 from person.troubled import Troubled                                                                        # noqa: E402
 from rules import progress                                                                                  # noqa: E402
-from rules.places import CASES, CLOSES, KILLS                                                               # noqa: E402
+from rules.places import CASES, CLOSES, KILLS, PLACES                                                       # noqa: E402
 from rules.saves import judge_left, saves                                                                   # noqa: E402
 from rules.troubles import judge_cards, judge_killed                                                        # noqa: E402
 from starts import command                                                                                  # noqa: E402
@@ -36,10 +37,10 @@ NAMES = reading.NAMES + (progress.STORE,) + scenes.NAMES                # the ga
 class Trouble(command.Case):
     def play(self):
         self.kept = Kept()
-        if self.name in CLOSES:
-            for place in CLOSES[self.name]:
+        if self.name in PLACES:
+            for place in PLACES[self.name]:
                 if not self.args.place or place in self.args.place:
-                    self.close(place)
+                    (self.close if self.name in CLOSES else self.gamepads)(place)
         elif self.name == "killed-saving":
             for number, moment in enumerate(KILLS, 1):
                 self.kill(number, moment)
@@ -57,8 +58,15 @@ class Trouble(command.Case):
         run.told.append("closed: gone after %4.1f s with %s" % (run.left_after, run.ended_with))
         self.tell_all(run, "%-18s " % place)
 
+    def gamepads(self, begins):
+        """One start in which gamepads come and go; BEGINS: who presses first."""
+        steps = Troubled.keyboard_begins if begins == "keyboard first" else Troubled.gamepad_begins
+        run = self.start(Troubled, lambda player: steps(player, self.kept), 2700, begins)
+        self.judge_end(run, "")
+        self.tell_all(run, "%-18s " % begins)
+
     def kill(self, number, moment):
-        """One start that is gone MOMENT ms into a save, or left as usual (None)."""
+        """One start that is gone MOMENT ms after the new save file is seen, or left as usual (None)."""
         name = "%d %s" % (number, "left as usual" if moment is None else "killed at %d ms" % moment)
         run = self.start(Troubled, lambda player: player.killed(self.kept, moment), 900, name)
         after, unfinished = saves(self.drives)
@@ -85,4 +93,4 @@ class Trouble(command.Case):
 
 
 if __name__ == "__main__":
-    sys.exit(command.main(__doc__, CASES, Trouble, NAMES, CLOSES))
+    sys.exit(command.main(__doc__, CASES, Trouble, NAMES, PLACES))

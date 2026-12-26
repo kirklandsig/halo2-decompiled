@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""port/longrun/test.py: the graphics device's counters across the end of
-their 32 bits, which a run reaches after days, tried in a minute.
+"""port/longrun/test.py: the graphics device's counters across 2^32,
+which a run reaches after days, tried in a minute.
 
     python3 port/longrun/test.py            # every edge, on the host's software Vulkan device where there is one
     python3 port/longrun/test.py --list     # the edges and when a game reaches them
 
 The device's sources are copied to build/port/longrun/ and each counter
 there gets a start value from the environment, just below 2^32 (the port's
-own files are only read). Then the device's test programs run with it and
-the results are compared with a run from zero: the same pictures and counts,
-no wait more, and no run that never ends. One more run stops the program for
+own files are only read). The drawing runs must give the same pictures and
+counts as a normal run. No hand-over in the pace test may take more than
+four blanks, and every run must end. One more run stops the program for
 some seconds, as a PC's sleep does, and counts the vertical blanks that come
 at once after it.
 
@@ -64,7 +64,7 @@ COUNTERS = {
               "the Vulkan backend's submissions", "about 550 days"),
     "queued": ("graphics_queue.c", "port_raster_number_from((unsigned long)start);", "the software path's queued draws",
                "3 to 11 days in a level"),
-    "blanks": ("graphics_device.c", "port_blanks = port_shown_blank = (unsigned long)start;",
+    "blanks": ("graphics_device.c", "port_blanks = port_pacing_blank = (unsigned long)start;",
                "the vertical blanks", "828 days"),
     "epoch": ("graphics_target.c", "port_memory_epoch = (unsigned long)start;", "the memory's epochs", "35 days at least"),
 }
@@ -81,7 +81,7 @@ RUNS = [
 
 
 def make_tree():
-    """build/port/longrun/ with a copy of port/, the counters' start values in it, and links to the rest"""
+    """Replace the copy of port/ in build/port/longrun/, set the counters' start values and link to the rest."""
     TREE.mkdir(parents=True, exist_ok=True)
     if (TREE / "port").exists():
         shutil.rmtree(TREE / "port")
@@ -154,7 +154,7 @@ def whole(status, lines):
 
 
 def stopped(program):
-    """the blanks that come at once after a stop of 12 seconds, or None"""
+    """the blanks in the first 0.2 seconds after the stop, or None"""
     env = test_settings.fresh()
     p = subprocess.Popen([str(program), "stop"], cwd=TREE, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                          text=True)
@@ -170,9 +170,9 @@ def stopped(program):
 
 
 def from_zero(plain):
-    """What is wrong with the runs from zero, which every edge is held against ({on Vulkan: (status, lines)}): each must be a whole run
-    itself, since two that end at once agree in nothing too. (Three of a run's checks are the backend's alone, so the one with no
-    picture ends with failures: the same ones.)"""
+    """What is wrong with the runs the drawing edges are held against ({on Vulkan: (status, lines)}).
+    Each must be a whole run itself, since two that end at once agree in nothing too.
+    Three checks are Vulkan's alone, so the software run ends with failures: the same ones."""
     unfit = []
     for vulkan, (status, lines) in plain.items():
         if vulkan and not vulkan_there(plain):
@@ -189,7 +189,7 @@ def vulkan_there(plain):
 
 
 def fault_at(program, status, lines, plain):
-    """What is wrong with a run near an edge, held against PLAIN, the run from zero; or None."""
+    """What is wrong with a run near an edge, or None. Only drawing runs are held against PLAIN."""
     if status is None:
         return "the run never ended"
     if program == PACE:

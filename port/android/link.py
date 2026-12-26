@@ -12,7 +12,7 @@ def symbols(nm, path, option):
 
 
 def check(compiler, path, bundled=None):
-    """Check the ELF layout and dependencies. Return the required imports in name order.
+    """Check the ELF layout and dependencies. Exit on failure. Return the required imports in name order.
 
     bundled maps required library names to the files shipped with the app.
     Check other dependencies against the Android API 30 stubs beside the compiler.
@@ -64,7 +64,7 @@ def check(compiler, path, bundled=None):
     imports = symbols(nm, path, "--undefined-only")
     # Only the game image may leave these hooks unresolved, and only as weak imports.
     hooks = {"port_host_end_limit", "port_link_signal_end", "port_link_thread_main",
-             "port_link_time_ready", "port_settings_place", "port_sse_fixup_moves"}
+             "port_link_time_ready", "port_settings_place", "port_sse_fixup_count"}
     optional = {name for name, kind in imports.items()
                 if path.name == "image.elf" and kind == "w" and name in hooks}
     required = sorted(set(imports) - optional)

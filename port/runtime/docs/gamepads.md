@@ -7,10 +7,11 @@ on both systems.
 
 On Linux the runtime reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default `/dev/input`), whichever
 window has the focus. It looks for a new pad as soon as the folder changes, and every second in any case. A device
-that reports `BTN_A` and a stick or a direction pad, or has a map's line (below), is a gamepad; some keyboards claim
-the button alone. The user needs the right to read it (the group `input`, or the desktop's access list); the log names
-a pad without it. Until a device first tells of its sticks the kernel says 0 for them, on many pads the far left and
-up: such a pad counts as at rest.
+that reports `BTN_A` and a stick or a direction pad is a gamepad (some keyboards claim the button alone), and so is one
+that has a map's line (below) and a button of a gamepad's or a joystick's. The motion sensor and the touch pad of a
+PlayStation pad are devices of their own with the pad's numbers and none of its buttons. The user needs the right to
+read a pad (the group `input`, or the desktop's access list); the log names one without it. Until a device first tells
+of its sticks the kernel says 0 for them, on many pads the far left and up: such a pad counts as at rest.
 
 **Which port a pad gets.** The first one connected gets the lowest free port. A returning pad gets its old port if free:
 Linux knows it by its number and socket, then by its number alone, and two pads that report the same of both can trade
@@ -25,11 +26,13 @@ takes the other (`input.c`). A press that ends a film does not count, and a game
 and a right half play as one gamepad: new ones in the order they come, and two that have played together find each
 other again. One alone waits without a port, and the log says so. To join two that played with others, hold L and R on
 them at once. When one half goes, the gamepad is gone for the game. The small buttons on each half's edge do nothing.
+A line for one half, as launchers hand on in their lists, does not count: it would play alone, with one stick. The
+player's own does (`HALO2_PORT_GAMEPAD_MAP` or its file).
 
 **A pad shown twice.** On Linux a program such as Steam can present a second, virtual copy of a real pad.
-A virtual pad beside a real one waits for a press that the real one does not share,
-and the log says so. It can take a silent pad's port. With no real pad it plays at once, until one shares twelve presses
-in a row with it at a nearly constant delay: that one gets its port. A real pad that the program has closed is no fault.
+A virtual pad beside a real one waits for a press that the real one does not share, and the log says so. It can take
+a silent pad's port. With no real pad it plays at once, until the same real one shares twelve presses in a row with it
+at a nearly constant delay: that one gets its port. A real pad that the program has closed is no fault.
 
 **A pad that goes** brings up the game's own dialog, which pauses the campaign and not a shared match. The keyboard can
 answer for its player with the next key. When three pads have the other ports, a fourth can share the keyboard's
@@ -51,7 +54,7 @@ a launcher takes precedence over this setting.
 
 **What the game gets.** The game sets the stick's dead zone (9000 of 32767, about 27 % of the travel), shapes
 the stick's response and handles aim and recoil. The runtime treats a trigger reading of 30 out of 255 or less
-as zero (`input.c`). Some pads rest a little above zero, which the game can take for a pull when play begins.
+as zero (`input_presses.h`). Some pads rest a little above zero, which the game can take for a pull when play begins.
 
 The table shows how the runtime scales the controls before that trigger cutoff.
 
@@ -73,8 +76,8 @@ The runtime stops the motors at `exit`. The Windows crash and time limit handler
 ## A quick tap between two reads
 
 The console's game reads its gamepads once a picture, 33.4 ms (40 with the 50 Hz standard), and sees what is down at
-that moment. A real gamepad is read just so, and in a picture that takes longer `input.c` looks where the console would
-have:
+that moment. A real gamepad is read just so, and in a picture that takes longer `input_presses.h` looks where the console
+would have:
 
 | What the player did | What the game's reads give, as on the console |
 | --- | --- |

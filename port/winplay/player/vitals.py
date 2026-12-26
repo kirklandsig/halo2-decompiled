@@ -15,12 +15,12 @@ FIGHT_EVERY, AIM_EVERY = 0.4, 0.1   # seconds between two reads of the units in 
 LEVEL_NEAR_UNITS, NEAR_KEPT = 25.0, 6   # the enemies a read keeps the places of: this near, so many
 HIT_DROP = 0.1                  # a shield that fell by so much more is a hit for the report
 ROWS_KEPT, HITS_KEPT, RECENT_KEPT = 800, 400, 6     # the reads and the hits the report keeps; the reads kept for a death's record
-# the game keeps the last four that hurt a unit in the unit itself: the game time, how much in all, the object, the player.
-# They are read once more after the player has lost it, for so many seconds, by the handle it had
+# the game keeps up to four attackers in the unit itself: the game time, how much in all, the object, the player.
+# The largest contributor keeps its place. The reads go on after the loss for so many seconds, by the handle it had
 UNIT_STRIKES, UNIT_STRIKE_SIZE, STRIKE_AFTER = 0x2f0, 16, 6.0
 TRACK_STEP, TRACK_KEPT = 0.5, 240   # the places of the unit's track: this far apart, so many
 TRACK_DROP = 0.6                # a fall this high between two of them: nothing before it can be walked back to
-VEHICLE_NEAR, VEHICLES_KEPT, VEHICLE_SIZE = 40.0, 200, 0x138   # and the bytes of a vehicle that are read
+VEHICLE_NEAR, VEHICLES_KEPT, VEHICLE_READ_SIZE = 40.0, 200, 0x138  # and the bytes of a vehicle that are read
 
 
 def strike_words(strike):
@@ -99,8 +99,8 @@ class Vitals:
         return LEVEL_VITALS_EVERY if self.fight is None else AIM_EVERY if self.tracked else FIGHT_EVERY
 
     def read_others(self, w, mine, centre, team):
-        """Every other unit with something left of its body, the nearest first. With no table of the teams at peace read, a
-        unit of another team is taken for an enemy."""
+        """Other units with something left of their bodies, and those still to be finished off, the nearest first.
+        With no table of the teams at peace read, a unit of another team is taken for an enemy."""
         peace = self.watch_value(TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * team)) \
             if team is not None and 0 <= team < TEAMS else None
         others = []
@@ -161,7 +161,7 @@ class Vitals:
                     len(self.vehicles) >= VEHICLES_KEPT:
                 continue
             obj = next((a for i, _, a in w.objects((1,)) if i == o["index"]), None)
-            raw = w.read_at(obj, VEHICLE_SIZE) if obj else None
+            raw = w.read_at(obj, VEHICLE_READ_SIZE) if obj else None
             if raw is None:
                 continue
             child, parent = (h & 0xffff for h in struct.unpack_from("<II", raw, 0x10))
@@ -203,8 +203,9 @@ class Vitals:
                            "by": by}
 
     def note_death(self, second, gt):
-        """The level was set back after the unit's reads: a death, kept with the last reads before it. A read made after the
-        level was loaded again is of the checkpoint, though the game time is still the old one until the scripts are read."""
+        """The level was set back after the unit's reads: a death, kept with the latest read near its lowest body.
+        A read made after the level was loaded again is of the checkpoint, though the game time is still the old one
+        until the scripts are read."""
         cut = self.fresh_before
         before = [r for r in self.vital_recent if cut is None or r["second"] <= cut + 0.05]
         if not before:
@@ -215,7 +216,7 @@ class Vitals:
         struck = self.strike if self.strike is not None and second - self.strike["second"] <= 15.0 else None
         self.deaths.append(dict(self.doing(), **{
             "run second": round(second, 1), "game time": [self.time_high, gt],
-            "last read": {k: last[k] for k in ("second", "body", "shield", "place", "others within", "team within", "nearest")},
+            "read near the lowest body": {k: last[k] for k in ("second", "body", "shield", "place", "others within", "team within", "nearest")},
             "lowest body read": round(lowest, 3),
             "hits in the last 30 s": sum(1 for h in self.hits if h["run second"] >= second - 30.0),
             "retreating": self.retreat is not None, "struck": struck}))

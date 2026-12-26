@@ -90,7 +90,7 @@ static int port_vk_carry_ready(void)
 	return port_vk_carry_state > 0;
 }
 
-/* whether an image's pixels can be carried: a colour image whose rows lie
+/* whether an image's pixels can be carried directly: a color image whose rows lie
    in the memory with no bytes between them, within the buffer */
 static int port_vk_carriable(struct port_vulkan_image const *image)
 {
@@ -276,7 +276,7 @@ static void port_vk_image_retire(struct port_vulkan_image *image, int why)
 
 /* The image of a target, or NULL. With create it is made or taken up again
    where it is not in use: every image that lies over any of the target's
-   memory is parked first, and with the table full one image goes, a parked one
+   memory is parked first, and if a new slot is needed in a full table one image goes, a parked one
    before one in use, the one unused for longest */
 static struct port_vulkan_image *port_vk_image_of(struct port_target const *target, int create)
 {
@@ -326,8 +326,8 @@ static struct port_vulkan_image *port_vk_image_of(struct port_target const *targ
 		return NULL;
 	if (parked)
 	{
-		/* taken up again: it is filled anew before its first use, from
-		   the memory and what is carried there */
+		/* taken up again: unless cleared in full first, it is filled anew
+		   from the memory and what is carried there */
 		parked->parked = 0;
 		parked->image_newer = 0;
 		parked->memory_newer = 1;

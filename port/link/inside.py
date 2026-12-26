@@ -7,8 +7,8 @@ record changes g_4e6978. Linking the two definitions separately gives
 them separate storage.
 
 plan finds overlaps from the original addresses and the sizes in the ELF
-objects. Planner.rule decides which names belong to the same record.
-port/link/inside_known.tsv holds reviewed decisions.
+objects. Planner.judge decides which names belong to the same record.
+It takes reviewed decisions from port/link/inside_known.tsv when present.
 
 join edits copies of the 32-bit ELF or COFF objects. It turns the separate
 definition into a reference and defines the name at the corresponding
@@ -16,7 +16,7 @@ offset in the record. compare_starts checks the initial values.
 
 Addresses come from config/globals.csv or from names such as g_4e6978.
 A field can also reveal its record's address. For example, given
-#define g_48574c (g_frame_storage.fog_mode.value), field_text and
+#define g_48574c (g_frame_storage.fog_mode), field_text and
 field_places obtain the field offset from the compiler. bases_of subtracts
 that offset from 0x48574c to find the start of g_frame_storage.
 """
@@ -38,7 +38,7 @@ FIELD_PLACE_RE = re.compile(r"^_?port_place_(\d+)$")
 FIELD_LINES = "port_places"                  # the file name the generated lines give the compiler's messages
 ADDRESS_RE = re.compile(r"^g_((?:[a-z]+_)*)([0-9a-f]{6})$")
 
-DATA_LETTERS = set("BDRCVWGSubdrgs")         # nm's letters for a variable (link.py's read_symbols)
+DATA_LETTERS = set("BDRCVWGSubdrgs")         # nm's letters for a variable (port/linker/objects.py's read_symbols)
 OWN_LETTERS = set("bdrgs")                   # a file's own (static)
 UNDEFINED_LETTERS = set("Uwv")
 
@@ -627,7 +627,7 @@ class Planner:
         return obj is not None and obj.constant(t.name)
 
     def rule(self, t, r, off):
-        """(verdict, why) by the objects alone."""
+        """(verdict, why) by the objects and the array declarations."""
         if self.constant(r) or self.constant(t):
             return CONSTANT, self.constant_words(t, r, off)
         if self.astride[r]:
@@ -653,8 +653,8 @@ class Planner:
         return "%s is read only, the start values the same" % which
 
     def judge(self, t, r):
-        """(verdict, why, state) of a pair, the known list's verdict before
-        the rule's; state: what that list does not say yet."""
+        """(verdict, why, state) of a pair. A matching listed verdict takes
+        precedence except for constants. State says what is new or differs."""
         off = t.address - r.address
         verdict, why = self.rule(t, r, off)
         if self.known is None or verdict == CONSTANT:
@@ -709,8 +709,8 @@ class Planner:
 
     def row(self, t, r, verdict, why, state, taken):
         """The Row of a pair. A name inside a record that is itself inside
-        another goes to the outermost one that takes it, and its other pairs
-        have nothing more to do (no record_home)."""
+        another goes to the outermost one that takes it, and its other joined
+        pairs have nothing more to do (no record_home)."""
         home, carry, align = r.homes[0] if r.homes else None, [], 1
         if t in taken and taken[t] is not r and (verdict == JOINED or r in holders(t, taken)):
             words = "with %s, which holds both" if verdict == JOINED else "through %s, which is joined to it"
@@ -726,7 +726,7 @@ class Planner:
 
 
 def plan(tables, load, offsets, is_array, known=None, bases=None, aligned=None):
-    """Return one Row for each name that starts inside another object.
+    """Return one Row for each pair of a name and an object it starts inside.
 
     tables maps each object to a list of (name, nm letter, size).
     load(object) returns its Elf or None.
@@ -773,7 +773,8 @@ def join(rows, copies, read, write, load=Elf, spell=lambda name: name):
     spelling in these objects. write(key, path, bytes) returns the new path.
 
     Return {object key: new path} for the changed objects. Raise ValueError
-    if an object cannot be read or a planned join cannot be applied.
+    if an object cannot be parsed or a planned join cannot be applied.
+    File errors pass through.
     """
     rows = to_join(rows)
     keys = sorted(set(k for r in rows for k in r.homes + (r.record_home,)))

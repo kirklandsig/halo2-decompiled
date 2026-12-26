@@ -3,7 +3,7 @@ import math
 import struct
 
 from driver import levels, watches
-from driver.levels import level3, level4, level5
+from driver.levels import level3, level4
 from tests.common import AHEAD, ORIGIN, box_reads, check, fighter, framed, in_world, load_drive
 
 
@@ -27,10 +27,18 @@ def retreat_along_the_trail():
     for k, x in enumerate((8.0, 7.0)):
         d.s.pop("pending")
         assert d.shield(2.6 + k / 10, 220 + 20 * k, (x, 0.0, 0.0), (1.0, 0.0, 0.0))
-    d.s.pop("pending")
-    d.s["vit_now"] = (1.0, 1.0, 0.7, 0.0)
-    assert d.shield(3.0, 300, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    # (what it lost on the way there counts for nothing)
+    for tick, body, shield, there in ((300, 0.7, 0.1, 6.0), (304, 0.7, 0.0, 6.0), (308, 0.6, 0.0, 5.0)):
+        d.s.pop("pending", None)
+        d.s["vit_now"] = (1.0, 1.0, body, shield)
+        assert d.shield(tick / 100.0, tick, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        assert trail[d.s["retreat_i"]][0] == there, (tick, d.s["retreat_i"])
     assert trail[d.s["retreat_i"]][0] == 5.0 and [p[0] for p in d.s["retreat_path"]] == [5.0], d.s["retreat_path"]
+    # and once more when the shield that came back there falls again
+    for tick, shield, to in ((330, 0.6, 5.0), (340, 0.4, 4.0)):
+        d.s.pop("pending", None)
+        d.s["vit_now"] = (1.0, 1.0, 0.6, shield)
+        assert d.shield(3.1, tick, (5.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and trail[d.s["retreat_i"]][0] == to, (shield, to)
     # a shield full again on the way back ends the retreat there, places left or not
     d.s.pop("pending", None)
     d.s["vit_now"] = (1.0, 1.0, 1.0, 1.0)
@@ -81,7 +89,7 @@ def retreat_away_from_enemies():
 
 
 def in_play(d, passed, **more):
-    """The driver ready for play() at tick 1000: its readings of enemies and its fight are left out."""
+    """The driver ready for play() at tick 1000, with its readings of enemies left out."""
     d.actors = lambda *a: None
     d.s.update(more, play=1.0, fa_settled=True, max_tick=1000, passed=[(passed, 10)])
 
@@ -253,8 +261,8 @@ def ahead(off):
 @check
 def run_on_the_last_stretch():
     """The last stretch to volume 4 is run: from within 10 of it, no fight and no way back until the unit is there,
-    however low the shield gets, for 900 ticks; not from farther off, nor begun with less than 0.6 of the shield, or
-    from a retreat with less than all of it."""
+    however low the shield gets, for 900 ticks. No start farther off, nor with less than 0.6 of the shield, or
+    from a retreat with less than 0.95 of it."""
     for off, shield, later, runs in ((6.0, 0.96, 0, True), (6.0, 0.96, 300, True), (6.0, 0.96, 950, False),
                                      (12.0, 0.96, 0, False), (6.0, 0.9, 0, False)):
         d, sent, log = fighter([(1, 61, 3, (1.5, 0.0, 0.0), 3, 2.0)], hints=0)
@@ -293,8 +301,8 @@ def run_over():
 
 @check
 def run_off_the_platform():
-    """On the platform before volume 21, at its lower end: 150 ticks, then a run off it; none while it is on its way or
-    once the unit is off it."""
+    """On the platform before volume 21, at its lower end: 150 ticks, then a run off it for 200 ticks. None begun
+    while it is on its way or once the unit is off it."""
     d, sent, logs = fighter([])
     framed(d).s["goal"] = level3.GOALS.index(21)
     for tick, at, runs in ((1000, (1.9, -70.8, -13.0), False), (1149, (1.9, -70.8, -13.0), False),

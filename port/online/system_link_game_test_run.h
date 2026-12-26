@@ -91,6 +91,12 @@ extern c_packet_link *g_network_packet_transport;
 /* how many machines the session has (PORT_TEST_MEMBERS, 2 by default: the
    host and one client) */
 static long members_expected = 2;
+/* whether this copy is the last client: the one that comes late, goes without a word
+   or plays on the second team. The host is none, whatever PORT_TEST_CLIENT says */
+static bool this_is_the_last_client(void)
+{
+	return who[1] != 'h' && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
+}
 /* a client's name in its output and in its files in the shared folder:
    "client", "client2" and so on */
 static const char *client_name = "client";
@@ -144,8 +150,8 @@ static void pace(void)
 	}
 }
 
-/* main_loop_run_frame 0x12b450, in its order, without its drawing
-   (render_draw_and_present_frame) */
+/* Runs one frame of the game's main loop without drawing it. Follows the order
+   of main_loop_run_frame, leaving out render_draw_and_present_frame */
 static void frame(void)
 {
 	/* what was asked of the main loop: another program, a map, a checkpoint */
@@ -304,7 +310,7 @@ static bool main_menu_first(void)
 
 struct s_player_profile_settings;
 void __stdcall player_slot_set_profile(long index, s_player_profile_settings *settings, long profile_index);
-void player_profile_initialize(s_player_profile *profile, long type);
+void player_profile_initialize(s_player_profile *profile, long look_direction);
 bool network_session_interface_get_user_xuid(long index, XUID *xuid);
 bool network_session_manager_host_system_link(void);
 bool network_session_manager_get_hosted_session(c_network_game_session **session);

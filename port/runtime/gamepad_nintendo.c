@@ -48,7 +48,7 @@
      13 to 14     in 0x21: whether it did it (the highest bit), and the order
 
    A stick's number becomes the game's as the kernel of a Linux PC works it
-   out from the same measure, so the pad is the same on both systems. The
+   out from the same measure, to within one count of the Linux backend's. The
    game's four buttons go by their place, as with every pad of the port: B
    below is the game's A, A on the right its B, Y its X, X above its Y.
    ZL and ZR are keys, so a trigger is all the way down or up.
@@ -182,7 +182,7 @@ static void port_switch_step(struct port_report_pad *pad, int step, unsigned cha
 	}
 }
 
-/* Build the lamp report for PORT and return its length. Return -1 when
+/* Builds the lamp report for PORT and returns its length. Returns -1 when
    no lamp report is due, so motor reports can go ahead between retries. */
 static long port_switch_lamps(struct port_report_pad *pad, int port, long long now, unsigned char *report)
 {
@@ -304,16 +304,16 @@ static void port_switch_pair(const unsigned char *from, int pair[2])
 	pair[1] = from[1] >> 4 | from[2] << 4;
 }
 
-/* Find each axis's minimum, centre and maximum. For each stick, prefer
-   the player's marked calibration, then the maker's, then the defaults.
-   The left stick stores positive travel, centre and negative travel.
-   The right stores centre, negative travel and positive travel. */
+/* Finds each stick axis's minimum, center and maximum from the player's marked calibration
+   or, if absent, the maker's. It uses defaults for missing or invalid measurements.
+   The left stick stores positive travel, center and negative travel.
+   The right stores center, negative travel and positive travel. */
 static void port_switch_measure(struct port_switch_pad *begun)
 {
 	int stick, axis;
 	for (stick = 0; stick < 2; stick++)
 	{
-		const unsigned char *own = begun->measures[1] + 11 * stick; /* behind a mark of two bytes */
+		const unsigned char *own = begun->measures[1] + 11 * stick; /* at the mark of two bytes */
 		const unsigned char *from = begun->measured[1] && own[0] == 0xb2 && own[1] == 0xa1 ? own + 2 :
 			begun->measured[0] ? begun->measures[0] + 9 * stick : NULL;
 		int most[2] = {1500, 1500}, middle[2] = {2000, 2000}, least[2] = {1500, 1500};
@@ -373,51 +373,36 @@ static int port_switch_read_short(const struct port_report_pad *pad, const unsig
 	return PORT_REPORT_READ;
 }
 
-static int port_switch_read(struct port_report_pad *pad, const unsigned char *report, unsigned long got, struct port_report_state *state)
+/* a full report has come, or an answer with the front of one: what that says of
+   the start-up */
+static void port_switch_hear(struct port_report_pad *pad, const unsigned char *report, unsigned long got)
+{
+	struct port_switch_pad *begun = &pad->begun;
+	int step;
+	if (report[0] == 0x21)
+	{
+		if (got >= 15 && (report[13] & 0x80))
+			port_switch_answer(pad, report[14], report + 15, got - 15);
+		return;
+	}
+	step = __atomic_load_n(&begun->step, __ATOMIC_ACQUIRE);
+	if (step < PORT_SWITCH_FULL)
+		begun->full = 1; /* already reporting in full before we ask */
+	else if (step == PORT_SWITCH_FULL)
+		__atomic_store_n(&begun->answered, step + 1, __ATOMIC_RELEASE); /* an answer as good as the other */
+	__atomic_store_n(&begun->speaks, 1, __ATOMIC_RELEASE);
+}
+
+/* the full report as the game's state, for a whole pad or for one half */
+static void port_switch_read_full(struct port_report_pad *pad, const unsigned char *report, enum port_report_half half,
+	struct port_report_state *state)
 {
 	/* the direction pad's four keys (down, up, right, left) as a number: two
 	   that face each other are none */
 	static const unsigned char ways[16] = {8, 4, 0, 8, 2, 3, 1, 2, 6, 5, 7, 6, 8, 4, 0, 8};
 	struct port_switch_pad *begun = &pad->begun;
-	const enum port_report_half half = pad->kind->half ? pad->kind->half(pad) : PORT_REPORT_WHOLE;
-	unsigned down;
-	int i, step, pair[2];
-	if (report[0] == 0x81 && got >= 2)
-	{
-		port_switch_answer(pad, 0x8000u | report[1], NULL, 0);
-		return PORT_REPORT_NOTHING;
-	}
-	if (report[0] == 0x3f && got >= 12)
-	{
-		__atomic_store_n(&begun->speaks, 1, __ATOMIC_RELEASE);
-		return pad->kind->half ? PORT_REPORT_NOTHING : port_switch_read_short(pad, report, state);
-	}
-	if (report[0] != 0x21 && (report[0] < 0x30 || report[0] > 0x33))
-		return PORT_REPORT_UNREADABLE;
-	if (got < 13)
-		return PORT_REPORT_UNREADABLE;
-	if (report[0] == 0x21 && got >= 15 && (report[13] & 0x80))
-		port_switch_answer(pad, report[14], report + 15, got - 15);
-	else if (report[0] != 0x21)
-	{
-		step = __atomic_load_n(&begun->step, __ATOMIC_ACQUIRE);
-		if (step < PORT_SWITCH_FULL)
-			begun->full = 1; /* another program has asked for these */
-		else if (step == PORT_SWITCH_FULL)
-			__atomic_store_n(&begun->answered, step + 1, __ATOMIC_RELEASE); /* an answer as good as the other */
-		__atomic_store_n(&begun->speaks, 1, __ATOMIC_RELEASE);
-	}
-
-	/* Wait for start-up to finish before using the sticks. If writes are
-	   disabled, use whatever calibration is available. */
-	if (__atomic_load_n(&begun->step, __ATOMIC_ACQUIRE) < PORT_SWITCH_OVER &&
-		__atomic_load_n(&pad->refused, __ATOMIC_RELAXED) < PORT_REPORT_REFUSED_MOST)
-		return PORT_REPORT_NOTHING;
-	if (pad->kind->half && half == PORT_REPORT_WHOLE)
-		return PORT_REPORT_NOTHING; /* what sits in the grip is not known */
-	if (!begun->ends[0][1])
-		port_switch_measure(begun);
-	down = (report[3] & 0x04 ? PORT_PLACE_SOUTH : 0) | (report[3] & 0x08 ? PORT_PLACE_EAST : 0) |
+	int i, pair[2];
+	const unsigned down = (report[3] & 0x04 ? PORT_PLACE_SOUTH : 0) | (report[3] & 0x08 ? PORT_PLACE_EAST : 0) |
 		(report[3] & 0x01 ? PORT_PLACE_WEST : 0) | (report[3] & 0x02 ? PORT_PLACE_NORTH : 0) |
 		(report[5] & 0x40 ? PORT_PLACE_LEFT_BUMPER : 0) | (report[3] & 0x40 ? PORT_PLACE_RIGHT_BUMPER : 0) |
 		(report[4] & 0x01 ? PORT_PLACE_BACK : 0) | (report[4] & 0x02 ? PORT_PLACE_START : 0) |
@@ -425,6 +410,8 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 	port_report_places(pad, down, ways[report[5] & 15], state);
 	state->analog[PORT_ANALOG_LEFT_TRIGGER] = report[5] & 0x80 ? 0xff : 0;
 	state->analog[PORT_ANALOG_RIGHT_TRIGGER] = report[3] & 0x80 ? 0xff : 0;
+	if (!begun->ends[0][1])
+		port_switch_measure(begun);
 	for (i = 0; i < 2; i++)
 	{
 		if (half == (i ? PORT_REPORT_LEFT_HALF : PORT_REPORT_RIGHT_HALF))
@@ -433,6 +420,33 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 		state->stick[2 * i] = port_switch_stick(begun->ends[2 * i], pair[0]);
 		state->stick[2 * i + 1] = port_switch_stick(begun->ends[2 * i + 1], pair[1]);
 	}
+}
+
+static int port_switch_read(struct port_report_pad *pad, const unsigned char *report, unsigned long got, struct port_report_state *state)
+{
+	const enum port_report_half half = pad->kind->half ? pad->kind->half(pad) : PORT_REPORT_WHOLE;
+	if (report[0] == 0x81 && got >= 2)
+	{
+		port_switch_answer(pad, 0x8000u | report[1], NULL, 0);
+		return PORT_REPORT_NOTHING;
+	}
+	if (report[0] == 0x3f && got >= 12)
+	{
+		__atomic_store_n(&pad->begun.speaks, 1, __ATOMIC_RELEASE);
+		return pad->kind->half ? PORT_REPORT_NOTHING : port_switch_read_short(pad, report, state);
+	}
+	if ((report[0] != 0x21 && (report[0] < 0x30 || report[0] > 0x33)) || got < 13)
+		return PORT_REPORT_UNREADABLE;
+	port_switch_hear(pad, report, got);
+
+	/* Wait for start-up to finish before using the sticks. If writes are
+	   disabled, use whatever calibration is available. */
+	if (__atomic_load_n(&pad->begun.step, __ATOMIC_ACQUIRE) < PORT_SWITCH_OVER &&
+		__atomic_load_n(&pad->refused, __ATOMIC_RELAXED) < PORT_REPORT_REFUSED_MOST)
+		return PORT_REPORT_NOTHING;
+	if (pad->kind->half && half == PORT_REPORT_WHOLE)
+		return PORT_REPORT_NOTHING; /* what sits in the grip is not known */
+	port_switch_read_full(pad, report, half, state);
 	return PORT_REPORT_READ;
 }
 

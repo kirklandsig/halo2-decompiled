@@ -1,5 +1,5 @@
-/* Compare nine ways the game converts yaw and pitch to a direction. The console keeps the sines and
-   cosines unrounded until it stores the horizontal components. */
+/* Provides the angles, console results and comparison used by the tests of directions from yaw and pitch.
+   The console keeps the sines and cosines unrounded until it stores the horizontal components. */
 
 /* Each row holds yaw, pitch and the console's x, y and z components as float bits. */
 static unsigned long const port_aims[][5] =
@@ -12,7 +12,8 @@ static unsigned long const port_aims[][5] =
 	{ 0xbf28fbfe, 0x3e25811d, 0x3f479668, 0xbf1aee68, 0x3e24c8e3 }
 };
 
-/* direct reads yaw and pitch from given and writes all three direction components to out. */
+/* Checks each direction computed by direct against the console's.
+   direct reads yaw and pitch from given and writes all three direction components to out. */
 static void port_check_directions(void (*direct)(vector3f *out, real const *given))
 {
 	int wrong = 0;

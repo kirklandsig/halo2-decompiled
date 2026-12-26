@@ -16,6 +16,9 @@
 #include "string_handles.h"
 #include "object_function_lookup.h"
 #include "object_regions.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 enum
 {
@@ -404,6 +407,13 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 			{
 				if (!(region->permutations[permutation_index].flags & k_permutation_is_not_random_flag))
 				{
+#if GAME_BUILD /* The console's code writes a 33rd choice past the end of choices. */
+					if (count >= (long)NUMBEROF(choices))
+					{
+						port_game_note("a part of a model has more than 32 looks to choose from: the rest is never chosen");
+						break;
+					}
+#endif
 					choices[count].permutation_index = permutation_index;
 					choices[count].variant_permutation_index = NONE;
 					choices[count].damage_state = k_region_damage_default;

@@ -15,16 +15,18 @@
 #include "graphics_passed.h"
 
 /* the render state table: a dword per state, indexed by the render state
-   (sprite_set_default_states clears D3DRS_ALPHATESTENABLE's entry itself); 0x100
-   entries, room for every state the game names (the highest is 0x9f) */
+   (on the console sprite_set_default_states clears D3DRS_ALPHATESTENABLE's entry
+   itself; the port's build of it goes by the calls alone); 0x100 entries, room for
+   every state the game names (the highest is 0x9f) */
 DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
 
 /* the texture state table: 32 dwords per stage, four stages
-   (sprite_set_default_states clears stage 0's D3DTSS_COLORSIGN itself) */
+   (on the console sprite_set_default_states clears stage 0's D3DTSS_COLORSIGN
+   itself) */
 DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
 
-/* the dirty flags (sprite_set_default_states sets bit 0 after it changed stage 0's
-   texture state itself) */
+/* the dirty flags (on the console sprite_set_default_states sets bit 0 itself, as
+   it changes stage 0's texture state) */
 DWORD D3D__DirtyFlags;
 
 /* the simple render states' method words, indexed by the render state
@@ -47,6 +49,13 @@ DWORD const D3DSIMPLERENDERSTATEENCODE[PORT_RENDER_STATE_COUNT] = {
    from 10 (the first, eight stages) and from 18 (the second) */
 #define PORT_STATE_FIRST_CONSTANT 10
 #define PORT_STATE_SECOND_CONSTANT 18
+
+int port_simple_state(DWORD method)
+{
+	DWORD const address = method & 0x3ffff;
+	return address >= PORT_SIMPLE_METHOD(0) && (address - PORT_SIMPLE_METHOD(0)) % 4 == 0 ?
+		(int)((address - PORT_SIMPLE_METHOD(0)) / 4) : -1;
+}
 
 static void port_render_state_set(DWORD state, DWORD value)
 {
@@ -79,14 +88,14 @@ static void port_render_state_set(DWORD state, DWORD value)
    sets the start-up states (z enable 2, z write 1, z function 0x203, ...),
    and the game reads some back through D3DDevice_GetRenderState and the
    table itself. Stored in the table. */
-PORT_GFX_EXPORT(D3DDevice_SetRenderState, "_D3DDevice_SetRenderState@8");
+PORT_GFX_CALL(D3DDevice_SetRenderState);
 void WINAPI port_D3DDevice_SetRenderState(D3DRENDERSTATETYPE state, DWORD value)
 {
 	port_render_state_set((DWORD)state, value);
 }
 
 /* the out-of-line form (shader_state_apply_render_states): the same */
-PORT_GFX_EXPORT(D3DDevice_SetRenderStateNotInline, "_D3DDevice_SetRenderStateNotInline@8");
+PORT_GFX_CALL(D3DDevice_SetRenderStateNotInline);
 void WINAPI port_D3DDevice_SetRenderStateNotInline(D3DRENDERSTATETYPE state, DWORD value)
 {
 	port_render_state_set((DWORD)state, value);
@@ -95,7 +104,7 @@ void WINAPI port_D3DDevice_SetRenderStateNotInline(D3DRENDERSTATETYPE state, DWO
 /* D3DDevice_GetRenderState(state, out): cloth_draw_pass, shader_apply_animated_render_states,
    shader_apply_input_render_states and hill_ring_draw read a state (the value written
    last) to save it or to test it. */
-PORT_GFX_EXPORT(D3DDevice_GetRenderState, "_D3DDevice_GetRenderState@8");
+PORT_GFX_CALL(D3DDevice_GetRenderState);
 void WINAPI port_D3DDevice_GetRenderState(D3DRENDERSTATETYPE state, DWORD *value)
 {
 	if (value)
@@ -103,19 +112,20 @@ void WINAPI port_D3DDevice_GetRenderState(D3DRENDERSTATETYPE state, DWORD *value
 }
 
 /* D3DDevice_SetRenderState_Simple(method word, value): sprite_set_default_states
-   with D3DSIMPLERENDERSTATEENCODE[state]; it stores the table entry
-   itself as well. The method word names the state (see the table). */
-PORT_GFX_EXPORT(D3DDevice_SetRenderState_Simple, "_D3DDevice_SetRenderState_Simple@8");
+   with D3DSIMPLERENDERSTATEENCODE[state]; on the console it stores the
+   table entry itself as well. The method word names the state (see the
+   table). */
+PORT_GFX_CALL(D3DDevice_SetRenderState_Simple);
 void WINAPI port_D3DDevice_SetRenderState_Simple(DWORD method, DWORD value)
 {
-	DWORD address = method & 0x3ffff;
-	if (address >= PORT_SIMPLE_METHOD(0) && (address - PORT_SIMPLE_METHOD(0)) % 4 == 0)
-		port_render_state_set((address - PORT_SIMPLE_METHOD(0)) / 4, value);
+	int const state = port_simple_state(method);
+	if (state >= 0)
+		port_render_state_set((DWORD)state, value);
 }
 
 /* the one render state the game sets through a call of its own: the z
    enable (fog_sheets_depth_begin, screen_transition_distort_begin) */
-PORT_GFX_EXPORT(D3DDevice_SetRenderState_ZEnable, "_D3DDevice_SetRenderState_ZEnable@4");
+PORT_GFX_CALL(D3DDevice_SetRenderState_ZEnable);
 void WINAPI port_D3DDevice_SetRenderState_ZEnable(DWORD value)
 {
 	port_render_state_set(D3DRS_ZENABLE, value);
@@ -125,7 +135,7 @@ void WINAPI port_D3DDevice_SetRenderState_ZEnable(DWORD value)
    game files set a stage's address, filter and coordinate states (stages
    0 to 3: render_device_initialize sets each stage's coordinate index to its
    number); shader_apply_animated_sampler_states and shader_apply_input_sampler_states read one back. Stored in the table. */
-PORT_GFX_EXPORT(D3DDevice_SetTextureStageState, "_D3DDevice_SetTextureStageState@12");
+PORT_GFX_CALL(D3DDevice_SetTextureStageState);
 void WINAPI port_D3DDevice_SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE state, DWORD value)
 {
 	port_push_run();
@@ -135,7 +145,7 @@ void WINAPI port_D3DDevice_SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTAT
 		port_passed_stage_state(stage, (DWORD)state, value);
 }
 
-PORT_GFX_EXPORT(D3DDevice_GetTextureStageState, "_D3DDevice_GetTextureStageState@12");
+PORT_GFX_CALL(D3DDevice_GetTextureStageState);
 void WINAPI port_D3DDevice_GetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE state, DWORD *value)
 {
 	if (value)
@@ -143,7 +153,7 @@ void WINAPI port_D3DDevice_GetTextureStageState(DWORD stage, D3DTEXTURESTAGESTAT
 }
 
 /* D3DDevice_SetShaderConstantMode(mode): render_device_initialize, once, 0x11. */
-PORT_GFX_EXPORT(D3DDevice_SetShaderConstantMode, "_D3DDevice_SetShaderConstantMode@4");
+PORT_GFX_CALL(D3DDevice_SetShaderConstantMode);
 void WINAPI port_D3DDevice_SetShaderConstantMode(DWORD mode)
 {
 	port_graphics.shader_constant_mode = mode;
@@ -155,7 +165,7 @@ void WINAPI port_D3DDevice_SetShaderConstantMode(DWORD mode)
    pixel shader with 0 (the game's shaders go through
    D3DDevice_SetPixelShaderProgram). Kept, and 0 is no pixel program from here on,
    once the words written so far are read. */
-PORT_GFX_EXPORT(D3DDevice_SetPixelShader, "_D3DDevice_SetPixelShader@4");
+PORT_GFX_CALL(D3DDevice_SetPixelShader);
 void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
 {
 	port_push_run();
@@ -168,9 +178,9 @@ void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
    shader_state_apply_pixel_program, pixel_shader_apply and others pass a 0xf0-byte definition
    (often on their stack, or the shared g_render_pixel_shader_definition they fill again for the
    next draw), or null. Copied, so later changes to the caller's words do not reach the draws
-   already made; its final combiner constants become the final combiner's (graphics_pixel.c runs
+   already made; its final combiner constants become the final combiner's (graphics_pixel_colour.c runs
    the program per pixel). */
-PORT_GFX_EXPORT(D3DDevice_SetPixelShaderProgram, "_D3DDevice_SetPixelShaderProgram@4");
+PORT_GFX_CALL(D3DDevice_SetPixelShaderProgram);
 void WINAPI port_D3DDevice_SetPixelShaderProgram(D3DPIXELSHADERDEF const *program)
 {
 	port_push_run();
@@ -203,13 +213,13 @@ static void port_vertex_constants_set(int address, void const *data, DWORD count
 /* D3DDevice_SetVertexShaderConstant(address, data, count) and its fast
    form: count vectors of four floats, from the caller's stack or globals.
    Copied. */
-PORT_GFX_EXPORT(D3DDevice_SetVertexShaderConstant, "_D3DDevice_SetVertexShaderConstant@12");
+PORT_GFX_CALL(D3DDevice_SetVertexShaderConstant);
 void WINAPI port_D3DDevice_SetVertexShaderConstant(int address, void const *data, DWORD count)
 {
 	port_vertex_constants_set(address, data, count);
 }
 
-PORT_GFX_EXPORT(D3DDevice_SetVertexShaderConstantFast, "_D3DDevice_SetVertexShaderConstantFast@12");
+PORT_GFX_CALL(D3DDevice_SetVertexShaderConstantFast);
 void WINAPI port_D3DDevice_SetVertexShaderConstantFast(int address, void const *data, DWORD count)
 {
 	port_vertex_constants_set(address, data, count);
@@ -217,14 +227,13 @@ void WINAPI port_D3DDevice_SetVertexShaderConstantFast(int address, void const *
 
 /* D3DDevice_LoadVertexShaderProgram(program, address): vertex_shader_load loads a compiled program at
    address 0 (from the shader tags, or the game's built-in g_vertex_shader_builtin_code through
-   vertex_shader_get_program); nothing read back. The pointer is kept, and the program's instructions go
-   into the vertex stage's program memory (graphics_program.c). */
-PORT_GFX_EXPORT(D3DDevice_LoadVertexShaderProgram, "_D3DDevice_LoadVertexShaderProgram@8");
+   vertex_shader_get_program); nothing read back. The program's instructions go into the vertex
+   stage's program memory (graphics_program.c). */
+PORT_GFX_CALL(D3DDevice_LoadVertexShaderProgram);
 void WINAPI port_D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD address)
 {
 	port_push_run();
 	port_draw_held_run();
-	port_graphics.vertex_program = program;
 	port_graphics.vertex_program_address = address;
 	port_program_load(program, address);
 }
@@ -232,15 +241,14 @@ void WINAPI port_D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD a
 /* D3DDevice_SelectVertexShaderDirect(attributes, address) and
    D3DDevice_SetVertexShaderInputDirect(attributes, streams, inputs):
    vertex_shader_apply passes its own buffers (the attribute table, which the
-   inline arrays and the stream draws read, graphics_draw.c) and the
-   address its last load used (field_84, set to 0 by vertex_shader_load). Kept;
+   inline arrays and the stream draws read, graphics_push.c and graphics_streams.c) and the
+   address its last load used (program_start, set to 0 by vertex_shader_load). Kept;
    the address selects the program the vertex stage runs. */
-PORT_GFX_EXPORT(D3DDevice_SelectVertexShaderDirect, "_D3DDevice_SelectVertexShaderDirect@8");
+PORT_GFX_CALL(D3DDevice_SelectVertexShaderDirect);
 void WINAPI port_D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, DWORD address)
 {
 	port_push_run();
 	port_draw_held_run();
-	port_graphics.vertex_attributes = attributes;
 	port_graphics.vertex_program_address = address;
 	port_program_select(address);
 	port_inline_attributes(attributes);
@@ -250,13 +258,12 @@ void WINAPI port_D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *at
    above 0, else NULL): s_shader_cache's 12-byte entries, the buffer word,
    the stride and the offset (vertex_stream_add). They are copied, since the
    game fills the same entries again for the next draw; the stream draws
-   (graphics_draw.c) read the vertices through them. */
-PORT_GFX_EXPORT(D3DDevice_SetVertexShaderInputDirect, "_D3DDevice_SetVertexShaderInputDirect@12");
+   (graphics_streams.c) read the vertices through them. A count of 0 leaves the old streams set. */
+PORT_GFX_CALL(D3DDevice_SetVertexShaderInputDirect);
 void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, UINT stream_count,
 	D3DSTREAM_INPUT *streams)
 {
 	port_push_run();
-	port_graphics.vertex_attributes = attributes;
 	port_inline_attributes(attributes);
 	if (streams && stream_count)
 	{
@@ -268,16 +275,16 @@ void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *
 }
 
 /* D3DDevice_SetStipple(pattern): the game passes one of its own patterns
-   (opacity_mask_for_value's, g_reset_storage.layout.texture_masks's), which stay; kept. */
-PORT_GFX_EXPORT(D3DDevice_SetStipple, "_D3DDevice_SetStipple@4");
+   (opacity_mask_for_value's, g_reset_storage.texture_masks's), which stay; kept. */
+PORT_GFX_CALL(D3DDevice_SetStipple);
 void WINAPI port_D3DDevice_SetStipple(DWORD *pattern)
 {
 	port_graphics.stipple = pattern;
 }
 
-/* D3DDevice_SetScissors(count, exclusive, rectangles): every caller
-   clears them (0, FALSE, null). Kept. */
-PORT_GFX_EXPORT(D3DDevice_SetScissors, "_D3DDevice_SetScissors@12");
+/* D3DDevice_SetScissors(count, exclusive, rectangles): every game caller
+   clears them (0, FALSE, null). Only the count and exclusive flag are kept. */
+PORT_GFX_CALL(D3DDevice_SetScissors);
 void WINAPI port_D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *rectangles)
 {
 	(void)rectangles;
@@ -292,7 +299,7 @@ void WINAPI port_D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *
    vertex program flag. Stored where the game's build stores them, at the
    device's +0x1c10 and +0x1c14 with the flag ORed into +0x1c18
    (depth_range_apply_parameters's inline form), once the words written before are read. */
-PORT_GFX_EXPORT(D3DDevice_SetDepthClipPlanes, "_D3DDevice_SetDepthClipPlanes@12");
+PORT_GFX_CALL(D3DDevice_SetDepthClipPlanes);
 void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane, DWORD flags)
 {
 	unsigned char *device = port_graphics.device;
@@ -306,13 +313,13 @@ void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane,
 
 /* D3DDevice_SetTexture(stage, texture) and D3DDevice_SetPalette(stage, palette): stages 0
    to 3 (texture_stages_apply and texture_stages_apply_all set textures;
-   render_device_initialize sets g_palette_storage.palette on all four palettes,
-   lightmap_palette_select and lightmap_palettes_load a map's); nothing read back. Kept,
+   render_device_initialize and lightmap_palettes_load set g_palette_storage.palette on all four stages,
+   lightmap_palette_select sets a map's); nothing read back. Kept,
    without a reference (the game keeps its own; one it releases while it is set stays
    until the stage gets another, port_resource_unset of graphics_resources.c); the pixel
-   stage reads the texture's level 0 at each pixel, and a palette texture through the
-   stage's palette (graphics_samplers.c). */
-PORT_GFX_EXPORT(D3DDevice_SetTexture, "_D3DDevice_SetTexture@8");
+   stage reads the texture at the pixel's level of detail, and a palette texture through the
+   stage's palette (graphics_texel_reads.c). */
+PORT_GFX_CALL(D3DDevice_SetTexture);
 void WINAPI port_D3DDevice_SetTexture(DWORD stage, struct D3DBaseTexture *texture)
 {
 	port_push_run();
@@ -324,7 +331,7 @@ void WINAPI port_D3DDevice_SetTexture(DWORD stage, struct D3DBaseTexture *textur
 	}
 }
 
-PORT_GFX_EXPORT(D3DDevice_SetPalette, "_D3DDevice_SetPalette@8");
+PORT_GFX_CALL(D3DDevice_SetPalette);
 void WINAPI port_D3DDevice_SetPalette(DWORD stage, struct D3DPalette *palette)
 {
 	port_push_run();
@@ -336,8 +343,9 @@ void WINAPI port_D3DDevice_SetPalette(DWORD stage, struct D3DPalette *palette)
 	}
 }
 
-/* D3DDevice_SetIndices(indices, base): render_device_unbind_resources clears them (0, 0). */
-PORT_GFX_EXPORT(D3DDevice_SetIndices, "_D3DDevice_SetIndices@8");
+/* D3DDevice_SetIndices(indices, base): render_device_unbind_resources clears them (0, 0).
+   Indexed draws use the base but supply their own indices. */
+PORT_GFX_CALL(D3DDevice_SetIndices);
 void WINAPI port_D3DDevice_SetIndices(struct D3DResource *indices, UINT base)
 {
 	port_graphics.indices = indices;

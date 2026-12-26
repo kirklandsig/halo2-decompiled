@@ -17,9 +17,9 @@ __attribute__((constructor)) static void port_reciprocal_start(void)
 
 /* In the FXSAVE image the XMM registers start at byte 160. */
 enum { port_xmm_offset = 160, port_xmm_lanes = 4 };
-/* Update the destination lanes in the saved XMM registers. instruction
-   is the routine's which argument below. Cases 2 and 4 read the float
-   bits in operand. The other cases read xmm0. */
+/* Emulates a reciprocal or reciprocal square root instruction with the tables and writes the result
+   into the saved XMM registers. The instruction argument selects the instruction.
+   Memory forms take the float bits from operand, register forms from xmm0. */
 void port_reciprocal_block(unsigned char *state, int instruction, unsigned operand)
 {
 	float *xmm0 = (float *)(state + port_xmm_offset);

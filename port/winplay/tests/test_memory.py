@@ -19,8 +19,9 @@ def watcher_of(mem, **addresses):
 
 @check
 def watch_spec_forms():
-    """Check that camera expands to two watches and player and sound-work to one each.
-    Reject malformed specs and unknown types. Match complete C and C++ symbol names in the map."""
+    """Checks how --watch parses specifications and finds globals in the image's map.
+    Camera expands to two watches and player and sound-work to one each. The parser rejects malformed specifications
+    and unknown types. The map lookup matches complete C and C++ symbol names."""
     got, bad = memory.watch_specs(["camera", "g_x->0x44+8:u16", "g_x:f64", "g x"])
     assert [g[0] for g in got] == ["g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3",
                                    "g_x->0x44+8:u16"] and bad == ["g_x:f64", "g x"], (got, bad)
@@ -40,7 +41,7 @@ def watch_unit_centre():
     """The first player's unit is read as its centre: its handle from the players' data, the unit through the object headers;
     none for no unit or an object that is not there."""
     mem = ScriptMemory()
-    w, d = watcher_of(mem, **{"g_player_records": 0x410000, memory.UNIT_HEADERS: 0x410010})
+    w, d = watcher_of(mem, **{"g_player_records": 0x410000, memory.OBJECT_HEADERS: 0x410010})
     mem.word(0x410000 + d, 0x600000)            # the players' pool
     mem.word(0x600000 + 0x44, 0x610000)         # its data: the first player
     mem.word(0x410010 + d, 0x620000)            # the object headers' pool
@@ -136,7 +137,7 @@ def spans_of_two_rounds(copy):
 @check
 def watch_script_steps():
     """Find the second script's steps in the run's copy and restart their numbering each round.
-    Each span ends at the next step. Steps at the same time give zero-length spans until the last one."""
+    Each span but the last ends at the next step. Steps at the same time give zero-length spans until the last one."""
     with scratch_folder() as d:
         copy = copy_of_two_rounds(d)
         own, spans = watched.then_steps(copy), spans_of_two_rounds(copy)
@@ -199,9 +200,9 @@ def watch_values_by_step():
 
 @check
 def watched_run():
-    """Reject invalid watch options before launch. Then run --watch camera against the stand-in Wine.
-    The harness finds the process by its image header and records the camera in watch.tsv.
-    Check forward movement, upward tilt and missing globals, then compare the --report-only summary."""
+    """Checks a whole run with --watch camera against the stand-in Wine and compares its report with --report-only.
+    The harness rejects invalid options before launch, finds the process by its image header and records the camera
+    in watch.tsv. The report shows forward movement, upward tilt and missing globals."""
     with Stage() as stage:
         status, o, err = capture(stage.argv("--dry-run", "--no-data", "--watch", "camera", "--watch", "g_x:f64"),
                                  stage.env())
@@ -259,7 +260,7 @@ def watched_run():
 def address_room():
     """Read this process's mapped space and largest free block below 4 GB.
     Check that RoomLog samples at ROOM_EVERY intervals, skips failed reads and reports the sample
-    with the smallest free block."""
+    with the smallest of the largest free blocks."""
     held, free = room.read_room(os.getpid())
     assert held >= 0 and 0 < free <= 4096 and room.read_room(2 ** 30) is None, (held, free)
     with scratch_folder() as folder:

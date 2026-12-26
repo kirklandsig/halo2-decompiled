@@ -268,6 +268,7 @@ int sound_output_active(void)
     return __atomic_load_n(&sink, __ATOMIC_RELAXED) != NULL;
 }
 
+/* Returns whether the mixer feeds a host output that plays on its own clock. */
 int sound_output_live(void)
 {
     const struct sound_sink *current = __atomic_load_n(&sink, __ATOMIC_RELAXED);

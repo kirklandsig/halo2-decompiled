@@ -7,22 +7,23 @@
    What the game does (visibility_slots_draw): it has a *slot* for each flare and one for
    the water, and three tests for a slot, one a frame in turn: a test's index is slot * 3
    + frame % 3. For each slot in view it reads the last result of that index, writes the
-   two push words, draws and ends the test. It keeps what the draw could cover: the area
-   of a flare's square (lens_flare_draw_test_quad), or 640 x 480 for the water's quad over
-   the view (water_draw_visibility_quad). visibility_slots_read_results divides the pixels
+   two push words, draws and ends the test. It keeps what the draw could cover, up to
+   65535 pixels: the area of a flare's square (lens_flare_draw_test_quad), or the water's
+   quad over the view (water_draw_visibility_quad). visibility_slots_read_results divides the pixels
    by that: the part of it that is seen.
 
    When a count comes. With the software path alone a test's draw stays in the queue like
    any other and its count comes once it is drawn; the backend's comes with the result of
-   a query round the draw. A read waits for its own test's count and no longer than that,
-   which costs little two frames later. It is never answered with an older count instead:
+   a query round the draw. By default a read waits for its own test's count,
+   which costs little two frames later. An older count can give the wrong answer:
    a slot given to another flare would show that one through a wall for some frames, and
    with "not there yet" a flare would keep its brightness for good where the card is a few
    frames behind, as the game tests a slot again just as its count comes.
 
    A frame left out (HALO2_PORT_DRAW_FRAMES, graphics_frames.c) draws nothing for its
    tests, so they are answered with the last count known for the slot. While frames are
-   left out, or with HALO2_PORT_VISIBILITY_WAIT=0, no read waits either: a count not there
+   left out unless HALO2_PORT_VISIBILITY_WAIT=1, or with HALO2_PORT_VISIBILITY_WAIT=0,
+   no read waits either: a count not there
    yet is answered so too, and goes to the slot when it comes.
 
    The water's answer weighs more than a flare's: where it is 0 the game does not draw the
@@ -32,8 +33,9 @@
    to be drawn, and the depth test hides what is hidden. The water's test is told by its
    draw, the only one that marks the stencil (port_visibility_drawing).
 
-   HALO2_PORT_VISIBILITY_LOG names a file with a line for each test ended and each result
-   read, written at once, so that a run which stops at a fault keeps them all. */
+   HALO2_PORT_VISIBILITY_LOG names a file with a line for each test ended in a drawn frame
+   and each result read from the test itself, written at once, so that a run which stops
+   at a fault keeps them all. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,10 +45,8 @@
 #include "graphics_frames.h"
 #include "graphics_visibility.h"
 
-/* the game's indices lie below 1533: 511 slots (visibility_slot.h's s_visibility_storage) of three tests each */
-#define PORT_VISIBILITY_TESTS 2048
-/* the tests whose counts may still be out, found by their serials. An index is tested again three frames later and
-   a slot at most once a frame, so the serials that can still wait for a count lie within 1533 of each other */
+/* the tests whose counts may still be out, found by their serials. An index may be tested again three frames later,
+   while its earlier count is still out. A serial keeps its place until another takes it */
 #define PORT_VISIBILITY_RING 2048
 
 struct port_visibility_test
@@ -125,8 +125,11 @@ static void port_visibility_late(unsigned long serial, unsigned long pixels, uns
 		{
 			test->pixels += pixels;
 			test->software += software;
-			if (test->pending && !--test->pending)
+			if (test->pending == 1)
 				port_visibility_known[port_visibility_ring[slot].index / 3] = test->pixels;
+			/* (the pixels before the word that they are all there: port_visibility_counted) */
+			if (test->pending)
+				__atomic_store_n(&test->pending, test->pending - 1, __ATOMIC_RELEASE);
 			return;
 		}
 		/* its index went to a later test: the slot's last known count alone */
@@ -159,7 +162,7 @@ static void port_visibility_settle(struct port_visibility_test const *test)
 	port_visibility_collect();
 }
 
-/* what has come in by now, with no wait */
+/* Collects the pixel counts from finished backend queries and queued draws without waiting. */
 static void port_visibility_look(void)
 {
 	port_vulkan_queries_look();
@@ -203,8 +206,9 @@ unsigned long port_visibility_serial(void)
 
 /* ---- the draws' pixels ---- */
 
-/* of the two draws the game tests with, the water's alone has the stencil on, always passed and replaced; the flares'
-   have it off */
+/* Marks the current visibility test as the water's when its draw begins.
+   Only the water's draw has the stencil on. Its stencil test always passes and the draw replaces the stencil
+   where the depth test passes. The flares have it off. */
 void port_visibility_drawing(void)
 {
 	if (port_visibility_serial() && D3D__RenderState[D3DRS_STENCILENABLE] &&
@@ -248,6 +252,7 @@ void port_visibility_query_made(unsigned long serial)
 		port_visibility_now.pending++;
 }
 
+/* Passes a backend query's pixel count to port_visibility_late for the test with this serial. */
 void port_visibility_query_read(unsigned long serial, unsigned long pixels)
 {
 	port_visibility_count[PORT_VIS_QUERIES_READ]++;
@@ -261,28 +266,31 @@ void port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS])
 
 /* a line of the log, with tabs between its columns; what: "end" or "read". The first line names the columns: a
    test's "pixels" are the answer so far, and "queries out" the counts not there yet */
+static FILE *port_visibility_lines;
+/* Writes and flushes a line when logging is enabled and a test ends in a drawn frame or its own result is read.
+   The last three columns count draws submitted to the target layer, triangles left after culling and draws
+   rendered by either path. */
 static void port_visibility_log(char const *what, DWORD index, struct port_visibility_test const *test)
 {
 	static int asked;
-	static FILE *file;
 	if (!asked)
 	{
 		char const *path = getenv("HALO2_PORT_VISIBILITY_LOG");
 		asked = 1;
 		if (path && *path)
 		{
-			file = fopen(path, "w");
-			if (!file)
+			port_visibility_lines = fopen(path, "w");
+			if (!port_visibility_lines)
 				port_graphics_note("graphics: the visibility tests' log could not be written");
 			else
-				fprintf(file, "what\tframe\tindex\tserial\tpixels\tsoftware\tqueries out\tdraws\ttriangles\tdrawn\n");
+				fprintf(port_visibility_lines, "what\tframe\tindex\tserial\tpixels\tsoftware\tqueries out\tdraws\ttriangles\tdrawn\n");
 		}
 	}
-	if (!file)
+	if (!port_visibility_lines)
 		return;
-	fprintf(file, "%s\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\n", what, port_graphics.swaps, (unsigned long)index,
+	fprintf(port_visibility_lines, "%s\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\t%lu\n", what, port_graphics.swaps, (unsigned long)index,
 		test->serial, test->pixels, test->software, test->pending, test->seen, test->triangles, test->drawn);
-	fflush(file);
+	fflush(port_visibility_lines);
 }
 
 /* ---- the calls ---- */
@@ -290,7 +298,7 @@ static void port_visibility_log(char const *what, DWORD index, struct port_visib
 /* D3DDevice_EndVisibilityTest(index): the count so far becomes the test's result, counts still out go to it when they
    come, and counting stops. The game marks the test as made only where the answer is S_OK. An index past the table,
    which no caller passes, gets E_FAIL */
-PORT_GFX_EXPORT(D3DDevice_EndVisibilityTest, "_D3DDevice_EndVisibilityTest@4");
+PORT_GFX_CALL(D3DDevice_EndVisibilityTest);
 HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 {
 	struct port_visibility_test *test;
@@ -350,9 +358,9 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 }
 
 /* D3DDevice_GetVisibilityTestResult(index, pixels, timestamp): S_OK with the pixels that passed, 0 for an index never
-   ended. The game goes on only with S_OK, so the count is waited for here rather than answered as not ready. The
-   timestamp is the frames presented when the test ended; no caller uses it */
-PORT_GFX_EXPORT(D3DDevice_GetVisibilityTestResult, "_D3DDevice_GetVisibilityTestResult@12");
+   ended. A skipped test or a read that cannot wait for a pending count gets the slot's guess. The timestamp is the
+   frames presented when the test ended, or at the read for those guesses; no caller uses it */
+PORT_GFX_CALL(D3DDevice_GetVisibilityTestResult);
 HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
 	struct port_visibility_test *test;
@@ -382,8 +390,8 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 		port_visibility_settle(test);
 	if (test->pending)
 	{
-		/* the backend went off with queries out: the software path's count is all there is; without one, the slot's
-		   last known count, and not 0, which would put a light out for a moment */
+		/* the backend went off with queries out: take the software path's count where it is nonzero, else the slot's
+		   last known count, at least one pixel for the water */
 		test->pixels = test->software ? test->software : port_visibility_guess(index, test->decides);
 		test->pending = 0;
 	}
@@ -406,4 +414,19 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 	if (timestamp)
 		*timestamp = test->frame;
 	return S_OK;
+}
+
+int port_visibility_counted(DWORD index, UINT *pixels, ULONGLONG *timestamp)
+{
+	struct port_visibility_test const *test = &port_visibility_tests[index];
+	/* (the check and the log have more to say to a read than the answer) */
+	if (!test->serial || port_visibility_passed[index] || __atomic_load_n(&test->pending, __ATOMIC_ACQUIRE) ||
+		port_vulkan_checking() || port_visibility_lines)
+		return 0;
+	port_visibility_count[PORT_VIS_READ]++;
+	if (pixels)
+		*pixels = (UINT)test->pixels;
+	if (timestamp)
+		*timestamp = test->frame;
+	return 1;
 }

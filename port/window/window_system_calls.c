@@ -53,7 +53,7 @@ PORT_SYSTEM_CALLS(PORT_SYSTEM_DECLARE)
 #undef PORT_SYSTEM_DECLARE
 #endif
 
-/* Only these calls can be replaced by a test. Each entry points to a slot
+/* Only these calls can be replaced through port_window_system_stand_in. Each entry points to a slot
    in port_system. At opening we save the original call in own before
    installing any stand_in the test has supplied. */
 static struct
@@ -95,6 +95,7 @@ static struct
 };
 #define PORT_SYSTEM_STAND_INS (sizeof(port_system_stand_ins) / sizeof(port_system_stand_ins[0]))
 
+/* Fills the table of Windows calls and substitutes any stand-ins supplied by a test. */
 int port_system_take_calls(void)
 {
 	size_t i;
@@ -143,6 +144,7 @@ int port_window_system_stand_in(const char *name, void *call)
 	return 0;
 }
 
+/* Returns the current time in milliseconds on the clock used for message timestamps. */
 uint32_t port_system_now(void)
 {
 	return (uint32_t)port_system.ticks();

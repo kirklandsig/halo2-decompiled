@@ -153,5 +153,5 @@ link. For the picture, look in `run.txt` for the number of pixels not black in f
    the link can give is in place (the optimised build, SSE2, code at a fixed address).
 3. **The Linux-named link** still fails checks of class sizes and member offsets.
    [Linux names](docs/names.md#linux-names-the-bridge) explains why. The player's build needs no change.
-4. **The Windows program's crash report** lists the return addresses on the stack and not the frames, so
-   `name_report.py` has to tell the callers from what older calls left there.
+4. **A Windows crash in the port's own C code** may leave `name_report.py` with guesses. Most of those functions keep
+   no frame pointer on Windows, and where one uses the register for something else the report has no frames to follow.

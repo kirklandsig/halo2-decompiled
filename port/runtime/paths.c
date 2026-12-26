@@ -28,7 +28,8 @@
      want of a descriptor or memory, or the disk fails, the mapping fails
      with that error, since a name not found then would tell the game a
      file is missing that is there;
-   - a drive's folder is made the first time a path on it is mapped;
+   - a drive's folder is made on first use, except for a named d: or
+     a start that only looks;
    - a map pack's files on t: are where the player has put them (map_packs.c).
 
    port_host_path is also the port's C call for this mapping
@@ -70,7 +71,7 @@ char port_path_drive(const char *path)
 /* the player's home: $HOME, else what the system's list of users says (a
    program started by the system itself has no HOME), else the folder the
    program is in, which stays the same wherever it is started from. Asked
-   for once. (linux/play.sh and linux/check-pc.sh have the same rule) */
+   for once. (linux/play.sh has the same rule) */
 static char port_home[512];
 static pthread_once_t port_home_once = PTHREAD_ONCE_INIT;
 
@@ -413,7 +414,7 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 			rest += 2;
 		if (port_drive_folder(letter, host_path, size) != 0)
 			return port_path_fails(ERROR_INVALID_NAME, ENAMETOOLONG);
-		port_drive_make(letter, host_path); /* the first time only (drives.c) */
+		port_drive_make(letter, host_path); /* until the folder is found (drives.c) */
 	}
 	drive_length = length = strlen(host_path);
 	while ((n = port_next_component(&rest, component, sizeof(component))) != 0)

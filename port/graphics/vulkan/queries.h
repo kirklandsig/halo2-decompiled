@@ -7,7 +7,9 @@
 /* ---- waits for everything the card was given ----
 
    Such a wait (port_vk_flush) keeps the game from its next frame while the card draws the last ones. So the notes count
-   them, with their time, by what asked. The two tables of names below are in this order */
+   them, with their time, by what asked. The two tables of names below are in this order.
+   PORT_DRAIN_PRESENT counts waits at present with the check enabled. PORT_DRAIN_IMAGE includes
+   waits to release a framebuffer. PORT_DRAIN_SYNC counts waits in port_vulkan_sync before a readback. */
 enum
 {
 	PORT_DRAIN_PRESENT, PORT_DRAIN_RING, PORT_DRAIN_QUERIES, PORT_DRAIN_COPY_BACK, PORT_DRAIN_STAGING, PORT_DRAIN_CARRIED,
@@ -141,8 +143,8 @@ static void port_vk_queries_copy(void)
 	port_vk_query_copied = port_vk_query_used;
 }
 
-/* each query's pixels to its test, up to the query numbered END (not a place
-   in the pool): the card has finished them */
+/* each query's pixels to its test, stopping before the query numbered END
+   (not a place in the pool): the card has finished them */
 static void port_vk_queries_read_to(uint64_t end)
 {
 	uint64_t results[PORT_VULKAN_QUERIES];
@@ -170,7 +172,7 @@ static void port_vk_queries_read_to(uint64_t end)
 	}
 }
 
-/* all of them, once the card has finished everything */
+/* Tries to read all outstanding queries into their visibility tests once the card has finished everything. */
 static void port_vk_queries_read(void)
 {
 	port_vk_queries_read_to(port_vk_query_used);
@@ -190,7 +192,7 @@ static void port_vk_finished_look(void)
 		}
 }
 
-/* the queries of the submissions finished by now, read with no wait */
+/* the queries of the submissions finished by now, read without waiting on a fence */
 static void port_vk_queries_finished(void)
 {
 	uint64_t end = port_vk_query_done;

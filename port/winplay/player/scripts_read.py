@@ -55,7 +55,7 @@ def structure_goal(group):
 
 
 def tested_volumes(expr, tests, turned=False):
-    """Yield (volume, negated) in expression order, including repeated tests.
+    """Yields the trigger volumes an expression tests objects in, as (volume, negated) in order, including repeats.
     TESTS lists functions whose first argument is a volume. Each enclosing NOT flips the negation flag."""
     kind, function, args = parts(expr)
     if kind == "call" and function in tests and args and args[0][0] == "value":
@@ -78,7 +78,8 @@ def volumes_out(expr, tests=LEVEL_VOLUME_TESTS):
 
 
 def always_false(expr):
-    """Recognise a false boolean constant, a block ending in one, or an ALL with a false argument.
+    """Checks whether an expression can only be false.
+    Recognizes a false boolean constant, a block ending in such an expression, or an ALL with such an argument.
     Only the low byte of a boolean value counts."""
     if isinstance(expr, (tuple, list)) and expr and expr[0] == "value":
         return expr[1] == LEVEL_BOOLEAN and isinstance(expr[2], int) and not expr[2] & 0xff
@@ -88,7 +89,7 @@ def always_false(expr):
     return always_false(args[-1]) if function == LEVEL_BLOCK else function == LEVEL_ALL and any(map(always_false, args))
 
 
-def never_ends(expr):
-    """Whether a wait can never pass, for what it waits for is always false: a script that looks after a volume for ever."""
+def condition_never_true(expr):
+    """Whether a wait's condition is always false. A timeout can still end the wait."""
     kind, function, args = parts(expr)
     return kind == "call" and function == LEVEL_SLEEP_UNTIL and bool(args) and always_false(args[0])

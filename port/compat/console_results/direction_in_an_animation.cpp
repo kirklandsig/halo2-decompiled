@@ -1,6 +1,5 @@
-// Decode a turn in a recorded animation. Check the facing direction against the console's values for each pair
-// of angles.
-// @only -O2: without optimisation the sine and cosine values round before multiplication.
+// Checks the facing direction decoded from yaw and pitch in a recorded animation against the console's values.
+// @only -O2: without optimization the sine and cosine values round before multiplication.
 
 #include "../../../src/recorded_animation_legacy_fields.cpp"
 #include <string.h>

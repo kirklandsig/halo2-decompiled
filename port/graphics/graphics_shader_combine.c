@@ -204,7 +204,7 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 }
 
 /* the most the final combiner's V1 + R0 comes to where the program does not hold it at 1 (flag
-   0x80): 2, as in the software path (graphics_shader.h) */
+   0x80): 2, as in the software path (graphics_pixel_colour.c) */
 #define PORT_FINAL_SUM_MOST 2.0f
 
 /* the final combiner's input (port_final_input) */
@@ -230,8 +230,8 @@ static void port_shader_final_input(struct port_fragment *f, unsigned byte, uint
 	}
 }
 
-/* the alpha test's compare (port_compare): 0 never, 1 always, else the
-   condition's id */
+/* the alpha test's compare (port_compare): *constant is 0 for never,
+   1 for always, -1 when the function returns the condition's id */
 static uint32_t port_shader_alpha_compare(struct port_spirv *s, DWORD function, uint32_t value, uint32_t reference,
 	int *constant)
 {
@@ -289,15 +289,15 @@ static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int re
 	}
 	else
 	{
-		uint32_t eye[3], reflection[3], length, along;
+		uint32_t eye[3], reflection[3], length_squared, along;
 		normal[2] = dots[3];
 		eye[0] = f->loaded[3][3];
 		eye[1] = f->loaded[4][3];
 		eye[2] = f->loaded[5][3];
-		length = port_shader_dot3(s, normal, normal);
+		length_squared = port_shader_dot3(s, normal, normal);
 		along = port_shader_dot3(s, normal, eye);
-		along = port_select(s, port_relation(s, OP_FGREATER, length, zero),
-			port_mul(s, port_mul(s, port_const_f(s, 2.0f), along), port_inverse(s, length)), zero);
+		along = port_select(s, port_relation(s, OP_FGREATER, length_squared, zero),
+			port_mul(s, port_mul(s, port_const_f(s, 2.0f), along), port_inverse(s, length_squared)), zero);
 		for (c = 0; c < 3; c++)
 			reflection[c] = port_sub(s, port_mul(s, normal[c], along), eye[c]);
 		f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);

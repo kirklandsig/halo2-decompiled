@@ -113,7 +113,7 @@ def goals_passed_by_scripts():
 @check
 def stand_at_the_stair_head():
     """Before volume 17 the unit stands at the head of the stair while one of script 346's is by the doorway, for 300
-    ticks and some."""
+    ticks without a fight or 2,500 ticks in all."""
     foe, head, below = (18.75, -45.7, -4.0), (16.0, -47.7, -4.0), (18.7, -47.1, -5.5)
     for squad, at, holds in ((62, head, True), (63, head, False), (62, below, False)):
         d, _, log = fighter([])
@@ -139,8 +139,8 @@ def fire_from_the_doorway():
 
 @check
 def rounds_for_the_last_lift():
-    """Rounds in hand for the third level's lift (ARMS_UNDER): with 230 left the unit takes a weapon the level keeps in
-    volume 21's room before the hall and before the last group, not with 260; elsewhere not above arms_under, 200; for
+    """Rounds in both weapons for the third level's lift (ARMS_UNDER): with 230 left the unit takes a kept weapon
+    before the hall and before the last group, not with 260. Elsewhere not above ARMS_UNDER, 200, except for
     volume 46's waves with 290, at its checkpoint."""
     for goal, rounds, box_at, takes in ((31, (230, 0), (-7.6, -67.0, -13.0), True),
                                         (31, (251, 0), (-7.6, -67.0, -13.0), False),
@@ -234,3 +234,16 @@ def driver_shut_in():
     assert not sent and d.s["going_back"] == 50.0, (sent, logs)
     d.sample(66.0, 5130, at)
     assert "not set back in 15 s" in "\n".join(logs) and "going_back" not in d.s, logs
+
+
+@check
+def run_goes_on_over_a_level_change():
+    """What a new level begins without is the last one's state alone: the menus stay done with, or the way back to a
+    save would be pressed twice over, and the runtime's clock stays known."""
+    run = {"menus_done": True, "clock": [0.1], "apart": 0.1, "made": {7: 1.0}}
+    for begin in (lambda d: d.begin_level(5.0, 40, ORIGIN, level4.GOALS[0], "the test"),
+                  lambda d: d.later_begin(5.0, 40, 121, ORIGIN)):
+        d = a_driver()[0]
+        d.s.update(run, search={}, trail=[ORIGIN])
+        begin(d)
+        assert {k: d.s.get(k) for k in run} == run and "search" not in d.s and "trail" not in d.s, d.s

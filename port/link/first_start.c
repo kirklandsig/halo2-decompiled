@@ -13,14 +13,13 @@
      the program; when it is of no use the player is told why, and asked.
 
    And with the plain name of a disc image, in either form, the image's files
-   are taken. A folder's name, and no name, change nothing here:
-   data_folder.c looks at those.
+   are taken. A folder's name, and no name, change nothing here.
 
    What the player is asked for is one file, since the desktops' windows
    choose either files or folders: the disc image, or default.xbe in the
    folder that has the disc's files. Of an image the maps folder, the films'
    folder and the executable are copied, once, to the folder d beside the saves
-   (disc_image.c looks at the image first and says what is wrong with it).
+   (port_disc_check looks at the image first and says what is wrong with it).
    Then HALO2_PORT_DRIVE_D is the folder, for the rest of this program, and
    data-folder.txt has it for the next start. A player who gives none ends
    the program, with PORT_NO_COPY_STATUS.
@@ -33,12 +32,11 @@
 
    On Windows the saves of the first test build lie in a folder "drives" beside
    its start file. A player who unpacks a newer version somewhere near it
-   finds them: with no saves of their own yet, the newest such folder's are
-   copied (bring_saves).
+   finds them: with no saves of their own yet, the newest among the first
+   such folders found are copied (bring_saves).
 
    A constructor. Its number puts it after the runtime's own start (101) and
-   before the loader of the physics library's values (200) and the look at the
-   folder (210), which both want the folder. */
+   before the look at the drives (205) and the map packs (206). */
 
 #ifdef _WIN32
 #include "../runtime/host_windows.h" /* the same calls on Windows */
@@ -353,8 +351,8 @@ static int is_there(const char *program)
 }
 
 /* Starts a program of the desktop's with one end of a pipe: its output's
-   (writes 0) or its input's. The other end, or -1. No signal is held or
-   ignored in it, and what it says of its own goes nowhere. */
+   (writes 0) or its input's. The other end, or -1. No signal is held,
+   SIGPIPE has its default action, and what it says of its own goes nowhere. */
 static int start(const char *const *words, int writes, pid_t *child)
 {
 	posix_spawn_file_actions_t actions;
@@ -430,7 +428,7 @@ static enum answer ask_window(int kde, const char *text, char *name, size_t size
 	if (status == 1)
 		return ANSWER_END;
 	if (status != 0)
-		return ANSWER_NO_WAY; /* no display after all */
+		return ANSWER_NO_WAY; /* the question failed */
 	status = answer_of(kde ? kde_file : zenity_file, name, size);
 	return status == 0 && *name ? ANSWER_NAME : status == 0 || status == 1 ? ANSWER_END : ANSWER_NO_WAY;
 }
@@ -520,7 +518,7 @@ static int progress_say(int hundredths)
 		return 0;
 	close(progress_pipe);
 	progress_pipe = -1;
-	/* 1: the player closed it, or took its Cancel; else it never opened */
+	/* 1: the player closed it, or took its Cancel; else go on without it */
 	return status_of(progress_program) == 1;
 }
 
@@ -622,7 +620,7 @@ static int take(const char *name, char *folder, size_t size, char *why, size_t w
 
 #ifdef _WIN32
 
-/* a file or a folder with all that is in it; 0 when it is copied */
+/* a file or a folder with all but the saves lock in it; 0 when it is copied */
 static int copy_tree(const char *from, const char *to)
 {
 	static char block[65536];
@@ -669,8 +667,8 @@ static int copy_tree(const char *from, const char *to)
 	return 0;
 }
 
-/* the newest folder "drives" with saves in it, in a folder of this one or
-   in one of those: found is it, and newest the time of its saves */
+/* the folder "drives" beside play.cmd with the newest u folder, in a folder
+   of this one or in one of those: found is it, and newest the time of u */
 static void find_saves(const char *folder, int depth, char *found, size_t size, long long *newest)
 {
 	DIR *directory = opendir(folder);
@@ -905,8 +903,8 @@ static void make_whole(void)
 #endif
 }
 
-/* the plain name of a file: an image's files are taken, and the look at the
-   folder (data_folder.c) says what is wrong with another file */
+/* the plain name of a file: an image's files are taken, another file can
+   name the copy's folder. A bad image ends the program. */
 static void start_with_file(const char *name)
 {
 	struct port_disc disc;
@@ -923,7 +921,9 @@ static void start_with_file(const char *name)
 	use(folder);
 }
 
-/* "ask", with a name behind it or "" */
+/* Finds the player's copy of the game and remembers its folder for the next start.
+   Tries the name after "ask:" or, with no name, the remembered folder before asking the player.
+   Giving up ends the program. */
 static void start_with_question(const char *name)
 {
 	static char given[NAME];

@@ -18,8 +18,8 @@ REPLACES_PREFIX = "port_link_replaces_"
 # with that definition made weak, so all references go to the port's definition.
 
 def port_replacements(tables, built, port_built):
-    """Find symbols marked by a constant named REPLACES_PREFIX + name in a port object. Return (rows, weaken).
-    Each row gives the name, port file and size, game file and size, and replacement status.
+    """Finds the definitions the port marks as replacements and the game definitions to make weak.
+    Returns (rows, weaken). Each row gives the name, port file and size, game file and size, and replacement status.
     weaken maps each game object file to the names to make weak in its copy."""
     port_objs = dict((r["object"], r["file"]) for r in port_built)
     game_objs = dict((r["object"], r["file"]) for r in built)
@@ -56,9 +56,10 @@ def port_replacements(tables, built, port_built):
 
 
 def replaced_in_image(image, rows, tables, port_built, unlink):
-    """Append the location and verdict to each row. Return the number of replacements the image keeps.
-    For a function, compare its bytes with the port's object file, ignoring the words the linker fills in.
-    For a table pointer, check that its first word points into a symbol defined by the port's object file."""
+    """Checks which replacements the linked program keeps and returns the count.
+    Adds location and verdict columns to each row, leaving both blank for names not marked as replaced.
+    For a function, compares its bytes with the port's object file, ignoring the words the linker fills in.
+    For a table pointer, checks that its first word points into a symbol defined by the port's object file."""
     port_of = dict((r["file"], r["object"]) for r in port_built)
     dsyms = data_symbols(image)
     addr_of = {}

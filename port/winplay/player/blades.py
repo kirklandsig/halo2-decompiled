@@ -120,7 +120,8 @@ class Blades:
             at["object"], at["away"], " ".join("%.1f" % x for x in self.frame_place(at["place"])), at["health"]), r)
 
     def end_cut(self, second, r):
-        """The thing is gone, or out of reach: the unit fell, or the level was set back."""
+        """Ends the attempt to strike down the object and records the outcome.
+        The object no longer appears among the nearby targets the player can read."""
         c, self.cut = self.cut, None
         health = self.thing_health(c["object"])
         if health > 0.0:

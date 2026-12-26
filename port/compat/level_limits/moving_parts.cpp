@@ -1,0 +1,56 @@
+// The moving parts of a level that characters can walk on, such as the floor of a lift. The level numbers them, and
+// there is room for 100. A place that a character walks to is told by the number of its part, NONE for the ground.
+
+#include "../../../src/vocalization_selection.cpp"
+#include "../network_limits/limits.h"
+
+enum { ROOM = 100, LIFT = 1 };
+
+s_record_pool *g_object_headers;
+
+static long told;
+extern "C" void __cdecl port_game_note(char const *) { told++; }
+
+static s_path_object_node node;
+static s_pair_table table;
+
+/* The object that stands behind the last number, when the lift's floor has this one. */
+static long last_has(short number)
+{
+	node.binding_index = number;
+	g_path_node_bindings[ROOM - 1].object_index = NONE;
+	path_bind_object_nodes(&table, LIFT);
+	return g_path_node_bindings[ROOM - 1].object_index;
+}
+
+static void port_test(void)
+{
+	static s_record_pool objects;
+	static s_object_header_datum headers[2];
+	static s_path_object_sectors way;
+	s_pathfinding_object *lift = (s_pathfinding_object *)memory_before_a_wall(sizeof(s_pathfinding_object));
+	point3f const point = { 1.0f, 2.0f, 3.0f };
+	vector3f const step = { 4.0f, 5.0f, 6.0f };
+	point3f place;
+	vector3f way_to;
+
+	lift->type = _object_kind_machine;
+	headers[LIFT].object = (s_object_common_datum *)lift;
+	objects.data = (byte *)headers;
+	g_object_headers = &objects;
+	way.has_node_bindings = true;
+	way.node_count = 1;
+	way.nodes = &node;
+	table.object_count = 1;
+	table.objects = &way;
+	g_path_node_bindings = (s_output_entry *)memory_before_a_wall(ROOM * sizeof(s_output_entry));
+
+	limit_check(last_has(ROOM - 1) == LIFT && told == 0, "the part with number 99 has its place");
+	limit_check(path_node_point_to_world(NONE, &point, &place) && place.y == 2.0f, "a point on the ground is in the world already");
+	limit_check(last_has(ROOM) == NONE && told == 1, "the part with number 100 has none, and the limit is told");
+	limit_check(last_has(-5) == NONE && last_has(30000) == NONE, "nor has one with another number");
+	limit_check(!path_node_point_to_world(ROOM, &point, &place) && place.x == 1.0f, "a point on such a part stays as it is");
+	limit_check(!path_node_point_from_world(30000, &point, &place) && place.z == 3.0f, "also on the way back");
+	limit_check(!path_node_vector_to_world(ROOM, &step, &way_to) && way_to.i == 4.0f, "so does a direction");
+	limit_check(!path_node_vector_from_world(30000, &step, &way_to) && way_to.k == 6.0f, "also on the way back");
+}

@@ -7,7 +7,7 @@ from driver.levels import level3, level4, level5, level6, level7
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
 
 ROOM, ON_LIFT = (0.3, 109.5, 52.0), (0.5, 83.0, 40.0)
-# a script's calls as link.py tells them: under way, and in a wait of its own
+# a script's calls as level_state.py records them, under way and in a wait of its own
 RUNS, WAITING = "f33,f21,f0", "f13,f21,f0"
 
 
@@ -18,7 +18,7 @@ def world(place, count):
 
 @check
 def seventh_level_ways():
-    """Its goals are its own, and their known ways are joined end to end."""
+    """Its goals are its own, and their known ways meet except after a lift, a scene, a drop or a flight."""
     goals = [g for g in level7.GOALS if isinstance(g, int)]
     before = level3.GOALS + level4.GOALS + level5.GOALS + level6.GOALS
     assert level7.GOALS[-1] == "end7" and not set(level7.GOALS) & set(before)
@@ -56,7 +56,7 @@ def seventh_level_begins():
             d.begin_level(1.0, 50000, (121.87, -1.94, 75.0), 3003, "a check")
             d.s.update(goal=len(level6.GOALS) - 1, passed=[(3121, 75922)])
             d.sample(seconds, 75933, world((1.61, 138.9, 53.91), level6.VOLUMES))
-        for tick in (0, 60, 727, 2):                                        # (the opening scene, the unit 7.3 away)
+        for tick in (0, 60, 727, 2):                                        # (the opening scene, the unit 7.4 away)
             seconds += 2.0
             d.sample(seconds, tick, world((5.69, 130.24, 53.91), level7.VOLUMES))
             assert d.level != 7, logs
@@ -97,7 +97,7 @@ def first_room_is_won():
 
 @check
 def enemies_of_the_first_room():
-    """Pursue an enemy only if it is inside the first room and on the unit's floor."""
+    """Pursue an enemy only if it is inside the first room and no more than 2.5 above the unit."""
     d = Waits("hall7", spent={}).d
     d.approach = lambda *a, **k: False
     for place, gone_to in (((3.0, 100.0, 52.0), True), ((0.0, 90.0, 52.0), False), ((3.0, 100.0, 57.0), False)):
@@ -234,15 +234,15 @@ def room_between_two_doors():
 
 @check
 def core_is_won():
-    """After 300 ticks without nearby enemies, press A to skip the scene. Script 236 signals its end.
-    Clear the trail because the scene moves the unit."""
+    """The unit waits at the core door until the script signals the end of the scene. After a spell without
+    nearby enemies it presses A to skip the scene. The driver clears the trail because the scene moves the unit."""
     w, foe = Waits("core7", spent={}, trail=[ORIGIN], trail_full=[True]), [(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
     for tick, who, runs, presses, done in ((2000, foe, "", 0, False), (2290, [], "", 0, False),
                                            (2310, [], "", 1, False), (2400, [], "", 1, False),
                                            (2470, [], "", 2, False), (2480, [], "f15,f21,f0", 2, True)):
         w.d.s.update(actors=who, threads={236: runs, 252: WAITING}, vit_now=(1, 1, 1.0, 0.5 if who else 1.0))
         assert w.passes("core7", level7.CORE_DOOR, tick) if done else w.stands("core7", level7.CORE_DOOR, tick), tick
-        assert w.presses("press a-button") == presses, (tick, w.pressed)
+        assert w.presses("press a-button") == presses, (tick, w.lines_sent)
     assert w.d.s["trail"] == [] == w.d.s["trail_full"]
 
 
@@ -266,7 +266,7 @@ def enemies_of_the_core():
 def places_that_are_run_through():
     """Run past the flying enemies and hold fire on the way to the core lift. In the last building a push
     can last up to 60 ticks. On the route to 4030 the limit is 14."""
-    assert levels.DASH[4035] == (1.2, 0.25) and 4053 not in levels.DASH and "ride7" in levels.NO_SHOTS
+    assert levels.DASH[4035] == (1.2, 0.25) and 4053 not in levels.DASH and "ride7" in levels.NO_PASSING_SHOTS
     assert all(levels.DASH[goal][0] < -50 for goal in ("ride7", "core8", 4049, "fall7", 4050, 4051))
     assert {4018, 4035} <= set(levels.NO_PEN)
     for goal, i, longest in ((4067, 2, 60), (4030, 1, 14)):
@@ -309,10 +309,10 @@ def lift_in_the_core():
         w.d.s["dev"] = {372: lift}
         assert w.wait("ride7", pos, tick) and not w.passed, tick
         assert [q[:2] for _, q in w.stood] == ([place[:2]] if place else []), (tick, w.stood)
-        assert w.presses("press x-button") == presses, (tick, w.pressed)
+        assert w.presses("press x-button") == presses, (tick, w.lines_sent)
         w.stood.clear()
-    first, step = w.pressed.index("+2t press x-button 30t"), "+0 stick left 0 0.6"
-    assert w.pressed.count(step) == 1 and w.pressed.index(step) > first, w.pressed
+    first, step = w.lines_sent.index("+2t press x-button 30t"), "+0 stick left 0 0.6"
+    assert w.lines_sent.count(step) == 1 and w.lines_sent.index(step) > first, w.lines_sent
     # After stepping toward the control, allow 240 ticks before returning to the middle of the plate.
     beside = (0.0, 1.2, 32.4)
     assert w.wait("ride7", beside, 3350) and not w.stood and w.stands("ride7", beside, 3600)

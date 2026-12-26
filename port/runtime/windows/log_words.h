@@ -7,8 +7,8 @@
 #ifndef PORT_LOG_WORDS_H
 #define PORT_LOG_WORDS_H
 
-/* the start and the end. The first one is in the log of every game that
-   begins, and not in that of a look at the player's files */
+/* the start and the end. The first one is in the log when the game
+   begins with settings to tell, not during a look at the player's files */
 #define LOG_BEGAN "port runtime: this game's settings: "
 #define LOG_STARTED_AGAIN "port runtime: a fixed place of the program was taken as it started"
 #define LOG_NO_PLACE "'s fixed place ("
@@ -19,6 +19,11 @@
 
 /* the player's copy of the game, and the folders the game writes in */
 #define LOG_DATA "port link: game data: "
+/* (the first line of the map packs has all of them in numbers, then come the faults in the player's words and the
+   details of each pack, up to the folder's name) */
+#define LOG_PACKS "port runtime: map packs: "
+#define LOG_PACK_FAULT LOG_PACKS "fault: "
+#define LOG_PACK_FOLDER " The folder: "
 #define LOG_COPY "port link: disc image: "
 #define LOG_COPY_WHOLE LOG_COPY "all files are copied"
 #define LOG_DRIVES "port runtime: drives: "
@@ -30,9 +35,9 @@
 /* the picture: what drew it, by a graphics card, by the processor instead, or
    by a driver of Vulkan's that is a program on the processor */
 #define LOG_DRAWN "graphics: Vulkan backend o"
-#define LOG_BY_CARD "graphics: Vulkan backend on"
+#define LOG_VULKAN_ON "graphics: Vulkan backend on"
 #define LOG_BY_PROCESSOR "graphics: Vulkan backend off"
-#define LOG_BY_SOFTWARE LOG_BY_CARD " (llvmpipe"
+#define LOG_BY_SOFTWARE LOG_VULKAN_ON " (llvmpipe"
 #define LOG_FRAMES " frames shown ("
 
 /* the sound: no way to the speakers, asked for by name and with none named;
@@ -43,16 +48,17 @@
 #define LOG_SOUND_BACK "output: a sound device opened"
 #define LOG_NO_MUSIC "music is silent"
 
-/* the game closed itself, as it had no memory addresses left */
+/* the game closed itself, as it was running out of memory addresses */
 #define LOG_OUT_OF_ADDRESSES "The game was running out of memory addresses"
 
-/* what cannot be used of the player's settings file, of the keys in it, and a file of keys that cannot be read */
+/* what cannot be used of the player's settings file, of the keys in it, and of a file of keys */
 #define LOG_SETTINGS "port runtime: settings: "
 #define LOG_KEYS "map: \""
 #define LOG_KEYS_FILE "map: the file "
 
 /* the network */
-#define LOG_PORT_TAKEN "cannot bind the game's port"
+#define LOG_PORT_NOT_BOUND "cannot bind the game's port"
 #define LOG_OTHER_PORTS "port online: another program on this PC has the ports "
+#define LOG_OTHER_BUILD " was built from another state of the port: "
 
 #endif

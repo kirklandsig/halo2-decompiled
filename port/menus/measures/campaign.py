@@ -1,5 +1,5 @@
-"""Check campaign difficulty, subtitles, scene skips and checkpoints.
-Compare the level and game clock before and after a restart, revert or resume."""
+"""The campaign steps of the menu tests check difficulty, subtitles, scene skips and checkpoints.
+They compare the level before and after a restart, revert or resume and check the game clock on return."""
 import math
 import struct
 import zlib
@@ -15,14 +15,14 @@ from runner.memory import read_block, read_word
 from runner.session import PLAYER_SLOTS, SLOT_SIZE
 
 # SCENE_AT and LINE_AT locate the playing flag and subtitle handle in g_cutscene_globals.
-# g_text_draw_state describes the most recent text draw.
+# g_text_draw_state holds the current settings for drawing text.
 LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_cutscene_globals", 0x5, 0x18, "g_text_draw_state", 0x20
 # (text_set_color darkens a colour that is brighter than 0.68 in all three parts)
 LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
 
 
 def campaign_state(mem, address):
-    """Return (CRC32 of the map path, difficulty, has_selected_save, save tick).
+    """Return (CRC32 of up to 64 bytes of the map path, difficulty, has_selected_save, save tick).
     Return None outside a campaign or if a required field cannot be read.
     The save tick is meaningful only when has_selected_save is true."""
     options, store = read_word(mem, address(GAME_OPTIONS)), address(STORE)
@@ -76,10 +76,9 @@ def spoken_lines(probe, _):
 
 
 def scene_skipped(probe, _):
-    """{campaign skips} taps A while the opening scene plays.
-    A skip must change the map or end the scene and turn the game clock back.
-    The clock distinguishes a skip from a scene that runs to its end. The game can defer
-    the revert while the next map is pending (main_start_player_revert)."""
+    """{campaign skips} checks that tapping A skips the opening scene. A skip changes the map or ends the scene
+    and turns the game clock back, unlike a scene that runs to its end. The game can refuse the revert while
+    the next map is pending (main_start_player_revert)."""
     kept, began, least, most, quiet, ran = probe.kept, probe.tick, probe.tick, probe.now + 230, None, False
 
     def another():

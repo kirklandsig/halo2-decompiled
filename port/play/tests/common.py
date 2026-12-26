@@ -1,4 +1,5 @@
-"""Shared test helpers for running run.py, loading the driver and simulating game state."""
+"""Shared test helpers for running run.py, loading the driver and simulating game state.
+Importing this module clears the drive and executable settings."""
 import contextlib
 import importlib.util
 import io
@@ -184,11 +185,12 @@ def kept_save_reads():
 
 
 class Waits:
-    """Test a wait in level 6 or 7. The test supplies readings in d.s. Record requests to stand, pass a goal
-    or rest without carrying them out. The previous goal was passed at tick since."""
+    """A driver at a goal in the sixth or seventh level, with readings the test supplies in d.s.
+    Records requests to stand, pass a goal or rest without carrying them out. The previous goal was passed
+    at tick since."""
 
     def __init__(self, goal, since=100, **more):
-        self.d, self.pressed, self.logs = a_driver()
+        self.d, self.lines_sent, self.logs = a_driver()
         self.stood, self.passed, self.rested, self.looks, self.place = [], [], [], [], None
         d = self.d
         d.begin_level(1.0, 50, ORIGIN, goal, "a check")
@@ -198,7 +200,7 @@ class Waits:
         d.stand_at = lambda goal, place, *_: self.stood.append((goal, place))
         d.passed = lambda seconds, tick, pos, note: self.passed.append(note)
         d.rest = lambda *_: self.rested.append(1)
-        self.pressed.clear()
+        self.lines_sent.clear()
 
     def wait(self, goal, pos, tick=200):
         """Run one sample at pos and return whether the level's goal handler handled it."""
@@ -221,4 +223,4 @@ class Waits:
         self.d.look_to = lambda place, *_: self.looks.append(place) or len(self.looks) < looks
 
     def presses(self, button):
-        return sum(button in l for l in self.pressed)
+        return sum(button in l for l in self.lines_sent)

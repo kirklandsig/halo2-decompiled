@@ -32,7 +32,8 @@ and that image can be run again without a build:
 `--graphics quiet` draws the Vulkan path on a device that answers every call
 at once and draws nothing (`host/quiet_card.c`), so what is left is the main
 thread's own work: subtract `main_time_wait_for_vblank`, the wait for the blank,
-which is no work. `--game-opt` is how far the game's own files are optimised, 2 unless
+which is no work. The device has no ordered attachment reads, as most players' cards;
+`QUIET_ORDER=1` gives it some. `--game-opt` is how far the game's own files are optimised, 2 unless
 told otherwise, as in a player's build; without it the main thread takes half
 as long again.
 
@@ -122,9 +123,9 @@ matters which one's memory a run lands in), so **make every pair twice, with eac
 first**, and believe what both say.
 
 A setting's variable is its name in the code, such as `port_raster_half_value`
-or `port_raster_join_value`; `--cpus 4` holds the runs to four processors, and
-`--graphics quiet` compares the main thread's own work on the Vulkan path
-(as `run.py`'s). The game waits for its blank without sleeping, so on that path
+or `port_raster_join_value`; `--cpus 4` holds the runs to four processors,
+`--main` counts the main thread's work alone, and `--graphics quiet` takes the
+Vulkan path (as `run.py`'s). The game waits for its blank without sleeping, so on that path
 a frame that is ready early shows the wait as work: compare where the frames
 come at less than 30 a second, or read the main thread's functions.
 

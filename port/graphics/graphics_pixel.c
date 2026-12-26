@@ -3,7 +3,7 @@
    (their modes, the dot products, the water), the level of detail, the alpha test,
    the depth and stencil tests' compares (the rasteriser weighs the depth,
    graphics_raster.c) and the blend with the target's pixel. A stage's texture is
-   read in graphics_samplers.c, the colour program runs in graphics_pixel_colour.c.
+   read in graphics_texel_reads.c, the colour program runs in graphics_pixel_colour.c.
    This is the plain way: graphics_plan.c and the files it names do the same for
    several pixels at once, and are held against it. A draw the drawing backend does
    not take comes here too (graphics_target_draw.c), and the backend's shaders do the
@@ -47,10 +47,8 @@
    (port_pixel_begin below: depth_range_apply_parameters sets them); 1 when they are a
    pair it takes (the far one past the near one, the near one not below 0),
    0 when it keeps its own (no near plane, the largest depth word as the
-   far one). A call of its own so that the cull at the assembly
-   (graphics_triangles.c, port_assemble) knows the near plane a draw on w will
-   be cut at from the same reads and the same test. */
-int port_pixel_clip_planes(float *near_plane, float *far_plane)
+   far one) */
+static int port_pixel_clip_planes(float *near_plane, float *far_plane)
 {
 	if (!port_graphics.device)
 		return 0;
@@ -172,8 +170,9 @@ static int port_pixel_reads_fog(D3DPIXELSHADERDEF const *definition)
    filtered ones nearest to it). The game's draws with it on that write no
    colour (the light passes' casters into the shadow map) have no alpha test of
    their own, so theirs is the test: one combiner whose alpha is the texel's,
-   kept above 0, which every form of the stage runs. The others go through
-   port_pixel_shade, which answers 0 for the pixel */
+   kept above 0, which every form of the stage runs. For the others,
+   port_pixel_shade answers 0 for the pixel, and the spans and shaders
+   leave it out too */
 static void port_pixel_begin_kill(struct port_pixel_state *state)
 {
 	DWORD stage;
@@ -240,8 +239,6 @@ static void port_pixel_begin_depth(struct port_pixel_state *state)
 	state->depth_near = 0.0f;
 	state->depth_near_test = 0.0f;
 	state->depth_far = 16777215.0f;
-	/* (the planes read by port_pixel_clip_planes, which the cull at the
-	   assembly asks too) */
 	if (port_pixel_clip_planes(&near_plane, &far_plane))
 	{
 		state->depth_near = near_plane;
@@ -316,14 +313,14 @@ int port_pixel_begin(struct port_pixel_state *state)
 	if (state->blend && state->operation != 0x8006 && state->operation != 0x8007 && state->operation != 0x8008 &&
 		state->operation != 0x800a && state->operation != 0x800b)
 		port_pixel_note("graphics: a blend operation the pixel stage does not know: taken as adding");
-	/* the depth test: D3DRS_ZENABLE 1 tests the window z, 2 (what the
-	   game sets for its 3D draws: render_visibility_lists.cpp,
-	   view_projection_and_weather.cpp, fullscreen_passes.cpp) tests w. The game scales its projection so w is
+	/* the depth test: D3DRS_ZENABLE 1 tests the window z, 2 (D3DZB_USEW,
+	   which the game sets for its 3D draws, most of them in
+	   render_device.cpp) tests w. The game scales its projection so w is
 	   in 24-bit depth units: depth_range_apply_parameters sets the far clip plane to
 	   16777215 and the near one to near over far times 16777215, so w at
 	   the far plane is the largest depth word; the word holds w as it is.
-	   On a depth target the device can read (the 0x2a format, 24 bits of
-	   depth above the stencil byte). The stencil test works on that byte:
+	   On a depth target the device can read (the formats 0x2a and 0x2e, 24
+	   bits of depth above the stencil byte). The stencil test works on that byte:
 	   the reference and the byte go through D3DRS_STENCILMASK and are
 	   compared (the reference on the left: render_state_set_stencil_mode's modes 3 and 4
 	   ask for a byte equal or not equal to 0 under the mask), and one of
@@ -403,15 +400,17 @@ static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, 
 	return port_lookup_lod_with(state, stage, mode, vectors, numbers);
 }
 
-/* the vector a dot-product mode makes of the texel it reads (red, green,
-   blue as x, y, z), by the stage's mapping: 0 the parts as they are (0 to
-   1); 1 each byte as a signed value about 128 (128 is 0, 255 is 1: the
-   mapping fullscreen_passes.cpp's program asks for, under which the flat normal
-   0x8080ff is 0, 0, 1); 2 and 3 the byte as a two's complement number,
-   over 127.5 with a half added, or over 127; 4 two 16-bit values (alpha
-   above red, green above blue) as fractions with a third part of 1; 5 to
-   7 the same two as signed values with the third part making the length
-   1 */
+/* Converts one texel channel to a signed component of a dot-product
+   vector. port_dot_vector takes RGB as x, y, z unchanged for mapping 0.
+   Mapping 1 maps byte 128 to 0 and 255 to 1. screen_transition_distort_begin
+   in fullscreen_passes.cpp uses it so the flat normal 0x8080ff gives
+   (0, 0, 1). Mappings 2 and 3 read a two's complement byte b and return
+   (b + 0.5) / 127.5 and b / 127 respectively.
+
+   Mappings 4 through 7 pack two 16-bit values, alpha above red and green
+   above blue. Mapping 4 divides each by 65535 and sets z to 1. The others
+   divide signed values by 32767 and take the nonnegative z that gives
+   unit length, or 0 if x and y alone exceed it. */
 static float port_signed_byte(float value, DWORD mapping)
 {
 	float byte = port_floorf(port_clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
@@ -495,10 +494,10 @@ int port_dot_place(struct port_pixel_state const *state, DWORD stage, float cons
 	if (mode == 12)
 	{
 		float const eye[3] = { texture[1][3], texture[2][3], texture[3][3] };
-		float const length = place[0] * place[0] + place[1] * place[1] + place[2] * place[2];
+		float const length_squared = place[0] * place[0] + place[1] * place[1] + place[2] * place[2];
 		float along = place[0] * eye[0] + place[1] * eye[1] + place[2] * eye[2];
 		int c;
-		along = length > 0.0f ? 2.0f * along * (1.0f / length) : 0.0f;
+		along = length_squared > 0.0f ? 2.0f * along * (1.0f / length_squared) : 0.0f;
 		for (c = 0; c < 3; c++)
 			place[c] = place[c] * along - eye[c];
 	}
@@ -539,7 +538,7 @@ DWORD port_pixel_fog_word(void)
    to 3 are of mode 6. What the mode does shows in what the game gives
    it: water_set_ripple_matrices (render_queue.cpp) sets four numbers on each of
    the stages 1, 2 and 3, D3DTSS_BUMPENVMAT00 to 11, which are a rotation
-   about the world's up axis by the view's heading, times a strength of
+   about the world's up axis by the view's heading plus the ripple angle, times a strength of
    the stage's own from the water's definition (stage 2's with its sign
    turned: the picture above the water and the one below it move apart).
    So the pair is a push in the world's plane, the four numbers turn it
@@ -548,7 +547,7 @@ DWORD port_pixel_fog_word(void)
 
        u = s + m00 * a + m10 * b,   v = t + m01 * a + m11 * b
 
-   for the pair (a, b). That is the way round that turns the view's own
+   for the pair (a, b). With no ripple angle this turns the view's own
    forward direction to (0, 1), straight away from the viewer (heading h
    has it at (sin h, cos h), and 00 is cos h, 01 sin h, 10 -sin h, 11 cos
    h); the other way round (m01 and m10 changed over) would turn it by
@@ -808,19 +807,21 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 	return 1;
 }
 
-/* a triangle's level of detail on each stage. The texture coordinate
-   change across one pixel (the larger of the two directions' lengths, in
-   texels of level 0) decides: at most one texel a pixel is magnified (0:
-   the magnifying filter, level 0); more is minified, and its base 2
-   logarithm plus the stage's level bias is how many levels down the texels
-   are a pixel large. A stage that reads its levels (more than one level
-   and a mip filter; a cube map's and a dot-product read's too, whose
-   change comes from port_lookup_lod) takes that number,
-   not below the stage's largest level (which, past level 0, is read
-   under the minifying filter always) nor past the last one: as it is
-   for the linear mip filter (two levels weighed), to the nearest level
-   for the point one; level 0 under the minifying filter is 0.25, which
-   both of them read as level 0 alone. 1 when a stage reads past level 0. */
+/* Gathers the sampler settings used to calculate a stage's level of
+   detail. Software drawing and the backend's shader share these settings.
+   The level is log2 of the larger coordinate change across or down one
+   pixel, in level 0 texels, plus the stage's bias. port_lookup_lod works
+   this out per pixel for cube maps and dot-product reads.
+
+   A level at or below 0 selects magnification at level 0. A stage with
+   multiple levels and a mip filter clamps the level between its largest
+   allowed texture and the last level. If the first allowed level is past
+   0, the stage always uses minification. Linear mip filtering blends
+   adjacent levels. Point filtering rounds to the nearest level.
+
+   Without mip reads or with point mip filtering, 0.25 means level 0
+   alone under the minifying filter. port_pixel_lods returns 1 if any
+   stage's level for the triangle exceeds 0.25, otherwise 0. */
 void port_stage_lod_numbers(struct port_sampler const *s, float numbers[8])
 {
 	int mip_reads = s->on && s->mip_reads;
@@ -836,7 +837,9 @@ void port_stage_lod_numbers(struct port_sampler const *s, float numbers[8])
 }
 
 /* a stage whose largest level is past level 0 reads no level before it:
-   under the minifying filter always (numbers[6]) */
+   under the minifying filter always (numbers[6]).
+   A result of 0 selects magnification. Without linear mip interpolation,
+   0.25 selects level 0 alone with the minifying filter. */
 float port_stage_lod(float rho, float half_log, float const numbers[8])
 {
 	float exact = half_log + numbers[2], nearest;
@@ -855,12 +858,13 @@ float port_stage_lod(float rho, float half_log, float const numbers[8])
 	return nearest >= 1.0f ? nearest : 0.25f;
 }
 
-/* HALO2_PORT_RASTER_SETUP (graphics_planes.c, "a triangle's planes four at
-   a time"): unset or 1, a triangle's levels take the base 2 logarithm only
+/* HALO2_PORT_RASTER_SETUP (graphics_planes.c, "the two forms"):
+   unset or 1, a triangle's levels take the base 2 logarithm only
    where the stage's rule reads it (port_stage_lod reads half_log where the
    level bias is not 0, for the minifying test, and where a stage that
    reads its levels is minified; for any other stage, a stage that is off
-   among them, the level is 0 or 0.25 whatever it is); 0, at every stage;
+   among them, the level is 0 or 0.25 whatever it is); 0, at every stage
+   whose level is worked out for the triangle;
    check, both, compared (the counts on the error output, "graphics:
    triangle levels check: ...") */
 static int port_lods_mode_value = -1;
@@ -965,7 +969,9 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 	return port_pixel_lods_other(mode, state, dtdx, dtdy, lods);
 }
 
-/* the plain form: the logarithm at every stage */
+/* Calculates a triangle's level of detail one stage at a time, using
+   the logarithm of the texture coordinate change. Cube map and
+   dot-product lookups get zero here. */
 static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
 	float lods[PORT_TEXTURE_STAGES])
 {

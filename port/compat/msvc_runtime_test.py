@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""port/compat/msvc_runtime_test.py: the compiler layer's runtime (msvc_runtime.c), used by a program built as the game is.
+"""Build and run tests of the port's C runtime (msvc_runtime.c) with a caller compiled like the game.
 
     python3 port/compat/msvc_runtime_test.py                       # as the port's Linux program is built
     python3 port/compat/msvc_runtime_test.py --target linux        # with the host's layout
@@ -14,8 +14,8 @@ Compare random numbers printed by print_test.c with print_model.py for floats
 and the Linux C library for integers.
 
 Windows builds need lld-link and 32-bit Windows DLLs. The default DLLs are Wine's.
-Running under Wine requires an existing, up-to-date prefix. Without one the driver
-only links the Windows programs. Build files and logs go in build/port/msvc-runtime/.
+Running under Wine requires an existing prefix that is up to date or has updates disabled.
+Otherwise the driver only links the Windows programs. Build files and logs go in build/port/msvc-runtime/.
 The exit status is 0 if no check or build step fails."""
 
 import argparse
@@ -65,7 +65,7 @@ def stops_at_assume(status, output, errors):
 
 
 def refuses_delete(status, output, errors):
-    """The test prints the address of an object in a pool and deletes it."""
+    """Check that the runtime stops an attempt to delete a pool object and reports the address the test printed."""
     address, said = output.split("\n")[0].strip(), REFUSAL_RE.search(output + "\n" + errors)
     wrong = "the delete returned" if "operator delete returned" in output or not status else \
         "no message of the runtime" if not said else \
@@ -246,8 +246,8 @@ def try_runs(build, say):
 
 
 def try_prints(build, host, count, say):
-    """count floats and count integers printed by each print program. host: a Linux build, whose C library says how an
-    integer is printed."""
+    """Compare each program's printed floats with print_model.py and its integers with the Linux host's C library.
+    Use count random inputs of each kind. Ignore the programs' exit statuses."""
     cases = [("f", *case) for case in print_model.random_doubles(count)] + \
             [("i", *case) for case in print_model.random_integers(count)]
     lines = "".join("%s %s %x\n" % (kind, form.replace(" ", "_"), bits) for kind, form, bits in cases)

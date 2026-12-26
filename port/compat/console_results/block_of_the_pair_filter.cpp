@@ -1,5 +1,4 @@
-// Build a physics world to check the allocation of its pair filter. The constructor must preserve the filter's
-// block size.
+// Checks that a new physics world's pair filter keeps the block size written by the allocator.
 
 #include "../../../src/havok_world_construction.cpp"
 #include "check.h"

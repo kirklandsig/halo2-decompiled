@@ -22,6 +22,11 @@
 #include "loading.h"
 #include "cache_file_record.h"
 #include "saved_preferences.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#include "sound_portal_paths.h"
+#include "structure_geometry.h"
+#endif
 
 #define k_physical_address_high_bit_mask 0x80000000
 
@@ -212,6 +217,28 @@ void cache_files_dispose_map(void)
 	cache_file_globals.bsp = NULL;
 }
 
+#if GAME_BUILD
+/* The room for the points of a portal while the camera clips it (portal_get_projection) */
+enum { k_portal_point_limit = 64 };
+
+/* Tells whether the game's tables have room for a part of a level: for its clusters, instances, portals with their
+   points, background sounds and sound environments. The console never asks and writes past them. */
+static bool structure_bsp_has_room(s_structure_bsp_tag const *structure)
+{
+	bool result = structure->cluster_count <= k_maximum_clusters &&
+		structure->instance_count <= k_structure_instance_limit &&
+		structure->portal_count <= k_machine_portal_limit &&
+		structure->background_sound_count <= k_maximum_background_sounds &&
+		structure->sound_environment_count <= k_maximum_background_sounds;
+
+	for (long i = 0; result && i < structure->portal_count; i++)
+		result = structure->portals[i].vertex_count <= k_portal_point_limit;
+	if (!result)
+		port_game_note("a part of this level is larger than the game has room for: it is not loaded");
+	return result;
+}
+#endif
+
 // The BSP and its optional lightmap share one read, rounded up to whole sectors.
 // Once the 'sbsp' signature checks out, their tag entries point into the new block.
 // @retail 0x122b40
@@ -224,7 +251,11 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 	if (size & (k_cache_file_sector_size - 1))
 		size = (size | (k_cache_file_sector_size - 1)) + 1;
 	if (cache_file_read_and_wait(cache_file_location_make(NONE, bsp->offset), size, bsp->address) &&
+#if GAME_BUILD
+		bsp->address->signature == 'sbsp' && structure_bsp_has_room((s_structure_bsp_tag const *)bsp->address->bsp_address))
+#else
 		bsp->address->signature == 'sbsp')
+#endif
 	{
 		cache_file_globals.bsp = bsp->address;
 		CACHE_TAG_INSTANCES[(short)bsp->bsp_tag_index].address = cache_file_globals.bsp->bsp_address;

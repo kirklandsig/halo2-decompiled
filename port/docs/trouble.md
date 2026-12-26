@@ -15,7 +15,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | What you see | What it is |
 | --- | --- |
 | nothing happens at a double click | on Linux try `sh play.sh` in a terminal in the program's folder. Run `sh check-pc.sh` there to check the 32-bit libraries. On Windows unpack the whole ZIP file and check that `halo2-port.exe` is still there |
-| the menu says that downloaded content is damaged | something in one of your [map packs](map_packs.md) cannot be used. The log's lines "port runtime: map packs: ..." say which and why |
+| the menu says that downloaded content is damaged | something in one of your [map packs](map_packs.md) cannot be used. After the game the text window on Windows and a message on Linux say which one and what to do. So does the PC check |
 | a black window and no more | the game cannot use your copy of its files. Its lines, "port link: game data: ...", say which file is missing, cut short or of another build |
 | the menus work and the game stops as a level begins | `default.xbe` is not beside the `maps` folder ("Physics library start-up values were not found") |
 | the picture stands still for some seconds, mostly the first time a level or a match begins on this PC | the graphics driver may be making shaders. [The log](../graphics/docs/slow_frames.md) says what took the time. Sound goes on except during scenes. To quit, [close the window once and wait](../window/docs/closing.md#closed-in-a-campaign-level). In system link a PC silent for more than 22 seconds drops out of the match and can join again |

@@ -11,7 +11,7 @@ void *__real_dlopen(const char *name, int flags);
 /* With SOUND_TEST_HIDE_PULSE in the environment that library is not there. */
 void *__wrap_dlopen(const char *name, int flags)
 {
-    if (name && !strcmp(name, "libpulse-simple.so.0")) {
+    if (name && !strcmp(name, "libpulse.so.0")) {
         ++pulse_attempts;
         if (getenv("SOUND_TEST_HIDE_PULSE"))
             return NULL;
@@ -82,7 +82,7 @@ void __wrap_free(void *address)
     __real_free(address);
 }
 
-int test_device_count(void) { return sound_device.references; }
+int test_device_references(void) { return sound_device.references; }
 
 int test_buffer_count(void)
 {

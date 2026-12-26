@@ -1,35 +1,32 @@
-"""port/winplay/player/view.py: the first level played, answered from the camera: its look tests, then the walks.
+"""port/winplay/player/view.py: the first level played: its look tests, then the walks.
 
-It opens with tests of the player's look (look_counts.py by the level's counts of them, or look_camera.py by the camera
-alone). After them the player walks a spiral until it is near a control, which the device answer (device.py) goes to and
-uses; then the guide is followed (guide.py) or a trigger volume walked into (volume.py). Once the volume answer has seen
-another level, the level answer (level.py) plays on from there."""
+It opens with tests of the player's look (look_tests.py). After them the player walks a spiral (spiral.py) until it is near a
+control, which the device answer (device.py) goes to and uses; then a trigger volume is walked into (volume.py). Once the
+volume answer has seen another level, the level answer (level.py) plays on from there."""
 
 from winplay.memory import told_fault
 from winplay.pad_scripts import STEP_READ_TICKS, step_in_ticks
 from winplay.player.common import DEVICE_FLAG, VOLUME_COUNT_SPEC
-from winplay.player.look_camera import LookByCamera
-from winplay.player.look_counts import LookByCounts
+from winplay.player.look_tests import LookTests
 from winplay.player.reverts import Reverts
+from winplay.player.spiral import Spiral
 from winplay.player.view_keeper import ViewKeeper
 
-ANSWER_LINE = 100000            # the answer's steps are noted from this line on, after any script's
-ANSWER_ROW_KEYS = ("run second", "phase", "what", "stick", "answered", "way", "up-down change", "moved", "turned",
-                   "quiet before")
+ANSWER_LINE = 100000            # the answer numbers its steps from the next line on; the follow pad uses the script's lines
+ANSWER_ROW_KEYS = ("run second", "phase", "what", "stick", "answered", "way", "up-down change", "moved", "turned")
 RESUME_OTHER = 5.0              # a run from a save begins in a level that is not the way file's once it has been there so long
 
 
-class ViewAnswer(LookByCounts, LookByCamera, Reverts):
+class ViewAnswer(LookTests, Spiral, Reverts):
     """Polled with each of the run's reads; plays its steps on the pad."""
 
     def __init__(self, start, pace=1.0, camera=(0, 1), device=None, counts=None):
         self.start = start          # the pad's second at which it begins
-        self.pace = pace            # every time is so many times as long; a test's runs are short
+        self.pace = pace            # scales the times of the look tests and the spiral; a test's runs are short
         self.camera = camera        # where the camera's point and direction are in a read
-        self.counts = counts        # where the counts of the look tests are in a read, or None: by the camera
+        self.counts = counts        # where the counts of the look tests are in a read
         self.device = device        # the device.DeviceAnswer that takes over from the spiral near the control, or None
-        self.follow = None          # the guide.FollowAnswer after it,
-        self.volume = None          # or the volume.VolumeAnswer
+        self.volume = None          # the volume.VolumeAnswer after it
         self.level = None           # the level.LevelAnswer after that
         self.resume = None          # --saves-from: the count of trigger volumes that the first way file names
         self.menu_count = None      # the first such count read: the menus' own
@@ -37,11 +34,11 @@ class ViewAnswer(LookByCounts, LookByCamera, Reverts):
         self.keeper = ViewKeeper(camera)
         if device is not None:
             device.keeper = self.keeper
-        self.frame_time = 0.0       # the newest time between two frames, set by the run's loop
+        self.frame_time = 0.0       # the average time per frame over the newest frames, set by the run's loop
         self.rows, self.notes = [], {}  # the report's rows; each of its lines in the script: what the step was for
         self.line = ANSWER_LINE
         self.begin_tests("waiting", 0.0)
-        for part in (LookByCounts, LookByCamera, Reverts):
+        for part in (LookTests, Spiral, Reverts):
             part.fresh(self)
 
     def begin_tests(self, phase, second):
@@ -49,8 +46,6 @@ class ViewAnswer(LookByCounts, LookByCamera, Reverts):
         self.phase = phase          # waiting, look, try, walk, device, level
         self.answers = 0            # look tests answered
         self.inverted = False       # the stick's way against the view's, as the last answer showed
-        self.evidence = False       # whether a push has shown the stick's way
-        self.view_seen = False      # whether a push has tilted the view, its point still: the player's own view
         self.push, self.next_at = None, second  # the push that is out; when the next may come
         self.walked_at = None       # when the player first walked
 
@@ -75,8 +70,8 @@ class ViewAnswer(LookByCounts, LookByCamera, Reverts):
         return None
 
     def _step(self, pad, now, steps, note):
-        """STEPS [(action, words[, time])] played now; a time such as "+3r" is so many of the game's reads after the step
-        before. Returns their lines."""
+        """STEPS [(action, words[, time])] sent now; "+3r" means three reads after the step before, counted in ticks
+        on fast frames. Returns their lines."""
         got = []
         if 0.0 < self.frame_time < STEP_READ_TICKS / 30.0:
             steps = [step_in_ticks(step) for step in steps]
@@ -105,28 +100,27 @@ class ViewAnswer(LookByCounts, LookByCamera, Reverts):
         if self.phase == "device":
             self.play_device(pad, now, second, samples)
             return
-        if self.counts is not None:
-            self.note_counts(samples)
+        if self.phase == "walk":
+            self.spiral(pad, now, second, samples)
+            return
+        self.note_counts(samples)
         if self.phase == "waiting":
             if pad.second(now) < self.start:
                 return
             self.phase, self.next_at = "look", second
-        if self.counts is not None and self.phase in ("look", "try"):
-            self.by_counts(pad, now, second, samples)
-        else:
-            self.by_camera(pad, now, second, samples)
+        self.answer_tests(pad, now, second, samples)
 
     def play_device(self, pad, now, second, samples):
         """The device answer has the player, and those after it once it is done."""
-        device, after, level = self.device, self.follow or self.volume, self.level
+        device, volume, level = self.device, self.volume, self.level
         device.poll(self, pad, now, second, samples)
         if device.state in ("gave up", "not a control"):
             self.phase, self.next_at = "walk", second
             if device.state == "gave up":
                 device.state = "waiting"
-        elif device.state == "done" and after is not None:
-            self.play_after(after, "volume" if after is self.volume else "follow", pad, now, second, samples)
-            if after is self.volume and level is not None and after.state == "another level" and after.problem is None:
+        elif device.state == "done" and volume is not None:
+            self.play_after(volume, "volume", pad, now, second, samples)
+            if level is not None and volume.state == "another level" and volume.problem is None:
                 self.play_after(level, "level", pad, now, second, samples)
 
     def play_after(self, answer, name, pad, now, second, samples):
@@ -170,11 +164,10 @@ class ViewAnswer(LookByCounts, LookByCamera, Reverts):
             return sum(1 for r in self.rows if r["phase"] == phase)
         return {"phase at the end": self.phase, "look answers": self.answers,
                 "look pushes": sum(1 for r in self.rows if r["phase"] == "look" and r.get("stick") is not None),
-                "look by": "counts" if self.counts is not None else "camera", "passes": self.passes,
-                "branch": self.branch, "second-view reads dropped": self.keeper.dropped,
-                "skip presses": self.skips if self.skip else None, "walk tries": count("try"),
+                "passes": self.passes, "branch": self.branch, "second-view reads dropped": self.keeper.dropped,
+                "walk tries": count("try"),
                 "walks from run second": self.walked_at, "spiral walks": count("walk"),
                 "inverted at the end": self.inverted, "rows": self.rows,
                 "reverts": self.reverts if self.revert_cols is not None else None, "reverts off": self.revert_off,
-                "device": told(self.device), "follow": told(self.follow), "volume": told(self.volume),
+                "device": told(self.device), "volume": told(self.volume),
                 "level": told(self.level)}

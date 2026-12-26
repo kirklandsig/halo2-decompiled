@@ -159,6 +159,9 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	// The presence bit and optional game_finished bit are read this way to match the original's code. Like
 	// stream_read_bit, they allow the first bit past the end.
 	long end = stream->size_in_bytes << (long)k_bits_per_byte_shift;
+#if GAME_BUILD /* The bit at the limit is the first behind the data. */
+	end--;
+#endif
 	long position = stream->bit_position;
 	bool present = false;
 	if (position <= end)

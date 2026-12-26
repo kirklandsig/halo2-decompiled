@@ -14,7 +14,7 @@
              one on each of two stages (fault 7)
      hours   296 textures read in turn while the backend's count of draws
              goes past 32 bits (built with PORT_VK_DRAWS_FROM just before);
-             the watch counts the images made (fault 8)
+             the watch counts the memory allocations made (fault 8)
      room    300 textures read again in each of three frames: none let go
              with the room the backend has, each made again in every frame
              with room for 256 (HALO2_PORT_VULKAN_TEXTURE_ROOM, as the
@@ -22,14 +22,14 @@
      kill    the stages' alpha kill, in a draw that writes colour and in one
              that writes the depth alone (fault 11)
      card    says which host device was opened (fault 5: WATCH_CARDS)
-     full    more textures than the device has room for, then new targets:
+     full    more textures than the device has room for, eight to a target:
              the backend goes on (fault 9: WATCH_MB)
      lost    draws, reads back, and ends; the watch says the device is lost on
              the way (fault 10: WATCH_FAIL)
      again   the same with a device that can be opened again:
              frames with a texture, a target drawn anew and read, the depth
-             buffer and a visibility test, every one but those a device was
-             lost in read back right, on whichever path (WATCH_LOST)
+             buffer and a visibility test, the frames read back checked
+             except those a device was lost in, on whichever path (WATCH_LOST)
      slept   says when it is ready to be stopped from outside; the blanks
              given in the second after it is let go on
      days    the counts that come round after days: visibility tests while the backend's number of its
@@ -211,9 +211,9 @@ static void inside_part(void)
 
 /* ---- carry ---- */
 
-/* two targets that share memory cleared whole in turn: each clear parks the
-   other's image, whose pixels go to the same bytes of the carry buffer as
-   those parked before, with no read of them between */
+/* two targets that share memory cleared whole in turn: each clear after the
+   first parks the other's image, whose pixels overlap those parked before
+   in the carry buffer, with no read of them between */
 static void carry_part(void)
 {
 	static D3DSurface wide, small;
@@ -404,9 +404,9 @@ static void room_part(void)
 
 /* ---- fresh ---- */
 
-/* each frame has a texture that none before had, and nothing waits between
-   them: what the last frame drew is under way when the next one's texture is
-   made */
+/* each frame has a texture that none before had, with no wait asked for
+   between frames: the backend must wait for the processor's driver to finish
+   drawing before it makes the next texture's view */
 static void fresh_part(void)
 {
 	enum { FRAMES = 8 };
@@ -543,11 +543,11 @@ static void kill_part(void)
 /* ---- full ---- */
 
 /* the device's memory filled with textures (test.py gives it room for some of
-   them), then new render targets: the textures no draw needs now make way,
-   and the backend goes on. A pixel of each is read at the end */
+   them) and new render targets in turn: the textures no draw needs now make way,
+   and the backend goes on. A pixel of each strip is read at the end */
 static void full_part(void)
 {
-	enum { TEXTURES = 32, SIDE = 256, TARGETS = 4 };   /* (the video memory has room for no more) */
+	enum { TEXTURES = 32, SIDE = 256, TARGETS = 4 };   /* (the textures and targets take 9 MB of video memory) */
 	static D3DTexture *t[TEXTURES];
 	static D3DSurface targets[TARGETS];
 	BYTE *block = (BYTE *)port_video_alloc(TARGETS * SIDE * SIDE * 4, 4096);
@@ -792,10 +792,9 @@ static int again_count_wrong(int n, int unknown)
 	return 0;
 }
 
-/* LOSSES devices are lost on the way; the backend is on (ON) or off at the
-   end, opened again OPENED times. REST milliseconds a frame while there is no
-   device, or another one than the first: such a run lasts until the last one
-   is open, FRAMES frames at the least and MOST at the most */
+/* Tests drawing and visibility counts through device loss and recovery, skipping picture checks on frames with a loss.
+   Checks the expected losses (LOSSES), reopenings (OPENED) and final backend state (ON) when starting with Vulkan.
+   Waits REST milliseconds per frame while the device is marked lost or another card is in use. */
 static void again_part(int losses, int opened, int on, int rest)
 {
 	enum { FRAMES = 40, MOST = 1200 };
@@ -1188,7 +1187,9 @@ static int work_read(void)
 	return -1;
 }
 
-/* the textures on the first two stages, and a program that adds what it reads, or the vertex colour in its place */
+/* Sets up the texture stages and pixel shader for a draw in the work test.
+   For RGB the shader multiplies the first texture, or the vertex color in its place, by the vertex color
+   and adds the second texture if present. Alpha comes from the first texture or the vertex color. */
 static void work_program(int const read[2])
 {
 	DWORD modes = 0;

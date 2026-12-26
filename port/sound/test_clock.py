@@ -84,7 +84,7 @@ def clock_part(bench, check):
         wall_us, frames = run.number("WALL_US"), len(run.data) // 4
         problems = pause_problems(run, moved=PAUSES) + cut_sounds(run.data) + hold_up_problems(spells) + \
             run.pace_problems() + reported(run, kind)
-        if frames < wall_us * 48 // 1000 * 95 // 100:       # all that is rendered from the start to the release
+        if frames < wall_us * 48 // 1000 * 95 // 100:       # at least 95% of the elapsed time, including the open and close
             problems.append(f"{frames} frames taken in {wall_us // 1000} ms")
         cost = f"the process {run.cpu_us // 1000} ms of CPU against {beside.cpu_us // 1000} without the clock"
         if bench.system == "linux":
@@ -248,7 +248,8 @@ def order_part(bench, check):
 
 
 def order_wave_part(bench, check):
-    """The same three devices into a wave file, which starts no thread, and a file that one device cannot open"""
+    """Check that successive devices write their frames in order to one wave file without starting a thread.
+    Also check that a failed open leaves the next device free to append to the file."""
     bench.program("order_test")
     wave = bench.folder / "order.wav"
     run = bench.start("order_test", ["order"], HALO2_PORT_SOUND_WAV=str(wave)).finish()

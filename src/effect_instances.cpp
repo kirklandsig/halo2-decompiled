@@ -90,6 +90,9 @@ enum
 	k_effect_location_pool_capacity = 0x200,
 	k_initial_location_exhausted_time = -1000,
 	k_effect_step_limit = 8,  /* delays and durations that an effect goes through in one update */
+#if GAME_BUILD
+	k_effect_skip_limit = 1 << 16,  /* events skipped in a row after which an effect ends */
+#endif
 	k_effect_flare_limit = 64,  /* lens flares of one effect */
 	k_location_flags_per_word = 16,
 	k_effect_default_node = 0,
@@ -2072,6 +2075,9 @@ long effect_choose_next_event(s_effect_datum *effect)
 
 	if ((TEST_FIELD_BIT(effect->uses_object_functions) || TEST_FIELD_BIT(effect->is_sustained)) && restart_index == NONE)
 		restart_index = k_first_effect_event;
+#if GAME_BUILD
+	long skipped_count = 0;
+#endif
 	for (;;)
 	{
 		if ((TEST_FIELD_BIT(effect->uses_object_functions) || TEST_FIELD_BIT(effect->is_sustained)) &&
@@ -2091,6 +2097,10 @@ long effect_choose_next_event(s_effect_datum *effect)
 		real skip_roll = random_next_real(seed, __FILE__, __LINE__);
 		if (!(skip_roll < definition->events[event_index].skip_chance))
 			break;
+#if GAME_BUILD /* A repeating effect can skip every event. The console's code never leaves the loop then. */
+		if (++skipped_count >= k_effect_skip_limit)
+			return definition->event_count;
+#endif
 	}
 	return event_index;
 }

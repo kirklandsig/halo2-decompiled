@@ -71,8 +71,9 @@ level mark                    # [any]: the game's level begins (its tick 0)
 +15   tap a-button            # split screen lobby [0xe 1/2]: A on the start entry: the countdown
 +60   tap dpad-left           # in the game [any]: a press the game has no use for {game near 50}
 +5    pad 3 unplug            # in the game [any]: the third gamepad comes out and stays out
-+60   tap start-button        # in the game [any]: the first player's start, which the dialog keeps from the game
-+60   pad 3 plug              # the reconnect dialog [0x8]: the third gamepad goes back in; the game is over by now, and its results are under the dialog {game near over}
++60   tap start-button        # the reconnect dialog [0x8]: the first player's start, which the dialog keeps from the game
++5    tap dpad-left           # the reconnect dialog [0x8]: a press the dialog has no use for, once the game is over under it {game near over}
++150  pad 3 plug              # the reconnect dialog [0x8]: the third gamepad goes back in; the results are under the dialog by now
 +60   pad 3 tap a-button      # the reconnect dialog [0x8 1/1]: the third player's A closes it
 +30   tap dpad-right          # post-game statistics [0x10 ?/?]: the page the results open on; right to the next {game ends time}
 +5    tap dpad-left           # post-game statistics [0x10 ?/?]: left, back to the first {page 3}

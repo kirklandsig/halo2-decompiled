@@ -1,5 +1,6 @@
-/* port/graphics/graphics_files.c: build paths in the port's data folder,
-   replace files after writing them and hash blocks of bytes. */
+/* port/graphics/graphics_files.c: file and hash routines shared by the graphics device's caches,
+   frame writer and checks. Builds paths in the port's data folder, replaces files
+   after writing them and hashes blocks of bytes. */
 
 #define _GNU_SOURCE
 #include <stdio.h>

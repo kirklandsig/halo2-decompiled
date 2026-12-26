@@ -81,7 +81,7 @@ static void dark_frame(void)
 
 static void part_dark(void)
 {
-	unsigned long set;
+	unsigned long set = 0;
 	int i;
 	frames(2);
 	dark_frame();

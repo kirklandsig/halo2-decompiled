@@ -18,8 +18,8 @@
    - SwitchToThread yields while the game polls for a task to finish.
      game_waits.c measures these waits. Sleep(0) yields before the game
      leaves its sessions in dialog_callbacks.cpp.
-   - GetCurrentThreadId: saved_game_locations.cpp and saved_game_file_lock.cpp compare
-     it with a thread recorded earlier. */
+   - GetCurrentThreadId: saved_game_file_lock.cpp records the thread and
+     saved_game_locations.cpp compares it with the current one. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -80,15 +80,13 @@ int __stdcall port_QueryPerformanceFrequency(long long *frequency)
 	return TRUE;
 }
 
-/* ---- the processor's time stamp counter ----
+/* Gives the game a processor time stamp from the monotonic clock at 11 ticks per 15 nanoseconds.
+   The game converts rdtsc ticks to seconds at the console's rate. A faster host counter shortens
+   the texture cache's memory waits (include/texture_cache_allocation_retry.h). A reset after sleep
+   can prolong a wait until the counter catches up with the starting count.
 
-   The game reads rdtsc and converts ticks to seconds at the console's rate.
-   A faster host counter would cut short the texture cache's memory waits
-   (include/texture_cache_allocation_retry.h). A counter that resets after
-   sleep could extend a wait until it catches up with the starting count.
-
-   Use the monotonic clock at 11 ticks per 15 nanoseconds. Split the whole
-   groups of 15 from the remainder so multiplying by 11 cannot overflow. */
+   Scaling whole groups of 15 nanoseconds and the remainder separately keeps the multiplication
+   by 11 from overflowing. */
 unsigned long long port_time_stamp(void)
 {
 	const uint64_t ns = port_monotonic_ns();
@@ -134,7 +132,7 @@ __asm__(
 );
 #endif
 
-/* debug output (havok_debug_writer.cpp passes whole lines): the host's
+/* debug output (havok_debug_writer.cpp passes zero-terminated text): the host's
    standard error (the port's choice) */
 void __stdcall port_OutputDebugStringA(char const *text) PORT_SYMBOL(OutputDebugStringA, "_OutputDebugStringA@4");
 void __stdcall port_OutputDebugStringA(char const *text)
@@ -186,8 +184,8 @@ DWORD WINAPI port_GetCurrentThreadId(void)
 
 /* ---- waiting with a timeout ---- */
 
-/* Initialize the mutex and condition variable for a thread or semaphore.
-   On failure, undo partial initialization, set the last error and return 0. */
+/* Initializes the mutex and condition variable that let callers wait on a thread or semaphore.
+   On failure, undoes partial initialization, sets the last error and returns 0. */
 static int port_wait_init(pthread_mutex_t *lock, pthread_cond_t *changed)
 {
 	int error = pthread_mutex_init(lock, NULL);
@@ -463,6 +461,7 @@ static int port_wait_late(pthread_cond_t *changed, pthread_mutex_t *lock, const 
 }
 
 /* The loading screen waits for a map copy task or the next frame deadline.
+   A wake alone does not mean the task is done.
    Check the flag under the same lock the worker takes to signal completion,
    so the signal cannot slip between the check and the wait. */
 static pthread_mutex_t port_copy_lock = PTHREAD_MUTEX_INITIALIZER;

@@ -32,6 +32,12 @@ void breakable_surface_dispose_from_bsp(void);
    instance, or NONE for the structure itself. */
 bool __fastcall breakable_surface_matches_index(long instance_index, long surface_index, long breakable_index);
 
+#if GAME_BUILD
+/* Tells whether the tables have a place for a surface of an instance, or of the structure (NONE). One without counts
+   as whole and never breaks. */
+bool breakable_surface_has_place(long instance_index, long breakable_index);
+#endif
+
 /* Returns the intact bits in the loaded structure's game state. NONE selects the structure's
    256 bits. An instance has eight bits of its own. */
 byte *__fastcall breakable_surface_intact_mask(long instance_index);

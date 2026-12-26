@@ -6,6 +6,10 @@
 #ifndef PORT_X86_IN_C_H
 #define PORT_X86_IN_C_H
 
+#ifdef PORT_CONSOLE_FLOATS
+#pragma clang fp contract(off)
+#endif
+
 #include "reciprocal.h"
 
 #define X86_BODY static inline
@@ -13,6 +17,15 @@
 /* Keep the unsigned long result expected by the game and test callers. */
 X86_BODY unsigned long x86_bits(float value) { return port_reciprocal_bits(value); }
 X86_BODY float x86_float(unsigned int bits) { return port_reciprocal_real(bits); }
+
+/* A block reads a variable from its place in memory, where the console's compiler
+   has stored it, rounded. Naming the place keeps the variable there, so that it
+   does not come from the float unit as what it was before (not_x86/console_floats.py). */
+X86_BODY float x86_read(float const &variable)
+{
+	__asm__("" : : "m"(variable));
+	return variable;
+}
 
 /* ---- numbers to integers ---- */
 
@@ -28,13 +41,13 @@ X86_BODY long x87_rounded(double value)
 	sum.d = value + 6755399441055744.0;
 	return (long)sum.u[0];
 }
-X86_BODY void x87_fistp(long *result, double value) { *result = x87_rounded(value); }
-X86_BODY void x87_fistp(unsigned long *result, double value) { *result = (unsigned long)x87_rounded(value); }
-X86_BODY void x87_fistp(int *result, double value) { *result = (int)x87_rounded(value); }
-X86_BODY void x87_fistp(unsigned int *result, double value) { *result = (unsigned int)x87_rounded(value); }
-X86_BODY void x87_fistp(volatile long *result, double value) { *result = x87_rounded(value); }
+X86_BODY void x87_fistp(long *result, float value) { *result = x87_rounded(value); }
+X86_BODY void x87_fistp(unsigned long *result, float value) { *result = (unsigned long)x87_rounded(value); }
+X86_BODY void x87_fistp(int *result, float value) { *result = (int)x87_rounded(value); }
+X86_BODY void x87_fistp(unsigned int *result, float value) { *result = (unsigned int)x87_rounded(value); }
+X86_BODY void x87_fistp(volatile long *result, float value) { *result = x87_rounded(value); }
 /* one block (ai_play_sound_and_wait) puts the integer in a float's place, bits and all */
-X86_BODY void x87_fistp(float *result, double value) { *result = x86_float((unsigned int)x87_rounded(value)); }
+X86_BODY void x87_fistp(float *result, float value) { *result = x86_float((unsigned int)x87_rounded(value)); }
 
 /* cvttss2si: the fraction cut off; 0x80000000 for what does not fit */
 X86_BODY long x86_cvttss2si(float value)
@@ -75,15 +88,23 @@ X86_BODY __int64 x86_rdtsc(void) { return (__int64)port_time_stamp(); }
 
 /* ---- roots and reciprocals ---- */
 
-/* sqrtss */
+/* Computes the single-precision square root as sqrtss does, setting the NaN sign for negative inputs.
+   A single instruction avoids a library call or a choice between floats that not_x86/console_floats.py
+   would mistake for one of the game's. */
 X86_BODY float x86_sqrtss(float value)
 {
-	return value < 0.0f ? x86_float(0xffc00000u) : __builtin_sqrtf(value);
+	const unsigned int below_zero = (unsigned int)x86_bits(value) - 0x80000001u < 0x7f800000u;
+#ifdef __clang__
+	const float root = __builtin_elementwise_sqrt(value);
+#else
+	const float root = __builtin_sqrtf(value);
+#endif
+	return x86_float((unsigned int)x86_bits(root) | below_zero << 31);
 }
 
 /* rcpss and rsqrtss: the approximate reciprocal of a number and of its root */
-X86_BODY float x86_rcpss(float value) { return port_reciprocal(value); }
-X86_BODY float x86_rsqrtss(float value) { return port_reciprocal_root(value); }
+X86_BODY void x86_rcpss(float *result, float value) { *result = port_reciprocal(value); }
+X86_BODY void x86_rsqrtss(float *result, float value) { *result = port_reciprocal_root(value); }
 
 /* ---- colours: floats from 0 to 1 packed in four bytes ---- */
 
@@ -109,8 +130,8 @@ X86_BODY unsigned long x86_pack_alpha(float alpha, float scale)
 	return (unsigned long)x87_rounded((double)alpha * scale) << 24;
 }
 
-/* pmulhw and its neighbours: from the first colour towards the second by t of
-   16384, each of the four bytes in 16-bit steps, which wrap around */
+/* pmulhw and its neighbors: from the first color toward the second by the
+   fraction t, scaled by 16384, with 16-bit steps for each of the four bytes */
 X86_BODY unsigned long x86_pixel32_interpolate(float t, unsigned long second, unsigned long first, float whole)
 {
 	const short part = (short)x87_rounded((double)(t * whole));
@@ -129,8 +150,8 @@ X86_BODY unsigned long x86_pixel32_interpolate(float t, unsigned long second, un
 
 /* ---- a buffer's checksum ---- */
 
-/* XOR the halves of every complete eight-byte word. The seed
-   contributes only when the number of words is odd. */
+/* Computes the buffer's checksum by XORing the halves of every complete eight-byte word.
+   The seed contributes only when the number of words is odd. */
 X86_BODY unsigned long x86_checksum(void const *buffer, unsigned long size)
 {
 	const unsigned long words = size >> 3;
@@ -150,20 +171,20 @@ X86_BODY unsigned long x86_checksum(void const *buffer, unsigned long size)
 
 /* two blocks of nine numbers: the sum of their products. The block adds the
    products in two groups of four, those in pairs, and the ninth in between. */
-X86_BODY float x86_dot9(float const *a, float const *b)
+X86_BODY void x86_dot9(float *result, float const *a, float const *b)
 {
 	float sum[4];
 	for (int i = 0; i < 4; i++)
 		sum[i] = a[i] * b[i] + a[i + 4] * b[i + 4];
 	const float even = sum[0] + sum[2], odd = sum[1] + sum[3];
-	return odd + (a[8] * b[8] + even);
+	*result = odd + (a[8] * b[8] + even);
 }
 
 /* the squared distance between two points */
-X86_BODY float x86_distance_squared(float const *a, float const *b)
+X86_BODY void x86_distance_squared(float *result, float const *a, float const *b)
 {
 	const float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
-	return x * x + y * y + z * z;
+	*result = x * x + y * y + z * z;
 }
 
 /* Matrix layout in floats, with scale at 0, three rows at 1..9
@@ -215,12 +236,12 @@ X86_BODY void x86_transform_product(float const *a, float const *b, float *resul
 X86_BODY void x86_normalize4(float const *q, float *result)
 {
 	const float ii = q[0] * q[0], jj = q[1] * q[1], kk = q[2] * q[2], ww = q[3] * q[3];
-	const float scale = x86_rsqrtss((ii + kk) + (jj + ww));
+	const float scale = port_reciprocal_root((ii + kk) + (jj + ww));
 	for (int i = 0; i < 4; i++)
 		result[i] = q[i] * scale;
 }
 
-/* four 16-bit numbers as a rotation of length one */
+/* four 16-bit numbers as a rotation of approximately unit length */
 X86_BODY void x86_rotation_load(void const *quantized, float *result)
 {
 	short part[4];
@@ -231,7 +252,7 @@ X86_BODY void x86_rotation_load(void const *quantized, float *result)
 	x86_normalize4(q, result);
 }
 
-/* t0 of the one and t1 of the other, as a rotation of length one */
+/* t0 of the one and t1 of the other, as a rotation of approximately unit length */
 X86_BODY void x86_rotation_blend(void const *a, void const *b, float t0, float t1, float *result)
 {
 	short part_a[4], part_b[4];
@@ -243,7 +264,7 @@ X86_BODY void x86_rotation_blend(void const *a, void const *b, float t0, float t
 	x86_normalize4(q, result);
 }
 
-/* from a towards b by t, as a rotation of length one */
+/* from a toward b by t, as a rotation of approximately unit length */
 X86_BODY void x86_rotation_between(float const *a, float const *b, float t, float *result)
 {
 	float q[4];
@@ -293,7 +314,7 @@ X86_BODY void x86_orientation_to_matrix(float const *rotation, float epsilon, fl
 	else
 	{
 		/* Refine the reciprocal once, then double it for the matrix. */
-		float factor = x86_rcpss(length_squared);
+		float factor = port_reciprocal(length_squared);
 		const float correction = length_squared * factor * factor;
 		factor = factor + factor;
 		factor = factor - correction;
@@ -323,5 +344,9 @@ X86_BODY void x86_orientation_to_matrix(float const *rotation, float epsilon, fl
 	for (int i = 0; i < 3; i++)
 		matrix[10 + i] = rotation[4 + i];
 }
+
+#ifdef PORT_CONSOLE_FLOATS
+#pragma clang fp contract(fast)
+#endif
 
 #endif /* PORT_X86_IN_C_H */

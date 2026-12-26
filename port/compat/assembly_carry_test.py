@@ -12,7 +12,7 @@ write, a label that interrupts the search, or a missing write.
     python3 port/compat/assembly_carry_test.py          # two seconds
     python3 port/compat/assembly_carry_test.py -v       # a line for each register checked
 
-Requires Clang. The first test checks that the search detects an overwrite in PLANT."""
+Requires Clang. The first test checks that the search reports a problem in PLANT."""
 
 import concurrent.futures
 import re
@@ -122,7 +122,7 @@ def judge(listing):
             block = []
         elif text in ("#NO_APP", "# InlineAsm End"):
             for register in unset(block):
-                # Exclude the compiler's frame pointer and registers taken as function arguments at entry.
+                # Exclude the compiler's frame pointer and all register reads at function entry.
                 frame = register == "esi" and any(t == "mov esi, esp" for _, t in before)
                 if frame or not before:
                     continue

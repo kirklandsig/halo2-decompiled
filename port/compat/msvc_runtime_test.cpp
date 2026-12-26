@@ -13,7 +13,7 @@
                         different integers. Continue after each report.
    stack-check          Stop on a write past a local variable.
 
-   The last two runs need HALO2_PORT_TYPE_CHECKS=1,float,stack at compile time.
+   At compile time type-checks needs HALO2_PORT_TYPE_CHECKS=1,float and stack-check needs HALO2_PORT_TYPE_CHECKS=stack.
 
    The test also declares getenv, a substitute for the platform's path
    mapping and functions that query the runtime's heap and report counts. */
@@ -215,7 +215,7 @@ __declspec(noinline) static float sum_of_vectors(__m128 const *vectors)
 }
 #endif
 
-/* the third mode: an __assume(0) reached with HALO2_PORT_ASSUME_STOP set
+/* the third mode: an __assume(0) reached with HALO2_PORT_ASSUME_STOP=1
    must not return */
 static int reach_assume(void)
 {
@@ -229,9 +229,9 @@ static int reach_assume(void)
    The console treats 2 as true. Clang's low-bit test reads it as false.
    One read site sees 5 and then 4, which warrant separate reports.
    Also call two functions through a pointer with the wrong parameter type. */
-extern "C" int __cdecl port_bool_places(void) PORT_RUNTIME(bool_places);
-extern "C" int __cdecl port_call_types(void) PORT_RUNTIME(call_types);
-extern "C" int __cdecl port_cast_places(void) PORT_RUNTIME(cast_places);
+extern "C" int __cdecl port_bool_reports(void) PORT_RUNTIME(bool_reports);
+extern "C" int __cdecl port_call_reports(void) PORT_RUNTIME(call_reports);
+extern "C" int __cdecl port_cast_reports(void) PORT_RUNTIME(cast_reports);
 
 struct type_check_pair
 {
@@ -271,9 +271,9 @@ static short __stdcall type_check_bool(long value, bool other)
 
 typedef short (__stdcall *t_type_check)(long value, bool other);
 
-/* Report a cast once per location if the low bits of the console's
-   x87 result differ from those of the 32-bit conversion here.
-   Overflow of a smaller destination type alone gets no report. */
+/* Converts floating-point values to integers to test the runtime's cast reports.
+   The runtime reports each location once if the low bits of the console's x87 result
+   differ from the 32-bit conversion here. Overflow of a smaller type alone gets no report. */
 static long type_check_long_of(float value)
 {
 	return (long)value;
@@ -323,13 +323,13 @@ static int reach_type_checks(void)
 		}
 	}
 	printf("type checks: reads %010d, sum %d, bool reports %d, call reports %d, float reports %d\n",
-	       read, sum, port_bool_places(), port_call_types(), port_cast_places());
+	       read, sum, port_bool_reports(), port_call_reports(), port_cast_reports());
 	return 0;
 }
 
 /* Test substitute for the path mapping used by the runtime's fopen.
    Map d:\ and D:\ to build/port/ and change backslashes to forward
-   slashes in every path. Return -1 if the remaining path will not fit. */
+   slashes in every path. The prefix must fit. Return -1 if the remaining path will not fit. */
 extern "C" int __cdecl port_host_path(const char *console_path, char *host_path, size_t size)
 {
 	const char *rest = console_path;
@@ -461,7 +461,7 @@ static void test_compiler_support(void)
 #if PORT_TEST_RUNTIME_HEAP
 /* the runtime's operator delete knows the blocks operator new handed
    out, and no other address: not one inside a block, not a pool's or
-   the stack's, not a block already released */
+   the stack's, not a block already released by delete */
 static void test_block_owners(void)
 {
 	static long pool[16];
@@ -515,9 +515,9 @@ static void test_many_blocks(void)
 	CHECK(many_owned() == 0);
 }
 
-/* A direct call to free leaves the address in the ownership table.
-   If new hands out the same address again, the table should still
-   count it only once. */
+/* Checks that the ownership table counts a reused address only once.
+   A direct call to free leaves the address in the table, so counting
+   it again each time new hands it out would grow the table without limit. */
 static void test_blocks_freed_past_delete(void)
 {
 	size_t before = port_operator_new_blocks(), kinds = 0;
@@ -538,8 +538,7 @@ static void test_blocks_freed_past_delete(void)
 #endif
 
 #if !defined(__ELF__)
-/* exp2, which clang calls for a power of two and the older Windows C
-   library lacks */
+/* exp2, which the older Windows C library lacks and the runtime supplies */
 static void test_exp2(void)
 {
 	volatile double whole = 10.0, below = -1.0, part = 0.3, large = 1024.0, two = 2.0;
@@ -565,7 +564,7 @@ static void test_float_to_integer(void)
 	CHECK((unsigned char)byte_over == 44 && (short)word_over == -4464 && (unsigned short)word_over == 0xee90);
 }
 
-/* 64-bit division and remainder, which clang's code for the msvc
+/* 64-bit division and remainder, which clang's code for the x86 msvc
    targets leaves to _alldiv, _aulldiv, _allrem and _aullrem; volatile
    so that no compiler works the results out itself */
 static volatile __int64 negative = -7000000000LL, big = 0x123456789ABCDEF0LL;
@@ -634,8 +633,8 @@ static void test_division_unaligned(void)
 	CHECK(quotient == -2333333333LL && unsigned_quotient == 1844674407370955161ULL);
 	CHECK(remainder == -1 && unsigned_remainder == 5);
 	CHECK(at[0] % 16 == 4 && at[1] % 16 == 4 && at[2] % 16 == 4 && at[3] % 16 == 4);
-	/* the one quotient 64 bits cannot hold wraps to itself, and its
-	   remainder is 0: no divide error */
+	/* the one quotient signed 64 bits cannot hold wraps to the least
+	   signed value, and its remainder is 0: no divide error */
 	quotient = (long long)skewed_call((void *)helper_alldiv, 0x8000000000000000ULL, ~0ULL, &at[0]);
 	remainder = (long long)skewed_call((void *)helper_allrem, 0x8000000000000000ULL, ~0ULL, &at[2]);
 	CHECK((unsigned long long)quotient == 0x8000000000000000ULL && remainder == 0);
@@ -745,7 +744,7 @@ static void test_memcpy_overlap(void)
 
 /* strncpy is the host's: Microsoft documents the same rules (zeros
    after a short source up to the count, no zero when the source
-   fills it), which the game's 39 files rely on */
+   fills it), which 44 game files rely on */
 static void test_strncpy(void)
 {
 	char out[8];
@@ -785,7 +784,7 @@ static void test_files(void)
 
 /* the launch file as the game reads it (src/game_loop.cpp): a console
    path, opened in text mode, with CR LF line ends, which Microsoft's
-   library turns into LF and the host's keeps; fscanf's "\n" skips
+   library turns into LF and Linux's keeps; fscanf's "\n" skips
    the CR as white space and the game cuts the line at its first CR,
    LF or tab, so the name read is the same */
 static void test_launch_file(void)
@@ -833,8 +832,8 @@ static void test_file_pointer(void)
 
 /* __assume(0) reached: the listed cases run, any other value goes on
    with the next statement (after the switch, or into the case that
-   follows the default), and the place is reported once. Any other
-   __assume does nothing and leaves its argument unevaluated. The
+   follows the default), and the place is reported once. In ordinary
+   builds __assume leaves nonconstant arguments unevaluated. The
    values are volatile so that the switches are not decided at compile
    time. */
 static void test_assume(void)

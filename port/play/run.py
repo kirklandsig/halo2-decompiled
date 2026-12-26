@@ -11,7 +11,7 @@ seconds reached, the gamepad's steps, the files the game opened, and where the r
     python3 port/play/run.py --script campaign --dry-run            # the command and settings, no run
     python3 port/play/run.py --script system-link-host --online-loopback 47300,47400 --name host &
     python3 port/play/run.py --script system-link-join --online-loopback 47400,47300 --name join
-    python3 port/play/run.py --clean                                # everything made from the data deleted
+    python3 port/play/run.py --clean                                # saves, grids, unused caches and finished runs' frames and roots deleted
 
 By default, output goes under build/. The data folder is read only. The run's scratch drives live under
 build/play/NAME/root, which is removed after the run. Reports call the player's maps map A, map B and so on.
@@ -35,7 +35,7 @@ from harness.map_letters import MapLetters  # noqa: E402
 from harness.pad_script import SCRIPTS, find_script, read_script, script_steps  # noqa: E402
 from harness.pictures import FrameKeeper, frame_numbers  # noqa: E402
 from harness.report import report_text  # noqa: E402
-# what port/menus, port/longrun, port/winplay, port/speed and port/checks use of the harness, through this file
+# what port/menus, port/longrun and port/winplay use of the harness, through this file
 from harness.folders import CACHE_DRIVES, cache_lock, cache_unlock, copy_saves, forget_preferences  # noqa: E402, F401
 from harness.folders import freeze_preferences, lock_holder, take_lock  # noqa: E402, F401
 from harness.network import loopback_env, online_loopback  # noqa: E402, F401
@@ -45,7 +45,7 @@ from harness.report import file_result, game_path  # noqa: E402, F401
 from harness.script_copy import MENU_SCRIPTS, drive_cut, menu_cut  # noqa: E402, F401
 
 DRIVE = os.path.join(HERE, "drive.py")      # port/longrun/campaign.py overrides both DRIVE and drive_module
-DRIVE_SAMPLE = 0.12         # seconds between a driven run's samples: its look pushes are aimed from one to the next
+DRIVE_SAMPLE = 0.12         # default minimum seconds between a driven run's samples
 FOLLOW = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"
 # link.py's files that a run's folder gets a copy of
 KEPT_FILES = ("run.txt", "progress.tsv", "files.tsv", "run.log", "samples.tsv", "scripts.tsv", "watch.tsv",
@@ -152,7 +152,7 @@ class Plan:
                 "link_args": args.link_arg, "online_loopback": self.loopback, "steps": len(self.steps),
                 "cache": args.cache, "saves_from": args.saves_from, "xbe": bool(args.xbe),
                 "difficulty": args.difficulty or "normal", "difficulty_asked": args.difficulty,
-                "difficulty_opens": self.opens_on, "sample": args.sample, "film_ended": self.film}
+                "difficulty_opens": self.opens_on, "sample": args.sample, "film_taps_added": self.film}
         if self.drive:
             told["drive"] = {"opts": self.drive["opts"], "held": len(self.drive["held_lines"]),
                              "replaced": self.drive["replaced"]}
@@ -228,7 +228,8 @@ def ready_folder(plan, settings):
 
 
 def play(plan, settings, env):
-    """Run link.py and return (exit status, kept frames, launch time). The status is None on interruption."""
+    """Run link.py, remove the scratch root and return (exit status, kept frames, launch time).
+    The status is None on interruption."""
     args, launched = plan.args, time.time()
     keeper = FrameKeeper(os.path.join(plan.link_run, "frame.bmp"), plan.file("frames"), args.frames, args.every,
                          args.at, args.png)
@@ -306,8 +307,9 @@ def counted(number, second, path, why):
 
 
 def last_settings(plan):
-    """For --report-only, read the saved settings and prefer the script copy used in the run.
-    Fall back to the current plan if the settings file cannot be read."""
+    """Returns the previous run's settings and script steps for --report-only.
+    Prefers followed.txt, then script.txt, over the original script. Falls back to the current plan if the
+    settings file cannot be opened."""
     try:
         with open(plan.file("settings.json")) as f:
             settings = json.load(f)

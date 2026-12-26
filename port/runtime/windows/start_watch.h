@@ -1,0 +1,271 @@
+/* port/runtime/windows/start_watch.h: what a run can be watched by (start.c), each by a setting: a time limit that ends the
+   program with a list of its threads, the same list on request, and a line for each thread as it starts and ends. */
+#ifndef PORT_WINDOWS_START_WATCH_H
+#define PORT_WINDOWS_START_WATCH_H
+
+/* ---- a timed run ---- */
+
+/* the status a timed run ends with, and how long its exit-time functions
+   may take before the process ends at once */
+#define PORT_TIME_STATUS 5
+#define PORT_TIME_FALLBACK_SECONDS 5
+
+/* set by the time limit's thread once it runs, and by its fallback's */
+static volatile int port_watchdog_running, port_fallback_running;
+
+/* the fallback, started before the places are read: should the places
+   not be done in PORT_PLACES_SECONDS (a thread held still that never
+   gives its registers), or the exit-time functions after them not in
+   PORT_TIME_FALLBACK_SECONDS, the process ends at once with the time
+   limit's status, saying which */
+static void __cdecl port_time_fallback(void *unused)
+{
+	char text[160], *at = text;
+	int waited;
+	(void)unused;
+	__atomic_store_n(&port_fallback_thread_id, port_thread_id(), __ATOMIC_SEQ_CST);
+	__atomic_store_n(&port_fallback_running, 1, __ATOMIC_SEQ_CST);
+	for (waited = 0; waited < PORT_PLACES_SECONDS * 100 && !__atomic_load_n(&port_places_done, __ATOMIC_SEQ_CST);
+		waited++)
+		SleepEx(10, 0);
+	if (!__atomic_load_n(&port_places_done, __ATOMIC_SEQ_CST))
+	{
+		at = port_text(at, "port windows: the threads' places were not done in ");
+		at = port_decimal(at, PORT_PLACES_SECONDS);
+		at = port_text(at, " s; the process ends at once\n");
+		*at = 0;
+		port_say(text);
+		port_motors_off();
+		port_end_process(PORT_TIME_STATUS);
+	}
+	SleepEx(PORT_TIME_FALLBACK_SECONDS * 1000u, 0);
+	at = port_text(at, "port windows: the exit-time functions did not finish in ");
+	at = port_decimal(at, PORT_TIME_FALLBACK_SECONDS);
+	at = port_text(at, " s; the process ends at once\n");
+	*at = 0;
+	port_say(text);
+	port_motors_off();
+	port_end_process(PORT_TIME_STATUS);
+}
+
+static void __cdecl port_watchdog(void *seconds)
+{
+	char text[160], *at = text;
+	long none = 0;
+	int waited;
+	__atomic_store_n(&port_watchdog_running, 1, __ATOMIC_SEQ_CST);
+	SleepEx((unsigned long)(size_t)seconds * 1000u, 0);
+	/* a crash's report is being written: it ends the program, with its
+	   own list of the threads and its own time limits. Otherwise the
+	   run's one list of threads is the time limit's from here (a crash
+	   from now on writes its line and its summary) */
+	if (__atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST) ||
+		!__atomic_compare_exchange_n(&port_places_owner, &none, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+		for (;;)
+			SleepEx(0xfffffffful, 0);
+	at = port_text(at, "port windows: still running after ");
+	at = port_decimal(at, (unsigned long)(size_t)seconds);
+	at = port_text(at, " s; the program ends itself through exit\n");
+	*at = 0;
+	port_log_ready();
+	port_say(text);
+	/* the fallback's thread first, then the places, then the motors at
+	   once (no lock: a thread of the game's may hold one) and exit. Should
+	   the thread not start, the places are read with no guard, and the
+	   process ends at once after them */
+	if (_beginthread(port_time_fallback, 0, 0) == (unsigned long)-1)
+	{
+		port_places_take(2000);
+		port_main_thread_place();
+		port_threads_places(0, 0);
+		port_motors_off();
+		_flushall();
+		port_end_process(PORT_TIME_STATUS);
+	}
+	/* Let the fallback thread start before exit for the same reason as
+	   the exit watchdog. */
+	for (waited = 0; waited < 2000 && !__atomic_load_n(&port_fallback_running, __ATOMIC_SEQ_CST); waited++)
+		SleepEx(1, 0);
+	/* a request's list being written is let finish (two seconds at most) */
+	port_places_take(2000);
+	port_main_thread_place();
+	port_threads_places(0, 0);
+	__atomic_store_n(&port_places_done, 1, __ATOMIC_SEQ_CST);
+	port_motors_off();
+	exit(PORT_TIME_STATUS);
+}
+
+/* ---- the threads on request: the request file is removed afterward ---- */
+
+/* how often the request file is looked for */
+#define PORT_REQUEST_MS 50
+
+/* set by the requests' thread once it runs */
+static volatile int port_requests_running;
+
+static void __cdecl port_requests(void *path)
+{
+	unsigned long request = 0;
+	__atomic_store_n(&port_requests_running, 1, __ATOMIC_SEQ_CST);
+	for (;;)
+	{
+		SleepEx(PORT_REQUEST_MS, 0);
+		/* the time limit's list or a crash's report has begun: the run's
+		   end is theirs */
+		if (__atomic_load_n(&port_places_owner, __ATOMIC_SEQ_CST) || __atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST))
+			break;
+		if (_access((const char *)path, 0) != 0 || !port_places_take(0))
+			continue;
+		if (!__atomic_load_n(&port_places_owner, __ATOMIC_SEQ_CST) && !__atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST))
+			port_threads_places(0, ++request);
+		__atomic_store_n(&port_places_busy, 0, __ATOMIC_SEQ_CST);
+		if (_unlink((const char *)path) != 0 && _access((const char *)path, 0) == 0)
+		{
+			port_say("port windows: the threads on request: the request's file could not be removed; no more "
+				"requests are answered\n");
+			break;
+		}
+	}
+	for (;;)
+		SleepEx(0xfffffffful, 0);
+}
+
+/* ---- the threads as they start ---- */
+
+/* the threads kept (later ones get their lines once the setting is on) */
+#define PORT_SEEN_THREADS 1024
+struct port_seen_thread
+{
+	unsigned long id, low, top, main;
+	/* 1 once its numbers are in; 1 once its line is claimed (by the
+	   thread itself, or by the start-up for a thread seen before the
+	   setting was read) */
+	volatile long ready, claimed;
+};
+static struct port_seen_thread port_seen[PORT_SEEN_THREADS];
+static volatile long port_seen_count;
+/* the setting: -1 until the start-up has read it, then 0 or 1 */
+static volatile long port_seen_lines = -1;
+
+/* a thread's line, once */
+static void port_seen_say(struct port_seen_thread *seen)
+{
+	char text[120], *at = text;
+	if (__atomic_exchange_n(&seen->claimed, 1, __ATOMIC_SEQ_CST) != 0)
+		return;
+	at = port_text(at, "port windows: new thread ");
+	at = port_hex(at, seen->id);
+	if (seen->main)
+		at = port_text(at, " (the main thread)");
+	at = port_text(at, "; stack ");
+	at = port_hex(at, seen->low);
+	at = port_text(at, " to ");
+	at = port_hex(at, seen->top);
+	at = port_text(at, "\n");
+	*at = 0;
+	port_say(text);
+}
+
+/* the thread-local callback: reason 1 the image's load (on the main
+   thread), 2 a thread's start, 3 a thread's end. A thread's information
+   block holds its id at 0x24, its stack's top at 4 and the lowest address
+   reserved for its stack at 0xe0c */
+static void __stdcall port_thread_seen(void *image, unsigned long reason, void *reserved)
+{
+	struct port_seen_thread own, *seen = &own;
+	long place;
+	(void)image;
+	(void)reserved;
+	if (reason < 1 || reason > 3)
+		return;
+	if (reason == 3)
+	{
+		unsigned long id;
+		char text[60], *at = text;
+		if (__atomic_load_n(&port_seen_lines, __ATOMIC_SEQ_CST) != 1)
+			return;
+		__asm__ volatile("movl %%fs:0x24, %0" : "=r"(id));
+		at = port_text(at, "port windows: ended thread ");
+		at = port_hex(at, id);
+		at = port_text(at, "\n");
+		*at = 0;
+		port_say(text);
+		return;
+	}
+	place = __atomic_fetch_add(&port_seen_count, 1, __ATOMIC_SEQ_CST);
+	if (place < PORT_SEEN_THREADS)
+		seen = &port_seen[place];
+	seen->claimed = 0;
+	__asm__ volatile("movl %%fs:0x24, %0" : "=r"(seen->id));
+	__asm__ volatile("movl %%fs:4, %0" : "=r"(seen->top));
+	__asm__ volatile("movl %%fs:0xe0c, %0" : "=r"(seen->low));
+	seen->main = reason == 1;
+	__atomic_store_n(&seen->ready, 1, __ATOMIC_SEQ_CST);
+	/* the setting on: the line now. Otherwise the start-up writes the
+	   lines kept if it turns the setting on */
+	if (__atomic_load_n(&port_seen_lines, __ATOMIC_SEQ_CST) == 1)
+		port_seen_say(seen);
+}
+
+#pragma section(".CRT$XLB", read)
+__declspec(allocate(".CRT$XLB")) __attribute__((used))
+const port_tls_callback port_thread_seen_callback = port_thread_seen;
+
+/* Turns thread logging on or off and, when on, reports the threads recorded so far.
+   The entry point reads the setting once, after the C library has made the environment. */
+static void port_seen_threads_start(void)
+{
+	const char *setting = port_setting("HALO2_PORT_WINDOWS_NEW_THREADS");
+	long count, i;
+	int on = setting && setting[0] == '1' && !setting[1];
+	__atomic_store_n(&port_seen_lines, on, __ATOMIC_SEQ_CST);
+	if (!on)
+		return;
+	count = __atomic_load_n(&port_seen_count, __ATOMIC_SEQ_CST);
+	for (i = 0; i < count && i < PORT_SEEN_THREADS; i++)
+		if (__atomic_load_n(&port_seen[i].ready, __ATOMIC_SEQ_CST))
+			port_seen_say(&port_seen[i]);
+}
+
+/* ---- all of it, by the settings ---- */
+
+/* a thread of the start-up's own, begun and waited for until it runs (*RUNNING,
+   two seconds at most): main is not called before */
+static void port_begin_and_wait(void (__cdecl *thread)(void *), void *argument, const volatile int *running)
+{
+	int waited;
+	if (_beginthread(thread, 0, argument) == (unsigned long)-1)
+		return;
+	for (waited = 0; waited < 2000 && !__atomic_load_n(running, __ATOMIC_SEQ_CST); waited++)
+		SleepEx(1, 0);
+}
+
+/* Starts the requested watchers that report the threads' places on request or at a time limit.
+   Returns the limit in seconds, zero or less for none. */
+static long port_start_watchers(void)
+{
+	const char *limit = port_setting("HALO2_PORT_WINDOWS_SECONDS");
+	const char *words = port_setting("HALO2_PORT_WINDOWS_STACK_WORDS");
+	const char *request = port_setting("HALO2_PORT_WINDOWS_PLACES_FILE");
+	const long seconds = limit ? strtol(limit, 0, 10) : 0;
+	/* the stack words that each thread's line gives */
+	if (words)
+	{
+		const long asked = strtol(words, 0, 10);
+		port_place_words = asked < 0 ? 0 : asked > PORT_PLACE_WORDS_MOST ? PORT_PLACE_WORDS_MOST
+			: (unsigned long)asked;
+	}
+	if (request)
+		port_begin_and_wait(port_requests, (void *)request, &port_requests_running);
+	if (seconds > 0)
+	{
+		/* the main thread, for the report at the limit: 0x2 suspend and
+		   resume, 0x8 read the registers, 0x40 query */
+		port_main_thread = OpenThread(0x0000004aul, 0, port_main_thread_id);
+		__asm__ volatile("movl %%fs:4, %0" : "=r"(port_main_stack_high));
+		port_begin_and_wait(port_watchdog, (void *)(size_t)seconds, &port_watchdog_running);
+	}
+	return seconds;
+}
+
+#endif

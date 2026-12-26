@@ -38,7 +38,7 @@ def find_scene(run, draws):
     """Combine full windows whose average draw calls per frame match DRAWS. Return None if none match.
     Report frame totals and processor time per frame, with the main thread's time split by owner and function."""
     windows, frames, seconds, triangles = [], 0.0, 0.0, 0.0
-    for _, a, b in run_files.slices(run.last_frame, SCENE_SECONDS):
+    for _, a, b in run_files.slices(run.last_progress_second, SCENE_SECONDS):
         new_frames, new_draws, new_triangles = run.added(a, b)
         if b - a < SCENE_SECONDS or new_frames <= 0 or not in_scene(new_draws / float(new_frames), draws):
             continue
@@ -92,7 +92,7 @@ def slowest(run, count=10, every=10.0):
     """Return up to COUNT full windows of EVERY seconds, highest processor time per frame first.
     Include all sampled threads and list the functions that cost the most in each window."""
     rows = []
-    for _, a, b in run_files.slices(run.last_frame, every):
+    for _, a, b in run_files.slices(run.last_progress_second, every):
         frames, draws, triangles = run.added(a, b)
         if frames < SLOWEST_FRAMES or b - a < every:
             continue

@@ -211,11 +211,16 @@ void players_relocate_after_bsp_load()
 			{
 				s_cutscene_flag *marker = &scenario->cutscene_flags[target_marker];
 				point3f point = marker->position;
+#if GAME_BUILD /* The console's code tests a flag inside solid ground for ever. Here it counts as no flag. */
+				have_destination = !collision_point_is_inside_solid(k_collision_level_geometry_mask,
+					(s_vehicle_ray const *)&point, NONE, NONE);
+#else
 				while (collision_point_is_inside_solid(k_collision_level_geometry_mask,
 					(s_vehicle_ray const *)&point, NONE, NONE))
 				{
 				}
 				have_destination = true;
+#endif
 				destination = point;
 			}
 			short alternate_marker = record->alternate_flag_index;
@@ -223,11 +228,16 @@ void players_relocate_after_bsp_load()
 			{
 				s_cutscene_flag *marker = &scenario->cutscene_flags[alternate_marker];
 				point3f point = marker->position;
+#if GAME_BUILD
+				have_alternate = !collision_point_is_inside_solid(k_collision_level_geometry_mask,
+					(s_vehicle_ray const *)&point, NONE, NONE);
+#else
 				while (collision_point_is_inside_solid(k_collision_level_geometry_mask,
 					(s_vehicle_ray const *)&point, NONE, NONE))
 				{
 				}
 				have_alternate = true;
+#endif
 				alternate = point;
 				alternate.z += k_vehicle_regroup_lift;
 			}

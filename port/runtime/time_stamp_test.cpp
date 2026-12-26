@@ -2,9 +2,8 @@
    game reads it. The game's own code reads it here: its timing counters
    (src/timing_counters_and_fixups.cpp), the physics library's clock (src/havok_processor_clock.cpp)
    and the wait for memory (include/texture_cache_allocation_retry.h). Each is held against the
-   performance counter, which is the steady clock in nanoseconds, read before
-   and after it, so a thread that is held up between two readings fails no
-   check. */
+   performance counter, which is the steady clock in nanoseconds. The checks
+   of individual readings take the time before and after each reading. */
 
 #include "test.h"
 #include "test_root.h"
@@ -207,7 +206,7 @@ static void check_wait_for_memory(void)
 }
 
 /* the physics library's own measurement of the rate: of ten short tries it
-   takes the lowest, which a thread that is held up makes too low */
+   takes the lowest, which a thread that is held up can make too low */
 static void check_physics_rate(void)
 {
 	unsigned __int64 most = 0;

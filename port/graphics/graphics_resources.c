@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "graphics_second.h"
 #include "graphics_target.h"
 
 /* ---- the headers the device creates ---- */
@@ -21,6 +22,7 @@ static pthread_mutex_t port_resource_lock = PTHREAD_MUTEX_INITIALIZER;
 struct port_resource *port_resource_lookup(void const *header)
 {
 	struct port_resource *r, *found = NULL;
+	header = port_calls_header_of(header);
 	if (!header)
 		return NULL;
 	pthread_mutex_lock(&port_resource_lock);
@@ -112,7 +114,7 @@ static BYTE *port_container_bits(struct D3DPixelContainer const *container, DWOR
    sizes for a swizzled format; a linear one is (format << 8) | 0x10029 with the size word, as
    texture_cache_level_build_texture builds it) and memory for every face and level. A linear texture has one
    level. Null for a size that is not a power of two where the format word needs one, or no memory. */
-PORT_GFX_EXPORT(D3DDevice_CreateTexture2, "_D3DDevice_CreateTexture2@28");
+PORT_GFX_CALL(D3DDevice_CreateTexture2);
 struct D3DTexture *WINAPI port_D3DDevice_CreateTexture2(UINT width, UINT height, UINT depth, UINT levels, DWORD usage,
 	D3DFORMAT format, port_d3dresourcetype type)
 {
@@ -143,7 +145,7 @@ struct D3DTexture *WINAPI port_D3DDevice_CreateTexture2(UINT width, UINT height,
 		if ((1u << log_width) != width || (1u << log_height) != height || (1u << log_depth) != depth ||
 			log_width > 15 || log_height > 15 || log_depth > 15)
 			return NULL;
-		/* no more levels than the largest side gives */
+		/* no more levels than the larger of width and height gives */
 		while ((1u << (most - 1)) < (width > height ? width : height))
 			most++;
 		if (levels == 0 || levels > most)
@@ -170,7 +172,7 @@ struct D3DTexture *WINAPI port_D3DDevice_CreateTexture2(UINT width, UINT height,
    it and copies g_palette_color_count_table[index] colours (32, 64, 128 or 256: 256 >> size)
    into it, and the game sets it on the four stages (render_device_initialize). So:
    a palette header (0xc bytes) and its colours, zero-filled. */
-PORT_GFX_EXPORT(D3DDevice_CreatePalette2, "_D3DDevice_CreatePalette2@4");
+PORT_GFX_CALL(D3DDevice_CreatePalette2);
 struct D3DPalette *WINAPI port_D3DDevice_CreatePalette2(D3DPALETTESIZE size)
 {
 	struct port_resource *r;
@@ -180,12 +182,11 @@ struct D3DPalette *WINAPI port_D3DDevice_CreatePalette2(D3DPALETTESIZE size)
 	return r ? (struct D3DPalette *)&r->header.resource : NULL;
 }
 
-/* XGSetPaletteHeader(size, palette, data): lightmap_palettes_load fills
-   g_palette_cache_storage.palettes's 32 headers (0xc bytes each) over the palettes in the map's
-   tag data, passing D3DPALETTE_256 and the colours' address with bit 31 cleared;
-   lightmap_palette_get_color then reads the colours at data | 0x80000000. So: the common word
-   of a palette with one reference (0x30001, the header lightmap_palettes_load's build writes),
-   the data word as given, the lock word 0. */
+/* XGSetPaletteHeader(size, palette, data) initializes an unlocked palette header with one reference
+   (Common = 0x30001) and the data address as given. lightmap_palettes_load fills up to 32 headers
+   of 0xc bytes each in g_palette_cache_storage.palettes. The colors stay in the lightmap tag.
+   The loader passes D3DPALETTE_256 and the colors' address with bit 31 clear.
+   lightmap_palette_get_color reads them at data | 0x80000000. */
 void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *palette, UINT data)
 {
 	(void)size;
@@ -203,7 +204,7 @@ void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *p
    memory (an address from the game's physical map, | 0x80000000), then
    reads the data word back and adds each element's offset to it. So the
    data word becomes the memory's physical address. */
-PORT_GFX_EXPORT(D3DResource_Register, "_D3DResource_Register@8");
+PORT_GFX_CALL(D3DResource_Register);
 void WINAPI port_D3DResource_Register(struct D3DResource *resource, void *data)
 {
 	if (resource)
@@ -213,7 +214,7 @@ void WINAPI port_D3DResource_Register(struct D3DResource *resource, void *data)
 /* D3DTexture_Register(texture, data): texture_cache_level_build_texture clears a texture
    header's data word, fills its format and size and registers the level's
    address in the texture cache's physical memory: the same as above. */
-PORT_GFX_EXPORT(D3DTexture_Register, "_D3DTexture_Register@8");
+PORT_GFX_CALL(D3DTexture_Register);
 void WINAPI port_D3DTexture_Register(struct D3DTexture *texture, void *data)
 {
 	if (texture)
@@ -241,18 +242,18 @@ static int port_is_set(void const *header)
 }
 
 /* D3DResource_Release(resource): the game releases what it created
-   (small_render_targets_dispose: the four render textures and their level surfaces, a surface
+   (small_render_targets_dispose: the two render textures and their level surfaces, a surface
    before its texture; placeholder_textures_dispose; bitmap_release_texture_and_memory's
    bitmaps), what it got (frame_buffers_release, back_buffer_swap, screen_overlay_draw: frame
    buffers) and one header it built itself (decals_free_vertex_memory's g_decal_vertex_buffer);
-   it never reads the result. One reference less; a resource the device created goes away with
+   One reference less; a resource the device created, except a frame buffer, goes away with
    its last (a level's surface releases its texture); a header the game built itself only loses
    the reference. A texture or a palette a stage still has set goes only when the stage is given
    another (port_resource_unset below), as the console's device keeps what is set on it. The
-   draws read the stage's header until then; and the game sets a texture only where its address
-   differs from the last one's (texture_stages_apply), so a new texture must not get the address
+   draws read the stage's header until then; and texture_stages_apply sets a texture only where
+   its address differs from the last one's, so a new texture must not get the address
    of one still set. */
-PORT_GFX_EXPORT(D3DResource_Release, "_D3DResource_Release@4");
+PORT_GFX_CALL(D3DResource_Release);
 void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 {
 	struct port_resource *r;
@@ -272,6 +273,8 @@ void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 	port_resource_free(r);
 }
 
+/* Frees a stage's old device-created texture or palette if its reference count is zero,
+   it is not a frame buffer and no stage still uses it. */
 void port_resource_unset(void *header)
 {
 	struct port_resource *r = header ? port_resource_lookup(header) : NULL;
@@ -295,9 +298,9 @@ enum
 };
 static unsigned long long port_busy_marks[PORT_BUSY_COUNTS];
 
-/* a lock, and a busy test of the geometry cache's vertex memory, wait for that memory's queued
-   draws alone. The caller writes the memory it named and no other, so the draws that neither read
-   nor write it may stay queued: DATA and BYTES are a lock's whole texture (every face and level),
+/* a rectangle lock, and on the software path a busy test of the geometry cache's vertex memory,
+   wait through the last queued draw on that memory. Later draws may stay queued.
+   DATA and BYTES are a lock's whole texture (every face and level),
    or a vertex block's first page. A queued draw reads no vertex memory at all (its triangles were
    made before it was queued), so for a vertex block the page alone is asked about.
 
@@ -343,19 +346,21 @@ void port_resource_wait_counts(unsigned long counts[3])
 	memcpy(counts, port_resource_waits, sizeof(port_resource_waits));
 }
 
-/* what a busy test that answers not busy lets the game write. The game asks before it writes over
-   or frees the tested resource's memory: render_target_release and render_targets_update free an
-   entry's data (its header's and its levels' memory, all within it) once none of its headers is
-   busy, and texture_cache_block_delete lets the texture cache's block go once
-   texture_cache_entry_busy says no. Most busy tests write nothing at all: the memory pools ask
-   every block at each allocation which can go. So a texture or a surface (the common word's type,
-   graphics_target.h) marks the kept textures over its own memory alone (port_memory_changes_of): its
-   header's every face and level at the device's layout (port_container_bytes), widened to whole
-   pages, as the caches' blocks are.
+/* Waits for queued work and marks the memory the game may change.
+   The game asks before it writes over
+   or frees the tested resource's memory. render_target_release and render_targets_update test an
+   entry's texture and level surfaces before freeing its data (render_target_release limits the
+   number of tries), and texture_cache_block_delete lets the texture cache's block go once
+   texture_cache_entry_busy says no. Most busy tests write nothing at all because the memory pools ask
+   every block at each allocation which can go. A texture or surface with a known range in video memory
+   (the common word's type, graphics_core.h) marks the kept textures over its own memory alone
+   (port_memory_changes_of). The range covers every face and level at the device's layout
+   (port_container_bytes), widened to whole pages, as the caches' blocks are.
 
    The geometry cache asks about its blocks' vertex words through headers of type 0
-   (fixup_group_is_busy), which give their start but no size. Such a test moves the whole
-   epoch, and so does any other kind of header (a palette, a header with no size). */
+   (fixup_group_is_busy), which give their start but no size. On the software path the wait can
+   cover just the first page. Such a test moves the whole epoch, and so does a test of any other
+   header without a known range in video memory. */
 static void port_busy_memory(struct D3DResource const *resource)
 {
 	DWORD const within = PORT_VIDEO_PAGE - 1;   /* an address's bits within its page */
@@ -377,8 +382,8 @@ static void port_busy_memory(struct D3DResource const *resource)
 		port_memory_changes();
 		return;
 	}
-	/* a texture's or a surface's own memory: only the queued draws and clears that read or write it
-	   are waited for */
+	/* a texture's or a surface's own memory: wait through the last queued draw or clear
+	   that reads or writes it */
 	port_stop_begin();
 	port_raster_wait_memory(port_video_pointer((DWORD)low), (size_t)(high - low));
 	port_stop_end();
@@ -393,12 +398,12 @@ void port_busy_counts(unsigned long long counts[4])
 		counts[i] = port_busy_marks[i];
 }
 
-/* D3DResource_IsBusy(resource): render_target_release and render_targets_update wait
-   while an entry's headers are busy before they reuse its memory, and the
-   texture cache (texture_cache_entry_busy) frees a resident entry only when it
-   is not; they test the result for nonzero (or > 0 through the member
-   form). The device has finished with everything: FALSE. */
-PORT_GFX_EXPORT(D3DResource_IsBusy, "_D3DResource_IsBusy@4");
+/* D3DResource_IsBusy(resource): render_target_release and render_targets_update test
+   an entry's headers before they reuse its memory, and the texture cache
+   (texture_cache_entry_busy) tests a resident entry with a read task.
+   The game tests the result for nonzero (or > 0 through the member
+   form). Wait for the resource's memory, then return FALSE. */
+PORT_GFX_CALL(D3DResource_IsBusy);
 BOOL WINAPI port_D3DResource_IsBusy(struct D3DResource *resource)
 {
 	/* the game may write the tested resource's memory now */
@@ -407,8 +412,8 @@ BOOL WINAPI port_D3DResource_IsBusy(struct D3DResource *resource)
 }
 
 /* D3DResource_BlockUntilNotBusy(resource): the texture cache waits on an
-   entry before it overwrites it; returns at once. */
-PORT_GFX_EXPORT(D3DResource_BlockUntilNotBusy, "_D3DResource_BlockUntilNotBusy@4");
+   entry before it lets it go; waits for every queued draw. */
+PORT_GFX_CALL(D3DResource_BlockUntilNotBusy);
 void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
 {
 	(void)resource;
@@ -416,8 +421,8 @@ void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
 	port_memory_changes();
 }
 
-/* D3D::BlockOnResource(resource): screen_overlay_draw waits on the back buffer
-   before it reads it; returns at once. */
+/* D3D::BlockOnResource(resource) waits for every queued draw and advances the memory epoch.
+   screen_overlay_draw calls it before writing to the back buffer. */
 void __stdcall port_BlockOnResource(struct D3DResource *resource)
 {
 	(void)resource;
@@ -457,9 +462,9 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 }
 
 /* D3DTexture_LockRect(texture, level, locked, rectangle, flags): placeholder_textures_create
-   (g_placeholder_flat_texture, level 0), bitmap_lock_pixels (flags from its caller) and
-   exposure_curve_build write rows at the bits, pitch apart; only the bits and the pitch are read. */
-PORT_GFX_EXPORT(D3DTexture_LockRect, "_D3DTexture_LockRect@20");
+   (g_placeholder_flat_texture, level 0) and exposure_curve_build write at the bits in texture
+   order; bitmap_lock_pixels returns the bits and the pitch to its caller. */
+PORT_GFX_CALL(D3DTexture_LockRect);
 void WINAPI port_D3DTexture_LockRect(struct D3DTexture *texture, UINT level, D3DLOCKED_RECT *locked,
 	void const *rectangle, DWORD flags)
 {
@@ -468,7 +473,7 @@ void WINAPI port_D3DTexture_LockRect(struct D3DTexture *texture, UINT level, D3D
 }
 
 /* the unlocks: nothing to write back (the memory is the texture's) */
-PORT_GFX_EXPORT(D3DTexture_UnlockRect, "_D3DTexture_UnlockRect@8");
+PORT_GFX_CALL(D3DTexture_UnlockRect);
 void WINAPI port_D3DTexture_UnlockRect(struct D3DTexture *texture, UINT level)
 {
 	(void)texture;
@@ -480,7 +485,7 @@ void WINAPI port_D3DTexture_UnlockRect(struct D3DTexture *texture, UINT level)
 /* D3DCubeTexture_LockRect(texture, face, level, locked, rectangle, flags):
    placeholder_textures_create locks level 0 of each of g_placeholder_cube_texture's six faces and fills
    it; bits and pitch as above, per face. */
-PORT_GFX_EXPORT(D3DCubeTexture_LockRect, "_D3DCubeTexture_LockRect@24");
+PORT_GFX_CALL(D3DCubeTexture_LockRect);
 void WINAPI port_D3DCubeTexture_LockRect(struct D3DCubeTexture *texture, D3DCUBEMAP_FACES face, UINT level,
 	D3DLOCKED_RECT *locked, void const *rectangle, DWORD flags)
 {
@@ -488,7 +493,7 @@ void WINAPI port_D3DCubeTexture_LockRect(struct D3DCubeTexture *texture, D3DCUBE
 	port_lock((struct D3DPixelContainer const *)texture, face, level, locked, rectangle);
 }
 
-PORT_GFX_EXPORT(D3DCubeTexture_UnlockRect, "_D3DCubeTexture_UnlockRect@12");
+PORT_GFX_CALL(D3DCubeTexture_UnlockRect);
 void WINAPI port_D3DCubeTexture_UnlockRect(struct D3DCubeTexture *texture, D3DCUBEMAP_FACES face, UINT level)
 {
 	(void)texture;
@@ -498,9 +503,9 @@ void WINAPI port_D3DCubeTexture_UnlockRect(struct D3DCubeTexture *texture, D3DCU
 }
 
 /* D3DVolumeTexture_LockBox(texture, level, locked, box, flags): placeholder_textures_create locks level
-   0 of g_placeholder_volume_texture and fills it slice by slice from the bits alone (the platform
+   0 of g_placeholder_volume_texture and fills it in memory order from the bits alone (the platform
    header's box is the bits word only, so only that word is written). */
-PORT_GFX_EXPORT(D3DVolumeTexture_LockBox, "_D3DVolumeTexture_LockBox@20");
+PORT_GFX_CALL(D3DVolumeTexture_LockBox);
 void WINAPI port_D3DVolumeTexture_LockBox(struct D3DVolumeTexture *texture, UINT level, D3DLOCKED_BOX *locked,
 	void const *box, DWORD flags)
 {
@@ -516,7 +521,7 @@ void WINAPI port_D3DVolumeTexture_LockBox(struct D3DVolumeTexture *texture, UINT
 		locked->pBits = PORT_STORE(port_container_bits((struct D3DPixelContainer const *)texture, l.offset));
 }
 
-PORT_GFX_EXPORT(D3DVolumeTexture_UnlockBox, "_D3DVolumeTexture_UnlockBox@8");
+PORT_GFX_CALL(D3DVolumeTexture_UnlockBox);
 void WINAPI port_D3DVolumeTexture_UnlockBox(struct D3DVolumeTexture *texture, UINT level)
 {
 	(void)texture;
@@ -526,7 +531,7 @@ void WINAPI port_D3DVolumeTexture_UnlockBox(struct D3DVolumeTexture *texture, UI
 
 /* D3DPalette_Lock2(palette, flags): palette_create_from_colors copies
    g_palette_color_count_table[index] colours to the pointer it returns when it is not null. */
-PORT_GFX_EXPORT(D3DPalette_Lock2, "_D3DPalette_Lock2@8");
+PORT_GFX_CALL(D3DPalette_Lock2);
 D3DCOLOR *WINAPI port_D3DPalette_Lock2(struct D3DPalette *palette, DWORD flags)
 {
 	(void)flags;
@@ -538,7 +543,7 @@ D3DCOLOR *WINAPI port_D3DPalette_Lock2(struct D3DPalette *palette, DWORD flags)
 	return (D3DCOLOR *)port_video_pointer(palette->Data);
 }
 
-PORT_GFX_EXPORT(D3DPalette_Unlock, "_D3DPalette_Unlock@4");
+PORT_GFX_CALL(D3DPalette_Unlock);
 void WINAPI port_D3DPalette_Unlock(struct D3DPalette *palette)
 {
 	(void)palette;
@@ -552,7 +557,7 @@ void WINAPI port_D3DPalette_Unlock(struct D3DPalette *palette)
    for null and releases them before the textures (small_render_targets_dispose). So:
    a surface header (0x18 bytes) over the level's memory, with the
    texture as its parent, holding a reference on the texture. */
-PORT_GFX_EXPORT(D3DTexture_GetSurfaceLevel2, "_D3DTexture_GetSurfaceLevel2@8");
+PORT_GFX_CALL(D3DTexture_GetSurfaceLevel2);
 struct D3DSurface *WINAPI port_D3DTexture_GetSurfaceLevel2(struct D3DTexture *texture, UINT level)
 {
 	struct D3DPixelContainer *container = (struct D3DPixelContainer *)texture;
@@ -593,7 +598,7 @@ struct D3DSurface *WINAPI port_D3DTexture_GetSurfaceLevel2(struct D3DTexture *te
    know the format), back_buffer_swap compares the byte size with width *
    height * 4 before it reads a frame buffer, screen_overlay_draw reads the
    size, and surface_select_with_viewport sets the viewport to the width and height. */
-PORT_GFX_EXPORT(D3DSurface_GetDesc, "_D3DSurface_GetDesc@8");
+PORT_GFX_CALL(D3DSurface_GetDesc);
 void WINAPI port_D3DSurface_GetDesc(struct D3DSurface *surface, D3DSURFACE_DESC *description)
 {
 	struct port_level l;
@@ -614,7 +619,7 @@ void WINAPI port_D3DSurface_GetDesc(struct D3DSurface *surface, D3DSURFACE_DESC 
 /* D3DSurface_LockRect(surface, locked, rectangle, flags): bitmap_from_surface
    keeps the bits (D3DLOCK_NOOVERWRITE) as a bitmap's pixels;
    back_buffer_swap reads rows at bits | 0xf0000000, pitch apart. */
-PORT_GFX_EXPORT(D3DSurface_LockRect, "_D3DSurface_LockRect@16");
+PORT_GFX_CALL(D3DSurface_LockRect);
 void WINAPI port_D3DSurface_LockRect(struct D3DSurface *surface, D3DLOCKED_RECT *locked, void const *rectangle,
 	DWORD flags)
 {
@@ -622,22 +627,20 @@ void WINAPI port_D3DSurface_LockRect(struct D3DSurface *surface, D3DLOCKED_RECT 
 	port_lock((struct D3DPixelContainer const *)surface, 0, 0, locked, rectangle);
 }
 
-PORT_GFX_EXPORT(D3DSurface_UnlockRect, "_D3DSurface_UnlockRect@4");
+PORT_GFX_CALL(D3DSurface_UnlockRect);
 void WINAPI port_D3DSurface_UnlockRect(struct D3DSurface *surface)
 {
 	(void)surface;
 	port_memory_changes();
 }
 
-/* D3D::PixelJar::FindSurfaceWithinTexture(container, face, level, bits,
-   pitch, width, height, slice): screen_overlay_draw (the back buffer) and
-   exposure_histogram_read_back (the histogram texture, a header of the game's own in
-   g_render_targets) pass face 0 and level 0 and read the bits (screen_overlay_draw
-   ORs 0xf0000000 into them), the pitch (exposure_histogram_read_back reads pitch / 4
-   pixels a row) and the width and height. A header with no such level gives
-   null bits and zero sizes, one with no data null bits. The memory holds what the device has put in
-   the target so far (the clear), and what the game writes there is part
-   of the frame (graphics_target.c). */
+/* D3D::PixelJar::FindSurfaceWithinTexture gives the pixel address, pitch, dimensions and slice size
+   for a texture face and level. A missing level gives null bits and zero sizes. Missing data gives null bits.
+
+   Both callers pass face 0 and level 0. screen_overlay_draw ORs 0xf0000000 into the back buffer's
+   pixel address. exposure_histogram_read_back passes the game's histogram texture header from
+   g_render_targets and uses pitch / 4 as the row stride in pixels. The memory reflects device writes
+   so far, including the clear. The game's writes there become part of the frame (graphics_target.c). */
 void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
 	PORT_ADDRESS(BYTE *) *bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
 {

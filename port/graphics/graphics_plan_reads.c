@@ -212,7 +212,7 @@ static inline __attribute__((always_inline)) port_vec port_plan_block_texel(stru
 	{
 		/* the texel's three bits from its row's 32-bit word, as
 		   port_plan_block_quad reads them: row r's 12 bits start at bit 12r
-		   of the index bytes, byte 3r / 2 less a half byte on an odd row,
+		   of the index bytes, four bits into byte (3r >> 1) on an odd row,
 		   and the word ends by the block's tenth byte at most (what is past
 		   the six index bytes is the block's own, read and masked off) */
 		unsigned a0 = block[0], a1 = block[1], row = y & 3;
@@ -267,7 +267,7 @@ static inline __attribute__((always_inline)) void port_plan_block_quad(struct po
 	else if (kind == PORT_TEXEL_DXT5)
 	{
 		/* the two rows' 24 bits of the index bytes from one 32-bit word (row
-		   r's 12 bits start at bit 12r: byte 3r / 2, less a half byte on an
+		   r's 12 bits start at bit 12r, four bits into byte (3r >> 1) on an
 		   odd row; the word ends by the block's ninth byte at most): a
 		   64-bit number from the six bytes is one the 32-bit host shifts in
 		   pieces */
@@ -378,8 +378,8 @@ static inline __attribute__((always_inline)) void port_plan_block_pair(struct po
 	{
 		/* both texels' three bits from the first one's row's 32-bit word
 		   (port_plan_block_texel's): the second is three bits on across, or
-		   twelve on down (the next row, below the block's last: the word
-		   holds bits 0 to 27 of row r's start, so rows r and r + 1 both) */
+		   twelve on down (the first row is then above the block's last:
+		   the word holds at least 28 bits from row r's start, so both rows) */
 		unsigned a0 = block[0], a1 = block[1], row = y & 3, shift = 3 * (x & 3);
 		uint32_t word;
 		struct port_plan_alphas *alphas = &b->alphas[stage][slot];
@@ -795,10 +795,9 @@ PORT_PLAN_READERS(blocks_dxt3, PORT_PLAN_READ_BLOCKS, PORT_TEXEL_DXT3)
 PORT_PLAN_READERS(blocks_dxt5, PORT_PLAN_READ_BLOCKS, PORT_TEXEL_DXT5)
 PORT_PLAN_READERS(texel, PORT_PLAN_READ_TEXEL, -1)
 
-/* Choose the level's point and bilinear readers. For rows and swizzled
-   levels, kinds below PORT_TEXEL_P8 index the tables directly. The rest
-   use entry 0, whose kind of -1 tells port_plan_fetch to use the
-   sampler's kind. Compressed blocks have their own readers. */
+/* Chooses a texture level's point and bilinear readers by layout and
+   texel format. The general readers use the sampler's format in
+   port_plan_fetch. Compressed blocks have their own readers. */
 void port_plan_readers_of(struct port_plan_level *l)
 {
 	static port_plan_reader const rows[2][PORT_TEXEL_DXT1] = {
@@ -825,7 +824,7 @@ void port_plan_readers_of(struct port_plan_level *l)
 		  port_plan_bilinear_swizzled_other } };
 	int kind = l->s.kind;
 	/* the 8888 texels' parts at once (port_plan_bytes_four), where the
-	   table's values come out of the SSE unit's division and the draw's
+	   table's values match the vector division and the draw's
 	   unit rounds to the nearest (its control word is the one the plan
 	   begins in and the bands draw in) */
 	l->bytes_four = port_bytes_four_exact && !(_mm_getcsr() & 0x6000) &&
@@ -957,9 +956,9 @@ static inline __attribute__((always_inline)) void port_plan_cube_place(float con
 	*valid = face.valid;
 }
 
-/* Return the larger squared change in face coordinates, in texels per
-   pixel squared. point holds the direction, then its changes in x and y.
-   The four lanes hold du/dx, dv/dx, du/dy and dv/dy, as in port_lodc_cube_rho. */
+/* Returns the larger squared change in cube face coordinates across or
+   down one pixel, measured in texels squared. point holds the direction,
+   then its changes in x and y. */
 float port_plan_cube_rho(float const point[3][4], float width, float height)
 {
 	struct port_lodc_face face;
@@ -978,9 +977,9 @@ float port_plan_cube_rho(float const point[3][4], float width, float height)
 	return port_lodc_rho(texels[0], texels[1], texels[2], texels[3]);
 }
 
-/* port_lookup_lod_with's for mode 3 (its counts too), from the rho and
-   the half logarithm port_pixel_plan_lods_at left at the pixel (it works
-   them out whenever it sets the point) */
+/* Calculates the cube map's level of detail at a pixel and updates the
+   same counts as port_lookup_lod_with. It uses the squared change and
+   half its logarithm already calculated for the pixel or span. */
 static float port_plan_cube_lod(struct port_pixel_state const *state, struct port_plan_band const *bb, DWORD stage,
 	float const numbers[8])
 {
@@ -1026,8 +1025,8 @@ static void port_plan_cube(struct port_pixel_state const *state, struct port_pla
 
 /* port_plan_textures for a draw whose stages are all flat textures through
    the plan's reads (plan->flat): each stage's mode 1 path alone, the same
-   steps (the coordinates over q unless q is 1, the read at the stage's
-   level of detail), without the loop's switch, its tests and its frame */
+   steps (the coordinates over q unless q is 0 or 1, the read at the stage's
+   level of detail), without the loop's mode tests and its frame */
 void port_plan_textures_flat(struct port_pixel_plan const *plan, struct port_plan_band *bb,
 	struct port_pixel_state const *state, float const texture[4][4], port_vec *r)
 {
@@ -1053,7 +1052,7 @@ void port_plan_textures_flat(struct port_pixel_plan const *plan, struct port_pla
 
 /* ---- the texture stages: port_pixel_shade's, by their modes ----
 
-   Each function below gives a stage's register what its mode reads for the pixel;
+   Each stage function below gives a stage's register what its mode reads for the pixel;
    NOW is what the register holds, which stays where a stage reads nothing. */
 
 /* Return 1/q for the stage's fourth coordinate q. A zero q counts as 1. */
@@ -1170,8 +1169,8 @@ void port_plan_textures(struct port_pixel_plan const *plan, struct port_plan_ban
 		else if (mode == 2)
 			*into = port_plan_volume_stage(state, stage, place, *into);
 		else if (mode == 3)
-			/* (its level: port_lookup_lod_with's steps, rho and its logarithm from
-			   port_pixel_plan_lods_at) */
+			/* (its level: port_lookup_lod_with's steps, rho and half its logarithm from
+			   port_pixel_plan_lods_at or port_pixel_plan_span_lods) */
 			*into = port_plan_cube_stage(state, pt, stage, place, port_plan_cube_lod(state, bb, stage, pt->numbers), bb, *into);
 		else if (mode == 6)
 		{

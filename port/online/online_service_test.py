@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/online/online_service_test.py: the online service past start-up, through
 the game's own code (online_service_test.cpp): one copy of the whole game starts
-up with its link up and makes every sign-in, presence and service call it makes
+up with its link up and tries sign-in, presence and service calls the game makes
 after start-up; each answer must send it down its offline path cleanly.
 
 The program is the whole game with the test in place of its start-up

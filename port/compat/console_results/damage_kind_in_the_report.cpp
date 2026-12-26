@@ -1,5 +1,4 @@
-// Check the damage kind in an object's damage report. Both flag bits must survive along with the six bits of the
-// kind.
+// Checks that an object's damage report preserves the damage kind and its two-bit modifier.
 
 #include "../../../src/damage.cpp"
 #include "check.h"

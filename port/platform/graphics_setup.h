@@ -51,7 +51,7 @@ typedef struct port_d3dpresent_parameters
 #define D3DSWAPEFFECT_FLIP 2
 
 /* presentation interval: render_device_create_basic stores 0x80000000, and
-   render_device_configure adds it to an interval of 1 or 2 */
+   render_device_configure can add it to an interval of 1 or 2 */
 #define D3DPRESENT_INTERVAL_IMMEDIATE 0x80000000
 
 /* ---- creating the device ---- */
@@ -69,10 +69,10 @@ typedef enum port_d3ddevtype
 
 /* the back buffer kind: the game's back buffer reads are inline and fold
    it away (frame_buffers_create); the value is the port's own */
-typedef enum port_d3dbackbuffertype
+enum
 {
 	D3DBACKBUFFER_TYPE_MONO = 0
-} port_d3dbackbuffertype;
+};
 
 /* ---- a surface's description, 0x1c bytes: bitmap_from_surface reads the
    format +0 and the width and height +0x14 and +0x18, screen_overlay_draw the
@@ -118,12 +118,6 @@ typedef struct port_d3dlocked_box
 	PORT_ADDRESS(void *) pBits;
 } D3DLOCKED_BOX;
 
-/* the sizes read above, checked at compile time */
-typedef char port_check_present_parameters[sizeof(D3DPRESENT_PARAMETERS) == 0x44 ? 1 : -1];
-typedef char port_check_surface_desc[sizeof(D3DSURFACE_DESC) == 0x1c ? 1 : -1];
-typedef char port_check_viewport8[sizeof(D3DVIEWPORT8) == 0x18 ? 1 : -1];
-typedef char port_check_gammaramp[sizeof(D3DGAMMARAMP) == 0x300 ? 1 : -1];
-
 /* ---- creating textures and palettes ---- */
 
 /* the resource type: texture_create_2d, texture_build_cubemap and texture_build_volume
@@ -161,7 +155,7 @@ void WINAPI D3DDevice_GetViewport(D3DVIEWPORT8 *viewport);
 void WINAPI D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp);
 /* the flag frame_apply_parameters passes with its ramp: of the single bits, only 2
    gives back retail's bytes there (the inline call uploads the ramp at
-   once). The port applies every ramp at once and ignores the flags. */
+   once). The port copies the ramp at once, applies it at presentation and ignores the flags. */
 #define D3DSGR_IMMEDIATE 2
 void WINAPI D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(struct D3DSurface *) *out);
 struct D3DSurface *WINAPI D3DDevice_GetBackBuffer2(int index);

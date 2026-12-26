@@ -62,9 +62,9 @@ static void port_plan_lods_check(unsigned band, struct port_pixel_state const *s
 	}
 }
 
-/* Pack the triangle's planes for port_pixel_plan_lods_at. The u and v
-   vectors hold one stage per lane. For stages that need all four
-   coordinates, need_p holds one coordinate per lane. */
+/* Packs the triangle's planes once for port_pixel_plan_lods_at to use
+   at each pixel. The u and v vectors hold one stage per lane, and
+   need_p holds one coordinate per lane. */
 void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes)
 {
 	struct port_plan_band *b = &port_plan_bands[band];
@@ -235,7 +235,8 @@ void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct
 /* Apply port_stage_lod to four pixels of one stage. rho is the squared
    change in texels and half is half its base 2 logarithm when needed.
    port_stage_lod_numbers supplies the sampler settings in numbers.
-   A result of 0.25 selects level 0 with the minifying filter. */
+   A result of 0.25 selects level 0 with the minifying filter,
+   blended with level 1 where linear mip filtering applies. */
 static inline __attribute__((always_inline)) port_vec port_stage_vlod(port_vec rho, port_vec half,
 	float const numbers[8])
 {
@@ -386,8 +387,8 @@ static inline __attribute__((always_inline)) port_ivec port_span_flat(float cons
 	rho = port_vselect(a > b, a, b);
 	/* the logarithm only where the stage's rule reads it: a stage that reads its
 	   levels, or one that has a bias and is not minified always (otherwise
-	   port_stage_lod's value comes from rho alone, and the half it is given goes
-	   unread) */
+	   port_stage_lod's value comes from rho alone, whatever the half it is
+	   given) */
 	if (numbers[5] > 0.5f || (!(numbers[6] > 0.5f) && numbers[2] != 0.0f))
 		half = port_vsplat(0.5f) * port_vlog2(rho);
 	lod = port_stage_vlod(rho, half, numbers);
@@ -395,15 +396,11 @@ static inline __attribute__((always_inline)) port_ivec port_span_flat(float cons
 	return (rho != rho) & at->live;
 }
 
-/* Store flat levels in lods and mode 3 cube map results in cube_rho
-   and cube_half, indexed by stage and pixel. The band's waiting span
-   holds the coordinates and their changes.
-
-   Return 0 if a live pixel has a NaN in any of those coordinates,
-   changes or rho values, otherwise 1. The compiler can swap the operands
-   of a sum or product. With two NaNs this can change which NaN survives.
-   To preserve the exact bits, the caller retries such spans with
-   port_pixel_plan_lods_at. */
+/* Calculates a span's flat texture levels, cube map level inputs and texture coordinates with their changes. Returns
+   zero for a NaN in a live pixel's saved coordinates, saved changes or rho so the caller retries pixel by pixel. The
+   compiler can swap operands of a sum or product, changing which of two NaNs survives.
+   A NaN propagates to a checked value unless the comparison between the two directions discards it.
+   Both paths make that comparison the same way, so a discarded NaN cannot change the result. */
 static int port_plan_span_levels(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_lod_planes const *planes, long const columns[], long row, float lods[][PORT_SPAN],
 	float cube_rho[][PORT_SPAN], float cube_half[][PORT_SPAN])
@@ -492,13 +489,11 @@ static inline __attribute__((always_inline)) float port_size(float a)
    right columns. Q reaches its minimum at a corner. The factor k
    allows for rounding. */
 
-/* Return 1 if the cube map's squared change stays within most in both
-   directions. A face coordinate is u/a, where a is the largest absolute
-   component of the direction. Its change is at most (|u'| + |a'|) / a
-   in magnitude. Use the largest component change for |a'| to bound
-   the sum of the two squared changes. A lower bound on a comes from
-   the largest of the three component minima in absolute value. A
-   component that crosses zero contributes no positive lower bound. */
+/* Returns 1 if the cube map's squared change in texels is provably at most most both across and down
+   throughout the box. For a face coordinate u/a, a is the largest absolute direction component, so
+   the change is bounded by (|u'| + |a'|) / a. The largest component change bounds |a'| for both
+   face coordinates. The largest of the three minimum absolute component values bounds a from below.
+   A component that crosses zero contributes no positive lower bound. */
 static int port_cube_near(float const p[4][3], float const q[3], float const x[2], float const y[2], float far_x,
 	float far_y, float over, float k, float half, float most)
 {
@@ -524,7 +519,7 @@ static int port_cube_near(float const p[4][3], float const q[3], float const x[2
 	least = port_most(port_most(l[0], l[1]), l[2]);
 	if (!(least > 0.0f))
 		return 0;
-	/* the parts' changes, by the flat stages' steps above */
+	/* the parts' changes, by the flat stages' steps below */
 	across = _mm_max_ps(
 		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p1, _mm_set1_ps(q[0] + q[2] * y[0])), _mm_mul_ps(q1, at_y0)), sizes),
 		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p1, _mm_set1_ps(q[0] + q[2] * y[1])), _mm_mul_ps(q1, at_y1)), sizes));

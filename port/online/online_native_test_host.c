@@ -26,7 +26,7 @@
 
 #define PORT_TEST_CALL __attribute__((cdecl))
 
-/* the longest any step waits, in milliseconds */
+/* the socket wait limit in milliseconds */
 #define PORT_TEST_WAIT 5000
 
 /* whether a UDP port on any address is free now (each host's part) */
@@ -44,6 +44,7 @@ int PORT_TEST_CALL port_test_free_udp_port(unsigned short *port);
    a copy of its own. 0 when found */
 #define PORT_TEST_PORTS 7
 
+/* Finds a base whose game ports are all free and do not overlap the previous base's ports. */
 int PORT_TEST_CALL port_test_free_base(unsigned int *base)
 {
 	static unsigned int last;
@@ -126,7 +127,7 @@ static const int port_test_words[2][2] = { { 400, 1300 }, { 2200, 3000 } };
 
 /* a voice made of pulses and three resonances, as a throat and a mouth
    make one, moving between vowels; two words with a pause between them.
-   A 16-bit file of one channel at rate samples a second. 0 when written */
+   A 16-bit file of one channel, made at 8000 samples a second and marked with rate. 0 when written */
 int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 {
 	static const double vowels[4][3] = { { 730, 1090, 2440 }, { 270, 2290, 3010 }, { 300, 870, 2240 }, { 530, 1840, 2480 } };
@@ -248,8 +249,8 @@ int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int sk
 }
 
 /* the pitch of what is said in a sound file, in hertz: the middle one of
-   those of every loud 60 ms. The pitch of a piece is the shortest time
-   after which it is nearly as alike as it ever gets. 0 when nothing is loud */
+   those found in loud 60 ms pieces. The period of a piece is the shortest time
+   after which it is nearly as alike as it ever gets. 0 when no pitch is found */
 int PORT_TEST_CALL port_test_pitch(const char *name, int skip)
 {
 	static short b[PORT_TEST_RATE * 12];
@@ -289,7 +290,7 @@ int PORT_TEST_CALL port_test_pitch(const char *name, int skip)
 	return pieces ? found[pieces / 2] : 0;
 }
 
-/* samples in a heard file, and how many of them are not 0 */
+/* samples in the first 12 seconds of a heard file, and how many are not 0 */
 int PORT_TEST_CALL port_test_sound_size(const char *name, int skip, int *sounding)
 {
 	static short b[PORT_TEST_RATE * 12];

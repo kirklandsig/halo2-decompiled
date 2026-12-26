@@ -49,6 +49,9 @@
 #include "ai.h"
 #include <stddef.h>
 #include <xmmintrin.h>
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 #define k_pi 3.1415927f
 
@@ -311,6 +314,13 @@ dword *visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *query)
 	if (bit_count > 0)
 	{
 		long word_count = (bit_count + k_visibility_bit_mask) >> k_visibility_word_shift;
+#if GAME_BUILD /* The console's code gives out the whole pool, and the bits then go past its end. NULL shows all parts. */
+		if (word_count > k_visibility_query_pool_words)
+		{
+			port_game_note("a piece of this level has more than 16,384 parts: all of them are drawn");
+			return NULL;
+		}
+#endif
 		result = query->pool;
 		if (query->pool_used + word_count < k_visibility_query_pool_words)
 		{

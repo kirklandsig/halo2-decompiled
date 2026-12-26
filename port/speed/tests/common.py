@@ -28,7 +28,8 @@ def read(path):
 
 
 def scratch(name, *inside):
-    """Return a fresh test folder with any requested subfolders. The test runner removes the scratch tree on exit."""
+    """Replace any test folder of this name and its contents with a fresh one with the requested subfolders.
+    The test runner removes the scratch tree on exit."""
     if not SCRATCH:
         os.makedirs(folders.OUT, exist_ok=True)
         SCRATCH.append(tempfile.mkdtemp(prefix="test-", dir=folders.OUT))

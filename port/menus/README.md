@@ -78,8 +78,8 @@ The parts of `run.py` are in `runner/`, those of a path in this order:
 | Files in `runner/` | What they do |
 | --- | --- |
 | `arguments.py`, `path_run.py`, `commands.py` | the options; one path's run; the harness's command for it |
-| `scripts.py`, `script_copies.py` | read a script and hold it to its rules; make the copies with longer or shorter waits |
-| `ready.py`, `step_driver.py` | the steps the runner makes itself, and the copies' common clock; when each one is made |
+| `scripts.py`, `script_copies.py` | read a script and hold it to its rules; make the copies with shorter waits |
+| `ready.py`, `groups.py`, `step_driver.py` | the steps the runner makes itself, and the copies' common clock; when each one is made |
 | `watch.py` | looks at the running game until it ends, and stops it where it must not go on |
 | `linux_program.py`, `windows_program.py`, `processes.py`, `port_bases.py` | find the game's process and its variables' addresses, and end it; free network ports for its copies |
 | `memory.py`, `screens.py`, `gamepads.py`, `session.py`, `facts.py` | what is read of the game: the screens and the row in focus, the buttons, the session and its players, the variant and the end of a game |
@@ -89,9 +89,11 @@ The parts of `run.py` are in `runner/`, those of a path in this order:
 | `source_numbers.py` | the game's source with its named numbers written out, so that a rule reads the same whether its numbers have names or not |
 
 What a step measures in a running game is in `measures/`: `steps.py` finds what a step's comment asks
-for, and the other files have a subject each (`gamepad.py` and `profile.py` a player's settings,
-`variant.py` and `places.py` a variant's, `rules.py` a game's rules, `fights.py`, `carrying.py`,
-`vehicles.py` and `markers.py` what the players do, `campaign.py`, `idle.py`, `results.py`).
+for, and the other files have a subject each. `gamepad.py` and `profile.py` have a player's settings,
+`variant.py` and `places.py` a variant's, `rules.py` what a running game shows of them. `games_seen.py`
+keeps how each game of a run went, by which `endings.py` and `lives.py` judge its end and its players'
+lives. `fights.py`, `hill.py`, `carrying.py`, `flags.py`, `bombs.py`, `vehicles.py` and `markers.py` have
+what the players do.
 
 ## What is surprising here
 
@@ -145,6 +147,5 @@ like the game stand in for it. They hold, among other things:
 - No path has been played on a real gamepad, on a screen, or with more than three copies in one set.
 - No path notices a wrong text or picture: `--look` keeps them, and `pictures.py` says where two runs differ.
 - The voice mask and appearing offline are checked as kept, not by what they change.
-- The marker over a bomb has been looked for with one player only: not what a player sees of one that
-  somebody of another side carries.
+- The marker over a bomb that only an armed one has (setting 0x43 at 2) has not been looked for.
 - The menus do not offer the variants of the engines 5 and 6, which the game's tables have.

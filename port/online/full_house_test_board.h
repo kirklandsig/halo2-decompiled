@@ -1,9 +1,9 @@
 /* port: one player takes a vehicle from another, in the full house
-   (PORT_TEST_BOARD 1). full_house_test.cpp includes this file and nothing
-   else does.
+   (PORT_TEST_BOARD 1). full_house_test.cpp and full_house_plans_test.cpp
+   include this file.
 
    Some of a vehicle's seats are only for who attacks the rider of another seat
-   (vehicle_boarding_seats.cpp). The host picks a vehicle that stands free and
+   (vehicle_boarding_seats.cpp). The host picks an upright vehicle and
    puts a player of one machine at the entry marker of its driver's seat. That
    player's copy turns to the marker and holds X. Once it drives, the host puts a
    player of another machine at the marker of the seat that attacks the driver's,
@@ -13,7 +13,7 @@
    (unit_action_complete_boarding_transfer, 0xeb270). Who drives gets out with X
    some seconds later. Nobody shoots meanwhile.
 
-   Every second driver drives on, with a push of the stick each second. The
+   On each copy every second player to get in drives on, with a push of the stick each second. The
    attacker is then put beside where the vehicle will pass: X takes the seat only
    while the two are nearly as fast (vehicle_seat_accepts_approach 0xc9040).
 
@@ -25,12 +25,13 @@
    Every copy writes down who sits where, each time it changes, and the script
    lays the lists side by side. DIR/NAME-rides has four numbers a line: the clock
    that all copies share, 0, whom it is about, and the news. For a player that is
-   -1, or the number of its vehicle that all copies know times 64 and the seat; for
+   -1, or the low 16 bits of its vehicle's shared number times 64 plus the seat; for
    a vehicle (BOARD_VEHICLE and its place in the copies' table) it is 1 while it
    lies on its roof. The last line has -1 in the third place. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_BOARD_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_BOARD_H
 
+#include "full_house_test_pad.h"
 #include "player_interaction.h"	/* what X does: e_interaction_kind */
 #include "unit_object_type.h"	/* the bits of a seat's flags */
 
@@ -52,7 +53,7 @@ enum
 	BOARD_NOTES = 8000
 };
 
-static const real BOARD_CLEAR = 0.85f;	/* so far from a vehicle's middle a player stands beside it */
+static const real BOARD_CLEAR = 0.85f;	/* at least so far from a vehicle's middle a player stands beside it */
 static const long BOARD_BALL = 0x30;	/* of an object: the middle of the ball around it, and its radius */
 static bool board_asked;		/* PORT_TEST_BOARD */
 static bool board_roofs_only;		/* at 2: nothing but vehicles on their roofs */
@@ -63,7 +64,7 @@ static bool board_known;		/* once each has a line */
 static signed char board_roof[BOARD_SHARED];	/* each vehicle: 1 on its wheels, 2 on its roof, 0 not looked at yet */
 static unsigned int board_seen_until;	/* the shared clock when this copy last looked */
 
-/* the number that all copies know a vehicle by (s_object's network_entity_index) */
+/* the number that all copies know a vehicle by (s_object_view's network_entity_index) */
 static long board_number(const byte *object)
 {
 	return *(const long *)(object + 0xd4);
@@ -106,9 +107,8 @@ static long board_rider(long vehicle, long seat)
 	return NONE;
 }
 
-/* a place on the ground, and the way from its eyes to an entry marker of the
-   seat, where the marker would let a player in who looks that way
-   (seat_marker_test) */
+/* a place on the ground where an entry marker of the seat would let a player
+   in who looks at it (seat_marker_test) */
 static bool board_place(long vehicle, long seat_index, real *place)
 {
 	byte *object = object_data(vehicle);
@@ -169,9 +169,9 @@ static real board_reach(long unit, long vehicle, real *reach)
 	return separation(a, b);
 }
 
-/* the vehicle that a unit at a place goes for: the nearest one it can turn
-   over, even with another beside it, or else the nearest within 4 that does not
-   lie on its roof */
+/* the vehicle within 4 that a unit at a place goes for: the nearest one on
+   its roof within reach, even with another beside it, or else the nearest
+   that does not lie on its roof */
 static long board_nearest(long unit, const real *at)
 {
 	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles), best = NONE;
@@ -207,20 +207,20 @@ static bool board_presses(unsigned int asks)
 	return asks % 900 >= 100 && asks % 900 < 700;
 }
 
-static long board_turned;	/* the vehicles that this copy's players asked to turn over: X with one on offer */
+static long board_flip_offers;	/* offers to turn a vehicle over while this copy's players try, counted at most once in two seconds */
 
 /* a player beside a vehicle on its roof turns it over: any side will do, it
    is offered to who stands near it */
 static void board_turns_over(long player, unsigned int asks, s_pad_state *pad)
 {
 	if (board_presses(asks))
-		pad->analog[2] = 255;
+		pad->analog[PAD_USE] = 255;
 	static unsigned int counted;
 	unsigned int now = port_link_test_milliseconds();
 	if (board_offers(player) == _interaction_flip_vehicle && asks % 900 >= 100 && now - counted > 2000)
 	{
 		counted = now;
-		board_turned++;
+		board_flip_offers++;
 	}
 }
 
@@ -253,7 +253,7 @@ static short board_takes_seat(long local, long player, long unit, long vehicle, 
 		player_control_point_view(local, &along);
 	*marker = nearest;
 	if (board_presses(asks))
-		pad->analog[2] = 255;
+		pad->analog[PAD_USE] = 255;
 	return board_offers(player);
 }
 
@@ -269,14 +269,14 @@ static struct
 	short offered;		/* the game's last offer (board_offers), */
 	real marker;		/* and how far the seat's marker was */
 } board_local[4];
-static bool board_goes_on = true;	/* this copy's next driver drives on */
+static bool board_goes_on = true;	/* this copy's next player to get in drives on */
 
 static void board_pad(long local, s_pad_state *pad)
 {
 	if (!board_asked)
 		return;
 	unsigned int now = port_link_test_milliseconds();
-	pad->analog[1] = pad->analog[6] = pad->analog[7] = 0;	/* no blow, no grenade, no shot */
+	pad->analog[PAD_BLOW] = pad->analog[PAD_GRENADE] = pad->analog[PAD_FIRE] = 0;
 	long player = g_local_player_assignments ? g_local_player_assignments->entries[local] : NONE, parent = NONE;
 	real at[3];
 	long unit = player == NONE ? NONE : player_unit(player & 15, &parent);
@@ -288,7 +288,7 @@ static void board_pad(long local, s_pad_state *pad)
 	}
 	if (parent != NONE)
 	{
-		/* it sits still, and gets out again after it drove for a while */
+		/* it sits still or drives on, and gets out again after a while */
 		board_local[local].known = false;
 		board_local[local].asked = 0;
 		if (!board_local[local].drives)
@@ -306,7 +306,7 @@ static void board_pad(long local, s_pad_state *pad)
 			pad->right_x = 3000;		/* and round, to stay on the map */
 		}
 		if (since > BOARD_DRIVES + BOARD_WAITS + BOARD_LEAVES && since % 1500 < 700)
-			pad->analog[2] = 255;		/* X */
+			pad->analog[PAD_USE] = 255;
 		return;
 	}
 	board_local[local].drives = 0;
@@ -359,13 +359,13 @@ static struct
 {
 	int step;
 	unsigned int since;
-	unsigned int rest;		/* this step lasts so long */
+	unsigned int rest;		/* the rest between tries lasts so long */
 	long vehicle;
 	long driver;
 	long other;
 	long seat;			/* where the other got on, or NONE */
 	real speed;			/* of the vehicle, when the other was put on its way */
-	bool too_fast;			/* and it was faster than the seat takes at some time since */
+	bool too_fast;			/* and its speed over the ground passed the seat's limit before the other got on */
 	long turns;			/* the times the game began to turn the vehicle on its roof over, */
 	bool turning;
 	real nearest;			/* and how near who was to turn it over came, */
@@ -373,10 +373,10 @@ static struct
 } board_plan;
 static long board_tries, board_seated, board_boarded, board_taken, board_thrown;
 static long board_between[3];		/* done: by the host's player, to the host's player, between clients */
-static long board_moving[3];		/* tries at one that drove on, those that got on, and those where it went too fast for the seat */
+static long board_moving[3];		/* tries at one that drove on, those that got on, and tries set aside as too fast */
 static long board_roofs[5];		/* vehicles on their roofs with a player put beside, turned over, by the host's player, by a client's, those that fell back first */
 static real board_speeds[2];		/* the slowest and the fastest one somebody got on, */
-static real board_limit;		/* and how much faster than its rider-to-be a vehicle may be, by its seat */
+static real board_limit;		/* and the speed the seat allows between a vehicle and its rider-to-be */
 static long board_turn;			/* whose turn it is to be driven, and to drive */
 static long board_rounds;		/* how often the host began something with a vehicle: every third time it lays one on its roof */
 
@@ -556,8 +556,9 @@ static void board_waits_for_turn(const byte *object, unsigned int since)
 	}
 }
 
-/* everybody drives in turn, and the one who comes for it is another each time
-   round */
+/* picks a vehicle, a driver and an attacker and puts the driver beside the
+   driver's seat. Players take turns driving, and the search for the attacker
+   starts one player farther on each time round */
 static void board_seats_a_driver(void)
 {
 	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles), players = session()->player_count;
@@ -765,14 +766,14 @@ static void board_ends(const char *directory)
 			board_roofs[2], board_roofs[3], board_roofs[4]);
 		check(board_roofs[1] > 0 && board_roofs[1] * 3 >= board_roofs[0] * 2, "a player turns a vehicle over, two times of three at least");
 	}
-	printf("%sthis copy's players asked %ld times to turn a vehicle over\n", who, board_turned);
+	printf("%sthis copy's players asked %ld times to turn a vehicle over\n", who, board_flip_offers);
 	board_tries = board_seated = board_boarded = board_taken = board_thrown = board_note_count = 0;
 	memset(board_between, 0, sizeof(board_between));
 	memset(board_moving, 0, sizeof(board_moving));
 	memset(board_roofs, 0, sizeof(board_roofs));
 	memset(board_roof, 0, sizeof(board_roof));
 	board_speeds[0] = board_speeds[1] = 0.0f;
-	board_turned = 0;
+	board_flip_offers = 0;
 	memset(&board_plan, 0, sizeof(board_plan));
 	board_known = false;
 }

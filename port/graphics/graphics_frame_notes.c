@@ -336,14 +336,14 @@ static void port_frame_notes_vertices(struct port_notes *file)
 			port_program_code_again_count());
 	}
 	{
-		unsigned long draws, checked, different;
+		unsigned long draws, blocks, checked, different;
 		port_stream_plan_counts(&draws, &checked, &different);
 		PORT_NOTE(file, "draws from the streams with their reads worked out once, vertices whose reads were checked "
 			"(the stream plan's check), of them that differed\t%lu, %lu, %lu\n", draws, checked, different);
-		port_stream_rows_counts(&draws, &checked, &different);
+		port_stream_rows_counts(&blocks, &checked, &different);
 		PORT_NOTE(file, "vertex blocks whose attributes were read straight into the vertex stage's rows "
 			"(HALO2_PORT_STREAM_ROWS), vertices whose registers were also read at the vertex and compared (its check), of "
-			"them that differed\t%lu, %lu, %lu\n", draws, checked, different);
+			"them that differed\t%lu, %lu, %lu\n", blocks, checked, different);
 	}
 }
 
@@ -381,7 +381,7 @@ static void port_frame_notes_draws(struct port_notes *file)
 	PORT_NOTE(file, "draws of lines, of points (each line or point two triangles)\t%lu, %lu\n",
 		port_target_counts.line_draws, port_target_counts.point_draws);
 	PORT_NOTE(file, "triangles\t%lu\n", port_target_counts.triangles);
-	/* (the count has those of the queue's drawn draws only after the next wait for every draw) */
+	/* (the count includes the queue's finished draws even before the next wait for every draw) */
 	PORT_NOTE(file, "pixels drawn in memory\t%lu\n", port_target_counts.pixels + port_raster_queued_pixels());
 	{
 		unsigned long places[5];
@@ -426,7 +426,7 @@ static void port_frame_notes_pixels(struct port_notes *file)
 		"a volume is read (read as one slice)\t%lu, %lu\n", port_pixel_counts.volume_as_flat,
 		port_pixel_counts.flat_as_volume);
 	PORT_NOTE(file, "draws with a stage in a texture mode not run yet\t%lu\n", port_pixel_counts.texture_modes_unknown);
-	/* which modes and formats those were (number: draws) */
+	/* which modes and formats those were (number: stages) */
 	port_frame_notes_numbers(file, "of them, by the stage's texture mode (mode: draws)", port_pixel_unread.modes, 32);
 	port_frame_notes_numbers(file, "draws with a texture of a format not read yet, by its format code (code: draws)",
 		port_pixel_unread.formats, 256);
@@ -450,8 +450,8 @@ static void port_frame_notes_pixels(struct port_notes *file)
 	PORT_NOTE(file, "pixels read from a cube map\t%lu\n", port_pixel_counts.cube_lookups);
 	PORT_NOTE(file, "pixels read through a dot-product texture mode\t%lu\n", port_pixel_counts.dot_lookups);
 	PORT_NOTE(file, "pixels read from a volume\t%lu\n", port_pixel_counts.volume_lookups);
-	PORT_NOTE(file, "draws that read a depth texture through the shadow compare, pixels so read\t%lu, %lu\n",
-		port_pixel_counts.shadow_draws, port_pixel_counts.shadow_lookups);
+	PORT_NOTE(file, "texture stages set up with a depth texture for the shadow compare, pixels so read\t%lu, %lu\n",
+		port_pixel_counts.shadow_stages, port_pixel_counts.shadow_lookups);
 	PORT_NOTE(file, "of the two, read under the minifying filter (past level 0), in memory\t%lu (%lu)\n",
 		port_pixel_counts.lookups_minified, port_pixel_counts.lookups_past_level0);
 	PORT_NOTE(file, "draws with fog on whose pixel program reads the fog register (the vertex program's fog factor)\t%lu\n",
@@ -588,10 +588,12 @@ static void port_frame_notes_visibility(struct port_notes *file)
 		v[6], port_vulkan_queries_precise() ? "yes" : "no");
 }
 
-/* where the frames' time went (graphics_time.c). A line that differs from run to run starts with "time:" */
+/* where the frames' time went (graphics_time.c). Each line here starts with "time:" */
 static void port_frame_notes_time(struct port_notes *file)
 {
 	struct port_time_totals t;
+	struct port_second_counts second;
+	unsigned long kept[2];
 	int part, any = 0;
 	port_time_totals_get(&t);
 	PORT_NOTE(file, "time: frames ended, their seconds, the mean and the slowest frame in milliseconds\t%lu, %.3f, "
@@ -601,6 +603,12 @@ static void port_frame_notes_time(struct port_notes *file)
 	for (part = 0; part < PORT_TIME_PARTS; part++)
 		PORT_NOTE(file, "%s%s %.3f", part ? ", " : "", port_time_part_name(part), (double)t.ns[part] * 1e-9);
 	PORT_NOTE(file, "\n");
+	PORT_NOTE(file, "time: of them, on the second thread beside the game\t");
+	for (part = 0; part < PORT_TIME_PARTS; part++)
+		if (t.beside_ns[part])
+			PORT_NOTE(file, "%s%s %.3f", any++ ? ", " : "", port_time_part_name(part), (double)t.beside_ns[part] * 1e-9);
+	PORT_NOTE(file, "%s\n", any ? "" : "none");
+	any = 0;
 	PORT_NOTE(file, "time: the waits for the host device by the part that asked (part waits seconds)\t");
 	for (part = 0; part < PORT_TIME_PARTS; part++)
 		if (t.waits[part])
@@ -608,6 +616,12 @@ static void port_frame_notes_time(struct port_notes *file)
 				(double)t.wait_ns[part] * 1e-9);
 	PORT_NOTE(file, "%s\n", any ? "" : "none");
 	PORT_NOTE(file, "time: parts entered on a thread not measured\t%lu\n", t.other_threads);
+	port_second_counts_get(&second);
+	port_calls_check_counts(kept);
+	PORT_NOTE(file, "time: the second thread's calls queued, waits for them all and for room, times it slept, most bytes "
+		"queued\t%lu, %lu, %lu, %lu, %lu\n", second.calls, second.waits, second.full, second.slept, second.most);
+	PORT_NOTE(file, "time: with its check, pieces of memory compared after the draws that needed them, and changed\t%lu, %lu\n",
+		kept[0], kept[1]);
 }
 
 void port_frame_notes(struct port_notes *file, struct port_target const *target)

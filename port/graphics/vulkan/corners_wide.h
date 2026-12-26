@@ -1,5 +1,5 @@
 /* port/graphics/vulkan/corners_wide.h: write a triangle's three corners and record to the buffer
-   using SSE, 160 floats in all. host/wide_test.c checks that every float the shader reads
+   using SSE, 160 floats in all. host/wide_test.c checks that every float the shader uses
    matches port_vk_record_one (corners.h) bit for bit.
 
    - Use one lane per corner for positions. Compute the area in double precision so the products
@@ -35,10 +35,9 @@ static int port_vk_past_at(float rho, float const numbers[8])
 	return port_stage_lod(rho, rho == 0.0f ? -INFINITY : 0.5f * log2f(rho), numbers) > 0.25f;
 }
 
-/* Find the smallest rho that counts as past level 0. The test is monotonic,
-   so binary search the float bit patterns from zero to positive infinity.
-   Return 0 if every rho passes. Set *never if none passes.
-   Cache the result by numbers[2..7]. The first two numbers only scale rho. */
+/* Finds the smallest rho at which the stage counts as reading past level 0. Returns 0 if every rho passes
+   and sets *never if none passes. The test is monotonic, so a binary search of the float bits works.
+   The cache omits the first two numbers because they only scale rho. */
 static float port_vk_past_from(float const numbers[8], int *never)
 {
 	static struct { float numbers[6]; float from; int never, used; } kept[16];

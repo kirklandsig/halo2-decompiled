@@ -96,6 +96,11 @@ void __fastcall liquid_noise_randomize(s_random_draw *draw);
 void __stdcall liquid_noise_advance(
 	s_random_draw *draw, const s_random_draw_definition *definition, real elapsed);
 
+#if GAME_BUILD
+/* Returns how many arcs of a liquid the game has room for, at most three. */
+long liquid_get_arc_count(s_liquid_definition const *definition);
+#endif
+
 /* Draws up to eight copies of each arc in the tag queued by liquid_queue_draw, fading with camera distance.
    A liquid index of NONE advances shared noise by 1/30 second per arc drawn. Targeted arcs use the supplied
    endpoint. Other arcs can hit a surface and trigger material effects and sounds. */

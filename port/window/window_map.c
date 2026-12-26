@@ -15,8 +15,8 @@
 
    The lines are read one after the other, each into the map as it is by then.
    A part of a line that cannot be read is left out, and a line of the log says
-   which one and what would be right. check-pc looks for those lines by their
-   first words (port/runtime/windows/pc_check.c, port/runtime/linux/check-pc.sh). */
+   which one and what would be right. The start programs look for those lines by
+   their first words (port/runtime/launch_windows.c, port/runtime/linux/play.sh). */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -199,7 +199,15 @@ static int port_window_field(struct port_window_piece *line, struct port_window_
 	return 1;
 }
 
-/* a line can be for one system alone: platform:Windows, platform:Linux */
+/* a line can be for one system alone: platform:Windows, platform:Linux, platform:Mac */
+#ifdef _WIN32
+#define PORT_WINDOW_SYSTEM "windows"
+#elif defined(__APPLE__)
+#define PORT_WINDOW_SYSTEM "mac"
+#else
+#define PORT_WINDOW_SYSTEM "linux"
+#endif
+/* Recognizes a platform field and sets *here to say whether it names this system. */
 static int port_window_is_platform(struct port_window_piece field, int *here)
 {
 	const size_t colon = port_window_until(field, ':');
@@ -208,11 +216,7 @@ static int port_window_is_platform(struct port_window_piece field, int *here)
 	if (colon == field.length || !port_window_named(word.at, word.length, "platform"))
 		return 0;
 	system = port_window_trimmed(field.at + colon + 1, field.length - colon - 1);
-#ifdef _WIN32
-	*here = port_window_named(system.at, system.length, "windows");
-#else
-	*here = port_window_named(system.at, system.length, "linux");
-#endif
+	*here = port_window_named(system.at, system.length, PORT_WINDOW_SYSTEM);
 	return 1;
 }
 
@@ -478,8 +482,8 @@ static int port_window_map_lines(struct port_window_map *map, const char *text, 
 	return found;
 }
 
-/* a file's text, in whatever letters an editor saved it, as plain ones; the
-   caller frees it. NULL when it cannot be read */
+/* a file's text, with marked UTF-16 turned into plain letters, by length
+   alone. The caller frees it. NULL on failure to open, seek or allocate */
 static char *port_window_file_text(const char *path, size_t *length)
 {
 	FILE *file = fopen(path, "rb");

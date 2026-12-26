@@ -1,7 +1,6 @@
-/* Build report.txt for check-pc.exe. Decode incoming lines to wide text,
-   redact private names, paths, addresses and identifiers, then write UTF-8.
-   Stable numbers let a reader follow the same item across log lines.
-   report_cases.py checks these rules against the Linux report too. */
+/* Builds report.txt for check-pc.exe. It decodes lines to wide text, removes private names, paths,
+   addresses and identifiers, and writes UTF-8. Stable numbers let a reader follow an item across log lines.
+   pc_check_test.py and linux/report_checks.py use the same report cases. */
 
 #include "../host_windows.h"
 #include "../runtime.h"
@@ -89,7 +88,7 @@ static struct name folders[NAMES], names[NAMES];
 static int folder_count, name_count;
 
 /* the words in which a user's or a PC's name says nothing of anybody, or is
-   one of the lines' own: linux/check-pc.sh has the same list */
+   one of the lines' own */
 static const char PLAIN[] = REPORT_PLAIN_WORDS;
 
 static port_wide folded(port_wide letter)
@@ -99,7 +98,7 @@ static port_wide folded(port_wide letter)
 }
 
 static int is_digit(port_wide c) { return c >= '0' && c <= '9'; }
-static int is_letter(port_wide c)
+static int is_word_character(port_wide c)
 {
 	return is_digit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c >= 0x80;
 }
@@ -228,9 +227,9 @@ static void put_person(const port_wide *name, const char *word, int parts)
 		put_name(names, &name_count, name, length, word, 0);
 	while (parts && at < length)
 	{
-		while (at < length && !is_letter(name[at]))
+		while (at < length && !is_word_character(name[at]))
 			at++;
-		for (end = at; end < length && is_letter(name[end]); end++)
+		for (end = at; end < length && is_word_character(name[end]); end++)
 			;
 		if (end >= at + 2 && !one_of(name + at, end - at, PLAIN))
 			put_name(names, &name_count, name + at, end - at, word, 0);
@@ -253,8 +252,8 @@ static int environment(const char *name, port_wide *value)
 /* what stands for a letter nobody can read */
 #define UNREAD 0xfffd
 
-/* Try UTF-8, then the Windows code page. If both fail, keep ASCII and
-   replace each other byte with UNREAD. The caller frees the result.
+/* Converts bytes to wide text, trying UTF-8 and then the Windows code page. If both fail,
+   it keeps ASCII and replaces each other byte with UNREAD. The caller frees the result.
    *length excludes the terminating zero. */
 static port_wide *widened(const char *from, size_t size, size_t *length)
 {
@@ -295,8 +294,9 @@ static const port_wide *last_part(const port_wide *path)
 	return last;
 }
 
-/* the folder of the user's own files, and under Wine that of the system below,
-   as \??\unix/... or \??\Z:\... Each ends in the user's name */
+/* Records the user's home folder and name to hide in the report. Under Wine it also
+   records the host's home folder, given as \??\unix/... or \??\Z:\...
+   It takes the last part of each path for the user's name. */
 static void learn_home(void)
 {
 	port_wide value[NAME_ROOM], drive[NAME_ROOM + 4];
@@ -331,7 +331,7 @@ static void learn_pc(void)
 			put_person(value, "(this PC)", 0);
 	if (GetComputerNameW(value, &size))
 		put_person(value, "(this PC)", 0);
-	/* its name on the network, which may be longer (5: whole, 1: its first part) */
+	/* its name on the network, which may be longer (3: whole, 1: its first part) */
 	library = dlopen("kernel32.dll", RTLD_NOW);
 	if (library)
 		*(void **)&name_of = dlsym(library, "GetComputerNameExW");
@@ -417,7 +417,7 @@ static int all_hex(const port_wide *line, size_t length, size_t at, size_t count
 
 /* Only ASCII letters and digits join an address, number or path to the
    surrounding text. Japanese and Chinese text may have no spaces around it. */
-static int is_plain_letter(port_wide c) { return c < 0x80 && is_letter(c); }
+static int is_letter_or_digit(port_wide c) { return c < 0x80 && is_word_character(c); }
 static int is_of_word(port_wide c)
 {
 	return c != ' ' && c != '\t' && c != ',' && c != ';' && c != '"' && c != '\'' && c != '(' && c != ')';
@@ -474,7 +474,7 @@ static size_t serial_words(const port_wide *line, size_t length, size_t at)
    to hide, or 0 for no match. Where present, *keep counts the characters
    to copy before the identifier. */
 
-/* A serial number needs a label and at least one digit. */
+/* Finds a serial number after its label and gives its length if it contains a digit. */
 static size_t announced_number(const port_wide *line, size_t length, size_t at, size_t *keep)
 {
 	size_t found, i;
@@ -520,13 +520,13 @@ static size_t grouped_number(const port_wide *line, size_t length, size_t at)
 	int hex = 1;
 	for (end = at; groups < 8; end++)
 	{
-		size[groups] = run_of(line, length, end, is_plain_letter);
+		size[groups] = run_of(line, length, end, is_letter_or_digit);
 		hex &= run_of(line, length, end, is_hex) == size[groups];
 		end += size[groups++];
-		if (end + 1 >= length || line[end] != '-' || !is_plain_letter(line[end + 1]))
+		if (end + 1 >= length || line[end] != '-' || !is_letter_or_digit(line[end + 1]))
 			break;
 	}
-	if (end < length && is_plain_letter(line[end]))
+	if (end < length && is_letter_or_digit(line[end]))
 		return 0;
 	while (fives < groups && size[fives] == 5)
 		fives++;
@@ -536,8 +536,8 @@ static size_t grouped_number(const port_wide *line, size_t length, size_t at)
 	return 0;
 }
 
-/* At least ten capitals and digits, including at least three digits and
-   a letter beyond F. Exclude colour formats such as R32G32B32A32. */
+/* Finds a possible identifier made of capital letters and digits and gives its length.
+   It requires a letter beyond F and excludes color formats such as R32G32B32A32. */
 static size_t capitals_number(const port_wide *line, size_t length, size_t at)
 {
 	int digits = 0, high = 0, pairs = 1;
@@ -548,7 +548,7 @@ static size_t capitals_number(const port_wide *line, size_t length, size_t at)
 		high |= line[end] >= 'G';
 		pairs &= is_digit(line[end]) ? end > at : end + 1 < length && is_digit(line[end + 1]);
 	}
-	return end - at >= 10 && (end == length || !is_plain_letter(line[end])) && high && digits >= 3 && !pairs ? end - at : 0;
+	return end - at >= 10 && (end == length || !is_letter_or_digit(line[end])) && high && digits >= 3 && !pairs ? end - at : 0;
 }
 
 static size_t own_number(const port_wide *line, size_t length, size_t at, size_t *keep)
@@ -573,7 +573,7 @@ static size_t byte_row(const port_wide *line, size_t length, size_t at)
 	size_t end = at, next = at, count = 0;
 	while (all_hex(line, length, next + sign, 2) &&
 		(!sign || (line[next] == '0' && (line[next + 1] == 'x' || line[next + 1] == 'X'))) &&
-		(next + sign + 2 == length || !is_plain_letter(line[next + sign + 2])))
+		(next + sign + 2 == length || !is_letter_or_digit(line[next + sign + 2])))
 	{
 		end = next + sign + 2;
 		count++;
@@ -585,13 +585,13 @@ static size_t byte_row(const port_wide *line, size_t length, size_t at)
 }
 
 static int is_of_page(port_wide c) { return c != ' ' && c != '\t' && c != '"' && c != '\'' && c != '<' && c != '>'; }
-static int is_of_host(port_wide c) { return is_plain_letter(c) || c == '-'; }
+static int is_of_host(port_wide c) { return is_letter_or_digit(c) || c == '-'; }
 
 /* the length of a page's address, or of a computer's name in a home network */
 static size_t name_address(const port_wide *line, size_t length, size_t at)
 {
 	size_t end = at, found, part = at, last = at;
-	while (end < length && (is_plain_letter(line[end]) || line[end] == '+' || line[end] == '.' || line[end] == '-'))
+	while (end < length && (is_letter_or_digit(line[end]) || line[end] == '+' || line[end] == '.' || line[end] == '-'))
 		end++;
 	if (end > at && !is_digit(line[at]) && begins_words(line, length, end, "://") &&
 		(found = run_of(line, length, end + 3, is_of_page)) != 0)
@@ -622,15 +622,16 @@ static size_t email_length(const port_wide *line, size_t length, size_t at)
 {
 	size_t end, i;
 	/* a mailbox: a name, the sign, a place with a dot */
-	for (end = at; end < length && (is_letter(line[end]) || line[end] == '.' || line[end] == '_' || line[end] == '%' ||
+	for (end = at; end < length && (is_word_character(line[end]) || line[end] == '.' || line[end] == '_' ||
+			line[end] == '%' ||
 		line[end] == '+' || line[end] == '-'); end++)
 		;
 	if (end > at && end < length && line[end] == '@')
 	{
 		int dot = 0;
-		for (i = end + 1; i < length && (is_letter(line[i]) || line[i] == '.' || line[i] == '-'); i++)
-			dot |= line[i] == '.' && i > end + 1 && line[i - 1] != '.' && i + 2 < length && is_letter(line[i + 1]) &&
-				!is_digit(line[i + 1]) && is_letter(line[i + 2]);
+		for (i = end + 1; i < length && (is_word_character(line[i]) || line[i] == '.' || line[i] == '-'); i++)
+			dot |= line[i] == '.' && i > end + 1 && line[i - 1] != '.' && i + 2 < length &&
+				is_word_character(line[i + 1]) && !is_digit(line[i + 1]) && is_word_character(line[i + 2]);
 		while (line[i - 1] == '.' || line[i - 1] == '-')
 			i--;
 		if (dot)
@@ -644,10 +645,10 @@ static size_t hex_bytes_length(const port_wide *line, size_t length, size_t at)
 	size_t end, i;
 	for (end = at; end < length && is_hex(line[end]); end++)
 		;
-	if (end - at >= 12 && (end == length || !is_plain_letter(line[end])))
+	if (end - at >= 12 && (end == length || !is_letter_or_digit(line[end])))
 		return end - at;
 	if (begins_words(line, length, at, "0x") && (i = run_of(line, length, at + 2, is_hex)) >= 12 &&
-		(at + 2 + i == length || !is_plain_letter(line[at + 2 + i])))
+		(at + 2 + i == length || !is_letter_or_digit(line[at + 2 + i])))
 		return 2 + i;
 	return byte_row(line, length, at);
 }
@@ -655,27 +656,27 @@ static size_t hex_bytes_length(const port_wide *line, size_t length, size_t at)
 static size_t ipv6_or_mac_length(const port_wide *line, size_t length, size_t at)
 {
 	size_t end, i, digits, marks;
-	int twice, longest;
+	int twice, group_too_long;
 	/* groups of hexadecimal digits: a network card's number has six of two, an
 	   address eight, or fewer and "::" */
 	for (end = at; end < length && (is_hex(line[end]) || line[end] == ':'); end++)
 		;
-	if (end == length || !is_plain_letter(line[end]))
+	if (end == length || !is_letter_or_digit(line[end]))
 	{
 		if (end > at + 1 && line[end - 1] == ':' && line[end - 2] != ':')
 			end--; /* a sentence's own */
-		for (i = at, marks = digits = 0, twice = longest = 0; i < end; i++)
+		for (i = at, marks = digits = 0, twice = group_too_long = 0; i < end; i++)
 		{
 			digits = line[i] == ':' ? 0 : digits + 1;
 			marks += line[i] == ':';
 			twice |= i > at && line[i] == ':' && line[i - 1] == ':';
-			longest |= digits > 4;
+			group_too_long |= digits > 4;
 		}
 		for (i = 0; marks == 5 && i < 6 && all_hex(line, end, at + i * 3, 2) && (i == 5 || line[at + i * 3 + 2] == ':'); i++)
 			;
 		if (marks == 5 && i == 6 && end - at == 17)
 			return 17;
-		if (!longest && end - at > 2 && (twice || marks == 7))
+		if (!group_too_long && end - at > 2 && (twice || marks == 7))
 		{
 			/* (an older address may stand at its end, ::ffff:1.2.3.4) */
 			while (twice && end + 1 < length && line[end] == '.' && is_digit(line[end + 1]))
@@ -687,7 +688,7 @@ static size_t ipv6_or_mac_length(const port_wide *line, size_t length, size_t at
 	for (i = 0; i < 6 && all_hex(line, length, at + i * 3, 2) &&
 		(i == 5 || (at + i * 3 + 2 < length && (line[at + i * 3 + 2] == '-' || line[at + i * 3 + 2] == '_'))); i++)
 		;
-	if (i == 6 && (at + 17 == length || !is_plain_letter(line[at + 17])))
+	if (i == 6 && (at + 17 == length || !is_letter_or_digit(line[at + 17])))
 		return 17;
 	return 0;
 }
@@ -706,7 +707,7 @@ static size_t ipv4_length(const port_wide *line, size_t length, size_t at)
 		if (count < 3 && (i >= length || line[i++] != '.'))
 			return 0;
 	}
-	return i < length && (is_plain_letter(line[i]) || (line[i] == '.' && i + 1 < length && is_digit(line[i + 1]))) ? 0 : i - at;
+	return i < length && (is_letter_or_digit(line[i]) || (line[i] == '.' && i + 1 < length && is_digit(line[i + 1]))) ? 0 : i - at;
 }
 
 /* Match in report order. Byte dumps are omitted, while addresses get
@@ -775,7 +776,7 @@ static size_t map_name(const port_wide *line, size_t length, size_t at)
 {
 	size_t end = at + run_of(line, length, at, is_of_file);
 	for (; end > at + 4; end--)
-		if (begins_words(line, end, end - 4, ".map") && (end == length || !is_plain_letter(line[end])))
+		if (begins_words(line, end, end - 4, ".map") && (end == length || !is_letter_or_digit(line[end])))
 			return end - 4 - at;
 	return 0;
 }
@@ -801,14 +802,14 @@ static const struct rule rules[] = {
 	{LOG_DATA, " of another build of the game (", "): ", "left out"},
 	{LOG_DATA, " map files (", " and others)", NULL},
 	{LOG_DATA, " game data: ", MAP_END " ", NULL},
-	{FILM_LINE, FILM_LINE, FILM_END, NULL}, /* (with the console's folder: the rest of the line says how it ended) */
+	{FILM_LINE, FILM_LINE, FILM_END, NULL}, /* (with the console's folder: the rest of the line says what happened) */
 	{"", " map for \"", "\" (", NAMELESS},
 	{"", " mouse map \"", "\" (", NAMELESS}
 };
 
-/* the first map's name of a line, SIZE letters from START on, without its
-   ".map". 0 where they are a path, more words than a name, or a file that
-   every copy of the game has */
+/* Checks whether the report should hide a map name and removes ".map" from its length.
+   It leaves the name alone if it contains a slash or an opening parenthesis or names
+   a file that every copy of the game has. */
 static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
 {
 	size_t at;
@@ -821,9 +822,9 @@ static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
 	return !is_needed(line + start, *size);
 }
 
-/* On a match, *start and *size select the name, and *rest says where to
-   resume copying the line. This skips the file extension too. Return 0
-   if the rule makes no replacement. */
+/* Finds the name a rule calls for replacing in a line, or returns 0 if there is none.
+   *start and *size select the name. *rest says where to resume copying the line,
+   skipping the file extension too. */
 static int rule_finds(const struct rule *rule, const port_wide *line, size_t length,
 	size_t *start, size_t *size, size_t *rest)
 {
@@ -849,7 +850,7 @@ static int rule_finds(const struct rule *rule, const port_wide *line, size_t len
 }
 
 /* LINE without the names that the rules find, which the caller frees, or NULL
-   when it has none */
+   when it has none. *length gives its size, without a terminating zero added */
 static port_wide *hide(const port_wide *line, size_t *length)
 {
 	port_wide *last = NULL;
@@ -917,7 +918,7 @@ static int path_end(const port_wide *line, size_t length, size_t at)
 	return 1;
 }
 
-static int file_letter(port_wide c) { return is_plain_letter(c) || c == '-' || c == '_'; }
+static int file_letter(port_wide c) { return is_letter_or_digit(c) || c == '-' || c == '_'; }
 
 /* Below a known folder, only names the port gives its folders, and at
    most one plain file. Leave the file to the usual rules for maps, etc. */
@@ -942,9 +943,9 @@ static int may_follow(const port_wide *line, size_t length, size_t at)
 		}
 		while (end < length && (line[end] == ' ' || file_letter(line[end])))
 			end++;
-		if (end + 1 >= length || line[end] != '.' || !is_plain_letter(line[end + 1]))
+		if (end + 1 >= length || line[end] != '.' || !is_letter_or_digit(line[end + 1]))
 			return 0;
-		end += 1 + run_of(line, length, end + 1, is_plain_letter);
+		end += 1 + run_of(line, length, end + 1, is_letter_or_digit);
 		for (i = at; i < end; i++)
 			for (j = 0; j < name_count; j++)
 				if (begins(line, end, i, names[j].text, names[j].length))
@@ -989,7 +990,8 @@ static size_t clean_path_at(struct wide_text *out, const port_wide *line, size_t
 		}
 		return at;
 	}
-	if (at + 2 < length && line[at + 1] == ':' && is_letter(line[at]) && !is_digit(line[at]) && is_slash(line[at + 2]))
+	if (at + 2 < length && line[at + 1] == ':' && is_word_character(line[at]) && !is_digit(line[at]) &&
+			is_slash(line[at + 2]))
 	{
 		if (!is_systems(line, length, at))
 		{
@@ -1053,7 +1055,7 @@ static size_t clean_name_at(struct wide_text *out, const port_wide *line, size_t
 	{
 		const size_t end = at + names[i].length;
 		if (begins(line, length, at, names[i].text, names[i].length) &&
-			(names[i].length >= 5 || (first && (end == length || !is_letter(line[end])))))
+			(names[i].length >= 5 || (first && (end == length || !is_word_character(line[end])))))
 			break;
 	}
 	if (i < name_count)
@@ -1063,11 +1065,11 @@ static size_t clean_name_at(struct wide_text *out, const port_wide *line, size_t
 		return at;
 	}
 	/* a word with letters nobody can read may be a name */
-	for (found = at; first && found < length && is_letter(line[found]) && line[found] != UNREAD; found++)
+	for (found = at; first && found < length && is_word_character(line[found]) && line[found] != UNREAD; found++)
 		;
 	if (first && found < length && line[found] == UNREAD)
 	{
-		while (at < length && is_letter(line[at]))
+		while (at < length && is_word_character(line[at]))
 			at++;
 		add(out, "(a word left out)");
 		return at;
@@ -1082,7 +1084,7 @@ static void clean_line(struct wide_text *out, const port_wide *line, size_t leng
 	{
 		/* first marks a word boundary for names. start also allows a path
 		   or identifier immediately after a non-ASCII character. */
-		const int first = !at || !is_letter(line[at - 1]), start = !at || !is_plain_letter(line[at - 1]);
+		const int first = !at || !is_word_character(line[at - 1]), start = !at || !is_letter_or_digit(line[at - 1]);
 		size_t next = start ? clean_path_at(out, line, length, at) : at;
 		if (next == at)
 			next = clean_identifier_at(out, line, length, at, start);
@@ -1162,10 +1164,9 @@ static void add_lines(struct wide_text *out, const char *bytes, size_t size)
 #define FIRST_PART (96 * 1024)
 #define LAST_PART (384 * 1024)
 
-/* Return the first and last parts in one buffer for the caller to free.
-   *first, *last and *left_out count bytes. *age is in minutes.
-   A short file goes entirely in the first part. Return NULL if the file
-   cannot be opened, its status read or the buffer allocated. */
+/* Reads a file's beginning and end into one buffer for the caller to free. A short file goes
+   entirely in the first part. *first, *last and *left_out count bytes. *age is in minutes.
+   Returns NULL if the file cannot be opened, its status read or the buffer allocated. */
 static char *file_parts(const char *path, size_t *first, size_t *last, size_t *left_out, long *age)
 {
 	struct stat status;

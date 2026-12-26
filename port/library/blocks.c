@@ -75,7 +75,8 @@ struct reader {
 
 typedef char check_table_space[sizeof(struct reader) <= 8 * 1440 ? 1 : -1];
 
-/* Takes no byte before a field needs it: what follows the last block is the game's to read. */
+/* Fills the bit buffer with just enough bytes for the current field.
+   What follows the last block is the game's to read. */
 static int fill_bits(struct s_block_state *block, struct s_inflate_stream *stream, unsigned width)
 {
 	while (block->bit_count < width) {
@@ -184,9 +185,9 @@ static void end_block(struct reader *reader, struct s_block_state *block)
 	}
 }
 
-/* The readers below return 1 at the end of their part, 0 when they need more
-   input or room, or invalid_block.
-   A stored block: its length, the same with every bit flipped, the bytes. */
+/* Checks a stored block's length against its complement and copies the bytes to the output and history window.
+   This reader and the next two return 1 at the end of their part, 0 when they need more input or room,
+   or invalid_block for bad input. */
 static int read_stored(struct reader *reader, struct s_block_state *block, struct s_inflate_stream *stream)
 {
 	if (reader->step == stored_length) {
@@ -239,10 +240,9 @@ static int read_stored(struct reader *reader, struct s_block_state *block, struc
 	return 1;
 }
 
-/* A dynamic block gives three counts, then the widths of the code used to
-   describe the literal and distance trees. Read those widths in order[] order.
-   Symbols 0 to 15 give a width directly. Symbol 16 repeats the previous
-   width, and 17 and 18 give runs of zeros. */
+/* Builds the literal and distance trees from a dynamic block's header.
+   A third tree decodes their code widths. Its symbols give a width directly,
+   repeat the previous width or supply a run of zeros. */
 static int read_trees(struct reader *reader, struct s_block_state *block, struct s_inflate_stream *stream)
 {
 	static const byte order[] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};

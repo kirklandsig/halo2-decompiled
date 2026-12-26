@@ -24,8 +24,6 @@ starts no new round after 5,000 seconds. `--run 5700` gives it time to finish th
 | Plan | What it plays |
 | --- | --- |
 | `evening` | the session above |
-| `plugs` | gamepads pulled out and put back in the menus, a lobby, a split screen game, the campaign and its pause screen; both at once; a second and a third one arriving in the middle |
-| `late` | the game begun with the keyboard (the window's scripted keys), then a first gamepad put in at the main menu, then three more |
 | `maps` | the campaign begun and left, then one short split screen game after another, each on the next map of the list: what each new map adds to the memory and keeps |
 | `four`, `two` | split screen with four gamepads (or two), games of 6 minutes, each on the next map; half way through, one gamepad is out for 30 seconds in the middle of a game |
 | `row4`, `row2` | ten games of a minute in a row on one map, with four gamepads or two, measured in the lobby after each: what a game keeps when it is over |
@@ -52,25 +50,6 @@ earlier. See [the campaign's rules for saving and resuming](campaign.md).
 A scene is skipped with A, not with start: start opens the pause screen behind it. It can be skipped only
 once the next level has been read, so the player waits for the scene to begin and presses again while it
 goes on.
-
-**Gamepads of the system's own.** `plugs` and `late` can use gamepads that the runtime's Linux code finds,
-reads and loses, in place of the script. `pads.py` makes them from terminal pairs, and
-`host/stand_in_pads.c`, loaded ahead of the C library, answers for them as a gamepad's driver does. Set
-`HALO2_PORT_INPUT_DIR` to an empty folder and `LD_PRELOAD` to the full path of `stand_in_pads.so`.
-To build it in the current folder, run
-
-    python3 -c 'from port.longrun import pads; print(pads.build("."))'
-
-Leave `HALO2_PORT_GAMEPAD_SCRIPT` unset and put `-` in place of `$PWD/pad.txt` after the plan name.
-For `plugs` leave the window off so that the first gamepad gets port 1. For `late` enable the window
-with `HALO2_PORT_WINDOW=1`, use `SDL_VIDEODRIVER=dummy` and give
-[`HALO2_PORT_WINDOW_KEY_SCRIPT`](../../window/docs/scripts_and_counts.md#a-scripted-keyboard-and-mouse)
-a script that reaches the main menu within 120 seconds.
-
-A tap stays down until the game has read it or five seconds have passed. The game reads a gamepad once
-a frame and can miss a shorter press on a busy machine.
-Each answers only on the terminal it was made with. The system gives a closed terminal's number out again,
-and a game that read another program's terminal would take a part of what is written there.
 
 ## Four players
 

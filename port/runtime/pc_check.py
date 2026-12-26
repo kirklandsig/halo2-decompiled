@@ -35,7 +35,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "pc-check"
 PROGRAM, REPORT, LIST = "check-pc.exe", "pc-check.txt", "by-hand.txt"
 # the program, what all its parts need, and the parts
-SOURCES = ["port/runtime/windows/pc_check%s.c" % part for part in ("", "_base", "_pc", "_devices", "_network")]
+SOURCES = ["port/runtime/windows/pc_check%s.c" % part for part in ("", "_base", "_pc", "_game", "_devices", "_network")]
 REPORT_SOURCE = "port/runtime/windows/report.c"
 # the network's host part, the port's own (its shared part needs the voice's
 # files too, and pc_check_network.c has the few calls this check needs of it)
@@ -65,7 +65,7 @@ def load(name, path):
 
 
 def by_hand_items():
-    """that page's list: (number, title, text) for each item"""
+    """Returns the checks a person makes from windows_by_hand.md, as (number, title, text) for each item."""
     text = (ROOT / README).read_text()
     part = text[text.index("\n" + README_HEADING + "\n"):]
     end = re.search(r"\n##+ ", part[2 + len(README_HEADING):])
@@ -141,7 +141,7 @@ class Builder:
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
             objects = list(pool.map(lambda f: self.compile(*f), files))
         if self.library == "ucrtbase":
-            # a call of the host layer's print this DLL lacks (test.py)
+            # a call of the host layer's print this DLL lacks (windows_tests.py)
             obj = self.out / "compat_msvc_runtime.obj"
             self.quiet(self.probe.windows_runtime_command(self.probe.settings(), obj), warnings=False)
             objects.append(obj)
@@ -174,7 +174,7 @@ MAKE_REPORT_TEXT = """@echo off
 rem Makes report.txt, the one file to send when you ask for help.
 if not exist "%~dp0check-pc.exe" goto alone
 "%~dp0check-pc.exe" --report
-rem (0 and 1 are the program's own ends. Windows ends a program with a number below 0)
+rem (with --report the program ends with 0 if it writes the file, 2 if it cannot)
 if not "%errorlevel%"=="0" if not "%errorlevel%"=="1" goto none
 echo.
 pause

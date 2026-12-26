@@ -22,8 +22,8 @@
 /* The backend sets these three properties before building the first shader.
    on is 1 for a floating-point depth buffer. */
 void port_shader_depth_float(int on);
-/* exact is 1 when the device rounds division to the nearest float.
-   Otherwise port_inverse corrects the device's result. */
+/* exact is 1 when the device is known to round division to the nearest float.
+   Otherwise port_inverse corrects the device's result in the exact path. */
 void port_shader_divider(int exact);
 /* few is 1 when the device cannot pass all the vertex shader's outputs.
    It passes the triangle record's index in place of its flat rows (graphics_shader_vertex.c). */
@@ -55,7 +55,7 @@ struct port_shader_key
 	int depth;                   /* the depth the shader writes: 2 on w, 1 on z (port_triangle_z_plane), 0 none */
 	DWORD alpha_function;        /* the alpha test's compare function, 0x200 to 0x206; 0 where every pixel passes */
 	DWORD modes[PORT_TEXTURE_STAGES];            /* the stages' texture modes */
-	DWORD reads;                 /* a bit for each stage with a texture to read; one without reads zero */
+	DWORD reads;                 /* a bit for each stage with a texture to read */
 	DWORD dot_mappings[PORT_TEXTURE_STAGES];     /* for the dot-product modes: how a texel is made a vector, */
 	DWORD input_textures[PORT_TEXTURE_STAGES];   /* and the earlier stage whose texel it is */
 	/* the pixel program's words */
@@ -200,7 +200,8 @@ enum
 	PORT_U_STIPPLE = 54,
 	PORT_U_STIPPLE_VECTORS = 8
 };
-/* one over a stage's divisors of an image of bytes, put into the draw's uniform vectors (u): PORT_U_OVER's */
+/* one over a stage's divisors of an image of bytes, put into the draw's uniform vectors (u):
+   PORT_U_OVER and PORT_U_OVER_REST */
 void port_shader_over_parts(int stage, float const divisors[4], float *u);
 
 /* ---- the shaders ----

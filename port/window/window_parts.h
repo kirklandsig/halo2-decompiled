@@ -5,8 +5,8 @@
    (what the title says) and window_counts.c (what the window did and cost). What
    the ways of making a window need as well is in window_backend.h.
 
-   A file whose state more than one thread uses has a lock of its own for it, and
-   while it holds that one it takes no other of the window's but the notes'. */
+   The script shares its counts by atomic operations. A file with a lock of its
+   own takes no other of the window's but the notes' while it holds that one. */
 #ifndef PORT_WINDOW_PARTS_H
 #define PORT_WINDOW_PARTS_H
 
@@ -92,7 +92,7 @@ void port_window_map_read(struct port_window_map *map, unsigned own_key);
    name in a map: 1, or 0 when it is no such name */
 int port_window_input_named(const char *text, size_t length, struct port_window_input *input);
 
-/* whether a text is this name, written with small or capital letters */
+/* whether a text in small or capital letters is NAME, given in small letters */
 int port_window_named(const char *text, size_t length, const char *name);
 
 /* ---- the script of keys (window_script.c) ---- */
@@ -103,7 +103,7 @@ void port_window_script_read(void);
    window opened, and the game's reads of the window's port so far. 1 while there
    is a script */
 int port_window_script_run(double seconds, unsigned long reads);
-/* the steps read (-1: there is no such file), those made, and the lines left
+/* the steps read (-1: the file could not be read), those made, and the lines left
    out. Any thread may ask */
 struct port_window_script_counts
 {
@@ -116,16 +116,17 @@ void port_window_script_counts(struct port_window_script_counts *counts);
 
 /* the settings, read once */
 void port_window_player_ask(void);
-/* the window is open: the map and the script are read, and the keyboard and mouse
-   plugged in as a gamepad */
+/* the window is open: except on Android the map and the script are read, and the
+   keyboard and mouse plugged in as a gamepad */
 void port_window_player_open(void);
 /* the map and the gamepad's port, for the opening line */
 void port_window_player_words(char *text, size_t room);
 /* the window's events are taken, at SOURCE (PORT_WINDOW_AT_...): the mouse's speed
-   is measured, and where the game does not read the port the state is given now */
+   is measured except at an answer within a long frame, and where the game does
+   not read the port the state is given now */
 void port_window_player_taken(int source, double now);
-/* the runtime's call just before the game reads the window's port (window.c: it
-   takes the events first), and the state for that read */
+/* the runtime's call just before the game reads the window's port (window.c: on
+   the presenting thread it takes the events first), and the state for that read */
 void PORT_HOST_CALL port_window_before_read(int port);
 void port_window_player_read(void);
 /* the window's gamepad port; -1: none */

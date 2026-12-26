@@ -62,7 +62,7 @@ struct kind
 {
 	const char *name;
 	long minimum, maximum; /* a stick's axis */
-	long trigger;          /* a trigger's highest number */
+	long trigger;          /* a trigger's highest number, or 0 for a key */
 	int right_x, right_y, left_trigger, right_trigger; /* their axes */
 	bool bumpers;          /* BTN_TL and BTN_TR; else BTN_C and BTN_Z */
 	unsigned short vendor;
@@ -155,7 +155,7 @@ static HANDLE g_reader;
 
 /* one event and its report, and then the runtime's state with it (the
    game's own read takes it unless the backend's thread is at it just then);
-   false when it has not come in two seconds */
+   false when it has not come in 2000 tries */
 static bool give(int type, int code, long value, XINPUT_STATE *state)
 {
 	host_input_event events[2];
@@ -208,10 +208,10 @@ struct sweep
 	bool came, ends, rest, even;
 	double worst;    /* the push's distance from the console's, the worst place */
 	long number_off; /* the same of the number the game reads, before its dead zone */
-	double first;    /* the first place that pushes at all, as a part of the way */
+	double first;    /* the nearest place tried that pushes right or up, as a part of the way */
 };
 
-static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign)
+static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push_sign)
 {
 	const kind *k = g_kind;
 	const long steps = k->maximum - k->minimum, middle = (k->minimum + k->maximum + 1) / 2;
@@ -225,7 +225,7 @@ static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign
 		result.came = give(EV_ABS, code, value, &state);
 		input_update_all();
 		input_apply_layouts();
-		const short number = (&state.Gamepad.sThumbLX)[stick];
+		const short number = (&state.Gamepad.sThumbLX)[axis_index];
 		const double place = sign * ((value - k->minimum) * step - 1.0), push = push_sign * pushed(offset);
 		/* the console's pad at this place, its number cut as the device's */
 		const long console = (long)(place * 32767.5 + 32768.0) - 32768;
@@ -253,7 +253,7 @@ static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign
 	return result;
 }
 
-/* the first 30 of a trigger's places are its rest (input.c) */
+/* Returns the trigger value the game should see, with the rest range in input.c counted as zero. */
 static long trigger_place(long place)
 {
 	return place > 30 ? place : 0;
@@ -287,7 +287,7 @@ static void plug_in()
 static void check_sticks(const kind *k)
 {
 	XINPUT_STATE state;
-	/* a pad's first report has all of its axes */
+	/* give each stick axis its middle where the pad's range needs it */
 	const int sticks[4] = { ABS_X, ABS_Y, k->right_x, k->right_y };
 	for (int i = 0; i < 4; i++)
 		if (k->minimum + k->maximum + 1)

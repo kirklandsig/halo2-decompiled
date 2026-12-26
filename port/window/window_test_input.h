@@ -137,8 +137,8 @@ static void input_presses()
 static void input_film()
 {
 	char found[8];
-	/* Any button down ends a film. Discard completed presses when the film
-	   starts or reads resume after loading, but keep buttons still held. */
+	/* An analog button, Start or Back can skip a film. Discard completed presses
+	   when the film starts or reads resume after loading, but keep buttons still held. */
 	push_key(KEY_Q, true);
 	push_key(KEY_Q, false);
 	push_button(1, true);
@@ -230,7 +230,7 @@ static void input_mouse()
 static void input_focus()
 {
 	struct port_window_status status;
-	/* the focus lost lets go of everything */
+	/* the focus lost lets go of the keys and mouse buttons */
 	push_key(KEY_W, true);
 	push_button(1, true);
 	TEST_CHECK("focus", "held: W and the left button", read_pad(g_pad) && g_state.Gamepad.sThumbLY == 32767 &&
@@ -275,8 +275,8 @@ static void mode_input()
 	input_focus();
 }
 
-/* the whole game's order: the window opens at the first frame, and the
-   game starts its input after it. The event-device backend's start then
+/* the window opens at the first frame here, and the game starts its
+   input after it. The event-device backend's start then
    takes the runtime's own call before a read; the window's call is kept
    for its port alone (port_gamepad_port_calls), so every read of that
    port still goes through it. Keys, a tap shorter than a frame and a
@@ -423,7 +423,7 @@ static bool keys_same(const XINPUT_STATE &pad, const XINPUT_STATE &keys)
 	return true;
 }
 
-/* Print one STATE line per read of the window's port. wine_test.py
+/* Prints one STATE line per read of the window's port. wine_test.py
    compares the Linux and Windows runs through the last step timed in reads. */
 static void keys_state_line(int read, const XINPUT_STATE &state)
 {
@@ -447,7 +447,8 @@ static int g_key_run_count;
 
 /* Add the current read to its run. Start a new run if the previous read
    was idle (!in_run) or the signature changes. Record each right stick
-   axis's range and its value at the middle read. Return false if full. */
+   axis's range and its value at the middle read. Return false if no
+   room for another run. Keep each run below 1200 reads. */
 static bool keys_add(unsigned int signature, bool in_run)
 {
 	static int rx_values[600], ry_values[600];
@@ -488,7 +489,7 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 	/* a frame every 10 ms; after each, one read of the gamepad script's
 	   port and one of the window's, as the game reads every port in a pass */
 	int differing = 0, held_reads = 0, quiet = 0;
-	unsigned int digital_seen = 0, analog_seen = 0, ends_seen = 0, together = 0;
+	unsigned int digital_seen = 0, analog_seen = 0, directions_seen = 0, together = 0;
 	while (reads < 600)
 	{
 		XINPUT_STATE pad, keys;
@@ -518,7 +519,7 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 			held_reads++;
 		digital_seen |= signature & 0xffu;
 		analog_seen |= (signature >> 8) & 0xffu;
-		ends_seen |= (signature >> 16) & 0xffu;
+		directions_seen |= (signature >> 16) & 0xffu;
 		/* two things at once: both triggers; A with the left stick up */
 		if ((signature & 0xc000u) == 0xc000u)
 			together |= 1;
@@ -536,7 +537,7 @@ static void keys_with_twins(HANDLE script_pad, unsigned long mirrored, int &read
 		"the key script's keys through the default map", differing == 0 && held_reads >= 60);
 	TEST_CHECK("keys", "the keys reached each of the pad's eight digital buttons", digital_seen == 0xffu);
 	TEST_CHECK("keys", "and each of its eight analog buttons, at 255", analog_seen == 0xffu);
-	TEST_CHECK("keys", "and both ends of each stick axis", ends_seen == 0xffu);
+	TEST_CHECK("keys", "and both ends of each stick axis", directions_seen == 0xffu);
 	TEST_CHECK("keys", "and two at once: both triggers, and A with the left stick up", together == 3);
 }
 
@@ -642,11 +643,10 @@ static void mode_keys(const char *mirrored_text)
 		read_pad(script_pad) && nothing_held());
 }
 
-/* Holding the walk key limits the left stick to HALO2_PORT_WINDOW_WALK
-   of its travel beyond the dead zone. The default is half travel on
-   left shift. For mode_walk, test.py supplies the expected positive axis
-   value (9000 + fraction x 23767, truncated) and the key position.
-   A fraction of 1 or a map without a walk key gives full travel. */
+/* Reads the leading decimal digits of a walk test argument. test.py supplies
+   the expected positive axis value and the walk key's position. The walk key
+   limits how far the keys push each left stick axis to HALO2_PORT_WINDOW_WALK
+   of its travel beyond the dead zone. */
 static int walk_number(const char *text)
 {
 	int value = 0;
@@ -759,8 +759,8 @@ static void mode_walk(const char *value_text, const char *key_text)
 		walk_game_sees(low));
 }
 
-/* test.py runs this with a missing gamepad script and again with a
-   missing key script. In either case only the window occupies port 0. */
+/* Checks that a missing gamepad or key script reserves no port and the
+   window's gamepad alone appears on the first port. */
 static void mode_script_missing()
 {
 	struct port_window_status status;
@@ -861,6 +861,37 @@ static void send_pad_event(int fd, unsigned short type, unsigned short code, lon
 	host_write(fd, &event, sizeof(event));
 }
 
+/* Two more gamepads take the last ports, and the fourth shares the keyboard's. It is
+   gone again before the window has given the game anything, as one with a bad contact is
+   while a level loads: the game asks for it, and a key still answers */
+static void beside_passing()
+{
+	int fds[3][2], taken = 0;
+	DWORD insertions, removals = 0;
+	for (int i = 0; i < 3; i++)
+	{
+		host_pipe(fds[i]);
+		taken += port_evdev_attach(fds[i][0]) == (i + 2) % 4;
+	}
+	host_close(fds[2][1]);
+	for (int i = 0; i < 2000 && !(removals & 1); i++)
+	{
+		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
+		Sleep(1);
+	}
+	TEST_CHECK("beside", "a fourth gamepad comes into the keyboard's port and goes", taken == 3 && (removals & 1) != 0);
+	push_key(KEY_Q, true);
+	bool answered = false;
+	for (int i = 0; i < 300 && !answered; i++)
+	{
+		present_test_frame();
+		answered = read_pad(g_pad) && analog_is(0, 255, 0, 0, 0, 0, 0, 0);
+		Sleep(10);
+	}
+	TEST_CHECK("beside", "the next key brings the keyboard back", answered);
+	push_key(KEY_Q, false);
+}
+
 static void mode_beside()
 {
 	start_input();
@@ -896,6 +927,8 @@ static void mode_beside()
 		analog_is(0, 255, 0, 0, 0, 0, 0, 0));
 	TEST_CHECK("beside", "the gamepad's port keeps its own state", read_pad(pad) && analog_is(255, 0, 0, 0, 0, 0, 0, 0));
 	push_key(KEY_Q, false);
+	read_pad(g_pad);
+	beside_passing();
 }
 
 /* four gamepads that are on before the window opens: none of the four ports is left, and

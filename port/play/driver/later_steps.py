@@ -3,6 +3,7 @@ after whoever is left."""
 import math
 
 from driver.geometry import SPEED, flat, heading
+from driver.look import LET_GO
 from driver.planned_walk import ARRIVED
 from driver.watches import middle_specs, triple
 
@@ -15,7 +16,7 @@ NO_ANSWER = 24              # presses for nothing after which the unit goes back
 SLOW = 0.7                  # the stick for a step that must end at its place, and the way of such a one in a tick
 SLOW_SPEED = 0.046
 HUNT_FOR, LEFT_FOR = 900, 1500              # ticks one enemy is gone to, and those it is then left alone
-HUNT_DROP = 1.5             # and the way to it drops no deeper than that at once: a ledge below is easily missed
+HUNT_DROP = 1.5             # the usual limit on one drop on the way to it: a ledge below is easily missed
 # ticks the others are waited for at a hole's edge: what let the first one down may shut again
 WAITS_FOR_OTHER = 300
 
@@ -24,15 +25,17 @@ class LaterSteps:
     """What one sample of a step does."""
 
     def step_to(self, pos, fw, to, ticks, tick, **how):
-        """A push toward a place that the next sample may take back."""
+        """A push toward a place that the next sample may take back, in place of what the last one has still to send:
+        the end of that one's push would end this one."""
+        self.later_stop()
         self.push(pos, fw, to, ticks, tick, "later", **how)
         self.s.pop("pending", None)
         self.s["later_moves"] = True
 
     def later_stop(self):
-        """The sticks let go, if a step or a way has moved them."""
+        """The sticks let go and pending steps dropped, if a step or a way has moved them."""
         if self.s.pop("later_moves", None):
-            self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+            self.send(LET_GO)
 
     # ---- a control
 
@@ -55,7 +58,7 @@ class LaterSteps:
             self.step_to(pos, fw, side, max(3, min(12, int(flat(pos, side) / SPEED))), tick, pace=SLOW)
         elif side and flat(pos, side) > ARRIVED + 0.2 and flat(pos, place) > 0.3:
             self.later_go(seconds, tick, reads, pos, fw, key[0],
-                          {"point": side, "near": 0.15, "longest": flat(pos, place) + SIDE_WAY})
+                          {"point": side, "near": 0.15, "most_cost": flat(pos, place) + SIDE_WAY})
         elif flat(pos, place) > REACH:
             self.later_go(seconds, tick, reads, pos, fw, key[0], {"point": place, "near": 0.75})
         elif not self.step_before(tick, pos, fw, place, u) and not self.look_to(place, pos, fw, tick, 5.0) and \
@@ -68,10 +71,11 @@ class LaterSteps:
             u["presses"] += 1
             u["all"] += 1
             self.log("t%d %s: the action button before the control, from %s" % (tick, key[0], self.where(pos)))
-            self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", "+0 press x-button 30t"])
+            self.send(LET_GO + ("+0 press x-button 30t",))
 
     def nearest_control(self, seconds, tick, reads, pos, goal, numbers):
-        """The place of the nearest of these controls, script objects that may move, or None."""
+        """The place of the nearest of these controls, script objects that may move, or None.
+        A change of place may discard the planned way."""
         s, places = self.s, [triple(reads.get(middle_specs(n)[1])) for n in numbers]
         place = min((p for p in places if p), key=lambda p: math.dist(p, pos), default=None)
         if place and math.dist(place, s.get("control_at", (0.0, 0.0, 0.0))) > 0.5:
@@ -107,16 +111,16 @@ class LaterSteps:
     def step_before(self, tick, pos, fw, place, u):
         """A step back from a control nearly stood upon, over which the view passes, or up to one just out of reach.
         True while one is made."""
-        s, d, since = self.s, flat(pos, place), tick - self.s.get("stepped_back", -1000)
+        s, d, since = self.s, flat(pos, place), tick - self.s.get("stepped_at", -1000)
         if d < 0.4 and not 0 <= since <= 40:
-            s["stepped_back"] = tick
+            s["stepped_at"] = tick
             away = [(pos[k] - place[k]) / d if d > 0.05 else -fw[k] for k in (0, 1)]
             self.step_to(pos, fw, (pos[0] + away[0], pos[1] + away[1], pos[2]), 6, tick)
             return True
         if 0 <= since < 20:
             return True
         if d > ANSWERS and u["closer"] < 6:
-            u["closer"], s["stepped_back"] = u["closer"] + 1, tick
+            u["closer"], s["stepped_at"] = u["closer"] + 1, tick
             self.step_to(pos, fw, place, max(3, int((d - 0.75) / 0.05)), tick, pace=SLOW)
             return True
         return False
@@ -226,7 +230,7 @@ class LaterSteps:
     # ---- whoever is left
 
     def later_hunt(self, seconds, tick, reads, pos, fw, reach=60.0):
-        """To the nearest enemy within reach, over a planned way; the fight takes over once it is near. One that the
+        """To an enemy within reach, favoring those near and on the same floor, over a planned way. One that the
         fight has left alone, since bursts do it no harm from there, is gone right up to, and is an enemy again then.
         False with none."""
         s = self.s

@@ -3,7 +3,7 @@
    steps HALO2_PORT_PIXEL_WIDE asks for or, with HALO2_PORT_PIXEL_CODE=0, as a
    list of steps, against the plan's own steps one after another
    (port_span_combine). It takes graphics_combiners_eight.c in whole. The programs
-   are those of test_random_draws.h, but most also choose between two sums, by
+   are those of test_random_draws.h, but most also choose between two products, by
    the highest or the lowest bit of R0's alpha, which the drawn tests have
    seldom. The registers get random numbers, now and then 0, 1 or a half, and
    hold no number where the program is said to read nothing.
@@ -74,7 +74,7 @@ int main(int argc, char **argv)
 		test_pixel.definition.PSCombinerCount |= sign << 8;
 		for (i = 0; i < (test_pixel.definition.PSCombinerCount & 15); i++)
 		{
-			/* a sum into R0 or R1 chosen by R0's alpha */
+			/* one of two products into R0 or R1 chosen by R0's alpha */
 			if (test_next(2))
 				test_pixel.definition.PSRGBOutputs[i] = (test_pixel.definition.PSRGBOutputs[i] & ~0xf00u) | (12 + test_next(2)) << 8 | 1u << 14;
 			if (test_next(2))

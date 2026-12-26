@@ -13,8 +13,8 @@ link.
 Optimised code can form an address outside a variable without using it
 there. For example, an index starting at 12 can be added to an address
 8 bytes before a table. port/link.py runs this check only for unoptimised
-game builds. For the port's C files, which are always optimised, it checks
-only initial values.
+game builds. For the port's C files, even at -O0, it checks only initial
+values.
 
 Offsets added through pointers or indices need not appear in a relocation.
 port/link/reach.py follows fixed offsets through calls. See "Past a
@@ -28,7 +28,7 @@ import struct
 Place = collections.namedtuple("Place", "object section name size at")
 
 ABSOLUTE, RELATIVE, BASED = 1, 2, 9          # the relocations that name a place in memory: by its address, from
-                                             # the instruction, from the image's own base (a Linux object's)
+                                             # the instruction, from the global offset table (a Linux object's)
 ALLOCATED, CODE = 2, 4                       # a section the program has in memory; one it runs
 
 

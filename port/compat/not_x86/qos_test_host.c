@@ -1,6 +1,6 @@
-/* Simulate a socket and a clock for qos_test.cpp. The real host code
+/* Simulates a socket and a clock for qos_test.cpp. The real host code
    sends and receives the frame and body in separate buffers.
-   Queue only packets addressed to the bound port. */
+   Only packets addressed to the bound port come back. */
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>

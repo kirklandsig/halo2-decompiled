@@ -12,7 +12,7 @@ DIFFICULTY_DEFAULT = 1
 DIFFICULTY_LINE = "choose difficulty"
 DIFFICULTY_LEAD = 8.0       # seconds before that line's press at which the moves to the entry begin
 
-# The opening film lasts 18.6 s (src/loading.cpp) and takes input only after the menu map loads.
+# The opening film lasts 18.6 s and takes input only after the menu map loads (src/loading.cpp).
 # Start can end the film before the title screen sees it. Tap X three times instead, then press
 # Start at FILM_TITLE or later. FILM_TAPS gives the seconds before that press.
 FILM_FILES = os.path.join("*", "*.[bB][iI][kK]")            # (the port finds a file whatever the case of its name)

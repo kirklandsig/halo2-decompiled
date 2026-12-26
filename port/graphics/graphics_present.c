@@ -10,6 +10,7 @@
 #include "graphics_present.h"
 #include "graphics_vulkan.h"
 #include "graphics_frames.h"
+#include "graphics_second.h"
 #include "graphics_time.h"
 #include "../window/window.h"
 
@@ -133,20 +134,22 @@ static void const *port_gamma_picture(void const *pixels, DWORD width, DWORD hei
 
 /* ---- the window (port/window) ----
 
-   It is handed each presented frame once, on the presenting thread, before the flip. It is off unless
-   HALO2_PORT_WINDOW is 1; port_window_wanted() is then 0 and nothing else is done here (no copy, no read-back, no
-   library loaded). It shows only the device's two linear 32-bit colour formats (the back buffer's) and never fails the
-   caller. */
+   It is handed drawn frames on the presenting thread, before the flip. It is off unless HALO2_PORT_WINDOW is 1,
+   except on Android where it is on unless the setting is 0. With the window off, only the frame file can need a
+   copy here. The window shows only the device's two linear 32-bit color formats (the back buffer's) and never fails
+   the caller. */
 
-/* the window's answer at the last present (port_window_wanted), -1 before the first. The window's own call reads the
-   clock and takes its lock before it finds there is no window, and the draws and push runs come to it tens of thousands
-   of times a second. So the draws after a present at which the window was not wanted (off, failed or closed) leave the
-   call out: a window opens only at a present (port_window_present) */
+/* the window's last answer (port_window_wanted), -1 before the first question. The draws and push runs come to it
+   tens of thousands of times a second. When the window was not wanted (off, failed or closed) they leave the call
+   out: a window opens only at a present (port_window_present) */
 static int port_window_answering = -1;
 static unsigned long long port_window_answer_counts[2];   /* calls made, left out */
 
 void port_target_window_answer(void)
 {
+	/* (the window is the game's thread's) */
+	if (port_second_here())
+		return;
 	if (port_window_answering < 0)
 		port_window_answering = port_window_wanted();
 	port_window_answer_counts[!port_window_answering]++;
@@ -187,7 +190,7 @@ static struct port_window_copy
 	DWORD width, height, format;
 	int queued;
 } port_window_copies[2];
-static unsigned long port_window_shown;  /* the number of the frame the window has */
+static unsigned long port_window_taken;  /* the last frame taken for the window or the backend's file copy */
 
 static void port_window_frame_queued(struct port_target const *target, unsigned long number, size_t bytes)
 {
@@ -196,7 +199,7 @@ static void port_window_frame_queued(struct port_target const *target, unsigned 
 	{
 		port_raster_copy_wait(before->ticket);
 		port_window_show(before->pixels, before->width, before->height, before->width * 4, before->format, before->number);
-		port_window_shown = before->number;
+		port_window_taken = before->number;
 		before->queued = 0;
 	}
 	/* a copy of this slot's last turn still queued (no hand-over came
@@ -229,29 +232,28 @@ static void port_window_frame_queued(struct port_target const *target, unsigned 
 	/* no copy could be queued: the frame from the memory, after a wait */
 	port_raster_wait(PORT_STEP_FRAME);
 	port_window_show(target->bits, target->width, target->height, target->pitch, target->format, number);
-	port_window_shown = number;
+	port_window_taken = number;
 }
 
-/* the drawing backend's frame for the window and for the frame file. The present's own commands copied the image into
-   host memory (port_vulkan_present), and the window gets the frame before this one if it has not had it yet, waited for
-   if need be; else this one, when its commands were waited for at the present (with the check, or a copy back the
-   present needed). So every frame reaches the window in order, a frame behind while presents go without a wait. */
+/* the drawing backend's frame for the window and for the frame file. The backend copies the image into host memory
+   (port_vulkan_present). Take the newest earlier copy still due, waited for if need be, or this present's own if
+   already finished. The window normally runs a frame behind while presents go without a wait. */
 static void port_window_frame_copied(unsigned long number, int window)
 {
 	unsigned char const *copy;
 	DWORD width, height, format;
 	unsigned long frame;
-	if (!port_vulkan_window_frame(number, port_window_shown, &copy, &width, &height, &format, &frame))
+	if (!port_vulkan_window_frame(number, port_window_taken, &copy, &width, &height, &format, &frame))
 		return;
 	if (window)
 		port_window_show(copy, width, height, width * 4, format, frame);
 	port_frame_copy(copy, width, height, frame);
 	port_vulkan_window_shown();
-	port_window_shown = frame;
+	port_window_taken = frame;
 }
 
-/* the frame read back with a wait, where the present's commands carried no copy of it (nothing the backend drew, so
-   there is no image yet) */
+/* the frame read back with a wait, where the present's commands carried no copy of it (no image yet, or the
+   backend could not make the copy) */
 static void port_window_frame_read(struct port_target const *target, unsigned long number, size_t bytes)
 {
 	static unsigned char *pixels;
@@ -267,17 +269,17 @@ static void port_window_frame_read(struct port_target const *target, unsigned lo
 	if (port_backend_read_back_buffer(pixels, (unsigned)room) != bytes)
 		return;
 	port_window_show(pixels, target->width, target->height, target->width * 4, target->format, number);
-	port_window_shown = number;
+	port_window_taken = number;
 }
 
-/* the frame to the window; copied: whether the present's commands carry a copy of it */
+/* the frame to the window or file. copied asks for a backend copy, possibly from an earlier present */
 static void port_window_frame(struct port_target const *target, int copied)
 {
 	unsigned long const number = port_graphics.swaps + 1;
 	size_t const bytes = (size_t)target->width * target->height * 4;
 	int const window = port_window_wanted();
 	port_window_answering = window;
-	/* (the frame file takes its frames from the same copies, with the window on or off) */
+	/* (the frame file can use the same Vulkan copies, with the window on or off) */
 	if (!window && !(port_frame_file_awaits() && port_vulkan_on()))
 		return;
 	if (!port_vulkan_on())
@@ -286,7 +288,7 @@ static void port_window_frame(struct port_target const *target, int copied)
 		return;
 	}
 	/* the backend is on, after a time without it perhaps (a lost device opened again, with every queued copy drawn):
-	   what the queue copied then is older than what the window has */
+	   drop any software copies still waiting for the window */
 	port_window_copies[0].queued = port_window_copies[1].queued = 0;
 	if (copied || !window)
 		port_window_frame_copied(number, window);
@@ -315,8 +317,8 @@ unsigned long port_frames_kept_back(void)
 /* the present of a frame left out: nothing new for the frame file and the
    window, but the last drawn frame's copy may still be on its way. The
    drawing backend's goes to both as soon as the host device has finished it
-   (asked with no wait). The software path's queue does not say what it has
-   finished: its copy for the file goes at the eighth such present, and the
+   (asked with no wait). The software path does not ask whether its copy
+   is finished. Its copy for the file goes at the eighth such present, and the
    window's at the next drawn frame's (port_window_frame_queued) */
 static void port_target_present_left_out(void)
 {
@@ -378,7 +380,7 @@ static void port_target_present_drawn(void)
 	if (port_vulkan_on())
 		copied = port_present_backend(&target, due);
 	/* the device was lost in this frame, and what it had drawn of it went with it: the window and the frame file keep
-	   the frame before, and the next one is drawn whole, by the device or the software path */
+	   their last frame, and the next drawn frame uses the device or the software path */
 	if (port_losses_now() != port_present_losses)
 	{
 		port_present_kept_back++;

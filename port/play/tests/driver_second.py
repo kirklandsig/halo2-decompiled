@@ -133,8 +133,24 @@ def second_on_ramps():
 
 
 @check
+def second_at_a_deep_drop():
+    """With half a stick from the rim of a drop of 2.9 on until it is down, and at a run before and behind it; over a
+    drop of 1.0 at a run too."""
+    for deep, low, at, pace in ((2.9, 0.0, 0.0, 1.0), (2.9, 0.0, 3.2, 0.5), (2.9, -1.8, 4.3, 0.5),
+                                (2.9, -2.9, 4.6, 1.0), (1.0, 0.0, 3.2, 1.0)):
+        sent = []
+        two = other_player.OtherPlayer(sent.extend, lambda text: None, 2)
+        for x, z in [(0.6 * k, 0.0) for k in range(7)] + [(4.0, -deep / 2), (4.4, -deep), (5.0, -deep), (9.0, -deep)]:
+            two.look(0.0, 100, reads_of(ORIGIN), (x, 0.0, z))
+        for x, z in ((3.2, 0.0), (at, low)) if at > 3.2 else ((at, low),):
+            two.trail = [p for p in two.trail if p[0] > x or p[2] < z - 0.5]
+            two.look(0.1, 104, reads_of((x, 0.0, z)), (9.0, 0.0, -deep))
+        assert abs(math.hypot(*walk_of(*sent[-1].split()[-2:])) - pace) < 0.02, (deep, at, sent[-1])
+
+
+@check
 def second_in_a_scene():
-    """The stick is let go while a scene plays, and it walks on afterwards."""
+    """It walks until a scene begins, then lets go of the stick."""
     w = Follower(stands_at(20.0), plays=lambda t: t < 60).run(600)
     assert w.stick == STILL and 1.0 < w.two.own[0] < 6.0, w.two.own
 
@@ -216,8 +232,8 @@ def second_falls_and_comes_back():
 
 @check
 def second_after_a_set_back():
-    """The level set back: what was walked before is no trail any more, and nothing is read as a fall; nor is it with
-    both of them fallen before it."""
+    """The level set back: what was walked before is no trail any more, and the set back counts as no fall, even
+    when the second one has fallen before it."""
     def again(t):
         return 1000 + t % 300
     w = Follower(lambda t: (0.05 * (t % 300), 0.0, 0.0), ticks=again).run(600)
@@ -239,8 +255,8 @@ def second_without_a_first():
 
 @check
 def second_comes_close_when():
-    """The driver lets it come close but where the first one searches, and there too in the volumes that wait for
-    both; and not while a step of the first one needs room, or it goes to a vehicle."""
+    """The driver keeps it off while the first one searches, needs room for a step or goes to a vehicle, but lets
+    it come close at goals and in volumes that wait for both."""
     assert set(g for g in levels.FOR_BOTH if g < 1000) - {23} <= set(level3.GOALS)
     drive, asked = load_drive(), []
     d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=shared"]))
@@ -250,7 +266,7 @@ def second_comes_close_when():
             (13, {}, -1000, True), (13, {"search": {"goal": 13}}, -1000, False),
             (26, {"search": {"goal": 26}}, -1000, True), (22, {}, -1000, True), (13, {}, 3115, False),
             (13, {}, 3000, True), (13, {"board": {"handle": CAR}}, -1000, False))):
-        # (the menus are forgotten at a level's start)
+        # (the play of the level has begun)
         d.s.update(lvl=1.0, play=1.0, goal=level3.GOALS.index(goal), passed=[], needs_room=needs_room,
                    **dict({"search": None, "board": None}, **does))
         d.sample(100.0 + n, 3000 + 30 * n, {watches.VOLUMES: level3.VOLUMES,
@@ -266,9 +282,9 @@ CAR = 0x50007               # the vehicle's handle
 
 
 class Rider:
-    """The first player sits in a vehicle 2.0 round, which stands at (3, 0) with its front along x. The seat beside it
-    is offered within 40 degrees of the side door, to one that looks so far beside its middle; to nobody with no door.
-    leaves: the tick from which the first one is out of it and away; seats: how many it is known to have."""
+    """Simulates the second player's attempt to take a seat beside the first in a vehicle. The seat is offered
+    only near the door and facing the chosen direction. With no door there is no offer. leaves gives the tick
+    from which the first player appears outside the vehicle and away from it, and seats gives the known seat count."""
 
     PLACE = (3.0, 0.0, 0.0)
 

@@ -9,8 +9,8 @@ SITS_FILE = "port_test_overlay.dll"
 # the sound's stand-in: no device from the start on
 SOUND_AWAY = "0:600000:absent"
 
-# every part's line in a run without a fault; a case may turn some of them
-# into others ("not": texts of this list that do not come then)
+# lines that pass in a run without a fault; a case may turn some of them
+# into others (its last list names the lines that do not come then)
 GOOD = {
     "windows": "A 64-bit Windows, version",
     "letters": "Folders with letters of any language in their names can be used.",
@@ -45,7 +45,7 @@ ONLY_WHEN_ASKED = ("This folder is in a synced one", "The settings file", "This 
                    "If you play from the image of your disc", "The game cannot write in \"halo2-port\"",
                    "Windows does not let a program write into the game's own folder")
 # what depends on the host the test runs on, not on the check: how evenly it
-# waits under load, and the kind of network it is on
+# waits under load, how fast it writes files and the kind of network it is on
 HOST_LINES = ("Short waits are short", "200 waits of a millisecond took", "This PC is on ", "200 small files were written, but")
 
 # Windows's settings for the test ("settings": lines of the file the check
@@ -56,6 +56,8 @@ PROTECTED = "HKLM|SOFTWARE\\Microsoft\\Windows Defender\\Windows Defender Exploi
             "EnableControlledFolderAccess|%d"
 FIREWALL = "HKLM|SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules|{%d}|v2.31|" \
            "Action=%s|Active=%s|Dir=%s|Protocol=17|Profile=Private|App=%s|Name=a rule|"
+# what a yes to the firewall's question for private networks alone leaves beside the rule that allows
+FIREWALL_PUBLIC = (FIREWALL % (6, "Block", "TRUE", "In", "@IMAGE@")).replace("Private", "Public")
 OTHER_RULES = [FIREWALL % (1, "Block", "TRUE", "In", "C:\\other\\halo2-port.exe"),
                FIREWALL % (2, "Block", "FALSE", "In", "@IMAGE@"), FIREWALL % (3, "Block", "TRUE", "Out", "@IMAGE@")]
 IN_ORDER = ["HKLM|%s|Value|Allow" % MICROPHONE, "HKCU|%s|Value|Allow" % MICROPHONE,
@@ -104,10 +106,13 @@ CASES = [
       "to know:Windows's firewall has no rule for the game's program yet. It asks when you start the game for the first time",
       "to know:A keyboard layout of this PC writes in a window of its own", "1 of them did not take a speed for the motors",
       "Ctrl+C did not end a program of the port as it should (status 4c)", "spared:21"], ["keys", "break"]),
-    ("an older build's program, and a last game that stopped at a fault", {"build": ("test build 4", "test build 5"), "log": LOG_START + LOG_CARD + LOG_FAULT, "folder": "names left"},
+    ("an older build's program, and a last game that stopped at a fault", {
+        "build": ("test build 4", "test build 5"), "log": LOG_START + LOG_CARD + LOG_FAULT, "folder": "names left",
+        "settings": [FIREWALL % (4, "Allow", "TRUE", "In", "@IMAGE@"), FIREWALL_PUBLIC]},
      ["The game's program is not the one of test build 5, which play.cmd here belongs to: it is of test build 4. One of the two",
       "The last game ended before its window opened", "The last game stopped at a fault.",
-      "2 files with a name that begins with port~ are left", "passed:The last game was drawn through the graphics driver."], ["left"]),
+      "2 files with a name that begins with port~ are left", "passed:The last game was drawn through the graphics driver.",
+      "passed:Windows's firewall lets the game's program take part in network games on private networks."], ["left"]),
     ("a last game on a full disk, in a folder it may not write in, with its stick pulled out", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "".join("port runtime: drives: " + line + "\n" for line in (
             "the disk of D:\\@USER@\\n is full: the game could not write its copy of a map",
@@ -122,11 +127,14 @@ CASES = [
         "on it\nsound: windows output: no sound device now, silence until one opens\n" +
         "port online: ERROR: cannot bind the game's port 1001 (the host's port 31001): taken\n" * 3 +
         "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n"
+        "port online: ERROR: the copy of the game at 192.0.2.7 was built from another state of the port: the two cannot play together. "
+        "Everybody needs the same one.\n"
         "sound: music: the game's music is silent: no decoder\n"},
      ["The game's program is not the one of test build 5, which play.cmd here belongs to. One of the two",
       "The last game could open no window", "The processor drew the last game",
       "The last game had no sound device at its end (it was without one 2 times, and found one again 1 time).",
       "to know:The last game could not have all of its network ports (it was refused one 3 times)", "to know:The last game took other network ports",
+      "to know:The last game met a copy of the game on your network that is of another build of the port",
       "The last game had no music"], []),
     ("a last game whose sound went and came back", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "sound: windows output: no sound device now, silence until one opens\n"
@@ -194,6 +202,11 @@ CASES = [
      ["(default.xbe) is not beside the maps folder. The menus work without it"], ["executable"]),
     ("a copy with a map cut short", {"PORT_PC_CHECK_PC": "game-map", "aloud": ["the file @DATA@\\maps\\one.map is cut short: 5 of its 9"]},
      ["Something is wrong with your copy of the game's files. What it is stands at the end of this window"], []),
+    ("a copy in order with two map packs, one of them not whole", {
+        "PORT_PC_CHECK_PC": "game-packs", "aloud": ["Map packs: pack 2: the file of one of its maps is missing. Copy the pack again. "
+                                                    "The folder: @DATA@\\content\\a pack"]},
+     ["to know:Map packs: 2 found with 4 maps, 3 of them good.",
+      "Map packs: pack 2: the file of one of its maps is missing. Copy the pack again."], []),
     ("a copy with another program's default.xbe", {"PORT_PC_CHECK_PC": "game-xbe"},
      ["(default.xbe) is not one that the game can use: it must be the console game's own"], ["executable"]),
     ("a copy with a default.xbe that may not be opened", {"PORT_PC_CHECK_PC": "game-shut"},
@@ -215,7 +228,7 @@ CASES = [
     ("a decoder of the films cut short", {"decoder": DECODER, "folder": "cut decoder"},
      ["Windows does not load the films' decoder beside the game"], ["films"]),
     # the folder a player gets (port/link/player_folder.py): the saves are the
-    # user's, and the program has written down where the copy of the game is
+    # user's, and after a start the program has written down where the copy of the game is
     ("a player's folder before its first start", {"layout": "player", "data": None, "PORT_PC_CHECK_PC": "half-disk"},
      ["not checked:No folder with the game's files was given. The game asks for your copy at its first start",
       "to know:If you play from the image of your disc, its files are copied there too, once"],

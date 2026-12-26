@@ -14,8 +14,8 @@
    Argument counts of the calls that stay out of line follow the game's
    build. Where the game never reads a call's result, it is declared void.
    The second and third parts (graphics_setup.h and graphics_push.h,
-   included at the end) hold the rest: with them, every graphics name the
-   game uses is declared. */
+   included at the end) hold the rest of the platform layer's graphics
+   declarations. The game declares some D3D names itself. */
 #ifndef PORT_GRAPHICS_DEVICE_H
 #define PORT_GRAPHICS_DEVICE_H
 
@@ -177,7 +177,8 @@ struct D3DResource
 	DWORD Lock;
 
 #ifdef __cplusplus
-	/* the game also asks a resource itself (resource->IsBusy() > 0) */
+	/* the game also asks a resource itself (resource->IsBusy() > 0).
+	   The port waits as needed and returns FALSE. */
 	inline BOOL IsBusy();
 	inline void BlockUntilNotBusy();
 #endif
@@ -308,7 +309,6 @@ void WINAPI D3DDevice_SetRenderTarget(struct D3DSurface *target, struct D3DSurfa
 void WINAPI D3DDevice_SetRenderTargetFast(struct D3DSurface *target, struct D3DSurface *depth, DWORD flags);
 void WINAPI D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *rectangles);
 void WINAPI D3DDevice_SetPixelShader(DWORD handle);
-void WINAPI D3DDevice_SetVertexShader(DWORD handle);
 void WINAPI D3DDevice_SetStipple(DWORD *pattern);
 void WINAPI D3DDevice_SetShaderConstantMode(DWORD mode);
 void WINAPI D3DDevice_SetFlickerFilter(DWORD filter);
@@ -323,7 +323,7 @@ BOOL WINAPI D3DResource_IsBusy(struct D3DResource *resource);
 HRESULT WINAPI D3DDevice_EndVisibilityTest(DWORD index);
 HRESULT WINAPI D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp);
 
-/* inline in the game's build */
+/* inline in the game's build except for D3DDevice_SetRenderStateNotInline */
 void WINAPI D3DDevice_SetRenderState(D3DRENDERSTATETYPE state, DWORD value);
 void WINAPI D3DDevice_SetRenderStateNotInline(D3DRENDERSTATETYPE state, DWORD value);
 void WINAPI D3DDevice_GetRenderState(D3DRENDERSTATETYPE state, DWORD *value);
@@ -377,7 +377,7 @@ struct D3DDevice
 		D3DDevice_SetVertexData4f(index, a, b, c, d);
 	}
 	static void SetVertexDataColor(int index, D3DCOLOR color) { D3DDevice_SetVertexDataColor(index, color); }
-	/* the pixel program (the member form interface_quad_draw ends with,
+	/* the pixel program (the member form interface_quad_draw uses,
 	   render_device.cpp; combiner_program_set calls the plain form) */
 	static void SetPixelShaderProgram(D3DPIXELSHADERDEF const *program) { D3DDevice_SetPixelShaderProgram(program); }
 	/* defined in graphics_setup.h, beside the calls they forward to (the

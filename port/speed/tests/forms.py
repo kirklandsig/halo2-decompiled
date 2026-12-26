@@ -1,4 +1,5 @@
-"""compare_forms.py's parts, with no game: a form's words, the turns' order and means, a program's memory."""
+"""Tests drawing configurations and their measurement for the speed test runner, without the game.
+The checks cover a form's settings, the order and averages of turns, and access to a running program's memory."""
 import argparse
 import os
 import shutil
@@ -113,6 +114,24 @@ def memory_of_a_run():
     game.end()
     check("turns: the numbers of a run that starts itself again, read and written; none of one that ended",
           got == [3, 5, 7] and gone, got)
+
+
+def work_of_the_main_thread():
+    """A program whose second thread works while its main one sleeps."""
+    program = compiled("two", (
+        "#include <pthread.h>\n#include <unistd.h>\nstatic void *work(void *p) { for (;;) *(volatile int *)p += 1; }\n"
+        "int main(void) { static int n; pthread_t t; pthread_create(&t, 0, work, &n); sleep(20); return 0; }\n"),
+        "-O0", "-lpthread")
+    if not program:
+        return
+    process = subprocess.Popen([program])
+    limit = time.time() + 15
+    while processes.processor_seconds(process.pid) < 0.2 and time.time() < limit:
+        time.sleep(0.05)
+    main, both = processes.processor_seconds(process.pid, True), processes.processor_seconds(process.pid)
+    process.kill()
+    process.wait()
+    check("turns: the main thread's work alone, and that of all threads", both >= 0.2 and 0 < main < both / 4, (main, both))
 
 
 def way_of_drawing():

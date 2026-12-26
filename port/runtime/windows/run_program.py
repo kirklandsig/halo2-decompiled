@@ -12,8 +12,8 @@ own desktop. This script follows the program through /proc.
   input. Save its output in DIR/output.txt.
 - Give each run a distinct PORT_RUN_MARK. Child processes inherit it.
 - At the limit, ask the window to close with taskkill without /F.
-  Use process IDs on this desktop because a name alone can select a
-  program from another run.
+  Ask by process ID for each matching name. Only windows on this
+  desktop get the request.
 - If the program stays open, send Ctrl+C to processes identified by
   both the mark and the executable they have mapped.
 - Never force a process to exit. List remaining processes by ID and name,
@@ -43,7 +43,7 @@ MARK = "PORT_RUN_MARK"
 LIMIT = "HALO2_PORT_WINDOWS_SECONDS"
 # the start-up ends a program whose exit-time functions hang after 15 s
 PATIENCE = 20
-# how long after the limit the program's own time limit comes
+# the least time after the limit before the program's own default limit
 LIMIT_AFTER = 3 * PATIENCE
 # Wine's own programs, which serve every program of the Wine folder and stay
 # after the one that made Wine start them
@@ -119,7 +119,8 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
         environment=None):
     """Run words[0] with the remaining arguments and return a Result.
 
-    Save output in out. Run in folder, defaulting to the program's folder.
+    Use out for output and command files, replacing earlier ones.
+    Run in folder, defaulting to the program's folder.
     Start with environment or the current environment, then apply settings.
 
     After seconds, ask the program to exit. If supplied, during(elapsed)

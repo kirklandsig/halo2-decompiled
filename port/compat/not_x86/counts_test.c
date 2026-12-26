@@ -1,5 +1,5 @@
-/* Graphics tests use four-byte longs. The native drawing code uses
-   eight-byte longs. Copy each counter into the test's four-byte output,
+/* Copies the native drawing counters into the game-side graphics tests' outputs.
+   The drawing code uses eight-byte longs and the tests use four-byte longs,
    whether the caller supplies an array or separate pointers. */
 #include "../../graphics/graphics.h"
 

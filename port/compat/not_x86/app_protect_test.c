@@ -1,5 +1,5 @@
-/* A 32 KB read-only range starts 4 KB into a 16 KB page.
-   The callback must report all three pages, while neighbouring bytes stay writable. */
+/* Tests XPhysicalProtect when the game's read-only range begins and ends inside host pages.
+   The callback must report every page the range touches, while neighboring bytes stay writable. */
 #include <assert.h>
 #include <stdio.h>
 #include <sys/mman.h>

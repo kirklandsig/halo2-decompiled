@@ -1,4 +1,4 @@
-// Check the velocity a body gets from moving surfaces. The console adds each unrounded speed to the running
+// Checks the velocity a body gets from moving surfaces. The console adds each unrounded speed to the running
 // sum, then rounds the sum. It compares the lengths of the summed normals and velocities with 0.0001
 // before rounding either length.
 
@@ -67,9 +67,9 @@ static unsigned long const port_bodies[][32] =
 	  0x3f480f9c, 0xc03de27a, 0x4011796a, 0x00010001, 0x4086d73b, 0xc0946383, 0x3ecb4538, 0x00010002 }
 };
 
-/* Mark the first count contacts among 0, 2 and 4 as moving. Contact 6 repeats the first material.
-   The other contacts can provide support. A set flag disables pushes. Bit m of have says whether
-   material m supplies a velocity. Write the velocity and packed state to out. */
+/* Runs one surface velocity test and writes the body's velocity and packed state to out.
+   The first count moving materials are tried with an extra contact of the first material and possible support contacts.
+   A set flag disables pushes. Bit m of have says whether material m supplies a velocity. */
 static void port_body(float const *in, float *out, unsigned count, unsigned flag, unsigned have)
 {
 	static __attribute__((aligned(16))) char component_room[0x400];
@@ -149,7 +149,7 @@ static unsigned long const port_limit_bodies[][32] =
 	  0x320f19c1, 0xb185e5a6, 0x30097b1a, 0x00010002, 0x32c01fcc, 0x323e7ea3, 0x30b8944a, 0x00010002 }
 };
 
-/* Run all four cases per row and return the number of rows that differ from the console. */
+/* Runs every case in each row and returns the number of rows that differ from the console. */
 static int port_rows(unsigned long const (*bodies)[32], int rows)
 {
 	int wrong = 0;
@@ -162,7 +162,7 @@ static int port_rows(unsigned long const (*bodies)[32], int rows)
 		memcpy(in, bodies[n], sizeof(in));
 		memcpy(&bits, &in[15], 4);
 		bits >>= 3;
-		/* The first case varies the material count, disables pushes or omits material 1's velocity. */
+		/* The first case varies the material count and whether pushes are disabled. */
 		port_body(in, out, 1 + bits % 3, (bits >> 4) & 1, 14 ^ (((bits >> 5) & 7) == 7 ? 2 : 0));
 		port_body(in, out + 4, 3, 0, 14);
 		port_body(in, out + 8, 2, 1, 14);

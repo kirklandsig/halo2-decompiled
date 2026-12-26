@@ -7,7 +7,7 @@ import re
 # a stand-in that knows how many bytes to pop reports only its first call and returns zero.
 # The stand-ins and the fault handler use direct system calls so they work before the C library is ready.
 STOP_EXIT = 99
-STACK_WORDS = 64                   # the interrupted stack's words a fault report lists
+STACK_WORDS = 64                   # the interrupted stack's words a fault report lists by default
 FRAME_LINKS = 64                   # the frame pointer chain's links a fault report follows at most
 FRAME_SPAN = 0x100000              # how far above a frame the next link of that chain may lie
 FAULT_SIGNALS = (11, 7, 4, 8, 6)   # segmentation, bus error, illegal instruction, arithmetic, abort

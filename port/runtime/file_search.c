@@ -39,8 +39,8 @@ static int port_find_lower(char c)
 	return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : (unsigned char)c;
 }
 
-/* Match the whole name, ignoring ASCII case. * matches zero or more bytes
-   and ? matches one byte. All other characters, including brackets, are literal. */
+/* Tests the whole name against a pattern, ignoring ASCII case. * matches zero or more
+   bytes and ? matches one byte. All other characters, including brackets, are literal. */
 static int port_find_matches(const char *pattern, const char *name)
 {
 	/* On a mismatch, let the last star consume one more byte and retry
@@ -95,7 +95,7 @@ static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
 		else if (errno == ENOENT)
 		{
 			/* deleted since the folder was read, or a link whose file is
-			   gone: every other call says there is no such file */
+			   gone: the game's attribute calls find no such file */
 			continue;
 		}
 		else
@@ -120,9 +120,9 @@ static const char *port_find_name(const char *console_pattern)
 	return name;
 }
 
-/* Open a search and put the first match in data. On failure, set the
-   last error and return NULL. The caller owns the search until port_find_free
-   or until it hands the search to a handle. */
+/* Opens a folder search for the console pattern and puts the first match in data.
+   On failure, sets the last error and returns NULL. The caller owns the search
+   until it calls port_find_free or hands the search to a handle. */
 void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 {
 	char console_folder[PORT_PATH_SIZE];

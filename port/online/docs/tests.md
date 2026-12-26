@@ -46,18 +46,21 @@ vehicle and held X.
 ## The full house test
 
 `full_house_test.py` plays a game to its own end and compares what every copy
-wrote down: where each player and thing was, who carried what, who hit whom, and
-the results.
+wrote down: where each player and thing was, who carried what, who hit whom, what
+everybody looked like, what the announcer had to say, and the results. Its last
+lines say which kinds of the game's messages went between the copies, and which
+the run did not test.
 
 | Option | What it does |
 | --- | --- |
 | `--copies N`, `--players N` | 2 to 16 copies with 1 to 4 players each, 16 players in all. |
 | `--type KIND`, `--then KIND,KIND` | The kind of game: `slayer`, `ball`, `juggernaut`, `hill`, `flag`, `bomb` or `territories` (`flag:2` is the second ready-made flag game of the game's own menu); and more to play after it. |
 | `--map NAME,NAME`, `--map every` | A map for each game, or a game on every map. |
-| `--scene WHO` | Who leaves, or whose PC sleeps, and when; `joins` counts the joins that hold. |
+| `--scene WHO` | Who leaves, or whose PC sleeps, and when; `joins` counts the joins that hold; `boot` has a player kill its own team until the game puts it out. |
+| `--finds` | Players are put where second weapons and power-ups lie, and take them. |
 | `--voice`, `--mute` | Everybody talks, in a game of teams by radio too; players with guests mute each other. |
 | `--switch`, `--board`, `--drive` | A player presses the map's switch; players throw each other out of vehicles; they drive at each other at full speed and fire. |
-| `--hits WAY,WAY` | Players of two copies meet and one fires at the other: when a hit counts. A game for each way: a weapon by its number in the game's own setting (3 to 18), `blow`, `grenade`, and `beside`, `scope`, `needles` and `charged`, which with `--mouse COPY` tell a mouse's shots from a gamepad's. |
+| `--hits WAY,WAY` | Players of two copies meet and one fires at the other: when a hit counts, and whether the other copies show the shots. A game for each way: a weapon by its number in the game's own setting (3 to 18), `blow`, `grenade`, `pair` (a weapon in each hand), `second` (only the second hand's fires), `stick` (grenades that stick), and `beside`, `scope`, `needles` and `charged`, which with `--mouse COPY` tell a mouse's shots from a gamepad's. |
 | `--delay MS`, `--spread MS`, `--loss PERCENT`, `--swap PERCENT` | A worse network, with `--far COPY` for that copy alone. |
 | `--slow COPY:MS` | Each of that copy's frames takes so much longer. |
 | `--vpn`, `--one-pc`, `--houses N` | Each PC in a home of its own, joined one by one; up to four copies on one PC; so many sessions on one network. |

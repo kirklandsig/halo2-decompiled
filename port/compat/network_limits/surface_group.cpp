@@ -5,6 +5,7 @@
 #include "../../../src/simulation_unit_events.cpp"
 #include "limits.h"
 
+/* Tells whether the game accepts this breakable surface group number and reads it back unchanged. */
 static bool takes(long group)
 {
 	static byte packet[16];

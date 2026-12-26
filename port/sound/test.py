@@ -37,7 +37,8 @@ CALLERS = ("sound_driver_initialization", "sound_driver_channels", "sound_driver
 # the programs that check the calls (NAME_test.cpp), each with the device alone or with the game's own driver
 FAMILIES = ("startup", "frame", "buffer", "stream", "decoder", "effects", "game", "sources", "mixer", "processing")
 LINUX, WINDOWS = "", " (Windows, under Wine)"
-# The parts in the order of the report. The mixer's is first: it leaves the captures that the outputs' parts play.
+# The parts in the order of the report. The mixer's is first: it leaves the captures the Windows output plays
+# and the Linux outputs check against.
 PARTS = (
     ("mixer", mixer_part, LINUX), ("host outputs", linux_outputs, LINUX), ("host outputs", windows_outputs, WINDOWS),
     ("device clock", clock_part, LINUX), ("device clock", clock_part, WINDOWS), ("clock edges", clock_edges_part, LINUX),
@@ -114,7 +115,7 @@ class Device:
 
 
 def call_checks(device, bench):
-    """Return each program's Checks and the expected calls that pass at least once and never fail."""
+    """Run the call tests and return each program's Checks and the expected calls that pass at least once and never fail."""
     checks, passed, failed = [], set(), set()
     for family in FAMILIES:
         check = Checks(family)
@@ -179,7 +180,7 @@ def chosen_parts(words):
 
 
 def measure(args, log):
-    """The report's lines, and whether everything passed"""
+    """The report's lines, and whether everything checked passed. Skipped parts do not count against it."""
     device = Device(args, log)
     if args.baseline:
         return [device.census], True
@@ -201,7 +202,7 @@ def measure(args, log):
 def main():
     args = options()
     test_settings.own(OUT / "host")
-    for name in [name for name in os.environ if name.startswith("SOUND_")]:     # the stand-ins' settings
+    for name in [name for name in os.environ if name.startswith("SOUND_")]:     # the stand-ins' and test programs' settings
         del os.environ[name]
     if args.prepare:
         prepare_header(args.platform)

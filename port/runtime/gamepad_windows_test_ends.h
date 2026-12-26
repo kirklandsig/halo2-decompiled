@@ -1,9 +1,9 @@
 /* port/runtime/gamepad_windows_test_ends.h: part of the Windows gamepad test
    (gamepad_windows_test.cpp): the program ends with a gamepad's motors
-   running, by a way with no exit-time function or by the console's events. The
+   running, by a crash, the time limit or the console's events. The
    start-up (windows/start.c) stops the motors itself each time, and the
-   stand-in library hears the zero speeds: the test's last lines, "done ok"
-   among them, are written from the library's call. */
+   stand-in library hears the zero speeds: the test writes "done ok"
+   from the library's call. */
 
 /* ---- a crash, a stack overflow, the time limit ---- */
 
@@ -14,16 +14,14 @@ typedef void (__cdecl *fake_motor_hook)(unsigned long number, unsigned short lef
    here on, or NULL when a check has failed */
 static fake_motor_hook *motors_going(void *library)
 {
-	DWORD seen_in, seen_out;
 	static XINPUT_FEEDBACK feedback;
 	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
 	TEST_CHECK("XInitDevices", "the stand-in library has its motor call's hook", hook != NULL);
 	g_fake[2].plugged_in = 1;
 	/* the runtime registers its motor stop at exit here */
 	XInitDevices(3, g_device_types);
-	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "the stand-in's gamepad is in the first port", seen_in == 1 && seen_out == 0);
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XGetDeviceChanges", "the stand-in's gamepad is in the first port", changes_are(1, 0));
+	HANDLE pad = open_port(0);
 	TEST_CHECK("XInputOpen", "opens the gamepad's port", pad != NULL);
 	if (pad)
 		rumble(pad, 3000, 6000, &feedback);
@@ -47,9 +45,9 @@ static unsigned long thread_id()
 	return id;
 }
 
-/* the stand-in library calls this after each motor speed it is sent, once
-   the motors run: the start-up's stop is the only send left, and the
-   program ends as soon as it returns */
+/* Checks that the stand-in library receives a motor stop as the program ends.
+   After a stack overflow the stop must come from a fresh thread.
+   The library may receive zero speeds again before the program ends. */
 static void __cdecl way_out_heard(unsigned long number, unsigned short left, unsigned short right)
 {
 	TEST_CHECK("port_windows_gamepads_motors_off", g_way_out, number == 2 && left == 0 && right == 0);
@@ -65,7 +63,7 @@ static void __cdecl way_out_heard(unsigned long number, unsigned short left, uns
 }
 
 /* the room the start-up keeps at the bottom of a thread's stack for a
-   stack overflow's report (windows/start.c, "A stack overflow"): the
+   stack overflow's report (windows/start_crash.h, "room for a stack overflow's report"): the
    system's stack guarantee, and the page that far above the stack's
    bottom (the reservation holding it) a guard page, where that page is
    committed (Wine commits a thread's whole stack; Windows reserves it,
@@ -121,16 +119,14 @@ static DWORD __stdcall overflow_thread(void *unused)
 	return (DWORD)overflow_stack(0);
 }
 
-/* one way of these, with the stand-in's motors going.
-   - "crash": the start-up's crash report ends the program with status 3;
-   - "timed": the start-up's time limit (HALO2_PORT_WINDOWS_SECONDS) does, with
-     status 5, through exit, so the library hears the speeds a second time,
-     from the runtime's own stop;
-   - "overflow" and "overflow-thread": a stack overflow of the main thread, or
-     of a thread started as the game starts its own (CreateThread, with the
-     game's 0x4000-byte stack, which the runtime makes 1 MB). The crash filter
-     has a fresh thread write its line and stop the motors, in the room the
-     start-up keeps at the bottom of each thread's stack. Status 3 */
+/* Tests that a crash, timeout or stack overflow stops the stand-in's motors before the program ends.
+   - "crash": the startup code reports the crash and ends the program with status 3.
+   - "timed": HALO2_PORT_WINDOWS_SECONDS sets the time limit. Status is 5. If the timeout reaches
+     exit, the runtime's own stop sends zero speeds a second time.
+   - "overflow" overflows the main thread's stack. "overflow-thread" calls CreateThread with the
+     game's 0x4000-byte stack request, which the runtime raises to 1 MB. In both cases the crash
+     filter uses reserved stack space on the faulting thread. A fresh thread reports the crash
+     and stops the motors on its own stack. Status is 3. */
 static int run_way_out(const char *mode, void *library)
 {
 	bool crash = test_same(mode, "crash");
@@ -231,15 +227,13 @@ static void __cdecl event_close(void *unused)
 	routine((void *)2);
 }
 
-/* one of the console's events, with the stand-in's motors going and an
-   exit-time function of the test's own that runs before the runtime's stop. The
-   status is the one the system gives a program that a console event ended
-   (0xc000013a).
-   - "interrupt-twice": test.py types Ctrl+C twice. The exit of the first press
-     stops in the test's function, and the second press ends the process by the
-     system's default: the library hears the zero speeds from that press;
-   - "close": the system's routine for the console's closing, called by a
-     thread of the test's: it hears them before exit begins */
+/* Tests that a second Ctrl+C or closing the console stops the stand-in's motors.
+   Both events end the program with the system's console event status, 0xc000013a.
+   - "interrupt-twice": windows_tests.py sends Ctrl+C twice. The first press stalls in the
+     test's exit handler before the runtime's motor stop. The second must send zero speeds
+     before the system's default handler ends the process.
+   - "close": a test thread calls the system's console event routine for a window close.
+     The library must receive zero speeds before the exit handlers run. */
 static int run_console_event(const char *mode, void *library)
 {
 	g_twice = test_same(mode, "interrupt-twice");

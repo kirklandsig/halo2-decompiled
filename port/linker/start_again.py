@@ -31,9 +31,9 @@ START_TEXTS = (".md", ".txt", ".pyc")                              # words for p
 
 
 def start_key(asked, defaults, compile_cmd, root=None):
-    """Return None unless asked requests --reuse and --run and satisfies START_OPTIONS.
-    Otherwise hash the compile command, START_SHAPE options, compiler environment, tools and file marks
-    under src/, include/ and port/. Skip START_TEXTS and __pycache__ directories."""
+    """Hashes the build inputs to check whether the last program can start before the link runs.
+    Includes the compile command, START_SHAPE options, compiler environment, tools and file marks.
+    Returns None unless asked requests --reuse and --run and satisfies START_OPTIONS."""
     if any(name in defaults and value != defaults[name] for name, value in asked.items()
            if name not in START_OPTIONS) or \
             not asked.get("reuse") or asked.get("run") is None:
@@ -55,8 +55,7 @@ def start_key(asked, defaults, compile_cmd, root=None):
 
 
 def write_start_record(out, key, image, **notes):
-    """Writes the start's record, last of all and in one step: the program is on the disk before it, so neither a link that is
-    cut off nor a power cut leaves a record of another program."""
+    """Writes the start's record after the program. Flush both to disk before replacing the old record in one step."""
     tools_state()                                 # the tools' marks from before the first compile (READ)
     with open(image, "rb") as f:
         os.fsync(f.fileno())
@@ -106,7 +105,8 @@ EARLY = []                      # this link's EarlyRun, for the end of link.py
 
 
 def early_start(args, out, key):
-    """The EarlyRun of the program the tag's last link left, or None when that is not made of what is here now."""
+    """The EarlyRun of the program the tag's last link left, or None if the checks or start fail.
+    Starting it deletes the previous run folder."""
     image = out / "image-run.elf"
     try:
         kept = json.loads((out / START_RECORD).read_text())
@@ -127,7 +127,7 @@ def start_early(link):
     link.start_key = start_key(args.asked, args.defaults, link.compile_cmd)
     link.early = early_start(args, link.out, link.start_key) if not args.relink else None
     if link.early is not None:
-        link.started = True
+        link.start_attempted = True
         SAID_MOST[0] = 0            # its player has no use for the link's steps
     else:
         (link.out / START_RECORD).unlink(missing_ok=True)

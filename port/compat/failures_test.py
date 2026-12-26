@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Check how the runtime and its tests handle allocation, output, rounding and worker failures.
+"""Check sorting and formatting without allocation, and how tests handle output, rounding and worker failures.
 
 Run python3 port/compat/failures_test.py on Linux with clang and a 32-bit C library.
-Each small program supplies a failure that the ordinary tests rarely meet.
+The small programs cover cases that the ordinary tests rarely meet.
 """
 
 import subprocess

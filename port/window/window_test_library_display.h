@@ -40,9 +40,9 @@ static void part_place_without(void)
 		library.placed == 0 && library.y == 36);
 }
 
-/* Enter and leave full screen with the given display counts before and after.
-   Return the number of times the window is shown, or -1 if the counts of
-   hides and shows differ. */
+/* Counts how often the window is shown again on a trip into full screen
+   and back, with the given display counts before and after. Returns -1
+   if the counts of hides and shows differ. */
 static int back_from_full(const char *driver, int before, int after)
 {
 	const int hidden = library.hidden, shown = library.shown;
@@ -74,9 +74,9 @@ static void part_unplugged_without(void)
 		back_from_full("wayland", 2, 1) == 0 && library.hidden == 0);
 }
 
-/* Simulate SDL 2.30.0 removing a display other than the last in its list.
-   It frees each block, reads it and frees it again. Return 1 if both ends
-   of every block still hold their original values at the read. */
+/* Simulates SDL 2.30.0 removing a display other than the last in its list.
+   SDL frees each block, reads it and frees it again. With the display watch and memory
+   hook in place, checks that both ends of each block still hold their values at the read. */
 static int display_goes(int pieces)
 {
 	uint32_t event[14] = {0x150u, 0, 0, 3};
@@ -158,8 +158,8 @@ static void part_minimised_rest_asked(void)
 	check("rest", "a player who lets the screen saver come keeps it", library.saver);
 }
 
-/* A minimised window on Windows can report a size of zero. Check that it
-   follows a change in frame size once it has its old size back. */
+/* Checks that a restored window follows a change in frame size made while
+   it was minimized. Windows can report a size of zero for a minimized window. */
 static void part_size_while_minimised(void)
 {
 	static unsigned char large[2 * WIDTH * 2 * HEIGHT * 4];
@@ -181,8 +181,43 @@ static void part_size_while_minimised(void)
 		"them", library.width == width / 2 && library.height == height / 2);
 }
 
-/* Check the driver attempts on a Wayland desktop, optionally with an
-   environment setting. Each pair of brackets holds the driver hint for
+/* a display of twice the scale: the picture's pixels for each of the window's units, by what draws it (its driver's
+   name; NULL: a renderer that is no OpenGL one; or the window's surface), and how many windows were made for it */
+static void scaled(int surface, const char *driver_of, unsigned pixels, int made, const char *what)
+{
+	struct port_window_status status;
+	int width, height;
+	library.no_renderer = surface;
+	library.driver_of = driver_of;
+	library.density = 2;
+	present();
+	width = library.width;
+	height = library.height;
+	port_window_read_status(&status);
+	check("scaled", what, status.picture_width == pixels * (unsigned)width && status.width == status.picture_width &&
+		status.picture_height == pixels * (unsigned)height && library.made == made);
+	full_screen_and_back();
+	check("scaled", "and the window's size stays in the desktop's units", library.width == width && library.height == height);
+}
+static void part_scaled(void)
+{
+	scaled(0, NULL, 2, 1, "a display of twice the scale: the picture is drawn in the display's own pixels");
+}
+static void part_scaled_card(void)
+{
+	scaled(0, "a card", 2, 1, "and so by OpenGL, where a graphics card draws");
+}
+static void part_scaled_processor(void)
+{
+	scaled(0, "llvmpipe (LLVM 20.1.2, 256 bits)", 1, 2, "where the processor draws, the desktop enlarges the picture");
+}
+static void part_scaled_surface(void)
+{
+	scaled(1, NULL, 1, 2, "and so on the window's surface");
+}
+
+/* Checks which video drivers the window tries on a Wayland desktop, optionally
+   with an environment setting. Each pair of brackets holds the driver hint for
    one attempt. Empty brackets leave the choice to the library. */
 static void wayland(const char *name, const char *value, const char *failed_driver,
 	const char *expected_attempts, const char *what)

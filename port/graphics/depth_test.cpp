@@ -37,8 +37,9 @@ static DWORD const WHITE = 0xffffffffu, RED = 0xffff0000u, BLUE = 0xff0000ffu, G
 /* what the depth test compares (D3DRS_ZENABLE): z over w, or w itself */
 enum { ON_Z = 1, ON_W = D3DZB_USEW };
 
-/* x and y are window coordinates. z is already in depth steps, so send
-   z*w to cancel the vertex program's division by w. ON_W uses w itself. */
+/* Sends a colored vertex at window coordinates x and y with depth z or w.
+   Since z is already in depth steps, it sends z*w to cancel the vertex program's
+   division by w. ON_W uses w itself. */
 static void vertex(float x, float y, float z, float w, DWORD color)
 {
 	D3DDevice_SetVertexDataColor(9, color);
@@ -222,6 +223,7 @@ static D3DSurface *begin_frame(D3DSurface *depth)
 	return back;
 }
 
+/* Count the colours, swap and release the back buffer. */
 static counts end_frame(D3DSurface *back)
 {
 	counts c;

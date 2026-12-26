@@ -5,7 +5,7 @@ import os
 import shutil
 import subprocess
 
-# what window_library.c loads, and the setting that gives it another file or name
+# what window_library_calls.c loads, and the setting that gives it another file or name
 WINDOW_LIBRARY_NAME = "libSDL2-2.0.so.0"
 WINDOW_LIBRARY_SETTING = "HALO2_PORT_WINDOW_LIBRARY"
 # where 32-bit libraries usually are. A 64-bit file may lie there too, so each file's header is read for its kind

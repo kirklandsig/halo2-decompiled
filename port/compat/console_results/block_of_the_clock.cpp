@@ -1,5 +1,4 @@
-// Check the eight-byte allocation for the physics clock. The constructor must preserve the size that the
-// allocator writes into the block.
+// Checks that the physics clock's constructor preserves the size that the allocator writes into its block.
 
 #include "../../../src/havok_clock_create.cpp"
 #include "check.h"

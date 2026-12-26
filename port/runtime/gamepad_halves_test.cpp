@@ -44,12 +44,18 @@ static const kind g_one_stick = { "Nintendo's pad with one stick", 0x057e, 0x201
 static const kind g_own_line = { "a half with a line of the player's", 0x057e, 0x2017, 0x8001, LEFT_KEYS, false, {STICK(ABS_X), STICK(ABS_Y)}, {} };
 static const char g_line[] = "030000007e0500001720000001800000,A Half On Its Side,a:b0,b:b1,leftx:a1,lefty:a0,platform:Linux,";
 
+/* a launcher's list, with a line for each half alone and one for a PlayStation pad */
+static const char g_launchers[] =
+	"030000007e0500000620000000000000,A Left Half,a:b0,b:b1,leftx:a1,lefty:a0,platform:Linux,\n"
+	"030000007e0500000720000000000000,A Right Half,a:b0,b:b1,leftx:a1,lefty:a0,platform:Linux,\n"
+	"030000004c050000e60c000000000000,A PlayStation Pad,a:b0,b:b1,leftx:a0,lefty:a1,platform:Linux,\n";
+
 static const char *const g_call = "port_evdev_attach";
 static stand_in *const g_pads = g_stand_ins;
 
-/* Poll for up to LONGEST milliseconds or until the occupied ports match
-   WANTED. Return the latest mask, with one bit per occupied port.
-   Pass ~0u to wait the full time. Only four bits can ever be set. */
+/* Returns the mask of occupied ports after up to LONGEST / 2 polls, with
+   at least one poll, stopping when it matches WANTED. Each poll waits two
+   milliseconds. Each occupied port sets one bit, so ~0u makes it use all the polls. */
 static DWORD ports(DWORD wanted, long longest = 3000)
 {
 	static DWORD there;
@@ -69,15 +75,15 @@ static bool ports_stay(DWORD wanted)
 	return ports(wanted) == wanted && ports(~0u, 300) == wanted;
 }
 
-/* Unplug PAD and wait for the remaining ports to match WANTED. */
+/* Unplugs PAD and waits for the remaining ports to match WANTED. */
 static void out(stand_in *pad, DWORD wanted)
 {
 	pull_out(pad);
 	ports(wanted);
 }
 
-/* Unplug a waiting half. It has no port to lose, so watch for the backend
-   to close its end of the socket instead of waiting for a port change. */
+/* Unplugs a waiting half and waits for the backend to close its end of
+   the socket, since the half has no port to lose. */
 static void waiting_one_out(stand_in *pad)
 {
 	char end[40], what[40];
@@ -220,6 +226,45 @@ static void check_no_halves(void)
 	ports(0);
 }
 
+/* A program shows the two halves as one gamepad, which plays before they come. Its
+   presses are now the left half's and now the right half's */
+static void check_copy(void)
+{
+	plug_in(&g_pads[3], &g_whole);
+	plug_in(&g_pads[2], &g_shown); /* (it waits beside a real one) */
+	out(&g_pads[3], 0);
+	report(&g_pads[2], EV_KEY, BTN_A, 1);
+	report(&g_pads[2], EV_KEY, BTN_A, 0);
+	DWORD there = 0;
+	for (int i = 0; i < 300 && !there; i++) /* (it has a port once its press was looked at) */
+		there = ports(~0u, 10);
+	const int shown = there == 1 ? 0 : there == 2 ? 1 : there == 4 ? 2 : 3;
+	plug_in(&g_pads[6], &g_left);
+	const int two = plug_in(&g_pads[7], &g_right);
+	const DWORD own = 1u << shown, both = own | 1u << two;
+	TEST_CHECK(g_call, "two halves beside a gamepad that a program shows and that has played have a port of their own",
+		there && two >= 0 && ports(both) == both);
+	/* (a press each 200 ms: two closer ones could both be the copy's) */
+	for (int i = 0; i < 40 && ports(own, 200) != own; i++)
+	{
+		const int code = i % 2 ? BTN_DPAD_UP : BTN_A;
+		for (int down = 1; down >= 0; down--)
+		{
+			report(&g_pads[i % 2 ? 6 : 7], EV_KEY, code, down);
+			report(&g_pads[2], EV_KEY, BTN_A, down);
+			ports(~0u, 10);
+		}
+	}
+	HANDLE game = XInputOpen(XDEVICE_TYPE_GAMEPAD, shown, XDEVICE_NO_SLOT, NULL);
+	report(&g_pads[6], EV_KEY, BTN_DPAD_UP, 1);
+	TEST_CHECK(g_call, "once it is known as their copy they play in its port", ports(own) == own && has(game, &g_left.acts[0]));
+	XInputClose(game);
+	pull_out(&g_pads[2]);
+	pull_out(&g_pads[6]);
+	pull_out(&g_pads[7]);
+	ports(0);
+}
+
 static void check_full(void)
 {
 	for (int i = 0; i < 4; i++)
@@ -236,15 +281,19 @@ static void check_full(void)
 	ports(0);
 }
 
-/* The search must pair the halves and ignore the motion sensor.
-   The sensor reports the left half's product ID and three axes but no keys. */
+/* The search must pair the halves and ignore a motion sensor and a touch pad.
+   Each has the numbers of its gamepad, which has a launcher's line, and axes, but
+   no key of a gamepad's. */
 static void check_search(const char *folder)
 {
 	static const kind motion = { "a half's sense of motion", 0x057e, 0x2006, 0x8001, {}, false,
 		{STICK(ABS_X), STICK(ABS_Y), STICK(ABS_RX)}, {} };
+	static const kind touch = { "a PlayStation pad's touch pad", 0x054c, 0x0ce6, 0x8111, {BTN_LEFT, BTN_TOOL_FINGER, BTN_TOUCH}, false,
+		{{ABS_X, 0, 1919, 0, 0, 0}, {ABS_Y, 0, 1079, 0, 0, 0}}, {} };
 	lay_down(&g_pads[4], &g_left, folder, 5);
 	lay_down(&g_pads[6], &motion, folder, 6);
 	lay_down(&g_pads[5], &g_right, folder, 7);
+	lay_down(&g_pads[7], &touch, folder, 8);
 	setenv("HALO2_PORT_GAMEPADS", "", 1);
 	/* (in the port the same two had in check_full) */
 	TEST_CHECK(g_call, "the search finds both halves and makes one gamepad of them", ports(4) == 4);
@@ -260,6 +309,7 @@ int main()
 	setenv("HALO2_PORT_INPUT_DIR", folder, 1);
 	setenv("HALO2_PORT_GAMEPADS", "0", 1); /* none is searched for yet */
 	setenv("HALO2_PORT_GAMEPAD_MAP", g_line, 1);
+	setenv("SDL_GAMECONTROLLERCONFIG", g_launchers, 1);
 	g_numbered = true;
 	XInitDevices(0, NULL);
 #ifdef HOST_IOCTL
@@ -267,6 +317,7 @@ int main()
 	check_leaving();
 	check_two_players();
 	check_no_halves();
+	check_copy();
 	check_full();
 	check_search(folder);
 #endif

@@ -1,5 +1,4 @@
-// Check the allocation of a physics service with an empty array. The constructor must preserve the block size
-// and leave the array empty.
+// Checks that the constructor of a physics service preserves the allocated block's size and leaves its array empty.
 
 #include "../../../src/havok_array_service_create.cpp"
 #include "check.h"

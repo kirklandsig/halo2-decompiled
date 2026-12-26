@@ -1,7 +1,7 @@
-/* The game's side of check_runtime (../linux_names.py): calls each C library function that
-   port/link/game_runtime.c defines, as the game calls it, through port/compat's headers.
-   Two calls the compiler makes itself: memcpy, for a structure that is assigned, and
-   atexit, for a static object with a destructor.
+/* The game's side of check_runtime (../linux_names.py): tests the C library functions that
+   port/link/game_runtime.c defines, as the game calls them, through port/compat's headers.
+   The compiler writes the structure copy and registers a static object's destructor.
+   With Linux names it can copy inline and registers through __cxa_atexit.
 
    For each name one line says whether it did what the game relies on, how often it was
    called and whether the stack pointer stayed the same. The functions that runs of the
@@ -102,7 +102,7 @@ static void t_memcpy(void)
 	for (int i = 0; i < 1024; i++)
 		block_a.bytes[i] = (unsigned char)(i * 7);
 	PORT_TEST_SP(a);
-	block_b = block_a;          /* the compiler's own copy: a call of memcpy */
+	block_b = block_a;          /* the compiler's own copy: memcpy or an inline copy */
 	PORT_TEST_SP(b);
 	bool good = block_b.bytes[0] == 0 && block_b.bytes[1023] == (unsigned char)(1023 * 7) &&
 		block_b.bytes[500] == (unsigned char)(500 * 7);
@@ -287,8 +287,8 @@ static void t_atexit(void)
 
 /* ---- compared with the PC's own ----
 
-   Each function below is called as the game calls it and with edge cases, and
-   port_test_host_NAME (runtime_host_test.c) with the same arguments. For each name three
+   Each function below is called as the game calls it and with edge cases. Many calls
+   are repeated through port_test_host_NAME (runtime_host_test.c). For each name three
    things are kept: how often it was called, whether a call moved the stack pointer, and
    the line of the first check that failed. The comparisons read through volatile
    pointers, so that no compiler makes a library's call of them. */
@@ -324,8 +324,8 @@ static const char *const host_names[n_count] = {
 	"atoi", "calloc", "free", "fclose", "fflush", "fgets", "fread", "fscanf", "fseek", "ftell",
 	"fwrite", "printf", "sprintf", "vsprintf", "strchr", "strcpy", "strncmp",
 };
-static int host_calls[n_count], host_bad_line[n_count];
-static bool host_sp_differs[n_count];
+static int game_calls[n_count], host_bad_line[n_count];
+static bool game_sp_differs[n_count];
 
 /* one call of a name by the game file, the stack pointer read around it */
 #define GAME_CALL(n, statement) \
@@ -334,9 +334,9 @@ static bool host_sp_differs[n_count];
 		PORT_TEST_SP(sp_a_); \
 		statement; \
 		PORT_TEST_SP(sp_b_); \
-		host_calls[n]++; \
+		game_calls[n]++; \
 		if (sp_a_ != sp_b_) \
-			host_sp_differs[n] = true; \
+			game_sp_differs[n] = true; \
 	} while (0)
 /* keeps the line of a name's first check that fails */
 #define CHECK(n, condition) \
@@ -386,7 +386,8 @@ static void t_atoi(void)
 	}
 }
 
-/* the game's calls and the PC's own share one heap, so each frees the other's blocks */
+/* Checks calloc and free, which the game's zlib uses by default. The game's calls and
+   the PC's own share one heap, so each frees the other's blocks. */
 static void t_calloc_free(void)
 {
 	static volatile size_t three = 3, five = 5, none = 0, four = 4, big = 0x10000, big2 = 0x10001;
@@ -525,9 +526,9 @@ static void t_launch_file(void)
 	}
 }
 
-/* the debug files (src/havok_stdio_writer.cpp, src/havok_stdio_reader.cpp): single bytes,
-   seeks from the start (0), the place (1) and the end (2), a flush, and a read past the
-   end. One file is written by the game's calls and one, alike, by the PC's own */
+/* Compares the debug file writer's and reader's calls with the PC's own on a second file
+   (src/havok_stdio_writer.cpp, src/havok_stdio_reader.cpp). Checks the file position
+   after seeks, what a reader sees after a flush and what a read past the end returns. */
 static void t_debug_files(void)
 {
 	static const char data[] = "0123456789";
@@ -605,8 +606,8 @@ static void t_debug_files(void)
 	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
 }
 
-/* a function like the game's that hands its arguments on
-   (src/havok_string_format_and_compare.cpp), and the same for the PC's own */
+/* Formats text in a buffer by passing a variable argument list to vsprintf, as the game
+   does (src/havok_string_format_and_compare.cpp). host_format does the same with the PC's own vsprintf. */
 static int __cdecl game_format(char *buffer, const char *format, ...)
 {
 	va_list arguments;
@@ -951,7 +952,7 @@ static void t_host_names(void)
 			snprintf(detail, sizeof(detail), "against the host's: line %d differs", host_bad_line[n]);
 		else
 			snprintf(detail, sizeof(detail), "the host's results");
-		report(host_names[n], host_calls[n], host_calls[n] > 0 && !host_bad_line[n], !host_sp_differs[n], detail);
+		report(host_names[n], game_calls[n], game_calls[n] > 0 && !host_bad_line[n], !game_sp_differs[n], detail);
 	}
 }
 

@@ -5,6 +5,9 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_sphere_cast.h"
+#if GAME_BUILD
+#include "float_rounding.h"
+#endif
 
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
@@ -58,7 +61,12 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 	numerator += projection;
 	if (numerator >= length_squared || numerator < 0.0f)
 		return s_havok_sphere_cast_answer(false);
+#if GAME_BUILD
+	/* The original has stored numerator by now, and so rounded it. */
+	float fraction = PORT_ROUNDED(numerator) / length_squared;
+#else
 	float fraction = numerator / length_squared;
+#endif
 	hit->fraction = fraction;
 	__m128 scale = _mm_set_ps1(fraction);
 	__m128 point = _mm_add_ps(

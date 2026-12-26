@@ -17,12 +17,12 @@
      few     Load a level without drawing. Check which pipelines go first.
      late    Keep drawing while slow pipeline builds finish just before
              the backend checks for unused pipelines.
-     left    Leave each level immediately. Count builds that finish anyway.
+     left    Leave each level immediately. Count pipelines given back undrawn.
      refused Retry the same level after the driver refuses some pipelines.
      place   After a refusal, let another level reuse the shader slots.
      ends    Lose the device permanently during pipeline builds.
-     stood   Count draws that use open pipelines when the driver refuses
-             their own pipelines.
+     stood   Count the fewest draws in a frame and the pipelines the driver
+             refuses.
      asked   Request more shapes than fit on the list, first with small
              bitmaps and then with full ones.
      part    Draw the first N materials or all of them. Count pipelines
@@ -43,7 +43,7 @@
 extern "C" int __cdecl pthread_create(unsigned long *thread, const void *kind, void *(__cdecl *main)(void *), void *word);
 typedef struct port_level_pass level_pass;
 
-/* the program's own memory in pages of 4 KB */
+/* the program's resident memory in pages */
 static long memory_pages(void)
 {
 	long all = 0, own = 0;
@@ -55,8 +55,8 @@ static long memory_pages(void)
 	return own;
 }
 
-/* Start at level from. This lets the caller pick a level whose shapes
-   lie beyond the part of the saved list that fits at startup. */
+/* Draws successive levels and revisits the first, checking picture hashes and reporting pipeline counts.
+   The starting level, from, lets the caller choose shapes beyond the part of the saved list that fits at startup. */
 static void levels_part(int levels, int whole, int from)
 {
 	enum { LOADING = 40, FRAMES = 40, SMALL = 12 };
@@ -101,7 +101,9 @@ static void levels_part(int levels, int whole, int from)
 
 		/* Keep drawing while open pipelines stand in for the draws' own.
 		   The software driver uses one lock for drawing and building pipelines.
-		   Reading each frame back gives the build thread a chance to take it. */
+		   Reading each frame back gives the build thread a chance to take it.
+		   On an otherwise idle machine, pipeline builds take about 50 frames
+		   with readback and 190 to over 2000 without it. */
 		for (int i = 0; i < 2000 && counts.standing; i++)
 		{
 			frame(level, i & 1 && !whole);
@@ -293,8 +295,9 @@ static void refused_part(int again)
 	TEST_CHECK("refused", "the level come again has the picture it had", !again || hash[0] == hash[1]);
 }
 
-/* the threads beside the first end with the wait for a level, and the first
-   when the device is lost for good */
+/* Tests whether pipeline building stops when the device is lost for good.
+   Reports the thread counts as the extra workers finish and the total number of shapes built at two times
+   after the loss. */
 static void ends_part(void)
 {
 	level_counts counts;
@@ -378,7 +381,7 @@ static void part_part(int many)
 	D3DDevice_Swap(0);
 	port_vulkan_level_counts(&counts);
 	printf("part %lu %lu %lu\n", counts.told, counts.over, counts.own);
-	/* (on until every shape is made: the list this run leaves has them all) */
+	/* (draw on while the draws wait for their own pipelines) */
 	for (int i = 0; i < 400 && (i < 20 || counts.standing); i++)
 	{
 		clear_all(0xff203040);
@@ -436,6 +439,7 @@ static void back_part(int kind, int many)
 	printf("back %lu %lu %lu %lu %lu\n", told, counts.told, same, elsewhere, counts.own - same - elsewhere);
 }
 
+/* Reports the size of the menus' shape list on each visit as new levels come and go. */
 static void menus_part(int levels, int many)
 {
 	level_counts counts;
@@ -571,7 +575,7 @@ static void damage_part(int tries)
 			case 0: value = next(); break;                                   /* anything */
 			case 1: value = 0x84000000u - (next() & 63); break;              /* the end of the game's memory */
 			case 2: value = 0x83145000u + (next() & 63) - 32; break;         /* its beginning */
-			case 3: value = base + next() % ROOM; break;                     /* somewhere among the tables */
+			case 3: value = base + next() % ROOM; break;                     /* somewhere in the room for the tables */
 			case 4: value = 0xffffffffu; break;
 			default: value = *(DWORD *)place(where) + (next() & 1 ? 1 : -1); break;
 			}
@@ -602,11 +606,11 @@ static void damage_part(int tries)
 
 /* ---- trails ---- */
 
-/* trail T: its blend mode, whether its picture is doubled, and how its
+/* trail T: its blend mode, whether it has a bright core, and how its
    bitmap is read (1 the nearest texel, 2 clamped across, 4 down) */
 enum { TRAILS = 20 };
 static int trail_blend(int t) { return t % 10; }
-static bool trail_twice(int t) { return t >= 10; }
+static bool trail_has_bright_core(int t) { return t >= 10; }
 static int trail_reads(int t) { return t * 3 % 8; }
 
 /* the level's own trails after its other tags */
@@ -620,7 +624,7 @@ static DWORD trails_build(void)
 		DWORD const one = take(0xf0);
 		dword_at(one + 0x34, handle_of(TAG_BITMAP + t % 2));
 		word_at(one + 0x60, 1);
-		word_at(one + 0x64, trail_twice(t) ? 2 : 0);
+		word_at(one + 0x64, trail_has_bright_core(t) ? 2 : 0);
 		word_at(one + 0x66, trail_blend(t));
 		word_at(one + 0x6a, trail_reads(t));
 		tag_at(tags, first + t, 0x636f6e74, one);
@@ -646,7 +650,7 @@ static void trail_draw(int t, int small)
 	p.PSAlphaOutputs[0] = 0xc4;
 	p.PSRGBOutputs[0] = 0xc0;
 	p.PSRGBInputs[0] = 0x08050000;
-	if (trail_twice(t))
+	if (trail_has_bright_core(t))
 	{
 		p.PSRGBInputs[0] = 0x08080000;
 		p.PSRGBInputs[1] = 0x0c0c0000;

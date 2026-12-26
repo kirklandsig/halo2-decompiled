@@ -94,7 +94,7 @@ def ways_held(level, map_file, points):
 def weapons(level):
     """The weapons the level lays out: [(kind, rounds, place)]."""
     count, first = level.list(level.scenario + WEAPONS_AT)
-    # (the first of a record's two numbers is all the rounds the weapon has in the running game)
+    # (the first of a record's two numbers is the total rounds before the campaign ammunition modifier)
     return [(level.get(at, "<h")[0], level.get(at + WEAPON_ROUNDS_AT, "<h")[0], level.get(at + 8, "<3f"))
             for at in (first + k * WEAPON_BYTES for k in range(count))]
 

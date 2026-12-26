@@ -3,8 +3,8 @@
    hands out (m_active) names the message types by the address of
    g_network_runtime_objects.collection, which network_message_stream_allocate
    0x82150 stores in it. A map's load builds the streams anew, so a test looks at
-   them in every frame, before the network's update uses them, and makes one check
-   of it at the end. */
+   them once they are made, before each frame's network update. The join and
+   game tests make one check of it at the end. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_TEST_STREAMS_H
 #define PORT_ONLINE_SYSTEM_LINK_TEST_STREAMS_H
 

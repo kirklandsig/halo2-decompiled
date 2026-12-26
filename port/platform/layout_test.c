@@ -1,7 +1,7 @@
-/* The platform layer's record layouts, checked while compiling: every size
-   and place the headers' comments give from the game's code, in one table.
-   test.py builds this file as each build of the port reads the headers: as
-   the game's C++ in its Windows and Linux forms, and as the host's C, which
+/* The platform layer's record layouts, checked while compiling: selected sizes
+   and places the headers' comments give from the game's code, in one table.
+   test.py builds this file for 32-bit targets: as
+   the game's C++ in its Windows and Linux forms, and as the Linux host's C, which
    aligns a 64-bit integer to 4 bytes where the game's build aligns it to 8.
    A record whose fields move between them would have the game and the
    runtime read different words. Compiling is the whole test. */
@@ -60,7 +60,7 @@ SIZE(DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION, 0x34);
 SIZE(DSEFFECTIMAGELOC, 8);
 SIZE(XMEDIAPACKET, 0x18);
 
-/* system_files.h, system_memory.h, system_input.h, system_settings.h */
+/* system_files.h, system_memory.h, system_input.h, system_settings.h, xonline.h */
 SIZE(WIN32_FIND_DATA, 0x140);
 PLACE(WIN32_FIND_DATA, cFileName, 0x2c);
 SIZE(WIN32_FILE_ATTRIBUTE_DATA, 0x24);

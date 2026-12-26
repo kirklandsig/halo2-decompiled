@@ -131,7 +131,7 @@ static void half_made_saves()
 }
 
 #ifdef __ELF__
-/* the saves of a PC whose clock was wrong: the game sorts by the time */
+/* the saves of a PC whose clock was wrong: check the year of each save */
 static void strange_dates()
 {
 	char folder[256], host[1100];
@@ -156,7 +156,8 @@ static void strange_dates()
 }
 #endif
 
-/* Refuse the first attempt to restore the old name. The next search must try again. */
+/* Checks that a search retries an interrupted rename's recovery after the first attempt
+   to restore the old save's name fails. */
 static void retry_name()
 {
 	char host[1100];

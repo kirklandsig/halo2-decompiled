@@ -83,7 +83,7 @@ def new_save():
 
 
 def unfinished(folder):
-    """Check the wait before the next save can clear all unfinished files.
+    """Check the wait before the next save can clear its own unfinished files.
     left_too_young adds two seconds to the age limit, so a 20-second-old file leaves LEFT_SECONDS - 18."""
     left, now = folder / "left", 1000000.0
     (left / "u" / "1").mkdir(parents=True)

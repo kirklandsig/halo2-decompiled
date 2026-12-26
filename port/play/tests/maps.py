@@ -11,8 +11,9 @@ from tests.worlds import MadeUpMap
 
 @check
 def ways_over_made_up_map():
-    """Only the machine's tilted arm bridges the gap between the floors. The route must go around a wall to reach it.
-    Check the machine, volume and weapon listings, the omission of map names and the unchanged file contents."""
+    """Checks routes and object listings from ways.py on a made-up map. Only the machine's tilted arm bridges
+    the gap between the floors, and the route must go around a wall to reach it. The listings omit map names
+    and the map file stays unchanged."""
     import contextlib
     import io
     folder = os.path.join(scratch(), "ways-data")

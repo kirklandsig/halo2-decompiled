@@ -72,7 +72,7 @@ struct speed_sample {
 static struct speed_sample speed_ring[SPEED_RING];
 static uint32_t speed_taken;     /* ticks that asked for a slot */
 static uint32_t speed_dropped;   /* of them, those the ring had no room for */
-static uint32_t speed_written;   /* slots the writer is done with */
+static uint32_t speed_slots_done;  /* slots the writer is done with */
 static struct timespec speed_start;
 static char speed_path[4096];
 static int speed_file = -1;
@@ -96,7 +96,7 @@ static void speed_tick(int signal_number, siginfo_t *info, void *context)
 	(void)signal_number;
 	(void)info;
 	slot = __atomic_fetch_add(&speed_taken, 1u, __ATOMIC_RELAXED);
-	if (slot - __atomic_load_n(&speed_written, __ATOMIC_ACQUIRE) >= SPEED_RING) {
+	if (slot - __atomic_load_n(&speed_slots_done, __ATOMIC_ACQUIRE) >= SPEED_RING) {
 		__atomic_fetch_add(&speed_dropped, 1u, __ATOMIC_RELAXED);
 		return;
 	}
@@ -121,10 +121,10 @@ static void speed_drain_alone(void)
 	uint32_t taken = __atomic_load_n(&speed_taken, __ATOMIC_ACQUIRE);
 	struct speed_sample out[1024];
 	unsigned n = 0;
-	while (speed_written != taken) {
-		struct speed_sample *s = &speed_ring[speed_written & (SPEED_RING - 1)];
-		if (__atomic_load_n(&s->sequence, __ATOMIC_ACQUIRE) != speed_written + 1) {
-			if (taken - speed_written < SPEED_RING / 2)
+	while (speed_slots_done != taken) {
+		struct speed_sample *s = &speed_ring[speed_slots_done & (SPEED_RING - 1)];
+		if (__atomic_load_n(&s->sequence, __ATOMIC_ACQUIRE) != speed_slots_done + 1) {
+			if (taken - speed_slots_done < SPEED_RING / 2)
 				break;
 		} else {
 			out[n] = *s;
@@ -135,7 +135,7 @@ static void speed_drain_alone(void)
 				n = 0;
 			}
 		}
-		__atomic_store_n(&speed_written, speed_written + 1, __ATOMIC_RELEASE);
+		__atomic_store_n(&speed_slots_done, speed_slots_done + 1, __ATOMIC_RELEASE);
 	}
 	if (n && write(speed_file, out, n * sizeof out[0]) < 0)
 		return;
@@ -192,9 +192,9 @@ static void speed_copy_maps(void)
 	fclose(in);
 }
 
-/* a row for every thread: milliseconds, thread id, user ticks, system ticks,
-   name, and the milliseconds it has waited for a processor, ready to run
-   (-1 where the host's scheduler keeps no count) */
+/* Appends each thread's name, processor time and wait for a processor to ROWS.
+   Each row gives milliseconds, thread id, user ticks, system ticks, name and
+   milliseconds spent ready to run (-1 if the scheduler's count cannot be read). */
 static void speed_threads(FILE *rows)
 {
 	DIR *dir = opendir("/proc/self/task");
@@ -303,6 +303,7 @@ struct speed_start_of {
 	void *argument;
 };
 
+/* takes and frees ARGUMENT before calling the thread's function */
 static void *speed_thread_start(void *argument)
 {
 	struct speed_start_of of = *(struct speed_start_of *)argument;
@@ -347,10 +348,9 @@ __attribute__((destructor)) static void speed_end(void)
 		speed_drain();
 }
 
-/* the last samples of the game. It ends by _exit from an exit-time function
-   (port/link/start.cpp), which comes before every destructor and before any
-   exit-time function that the constructor below could give. So the game's call
-   of _exit comes here: the samples are written, then the process ends */
+/* Tries to write the last samples if sampling is on and ends the process with the game's exit status.
+   The game calls _exit from an exit-time function (port/link/start.cpp) before
+   any destructor or exit-time function the constructor below could register. */
 void _exit(int status)
 {
 	if (speed_on)

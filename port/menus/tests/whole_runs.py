@@ -1,6 +1,7 @@
 """Whole runs against stand-ins: the guard's stops, a path that is good only when all of it went right, and no game left
 behind."""
 import argparse
+import contextlib
 import json
 import multiprocessing.pool
 import os
@@ -16,6 +17,7 @@ from runner import MENUS, PLAYERS_GAME, ROOT
 from runner.commands import FOLLOW_ENV
 from runner.gamepads import INPUT, INPUT_STATES, READ_BUTTONS
 from runner.linux_program import LinuxProgram, symbol_address
+from runner.pictures_drawn import frame_counts
 from runner.presses import press_rows
 from runner.processes import alive, end_run
 from runner.run_report import STILL_ENDED, STILL_GOING
@@ -23,12 +25,11 @@ from runner.screens import MANAGER, state_at
 from runner.session import slots_words
 from runner.watch import ROW_LOST_AFTER, Watch
 from runner.windows_program import WINDOWS_LIBRARY, WINDOWS_TAG
-from winplay import image as winplay_image
 from tests.common import (
     check, processes_running, read_file, read_json, read_table, replaced, run_py, scratch_root, written)
 from tests.stand_ins import (
-    GAME_C, GAME_START_C, GUARD_PLAY, GUARD_SCRIPT, HELD_GAME_C, HELD_SCRIPT, LOBBY_GAME_C, READY_GAME_C,
-    READY_PLAY, READY_SCRIPT, SCRIPT, STAND_IN, WHOLE_GAME_C, WHOLE_PLAY, WHOLE_SCRIPT, WINDOWS_GAME_AT,
+    FRAME_WRITER, GAME_C, GAME_START_C, GUARD_PLAY, GUARD_SCRIPT, HELD_GAME_C, HELD_SCRIPT, LOBBY_GAME_C,
+    READY_GAME_C, READY_PLAY, READY_SCRIPT, SCRIPT, STAND_IN, WHOLE_GAME_C, WHOLE_PLAY, WHOLE_SCRIPT, WINDOWS_GAME_AT,
     WINDOWS_GAME_C, WINE_SH, build_game)
 from winplay import image as winplay_image
 
@@ -88,97 +89,67 @@ def guard_stops_a_campaign_screen():
             assert again[key] == data[key], (key, again[key], data[key])
 
 
+@contextlib.contextmanager
+def stand_in_runs(d, with_runner=True):
+    """A stand-in game that runs under the guard check's harness in D, by run.py or by the harness alone: (that process,
+    the game's number, what tells which processes of the two are left). Whatever is left at the end is killed."""
+    image, fake = build_game(d, GAME_C), written(os.path.join(d, "guard_play.py"), GUARD_PLAY)
+    script = written(os.path.join(d, "path.txt"), GUARD_SCRIPT)
+    command = [os.path.join(MENUS, "run.py"), script, "--no-guard", "--play", fake, "--out", os.path.join(d, "play"),
+               "--menus-out", os.path.join(d, "menus"), "--port-out", os.path.join(d, "port")] if with_runner else [
+                   fake, "--name", "x", "--out", d]
+    process = subprocess.Popen([sys.executable] + command, cwd=ROOT, env=dict(os.environ, MENUS_TEST_GAME=image),
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def left():
+        return processes_running(image, fake)
+    try:
+        game, late = [], time.time() + 20
+        while not game and time.time() < late:
+            time.sleep(0.05)
+            game = [pid for pid, _, command in left() if fake not in command]
+        assert game, "the stand-in game never started"
+        yield process, game[0], left
+    finally:
+        for pid, _, _ in left():
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGKILL)
+        process.kill()
+        process.wait()
+
+
 @check
-def stand_in_ends_with_its_runner():
-    """The guard check's stand-in harness and its game leave nothing behind: with the runner killed outright while the
-    game is stopped (as the gate stops it), the harness ends its game and itself; with the runner sent SIGTERM, it stops
-    its run the guard's way (port/play's SIGTERM) and ends; and the harness ends as soon as its game does."""
-    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        image = build_game(d, GAME_C)
-        fake = written(os.path.join(d, "guard_play.py"), GUARD_PLAY)
-        script = written(os.path.join(d, "path.txt"), GUARD_SCRIPT)
-        env = dict(os.environ, MENUS_TEST_GAME=image)
-        runner = subprocess.Popen([sys.executable, os.path.join(MENUS, "run.py"), script, "--no-guard", "--play",
-                                   fake, "--out", os.path.join(d, "play"), "--menus-out", os.path.join(d, "menus"),
-                                   "--port-out", os.path.join(d, "port")], cwd=ROOT, env=env,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            game = None
-            for _ in range(100):
-                game = [pid for pid, _, command in processes_running(image, fake) if fake not in command]
-                if game:
-                    break
-                time.sleep(0.05)
-            assert game, "the stand-in game never started"
-            os.kill(game[0], signal.SIGSTOP)
-            runner.kill()
-            runner.wait(10)
-            left = processes_running(image, fake)
-            for _ in range(60):
-                if not left:
-                    break
-                time.sleep(0.1)
-                left = processes_running(image, fake)
-            assert not left, "left behind 6 s after the runner was killed: %s" % left
-        finally:
-            for pid, _, _ in processes_running(image, fake):
-                try:
-                    os.kill(pid, signal.SIGKILL)
-                except OSError:
-                    pass
-            if runner.poll() is None:
-                runner.kill()
-                runner.wait()
-        # SIGTERM to the runner: it stops the run as the guard does and ends
-        runner = subprocess.Popen([sys.executable, os.path.join(MENUS, "run.py"), script, "--no-guard", "--play",
-                                   fake, "--out", os.path.join(d, "play"), "--menus-out", os.path.join(d, "menus"),
-                                   "--port-out", os.path.join(d, "port")], cwd=ROOT, env=env,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            game = None
-            for _ in range(100):
-                game = [pid for pid, _, command in processes_running(image, fake) if fake not in command]
-                if game:
-                    break
-                time.sleep(0.05)
-            assert game, "the stand-in game never started"
-            time.sleep(0.5)
-            runner.send_signal(signal.SIGTERM)
-            assert runner.wait(20) == 1, "the runner did not end on SIGTERM, or called a stopped run good"
-            assert os.path.exists(image + ".stopped"), "the runner did not stop its run on SIGTERM"
-            left = processes_running(image, fake)
-            assert not left, "left behind after the runner's SIGTERM: %s" % left
-        finally:
-            for pid, _, _ in processes_running(image, fake):
-                try:
-                    os.kill(pid, signal.SIGKILL)
-                except OSError:
-                    pass
-            if runner.poll() is None:
-                runner.kill()
-                runner.wait()
-        # the harness alone: it ends with its game (killed here)
-        harness = subprocess.Popen([sys.executable, fake, "--name", "x", "--out", d], env=env,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            game = None
-            for _ in range(100):
-                game = [pid for pid, _, command in processes_running(image, fake) if fake not in command]
-                if game:
-                    break
-                time.sleep(0.05)
-            assert game, "the stand-in game never started"
-            os.kill(game[0], signal.SIGKILL)
-            assert harness.wait(10) == 0, "the harness did not end with its game"
-        finally:
-            if harness.poll() is None:
-                harness.kill()
-                harness.wait()
-            for pid, _, _ in processes_running(image, fake):
-                try:
-                    os.kill(pid, signal.SIGKILL)
-                except OSError:
-                    pass
+def nothing_is_left_of_a_runner_that_is_killed():
+    """The runner is killed outright while the game is stopped, as the guard's gate stops it: the harness ends its game
+    and itself."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d, stand_in_runs(d) as (runner, game, left):
+        os.kill(game, signal.SIGSTOP)
+        runner.kill()
+        runner.wait(10)
+        late = time.time() + 6
+        while left() and time.time() < late:
+            time.sleep(0.1)
+        assert not left(), "left behind 6 s after the runner was killed: %s" % left()
+
+
+@check
+def a_runner_asked_to_end_stops_its_run():
+    """SIGTERM to the runner: it stops its run the guard's way (port/play's SIGTERM) and ends, with no good word."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d, stand_in_runs(d) as (runner, _, left):
+        time.sleep(0.5)
+        runner.send_signal(signal.SIGTERM)
+        assert runner.wait(20) == 1, "the runner did not end on SIGTERM, or called a stopped run good"
+        assert os.path.exists(os.path.join(d, "port", "menus", "image-run.elf.stopped")), (
+                "the runner did not stop its run on SIGTERM")
+        assert not left(), "left behind after the runner's SIGTERM: %s" % left()
+
+
+@check
+def the_harness_ends_with_its_game():
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d, stand_in_runs(d, with_runner=False) as (
+            harness, game, _):
+        os.kill(game, signal.SIGKILL)
+        assert harness.wait(10) == 0, "the harness did not end with its game"
 
 
 @check
@@ -388,15 +359,20 @@ def a_path_is_good_only_when_all_of_it_went_as_written():
 def ready_plays_a_path_on_a_game_that_stands_still():
     """A stand-in game that stands still for seconds after every press: its script's presses come too early and the path
     is called wrong; with --ready the same script goes as written, the run ends by itself a while after the last step,
-    long before its time limit, and the table says what waited. --ready on two copies of one game without --parallel,
-    and a wait out of its range, are refused."""
+    long before its time limit, and the table says what waited. With --pictures one picture of each press's screen is
+    kept, and nothing of the run's own frames. --ready on two copies of one game without --parallel, and a wait out of
+    its range, are refused."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         first = INPUT_STATES
         build_game(d, READY_GAME_C, ("menus",), [(name, first + READ_BUTTONS[b]) for name, b in (
             ("START", "start-button"), ("A", "a-button"), ("B", "b-button"), ("UP", "dpad-up"))])
-        fake, path, timed, mout = (os.path.join(d, n) for n in ("ready_play.py", "still.txt", "timed.txt", "menus"))
-        for name, text in ((fake, READY_PLAY), (path, READY_SCRIPT), (timed, READY_SCRIPT)):
+        fake, path, timed, seen, mout, kept = (os.path.join(d, n) for n in (
+            "ready_play.py", "still.txt", "timed.txt", "seen.txt", "menus", "kept"))
+        for name, text in ((fake, READY_PLAY), (path, READY_SCRIPT), (timed, READY_SCRIPT), (seen, READY_SCRIPT)):
             written(name, text)
+        frame = os.path.join(d, "port", "menus", "run", "frame.bmp")
+        os.makedirs(os.path.dirname(frame), exist_ok=True)
+        writer = subprocess.Popen([sys.executable, written(os.path.join(d, "writer.py"), FRAME_WRITER), frame, "2500"])
 
         def run(*extra):
             return run_py(*list(extra), "--play", fake, "--out", os.path.join(d, "play"), "--menus-out", mout,
@@ -404,12 +380,20 @@ def ready_plays_a_path_on_a_game_that_stands_still():
                           "port")), timeout=100)
 
         # (side by side: most of each run is waiting)
-        with multiprocessing.pool.ThreadPool(4) as pool:
-            late, p, short, long, pair = pool.starmap(run, [
-                (timed,), (path, "--ready", "15"), (path, "--ready", "2"), (path, "--ready", "900"),
-                ("game-link-host", "game-link-guest", "--ready", "30")])
+        with writer, multiprocessing.pool.ThreadPool(5) as pool:
+            late, p, pictured, short, long, pair = pool.starmap(run, [
+                (timed,), (path, "--ready", "15"), (seen, "--ready", "15", "--pictures", kept), (path, "--ready", "2"),
+                (path, "--ready", "900"), ("game-link-host", "game-link-guest", "--ready", "30")])
+            writer.kill()
         assert late.returncode == 1 and "not read" in late.stdout, late.stdout[-3000:] + late.stderr
         assert p.returncode == 0, p.stdout[-4000:] + p.stderr
+        assert pictured.returncode == 0 and "5 pictures kept" in pictured.stdout, pictured.stdout[-3000:]
+        assert sorted(os.listdir(kept)) == ["seen-003-0x9.bmp", "seen-004-0x6.bmp", "seen-005-0x6.bmp",
+                                            "seen-006-0x13.bmp", "seen-007-0x6.bmp"], os.listdir(kept)
+        for name in os.listdir(kept):
+            with open(os.path.join(kept, name), "rb") as f:
+                assert frame_counts(f.read()) is not None, "%s is no whole picture" % name
+        assert not os.path.exists(os.path.join(d, "play", "menus-seen", "frames")), "the frames were kept"
         for refused in (short, long):
             assert refused.returncode == 1 and "--ready takes" in refused.stdout, refused.stdout
         assert pair.returncode == 1 and "with --parallel" in pair.stdout, pair.stdout
@@ -467,9 +451,9 @@ def a_path_plays_on_the_windows_program():
                           os.path.join(d, "port"), "--winplay-out", os.path.join(d, "winplay-" + name), env=env,
                           timeout=100)
         with multiprocessing.pool.ThreadPool(4) as pool:
-            good, dead, early, every = pool.starmap(run, [
+            good, dead, early, handed = pool.starmap(run, [
                 ("good", game, "--ready", "15"), ("dead", os.path.join(tools, "dies"), "--ready", "15"),
-                ("early", game), ("every", game, "--ready", "15", "--every-frame")])
+                ("early", game), ("handed", game, "--ready", "15", "--play-arg=--png")])
         assert good.returncode == 0, good.stdout[-4000:] + good.stderr[-3000:]
         data = read_json(os.path.join(mout, "good", "still.json"))
         assert data["wrong"] == [] and data["settings"]["windows"] and data["ended"]["whole"], data["wrong"]
@@ -479,7 +463,7 @@ def a_path_plays_on_the_windows_program():
         assert dead.returncode == 1 and "the program ended by itself with status -9 (signal 9)" in dead.stdout, \
             dead.stdout[-3000:] + dead.stderr[-2000:]
         assert early.returncode == 1 and "--windows needs --ready" in early.stdout, early.stdout
-        assert every.returncode == 1 and "takes no --every-frame" in every.stdout, every.stdout
+        assert handed.returncode == 1 and "takes no --play-arg" in handed.stdout, handed.stdout
 
 
 def watch_in_process(d, image, limit="20", **stand_ins):

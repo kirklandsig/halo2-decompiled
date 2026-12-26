@@ -1,5 +1,5 @@
-// An actor in a wedge can stay on alert after losing its target.
-// Without a target, the leader can fire but a follower cannot check its firing lane.
+// Checks that a wedge leader can fire without a target while a follower must wait.
+// An actor can stay on alert after losing its target, but a follower needs a target to check its firing lane.
 
 #include "../../../src/actor_behavior_formation.cpp"
 #include "check.h"

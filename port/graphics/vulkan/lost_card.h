@@ -24,8 +24,8 @@
      go to the memory and it draws again. Where it is lost again within a minute,
      or does not open after all, the other one keeps its place.
    - A software device never takes a lost card's place.
-   - Only the first try, in the frame of the loss, is made on the game's thread.
-     Every later one asks on a thread of its own (port_vk_ask_main): an instance,
+   - The first try is made on the game's thread. Later tries ask on a thread
+     of their own where one can be started (port_vk_ask_main): an instance,
      its devices, and one opened and let go take a frame's time or more.
 
    Short of memory. That is not the end either, as another program may have filled
@@ -42,8 +42,8 @@
    where the processor draws, as what it had stays taken and would be taken once
    more.
 
-   Given up. A device lost PORT_VK_LOSSES times, each within a minute of its
-   opening, is not opened again: something the port asks of it brings it down.
+   Given up. After PORT_VK_LOSSES losses in a row, each after the first within
+   a minute of reopening, no device is opened again.
    HALO2_PORT_VULKAN_AGAIN=0 gives up at the first loss. */
 #define PORT_VK_LOSSES 5
 /* (a test's build has shorter seconds) */
@@ -58,7 +58,7 @@
 /* when the device was lost, when it is tried again, when the one that draws was
    opened (port_vk_milliseconds) */
 static long long port_vk_lost_at, port_vk_again_at, port_vk_opened_at;
-static int port_vk_losses_near;          /* losses in a row, each within a minute of the opening */
+static int port_vk_losses_near;          /* losses in a row, each after the first within a minute of reopening */
 static int port_vk_tries;                /* the tries to open it again since the loss */
 static unsigned long port_vk_loss_count[3];      /* devices lost, opened again, tries that failed */
 static int port_vk_hangs;                /* devices that hung in this run */
@@ -148,10 +148,9 @@ static int port_vk_broke(VkResult result, char const *what)
 	return 0;
 }
 
-/* The command buffers go first, with commands that were never given to the card,
-   as they name what is destroyed next. From here on nothing is out: no commands,
-   no count awaited (a visibility test whose count was still out keeps the one it
-   has: graphics_visibility.c), nothing carried */
+/* Releases the command buffers and clears pending commands, counts and carried data.
+   The buffers go first as even unsubmitted commands name what is destroyed next.
+   A visibility test still awaiting a count takes the software count or a guess (graphics_visibility.c). */
 static void port_vk_release_commands(void)
 {
 	PORT_VK_GO(vkDestroyCommandPool, port_vk_pool);
@@ -160,7 +159,7 @@ static void port_vk_release_commands(void)
 	port_vk_commands = NULL;
 	port_vk_current = 0;
 	port_vk_recording = port_vk_ahead_recording = 0;
-	port_vk_in_flight = 0;
+	port_vk_given_since_flush = 0;
 	memset(port_vk_pending, 0, sizeof(port_vk_pending));
 	port_vk_finished = port_vk_submitted;
 	port_vk_draws_given_last = port_vk_draw_now;
@@ -466,11 +465,10 @@ static void *port_vk_ask_main(void *unused)
 	return NULL;
 }
 
-/* Puts the question. While no card draws it is for the first card, and for another
-   one too once the first was gone for ten seconds; where the first came back and was
-   no good, the other one is asked for before it. While another card draws it is for
-   the first one alone. 0 when no thread could be made for it; as the program ends
-   nothing is asked, and it returns 1 */
+/* Starts a thread to see which card can be opened. While another card draws it tries only the first.
+   After a loss it allows another card after a wait, or tries another card first without that wait
+   if the first came back no good. Returns 0 if the thread cannot start.
+   At shutdown it returns 1 without starting a thread. */
 static int port_vk_ask_begin(void)
 {
 	int const others = port_vk_first_card_bad || port_vk_milliseconds() - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE;
@@ -671,15 +669,15 @@ void port_vulkan_again(void)
 		port_vk_lost = port_vk_on_other_card = 0;
 		fprintf(stderr, "graphics: the card's driver keeps a thread of the port as well: the processor draws from here on\n");
 	}
-	/* nothing to ask for: the first card draws, or none will any more. (The
-	   game's thread alone writes these) */
+	/* nothing to ask for: the first card draws, another keeps its place,
+	   or none will draw any more. (The game's thread alone writes these) */
 	if (!port_vk_lost && (!port_vk_on_other_card || port_vk_first_card_bad || port_vulkan_state <= 0))
 		return;
 	if (port_vk_lost && !port_vk_tries)
 	{
 		if (now < port_vk_again_at)
 			return;                      /* (short of memory: a moment later) */
-		/* in the frame of the loss, the card that was lost, at once (the
+		/* the first try on the game's thread: the card that was lost (the
 		   other one, when the first was only just back) */
 		port_vk_open_again(port_vk_on_other_card || port_vk_first_card_bad ? PORT_VK_TAKE_OTHER : PORT_VK_TAKE_FIRST);
 		return;
@@ -717,7 +715,7 @@ void port_vulkan_again(void)
    for, two seconds at most, by the steady clock; a thread that the driver keeps, or
    that ended with a lock, is left.
 
-   A driver that draws on this PC's processor gets ten seconds. On a slow or busy PC
+   A driver that draws on this PC's processor gets up to ten seconds. On a slow or busy PC
    it compiles one draw's shaders for longer than two, it always comes back, and its
    compiler crashes when the program's end takes its data away. It also gets them
    for what it was still doing when it was given up */

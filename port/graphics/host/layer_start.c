@@ -4,8 +4,8 @@
    every call the backend makes and reports what the interface's rules
    forbid; it comes for 64-bit programs alone.
 
-   Two of the runtime's calls are written for the port's 32-bit programs
-   alone; here they do nothing.
+   Two of the runtime's calls are written for 32 bits on x86.
+   Here they do nothing.
 
    With PORT_LAYER_WRONG set the program makes one call wrong on purpose (it
    asks for a device with a structure that is all zero, its type too) and ends.

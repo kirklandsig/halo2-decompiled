@@ -163,9 +163,9 @@ static int TEST_SYSTEM_CALL pc_peek(struct test_message *message, void *window, 
 	return any;
 }
 
-/* The mouse tests need fixed sizes to convert absolute positions to pixels.
-   Otherwise report Wine's sizes so the window can tell when to retry a
-   resize that Wine cut short. */
+/* Gives fixed sizes for the main display and desktop during the mouse tests
+   so they can convert absolute positions to pixels. Otherwise gives Wine's sizes
+   so the window can tell when to retry a resize that Wine cut short. */
 static int TEST_SYSTEM_CALL pc_metric(int index)
 {
 	return !pc.sizes ? system_metric(index) : index == 0 ? 1024 : index == 1 ? 768 : index == 78 ? 2944 :
@@ -187,8 +187,9 @@ static intptr_t TEST_SYSTEM_CALL pc_default(void *window, uint32_t message, uint
 	return system_default(window, message, wparam, lparam);
 }
 
-/* Install the stand-ins before opening the window. With old set, the four
-   newer DPI calls are absent and MapVirtualKeyA returns no scan code. */
+/* Installs stand-ins for Windows system calls before the window opens.
+   With old set, the newer DPI calls are absent and MapVirtualKeyA
+   returns no scan code. */
 static void pc_stand_ins(int old)
 {
 	static const struct
@@ -271,7 +272,7 @@ static void pc_post(unsigned virtual_key, int scan, int down)
 	system_post(test_window, down ? MESSAGE_KEY_DOWN : MESSAGE_KEY_UP, virtual_key, lparam);
 }
 
-/* the left control key and the right alt key, which the system queues as one press */
+/* the left control key and the right alt key, queued one after the other */
 static void pc_control_and_alt(int down)
 {
 	pthread_mutex_lock(&settle_lock);
@@ -374,8 +375,8 @@ static void pc_keys(int old)
 	test_check("keys", "all up: nothing held", nothing_held());
 }
 
-/* Read the pad with the mouse still until the previous motion drops
-   out of the window's speed sample. */
+/* Reads the pad with the mouse still to let the previous motion
+   drop out of the window's speed sample. */
 static void pc_settle(void)
 {
 	int i;
@@ -386,9 +387,9 @@ static void pc_settle(void)
 	}
 }
 
-/* Send count raw mouse reports starting at start_x, adding step_x each time.
-   Read the pad after each report and return the right stick's horizontal
-   value furthest from zero, with its sign. */
+/* Returns the right stick's horizontal value furthest from zero, with its
+   sign, during a series of raw mouse reports. Reads the pad after each
+   report, starting the mouse at start_x and adding step_x each time. */
 static int pc_moves(uint32_t flags, int count, int step_x, int start_x)
 {
 	int i, most = 0;
@@ -425,7 +426,7 @@ static void pc_mouse(int old)
 	test_check("mouse", "a place told again is no motion", pc_moves(1, 10, 0, 1000) == 0);
 	test_check("mouse", "nor is the first place on another count of the displays (all of them)",
 		pc_moves(3, 1, 0, 60000) == 0);
-	/* 15 of the desktop's 65,535 parts are two thirds of a pixel here */
+	/* 15 of the desktop's 65,535 parts are about two thirds of a pixel here */
 	test_check("mouse", "whose places turn it too, less than a pixel at a time added up", pc_moves(3, 60, 15, 60000) > 0);
 	pc.raw_fails = 1;
 	pc_settle();
@@ -456,7 +457,7 @@ static void pc_mouse(int old)
 	for (i = 0; i < 4; i++)
 		read_pad();
 
-	/* a button let go outside the window */
+	/* keeping the mouse's messages until the last button is up or the focus goes */
 	takes = pc.takes;
 	leaves = pc.leaves;
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
@@ -489,7 +490,7 @@ static void pc_pointer(void)
 	struct port_window_status status;
 	int clips;
 	test_check("pointer", "held inside the window with the focus", same_rect(&pc.room, &inside));
-	/* another program's own room for the pointer */
+	/* another program frees the pointer */
 	pc.room = pc_desktop;
 	pc.later += 300;
 	present_test_frame();

@@ -22,10 +22,10 @@ typedef __WCHAR_TYPE__ wchar_t;
    uses __forceinline as a hint. */
 #define __forceinline inline
 
-/* Keep the register and stack conventions the assembly expects. The game's
-   own functions are __fastcall whether a declaration says so or not. GCC has
-   no option for that default and would take a declaration that says so and
-   one that does not for two functions, so here none says it. */
+/* Keep the explicit __cdecl and __stdcall conventions. The game's
+   default is __fastcall. GCC has no option for that default and would
+   take a declaration that says so and one that does not for two
+   functions, so here neither says it. */
 #define __cdecl __attribute__((cdecl))
 #define __stdcall __attribute__((stdcall))
 #define __fastcall
@@ -57,21 +57,16 @@ static inline void _ReadWriteBarrier(void) { __asm__ __volatile__("" : : : "memo
    game names a label, so a computed goto to that label works here. */
 #define goto goto *&&
 
-/* Only a literal operator can handle the suffix on the number itself. */
-#if __cplusplus >= 201103L
-inline unsigned long long operator"" ui64(unsigned long long value) { return value; }
-#endif
-
 /* With -fshort-wchar GCC keeps its own 16-bit wchar_t for L literals.
    -fpermissive accepts the conversions to and from unsigned short. */
 
 #endif /* GCC */
 
-/* The game reaches some switch defaults marked __assume(0). Report
-   the location and continue instead of letting optimization discard
+/* If the game reaches a switch default marked __assume(0), report
+   the location and normally continue instead of letting optimization discard
    the path. Leave nonconstant arguments unevaluated in ordinary builds.
-   Two places are reached (contrail_rendering.cpp, light_shadow_constants.cpp):
-   there the source has a part for the port that runs the console's case. */
+   In contrail_rendering.cpp and light_shadow_constants.cpp the port
+   selects the console's case before the switch. */
 #ifdef __cplusplus
 #define PORT_ASSUME_TEXT(x) #x
 #define PORT_ASSUME_PREFIX(x) PORT_ASSUME_TEXT(x)
@@ -188,14 +183,20 @@ void __cdecl port_rcpss_xmm0_from(void);   /* rcpss xmm0, a real in memory */
 #define max(a, b) (((a) > (b)) ? (a) : (b))
 #endif
 
-#ifdef PORT_X86_IN_C_H
+/* (with the console's roundings the C body stands in the block's own place) */
+#if defined(PORT_X86_IN_C_H) && !defined(PORT_CONSOLE_FLOATS)
 #define PORT_TRUNCATE(x) x86_cvttss2si(x)
 #endif
 
-/* float_unit.py uses the contraction flag to identify game arithmetic.
-   xmmintrin.h clears it around the individually rounded vector calls.
+/* PORT_CONSOLE_FLOATS: this compile may round its floats where the console
+   does (float_unit.py). An ARM compile that does says so on its command line.
+   The contraction flag marks the game's own arithmetic for it; xmmintrin.h
+   and x86_in_c.h clear it around the steps that are rounded one by one.
    PORT_ROUNDED forces the precision of a float store. */
 #if defined(__clang__) && defined(__i386__)
+#define PORT_CONSOLE_FLOATS
+#endif
+#ifdef PORT_CONSOLE_FLOATS
 #pragma clang fp contract(fast)
 #endif
 #ifdef __cplusplus
@@ -210,8 +211,9 @@ static inline float port_rounded(float x)
 /* The port answers what include/mouse_aim.h has the game's source ask
    (port/window/mouse_look.cpp). */
 #define PORT_MOUSE_LOOK
-/* and what include/campaign_players.h and split_screen_detail.h do (port/runtime/console.c) */
+/* and what include/campaign_players.h, split_screen_detail.h and game_notes.h do (port/runtime/console.c) */
 #define PORT_CAMPAIGN_PLAYERS
 #define PORT_SPLIT_SCREEN_DETAIL
+#define PORT_GAME_NOTES
 
 #endif /* PORT_MSVC_H */

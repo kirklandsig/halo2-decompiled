@@ -1,7 +1,7 @@
 /* port/longrun/host/stand_in_clock.c: puts a program's steady clock forward, as a PC's sleep does on a system whose clock
    goes on in it (Windows). Loaded ahead of the C library (LD_PRELOAD), it adds the seconds that the file named by
    STAND_IN_CLOCK holds. A wait until a time by that clock is taken back by as much, so that it ends when it would have.
-   The date is left alone. trouble.py builds it for the 32-bit game and, for Wine's server, as a 64-bit library. */
+   The date is left alone. starts/stand_ins.py builds it for the 32-bit game and for Wine's server as a 64-bit library. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pthread.h>
@@ -62,7 +62,7 @@ __attribute__((constructor)) static void start(void)
 
 /* ---- how far the clock is put forward ---- */
 
-#define LOOKS 20 /* the file is read anew so many times a second */
+#define LOOKS 20 /* divisions of a second used to decide when to read the file anew */
 static int ahead;     /* seconds */
 static int looked_at; /* when the file was read last, counted in looks */
 
@@ -114,8 +114,8 @@ int clock_gettime_32(clockid_t clock, struct old_time *time)
 
 /* ---- the waits until a time ---- */
 
-/* A time by the clock put forward, as the host's clock has it. Not every call says by which clock its time is: one by the
-   date, which is decades past the steady clock's, stays */
+/* Converts a wait's deadline from the advanced steady clock back to the host's clock.
+   Some calls do not say which clock they use, so it leaves dates alone by recognizing how far ahead they are. */
 static struct timespec taken_back(const struct timespec *time)
 {
 	const int seconds = __atomic_load_n(&ahead, __ATOMIC_ACQUIRE);

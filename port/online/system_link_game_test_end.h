@@ -140,7 +140,7 @@ static bool vanishing(void)
 {
 	if (vanish_asked == VANISH_HOST)
 		return this_is_the_host();
-	return vanish_asked == VANISH_CLIENT && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
+	return vanish_asked == VANISH_CLIENT && this_is_the_last_client();
 }
 
 /* ends this copy's program, once it has told the checks it made */
@@ -164,7 +164,9 @@ static bool after_a_vanish(const char *directory)
 	long time_before = g_game_time_globals ? g_game_time_globals->game_time : -1, time_noticed = -1;
 	/* the ticks the clock ran after the session noticed, and how often it went
 	   back: a client that joins the new host's world begins the map anew, and
-	   its clock with it */
+	   its clock with it. main_restart_current_map (0x18e700) runs the map
+	   initializers again, including game_time_globals_initialize (0x1465b0).
+	   The world's block numbers continue across the restart */
 	long time_last = -1, ran_on = 0, restarts = 0;
 
 	/* the frames */
@@ -238,7 +240,7 @@ static bool after_a_vanish(const char *directory)
 }
 
 /* every copy, before the first game's end: the machine that is to go goes,
-   and the others play on; true when there is a game to end */
+   and the others play on; true also when the lone player's game has ended */
 static bool without_the_vanished(const char *directory)
 {
 	if (!vanish_asked || game_number != 1)
@@ -264,8 +266,7 @@ enum
 /* whether this copy is the late one */
 static bool late_one(void)
 {
-	return late_asked && !this_is_the_host() &&
-		port_link_test_setting_number("PORT_TEST_CLIENT", 1) == port_link_test_setting_number("PORT_TEST_MEMBERS", 2) - 1;
+	return late_asked && this_is_the_last_client();
 }
 
 /* the players with a unit in the last sample */

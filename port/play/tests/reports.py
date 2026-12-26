@@ -11,7 +11,7 @@ import time
 import zlib
 
 from harness import frame_time, map_letters, outcome, pictures, report
-from tests.common import HERE, ROOT, check, line, load_drive, scratch, write_bmp
+from tests.common import HERE, check, line, load_drive, scratch, write_bmp
 
 
 @check
@@ -39,7 +39,8 @@ def time_per_frame():
                 {"seconds": "29.50", "frames presented": "139"}, {"seconds": "40.00", "frames presented": "150"}]
     ft = frame_time.frame_time(samples, progress, 10.0, 29.5)
     assert ft["frames"] == 39 and ft["samples"] == 40 and abs(ft["ms per frame"] - 500.0) < 0.1, ft
-    assert ft["in every sample"] == ["main_loop_run_frame", "render_draw_game_views"], ft["in every sample"]
+    nearly_always = ft["in 95% of the samples or more"]
+    assert nearly_always == ["main_loop_run_frame", "render_draw_game_views"], nearly_always
     calls = dict((t["name"], (t["share"], t["ms per frame"])) for t in ft["game call into the port"])
     assert calls["c_text_widget::v4+0x1a8 -> port_vk_flush"] == (50.0, 250.0), calls
     assert calls["geometry_part_draw_triangles+0x2cd -> _D3DDevice_DrawIndexedVertices@12"] == (25.0, 125.0), calls
@@ -52,7 +53,7 @@ def time_per_frame():
     assert "39 frames in 19.5 s" in text and "250.0 ms  c_text_widget::v4+0x1a8 -> port_vk_flush" in text, text
     assert frame_time.frame_time(samples, progress, 50.0) is None, "a window with no sample gives nothing"
 
-    # Only frames 100 and 104 fall in the time window. Divide the change in each counter by four frames.
+    # Only the notes for frames 100 and 104 fall in the time window. Divide each counter's change by four frames.
     work = tempfile.mkdtemp(prefix="notes-", dir=scratch())
     try:
         notes = []
@@ -224,9 +225,9 @@ print(json.dumps(dict((n, letters.letter("maps/" + n)) for n in names)))
 
 @check
 def map_letters_side_by_side():
-    """Eight processes assign letters to the same 40 maps in different orders. All must agree with the shared key,
-    which must contain each name and letter once. A duplicate name keeps its first letter, but both letters remain
-    reserved. A stale lock can be reclaimed."""
+    """Checks that concurrent runs agree on a shared key with each map and letter listed once, even when the runs
+    request letters in different orders. A duplicate name keeps its first letter, but both letters remain reserved.
+    A stale lock can be reclaimed."""
     work = tempfile.mkdtemp(prefix="letters2-", dir=scratch())
     try:
         key = os.path.join(work, "k.tsv")
@@ -269,8 +270,8 @@ def map_letters_side_by_side():
 
 @check
 def readme_is_a_document():
-    """Check the length of the README and of its pages in docs/, their line widths, that they name each file and script, and that the
-    README has each section that a script cites, as a heading or as the words of a link.
+    """Check the length of the README and of its pages in docs/, their line widths, and that they name each file and script.
+    (tests/test_links.py looks for the headings that a script names.)
     Also check them and the folder's Python and text files for references to numbered rounds or lanes
     and lettered runs."""
     readme = open(os.path.join(HERE, "README.md")).read()
@@ -293,13 +294,3 @@ def readme_is_a_document():
     for name in os.listdir(os.path.join(HERE, "scripts")):
         stem = name[:-4]
         assert stem in text or stem.endswith("-slow") and stem[:-5] in text, "%s is not in README.md or docs/" % name
-    heads = [l.lstrip("#").strip() for l in readme.split("\n") if l.startswith("#")] + re.findall(r"\[([^\]]+)\]\(", readme)
-    cited = set()
-    for folder, _, files in os.walk(os.path.join(ROOT, "port")):
-        for name in files:
-            if folder.startswith(os.path.join(HERE, "scripts")):
-                told = re.sub(r"\n# ?", " ", open(os.path.join(folder, name)).read())
-                cited.update(re.findall(r'README\.md,\s+"([^"]+)"', told))
-    assert len(cited) >= 4, cited
-    missing = [c for c in sorted(cited) if not any(h.startswith(c) for h in heads)]
-    assert not missing, "sections that a script names and README.md does not have: %s" % missing

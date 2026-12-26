@@ -10,10 +10,10 @@
 # or two of the game's reads see it and again on every read from the third.
 # With frames of 1 to 6 s no hold is one move every time: tried against
 # measured frames, a hold of 3 or 3.5 s is one move in about 87 tries of 100,
-# and 3.5 s does better on a busier machine (README.md, "System link with two
-# copies"). The main menu's list wraps round, so two moves up from its first
-# entry reach the fourth. The start waits until the joining copy has had a
-# minute in the lobby.
+# and 3.5 s does better on a busier machine (port/play/docs/scripts.md, "System link
+# with two copies"). The main menu's list wraps round, so two moves up from its first
+# entry reach the fourth. The start waits until the joining copy has had a minute in the
+# lobby.
 60    press start-button 8    # title screen: start
 105   press a-button 8        # choose profile: A on the new profile (the first entry)
 150   press start-button 8    # profile name keyboard: start (ends it with the offered name)

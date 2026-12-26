@@ -14,8 +14,8 @@ int __cdecl atoi(const char *text);
 int __cdecl rand(void) PORT_MICROSOFT(rand);
 void *__cdecl calloc(size_t count, size_t size);
 void __cdecl free(void *address);
-/* The game declares its comparators __cdecl even in fastcall files.
-   Players see the order of ties in the lobby lists. */
+/* Sorts the array with the port's own qsort on every host so players see the same order of ties
+   in the lobby lists. The game declares its comparators __cdecl even in fastcall files. */
 void __cdecl qsort(void *base, size_t count, size_t size,
 	int (__cdecl *compare)(const void *, const void *)) PORT_RUNTIME(qsort);
 

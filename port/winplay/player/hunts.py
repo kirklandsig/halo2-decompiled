@@ -13,7 +13,7 @@ HUNT_FAR = 15.0                 # maximum distance for a direct approach
 LEVEL_HUNT_LEASH = 9.0          # beyond this radius, a direct approach must not lead farther from the stand
 HUNT_BLOCKED = 6                # give up after this many consecutive blocked pushes
 HUNT_NEARER, HUNT_STALE = 0.3, 8    # minimum improvement on the best distance, and pushes allowed without it
-HUNT_LET = 40.0                 # seconds to skip that enemy, doubling on each failure up to eight times this
+HUNT_LET = 40.0                 # seconds to skip that enemy on direct approaches, doubling on each failure up to eight times this
 HUNT_ASIDE = 80.0               # degrees to turn aside when blocked
 PLAN_HUNT_AGAIN = 60.0          # seconds before retrying an enemy after the planning limit
 PLAN_HUNT_FAR = 45.0            # initial search radius for a planned approach
@@ -71,7 +71,8 @@ class Hunts:
         return parts is not None and volume_inside(u, *parts)[0]
 
     def hunt_step(self, view, pad, now, second, r):
-        """Return True if the unit takes a step or the planner needs more time.
+        """Asks the unit to step toward an enemy or asks the planner for a way to one.
+        Returns True if it sends a walking push, requests a plan or waits for an answer or a retry.
         A plan ready to walk is left in self.kept for the caller's next pass."""
         h, u = self.hunt, r.get("unit centre")
         if self.flight_waited() or h is None or not self.fight_on or self.vital is None or u is None or \

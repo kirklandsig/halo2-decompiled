@@ -1,8 +1,8 @@
 /* How loud the rooms' echo comes back (reverb.c), for test.py. The room's
    four returns are made as the driver makes them (bins 15 to 18 to the
    positional bins 6 to 9), the first room is programmed at full level, and
-   one voice plays into the rooms' bin 10 and, for the recording, the centre
-   speaker's bin 2:
+   one voice plays into the rooms' bin 10 and, for the six-channel recording,
+   the center speaker's bin 2:
 
      echo_test KIND DECAY_MS
 
@@ -39,7 +39,7 @@ static void make(const char *kind, unsigned frames)
     uint32_t noise = 12345;
     for (unsigned i = 0; i < frames; ++i) {
         noise = noise * 1103515245u + 12345u;
-        double v = (double)(noise >> 16 & (2 * level - 1)) - level; /* its mean is nothing: a room keeps that longest */
+        double v = (double)(noise >> 16 & (2 * level - 1)) - level; /* its mean is near zero: a room keeps that longest */
         if (!strcmp(kind, "rumble")) {
             for (unsigned k = 0; k < 4; ++k)
                 v = kept[k] += part * (v - kept[k]);

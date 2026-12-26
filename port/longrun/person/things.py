@@ -4,7 +4,7 @@ import math
 import struct
 
 from person.body import (
-    EITHER_HAND, KIND_FLAGS, OBJECTS, PARENT, PLACE, POOL_COUNT, POOL_DATA, PUT_DOWN_BY, WEAPON,
+    EITHER_HAND, KIND_FLAGS, OBJECTS, PARENT, PLACE, POOL_HIGH_WATER, POOL_DATA, IGNORED_BODY, WEAPON,
     Reading, definition, thing)
 from rules.presses import SWAPS, TAKES
 
@@ -14,7 +14,7 @@ class Things:
         """Every thing of a kind: its handle, its address and the beginning of its record."""
         m = self.game.memory
         table = m.pointed(OBJECTS, POOL_DATA)
-        for i in range(max(0, min(m.pointed(OBJECTS, POOL_COUNT, "<i") or 0, 2048))):
+        for i in range(max(0, min(m.pointed(OBJECTS, POOL_HIGH_WATER, "<i") or 0, 2048))):
             head = m.bytes(table + 12 * i, 12)
             salt, _, kind, _, address = struct.unpack("<HBBII", head) if head else (0,) * 5
             raw = m.bytes(address, 0x80) if salt and kind == wanted and address else None
@@ -35,7 +35,7 @@ class Things:
     def lying(self, flag=0, carried=False):
         """Return nearby weapons with all FLAG bits set, nearest first, in about() order.
         Exclude the kind in the right hand. With CARRIED, exclude every kind the player carries,
-        since the game can take just the ammunition. Also exclude weapons this player dropped last
+        since the game can take just the ammunition. Also exclude weapons still ignoring this player after a drop
         (player_interaction_consider_weapon in src/player_interaction.cpp)."""
         m, at = self.game.memory, Reading(self.game)
         # The first word of an object identifies its kind.
@@ -44,7 +44,7 @@ class Things:
 
         def other(address, raw):
             return struct.unpack_from("<I", raw, 0)[0] not in mine and \
-                m.word(address + PUT_DOWN_BY, "<i") != at.unit and \
+                m.word(address + IGNORED_BODY, "<i") != at.unit and \
                 (m.word(definition(m, raw) + KIND_FLAGS) or 0) & flag == flag
         return self.about(WEAPON, other)
 
@@ -67,7 +67,8 @@ class Things:
         return False
 
     def swap_at_one(self):
-        """Approach weapons in turn. Try the swap once the game consistently offers the weapon we approached."""
+        """Tests whether holding E swaps the player's weapon for one on the ground.
+        Approaches weapons in turn until the game consistently offers the one the player approached."""
         tried = set()
         while len(tried) < 6:
             near = [w for w in self.lying(carried=True) if w[1] not in tried]

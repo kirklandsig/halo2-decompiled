@@ -9,7 +9,7 @@
 # WORK must be new or empty. It holds the source, build and staged installation.
 # OUT receives the two libraries, FFmpeg's licence text and the build details.
 #
-# Nothing is fetched and nothing is installed.  Only parts under the LGPL,
+# Nothing is fetched and installation stays under WORK.  Only parts under the LGPL,
 # version 2.1 or later, are built: the script stops if the source's own
 # configure step names another licence.
 

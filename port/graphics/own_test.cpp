@@ -120,8 +120,9 @@ static int picture_of(kept const &k, int stage)
 
 /* ---- drawing ---- */
 
-/* Send v9 to both the colour and specular outputs (3 and 4), and v2 to v5
-   to the four texture outputs. The vertex position is in pixels. */
+/* Loads the test's vertex program for rectangles drawn in pixel coordinates.
+   It sends each corner's color to both the color and specular outputs and
+   each stage's texture coordinates to its own output. */
 static void use_own_program(void)
 {
 	static own_move const moves[5] = { { 2, 9 }, { 3, 10 }, { 4, 11 }, { 5, 12 }, { 9, 4 } };
@@ -287,8 +288,9 @@ static unsigned long made_at_draws(void)
 	return counts[4];
 }
 
-/* Draw one pass per cell. Store each cell's checksum in sums and the number
-   of pipelines made at its draw in made. Return the total made at these draws. */
+/* Draws every pass in a cell of its own and returns the total number of
+   attempts to make pipelines at these draws. For each pass it records the cell's
+   checksum in sums and the number of attempts at its draw in made. */
 static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 {
 	enum { ACROSS = 10, DOWN = 8, CELLS = ACROSS * DOWN };
@@ -386,8 +388,8 @@ int main(int count, char **words)
 			pass_errors += memcmp(&passes[i], &passes[k], sizeof(passes[i])) == 0;
 	TEST_CHECK("own", "no pass is in the table twice", pass_errors == 0);
 
-	/* "turn": how many of the file's shapes are made when the last of the
-	   game's own is */
+	/* "turn": how many of the file's shapes are made when the game's own
+	   are ready or the wait ends */
 	if (count > 2 && !strcmp(words[2], "turn"))
 	{
 		unsigned long list[5];
@@ -414,7 +416,7 @@ int main(int count, char **words)
 		printf("pass %d %08lx %lu\n", i, sums[i], made[i]);
 	port_vulkan_own_counts(own);
 	printf("own %d %lu %lu %lu %lu\n", pass_count, own[0], own[1], own[2], at_draws);
-	/* the pipelines drawn with go too; then a level comes, and all is drawn twice more */
+	/* the pipelines drawn with may go too; then a level comes, and all is drawn twice before the next level */
 	quiet(64);
 	port_vulkan_pipeline_counts(given);
 	levels = port_own_passes(PORT_OWN_LEVELS, rank, count_pass, NULL);

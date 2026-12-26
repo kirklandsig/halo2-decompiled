@@ -72,8 +72,9 @@ class Bench:
     jobs = 4                # runs that go on at once where nothing is timed
 
     def __init__(self, host, nm, device, env, log):
-        """HOST: the command for the port's C files. DEVICE: the objects by name, of the device, the runtime and
-        observe_test.c"""
+        """Set up the Linux test bench and clear the runs directory.
+        HOST is the command for the port's C files. DEVICE holds the objects of the device, the runtime and
+        observe_test.c by name."""
         self.host, self.nm, self.device, self.env, self.log = host, nm, device, env, log
         self.programs, self.numbers = {}, itertools.count(1)
         self.folder = fresh_folder(self.out / "runs")

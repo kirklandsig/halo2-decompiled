@@ -90,7 +90,8 @@ def echo_part(bench, check):
 
 
 def late_field_density(speakers, delay):
-    """Check for an isolated peak, too few early returns or too much correlation between speakers."""
+    """Check that a click's late field is dense from the start and differs between speakers.
+    Look for an isolated peak, too few early returns or too much correlation between speakers."""
     loud = [sum(v * v for heard in speakers for v in heard[i:i + 48]) for i in range(delay, len(speakers[0]) - 48, 48)]
     most = max(range(len(loud)), key=loud.__getitem__)
     around = loud[max(0, most - 10):most] + loud[most + 1:most + 11]
@@ -133,7 +134,9 @@ def tone_level(heard, hz, first=9600, count=9600):
 
 
 def tone_pitch(heard, near, first, count=4800):
-    """The frequency of a tone near NEAR, by how far its phase turns between two stretches of 0.1 s"""
+    """The frequency of a tone near NEAR, by how far its phase turns between two stretches of 0.1 s.
+    The calculation assumes COUNT is 4,800 frames.
+    """
     a, b = (tone_level(heard, near, start, count) for start in (first, first + count))
     turned = (cmath.phase(b / a) - 2 * math.pi * near / 10 + math.pi) % (2 * math.pi) - math.pi
     return near + turned / (2 * math.pi) * 10

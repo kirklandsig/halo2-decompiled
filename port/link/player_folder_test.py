@@ -11,7 +11,7 @@ Commands that run different parts can run at the same time.
 
 folders  Check the files, dates, permissions, line endings, licence and commit in the folders and archives.
          Two builds must give identical bytes. Check that the command refuses invalid programs and reports
-         names and paths from the build machine. Try each name in every file in UTF-8 and UTF-16LE.
+         names and paths from the build machine. Try each name in the test files in UTF-8 and UTF-16LE.
          Check Linux library requirements and package advice on Debian, Ubuntu, Fedora and Arch.
          Check the build name and settings in the start files and Windows program.
 linux    Start play.sh with simulated desktop dialogs and in a terminal. Try disc images, folders, remembered
@@ -26,8 +26,8 @@ pc       Use bubblewrap (bwrap) to hide selected 32-bit libraries. Check the mes
 other    Run check-pc.sh and launch the menu entry made by play.sh on the installed GNOME and KDE Flatpak
          platforms with their 32-bit libraries. GNOME uses gio and KDE uses its own menu entry parser.
 game     Run FILE from a read-only folder with the libraries listed in LACKING missing in turn. Also try
-         the desktop menu entries on the available Flatpak platforms. Check the message and exit status
-         or continued play against LACKS, and check for crashes. Each run takes about a minute.
+         the desktop menu entries on the available Flatpak platforms. Check the message against LACKS
+         and, outside Flatpak, the exit status or continued play. Check for crashes. Each run takes about a minute.
          Use --only to select cases.
 """
 import argparse
@@ -158,6 +158,8 @@ def check_what_is_in(check, made):
         check("%s: the page on a closed window, and where the settings are listed" % system,
               "a level of a campaign that you play alone, the game first saves it" in words and
               "is port/docs/settings.md in the source" in words)
+        check("%s: the page on map packs" % system, "Make a folder named content beside the maps folder of your copy" in words and
+              "d has the files copied from your disc's image" in words)
 
 
 def check_windows_folder(check, folder, packed, files):
@@ -399,7 +401,7 @@ class Player(first.Place):
 
 def read_terminal(child, terminal, at=None, typed=b"", seconds=60):
     """Return (exit status, terminal output as bytes). Send typed once when the output contains at.
-    Kill the child if the terminal stays open past the time limit."""
+    Kill the child if the terminal stays open past the time limit. Close the terminal and reap the child."""
     seen, until = b"", time.time() + seconds
     while time.time() < until:
         if not select.select([terminal], [], [], 1)[0]:
@@ -592,7 +594,7 @@ class WindowsPlayer:
             (saves / "data-folder.txt.part").mkdir(parents=True)
 
     def run(self, start):
-        """One start, by a batch file of its own. Wine is waited for, never stopped: every program here ends by itself."""
+        """One start, by a batch file of its own. Wait for Wine for up to 15 minutes, then stop it."""
         w, top, at = first.windows_path, self.base / (start.again or start.name), self.base / start.name
         command = w(top / "halo2 (new)" / ("halo2-port.exe" if start.how == "itself" else "play.cmd"))
         screen, status = w(at.with_name(start.name + ".screen")), w(at.with_name(start.name + ".status"))
@@ -916,18 +918,18 @@ LACKING = {
     "the graphics loader": (("libvulkan.so*",), "The graphics drivers' loader (Vulkan) is not here in its 32-bit form",
                             ("libvulkan1:i386", "vulkan-loader.i686", "lib32-vulkan-icd-loader", "libvulkan1-32bit")),
     "every graphics driver": (("libvulkan_*", "libGLX_nvidia*"), "No graphics card's driver is here in its 32-bit form", ()),
-    "the desktop's sound library": (("libpulse-simple*",), "The sound card's library (ALSA) is here in its 32-bit form; the desktop's",
+    "the desktop's sound library": (("libpulse.so*",), "The sound card's library (ALSA) is here in its 32-bit form; the desktop's",
                                     PULSE_PACKAGES),
-    "both sound libraries": (("libpulse-simple*", "libasound.so*"), "No sound library is here in its 32-bit form", PULSE_PACKAGES),
+    "both sound libraries": (("libpulse.so*", "libasound.so*"), "No sound library is here in its 32-bit form", PULSE_PACKAGES),
     "the music's decoder": (("libavcodec*",), "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form",
                             ("libavcodec6", "libavcodec-free.i686", "lib32-ffmpeg", "libavcodec62-32bit")),
 }
 
 
 class PC:
-    """Run programs under bubblewrap without a display or network.
-    The 32-bit library folder links to the host libraries that do not match the patterns in lacks.
-    Each PC has its own loader cache and writable home (OWN). The game folder and supplied copy are read-only."""
+    """Simulate a PC missing the 32-bit libraries matched by lacks, using bubblewrap without a display or network.
+    Replace OUT/name with a fresh setup that has its own loader cache and writable home (OWN).
+    The game folder and supplied copy are read-only."""
     FOLDER, COPY, OWN = ("/%s/player/" % "home" + name for name in ("My games/Halo 2", "my copy", "own"))
     ANY = ["bwrap", "--unshare-all", "--die-with-parent"]
 
@@ -1053,7 +1055,7 @@ if os.fork() == 0:
     os.chdir(os.path.expanduser("~"))
     os.execvp(command[0], command)
 """
-# a desktop's session: the entry is started, and the game it starts is ended after so many seconds, or ends by itself
+# a desktop's session: the entry is started, and the game is sent an interrupt after so many seconds if still running
 SESSION = """\
 # generated by port/link/player_folder_test.py
 import os, signal, subprocess, sys, time
@@ -1097,9 +1099,8 @@ def other_system(desktop):
 
 
 class OtherPC(PC):
-    """a PC with flatpak's system in the place of this PC's: another C library, no package of any family, no folder in
-    common with this one but the kernel's. A stand-in for zenity answers what the player is asked, once: default.xbe in
-    COPY"""
+    """a PC with Flatpak's system in the place of this PC's: another C library and no host system folders under /usr.
+    A stand-in for zenity answers what the player is asked, once: default.xbe in COPY"""
 
     def __init__(self, desktop, name, folder, copy=None, xbe=None):
         self.desktop, self.parts = desktop, other_system(desktop)
@@ -1171,9 +1172,9 @@ def check_other(check):
     if not desktops:
         return "skipped (no bubblewrap, or no flatpak platform with its 32-bit part)"
     folder = made(NAME, linux_program())
-    # (the first start's program is one for this PC alone, which the maker refuses)
+    # (the first start's program can need a newer C library than the maker allows)
     (folder / "halo2-port").write_bytes(first.build(ROOT / "port").read_bytes())
-    PC.FOLDER = PC.FOLDER.replace("Halo 2", NAME)                # (the entry's reader has every sign to undo)
+    PC.FOLDER = PC.FOLDER.replace("Halo 2", NAME)                # (the entry's reader has every sign to undo; later PCs keep this name)
     copy = first.make_folder(OUT / "copy", first.game_files())
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         for done in [pool.submit(check_other_one, check, desktop, folder, copy) for desktop in desktops]:

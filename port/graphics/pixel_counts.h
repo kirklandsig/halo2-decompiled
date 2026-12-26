@@ -7,7 +7,7 @@
 enum port_vulkan_pixel_count
 {
 	/* the draws made; then those left to the software path, by the reason: the
-	   shader was refused, a texture could not be had, the depth buffer, any other */
+	   shader or pipeline could not be had, a texture could not be had, the depth test or buffer, any other */
 	PORT_VKP_DRAWN, PORT_VKP_SHADER, PORT_VKP_TEXTURE, PORT_VKP_DEPTH, PORT_VKP_OTHER,
 	/* of the draws made, those in the depth buffer's pass alone, as they write
 	   no colour (the light passes' casters among them) */

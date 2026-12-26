@@ -228,12 +228,35 @@ int saves_folder(char *folder, size_t size)
 	return SAVES_USERS;
 }
 
-/* that folder in words with no folder's name in them, to stand after "in" */
+/* Describes the saves folder without naming the player, in words that fit after "in". */
 const char *saves_words(int kind)
 {
 	return kind == SAVES_BESIDE ? "\"drives\" beside the game's program" : kind == SAVES_USERS ?
 		"\"halo2-port\" in your programs' data (type %LOCALAPPDATA% into the Explorer's address line)" :
 		kind == SAVES_NAMED ? "the folder that HALO2_PORT_ROOT names" : "its folder for saves and settings";
+}
+
+/* the copy the program wrote down beside the saves
+   (port/link/first_start.c): 1, or 0 when there is none */
+int remembered_copy(char *folder, size_t size)
+{
+	char saves[PATH_ROOM], path[PATH_ROOM + 32];
+	FILE *file;
+	size_t length;
+	*folder = 0;
+	if (saves_folder(saves, sizeof(saves)) < 0)
+		return 0;
+	snprintf(path, sizeof(path), "%s\\data-folder.txt", saves);
+	file = fopen(path, "rb");
+	if (!file)
+		return 0;
+	if (!fgets(folder, (int)size, file))
+		*folder = 0;
+	fclose(file);
+	for (length = strlen(folder); length && (folder[length - 1] == '\n' || folder[length - 1] == '\r'); length--)
+		;
+	folder[length] = 0;
+	return length != 0;
 }
 
 unsigned long attributes(const char *path)
@@ -317,7 +340,7 @@ static void *open_key(const struct settings_calls *calls, int of_pc, const char 
 	return calls->open((void *)(uintptr_t)(of_pc ? 0x80000002u : 0x80000001u), wide, 0, 0x20119, &opened) == 0 ? opened : NULL;
 }
 
-/* a value as text: words as they are, a number in decimal */
+/* a value as text: words in narrow's letters, a number in decimal */
 static void value_text(char *text, size_t size, unsigned long kind, const void *data, unsigned long bytes)
 {
 	port_wide wide[SETTING_ROOM];
@@ -334,12 +357,13 @@ static void value_text(char *text, size_t size, unsigned long kind, const void *
 	}
 }
 
-/* the values of a key, one after another: 1 with the index's text, 0 past
-   the last; name NULL, or the one value to read (at index 0) */
+/* the values of a key, one after another: 1 even for a value too long to show,
+   0 past the last; name NULL, or the one value to read regardless of index */
 int setting_at(int of_pc, const char *key, const char *name, unsigned long index, char *text, size_t size)
 {
 	static unsigned char data[SETTING_ROOM * 2];
 	static const char *opened_name;
+	static int opened_of_pc;
 	static void *opened;
 	const char *file_name = port_setting("PORT_PC_CHECK_REGISTRY");
 	const struct settings_calls *calls;
@@ -378,13 +402,14 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 	calls = settings();
 	if (!calls)
 		return 0;
-	/* the same key stays open from one value to the next */
-	if (opened_name != key)
+	/* the same key stays open from one value to the next. The PC and the user can have one of the same name */
+	if (opened_name != key || opened_of_pc != of_pc)
 	{
 		if (opened)
 			calls->close(opened);
 		opened = open_key(calls, of_pc, key);
 		opened_name = key;
+		opened_of_pc = of_pc;
 	}
 	if (!opened)
 		return 0;

@@ -87,7 +87,7 @@ def callee_pops(mangled, demangled, ms_names, cdecl_default):
     m = C_DECORATED_RE.match(mangled) if ms_names else None
     if m:
         n = int(mangled.rsplit("@", 1)[1])
-        # a fast call's first two dword arguments travel in registers
+        # assume a fast C call passes its first two dwords in registers
         return (n if mangled.startswith("_") else max(0, n - 8)), False
     if not ms_names:
         return (0 if cdecl_default else None), False

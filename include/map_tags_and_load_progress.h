@@ -203,7 +203,8 @@ bool __fastcall cache_files_load_map(char const *map_name);
 void __fastcall cache_files_dispose_map(void);
 
 /* Reads the structure and optional lightmap together in whole sectors. Returns false on a failed read or
-   missing sbsp signature. Only success replaces the tag addresses. */
+   missing sbsp signature, in the PC version also for a section that the game's tables have no room for.
+   Only success replaces the tag addresses. */
 bool __fastcall cache_files_load_structure_bsp(s_structure_bsp_reference *bsp);
 
 /* The geometry cache must release each tag's streamed blocks before its address is cleared. */

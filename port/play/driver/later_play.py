@@ -6,13 +6,12 @@ from driver import watches
 from driver.conditions import At, device_value, global_place
 from driver.geometry import box, centre, flat, inside
 from driver.later_rides import OFFER
+from driver.level_changes import KEPT
 from driver.levels import later
+from driver.look import LET_GO
 
-# ticks inside a volume before its wait counts as passed: a script asks once in 30 at the most
+# ticks inside a volume before its wait counts as passed: a script asks once a second by default
 INSIDE = 45
-# what outlives a level's end
-KEPT = ("difficulty", "last_log", "prev_tick", "every", "lvl", "lvl_tick", "gone", "l2", "pace", "menus_done", "clock",
-        "made", "apart")
 SHIP, SHIP_GOAL = 86, 6031  # the ninth level's first ship, and the goal behind its ride
 BEGINS_ANEW = ("again", "lost", "dropped")              # conditions after which a wait goes back to its first step
 WITH_PLACE = ("use", "stand", "fall", "leap", "spring", "board", "aboard", "take", "fly", "land")
@@ -64,11 +63,9 @@ class LaterPlay:
         self.later_watch(level)
 
     def later_watch(self, level):
-        """The globals and devices the level's waits ask for, and its volumes past those that every run watches."""
-        want = [watches.box_spec(g % 1000, f) for g in level["goals"] if isinstance(g, int) and
-                g % 1000 >= watches.VOLUME_COUNT_WATCHED
-                for f in watches.BOX_FIELDS]
-        devices = set()
+        """Sets up the extra reads the driver needs for the level's waits, including the globals, devices,
+        moving objects and parked vehicles."""
+        want, devices = [], set()
         for step in (step for steps in level["waits"].values() for step in steps):
             what, about, *_ = step_parts(step)
             if what == "use" and isinstance(about[0], int):
@@ -149,13 +146,13 @@ class LaterPlay:
         """The level's own last script has what it waits for."""
         if self.s.get("later_over") != goal:
             self.s["later_over"] = goal
-            self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+            self.send(LET_GO)
             self.log(
                 "%.1f s t%d: the level's own last script has what it waits for: its scene is watched, nothing pressed" %
                 (seconds, tick))
 
     def board_again(self, tick):
-        """The ship has gone without the unit: back to the goal of its control."""
+        """The ship is still near where the unit boarded it: back to the goal of its control."""
         s = self.s
         s["passed"].pop()
         s["goal"] -= 1
@@ -168,8 +165,8 @@ class LaterPlay:
         return isinstance(v, int) and bool(v >> 8 & 0xff)
 
     def to_volume(self, seconds, tick, reads, pos, fw, goal):
-        """The walk to a volume and the stand in it. The last one counts with the first tick, for its script takes the
-        unit away; so do those that the level names "at once"."""
+        """The walk to a volume and the stand in it. A volume just before the level's end counts with the first tick,
+        as do those the level names "at once". An unread volume counts as passed."""
         s, level = self.s, self.later_level()
         last, at_once, volume = goal == level["goals"][-2], goal in level.get("at once", ()), box(reads, goal % 1000)
         if at_once and self.taken_away(seconds, tick, pos, goal, volume):
@@ -209,12 +206,12 @@ class LaterPlay:
     # ---- the steps of a wait
 
     def step_now(self, goal, tick):
-        """The step a wait is at, as (its index, since when). After a set back the waits begin anew: what a step had
-        done is undone; and so does one whose list has got shorter, by files that were loaded again."""
+        """The step a wait is at, as (its index, since when). After a set back the waits begin anew, as does one
+        whose step is past the end of its list after the files are loaded again."""
         s, at = self.s, self.s.setdefault("later_step", {})
         if s.get("step_tick", tick) > tick + 50:
             at.clear()
-            self.forget(("stepped_back", "used_at", "leapt_at", "later_hop"))
+            self.forget(("stepped_at", "used_at", "leapt_at", "later_hop"))
         s["step_tick"] = tick
         n, since = at.get(goal, (0, tick + 1))
         if since > tick or n >= len(self.later_level()["waits"][goal]):

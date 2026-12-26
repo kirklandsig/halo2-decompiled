@@ -4,7 +4,8 @@
      graphics_pixel.c       a draw's state, and a pixel's texture stages, tests and
                             blend step by step, one pixel at a time: the plain
                             way, which every shorter one is held against; with
-     graphics_samplers.c    the stages' textures, read one place at a time, and
+     graphics_samplers.c    a stage's texture and its states made one record,
+     graphics_texel_reads.c   its texels and filtered reads, one place at a time, and
      graphics_pixel_colour.c  the colour program, one pixel at a time
      graphics_plan.c        what is worked out once a draw; its head names the
                             files that take a draw's pixels through it
@@ -20,7 +21,7 @@
 
 #include "graphics_stages.h"
 
-/* ---- a stage's texture and its texels (graphics_samplers.c) ---- */
+/* ---- a stage's texture and its texels (graphics_samplers.c, graphics_texel_reads.c) ---- */
 
 /* how a format's texel is read: the bytes it takes (or the block kind) and
    its channels */
@@ -143,7 +144,7 @@ static inline int port_address(DWORD mode, long i, DWORD size, DWORD *out)
 /* a float's whole number as a long; for one a long cannot hold (no number or
    an infinity, which a vertex program's coordinate can be) the lowest long,
    as the processor's own conversion gives it: the address mode then brings
-   it into the level */
+   it into the level or to the border */
 static inline __attribute__((always_inline)) long port_texel_whole(float value)
 {
 	return value >= -2147483648.0f && value < 2147483648.0f ? (long)value : -2147483647L - 1;
@@ -276,7 +277,7 @@ enum
 #define LOD_AND(a, b) ((a) && (b))
 #define LOD_SEL(condition, a, b) ((condition) ? (a) : (b))
 #pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunused-function"   /* (each file calls some of them) */
+#pragma clang diagnostic ignored "-Wunused-function"   /* (some files call only a few of them) */
 #include "graphics_lod.h"
 #pragma clang diagnostic pop
 #pragma STDC FP_CONTRACT DEFAULT
@@ -371,15 +372,15 @@ struct port_plan_level;
 struct port_kept_level;
 
 /* a level's read at u, v in texels (port_sample's: the nearest texel, or
-   the four around it weighed), made for the level's way of reading and
-   its texel format, so neither is decided again at each texel */
+   the four around it weighed), made for the level's way of reading and,
+   for the common formats, its texel format too */
 typedef port_vec (*port_plan_reader)(struct port_plan_level const *l, float u, float v, struct port_plan_band *b,
 	DWORD stage);
 
-/* four or eight pixels' reads of their levels as 32-bit words ("a span's
-   pixels side by side from end to end" in graphics_wide.c): each lane's four
-   texels together, a volume's second four PORT_WIDE_MOST_LANES further on;
-   with POINT the first alone */
+/* four or eight pixels' reads of their levels as 32-bit words
+   (graphics_wide.c): each lane's four texels together, a volume's second
+   four PORT_WIDE_MOST_LANES further on; with HOW's low bit set or a
+   volume's POINT set, the first alone */
 #define PORT_WIDE_MOST_LANES 8
 struct port_wide_places;
 struct port_wide_tile;
@@ -419,8 +420,8 @@ struct port_plan_level
 	   (port_plan_band's palettes and alphas): 4 for an odd level, 0 for an
 	   even one, so the two levels a pixel weighs keep their blocks apart */
 	unsigned slots;
-	/* the level's texels kept worked out (port_kept_of): NULL, no band has
-	   asked yet; port_kept_none, the draw reads the memory */
+	/* the level's texels kept worked out (port_kept_of): NULL, the choice
+	   is still open; port_kept_none, the draw reads the memory */
 	struct port_kept_level const *kept;
 };
 
@@ -428,7 +429,7 @@ struct port_plan_level
 
 struct port_plan_texture
 {
-	/* the stage's flat reads (mode 1 or 9 on a texture that is no cube
+	/* the stage's flat reads (mode 1, 6 or 9 on a texture that is no cube
 	   map and no depth texture) go through the levels below */
 	int fast;
 	float numbers[8];                /* port_stage_lod_numbers' */
@@ -437,8 +438,8 @@ struct port_plan_texture
 	   (port_sampler_face_level's: the face's bytes, the edges clamped) */
 	int cube_fast;
 	struct port_plan_level faces[6][PORT_SAMPLER_LEVELS];
-	/* the stage's reads as words (neither: it is off, or goes pixel by
-	   pixel), whether every alpha they give is 1, and how many of the
+	/* the stage's reads as words (neither: it is off, reads a depth map
+	   or goes pixel by pixel), whether every alpha they give is 1, and how many of the
 	   parts, from the red on, are the red (0: they differ); and a swizzled
 	   volume's places: each level's columns, rows and slices spread to
 	   their own bits of a texel's place */
@@ -450,14 +451,14 @@ struct port_plan_texture
 	   (as a level's wrap_u and wrap_v) */
 	int shadow;
 	int shadow_wrap[2];
-	/* the parts the eight-pixel combiners read (a bit each), and those
-	   with the parts that are copies or 1; every one where the
-	   combiners run another way */
+	/* the parts the eight-pixel combiners read or FED asks for (a bit
+	   each), and those with the parts that are copies or 1; every one
+	   where the combiners run another way */
 	int parts, held;
 	/* those of PARTS that are no copy of another and not 1 */
 	int own;
-	/* the parts a later stage's dot product reads of this stage's texel (a
-	   bit each), whatever the combiners read */
+	/* the parts a later stage's dot product or the alpha kill reads of
+	   this stage's texel (a bit each), whatever the combiners read */
 	int fed;
 	/* the address modes past the clamp and the wrap on a power of two: 1,
 	   the border along u; 2, along v; 8, along a volume's w; 4, one the
@@ -648,12 +649,12 @@ struct port_pixel_plan
 	   (port_plan_alike_of) */
 	unsigned alike;
 	float alike_value[PORT_TEXTURE_STAGES][4];
-	/* the draw leaves a pixel's colour as it was where one of its texels,
-	   or one of the corners' colours, is black or has an alpha of 0
-	   (port_pixel_plan_dark): 1, the parts of each texture stage's texel
-	   and then of V0 and V1 (a bit each; 0: it does not say) that must all
-	   be 0 for it, the stages in the order they are read, and how many of
-	   them are always read */
+	/* the draw leaves a pixel's colour as it was where a texel or a
+	   corner's colour is black or has an alpha of 0, or two texels are
+	   black together (port_pixel_plan_dark): 1, the parts of each stage's
+	   texel and then of V0 and V1 that must all be 0 (a bit each; 0: it
+	   does not say), the pairs of stages, the stages in the order they
+	   are read, and how many of them are always read */
 	int dark;
 	unsigned char dark_parts[PORT_TEXTURE_STAGES + 2], dark_twos[PORT_TEXTURE_STAGES];
 	DWORD dark_order[PORT_TEXTURE_STAGES], dark_read;
@@ -661,7 +662,7 @@ struct port_pixel_plan
 	   which comes from the stages' coordinates and their changes at the
 	   pixel */
 	int points;
-	/* the draw's combiners as machine code (NULL: none, the span's
+	/* the draw's four-pixel combiners as machine code (NULL: none, the span's
 	   combiners run port_span_combine), and whether each span runs both and
 	   compares them (HALO2_PORT_PIXEL_CODE=check) */
 	void (*code)(port_vec (*s)[4]);
@@ -721,8 +722,10 @@ void port_plan_report_difference(char const *what, struct port_pixel_state const
 /* graphics_plan_reads.c */
 void port_plan_readers_of(struct port_plan_level *l);
 float port_plan_cube_rho(float const point[3][4], float width, float height);
+/* Fills a pixel's texture registers when every stage in use reads a flat texture through the plan. */
 void port_plan_textures_flat(struct port_pixel_plan const *plan, struct port_plan_band *bb,
 	struct port_pixel_state const *state, float const texture[4][4], port_vec *r);
+/* Runs a pixel's texture stages and puts their results in the registers for the color program. */
 void port_plan_textures(struct port_pixel_plan const *plan, struct port_plan_band *bb,
 	struct port_pixel_state const *state, float const texture[4][4], port_vec *r);
 
@@ -849,7 +852,7 @@ static inline __attribute__((always_inline)) void port_wide_block_texels(uint32_
 	}
 }
 
-/* a texel's bytes as a word */
+/* a texel's bytes as a word; unhandled kinds here and below count as P8 */
 static inline __attribute__((always_inline)) uint32_t port_wide_word(struct port_sampler const *s, int kind,
 	BYTE const *p)
 {
@@ -886,7 +889,7 @@ int port_wide_own(struct port_plan_texture const *t);
 
 /* a step's work. A sum, a product or a bound with a number has the number in
    the step; one that is chosen or given out is put in a place first. Two
-   steps are one where the second alone reads what the first makes: a product
+   steps can be one where the second alone reads what the first makes: a product
    and what is added to it, the two bounds of a value */
 #define PORT_DO_WORKS(work) \
 	work(ADD) work(ADD_NUMBER) work(SUB) work(NUMBER_SUB) work(MUL) work(MUL_NUMBER) work(MUL_ADD) work(MUL_ADD_NUMBER) \
@@ -929,7 +932,7 @@ struct port_kept_level
 	size_t room;                         /* the memory of both, 0: none */
 	void *memory;
 	unsigned long checked;               /* the time it was last found right (0: ask again) */
-	unsigned long seen, last;            /* the beats a band last asked for it, and its last read that counted */
+	unsigned long seen, last;            /* the beats it was last marked in use, and its last read that counted */
 	unsigned times, changes;
 	int busy, written, retired;
 	int alike;                           /* every texel is the first one's word */

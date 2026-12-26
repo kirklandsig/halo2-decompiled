@@ -1,5 +1,5 @@
-/* Include this after the game's source files. Define port_test() and call port_check() for each condition.
-   main returns zero if every check passes. */
+/* Supplies the test runner and checks shared by the console results tests. Each test includes this header
+   after the game's source files and calls port_check() from port_test(). main returns zero if every check passes. */
 
 extern "C" int __cdecl printf(char const *, ...);
 

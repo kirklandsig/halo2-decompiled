@@ -34,9 +34,9 @@ static unsigned long const port_roots[][21] =
 	  0x3f37e256, 0x3fdafadb, 0x3f865e29, 0x3f51473e, 0x3f7468d8 }
 };
 
-/* sound_get_position_gain rounds each product and sum before taking the square root.
-   Return whether PORT_ROUNDED gives a different root from the explicit volatile stores.
-   Keep this function separate so the compiler cannot reuse products from the unrounded calculation. */
+/* Returns whether PORT_ROUNDED gives a different vector length from rounding each product and sum
+   with volatile stores, as sound_get_position_gain requires.
+   A separate function keeps the compiler from reusing products from the unrounded calculation. */
 static __declspec(noinline) bool port_stored_sum_differs(real const *in)
 {
 	real volatile first = in[0] * in[0], second = in[1] * in[1], third = in[2] * in[2];

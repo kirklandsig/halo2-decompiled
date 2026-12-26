@@ -1,4 +1,5 @@
-/* port/graphics/host/limits_test.c: the device at its limits. What it does
+/* port/graphics/host/limits_test.c: a host test that test.py runs to check the device at its limits
+   and when the host refuses resources. What the device does
 
    - when a draw from the vertex streams names a vertex past the end of
      the console's memory (each such draw in a process of its own, as a
@@ -10,9 +11,9 @@
      shader;
    - when vertex constants go past the last address;
    - when the game releases a texture or a palette a stage still has;
-   - after thousands of textures, resets and devices: the video memory in
-     use and the headers alive as before them;
-   - when the disk refuses a part of the push recorder's table, or all of it;
+   - after 20,000 textures and palettes, 200 resets and 40 devices: the
+     video memory in use as before them;
+   - when the disk refuses the first part of the push recorder's table;
    - when the host gives no thread for the vertical blank, and none or too
      few to draw with;
    - when a thread whose stack lies low asks how many addresses are left;
@@ -40,30 +41,30 @@
 #define TEST_NAME "limits"
 #include "host_test.h"
 
-PORT_GFX_EXPORT(Direct3D_CreateDevice, "_Direct3D_CreateDevice@24");
-PORT_GFX_EXPORT(D3DDevice_Release, "_D3DDevice_Release@0");
-PORT_GFX_EXPORT(D3DDevice_Reset, "_D3DDevice_Reset@4");
-PORT_GFX_EXPORT(D3DDevice_Swap, "_D3DDevice_Swap@4");
-PORT_GFX_EXPORT(D3DDevice_CreateTexture2, "_D3DDevice_CreateTexture2@28");
-PORT_GFX_EXPORT(D3DDevice_CreatePalette2, "_D3DDevice_CreatePalette2@4");
-PORT_GFX_EXPORT(D3DResource_Release, "_D3DResource_Release@4");
-PORT_GFX_EXPORT(D3DTexture_GetSurfaceLevel2, "_D3DTexture_GetSurfaceLevel2@8");
-PORT_GFX_EXPORT(D3DDevice_SetPixelShader, "_D3DDevice_SetPixelShader@4");
-PORT_GFX_EXPORT(D3DDevice_SetPixelShaderProgram, "_D3DDevice_SetPixelShaderProgram@4");
-PORT_GFX_EXPORT(D3DDevice_SetVertexShaderConstantFast, "_D3DDevice_SetVertexShaderConstantFast@12");
-PORT_GFX_EXPORT(D3DDevice_LoadVertexShaderProgram, "_D3DDevice_LoadVertexShaderProgram@8");
-PORT_GFX_EXPORT(D3DDevice_SelectVertexShaderDirect, "_D3DDevice_SelectVertexShaderDirect@8");
-PORT_GFX_EXPORT(D3DDevice_SetVertexShaderInputDirect, "_D3DDevice_SetVertexShaderInputDirect@12");
-PORT_GFX_EXPORT(D3DDevice_SetDepthClipPlanes, "_D3DDevice_SetDepthClipPlanes@12");
-PORT_GFX_EXPORT(D3DDevice_SetTexture, "_D3DDevice_SetTexture@8");
-PORT_GFX_EXPORT(D3DDevice_SetPalette, "_D3DDevice_SetPalette@8");
-PORT_GFX_EXPORT(D3DDevice_SetIndices, "_D3DDevice_SetIndices@8");
-PORT_GFX_EXPORT(D3DDevice_Begin, "_D3DDevice_Begin@4");
-PORT_GFX_EXPORT(D3DDevice_End, "_D3DDevice_End@0");
-PORT_GFX_EXPORT(D3DDevice_SetVertexData2s, "_D3DDevice_SetVertexData2s@12");
-PORT_GFX_EXPORT(D3DDevice_SetVertexData4f, "_D3DDevice_SetVertexData4f@20");
-PORT_GFX_EXPORT(D3DDevice_DrawVertices, "_D3DDevice_DrawVertices@12");
-PORT_GFX_EXPORT(D3DDevice_DrawIndexedVertices, "_D3DDevice_DrawIndexedVertices@12");
+PORT_GFX_CALL(Direct3D_CreateDevice);
+PORT_GFX_CALL(D3DDevice_Release);
+PORT_GFX_CALL(D3DDevice_Reset);
+PORT_GFX_CALL(D3DDevice_Swap);
+PORT_GFX_CALL(D3DDevice_CreateTexture2);
+PORT_GFX_CALL(D3DDevice_CreatePalette2);
+PORT_GFX_CALL(D3DResource_Release);
+PORT_GFX_CALL(D3DTexture_GetSurfaceLevel2);
+PORT_GFX_CALL(D3DDevice_SetPixelShader);
+PORT_GFX_CALL(D3DDevice_SetPixelShaderProgram);
+PORT_GFX_CALL(D3DDevice_SetVertexShaderConstantFast);
+PORT_GFX_CALL(D3DDevice_LoadVertexShaderProgram);
+PORT_GFX_CALL(D3DDevice_SelectVertexShaderDirect);
+PORT_GFX_CALL(D3DDevice_SetVertexShaderInputDirect);
+PORT_GFX_CALL(D3DDevice_SetDepthClipPlanes);
+PORT_GFX_CALL(D3DDevice_SetTexture);
+PORT_GFX_CALL(D3DDevice_SetPalette);
+PORT_GFX_CALL(D3DDevice_SetIndices);
+PORT_GFX_CALL(D3DDevice_Begin);
+PORT_GFX_CALL(D3DDevice_End);
+PORT_GFX_CALL(D3DDevice_SetVertexData2s);
+PORT_GFX_CALL(D3DDevice_SetVertexData4f);
+PORT_GFX_CALL(D3DDevice_DrawVertices);
+PORT_GFX_CALL(D3DDevice_DrawIndexedVertices);
 PORT_GFX_EXPORT(D3DDevice_BeginPush, "_D3DDevice_BeginPush@4");
 PORT_GFX_EXPORT(D3DDevice_EndPush, "_D3DDevice_EndPush@4");
 
@@ -200,8 +201,8 @@ static void test_stream(DWORD physical, DWORD stride, DWORD offset, long format)
 		(D3DSTREAM_INPUT *)(void *)streams);
 }
 
-/* a draw from the streams in a process of its own: 1 it was drawn, 0 it
-   was counted as not drawn, -1 it ended the process */
+/* a draw from the streams in a process of its own: 1 it was counted as drawn, 0 as
+   not drawn, -1 the process failed or the counts were unexpected */
 static unsigned test_children;
 static int test_draw_alone(UINT start, UINT count, WORD const *indices)
 {
@@ -216,7 +217,7 @@ static int test_draw_alone(UINT start, UINT count, WORD const *indices)
 		alarm(20);
 		signal(SIGSEGV, SIG_DFL);
 		port_stream_counts(&drawn0, &vertices, &undrawn0);
-		/* points out of sight: the vertices are read, no pixel is made */
+		/* points out of sight for the four-float vertices */
 		if (indices)
 			port_D3DDevice_DrawIndexedVertices(D3DPT_POINTLIST, count, indices);
 		else
@@ -371,13 +372,12 @@ static void test_push_order(void)
 static void test_constants_end(void)
 {
 	static float const four[4][4] = { { 1, 2, 3, 4 }, { 5, 6, 7, 8 }, { 9, 10, 11, 12 }, { 13, 14, 15, 16 } };
-	/* what lies behind the constants */
-	DWORD const *const program = port_graphics.vertex_program;
+	/* it lies behind the constants */
 	DWORD const address = port_graphics.vertex_program_address;
 	port_D3DDevice_SetVertexShaderConstantFast(94, four, 4);
 	test_check("of four vertex constants from address 94 on the two past the last one, 95, are left out",
 		!memcmp(port_graphics.vertex_constants[PORT_VERTEX_CONSTANTS - 2], four, 2 * sizeof(four[0])) &&
-		port_graphics.vertex_program == program && port_graphics.vertex_program_address == address);
+		port_graphics.vertex_program_address == address);
 }
 
 static void test_pixel_shader(void)

@@ -44,7 +44,7 @@ sys.path.insert(0, HERE)
 import private_network                             # noqa: E402
 import whole_game                                  # noqa: E402
 
-SECONDS = 100                                     # a layout, at most
+SECONDS = 100                                     # time to wait for both copies once started
 LAN = "203.0.113.%d/26"                           # .0 to .63: the home's network, by cable
 AIR = "203.0.113.%d/26"                           # .64 to .127: another one, wireless
 ANOTHER = "203.0.113.%d/26"                       # .128 to .191: another home's
@@ -239,7 +239,7 @@ def wine_leaves_out(where, inside):
 
 
 def copy_wine_folder(folder):
-    """A copy of the user's Wine prefix in folder, unless it is there."""
+    """Replace folder with a copy of the user's Wine prefix unless it has the copied marker."""
     if os.path.exists(os.path.join(folder, "copied")):
         return
     shutil.rmtree(folder, ignore_errors=True)

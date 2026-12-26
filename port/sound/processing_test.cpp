@@ -1,8 +1,7 @@
-/* What shapes a sound, on an exact clock: filters, oscillators and envelopes,
-   what stands between a source and the listener, the rooms, and pitch and
-   Doppler shift. The numbers come from the game's own writers, called through
-   parameters_test.cpp and velocity_test.cpp. SPAN names each stretch of frames,
-   and test_reference.py works out what has to be in it.
+/* Exercises the game's voice controls on an exact frame clock for test_reference.py.
+   Covers filters, oscillators, envelopes, obstruction, occlusion, room effects, pitch and Doppler shift.
+   The settings come from the game's writers through parameters_test.cpp and velocity_test.cpp.
+   SPAN names each stretch of frames for which test_reference.py computes the expected samples.
 
    With any word behind it the program calls the device at odd times instead of
    once for a span. The recording has to be the same. */
@@ -296,7 +295,7 @@ static void early_returns(room_scene *scene)
     b->StopEx(0, 0);
 }
 
-/* The late field by itself, then with less diffusion and density. */
+/* The late field by itself, then with more diffusion and density. */
 static void late_field(room_scene *scene)
 {
     LPDIRECTSOUNDBUFFER b = scene->b;

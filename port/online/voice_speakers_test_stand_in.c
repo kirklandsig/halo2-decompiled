@@ -14,7 +14,7 @@
 #include "../sound/voice_source.h"
 
 /* what the native test reads (online_native_test.cpp has the same
-   layout: every field four bytes in both ABIs) */
+   layout: four bytes for each number and address in both ABIs) */
 struct port_test_speakers
 {
 	unsigned int routes;             /* sound_voice_route calls */
@@ -22,7 +22,7 @@ struct port_test_speakers
 	PORT_ADDRESS(const void *) route_bins;          /* and its bins */
 	unsigned int enables;            /* sound_voice_enable calls */
 	int on[sound_voice_talkers];     /* each talker on (1) or off (0) */
-	unsigned int fed[sound_voice_talkers];    /* samples fed to each talker */
+	unsigned int fed[sound_voice_talkers];    /* samples fed to each talker while on */
 	unsigned int feeds;              /* sound_voice_feed calls */
 	unsigned int last_count;         /* the last feed's samples */
 };

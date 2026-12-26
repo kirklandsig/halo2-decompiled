@@ -1,7 +1,7 @@
 # port/play/scripts/level-list.txt: from start-up through the menus to the
 # start of the last level a kept profile has come to, by the campaign's level
 # list, for a run that begins from kept saves (run.py --saves-from NAME;
-# port/play/README.md, "From a level's start by the level list"). The list holds the levels
+# port/play/docs/driver.md, "Runs from a kept save"). The list holds the levels
 # the profile has come to and opens on the last one it played
 # (src/profile_and_variant_screens.cpp, c_campaign_level_handles_list).
 # As in resume.txt the kept profile is the second entry of its list. With a

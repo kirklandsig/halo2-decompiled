@@ -59,7 +59,7 @@ class ObjectBodies:
 
     def code(self, name):
         """(a function's bytes, the places in them the linker fills in), or None when the object defines no function of
-        that name."""
+        that name with a known size."""
         for n, value, size, bind, kind, shndx in self.symbols:
             if n == name and kind == 2 and size and 0 < shndx < len(self.heads):
                 return self.bytes_at(shndx, value, size), [
@@ -211,8 +211,9 @@ def names_known_note(known, new, gone, dem):
 
 
 def list_bodies(link):
-    """Write differing definitions to bodies.tsv. The link keeps the first strong definition if present,
-    otherwise the first weak one. Return unlisted names and names with more forms than listed."""
+    """Write differing definitions to bodies.tsv. Skip the comparison with Linux names or --game-opt.
+    The link keeps the first strong definition if present, otherwise the first weak one.
+    Return unlisted names and names with more forms than listed."""
     columns = ("symbol", "mangled", "kind", "forms", "each form's size and files", "the link keeps", "in the known list")
     why = "a Linux-named object reaches its own copy of a class table another way than another file's" if not link.microsoft else \
         "an optimised file's copy depends on what else the file holds; the unoptimised link lists them" if link.args.game_opt \
@@ -236,9 +237,9 @@ def list_bodies(link):
 
 
 def list_signatures(link):
-    """Write reach.py's findings to signatures.tsv. These cover disagreements about how functions receive
-    arguments or return results, and globals declared larger than their definitions.
-    Return unlisted names and names with more forms than listed."""
+    """Lists disagreements about function arguments and return values, and globals declared larger than defined.
+    Writes reach.py's findings to signatures.tsv and removes names-found.txt.
+    Returns unlisted names and names with more forms than listed."""
     listed = link.out / NAMES_FOUND_FILE
     if not listed.exists():
         return []

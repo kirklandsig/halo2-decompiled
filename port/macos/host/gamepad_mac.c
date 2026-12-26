@@ -11,10 +11,10 @@
    The mapping is by place, as in the other backends: cross/A, circle/B, square/X, triangle/Y; the right bumper is the
    black button and the left one the white one; Options is start and Create is back.
 
-   Threads. No thread of its own: macOS wants devices looked at on the program's first thread, where the game runs. The
-   gamepads are read at each XInputGetState (before_read) and at each XGetDeviceChanges (port_mac_gamepads_poll), which
-   the game calls once a frame whether or not a gamepad is in, so one plugged in later is found. A press that begins and
-   ends between two reads is lost. Only the motors' stop may come from another thread. */
+   Threads. Only the signal handler has a thread to help it. macOS wants devices looked at on the program's first thread,
+   where the game runs. The gamepads are read at each XInputGetState (before_read) and at each XGetDeviceChanges for
+   gamepads (port_mac_gamepads_poll), once a frame whether or not a gamepad is in, so one plugged in later is found.
+   A press that begins and ends between two reads is lost. Only the motors' stop may come from another thread. */
 #include <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -71,7 +71,7 @@ static struct {
     void (*Delay)(uint32_t);
 } sdl;
 
-/* a motor speed lasts this long in the library unless sent again, so a game that stops asking does not leave a motor
+/* a motor speed lasts this long in the library unless sent again, so a game that stops polling does not leave a motor
    running; while it runs it is sent again after half of that (milliseconds) */
 #define RUMBLE_LASTS 1000
 #define RUMBLE_AGAIN 500
@@ -79,7 +79,7 @@ static struct {
 
 #define PADS 4
 static struct {
-    SDL_GameController *controller; /* NULL: no pad here; the index is the game's port */
+    SDL_GameController *controller; /* NULL: no pad here; the index is the backend's port */
     int32_t instance;
     int swap_xy;
     uint16_t left, right; /* the motor speeds last sent */
@@ -210,7 +210,7 @@ static void publish(int port)
 
 static void scan(void)
 {
-    static int last_port[PADS];
+    static int has_last_model[PADS];
     static uint16_t last_model[PADS][2];
     int count = sdl.NumJoysticks();
     for (int index = 0; index < count; ++index) {
@@ -228,7 +228,7 @@ static void scan(void)
         uint16_t vendor = sdl.GameControllerGetVendor(c), product = sdl.GameControllerGetProduct(c);
         /* the port this make of pad had, when that is free */
         for (int i = 0; i < PADS && port < 0; ++i)
-            if (last_port[i] && last_model[i][0] == vendor && last_model[i][1] == product)
+            if (has_last_model[i] && last_model[i][0] == vendor && last_model[i][1] == product)
                 port = port_gamepad_claim_port(i);
         if (port < 0)
             port = port_gamepad_claim();
@@ -241,7 +241,7 @@ static void scan(void)
         pads[port].controller = c;
         pads[port].instance = sdl.JoystickInstanceID(sdl.GameControllerGetJoystick(c));
         pads[port].swap_xy = setting_is("HALO2_PORT_GAMEPAD_SWAP_XY", '1');
-        last_port[port] = 1;
+        has_last_model[port] = 1;
         last_model[port][0] = vendor;
         last_model[port][1] = product;
         const char *name = sdl.GameControllerName(c);

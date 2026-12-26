@@ -16,20 +16,28 @@ static void *answer_elsewhere(void *unused)
 	return NULL;
 }
 
-static void mode_answer(void)
+/* the answer called every 20 ms for so long to simulate a long frame */
+static void answer_for(double seconds)
 {
-	struct port_window_status status;
-	unsigned long events, reads, answers, updates;
-	int first, quick = 0, i, after_frame, after_read, wheel[6];
-	pthread_t thread;
 	struct timespec began, now;
-	char text[160], title[96];
+	clock_gettime(CLOCK_MONOTONIC, &began);
+	do
+	{
+		port_window_answer();
+		test_sleep(20);
+		clock_gettime(CLOCK_MONOTONIC, &now);
+	} while ((double)(now.tv_sec - began.tv_sec) + (double)(now.tv_nsec - began.tv_nsec) * 1e-9 < seconds);
+}
+
+/* the window opened, with the focus, and a read of the gamepad made: 1, or 0 */
+static int answer_begins(void)
+{
 	present_test_frame();
 	test_window = find_test_window();
 	if (!test_window || !test_pad.before_read)
 	{
 		test_check("answer", "the window is open", 0);
-		return;
+		return 0;
 	}
 	if (system_get_focus() != test_window)
 	{
@@ -37,6 +45,17 @@ static void mode_answer(void)
 		present_test_frame();
 	}
 	read_pad();
+	return 1;
+}
+
+/* an answer within a frame, and those that come too early or from another thread */
+static void answer_when_due(void)
+{
+	struct port_window_status status;
+	unsigned long events, reads;
+	int first, quick = 0, i, after_frame, after_read;
+	pthread_t thread;
+	char text[160];
 	port_window_read_status(&status);
 	events = status.events;
 	reads = status.reads;
@@ -70,18 +89,20 @@ static void mode_answer(void)
 	after_read = port_window_answer();
 	test_check("answer", "an answer at once after a frame, or after a read, takes nothing: they took the messages "
 		"themselves", after_frame == 0 && after_read == 0);
+}
+
+/* a frame of 2.5 seconds, answered all the while; W and the left button are let go in it */
+static void answer_long_frame(void)
+{
+	struct port_window_status status;
+	unsigned long answers, updates;
+	char text[160], title[96];
 	post_key(SCAN_W, 0, 0);
 	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
 	port_window_read_status(&status);
 	updates = status.title_updates;
 	answers = status.answers;
-	clock_gettime(CLOCK_MONOTONIC, &began);
-	do
-	{
-		port_window_answer();
-		test_sleep(20);
-		clock_gettime(CLOCK_MONOTONIC, &now);
-	} while ((double)(now.tv_sec - began.tv_sec) + (double)(now.tv_nsec - began.tv_nsec) * 1e-9 < 2.5);
+	answer_for(2.5);
 	port_window_read_status(&status);
 	title[0] = 0;
 	system_get_text(test_window, title, (int)sizeof(title));
@@ -96,9 +117,14 @@ static void mode_answer(void)
 		strcmp(title, "Halo 2 (native port): loading, please wait") == 0);
 	read_pad();
 	test_check("answer", "the keys let go within it read as let go", nothing_held());
-	/* After half a second without a read, each answer supplies the gamepad
-	   state again. Taps and wheel notches must survive until the game reads
-	   them, even when they come early in this 1.2 s frame. */
+}
+
+/* After half a second without a read, each answer supplies the gamepad
+   state again. Taps and wheel notches must survive until the game reads
+   them, even when they come early in this 1.2 s frame. */
+static void answer_early_taps(void)
+{
+	int wheel[6], i;
 	post_key(SCAN_W, 1, 0);
 	post_key(SCAN_W, 0, 0);
 	post_key(SCAN_Q, 1, 0);
@@ -106,13 +132,7 @@ static void mode_answer(void)
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
 	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
 	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)240 << 16, 0);
-	clock_gettime(CLOCK_MONOTONIC, &began);
-	do
-	{
-		port_window_answer();
-		test_sleep(20);
-		clock_gettime(CLOCK_MONOTONIC, &now);
-	} while ((double)(now.tv_sec - began.tv_sec) + (double)(now.tv_nsec - began.tv_nsec) * 1e-9 < 1.2);
+	answer_for(1.2);
 	for (i = 0; i < 6; i++)
 	{
 		read_pad();
@@ -127,20 +147,38 @@ static void mode_answer(void)
 	}
 	test_check("answer", "two notches of the wheel in the frame are two presses of two reads each",
 		wheel[0] && wheel[1] && !wheel[2] && wheel[3] && wheel[4] && !wheel[5]);
-	/* how long the window went unanswered, as the window counts
-	   it: 0.7 s with no frame, read or answer is one stretch of half a
-	   second or more, counted at the next taking */
+}
+
+/* how long the window went unanswered, as the window counts
+   it: 0.7 s with no frame, read or answer is one stretch of half a
+   second or more, counted at the next taking */
+static void answer_none_for_long(void)
+{
+	struct port_window_status status;
+	unsigned long before;
+	int taken;
+	char text[160];
 	port_window_read_status(&status);
-	answers = status.unanswered_half_seconds;
+	before = status.unanswered_half_seconds;
 	test_sleep(700);
-	first = port_window_answer();
+	taken = port_window_answer();
 	port_window_read_status(&status);
 	snprintf(text, sizeof(text), "unanswered: the longest stretch between two takings %lu us, %lu of half a second "
 		"or more", status.unanswered_longest_microseconds, status.unanswered_half_seconds);
 	test_line("NOTE", "answer", text);
 	test_check("answer", "0.7 s with no frame, read or answer: the next taking counts one stretch of half a second "
-		"or more, and the longest stretch is that long", first == 1 && status.unanswered_half_seconds == answers + 1 &&
+		"or more, and the longest stretch is that long", taken == 1 && status.unanswered_half_seconds == before + 1 &&
 		status.unanswered_longest_microseconds >= 700000 && status.unanswered_longest_microseconds < 10000000);
+}
+
+static void mode_answer(void)
+{
+	if (!answer_begins())
+		return;
+	answer_when_due();
+	answer_long_frame();
+	answer_early_taps();
+	answer_none_for_long();
 }
 
 /* a title of the form "Halo 2 (native port), R frames a second", R with
@@ -274,7 +312,7 @@ static unsigned long events_kind(const struct port_window_status *a, const struc
 	return b->messages[source][kind] - a->messages[source][kind];
 }
 
-/* Count messages of this kind between snapshots. In +own modes the
+/* Counts messages of this kind between snapshots. In +own modes the
    window thread handles them independently, so source does not apply. */
 static unsigned long events_taken(const struct port_window_status *a, const struct port_window_status *b, int source,
 	int kind)
@@ -349,29 +387,35 @@ static void events_title(void)
 	port_window_system_stand_in("SetWindowTextA", NULL);
 }
 
-static void mode_events(void)
+/* the window opened, with the focus: 1, or 0 when there is none */
+static int events_begin(void)
 {
-	enum { FRAMES = 80 };
-	struct port_window_status a, b;
-	double frame_parts[PORT_WINDOW_EVENT_PARTS], read_parts[PORT_WINDOW_EVENT_PARTS], events, reads;
-	unsigned long other;
-	char text[600];
-	int i;
 	if (!present_test_frame())
 	{
 		test_check("events", "the window opens", 0);
-		return;
+		return 0;
 	}
 	test_window = find_test_window();
 	if (!test_window || !test_pad.before_read)
 	{
 		test_check("events", "the window and its call before a read", 0);
-		return;
+		return 0;
 	}
 	if (system_get_focus() != test_window)
 		system_set_focus(test_window);
 	present_test_frame();
 	read_pad();
+	return 1;
+}
+
+/* the game's rhythm, a frame and then a read, with nothing waiting: most frames leave their taking to the read */
+static void events_in_rhythm(void)
+{
+	enum { FRAMES = 80 };
+	struct port_window_status a, b;
+	double frame_parts[PORT_WINDOW_EVENT_PARTS], read_parts[PORT_WINDOW_EVENT_PARTS], events, reads;
+	char text[600];
+	int i;
 	port_window_read_status(&a);
 	for (i = 0; i < FRAMES; i++)
 	{
@@ -390,8 +434,6 @@ static void mode_events(void)
 			FRAMES && b.reads - a.reads == FRAMES &&
 		b.takings[PORT_WINDOW_AT_READ] - a.takings[PORT_WINDOW_AT_READ] == FRAMES &&
 		b.takings[PORT_WINDOW_AT_ANSWER] == a.takings[PORT_WINDOW_AT_ANSWER]);
-	/* with the game reading every frame and nothing in
-	   the queue, the frames leave their taking to the read */
 	test_check("events", "in the game's rhythm with nothing waiting, the frames left their taking to the next read "
 		"(at least 3 in 4 of them; the queue held nothing for the others' asks to take)",
 		(b.left_to_read - a.left_to_read) * 4 >= FRAMES * 3 &&
@@ -417,10 +459,17 @@ static void mode_events(void)
 		events_kind(&a, &b, 0, 0) + events_kind(&a, &b, 0, 1) + events_kind(&a, &b, 0, 2),
 		events_kind(&a, &b, 1, 0) + events_kind(&a, &b, 1, 1) + events_kind(&a, &b, 1, 2));
 	test_line("NOTE", "events", text);
+}
 
-	/* each kind waiting, taken at a read: W, D and the left button down
-	   (input), a part of the window marked for repainting (the window's
-	   own), a message of the program's own (other) */
+/* each kind handled by the next read: W, D and the left button down
+   (input), the whole client area marked for repainting (the window's
+   own), a message of the program's own (other) */
+static void events_at_a_read(void)
+{
+	struct port_window_status a, b;
+	double read_parts[PORT_WINDOW_EVENT_PARTS];
+	unsigned long other;
+	char text[200];
 	port_window_read_status(&a);
 	post_key(SCAN_W, 1, 0);
 	post_key(SCAN_D, 1, 0);
@@ -445,7 +494,12 @@ static void mode_events(void)
 			read_parts[PORT_WINDOW_EVENT_ASK] > 0 && read_parts[PORT_WINDOW_EVENT_HANDLE] > 0);
 	test_check("events", "the read gives W, D and the left button as the input mode does: the left stick up and "
 		"right, the right trigger", test_pad.left_x == 32767 && test_pad.left_y == 32767 && test_pad.analog[7] == 255);
-	/* let go, taken by a frame this time, then a read gives nothing held */
+}
+
+/* let go, handled by the next frame this time, then a read gives nothing held */
+static void events_at_a_frame(void)
+{
+	struct port_window_status a, b;
 	port_window_read_status(&a);
 	post_key(SCAN_W, 0, 0);
 	post_key(SCAN_D, 0, 0);
@@ -457,8 +511,13 @@ static void mode_events(void)
 		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 0);
 	read_pad();
 	test_check("events", "the next read: nothing held", nothing_held());
-	/* With the queue empty, the frame leaves events to the next read.
-	   Tap Q and hold the right mouse button between the frame and that read. */
+}
+
+/* With the queue empty, the frame leaves events to the next read.
+   Tap Q and hold the right mouse button between the frame and that read. */
+static void events_after_a_frame(void)
+{
+	struct port_window_status a, b;
 	port_window_read_status(&a);
 	present_test_frame();
 	post_key(SCAN_Q, 1, 0);
@@ -472,5 +531,15 @@ static void mode_events(void)
 	system_post(test_window, MESSAGE_RIGHT_UP, 0, 0);
 	read_pad();
 	test_check("events", "and let go at the read after it", nothing_held());
+}
+
+static void mode_events(void)
+{
+	if (!events_begin())
+		return;
+	events_in_rhythm();
+	events_at_a_read();
+	events_at_a_frame();
+	events_after_a_frame();
 	events_title();
 }

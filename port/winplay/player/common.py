@@ -1,12 +1,11 @@
-"""port/winplay/player/common.py: the numbers more than one part of the player goes by. A number that one part alone needs
-stands in that part's own module."""
+"""port/winplay/player/common.py: the numbers the parts of the player go by."""
 
 # ---- the game's memory, by the port's own source
 
 OBJECT_VITALITY = 0xe4          # four floats of an object: the most of its body and its shield, then both as they are
 OBJECT_TEAM = 0x138             # a unit's team
 OBJECT_PARENT = 0x14            # the handle of the object that holds this one (-1: none, it lies free)
-OBJECT_MACHINE = 7              # an object header's type for a machine (a door, a lift, a switch)
+OBJECT_MACHINE = 7              # an object header's type for a machine (a door, a lift)
 OBJECT_WEAPON_TYPES = (2,)      # and for a weapon
 MACHINE_AT = {"definition": 0x0, "centre": 0x30, "radius": 0x3c, "forward": 0x70, "group": 0x13c, "open": 0x140,
               "moving": 0x144, "flags": 0x1cc}
@@ -29,12 +28,12 @@ DEVICE_FLAG = 1                 # the first level's flag that its place test mea
 DEVICE_TURN_READS = 6           # the most reads of a turn, and of a tilt
 DEVICE_PRESS_READS = 4          # reads a button is held
 DEVICE_DEAD = 0.275             # where a stick's dead zone ends
-DEVICE_LOST = 20.0              # a push whose end the runtime has not noted after this long is judged anyway
-FOLLOW_UNDER = 0.3              # nearer than this (flat) a bearing means nothing: no turn or tilt
+DEVICE_LOST = 20.0              # a push whose end the runtime has not noted after this long is taken to be over
+BESIDE = 0.3                    # nearer than this (flat) a bearing means nothing: no turn or tilt
 # the sides of the steps aside, one for each two blocked walks (1: right): farther each way in turn
-FOLLOW_SWEEP = (1, 1, 1, -1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
-FOLLOW_STEP_READS = 6
-LEVEL_SEARCH_READS = 12         # the most reads of a walk in the later levels
+ASIDE_SIDES = (1, 1, 1, -1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
+ASIDE_READS = 6
+LEVEL_SEARCH_READS = 12         # the usual limit on reads of a walk push in the later levels
 # no push of the aim is shorter than so many seconds, nor than so many of the game's frames: the game holds the stick for the
 # whole of a frame, so a push for less than that turns the view too far, and the next one back again
 LOOK_LEAST, LOOK_LEAST_FRAMES = 0.1, 3
@@ -66,7 +65,7 @@ DASH_READS, DASH_HOLD = 14, 1.0
 THING_LEAST, THING_MOST, THING_ROUND, THINGS_KEPT = 0.2, 4.0, 0.2, 24   # loose things on a way: their size, the room kept round one
 DOOR_KEPT, DOOR_KEPT_MOST = 45.0, 900.0     # a shut door on the way: noted so lately, so long at most, the unit is not stuck
 PLAN_WAIT = 90.0                # seconds a planner's answer is waited for (the first one reads the level's mesh)
-PLAN_HUNTS = 2                  # the ways asked for to one enemy
+PLAN_HUNTS = 2                  # the ways asked for to one enemy before waiting to try again
 
 # ---- the player's unit and the others
 
@@ -82,13 +81,13 @@ STAND_FAR, STAND_NOBODY, STAND_FARTHER = 60.0, 150.0, 3.0   # nobody found for s
 # ---- the fight
 
 LEVEL_FIGHT_NEAR, LEVEL_FIGHT_RANGE = 4.0, 6.5  # an enemy this near begins a fight; one this near when the unit was hit
-LEVEL_FIGHT_CLOSE = 3.0         # nearer than this an enemy is not walked to, nor walked away from
+LEVEL_FIGHT_CLOSE = 3.0         # nearer than this an enemy in sight ends the hunt's walk toward it
 LEVEL_FIGHT_AIM = 6.0           # degrees off: the view is on an enemy
 LEVEL_FIGHT_LEAST = 0.005       # a body with less left than this is none to fight: the level keeps some so
 LEVEL_FIGHT_SHIELD = 0.3        # an enemy with so much shield can kill with one stroke: it is kept away from
-LEVEL_THROW_FAR = 7.5           # a grenade goes no farther
-LEVEL_PULL_ROUNDS, LEVEL_PULL_TICKS, LEVEL_PULL_EVERY = 40, 4, 13   # a weapon loaded with no more rounds than that is fired by
-                                                                    # pulls, held so many ticks, one in so many
+LEVEL_THROW_FAR = 7.5           # the farthest enemy a grenade is thrown at in a fight
+LEVEL_PULL_ROUNDS, LEVEL_PULL_TICKS, LEVEL_PULL_EVERY = 40, 4, 13   # with the trigger's kind unknown, at most this many rounds
+                                                                    # seen loaded means pulls, held so many ticks, one in so many
 LEVEL_HUNT_AFTER = 20.0         # seconds of a stand for a squad's end before its enemies are walked to
 LEVEL_HUNT_MOVED = 0.15         # a push that moved the unit less than this was blocked
 

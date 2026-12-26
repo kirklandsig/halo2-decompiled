@@ -64,7 +64,8 @@ static void who_goes_along()
 	check(moved == 15 && place_of(2) == 8 && place_of(3) == 9 && attempts == 5, "one companion per flag");
 }
 
-/* Look up each list position just before the move. A failed first move can change the list. */
+/* Tries to move the script's two players to their respective flags in the requested order.
+   Each move looks up its player afresh because a failed first move can change the list. */
 static void script_places_both(long first, long second)
 {
 	script_places(script_player(first), 8 + first);

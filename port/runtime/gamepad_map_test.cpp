@@ -13,7 +13,7 @@
      master gives no events, so the one the search must plug in stays; a
      read of the other three ends at once (no data, or refused), so one
      plugged in by mistake is taken out again at once, and the game sees
-     both changes;
+     at least the removal;
    - port_evdev_attach's: one end of a socket pair carries the kernel's
      input events in, and its ioctl calls are answered as another pad's.
    The lines, the device lists and a condition's variable are set before
@@ -23,8 +23,9 @@
    right stick on ABS_Z and ABS_RZ, trigger keys beside trigger axes), what
    a re-read of the device gives, and the port a pad comes back to. Then a
    stream that never runs dry (/dev/zero) must not hold the backend's other
-   pads up, and last the search must open each device that is no gamepad
-   once, however many there are (pty slaves stand in for them). */
+   pads up, the search must open each device that is no gamepad once,
+   and last it must take two pads in number order (pty slaves stand in
+   for them). */
 
 #include "test.h"
 #include "test_root.h"
@@ -96,7 +97,7 @@ struct stand_in
 	unsigned char axes[ABS_BYTES];
 	unsigned char held[KEY_BYTES];  /* the keys down now (EVIOCGKEY) */
 	host_absinfo abs[ABS_COUNT];
-	int asked_keys;       /* EVIOCGKEY calls answered (a read after SYN_DROPPED) */
+	int asked_keys;       /* EVIOCGKEY calls answered (at plug-in and after SYN_DROPPED) */
 	bool could_block;     /* one of them came while a read of the stream could still wait */
 };
 
@@ -297,7 +298,7 @@ static bool device_change(DWORD *insertions, DWORD *removals)
 }
 
 /* a stand-in attached through port_evdev_attach on a socket's end; the
-   port, or -1. *other is the test's end. */
+   port, -2 while waiting for one, or -1 on failure. *other is the test's end. */
 static int attach(stand_in *pad, int *other)
 {
 	int pair[2];
@@ -311,8 +312,8 @@ static int attach(stand_in *pad, int *other)
 	return port_evdev_attach(pair[0]);
 }
 
-/* A alone is down on the pad, within a second: what a new pad holds is read
-   just after the pad is told of, which an emulator can make milliseconds */
+/* A alone is down among the analog buttons, within a second: what a new pad
+   holds is read before the insertion and handed over just after it */
 static bool a_alone_comes(HANDLE pad)
 {
 	for (long i = 0; i < 1000; i++)
@@ -324,7 +325,7 @@ static bool a_alone_comes(HANDLE pad)
 	return false;
 }
 
-/* plugs a stand-in into port 3 with the key of bit 'held' down, reads
+/* plugs a stand-in into port 3 with the key BTN_TRIGGER + held down, reads
    whether the game's A is down (the line bound 'a' to that button), and
    takes it out again */
 static bool a_from(stand_in *pad, int held)
@@ -436,17 +437,34 @@ static const char *join(char *buffer, const char *folder, const char *name)
 	return buffer;
 }
 
-/* a pad with no BTN_A and the lines a player gives it; what the program says
-   of them is test.py's to check. "editors" and "editors-16": in a file as
-   editors of Windows save one, with a mark in front or 16 bits a letter;
-   "no-line": nothing in them is for it */
-static int run_lines(const char *mode)
+/* one line as editors of Windows save a file: with a mark in front, or WIDE, with
+   16 bits a letter behind another mark */
+static void write_as_an_editor(const char *path, bool wide)
 {
 	static const char line[] = "03000000777700000100000000000000,Pad \xc3\xa9,a:b1,b:b0,platform:Linux,\r\n";
+	char text[512];
+	int length = 0;
+	for (const char *mark = wide ? "\xff\xfe" : "\xef\xbb\xbf"; *mark; mark++)
+		text[length++] = *mark;
+	for (const char *letter = line; *letter; letter++)
+	{
+		text[length++] = *letter;
+		if (wide)
+			text[length++] = 0;
+	}
+	int file = open(path, HOST_O_WRONLY | HOST_O_CREAT | HOST_O_TRUNC, 0644);
+	write(file, text, (unsigned int)length);
+	close(file);
+}
+
+/* a pad with no BTN_A and the lines a player gives it; what the program says
+   of them is test.py's to check. "editors" and "editors-16": in a file as
+   editors of Windows save one; "no-line": nothing in them is for it */
+static int run_lines(const char *mode)
+{
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions = 0, removals = 0;
-	char path[512], text[512];
-	int length = 0;
+	char path[512];
 	const bool wide = test_same(mode, "editors-16"), none = test_same(mode, "no-line");
 	stand_in *pad = new_pad("/dev/ptmx", 0x7777, 0x0001, 0, "Pad"), *mouse = new_pad("/dev/null", 0x7777, 0x0002, 0, "Mouse");
 	for (int code = BTN_TRIGGER; code <= BTN_TOP; code++)
@@ -459,20 +477,9 @@ static int run_lines(const char *mode)
 	add_axis(mouse, ABS_Y, 0, 255, 0);
 	symlink("/dev/ptmx", join(path, getenv("HALO2_PORT_INPUT_DIR"), "event0"));
 	symlink("/dev/null", join(path, getenv("HALO2_PORT_INPUT_DIR"), "event1"));
-	for (const char *mark = wide ? "\xff\xfe" : "\xef\xbb\xbf"; *mark; mark++)
-		text[length++] = *mark;
-	for (const char *letter = line; *letter; letter++)
-	{
-		text[length++] = *letter;
-		if (wide)
-			text[length++] = 0;
-	}
-	join(path, getenv("HALO2_PORT_ROOT"), "maps.txt");
 	if (!none)
 	{
-		int file = open(path, HOST_O_WRONLY | HOST_O_CREAT | HOST_O_TRUNC, 0644);
-		write(file, text, (unsigned int)length);
-		close(file);
+		write_as_an_editor(join(path, getenv("HALO2_PORT_ROOT"), "maps.txt"), wide);
 		setenv("HALO2_PORT_GAMEPAD_MAP_FILE", path, 1);
 	}
 	XInitDevices(1, device_types);
@@ -494,7 +501,7 @@ static int run_lines(const char *mode)
 }
 
 /* the lines, from the four places in the order the backend reads them: the library's file, the library's
-   variable, the port's file, the port's variable (the last line read for a pad wins) */
+   variable, the port's file, the port's variable (of equal lines for a pad the last read wins) */
 static void write_lines(const char *root)
 {
 	char path[512];
@@ -905,7 +912,8 @@ static void test_keyed_pad()
 	visit_end(keyed, &v);
 }
 
-/* a pad whose driver sends each trigger's axis and then its key in one report */
+/* Checks that the left trigger's axis determines how far it is pressed even
+   when its key follows in the same report, and again after events are lost. */
 static void test_both_pad()
 {
 	stand_in *both = plain_layout(3, "Both pad");

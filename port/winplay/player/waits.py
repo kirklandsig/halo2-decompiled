@@ -10,7 +10,7 @@ from winplay.geometry import box_centre, flat
 from winplay.carriers import carried_box
 from winplay.script_threads import script_expression
 from winplay.player.common import LEVEL_GO_ON, LEVEL_LIVING, LEVEL_SLEEP_UNTIL, VOLUME_NONE, VOLUME_PLAYER, WAY_ELSE
-from winplay.player.scripts_read import expr_calls, never_ends, volume_tests, volumes_out
+from winplay.player.scripts_read import expr_calls, condition_never_true, volume_tests, volumes_out
 from winplay.player.volume import volume_specs
 
 CARRIED_STILL, CARRIED_FOR = 1.0, 2.0   # maximum drift of the box centre and seconds required to count it as still
@@ -42,7 +42,7 @@ class Waits:
         """What is kept only until the level is set back."""
         self.outs = set()                       # the waits that ask the player to be out of the volume
         self.waiting_now = {}                   # a script: "structure", "finished" or "other"
-        self.stand_for = None                   # [the script stood for, since when]
+        self.stand_for = None                   # [the script stood for, when its step timer began]
         self.stand_doing = None                 # what that script did at the newest read
         self.living_first = False               # whether a squad's end was stood for before a far wait
         self.go_on = set()                      # the scripts a stand ended for because the structure has to change
@@ -103,14 +103,14 @@ class Waits:
         return note
 
     def note_waits(self, threads, second):
-        """The waits of the newest read, in the threads' order; each distinct one is kept for the report."""
+        """The volume waits of the newest read, in the threads' order; the first WAITS_KEPT distinct waits go to the report."""
         got, self.waiting_now = [], {}
         for _, script, function, expr, sleep, chain in threads:
             waits = LEVEL_SLEEP_UNTIL in chain
             self.waiting_now[script] = "structure" if waits and expr and expr_calls(expr) & set(LEVEL_GO_ON) else \
                 "finished" if sleep == SLEEP_FINISHED else "other"
             volumes = volume_tests(expr, self.tests) if waits and expr else []
-            if volumes and never_ends(expr):
+            if volumes and condition_never_true(expr):
                 self.endless.setdefault(script, volumes)
                 continue
             if not waits or script in self.endless and self.endless[script] == volumes:
@@ -148,8 +148,9 @@ class Waits:
     # ---- the stand after a passed wait
 
     def stand_by(self, threads, tests, second, r):
-        """Return None to continue the stand. Otherwise return the waits to choose from, preferring this script's own.
-        An empty list ends the stand even when there is no next wait."""
+        """Decides whether to keep standing for the current script or pursue another wait.
+        Returns None while the stand continues. When it ends, returns the script's own waits if available,
+        otherwise all current waits, which may be an empty list."""
         script = self.stand_for[0]
         mine = [t for t in threads if t[1] == script]
         self.note_step(mine, second)

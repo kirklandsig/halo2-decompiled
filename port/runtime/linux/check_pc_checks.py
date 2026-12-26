@@ -23,7 +23,7 @@ import subprocess
 
 import report_cases
 from check_pc_cases import (BAD_EXECUTABLE, CASES, CODEC_NAMES, DECODER_WORDS, FOLDER_32, FOLDER_64, INSTEAD, LIBRARIES,
-    NO_EXECUTABLE, ORDER, PAD_LINE, SHUT_EXECUTABLE, SYSTEMS, WRONG_COPY, XBOX_KEYS)
+    NO_EXECUTABLE, ORDER, PACK_FOLDER, PACKS, PAD_LINE, SHUT_EXECUTABLE, SYSTEMS, WRONG_COPY, XBOX_KEYS)
 from stand_ins import ELF_32, ELF_64, OUT, ROOT, SCRIPTS, script
 
 SCRIPT = SCRIPTS / "check-pc.sh"
@@ -89,6 +89,7 @@ def make_tools(tools, pc):
     script(tools / "du", "n=0\nfor f\ndo\n\tcase $f in */d | */halo2-port) n=9000000 ;; esac\n\t[ -f \"$f\" ] && "
            "n=$((n + 256000))\ndone\necho \"$n total\"\n")
     script(tools / "zenity", "{ printf '%s\\n' \"$@\"; cat; } > \"$PORT_TEST_SHOWN\"\n")
+    script(tools / "kdialog", "{ printf '%s\\n' \"$@\"; cat \"$4\"; } > \"$PORT_TEST_SHOWN\"\n")
 
 
 def make_cards(system, pc):
@@ -153,6 +154,7 @@ SETTING_LINE = "echo 'port runtime: settings: /made/up/settings.txt, line 4: HAL
 PROGRAMS = {
     "starts": "exit 0", "no mark": "exit 0", "no programs": "exit 0",
     "data": "echo 'port build: 5' >&2; " + answer(WRONG_COPY + NO_EXECUTABLE),
+    "packs": answer(PACKS).replace("exit 1", "exit 0"),
     "no executable": answer(NO_EXECUTABLE), "other executable": answer(BAD_EXECUTABLE), "shut executable": answer(SHUT_EXECUTABLE),
     "settings": SETTING_LINE + "echo 'port runtime: settings: 20 more lines of that file cannot be used' >&2; exit 0",
     "one setting": SETTING_LINE + "exit 0",
@@ -225,6 +227,8 @@ def run_case(shell, number, case):
            "PORT_PC_CHECK_ROOT": str(folder / "system"), "PORT_TEST_SHOWN": str(shown), "USER": getpass.getuser(), "LANG": "de_DE.UTF-8"}
     if pc["desktop"]:
         env["DISPLAY"] = ":port-test"
+    if pc["window"] == "KDE":
+        env["XDG_CURRENT_DESKTOP"] = "KDE"
     if pc["xbe"] is True:
         env["HALO2_PORT_XBE"] = str(folder / "elsewhere.xbe")
     if pc["started"] == "a double click" and words:
@@ -297,11 +301,13 @@ def problems(case, run, order):
         wrong.append("on the standard error: %r" % run["errors"][:300])
     # what the program says of a wrong copy names folders: it is for the eye, and not for the file
     seen, words = run["window"] if pc["window"] else run["screen"], WRONG_COPY.split("\n")[0]
-    if (words in seen) != (pc["program"] == "data") or "/made/up" in run["text"] or \
+    packs = PACK_FOLDER in " ".join(seen.split())
+    if (words in seen) != (pc["program"] == "data") or packs != (pc["program"] == "packs") or \
+            "/made/up" in run["text"] or "Map packs: pack 1:" in seen or \
             any(line in seen for line in (NO_EXECUTABLE, BAD_EXECUTABLE, SHUT_EXECUTABLE)):
         wrong.append("the program's own words on the copy")
     if pc["window"]:
-        if run["text"] not in run["window"] or "--text-info" not in run["window"]:
+        if run["text"].rstrip() not in run["window"] or ("--textbox" if pc["window"] == "KDE" else "--text-info") not in run["window"]:
             wrong.append("the message window's words are not the text's")
     elif not run["screen"].startswith(run["text"]) or not run["text"] or run["window"]:
         wrong.append("the screen's words are not the text's, or a window came")

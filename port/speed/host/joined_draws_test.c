@@ -5,18 +5,19 @@
 
    Each scene is a row of small draws, most of them the draw before with other
    triangles, over two targets, two textures and one depth buffer. Between two
-   draws, now and then, one thing changes, each thing a draw is made of in its
-   turn: the target, the rectangle, the mask, a texture or its filter, the
-   blend, the depth test, the fog's colour, the stipple pattern, the numbers of
-   texture mode 6, a constant, the processor's rounding; or something comes
+   draws, now and then, one thing changes: the target, the rectangle, the
+   mask, a texture or its filter, the blend, the depth test, the fog or its
+   colour, the stipple pattern, the alpha test, alpha kill, a constant,
+   the processor's rounding; or something comes
    between: a clear, a copy, a wait for the texture's memory and new texels in
    it, a wait for other memory, a large draw, a draw that reads the other
-   target, a wait for everything. A scene is drawn with every draw apart and
-   with small draws joined: both targets, the depth and the copies must be the
-   same to the last bit.
+   target, a wait for everything. A scene is drawn with every draw apart, and
+   then with small draws joined and half of all draws given by their corners'
+   numbers among vertices: both targets, the depth and the copies must be the same
+   to the last bit.
 
    Prints "joined_draws: <scenes> scenes, <draws> draws, <joined> of them
-   joined, <pixels> pixels drawn, <wrong> wrong". */
+   joined, <pixels> pixels changed, <wrong> wrong". */
 
 #include <fenv.h>
 #include <math.h>
@@ -32,7 +33,7 @@
 #define TEST_DRAWS 400
 #define TEST_LARGE 40
 #define TEST_COPIES 8
-#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_samplers.c) */
+#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_texel_reads.c) */
 
 /* all the memory of a scene: two targets, the depth, two textures, copies */
 struct test_memory
@@ -79,6 +80,30 @@ static void test_square(struct port_triangle *t, float size, float far)
 				t[k].texture[i][stage][3] = 1.0f;
 			}
 		}
+}
+
+/* the triangles of LIST by their corners' numbers among vertices, which lie in
+   another order. The next call overwrites the vertices and corners. */
+static struct port_triangle_list test_by_corners(struct port_triangle const *list, unsigned count)
+{
+	static struct port_vertex_out vertices[3 * TEST_LARGE];
+	static unsigned corners[TEST_LARGE][3];
+	struct port_triangle_list const out = { NULL, vertices, (unsigned const (*)[3])corners, count };
+	unsigned t, i;
+	for (t = 0; t < count; t++)
+		for (i = 0; i < 3; i++)
+		{
+			struct port_vertex_out *v = &vertices[corners[t][i] = 3 * (count - 1 - t) + (i + t) % 3];
+			v->x = list[t].x[i];
+			v->y = list[t].y[i];
+			v->z = list[t].z[i];
+			v->w = list[t].w[i];
+			v->fog = list[t].fog[i];
+			memcpy(v->color, list[t].color[i], sizeof(v->color));
+			memcpy(v->specular, list[t].specular[i], sizeof(v->specular));
+			memcpy(v->texture, list[t].texture[i], sizeof(v->texture));
+		}
+	return out;
 }
 
 /* a program: the first colour times stage 0's texel, and a constant; or,
@@ -158,7 +183,7 @@ static void test_between(struct test_common *c, struct test_memory *m, unsigned 
 			m->texels[c->texture][(number + k * 7) % (TEST_TEXELS * TEST_TEXELS)] = number * (k + 1);
 		port_memory_epoch++;
 		break;
-	case 21:   /* a wait for other memory, which nothing draws with */
+	case 21:   /* a wait for the other texture, which earlier draws may still read */
 		port_raster_wait_memory(m->texels[!c->texture], sizeof(m->texels[0]));
 		break;
 	case 23: port_raster_finish(); break;
@@ -204,15 +229,16 @@ static void test_change(struct test_common *c, unsigned what, DWORD number)
 	}
 }
 
-/* the scene: every random number is drawn whatever way the draws go */
-static void test_scene(int joins, struct test_memory *m, unsigned long long state)
+/* the scene, small draws joined and half of the draws given by their corners where SHORTER is 1: every random number
+   is drawn whatever way the draws go */
+static void test_scene(int shorter, struct test_memory *m, unsigned long long state)
 {
 	static struct port_triangle list[TEST_LARGE];
 	struct test_common c = { .box = { 0, 0, TEST_SIDE, TEST_SIDE }, .mask = 0xffffffffu, .rounding = FE_TONEAREST };
 	unsigned n, k, i;
 	test_state = state;
 	port_raster_finish();
-	port_raster_join_value = joins;
+	port_raster_join_value = shorter;
 	memset(test_stipple, 0x5a, sizeof(test_stipple));
 	*m = test_before;
 	test_begin(&c.pixel);
@@ -250,7 +276,13 @@ static void test_scene(int joins, struct test_memory *m, unsigned long long stat
 		test_depth_in(&drawn, m->depth, TEST_SIDE, TEST_SIDE);
 		target = test_target_of(m->targets[c.at], TEST_SIDE, TEST_SIDE);
 		fesetround(c.rounding);
-		port_raster(&target, list, count, c.box[0], c.box[1], c.box[2], c.box[3], c.mask, &drawn);
+		if (shorter && number >> 4 & 1)
+		{
+			struct port_triangle_list const by_corners = test_by_corners(list, count);
+			port_raster_list(&target, &by_corners, c.box[0], c.box[1], c.box[2], c.box[3], c.mask, &drawn);
+		}
+		else
+			port_raster(&target, list, count, c.box[0], c.box[1], c.box[2], c.box[3], c.mask, &drawn);
 		fesetround(FE_TONEAREST);
 		port_memory_epoch++;
 	}
@@ -274,7 +306,7 @@ int main(int argc, char **argv)
 		for (k = 0; k < 2 * TEST_WORDS; k++)
 			changed += test_after[0].targets[0][k] != test_before.targets[0][k];
 		if (memcmp(&test_after[0], &test_after[1], sizeof(test_after[0])) != 0 && wrong++ < 5)
-			fprintf(stderr, "joined_draws: scene %u differs with the small draws joined\n", s);
+			fprintf(stderr, "joined_draws: scene %u differs with the small draws joined and half of all by their corners\n", s);
 	}
 	printf("joined_draws: %u scenes, %u draws, %lu of them joined, %llu pixels changed, %llu wrong\n", scenes, scenes * TEST_DRAWS,
 		port_raster_joined, changed, wrong);

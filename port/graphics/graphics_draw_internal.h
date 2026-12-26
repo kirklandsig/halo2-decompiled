@@ -53,9 +53,9 @@ static inline float port_packed_part(DWORD value, int shift, int bits)
 	return (float)part / (float)((1 << (bits - 1)) - 1);
 }
 
-/* Decode one attribute into a register. Missing parts keep their defaults
-   from (0, 0, 0, 1). Return 0 for an unknown type.
-   graphics_streams.c checks its faster readers against this one. */
+/* Decodes one vertex attribute into a register. Missing parts keep their defaults
+   from (0, 0, 0, 1). Returns 0 for an unknown type.
+   graphics_streams.c checks its planned vertex reader against this one. */
 static inline int port_attribute_read(DWORD type, DWORD count, BYTE const *p, float value[4])
 {
 	unsigned k;
@@ -107,6 +107,9 @@ extern DWORD *port_push_read;
 static inline void port_push_catch_up(void)
 {
 	struct port_device_words const *device = port_device_words();
+	/* (with the second thread at work the game has gone on to other words: these came in their turn) */
+	if (port_calls_away)
+		return;
 	if (device && PORT_LOAD(DWORD *, device->push) != port_push_read)
 		port_push_run();
 }

@@ -1,6 +1,6 @@
-/* Run game threads and callbacks on stacks below 4 GB. The monitor
-   keeps its host stack. Even detached game threads stay joinable until
-   we can be sure libc has finished using their stacks. */
+/* Runs the app's game threads and callbacks on stacks below 4 GB. The monitor
+   keeps its host stack. Even detached game threads stay joinable because
+   only a join proves that libc has finished using their stacks. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include "app_calls.h"
@@ -153,8 +153,9 @@ int port_app_pthread_detach(pthread_t thread)
 	return worker ? 0 : ESRCH;
 }
 
-/* Enter and return with the session lock held. Release it while waiting
-   so run_worker can mark the worker done. */
+/* Joins a worker and releases its stack and record on success.
+   The caller holds the session lock on entry and again on return.
+   The join drops the lock so run_worker can mark the worker done. */
 static int join_worker(struct worker *worker, void **result)
 {
 	worker->joining = 1;
@@ -228,7 +229,8 @@ __asm__(
 void port_app_callback(void (*call)(void *), void *argument)
 {
 	const size_t size = PORT_STACK_DEFAULT;
-	/* Reuse the current stack if it is low and already has an exit point. */
+	/* Reuse the current stack if it is low and already has an exit point.
+	   Otherwise skip the callback during shutdown. */
 	if (exit_point && (uintptr_t)&call <= UINT32_MAX)
 	{
 		call(argument);
@@ -262,9 +264,9 @@ void port_app_callback(void (*call)(void *), void *argument)
 	pthread_mutex_unlock(&session->lock);
 }
 
-/* The host process outlives the game. Limit waits to 100 ms so sleeping
-   workers can check for shutdown after the game finishes its file,
-   frame and sound output. */
+/* Leaves the current worker or callback if the game is finishing.
+   The host outlives the game, so short waits let sleeping workers check for shutdown.
+   Either wait can leave without returning. */
 static void leave_if_finishing(void)
 {
 	if (port_app_finishing())

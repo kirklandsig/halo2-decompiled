@@ -40,7 +40,7 @@
 #define TEST_DRAWS 240
 #define TEST_COPIES 6
 #define TEST_MESH 24
-#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_samplers.c) */
+#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_texel_reads.c) */
 
 struct test_memory
 {
@@ -304,7 +304,7 @@ static void *test_waits(void *argument)
 	return NULL;
 }
 
-/* the processors that get a drawing thread: a PC's all, a phone's large ones */
+/* the processors counted for drawing: those at least half as fast as the fastest */
 static int test_fast_ones(void)
 {
 	static long const alike[4] = { 1024, 1024, 1024, 1024 }, phone[8] = { 290, 290, 290, 290, 780, 780, 780, 1024 };

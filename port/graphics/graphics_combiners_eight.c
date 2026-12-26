@@ -19,7 +19,7 @@
    needed soon in eight registers and stores the rest beside the span's
    registers. When machine code is unavailable or disabled,
    port_mix_write_list writes steps for PORT_W(steps) in graphics_pixel_lanes.h.
-   The list keeps all intermediate results beside the span's registers.
+   The list keeps intermediate results between steps beside the span's registers.
 
    port_mix_reads records which texture parts and vertex colours the
    program needs so the sampler and rasteriser can skip unused inputs. */
@@ -83,9 +83,9 @@ struct port_mix
 #endif
 };
 
-/* Find an identical value or add a new one. Return its index shifted
-   left one bit. The low bit of a value reference means negate the value.
-   Constants carry their sign in the number itself. */
+/* Finds or adds a value and returns its index shifted left one bit.
+   The low bit of a reference means negation. Constants carry their own sign.
+   If a new value does not fit, it sets m->failed and returns 0, also a valid reference. */
 static int port_mix_value_of(struct port_mix *m, int op, int a, int b, int c, float number, float low, float high)
 {
 	struct port_mix_value *v;
@@ -311,8 +311,8 @@ static int port_mix_scale(struct port_mix *m, struct port_plan_stage const *st, 
 	return port_mix_clamp(m, x, -1.0f, 1.0f);
 }
 
-/* Build one stage's products, sum or selection, then update the registers
-   it writes. Return 0 if the draw needs the four-pixel combiners. */
+/* Builds one combiner stage's products, sum or selection and updates the registers
+   it writes. Returns 0 if the draw needs the four-pixel combiners. */
 static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage const *st)
 {
 	struct port_mix *m = p->m;
@@ -471,7 +471,7 @@ static int port_mix_final(struct port_mix_program *p, int out[4])
 }
 
 /* the values an output needs, each after those it is made from, the one
-   that needs more registers first */
+   of a and b that needs more registers first, then c for PICK */
 static void port_mix_order(struct port_mix *m, int at)
 {
 	struct port_mix_value *v = &m->v[at];
@@ -507,8 +507,8 @@ static int port_mix_operands(struct port_mix const *m, struct port_mix_step cons
 	return v->op == PORT_MIX_BIT || v->op == PORT_MIX_PICK ? 3 : 2;
 }
 
-/* Reserve a free slot for a kept value. If all slots are taken, set
-   m->failed and return 0. Slot 0 is also a valid result. */
+/* Reserves a free slot for a kept value. If all slots are taken, it sets
+   m->failed and returns 0. Slot 0 is also a valid result. */
 static int port_mix_keep(struct port_mix *m)
 {
 	int place = 0;
@@ -558,6 +558,7 @@ struct port_mix_list
 	unsigned long long lent;     /* the places of the numbers put there for one step */
 };
 
+/* A full list flags failure and returns its last step. */
 static struct port_mix_do *port_mix_do(struct port_mix_list *list, int work)
 {
 	struct port_mix_do *step = list->at;
@@ -589,7 +590,7 @@ static unsigned short port_mix_vector(struct port_mix_list *list, int at)
 	return step->into = (unsigned short)(PORT_WIDE_REGISTERS + place);
 }
 
-/* whether step I's value is read by the next step alone, and that one makes a
+/* whether step I's value is read just once, by the next step, and that one makes a
    value by OP */
 static int port_mix_leads_to(struct port_mix const *m, int i, int op)
 {
@@ -729,12 +730,10 @@ static struct port_mix_do port_mix_lists[PORT_PLAN_POOL + 1][PORT_MIX_DO_MOST];
 
 /* ---- the program as machine code ---- */
 
-/* Emit the instruction prefix and opcode. prefix selects none (0),
-   0x66 (1) or 0xf3 (2). AVX encodes the first source register in the
-   prefix (-1 if absent). With twice, SSE uses the destination as its
-   first source.
-   port_mix_place encodes the other operand as a register or a memory
-   address relative to ecx for constants and eax for the span. */
+/* Emits an AVX or SSE instruction's prefix and opcode. AVX encodes the first source
+   register in the prefix when present. The caller passes -1 when it is absent.
+   With twice, SSE operations with two sources use the destination as their first source.
+   port_mix_place encodes the other operand relative to ecx for constants or eax for the span, or as a register. */
 static void port_mix_put(struct port_mix *m, unsigned op, unsigned prefix, int first)
 {
 	if (m->twice)
@@ -771,9 +770,9 @@ static void port_mix_place(struct port_mix *m, int into, int at)
 	}
 }
 
-/* Choose a register outside the keep mask. Prefer an empty register.
-   Otherwise take the largest distance to the next use, counting the
-   distance three times for a value already in memory. */
+/* Chooses a register for a new value outside the keep mask, preferably an empty one.
+   Otherwise it takes the register whose next use is farthest away, counting
+   the distance three times for a value already in memory. */
 static int port_mix_register(struct port_mix *m, unsigned keep)
 {
 	int r, best = -1, far = -1;
@@ -800,7 +799,7 @@ static int port_mix_register(struct port_mix *m, unsigned keep)
 	if (v->home < 0)
 	{
 		int place = port_mix_keep(m);
-		/* vmovaps [eax + place], best */
+		/* store best in kept[place] relative to eax */
 		port_mix_put(m, 0x29, 0, -1);
 		v->held = -1;
 		v->home = (short)place;
@@ -1030,7 +1029,7 @@ static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, s
 	port_code_byte(&m->code, 0xb9);
 	port_code_word(&m->code, (uint32_t)(uintptr_t)region);
 	port_mix_write(m);
-	/* vzeroupper, ret */
+	/* ret, with vzeroupper first for AVX */
 	if (twice)
 		port_code_byte(&m->code, 0xc3);
 	else
@@ -1041,8 +1040,8 @@ static unsigned port_mix_write_code(struct port_mix *m, unsigned char *region, s
 #endif
 
 /* the registers before the first stage, as port_wide8_span sets them. A
-   stage's parts are weighed from bytes by weights of 0 to 1, or are the
-   coordinates bounded so, or 0 off a cube map */
+   stage's parts are weighed from bytes or shadow comparisons by weights
+   of 0 to 1, or are the coordinates bounded so, or 0 off a cube map */
 static void port_mix_inputs(struct port_mix_program *p, DWORD const *modes)
 {
 	struct port_mix *m = p->m;
@@ -1168,9 +1167,10 @@ static int port_mix_make(struct port_pixel_plan const *plan, DWORD const *modes,
 	return made->bytes != 0;
 }
 
-/* Cache compiled programs across draws. The key records the inputs to
-   port_mix_make, including constants by value. A lookup compares the
-   full key and skips entries another thread holds.
+/* Cache compiled programs across draws. The key records the draw's inputs to
+   port_mix_make, including constants by value, but omits the program form
+   and region size. A lookup compares the full key and skips entries
+   another thread holds.
 
    An entry with zero bytes records a draw that needs the four-pixel
    combiners. HALO2_PORT_PIXEL_WIDE=check rebuilds each cache hit and
@@ -1348,7 +1348,8 @@ static void port_mix_remember(struct port_mix_kept *set, struct port_mix_key con
 	__atomic_store_n(&into->busy, 0, __ATOMIC_RELEASE);
 }
 
-/* the check: a kept program written again and compared */
+/* the check: a kept program written again and compared, leaving the new
+   program and description in place */
 static void port_mix_check(struct port_pixel_plan const *plan, DWORD const *modes, unsigned char *region, size_t bytes,
 	struct port_mix_made *made, int form)
 {

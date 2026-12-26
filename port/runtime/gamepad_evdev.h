@@ -17,7 +17,7 @@
 #define PORT_EVDEV_WAITS (-2) /* port_evdev_add: taken, with no port yet */
 #define PORT_EVDEV_STIRS 32 /* a real pad's last presses, for a copy that is read after several */
 
-/* two makers, by the vendor's number in struct input_id */
+/* two makers, by the vendor's number in struct input_id and no pad takes rumble */
 #define PORT_EVDEV_SONY 0x054c
 #define PORT_EVDEV_NINTENDO 0x057e
 
@@ -102,10 +102,10 @@ struct port_evdev_bind
 	unsigned char target;   /* the element: a PORT_MAP_ button or axis */
 	unsigned char hat_mask; /* a hat input's directions, PORT_HAT_ */
 	int code;               /* the device's key or axis code, or a hat's number (0-3) */
-	int input_minimum;      /* an axis input's range, -32768 to 32767; reversed by ~ */
-	int input_maximum;
-	int output_minimum;     /* an axis output's range */
-	int output_maximum;
+	int input_start;        /* an axis input's range, -32768 to 32767 or either half; reversed by ~ */
+	int input_end;
+	int output_start;       /* an axis output's range */
+	int output_end;
 };
 
 #define PORT_MAP_AXIS_MIN (-32768)
@@ -158,7 +158,8 @@ struct port_evdev_pad
 	unsigned stirs;   /* how many it has had */
 	uint64_t pressed; /* the press of a program's pad that is looked at, or 0 */
 	int used;         /* a program's pad has been pressed */
-	int shares;       /* its presses in a row that a real pad shared */
+	int shares;       /* its presses in a row that one real pad shared, */
+	struct port_evdev_pad *like; /* this one */
 	long long least, most; /* the shortest and the longest time from that pad's press to its own */
 
 	/* how its keys and axes are read by the kernel's names (gamepad_evdev_layout.c) */

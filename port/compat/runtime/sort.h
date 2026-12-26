@@ -1,4 +1,4 @@
-/* Sort on every host in the order of array_quicksort in src/array_sort.cpp.
+/* Implements the game's qsort on every host in the order of array_quicksort in src/array_sort.cpp.
    That order matters for ties in the lobby. Some game comparators give
    inconsistent results, so every scan stops at the partition boundary. */
 
@@ -32,8 +32,7 @@ static void port_sort_selection(struct port_sort_part part, size_t size, port_co
 	}
 }
 
-/* Move the middle entry to the front as the pivot. Scan from both
-   ends, swap misplaced entries, then put the pivot between the parts. */
+/* Partitions the entries around the middle entry and returns the lower and upper parts for further sorting. */
 static void port_sort_divide(struct port_sort_part part, size_t size, port_compare compare,
                              struct port_sort_part *lower, struct port_sort_part *upper)
 {

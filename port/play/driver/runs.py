@@ -9,7 +9,8 @@ RUN_AGAIN = 100                             # ticks from the end of one to the n
 
 
 class Runs:
-    """s["rush"] records when the run began or last passed a goal. Outside a goal's last stretch,
+    """Decides when the unit starts and ends a run past enemies without fighting or retreating.
+    s["rush"] records when the run began or last passed a goal. Outside a goal's last stretch,
     s["rush_for"] gives the time limit in ticks for a timed run."""
 
     def rush(self, seconds, tick, pos, goal, volume):

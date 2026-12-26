@@ -23,7 +23,7 @@ START = WORLD((0.5, -1.5, 0.0))
 
 
 def made_up_map(name):
-    """A folder with the made-up map file in it, and one for its floors."""
+    """A folder with the made-up map file in it, and the path for its floors."""
     folder = os.path.join(scratch(), name)
     os.makedirs(os.path.join(folder, "maps"))
     with open(os.path.join(folder, "maps", "made-up"), "wb") as f:
@@ -35,7 +35,7 @@ def made_up_map(name):
 def answers_of_the_process():
     """By the planner's own process: a way to a volume and to a place, round a place that held the unit, "near" where
     the floors end, "no floor" in the air, what fails told and the next question answered, the floors kept and used
-    again; and a machine's arm laid in where a level names it."""
+    again. Then in this process, a machine's arm laid in where a level names it."""
     folder, kept = made_up_map("planner-asked")
 
     def answers(*questions):
@@ -93,7 +93,7 @@ def floors_laid_out_ahead():
         assert asked.laying is first, "laid out twice"
         with open(Floors(folder, 3, folder).keep(0), "rb") as a, open(os.path.join(early, "3.0.pickle"), "rb") as b:
             assert a.read() == b.read()
-        asked.ahead([1])          # (a structure the level does not have: its process fails, and nothing waits for it)
+        asked.ahead([1])          # (a structure the level does not have: its process fails)
         assert asked.laying is not first and asked.laying.wait(60) != 0
         nowhere = client.Planner.__new__(client.Planner)
         nowhere.kept, nowhere.before, nowhere.laying = None, set(), None
@@ -149,8 +149,8 @@ def planner_whose_run_is_gone():
 
 
 def grid_of(floors, solid=None):
-    """A grid of columns that are made by hand, {(x, y): (height, ...)}, for a unit that moves as in the later
-    levels."""
+    """A grid of columns that are made by hand, {(x, y): (height, ...)}. Sets menu_fight's movement limits
+    for the later levels throughout the process."""
     movement(JUMP, DROP)
     grid = Grid(menu_fight.Mesh())
     grid.mesh.floors, grid.mesh.solid, grid.mesh.low = floors, solid or {}, -20.0
@@ -158,14 +158,14 @@ def grid_of(floors, solid=None):
 
 
 def by_hand(grid, boxes=None, doors=()):
-    """The level whose only structure is that grid."""
+    """A level with that same grid for every structure."""
     level = Floors.__new__(Floors)
     level.volumes, level.boxes, level.doors, level.grid = 5, boxes or {}, list(doors), lambda st: grid
     return level
 
 
 def found_way(grid, start, goal, doors=()):
-    """(the columns of the way from one column to another, its places once it is smoothed)."""
+    """(the columns of the way from one column to within 0.5 of another, its places once it is smoothed)."""
     search = Search(grid, doors)
     found, whole, _ = search.way(start, off_point(grid.point(goal), 0.5))
     assert whole, found
@@ -179,7 +179,7 @@ def ways_keep_from_falls_and_climbs():
     found, line = found_way(grid, (2, 1, 0), (38, 1, 0))
     assert max(y for _, y, _ in found) > 9, found
     assert len(line) < len(found) / 3 and max(q[1] for q in line) > 9 * 0.2, line
-    # a rise of 1.4 for each step along it, and a gentle one beside it
+    # a rise of 0.28 for each step along it, and a gentle one beside it
     grid = grid_of(dict(((x, y), (0.28 * max(0, min(x - 10, 10)) if y < 6 else 0.1 * max(0, min(x - 10, 28)),))
                         for x in range(41) for y in range(21)))
     found, _ = found_way(grid, (2, 1, 0), (38, 12, 0))
@@ -232,25 +232,25 @@ def ways_that_drop():
 
 @check
 def ways_no_longer_than():
-    """Asked for a way no longer than so much, the search gives up beyond that, where the goal can be stood at and where
-    it cannot, and says how near it came; one that is short enough is found all the same."""
+    """The search gives up where the cost so far plus the distance left exceeds the limit, whether the goal can be
+    stood at or not, and says how near it came. A way within the limit is found all the same."""
     grid = grid_of(dict(((x, y), (0.0,)) for x in range(200) for y in range(200) if x != 60 or y > 150))
     level, looked = by_hand(grid), []
     steps = grid.steps
     grid.steps = lambda place: looked.append(place) or steps(place)
     q = {"at": grid.point((50, 5, 0)), "point": grid.point((55, 5, 0)), "near": 0.15, "structure": 0}
-    assert level.answer(dict(q, longest=20.0))["end"] == "there"
+    assert level.answer(dict(q, most_cost=20.0))["end"] == "there"
     round_the_wall, in_the_wall = dict(q, point=grid.point((66, 5, 0))), dict(q, point=(12.1, 1.1, 0.0))
     assert level.answer(round_the_wall)["end"] == "there"
     for question in (round_the_wall, in_the_wall):
         del looked[:]
-        assert level.answer(dict(question, longest=6.0))["end"] == "near" and len(looked) < 4000, len(looked)
+        assert level.answer(dict(question, most_cost=6.0))["end"] == "near" and len(looked) < 4000, len(looked)
 
 
 @check
 def columns_and_switches():
-    """A column that carries upwards joins two floors; and a volume with no floor of the structure near it is asked for
-    after the switches, or, where those lead nowhere and where a floor is near it, first."""
+    """A column that carries upwards joins two floors. Where no floor of the structure is near a volume, try the
+    switches first and the volume if those lead nowhere. Where a floor is near it, try the volume first."""
     floors = dict(((x, y), (0.0,)) for x in range(20) for y in range(12))
     # (3.0 above the first one's far end)
     floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
@@ -312,11 +312,9 @@ def footing_by_the_ground():
             assert d.later_footing(wall, 0.0, 0.6) == ok, (gone, d.s["ground"])
         grid.mesh.floors = floors
         d.s["ground"] = ground(here)
-        # not known, at another height: before a goal of "edges" only toward where the unit has stood
+        # not told yet, at another height: only toward where the unit has stood
         up = here[:2] + (1.5,)
         d.s["trail"].append((up[0] + 0.4, up[1], 1.5))
-        assert all(d.later_footing(up, math.radians(a), 0.6) for a in (0, 180))
-    with made_up_level(dict(goals=("up",), edges=("up",)), 5):
         assert [d.later_footing(up, math.radians(a), 0.6) for a in (0, 180)] == [True, False]
 
 

@@ -19,7 +19,7 @@ NAMES = {name: bytes.fromhex(text) for name, text in {
     "stream": "9107dcb7b7a9cf118ee600c00c205365", "audio": "409e69f84d5bcf11a8fd00805f5c442b",
     "spread": "50cdc3bf8f61cf118bb200aa00b4e220", "data": "3626b2758e66cf11a6d900aa0062ce6c",
     "other": "00112233445566778899aabbccddeeff"}.items()}
-REQUEST_BYTES = 65536           # what the game asks for at a time
+REQUEST_BYTES = 65536           # what the game asks for at a time in the main menu
 
 
 def music_block(number, refused=False):
@@ -150,13 +150,13 @@ def music_cases(bench):
                   MUSIC_STAND_IN_REFUSE="1"),
              Case("another rate", music_file(blocks, rate=32000), b"", said=NOT_READ),
              Case("another kind", music_file(blocks, kind=0x162), b"", said=NOT_READ),
-             Case("blocks spread over packets", music_file(blocks, span=4), b"", said=NOT_READ),
+             Case("a header that spreads a block over four packets", music_file(blocks, span=4), b"", said=NOT_READ),
              Case("a header cut short", whole[:200], b"", said=NOT_READ),
              # The callback supplies at most 7,000 bytes. read_plain treats the short read as the end
              # and fills the entire 65,536-byte request with silence.
              Case("no container: silence", bytes(range(256)) * 300, bytes(65536))]
     if bench.system == "windows":
-        cases.append(Case("a piece opens on another thread while the game waits", whole, sound, opened,
+        cases.append(Case("the decoder made ready on another thread while the game waits", whole, sound, opened,
                           MUSIC_TEST_OTHER_THREAD="1"))
     if bench.system == "linux":
         cases += [Case(f"samples of kind {kind}", whole, sound, opened, MUSIC_STAND_IN_KIND=kind) for kind in ("1", "3", "6")]

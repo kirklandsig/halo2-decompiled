@@ -1,6 +1,6 @@
 /* port/runtime/gamepad_evdev_twice.c: one gamepad on Linux that is there twice,
    as itself and as a device that a program made, as Steam does. The copy is
-   told by its presses, which come right after the real pad's, and has no port. A
+   told by its presses, which come just before or after the real pad's, and has no port. A
    program's pad whose presses are its own plays like any other. */
 
 #define _GNU_SOURCE
@@ -40,7 +40,7 @@ unsigned port_evdev_down(const struct port_evdev_pad *pad)
 }
 
 /* Finds a port for a pad that has none; with the lock. A program's pad takes that
-   of a real one which has never said anything there */
+   of a real one if no real pad has ever said anything there */
 static void port_evdev_play(struct port_evdev_pad *pad)
 {
 	int i, silent = -1;
@@ -79,6 +79,16 @@ static int port_evdev_shared(uint64_t when, uint64_t theirs)
 	return theirs && theirs <= when + PORT_EVDEV_COPY_BEFORE && theirs + PORT_EVDEV_COPY_AFTER >= when;
 }
 
+/* when a real pad had the press that a program's has at WHEN, or 0 */
+static uint64_t port_evdev_its_press(const struct port_evdev_pad *pad, uint64_t when)
+{
+	int i;
+	for (i = 0; pad->fd >= 0 && !pad->is_virtual && i < PORT_EVDEV_STIRS; i++)
+		if (port_evdev_shared(when, pad->stirred[i]))
+			return pad->stirred[i];
+	return 0;
+}
+
 /* Counts a press of a program's pad, COPY, that the real PAD had too. It came
    AFTER nanoseconds later than PAD's (below 0: earlier). With enough of them in
    a row PAD has the port of COPY from then on; with the lock */
@@ -88,6 +98,9 @@ static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad 
 	copy->pressed = 0;
 	if (port < 0)
 		return;
+	if (copy->like != pad)
+		copy->shares = 0;
+	copy->like = pad;
 	if (!copy->shares || after < copy->least)
 		copy->least = after;
 	if (!copy->shares || after > copy->most)
@@ -116,13 +129,13 @@ static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad 
 		"in port %d now\n", copy->who.id.vendor, copy->who.id.product, pad->who.id.vendor, pad->who.id.product, port + 1);
 }
 
-/* with the lock */
+/* Checks a report's new presses for signs that a program's pad copies a real
+   one. It may join halves or move pads between ports. Called with the lock. */
 void port_evdev_look(struct port_evdev_pad *pad)
 {
 	const unsigned down = port_evdev_down(pad), fresh = down & ~pad->down;
 	uint64_t when = pad->when;
 	struct port_evdev_pad *other;
-	int i;
 	pad->down = down;
 	if (fresh && port_evdev_lone_half(pad))
 		port_evdev_half_pressed(pad);
@@ -139,6 +152,8 @@ void port_evdev_look(struct port_evdev_pad *pad)
 		when = port_monotonic_ns();
 	if (!pad->is_virtual)
 	{
+		if (pad->half == PORT_EVDEV_LEFT_HALF)
+			pad = pad->other_half; /* the right one has the presses of both: a copy shows the two as one */
 		pad->stirred[pad->stirs++ % PORT_EVDEV_STIRS] = when;
 		for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
 			if (other->fd >= 0 && other->pressed && port_evdev_shared(other->pressed, when))
@@ -150,22 +165,19 @@ void port_evdev_look(struct port_evdev_pad *pad)
 	if (!(fresh & PORT_EVDEV_BUTTONS))
 		return;
 	pad->used = 1;
-	for (other = port_evdev_pads; other < port_evdev_pads + PORT_EVDEV_MAX; other++)
-	{
-		for (i = 0; other->fd >= 0 && !other->is_virtual && i < PORT_EVDEV_STIRS; i++)
-		{
-			if (port_evdev_shared(when, other->stirred[i]))
-			{
-				port_evdev_share(pad, other, (long long)(when - other->stirred[i]));
-				return;
-			}
-		}
-	}
-	if (!pad->pressed)
+	/* (the pad that shared the last one before any other: somebody else may press just then too) */
+	other = pad->like && port_evdev_its_press(pad->like, when) ? pad->like : port_evdev_pads;
+	while (other < port_evdev_pads + PORT_EVDEV_MAX && !port_evdev_its_press(other, when))
+		other++;
+	if (other < port_evdev_pads + PORT_EVDEV_MAX)
+		port_evdev_share(pad, other, (long long)(when - port_evdev_its_press(other, when)));
+	else if (!pad->pressed)
 		pad->pressed = when;
 }
 
-/* with the lock */
+/* Gives a program's pad a chance to claim a port once its press has gone
+   unmatched by a real pad long enough. Returns whether any press is still
+   waiting for a match. Called with the lock. */
 int port_evdev_settle(void)
 {
 	uint64_t now = port_monotonic_ns();

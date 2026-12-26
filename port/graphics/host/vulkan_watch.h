@@ -126,7 +126,7 @@ struct object
 	/* modules, pipelines, sets */
 	uint32_t bindings;
 	uint64_t words;   /* a module's, hashed */
-	int depth_test;
+	int depth_or_stencil_test;
 	struct slot slots[8];
 	uint64_t pool;
 	/* Indices 0 to 10 count descriptors by type. Index 11 counts sets.
@@ -195,8 +195,8 @@ extern struct memory_kind memory_kinds[8];
 extern uint32_t memory_kind_count, heap_count, image_kinds, buffer_kinds;
 extern double heap_mb[4], heap_live[4];   /* a heap's room where it has its own (0: the host's), and what is live there */
 
-/* what the instance and the devices were opened with: the version; the features and the ordered read of the target, of
-   the open device and of the last one made (the backend also opens one only to see whether it opens); their cards */
+/* the version asked for, the features and the ordered read of the target asked for on the open device and at the
+   last attempt to open one (the backend also opens one only to see whether it opens); their cards */
 extern uint32_t asked_version;
 extern VkBool32 features_on[PORT_VK_FEATURE_WORDS], last_features_on[PORT_VK_FEATURE_WORDS];
 extern int order_on, last_order_on;
@@ -207,21 +207,21 @@ extern unsigned long serials_given, samplers_live;
 extern unsigned long calls_failed, allocations_most, allocations_live, allocations_made, submissions_made;
 extern double megabytes_live, megabytes_most;
 extern long seen_buffers;   /* buffers put into the card's memory that the processor writes too */
-extern unsigned long driver_pipelines;   /* the pipelines the driver made, and the milliseconds they took */
+extern unsigned long driver_pipelines;   /* the calls to the driver's pipeline compiler, and the milliseconds they took */
 extern double driver_time, driver_longest;
 /* WATCH_CODE: the pipelines compiled and those whose code was there; the bytes
    the first device was given, and how often they were asked for */
-extern unsigned long codes_compiled, codes_found, code_bytes_given, code_bytes_asked;
+extern unsigned long codes_compiled, codes_found, code_bytes_given, code_requests;
 
 extern pthread_t drawing_thread;   /* the thread of the last submission */
-extern int has_drawn;              /* there was one */
+extern int has_submitted;          /* there was one */
 /* the devices opened so far, without those that no queue was asked of; the submissions of the one open now */
 extern int devices_opened;
 extern long device_submits;
 /* WATCH_LOST: the device open now is lost; WATCH_GONE: the openings still to refuse */
 extern int device_is_lost, openings_to_refuse;
 extern double first_loss_at;   /* when the first was, in milliseconds */
-/* WATCH_HANG: the device open now finishes nothing any more, and since when, in milliseconds */
+/* WATCH_HANG: the device open now finishes nothing any more (for good, or for WATCH_HANG_MS), and since when, in milliseconds */
 extern int device_hangs;
 extern double device_hangs_from;
 /* a wait for it ended without an answer: the thread that draws is to make nothing more on it */
@@ -283,8 +283,8 @@ void object_drop(int kind, uint64_t handle);
    reported, and the caller does not pass the call on: the host's driver
    would read memory it has given back */
 int check_there(int kind, uint64_t handle, char const *what);
-/* the same for one that an older object named: its own number must be the
-   one kept when it was named */
+/* the object that an older one named, or NULL without a report if its own
+   number no longer matches the one kept when it was named */
 struct object *object_still(int kind, uint64_t handle, unsigned long serial);
 /* an image or a buffer is used by a command: it lies in a piece of memory,
    and that piece is the one it was put in */
@@ -323,13 +323,14 @@ VkResult own_bytes(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n
 
 extern struct bound_state bound;
 extern struct object *compute_pipeline, *compute_set;
-/* an object goes: the command buffer's state does not name it any more (a
-   draw after it finds its pipeline never set) */
+/* a pipeline, pass or framebuffer goes: the command buffer's state forgets
+   it (a draw after its pipeline goes finds it never set) */
 void state_forget(struct object *o);
 struct object *image_of_view(uint64_t view);
 
 /* ---- vulkan_watch_draw.c ---- */
 
+/* Supplies zero query counts for WATCH_NODRAW and marks them available when asked. */
 VkResult own_counts(VkDevice d, VkQueryPool q, uint32_t f, uint32_t n, size_t size, void *p, VkDeviceSize stride,
 	VkFlags flags);
 

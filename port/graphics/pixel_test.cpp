@@ -1,5 +1,5 @@
 /* port/graphics/pixel_test.cpp: tests of the pixel stage (graphics_pixel.c): textures, the game's pixel programs, the
-   alpha test, the blend and the cull mode. Most draws are made as the game draws its loading text: with its built-in
+   alpha test, the blend and the cull mode. Many draws are made as the game draws its loading text: with its built-in
    vertex program and its constants, each quad a fan of four corners (glyph in pixel_test.h).
 
    test.py runs it as it runs draw_test.cpp: on the headless device, on the Vulkan backend, there with the backend's
@@ -10,7 +10,7 @@
                  grid (pixel_test_text.h)
        6         draws over memory other draws have used (pixel_test_memory.h), then the depth test (pixel_test_depth.h)
        7         the texture stages (pixel_test_stages.h), shadow maps (pixel_test_shadow.h)
-       8 to 11   random draws, the same from both paths (pixel_test_random.h) */
+       8 to 11   random draws, the same from both paths except for host blend rounding (pixel_test_random.h) */
 
 #include "pixel_test_text.h"
 #include "pixel_test_memory.h"
@@ -103,10 +103,9 @@ static void check_counts(void)
 		counts[7] <= (g_checking && !port_vulkan_blending_shapes() ? 1u : 0u));
 }
 
-/* With the backend on every draw is the backend's own, and none is left to the software path. Twelve of them write no
-   colour and are drawn in the depth buffer's pass alone; a card that does not count exactly leaves two of these, the
-   visibility tests' own, to the software path. Frame 5's glyphs off the pixel grid may be one step apart, and only
-   where the host device blends */
+/* Checks which draws the backend's pixel stage handles and how closely its frames match the software path's.
+   A card that cannot count exactly leaves the visibility tests' counted draws to the software path.
+   Only where the host device blends may the glyphs off the pixel grid differ by one step. */
 static void check_pixel_stage(void)
 {
 	unsigned long counts[PORT_VULKAN_PIXEL_COUNTS];
@@ -148,7 +147,7 @@ static void check_host_shaders(void)
 	printf("pixel stage shapes made into host shaders: %lu (refused %lu)\n", shaders[0], shaders[1]);
 }
 
-/* The numbers test.py compares between the runs (frame_tests.py's COUNTED), a line for each subject */
+/* The numbers test.py compares between runs (frame_tests.py's COUNTED and shape_tests.py), a line for each subject */
 static void print_counts(void)
 {
 	unsigned long counts[5] = {0, 0, 0, 0, 0};
@@ -170,7 +169,7 @@ static void print_counts(void)
 	/* the shapes kept from run to run (port_vulkan_shapes_counts) */
 	port_vulkan_shapes_counts(counts);
 	printf("shapes %lu %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3], counts[4]);
-	/* the textures' images: made of bytes, made of four floats, the fillings of bytes, those made again of floats;
+	/* the textures' images: made of bytes, made of four floats, the fillings of bytes, failed attempts to stage bytes;
 	   then the images of fours and their fillings */
 	port_vulkan_texture_byte_counts(textures);
 	printf("texture bytes %llu %llu %llu %llu\n", textures[0], textures[1], textures[2], textures[3]);

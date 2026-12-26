@@ -135,9 +135,6 @@ drawing can miss a fault in a frame left out.
 With `--ready`, a script with a `{game ...}` reading keeps its unscaled limit. `--ready`
 also gives the run 900 s extra for waits.
 
-To leave the other steps at their written pace, use `--slack SECONDS` alone. It adds time
-for each game to start and end.
-
 ## One tap, one move
 
 A held d-pad button can repeat. The game times the repeat (`src/player_slot_state.cpp`).

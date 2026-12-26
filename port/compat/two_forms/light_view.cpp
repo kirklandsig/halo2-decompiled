@@ -1,4 +1,4 @@
-// Compare the projection constants for each light mode. The console treats every
+// Compares the projection constants for each light mode. The console treats every
 // mode except depth from the near plane as depth from the light.
 // @part a agree: a light's view, the two modes that the source names
 // @part b differ: a light's view, any other mode

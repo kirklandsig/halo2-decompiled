@@ -110,7 +110,7 @@ static const char *place_of(const char *path)
 	return path + root_length + 1;
 }
 
-/* copies the folder FROM with all that is in it to TO */
+/* copies the folders and regular files under FROM to TO */
 static void copy_folder(const char *from, const char *to)
 {
 	DIR *folder = opendir(from);

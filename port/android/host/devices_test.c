@@ -53,6 +53,7 @@ void ANativeWindow_release(struct ANativeWindow *window)
 	window->refs--;
 }
 
+/* Counts surface closures and checks that drawing has stopped and the driver still responds. */
 void port_surface_close(void)
 {
 	assert(!drawing && driver_works);
@@ -191,7 +192,7 @@ int main(void)
 	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && !added && gone == 8);
 	assert(!port_rumble(3).left && XInputGetState(device, &got));
 	XInputClose(device);
-	/* A film tap lasts until the next state read on slot zero. */
+	/* A film tap lasts until the next state read on slot zero or the film ends. */
 	device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, 0, NULL);
 	assert(device && !port_film(1));
 	port_gamepad_film(1);

@@ -74,9 +74,9 @@ static struct
 	int score, variety, far, ways; /* variety counts changes between successive hashes. ways counts ties. */
 } best;
 
-/* Score two points for an exact match and subtract one for a large difference or failed call.
-   Stop at four such misses initially. Raise the cutoff by one every FIRST_TRIES inputs.
-   Only assignments that finish all TRIES can win. */
+/* Scores a possible way of calling the console function against the port's results and keeps the best so far.
+   Exact matches count twice as much as large differences or failed calls cost. The limit on misses rises
+   as the trials proceed. Only assignments that finish all the trials can win. */
 static void score(struct function const *f, struct trial const *tests, struct way *console)
 {
 	int i;
@@ -107,8 +107,8 @@ static void score(struct function const *f, struct trial const *tests, struct wa
 	}
 }
 
-/* Assign arguments starting at i. In taken, bits 0 through 5 mark occupied integer
-   registers and bits 8 through 11 mark occupied vector registers. */
+/* Tries ways of passing the arguments from i onward in registers or on the stack.
+   The bits of taken mark the integer and vector registers already in use. */
 static void try_ways(struct function const *f, struct trial const *tests, struct way *console, int i, unsigned taken,
 	int on_stack)
 {

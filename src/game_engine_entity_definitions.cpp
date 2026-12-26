@@ -861,6 +861,10 @@ bool c_territories_globals_entity_definition::read_update(long is_creation, dwor
 		if (stream_read_bit(stream))
 		{
 			update->current_territory[player] = (char)(bitstream_read_number(stream, k_territory_index_bits) - 1);
+#if GAME_BUILD /* The four bits reach territory 14, which a client that becomes the host would look up. */
+			if (update->current_territory[player] >= k_maximum_territories)
+				valid = false;
+#endif
 			update->hud_progress[player] = (byte)bitstream_read_number(stream, k_capture_progress_bits);
 			read |= 1 << (player + (long)_first_territory_player_bit);
 		}

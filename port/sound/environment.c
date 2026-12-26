@@ -4,13 +4,13 @@
 #include <float.h>
 #include <math.h>
 
-/* Set BANDS up for a sound that is to come through at LOW, and at HIGH where
-   its tone is HZ. A level of the highs is given for its reference frequency,
-   so a one-pole low-pass has that level there: tones between are turned down
-   less and those above more. Where the highs are to be louder than the lows
-   (a room whose highs last longer), or as loud, HIGH is the level they come
-   to well above HZ. The sound is HIGH times itself and the rest of LOW times
-   its low band, which STEP sets. */
+/* Sets the gains and filter step in BANDS for the low and high frequencies.
+   When HIGH is below 0.9999 times LOW, the one-pole low-pass gives the greater of HIGH and 0.001 times LOW
+   at the reference frequency HZ. It attenuates lower tones less and higher tones more.
+   Otherwise the gain well above HZ is HIGH, or LOW if HIGH is below 1.0001 times LOW.
+
+   The output combines the input at BANDS->high with its low band at LOW minus BANDS->high.
+   BANDS->step sets the low band's response. */
 void sound_bands_set(struct sound_bands *bands, double low, double high, double hz)
 {
     static const double open_step = 7. / 8;
@@ -29,7 +29,7 @@ void sound_bands_set(struct sound_bands *bands, double low, double high, double 
 
 /* Each path's two bands: they depend on the room settings alone, so they
    are set with them (each write of a source's settings, buffer.c) and kept
-   in ROOM_LEVELS. The reference is the effect's own, 5,000 Hz. */
+   in ROOM_LEVELS. The reference is fixed at 5,000 Hz. */
 void sound_room_levels(struct source_settings *source)
 {
     const DSI3DL2BUFFER *e = &source->environment;
@@ -44,9 +44,9 @@ void sound_room_levels(struct source_settings *source)
     }
 }
 
-/* The direct path (BANDS[0], DIRECT, OUTPUT[0]) and the reflected path
-   (BANDS[1], ROOM, OUTPUT[1]) in one pass: their band states are apart, and
-   the two paths' steps overlap in the processor. */
+/* Filters the direct and reflected sound in one pass, with distance loss
+   on the reflected path. Separate band states let the processor overlap
+   the two paths' steps. */
 void sound_room_shape(const struct source_settings *source, struct sound_split bands[2][2], double distance,
                       const struct sound_pair *direct, const struct sound_pair *room,
                       struct sound_pair out[2][sound_block_frames], unsigned frames)

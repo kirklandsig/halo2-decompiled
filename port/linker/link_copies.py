@@ -101,7 +101,8 @@ def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_m
     own_maps[key] overrides it for one object. weaken[key] and aside[key] list definitions
     to make weak and local respectively.
 
-    With reuse, keep matching copies from an earlier link. If objcopy fails, use the original object."""
+    With reuse, keep matching copies and delete other files in outdir. Otherwise clear outdir.
+    If objcopy fails, use the original object."""
     tool = find_tool("objcopy") or "objcopy"
     weaken, own_maps, aside, kept = weaken or {}, own_maps or {}, aside or {}, []
     if outdir.exists() and not reuse:
@@ -145,7 +146,7 @@ def copies_note(mapping, weaken, own_maps, aside, copied, kept, failed):
 
 
 def delete_others(outdir, copies):
-    """Deletes what an earlier link of other objects left beside these copies, {number: file name}, and their records."""
+    """Deletes every file in outdir except these copies, {number: file name}, and their .cmd and .map files."""
     ours = set(copies.values()) | set("%05d.%s" % (k, end) for k in copies for end in ("cmd", "map"))
     for file in outdir.iterdir():
         if file.is_file() and file.name not in ours:
@@ -190,7 +191,7 @@ def assembled(link, source, text):
 
 def copy_objects(link):
     """Make the object copies and update the symbol tables used for reports.
-    Reports keep the original names for private copies, counted calls and names containing '@'."""
+    Reports keep the original names for private copies, counted calls and names containing '@' except renamed data."""
     renames, tables, keys, before = link.renames, link.tables, link.keys(), link.paths
     own_maps = renames.of_one_object()
     if not (link.link_names or renames.weak or own_maps or renames.local):

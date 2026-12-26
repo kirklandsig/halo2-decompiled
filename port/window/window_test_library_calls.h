@@ -50,7 +50,7 @@ static void part_hours(void)
 
 /* ---- the picture ---- */
 
-/* Present the requested frames and return how many reach the display. */
+/* Present the requested frames and count the handovers to the display, including redraws. */
 static int shown_of(int frames)
 {
 	unsigned long before = library.handed;
@@ -94,9 +94,9 @@ static void part_sharp_half(void)
 	struct place whole;
 	setenv("HALO2_PORT_WINDOW_FILTER", "sharp", 1);
 	setenv("HALO2_PORT_WINDOW_SCALE", "1", 1);
-	/* The first frame takes one copy. After the resize, each frame takes
+	/* The first frame takes one copy. After the resize, each drawing takes
 	   two, first into a texture and then into the window. Fail copy 42,
-	   the first pass of the next frame after 20 complete pairs. */
+	   the first pass after 20 complete pairs, including the redraw. */
 	library.fails = "SDL_RenderCopy";
 	library.fails_after = 41;
 	library.fails_for = 1;
@@ -167,7 +167,7 @@ enum
 
 /* Test one combination selected by every_call, every_way and every_surface.
    Return zero on success or a mask of EVERY_* failures for the child's
-   exit status. The delayed failures start after 12 successful calls. */
+   exit status. The delayed failures start after 12 calls pass through. */
 static int every_run(void)
 {
 	const int needed = calls[every_call].needed, no_events = strcmp(calls[every_call].name, "SDL_PollEvent") == 0;
@@ -217,6 +217,7 @@ static int every_run(void)
 	return wrong;
 }
 
+/* End the child process with every_run's result. */
 static void part_every(void)
 {
 	_exit(every_run());

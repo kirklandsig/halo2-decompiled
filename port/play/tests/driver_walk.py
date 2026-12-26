@@ -27,8 +27,8 @@ def jumps(sent):
 
 @check
 def walks_go_where_they_are_aimed():
-    """The game takes each axis of the move stick less its dead zone: a push as it is asked for would go up to 16
-    degrees beside its way. The driver's go along it at every angle to the view, and at the pace of one straight on."""
+    """Checks that the driver's pushes give the requested direction and pace at five-degree intervals around the view.
+    The game subtracts each axis's dead zone separately, so an uncorrected push can send the unit off course."""
     d, sent, _ = on_way(LANDING)
     for degrees in range(-180, 180, 5):
         way = math.radians(degrees)
@@ -41,7 +41,7 @@ def walks_go_where_they_are_aimed():
 
 @check
 def run_up_is_come_to_exactly():
-    """A jump's run-up is come to within 0.15, by eight pushes at the most, any other place within 0.45."""
+    """A jump's run-up counts as reached within 0.15, after eight short pushes within 0.45 like any other place."""
     for i, aims, near in ((0, 0, 0.45), (1, 0, 0.15), (2, 0, 0.45), (3, 0, 0.45), (1, 8, 0.45)):
         assert on_way(RUN_UP, hint_i=i, aims=aims)[0].near_enough(RUN_UP) == near, (i, aims)
 
@@ -79,7 +79,7 @@ LANDING = RUN_UP[:3] + [(3.0, 3.0, 1.3), (6.0, 3.0, 1.6)]
 
 @check
 def way_jump_onto_a_landing():
-    """A place marked "jump", a landing about 1.0 up: never where the walk takes up a way; one push from the place
+    """A place marked "jump", a landing about 1.0 up: avoided where the walk takes up a way; one push from the place
     before it, crouched in the air; not up, back to that place for another run at it, twelve times."""
     d, sent, log = on_way(LANDING)
     assert d.nearest_point(LANDING, (1.5, 2.9, 1.0)) == 3 and d.nearest_point(LANDING, (1.4, 3.0, 0.0)) == 1
@@ -116,7 +116,7 @@ def run_up_overhead():
 
 
 def before_a_drop(y, z):
-    """A way to a place at the foot of a drop of 2.0, from one at y and z."""
+    """Sets up a driver for the tests of a drop, with the preceding point at the given y and z."""
     return on_way(((0.0, y, z), (0.0, 1.0, -2.0), (0.0, 4.0, -2.0)), hint_i=1)
 
 
@@ -138,8 +138,8 @@ def way_over_an_edge():
 
 @check
 def way_up_to_an_edge():
-    """Before it, from 0.45 to 1.5 off, the pushes at such a place are at half the pace and end 0.35 before it, with no
-    jump; further off, or at a ramp's foot, they are the usual ones."""
+    """Checks that the driver slows to half pace near the edge of a drop and aims to stop short without jumping.
+    Farther away or on the approach to a ramp, it uses the usual pushes."""
     for y, at, slow in ((0.0, 0.3, True), (0.0, -0.4, True), (0.0, -0.7, False), (-2.0, 0.3, False)):
         d, sent, _ = before_a_drop(y, 0.0)
         d.approach(9, FAR_BOX, (0.0, at, 0.0), AHEAD, 1000, 1.0)
@@ -177,8 +177,8 @@ def way_from_another_line():
 
 
 @check
-def way_overhead_given_up():
-    """A unit under a way's place again and again: four tries from the nearest place, then the search."""
+def way_below_given_up():
+    """A unit above a way's place again and again: four tries from the nearest place, then the way is given up."""
     d, _, log = fighter([])
     for k in range(6):
         d.s.pop("pending", None)
@@ -326,7 +326,7 @@ def search_keeps_out_of_volumes_that_kill():
     number, are not kept out of."""
     drive = load_drive()
     d, sent, logs = fighter([])
-    rk = {watches.KILL_BITS[0]: 0xffffffff & ~(1 << 3), watches.KILL_BITS[1]: 0xffffffff}
+    rk = {watches.VOLUMES: 8, watches.KILL_BITS[0]: 0xffffffff & ~(1 << 3), watches.KILL_BITS[1]: 0xffffffff}
     for n, corner, k in ((5, (3.0, -1.0, -1.0), 3), (6, (-5.0, -1.0, -1.0), 40), (7, (0.0, 4.0, -1.0), 0xffff)):
         for field, v in zip(watches.BOX_FIELDS, ((1, 0, 0), (0, 0, 1), corner, (2, 2, 3))):
             rk[watches.box_spec(n, field)] = struct.pack("<3f", *v)
@@ -341,7 +341,7 @@ def search_keeps_out_of_volumes_that_kill():
     rk[watches.KILL_BITS[0]] = 1 << 3
     d.kills(120, rk, ORIGIN)
     assert d.s["kill"] == [] and "on now: none" in logs[-1]
-    assert all(w in drive.WATCHES for w in (watches.kill_spec(51),) + watches.KILL_BITS)
+    assert all(w in drive.WATCHES for w in watches.KILL_BITS)
 
 
 @check

@@ -131,7 +131,7 @@ names the reason.
 | `rules-arming` | a bomb that is armed for a moment and let fall, touched by the other side, brought again, armed to the end and planted; two variants |
 | `rules-extra-time` | a flag and a bomb held past the round's time, with extra time and without |
 | `rules-markers` | one player: whether a ball, a flag and a bomb have a marker over them, with the setting at two values each |
-| `rules-markers-two`, `rules-markers-ball` | two players on two sides: over which flags each of them has a marker, with all at home, one carried and one lying about; the same for a ball that nobody has or one of the two |
+| `rules-markers-two`, `rules-markers-bomb`, `rules-markers-ball` | two players on two sides: over which flags each of them has a marker, with all at home, one carried and one lying about; the same for one bomb that is nobody's and for a bomb of each side; the same for a ball that nobody has or one of the two |
 | `rules-types-a`, `rules-types-b` | a game of each of the other six types, held to its variant and ended by its time |
 
 ### The campaign's menus (`--part campaign`)
@@ -239,8 +239,8 @@ handles Ctrl+C.
     python3 port/menus/suite.py --windows --pictures build/menus/pictures/windows settings
     python3 port/menus/pictures.py build/menus/pictures/linux build/menus/pictures/windows --sheets build/menus/pictures/sheets
 
-`--pictures` waits for the screen to settle and keeps a picture before each press as
-`PATH-LINE-SCREEN.bmp`. `pictures.py` matches pictures by path, script line and screen.
+`--pictures` holds each press until a picture is there that was begun after its screen had settled, and
+keeps that one as `PATH-LINE-SCREEN.bmp`. `pictures.py` matches pictures by path, script line and screen.
 It compares the writing line by line, since the backdrop moves. It checks up to three pairs
 per screen. A missing, cut or moved line can give a high score.
 

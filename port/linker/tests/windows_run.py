@@ -40,9 +40,10 @@ sys.stderr.write("port windows: start-up done; calling main\\n")
 
 
 class DriveRuns:
-    """Runs of the Windows program with a stand-in for the Wine command (WINDRIVES_WINE), its program and map made up. run gives
-    what each left: its line and rows, the folder and locale the program was given (root, locale), how many files the drives held
-    before it, those there after it with their lines (left), and the frame files (frames)."""
+    """Runs of the Windows program with a stand-in for the Wine command (WINDRIVES_WINE), its program and map made up.
+    run clears the windows folder first and gives what each left: its line and rows, the folder and locale the program
+    was given (root, locale), how many files the drives held before it, those there after it with their line counts
+    (left), and the frame files (frames)."""
 
     SETTINGS = ("HALO2_PORT_TEST_DRIVES", "HALO2_PORT_DRIVE_N", "HALO2_PORT_DRIVE_U", "HALO2_PORT_DRIVE_Z")
 
@@ -90,8 +91,8 @@ class DriveRuns:
 
 
 def check_windows_drives(link, probe, out):
-    """The Windows run's console drives: in a folder of the run's own, gone after it; in --port-root's, where --keep-run-files
-    leaves what a run made for the next one, and without it only what was there before the run stays."""
+    """The Windows run's console drives: in a folder of the run's own, gone after it; in --port-root's, where
+    --keep-run-files leaves what a run made for the next one, and without it the old drives keep the run's writes."""
     folder, faults = fresh(out / "windrives"), []
     runs, kept, letters = DriveRuns(link, probe, folder), folder / "kept", folder / "\u043f\u0430\u043f\u043a\u0430 \u0438\u0433\u0440\u044b"
     new, first = runs.run("nz"), runs.run("nz", kept, True)
@@ -441,7 +442,7 @@ def check_windows_requests(link, out):
 
 
 def request_list_faults(link, folder, sampler, answered, unanswered, words):
-    """What is wrong with samples.tsv, a row a thread, and with the report's rows and words."""
+    """What is wrong with samples.tsv, a row a thread or unanswered sample, and with the report's rows and words."""
     note, rows = link.write_samples(folder, sampler, sampler.where, lambda fn: (fn[2] or "").startswith("unknown_"))
     text, kinds = (folder / "samples.tsv").read_text(), dict((r[1], r[2]) for r in rows)
     lines = text.splitlines()
@@ -554,7 +555,8 @@ class PlacesReader:
 
 def check_windows_places(link, probe, out):
     """The threads' places the Windows start-up writes at its time limit: a row a thread, with where it was in the program as the
-    linker placed it, its callers (the return address of a call that was over left out), and its stack; and the summary's words. Each made-up line has the start-up's form (port/runtime/test.py's WINDOWS_THREAD_LINE)."""
+    linker placed it, its callers (the return address of a call that was over left out), and its stack; and the summary's
+    words. Each made-up thread line has the start-up's form (port/runtime/test.py's WINDOWS_THREAD_LINE)."""
     rows, note = PlacesReader(link, out).read(*WINPLACES_LINES)
     faults = []
     for (_, thread, at, callers, stack), (want, *forms) in zip(rows, (

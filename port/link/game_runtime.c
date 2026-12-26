@@ -14,10 +14,10 @@
    pointers) it would hand on in one move that faults at such an address. A
    function with so many reads them one by one (PORT_GAME_READ).
 
-   The comments say what the game relies on. port/link/link_test.py calls each
-   function as a game file does, from a stack that is 4 bytes off 16 where that
-   matters. On Windows the program's C library has the console's meanings itself,
-   and this file is empty. */
+   The comments say what the game relies on. check_runtime in
+   port/linker/tests/linux_names.py tests the calls the compiler makes, from a
+   stack that is 4 bytes off 16 where that matters. On Windows this file
+   supplies no functions. */
 
 #if defined(__ELF__)
 
@@ -34,16 +34,19 @@
    become a jump, which leaves the PC's function on the game's stack */
 #define PORT_GAME_CALLED() __asm__ __volatile__("" : : : "memory")
 /* NAME_read: the argument NAME, read by a load of its own, which the compiler
-   cannot join with the next one */
+   cannot join with the next one. Even after stack realignment, clang assumes
+   16-byte alignment for incoming arguments. On a misaligned stack each
+   combined load costs the runtime a signal and two system calls to fix. */
 #define PORT_GAME_READ(type, name) type volatile name##_read = name
 
 /* ---------------------------------------------------------------- memory
 
    memset: the game's own clears, and those the compiler writes for a structure
    that is zeroed. memcpy: only the copies the compiler writes for a structure that
-   is assigned, which never overlap; the game's own calls go to port_memcpy
-   (port/compat/string.h). memmove: overlapping blocks, lists shifted in place.
-   memcmp: the game asks only whether the result is zero. */
+   is assigned, which never overlap. The game's own calls go to port_memcpy_forward
+   for constant sizes and port_memcpy otherwise (port/compat/string.h).
+   memmove: overlapping blocks, lists shifted in place.
+   memcmp: the recent players cache uses its sign too. */
 
 PORT_GAME void *port_game_memset(void *destination, int value, size_t count)
 {
@@ -307,10 +310,10 @@ PORT_GAME int port_game_fscanf(FILE *file, const char *format, ...)
 /* ----------------------------------------------------------------- print
 
    printf: the physics library's debug text (src/havok_debug_writer.cpp). sprintf: a
-   network address in hex digits (src/player_configuration_checks.cpp). vsprintf: a
+   player identity in hex digits (src/player_configuration_checks.cpp). vsprintf: a
    number in hex digits (src/havok_string_format_and_compare.cpp). The two libraries
-   differ only in how they print floating-point numbers, and none of these does;
-   what does goes to the compiler layer's _vsnprintf. An argument list is a plain
+   differ in how they print floating-point numbers, and none of these does.
+   What does goes to the compiler layer's _vsnprintf. An argument list is a plain
    pointer to the arguments on both sides. */
 
 PORT_GAME int port_game_printf(const char *format, ...)
@@ -346,6 +349,7 @@ PORT_GAME int port_game_vsprintf(char *buffer, const char *format, va_list argum
 
    time: seconds since 1970, a random seed and the time stamps of network sessions.
    The console's time_t is a long; the PC's may be wider and is cut to one.
+   The game always passes null for the pointer (port/compat/time.h).
 
    atexit: the compiler writes it for each static object of the game that has a
    destructor, before main starts. port/link/start.cpp relies on that order to
@@ -379,7 +383,8 @@ PORT_GAME int port_game_atexit(void (*function)(void))
 
    floorf: clang's linux target calls it where the others take the float form of
    floor in port/compat/math.h. A floor is a whole number, so both give the same
-   float. */
+   float. In src/render_device.cpp, lens_flare_draw_test_quad rounds the corners
+   down before it computes the area of the visibility test. */
 
 PORT_GAME float port_game_floorf(float x)
 {
@@ -391,7 +396,7 @@ PORT_GAME float port_game_floorf(float x)
 /* operator new and new[]: null when there is no memory, which the game tests for
    (-fcheck-new, port/probe.py). The PC's plain ones throw and so end the program;
    its nothrow forms give null. operator delete and delete[]: the PC's plain ones,
-   which take the blocks of both. */
+   which take the blocks of both. Both delete forms also accept null. */
 
 extern const char port_game_host_nothrow __asm__("_ZSt7nothrow");
 void *port_game_host_new(size_t size, const void *nothrow) __asm__("_ZnwjRKSt9nothrow_t");

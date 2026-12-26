@@ -4,9 +4,9 @@
    the __fastcall default), so every call below goes through the same
    decorated name a game object uses. build_test.py builds, links and runs
    it; it prints one line per failed check and exits nonzero on any.
-   Built with PORT_ONLINE_NATIVE, it leaves out the checks of the families
-   that are native then (online_native_test.cpp checks
-   those) and checks that every other call still answers offline. It also
+   Built with PORT_ONLINE_NATIVE, it leaves out most checks of the native
+   families (online_native_test.cpp checks those) and checks that sign-in
+   without accounts and the remaining stand-ins still answer offline. It also
    checks the stand-ins' record of online service calls, which
    online_service_test.cpp reads (online_service_calls.h names them). */
 
@@ -109,7 +109,7 @@ static void secure_layer(void)
 	check(XNetQosRelease(NULL) == 0, "QoS release");
 }
 
-/* sockets and their start-up: never started, every call fails with -1 */
+/* sockets never start: start-up fails, clean-up succeeds and socket calls fail with -1 */
 static void socket_calls(void)
 {
 	WSADATA data;
@@ -253,8 +253,8 @@ static void sign_in(void)
 	check(FAILED(XOnlineArbitrationCreateRoundID(&round)) && round == 0, "round id fails");
 }
 
-/* The online service: every task-starting call fails and hands back no task;
-   every other call fails, or answers "none" */
+/* The online service: every task-starting call fails and hands back no task.
+   Clean-up, task close and message destroy succeed, the rest fail or answer "none" */
 #define CHECK_NO_TASK(call, what) \
 	do { XONLINETASK_HANDLE task_ = (XONLINETASK_HANDLE)-1; HRESULT result_ = (call); \
 		check(FAILED(result_) && task_ == NULL, what); } while (0)

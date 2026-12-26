@@ -5,7 +5,7 @@
    few codes (files.cpp's file_ref_open switch: file and path not found,
    invalid drive, access denied, sharing violation, invalid name;
    content_find_next: no more files; file_ref_read sets end of file
-   itself), and it clears it with SetLastError(0) after logging. It never
+   itself), and it clears it with SetLastError(0) after reading it. It never
    reads it after a call that worked, except the file copy in
    saved_game_file_tasks.cpp (see SetFilePointer in files.c). */
 

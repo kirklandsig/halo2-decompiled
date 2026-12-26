@@ -516,8 +516,8 @@ int main(int argc, char **argv)
     }
     IDirectSound_SetPosition(device, 0, 0, 0, DS3D_IMMEDIATE);
     IDirectSound_SetOrientation(device, 0, 0, 1, 0, 1, 0, DS3D_IMMEDIATE);
-    /* the sound begins 0.1 s after the device, so the device's frame is not
-       the voice's age */
+    /* the device runs for 0.1 s before the test, so the device's frame is
+       not the voice's age */
     test_advance(100);
     DirectSoundDoWork();
     int played = rooms ? play_rooms(device) : impulse ? play_impulse(device) :

@@ -18,7 +18,7 @@ extern "C" {
 
    The game's code has these addresses in it, so nothing can move them:
 
-   place                     Linux                     Windows
+   place                     Linux (4 KB units)        Windows
    the game's memory         0x80061000 - 0x83145000   0x80060000 - 0x83140000
    the graphics memory       0x83145000 - 0x84000000   0x83140000 - 0x84000000
    its second view           0xf3145000 - 0xf4000000   0xf3140000 - 0xf4000000
@@ -76,9 +76,11 @@ void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, cha
    4 KB, and the views must not overlap.
    - 0: the views are in place;
    - PORT_HOST_TWIN_TAKEN: something sits in the range of one, or on Windows
-     between it and the multiple of 64 KB below. Nothing is mapped. When it
-     sits in the second view's, the player is told what it is;
-   - -1 with errno set: EINVAL for the arguments, else the host's reason. */
+     between it and the multiple of 64 KB below. Nothing is mapped;
+   - -1 with errno set: EINVAL for the arguments, else the host's reason.
+   Where two views were asked for, the log has a line on why they are not
+   there: what of the host's sits in the way of either one, or the host's
+   reason. */
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length);
 
 /* Takes the views away (the same arguments as the map), and the runtime holds
@@ -96,8 +98,8 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
      (render_target_create_temporary and render_target_create_permanent,
      render_targets.cpp: PAGE_READWRITE | PAGE_WRITECOMBINE);
    - a map gets a block of physical memory (physical_memory_malloc_low,
-     map_tags_and_load_progress.cpp and physical_memory_stages.h: the
-     protection its caller names);
+     map_tags_and_load_progress.cpp, and physical_memory_malloc_fixed,
+     physical_memory_stages.h: the protection its caller names);
    - the game state gets its memory (game_state_lifecycle.cpp,
      game_state_module_callbacks.cpp: PAGE_READWRITE, for its last 0x40000
      bytes PAGE_READWRITE | PAGE_WRITECOMBINE);
@@ -123,7 +125,8 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
    The graphics folder writes the steps of a draw's colours and of a vertex
    program as the processor's own instructions. There are 32 blocks at most, of
    both kinds together. The host picks a block's address, never one in the
-   game's memory. Any thread may make these calls.
+   game's memory. Each block starts on a page boundary, on Windows a 64 KB
+   boundary. On Linux the mapping is private. Any thread may make these calls.
 
    No thread may run bytes that are being written. On x86 nothing else has to
    be done between writing instructions and running them. C code of the Linux

@@ -42,7 +42,7 @@ def pad_seconds(lines):
 
 def paired(steps):
     """The presses among the steps [(run second, script line, what)]: [(second down, second up or None, script line)], a
-    button's down with the next up of the same button."""
+    button's up with the most recent down of the same button."""
     got, held = [], {}
     for second, line, what in steps:
         words = what.split()
@@ -81,8 +81,9 @@ def second_down(pressed):
 # ---- what the game can have taken
 
 def title_frame(progress, before=None):
-    """Return (second after the pause, frame number, second before the pause), or None if no pause qualifies.
-    The pause must begin before BEFORE, the time of the second button press. It may end later."""
+    """Estimates the title screen's first frame from the loading pause in the frame notes.
+    Returns (second after the pause, frame number, second before the pause), or None if no pause qualifies.
+    If given, BEFORE is the time of the second button press. The pause must start before it but may end later."""
     for (a, first), (b, last) in zip(progress, progress[1:]):
         if before is not None and a >= before:
             return None
@@ -92,7 +93,7 @@ def title_frame(progress, before=None):
 
 
 def frames_while_down(progress, down, up):
-    """The seconds of the frames drawn while a button was down."""
+    """The seconds of the frame notes while a button was down, allowing PRESS_SLACK after release."""
     return [second for second, _ in progress if down < second <= up + PRESS_SLACK]
 
 

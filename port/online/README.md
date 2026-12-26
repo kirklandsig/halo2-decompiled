@@ -69,7 +69,7 @@ talker's place.
 | `test_checks.h` | How the C++ tests count their checks. |
 | `build_test.py`, `build_test_windows.py` | Build and run the three programs below; the second has the Windows part. |
 | `online_offline_test.cpp` | Every stand-in's answer, and the record of online service calls. |
-| `online_native_test.cpp`, with `online_native_test_strangers.h`, `_voice.h`, `_sound.h` | The native families on the loopback interface, called as the game's callers call them. |
+| `online_native_test.cpp`, with `online_native_test_sockets.h`, `_probes.h`, `_strangers.h`, `_voice.h`, `_sound.h`, `_lag.h` | The native families on the loopback interface, called as the game's callers call them. |
 | `online_native_test_host.c`, with `_posix.h`, `_windows.h` | That test's host side: the far end of a connection, a second process, sound files. |
 | `online_native_test_server.c`, with `_posix.h`, `_windows.h` | A library that stands in for the host's sound, so no test opens a real microphone. |
 | `online_windows_test.c` | What a real Windows PC does to the host's side and Wine does not show. |
@@ -94,14 +94,15 @@ talker's place.
 | `system_link_game_parts_test.py`, `.cpp` | Whether that test says so when something goes wrong round it, and whether its frame is the game's. |
 | `network_away_test.py`, `poor_network_test.py` | The same game on a network that goes away, and on a slow and lossy one. |
 | `full_house_test.py`, `.cpp` | Up to 16 players on up to 16 copies, a game of any kind to its own end. |
-| `full_house_test_objective.h`, `_world.h`, `_board.h`, `_drive.h`, `_jumps.h`, `_hits.h`, `_mouse.h`, `_voice.h`, `_mute.h`, `_voice_map.h`, `_meet.h` | Its players and what each copy writes down, by subject. |
-| `full_house_compare_test.py` | Whether the comparison of the copies finds a fault. |
+| `full_house_test_pad.h`, `_objective.h`, `_world.h`, `_board.h`, `_drive.h`, `_jumps.h`, `_looks.h`, `_hits.h`, `_mouse.h`, `_messages.h`, `_voice.h`, `_mute.h`, `_voice_map.h`, `_meet.h`, `_boot.h`, `_scenes.h` | Its players and what each copy writes down, by subject. |
+| `full_house_compare.py`, `full_house_compare_test.py` | Whether the copies of a full house agree; and whether that finds a fault. |
 | `full_house_plans_test.py`, `.cpp` | Whether its host and its drivers do what they are to, in a made-up world. |
 
 | Copies driven through the menus | |
 | --- | --- |
 | `menu_run.py` | The command line and the run. |
 | `menu_plans.py`, `menu_planner.py` | Which steps a copy takes; how they are taken. |
+| `menu_profile_steps.py`, `menu_guest_steps.py`, `menu_end_steps.py` | The planner's steps for profiles and accounts, for guests, and for a game's end. |
 | `menu_screens.py`, `menu_copies.py`, `menu_report.py` | What is read from a copy's memory; its process and files; the summary. |
 | `menu_fight.py` | A player that fights. |
 | `menu_run_test.py` | A check of the script, with a small stand-in for Wine. |
@@ -131,7 +132,7 @@ the machine. Output goes to `build/port/TAG/`.
 | `changing_network_test.py` | 19 parts, 20 seconds: every set of ports taken, and one port of the copy's own; which card is taken; a VPN started after the game; whom the PC's other addresses are told; a cable out, another address, a network away for 1.5 to 13 seconds; a datagram that comes twice or to the wrong machine; a session that names no machine; floods. | Linux with user namespaces |
 | `headset_server_test.py` | The sound server starts after the game, goes and comes back: the headset plays and records again, and sends nothing of a room in which nobody speaks, nor when its mute switch goes off again. | Linux |
 | `full_house_compare_test.py` | Made-up lists with a fault each: the comparison of the copies finds every one. | nothing |
-| `full_house_plans_test.py` | A made-up world without the game: every vehicle is laid on its roof in turn, a driver who is stuck backs off, and every copy hears of a meeting, whichever copy leads. | Linux |
+| `full_house_plans_test.py` | A made-up world without the game: every vehicle is laid on its roof in turn, a driver who is stuck backs off, players are put at what lies about, every copy hears of a meeting, whichever copy leads, and whoever was near until just before a turn of talk may still be heard in it. | Linux |
 | `system_link_game_parts_test.py` | The whole-game tests' frame makes the calls of the game's own main loop, in its order; and in a made-up world without the game: a copy that never comes, a frame that takes seconds, a full disk and a game too long for its samples are told of. | Linux |
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy. | nothing |
 | `online_service_test.py` | The online service past start-up. | the link |
@@ -139,7 +140,6 @@ the machine. Output goes to `build/port/TAG/`.
 | `stranger_test.py` | Searches without end, noise, damaged datagrams from outside and in the members' names. 35 seconds. | the link; Linux with user namespaces |
 | `home_network_test.py` | 21 layouts of two PCs' networks, 10 seconds each. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with user namespaces and `nft` |
 | `system_link_game_test.py` | [A game](docs/tests.md#the-game-test). | the link, the maps |
-| `system_link_game_parts_test.py` | The whole-game tests' frame makes the calls of the game's own main loop, in its order; and in a made-up world without the game: a copy that never comes, a frame that takes seconds, a full disk and a game too long for its samples are told of. | Linux |
 | `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--how`, `--away`, `--every`, `--map-seconds` and `--expect` set how: `--how sleep` has the PC sleep, `--second-card` leaves it another card. | the link, the maps; Linux with user namespaces |
 | `poor_network_test.py` | A game over a relay with a delay, a loss and swapped datagrams. `--grid` plays nine networks; on the worst of them a join can fail, and so the test. | the link, the maps; Linux with user namespaces |
 | `full_house_test.py` | [Up to 16 players](docs/tests.md#the-full-house-test). | the link, the maps; Linux with user namespaces |

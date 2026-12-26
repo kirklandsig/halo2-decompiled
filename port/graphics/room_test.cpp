@@ -4,8 +4,8 @@
    move on (host/test_clock.c). The made-up level, its materials and its
    drawing are levels_test.h's.
 
-     ahead   half of a level's materials drawn, ten minutes of play, then the
-             other half: the shapes made ahead of the level are still there
+     ahead   twelve of a level's materials drawn, eleven minutes of play, then
+             eight more: the shapes made ahead of the level are still there
      twice   a shape given back and wanted again while its open one stands in:
              a thread makes it, not the drawing
      small   a few more textures in each frame than the device's own memory
@@ -43,13 +43,13 @@
              memory where the processor sees it and there is room, else in
              the host's: the same picture
      parts   a frame with far more triangles than a part of their buffer
-             holds: a card is given them bit by bit and nothing waits for
-             all of it; with one part for both command buffers the game
+             holds: a card is given them bit by bit without waiting for
+             all of it at each turn; with one part for both command buffers the game
              does, again and again: the same picture
      many    a frame of more draws than there are uniform slots: the same
              picture, and a card is given it in two pieces
      pieces  a frame whose corners are a little more than a part holds: the
-             two pieces are of one size, not a full one and a small rest,
+             two pieces are of nearly one size, not a full one and a small rest,
              also where every second frame is left out
      told    a shader the driver takes long for, in the middle of quick
              frames: the log says that this frame was slow, and why
@@ -125,25 +125,25 @@ static unsigned long own_made(void)
 static void ahead_part(void)
 {
 	unsigned long before[5], after[5], own;
-	enum { HALF = 12, WHOLE = 20 };          /* (the materials from parts have two ways: left out) */
+	enum { FIRST_PART = 12, WHOLE = 20 };    /* (the materials from parts have two ways: left out) */
 	load_level(0);
-	some_frames(0, 0, HALF, 0, 40);
-	settle(0, 0, HALF, 0);
+	some_frames(0, 0, FIRST_PART, 0, 40);
+	settle(0, 0, FIRST_PART, 0);
 	port_vulkan_pipeline_counts(before);
 	own = own_made();
-	/* ten minutes in the same rooms */
+	/* eleven minutes in the same rooms */
 	for (int i = 0; i < 11; i++)
 	{
 		test_later(60);
-		some_frames(0, 0, HALF, 0, 40);
+		some_frames(0, 0, FIRST_PART, 0, 40);
 	}
 	port_vulkan_pipeline_counts(after);
 	printf("note made ahead and not drawn yet: %lu before the ten minutes, %lu after, %lu given back undrawn\n", before[4],
 		after[4], after[1] - before[1]);
 	/* and into the next */
-	some_frames(0, HALF, WHOLE, 0, 1);
+	some_frames(0, FIRST_PART, WHOLE, 0, 1);
 	own = own_made() - own;
-	printf("note %lu of %d materials first seen then were compiled by the drawing thread\n", own, WHOLE - HALF);
+	printf("note %lu of %d materials first seen then were compiled by the drawing thread\n", own, WHOLE - FIRST_PART);
 	TEST_CHECK("ahead", "a material first seen after ten minutes of a level finds the shape made ahead of it", own == 0);
 }
 
@@ -165,7 +165,7 @@ static void twice_part(void)
 	some_frames(0, M, M + 1, 0, 40);
 	port_vulkan_pipeline_counts(after);
 	own = own_made();
-	/* and the bitmap was let go and is read again */
+	/* and the small bitmap is drawn with again */
 	port_vulkan_level_counts(&counts);
 	unsigned long const stood = counts.stood;
 	some_frames(0, M, M + 1, 1, 4);
@@ -221,7 +221,8 @@ static void small_part(int processor)
 		(made <= 4 || processor));
 }
 
-/* a target of SIDE by SIDE pixels in this memory, cleared: its image is made */
+/* a target of SIDE by SIDE pixels in this memory, cleared: its image is asked for.
+   The back buffer is set again, the viewport stays the target's */
 static void target_at(DWORD data, DWORD side)
 {
 	static D3DTexture surface;
@@ -237,6 +238,7 @@ static void target_at(DWORD data, DWORD side)
 	D3DDevice_SetRenderTarget(back, depth);
 }
 
+/* Allocates memory for a square render target and clears it to make the device request its image. */
 static void new_target(DWORD side)
 {
 	target_at(port_video_physical(port_video_alloc(side * side * 4, 4096)), side);
@@ -267,7 +269,8 @@ static void off_part(int exit_at_once)
 	TEST_CHECK("off", "and what it had of the device's memory is given back", test_ask("live") == 0);
 }
 
-/* WHAT fails once for want of memory, in one frame of many */
+/* Checks that the backend is on at the end and every later picture is right after CALL fails for lack of memory
+   during one frame. The frame in which it fails may be incomplete. */
 static void once_part(char const *part, char const *call, int target)
 {
 	enum { FRAMES = 40, FAILS = 10 };
@@ -319,7 +322,7 @@ static void again_part(void)
 	TEST_CHECK("again", "a pipeline refused once for want of memory is there a minute later", after[3] == before[3] + 1);
 }
 
-/* the seconds since the first call */
+/* the seconds since the start of the first call's second */
 static double seconds(void)
 {
 	/* (the host's structure: 64-bit seconds, then the nanoseconds in 32 bits) */
@@ -431,7 +434,7 @@ static void stuck_part(void)
 	TEST_CHECK("stuck", "a driver that keeps a thread holds the game no longer than that wait and two seconds", longest < 4.5);
 	TEST_CHECK("stuck", "and is not opened again", !port_vulkan_on());
 	TEST_CHECK("stuck", "the port's own drawing goes on", (g_pixels[0] & 0xffffff) == 0x203040);
-	usleep(6000000);                            /* (the threads come back, and touch nothing) */
+	usleep(6000000);                            /* (the threads finish the shapes in hand and end) */
 }
 
 static D3DTexture *plain[32];
@@ -513,7 +516,7 @@ static void bound_part(void)
 	int wrong = 0;
 	for (int n = 0; n < 24; n++)
 	{
-		/* (as with frames left out: three presents of four have no draws) */
+		/* (as with frames left out: three presents without draws before every other frame) */
 		for (int left = 0; left < (n & 1 ? 3 : 0); left++)
 			D3DDevice_Swap(0);
 		test_later(1);

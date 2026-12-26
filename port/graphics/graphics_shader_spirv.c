@@ -96,7 +96,7 @@ uint32_t port_const_index(struct port_spirv *s, int value)
 	return s->int_ids[value];
 }
 
-/* any other 32-bit integer constant (made once) */
+/* a 32-bit integer constant (made once here, apart from port_const_index's table) */
 uint32_t port_const_i(struct port_spirv *s, uint32_t value)
 {
 	int i;
@@ -195,8 +195,8 @@ void port_shader_divider(int exact)
 	port_shader_divides = exact != 0;
 }
 
-/* HALO2_PORT_VULKAN_DIVISION, for tests: how the fragment shaders divide. All but the first take the exact steps, also
-   where the device is known to need none */
+/* HALO2_PORT_VULKAN_DIVISION, for tests: how the exact fragment shaders divide. All but the first take the exact steps,
+   also where the device is known to need none */
 enum
 {
 	PORT_DIVISION_NEEDED,           /* unset or anything else: as the device needs it */
@@ -241,6 +241,8 @@ static uint32_t port_card_inverse(struct port_spirv *s, uint32_t b)
    Clamp the estimate to that exponent and call its significand steps.
 
    The correction is the nearest integer to (2^47 - steps * m) / m, from -4 to +3.
+   For a power of two use 2^46 instead.
+   A tie is impossible because a reciprocal exactly halfway between floats requires more than 24 bits in m.
    The numerator fits in 32 bits. Both 2^47 and 2^46 have zero low words, so subtracting
    the product from zero gives the same low word in either case. Try increments of 4, 2 and 1
    from four steps below the estimate to avoid integer division.
@@ -352,13 +354,13 @@ static uint32_t port_nearest_root(struct port_spirv *s, uint32_t x)
 		port_binary_int(s, OP_IADD, start, port_binary_int(s, OP_ISUB, steps, hidden)));
 }
 
-/* a square root, the same everywhere, as port_inverse is */
+/* a square root, corrected when requested, as port_inverse is */
 uint32_t port_root(struct port_spirv *s, uint32_t x)
 {
 	return s->steps ? port_nearest_root(s, x) : port_card_root(s, x);
 }
 
-/* Divide k by a constant using its two-part reciprocal (graphics_shader.h's PORT_OVER_ pairs).
+/* Divides k by a constant using its two-part reciprocal (graphics_shader.h's PORT_OVER_ pairs).
    For the supported inputs, including half steps for 127.5, k * first is exact and the sum
    rounds to the same float as division. */
 uint32_t port_over_constant(struct port_spirv *s, uint32_t k, float first, float rest)
@@ -368,10 +370,9 @@ uint32_t port_over_constant(struct port_spirv *s, uint32_t k, float first, float
 
 /* ---- floats to whole numbers ---- */
 
-/* Truncate a float towards zero as cvttss2si does. For biased exponent e and 24-bit significand m,
-   shift m left by e - 150 or right by 150 - e, then apply the sign.
-   Exponents below 127 give zero. Exponents of 158 or more, including infinities and NaNs, give 0x80000000.
-   Mask both shift counts because the shader evaluates both shifts. The selected result uses the full count. */
+/* Truncates a float toward zero as cvttss2si does, using only the float's bits.
+   Values outside the signed integer range, infinities and NaNs give 0x80000000.
+   Both shift counts are masked because the shader evaluates both shifts. The selected shift uses the full count. */
 uint32_t port_to_whole(struct port_spirv *s, uint32_t x)
 {
 	uint32_t bits, e, m, up, down, size, sized, out_of_range;
@@ -394,10 +395,10 @@ uint32_t port_to_whole(struct port_spirv *s, uint32_t x)
 	return port_select_int(s, out_of_range, port_const_i(s, 0x80000000u), sized);
 }
 
-/* The same in fewer steps for a number that is whole already and within a range. A whole number below 2 to the 23, plus
-   2 to the 23, is exact and has the number itself as its low 23 bits.
+/* Converts a whole float from 0 up to but excluding 2^23 to an integer in fewer steps than port_to_whole.
+   Adding 2^23 is exact and leaves the number itself in the low 23 bits of the sum.
 
-   From 0 to 2 to the 23 less one: a pixel's column and row, a texture's size, a level, a face */
+   Pixel columns and rows, texture dimensions, mip levels and clamped texel coordinates fit this range. */
 uint32_t port_to_whole_small(struct port_spirv *s, uint32_t x)
 {
 	return port_binary_int(s, OP_BITWISE_AND,
@@ -405,9 +406,9 @@ uint32_t port_to_whole_small(struct port_spirv *s, uint32_t x)
 		port_const_i(s, 0x7fffff));
 }
 
-/* below 2 to the 31 either way: a corner's place in steps, its place in the corners' buffer. The part above the low 16
-   bits and those bits go apart. (The upper part is added to 1.5 times 2 to the 23, whose own low 16 bits are 0, and so
-   may lie below 0) */
+/* Converts a whole float of magnitude below 2^31 to a signed integer in fewer steps than port_to_whole.
+   It converts the high and low halves separately. Adding 1.5 times 2^23 to the high half lets it be negative
+   while preserving its bits in the low 16 bits of the sum. */
 uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x)
 {
 	uint32_t high, low;

@@ -1,7 +1,7 @@
 /* port/graphics/graphics_push.c: the push buffer: the device pointer the game writes through, the
    buffer's size and segment size, the space requests, fences, callbacks and kicks.
 
-   Before each space request the words the game wrote are run (port_push_run: those that draw, and the
+   Before each space request the words the game wrote are run or queued (port_push_run: those that draw, and the
    visibility tests' pixel count), and the reading goes on from the room handed out. What is not run is
    dropped when the buffer wraps, as if the graphics unit had read it at once. With the push recorder on
    (graphics_record.c, HALO2_PORT_PUSH_RECORD) the three space requests go through it instead, with the
@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "graphics_draw_internal.h"
+#include "graphics_second.h"
 #include "graphics_target.h"
 #include "graphics_visibility.h"
 #include "graphics_time.h"
@@ -124,11 +125,11 @@ DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 	return room;
 }
 
-/* D3D::MakeRequestedSpace(fallback size, requested size): push_buffer_reserve
-   (requested = count * 4 + 0x208 bytes, count < 0x800, the fallback half
-   a segment or more) and the visibility tests (half a segment and a
-   segment) write at the pointer it returns and store the pointer past
-   what they wrote. So it returns room for the requested bytes. */
+/* D3D::MakeRequestedSpace reserves the larger of the fallback and requested sizes in the push buffer.
+   For count < 0x800, push_buffer_reserve starts with count * 4 + 0x208 bytes and raises the fallback
+   to at least half a segment and the request to at least a full segment. The visibility tests pass
+   half a segment and a full segment. The caller of push_buffer_reserve and the visibility tests write
+   at the returned pointer and store the pointer past what they wrote. */
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
 {
 	DWORD bytes = requested_size > fallback_size ? requested_size : fallback_size;
@@ -168,7 +169,7 @@ void WINAPI port_D3DDevice_EndPush(DWORD *push)
 	struct port_device_words *device = port_device_words();
 	if (device && push)
 		device->push = PORT_STORE(push);
-	/* the block is whole: its words are run now */
+	/* the block is whole: its words are run or queued now */
 	port_push_run();
 }
 
@@ -181,26 +182,24 @@ DWORD __stdcall port_SetFence(DWORD flags)
 	return ++port_graphics.fence;
 }
 
-/* D3D::CDevice::LazySetStateVB(0): push_buffer_reserve calls it through the
-   device pointer before it writes vertices, so the device sends the
-   states set since the last draw. A device that executes nothing has
-   none to send. */
+/* D3D::CDevice::LazySetStateVB does nothing here because this device takes state calls directly.
+   push_buffer_reserve calls it before its caller writes vertices to send any state changes since the last draw. */
 void __thiscall port_LazySetStateVB(void *device, DWORD value)
 {
 	(void)device;
 	(void)value;
 }
 
-/* D3DDevice_KickPushBuffer(): 13 game files call it after a batch to make
-   the graphics unit start on it; nothing reads a result. */
+/* D3DDevice_KickPushBuffer(): 13 game files call it before D3DDevice_IsBusy
+   to start pending work. This device needs no kick. */
 PORT_GFX_EXPORT(D3DDevice_KickPushBuffer, "_D3DDevice_KickPushBuffer@0");
 void WINAPI port_D3DDevice_KickPushBuffer(void)
 {
 }
 
-/* D3DDevice_IsBusy(): called for its side effect of updating the device's
-   read position (13 files); no caller reads the result, declared void. */
-PORT_GFX_EXPORT(D3DDevice_IsBusy, "_D3DDevice_IsBusy@0");
+/* D3DDevice_IsBusy(): 13 game files call it after a kick. It waits for
+   queued software draws and advances the memory epoch. Declared void. */
+PORT_GFX_CALL(D3DDevice_IsBusy);
 void WINAPI port_D3DDevice_IsBusy(void)
 {
 	/* the device has caught up with every queued software draw */
@@ -210,7 +209,7 @@ void WINAPI port_D3DDevice_IsBusy(void)
 
 /* D3DDevice_FlushVertexCache(): decal_vertex_cache_get_vertices calls it before it hands
    out vertex memory it will overwrite; nothing to flush. */
-PORT_GFX_EXPORT(D3DDevice_FlushVertexCache, "_D3DDevice_FlushVertexCache@0");
+PORT_GFX_CALL(D3DDevice_FlushVertexCache);
 void WINAPI port_D3DDevice_FlushVertexCache(void)
 {
 }
@@ -219,9 +218,9 @@ void WINAPI port_D3DDevice_FlushVertexCache(void)
    queues exposure_histogram_read_back (a C call that reads the histogram texture back,
    with the floating-point state saved as in an interrupt's deferred call)
    to run when the graphics unit reaches that point of the push buffer.
-   This device has reached it at once, so the callback runs now, on the
+   This device waits for the queued draws, then runs the callback on the
    caller's thread, with the context it was given. */
-PORT_GFX_EXPORT(D3DDevice_InsertCallback, "_D3DDevice_InsertCallback@12");
+PORT_GFX_CALL(D3DDevice_InsertCallback);
 #ifdef PORT_APP
 struct port_insert
 {
@@ -425,30 +424,10 @@ static void port_push_method(DWORD method, DWORD value)
 	}
 }
 
-void port_push_run(void)
+/* TOTAL words, run one after another */
+void port_push_words(DWORD const *word, DWORD total)
 {
-	struct port_device_words *device = port_device_words();
-	DWORD *word, *end;
-	static int running;
-	/* the window takes its waiting events within a long frame
-	   (graphics_present.c) */
-	port_target_window_answer();
-	if (!device || !port_graphics.push_start || running)
-		return;
-	end = PORT_LOAD(DWORD *, device->push);
-	word = port_push_read;
-	/* only words inside the buffer, after where the reading stopped */
-	if (!word || word < port_graphics.push_start || end > port_graphics.push_start + port_graphics.push_words ||
-		end < word)
-	{
-		port_push_read = end;
-		return;
-	}
-	/* most calls of the device come with no new word: not even a look at the
-	   clock for those */
-	if (word == end)
-		return;
-	running = 1;
+	DWORD const *const end = word + total;
 	/* the push words' own time (their draws take theirs out) */
 	port_time_enter(PORT_TIME_PUSH);
 	while (word < end)
@@ -458,8 +437,8 @@ void port_push_run(void)
 		port_push_words_read++;
 		if (!header)
 			continue;
-		/* a jump or a call (the low two bits, or bit 29): the game writes
-		   none; the rest of the block is passed over */
+		/* a jump or a call, or another unsupported header (the low two bits,
+		   bit 29 or bit 31): the game writes none. The rest of the block is passed over */
 		if ((header & 3) || (header & 0xa0000000u))
 		{
 			port_graphics_note("graphics: a push word the device does not follow (a jump) ended a block: counted");
@@ -477,15 +456,57 @@ void port_push_run(void)
 		word += count;
 	}
 	port_time_leave();
+}
+
+void port_push_run(void)
+{
+	struct port_device_words *device = port_device_words();
+	DWORD *word, *end;
+	static int running;
+	/* (the second thread is given the words, in their order) */
+	if (port_second_here())
+		return;
+	/* the window takes its waiting events within a long frame
+	   (graphics_present.c) */
+	port_target_window_answer();
+	if (!device || !port_graphics.push_start || running)
+		return;
+	end = PORT_LOAD(DWORD *, device->push);
+	word = port_push_read;
+	/* only words inside the buffer, after where the reading stopped */
+	if (!word || word < port_graphics.push_start || end > port_graphics.push_start + port_graphics.push_words ||
+		end < word)
+	{
+		port_push_read = end;
+		return;
+	}
+	/* most calls of the device come with no new word: no push timing
+	   for those */
+	if (word == end)
+		return;
+	running = 1;
+	if (port_calls_away)
+		port_calls_words(word, (DWORD)(end - word));
+	else
+		port_push_words(word, (DWORD)(end - word));
 	running = 0;
 	port_push_read = end;
+}
+
+/* the next word of an inline array begins a vertex */
+void port_push_vertex_anew(void)
+{
+	port_inline_count = 0;
 }
 
 void port_push_resync(void)
 {
 	struct port_device_words *device = port_device_words();
 	port_push_read = device ? PORT_LOAD(DWORD *, device->push) : NULL;
-	port_inline_count = 0;
+	if (port_calls_away)
+		port_calls_vertex_anew();
+	else
+		port_push_vertex_anew();
 }
 
 void port_push_counts(unsigned long *read, unsigned long *passed)

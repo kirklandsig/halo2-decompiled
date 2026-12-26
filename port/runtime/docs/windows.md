@@ -22,9 +22,10 @@ object importing `Sleep` stops the link. Host code outside the runtime follows t
 
 ## The program's start on Windows
 
-`windows/start.c` is the image's entry point (`/ENTRY:port_windows_start`). It stands in for the static part of
-Microsoft's C library, so a Windows build needs the C library DLL and the system's DLLs alone, through import
-libraries. In order it:
+`windows/start.c` is the image's entry point (`/ENTRY:port_windows_start`). Its parts are the `start_*.h`
+beside it, one subject each, which it includes: the program's start is one object. It stands in for the
+static part of Microsoft's C library, so a Windows build needs the C library DLL and the system's DLLs alone,
+through import libraries. In order it:
 
 1. sets the crash report, and keeps room on the main thread's stack for one after a stack overflow;
 2. asks for the 1 ms timer even with the window hidden, and for no window when a drive is not ready;
@@ -34,12 +35,12 @@ libraries. In order it:
    starting a new process if necessary;
 5. runs the constructors, by their priorities, calls `main`, and `exit` with its result.
 
-- **The manifest** is in `start.c`'s own assembler lines, so no resource compiler is needed: UTF-8 for the plain calls,
-  long paths, and the caller's rights. `lld-link` takes the resources of one object, so the details of a build with a
-  name are there too, and an icon would have to be.
+- **The manifest** is in the start's own assembler lines (`start_image.h`), so no resource compiler is needed: UTF-8
+  for the plain calls, long paths, and the caller's rights. `lld-link` takes the resources of one object, so the
+  details of a build with a name are there too, and an icon would have to be.
 - **A player's start** goes to `launch_windows.c` as soon as the arguments are there ([Started by a
   player](#started-by-a-player)).
-- **`exit` and `on_exit`.** `start.c` defines both: Windows's C libraries have no `on_exit`, and
+- **`exit` and `on_exit`.** `start_exit.h` defines both: Windows's C libraries have no `on_exit`, and
   `port/link/start.cpp` ends a run with it. Nothing may import the DLL's `exit`. One thread ends
   the program; another that calls `exit` waits, and the graphics backend ends before the exit-time functions.
 - **The link:** `port/probe.py`'s `WINDOWS_LINK_FLAGS`, the port's objects first (with `start_msvcrt.c` or
@@ -67,9 +68,10 @@ The launcher returns 0 on success, 1 after reporting an error, or 2 if `play.cmd
 
 **The text window** goes away with the game after a double click, unless something went wrong or could be better: a
 damaged file, a full or missing disk, no memory addresses left, the processor in the graphics card's place, no sound, no
-music, a line or a key in the settings file that is of no use. Then it says so and stays until Enter is pressed;
-`play.cmd` keeps it each time. The program is linked as one for a text window, since the copy's progress is read there
-too, Ctrl+C ends a game whose window never came, and the tests, a launcher and the command interpreter wait for its end.
+music, a map pack with a fault, a line or a key in the settings file that is of no use. Then it says so and stays until
+Enter is pressed; `play.cmd` keeps it each time. The program is linked as one for a text window, since the copy's
+progress is read there too, Ctrl+C ends a game whose window never came, and the tests, a launcher and the command
+interpreter wait for its end.
 
 ## The host layer for the port's other folders
 

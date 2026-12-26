@@ -46,12 +46,12 @@ struct port_file
 	int beside;      /* such a file's descriptor for the flushes beside the game, or -1 */
 	DWORD behind;    /* under port_flusher_lock: its bytes written since its last flush began, */
 	int owed;        /* the errno of a flush that failed, for the next write to give, */
-	int no_wait;     /* and how many flushes no write waits for (PORT_FLUSH_NO_WAIT) */
+	int no_wait;     /* and how many flushes skip the initial wait (PORT_FLUSH_NO_WAIT) */
 	char *side_target; /* set only while a side file claims this name */
 	char *save_target; /* final path, also for a save written in place */
-	enum { PORT_WAS_WHOLE, PORT_WAS_WAITING, PORT_WAS_NOTHING, PORT_WAS_ABSENT } before; /* what was there before one written in place */
+	enum { PORT_WAS_WHOLE, PORT_WAS_WAITING, PORT_WAS_INCOMPLETE, PORT_WAS_ABSENT } before; /* what was there before one written in place */
 	int may_have_room; /* the room kept for a full disk is for this file */
-	char *gathered;  /* what one written in place is to hold, until its close; NULL without */
+	char *gathered;  /* what one written in place is to hold, until written out; NULL without */
 	off_t gathered_size; /* stays positive until close if the lock was made */
 	pthread_mutex_t gathered_lock;
 	struct port_file *next_save; /* the open files with a side file */
@@ -63,17 +63,16 @@ static inline void port_writing_pause(int milliseconds)
 	nanosleep(&time, NULL);
 }
 
-/* a file on the disk. Not every file system has the call (EINVAL), and
-   EBADF is all the Windows C library says of a failure it has no word for */
+/* Flushes a file to disk and returns zero or the error number.
+   It ignores EINVAL because some file systems lack the call, and EBADF
+   because the Windows C library uses it for failures it has no word for. */
 static inline int port_file_flush(int descriptor)
 {
 	return fsync(descriptor) != 0 && errno != EINVAL && errno != EBADF ? errno : 0;
 }
 
-/* open, for a file of z: or n: that is to be written. It may have a mark
-   against writing, as from a backup. The game wrote it itself, and if it may
-   not go on it forgets its settings at each start and copies every map again,
-   so the mark is taken off (files.c) */
+/* Opens a file of z: or n: that is to be written. One with a mark against
+   writing loses it (port_make_writable). */
 int port_open_own(const char *host_path, int open_flags);
 
 /* ---- what files.c asks saves.c ---- */
@@ -97,11 +96,11 @@ void port_save_settle(const char *folder);
 /* room for one more campaign on the disk of the saves, kept for the day the
    disk is full (saves.c) */
 void port_save_room_keep(const char *host_root);
-/* whether a file of a save is one the game would take: it ends in the
-   signature of the rest of it (save_signatures.c) */
+/* whether a file of a save ends in the signature of the rest of it,
+   with either value of the non-roamable flag (save_signatures.c) */
 int port_save_file_whole(const char *host_path);
-/* a file of a save was written, and is on the disk: an old save that waited
-   for this one goes (save_renames.c) */
+/* a file of a save is on the disk: the old save goes once the main file
+   is whole. Takes port_save_lock itself (save_renames.c) */
 void port_save_file_done(const char *host_path);
 
 #endif

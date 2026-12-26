@@ -36,6 +36,10 @@ s_font_character_header *__fastcall font_cache_get_character_header(
 /* Waits for the character's compressed pixels and decodes them to 16-bit pixels at destination.
    Returns false if the pixels are unavailable. Does not check the decoded pixel count. */
 bool __fastcall font_cache_character_copy_pixels(long datum_index, void *destination);
+#if GAME_BUILD
+/* The room that the caller has. The PC version returns false for a character with more pixels. */
+enum { k_font_character_pixel_limit = 4096 };
+#endif
 
 /* The lookup table, character records and predictions have a separate lifetime from the pixels. */
 void __fastcall font_cache_initialize(void);

@@ -14,8 +14,9 @@ def last_save(memory):
 
 
 class Look:
-    """One sample. SECONDS measures elapsed run time, WHERE identifies the map and TICK is game time.
-    SAVED indicates a valid save and AT is its game tick."""
+    """One sample of the game's state and campaign progress.
+    SECONDS measures elapsed run time, WHERE identifies the map and TICK is game time.
+    SAVED indicates a selected checkpoint and AT is the last save's game tick."""
 
     def __init__(self, seconds, state, where, tick, saved, at):
         self.seconds, self.state, self.where, self.tick, self.saved, self.at = seconds, state, where, tick, saved, at
@@ -74,7 +75,7 @@ class Progress:
         return was.tick
 
     def leaves(self, was):
-        """Record the tick game_state_save_to_profile keeps. It uses the last save if one exists,
+        """Record the tick we expect game_state_save_to_profile to keep: the last save's tick if one exists,
         otherwise the current tick."""
         self.out = was.where, was.at if was.saved else was.tick, bool(was.saved)
         self.tell("LEFT", "map %s at tick %s, its last save at %s" % (

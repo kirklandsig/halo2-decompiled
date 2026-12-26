@@ -1,6 +1,6 @@
 // port/compat/console_results/copy_beside_the_pictures.cpp: a map's copy to the hard disk goes on at the pace of a PC's
-// disk while the menus and the loading screen are shown (src/loading.cpp, src/main_loop_frame.cpp). The original takes
-// one step of the copy for each picture, which kept a console's disc busy. In a level it is still one step.
+// disk on the loading screen, and one piece per picture in the menus (src/loading.cpp, src/main_loop_frame.cpp).
+// The original takes one step of the copy per picture, which kept a console's disc busy. In a level it is still one step.
 
 #include "../../../src/main_loop_frame.cpp"
 #include "../../../src/loading.cpp"
@@ -23,13 +23,13 @@ s_bink_globals g_movie_player_state;
 s_global_preferences_globals global_preferences_globals;
 s_saved_game_storage_globals g_saved_game_storage_globals;
 byte g_input_gamepad_globals[0x1bc];
-static dword port_now, port_disk_is_done;
+static dword port_now, port_disk_done_at;
 static long port_waits, port_pieces, port_pictures, port_steps;
 
 static void port_time_passes(dword until)
 {
 	port_now = until;
-	if (port_now >= port_disk_is_done)
+	if (port_now >= port_disk_done_at)
 		g_cache_copy_globals.done = true;
 }
 
@@ -42,7 +42,7 @@ extern "C" void __cdecl port_copy_wait(bool const volatile *done, unsigned int m
 		port_check(false, "only until the next picture or the disk");
 	port_waits++;
 	dword until = port_now + milliseconds;
-	port_time_passes(until < port_disk_is_done ? until : port_disk_is_done);
+	port_time_passes(until < port_disk_done_at ? until : port_disk_done_at);
 }
 
 static void port_picture(void)
@@ -59,7 +59,7 @@ bool cache_copy_advance(void)
 	{
 		g_cache_copy_globals.buffer = 1;
 		g_cache_copy_globals.done = false;
-		port_disk_is_done = port_now + port_disk_milliseconds;
+		port_disk_done_at = port_now + port_disk_milliseconds;
 		g_cache_copy_globals.state = port_step_take;
 	}
 	else if (g_cache_copy_globals.state == port_step_take)
@@ -90,7 +90,7 @@ long async_count_pending_tasks(void) { return 0; }
 
 static void port_copy_begins(void)
 {
-	port_now = port_disk_is_done = port_pieces = port_pictures = port_steps = 0;
+	port_now = port_disk_done_at = port_pieces = port_pictures = port_steps = 0;
 	g_cache_copy_globals.state = 1;
 	g_cache_copy_globals.buffer = 0;
 	g_cache_copy_globals.done = true;

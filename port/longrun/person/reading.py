@@ -16,7 +16,7 @@ MANAGER = "g_window_manager"
 # (window, offset of its current screen pointer), from front to back. top() relies on this order.
 WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc), ("4", 0x450),
            ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c), ("other", 0x34)]
-FOCUS = 0x2c                    # from a window's current screen to the widget that has its focus
+FOCUS = 0x2c                    # from a window's current screen pointer to its focus pointer
 SCREEN_ID, DIALOG_ID = 0x70, 0x610
 WIDGET_TYPE, WIDGET_PARENT, ITEM_DATUM = 0x4, 0x10, 0x70
 LIST_ITEM = 2
@@ -106,7 +106,7 @@ class Memory:
 
 
 class Game:
-    """What the game shows and does now: look() reads it all once."""
+    """What the game shows and does now. Buttons, sticks and sounds are read separately from look()."""
 
     def __init__(self, memory):
         self.memory, self.letters = memory, {}
@@ -123,7 +123,7 @@ class Game:
         self.slots = [self.slot(i) for i in range(4)]
 
     def look_at_screens(self):
-        """The screen in each window, the row its focus is on, and what a dialog is about."""
+        """The screen in each window in WINDOWS, the row its focus is on, and what a dialog is about."""
         m = self.memory
         manager = m.at(MANAGER)
         told, self.screens, self.rows, self.dialogs = self.dialogs, {}, {}, {}
@@ -154,7 +154,8 @@ class Game:
         self.map = self.letters.setdefault(self.map_key, chr(65 + len(self.letters))) if name else None
 
     def row_of(self, widget):
-        """Walk up from the focused widget to the first list item. Return its row, or None."""
+        """Returns the row in focus, or None if it finds no list item or the item's datum is missing or invalid.
+        Starts with the focused widget and takes the first list item on the way up."""
         for _ in range(8):
             if not widget:
                 return None
@@ -165,7 +166,7 @@ class Game:
         return None
 
     def slot(self, index):
-        """Return (look speed, inversion bit, vibration bit) for slot INDEX, or None if signed out."""
+        """Return (look speed, inversion bit, vibration disabled bit) for slot INDEX, or None if signed out."""
         m = self.memory
         base = m.at(SLOTS) + SLOT_SIZE * index
         flags = m.word(base)
@@ -174,9 +175,9 @@ class Game:
         bits = m.word(base + SLOT_SETTINGS + SETTING_FLAGS) or 0
         return (m.word(base + SLOT_SETTINGS + SETTING_LOOK, "<B"), bits & 1, bits >> 1 & 1)
 
-    def held(self, pad, button):
-        """Whether the game's last read of the gamepad PAD (1 to 4) had BUTTON down."""
-        frames = self.memory.at(INPUT) + INPUT_STATES + INPUT_STATE_SIZE * (pad - 1) + INPUT_FRAMES
+    def held(self, port, button):
+        """Whether the game's last read of PORT (1 to 4) had BUTTON down."""
+        frames = self.memory.at(INPUT) + INPUT_STATES + INPUT_STATE_SIZE * (port - 1) + INPUT_FRAMES
         return bool(self.memory.word(frames + BUTTONS.index(button), "<B"))
 
     def sticks(self, pad):
@@ -185,8 +186,9 @@ class Game:
         return struct.unpack("<4h", raw) if raw else None
 
     def sounds(self):
-        """Return six counts in stops.tsv order. First come audible buffers and how many of them loop.
-        Next come unpaused and paused streams with queued packets. Last come all buffers and all streams."""
+        """Counts sound buffers and streams and reports their activity in stops.tsv order.
+        First come audible buffers and how many loop, then unpaused and paused streams with queued packets.
+        Last come total buffers and streams, up to 2000 each."""
         m, device, place = self.memory, self.memory.at(SOUND), self.memory.sound
         heard = looping = waiting = held = buffers = streams = 0
         voice = m.word(device + place["buffers"])

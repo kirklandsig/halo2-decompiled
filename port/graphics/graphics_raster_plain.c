@@ -1,0 +1,618 @@
+/* port/graphics/graphics_raster_plain.c: a triangle's pixels on a band, one after
+   another: the plain way, a step at a time as graphics_raster.c states the rules.
+
+   A draw goes this way where its pixels cannot go side by side
+   (graphics_raster_lanes.h): with no pixel stage or no plan, with a stencil that
+   waits for the alpha test, past the edge of its depth buffer. It is also what
+   the check of the wide walk compares it with. */
+
+#include <limits.h>
+#include <math.h>
+#include <string.h>
+
+#include "graphics_raster_internal.h"
+
+/* ---- a pixel's steps after its colour ---- */
+
+/* a colour part to its byte: less the nudge, to the nearest */
+static DWORD port_byte(float value)
+{
+	value -= PORT_RASTER_NUDGE;
+	if (!(value > 0.0f))
+		return 0;
+	if (value >= 1.0f)
+		return 255;
+	return (DWORD)lrintf(value * 255.0f);
+}
+
+/* the stencil test, then the depth test, of a pixel against the depth
+   target's word; a test that fails does its stencil operation on the word
+   (D3DRS_STENCILFAIL, D3DRS_STENCILZFAIL); 1 when both pass */
+static int port_depth_stencil_test(struct port_pixel_state const *pixel, DWORD *word, DWORD depth)
+{
+	if (pixel->stencil && !port_pixel_stencil_passes(pixel, *word))
+	{
+		*word = port_pixel_stencil_word(pixel, pixel->stencil_fail, *word);
+		pixel->counts->stencil_tested_out++;
+		return 0;
+	}
+	if (pixel->depth && !port_pixel_depth_passes(pixel, depth, *word))
+	{
+		if (pixel->stencil)
+			*word = port_pixel_stencil_word(pixel, pixel->stencil_depth_fail, *word);
+		pixel->counts->depth_tested_out++;
+		return 0;
+	}
+	return 1;
+}
+
+/* the check's map of close calls (PORT_CLOSE_, graphics_raster.h): a byte for a pixel. The
+   drawing threads work on rows of their own, so no two write one byte. */
+unsigned char *port_close_map;
+
+static void port_close_call(long column, long row, unsigned bit)
+{
+	if ((unsigned long)column < PORT_CLOSE_SIDE && (unsigned long)row < PORT_CLOSE_SIDE)
+		port_close_map[(size_t)row * PORT_CLOSE_SIDE + (size_t)column] |= (unsigned char)bit;
+}
+
+/* port_byte's bytes, four parts at once and without the library call
+   (lrintf is one on the 32-bit host), where both units round to the
+   nearest, ties to even (port_pixel_rounds_nearest), as the colour word
+   (alpha, red, green, blue from the top byte). Each part goes through the
+   same single-precision steps in its own lane (less the nudge, times 255,
+   plus 2^23): between 0 and 1 the sum is 2^23 plus the nearest whole
+   number as lrintf gives it, below 2^23 + 256, so the sum's low byte is
+   that number. A part not above 0 (or not a number) is 0, a part of 1 or
+   more 255, as in port_byte (port_ivec: graphics_stages.h). */
+static inline DWORD port_word_nearest(float const value[4])
+{
+	port_vec v = port_vload(value) - port_vsplat(PORT_RASTER_NUDGE);
+	port_vec sum = v * port_vsplat(255.0f) + port_vsplat(8388608.0f);
+	port_ivec low = { 0xff, 0xff, 0xff, 0xff }, bytes;
+	memcpy(&bytes, &sum, sizeof(bytes));
+	bytes = (bytes | (v >= port_vsplat(1.0f))) & low & (v > port_vsplat(0.0f));
+	return ((DWORD)bytes[3] << 24) | ((DWORD)bytes[0] << 16) | ((DWORD)bytes[1] << 8) | (DWORD)bytes[2];
+}
+
+/* a pixel's steps after its colour (the shaded colour with the pixel
+   stage, else the weighed one): the alpha test and the blend, the late
+   tests, the depth's and the stencil's writes, then the colour word's
+   bytes the mask covers; 1 when the pixel is written. A pixel of a span
+   comes here after the span is shaded. */
+static inline __attribute__((always_inline)) int port_raster_pixel_out(struct port_pixel_state *pixel,
+	struct port_pixel_plan *plan, unsigned band, long column, long row, DWORD *pixels, DWORD mask, DWORD *depth_word,
+	DWORD depth, float value[4], int nearest, int checking)
+{
+	DWORD word;
+	if (pixel)
+	{
+		if (port_close_map && pixel->alpha_test)
+		{
+			unsigned close = port_pixel_alpha_close(pixel, value);
+			if (close)
+				port_close_call(column, row, close);
+		}
+		/* with neither the alpha test nor the blend on, and the plan's check
+		   off, the plan's finish keeps the pixel and changes nothing
+		   (port_plan_finish_run), so it is not called */
+		if (!(plan ? (!pixel->alpha_test && !pixel->blend && !checking) ||
+				port_pixel_plan_finish(plan, band, pixel, value, pixels[column]) :
+				port_pixel_finish(pixel, value, pixels[column])))
+			return 0;
+		if (port_close_map && pixel->blend)
+			port_close_call(column, row, PORT_CLOSE_BLEND);
+		if (depth_word)
+		{
+			if (pixel->stencil_late && !port_depth_stencil_test(pixel, depth_word, depth))
+				return 0;
+			if (pixel->depth && pixel->writes_depth)
+				*depth_word = (depth << 8) | (*depth_word & 0xffu);
+			if (pixel->stencil)
+				*depth_word = port_pixel_stencil_word(pixel, pixel->stencil_pass, *depth_word);
+		}
+	}
+	/* the parts are red, green, blue, alpha; the word is alpha, red,
+	   green, blue from the top byte */
+	if (nearest)
+	{
+		word = port_word_nearest(value);
+		if (checking)
+			port_pixel_plan_bytes(band, word == ((port_byte(value[3]) << 24) |
+				(port_byte(value[0]) << 16) | (port_byte(value[1]) << 8) | port_byte(value[2])));
+	}
+	else
+		word = (port_byte(value[3]) << 24) | (port_byte(value[0]) << 16) | (port_byte(value[1]) << 8) |
+			port_byte(value[2]);
+	pixels[column] = (pixels[column] & ~mask) | (word & mask);
+	return 1;
+}
+
+/* the span's pixels shaded together, then each finished in its turn; the
+   pixels written */
+static unsigned long port_raster_span_out(struct port_pixel_state *pixel, struct port_pixel_plan *plan, unsigned band,
+	unsigned lanes, long const columns[], long row, DWORD *pixels, DWORD mask, DWORD *const depth_words[],
+	DWORD const depths[], int nearest, int checking)
+{
+	float out[PORT_RASTER_SPAN][4];
+	unsigned long written = 0;
+	unsigned k;
+	port_pixel_plan_span_shade(plan, band, lanes, pixel, out);
+	for (k = 0; k < lanes; k++)
+		written += (unsigned long)port_raster_pixel_out(pixel, plan, band, columns[k], row, pixels, mask, depth_words[k],
+			depths[k], out[k], nearest, checking);
+	return written;
+}
+
+/* ---- a pixel's depth and stencil tests ----
+
+   HALO2_PORT_RASTER_BAND (graphics_raster_list.c): the tests in line, each compare
+   function as three bits once a band (port_raster_compare_bits), so the early tests
+   skip port_depth_stencil_test and, through it, port_compare's switch. */
+
+static inline __attribute__((always_inline)) int port_raster_compares(unsigned bits, DWORD value, DWORD reference)
+{
+	return (int)((bits >> (((unsigned)(value < reference) << 1) | (unsigned)(value == reference))) & 1u);
+}
+
+/* port_depth_stencil_test's steps with the functions' bits (BITS: the
+   depth function's in bits 0 to 2, the stencil function's in 3 to 5): 0
+   when both pass, 1 when the stencil test fails, 2 when the depth test
+   does; the word after its stencil operation */
+static inline __attribute__((always_inline)) int port_raster_tests_word(struct port_pixel_state const *pixel,
+	DWORD *word, DWORD depth, unsigned bits)
+{
+	if (pixel->stencil && !port_raster_compares(bits >> 3, pixel->stencil_reference & pixel->stencil_mask,
+			*word & pixel->stencil_mask))
+	{
+		*word = port_pixel_stencil_word(pixel, pixel->stencil_fail, *word);
+		return 1;
+	}
+	if (pixel->depth && !port_raster_compares(bits & 7u, depth, *word >> 8))
+	{
+		if (pixel->stencil)
+			*word = port_pixel_stencil_word(pixel, pixel->stencil_depth_fail, *word);
+		return 2;
+	}
+	return 0;
+}
+
+/* the check: both ways, the plain one's word and answer kept */
+static __attribute__((noinline)) int port_raster_tests_other(struct port_pixel_state const *pixel, DWORD *word,
+	DWORD depth, unsigned bits, int mode)
+{
+	DWORD copy = *word;
+	int now, then;
+	if (mode == 0)
+		return port_depth_stencil_test(pixel, word, depth);
+	now = port_raster_tests_word(pixel, &copy, depth, bits);
+	then = port_depth_stencil_test(pixel, word, depth);
+	port_band_counted(PORT_BAND_PIXEL_TESTS, 1, 0);
+	port_band_counted(PORT_BAND_PIXEL_TESTS_DIFFERENT, (now == 0) != then || copy != *word, 1);
+	return then;
+}
+
+/* port_depth_stencil_test, with its counts, in the band's MODE */
+static inline __attribute__((always_inline)) int port_raster_tests(struct port_pixel_state const *pixel, DWORD *word,
+	DWORD depth, unsigned bits, int mode)
+{
+	int failed;
+	if (mode != 1)
+		return port_raster_tests_other(pixel, word, depth, bits, mode);
+	failed = port_raster_tests_word(pixel, word, depth, bits);
+	if (failed == 1)
+		pixel->counts->stencil_tested_out++;
+	else if (failed == 2)
+		pixel->counts->depth_tested_out++;
+	return !failed;
+}
+
+/* ---- the planes of a pixel's inputs ---- */
+
+/* Computes the horizontal and vertical slopes of the pixel stage's inputs, one part at a time,
+   using the same steps as port_raster_part_planes. */
+static void port_raster_part_planes_one(struct port_triangle const *triangle, float dx01, float dy01, float dx20,
+	float dy20, float inverse, float dpdx[PORT_PIXEL_PARTS], float dpdy[PORT_PIXEL_PARTS])
+{
+	int c;
+	for (c = 0; c < PORT_PIXEL_PARTS; c++)
+	{
+		float da01 = *port_part(triangle, 0, c) - *port_part(triangle, 1, c);
+		float da20 = *port_part(triangle, 2, c) - *port_part(triangle, 0, c);
+		dpdx[c] = (da01 * dy20 - dy01 * da20) * inverse;
+		dpdy[c] = (da20 * dx01 - dx20 * da01) * inverse;
+	}
+}
+
+/* one part after another (MODE 0), and the check (2): both forms, compared bit
+   for bit, that one's numbers kept */
+static __attribute__((noinline)) void port_raster_part_planes_other(int mode, struct port_triangle const *triangle,
+	float dx01, float dy01, float dx20, float dy20, float inverse, float dpdx[PORT_PIXEL_PARTS],
+	float dpdy[PORT_PIXEL_PARTS])
+{
+	float x4[PORT_PIXEL_PARTS], y4[PORT_PIXEL_PARTS];
+	port_raster_part_planes_one(triangle, dx01, dy01, dx20, dy20, inverse, dpdx, dpdy);
+	if (mode != 2)
+		return;
+	port_raster_part_planes(triangle, dx01, dy01, dx20, dy20, inverse, x4, y4);
+	port_band_counted(PORT_BAND_PLANES, 1, 0);
+	port_band_counted(PORT_BAND_PLANES_DIFFERENT, memcmp(x4, dpdx, sizeof(x4)) != 0 || memcmp(y4, dpdy, sizeof(y4)) != 0, 1);
+}
+
+/* ---- a triangle a column after another ---- */
+
+/* its numbers for each pixel: a part is the first corner's plus its changes
+   across and down times the pixel's distance from it (the centre at the whole
+   pixel), or, weighed through 1/w, each corner's times the corner's share */
+struct port_raster_plain
+{
+	port_vec color[3], color_dx, color_dy;
+	port_vec corner[3][5], group_dx[5], group_dy[5];     /* the groups of four parts that are read */
+	float fog_corner[3], fog_dx, fog_dy;
+	float over_w[3], over_area;
+	long long edge_step[3];                              /* an edge's value falls by this from a column to the next */
+	int edge_top_left[3];
+	struct port_lod_planes lods;
+	int lod_per_pixel, waiting;                          /* its levels at each pixel; and a span's at once */
+	/* the pixel it is at */
+	union
+	{
+		port_vec v[5];
+		float f[20];
+	} parts;
+	float value[4], fog;
+};
+
+/* the pixel stage's planes and levels of detail; the triangle's counts (read
+   past level 0, a level at each pixel) are made by the band of its FIRST row */
+static void port_raster_plain_parts(struct port_raster_walk const *k, struct port_raster_plain *p, int first)
+{
+	struct port_raster_wide const *w = &k->w;
+	struct port_triangle const *triangle = w->triangle;
+	struct port_pixel_state *pixel = w->pixel;
+	float dx[PORT_PIXEL_PARTS], dy[PORT_PIXEL_PARTS], dtdx[4][4], dtdy[4][4];
+	int i;
+	if (k->mode == 1)
+		port_raster_part_planes(triangle, w->edges[0], w->edges[1], w->edges[2], w->edges[3], w->inverse, dx, dy);
+	else
+		port_raster_part_planes_other(k->mode, triangle, w->edges[0], w->edges[1], w->edges[2], w->edges[3], w->inverse, dx,
+			dy);
+	memcpy(dtdx, &dx[4], sizeof(dtdx));
+	memcpy(dtdy, &dy[4], sizeof(dtdy));
+	memset(&p->parts, 0, sizeof(p->parts));
+	for (i = 0; i < w->group_count; i++)
+	{
+		int const part = 4 * w->groups[i];
+		p->corner[0][i] = port_vload(port_part(triangle, 0, part));
+		p->corner[1][i] = port_vload(port_part(triangle, 1, part));
+		p->corner[2][i] = port_vload(port_part(triangle, 2, part));
+		p->group_dx[i] = port_vload(&dx[part]);
+		p->group_dy[i] = port_vload(&dy[part]);
+	}
+	if (w->fog_used)
+	{
+		memcpy(p->fog_corner, triangle->fog, sizeof(p->fog_corner));
+		p->fog_dx = dx[PORT_PIXEL_FOG_PART];
+		p->fog_dy = dy[PORT_PIXEL_FOG_PART];
+	}
+	p->lod_per_pixel = port_triangle_planes(triangle, pixel, &p->lods, w->spreads);
+	/* weighed through 1/w every flat stage has its level at each pixel and the
+	   other stages' is 0, so the triangle's own levels are only counted */
+	if (p->lod_per_pixel && w->perspective && !first)
+	{
+		pixel->point_set = 0;
+		for (i = 0; i < PORT_TEXTURE_STAGES; i++)
+			pixel->lods[i] = 0.0f;
+	}
+	else if (port_pixel_triangle(pixel, (float const (*)[4])dtdx, (float const (*)[4])dtdy) && first)
+		pixel->counts->past_level0++;
+	if (p->lod_per_pixel && first)
+		pixel->counts->lod_per_pixel++;
+	/* the planes set out once for the plan's level of detail at each pixel */
+	if (p->lod_per_pixel && w->plan)
+		port_pixel_plan_lods_triangle(w->plan, w->band, &p->lods);
+	p->waiting = p->lod_per_pixel && k->span;
+}
+
+static void port_raster_plain_begin(struct port_raster_walk const *k, struct port_raster_plain *p, int first)
+{
+	struct port_raster_wide const *w = &k->w;
+	struct port_triangle const *triangle = w->triangle;
+	float const dx01 = w->edges[0], dy01 = w->edges[1], dx20 = w->edges[2], dy20 = w->edges[3];
+	int i;
+	p->lod_per_pixel = p->waiting = 0;
+	p->fog = 0.0f;
+	for (i = 0; i < 3; i++)
+	{
+		int const a = k->order[i], b = k->order[(i + 1) % 3];
+		p->color[i] = port_vload(triangle->color[i]);
+		p->over_w[i] = w->perspective ? 1.0f / triangle->w[i] : 1.0f;
+		p->edge_step[i] = (long long)(k->y[b] - k->y[a]) * PORT_RASTER_STEP;
+		p->edge_top_left[i] = port_top_left(k->x[a], k->y[a], k->x[b], k->y[b]);
+	}
+	p->over_area = w->perspective ? 1.0f / (float)(w->area < 0 ? -w->area : w->area) : 0.0f;
+	for (i = 0; i < 4; i++)
+	{
+		float const da01 = triangle->color[0][i] - triangle->color[1][i], da20 = triangle->color[2][i] - triangle->color[0][i];
+		p->color_dx[i] = (da01 * dy20 - dy01 * da20) * w->inverse;
+		p->color_dy[i] = (da20 * dx01 - dx20 * da01) * w->inverse;
+	}
+	if (w->pixel)
+		port_raster_plain_parts(k, p, first);
+}
+
+/* a row's columns that the edges may keep, from FROM to TO (counted from the
+   box's left), and each edge's value a step before FROM; 0 when it has none.
+
+   An edge's value falls by its step a column, so it is 0 or more up to (a step
+   above 0) or from (a step below 0) its value at the left over its step columns
+   on; that quotient, in double and widened by a column, holds every column that
+   the tests keep. In mode 0 each column in it goes through them. In the band
+   walk's shorter forms its ends are then trimmed to the first and the last
+   column that are kept, and all between them are. NARROW: every value along the
+   row fits 32 bits, so a weight converts it as one (the same number rounded the
+   same way, without the 64-bit conversion's trip through memory). */
+static int port_raster_plain_row(struct port_raster_walk const *k, struct port_raster_plain const *p, long row,
+	long long edge[3], long *from, long *to, int *narrow)
+{
+	struct port_raster_wide const *w = &k->w;
+	long first = 0, last = w->right - w->left, trimmed = 0;
+	int i;
+	for (i = 0; i < 3; i++)
+	{
+		int const a = k->order[i], b = k->order[(i + 1) % 3];
+		edge[i] = port_edge(k->x[a], k->y[a], k->x[b], k->y[b], w->left * PORT_RASTER_STEP, row * PORT_RASTER_STEP) +
+			p->edge_step[i];
+	}
+	for (i = 0; i < 3; i++)
+	{
+		double q;
+		long column;
+		if (p->edge_step[i] == 0)
+			continue;
+		q = (double)(edge[i] - p->edge_step[i]) / (double)p->edge_step[i];
+		q = q > 1e9 ? 1e9 : q < -1e9 ? -1e9 : q;
+		column = (long)q;
+		if (p->edge_step[i] > 0 && column + 1 < last)
+			last = column + 1;
+		else if (p->edge_step[i] < 0 && column - 1 > first)
+			first = column - 1;
+	}
+	if (first > last)
+		return 0;
+	*narrow = 1;
+	for (i = 0; i < 3; i++)
+	{
+		long long at_first, at_last;
+		edge[i] -= (long long)first * p->edge_step[i];
+		at_first = edge[i] - p->edge_step[i];
+		at_last = edge[i] - (long long)(last - first + 1) * p->edge_step[i];
+		if (at_first < INT_MIN || at_first > INT_MAX || at_last < INT_MIN || at_last > INT_MAX)
+			*narrow = 0;
+	}
+	if (k->mode != 0)
+	{
+		while (first <= last && !port_raster_edges_keep(edge, p->edge_step, p->edge_top_left, 1))
+		{
+			for (i = 0; i < 3; i++)
+				edge[i] -= p->edge_step[i];
+			first++;
+			trimmed++;
+		}
+		while (last >= first && !port_raster_edges_keep(edge, p->edge_step, p->edge_top_left, last - first + 1))
+		{
+			last--;
+			trimmed++;
+		}
+		if (k->mode == 2)
+		{
+			port_band_counted(PORT_BAND_ROWS_TRIMMED, 1, 0);
+			port_band_counted(PORT_BAND_COLUMNS_TRIMMED, (unsigned long long)trimmed, 0);
+		}
+	}
+	*from = first;
+	*to = last;
+	return first <= last;
+}
+
+/* whether the three edges keep the column whose values are EDGE; a trimmed
+   row's are all kept, which the check holds it to */
+static inline int port_raster_plain_inside(struct port_raster_walk const *k, struct port_raster_plain const *p,
+	long long const edge[3])
+{
+	int kept;
+	if (k->mode == 1)
+		return 1;
+	kept = (edge[0] > 0 || (edge[0] == 0 && p->edge_top_left[0])) && (edge[1] > 0 || (edge[1] == 0 && p->edge_top_left[1])) &&
+		(edge[2] > 0 || (edge[2] == 0 && p->edge_top_left[2]));
+	if (k->mode == 2)
+	{
+		port_band_counted(PORT_BAND_COLUMNS_INSIDE, 1, 0);
+		port_band_counted(PORT_BAND_COLUMNS_INSIDE_OUT, !kept, 1);
+	}
+	return kept;
+}
+
+/* the early stencil and depth tests of a pixel, before its colour is worked out
+   (one they keep out needs none); 0 when it is out. The depth's write and the
+   stencil's pass operation come after the alpha test, on the WORD and DEPTH
+   given here */
+static inline int port_raster_plain_tests(struct port_raster_walk const *k, long column, long row, DWORD **word, DWORD *depth)
+{
+	struct port_raster_wide const *w = &k->w;
+	struct port_pixel_state *pixel = w->pixel;
+	*word = NULL;
+	*depth = 0;
+	if (!pixel || !(pixel->depth || pixel->stencil) || (DWORD)column >= pixel->depth_width || (DWORD)row >= pixel->depth_height)
+		return 1;
+	if (pixel->depth)
+	{
+		float d = w->depth0 + w->dddx * ((float)column - w->fx) + w->dddy * ((float)row - w->fy);
+		if (pixel->depth == 2)
+		{
+			d = d > 0.0f ? 1.0f / d : 0.0f;
+			if (port_close_map && fabsf(d - pixel->depth_near_test) <= 1.0f)
+				port_close_call(column, row, PORT_CLOSE_CLIP);
+			if (port_close_map && fabsf(d - pixel->depth_far) <= 1.0f)
+				port_close_call(column, row, PORT_CLOSE_FAR);
+			if (!(d >= pixel->depth_near_test && d <= pixel->depth_far))
+			{
+				pixel->counts->depth_clipped++;
+				return 0;
+			}
+			/* the depth offset on w (graphics_pixel.c: what is laid on a
+			   surface): the word tested and written is the pixel's w moved by
+			   it */
+			if (pixel->depth_offset)
+				d += pixel->depth_offset_units;
+		}
+		/* below 16777215.5 the conversion through a signed whole number cuts
+		   the same; a depth that is no number is the lowest one, as a group's
+		   are (port_whole_of says why) */
+		*depth = d <= 0.0f ? 0 : d >= 16777215.0f ? 16777215u : d == d ? (DWORD)(int)(d + 0.5f) : 0x80000000u;
+	}
+	*word = (DWORD *)(pixel->depth_bits + (size_t)row * pixel->depth_pitch) + column;
+	if (port_close_map && pixel->depth && (*depth == (**word >> 8) + 1 || *depth + 1 == (**word >> 8)))
+		port_close_call(column, row, PORT_CLOSE_DEPTH);
+	return pixel->stencil_late || port_raster_tests(pixel, *word, *depth, w->test_bits, k->mode);
+}
+
+/* the colour and the parts the pixel stage reads, at a pixel, four at a time */
+static inline void port_raster_plain_weigh(struct port_raster_walk const *k, struct port_raster_plain *p, long column, long row,
+	long long const edge[3], int narrow)
+{
+	struct port_raster_wide const *w = &k->w;
+	port_vec value;
+	int i;
+	if (w->perspective)
+	{
+		/* each corner's share of the pixel on the screen (the edge opposite it
+		   over the area) times its 1/w, over the sum */
+		float share[3], sum;
+		port_vec s0, s1, s2;
+		for (i = 0; i < 3; i++)
+		{
+			int const corner = k->order[(i + 2) % 3];
+			share[corner] = (narrow ? (float)(int)edge[i] : (float)edge[i]) * p->over_area * p->over_w[corner];
+		}
+		sum = share[0] + share[1] + share[2];
+		sum = sum > 0.0f ? 1.0f / sum : 0.0f;
+		for (i = 0; i < 3; i++)
+			share[i] *= sum;
+		s0 = port_vsplat(share[0]);
+		s1 = port_vsplat(share[1]);
+		s2 = port_vsplat(share[2]);
+		value = p->color[0] * s0 + p->color[1] * s1 + p->color[2] * s2;
+		for (i = 0; i < w->group_count; i++)
+			p->parts.v[w->groups[i]] = p->corner[0][i] * s0 + p->corner[1][i] * s1 + p->corner[2][i] * s2;
+		if (w->fog_used)
+			p->fog = p->fog_corner[0] * share[0] + p->fog_corner[1] * share[1] + p->fog_corner[2] * share[2];
+	}
+	else
+	{
+		float const across = (float)column - w->fx, down = (float)row - w->fy;
+		port_vec const va = port_vsplat(across), vd = port_vsplat(down);
+		value = p->color[0] + p->color_dx * va + p->color_dy * vd;
+		for (i = 0; i < w->group_count; i++)
+			p->parts.v[w->groups[i]] = p->corner[0][i] + p->group_dx[i] * va + p->group_dy[i] * vd;
+		if (w->fog_used)
+			p->fog = p->fog_corner[0] + p->fog_dx * across + p->fog_dy * down;
+	}
+	memcpy(p->value, &value, sizeof(p->value));
+}
+
+/* the span's pixels finished in their turn; how many were written */
+static unsigned long port_raster_plain_span_out(struct port_raster_walk *k, struct port_raster_plain const *p, long row,
+	DWORD *pixels)
+{
+	struct port_raster_wide const *w = &k->w;
+	unsigned const pending = k->pending;
+	k->pending = 0;
+	if (p->waiting)
+		port_pixel_plan_span_lods(k->plan, w->band, pending, w->pixel, &p->lods, k->span_column, row);
+	return port_raster_span_out(w->pixel, k->plan, w->band, pending, k->span_column, row, pixels, w->mask, k->span_depth_word,
+		k->span_depth, k->nearest, k->checking);
+}
+
+/* a pixel through the pixel stage: at once, or into the span, where its
+   textures are read now, at its own level of detail, or, waiting, with the
+   span's other pixels'; how many were written */
+static inline unsigned long port_raster_plain_pixel(struct port_raster_walk *k, struct port_raster_plain *p, long column,
+	long row, DWORD *pixels, DWORD *depth_word, DWORD depth)
+{
+	struct port_raster_wide const *w = &k->w;
+	struct port_pixel_state *pixel = w->pixel;
+	float const (*texture)[4] = (float const (*)[4])&p->parts.f[4];
+	float shaded[4], *color = shaded;
+	if (p->lod_per_pixel && !p->waiting)
+	{
+		if (k->plan)
+			port_pixel_plan_lods_at(k->plan, w->band, pixel, &p->lods, (float)column, (float)row, pixel->lods);
+		else
+			port_pixel_lods_at(pixel, &p->lods, (float)column, (float)row, pixel->lods);
+	}
+	if (k->span)
+	{
+		if (p->waiting)
+			port_pixel_plan_span_wait(w->band, k->pending, p->value, p->parts.f, texture, p->fog);
+		else
+			port_pixel_plan_span_pixel(k->plan, w->band, k->pending, pixel, p->value, p->parts.f, texture, p->fog);
+		k->span_column[k->pending] = column;
+		k->span_depth_word[k->pending] = depth_word;
+		k->span_depth[k->pending] = depth;
+		return ++k->pending == PORT_RASTER_SPAN ? port_raster_plain_span_out(k, p, row, pixels) : 0;
+	}
+	if (!pixel)
+		color = p->value;
+	else if (k->plan)
+		port_pixel_plan_shade(k->plan, w->band, pixel, p->value, p->parts.f, texture, p->fog, shaded);
+	else if (!port_pixel_shade(pixel, p->value, p->parts.f, texture, p->fog, shaded))
+		return 0;
+	return (unsigned long)port_raster_pixel_out(pixel, k->plan, w->band, column, row, pixels, w->mask, depth_word, depth, color,
+		k->nearest, k->checking);
+}
+
+/* a triangle's rows in the band, a column after another; the pixels written */
+unsigned long port_raster_triangle_plain(struct port_raster_walk *k, int first)
+{
+	struct port_raster_wide const *w = &k->w;
+	struct port_raster_plain p;
+	unsigned long written = 0;
+	long row;
+	port_raster_plain_begin(k, &p, first);
+	for (row = w->top; row <= w->bottom; row++)
+	{
+		DWORD *pixels = (DWORD *)(w->target->bits + (size_t)row * w->target->pitch);
+		unsigned long const block = (unsigned long)row / PORT_RASTER_BAND_ROWS;
+		long long edge[3];
+		long from, to, column;
+		int narrow, i;
+		/* from a row of another band on to this one's next */
+		if (w->bands > 1 && block % w->bands != w->band)
+		{
+			row = (long)((block + (w->band + w->bands - block % w->bands) % w->bands) * PORT_RASTER_BAND_ROWS) - 1;
+			continue;
+		}
+		if (!port_raster_plain_row(k, &p, row, edge, &from, &to, &narrow))
+			continue;
+		for (column = w->left + from; column <= w->left + to; column++)
+		{
+			DWORD *depth_word, depth;
+			for (i = 0; i < 3; i++)
+				edge[i] -= p.edge_step[i];
+			if (!port_raster_plain_inside(k, &p, edge))
+				continue;
+			/* a hole of the stipple pattern */
+			if (w->holes && !(w->holes[row & 31] >> (column & 31) & 1))
+				continue;
+			if (!port_raster_plain_tests(k, column, row, &depth_word, &depth))
+				continue;
+			port_raster_plain_weigh(k, &p, column, row, edge, narrow);
+			written += port_raster_plain_pixel(k, &p, column, row, pixels, depth_word, depth);
+		}
+		if (k->pending)
+			written += port_raster_plain_span_out(k, &p, row, pixels);
+	}
+	return written;
+}
+

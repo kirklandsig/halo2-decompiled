@@ -16,7 +16,7 @@ Each subsequent request gets one JSON line in reply.
     {"id", "from" [x, y, z], "to" [x, y, z]}    a place, or
     {"id", "from" [x, y, z], "box" {the volume's position, forward, up, extents}}   inside a trigger volume
     and with either, as wanted:
-    "blocked" [[x, y, z], ...]          increase the cost of steps near places that held up the player
+    "blocked" [[x, y, z], ...]          increase the cost of steps near these places for this and later routes
     "avoid" [[x, y, radius], ...]       increase the cost of steps inside these circles
     "via" [[x, y, z], ...]              if the route falls short, try to join this saved route at its
                                         last reachable point. The reply gives its zero-based index in "via".

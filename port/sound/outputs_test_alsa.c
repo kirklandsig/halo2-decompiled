@@ -1,5 +1,6 @@
-/* The calls of the kernel's sound library that alsa.c makes, with a device that
-   outputs_test_host.h's settings describe. */
+/* Stands in for the ALSA library in test.py's output tests. Implements the
+   calls that alsa.c makes on a device described by outputs_test_host.h's
+   settings. */
 #include "outputs_test_host.h"
 
 struct stand_in_stream { int dry; }; /* dry: it refuses writes until it is recovered */
@@ -18,8 +19,8 @@ struct stand_in_offered { int kind; struct stand_in_map map; };
 static struct stand_in_map offered_maps[4];
 static unsigned offered_count;
 
-/* SOUND_STAND_IN_SPEAKERS, "FEWEST-MOST/MAP/MAP...", or a stereo device when
-   unset. */
+/* Reads the device's channel limits and speaker maps from SOUND_STAND_IN_SPEAKERS
+   ("FEWEST-MOST/MAP/MAP..."). Defaults to a stereo device. */
 static void device_setting(struct stand_in_shape *shape)
 {
     const char *setting = speakers_setting();
@@ -193,11 +194,11 @@ long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long f
     return (long)frames;
 }
 
-/* What it holds not played yet (not listed: it is asked at every write). */
+/* What it holds not played yet, plus the headset delay (not listed: asked after each successful write). */
 int snd_pcm_delay(struct stand_in_stream *s, long *frames)
 {
     (void)s;
-    *frames = (long)ahead();
+    *frames = (long)(ahead() + headset_ms() * (rate / 1000));
     return 0;
 }
 

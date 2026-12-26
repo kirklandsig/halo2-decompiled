@@ -18,7 +18,7 @@ class Progress:
     """When the player last got on, and why it is taken to be stuck."""
 
     def fresh(self):
-        self.stuck_on = True                    # whether it may go back at all (--no-go-back)
+        self.stuck_on = True                    # (the checks also play without the rule)
         self.gain_mark = None                   # the waits passed and what the script did then
         self.gain_places = []                   # the places it stood in since
         self.gain_along = {}                    # the fewest places left on each way since, by its volume
@@ -31,8 +31,8 @@ class Progress:
         self.dropped = None                     # the fall off a way: {"second", "height", "volume", "passed"}
 
     def playing(self):
-        """Whether the level is played yet: a wait was gone for or has passed, or the run goes on from a save. Before that,
-        in its opening scene, units stand close by whose teams are not yet set."""
+        """Whether the level is played yet: a wait was gone for or has passed, the unit stands for a script, or the run
+        goes on from a save. Before that, in its opening scene, units stand close by whose teams are not yet set."""
         return bool(self.hops or self.passed) or self.resumed or self.stand_for is not None
 
     def busy(self, second, threads):

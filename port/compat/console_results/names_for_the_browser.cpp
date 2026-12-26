@@ -1,5 +1,4 @@
-// Capture the player name sent in a reply to the game browser. The rest of the 32-byte field must be zero after
-// the UTF-8 name.
+// Checks that a reply to the game browser fills the rest of the player name field with zeros after the UTF-8 name.
 
 #include "../../../src/network_session_description.cpp"
 #include "../../../src/utf8_string.cpp"

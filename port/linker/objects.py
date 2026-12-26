@@ -166,13 +166,14 @@ def is_elf(path):
 
 
 # Aligned SSE loads need a 16-byte-aligned address. Compare the alignment each object requests
-# with the address the linker assigns. alignment.tsv includes requests of 16 bytes or more and any misses.
+# with the address the linker assigns. alignment.tsv includes requests of 16 bytes or more and misses,
+# except misses for globals joined to their records.
 SHN_UNDEF, SHN_ABS, SHN_COMMON, SHN_XINDEX, SHN_LORESERVE = 0, 0xfff1, 0xfff2, 0xffff, 0xff00
 
 
 def object_alignments(path):
-    """{name: (alignment, section)} of the variables an object defines: the largest power of two that divides its place in the
-    section, at most the section's own; what a common symbol asks for."""
+    """{name: (alignment, section)} of the global and weak variables an object defines: the largest power of two that
+    divides its place in the section, at most the section's own; what a common symbol asks for."""
     try:
         data = open(path, "rb").read()
     except OSError:
@@ -222,10 +223,9 @@ def object_alignments(path):
 
 
 def alignment_check(image, objs, unlink):
-    """Return (rows, globals checked, objects read). objs contains (object path, source file) pairs.
-    Each row gives (name, source file, section, requested alignment, image address or None, alignment kept).
-    Include requests of at least 16 bytes and all misaligned addresses. For multiple definitions,
-    use the smallest requested alignment. An absent address counts as kept and is excluded from the check count."""
+    """Checks whether globals in the linked image keep the alignment their objects request.
+    Uses the smallest request for multiple definitions. Missing addresses count as aligned but are not checked.
+    Returns (rows for large alignment requests and all misaligned globals, globals checked, objects read)."""
     addrs = {}
     p = run([find_tool("nm") or "nm", "--defined-only", str(image)])
     for line in p.stdout.splitlines():
@@ -280,7 +280,7 @@ STACK_NOTE = '\t.section\t.note.GNU-stack,"",@progbits\n'
 
 
 def called_names(objs, names):
-    """The names among `names` that some object calls directly (a PC-relative relocation), read from the objects' relocations."""
+    """The names among `names` with a PC-relative relocation in some object, taken as evidence of a direct call."""
     names = set(names)
     hit = set()
     for o in sorted(objs):
@@ -328,8 +328,8 @@ _SORTED_KEYS = {}
 
 
 def sorted_keys(rows):
-    """The first items of a sorted list of rows, made once for each list: a run's snapshots look up every word of every
-    thread's stack."""
+    """The first items of a sorted list of rows, cached until its length changes. Keep those items unchanged between
+    lookups of the words in a thread's stack."""
     hit = _SORTED_KEYS.get(id(rows))
     if hit is None or hit[0] is not rows or hit[1] != len(rows):
         hit = (rows, len(rows), [r[0] for r in rows])
@@ -345,7 +345,7 @@ def symbol_at(syms, addr):
 
 
 def symbol_address(image, name):
-    """The address of a global name in an image (nm), or None."""
+    """The first address nm gives for name in an image, local or global, or None."""
     p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
     for line in p.stdout.splitlines():
         parts = line.split()

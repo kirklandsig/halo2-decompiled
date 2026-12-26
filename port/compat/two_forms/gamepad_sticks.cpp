@@ -1,6 +1,6 @@
-// Compare input_apply_layouts for every signed value of left X and right Y.
-// Give the other two axes random values.
-// Each pass maps four pads and records both triggers and all five movement and look values.
+// Compares how input_apply_layouts maps gamepad sticks to movement and look controls.
+// Tries every signed value of left X and right Y with random values on the other axes.
+// Records the trigger pressures as well.
 // @part a agree: a gamepad's sticks
 
 #include "../../../src/input_gamepad_mapping.cpp"

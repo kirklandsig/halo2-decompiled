@@ -1,5 +1,5 @@
-"""port/online/menu_report.py: what menu_run.py says of a copy after a run: how it
-ended, what it showed, what its plan did, its games and its online service calls."""
+"""port/online/menu_report.py: the menu tests' summary of each copy after a run:
+how it ended, what it showed, what its plan did, its games and its online service calls."""
 import os
 import re
 import signal
@@ -81,10 +81,10 @@ def summarise_fight(copy):
     out = []
     for k, g in enumerate(copy.fighter.games if copy.fighter else []):
         out.append("  fight %d: the score to win %s, the time limit %s seconds (g_current_game, the game's options); "
-                   "%d deaths, %d frames of fire, %d melee blows, held in place %d times, %d steer lines" % (
+                   "%d deaths, held in place %d times, %d steer lines, the trigger in %d and the melee button in %d" % (
                        k + 1, "-" if g["limits"] is None else g["limits"][0],
-                       "-" if g["limits"] is None else g["limits"][1], g["deaths"], g["shots"], g["strikes"],
-                       g["stuck"], g["lines"]))
+                       "-" if g["limits"] is None else g["limits"][1], g["deaths"],
+                       g["stuck"], g["lines"], g["trigger_lines"], g["melee_lines"]))
         for t, tick, text in g["events"]:
             out.append("    %7.1f s  %s%s" % (t, "" if tick is None else "tick %d: " % tick, text))
     return out
@@ -172,9 +172,9 @@ def describe_profile(planner):
                                    item["index"], by_name)
     if planner.profile_moved:
         out += " (after B on the name screen and one move down: the focus started on the first item)"
-    if planner.profile_signed_in:
-        out += ("; the game signed it in at once with the account it remembers (the online task screen after A: the "
-                "console's automatic sign-in)")
+    if planner.profile_sign_in_tried:
+        out += ("; the game went to sign it in at once with the account it remembers (the online task screen after A: "
+                "the console's automatic sign-in)")
     if planner.profile_auto_dialog is not None and planner.profile_retaken:
         out += ("; the first A signed it in at once with the account it remembers (the console's automatic sign-in), which "
                 "ended in a dialog at %.1f s: Cancel, and the profile taken again (the game tries the automatic sign-in "
@@ -187,16 +187,16 @@ def summarise_plan(copy):
     planner = copy.planner
     if not planner:
         return []
-    presses = [(t, n) for t, n in planner.notes if not n.startswith("screens:")]
+    plan_notes = [(t, n) for t, n in planner.notes if not n.startswith("screens:")]
     steps = len(planner.steps)
     if planner.stopped is not None:
         title = "stopped at step %d of %d (%d done)" % (planner.stopped, steps, planner.stopped - 1)
     else:
         title = "%d of %d steps done" % (min(planner.index, steps), steps)
-    out = ["  plan: %s; presses and waits: %d" % (title, len(presses))] + rows(None, presses)[1:]
+    out = ["  plan: %s; presses and waits: %d" % (title, len(plan_notes))] + rows(None, plan_notes)[1:]
     out += rows("  the title's list of profiles, read from the copy's memory each time the step acted:", planner.list_views)
-    if planner.guests_in:
-        out.append("  the guests: %s" % "; ".join("guest %d %s at %.1f s" % (g, how, t) for t, g, how in planner.guests_in))
+    if planner.guest_outcomes:
+        out.append("  the guests: %s" % "; ".join("guest %d %s at %.1f s" % (g, how, t) for t, g, how in planner.guest_outcomes))
     out += rows("  the list of accounts, read from the copy's memory each time the step acted:", planner.account_views)
     out += rows("  the pause list and the dialogs of the game's end, read from the copy's memory each time a step acted:",
                 planner.end_views)
@@ -204,7 +204,7 @@ def summarise_plan(copy):
         what, when = planner.profile_taken
         out.append("  profile: %s, at %.1f s%s" % (
             describe_profile(planner) if what == "kept" else "a new one, made at the title (the name screen)", when,
-            "" if copy.saved_profiles is None else "; the drive had %d saved at the start" % copy.saved_profiles))
+            "" if copy.named_saves is None else "; the drive had %d saves with a name at the start" % copy.named_saves))
     return out
 
 

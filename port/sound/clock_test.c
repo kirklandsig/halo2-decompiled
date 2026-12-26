@@ -1,8 +1,8 @@
-/* Test the device clock between game calls and after a long pause.
+/* Tests the device clock between game calls and after a long pause.
    test_clock.py checks the samples and the figures printed here.
 
    play PAUSES (Linux and Windows) simulates slow game frames on the real
-   clock. Give at least four comma-separated pauses in milliseconds.
+   clock. Give four to 32 comma-separated pauses in milliseconds.
    LIVE reports a host output. MOVED counts pauses during which the device
    renders on its own. CALLBACKS gives the completion counts before and
    after the third work call following a pause, then the packet order.
@@ -19,7 +19,8 @@
    ratio of two rooms. Feed them 2 s of noise and 30 s of silence.
    ROOMS gives CPU nanoseconds per frame during the noise and the final
    10 s, nonzero frames in those 10 s and consecutive silent frames at
-   the end. Subnormal samples can make a fading echo expensive to mix. */
+   the end. A fading echo can get stuck at a subnormal value and stay
+   expensive to mix indefinitely. */
 #include "checks.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,8 +72,8 @@ static uint64_t device_frame(void)
     return *(volatile uint64_t *)&sound_device.frame;
 }
 
-/* Find the thread named by mixer.c and print its CPU time in microseconds
-   and its voluntary context switches. */
+/* Prints the device clock thread's CPU time in microseconds and its
+   voluntary context switches, or "none" if the thread is unavailable. */
 static void clock_thread(void)
 {
 #ifdef __linux__
@@ -161,8 +162,8 @@ static void submit_packets(const struct sounds *s)
     }
 }
 
-/* A film checks completion without taking the device lock. As soon as
-   it sees success, the completed byte count must be visible too. */
+/* Checks that each successful packet already has its completed byte count.
+   A film checks completion without taking the device lock. */
 static void check_packets(void)
 {
     for (unsigned k = 0; k < packets; ++k)
@@ -171,7 +172,7 @@ static void check_packets(void)
             printf("FAIL packet %u completed without its size\n", k + 1);
 }
 
-/* The program's processor time, and the time since its start. */
+/* The program's processor time, and the elapsed time since START. */
 static void print_times(uint64_t start)
 {
 #ifdef __linux__
@@ -185,9 +186,9 @@ static void print_times(uint64_t start)
     printf("WALL_US %llu\n", (unsigned long long)(port_monotonic_us() - start));
 }
 
-/* Start the first buffer immediately and call DirectSoundDoWork after
-   each pause. Submit the stream after pause two and start the last
-   buffer after pause three. */
+/* Plays two buffers and a stream across simulated slow game frames.
+   Calls DirectSoundDoWork after each pause and reports how many pauses
+   the device advances through on its own and when the packet completions arrive. */
 static void play_sounds(const struct sounds *s, const unsigned *pauses, unsigned count)
 {
     unsigned moved = 0, before = 0, after = 0;

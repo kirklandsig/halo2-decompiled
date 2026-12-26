@@ -76,6 +76,8 @@ extern "C" __declspec(dllimport) void *__stdcall CreateFileW(const unsigned shor
 	unsigned long share, void *security, unsigned long disposition, unsigned long flags, void *pattern);
 extern "C" __declspec(dllimport) long __stdcall NtClose(void *handle);
 extern "C" int __cdecl port_host_wide_name(const char *path, unsigned short *wide, int size);
+extern "C" int __cdecl port_host_chmod(const char *path, unsigned int mode);
+#define chmod port_host_chmod
 static void host_error(int e)
 {
 	*_errno() = e;

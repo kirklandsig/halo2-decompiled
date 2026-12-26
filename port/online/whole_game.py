@@ -24,13 +24,13 @@ HOST_SOURCE = "system_link_test_host.c"
 COMMAND_LOG = os.path.join("obj", "port", "port__online__online_native.log")
 START_OBJECT = "port__link__start"
 # the same for Windows: link.py's file under the tag's windows/ folder that
-# keeps every command of the Windows build ("$ " and the command's words), and
+# keeps the port's compile and link commands ("$ " and the command's words), and
 # the port's start-up object in its image's object list
 WINDOWS_COMMAND_LOG = os.path.join("windows", "link.log")
 WINDOWS_START_OBJECT = "port__link__start.obj"
 # the port's Windows start-up's exit status when its time limit
 # (HALO2_PORT_WINDOWS_SECONDS) ends a program, and its crash report's
-# (port/runtime/windows/start.c)
+# (port/runtime/windows/start_watch.h and start_crash.h)
 WINDOWS_TIME_STATUS = 5
 WINDOWS_CRASH_STATUS = 3
 # how long a script waits past a Windows copy's own time limit before it
@@ -205,11 +205,11 @@ def windows_link_is_whole(p, exe, image_log):
 
 
 def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt", link_args=()):
-    """The same as a Windows program, by the commands in windows/link.log: link.py
-    links an image for each C library DLL, so a later run with the other one
-    can reuse its build. The objects are COFF with Microsoft's own names, so
-    nothing is renamed; the host side is built as the Windows image builds a
-    port C file, over the runtime's stand-in headers."""
+    """Build the Windows test program with the test and its host code in place of the game's start-up.
+    Use windows/link.log for the selected C library DLL. COFF keeps Microsoft's names, so no renaming
+    is needed. The host code uses the runtime's stand-in headers.
+    By default link.py builds an image for each available C library DLL, so a later run with
+    another DLL can reuse the same build."""
     probe = load_probe(ROOT)
     needed = ("WINDOWS_PORT_CC", "WINDOWS_HOST_HEADERS", "wine_ready")
     if probe is None or any(not hasattr(probe, n) for n in needed):
@@ -254,8 +254,8 @@ def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt"
 
 
 def build_quietly(args, work, test, source, windows=False):
-    """A test's program by its --tag, --jobs and --reuse, with a word for a step that
-    fails alone; None, and TEST's failure told, when it is not built."""
+    """A test's program by its --tag, --jobs and --reuse, with a word only for steps
+    that fail. Replaces work and its contents. None, and TEST's failure told, when it is not built."""
     step, build = Steps(only_failures=True), build_windows_program if windows else build_program
     program = build(args.tag, args.jobs, args.reuse, source, work, step)
     step.write(work)

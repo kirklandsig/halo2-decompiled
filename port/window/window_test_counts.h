@@ -92,9 +92,9 @@ static void mode_vsync()
 		TEST_CHECK("vsync", "the library's calls to hide and show a window are there", false);
 }
 
-/* Time frame presentation and gamepad reads from outside the calls.
-   Check the window's timing counters against those measurements.
-   The NOTE lines report speed, which depends on how busy the host is. */
+/* Checks the window's timing counters against independent measurements of
+   frame presentation and gamepad reads. The NOTE lines report speed, which
+   depends on how busy the host is. */
 static void mode_cost()
 {
 	enum { FRAMES = 240, READS = 2000 };
@@ -173,7 +173,9 @@ static void mode_cost()
 
 /* For one event source, put the time spent on each part between status
    snapshots a and b into parts, in seconds. Use the nanosecond counters
-   because handling a few events can leave the whole microseconds unchanged. */
+   because handling a few events can leave the whole microseconds unchanged.
+   With whole microseconds, the original check for time spent handling
+   events at a read fails in about one run in twenty. */
 static void events_parts(const struct port_window_status &a, const struct port_window_status &b, int source,
 	double *parts)
 {
@@ -218,19 +220,12 @@ static unsigned long events_kind(const struct port_window_status &a, const struc
 	return b.messages[source][kind] - a.messages[source][kind];
 }
 
-/* Check event counts and times at frames and gamepad reads, first with
-   an empty queue and then with known events. Check the resulting gamepad
-   state and the title during play and a pause in frame presentation. */
-static void mode_events()
+/* the game's rhythm, a frame and then a read, with nothing waiting */
+static void events_in_rhythm()
 {
 	enum { FRAMES = 80 };
 	struct port_window_status a, b;
 	double frame_parts[PORT_WINDOW_EVENT_PARTS], read_parts[PORT_WINDOW_EVENT_PARTS];
-	start_input();
-	if (!open_window_and_pad(0))
-		return;
-	read_pad(g_pad);
-	/* the game's rhythm with nothing waiting: a frame, then a read */
 	port_window_read_status(&a);
 	for (int i = 0; i < FRAMES; i++)
 	{
@@ -265,10 +260,15 @@ static void mode_events()
 		read_parts[3] / FRAMES * 1e6, read_parts[4] / FRAMES * 1e6,
 		events_kind(a, b, 0, 0) + events_kind(a, b, 0, 1) + events_kind(a, b, 0, 2),
 		events_kind(a, b, 1, 0) + events_kind(a, b, 1, 1) + events_kind(a, b, 1, 2));
+}
 
-	/* each kind pushed, taken at a read: W, D and the left button down and
-	   a motion (input), the window uncovered (the window's own), an event
-	   of a kind the window does not know (other) */
+/* each kind pushed, taken at a read: W, D and the left button down and
+   a motion (input), the window uncovered (the window's own), an event
+   of a kind the window does not know (other) */
+static void events_at_a_read()
+{
+	struct port_window_status a, b;
+	double read_parts[PORT_WINDOW_EVENT_PARTS];
 	port_window_read_status(&a);
 	push_key(KEY_W, true);
 	push_key(KEY_D, true);
@@ -292,7 +292,12 @@ static void mode_events()
 	TEST_CHECK("events", "the read gives W, D and the left button as the input mode does: the left stick up and "
 		"right, the right trigger", sticks_are(32767, 32767, g_state.Gamepad.sThumbRX, g_state.Gamepad.sThumbRY) &&
 		g_state.Gamepad.bAnalogButtons[7] == 255);
-	/* let go, taken by a frame this time, then a read gives nothing held */
+}
+
+/* let go, taken by a frame this time, then a read gives nothing held */
+static void events_at_a_frame()
+{
+	struct port_window_status a, b;
 	port_window_read_status(&a);
 	push_key(KEY_W, false);
 	push_key(KEY_D, false);
@@ -306,9 +311,14 @@ static void mode_events()
 	read_pad(g_pad);
 	TEST_CHECK("events", "the next read: nothing held", analog_is(0, 0, 0, 0, 0, 0, 0, 0) &&
 		g_state.Gamepad.wButtons == 0 && g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
-	/* a pause with answers every 20 ms (docs/picture.md "While the game loads"):
-	   after a rate or two the title says that the game loads, and is then
-	   left alone until frames come */
+}
+
+/* a pause with answers every 20 ms (docs/picture.md "While the game loads"):
+   after a rate or two the title says that the game loads, and is then
+   left alone until frames come */
+static void events_in_a_pause()
+{
+	struct port_window_status a, b;
 	port_window_read_status(&a);
 	double began = host_seconds(HOST_CLOCK_STEADY), said = 0;
 	struct port_window_status first = a;
@@ -337,9 +347,24 @@ static void mode_events()
 		kept && test_same(kept, b.title));
 }
 
-/* With HALO2_PORT_WINDOW_COUNTS=30, test.py compares each reported rate
-   with the time printed here for the same 30 frames. The first interval
-   includes 29 pauses of 10 ms. Each later interval includes 30. */
+/* Check event counts and times at frames and gamepad reads, first with
+   an empty queue and then with known events. Check the resulting gamepad
+   state and the title during play and a pause in frame presentation. */
+static void mode_events()
+{
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	read_pad(g_pad);
+	events_in_rhythm();
+	events_at_a_read();
+	events_at_a_frame();
+	events_in_a_pause();
+}
+
+/* Presents frames a fixed pause apart and prints the elapsed time for each
+   group so test.py can check the window's reported frame rate. The first
+   interval starts after the first frame and includes one fewer pause. */
 static void mode_rate()
 {
 	enum { FRAMES = 90, EVERY = 30, PAUSE_US = 10000 };
@@ -508,10 +533,10 @@ static void mode_title()
 		"of the test's own count over its clock", bounded && agree);
 }
 
-/* Fill g_frame by the same rules test.py uses to check each frame's
-   lit pixel count and checksum with HALO2_PORT_WINDOW_COUNTS=1.
-   Rule 0 is black, 1 lights one pixel, 2 derives colours from x and y,
-   and 3 lights three pixels in different colour channels.
+/* Fills g_frame with a pattern whose lit pixel count and checksum test.py
+   checks independently with HALO2_PORT_WINDOW_COUNTS=1.
+   Rule 0 gives black, 1 lights one pixel, 2 derives colors from x and y,
+   and 3 lights three pixels in different color channels.
    Neither the fourth byte of each pixel nor the row padding counts. */
 static void summary_frame(unsigned int width, unsigned int height, unsigned int pitch, int rule, unsigned char fourth,
 	unsigned char filler)

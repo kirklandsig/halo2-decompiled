@@ -11,8 +11,8 @@
 
    Vector and scalar arithmetic can preserve different bits of a NaN.
    Those bits do not affect the level-of-detail comparisons. A lane with
-   a NaN texture coordinate uses the single-pixel reader, and its mapped
-   texel goes through port_dot_vector. */
+   a NaN sampling coordinate uses the single-pixel reader. Mappings that
+   convert its texel to bytes go through port_dot_vector. */
 
 /* Map each lane's texel to a three-component vector. ODD has a bit for
    each lane that needed a single-pixel read in any earlier stage.
@@ -173,8 +173,8 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 			place[1] = dots[2];
 			made |= 1u << stage;
 #if PORT_WIDE_LANES == 8
-			/* from one level as a flat stage's (the menus' warp reads a
-			   level of 16 by 16 texels this way) */
+			/* as a flat stage's read (the menus' warp reads a level of
+			   16 by 16 texels this way) */
 			if (t->flat && PORT_W(flat)(state, t, sampler, t->level, place[0], place[1], &lod, live, band, stage, out))
 				continue;
 #endif

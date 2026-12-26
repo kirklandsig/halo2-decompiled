@@ -13,7 +13,7 @@ PORT_ONLINE_LINK_BASES names the others', so a system link search reaches
 them) and its own gamepad: a plan (menu_plans.py), whose presses this
 script makes when the copy shows the screen each one is for, through
 menu_pad.c (PORT_ONLINE_MENU_PAD), or a gamepad script of fixed times
-(port/runtime/gamepad_script.c's format, HALO2_PORT_GAMEPAD_SCRIPT).
+(port/runtime/docs/gamepad_script.md, HALO2_PORT_GAMEPAD_SCRIPT).
 PORT_ONLINE_TRACE is set, so the online service calls the game makes
 write a line each (online_host.h, port_net_trace).
 
@@ -243,7 +243,7 @@ sys.path.append(os.path.dirname(HERE))      # port/link.py
 import menu_fight                                                                                           # noqa: E402
 import whole_game                                                                                           # noqa: E402
 from menu_copies import CACHE_SLOTS, LINK, ROOT, CacheSlots, Copy, DesktopCopy, FrameTimes, Watch, \
-    profile_accounts, saved_profiles, snapshot                                                              # noqa: E402
+    profile_accounts, named_saves, snapshot                                                                 # noqa: E402
 from menu_planner import Guests, Planner                                                                    # noqa: E402
 from menu_plans import GAME_PLANS, GAME_SECONDS, HOST_GAME, JOIN_FAILURES, MOVE_WAIT, PLANS, QUIT_AFTER, QUIT_SECONDS, \
     QUIT_STAGGER, RESULTS_SECONDS, SETTLE, SIGN_IN_SCREEN, TO_MAIN_MENU, TO_SYSTEM_LINK, plan_of                # noqa: E402, F401
@@ -513,10 +513,10 @@ def make_copy(args, name, script, folder, guests, made_guests):
     else:
         shutil.copy(script, os.path.join(folder, "gamepad-script.txt"))
         c = Copy(name, os.path.join(folder, "gamepad-script.txt"), folder)
-    c.saved_profiles = saved_profiles(os.path.join(folder, "root"))
+    c.named_saves = named_saves(os.path.join(folder, "root"))
     c.profiles_start = profile_accounts(os.path.join(folder, "root"))
     if args.root_from:
-        print("  %s: %d saved profile%s on its drives" % (name, c.saved_profiles, "" if c.saved_profiles == 1 else "s"),
+        print("  %s: %d save%s with a name on its drives" % (name, c.named_saves, "" if c.named_saves == 1 else "s"),
               flush=True)
     return c
 

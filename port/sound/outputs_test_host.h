@@ -12,14 +12,18 @@
        "dry", with how long the device had nothing, the frames it took before,
        how long since the write before, and the most it held in hand after any
        of the last ten writes. All times are in microseconds.
-   SOUND_STAND_IN_APPEND=1      each device opened adds to those files
-   SOUND_STAND_IN_DELAY_MS=N    wave position lags the returned blocks by N ms
+       The gap and the peak reserve help distinguish a delayed writer
+       from an output that keeps too little sound queued.
+   SOUND_STAND_IN_APPEND=1      each device opened adds to the recording and call log
+       Each close line gives the frame count for that device.
+   SOUND_STAND_IN_DELAY_MS=N    it says that each sound is heard N ms after it
+       has played it, as a wireless headset's is
    SOUND_STAND_IN_SLOW=N        plays N times slower
    SOUND_STAND_IN_PPM=N         plays N parts in a million fast, below 0 slow
    SOUND_STAND_IN_REFUSE=alsa, pulse or wave refuses the device; six (alsa and
        wave) only a format of more than two channels
-   SOUND_STAND_IN_FAIL_AFTER=N  every write after the first N fails; all: every
-       write
+   SOUND_STAND_IN_FAIL_AFTER=N  every write after the first N fails; 0: none;
+       all: every write
    SOUND_STAND_IN_HOLD=N:MS     the write after the first N is held up so long
    SOUND_STAND_IN_STALL=WHAT:MS a call takes so much longer: the device's open
        (open), and in the Linux libraries the question for the speakers (ask)
@@ -27,14 +31,15 @@
    SOUND_STAND_IN_LOSE=N:MS:HOW after N writes to the first device it is gone,
        and none opens for MS milliseconds. HOW is
          write    the next write fails, as on a card that was pulled out;
-         stuck    (wave) writes are taken and nothing plays any more. The reset
-                  and the close fail, and the blocks stay with the device, which
-                  writes into them later: a program that used them again shows it;
+         stuck    (wave) writes are taken and nothing plays any more. Reset,
+                  unprepare and close fail. The device writes a pattern into
+                  the retained blocks and marks them done after the next device
+                  can open, exposing premature reuse or release.
          shape    (kernel library) the device opens again at once, but refuses
                   its format until the time has gone by;
          absent   there is none from the start;
-         taken    the same, with the answer for a device of another program's;
-         halfway  the same, but it opens and then refuses to be held still
+         taken    (wave) the same, with the answer for a device of another program's;
+         halfway  (wave) the same, but it opens and then refuses to be held still
    SOUND_STAND_IN_LOST          20 digits: until when there is no device. The
        Linux outputs let their library go with the device, and this file's
        memory with it, so the time is kept here
@@ -42,8 +47,10 @@
        its sink's channel map ("1,2,3,7,5,6"), fail to refuse the connection,
        never to give no answer. The kernel library: the device's fewest and
        most channels and the maps it offers ("2-8/3,4/3,4,5,6,7,8"), or fail.
-       Windows: the mix format's channels and its mask ("6:3f"), none for no
-       default device, or fail. Unset, a stereo host */
+       Windows: the mix format's channels and its hexadecimal mask ("6:3f"),
+       none for no default device, or fail. Unset, a stereo host.
+       FILE.speakers always appends each step separately so the log survives
+       a library unload between the query and playback. */
 #ifndef PORT_SOUND_OUTPUTS_TEST_HOST_H
 #define PORT_SOUND_OUTPUTS_TEST_HOST_H
 
@@ -68,7 +75,8 @@ static FILE *frames_file, *calls_file;
 static unsigned slow;
 /* SOUND_STAND_IN_PPM, and the part of a microsecond carried from one
    write's time to the next: without it short blocks would make the device
-   up to 20 parts in a million fast. */
+   up to 20 parts in a million fast. Even at zero PPM, rounding down each
+   wave block makes the clock follower repeat frames in long runs. */
 static long ppm;
 static double carry_us;
 /* The frames given a time to play and those times added up, listed at the
@@ -90,9 +98,9 @@ static uint64_t last_write;
 enum { in_hand_writes = 10 };
 static unsigned long in_hand[in_hand_writes];
 static unsigned in_hand_next;
-/* Listed at the close ("least"), once the device has taken a second of
-   sound: the least it had left to play as a write came, in microseconds (how
-   near it was to running dry), and the smallest write before the last. */
+/* Listed at the close ("least"): the least left to play at an unpaused
+   write after the first second of sound, in microseconds (how near it was
+   to running dry), and the smallest write before the last over the whole run. */
 static unsigned long least_left;
 static unsigned least_written, last_written;
 /* SOUND_STAND_IN_HOLD: the write after hold_after is held hold_ms. */
@@ -255,7 +263,7 @@ static void finish(const char *what)
 }
 
 /* SOUND_STAND_IN_LOSE (above): what is lost and how, whether it has been,
-   until when no device opens. */
+   until when the device is lost. */
 enum { lose_none, lose_write, lose_stuck, lose_absent };
 static int lose_how, lose_read, lose_taken, lose_halfway, lose_shape, gone, stuck;
 static unsigned long lose_after, lose_ms, lose_writes;
@@ -285,6 +293,10 @@ static void lose_setting(void)
     if (lose_read)
         return;
     lose_read = 1;
+    if (lost_before()) { /* before this library was loaded again */
+        gone = 1;
+        gone_until = lost_before();
+    }
     if (!setting || !*setting)
         return;
     lose_after = strtoul(setting, &end, 10);
@@ -295,14 +307,11 @@ static void lose_setting(void)
     lose_halfway = !strcmp(end + 1, "halfway");
     lose_shape = !strcmp(end + 1, "shape");
     lose_how = !strcmp(end + 1, "write") || lose_shape ? lose_write : !strcmp(end + 1, "stuck") ? lose_stuck : lose_absent;
-    if (lose_how == lose_absent) {
+    if (lose_how == lose_absent && !gone) {
         gone = 1;
-        gone_until = lost_before() ? lost_before() : port_monotonic_us() + (uint64_t)lose_ms * 1000;
-        if (lost_place()) /* (the Linux libraries are loaded again at each look) */
+        gone_until = port_monotonic_us() + (uint64_t)lose_ms * 1000;
+        if (lost_place())
             snprintf(lost_place(), 21, "%020llu", (unsigned long long)gone_until);
-    } else if (lost_before()) {
-        gone = 1; /* lost before this library was loaded again */
-        gone_until = lost_before();
     }
 }
 
@@ -322,7 +331,7 @@ static int lost_now(void)
     return gone;
 }
 
-/* 1 while no device is there to open (a lost one's time has not passed). */
+/* Returns whether the simulated device is still lost. */
 static int still_gone(void)
 {
     lose_setting();
@@ -339,6 +348,13 @@ static unsigned long ahead(void)
     if (ppm)
         return (unsigned long)(left * (rate * (1 + ppm * 1e-6)) / 1e6 / slow);
     return left / slow * (rate / 1000) / 1000;
+}
+
+/* SOUND_STAND_IN_DELAY_MS, 0 when unset. */
+static inline unsigned long headset_ms(void)
+{
+    const char *setting = getenv("SOUND_STAND_IN_DELAY_MS");
+    return setting ? strtoul(setting, NULL, 10) : 0;
 }
 
 /* How long a number of frames plays, in microseconds. */
@@ -372,7 +388,8 @@ static int ran_dry(const char *what)
 
 /* Frames play after the ones already taken; a device that waits for room
    takes them when they fit in its buffer (or it is empty), sleeping until
-   then. */
+   then. In a minute of steady playback this costs the output thread about
+   100 wakeups per second, compared with 750 when it polls every millisecond. */
 static void take(const void *data, unsigned frames, unsigned long room)
 {
     unsigned long unplayed;

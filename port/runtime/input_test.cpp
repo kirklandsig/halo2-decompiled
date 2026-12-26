@@ -28,8 +28,8 @@ static void PORT_HOST_CALL backend_before_read(int port)
 		port_gamepad_set_state(port, (unsigned short)g_reads_asked, analog, 0, 0, 0, 0);
 }
 
-/* a call kept for one port: it counts, and notes how many backend calls
-   had been made when it came */
+/* a call kept for one port: it counts, and notes how many backend reads
+   had been asked for when it came */
 static int g_port_calls, g_port_call_port = -1, g_port_call_backend_reads = -1;
 
 static void PORT_HOST_CALL port_before_read(int port)
@@ -45,127 +45,189 @@ static void PORT_HOST_CALL backend_send_rumble(void)
 	port_gamepad_rumble(1, &g_sent_left, &g_sent_right);
 }
 
-/* walk simulates 20,000 changes to six gamepads and a keyboard. Each step
-   toggles a key or connects or disconnects a pad. A returning pad tries
+/* Random walks: 200 times 100 steps with six gamepads and a keyboard. Each step
+   toggles a key, tries to connect a pad or disconnects one. A returning pad tries
    its previous port first. Every pad must get a port if fewer than four
-   pads have one.
+   pads have one. (Many walks, as the keyboard is told only once in each that
+   it shares its port.)
 
    At each game update, check which ports are open and which stick and key
-   each reads. Return a description of the failure, or NULL on success. */
+   each reads. */
 #define WALK_PADS 6
 
-extern "C" int __cdecl port_gamepad_claim_port(int port); /* runtime.h, which only the runtime's own files read */
+extern "C" int __cdecl port_gamepad_claim_port(int port); /* declared in runtime.h */
 
-static const char *walk(void)
+static struct
+{
+	HANDLE open[4];                       /* the game's handles */
+	int port[WALK_PADS], last[WALK_PADS]; /* each pad's port, and the last one it had; -1: none */
+	int plays[4];                         /* whose each port is: the pad's number and one, or 0 */
+	int own;                              /* the keyboard's port */
+	int beside;                           /* it has been told that it shares the port */
+	int there;                            /* it is in, by itself or beside a pad */
+	int key;                              /* its key is down */
+	const char *wrong;                    /* the first fault, or NULL */
+} g_walk;
+
+/* the keyboard gives its state, as window_player.c does */
+static void walk_keyboard(void)
 {
 	static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0};
-	HANDLE open[4] = {NULL, NULL, NULL, NULL};
-	int port[WALK_PADS], last[WALK_PADS]; /* each pad's current and last successful claim */
-	int own; /* keyboard's port */
-	int beside = 0; /* keyboard has switched to sharing its port */
-	int there = 1; /* keyboard is present, even if no pad shares its port */
-	int key = 0, step, i, k, round;
-	unsigned long seed = 5;
-	const char *wrong = NULL;
+	const WORD buttons = (WORD)(g_walk.key ? 16 : 0);
+	if (!g_walk.beside && port_gamepad_lend(g_walk.own, buttons, none, 0, 0, 0, 0))
+		g_walk.beside = 1;
+	if (g_walk.beside && (g_walk.key || port_gamepad_beside_there(g_walk.own)))
+		port_gamepad_beside(g_walk.own, buttons, none, 0, 0, 0, 0);
+	if (g_walk.beside && g_walk.key)
+		g_walk.there = 1;
+}
+
+/* the keyboard alone, in a port that the game has open */
+static void walk_begins(void)
+{
 	XINPUT_STATE state;
 	DWORD in, out;
+	int i;
+	test_fill(&g_walk, 0, sizeof(g_walk));
 	for (i = 0; i < WALK_PADS; i++)
-		port[i] = last[i] = -1;
+		g_walk.port[i] = g_walk.last[i] = -1;
 	for (i = 0; i < 4; i++) /* nobody left in a port from the checks before */
 	{
 		port_gamepad_connect(i);
 		port_gamepad_disconnect(i);
 	}
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
-	own = port_gamepad_claim();
+	g_walk.own = port_gamepad_claim();
+	g_walk.there = 1;
 	/* (the first press is the keyboard's, so that everybody keeps their place: gamepad_first_test.cpp has the others) */
-	port_gamepad_lend(own, 16, none, 0, 0, 0, 0);
+	g_walk.key = 1;
+	walk_keyboard();
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
-	open[own] = XInputOpen(XDEVICE_TYPE_GAMEPAD, (DWORD)own, XDEVICE_NO_SLOT, NULL);
-	XInputGetState(open[own], &state);
-	port_gamepad_lend(own, 0, none, 0, 0, 0, 0);
-	for (step = 0; step < 20000 && !wrong; step++)
+	g_walk.open[g_walk.own] = XInputOpen(XDEVICE_TYPE_GAMEPAD, (DWORD)g_walk.own, XDEVICE_NO_SLOT, NULL);
+	XInputGetState(g_walk.open[g_walk.own], &state);
+	g_walk.key = 0;
+	walk_keyboard();
+}
+
+/* pad K comes or goes: 0 when it comes and finds no port */
+static int walk_pad(int k)
+{
+	int *port = &g_walk.port[k];
+	if (*port >= 0)
 	{
-		int plays[4] = {0, 0, 0, 0}, held = 0, refused = 0;
-		seed = seed * 1664525 + 1013904223;
-		k = (int)(seed >> 16 & 7);
-		if (k >= WALK_PADS)
-			key = !key;
-		else if (port[k] >= 0)
-		{
-			port_gamepad_disconnect(port[k]);
-			if (port[k] == own)
-				there = 0;
-			port[k] = -1;
-		}
-		else
-		{
-			port[k] = port_gamepad_claim_port(last[k]);
-			if (port[k] < 0)
-				port[k] = port_gamepad_claim();
-			if (port[k] >= 0)
-				last[k] = port[k];
-			refused = port[k] < 0;
-		}
-		/* the keyboard's state, as window_player.c gives it */
-		if (!beside && port_gamepad_lend(own, (WORD)(key ? 16 : 0), none, 0, 0, 0, 0))
-			beside = 1;
-		if (beside && (key || port_gamepad_beside_there(own)))
-			port_gamepad_beside(own, (WORD)(key ? 16 : 0), none, 0, 0, 0, 0);
-		if (beside && key)
-			there = 1;
-		for (i = 0; i < WALK_PADS; i++)
-			if (port[i] >= 0)
-			{
-				if (plays[port[i]])
-					wrong = "two gamepads have one port";
-				plays[port[i]] = i + 1;
-				held++;
-				port_gamepad_set_state(port[i], 0, none, (short)(1000 * (i + 1)), 0, 0, 0);
-			}
-		if (refused && held < 4)
-			wrong = "a gamepad found no port while fewer than four have one";
-		/* the game (input_update_device_changes) */
-		if (seed >> 24 & 3)
-			continue; /* (it does not look after every step) */
-		XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
-		for (i = 0; i < 4; i++)
-		{
-			if ((out >> i & 1) && open[i])
-			{
-				XInputClose(open[i]);
-				open[i] = NULL;
-			}
-			if (in >> i & 1)
-			{
-				if (open[i])
-					wrong = "the game is told of a gamepad it has open already";
-				open[i] = XInputOpen(XDEVICE_TYPE_GAMEPAD, i, XDEVICE_NO_SLOT, NULL);
-			}
-			if (!open[i] != !(plays[i] || (i == own && there)))
-				wrong = i == own ? "the keyboard's port is not open, or open with nobody there" :
-					"a gamepad's port is not open, or open with nobody there";
-			/* Allow two queued taps and the releases between and after them
-			   to reach the game before checking the current state. */
-			for (round = 0; round < 4 && open[i]; round++)
-				if (!SUCCEEDED(XInputGetState(open[i], &state)))
-					wrong = "an open port cannot be read";
-			if (open[i] && !wrong && state.Gamepad.sThumbLX != 1000 * plays[i])
-				wrong = "a port reads another gamepad's stick";
-			if (open[i] && !wrong && (state.Gamepad.wButtons & 16) != (i == own && key ? 16 : 0))
-				wrong = i == own ? "the key is not down in the keyboard's port, or not up" : "the key is down in a gamepad's port";
-		}
+		port_gamepad_disconnect(*port);
+		if (*port == g_walk.own)
+			g_walk.there = 0;
+		*port = -1;
+		return 1;
 	}
-	for (i = 0; i < 4; i++)
+	*port = port_gamepad_claim_port(g_walk.last[k]);
+	if (*port < 0)
+		*port = port_gamepad_claim();
+	if (*port >= 0)
+		g_walk.last[k] = *port;
+	return *port >= 0;
+}
+
+/* each pad pushes its stick a way of its own: how many have a port */
+static int walk_sticks(void)
+{
+	static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+	int i, held = 0;
+	test_fill(g_walk.plays, 0, sizeof(g_walk.plays));
+	for (i = 0; i < WALK_PADS; i++)
 	{
-		if (open[i])
-			XInputClose(open[i]);
+		const int port = g_walk.port[i];
+		if (port < 0)
+			continue;
+		if (g_walk.plays[port])
+			g_walk.wrong = "two gamepads have one port";
+		g_walk.plays[port] = i + 1;
+		held++;
+		port_gamepad_set_state(port, 0, none, (short)(1000 * (i + 1)), 0, 0, 0);
+	}
+	return held;
+}
+
+/* what the game reads in a port that it has open */
+static void walk_read(int port)
+{
+	const int own = port == g_walk.own;
+	XINPUT_STATE state;
+	/* Allow two queued taps and the releases between and after them
+	   to reach the game before checking the current state. */
+	for (int round = 0; round < 4; round++)
+		if (!SUCCEEDED(XInputGetState(g_walk.open[port], &state)))
+			g_walk.wrong = "an open port cannot be read";
+	if (!g_walk.wrong && state.Gamepad.sThumbLX != 1000 * g_walk.plays[port])
+		g_walk.wrong = "a port reads another gamepad's stick";
+	if (!g_walk.wrong && (state.Gamepad.wButtons & 16) != (own && g_walk.key ? 16 : 0))
+		g_walk.wrong = own ? "the key is not down in the keyboard's port, or not up" : "the key is down in a gamepad's port";
+}
+
+/* the game's look at its ports (input_update_device_changes) */
+static void walk_game(void)
+{
+	DWORD in, out;
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
+	for (int i = 0; i < 4; i++)
+	{
+		if ((out >> i & 1) && g_walk.open[i])
+		{
+			XInputClose(g_walk.open[i]);
+			g_walk.open[i] = NULL;
+		}
+		if (in >> i & 1)
+		{
+			if (g_walk.open[i])
+				g_walk.wrong = "the game is told of a gamepad it has open already";
+			g_walk.open[i] = XInputOpen(XDEVICE_TYPE_GAMEPAD, i, XDEVICE_NO_SLOT, NULL);
+		}
+		if (!g_walk.open[i] != !(g_walk.plays[i] || (i == g_walk.own && g_walk.there)))
+			g_walk.wrong = i == g_walk.own ? "the keyboard's port is not open, or open with nobody there" :
+				"a gamepad's port is not open, or open with nobody there";
+		if (g_walk.open[i])
+			walk_read(i);
+	}
+}
+
+static void walk_ends(void)
+{
+	DWORD in, out;
+	walk_keyboard(); /* (it is told of a gamepad that came last, and not in the next walk) */
+	for (int i = 0; i < 4; i++)
+	{
+		if (g_walk.open[i])
+			XInputClose(g_walk.open[i]);
 		port_gamepad_disconnect(i);
 	}
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &in, &out);
-	if (wrong)
-		printf("(step %d)\n", step);
-	return wrong;
+}
+
+/* one walk: what went wrong, or NULL */
+static const char *walk(unsigned long *seed)
+{
+	walk_begins();
+	for (int step = 0; step < 100 && !g_walk.wrong; step++)
+	{
+		int found = 1;
+		*seed = *seed * 1664525 + 1013904223;
+		const int k = (int)(*seed >> 16 & 7);
+		if (k < WALK_PADS)
+			found = walk_pad(k);
+		else
+			g_walk.key = !g_walk.key;
+		/* (the game does not look after every step. The keyboard gives its state before each look, and now and then between two) */
+		const int looks = !(*seed >> 24 & 3);
+		if (looks || (*seed >> 26 & 1))
+			walk_keyboard();
+		if (walk_sticks() < 4 && !found)
+			g_walk.wrong = "a gamepad found no port while fewer than four have one";
+		if (looks)
+			walk_game();
+	}
+	walk_ends();
+	return g_walk.wrong;
 }
 
 /* the way out: the backend's sends after main has returned, and the speeds
@@ -233,8 +295,8 @@ static void reads(HANDLE pad, char *found, int count)
 	found[count] = 0;
 }
 
-/* Wait ms milliseconds, then press or release Start, A and the left
-   trigger together on port 2. On release the trigger reads rest. */
+/* Presses or releases Start, A and the left trigger together after a wait
+   of ms milliseconds. On release it sets the trigger pressure to rest. */
 static void change(int down, unsigned long ms, BYTE rest)
 {
 	BYTE analog[8] = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -367,8 +429,9 @@ static void check_film(HANDLE pad)
 	TEST_CHECK("port_gamepad_film", "a button that is still held as the film begins is down", !strcmp(found, "DD"));
 }
 
-/* check_film leaves Start, A and the left trigger down. The report uses
-   the last read for digital buttons and the last two for analog buttons. */
+/* Checks the count and names of buttons reported down by port_gamepad_down.
+   The report uses the last read for digital buttons and the last two for
+   analog buttons. check_film leaves Start, A and the left trigger down. */
 static void check_words(HANDLE pad)
 {
 	char found[16], words[100];
@@ -432,7 +495,7 @@ static unsigned __int64 nanoseconds(void)
 /* Simulate one frame on a real gamepad. After an initial read, timestamp
    alternating presses and releases at the millisecond offsets in at,
    ending at -1. Wait until at least until milliseconds have elapsed,
-   then record count reads in found.
+   then record count reads in found. Allow at least five bytes for retries.
    
    With until set to zero, read immediately. Retry if the initial read
    takes 2 ms or more, or the immediate read misses the 30 ms limit. */
@@ -471,35 +534,11 @@ static void picture(HANDLE pad, const int *at, int until, char *found, int count
 	found[0] = 0;
 }
 
-/* a real gamepad's presses are what the console's game would have seen, one
-   look in 33.4 ms */
-static void check_console_looks(HANDLE pad)
+/* a button that is held, let go and pressed again within one long picture */
+static void check_let_go_between(HANDLE pad)
 {
-	static const int quick[] = {1, 2, -1}, between[] = {8, 26, -1}, across[] = {20, 45, -1}, two[] = {25, 42, 92, 110, -1},
-		tap_and_hold[] = {24, 43, 72, -1}, hold[] = {20, -1}, five[] = {20, 45, 90, 110, 160, 180, 220, 240, 290, 310, -1},
-		loading[] = {100, 300, 500, 700, -1}, loading_held[] = {100, 300, 900, -1};
+	static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0}, full[8] = {255, 0, 0, 0, 0, 0, 200, 0};
 	char found[16];
-	BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0}, full[8] = {255, 0, 0, 0, 0, 0, 200, 0};
-	port_gamepad_device(2);
-	port_gamepad_device(4);
-	port_gamepad_device(-1);
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
-	reads(pad, found, 2);
-
-	picture(pad, quick, 0, found, 3);
-	TEST_CHECK("port_gamepad_device", "at the console's pace a tap between two reads is lost, as there", !strcmp(found, "..."));
-	picture(pad, between, 90, found, 3);
-	TEST_CHECK("port_gamepad_device", "and in a long picture one between two of the console's looks", !strcmp(found, "..."));
-	picture(pad, across, 90, found, 3);
-	TEST_CHECK("port_gamepad_device", "one that was down at such a look is a press, at its highest", !strcmp(found, "D..") && g_first_trigger == 200);
-	picture(pad, two, 130, found, 5);
-	TEST_CHECK("port_gamepad_device", "two that were are two, with a read between them that has the button up", !strcmp(found, "D.D.."));
-	picture(pad, five, 330, found, 6);
-	TEST_CHECK("port_gamepad_device", "and five are two", !strcmp(found, "D.D..."));
-	picture(pad, hold, 90, found, 4);
-	TEST_CHECK("port_gamepad_device", "a button that stays down is down at every read", !strcmp(found, "DDDD"));
-
-	/* the button is held: let go and pressed again within one long picture */
 	for (int longer = 0; longer < 2; longer++)
 	{
 		const int up_at = longer ? 24 : 6, down_at = longer ? 43 : 24;
@@ -523,21 +562,12 @@ static void check_console_looks(HANDLE pad)
 		else
 			TEST_CHECK("port_gamepad_device", "one let go and pressed again between two looks was not, for the console's game", !strcmp(found, "DDD"));
 	}
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
-	reads(pad, found, 3);
-	picture(pad, tap_and_hold, 90, found, 4);
-	TEST_CHECK("port_gamepad_device", "a tap and a hold are a press and a hold", !strcmp(found, "D.DD"));
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
-	reads(pad, found, 3);
-	picture(pad, loading, 1100, found, 3);
-	TEST_CHECK("port_gamepad_device", "what is pressed and let go while the game reads nothing for over a second is lost, as in the "
-		"console's loading", !strcmp(found, "..."));
-	picture(pad, loading_held, 1100, found, 3);
-	TEST_CHECK("port_gamepad_device", "and what is held at its end is down", !strcmp(found, "DDD"));
-	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
-	reads(pad, found, 3);
+}
 
-	/* the console's pictures last 40 ms with the 50 Hz standard, unless it is told to show 60 */
+/* the console's pictures last 40 ms with the 50 Hz standard, unless it is told to show 60 */
+static void check_fifty(HANDLE pad)
+{
+	char found[16];
 	static const int early[] = {30, 36, -1}, late[] = {37, 43, -1};
 	static const char *const standard[] = {"1", "3", "3"}, *const flags[] = {"0", "0", "0x40"};
 	for (int i = 0; i < 3; i++)
@@ -557,6 +587,51 @@ static void check_console_looks(HANDLE pad)
 	setenv("HALO2_PORT_VIDEO_FLAGS", "0", 1);
 	/* XInputOpen sets the runtime's sampling interval from the video settings. */
 	XInputClose(XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL));
+}
+
+/* a real gamepad's presses are what the console's game would have seen, one
+   look in 33.4 ms */
+static void check_console_looks(HANDLE pad)
+{
+	static const int quick[] = {1, 2, -1}, between[] = {8, 26, -1}, across[] = {20, 45, -1}, two[] = {25, 42, 92, 110, -1},
+		tap_and_hold[] = {24, 43, 72, -1}, hold[] = {20, -1}, five[] = {20, 45, 90, 110, 160, 180, 220, 240, 290, 310, -1},
+		loading[] = {100, 300, 500, 700, -1}, loading_held[] = {100, 300, 900, -1};
+	char found[16];
+	BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+	port_gamepad_device(2);
+	port_gamepad_device(4);
+	port_gamepad_device(-1);
+	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	reads(pad, found, 2);
+
+	picture(pad, quick, 0, found, 3);
+	TEST_CHECK("port_gamepad_device", "at the console's pace a tap between two reads is lost, as there", !strcmp(found, "..."));
+	picture(pad, between, 90, found, 3);
+	TEST_CHECK("port_gamepad_device", "and in a long picture one between two of the console's looks", !strcmp(found, "..."));
+	picture(pad, across, 90, found, 3);
+	TEST_CHECK("port_gamepad_device", "one that was down at such a look is a press, at its highest", !strcmp(found, "D..") && g_first_trigger == 200);
+	picture(pad, two, 130, found, 5);
+	TEST_CHECK("port_gamepad_device", "two that were are two, with a read between them that has the button up", !strcmp(found, "D.D.."));
+	picture(pad, five, 330, found, 6);
+	TEST_CHECK("port_gamepad_device", "and five are two", !strcmp(found, "D.D..."));
+	picture(pad, hold, 90, found, 4);
+	TEST_CHECK("port_gamepad_device", "a button that stays down is down at every read", !strcmp(found, "DDDD"));
+
+	check_let_go_between(pad);
+	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	reads(pad, found, 3);
+	picture(pad, tap_and_hold, 90, found, 4);
+	TEST_CHECK("port_gamepad_device", "a tap and a hold are a press and a hold", !strcmp(found, "D.DD"));
+	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	reads(pad, found, 3);
+	picture(pad, loading, 1100, found, 3);
+	TEST_CHECK("port_gamepad_device", "what is pressed and let go while the game reads nothing for over a second is lost, as in the "
+		"console's loading", !strcmp(found, "..."));
+	picture(pad, loading_held, 1100, found, 3);
+	TEST_CHECK("port_gamepad_device", "and what is held at its end is down", !strcmp(found, "DDD"));
+	port_gamepad_set_state(2, 0, none, 0, 0, 0, 0);
+	reads(pad, found, 3);
+	check_fifty(pad);
 }
 
 static DWORD g_insertions, g_removals;
@@ -737,7 +812,8 @@ static void test_backend_that_reads()
 /* the analog buttons of nothing, of a key and of a gamepad's button */
 static const BYTE g_none[8] = {0, 0, 0, 0, 0, 0, 0, 0}, g_key[8] = {200, 0, 0, 0, 0, 0, 0, 90}, g_thumb[8] = {0, 150, 0, 0, 0, 0, 0, 120};
 
-/* a tap of either between two reads, the other held or tapped too */
+/* Checks that a tap between reads on a shared port reaches the game
+   while the player holds a button on the gamepad or a key on the keyboard. */
 static void test_taps_beside(HANDLE pad)
 {
 	port_gamepad_beside(0, 0, g_none, 0, 0, 0, 0);
@@ -809,9 +885,13 @@ static void test_keyboard_beside()
 
 static void test_many_gamepads()
 {
-	const char *wrong = walk();
+	unsigned long seed = 5;
+	const char *wrong = NULL;
+	int walks;
+	for (walks = 0; walks < 200 && !wrong; walks++)
+		wrong = walk(&seed);
 	if (wrong)
-		printf("(%s)\n", wrong);
+		printf("(walk %d: %s)\n", walks, wrong);
 	TEST_CHECK("port_gamepad_lend", "six gamepads come and go 20,000 times beside the keyboard: each reaches its own port", !wrong);
 }
 
@@ -935,6 +1015,7 @@ static HANDLE test_fourth_while_away(int own)
 	read = SUCCEEDED(XInputGetState(pad, &g_state));
 	TEST_CHECK("port_gamepad_lend", "back in the game its stick counts, and its button when it is next pressed", read &&
 		g_state.Gamepad.wButtons == 0 && g_state.Gamepad.sThumbRX == -8000);
+	port_gamepad_lend(own, 0, g_none, 0, 0, 0, 0); /* (the keyboard's next state, which is told of the gamepad) */
 	return pad;
 }
 
@@ -988,6 +1069,49 @@ static void test_lent_port()
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
 }
 
+/* The keyboard and three gamepads have the four ports. A fourth gamepad comes into the keyboard's and is gone again, all
+   between two of the keyboard's states (window_player.c gives one a picture). That port, or -1 */
+static int fourth_passes()
+{
+	for (int i = 0; i < 4; i++) /* nobody left from the check before */
+	{
+		port_gamepad_connect(i);
+		port_gamepad_disconnect(i);
+	}
+	const int own = port_gamepad_claim();
+	port_gamepad_lend(own, 0, g_none, 0, 0, 0, 0);
+	for (int i = 0; i < 3; i++)
+		port_gamepad_claim();
+	const bool came = port_gamepad_claim() == own;
+	port_gamepad_disconnect(own);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
+	return came ? own : -1;
+}
+
+static void test_fourth_passes()
+{
+	int own = fourth_passes();
+	TEST_CHECK("port_gamepad_lend", "a fourth gamepad comes and goes between two of the keyboard's states: the next one is told",
+		own >= 0 && port_gamepad_lend(own, 16, g_key, 0, 0, 0, 0));
+	port_gamepad_beside(own, 16, g_key, 0, 0, 0, 0);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, own, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("port_gamepad_lend", "and the player's key plugs the keyboard in again", pad != NULL &&
+		SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.wButtons == 16);
+	XInputClose(pad);
+
+	own = fourth_passes();
+	const bool fifth = own >= 0 && port_gamepad_claim() == own;
+	port_gamepad_set_state(own, 0, g_none, 0, 32767, 0, 0);
+	port_gamepad_lend(own, 0, g_none, 0, 0, 0, 0);
+	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, own, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("port_gamepad_lend", "one that comes into the port after it is read as its player holds it", fifth && pad != NULL &&
+		SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.sThumbLY == 32767);
+	XInputClose(pad);
+	for (int i = 0; i < 4; i++)
+		port_gamepad_disconnect(i);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
+}
+
 /* the way out: a gamepad's motors left running when main returns */
 static void leave_motors_running()
 {
@@ -1023,6 +1147,7 @@ int main()
 	test_many_gamepads();
 	test_away();
 	test_lent_port();
+	test_fourth_passes();
 	leave_motors_running();
 	port_gamepad_backend_calls(NULL, backend_send_at_exit);
 	g_main_returned = 1;

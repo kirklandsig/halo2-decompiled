@@ -13,8 +13,8 @@
 
      0 to 9 s     the seat: the shooter, put beside a vehicle, asks for one
                   with its X button, ten tries of 0.9 s
-     9 s          the host puts the others in front of that vehicle, facing
-                  it, where a shot can reach them (place_before_vehicle)
+     9 s          the host puts the others on foot before that vehicle, facing
+                  it, where a shot can reach them if possible (place_before_vehicle)
      10 to 16 s   the shooter aims at the nearest of them and holds the right
                   trigger
      16 to 17 s   the X button, to leave the seat
@@ -60,7 +60,7 @@ struct s_fire_cycle
 	long shot_frames;	/* frames of the fire with a barrel of the vehicle's weapon firing */
 	unsigned int shot;	/* when this copy saw the first of those, by the clock that all copies share; or 0 */
 	unsigned int hurt;	/* and when it saw the first player hurt */
-	long target;		/* the player the shooter aims at, the nearest at the fire's first frame (or NONE) */
+	long target;		/* the nearest player when the shooter takes aim, chosen anew if lost (or NONE) */
 	long placed;		/* how many players the host put in front; -1: no way kept the place rules */
 	long judged;		/* judge_the_fire has seen it */
 	long units[SAMPLED_PLAYERS];	/* each other player's unit when the fire began, or NONE */
@@ -68,7 +68,7 @@ struct s_fire_cycle
 	real body_start[SAMPLED_PLAYERS];
 	real shield_least[SAMPLED_PLAYERS];
 	real body_least[SAMPLED_PLAYERS];
-	long killed[SAMPLED_PLAYERS];	/* the unit was gone or replaced before the fire's end */
+	long killed[SAMPLED_PLAYERS];	/* the unit was gone or replaced during the fire or the second after it */
 };
 
 struct s_host_fire

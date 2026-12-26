@@ -1,4 +1,5 @@
-/* Load the game as an app does. Check pause, restart and the host after shutdown. */
+/* Tests the game library from a host that loads it as an app does.
+   It checks pause, restart and what remains of the host's state after shutdown. */
 #define _GNU_SOURCE
 #include "app.h"
 #include <dirent.h>
@@ -109,8 +110,8 @@ static unsigned char *java_range(uintptr_t start, const char *name)
 	return range;
 }
 
-/* A case with zero runs expects one failed start. The last case expects
-   two successful starts. Each stop must preserve the host's values
+/* Checks which pages of a simulated Java heap the game can borrow and how it returns them.
+   Zero runs means startup must fail. Each stop must preserve the host's values
    and leave the borrowed pages zeroed and writable. */
 static void check_java_range(void)
 {
@@ -279,8 +280,8 @@ static void open_library(const char *path)
 	CHECK(game.status().state == PORT_IDLE);
 }
 
-/* Split each NAME=value argument in place. Reserve one extra setting
-   for check_end_by_itself. */
+/* Reads the game settings and test options by splitting each NAME=value argument in place.
+   It reserves one extra setting for check_end_by_itself. */
 static void read_words(int count, char **words)
 {
 	wanted.settings = calloc(count + 1, sizeof(*wanted.settings));
@@ -419,9 +420,8 @@ static void check_end_by_itself(void)
 	puts("PASS game ended itself, host alive");
 }
 
-/* Occupy the first page of the graphics mapping. Startup must fail
-   without changing the page. Only the diagnostic may name the file,
-   while the low map must omit its name and permissions. */
+/* Checks that startup fails without changing a host page at the game's fixed graphics address.
+   The diagnostic must name the file, while the low map must omit its name and permissions. */
 static void check_taken_page(void)
 {
 	char log[4096];

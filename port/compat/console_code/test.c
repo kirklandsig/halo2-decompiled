@@ -53,7 +53,7 @@ static void tell_shape(struct function const *f)
 		}
 }
 
-/* Report each input word whose replacement makes the two results agree. */
+/* Report each non-pointer block word whose replacement makes the two results agree. */
 static void tell_causes(struct function const *f, struct trial *input)
 {
 	int i;
@@ -71,7 +71,7 @@ static void tell_causes(struct function const *f, struct trial *input)
 	}
 }
 
-/* Retry this input as we identify bool bytes. Return 1 for a remaining difference.
+/* Retry this input as we identify bool bytes. Return 1 for a remaining difference, 0 even if a call fails.
    The function shares a budget of MOST_LOOKS searches across all its inputs. */
 static int difference_of(struct function const *f, unsigned number, struct trial *input)
 {
@@ -85,8 +85,9 @@ static int difference_of(struct function const *f, unsigned number, struct trial
 	return apart == NEAR || apart == OTHERWISE;
 }
 
-/* Compare many fresh inputs after learning the layout and calling convention.
-   Return the difference count or a negative reason code. Set told to print details. */
+/* Counts fresh inputs on which the port and console functions differ after learning the layout and calling convention.
+   Returns a negative reason code if learning fails, no calling convention scores above zero or several tie for
+   first place and the functions differ. Prints details when told is set and a convention scores above zero. */
 static int differences(struct function const *f, unsigned many, int told)
 {
 	static struct trial input;

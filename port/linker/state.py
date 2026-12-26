@@ -15,7 +15,8 @@ from .tools_needed import stop_without_tools
 
 
 class Link:
-    """The steps of port/link.py share one of these. Each step reads what the ones before it left here and adds its own:
+    """The settings and results of one link, shared by the steps of port/link.py.
+    Each step reads what the ones before it left here and adds its own:
 
     asked for       args; probe, port/probe.py; out, the tag's folder; files, the game's source files
     commands        syntax_cmd, the probe's; compile_cmd, the objects'; flags, in words where they come from; microsoft, whether
@@ -23,13 +24,14 @@ class Link:
     objects         results holds one dict per game file. built holds the entries with an object.
                     port_results and port_built cover the port. Generated objects also join port_built.
                     source_of maps objects to source files. port_objects holds the port's object names.
-                    symbols_of_file maps each game source file to the symbols in its original object.
+                    symbols_of_file maps each compiled game source file to the symbols in its original object.
     what is read    index, a SourceIndex of the source's text; host, a Host of the PC's libraries
     for the linkers tables, {object: its symbols}; paths, the files they take, one for each of keys(); renames, a Renames;
                     link_names and unlink, {a name: the one the linkers read} and back; runtime_calls and replaced, rows
     two definitions doubles, choices, taken, starts, doubled_known, doubled_sizes and doubled_wrong (doubled.py); joined, gone,
                     not_joined and past (joined_names.py); program, a whole.Program
-    missing names   host_missing, what the PC's libraries leave undefined; image_defines and image_sizes, what the program has;
+    missing names   host_missing, what the PC's libraries leave undefined except main; image_defines, the linker's own names;
+                    image_sizes, symbol sizes in image.elf;
                     symbols, plain, rows and grouping (undefined.py); lacks, lacking, missing_known, must_be_whole and
                     lack_refused (doubled.py). functions and stand_in_globals list the stand-ins.
                     unanswered holds names still unresolved after the final link.
@@ -37,9 +39,10 @@ class Link:
                     made records success of a fresh link of image-run.elf.
     for Windows     windows_lacks, windows_lacking, windows_missing, windows_holds, needed_left_out, differ; windows_not_made, why
                     a program that was asked for is not there
-    a player's start    early, the EarlyRun; started, whether a run has begun; start_key; changed, the files that changed meanwhile
-    the end         left_out, port-left-out.tsv's rows; interrupted, the runs Ctrl+C ended; compiled_after, seconds; lines, the
-                    summary's by their subject; record, for results.json"""
+    a player's start    early, the EarlyRun; start_attempted, for a Linux start; start_key; changed, files changed
+                        during the build
+    the end         left_out, port-left-out.tsv's rows; interrupted, Ctrl+C during a run or its report; compiled_after,
+                    seconds; lines, the summary's by their subject; record, for results.json"""
 
     def __init__(self, args):
         self.args, self.probe, self.began = args, load_probe(), time.monotonic()
@@ -52,7 +55,7 @@ class Link:
         self.host_missing, self.image_defines, self.image_sizes = None, set(), {}
         self.lacks, self.lacking, self.must_be_whole, self.lack_refused = [], [], False, False
         self.rows, self.functions, self.stand_in_globals, self.unanswered = [], [], [], set()
-        self.linked, self.made, self.early, self.started = False, False, None, False
+        self.linked, self.made, self.early, self.start_attempted = False, False, None, False
         self.link_note, self.host_note, self.groups_note, self.run_note, self.debug_note = "no objects", "", "", "", ""
         self.windows_lacks, self.windows_lacking, self.windows_missing, self.windows_holds, self.differ = [], [], [], None, []
         self.windows_not_made = ""
@@ -117,7 +120,7 @@ def stop(why):
 
 def open_link(args):
     """Check the tools and source selection, prepare the compiler commands and reserve the tag folder
-    where locking is available. Return the Link ready for compilation."""
+    where locking is available. Delete old lists and run reports. Return the Link ready for compilation."""
     link = Link(args)
     stop_without_tools(args, link.probe)
     clash = one_object_twice(port_link_files())

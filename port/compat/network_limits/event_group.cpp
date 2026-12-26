@@ -5,6 +5,7 @@
 #include "../../../src/simulation_item_events.cpp"
 #include "limits.h"
 
+/* Tells whether the game accepts an event of this group and reads back the same group. */
 static bool takes(long group)
 {
 	static byte packet[64];

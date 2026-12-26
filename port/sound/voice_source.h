@@ -33,18 +33,18 @@ struct sound_mix;
    the talker plays, its levels glide to the new list's. */
 void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmixbins *bins);
 
-/* Port 4's playback priority: on (priority 0) plays the talker, off
-   (priority -1) drops what it holds and ignores what comes. The game's
+/* Port 4's playback priority, passed as a flag: 1 (priority 0) plays the talker,
+   0 (priority -1) drops what it holds and ignores what comes. The game's
    talkers start off; the voice mail talkers start on, since the game turns
    voice mail to the speakers by a flag of its own and never by priority. */
 void SOUND_VOICE_CALL sound_voice_enable(unsigned talker, int on);
 
 /* Adds decoded samples to the talker's queue (1 s at most: the oldest
-   give way). A talker starts to play when it holds 120 ms, or when its
-   first sample has waited that long. When its queue runs dry it plays
-   nothing and waits again: for 60 ms when that was in the middle of a word,
-   and then a little longer before the next talk. A game's talker that has
-   held more than it needs for six seconds leaves as much out of its pauses
+   give way). A talker starts when it holds its lead (initially 120 ms),
+   or when its first sample has waited that long. A mid-word break fades
+   over 10 ms and adds to the next talk's lead. Speech arriving within half
+   a second resumes with a 60 ms lead. A game's talker that has held more
+   than it needs for six seconds trims the excess from its pauses
    (voice_source.c). Samples fed at a moment play after the sound the device
    has rendered up to that moment. */
 void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, unsigned count);
@@ -53,8 +53,8 @@ void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, 
 unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker);
 
 /* The milliseconds until the talker has played all that it holds, its wait
-   before a talk counted; 0 when it has just run dry in the middle of a
-   word; -1 when nothing of a talk is there. An engine that holds later
+   before a talk counted. A recent mid-word break gives 0 even with new
+   samples waiting. No talk gives -1. An engine that holds later
    pieces back for a missing one gives the missing one up when this gets
    low. */
 int SOUND_VOICE_CALL sound_voice_left(unsigned talker);

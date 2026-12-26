@@ -46,7 +46,7 @@ void port_net_host_error_text(int detail, char *text, int size)
 	snprintf(text, (size_t)size, "%s (error %d)", strerror(detail), detail);
 }
 
-/* the reason for the host's error number */
+/* records the reason for the host's error number and returns -1 */
 static int port_net_failed(void)
 {
 	int detail = errno;
@@ -156,7 +156,7 @@ int port_net_host_bind(int s, const struct port_net_address *address, int choosi
 {
 	union port_net_host_address host;
 	socklen_t length = port_net_to_host(address, &host);
-	(void)choosing; /* a fresh socket already has the port to itself */
+	(void)choosing; /* a fresh socket already asks for the port to itself */
 	if (!length)
 		return port_net_fail(PORT_NET_ERROR_OTHER);
 	return bind(s, &host.any, length) ? port_net_failed() : 0;

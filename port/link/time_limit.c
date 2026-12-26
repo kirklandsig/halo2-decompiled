@@ -5,12 +5,12 @@
    Such an end goes through exit like any other, so that what the port registered for
    the end is done: a save that is being written gets finished, the sound's last samples
    are played, the gamepads' motors stopped. A signal handler may not call exit: it
-   stops the main thread anywhere, maybe while that holds a lock which the end needs. So
+   stops a thread anywhere, maybe while that holds a lock which the end needs. So
    a thread of this file waits on a pipe. The handler writes one byte into it and
-   returns, the main thread goes on, and the waiting thread calls exit.
+   returns, the interrupted thread goes on, and the waiting thread calls exit.
 
    Whoever does not want to wait for that ends the program at once: by a second
-   signal. And no end takes longer than 15 seconds (port_host_end_limit).
+   signal. On x86 the runtime gives exit 15 seconds (port_host_end_limit).
 
    On Windows the file is empty: the start-up there has all this itself
    (port/runtime/windows/start.c). */
@@ -31,7 +31,7 @@
 
 #include "../runtime/host_faults.h"
 
-/* weak: link_test.py's small programs have no runtime */
+/* weak: some of link_test.py's small programs have no runtime */
 #pragma weak port_host_fault_stack
 #pragma weak port_host_end_limit
 
@@ -132,8 +132,7 @@ static void *port_link_time_thread(void *data)
 {
 	char byte;
 	(void)data;
-	/* all that is registered for the end runs here, so a stack overflow is reported
-	   here too */
+	/* the exit handlers may run here, so a stack overflow is reported here too */
 	if (port_host_fault_stack)
 		port_host_fault_stack();
 	for (;;)
@@ -156,8 +155,9 @@ static void *port_link_time_thread(void *data)
 	return 0;
 }
 
-/* The handler of the signals from outside. It makes only calls that a handler may
-   make. */
+/* Asks the waiting thread to end the run on a signal from outside. Restores the
+   default actions so a second signal ends the process at once. Makes only calls
+   that are safe in a signal handler. */
 static void port_link_signal_handler(int signal_number)
 {
 	int saved = errno, i;
@@ -184,11 +184,11 @@ static void port_link_signal_handler(int signal_number)
 	errno = saved;
 }
 
-/* Called by start.cpp's main once its end of the run is registered: makes the pipe,
-   starts the thread and then takes the signals from outside. Where the thread cannot be
-   started nothing is taken, and the time limit and the signals end the program at once.
-   The thread blocks what is sent to the process, so that goes to the game's threads as
-   before. */
+/* Starts the thread that ends the run at the time limit or on a signal from outside.
+   The caller registers port_link_end first so that even an immediate signal
+   ends the run through the program's exit handler.
+   The thread blocks all but fault signals so the game's threads still receive the others.
+   Installs handlers only if the thread starts and only for signals with their default action. */
 void port_link_time_ready(void)
 {
 	pthread_t thread;
@@ -233,11 +233,9 @@ void port_link_time_ready(void)
 	port_link_time_pipe[0] = port_link_time_pipe[1] = -1;
 }
 
-/* Called on the main thread by the handler for faults (port/linker/missing_code.s),
-   which takes the time limit's signal too, once it has reported where the program was.
-   1: the thread will end the run, and the handler returns. 0: the handler is to end the
-   program at once, since no thread waits or the end was asked for before. It makes only
-   calls that a handler may make. */
+/* Asks the waiting thread to end the run through exit when the time limit expires.
+   Returns 1 if the handler in port/linker/missing_code.s can return after its report,
+   or 0 if it must end the program at once. Makes only calls that are safe in a signal handler. */
 int port_link_time_end(void)
 {
 	int pipe_end = port_link_time_pipe[1];
@@ -247,10 +245,9 @@ int port_link_time_end(void)
 	return write(pipe_end, &byte, 1) == 1;
 }
 
-/* The last step of start.cpp's end of the run. Where a signal from outside asked for the
-   end, also one that came while the run was ending by itself, the process ends by that
-   signal, so that whoever started it sees what any program shows (a shell's 130 after
-   Ctrl+C). Returns only where no signal did. */
+/* Ends the process by the signal that asked for the run to end, even if the run was
+   already ending, so the caller sees the usual signal status. start.cpp calls this
+   after flushing the streams. Returns only if no signal asked for the end. */
 void port_link_signal_end(void)
 {
 	int signal_number = port_link_signal_asked;

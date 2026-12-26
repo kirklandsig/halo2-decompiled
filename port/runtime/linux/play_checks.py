@@ -49,7 +49,7 @@ class Play:
                "env | grep '^HALO2_PORT_' | sort > \"$PORT_TEST_STARTED\"\n%sexit %d\n" % (keeps, status))
 
     def window(self, asked, before="true"):
-        """the stand-in for the message program; asked: its answer when it asks for a folder; before: what it does before it
+        """the stand-in for the message program; asked: its answer when it asks for a file; before: what it does before it
         shows a message"""
         script(self.tools / "zenity", "case $1 in --file-selection) %s ;; esac\n%s\n{ printf '%%s\\n' \"$@\"; cat; } > \"$PORT_TEST_SHOWN\"\n"
                % (asked, before))
@@ -62,13 +62,13 @@ class Play:
                "PORT_TEST_SHOWN": str(self.shown), "LANG": "C.UTF-8"}
         if desktop:
             env["DISPLAY"] = ":port-test"
-        # everything that is started has the pipe's one end: at the other the end comes when the last of them has gone, a
-        # message window too, for which the start file does not wait
+        # the start file has the pipe's one end: at the other the end comes when the last to hold it has gone, the
+        # message window after a game too, for which the start file does not wait
         open_until, kept_open = os.pipe()
         p = subprocess.run((command or [shutil.which(self.shell), str(self.folder / "play.sh")]) + list(words),
                            env=dict(env, **settings), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
                            cwd=str(cwd or self.base), timeout=60, pass_fds=(kept_open,))
-        self.waited = self.shown.exists()
+        self.shown_at_exit = self.shown.exists()
         os.close(kept_open)
         select.select([open_until], [], [], 60)
         os.close(open_until)
@@ -91,7 +91,7 @@ class Play:
         return self.plays("ask:%s" % (copy or self.copy), True, **more)
 
     def file(self, text, name=".local/share/halo2-port/settings.txt"):
-        """the player's settings file; no TEXT: none"""
+        """the player's settings file; no TEXT: delete the existing file"""
         path = self.home / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text) if text else path.unlink()
@@ -199,6 +199,12 @@ AFTER = (
      ["The game had no sound as it ended:", "pulse output: no sound device now, silence until one opens. Plug one in"]),
     ("no decoder for the music", ["sound: music: the game's music is silent: the 32-bit libavcodec is not installed. Install it"],
      ["The game had no music:", "the game's music is silent: the 32-bit libavcodec is not installed. Install it"]),
+    ("map packs that are not whole", ["port runtime: map packs: 3 found with 4 maps, 2 of them good.",
+                                      "port runtime: map packs: fault: pack 1: the file of one of its maps is missing. The folder: /a b/one",
+                                      "port runtime: map packs: fault: pack 3: there is no patch.lvl in it. The folder: /a b/three",
+                                      "port runtime: map packs: pack 1: patch.lvl has 185340 bytes"],
+     ["What is wrong with your map packs:", "pack 1: the file of one of its maps is missing. The folder: /a b/one",
+      "pack 3: there is no patch.lvl in it. The folder: /a b/three"]),
     ("lines of the settings file", ["port runtime: settings: /a b/settings.txt, line %d: 9 is not one of 0, 1" % n for n in range(1, 8)],
      ["What the game could not use of your settings file:"] +
      ["/a b/settings.txt, line %d: 9 is not one of 0, 1" % n for n in range(1, 6)]),
@@ -209,6 +215,7 @@ AFTER = (
      ["What was wrong with your file of keys:", "the file /a b/keys.txt cannot be read, so its keys do not count."]),
 )
 GOOD_GAME = ["port runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan", "graphics: Vulkan backend on (a card)",
+             "port runtime: map packs: 1 found with 1 map, 1 of them good.",
              "sound: pulse output: no sound device now, silence until one opens. Plug one in",
              "sound: pulse output: a sound device opened, playing on it",
              "port window: map: no key is left for white, since other buttons were given theirs"]
@@ -236,7 +243,7 @@ def after_checks(shell):
     play.game(130, log=GOOD_GAME + everything)
     play.window("exit 1", before="sleep 1")
     check("all of it is one message, after a game whose window was closed too, and the start file does not wait for it",
-          play.start(errors=subprocess.DEVNULL).status == 130 and not play.waited and
+          play.start(errors=subprocess.DEVNULL).status == 130 and not play.shown_at_exit and
           play.window_text.endswith(message([said for _, _, said in AFTER[1:]])), play)
     play.window("exit 1")
     quiet("where a program said that the game has a window", 130, HALO2_PORT_WINDOW="1")
@@ -258,6 +265,9 @@ def no_program_checks(shell):
     check("no program beside it", play.start().refused("is not beside play.sh"), play)
     check("that is a message window with no terminal",
           play.start(errors=subprocess.DEVNULL).refused("--text=The game's program, halo2-port, is not"), play)
+    script(play.tools / "kdialog", "printf '%s\\n' \"$@\" > \"$PORT_TEST_SHOWN\"\n")
+    check("on KDE by its own program", play.start(errors=subprocess.DEVNULL, XDG_CURRENT_DESKTOP="KDE").refused(
+        "--title\nHalo 2 (native port)\n--error\nThe game's program, halo2-port, is not"), play)
     with open(str(play.base / ".xsession-errors"), "w") as file:
         check("and where a desktop collects every program's words", play.start(errors=file).refused("--text=The game's program"), play)
     with open(str(play.base / "words.txt"), "w") as file:
@@ -268,8 +278,9 @@ def no_program_checks(shell):
 
 
 def settings_checks(shell):
-    """another settings file. The program reads it, by HALO2_PORT_FILE_FIRST (settings.c); play.sh and the check find the
-    folder of the saves by it (settings_test.py has the rules)"""
+    """Checks that the PC check started by play.sh finds the copy remembered in the saves folder
+    specified through an alternate settings file named by HALO2_PORT_SETTINGS_FILE, and that
+    play.sh starts the game's stand-in with settings files disabled."""
     check = Checks()
     play = Play(shell, 6)
     file = play.file("HALO2_PORT_ROOT = saves\n", "my settings.txt")

@@ -196,6 +196,16 @@ static __forceinline void player_action_clear_before_decode(s_player_action *act
 }
 #pragma inline_depth(8)
 
+#if GAME_BUILD
+/* Tells whether the table of objects has a place for this index, or whether it is NONE. All 32 bits come from another machine,
+   and the game looks an object up by the low 16 without a test. */
+static bool action_object_has_place(long object_index)
+{
+	return object_index == NONE ||
+		(g_object_headers && (object_index & k_record_pool_index_mask) < g_object_headers->maximum_count);
+}
+#endif
+
 // Reads a player action and checks its values. The caller must check for stream overflow.
 // The aimed player is sent as an index, and the salt comes from this machine's own player records.
 // @retail 0x874c0
@@ -277,6 +287,11 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 				<< k_record_pool_salt_shift) | player_slot;
 		result->aimed_player_index = player_index;
 	}
+#if GAME_BUILD
+	if (!action_object_has_place(result->target.reference.index) || !action_object_has_place(result->target.melee_target_index) ||
+		!action_object_has_place(result->target_object_index))
+		return false;
+#endif
 	return player_action_input_has_valid_values(action) != false;
 }
 

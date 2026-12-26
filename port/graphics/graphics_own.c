@@ -2,7 +2,7 @@
    code draws, which no material of a level names: the pictures of the menus,
    the blur and the glow, the fog, the sprites, the motion sensor, the weather
    and the like. Each is a function of the game's that puts a pixel program
-   together, sets the states and draws a rectangle or a few, so its shapes are
+   together, sets the states and draws, so its shapes are
    known before anything is loaded. The backend makes them while the game
    still reads its files (vulkan/level_shapes.h, port_vk_own_begin).
 
@@ -88,8 +88,9 @@ struct port_own_row
 enum
 {
 	P_PICTURE, P_MASKS_THREE, P_MASKS_FOUR, P_GATHER_SHIFT, P_GATHER_SHIFT_ALPHA, P_GATHER_HALF, P_GATHER,
-	P_GATHER_FOUR, P_GATHER_TINT, P_GATHER_TINT_HALF, P_GATHER_COLOR, P_SPREAD, P_SPREAD_ALPHA, P_COPY, P_COPY_COLOR,
-	P_COPY_ALL, P_NEAR, P_FOG_FLAT, P_FOG_TABLES, P_FOG_TABLE, P_FOG_DEPTH, P_SPRITE, P_TINTED, P_TINTED_PUSHED,
+	P_GATHER_FOUR, P_GATHER_WEIGHTED, P_GATHER_WEIGHTED_HALF, P_GATHER_COLOR, P_SPREAD, P_SPREAD_ALPHA, P_COPY,
+	P_COPY_COLOR, P_COPY_ALL, P_NEAR, P_FOG_FLAT, P_FOG_TABLES, P_FOG_TABLE, P_FOG_COVERAGE, P_SPRITE, P_TINTED,
+	P_TINTED_PUSHED,
 	P_TRANSITION, P_TRANSITION_INVERSE, P_TRANSITION_BLEND, P_TRANSITION_TWO, P_TRANSITION_SIMPLE, P_TRANSITION_KEPT,
 	P_TRANSITION_STRIPS, P_FLASH, P_FLASH_BRIGHTER, P_SENSOR_PULSE, P_SENSOR_MASK, P_SENSOR_BLIPS, P_SENSOR, P_PLAIN,
 	P_NOTHING, P_FLARE, P_DECAL, P_DECAL_BRIGHTER, P_WATER_SEEN, P_WEATHER, P_WEATHER_LINES, P_DECAL_TIMES,
@@ -116,7 +117,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 		{0x30c00, 0x30d00, 0x30c00, 0x20d00}, {0x18201920, 0x1a201b20, 0x1c201d20, 0x1c110000},
 		{0x30c00, 0x30d00, 0x30c00, 0x10d00}},
 	/* the blur's four reads (render_filters_and_visibility.cpp), in its four ways: with a
-	   weight for the alpha, plain, and both with a tint */
+	   weight for the alpha, plain, and both with more weight for brighter samples */
 	[P_GATHER_HALF] = {0x11003, 0x8421, 0, 0xc, 0x1c00, {0x8200920, 0xa200b20, 0xc200d20}, {0x30c00, 0x30d00, 0x30c00},
 		{0x18201920, 0x1a201b20, 0x1c121d12}, {0x30c00, 0x30d00, 0xc00}},
 	[P_GATHER] = {0x11003, 0x8421, 0, 0xc, 0x1c00, {0x8200920, 0xa200b20, 0xc200d20}, {0x30c00, 0x30d00, 0x30c00},
@@ -124,11 +125,11 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	/* render_target_copy_screen's, the same with a fourth step that does nothing */
 	[P_GATHER_FOUR] = {0x11004, 0x8421, 0, 0xc, 0x1c00, {0x8200920, 0xa200b20, 0xc200d20}, {0x30c00, 0x30d00, 0x30c00},
 		{0x18201920, 0x1a201b20, 0x1c201d20}, {0x30c00, 0x30d00, 0x30c00}},
-	[P_GATHER_TINT] = {0x11008, 0x8421, 0, 0x40c0d00, 0x1c00,
+	[P_GATHER_WEIGHTED] = {0x11008, 0x8421, 0, 0x40c0d00, 0x1c00,
 		{0x8200940, 0xcc012020, 0xc082c09, 0xa200b40, 0xcd012020, 0xd0a2d0b, 0xc200d40, 0xc4012020},
 		{0x20c00, 0x30c00, 0xc00, 0x20d00, 0x30d00, 0xd00, 0x20400, 0x30400},
 		{0x18201920, 0x1a201b20, 0x1c201d20}, {0x30c00, 0x30d00, 0x30c00}},
-	[P_GATHER_TINT_HALF] = {0x11008, 0x8421, 0, 0x40c0d00, 0x1c00,
+	[P_GATHER_WEIGHTED_HALF] = {0x11008, 0x8421, 0, 0x40c0d00, 0x1c00,
 		{0x8200940, 0xcc012020, 0xc082c09, 0xa200b40, 0xcd012020, 0xd0a2d0b, 0xc200d40, 0xc4012020},
 		{0x20c00, 0x30c00, 0xc00, 0x20d00, 0x30d00, 0xd00, 0x20400, 0x30400},
 		{0x18201920, 0x1a201b20, 0x1c121d12}, {0x30c00, 0x30d00, 0xc00}},
@@ -146,16 +147,16 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	/* render_filter_depth_of_field: where something near stands, alone in the alpha */
 	[P_NEAR] = {0x11001, 0, 0, 0, 0x2000},
 	/* fog_flat_begin: the fog of the sky; fog_layers_begin and
-	   fog_sheets_depth_begin: the fog by a table (its depth read as a colour, stages
-	   1 and 2), of the air and of the patches; fog_sheets_composite_begin: by the depth
-	   alone */
+	   fog_sheets_depth_begin: the fog by a table (its depth read as a color, stages
+	   0 and 2), of the air and of the patches; fog_sheets_composite_begin: by the saved
+	   coverage of the patches */
 	[P_FOG_FLAT] = {0x11001, 0, 0, 0x1200000, 0x1100},
 	[P_FOG_TABLE] = {0x11004, 0x2621, 0x44, 0xc, 0x1c00, {0x10a021a, 0xc3c0d3d, 0, 0x3d0c1d01}, {0xcd, 0xc00, 0, 0xc00},
 		{0x111a120a, 0x110a121a, 0x3c3d0820, 0x3d3c1d11}, {0xcd, 0xcd, 0xcd, 0xc00}},
 	[P_FOG_TABLES] = {0x11006, 0xa621, 0x44, 0xc010000, 0xc00,
 		{0xa20a120, 0xb0c1b1c, 0x10c020c, 0, 0xa010a02, 0x1c0c3c0d}, {0x10c00, 0xcd, 0x3045, 0, 0xcd, 0xc00},
 		{0x1a20b120, 0, 0x2c2d0000, 0x24251a1a, 0x14150000}, {0x10c00, 0, 0x40, 0x58, 0xc0}},
-	[P_FOG_DEPTH] = {0x11001, 0x1, 0, 0x1c010000, 0x1c00, {0}, {0}, {0x8200000}, {0xc0}},
+	[P_FOG_COVERAGE] = {0x11001, 0x1, 0, 0x1c010000, 0x1c00, {0}, {0}, {0x8200000}, {0xc0}},
 	/* sprite_set_default_states: the sprites */
 	[P_SPRITE] = {0x11001, 0x1, 0, 0x80c0000, 0, {0x4140000}, {0xc0}},
 	/* screen_transition_distort_begin: the transition's picture times a colour, and pushed about
@@ -205,7 +206,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	[P_WEATHER_LINES] = {0x11101, 0, 0, 0xc200000, 0x1c80, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
 	/* lens_flare_draw_glow: the rays of a light the player looks towards: the
 	   alpha cleared around it, then written where the light is seen; that
-	   times a round mask into a small target (lens_flare_capture_mask), blurred
+	   and a round mask into two small targets (lens_flare_capture_mask), blurred
 	   there (lens_flare_blur_mask), and added to the picture in sixteen sizes */
 	[P_RAY_CLEAR] = {0x1, 0, 0, 0, 0x1100},
 	[P_RAY_SEEN] = {0x1, 0x1, 0, 0x1c, 0x1c00, {0}, {0}, {0x18200000}, {0x200c0}},
@@ -250,7 +251,7 @@ static struct port_own_row const port_own_rows[] = {
 	/* the glow, the blur and the copies between them */
 	{P_GATHER_SHIFT, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
 	{P_GATHER_HALF, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
-	{P_GATHER_TINT, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
+	{P_GATHER_WEIGHTED, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
 	{P_SPREAD, PORT_OWN_ALWAYS, 0, {OWN_RGBA, 0x307, 1, OWN_ADD}, S_LINEAR(OWN_SURFACE)},
 	{P_GATHER, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
 	{P_GATHER, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE_POWERS)},
@@ -265,7 +266,7 @@ static struct port_own_row const port_own_rows[] = {
 	{P_GATHER_FOUR, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
 	{P_GATHER_SHIFT_ALPHA, PORT_OWN_LEVELS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
 	{P_SPREAD_ALPHA, PORT_OWN_LEVELS, 0, {OWN_RGBA, 0x307, 1, OWN_ADD}, S_LINEAR(OWN_SURFACE)},
-	{P_GATHER_TINT_HALF, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
+	{P_GATHER_WEIGHTED_HALF, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
 	/* the fog */
 	{P_MASKS_THREE, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR_WRAPPED(OWN_BITMAP)},
 	{P_FOG_FLAT, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_FOG, Z_BEFORE}},
@@ -276,14 +277,14 @@ static struct port_own_row const port_own_rows[] = {
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
 	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEFORE},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
-	/* (fog_layers_begin draws behind the fog's plane where the eye is not in it) */
+	/* (fog_layers_begin skips the far depth where the fog does not cover the sky) */
 	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
 	{P_FOG_TABLES, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0},
 		 {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}}},
 	{P_MASKS_FOUR, PORT_OWN_LEVELS, 0, {OWN_RGBA, B_NONE}, S_FOUR_WRAPPED(OWN_BITMAP)},
-	{P_FOG_DEPTH, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_FOG}, S_NEAREST(OWN_SURFACE)},
+	{P_FOG_COVERAGE, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_FOG}, S_NEAREST(OWN_SURFACE)},
 	/* the sprites, the lights, the motion sensor, the marks on surfaces, the water, the weather */
 	{P_SPRITE, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID, Z_BEFORE}, S_WRAPPED(OWN_BITMAP), 1},
 	{P_NOTHING, PORT_OWN_LEVELS, 0, {0, B_NONE, Z_BEFORE}},
@@ -353,12 +354,12 @@ enum
 struct port_own_ramp
 {
 	unsigned char use, doublings, near_form;
-	unsigned char depth;                 /* the depth test, off where the ramp starts at the eye */
+	unsigned char depth;                 /* the depth test, off where the ramp starts at or before the near plane */
 	unsigned char rank;
 };
 
 static struct port_own_ramp const port_own_ramps[] = {
-	/* the numbers of doublings met first, then the rest the function can have */
+	/* the numbers of doublings met first, then others the function can have */
 	{RAMP_AIR, 5, 0, 1, 0}, {RAMP_AIR, 4, 0, 1, 1}, {RAMP_AIR, 5, 0, 0, 1}, {RAMP_AIR, 6, 0, 1, 1},
 	{RAMP_AIR, 6, 0, 0, 1}, {RAMP_AIR, 3, 0, 1, 1}, {RAMP_AIR, 2, 0, 1, 1}, {RAMP_AIR, 1, 0, 1, 1},
 	{RAMP_AIR, 4, 0, 0, 1}, {RAMP_AIR, 3, 0, 0, 1}, {RAMP_AIR, 2, 0, 0, 1}, {RAMP_AIR, 1, 0, 0, 1},
@@ -498,8 +499,8 @@ static unsigned char const port_own_formats[OWN_FORMATS] = {0x06, 0x05, 0x04, 0x
 
 static void port_own_header(int kind, int format, struct D3DPixelContainer *header)
 {
-	/* Size stores each dimension minus one. Use 64 by 64 for powers
-	   of two and 60 by 60 otherwise. */
+	/* For linear textures Size stores each dimension minus one. Use 64 by 64
+	   for powers of two and 60 by 60 otherwise. */
 	DWORD linear = 0x10029u,
 		side = kind == OWN_WORDS_POWERS || kind == OWN_WORDS_FOUR || kind == OWN_SURFACE_POWERS ? 63 : 59;
 	header->Common = 0x40001;
@@ -585,10 +586,9 @@ static void port_own_set(struct port_own_program const *p, struct port_own_state
 
 /* ---- the call ---- */
 
-/* Map pass number I to a row and a bitmap format index. Return 0 past
-   the last pass. Ordinary rows come first, then ramps numbered from
-   OWN_ROWS. Both use format 0. Last come the other three formats for
-   each row marked FORMATS. These rarer variants have rank 1. */
+/* Maps pass number I to a row and a bitmap format index. Returns 0 past the last pass.
+   Ordinary rows come first, then ramps starting at OWN_ROWS, both with format 0.
+   The remaining formats for rows marked FORMATS come last and have rank 1. */
 static int port_own_pass_at(size_t i, size_t *row, int *format)
 {
 	size_t k;
@@ -628,7 +628,8 @@ int port_own_count(int most_rank)
 
 /* Visit the menus, levels or both as selected by WHEN, in increasing
    rank through MOST_RANK. Call PASS with the device set for each pass.
-   Return the number of calls, including the one that returns 0 to stop. */
+   Return the number of calls, including the one that returns 0 to stop.
+   PASS must not call port_own_passes again. */
 int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass const *, void *), void *context)
 {
 	static struct D3DBaseTexture headers[PORT_TEXTURE_STAGES];

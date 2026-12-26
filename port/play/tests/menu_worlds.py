@@ -46,7 +46,7 @@ class Screens:
                 self.row = self.screens[self.at][1]
 
     def memory(self, address, size):
-        """The focused widget is a text whose parent is the list's item, which has the row."""
+        """The focused widget is a tab bar whose parent is the list's item, which has the row."""
         return widget({1: 5, 4: 0x2000}) if address == 0x1000 else widget({1: 2, 28: 0x70000 + self.row})
 
     def done(self):
@@ -129,7 +129,7 @@ class SharedScreens:
         self.waits, self.lines, self.made_to = [], 0, 0
         self.screen, self.row, self.who, self.sec, self.up = TITLE, None, 1, 0.0, 0.0
         # order is the selected row in the level list. level is the difficulty row. on is the campaign start time.
-        self.players, self.campaign, self.order, self.level, self.on = set(), False, 0, 1, None
+        self.players, self.campaign, self.order, self.difficulty_row, self.on = set(), False, 0, 1, None
 
     def take(self, lines):
         for l in lines:
@@ -154,7 +154,7 @@ class SharedScreens:
                 self.who, self.up = self.who or 1, self.sec + 0.4
 
     def moves_focus(self, pad, button):
-        """Whether the press moves the focus: up and down a list, or between the lobby's two entries, side by side."""
+        """Move the focus up or down a list or between the lobby's two entries, side by side. Return True if it moves."""
         if self.screen == LOBBY:
             if pad != 1 or button not in ("dpad-left", "dpad-right"):
                 return False
@@ -208,7 +208,7 @@ class SharedScreens:
             self.order = row
             return LOBBY, 1
         if s == DIFFICULTIES:
-            self.level = row
+            self.difficulty_row = row
             return LOBBY, 1
         return None
 

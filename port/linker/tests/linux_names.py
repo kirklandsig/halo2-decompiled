@@ -1,4 +1,5 @@
-"""Check the bridge between Linux and Microsoft names, replacements for game definitions, and C runtime calls."""
+"""Checks for port/link/link_test.py covering the bridge between Linux and Microsoft names, replacements for game
+definitions, and C runtime calls."""
 
 import argparse
 import re
@@ -252,12 +253,13 @@ def check_replaced(link, compile_cmd, out, drv, asm, ms_names):
         t for t in ("llvm-objcopy-%d" % v for v in range(30, 10, -1)) if shutil.which(t)][:1]
     find = link.find_tool
     for tool in tools:
-        for marked in (True, False):
+        for weaken_game in (True, False):
             for order in ((0, 1), (1, 0)):
-                what = "%s, the %s's object first, %s" % (tool, ("game", "port")[order[0]], "marked" if marked else "not marked")
+                what = "%s, the %s's object first, the game's definition %s" % (
+                    tool, ("game", "port")[order[0]], "weakened" if weaken_game else "as it was")
                 with link.replaced(find_tool=lambda wanted: tool if wanted == "objcopy" else find(wanted)):
                     copies, _ = link.rename_objects([ROOT / keys[i] for i in order], [keys[i] for i in order], tables, names,
-                                                    rdir / "objects", 1, weaken if marked else None)
+                                                    rdir / "objects", 1, weaken if weaken_game else None)
                 kind = dict((n, t) for n, t, _ in link.read_symbols(copies[order.index(0)]))[names[name]]
                 image = rdir / "replaced.elf"
                 image.unlink(missing_ok=True)
@@ -267,8 +269,9 @@ def check_replaced(link, compile_cmd, out, drv, asm, ms_names):
                 said = subprocess.run([str(image)], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL).stdout.strip()
                 table = [list(r[:6]) for r in rows]
                 count = link.replaced_in_image(image, table, tables, port_built, unlink)
-                ours = marked or order[0] == 1
-                if kind != ("W" if marked else "T") or said != "port test: replaced %s" % ("101 40" if ours else "2 7") or \
+                ours = weaken_game or order[0] == 1
+                if kind != ("W" if weaken_game else "T") or \
+                        said != "port test: replaced %s" % ("101 40" if ours else "2 7") or \
                         count != ours or table[0][7].startswith("the port's") != ours:
                     return failed("replaced: %s: the game's definition is %s, the program says %r, the count is %d of 1, %s" % (
                         what, kind, said, count, table[0][6:]))
@@ -307,7 +310,7 @@ class RuntimeCalls:
         self.tested, self.absent = ([n for n in self.defined if (n in asked) == there] for there in (True, False))
 
     def plan(self):
-        """(which file answers each name by link.py's plan, the renames it asks for)"""
+        """(the port file that answers each name by link.py's plan, or "" for the host, the renames it asks for)"""
         row = lambda file, obj: {"file": file, "status": "built", "object": rel(obj)}
         rows, renames = self.link.game_runtime_plan(self.tables, [row(rel(self.folder / "game.cpp"), self.game)],
                                                     [row(self.source, self.port)], self.link.Host())
@@ -346,12 +349,12 @@ def runtime_faults(tested, answers, text, began):
 
 
 def check_runtime(case, link, compiler, ms_names):
-    """The game's C runtime calls (game_runtime_plan): linked by the plan, each call of the game file reaches port/link's
-    definition, gives the meaning the game relies on, and leaves the stack pointer as it was; the names no run of the game
-    reaches give the host library's own answers."""
+    """The game's C runtime calls (game_runtime_plan): linked by the plan, each call tested reaches port/link's
+    definition, gives the meaning the game relies on, and leaves the stack pointer as it was; the calls the game seldom
+    or never reaches give the host library's own answers."""
     calls = RuntimeCalls(case)
     planned, renames = calls.plan()
-    # names a Linux-named build's object may lack; the port's compiler calls each, as the game's objects do
+    # names a Linux-named build's game object may lack, with the reason for each
     own_code = {"atexit": "a static object's destructor registers through __cxa_atexit there",
                 "memcpy": "the compiler copies the aggregate inline"}
     if compiler == "gcc":

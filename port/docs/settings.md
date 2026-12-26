@@ -53,7 +53,7 @@ put your value behind the `=` and start the game again:
 | **The sound device and the headset (`sound/`, `online/`)** | | |
 | `HALO2_PORT_SOUND_OUTPUT` | Use `off` for silence. The start files use `auto`. Choose `pulse` or `alsa` on Linux or `windows` on Windows to select a device interface. |  |
 | `HALO2_PORT_SOUND_ALSA_DEVICE` | which device, for `alsa` |  |
-| `PORT_ONLINE_HEADSET`, `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | who has a headset, `0` who plays with the keyboard, `1` the first gamepad, to `3`; its two ends, `host` for the PC's own sound, or a file. To talk, set all three |  |
+| `PORT_ONLINE_HEADSET`, `PORT_ONLINE_HEADSET_MICROPHONE`, `PORT_ONLINE_HEADSET_EARPIECE` | who has a headset: `0` who presses first at the title, `1` the next player, to `3`; its two ends, `host` for the PC's own sound, or a file. To talk, set all three |  |
 | **The network (`online/`)** | | |
 | `PORT_ONLINE_ADDRESS` | the one address of this PC that system link uses, such as `192.0.2.7`: for a PC on several networks at once (a VPN, two network cards, a virtual machine) that does not find the others, the one it has on their network; `off`: none; unset: all of its networks |  |
 | `PORT_ONLINE_BROADCAST` | the other PCs' addresses, such as `203.0.113.11`, with commas between them, where the router or a VPN between two homes keeps back what is sent to everybody (the other PC's address in the VPN; one of the two PCs is enough): only these are asked then; unset: everybody on the network |  |
@@ -61,7 +61,7 @@ put your value behind the `=` and start the game again:
 | `HALO2_PORT_WINDOW_MOUSE` | the mouse's speed, 0 to 100, such as `1.5`: a higher number turns faster. The look sensitivity in the game's own menu counts on top | `1` |
 | `HALO2_PORT_WINDOW_MOUSE_AIM` | `1`: the mouse aims by itself, by an angle for each step of its motion: 20 steps are one degree at a mouse's speed of 1, and the look sensitivity in the game's menu does not count. The game then gives no help with the aim. `0`: the mouse stands for the right stick | `0` |
 | `HALO2_PORT_WINDOW_FULLSCREEN_KEY` | the key for full screen, beside Alt+Enter (`none`: no key) | `f11` |
-| `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | your own keys: a button of the gamepad, a colon and the key, with commas between, such as `lefttrigger:f, white:v, rightstick:mouseright`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/README.md`, "Your own keys"), and the log says which part it could not use. The second one is a file of such lines |  |
+| `HALO2_PORT_WINDOW_MAP`, `HALO2_PORT_WINDOW_MAP_FILE` | your own keys: a button of the gamepad, a colon and the key, with commas between, such as `lefttrigger:f, white:v, rightstick:mouseright`. A button you name has just the keys you give it, and all else stays. The page beside the game has the names (`window/docs/controls.md`, "Your own keys"), and the log says which part it could not use. The second one is a file of such lines |  |
 | `HALO2_PORT_WINDOW_PLAYER` | `first`: the keyboard and the first gamepad are one player's; unset: each is a player of its own |  |
 | `HALO2_PORT_GAMEPADS` | `0`: no gamepad of the PC is looked for | `1` |
 | `HALO2_PORT_GAMEPAD_SWAP_XY` | `1`: X and Y the other way round; `0`: never; unset: as each kind of pad needs it |  |
@@ -134,6 +134,8 @@ set.
 | `HALO2_PORT_GRAPHICS_TIMES`, `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD` | files of measurements: each frame's time by parts; the processor's draws by shape; the visibility tests; the words the game writes to the graphics unit itself |  |
 | `HALO2_PORT_PASSED_OVER`, `HALO2_PORT_PASSED_OVER_EVERY` | what the game set and the device did not carry out, with the draws made under it: a file, or `1` for the standard error, written at the end of a run; and to a file anew every so many draws (`0`: at the end alone) | -, `1000000` |
 | `HALO2_PORT_GRAPHICS_CHECK` | with Vulkan, `1`: both ways draw everything and each frame is compared | `0` |
+| **A trial (`graphics/`)** | | |
+| `HALO2_PORT_SECOND_THREAD` | `1`: the vertices and the drawing for the card run on a second thread beside the game. Two tests of it: `late`, none of it before the game's thread waits for it; `check`, whether the game writes over what a waiting draw needs | `0` |
 | **The graphics card's memory (`graphics/`)** | | |
 | `HALO2_PORT_VULKAN_WAIT` | the seconds a wait for the card may take before it counts as lost (unset 20, 120 where the processor draws; `0`: no limit) |  |
 | `HALO2_PORT_VULKAN_AGAIN` | `0`: a card that was lost is not opened again; the processor draws from there on | `1` |
@@ -148,12 +150,12 @@ set.
 | `HALO2_PORT_VERTEX_PLAN`, `HALO2_PORT_VERTEX_CODE`, `HALO2_PORT_VERTEX_INDEXED` | a vertex program decoded once (`check`), run as machine code (`check`), its indexed constants in that code | `1` |
 | `HALO2_PORT_VERTEX_FOUR`, `HALO2_PORT_VERTEX_BLOCK`, `HALO2_PORT_VERTEX_REUSE` | vertices run in blocks; a block's size, a multiple of 4 up to 16; an index's vertex run once a draw | `1`, `16`, `1` |
 | `HALO2_PORT_STREAM_PLAN`, `HALO2_PORT_STREAM_ROWS` | the vertex streams' layout worked out once a draw; read four vertices at a time (`check` for both) | `1` |
-| `HALO2_PORT_OUTSIDE`, `HALO2_PORT_PLACES`, `HALO2_PORT_RESOURCE_WAITS`, `HALO2_PORT_SWIZZLED_QUEUE` | triangles outside the picture left out; uncut draws handed on as vertices and places (`check`); a lock waits only for the draws on its own memory (`check`); copies of swizzled targets queued (`check`; `open`: the copy back is not) | `1` |
+| `HALO2_PORT_OUTSIDE`, `HALO2_PORT_PLACES`, `HALO2_PORT_RESOURCE_WAITS`, `HALO2_PORT_SWIZZLED_QUEUE` | triangles outside the picture left out; a draw's triangles named by their corners, not written out (`check`); a lock waits only for the draws on its own memory (`check`); copies of swizzled targets queued (`check`; `open`: the copy back is not) | `1` |
 | **Finding a fault: the processor's drawing. All on; none changes a pixel (`graphics/`, `speed/`)** | | |
 | `HALO2_PORT_RASTER_QUEUE`, `HALO2_PORT_RASTER_PIPE`, `HALO2_PORT_RASTER_AHEAD`, `HALO2_PORT_RASTER_CLEAR` | draws queued behind the game (`notes`: with counts; `check`); drawn in bands, several at once (`check`: what each reads compared); set up by any free thread; clears and copies queued too | `1` |
 | `HALO2_PORT_RASTER_PASSES`, `HALO2_PORT_RASTER_VISIBILITY` | fewer waits between draws: for a pass that reads the draw before it; for a visibility test (`check`) | `1` |
 | `HALO2_PORT_RASTER_KEEP`, `HALO2_PORT_RASTER_JOIN` | only the state a draw reads is copied (`check`); like draws after one another joined | `1` |
-| `HALO2_PORT_RASTER_CULL`, `HALO2_PORT_RASTER_LATE`, `HALO2_PORT_RASTER_SETUP`, `HALO2_PORT_RASTER_BAND` | triangles that face away left out early (`check`); a triangle set up only when a pixel of it is seen; the cheaper set-up (`check`); the cheaper walk through a band (`check`) | `1` |
+| `HALO2_PORT_RASTER_LATE`, `HALO2_PORT_RASTER_SETUP`, `HALO2_PORT_RASTER_BAND` | a triangle set up only when a pixel of it is seen; the cheaper set-up (`check`); the cheaper walk through a band (`check`) | `1` |
 | `HALO2_PORT_RASTER_COARSE` | hidden blocks of eight by eight pixels passed over: unset, where nobody reads the counts of hidden pixels; `1` always; `check` |  |
 | `HALO2_PORT_RASTER_STILL` | a triangle of one colour worked out once | `1` |
 | `HALO2_PORT_RASTER_COUNTS` | the counts of hidden triangles: unset, with a frame file; `1` always; `0` never |  |
@@ -196,8 +198,7 @@ These have no line in `settings_table.h`, so the log does not name them.
 | `HALO2_PORT_SHAPES_WHY` | `1`: a line for each pipeline that a draw made itself: its time, whether its shape was listed, else how it differs from the nearest listed |  |
 | `HALO2_PORT_VULKAN_TEXTURE_BLOCKS` | the megabytes of a block of textures, 1 to 64; `0`: a piece of memory for each | `32`, `0` where the processor draws |
 | `HALO2_PORT_VULKAN_ADDRESSES` | the megabytes of the program's 4 GB of addresses that shaders made ahead leave free on a card; `0`: not looked at | `512` |
-| `HALO2_PORT_VERTEX_NAMED`, `HALO2_PORT_VERTEX_HELD` | an index's vertex is kept once on the Vulkan way; vertices given one at a time run a block at a time | `1` |
-| `HALO2_PORT_RASTER_NAMED` | triangles made from their different corners, where the device hands such over; `0`: every corner written out | `1` |
+| `HALO2_PORT_VERTEX_NAMED`, `HALO2_PORT_VERTEX_HELD` | an index's vertex is kept once; vertices given one at a time run a block at a time | `1` |
 | `HALO2_PORT_PIXEL_SPREAD_TOGETHER`, `HALO2_PORT_PIXEL_KILL`, `HALO2_PORT_PIXEL_DARK` | eight pixels at once for: several reads that share their level; draws that drop pixels by a texel's alpha; groups whose pixels all add 0, which are left out | `1` |
 | `HALO2_PORT_VULKAN_DEPTH_FLOAT` | `1`: the floating-point depth buffer also where the card has the 24-bit one |  |
 | `HALO2_PORT_VULKAN_DIVISION` | a test: `card`: the exact quotients a card gets, also where the driver needs none; `reciprocal`: and the shaders divide by a reciprocal that is a step off at times; `reciprocal-some`: only those with an alpha test |  |

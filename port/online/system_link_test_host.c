@@ -2,7 +2,7 @@
    what each call is for): the clocks, the files that the copies of the game
    hand each other, numbers from the environment, the program's end and the
    report of a fault. Plain C, built with this folder's RUNTIME_CC
-   (build_test.py).
+   (build_test.py) on Linux and probe.py's WINDOWS_PORT_CC on Windows.
 
    A Windows program takes the C library's names from the runtime's host layer
    (port/runtime/windows), so only the end and the report have a part for
@@ -76,8 +76,8 @@ static int rename_whole(const char *from, const char *to)
 #endif
 }
 
-/* the bytes go to a file beside it first, which is then renamed, so that a
-   reader never sees part of them */
+/* Writes size bytes to path as a whole file. Writes to a file beside it first,
+   then renames it so that a reader never sees part of the file. */
 int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *data, int size)
 {
 	char temporary[4096];
@@ -110,6 +110,7 @@ int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *data,
 	return 0;
 }
 
+/* Reads up to size bytes from path and returns the count, or -1 if the file cannot be opened. */
 int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *data, int size)
 {
 	char *bytes = (char *)data;
@@ -130,6 +131,7 @@ int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *data, int si
 	return total;
 }
 
+/* Reads a decimal integer from the environment, or returns fallback if the setting is missing or starts with no number. */
 int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fallback)
 {
 	const char *text = getenv(name);
@@ -141,13 +143,13 @@ int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fall
 	return end == text ? fallback : (int)value;
 }
 
-/* the count of the aligned SSE moves that the runtime made unaligned, when
-   there were any. The runtime names each place itself, at the first move there */
+/* the count of the SSE instructions the runtime fixed up, when there were
+   any. The runtime names the first 64 places itself, at the first fix-up there */
 static void sse_fixup_summary(void)
 {
-	unsigned long places = 0, moves = port_sse_fixup_moves(&places);
-	if (moves)
-		fprintf(stderr, "sse fix-up: %lu aligned moves made unaligned, at %lu places\n", moves, places);
+	unsigned long places = 0, instructions = port_sse_fixup_count(&places);
+	if (instructions)
+		fprintf(stderr, "sse fix-up: %lu aligned moves made unaligned, at %lu places\n", instructions, places);
 }
 
 #ifdef _WIN32
@@ -162,8 +164,8 @@ int __cdecl _flushall(void);
 /* the image's first byte, where its header begins (the linker's name) */
 extern char __ImageBase[];
 
-/* without the exit-time functions: the game's static destructors, which are
-   among them, never run on the console */
+/* Flushes the output and ends the process with the given status. Skips the
+   exit-time functions because the game's static destructors never run on the console. */
 void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 {
 	sse_fixup_summary();
@@ -188,11 +190,10 @@ static void __cdecl end_before_destructors(int status, void *data)
 static long (__stdcall *next_filter)(void *information);
 
 /* The report of an exception that nobody handled: its code, the registers, and
-   a line for every word on the faulting thread's stack that is an address in
-   the program's code, for system_link_game_test.py to name the functions. Then
-   the start-up's crash report says it in words, stops the gamepads' motors and
-   ends the program with status 3. An aligned move never comes here: the
-   runtime's fix-up has it first. */
+   a line for each address in the program's code among up to 65536 words on
+   the faulting thread's stack. Then the start-up's crash report says it in
+   words, stops the gamepads' motors and ends the program with status 3.
+   The runtime's fix-up gets the first chance at an unaligned SSE operand. */
 static long __stdcall fault_report(void *information)
 {
 	/* two pointers. The record's words: 0 the code, 3 where it happened, 4 how
@@ -243,8 +244,8 @@ void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
 
 #else
 
-/* without the exit-time functions: the game's static destructors, which are
-   among them, never run on the console */
+/* Flushes the output and ends the process with the given status. Skips the
+   exit-time functions because the game's static destructors never run on the console. */
 void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 {
 	sse_fixup_summary();
@@ -281,9 +282,11 @@ static unsigned long readable_end(unsigned long address)
 /* the program's code, by the linker's names */
 extern char __executable_start[], etext[];
 
-/* The report of a fault: the signal, the registers, and a line for every word on
-   the faulting thread's stack that is an address in the program's code, for
-   system_link_game_test.py to name the functions; then the end, with status 99.
+/* The report of a fault: the signal, the registers, and a line for each address
+   in the program's code among up to 65536 words on the faulting thread's stack;
+   then the end, with status 99.
+   It replaces the run image's startup handler, which lists only the first
+   64 stack words by default.
    It runs on the stack that the runtime gives each thread for this
    (host_faults.h). Where the thread's own stack has run out, the stack pointer is
    outside it and there are no such lines. */

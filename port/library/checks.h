@@ -1,4 +1,4 @@
-/* Report checks for tests built as game code. CHECK prints PASS or FAIL,
+/* Reports checks for tests built as game code. CHECK prints PASS or FAIL,
    the label and the source line. finish prints DONE for the test runner. */
 #ifndef PORT_LIBRARY_CHECKS_H
 #define PORT_LIBRARY_CHECKS_H

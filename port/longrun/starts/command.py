@@ -29,7 +29,7 @@ def options(doc, cases):
     parser.add_argument("--xbe", default=os.environ.get("HALO2_PORT_XBE", ""), help="the player's executable, read in place")
     parser.add_argument("--out", type=pathlib.Path, default=OUT)
     parser.add_argument("--only", nargs="+", metavar="NAME", choices=cases, help="these cases alone")
-    parser.add_argument("--place", nargs="+", help="these places of a closes case alone")
+    parser.add_argument("--place", nargs="+", help="these places of a closes case alone, or who begins in gamepads")
     parser.add_argument("--jobs", type=int, default=2, help="copies of the game at a time (default 2)")
     parser.add_argument("--stopped", type=float, default=40, help="sleep-stop: how many seconds the program stands still (default 40)")
     parser.add_argument("--disk", default="1700m", help="folder-full: the size of the small disk (default 1700m)")

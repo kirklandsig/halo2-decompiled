@@ -1,4 +1,4 @@
-/* Adapt variadic calls from game tests to the host. arm64.py packs the
+/* Adapts variadic calls from game tests to the host. arm64.py packs the
    extra arguments in memory and passes their address as the last argument.
    Each pointer in that list occupies four bytes. */
 #include <fcntl.h>
@@ -8,6 +8,7 @@
 
 int _vsnprintf(char *buffer, size_t count, const char *format, unsigned values);
 
+/* A full buffer has no terminating zero. */
 int port_values_snprintf(char *buffer, unsigned count, const char *format, unsigned values)
 {
 	return _vsnprintf(buffer, count, format, values);

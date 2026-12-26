@@ -132,7 +132,7 @@ static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t fo
 	return vkCreateFramebuffer(port_vk_device, &framebuffer, NULL, &image->framebuffer) == VK_SUCCESS;
 }
 
-/* the buffer the pixels pass through, mapped: a colour target's rows as the memory has them, pitch bytes each; or a
+/* the buffer the pixels pass through, mapped: a color target's pixels in rows of pitch bytes each; or a
    depth buffer's depths, then its stencils (port_vk_copy_regions) */
 static int port_vk_image_staging(struct port_vulkan_image *image)
 {
@@ -173,7 +173,7 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	image->pitch = target->pitch;
 	image->layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	image->changes = ++port_vk_change_clock;   /* a new image */
-	/* the memory has the pixels: they go to the image before its first use */
+	/* the image needs its pixels before first use unless a full clear replaces them */
 	image->memory_newer = 1;
 	if (!port_vk_image_picture(image, format) || !port_vk_image_attachment(image, format) || !port_vk_image_staging(image))
 		return 0;
@@ -182,8 +182,7 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	return !port_vulkan_check || image->shadow;
 }
 
-/* a copy of the whole image from or to a buffer that has its rows as the memory
-   has them */
+/* a copy of the whole color image from or to a buffer with rows of pitch bytes */
 static void port_vk_copy_region(struct port_vulkan_image const *image, VkBufferImageCopy *region)
 {
 	memset(region, 0, sizeof(*region));
@@ -212,9 +211,9 @@ static uint32_t port_vk_copy_regions(struct port_vulkan_image const *image, VkBu
 	return 2;
 }
 
-/* Convert a 24-bit depth to the fraction the shaders use (graphics_shader.h).
-   A floating-point buffer uses depth / 2^24. A 24-bit buffer uses
-   depth / (2^24 - 1), rounded to a float. */
+/* Converts a depth to the fraction the shaders use (graphics_shader.h).
+   A floating-point buffer divides by a power of two. A fixed-point buffer
+   divides by the largest depth and rounds the result to a float. */
 float port_vulkan_depth_fraction(DWORD depth, int float_depth)
 {
 	depth &= PORT_DEPTH_MAX;
@@ -254,10 +253,9 @@ static DWORD port_vk_depth_word_held(struct port_vulkan_image const *image, floa
 	return port_vulkan_depth_word(!image->over_w ? held : held > 0.0f ? PORT_DEPTH_STEP / held : 1.0f);
 }
 
-/* The lighter path can store a depth fraction or a reciprocal (over_w).
-   Switch only when an upload or a full depth clear replaces every depth.
-   Otherwise the draw's shader converts to the image's existing encoding.
-   A pending clear must use the same encoding as the image. */
+/* Chooses whether the lighter path stores depths as fractions or reciprocals, and adjusts any pending clear.
+   The encoding can change only when an upload or a full depth clear replaces every depth.
+   Otherwise the draw's shader converts to the image's existing encoding. */
 static void port_vk_depth_kind(struct port_vulkan_image *image, int over_w)
 {
 	VkRect2D const *cleared = &image->cleared.rect;
@@ -414,8 +412,8 @@ static int port_vk_upload(struct port_vulkan_image *image)
 
 /* the memory compared with the copies kept of it, in the order of
    port_vulkan_memory_compare_counts: the textures' compares and their bytes;
-   the targets', of them the depth buffer's, of them those that found a change,
-   and their bytes */
+   the targets', of them the depth buffer's, the target compares that found a change,
+   and the targets' bytes */
 enum
 {
 	PORT_COMPARED_TEXTURES, PORT_COMPARED_TEXTURE_BYTES, PORT_COMPARED_TARGETS, PORT_COMPARED_DEPTHS, PORT_COMPARED_CHANGED,
@@ -423,9 +421,9 @@ enum
 };
 static unsigned long long port_vk_memory_compares[PORT_COMPARED_COUNTS];
 
-/* In check mode, compare memory with shadow to find the game's writes.
-   Upload the bounding rectangle of changed colour pixels so the rest
-   keeps what Vulkan drew. Any depth or stencil change needs a full upload. */
+/* In check mode, uploads the game's changes to the target since the last comparison with its shadow.
+   Only the rectangle enclosing the changed color pixels goes to the image, so the rest keeps what Vulkan drew.
+   Any depth or stencil change needs a full upload. */
 static int port_vk_upload_changes(struct port_vulkan_image *image)
 {
 	unsigned char const *memory;

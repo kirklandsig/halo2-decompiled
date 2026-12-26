@@ -3,8 +3,8 @@
    could not be seen under Wine (port/docs/windows_by_hand.md, "What only a Windows PC
    can show"), says in plain words on the screen what passed and what did
    not, and leaves the same words in one short text file, pc-check.txt,
-   beside itself, which the player can send. port/runtime/pc_check.py
-   builds it and tests it.
+   beside itself or in the temporary folder, which the player can send.
+   port/runtime/pc_check.py builds it and pc_check_test.py tests it.
 
        check-pc.exe             with a double click, or
        check-pc.exe C:\copy     with the folder that holds the game's own
@@ -14,14 +14,14 @@
                                 one file to send, report.txt (report.c).
                                 make-report.cmd, a double click, does this
 
-   Without a word it looks at the copy of the game that the last start
-   used, which the program has written down (port/link/first_start.c).
+   Without a word it looks at the copy HALO2_PORT_DRIVE_D names or the
+   one the program has written down (port/link/first_start.c).
 
    What the text file may hold. No user name, computer name, address or
    folder, and nothing out of the game's files: every line is a text of
-   these files with numbers in it. Only three kinds of word come from
-   outside, a graphics card's name, a drive's kind of file system and the
-   file name of what sits in the game's memory, and each goes
+   these files with numbers in it. Besides the names of the builds, three
+   kinds of word come from outside, a graphics card's name, a drive's kind
+   of file system and the file name of what sits in the game's memory. Each of the three goes
    through outside_words, which lets plain letters and digits through and
    leaves out a name with a user's or the computer's name, a folder or an
    address in it.
@@ -41,13 +41,13 @@
    What it does to the PC: the folder in which the game has its saves
    (saves_folder) gets some files for a moment, and goes again when it was
    not there before; half a second of silence is played; sockets are opened
-   for this PC alone, so no firewall asks; a microphone is counted, never
+   to send only within this PC; a microphone is counted, never
    opened; the game's files are opened, and what is in them only the game's
-   own program looks at (look_at_copy), whose words on it stay in the
+   own program looks at, whose words on it stay in the
    window. The two files of the films' decoder are loaded as the game loads
    them. The game's own program is
    started three times for its look at the folder of the game's files
-   (HALO2_PORT_DATA_CHECK, port/link/data_folder.c), which ends before the
+   (HALO2_PORT_DATA_CHECK), which ends before the
    game begins. Of Windows's settings three are read and none is changed:
    the microphone's switches, the protected folders' and the firewall's
    rules for the game's program. Of the last game's log.txt and window.txt
@@ -64,16 +64,16 @@
    PORT_PC_CHECK_NETWORK is "none" (no network), "refused" (no socket),
    "two" (two networks) or "tunnel" (the one that leads out is a tunnel);
    PORT_PC_CHECK_REGISTRY is a file read in place of Windows's settings,
-   a line "HKCU|key|name|text" for each; PORT_PC_CHECK_PC has words for
+   a line "HKCU|key|name|text" or "HKLM|key|name|text" for each; PORT_PC_CHECK_PC has words for
    other things of a PC (stands_in); PORT_PC_CHECK_SECONDS sets every
    part's time; PORT_PC_CHECK_NAME is one more name of the user's
-   (report.c). A text file made with one of them says so. The test's own
-   libraries and programs are in pc_check_stand_ins.c.
+   (report.c). A text file made with any but that last setting says so.
+   The test's own libraries and programs are in pc_check_stand_ins.c and port/sound.
 
    Its files. This one has the program, the list of the parts and the text;
-   pc_check_base.c what every part needs; pc_check_pc.c, pc_check_devices.c,
-   pc_check_network.c and pc_check_music.c the parts; pc_check.h what they
-   share. */
+   pc_check_base.c what every part needs; the other pc_check_*.c files
+   have the parts and the test's stand-ins;
+   pc_check.h what they share. */
 
 #include "pc_check.h"
 #include "../host_memory.h"
@@ -150,7 +150,7 @@ static int do_part(const char *name)
 
 /* runs a part in a process of its own, with what it prints in text (its
    errors go nowhere: they may name folders): 0 with its status, 1 when it
-   had not ended seconds after its own time, -1 when it could not be
+   had not ended after seconds and 10 more, -1 when it could not be
    started. text grows while the part runs */
 int run_part(const char *name, char *text, size_t size, unsigned long *status, int seconds)
 {
@@ -181,9 +181,9 @@ int run_part(const char *name, char *text, size_t size, unsigned long *status, i
 	start.flags = START_USES_HANDLES;
 	start.output = (void *)_get_osfhandle(ends[1]);
 	start.errors = errors >= 0 ? (void *)_get_osfhandle(errors) : NULL;
-	SetHandleInformation(start.output, HANDLE_INHERITED, HANDLE_INHERITED);
+	SetHandleInformation(start.output, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
 	if (start.errors)
-		SetHandleInformation(start.errors, HANDLE_INHERITED, HANDLE_INHERITED);
+		SetHandleInformation(start.errors, HANDLE_INHERITABLE, HANDLE_INHERITABLE);
 	if (CreateProcessW(program, line, NULL, NULL, 1, strcmp(name, "break-self") ? 0 : NO_WINDOW, NULL, NULL, &start, &process))
 	{
 		answer = 1;
@@ -281,7 +281,7 @@ static void add_wrapped(char *to, size_t size, size_t *used, const char *label, 
 }
 
 /* the words for the window alone (ALOUD), in lines of 96 letters where the
-   folders' names leave it: no name is cut in two */
+   folders' names leave it: a line breaks only at a space */
 static void add_aloud(const char *text)
 {
 	size_t at = 0, word;
@@ -315,8 +315,8 @@ static void tell(char kind, const char *text)
 	fflush(stdout);
 }
 
-/* a part's lines, and how it ended when that was not by itself; the
-   number of results it gave */
+/* a part's lines, and how it ended when that was not by itself.
+   Cuts the text up into lines */
 static void tell_part(const struct part *part, char *text, int answer, unsigned long status)
 {
 	char line[256], *at = text, *end;
@@ -431,7 +431,7 @@ static void ten_starts(const struct part *part, int first)
 	tell(TO_KNOW, line);
 }
 
-/* the report with Windows's line ends, whole or not at all; 0, or -1 */
+/* the report with Windows's line ends; 0, or -1, which may leave part of it */
 static int write_report(const char *path)
 {
 	FILE *file = fopen(path, "wb");
@@ -618,10 +618,10 @@ static void say_what_comes_next(void)
 	fflush(stdout);
 	if (aloud_used)
 	{
-		/* (the names in it are in the program's own letters, UTF-8) */
+		/* (the names in it are in the program's own letters, UTF-8 when GetACP gives 65001) */
 		if (GetACP() == 65001)
 			SetConsoleOutputCP(65001);
-		printf("\nWhat is wrong with your copy of the game's files (this part is not in pc-check.txt):\n%s", aloud);
+		printf("\nWhat is wrong with your game's files (this part is not in pc-check.txt):\n%s", aloud);
 		fflush(stdout);
 	}
 }

@@ -1,6 +1,6 @@
 /* Test pads.py by opening the device named by the last argument.
-   Report its A button, address and stick range, then print input events
-   until the device stops responding or a read fails. */
+   Report its A button, address and left stick's X maximum, then print input events
+   except EV_SYN until ten seconds pass without input or a read fails. */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <linux/input.h>

@@ -5,14 +5,13 @@
    for each: graphics_plan.h includes it with each step as single-precision
    C arithmetic (the software path; graphics_plan_levels.c and
    graphics_pixel_lanes_levels.h once more on several pixels at once),
-   graphics_shader_lod.c with each step as a SPIR-V instruction marked
-   NoContraction (the drawing backend's fragment shader). So both take the
-   same steps in the same order, and choose the same face, the same filter
-   and the same level.
+   graphics_shader_lod.c with the steps in SPIR-V, the arithmetic marked
+   NoContraction in the drawing backend's exact fragment shader. So both
+   paths use the same rules to choose the face, the filter and the level.
 
    The includer defines, before the include:
-     LOD_T                a value: a float, or an instruction's id
-     LOD_B                a condition: an int, or an id
+     LOD_T                a value: a float, a vector of floats or an instruction's id
+     LOD_B                a condition: an int, a vector of masks or an id
      LOD_PARAM, LOD_ARG   the functions' leading parameter and argument
                           (nothing; the words being written)
      LOD_FN(name)         the functions' names
@@ -21,15 +20,15 @@
      the last one over a
      LOD_GT LOD_GE (a, b); LOD_AND (a, b) of two conditions
      LOD_SEL(condition, a, b)   a when the condition holds, else b
-   It has no include guard: each of the two files includes it once. No
+   It has no include guard: each form includes it afresh. No
    name here may be s: that is the leading parameter's name in the shader.
 
    What the game's code shows is in graphics_pixel.c (the texture modes its
-   programs use) and graphics_samplers.c (a cube map's faces); the rules here are the
+   programs use) and graphics_texel_reads.c (a cube map's faces); the rules here are the
    port's own choices where it shows no value (port/graphics/docs/picture_rules.md):
    the vector a dot-product mode reads from an earlier stage's texel is
-   taken as the same at the pixel's neighbours, so a lookup's place changes
-   across a pixel only as the stage's own coordinates change. */
+   taken as the same at the pixel's neighbors, so a lookup's place changes
+   across a pixel only as the contributing stages' coordinates change. */
 
 /* a coordinate at the pixel from its plane over w (at the first corner,
    its change a pixel in x, in y): out[0] its value there, out[1] and
@@ -152,23 +151,23 @@ static LOD_T LOD_FN(cube_rho)(LOD_PARAM LOD_T const d[3][3], LOD_T width, LOD_T 
 static void LOD_FN(reflection)(LOD_PARAM LOD_T const n[3][3], LOD_T const e[3][3], LOD_T out[3][3])
 {
 	LOD_T zero = LOD_CONST(0.0f), two = LOD_CONST(2.0f);
-	LOD_T length = LOD_FN(dot3)(LOD_ARG n[0], n[0]);
+	LOD_T length_squared = LOD_FN(dot3)(LOD_ARG n[0], n[0]);
 	LOD_T product = LOD_FN(dot3)(LOD_ARG n[0], e[0]);
-	LOD_B has_length = LOD_GT(length, zero);
-	LOD_T over = LOD_OVER(LOD_SEL(has_length, length, LOD_CONST(1.0f)));
+	LOD_B has_length = LOD_GT(length_squared, zero);
+	LOD_T over = LOD_OVER(LOD_SEL(has_length, length_squared, LOD_CONST(1.0f)));
 	LOD_T along = LOD_SEL(has_length, LOD_MUL(LOD_MUL(two, product), over), zero);
 	int k, c;
 	for (c = 0; c < 3; c++)
 		out[0][c] = LOD_SUB(LOD_MUL(n[0][c], along), e[0][c]);
 	for (k = 1; k < 3; k++)
 	{
-		/* the change of twice the product over the length: twice the
-		   product's change, less that quotient times the length's change,
-		   over the length */
+		/* the change of twice the product over the squared length: twice the
+		   product's change, less that quotient times the squared length's change,
+		   over the squared length */
 		LOD_T product_change = LOD_ADD(LOD_FN(dot3)(LOD_ARG n[k], e[0]), LOD_FN(dot3)(LOD_ARG n[0], e[k]));
-		LOD_T length_change = LOD_MUL(two, LOD_FN(dot3)(LOD_ARG n[0], n[k]));
+		LOD_T length_squared_change = LOD_MUL(two, LOD_FN(dot3)(LOD_ARG n[0], n[k]));
 		LOD_T along_change = LOD_SEL(has_length,
-			LOD_MUL(LOD_SUB(LOD_MUL(two, product_change), LOD_MUL(along, length_change)), over), zero);
+			LOD_MUL(LOD_SUB(LOD_MUL(two, product_change), LOD_MUL(along, length_squared_change)), over), zero);
 		for (c = 0; c < 3; c++)
 			out[k][c] = LOD_SUB(LOD_ADD(LOD_MUL(n[k][c], along), LOD_MUL(n[0][c], along_change)), e[k][c]);
 	}

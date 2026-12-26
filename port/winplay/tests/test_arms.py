@@ -52,17 +52,17 @@ def level_arms():
 @check
 def level_arms_near():
     """With next to no rounds and no enemy near the unit goes to a weapon that lies near its walk and takes it, also for one
-    empty weapon beside one with rounds. One it cannot take is let be, and one in another unit's keeping, in no hand, neither
-    gone to nor pressed over."""
+    weapon with few rounds beside one with many. One it cannot take is let be, and one in another unit's keeping, in no hand,
+    neither gone to nor pressed over."""
     lying = lambda: [[2.0, 4.5, 1.0], [30, 90]]
     w, lv, s = armed_run(rounds=((0, 2), (1, 0)), foe=FAR, lying=lying())
     gone_to = s["arms"]["weapons gone to"]
     assert gone_to and gone_to[0]["taken"] and w.lying is None and [p[0] for p in w.passed] == [9, 12], (gone_to, w.passed)
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
     assert "a weapon gone to at" in text and "taken at" in text, text
-    empty, some = [armed_run(rounds=((left, 2), (90, 0)), foe=FAR, lying=lying())[0] for left in (0, 20)]
-    assert empty.lying is None and sorted(x[0] for x in empty.held_weapons) == [11, 12] and some.lying is not None, (
-        empty.held_weapons, some.held_weapons)
+    few_rounds, some = [armed_run(rounds=((left, 2), (90, 0)), foe=FAR, lying=lying())[0] for left in (0, 20)]
+    assert few_rounds.lying is None and sorted(x[0] for x in few_rounds.held_weapons) == [11, 12] and \
+        some.lying is not None, (few_rounds.held_weapons, some.held_weapons)
 
     class FixedWorld(ArmsWorld):
         """A weapon no hold of the action button takes."""
@@ -92,7 +92,7 @@ def weapon_held_by():
                                         object_type=lambda handle: kind if handle == holder else 99)
         assert weapons.lies_free(watcher, 0) == free, kind
     w, cells = object.__new__(memory.Watcher), {0x500000: 0x600000, 0x600044: 0x700000}
-    w.addresses, w.base, w.mem = {memory.UNIT_HEADERS: 0x500000}, image.IMAGE_BASE, 1
+    w.addresses, w.base, w.mem = {memory.OBJECT_HEADERS: 0x500000}, image.IMAGE_BASE, 1
     w._read = lambda mem, address, size: struct.pack("<I", cells[address]) if address in cells else \
         bytes([11]) if (address, size) == (0x700000 + 12 * 0x63 + 3, 1) else None
     assert w.object_type(holder) == 11 and w.object_type(holder + 1) is None and w.object_type(-1) is None
@@ -101,26 +101,26 @@ def weapon_held_by():
 @check
 def weapon_heat():
     """The trigger of a weapon that heats is let go at HEAT_STOP of its most, or when the game has shut it, and held again at
-    HEAT_GO; one that does not heat is never hot."""
+    HEAT_GO or below once the game lets it fire; one that does not heat is never hot."""
     lv = answer_of(FightWorld([0.0, 0.0, 1.6], {}, (9,)), FightWatcher)
     lv.arms = {"slot": 0, "held": [{"slot": 0, "index": 10, "loaded": 50, "spare": 0, "kind": 0x770010}]}
-    lv.weapon_at, lv.heat_most, lv.cools = {10: 0x1000}, {}, set()
+    lv.weapon_at, lv.overheat_threshold, lv.cools = {10: 0x1000}, {}, set()
     now, most = {}, 2.0
     lv.watcher = types.SimpleNamespace(mem=1, read_at=lambda address, size: now.get(address),
                                        record=lambda group, handle: 0x8000 if handle == 0x770010 else None)
     for part, shut, hot in ((0.0, 0, False), (0.5, 0, False), (0.62, 0, True), (0.4, 0, True), (0.2, 0, False), (0.4, 0, False),
                             (0.3, 2, True), (0.1, 2, True), (0.1, 0, False)):
         now.update({0x8000 + arms.DEFINITION_HEAT: struct.pack("<f", most), 0x1000 + arms.WEAPON_HEAT: struct.pack("<f", most * part),
-                    0x1000 + arms.WEAPON_STATE: struct.pack("<H", shut)})
+                    0x1000 + arms.WEAPON_STATUS_FLAGS: struct.pack("<H", shut)})
         assert lv.hot() is hot, (part, shut)
-    lv.heat_most = {10: 0.0}
+    lv.overheat_threshold = {10: 0.0}
     assert not lv.hot()
 
 
 @check
 def level_trigger_kind():
     """What a weapon's trigger does while it is held is read from its definition: one that fires on is held whatever its
-    magazine, one that fires a shot a pull, or loads up while it is held, is pulled time after time; where the definition is
+    magazine, one that fires a shot a pull, or tells a press from a hold, is pulled time after time; where the trigger is
     not read the magazine says it."""
     class Kinds:
         mem = True
@@ -196,7 +196,7 @@ def level_charge():
     """A weapon with a charge has no rounds and no magazine: what is left of its charge counts as rounds, so it is taken up
     when it lies near and the unit has next to nothing, fires, and is empty once the charge is gone. One with a magazine and
     no round, or with nothing left, is not gone to."""
-    for weapon in ({"magazines": 1}, {"left": 0}):      # (an empty weapon with a magazine: the held ones are empty too)
+    for weapon in ({"magazines": 1}, {"left": 0}):      # (an empty weapon with a magazine, and one with no charge left)
         w, _, gone = charge_run(**weapon)
         assert not gone and w.lying is not None, (weapon, gone)
     w, lv, gone = charge_run()
@@ -247,7 +247,7 @@ def level_charge_blade():
 
 
 class PlannerStub:
-    """A planner that answers each request at once: a straight way ROUND times as long as the distance, or none."""
+    """A planner that answers each request at once: a way whose reported length is ROUND times the flat distance, or none."""
     problem = None
 
     def __init__(self, whole=True):
@@ -339,7 +339,7 @@ def level_fetch_off_way():
 @check
 def level_fetch_same_kind():
     """A weapon of a kind the unit carries gives its rounds as it is walked over, and is not changed for; one of a kind that
-    has all the rounds it can gives none, and is let be until some are fired."""
+    has all the rounds it can gives none, and is let be until more than BRIM_NEAR rounds are gone."""
     class SameKind(ArmsWorld):
         """The one that lies is of a kind the unit holds: its rounds are the unit's once it is walked over."""
 
@@ -403,7 +403,7 @@ def level_fetch_when():
 
 @check
 def level_fetch_long_way():
-    """A weapon near by with a long way round to it lies past an edge, and is let be."""
+    """A weapon near by with a long way round to it may lie past an edge, and is let be."""
     lv = BesideAWeapon().answer
     lv.planner.whole = True
     for times, went in ((1.0, True), (pickups.FETCH_ROUND - 0.1, True), (pickups.FETCH_ROUND + 1.5, False)):

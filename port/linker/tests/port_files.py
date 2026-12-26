@@ -16,11 +16,11 @@ from .case import ROOT, build_these, failed, fresh, options_with, passed, rel, v
 from .endings import press_ctrl_c
 
 
-LEFTOUT_TRIES = 6           # runs that end by themselves at the interrupt link.py gets
+INTERRUPT_AT_END_TRIES = 6  # runs that end by themselves at the interrupt link.py gets
 
 # a run that, unlike a run image, takes the interrupt itself and ends at once with status 7: its own end at the very moment
 # link.py is interrupted
-LEFTOUT_PROGRAM = ("import signal, sys, time\n"
+INTERRUPT_AT_END_PROGRAM = ("import signal, sys, time\n"
                    "signal.signal(signal.SIGINT, lambda *a: sys.exit(7))\n"
                    "sys.stdout.write('ready\\n'); sys.stdout.flush()\n"
                    "time.sleep(30)\n")
@@ -116,13 +116,14 @@ def check_interrupt_notes(link):
 
 
 def check_interrupt_at_end(link, out):
-    """A Ctrl+C that comes as a run ends by itself (LEFTOUT_PROGRAM), with notes of the caller's and without: the run's own end
-    first, and the interrupt left for the caller; or the interrupt first, and then the run's end."""
+    """A Ctrl+C that comes as a run ends by itself (INTERRUPT_AT_END_PROGRAM), with notes of the caller's and without:
+    the run's own end first, and the interrupt left for the caller, or the interrupt first, and then the run's end.
+    Sends SIGINT to all the main thread's children."""
     folder, faults, seen = fresh(out / "interrupt-at-end"), [], collections.Counter()
     program = folder / "ends_at_interrupt.py"
-    program.write_text(LEFTOUT_PROGRAM)
+    program.write_text(INTERRUPT_AT_END_PROGRAM)
     with interrupt_as_before():
-        for i in range(LEFTOUT_TRIES):
+        for i in range(INTERRUPT_AT_END_TRIES):
             signal.signal(signal.SIGINT, signal.default_int_handler)
             notes = link.InterruptNotes() if i % 2 == 0 else None
             run, timer = link.Run(sys.executable, folder, 30, [str(program)], notes=notes), threading.Timer(
@@ -149,7 +150,7 @@ def check_interrupt_at_end(link, out):
                 faults.append("try %d (%s): status %s, ended %s, notes %s" % (i + 1, "notes" if notes else "no notes", status, ended, late))
     shutil.rmtree(folder)
     return verdict("interrupt at the end", faults, "a run that ends by itself (status 7) at the interrupt, %d tries: %s" % (
-        LEFTOUT_TRIES, "; ".join("%d %s" % (n, words) for words, n in sorted(seen.items()))))
+        INTERRUPT_AT_END_TRIES, "; ".join("%d %s" % (n, words) for words, n in sorted(seen.items()))))
 
 
 SOURCE_FORM = r"""
@@ -162,7 +163,8 @@ int port_test_source_form(void) { return 324; }
 
 
 def check_twice_named(link, out):
-    """Two port files whose objects would have one name, and two that define one name, each stop the link with a sentence."""
+    """Two port files whose objects would have one name, and two that define one name strongly, each stop the link
+    with a sentence."""
     folder, faults = fresh(out / "twice-named"), []
     made_files(folder, "port/a/in.c", "port/a/in.cpp")
     said = link.one_object_twice(link.port_link_files(folder))
@@ -179,8 +181,9 @@ def check_twice_named(link, out):
 
 
 def check_source_pairs(link, out):
-    """--source PORTFILE=FILE: a port file that the Linux link takes, and an existing file with the same ending, named from the
-    tree's root when inside it; every other pair is refused with its reason."""
+    """--source PORTFILE=FILE: a port file that the Linux link takes, and an existing file with the same ending, named
+    from the tree's root when inside it; every other pair is refused with its reason.
+    Overwrites and removes link-test-source-form.c in out's parent folder."""
     folder, faults, outside = fresh(out / "source-pairs"), [], out.parent / "link-test-source-form.c"
     made_files(folder, "port/a/in.c", "port/a/in.cpp", "port/a/in_test.c", "port/a/b/deep.c", "port/top.c", "forms/form.c", "forms/form.cpp")
     outside.write_text("\n")
@@ -318,7 +321,7 @@ def check_portopt(link, out):
     q = link.run(made + ["-c", "-o", os.path.relpath(obj, ROOT), "port/graphics/graphics_pixel.c"])
     if q.returncode != 0 or not obj.exists():
         return failed("portopt: port/graphics/graphics_pixel.c does not compile at -O3: %s" % q.stderr[-500:])
-    # --port-flag: a flag at the end of a port C file's own command
+    # --port-flag: a flag added once to a port C file's own command
     target, form = "port/runtime/paths.c", out / "portflag_form.c"
     form.write_text("#ifdef PORT_TEST_FLAG\nint port_test_flag_given = 1;\n#else\nint port_test_flag_not = 1;\n#endif\n")
     flag, said, seen = "-DPORT_TEST_FLAG", {}, {}
@@ -358,7 +361,9 @@ float power_of_two(float x) { return 0.99f * (float)pow(2.0f, -2.0f * x); }
 
 
 def multiplies_with(link, command, source, obj):
-    """Compile source and inspect the object. Return 'mulsd', 'fmul' or 'neither', or the first compiler error."""
+    """Returns 'mulsd' if the disassembly contains an instruction starting with 'mulsd', otherwise 'fmul'
+    if it contains one starting with 'fmul'. Returns 'neither' if it finds neither, or the first compiler
+    error if compilation fails."""
     q = link.run(command + ["-c", "-o", rel(obj), rel(source)])
     if q.returncode:
         return link.first_error(q.stderr)[2]
@@ -367,8 +372,9 @@ def multiplies_with(link, command, source, obj):
 
 
 def multiply_faults(link, folder, target, sse, plain):
-    """Return failures if sse does not use mulsd or plain differs from the expected instruction.
-    Expect mulsd when plain already includes a host floating-point flag. Otherwise use clang's default for target."""
+    """Checks how the compiler multiplies doubles with --host-fp's flags (sse) and with the folder's own flags (plain).
+    Expects mulsd for sse and for plain if it already has a host floating-point flag.
+    Otherwise plain should match clang's default for the target."""
     source = folder / "hostfp.c"
     source.write_text(HOSTFP_SOURCE)
     itself = "mulsd" if any(flag in plain for flag in link.HOST_FP_FLAGS) else \
@@ -441,7 +447,7 @@ def check_hostfp_windows(link, out):
 
 
 def check_windows_power(link, out):
-    """A power of 2 written in C (HOSTFP_POWER) stays a call of pow in the Windows program at every level of --port-opt:
+    """A power of 2 written in C (HOSTFP_POWER) stays a call of pow in the Windows program at --port-opt levels 0 to 3:
     msvcrt.dll has no exp2."""
     folder, faults, tool = fresh(out / "windows-power"), [], link.find_tool("llvm-nm")
     if not tool:

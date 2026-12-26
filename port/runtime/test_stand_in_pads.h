@@ -33,10 +33,11 @@ enum
 	F_GETFD = 1,
 	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, EV_FF = 0x15, FF_RUMBLE = 0x50,
 	KEY_ENTER = 28, KEY_A = 30, KEY_UP = 103, KEY_DOWN = 108, KEY_BACK = 158, KEY_HOMEPAGE = 172,
-	BTN_TRIGGER = 0x120, BTN_THUMB, BTN_THUMB2, BTN_BASE6 = 0x12b,
+	BTN_LEFT = 0x110, BTN_TRIGGER = 0x120, BTN_THUMB, BTN_THUMB2, BTN_BASE6 = 0x12b,
 	BTN_A = 0x130, BTN_B, BTN_C, BTN_X, BTN_Y, BTN_Z, BTN_TL, BTN_TR, BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START,
 	BTN_MODE, BTN_THUMBL, BTN_THUMBR,
-	BTN_GEAR_DOWN = 0x150, BTN_GEAR_UP, BTN_DPAD_UP = 0x220, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT,
+	BTN_TOOL_FINGER = 0x145, BTN_TOUCH = 0x14a, BTN_GEAR_DOWN = 0x150, BTN_GEAR_UP,
+	BTN_DPAD_UP = 0x220, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT,
 	ABS_X = 0, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, ABS_GAS = 9, ABS_BRAKE = 10,
 	ABS_HAT0X = 0x10, ABS_HAT0Y, ABS_HAT2X = 0x14, ABS_HAT2Y
 };
@@ -210,7 +211,8 @@ static void report(stand_in *pad, int type, int code, long value)
 	event(pad, EV_SYN, 0, 0);
 }
 
-/* what the backend answers for a pad that is plugged in by its stream */
+/* what the backend answers for a pad plugged in by its stream.
+   Only -1 leaves the backend's end for the caller to close. */
 static int plug_in(stand_in *pad, const kind *k)
 {
 	int pair[2];
@@ -271,7 +273,7 @@ static bool has(HANDLE pad, const act *one, long most = 1500)
 	return false;
 }
 
-/* the same for as long as it takes the backend to have read all there is */
+/* Checks that the game sees only the expected act over several reads while the backend catches up. */
 static bool stays(HANDLE pad, const act *one)
 {
 	bool right = true;

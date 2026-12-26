@@ -1,5 +1,5 @@
-/* Stand in for Windows' WMA decoder in the music tests. Export
-   DllGetClassObject and supply the factory and decoder that music_windows.c
+/* Stands in for Windows' WMA decoder in the music tests. Exports
+   DllGetClassObject and supplies the factory and decoder that music_windows.c
    expects. music_test_decoder.h describes the samples generated here. */
 #include "music_test_decoder.h"
 #include <dlfcn.h>

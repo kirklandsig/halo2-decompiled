@@ -4,8 +4,8 @@
    sums since the window opened. With HALO2_PORT_WINDOW_COUNTS=N the log has them every N
    frames, as they grew since the last such lines.
 
-   The window's other files and the system's calls tell what happened, on any thread. All
-   of it is under the lock. */
+   The window's other files and the system's calls tell what happened, on any thread.
+   The sums are updated under the lock. */
 
 #include <pthread.h>
 #include <stdio.h>
@@ -59,8 +59,8 @@ static struct
 	   the last lines were written (at first when it opened) */
 	struct port_window_sums now, last;
 	double opened_at, last_at;
-	/* the longest frame, and the longest stretch between two takings of the events, in
-	   the run and since the last lines; when they were last taken */
+	/* the longest frame in the run, and the longest stretch between two takings of the
+	   events in the run and since the last lines, and when they were last taken */
 	double longest_frame, longest_stretch, longest_since;
 	double taken_at;
 	/* where the events are being taken (PORT_WINDOW_AT_...) */

@@ -1,8 +1,8 @@
-/* port/graphics/twosided_test.cpp: check which colour each side of a triangle shows
-   (D3DRS_TWOSIDEDLIGHTING). Draw each shape clockwise on the left and counter-clockwise
-   on the right. With the state off both show the front colour. With it on each side shows
-   its own colour. Try both front faces for every shape, including a triangle with a corner
-   behind the eye. Check culling separately on indexed triangles.
+/* port/graphics/twosided_test.cpp: tests which color each side of a triangle shows with
+   D3DRS_TWOSIDEDLIGHTING on and off. Each shape turns clockwise on the left and counterclockwise
+   on the right. With the state off both show the front color. With it on each side shows
+   its own color. The test tries both front faces for every shape, including a triangle with
+   a corner behind the eye. It checks culling separately on indexed triangles.
 
    The game turns the state on for one kind of draw, the small plants (placement_draw_models),
    whose vertex program writes a colour for each side of a leaf: output 3 the front's, output 7 the
@@ -32,9 +32,9 @@ enum shape { LIST, STRIP, FAN, QUAD, BEHIND, INDEXED, SHAPES };
 static char const *const shape_names[SHAPES] = { "a list", "a strip", "a fan", "a quad", "a corner behind the eye",
 	"a list through indices" };
 
-/* Draw eight copies of one indexed triangle. The stream supplies positions.
-   Registers 9 and 10 supply the same front and back colours for every vertex.
-   Each winding uses a separate block of 24 vertices. */
+/* Draws repeated copies of an indexed triangle with positions from the stream
+   and the same front and back colors for every vertex. Each winding uses its own
+   block of vertices. */
 static void indexed_drawn(float left, bool turned)
 {
 	static float (*places)[4];

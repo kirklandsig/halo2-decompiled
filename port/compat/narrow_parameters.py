@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""port/compat/narrow_parameters.py: where the game's source puts more into a parameter than its type holds.
+"""port/compat/narrow_parameters.py: where the game's source reads a parameter at another width than its type's.
 
     python3 port/compat/narrow_parameters.py            # the source's text alone
     python3 port/compat/narrow_parameters.py --casts    # also check clang's warnings about function pointer casts
@@ -42,7 +42,7 @@ CAST = re.compile(r"^(\S+?):(\d+):\d+: warning: cast from '([^']*)'(?: \(aka '([
 
 
 def functions_of(lines):
-    """Yield (opening brace index, signature, closing brace index) for each function.
+    """Yield (opening brace index, possible signature, closing brace index) for each candidate block.
     Indices start at zero. Use len(lines) if no closing brace is found."""
     end = 0
     for begin, line in enumerate(lines):

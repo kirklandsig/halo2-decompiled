@@ -1,5 +1,5 @@
-"""port/winplay/tests/test_faults.py: why a run stopped: the program's account of a crash, the host's record of a signal, and
-the files a run asked for."""
+"""port/winplay/tests/test_faults.py: checks for test.py of how the harness reports why a run stopped, reads the
+host's fault record and traces the files the program asked for."""
 
 import json
 import os
@@ -173,7 +173,7 @@ def host_library(path, functions, base=0x1000, code_at=0x400):
 
 
 class FaultMap:
-    """A stand-in for the image's map: a place is its address."""
+    """A stand-in for the image's map: a place is named by the address of its page."""
 
     def __init__(self):
         self.learnt = []
@@ -186,8 +186,8 @@ class FaultMap:
 
 
 class FaultStage:
-    """A folder with an image, a data file, and what most records here have: the image, code made at run time, the data file
-    mapped, a thread's stack, a host library and the host's own pages."""
+    """A folder with an image, a data file's name, and what most records here have: the image, code made at run time, the
+    data file mapped, a thread's stack, a host library and the host's own pages."""
 
     def __init__(self):
         self.folder = scratch_folder()
@@ -268,8 +268,9 @@ def fault_in_host_library():
 
 @check
 def fault_registers():
-    """A place in a host library is named by the library's own table of names. A segment register that no other thread has so is
-    said; and where each general register points, one that is no address and no small number not kept."""
+    """Checks how the fault report names the faulting instruction and describes the thread's registers. It uses the host
+    library's own names and flags a difference in fs or gs when all the other threads agree. Of the general register
+    values it keeps only addresses in the process and small numbers."""
     with FaultStage() as s:
         made, files = s.made_library()
         names = fault_places.HostNames()
@@ -296,8 +297,8 @@ def fault_registers():
 @check
 def fault_thread():
     """Whose thread it was, by the threads' names and blocked signals as read while the process ran: a faulting thread that
-    blocks Wine's own signal is one a host library made, and its fault with the segment registers gone is a second fault; one
-    that leaves that signal open is one Wine made."""
+    blocks Wine's own signal is one a host library made, and its bad memory access with no selector in gs is a second fault;
+    one that leaves that signal open is one Wine made."""
     with FaultStage() as s:
         _, files = s.made_library()
         got, text = s.words(IN_LIBRARY, 128, 0, files=files)
@@ -352,8 +353,8 @@ def fault_in_image():
 
 @check
 def fault_record_deleted():
-    """A file that is no record is told. The record in a run's folder is read, then deleted; one with some of the process's
-    memory in it is deleted unread."""
+    """Checks that the harness reads the fault record in a run's folder and deletes it. It skips files that are not
+    records and deletes a record containing some of the process's memory without reading that memory."""
     with FaultStage() as s:
         with open(os.path.join(s.dir, "core.txt"), "w") as f:
             f.write("not a record\n")
@@ -364,13 +365,13 @@ def fault_record_deleted():
         fr = fault_record.FaultRecord(run_dir)
         fr.folder = work
         fault_file(os.path.join(work, "core"), [(0xf0012345, 0x7f0ff000)], 1, 8, s.ranges, s.files)
-        got = fr.read(s.image, FaultMap(), None, (s.data,))
+        got = fr.take_report(s.image, FaultMap(), None, (s.data,))
         assert got and got["threads"] == 1 and got["address"] == "0x8" and os.listdir(work) == [], \
             (got, os.listdir(work))
         fault_file(os.path.join(work, "core.77"), [(0xf0012345, 0x7f0ff000)], 1, 8,
                    s.ranges[:2] + [(0x20000000, 0x20010000, 7, 0x3000)] + s.ranges[3:], s.files)
         fr.problem = None
-        got = fr.read(s.image, FaultMap(), None, (s.data,))
+        got = fr.take_report(s.image, FaultMap(), None, (s.data,))
         assert got is None and os.listdir(work) == [] and "12288 bytes of the process's memory: deleted unread" in \
             fr.problem, (got, fr.problem)
 
@@ -409,7 +410,7 @@ def fault_record_real():
         if keeper.problem is not None:
             raise Skip("no real record here (%s)" % keeper.problem)
         assert keeper.where() == {"on": True, "problem": None} and keeper.folder == os.path.realpath(work)
-        got = keeper.read(s.image, FaultMap(), None, (s.data,))
+        got = keeper.take_report(s.image, FaultMap(), None, (s.data,))
         assert got and got["signal"] == 11 and got["threads"] == 1 and got["memory kept"] == 0 and \
             os.listdir(work) == [], (got, os.listdir(work))
         # (its thread's name and blocked signals were read while it ran)

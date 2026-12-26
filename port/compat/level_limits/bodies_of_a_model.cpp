@@ -1,0 +1,89 @@
+// The bodies of one object: at most one for each node of its physics model, and one for the parts without a node. The
+// game has places for 32 of them, and for 64 bodies in the model, of which several can move as one.
+
+#include "../../../src/havok_component_model_bodies.cpp"
+#include "../network_limits/limits.h"
+
+enum { PLACES = 32, NODES = 80, BODIES = 80 };
+
+s_record_pool *g_object_headers;
+static s_havok_model_body_tables model;
+static s_havok_model_body_definition definitions[BODIES];
+static byte nodes[NODES * 12];
+static s_havok_component *component;
+static long built, added, last_added, notes;
+
+void port_game_note(char const *) { notes++; }
+bool __fastcall object_model_bind_transforms(s_physics_node_matrices *matrices, long)
+{
+	((s_havok_model_build_context *)matrices)->physics_model_data = (byte *)&model;
+	return true;
+}
+s_physics_node_body_lists *__fastcall physics_model_build_node_body_lists(s_physics_node_body_lists *lists, long, bool)
+{
+	lists->node_count = model.node_count;
+	for (long i = 0; i < model.node_count; i++)
+		lists->lists[i].count = 0;
+	lists->unlisted.count = 0;
+	for (long i = 0; i < model.rigid_body_count; i++)
+	{
+		s_physics_node_body_list *list = definitions[i].node_index == NONE ? &lists->unlisted :
+			&lists->lists[definitions[i].node_index];
+		list->body_indices[list->count++] = (byte)i;
+	}
+	return lists;
+}
+/* Makes a body of its own for each node that has one. The number of the body is its address. */
+bool __fastcall havok_component_build_model_body(s_havok_component *, s_physics_model_owner *, char const *, bool,
+	long node, long *, dword *, s_physics_body_groups *groups, s_havok_model_body_result *result)
+{
+	if ((node == NONE ? ((s_physics_node_body_lists *)groups)->unlisted.count :
+		((s_physics_node_body_lists *)groups)->lists[node].count) == 0)
+		return false;
+	result->rigid_body = (s_havok_sweep_body_view *)++built;
+	result->model_body_count = 1;
+	return true;
+}
+void __cdecl havok_array_set_capacity(void *, long, long) {}
+void __fastcall havok_component_rigid_body_add(hkRigidBody *body, s_havok_component *, byte const *, long, bool)
+{
+	added++;
+	last_added = (long)body;
+}
+void __stdcall havok_component_build_constraints(s_havok_component *, s_physics_model_owner *) {}
+
+/* Builds an object whose first nodes have a body each. Returns how many bodies it gets. */
+static long bodies_of(long body_count, bool first_without_node)
+{
+	model.rigid_body_count = body_count;
+	for (long i = 0; i < body_count; i++)
+		definitions[i].node_index = (short)(first_without_node ? i - 1 : i);
+	built = added = last_added = notes = 0;
+	component->flags = 0;
+	havok_component_build_from_model(component, false, false, false);
+	return added == built && last_added == built ? added : NONE;
+}
+
+static void port_test(void)
+{
+	static s_record_pool objects;
+	static byte header[12];
+
+	component = (s_havok_component *)memory_before_a_wall(sizeof(s_havok_component));
+	objects.data = header;
+	g_object_headers = &objects;
+	model.rigid_bodies = definitions;
+	model.node_count = NODES;
+	model.nodes = nodes;
+
+	limit_check(bodies_of(1, false) == 1 && bodies_of(20, true) == 20 && notes == 0, "an object gets its model's bodies");
+	limit_check(bodies_of(PLACES, false) == PLACES && notes == 0, "32 of them");
+	limit_check(bodies_of(PLACES, true) == PLACES && notes == 0, "also if the first has no node");
+	limit_check(bodies_of(PLACES + 1, false) == PLACES && notes == 1, "the 33rd is left out, and the game says so");
+	limit_check(bodies_of(64, true) == PLACES && notes == 1, "of 64 the first 32 stay");
+	limit_check(component->flags == k_havok_component_uses_physics_model_flag, "the object has its physics model");
+	limit_check(bodies_of(65, true) == 0 && notes == 1, "one with 65 gets none, and the game says so");
+	limit_check(component->flags == 0, "it is as an object without a physics model");
+	model.node_count = 257;
+	limit_check(bodies_of(1, false) == 0 && notes == 1, "so is one with 257 nodes");
+}

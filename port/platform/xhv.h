@@ -156,16 +156,16 @@ struct XHVEngine
    ITitleXHV callbacks, and for that reason VoiceMailPlay and
    VoiceMailRecord must return a negative HRESULT instead: on success the
    game sets voice_mail_active (voice_xhv_play_voice_mail 0x554c0,
-   voice_xhv_record_voice_mail 0x55520), which only the VoiceMailStopped
-   and VoiceMailDataReady callbacks clear, and the voice message screen
+   voice_xhv_record_voice_mail 0x55520), which the VoiceMailStopped
+   and VoiceMailDataReady callbacks or an explicit stop clear, and the voice message screen
    (c_voice_message_record_screen::update_tree 0x2c93ca) waits for it to clear
    before it leaves its playing state.
 
    Natively (PORT_ONLINE_NATIVE), from the same callers and the ones that
    only a headset brings into play. The headset is the port's own
    (port/online/online_host.h: settings name the controller ports that
-   have one, and whether it carries numbered frames for a test or sound;
-   without them every answer is the offline one).
+   have one, and whether it carries numbered frames for a test or sound.
+   Without those settings no local headset is present).
    - GetLocalTalkerStatus reports INSERTED for a port with a headset.
      voice_xhv_create keeps it in communicator_present, and the game then
      marks the port's player as one that can talk (voice_port_can_talk
@@ -176,7 +176,7 @@ struct XHVEngine
      game registers each other player that can talk, under the player's
      index as the id (voice_update_remote_talker 0x54410), after looking
      for it in GetRemoteTalkers (voice_xhv_has_remote_talker 0x55130,
-     which compares whole ids). Registering fails only when the list holds
+     which compares user ids and guest numbers). Registering fails only when the list holds
      dwMaxRemoteTalkers already (at most the 30 the game has room for).
    - DoWork calls LocalChatDataReady (0x555f0) once for each frame a
      headset has ready, with 10 bytes: the only size the game queues
@@ -200,7 +200,7 @@ struct XHVEngine
      voice_player_is_speaking 0x53750 asks for the game's talker marks).
    - EnableProcessingMode and SetProcessingMode succeed and do nothing with
      what they are given. The game's table of modes (g_voice_processing_mode_table) holds the library's
-     own objects on the console and four stand-ins in a build from source
+     own objects on the console and stays empty in a build from source
      (src/view_limits.cpp), so the engine reads nothing behind a mode:
      the game itself drops the frames of a port that is off or not allowed
      (voice_send_local_chat_data 0x53a20).
@@ -243,12 +243,14 @@ struct XHVEngine
      plays the size it was given (0x2c961d). The buffer is a RIFF file,
      which the game checks before it plays or sends one ("RIFF", "WAVE",
      "fmt " at 0, 8 and 12: voice_data_is_wave 0x53db0), with the port's
-     own frame format. VoiceMailPlay plays such a buffer on the port's
-     headset, or on the speakers when the game forces it, and makes
-     VoiceMailStopped (0x55680) at its end or at VoiceMailStop; a buffer
+     own frame format. VoiceMailPlay keeps the buffer until playback ends,
+     on the port's headset or on the speakers when the game forces it.
+     VoiceMailStopped (0x55680) comes at the end, at VoiceMailStop or when
+     another playback replaces it. A buffer
      in another format fails, as offline. VoiceMailStop with nothing under
      way makes no callback.
-   - Release forgets everything and returns 0. */
+   - Release clears the engine's state and returns 0. Headset and speaker
+     settings live outside the engine. */
 extern "C" HRESULT __stdcall XHVEngineCreate(XHV_RUNTIME_PARAMS *parameters, XHVEngine **engine);
 
 #endif

@@ -14,12 +14,12 @@ from runner.saves_folders import ready_saves
 from runner.scripts import CAMPAIGN, DEFAULTS, ENDS, ENDS_DASHBOARD, GAME_START
 from runner.session import guard_words
 from runner.step_driver import StepDriver
-from runner.tables import keep_pictures, kept_readings, kept_table, write_table
+from runner.tables import kept_readings, kept_table, write_table
 from runner.watch import GUARD_CAMPAIGN, GUARD_NOTHING, GUARD_STARTS, Watch
 from runner.windows_program import HeldCache, WindowsProgram
 
 # what only the run itself knew of its settings: --table-only takes them from the table that is there
-RUNS_OWN_SETTINGS = ("game start", "preferences", "level mark", "slack", "pace", "draw frames", "ready", "times")
+RUNS_OWN_SETTINGS = ("game start", "preferences", "level mark", "pace", "draw frames", "ready", "times")
 
 
 def path_name(path):
@@ -57,8 +57,6 @@ class PathRun:
             settings["ready"] = args.ready
         if GAME_START in self.own:
             settings["level mark"] = "runtime"
-            if args.slack is not None:
-                settings["slack"] = args.slack
         if args.pace is not None:
             settings["pace"] = args.pace
         if args.times:
@@ -89,7 +87,9 @@ class PathRun:
         data = self.write_table(names, since, watched)
         if self.args.pictures:
             self.say("menus/run.py: %s: %d pictures kept in %s" % (
-                self.name, keep_pictures(data, self.run_dir, self.args.pictures), self.args.pictures))
+                self.name, watched["pictures kept"], self.args.pictures))
+        if not self.args.look:
+            shutil.rmtree(os.path.join(self.run_dir, "frames"), ignore_errors=True)
         return data
 
     def watch(self, program, picture):
@@ -97,8 +97,8 @@ class PathRun:
         guard = (GUARD_NOTHING if args.no_guard or CAMPAIGN in self.own else GUARD_CAMPAIGN if GAME_START in self.own
                  else GUARD_STARTS)
         return Watch(program, guard, self.settings["saves"] or os.path.join(self.run_dir, "root"),
-                     picture if args.every_frame else None, self.driver, picture,
-                     os.path.join(args.menus_out, "offsets") if args.times else None).run(self.command)
+                     self.driver, picture, args.pictures and os.path.join(args.pictures, self.name),
+                     args.times, os.path.join(args.menus_out, "offsets")).run(self.command)
 
     def watch_linux(self):
         """The run on the Linux program: what the watch read."""
@@ -128,7 +128,8 @@ class PathRun:
                 held.close()
 
     def table_again(self, names):
-        """Writes the last run's table again (--table-only); its data, or None where there is no run."""
+        """Writes the last run's table again (--table-only). Deletes its frames unless --look is set.
+        Returns its data, or None where there is no run."""
         table = kept_table(os.path.join(self.args.menus_out, self.name + ".json"))
         watched, ran = kept_readings(table), table.get("settings") or {}
         self.settings.update((key, ran[key]) for key in RUNS_OWN_SETTINGS if key in ran)
@@ -140,9 +141,8 @@ class PathRun:
         return self.write_table(names, None, watched)
 
     def write_table(self, names, since, watched):
+        """Writes the table and deletes the frames unless --look is set."""
         data, text = write_table(self.name, self.run_dir, self.args.menus_out, self.steps, self.settings, names, since,
                                  watched)
         self.say(text)
-        if not self.args.look:
-            shutil.rmtree(os.path.join(self.run_dir, "frames"), ignore_errors=True)
         return data

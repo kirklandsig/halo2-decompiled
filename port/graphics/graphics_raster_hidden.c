@@ -47,7 +47,7 @@ struct port_raster_coarse
 static struct port_raster_coarse __attribute__((aligned(64))) port_raster_coarses[PORT_RASTER_BANDS];
 
 static int port_raster_coarse_value = -1;
-static unsigned long port_raster_coarse_counts[3];             /* the check's: triangles, pixels left out, wrong */
+static unsigned long port_raster_coarse_counts[3];             /* the check's: boxes trimmed or discarded per band, pixels left out, wrong */
 
 static void port_raster_coarse_report(void)
 {
@@ -70,6 +70,7 @@ static __attribute__((noinline)) int port_raster_coarse_read(void)
 	return mode;
 }
 
+/* Returns the mode for skipping hidden blocks that the draw's depth and stencil settings allow. */
 int port_raster_coarse_serves(struct port_pixel_state const *pixel)
 {
 	int mode = port_raster_coarse_value >= 0 ? port_raster_coarse_value : port_raster_coarse_read();

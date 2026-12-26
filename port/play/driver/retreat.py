@@ -4,14 +4,15 @@ import math
 from driver import levels
 from driver.geometry import SPEED, flat
 from driver.levels import level3
+from driver.look import LET_GO
 
 SHIELD_LOW = 0.45           # under this the unit goes back, where the goal says no other
-BACK, FAR_BACK = 4.0, 9.0   # how far back at the least, and on the later levels
+BACK, FAR_BACK = 4.0, 9.0   # how far back to look first, and on the later levels
 TRAIL = 120                 # so many of the places the unit walked are kept
 OFF_TRAIL = 1.5             # so far above or below the newest of them, and steeper than a stair, it was lifted or fell
 # ticks a retreat may last, and those of a run with no way back after one that failed
-AT_COVER_FOR, RUN_ON_FOR = 900, 500
-HURTS = 0.2                 # the body lost at a retreat's end that sends the unit farther back
+RETREAT_FOR, RUN_ON_FOR = 900, 500
+HURTS = 0.15                # the loss of body and shield at a retreat's end that sends the unit farther back
 FORGOTTEN = ("return", "return_last", "return_stuck", "return_from")
 
 
@@ -27,8 +28,8 @@ class Retreat:
 
     def cover(self, pos):
         """The way, in the world's places, to the nearest of the goal's known places out of the enemies' sight
-        (COVER) that a straight walk begins; None where there is none, or an enemy stands at it or nearer to
-        it than the unit is now."""
+        (COVER) that a straight walk begins. None where there is none, or the enemies come too close to every
+        such way or its end."""
         s = self.s
         known = levels.COVER.get(self.goal, ()) if "goal" in s and "origin" in s else ()
         at = self.frame(pos) if known else None
@@ -122,16 +123,16 @@ class Retreat:
         goal, turned = self.goal, s.setdefault("turned_back", {})
         turned[goal] = turned.get(goal, 0) + 1
         way = trail[i:self.joins(i, pos) + 1]
-        for k in ("retreat_last", "retreat_stood", "retreat_from", "pending", "climb") + FORGOTTEN:
+        for k in ("retreat_last", "retreat_stood", "retreat_from", "retreat_most", "pending", "climb") + FORGOTTEN:
             s.pop(k, None)
-        s.update(retreat=tick, retreat_body=vitality[2], retreat_i=i, retreat_cover=bool(cover),
+        s.update(retreat=tick, retreat_i=i, retreat_cover=bool(cover),
                  retreat_path=list(cover) if cover else [p for p in way[::-1] if flat(p, pos) > 0.5 or p is trail[i]],
                  retreat_back=(cover[::-1] if cover else list(way)) + [pos])
         search = s.get("search")
         if search:                          # (a cell the unit was driven out of costs more)
             here = self.cell_of(search, pos), self.floor_of(search, pos)
             search["fails"][here] = search["fails"].get(here, 0) + 2
-        self.send(["+0 stick left 0 0"])
+        self.send(LET_GO)
         to = cover[-1] if cover else trail[i]
         self.log("%.1f s t%d: shield %.2f at %s: %s %s, %.2f away, by %d places" % (
             seconds, tick, vitality[3], self.where(pos), "out of sight at" if cover else "back along the trail to",
@@ -140,10 +141,10 @@ class Retreat:
         return True
 
     def back_to(self, pos, cover):
-        """The index of the trail's place to go back to: the latest where the shield was full that is BACK or more away
-        (farther on the later levels, whose halls are wide), of those one that is farther from every enemy near than the
-        unit is, and by a way that passes none. None where all of them lead past an enemy and there is no cover: the
-        fight goes on where the unit stands."""
+        """The index of the trail's place to go back to: best the latest where the shield was full that is BACK or more
+        away (farther on the later levels, whose halls are wide). Better where the nearest enemy is farther off, by a
+        way that comes little nearer to any. None where no such way passes the test and there is no cover. Without
+        a full shield there, the latest far enough back or the trail's first place."""
         s = self.s
         trail, full = s["trail"], s["trail_full"]
         far = [i for i, p in enumerate(trail) if flat(pos, p) >= (FAR_BACK if s.get("later") else BACK)] or [
@@ -161,7 +162,7 @@ class Retreat:
         return safe[-1] if safe else far[-1] if far else 0
 
     def joins(self, i, pos):
-        """Where the way back to the trail's place i begins: the first place after it within 1.2 of the unit (so without
+        """Where the way back to the trail's place i begins: the first place from i on within 1.2 of the unit (so without
         the loops the trail makes since), or its end."""
         trail = self.s["trail"]
         return next((k for k in range(i, len(trail)) if math.dist(trail[k], pos) <= 1.2), len(trail) - 1)
@@ -173,7 +174,7 @@ class Retreat:
         if pend and tick < pend["t0"] + pend["n"] + 5:
             return True
         s.pop("pending", None)
-        if vitality[3] >= 0.95 or tick - s["retreat"] > AT_COVER_FOR:
+        if vitality[3] >= 0.95 or tick - s["retreat"] > RETREAT_FOR:
             back = s.pop("retreat_back", None) or []
             if back:
                 k = min(range(len(back)), key=lambda i: flat(pos, back[i]))
@@ -193,19 +194,21 @@ class Retreat:
         return True
 
     def farther_back(self, seconds, tick, pos, fw, vitality):
-        """The body falls on at the trail's place: on to an older one. Not from a known cover: the
-        trail leads out of it."""
-        s = self.s
-        if vitality[2] >= s.get("retreat_body", 1.0) - HURTS or s.get("retreat_cover"):
+        """The unit is hit at the trail's place too: on to an older one. Not from a known cover: the trail leads out of
+        it."""
+        s, left = self.s, vitality[2] + vitality[3]
+        most = s["retreat_most"] = max(left, s.get("retreat_most", 0.0))
+        if left >= most - HURTS or s.get("retreat_cover"):
             return False
-        s["retreat_body"] = vitality[2]
+        s["retreat_most"] = left
         trail, full, i = s["trail"], s["trail_full"], s.get("retreat_i", 0)
         older = [k for k in range(i) if flat(trail[k], trail[i]) >= 1.0 and full[k]] if i < len(trail) else ()
         if not older:
             return False
         s["retreat_i"], s["retreat_path"] = older[-1], trail[older[-1]:i][::-1]
-        self.log("%.1f s t%d: body %.2f still falling at %s: further back to %s by %d places" % (
-            seconds, tick, vitality[2], self.where(pos), self.where(trail[older[-1]]), len(s["retreat_path"])))
+        self.send(LET_GO)                   # (of a fight from there)
+        self.log("%.1f s t%d: still hit at %s, body %.2f, shield %.2f: further back to %s by %d places" % (
+            seconds, tick, self.where(pos), *vitality[2:], self.where(trail[older[-1]]), len(s["retreat_path"])))
         self.retreat_step(tick, pos, fw)
         return True
 
@@ -230,9 +233,9 @@ class Retreat:
         return False
 
     def retreat_step(self, tick, pos, fw):
-        """The next push of a retreat along its path: True while places are left. A place that two pushes did not bring
-        nearer is skipped; so is one more than 1.0 above the unit, which fell off a ledge since, but for a known
-        cover's, whose way may lead up a ramp."""
+        """The next push of a retreat along its path: True while places are left. A place is skipped after two pushes
+        that hardly moved the unit. So is one more than 1.0 above the unit, which fell off a ledge since, but for a
+        known cover's, whose way may lead up a ramp."""
         s = self.s
         path, last = s.get("retreat_path") or [], s.get("retreat_last")
         s["retreat_stuck"] = s.get("retreat_stuck", 0) + 1 if last is not None and flat(pos, last) < 0.2 else 0
@@ -260,9 +263,9 @@ class Retreat:
     # ---- forward again
 
     def returning(self, tick, pos, fw):
-        """After a retreat or a trip to a weapon: forward again along the places it went back by, and only then the
-        walk, its known way taken up at the nearest place. A place not reached after two pushes is skipped; at most 900
-        ticks. True while places are left."""
+        """After a retreat or a trip to a weapon: forward again, then the walk from the nearest known place. Also the
+        way back for a vehicle. Skip a place after two pushes that hardly move the unit. Allow 900 ticks, 1800 for a
+        vehicle. True while places are left."""
         s, path, pend = self.s, self.s.get("return"), self.s.get("pending")
         if path is None:
             return False

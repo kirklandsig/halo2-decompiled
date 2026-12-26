@@ -7,13 +7,15 @@ import struct
 from driver import watches
 from driver.geometry import flat
 from driver.levels import level6, level7
+from driver.look import LET_GO
 
 # The floor at that lift's top, 92.1 high in the middle and 93.65 on the ring round it, with three necks between the
 # two. The great machine over it hangs by three parts, script objects 378 to 380, which only a blade cuts, each at its
 # mark, objects 93, 92 and 91. Three blades lie there. The floor itself is one object, 392 until the third cut and 393,
 # let down by 2.5, from then on; it swings by a point far over it
 PARTS, BLADES = {378: 93, 379: 92, 380: 91}, ((10.47, 2.66, 93.65), (-4.58, -6.70, 92.1), (-8.36, 5.46, 93.65))
-STRIKE = 2.2                                # how near an enemy gets a blow with the blade
+STRIKE, ARM = 2.2, 1.05                     # how near an enemy gets a blow with the blade, and a part from its stand
+LUNGE = 0.4                                 # so far past its enemy a blow carries the unit, at times twice as far
 TOP_FLOOR, HANGS_BY = (392, 393), (0.0, 0.0, 114.8)
 TOP_OBJECTS = tuple(PARTS) + tuple(PARTS.values()) + TOP_FLOOR
 # (ways over it: from the plate to each side, and from side to side)
@@ -25,11 +27,16 @@ WEST_SIDE = ((-1.5, 3.1, 92.1), (-1.1, 4.7, 92.1), (-1.1, 5.9, 92.1), (-1.3, 7.3
              (-2.9, -9.9, 93.65),
           (-1.5, -12.5, 93.65))
 TOP_MIDDLE, TOP_SOUTH = (0.1, 0.5, 92.1), (0.0, -14.0, 93.65)
+# Where the unit cuts each part from: beside its mark and a little farther out. As a part is cut its mark jumps 0.9
+# toward the middle and throws the unit straight away from there, and nothing slows it for a second: from inside the
+# ring it would slide over the middle and off the floor, but outward there is a wall behind the ring
+STANDS = {378: ((0.9, -15.4, 93.65), (-0.9, -15.4, 93.65)), 379: ((-13.8, 6.9, 93.65),), 380: ((13.8, 6.9, 93.65),)}
 WEB = [[TOP_MIDDLE] + [(side * x, y, z) for x, y, z in WEST_SIDE] + [TOP_SOUTH] for side in (1, -1)] + \
        [[TOP_MIDDLE, (side * 1.3, -2.1, 92.1), (side * 3.9, -3.3, 92.1), (side * 5.7, -4.7, 92.1)]
         for side in (1, -1)] + \
-       [[(side * 10.5, 5.3, 93.65), (side * 12.3, 7.1, 93.65)]
-        for side in (1, -1)] + [[(-1.3, 7.3, 92.1), (1.3, 7.3, 92.1)]]
+       [[(side * 10.5, 5.3, 93.65), (side * 12.2, 6.1, 93.65), (side * 13.8, 6.9, 93.65)]
+        for side in (1, -1)] + [[(side * 1.5, -12.5, 93.65), (side * 0.9, -15.4, 93.65)]
+                                for side in (1, -1)] + [[(-1.3, 7.3, 92.1), (1.3, 7.3, 92.1)]]
 # (where it has room for the unit: from y 11.1 south every 0.6, the stretches of x that have floor for 0.4 round
 # them, on both sides of x 0)
 TOP_ROWS = (((2.8, 3.2),), ((0, 4.6), (6.4, 12.6)), ((0.8, 2.2), (3.8, 5.2), (7, 7.8), (10.4, 13)),
@@ -56,7 +63,7 @@ TOP_ROWS = (((2.8, 3.2),), ((0, 4.6), (6.4, 12.6)), ((0.8, 2.2), (3.8, 5.2), (7,
 
 
 def top_floor(x, y):
-    """Whether the seventh level's top floor has room for the unit at a place of it (TOP_ROWS7)."""
+    """Whether the seventh level's top floor has room for the unit at a place of it (TOP_ROWS)."""
     k = int(round((11.1 - y) / 0.6))
     return 0 <= k < len(TOP_ROWS) and any(x0 <= abs(x) <= x1 for x0, x1 in TOP_ROWS[k])
 
@@ -98,7 +105,7 @@ class Top:
         """The level's own objects of those script object numbers, {number: {place, body, proof}}: the place of an
         object's first node, which is in the world whatever it hangs on, what is left of its body, and whether nothing
         harms it now (bit 7 of its flags at +0x10a, which scripts set and clear). The pool is gone through every 60
-        ticks, and what was found is read at each call."""
+        ticks, and what was found is read at each call. Also updates the floor's position and axes for swung."""
         k, pool, got = self.s.setdefault("named", {}), reads.get(watches.POOL), {}
         if not isinstance(pool, int):
             return got
@@ -193,7 +200,7 @@ class Top:
         self.tell_parts(tick, pos, found)
         left = dict((n, found.get(mark, found[n])["place"]) for n, mark in PARTS.items() if n in found and
                     found[n]["body"] > 0.0)
-        has, in_hand = self.has_blade(reads)
+        has, in_hand = self.blade_carried_and_in_hand()
         if not has:
             self.take_blade(seconds, tick, pos, fw)
             return
@@ -202,19 +209,24 @@ class Top:
         if not left:
             self.rest(fw, tick)
             return
+        if len(left) == len(PARTS) and self.awaits_crew("the middle", TOP_MIDDLE, seconds, tick, pos, fw):
+            return
         n = s.get("part7")
         if n not in left:
             ways = dict((n, self.web(self.swung(pos, True), self.swung(at, True))) for n, at in left.items())
             n = s["part7"] = min(ways, key=lambda n: sum(math.dist(a, b) for a, b in zip(ways[n], ways[n][1:])))
+            s["stand7"] = min(STANDS[n], key=lambda p: flat(self.swung(p), pos))
             s.pop("web", None)
-        if not self.walk_web("part %d" % n, left[n], 1.3, seconds, tick, pos, fw):
+        if not self.walk_web("part %d" % n, self.swung(s["stand7"]), 0.5, seconds, tick, pos, fw):
             return
         s["cutting"] = tick
         # (the machine swings, and nothing harms its parts)
         if found[n]["proof"] or self.script_global(36) and not self.script_global(30):
             self.rest(fw, tick)
         elif not in_hand:
-            self.blade_in_hand(tick)
+            self.swap(tick)
+        elif flat(left[n], pos) > ARM:
+            self.push(pos, fw, left[n], 6, tick, "away", pace=0.5)
         elif not self.look_to(left[n], pos, fw, tick, 10.0) and not 0 <= tick - s.get("cut_at", -1000) < 40:
             s["cut_at"], cuts = tick, s.get("cuts", 0)
             s["cuts"] = cuts + 1
@@ -222,6 +234,18 @@ class Top:
                 tick, n, "trigger" if cuts % 2 == 0 else "button", flat(left[n], pos), left[n][2] - pos[2],
                 found[n]["body"]))
             self.send(["+0 press %s 6t" % ("right-trigger" if cuts % 2 == 0 else "b-button")])
+
+    def awaits_crew(self, name, place, seconds, tick, pos, fw):
+        """The unit stays at a wide place for those who come to it, before the first cut and after the last: on the way
+        over a neck they would push it off. For 900 ticks at the most; True while it stays."""
+        s = self.s
+        if s.get("crew7", ("",))[0] != name or not 0 <= tick - s["crew7"][1] < 3000:
+            s["crew7"] = name, tick
+        if tick - s["crew7"][1] >= 900 or not self.foes(pos, 30.0, 2.0):
+            return False
+        if self.walk_web(name, self.swung(place), 1.0, seconds, tick, pos, fw):
+            self.rest(fw, tick)
+        return True
 
     def tell_parts(self, tick, pos, found):
         """The parts and their marks, to the log when one moves or is harmed."""
@@ -233,41 +257,74 @@ class Top:
                 self.log("t%d object %d at %s, body %.3f, %.1f from the unit" % (
                     tick, n, self.where(now["place"]), now["body"], math.dist(now["place"], pos)))
 
-    @staticmethod
-    def has_blade(reads):
+    def blade_carried_and_in_hand(self):
         """Whether the unit carries a blade, and whether that is the weapon in its hand."""
-        blade, held = reads.get(watches.BLADE_TYPE), reads.get(watches.HELD)
-        slots = [i for i in range(4) if isinstance(blade, int) and reads.get(watches.magazine_specs(i)[0]) == blade]
-        return bool(slots), isinstance(held, int) and held & 0xff in slots
+        blades = self.s.get("blades") or ()
+        return bool(blades), self.s.get("weapon") in blades
 
-    def blade_in_hand(self, tick):
+    def swap(self, tick):
+        """The other weapon into the hand, once the last change is over."""
         if tick - self.s.get("swapped", -1000) >= 60:
             self.change_weapon(tick)
 
+    def lunge_ends_well(self, pos, enemy):
+        """Whether there is floor all the way that a blow with the blade carries the unit: to its enemy and on."""
+        far = flat(pos, enemy)
+        on = (far + LUNGE) / max(far, 0.01)
+        return self.floor_to((pos[0] + on * (enemy[0] - pos[0]), pos[1] + on * (enemy[1] - pos[1]), pos[2]), pos)
+
     def strike(self, tick, pos, fw, ready):
         """With a blade the unit turns to the nearest enemy within STRIKE that stands on its own level and strikes.
-        None that flies, nor one on another level: the blow carries the unit to its mark, over whatever is between.
-        True while there is one."""
+        None too far above or below it. The blow carries the unit to its mark, over whatever is between.
+        Where that would end over an edge it fires the other weapon if more than two rounds remain. True while
+        there is an enemy in reach."""
         s, near = self.s, self.foes(pos, STRIKE, 0.6)
         if not near:
             s.pop("strike7", None)
             return False
         a = min(near, key=lambda a: math.dist(a[3], pos))
-        s["cutting"] = tick                 # (the blade stays in hand)
+        gun = (s.get("rounds") or (0, 0))[1 if ready else 0] or 0           # (what is left in the other weapon)
+        fires = gun > 2 and not self.lunge_ends_well(pos, a[3])
+        if not fires:
+            s["cutting"] = tick             # (the blade stays in hand)
         if "strike7" not in s:
             s["strike7"] = tick
             self.reset_walk()
-            self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
-        if not ready:
-            self.blade_in_hand(tick)
-        elif not self.look_to((a[3][0], a[3][1], a[3][2] + 0.45), pos, fw, tick, 14.0) and \
-                not 0 <= tick - s.get("struck7", -1000) < 30:
-            s["struck7"], s["strikes"] = tick, s.get("strikes", 0) + 1
-            self.log("t%d a blow with the blade (%d) at actor %d, %.1f away, its body and shield %s; the unit's "
-                     "shield %.2f" % (
-                tick, s["strikes"], a[0], math.dist(a[3], pos), "%.2f" % a[5] if a[5] is not None else "-",
-                (s.get("vit_now") or (0.0,) * 4)[3]))
-            self.send(["+0 press right-trigger 6t"])
+            self.send(LET_GO)
+        if ready == fires:
+            self.swap(tick)
+        else:
+            self.pull_at(a, "shots" if fires else "a blow with the blade", tick, pos, fw)
+        return True
+
+    def pull_at(self, a, what, tick, pos, fw):
+        """The view turned to an enemy, for a blow the less exactly the nearer it is, and then a pull of the trigger
+        every 30 ticks: a long one for a gun that fires on."""
+        s, body = self.s, math.degrees(math.atan2(0.35, flat(a[3], pos)))
+        most = 14.0 if what == "shots" else min(max(14.0, body), 40.0)
+        if self.look_to((a[3][0], a[3][1], a[3][2] + 0.45), pos, fw, tick, most) or \
+                0 <= tick - s.get("struck7", -1000) < 30:
+            return
+        s["struck7"], s["strikes"] = tick, s.get("strikes", 0) + 1
+        self.log("t%d %s (%d) at actor %d, %.1f away, its body and shield %s; the unit's shield %.2f" % (
+            tick, what, s["strikes"], a[0], math.dist(a[3], pos), "%.2f" % a[5] if a[5] is not None else "-",
+            (s.get("vit_now") or (0.0,) * 4)[3]))
+        self.send(["+0 press right-trigger %dt" % (24 if what == "shots" and not self.single() else 6)])
+
+    def clears_landing(self, tick, pos, fw):
+        """On the landing under the core whoever comes up to the unit pushes it off: it stands and shoots at those near
+        it on its level that see it, for 600 ticks at the most. True while it does."""
+        s = self.s
+        there = [a for a in self.foes(pos, 4.0, 0.6) if self.sees(a)]
+        if not there or self.blade_carried_and_in_hand()[1] or not (s.get("rounds") or (0,))[0]:
+            return False
+        if not 0 <= tick - s.get("landing7", tick + 1) < 3000:
+            s["landing7"] = tick
+            self.reset_walk()
+            self.send(LET_GO)
+        if tick - s["landing7"] >= 600:
+            return False
+        self.pull_at(min(there, key=lambda a: math.dist(a[3], pos)), "shots", tick, pos, fw)
         return True
 
     def take_blade(self, seconds, tick, pos, fw):
@@ -300,8 +357,9 @@ class Top:
         if self.swung(pos, True)[2] < 91.5:
             self.rest(fw, tick)             # (on its way down)
             return
-        has, in_hand = self.has_blade(reads)
-        if has and self.strike(tick, pos, fw, in_hand):
+        has, in_hand = self.blade_carried_and_in_hand()
+        if has and (self.strike(tick, pos, fw, in_hand) or "stand7" in s and
+                    self.awaits_crew("the last stand", s["stand7"], seconds, tick, pos, fw)):
             return
         plate, since = (x, y, self.swung((x, y, TOP_MIDDLE[2]))[2]), tick - s.get("pressed7", -1000)
         if flat(pos, plate) > 0.6 and not (flat(pos, plate) < 1.2 and 0 <= since < 240):

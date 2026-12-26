@@ -1,8 +1,8 @@
 """port/winplay/faults.py: where a run stopped, from its exit status and what the start-up wrote.
 
-The port's Windows start-up (port/runtime/windows/start.c) says when it calls the game's main, and writes a line for a crash
-and one at its time limit. A crash line has addresses only: Places names them by the image's map, and ImageCode tells the
-callers among the words on the stack by the image's own code."""
+With a time limit the port's Windows start-up (port/runtime/windows/start.c) says when it calls the game's main and when
+time runs out. It reports a crash with the exception and addresses. Places names them by the image's map, and ImageCode
+checks the possible callers against the image's own code."""
 
 import bisect
 import os
@@ -35,7 +35,7 @@ CALL_LENGTHS = (2, 3, 4, 6, 7)  # the bytes of an indirect call
 
 
 class ErrorReader:
-    """The run's standard error file, read as it grows: its lines [(time, text)], and when the start-up called main."""
+    """The run's standard error file, read as it grows: its lines [(time, text)], and when the call to main was seen."""
 
     def __init__(self, path):
         self.path, self.position, self.partial = path, 0, b""
@@ -79,7 +79,7 @@ def plain_names(names, tool="llvm-undname"):
 
 
 def source_of(owner):
-    """The source file an object of the map was made from: a game file's object is named for it."""
+    """The game source file an object of the map is named for, or the object's own name."""
     base = os.path.basename(owner.replace("\\", "/")).split(":")[-1]
     stem = re.sub(r"\.(obj|o)$", "", base)
     return next(("src/" + stem + ext for ext in (".cpp", ".c") if os.path.isfile(os.path.join(ROOT, "src", stem + ext))), base)
@@ -190,7 +190,7 @@ def find_stop(status, outs, errs, places, seconds, harness_stop=None, code=None,
     else:
         stop["kind"] = "exit"
         if isinstance(status, int) and status < 0:
-            stop["by signal"] = -status         # (a fault the program's own handler was never told of)
+            stop["by signal"] = -status         # (a signal that ended the process without a crash line)
     if record:
         stop["host record"] = record
     return stop

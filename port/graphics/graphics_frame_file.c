@@ -108,8 +108,8 @@ static int port_file_put(char const *path, void const *bytes, size_t count, char
 	return 0;
 }
 
-/* The window's rows are packed and have already gone through the gamma
-   ramp. Pass frame 0 so port_frame_picture leaves their colours alone. */
+/* Writes the window's packed rows to a BMP file. The window's gamma processing
+   comes first, so it passes frame 0 to port_frame_picture to leave their colors alone. */
 static int port_frame_write(char const *path, unsigned char const *pixels, DWORD width, DWORD height)
 {
 	struct port_frame_job job;
@@ -144,19 +144,19 @@ static int port_frame_writer;           /* 0 not started, 1 running, -1 none: no
 static int port_frame_asked = -1;
 static char const *port_frame_path;
 static unsigned long port_frame_number;  /* HALO2_PORT_FRAME_NUMBER: that frame alone */
-static long long port_frame_interval;    /* nanoseconds between two files */
+static long long port_frame_interval;    /* nanoseconds between taking frames */
 static int port_frame_threaded;          /* later frames by the writer */
 static int port_frame_notes_only;        /* HALO2_PORT_FRAME_NOTES=1: the notes with no picture */
-static int port_frame_any;               /* the first frame's file is written */
-/* The interval starts when we take a frame, before the writer finishes. */
-static struct timespec port_frame_written;
+static int port_frame_any;               /* the first frame is taken */
+/* when the last frame was taken: the interval starts there, before the writer finishes */
+static struct timespec port_frame_file_at;
 /* Number of the Vulkan frame whose pixels are still due, or 0 for none.
    port_frame_job already holds its notes. */
 static unsigned long port_frame_awaited;
 
-/* what port_host_fault_stack gave the frame file's writer
-   thread (1 an alternate signal stack, 0 none), -1 before it first ran;
-   for the tests (port_frame_writer_fault_stack) */
+/* what port_host_fault_stack reports for the frame file's writer
+   thread (1 an alternate signal stack or Windows startup code, 0 neither),
+   -1 before it first runs; for the tests (port_frame_writer_fault_stack) */
 static volatile int port_frame_writer_stack = -1;
 
 int port_frame_writer_fault_stack(void)
@@ -167,8 +167,7 @@ int port_frame_writer_fault_stack(void)
 static void *port_frame_writer_run(void *unused)
 {
 	(void)unused;
-	/* this thread's own
-	   alternate signal stack first (port/runtime/host_faults.h) */
+	/* this thread's stack for crash reports first (port/runtime/host_faults.h) */
 	port_frame_writer_stack = port_host_fault_stack();
 	pthread_mutex_lock(&port_frame_lock);
 	for (;;)
@@ -196,8 +195,8 @@ static void *port_frame_writer_run(void *unused)
 	return NULL;
 }
 
-/* At shutdown, give the writer up to five seconds on the monotonic
-   clock to finish its current job. */
+/* Waits at shutdown for the writer to finish its current job.
+   The timeout uses the monotonic clock so changes to the calendar do not move it. */
 static void port_frame_writer_finish(void)
 {
 	struct timespec until;
@@ -318,8 +317,8 @@ static void port_frame_queued_compare(struct port_target const *target)
 		port_graphics_note("graphics: a frame for the file copied in the queue differs from the memory after a wait");
 }
 
-/* Finish the queued copy and hand it to the writer at the next drawn
-   frame's present, or after eight skipped presents (graphics_present.c). */
+/* Waits for the queued frame copy and hands the picture to the writer.
+   graphics_present.c also calls it after a run of skipped presents. */
 void port_frame_queued_hand(void)
 {
 	if (!port_frame_queued.queued)
@@ -346,7 +345,7 @@ enum port_frame_due port_frame_due(void)
 		port_frame_queued.queued)
 		return PORT_FRAME_NOT_DUE;
 	clock_gettime(CLOCK_MONOTONIC, &now);
-	if ((now.tv_sec - port_frame_written.tv_sec) * 1000000000LL + (now.tv_nsec - port_frame_written.tv_nsec) <
+	if ((now.tv_sec - port_frame_file_at.tv_sec) * 1000000000LL + (now.tv_nsec - port_frame_file_at.tv_nsec) <
 		port_frame_interval)
 		return PORT_FRAME_NOT_DUE;
 	if (port_frame_notes_only || !port_frame_threaded || !port_frame_writer_ready())
@@ -354,10 +353,10 @@ enum port_frame_due port_frame_due(void)
 	return port_frame_writer_idle() ? PORT_FRAME_FOR_WRITER : PORT_FRAME_NOT_DUE;
 }
 
-/* the writer's frame on the headless device, copied in the queue's order: no
-   wait. Its notes are taken now, so the counts the drawing threads add when a
-   draw is drawn (the pixels) may leave out draws still queued; every other
-   count is this present's. 0 when it cannot be queued */
+/* the writer's frame on the headless device, copied in the queue's order:
+   only the check waits for the copy here. Its notes are taken now, so the
+   counts the drawing threads add when a draw is drawn may leave out draws
+   still queued. 0 when it cannot be queued */
 static int port_frame_file_queued(struct port_target const *target, size_t bytes)
 {
 	if (port_vulkan_on() || !port_frame_queue_on())
@@ -372,7 +371,7 @@ static int port_frame_file_queued(struct port_target const *target, size_t bytes
 	}
 	if (!port_raster_copy(target, port_frame_queued.pixels, &port_frame_queued.ticket))
 		return 0;
-	clock_gettime(CLOCK_MONOTONIC, &port_frame_written);
+	clock_gettime(CLOCK_MONOTONIC, &port_frame_file_at);
 	port_frame_queued.queued = 1;
 	port_frame_queued.frame = port_graphics.swaps + 1;
 	port_frame_queued.width = target->width;
@@ -396,8 +395,9 @@ static int port_frame_file_picture(struct port_target const *target, size_t byte
 	return taken;
 }
 
-/* Save this present's notes. If Vulkan recorded a copy, port_frame_copy
-   supplies the pixels when ready. Otherwise build the picture here. */
+/* Prepares this frame's picture and notes for the writer.
+   If Vulkan recorded a copy, it saves the notes now and port_frame_copy
+   supplies the pixels when ready. Otherwise it hands the writer both together. */
 static void port_frame_file_writer(struct port_target const *target, int copied, size_t bytes)
 {
 	port_target_counts.frames_written++;
@@ -420,7 +420,7 @@ void port_frame_file(struct port_target const *target, enum port_frame_due due, 
 	size_t const bytes = (size_t)target->width * target->height * 4;
 	if (!port_frame_file_asked())
 		return;
-	/* the copy queued at the present before goes to the writer
+	/* the copy queued at the last drawn frame's present goes to the writer
 	   (no frame is due while one is out: port_frame_due) */
 	port_frame_queued_hand();
 	/* an awaited copy that never came (the backend went off, or the copy
@@ -438,7 +438,7 @@ void port_frame_file(struct port_target const *target, enum port_frame_due due, 
 	/* the file's pixels with every queued draw in them */
 	port_raster_wait(PORT_STEP_FRAME);
 	if (!port_frame_number)
-		clock_gettime(CLOCK_MONOTONIC, &port_frame_written);
+		clock_gettime(CLOCK_MONOTONIC, &port_frame_file_at);
 	if (due == PORT_FRAME_FOR_WRITER)
 	{
 		port_frame_file_writer(target, copied, bytes);
@@ -474,7 +474,7 @@ void port_frame_file_finish(void)
 		port_frame_writer_finish();
 }
 
-/* when it is the frame the file awaits, it goes to the writer with the notes kept since that frame's present */
+/* The awaited frame goes to the writer with its notes. A later frame cancels the awaited copy. */
 void port_frame_copy(unsigned char const *pixels, DWORD width, DWORD height, unsigned long frame)
 {
 	if (!port_frame_awaited || frame < port_frame_awaited)

@@ -11,6 +11,9 @@
 #include "simulation_entity_create.h"
 #include "simulation_objects.h"
 #include "bit_vector.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 #define FALSE 0
 #define TRUE 1
@@ -135,6 +138,19 @@ bool breakable_surface_matches_index(long instance_index, long surface_index, lo
 	return result;
 }
 
+#if GAME_BUILD
+// Tells whether the tables have a place for a surface of an instance, or of the structure (NONE). They have 8 for each
+// of 1,024 instances. A higher number names a place of a later instance, as 255 does for each surface that cannot break,
+// and the game goes on with that one. Only a place behind the last instance is refused.
+bool breakable_surface_has_place(long instance_index, long breakable_index)
+{
+	long const surface_limit = s_slot_table_globals::k_instance_breakable_surface_limit;
+
+	return instance_index == NONE ||
+		instance_index >= 0 && instance_index * surface_limit + breakable_index < k_structure_instance_limit * surface_limit;
+}
+#endif
+
 // Returns the bits of the surfaces that are still whole, for the structure (NONE) or one of its instances.
 // @retail 0x183fc0
 byte *breakable_surface_intact_mask(long instance_index)
@@ -148,6 +164,10 @@ long breakable_surface_is_intact(long instance_index, long bit)
 {
 	if (bit != NONE)
 	{
+#if GAME_BUILD
+		if (!breakable_surface_has_place(instance_index, bit))
+			return TRUE;
+#endif
 		dword *vector = (dword *)bsp_bit_vector(instance_index);
 		if (!(vector[bit >> k_bit_vector_dword_shift] & (1 << (bit & k_bit_vector_dword_mask))))
 		{
@@ -172,7 +192,11 @@ long breakable_surface_get_group_entity(long breakable_index, long instance_inde
 		{
 			slot_index = g_breakable_surface_slot_tables.entry_slots[breakable_index];
 		}
+#if GAME_BUILD
+		else if (breakable_surface_has_place(instance_index, breakable_index))
+#else
 		else
+#endif
 		{
 			slot_index = g_breakable_surface_slot_tables.owner_entry_slots[instance_index][breakable_index];
 		}
@@ -198,7 +222,11 @@ PRIVATE inline long slot_identifier(long breakable_index, long instance_index)
 		{
 			slot_index = g_breakable_surface_slot_tables.entry_slots[breakable_index];
 		}
+#if GAME_BUILD
+		else if (breakable_surface_has_place(instance_index, breakable_index))
+#else
 		else
+#endif
 		{
 			slot_index = g_breakable_surface_slot_tables.owner_entry_slots[instance_index][breakable_index];
 		}
@@ -240,6 +268,18 @@ __forceinline void slot_assign(long instance_index, long breakable_index, long s
 	}
 }
 
+#if GAME_BUILD
+/* Tells whether a breakable surface can have the next slot. There are 256, and at most 8 for one instance. */
+static bool slot_is_left(long instance_index, long breakable_index, long slot_index)
+{
+	if (slot_index < k_breakable_surface_slot_count && breakable_surface_has_place(instance_index, breakable_index) &&
+		(instance_index == NONE || breakable_index < s_slot_table_globals::k_instance_breakable_surface_limit))
+		return true;
+	port_game_note("this level has more breakable surfaces than a match keeps in step: a late player sees the rest whole");
+	return false;
+}
+#endif
+
 // Numbers the structure's breakable surfaces first, then those of its instances by cluster. The host
 // requests one entity per group of 32. Clients keep the mappings but clear the temporary
 // identifiers and active group count at the end.
@@ -257,7 +297,11 @@ void breakable_surface_build_groups()
 	{
 		s_collision_bsp_surface_view *surface = &list->surfaces[i];
 		if ((surface->flags & k_collision_surface_breakable_flag) &&
-			slot_identifier(surface->breakable_index, NONE) == NONE)
+			slot_identifier(surface->breakable_index, NONE) == NONE
+#if GAME_BUILD
+			&& slot_is_left(NONE, surface->breakable_index, slot_count)
+#endif
+			)
 		{
 			slot_assign(NONE, surface->breakable_index, slot_count, group_used);
 			++slot_count;
@@ -279,7 +323,11 @@ void breakable_surface_build_groups()
 			{
 				s_collision_bsp_surface_view *surface = &definition->bsp.surfaces[j];
 				if ((surface->flags & k_collision_surface_breakable_flag) &&
-					slot_identifier(surface->breakable_index, instance_index) == NONE)
+					slot_identifier(surface->breakable_index, instance_index) == NONE
+#if GAME_BUILD
+					&& slot_is_left(instance_index, surface->breakable_index, slot_count)
+#endif
+					)
 				{
 					slot_assign(instance_index, surface->breakable_index, slot_count, group_used);
 					++slot_count;

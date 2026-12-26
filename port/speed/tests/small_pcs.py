@@ -1,4 +1,4 @@
-"""small_pc.py: the choice of processors, the game's process and memory, a run's settings, and its table."""
+"""Tests how the speed tools choose processors, find the game, read its memory, set up a run and report its results."""
 import argparse
 import os
 import shutil
@@ -147,8 +147,8 @@ def settings_of_a_run():
 
 
 def frames_by_their_times():
-    """Frames start at run second 3. They run at 30 fps for ten seconds, then 20 fps for two.
-    Other programs use one processor from run second 8 to 10. The last timing row is incomplete."""
+    """Checks how frame_times.py places frames in time and summarizes them by scene and time interval.
+    The frame rate drops, other programs briefly use a processor, and the last timing row is incomplete."""
     folder = scratch("times")
     frames = [(33333, 13333, 700)] * 300 + [(50000, 0, 100)] * 40
     folders.write(os.path.join(folder, frame_times.TIMES),

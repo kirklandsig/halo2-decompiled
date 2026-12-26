@@ -4,7 +4,7 @@
     HALO2_PORT_TYPE_CHECKS=1 python3 port/link.py --compiler clang --tag TAG ...      # builds such a game
     python3 port/compat/type_reports.py build/port/TAG/image-run.elf LOG [LOG ...]    # LOG: a run's standard error
 
-The runtime (runtime/checks.h) writes a line for each place in the source where the two compilers do something else.
+The runtime (runtime/checks.h) reports failed assumptions and selected compiler checks as the game runs.
 Most calls through a pointer of another type are harmless, since the two types differ in names alone. This keeps the
 ones that hand over another number of parameters, another width or by another convention, and names the functions, which
 the log has as addresses. --list shows every such call. Several logs have to be of one program. It needs nm and
@@ -49,7 +49,7 @@ class Functions:
                                    check=True).stdout.splitlines():
             parts = line.split()
             if len(parts) == 3 and parts[1] in "tTwW":
-                # port/link.py writes the "@" of a Microsoft name as "~"
+                # port/link.py can write the "@" of a Microsoft name as "~"
                 name = parts[2].replace("~", "@") if parts[2].startswith("?") else parts[2]
                 self.names.setdefault(int(parts[0], 16), name)
         self.starts, self.plain = sorted(self.names), {}
@@ -66,14 +66,14 @@ class Functions:
         return self.plain.get(name, name)
 
     def around(self, address):
-        """the start of the function an address lies in, or None"""
+        """the nearest named function start at or below the address, or None"""
         i = bisect.bisect_right(self.starts, address)
         return self.starts[i - 1] if i else None
 
 
 def declared_type(text):
     """(the convention, the result, [the parameters]) of a function as llvm-undname prints it, such as
-    "short __stdcall name(long, struct s *)", or None. A member function's object is its first parameter."""
+    "short __stdcall name(long, struct s *)", or None. A nonstatic member function's object is its first parameter."""
     m = re.match(r"^((?:public|protected|private): )?(static |virtual )?(.*?)\s*__(\w+) ([^(]*?)\((.*)\)(?:const)?\s*$",
                  text.strip())
     if not m:

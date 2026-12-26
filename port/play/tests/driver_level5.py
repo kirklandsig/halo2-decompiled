@@ -38,8 +38,8 @@ def in_a_fight(at, *foes, **more):
 
 
 class Aboard:
-    """Start the driver past the last volume. Simulate the platform in game memory as the level's first
-    machine type, facing 90 degrees left. Record the routes the driver requests without walking them."""
+    """Simulates the platform in game memory for a driver past the last volume and records the routes the driver
+    requests without walking them. The platform is the level's first machine type, facing a quarter turn left."""
     PLACE, BODY = (1070.0, 620.0, -22.0), (1074.5, 629.0, -11.5)
     POOL, TYPES, OBJECT, TYPE = 0x1000, 0x9000, 0x5000, 0xe1230045
 
@@ -88,8 +88,8 @@ class Aboard:
         return self.d
 
     def put(self, seconds, tick, q):
-        """Run one sample at platform coordinates q. Return whether the driver handles it and record any
-        requested route or hunt in self.asked."""
+        """Run one sample at platform coordinates q. Return whether the driver handles it and replace self.asked
+        with the routes or hunts requested in this sample."""
         place = self.d.on_platform(q)
         self.d.deck(seconds, tick, place)
         self.asked.clear()
@@ -100,7 +100,8 @@ class Aboard:
         return bool(self.asked) and self.asked[-1][0] == name and (way is None or len(self.asked[-1][2]) == len(way))
 
     def by(self, way):
-        """Whether it went by that way of the platform's frame."""
+        """Checks the last requested route against way converted from the platform's frame to the start's frame,
+        up to the end of the shorter route."""
         return all(math.dist(a, self.d.frame(self.d.on_platform(b))) < 1e-6 for a, b in zip(self.asked[-1][2], way))
 
     def foe(self, q, sight=3, squad=84):
@@ -142,8 +143,7 @@ def fifth_level_ways():
 
 @check
 def fifth_level_begins():
-    """Its play begins once its opening scene is over, whether the ticks begin again after that or go on; no vehicle is
-    taken there."""
+    """Its play begins once its opening scene is over, whether the ticks begin again after that or go on."""
     for again in (True, False):
         d, _, logs = a_driver()
         d.s["lvl"] = 1.0
@@ -159,7 +159,7 @@ def fifth_level_begins():
             seconds += 2.0
             d.sample(seconds, tick, world(level5.PLAY_START + (-5.43,)))
         assert d.level == 5 and d.goal == 2003 and "the fifth level's play begins" in "\n".join(logs), logs
-        assert not d.board(4000, {}, ORIGIN, AHEAD) and not d.fetch(4000, {}, ORIGIN)       # (a seat is left)
+        assert not d.board(4000, {}, ORIGIN, AHEAD) and not d.fetch(4000, {}, ORIGIN)       # (no vehicle is read)
 
 
 @check
@@ -396,7 +396,7 @@ def crew_called_up():
     assert p.put(107.1, 20000 + CALL_QUIET, FRONT) and p.goes("call5", SLOPE_HEAD), p.asked
     p.sent.clear()
     for seconds, tick, thrown in ((107.2, 20400, 1), (107.3, 20440, 1), (107.4, 20480, 2)):
-        assert p.put(seconds, tick, HEAD) and p.pressed("left-trigger") == thrown == d.s["called"]["throws"], p.sent
+        assert p.put(seconds, tick, HEAD) and p.pressed("left-trigger") == thrown == d.s["called"]["call_tries"], p.sent
     assert p.put(107.5, 20500, HEAD) and d.s["called"] and p.put(107.6, 20530, HEAD) and not d.s["called"]
     assert (d.s["due"], d.s["calls"]) == (2, 1)
     assert p.put(107.7, 20540, HEAD) and p.goes("front5") and p.put(107.8, 20700, FRONT) and d.s["fronts"] == 2
@@ -413,7 +413,7 @@ def crew_called_up():
     assert p.put(108.4, 21610, FRONT) and not p.asked
     assert p.put(108.5, 21300 + QUIET, FRONT) and p.goes("deck5"), p.asked
     d.s["actors"] = []
-    assert p.put(108.6, 23000, FRONT) and p.goes("deck5")               # (nobody there: down at once)
+    assert p.put(108.6, 23000, FRONT) and p.goes("deck5")               # (nobody there, the quiet wait over)
 
 
 @check
@@ -464,9 +464,9 @@ def seen_on_the_way_down():
 
 @check
 def crew_that_is_fought():
-    """On board, fight enemies on the same floor and stay within striking distance when out of ammunition.
-    From the ledge, target the upper floor even when unseen. A nearly beaten enemy can take priority if
-    it is within 2.5 units of the nearest enemy's distance."""
+    """On board, fight enemies on the same floor, only within striking distance when out of ammunition.
+    From the ledge, target enemies upstairs even when they cannot see the unit. A nearly beaten enemy can
+    take priority if it is within 2.5 units of the nearest enemy's distance."""
     for on, up, rounds, far, fights in ((1, -1.8, (8, 144), 3.0, False), (1, 0.0, (8, 144), 3.0, True),
                                         (None, -1.7, (8, 144), 6.0, True), (None, -3.7, (8, 144), 5.0, False),
                                         (1, 0.0, (0, 0), 3.0, False), (1, 0.0, (0, 0), 1.4, True)):
@@ -504,7 +504,9 @@ def steps_end_on_the_floor():
 
 @check
 def bursting_weapon_on_board():
-    """It is changed for the other one, once in 60 ticks, and not back; and no grenade is thrown there."""
+    """Checks that on board the driver requests a switch away from an explosive weapon if the other has rounds
+    and enough time has passed since the last switch. Repeated bursts do not make it request a switch back.
+    It also keeps grenades for enemies farther away than it does off the platform."""
     d = on_level5("aboard5", team=1, actors=[])
     for on, weapon, rounds, tick, changes in ((9000, 7, (8, 144), 9100, True), (9000, 7, (8, 144), 9130, False),
                                               (9000, 7, (8, 144), 9170, True), (None, 7, (8, 144), 9300, False),

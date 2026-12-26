@@ -16,13 +16,13 @@
    - what it does: the console's behaviour where Windows's namesake behaves
      otherwise: console paths land under HALO2_PORT_ROOT (Windows would
      open a real drive), CloseHandle closes a search (Windows's needs
-     FindClose), the tick count starts at the runtime's start and the
+     FindClose), the tick count starts at the first GetTickCount call and the
      counter runs at 1 GHz (Windows's count from the machine's start, at
      its own rate), the last error is the runtime's, the socket start-up
      is the offline port's (Windows's would start the network). The 5
      socket calls are those of port/online/online_offline.cpp.
 
-   Each check prints "PASS <call> <what>" or "FAIL <call> <what>". */
+   Each check prints "PASS <call> <what>" or "FAIL <call> <what> (line <number>)". */
 
 #include "test.h"
 #include "test_root.h"
@@ -40,7 +40,7 @@ extern "C" void *__cdecl fopen(const char *path, const char *mode);
 extern "C" unsigned int __cdecl fread(void *data, unsigned int size, unsigned int count, void *file);
 extern "C" int __cdecl fclose(void *file);
 
-/* the program's own image: its start and end */
+/* the program's own image: its start and the end of its text on Linux, the whole image on Windows */
 #ifdef __ELF__
 extern "C" char __executable_start[];
 extern "C" char etext[];
@@ -123,7 +123,7 @@ static const own_call g_calls[] = {
 	{"ioctlsocket", (const void *)&ioctlsocket},
 };
 
-/* a handle of the runtime's table: 0x1000 + 4 * index (README, "Handles") */
+/* a handle of the runtime's table: 0x1000 + 4 * index (docs/calls.md, "Handles") */
 static bool runtime_handle(HANDLE handle)
 {
 	unsigned long value = (unsigned long)handle;
@@ -156,7 +156,8 @@ static DWORD __stdcall worker(void *parameter)
 	return (DWORD)(unsigned long)parameter;
 }
 
-/* first: the tick count starts when the runtime first reads the clock (Windows's counts from the machine's start) */
+/* Checks the runtime's tick count, performance counter and sleep interval.
+   The tick count starts at the first GetTickCount call (Windows's counts from the machine's start). */
 static void test_clock()
 {
 	DWORD first_tick = GetTickCount();

@@ -14,8 +14,8 @@ It starts an existing program with no visible window. `keys.py` uses the same st
         --wine-prefix WINEFOLDER --data FOLDER --xbe FILE
     python3 port/longrun/trouble.py --list
 
-`--only` takes case names from the tables below. `--place` selects a place within a `closes` case,
-for example `--only closes-menus --place title`. `rules/places.py` lists the exact spellings.
+`--only` takes case names from the tables below. `--place` selects a place within a `closes` case, for example
+`--only closes-menus --place title`, or who begins in `gamepads`. `rules/places.py` lists the exact spellings.
 `--jobs` sets how many copies can run at once, two by default.
 
 `--out DIR` gives each start a folder with the program's output and the player's `events.tsv`.
@@ -36,6 +36,8 @@ the campaign as the start before left them, goes on to the next place and closes
 
 | Case | What is done | What must come of it |
 | --- | --- | --- |
+| `gamepads`, `gamepad first` | the keyboard is there, and a gamepad is switched on at the title. Gamepads go and come back in the main menu, the settings, the sign-in, the lobby, a split screen game, a level, its opening scene and its pause screen; two are out at once; new ones come in the middle of a game, and a fourth beside the keyboard | whoever presses first is player one; the game asks for a player's gamepad as the [table below](#what-the-game-asks-for-when-a-gamepad-goes) says, and for nobody else's; A closes the question; the sticks are read afterwards; the fourth plays for the keyboard's player, and when it goes a key answers for it |
+| `gamepads`, `keyboard first` | somebody begins with the keyboard, and a friend comes with a gamepad and plays along on one screen; that gamepad goes and comes back in the game | the gamepad is player two and moves nothing in player one's menu; the rest as above |
 | `sleep-stop` | the program stopped for 40 seconds and let go again, as a laptop's lid does it: in the main menu, a loading screen, the opening scene, a level with the stick held, its pause screen, a split screen game | the game is where it was, at 30 ticks a second at the most: it neither goes on in its sleep nor makes up for it; the pause screen still stands |
 | `sleep-night` | the steady clock eight hours further on in the same places, the program not stopped (Windows counts a sleep that way) | the same |
 | `card` | the sound card gone in a level for 8 seconds and back; gone for 3 and back with six speakers; and back with two | the game goes on meanwhile, one line says that the card is gone and one that a card plays again (the first time; all are counted at the end), sounds play after it |
@@ -68,6 +70,13 @@ what can still be lost if the program ends during that write.
   begins the scene when a player steps into it is made as large as the level. All else the level does itself.
 - `host/stand_in_clock.c` is loaded before the C library and adds the seconds in a file to the steady clock,
   for its readers and its waits.
+- The gamepads of `gamepads` and `keys-own` are made by `pads.py`, and the port finds, reads and loses them by itself.
+  For the Linux program they are terminal pairs in the folder that `HALO2_PORT_INPUT_DIR` names, and
+  `host/stand_in_pads.c`, loaded before the C library, answers for them as a gamepad's driver does. The Windows program
+  gets another gamepad library than the system's (`HALO2_PORT_GAMEPAD_LIBRARY`): `host/stand_in_pads_windows.c`, which
+  reads the gamepads' states from a file.
+- A press stays down until the game has read it, or for five seconds past its time. The game reads a gamepad once a frame
+  and can miss a shorter press on a busy machine.
 - `host/stand_in_card.c` is the sound test's stand-in for the sound server's library, or for Windows's wave
   output, with a card that is taken away when a file asks for it. The same file can ask it to end the
   program in the middle of a save. So the program ends itself, and nothing has to be ended from outside.
@@ -81,7 +90,7 @@ which counts the game's waits.
 
 ## What the game asks for when a gamepad goes
 
-The [plugs plan](evening.md) tries these cases. A gamepad is required if a player is signed in on it
+The case `gamepads` tries these. A gamepad is required if a player is signed in on it
 or a window needs it (`controller_flag_for_reconnect` in `src/player_slot_state.cpp`).
 
 | where | a required gamepad | a gamepad nobody needs |

@@ -1,38 +1,39 @@
-/* port/graphics/host/fraction_test.c: the numbers a depth word passes
-   through on the Vulkan backend, worked out on the processor for every
-   24-bit word; and the inverse, the square root and the quotients that the
-   shaders make in exact steps.
+/* port/graphics/host/fraction_test.c: a host test that test.py runs to check the Vulkan backend's depth
+   conversions on the processor for every depth word, and the inverse, square root and quotients that
+   the shaders make in exact steps.
 
    A depth buffer of the card holds a word as a fraction. The shaders, the
    clear and the copies from and to the game's memory must make the same
    fraction of the same word, bit for bit, on every card, or a pass that
    asks for an equal depth misses. A card may round a division some steps
-   of the last place away from the true quotient, so none of them divides:
+   of the last place away from the true quotient, so the exact shaders make the fraction without division:
    - a floating-point depth buffer holds the word times 2 to the power
      -24, which is exact, and its 24 bits come back by a shift;
    - a 24-bit depth buffer is handed the nearest float to the word over
-     the largest word, made of two exact products and their sum.
+     the largest word, made of two products and their sum, the first product exact.
    Each is held here against the plain division. So is what a card would
    make of that division if it multiplied by the reciprocal: the count of
    words that go wrong is printed, and is why no shader divides here.
 
    The inverse in exact steps (graphics_shader_spirv.c's port_nearest_inverse, the
-   same steps here in C) takes any quotient within some steps of the true
-   one and gives the nearest float to it, from whole numbers alone. It is
-   held against the processor's own division for each of the 8,388,608
-   fractions a number can have, with the first quotient pushed up to three
-   steps below the true one and four above it, and with that of a card's
-   reciprocal, which is a step up at times (port_card_inverse); then for
-   random numbers of all sizes and both signs.
+   same steps here in C) corrects a nearby quotient to the nearest float
+   using whole numbers within its exponent and error limits. Outside those
+   limits it keeps the first quotient. It is held against the processor's
+   own division for each of the 8,388,608 fractions a number can have,
+   with the first quotient pushed up to three steps below the true one
+   and four above it, and with that of a card's reciprocal, which is a
+   step up at times (port_card_inverse); then for random numbers of both
+   signs with biased exponents from 1 through 252.
    The square root (port_nearest_root) is held against the processor's for the
    same fractions at an odd and an even exponent, from ten steps below to ten
-   above, then for random numbers of all sizes.
+   above in steps of five, or steps of one for every sixteenth input, then
+   for random positive normal numbers.
 
-   A whole number over one of the constants a texel's bytes, bits or
-   halves are divided by (255, 63, 31, 15, 127, 127.5, 65535, 32767) is
-   made the depth buffer's way, of two products and their sum
-   (graphics_shader.h's PORT_OVER_255 and its like); every such number is held
-   here against the plain division. */
+   A whole number, or also a half-integer for 127.5, over one of the constants
+   a texel's bytes, bits or halves are divided by (255, 63, 31, 15, 127,
+   127.5, 65535, 32767) is made the depth buffer's way, of two products
+   and their sum (graphics_shader.h's PORT_OVER_255 and its like); every
+   such number is held here against the plain division. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -116,7 +117,7 @@ static inline float root(float x, float near)
 	return float_of(start + (steps - 0x800000u));
 }
 
-/* Compare the shader's shift with the processor's rounding on a sample
+/* Compares the shader's shift with the processor's rounding on a sample
    of floats, including values between depth steps, negatives and NaN. */
 static void other_floats(void)
 {
@@ -205,8 +206,9 @@ static void roots(void)
 	test_check("the square root in exact steps is the processor's for every fraction and for numbers of all sizes", !wrong);
 }
 
-/* Check that the first product is exact and the sum matches division.
-   The inputs for 127.5 include half-integers. */
+/* Checks division by each constant the shaders use for texels by multiplying by its reciprocal in two parts.
+   The first product must be exact and the sum must match division bit for bit. The inputs for 127.5
+   include half-integers. */
 static void over_constants(void)
 {
 	static struct { char const *name; double from, to, step; float over, part[2]; } const kinds[] = {

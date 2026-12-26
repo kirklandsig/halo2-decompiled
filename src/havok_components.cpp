@@ -2354,6 +2354,7 @@ struct s_component_node_body_model
 // @retail 0x1cfe70
 long havok_component_last_mapped_body(s_havok_component *component, long node_index)
 {
+#if !GAME_BUILD // The result does not need this search, which never ends if neither the node nor its parent has a body.
 	s_component_transform_definition *definition = (s_component_transform_definition *)g_tag_instances[
 		((s_component_transform_header *)g_object_headers->data)[component->object_index & 0xffff].object->definition_index & 0xffff].bytes;
 	s_component_collision_model_link *model = (s_component_collision_model_link *)g_tag_instances[definition->model_index & 0xffff].bytes;
@@ -2384,6 +2385,7 @@ long havok_component_last_mapped_body(s_havok_component *component, long node_in
 				break;
 		}
 	}
+#endif
 	long result = NONE;
 	for (long i = 0; i < component->rigid_bodies.size; i++)
 	{

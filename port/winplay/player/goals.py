@@ -27,7 +27,7 @@ class Goals:
         self.ways, self.ways_off = None, None       # the one used now; why it is not used in this level
         self.rereads = []                           # when it was read again, and the volumes whose ways had changed
         self.frame, self.frame_from = None, None    # the player's start: (centre, facing in radians); where that is from
-        self.frame_read, self.frame_last = None, None   # the run's own settled read of it; the read before that
+        self.frame_read, self.frame_last = None, None   # the run's own settled read of it; the latest read taken
         self.frame_first, self.frame_over = None, False     # since when one is waited for; whether it is given up
         self.hold, self.holds, self.held_done = None, [], set()     # the hold that is on; each one's note; those over
         self.early, self.earlies = {}, []           # the waits not gone for yet; each one's note
@@ -74,7 +74,7 @@ class Goals:
 
     def reread_ways(self, second):
         """The way file read again when it has changed, so a way learnt from one run can be given to another that is still on
-        its way there. One that cannot be read leaves the ways as they are."""
+        its way there. An unreadable file leaves the ways as they are. A removed goal can end the current search and wait."""
         path = self.ways.get("path") if self.ways else None
         if path is None:
             return
@@ -107,15 +107,15 @@ class Goals:
     # ---- the player's start frame
 
     def frame_place(self, point):
-        """A world point in the start frame, rounded; as it is where there is no frame."""
+        """A point in the start frame, or in the world where there is no frame, rounded either way."""
         if point is None:
             return None
         return [round(x, 2) for x in (world_to_frame(self.frame, point) if self.frame is not None else point)]
 
     def note_frame(self, second, r):
-        """Return True once two successive reads agree on horizontal position and facing.
-        The first view may still face the default direction. Use the settled read as the start frame
-        unless the file supplies one, in which case report the difference."""
+        """Records the player's start frame, or reports the difference from the one in the way file.
+        Returns True once successive reads agree on horizontal position and facing.
+        The first view may still face the default direction."""
         if self.frame_read is not None:
             return True
         centre, turned = list(r["unit centre"]), angles(r["direction"])[1]
@@ -159,7 +159,7 @@ class Goals:
         return [middle[0], middle[1], at["box"]["position"][2] + PLAN_OVER_FLOOR]
 
     def answer_plans(self, second):
-        """Submit each "FROM TO" request in PLAN_ASK and collect any answers that are ready.
+        """Submit up to PLAN_ASKS nonblank lines of "FROM TO" requests from PLAN_ASK and collect ready answers.
         Append answers and rejected requests to PLAN_TOLD. Both files are in the run's folder.
         Answer coordinates use the player's start frame so they can go straight into a way file."""
         if self.plan_ask is None or self.planner is None or self.frame is None or self.unit_at is None:
@@ -180,7 +180,8 @@ class Goals:
                 f.write("".join(line + "\n" for line in told))
 
     def take_asked(self):
-        """The lines of the file given to the planner; what is wrong with the others."""
+        """Submits requests for ways from PLAN_ASK to the planner and returns any errors.
+        Deletes the file after reading it and considers only the first PLAN_ASKS nonblank lines."""
         with open(self.plan_ask) as f:
             lines = [line.split() for line in f if line.strip()]
         os.unlink(self.plan_ask)

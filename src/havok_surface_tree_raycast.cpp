@@ -138,7 +138,11 @@ struct s_havok_ray_walk_state
 	long depth;
 	float scale;
 	long key_base;
+#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
+	long values[4];
+#else
 	long values[1];
+#endif
 };
 
 // Both endpoints use the coordinates of the current tree level.

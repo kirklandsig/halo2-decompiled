@@ -1,6 +1,6 @@
-/* port/macos/sound/darwin.h: put in front of each file of port/sound that
-   build.py compiles for macOS (-include), so that the files stay as they are.
-   The comment over each name says which file needs it. */
+/* port/macos/sound/darwin.h: supplies the thread, rounding and symbol definitions
+   that let the sound device and its test drivers build unchanged on macOS.
+   build.py includes it with -include. Each comment names the file that needs the definition. */
 #ifndef PORT_MACOS_SOUND_DARWIN_H
 #define PORT_MACOS_SOUND_DARWIN_H
 #include <fenv.h>

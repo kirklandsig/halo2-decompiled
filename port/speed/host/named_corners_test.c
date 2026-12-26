@@ -1,8 +1,7 @@
 /* port/speed/host/named_corners_test.c: a draw made from its different vertices
-   (port_assemble_named in graphics_triangles.c) against the device's way with
+   (port_assemble_named in graphics_triangles_named.c) against the device's way with
    the whole list of triangles. A host C test of port/speed/test.py's. It links
-   without the pixel stage, whose near and far planes are its own
-   (test_corners.h).
+   without the pixel stage, whose counts are its own.
 
    Random draws of every primitive the cull takes: 3 to 90 corners that name up
    to 40 vertices again and again, or each vertex once. A cut touches some
@@ -10,7 +9,8 @@
    that is no number. Every cull mode, each depth test, the depth clip on and
    off, and rectangles that leave many triangles outside. In one draw of six
    most corners lie before the near plane, as those of a large mesh do that
-   reaches behind the player.
+   reaches behind the player. One draw of forty is of points or lines, or has too
+   few corners for a triangle: the call must give those back.
 
    The device's way: the list written out, port_assemble, the cut its depth test
    takes, the cull, the guard lines, every corner at its 1/256 step. Where the
@@ -22,33 +22,62 @@
    Where it does not answer, the vertices must be as they were and nothing
    counted.
 
-   port_assemble itself leaves out the triangles wholly before the near plane
-   where the device cuts on w, which needs a depth target. So the device's way
-   goes without one first, with every such triangle put together, and then with
-   one. Both must leave the same list and counts.
-
    Argument 1: how many draws; 2: a fault put in on purpose, which must be told:
    1 the places read before the step, 2 a triangle's corners turned round, 3 the
-   rectangle a pixel in, 4 the depth target there where the device cuts at the
-   eye alone.
+   rectangle a pixel narrower on its left and right.
 
    Prints "named_corners: <draws> draws, <given> given, <cut> of them with a
    cut triangle, <triangles> triangles, <past> past a side, <refused> refused,
-   <before> left out before the near plane, <wrong> wrong". */
+   <wrong> wrong". */
 
-#include "test_corners.h"
+#include <math.h>
+#include <stdio.h>
 
-/* graphics_triangles.c's */
-int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
-	unsigned const *order, unsigned count, struct port_pixel_state const *pixel, int pixel_on, DWORD const rectangle[4],
-	unsigned (**places)[3], unsigned made[5]);
-unsigned port_named_inside(unsigned made);
+#define TEST_PART 24
+#include "test_random.h"
+#include "test_target.h"
 
-/* (any depth target is one the device can read) */
-int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out)
+/* the pixel stage's counts: this test links without it */
+struct port_pixel_counts port_pixel_counts;
+static float test_near;      /* the depth test's near plane; 0 takes the default of 1 */
+
+/* the device's near plane (graphics_target_draw.c) */
+static float test_new_near(void)
 {
-	memset(out, 0, sizeof(*out));
-	return surface != NULL;
+	test_near = test_next(2) ? 0.0f : 0.05f;
+	return test_near > 0.0f ? test_near : 1.0f;
+}
+
+/* a corner with any numbers but a place on a window SPREAD wide, begun ASIDE
+   of its edge, at or past the NEAR plane */
+static void test_corner(struct port_vertex_out *v, float spread, float aside, float near)
+{
+	float *parts = (float *)v;
+	unsigned k;
+	for (k = 0; k < sizeof(*v) / sizeof(float); k++)
+		parts[k] = test_part() * 100.0f;
+	v->x = test_part() * spread - aside;
+	v->y = test_part() * spread - aside;
+	v->z = test_part() * 16777215.0f;
+	v->w = near + test_part() * 1000.0f;
+}
+
+/* the triangle of the corners PLACE names */
+static void test_triangle(struct port_vertex_out const *v, unsigned const place[3], struct port_triangle *own)
+{
+	unsigned k;
+	for (k = 0; k < 3; k++)
+	{
+		struct port_vertex_out const *c = &v[place[k]];
+		own->x[k] = c->x;
+		own->y[k] = c->y;
+		own->z[k] = c->z;
+		own->w[k] = c->w;
+		own->fog[k] = c->fog;
+		memcpy(own->color[k], c->color, sizeof(own->color[k]));
+		memcpy(own->specular[k], c->specular, sizeof(own->specular[k]));
+		memcpy(own->texture[k], c->texture, sizeof(own->texture[k]));
+	}
 }
 
 /* a corner that a cut touches, or one with no place */
@@ -96,14 +125,13 @@ static void test_counts(unsigned long to[6])
 	to[5] = port_pixel_counts.guard_cut;
 }
 
-/* the device's way with a draw's list, to the cull: the triangles left, in
-   *AT; *TOGETHER is how many port_assemble put together */
+/* the device's way with a draw's list, to the cull: the triangles left, in *AT */
 static unsigned test_device(D3DPRIMITIVETYPE kind, struct port_vertex_out const *list, unsigned count,
 	struct port_pixel_state const *pixel, float near, struct port_triangle a[512], struct port_triangle b[4096],
-	struct port_triangle **at, unsigned *together)
+	struct port_triangle **at)
 {
 	static struct port_triangle between[2048];
-	unsigned made = *together = port_assemble(kind, list, count, a, 512, 1.0f, 0);
+	unsigned made = port_assemble(kind, list, count, a, 512, 1.0f, 0);
 	*at = a;
 	if (pixel->depth == 2)
 	{
@@ -129,7 +157,8 @@ struct test_draw
 {
 	D3DPRIMITIVETYPE kind;
 	unsigned different, count, order[128];
-	int by_name, depth;          /* depth: the device's setting, which the pixel state may lack */
+	int by_name, no_triangle;
+	int depth;                   /* the device's setting, which the pixel state may lack */
 	float near;
 	struct port_vertex_out corners[4096], kept[128], list[128];
 	struct port_pixel_state pixel;
@@ -138,7 +167,7 @@ struct test_draw
 
 struct test_totals
 {
-	unsigned long given, refused, cuts, triangles, pasts, shorts, wrong;
+	unsigned long given, refused, cuts, triangles, pasts, wrong;
 };
 
 static void test_random_corners(struct test_draw *d, int odd, int behind, float spread)
@@ -179,6 +208,11 @@ static void test_random_draw(struct test_draw *d)
 	behind = test_next(6) == 0;
 	d->count = d->by_name ? 3 + test_next(88) : d->different;
 	d->kind = (D3DPRIMITIVETYPE)kinds[test_next(sizeof(kinds) / sizeof(kinds[0]))];
+	d->no_triangle = test_next(40) == 0;
+	if (d->no_triangle && test_next(2))
+		d->kind = (D3DPRIMITIVETYPE)(1 + test_next(3));   /* points, lines, primitive 3 */
+	else if (d->no_triangle)
+		d->count = test_next(3);
 	d->depth = (int)test_next(3);
 	spread = test_next(2) ? 600.0f : 2600.0f;
 	d->near = test_new_near();
@@ -214,42 +248,16 @@ static int test_nowhere(struct test_draw const *d)
 	return 0;
 }
 
-/* the device's way once more, now with the triangles before the near plane left
-   out as the list is put together. The first time put TOGETHER triangles
-   together, left LEFT of them in WHOLE and took the counts from BEFORE to
-   AFTER: this one must leave the same and add the same. *SHORTS grows by those
-   left out */
-static int test_shorter_list(struct test_draw const *d, int fault, struct port_triangle const *whole, unsigned left,
-	unsigned together, unsigned long const before[6], unsigned long const after[6], unsigned long *shorts)
+/* the triangles port_assemble_named made against the device's, NOW, whose places
+   are stepped as the device steps them; *PAST: how many lie past a side */
+static int test_same_triangles(struct test_draw const *d, struct port_triangle *now, struct port_named_triangles const *named,
+	int fault, unsigned *past)
 {
-	static struct port_triangle a[512], b[4096], *also;
-	unsigned long again[6];
-	unsigned fewer, i;
-	int same;
-	/* (a draw on w with no depth target has no depth test) */
-	if (d->depth != 2 || d->pixel.depth == 2 || fault == 4)
-		port_graphics.depth_target = (struct D3DSurface *)(void *)&d->pixel;
-	same = test_device(d->kind, d->list, d->count, &d->pixel, d->near, a, b, &also, &fewer) == left;
-	port_graphics.depth_target = NULL;
-	test_counts(again);
-	same = same && !fewer == !together && fewer <= together && memcmp(whole, also, left * sizeof(*whole)) == 0;
-	/* (the guard lines' count is the last: they are not asked again) */
-	for (i = 0; i < 5; i++)
-		same &= again[i] - after[i] == after[i] - before[i];
-	*shorts += together - fewer;
-	return same;
-}
-
-/* the triangles port_assemble_named made at PLACES against the device's, NOW,
-   whose places are stepped as the device steps them; *PAST: how many lie past
-   a side */
-static int test_same_triangles(struct test_draw const *d, struct port_triangle *now, unsigned (*places)[3], unsigned made, int fault,
-	unsigned *past)
-{
+	unsigned (*corners)[3] = named->corners;
 	struct port_triangle own;
 	unsigned i, k;
 	int same = 1;
-	for (i = 0; i < made; i++)
+	for (i = 0; i < named->count; i++)
 	{
 		for (k = 0; k < 3 && fault != 1; k++)
 		{
@@ -258,9 +266,9 @@ static int test_same_triangles(struct test_draw const *d, struct port_triangle *
 		}
 		if (same)
 		{
-			unsigned turned[3] = { places[i][0], places[i][1], places[i][2] };
+			unsigned turned[3] = { corners[i][0], corners[i][1], corners[i][2] };
 			if (fault == 2 && i == 7)
-				turned[0] = places[i][1], turned[1] = places[i][0];
+				turned[0] = corners[i][1], turned[1] = corners[i][0];
 			test_triangle(d->corners, turned, &own);
 			same = memcmp(&own, &now[i], sizeof(own)) == 0;
 		}
@@ -269,18 +277,20 @@ static int test_same_triangles(struct test_draw const *d, struct port_triangle *
 	return same;
 }
 
-/* the same once those past a side are taken out */
-static int test_same_inside(struct test_draw const *d, struct port_triangle const *now, unsigned (*places)[3], unsigned made,
-	unsigned past)
+/* Checks that port_named_inside leaves the same triangles in the same order
+   as the device after removing those more than a pixel past a side of the rectangle.
+   It removes them from NAMED's corner list in place. */
+static int test_same_inside(struct test_draw const *d, struct port_triangle const *now,
+	struct port_named_triangles const *named, unsigned past)
 {
 	struct port_triangle own;
 	unsigned i, k = 0;
-	if (port_named_inside(made) != made - past)
+	if (port_named_inside(named) != named->count - past)
 		return 0;
-	for (i = 0; i < made; i++)
+	for (i = 0; i < named->count; i++)
 		if (!test_past(&now[i], d->rectangle))
 		{
-			test_triangle(d->corners, places[k++], &own);
+			test_triangle(d->corners, named->corners[k++], &own);
 			if (memcmp(&own, &now[i], sizeof(own)) != 0)
 				return 0;
 		}
@@ -292,12 +302,13 @@ static void test_one(struct test_draw *d, int fault, struct test_totals *all)
 {
 	static struct port_triangle a[512], b[4096], now[2048], *whole;
 	unsigned long before[6], ours[6], theirs[6];
-	unsigned (*places)[3] = NULL, answer[5] = { 0 }, left, made, together, past = 0, i;
+	struct port_named_triangles named;
+	unsigned left, made, past = 0, i;
 	int good, answered;
 	test_random_draw(d);
 	test_counts(before);
 	answered = port_assemble_named(d->kind, d->corners, d->different, 4096, d->by_name ? d->order : NULL, d->count, &d->pixel, 1,
-		d->rectangle, &places, answer);
+		d->rectangle, &named);
 	test_counts(ours);
 	if (!answered)
 	{
@@ -306,19 +317,18 @@ static void test_one(struct test_draw *d, int fault, struct test_totals *all)
 		return;
 	}
 	all->given++;
+	all->wrong += d->no_triangle;
 	all->cuts += memcmp(before + 1, ours + 1, 5 * sizeof(ours[0])) != 0;
-	port_graphics.depth_target = NULL;
-	left = test_device(d->kind, d->list, d->count, &d->pixel, d->near, a, b, &whole, &together);
+	left = test_device(d->kind, d->list, d->count, &d->pixel, d->near, a, b, &whole);
 	made = port_clip_guard(whole, left, now, PORT_GUARD);
 	test_counts(theirs);
-	good = test_shorter_list(d, fault, whole, left, together, ours, theirs, &all->shorts) && made == answer[0] &&
-		left == answer[1] && test_nowhere(d) == (int)answer[4];
+	good = made == named.count && left == named.before_guard && test_nowhere(d) == named.nowhere;
 	for (i = 0; i < 6; i++)
 		good &= theirs[i] - ours[i] == ours[i] - before[i];
 	if (fault == 3)
 		d->rectangle[0]++, d->rectangle[2]--;
-	good &= test_same_triangles(d, now, places, made, fault, &past);
-	good = good && past == answer[2] && test_same_inside(d, now, places, made, past);
+	good = good && test_same_triangles(d, now, &named, fault, &past);
+	good = good && past == named.past && test_same_inside(d, now, &named, past);
 	all->triangles += made;
 	all->pasts += past;
 	all->wrong += !good;
@@ -340,7 +350,6 @@ int main(int argc, char **argv)
 	for (d = 0; d < draws; d++)
 		test_one(&draw, fault, &all);
 	printf("named_corners: %lu draws, %lu given, %lu of them with a cut triangle, %lu triangles, %lu past a side, %lu refused, "
-		"%lu left out before the near plane, %lu wrong\n", draws, all.given, all.cuts, all.triangles, all.pasts, all.refused,
-		all.shorts, all.wrong);
+		"%lu wrong\n", draws, all.given, all.cuts, all.triangles, all.pasts, all.refused, all.wrong);
 	return all.wrong != 0;
 }

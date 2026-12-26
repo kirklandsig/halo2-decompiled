@@ -2,7 +2,7 @@
    (saves_test.cpp): a virus scanner that looks at the new file of a save as
    soon as it is closed. */
 
-/* Give the new campaign file a different program's suffix so it looks like a leftover at startup. */
+/* Renames the new campaign file to look like one another program left behind at startup. */
 static bool leave_new_file()
 {
 	WIN32_FIND_DATA data;
@@ -27,7 +27,8 @@ static bool leave_campaign_for_restart(DWORD number)
 	return good && leave_new_file();
 }
 
-/* Opening the campaign checks this program's .port-new file.
+/* Tests recovery when a virus scanner holds the new campaign file against reads and renames.
+   Opening the campaign checks this program's .port-new file.
    Listing saves also finds files left by other programs. */
 static void scanner()
 {

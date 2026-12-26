@@ -1,4 +1,4 @@
-/* port/graphics/graphics_log.c: print device messages to standard error
+/* port/graphics/graphics_log.c: prints device messages to standard error
    at most once per message address. */
 
 #define _GNU_SOURCE

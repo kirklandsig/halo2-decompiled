@@ -116,10 +116,9 @@ void sound_accumulate(struct sound_pair *dest, const struct sound_pair *in, unsi
     }
 }
 
-/* A glide goes in a straight line. glide_back is the part of the way that is
-   still to go at frame K of a glide of TOTAL frames, where UNIT is one
-   frame's part, 1.0 / TOTAL: nothing at the last frame and after it.
-   glide_gain is the gain at that point. */
+/* Gives the fraction of a straight-line glide still to go at frame K, zero
+   at the last frame and after it. UNIT is one frame's share of the TOTAL
+   frames. glide_gain gives the gain at that point. */
 static double glide_back(unsigned k, unsigned total, double unit)
 {
     return k < total ? (double)(total - 1 - k) * unit : 0;
@@ -158,10 +157,9 @@ static void accumulate_path(struct sound_pair *dest, const struct sound_pair *in
         sound_accumulate(dest, in, frames, gain->to, ch);
 }
 
-/* The same for one speaker in the middle, the centre or LOW_FREQUENCY, which
-   takes the mean of the two sides. They can differ even in a sound of one
-   channel: an input buffer sums placed voices, whose sides have gains of
-   their own. */
+/* Adds the mean of the two sides after their gains to the center or low
+   frequency speaker's sum. Even a mono input buffer can carry different
+   samples on each side, since it sums placed voices with gains of their own. */
 static void accumulate_middle(struct sound_pair *dest, const struct sound_pair *samples, unsigned frames,
                               const struct path_gain *gain, int low_frequency)
 {
@@ -182,12 +180,11 @@ static void accumulate_middle(struct sound_pair *dest, const struct sound_pair *
     }
 }
 
-/* With six speakers a speaker bin has a channel of its own (struct sound_mix).
-   Gives the sums that BIN goes into and turns GAIN, the levels of the two
-   sides, into its gain there: a corner takes the level of its side, the
-   centre and the low frequency the mean of the two. Gives NULL for any other
-   bin, which goes to the front pair as with two speakers (fold), and leaves
-   GAIN as it was. */
+/* Returns the pair of sums in struct sound_mix that holds BIN's channel in a six-speaker mix.
+   Converts the two levels in GAIN to a gain for that channel alone. A corner takes its side's level.
+   The center and low-frequency channels take the mean of both.
+   For other bins it returns NULL and leaves GAIN unchanged. The caller uses fold to route them
+   to the front pair as in a two-speaker mix. */
 static struct sound_pair *own_speaker(struct sound_mix *mix, DWORD bin, struct sound_pair *gain)
 {
     double middle = (gain->left + gain->right) / 2;
@@ -237,9 +234,11 @@ static int positional_bin(DWORD bin)
 
 /* The rooms' bin. It takes a 3D voice at its distance's gain, the same on both
    sides, so a room hears a source as loud whichever way the listener faces.
-   That is the game's own rule: where it shares a sound among the four corners
-   itself, it gives this bin the root of the four levels' squares added up,
-   with an offset (sound_driver_channel_update, add_sends). */
+   A room averages the two sides, so the pan alone gives it only 0.7071 of
+   the source's level straight ahead and 0.5 directly to one side.
+   That is why the port follows the game's own rule: where it shares a sound
+   among the four corners itself, it gives this bin the root of the four
+   levels' squares added up, with an offset (sound_driver_channel_update, add_sends). */
 static int rooms_bin(DWORD bin)
 {
     return bin == bin_rooms;
@@ -338,9 +337,9 @@ static int glide_sounding(const struct sound_glide *glide, unsigned route, uint3
     return 0;
 }
 
-/* A route whose level is nothing and has arrived there. All its paths, also
-   those that its bin does not use, stay known at zero, so a level that comes
-   back glides up from nothing. Gives the paths. */
+/* Sets all of a silent route's target gains to zero and gives the bits of its paths.
+   The bits include even the paths its bin does not use, so a level that
+   comes back can glide up from nothing. */
 static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
 {
     for (unsigned path = route_paths * route; path < route_paths * route + route_paths; ++path) {
@@ -350,25 +349,18 @@ static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
     return all_paths(route);
 }
 
-/* Two speakers, and a sound of one channel whose list has corners in front and
-   behind: a 3D voice, whose SPLIT is given, a sound that the game shares among
-   the corners itself (add_sends), or another player's voice
-   (voice_observer_compute_mix_bins). The front and the rear of a side come out
-   of one speaker then. They carry the same samples, which would add up by
-   their size, to as much as 1.21 times the sound's level.
+/* Gives each side's scale for combining a mono voice's front and rear bins on two speakers.
+   SPLIT gives the front and rear shares of a 3D voice. For other voices the game sets the shares
+   in add_sends or voice_observer_compute_mix_bins. With no front or no rear corner listed,
+   both scales are zero and fold supplies the shares.
 
-   The game counts a sound at four speakers as the root of their squares added
-   up (sound_driver_channel_update), and its own sends for two speakers move a
-   sound from behind to the front as loud as it is and never give it to both
-   (add_source_mixbins, add_effect_sends_split). So the shares of a side are
-   scaled to come to that root, and a placed sound is as loud on two speakers
-   wherever it stands.
+   Both bins carry the same samples. Adding their levels can give up to 1.21 times the sound's level.
+   The scale brings each side's sum to the square root of the sum of squares, as sound_driver_channel_update
+   measures the level across four speakers. On two speakers add_source_mixbins moves a rear sound to the
+   front at full level, and add_effect_sends_split omits the rear sends.
 
-   Gives the scale of each side, or 0 for a voice that has no corner in front
-   or none behind, whose shares are fold's. A side with a rear corner alone
-   keeps that one's level: the list of a player's voice loses its quietest bin
-   and gets it back as the voice moves, and that must not be a jump by fold's
-   3 dB. */
+   With a front bin listed, a lone rear bin on either side keeps its level. Otherwise a player's voice
+   jumps by fold's 3 dB as its quietest bin drops out or returns. */
 static struct sound_pair front_and_rear(const struct voice_settings *v, const struct front_rear *split)
 {
     double front[2] = {0, 0}, rear[2] = {0, 0};
@@ -408,7 +400,8 @@ struct route_block {
     int moved, sounded;     /* any path's gain moved, any route had a level */
 };
 
-/* glide_path for a path of this block, noted in the block's record. */
+/* Gives PATH's gain for this block on its way to TO. With glides enabled,
+   records that the path was routed and flags the block if its target gain moved. */
 static struct path_gain block_gain(struct route_block *block, unsigned path, struct sound_pair to)
 {
     struct path_gain gain;
@@ -416,8 +409,8 @@ static struct path_gain block_gain(struct route_block *block, unsigned path, str
     return gain;
 }
 
-/* The rooms' bin. The sends to the two rooms glide each by itself, since each
-   room has a loss with distance of its own. */
+/* Adds the block to the send for each active room. The sends glide
+   separately since each room has a loss with distance of its own. */
 static void route_to_rooms(struct route_block *block, unsigned route, enum output_side channel,
                            struct sound_pair gain)
 {
@@ -585,8 +578,8 @@ void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsi
     sound_route_paths(mix, &input, samples, samples, frames);
 }
 
-/* A route that joins a talker's list while it plays (voice_source.c). It has
-   been silent until then, so its level glides up from nothing. */
+/* Sets the starting gain of a new route in a talker's list to zero (voice_source.c).
+   If the talker is playing continuously with glides enabled, its level glides up from nothing. */
 void sound_glide_joins(struct sound_glide *glide, unsigned route, DWORD bin)
 {
     glide->bin[route] = bin;

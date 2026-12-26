@@ -80,7 +80,7 @@ uint32_t port_uniform(struct port_fragment *f, int index, int part)
 	return port_extract(s, vector, part);
 }
 
-/* the vector whole */
+/* Loads a whole vector from the draw's uniform block. */
 uint32_t port_uniform_vector(struct port_fragment *f, int index)
 {
 	struct port_spirv *s = &f->s;
@@ -289,8 +289,8 @@ void port_fragment_uniforms(struct port_fragment *f)
 	PORT_OP(s, &s->notes, OP_DECORATE, f->uniform, DECORATION_BINDING, 4);
 }
 
-/* the stages' textures, and what their texel reads need. An image is a flat one, or one of layers: a cube map's six
-   faces, a volume's slices */
+/* the stages' textures, and what their texel reads need. For reads by hand a cube map's six faces or a volume's
+   slices are layers of a flat image */
 void port_fragment_textures(struct port_fragment *f)
 {
 	struct port_shader_key const *key = f->key;
@@ -382,7 +382,7 @@ static void port_fragment_corners(struct port_fragment *f)
 	PORT_OP(s, &s->notes, OP_DECORATE, f->corners, DECORATION_BINDING, 5);
 }
 
-/* the images the draw writes, read back as input attachments (dimension SubpassData, without a sampler): with
+/* the draw's targets, read back as input attachments (dimension SubpassData, without a sampler): with
    key->blend the target's colour, binding 6, the first of them; with key->depth_read the depth buffer's depth part,
    binding 7, the second */
 static void port_fragment_targets(struct port_fragment *f)
@@ -473,9 +473,9 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 		PORT_OP(s, &s->head, OP_MODE, function, 12);                       /* DepthReplacing */
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
 	PORT_OP(s, &s->code, OP_LABEL, port_new_id(s));
-	port_const_f(s, 0.0f);                 /* (every shader has it, before the numbers of its parts) */
+	port_const_f(s, 0.0f);                 /* (the zero already made for the texel reads) */
 	port_fragment_loads(f);
-	/* what can leave a pixel out goes first, so that it is spared the rest */
+	/* the stipple and depth tests go first, so that a pixel they leave out is spared the rest */
 	if (key->stipple)
 		port_shader_stipple(f, f->frag_coord);
 	if (key->depth)
@@ -518,6 +518,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 
 /* ---- a draw's shape ---- */
 
+/* Builds the part of the shader key determined by the draw's pixel state and clears the remaining fields. */
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key)
 {
 	DWORD i;

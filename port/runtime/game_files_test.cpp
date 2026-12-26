@@ -70,7 +70,7 @@ static void opens_and_says_why_not()
 		!file_ref_open(&g_other, _file_open_flag_read | _file_open_flag_silent, &error) && error == _file_open_error_path_not_found);
 }
 
-/* the folder search (file_search_list_files lists the files, not the folders) */
+/* the folder search (file_search_list_files lists only files by default) */
 static void lists_a_folder()
 {
 	file_ref_create(&g_other, false, "z:\\saves\\second.bin");
@@ -86,7 +86,7 @@ static void lists_a_folder()
 	TEST_CHECK("file_search.cpp", "file_search_list_files lists files and folders with flags 6", count == 3);
 }
 
-/* file_ref_delete sets the attributes, then deletes */
+/* file_ref_delete sets the attributes before deleting a file and removes empty folders */
 static void deletes()
 {
 	TEST_CHECK("files.cpp", "file_ref_delete deletes a file", file_ref_delete(&g_file) && !file_ref_exists(&g_file));

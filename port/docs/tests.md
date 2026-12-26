@@ -16,7 +16,7 @@ your copy of the game.
 | `python3 port/probe.py` | which game files GCC reads. For the port's Linux compiler use `--compiler clang --target msvc-elf`. Read the count of files that compile in `build/port/probe/summary.txt` |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime: the C library as the game meets it, `new` and `delete`, the reports, 40,000 random numbers printed; `--target msvc --wine` as Windows programs |
 | `python3 port/runtime/settings_test.py` | that each setting the code reads is in [Settings](settings.md) and each one there is read, that the player's file has no other than a PC needs, and that the scripts and the Python programs read it alike |
-| `python3 port/compat/float_unit_test.py` | 159 patterns with and without SSE, 20,000 inputs, the cases the compiler step must leave alone, and its list of functions |
+| `python3 port/compat/float_unit_test.py` | 162 patterns with and without SSE, 20,000 inputs, the cases the compiler step must leave alone, and its list of functions; `--arm`: the patterns on both kinds of ARM too, in an emulator |
 | `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the files' start-up code can matter: a linked Linux program is started with its own order, the other way round and mixed, stopped where `main` begins, and its variables are compared |
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
 | `python3 port/runtime/linux/test.py` | `check-pc.sh`, `play.sh` and `make-report.sh` on made-up PCs |
@@ -24,7 +24,8 @@ your copy of the game.
 | `python3 port/compat/console_results_test.py` | the game's functions against the console's results. Names after the command (`tree_cells`, `'direction*'`) run those tests alone. With no names it also checks that a playlist's name is copied before its buffer goes away |
 | `python3 port/compat/console_code_test.py --tag TAG` | first [build the console program](../../README.md#build-and-check) and link the Linux game with `--game-opt 2`. The test compares functions that use floats in `build/halo2.exe` and the Linux game on the same made-up inputs. `--all` adds the others it can call. `port/compat/console_code_runner_test.py` tests the comparison itself |
 | `python3 port/compat/two_forms_test.py` | functions with code under `GAME_BUILD`. Each case says which results must agree with that code switched on and off, and which must differ |
-| `python3 port/compat/network_limits_test.py` | network messages that say more than there is room for: the state of a running game, a request to join, a party's list, a game in the list, voices, and what happens in the game. The game's own functions refuse each |
+| `python3 port/compat/network_limits_test.py` | network messages that say more than there is room for: the state of a running game, a request to join, a party's list, a game in the list, voices, and what happens in the game. The game's own functions refuse each. `--wine` and `--arm` run the tests as Windows and ARM programs |
+| `python3 port/compat/file_limits_test.py`, `port/compat/level_limits_test.py` | the same for a file that cannot be read back or holds too much, and for a level that somebody made with more of something than the game has room for; also with `--wine` and `--arm` |
 | `python3 port/compat/same_code.py COMMIT` | no test, a comparison for a clean-up of the game's source: whether every function still makes the same code for the port as COMMIT's source does |
 | `python3 port/compat/evaluation_order_test.py` | that no result of the game's source depends on which part of an expression is worked out first, which C++ leaves to the compiler |
 | `python3 port/compat/assembly_carry_test.py` | that a register one of the game's assembly blocks sets reaches the next block, which clang does not promise; run it with a new compiler |
@@ -41,7 +42,7 @@ your copy of the game.
 | `python3 port/link/link_test.py`, `whole_test.py`, `two_programs_test.py` there | the link, then whether any function the game can reach is missing. For the third, build with `--windows` and give the test `--tag TAG`. It compares the calls each game function makes on Linux and Windows. `--plant-only` tests the comparison without a build |
 | `python3 port/link/first_start_test.py`, `port/link/player_folder_test.py` | choosing a copy of the game and testing both player folders, including simulated Linux PCs |
 | `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
-| `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the made-up player that plays an evening, closes the window and presses every key |
+| `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the made-up player that plays an evening, closes the window, pulls gamepads out and presses every key |
 | `python3 port/checks/test.py` | the checkers' marks on the game's pools, page caches, heaps and level data, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
 
 **To play the menus on your own copy**, run `python3 port/menus/run.py --data copy` with the folder

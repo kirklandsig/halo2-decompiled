@@ -5,7 +5,7 @@
    stage is read is in the parts this file includes:
 
      graphics_pixel_lanes_reads.h    the texels, each lane from its own level
-     graphics_pixel_lanes_flat.h     a flat stage's eight pixels from one level
+     graphics_pixel_lanes_flat.h     a flat stage's eight pixels, level by level
      graphics_pixel_lanes_levels.h   levels of detail; cube maps, several reads
                                      a pixel, depth maps
      graphics_pixel_lanes_dots.h     the dot-product stages
@@ -116,7 +116,7 @@ PORT_W_INLINE void PORT_W(turn_texels)(uint32_t const (*t)[4], wide_vec out[4])
 #undef PORT_W_FOUR
 #undef PORT_W_PAIR
 
-/* 1 when every lane of a weight (0 to 1, from PORT_W(floor)) is 0: then
+/* 1 when every lane of a weight (0 to 1, from PORT_W(floor)) is +0: then
    what it weighs is its first number alone, c0 + (c1 - c0) * 0, the same
    bits for any two texels (a unit that rounds down would make two texels
    of 0 weigh to -0: port_plan_wide_of keeps such a draw off this path) */
@@ -291,11 +291,11 @@ PORT_W_INLINE int PORT_W(none_of)(wide_vec const r[4], unsigned parts)
 	return port_w_bits(none);
 }
 
-/* the lanes whose values from the corners are all numbers of a usual size
-   (the two colours, the fog factor, the stages' coordinates): a sum with
-   one that is none, or is past every bound, is none of a usual size. (A
-   coordinate over a q near 0 may be past every bound too; a q of 0 stands
-   for 1, and such a lane is worked out all the same) */
+/* the lanes whose colours, fog factor and stage coordinates give a sum
+   of a usual size: a sum with one that is none, or is past every bound,
+   is none of a usual size. (A coordinate over a q near 0 may be past
+   every bound too. Lanes with such a q, including 0, are worked out
+   all the same) */
 static __attribute__((noinline)) int PORT_W(numbers)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	wide_vec const *in, wide_vec (*s)[4])
 {
@@ -333,9 +333,10 @@ static __attribute__((noinline)) int PORT_W(numbers)(struct port_pixel_plan cons
 	return port_w_bits(sound & (all < most));
 }
 
-/* PORT_W(textures) for a draw that leaves a pixel as it was where a texel
-   or a corner's colour is 0 (port_pixel_plan_dark); DARK: every live lane
-   is such a one, and what was not read by then is left out */
+/* PORT_W(textures) for a draw that leaves a pixel as it was where the
+   tested parts of a texel, two texels or a corner's color are 0
+   (port_pixel_plan_dark). DARK: every live lane is such a one, and
+   what was not read by then is left out */
 PORT_W_INLINE int PORT_W(textures_dark)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	wide_vec const *in, wide_vec const lods[PORT_TEXTURE_STAGES], int live, unsigned band, wide_vec (*s)[4], int *dark)
 {
@@ -379,8 +380,7 @@ PORT_W_INLINE int PORT_W(textures_dark)(struct port_pixel_plan const *plan, stru
 
 #include "graphics_pixel_lanes_dots.h"
 
-/* the span through port_wide_alone, four pixels at a time where they
-   share a row, else one */
+/* the span through port_wide_alone, up to four pixels of a row at a time */
 static __attribute__((noinline)) void PORT_W(alone)(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state *state, struct port_lod_planes const *planes, int const *columns, int const *rows,
 	wide_vec const *in, wide_vec *out)
@@ -442,11 +442,11 @@ PORT_W_INLINE int PORT_W(levels_of)(struct port_pixel_plan const *plan, struct p
 	return 1;
 }
 
-/* each stage's level of detail at the span's pixels, a vector a stage
-   (for port_wideN_shade): worked out from the triangle's PLANES where a
-   stage's level is each pixel's own, else the triangle's one level, or 0
-   for a cube map; 0 when a pixel's is not a number, or the plan's stages
-   go pixel by pixel: the span then goes through port_wideN_span */
+/* each stage's level of detail at the span's pixels (for port_wideN_shade).
+   LEVELS holds PORT_PIXEL_LEVELS vectors, including the steps for several
+   reads. Use the triangle's PLANES for each pixel's own level, else the
+   triangle's one level, or 0 for a cube map. Return 0 for a bad level,
+   dot products or pixel-by-pixel stages: the span then goes through port_wideN_span */
 int PORT_W(levels)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	struct port_lod_planes const *planes, int const *columns, int const *rows, void *levels)
 {
@@ -624,10 +624,11 @@ PORT_W_INLINE void PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band,
 	   may write the registers) */
 	if (__builtin_expect(plan->kill != 0, 0))
 	{
-		for (part = 0; plan->kill >> part; part++)
-			if (plan->kill >> part & 1)
-				left_out |= (s[PORT_REG_T0 + part][3] < port_w_splat(PORT_ALPHA_KILLED)) &
-					(s[PORT_REG_T0 + part][3] >= port_w_splat(-PORT_ALPHA_KILLED));
+		int killing_stage;
+		for (killing_stage = 0; plan->kill >> killing_stage; killing_stage++)
+			if (plan->kill >> killing_stage & 1)
+				left_out |= (s[PORT_REG_T0 + killing_stage][3] < port_w_splat(PORT_ALPHA_KILLED)) &
+					(s[PORT_REG_T0 + killing_stage][3] >= port_w_splat(-PORT_ALPHA_KILLED));
 		state->counts->shaded -= (unsigned long)__builtin_popcount((unsigned)port_w_bits(left_out) & ((1u << lanes) - 1));
 	}
 #if PORT_WIDE_LANES == 8
@@ -647,8 +648,8 @@ PORT_W_INLINE void PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band,
 		out[3] = (wide_vec)((left_out & port_w_splati(PORT_PIXEL_LEFT_OUT)) | (~left_out & (wide_ivec)out[3]));
 }
 
-/* a span's colours from its inputs (as port_wideN_span's) and its levels:
-   its pixels may be of several triangles */
+/* a span's colors from its inputs (as port_wideN_span's) and its levels:
+   its pixels may be of several triangles. Killed pixels have PORT_PIXEL_LEFT_OUT for alpha */
 void PORT_W(shade)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
 	void const *inputs, void const *levels, void *colours)
 {
@@ -668,13 +669,13 @@ static __attribute__((noinline)) void PORT_W(span_dots)(struct port_pixel_plan *
 	PORT_W(shade_of)(plan, band, lanes, state, in, lods, points ? (wide_vec const (*)[3][4])point : NULL, 1, out);
 }
 
-/* a span's colours. IN: the inputs, a vector a part (a pixel a lane; a
-   lane past the span's LANES pixels holds its first pixel's): the first
-   colour's four parts, the second's, the four stages' coordinates, the
-   fog factor; those port_pixel_plan_wide leaves out may hold anything.
+/* a span's colors. INPUTS: a vector a part (a pixel a lane; a lane past
+   the span's LANES pixels holds its first pixel's): the first color's
+   four parts, the second's, the four stages' coordinates, the fog factor;
+   those port_pixel_plan_wide leaves out may hold anything.
    COLUMNS and ROWS: the pixels' places. PLANES: the triangle's when its
-   levels are worked out at each pixel, else none. OUT: red, green, blue,
-   alpha. */
+   levels are worked out at each pixel, else none. COLOURS: red, green,
+   blue, alpha (PORT_PIXEL_LEFT_OUT for a killed pixel's alpha). */
 void PORT_W(span)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
 	struct port_lod_planes const *planes, int const *columns, int const *rows, void const *inputs, void *colours)
 {

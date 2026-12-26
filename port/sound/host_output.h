@@ -49,21 +49,21 @@ enum { sound_host_period = sound_output_rate / 100, sound_host_reserve = sound_o
 int sound_host_call(void (*function)(const char *name), const char *name, unsigned channels,
                     const struct sound_sink **later);
 
-/* Starts the queue for an output whose host is open; NULL when it cannot
-   (finish has then been called). AGAIN opens the host once more after it
-   failed, with the same channels, on the queue's thread, and returns 1 when
-   it is open. With AGAIN NULL a failure ends the output. */
+/* Starts the queue for an output whose host is open or may open later;
+   NULL when it cannot (finish has then been called). AGAIN tries to open
+   the host after a failure, with the same channels, on the queue's thread,
+   and returns 1 when it is open. With AGAIN NULL a failure ends the output. */
 const struct sound_sink *sound_host_start(const struct sound_host *host, int (*again)(void));
 
-/* From again, on the queue's thread: the host that opened is HOST, not the
-   one the queue was started for, and AGAIN opens it from now on (auto,
-   which waits for whichever of its outputs has a host first). Both have
-   the same reserve. */
+/* From again, on the queue's thread: the host that opened is HOST, which
+   may be the one the queue was started for, and AGAIN opens it from now on
+   (auto, which waits for whichever of its outputs has a host first). Both
+   have the same reserve. */
 void sound_host_change(const struct sound_host *host, int (*again)(void));
 
-/* How many frames of what the mixer has written the host has not played yet,
-   as a mean over the last half second or so: what is heard now was mixed that
-   long ago. From the start until the host's first writes it is the lead the
+/* How far behind the mixer the host plays, in frames, as a mean over the
+   last half second or so: what is heard now was mixed that long ago.
+   From the start until the host's first writes it is the lead the
    queue keeps, and while a lost host is looked for it stays as it was. 0
    without a queue. */
 unsigned sound_host_behind(void);
@@ -80,7 +80,8 @@ void sound_tell_folded(const char *output);
 /* The outputs (the output table in output.c names them, opens them through
    sound_host_call and starts the queue). Each has what it gives the queue
    and its open, which loads its library at run time and opens the host's
-   default device, without a message: 1 when it is open; 0 when the host
+   default device or the one named for ALSA. It says when it folds six
+   channels down to two. 1 when it is open; 0 when the host
    has none now but may have one later (no device, no server that answers,
    a device another program has to itself); -1 when it never will (no
    library, or one without the calls). With nothing open its play fails and
@@ -93,13 +94,13 @@ int sound_windows_open(void);
 
 /* Each output's question to its host about its speakers, asked before the
    output opens when HALO2_PORT_SOUND_CHANNELS asks the host (unset or
-   auto): 6 when the host's default device has the six speakers (the front
-   pair, the centre, the low frequency and a rear or side pair), 2 when it
-   has fewer, 0 when the library or the host gives no answer (the pair is
-   then played). Each loads its library at run time like its output, waits
-   at most about a second, plays nothing and says nothing. The question is
-   asked just before its output's open (output.c), which takes the library
-   the question loaded on Linux, so it is loaded once a device.
+   auto): 6 when the device offers the six speakers (the front pair, the
+   center, the low frequency and a rear or side pair), 2 for other layouts,
+   0 when the library or the host gives no answer (the pair is then played).
+   Each loads its library at run time like its output, plays nothing and
+   says nothing. The server's question allows about a second. The question
+   is asked just before its output's open (output.c), which takes the
+   library the question loaded on Linux, so the two share one load.
    sound_host_silent is the sound server's: it took the connection and said
    nothing for that second. Its library's open would wait on, for half a
    minute or for ever. */

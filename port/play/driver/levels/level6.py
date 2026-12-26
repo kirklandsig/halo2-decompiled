@@ -1,4 +1,4 @@
-"""Routes and waits for the sixth campaign level. The unit descends a tower from height 75 to 26, then flies.
+"""Routes and waits for the sixth campaign level. The unit descends a tower from height 75 to 26.5, then flies.
 
 A numbered goal is the trigger volume's number plus THOUSAND. The routes in WORLD_WAYS use world coordinates.
 The driver's origin has the same height as in level four, so lowered subtracts START[2] from each height."""
@@ -214,7 +214,7 @@ class Level6:
             self.stand_in_tower("lock6", LOCK, seconds, tick, pos, fw)
 
     def before_lift(self, seconds, tick, pos, fw):
-        """Wait until the lift has been up for 60 ticks and 200 ticks have passed since the previous goal.
+        """Wait until the lift is up, 60 ticks since it last read low and 200 since the previous goal.
         Device 222 reads 0 at the top and 1 at the bottom."""
         s, lift = self.s, self.device(222)
         if lift is None or lift > 0.02 or (s.get("lift_low") or tick + 1) > tick:
@@ -262,8 +262,8 @@ class Level6:
             self.rest(fw, tick)
 
     def at_gallery(self, seconds, tick, pos, fw):
-        """Script 345 opens one gallery door. Try the north door (221) and south door (215) in turn,
-        allowing 1,200 ticks for each approach and wait. Once a door reads open, keep heading through it."""
+        """Tries the north and south gallery doors in turn until it finds the one the script opens.
+        Once a door reads open, the unit keeps heading through it."""
         s, here = self.s, self.frame(pos)
         side = s.get("hall6") or (1 if (tick - s["passed"][-1][1]) // 1200 % 2 == 0 else -1)
         if abs(here[1]) > 7.8 and here[2] + START[2] > 27.0:

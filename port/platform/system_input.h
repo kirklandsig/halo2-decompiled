@@ -1,5 +1,6 @@
 /* port: the input devices of the console's system services (gamepads and
    their rumble, device insertion and removal), as the game uses them.
+   The port reports device changes only for gamepads.
    Part of the platform layer's xtl.h; port/runtime has the calls.
 
    Field offsets and values were read from the game's own compiled code:

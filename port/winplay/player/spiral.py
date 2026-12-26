@@ -1,0 +1,45 @@
+"""port/winplay/player/spiral.py: the walk after the look tests: a square spiral, for the next test wants the player at a place
+near by."""
+
+from winplay.geometry import distance
+
+WALK_LEGS = (4, 4, 8, 8, 12, 12, 16, 16, 20, 20, 24, 24)   # the seconds of its walks
+WALK_TURN = 0.5                 # seconds of a full turn right after each
+
+
+class Spiral:
+    """The walks and the turns between them. push: {"kind", "began", "ends"}."""
+
+    def fresh(self):
+        self.begin_spiral()
+
+    def begin_spiral(self):
+        """At the start and after a set back."""
+        self.leg = 0                # the walks so far
+
+    def spiral(self, pad, now, second, samples):
+        """One look at the walk or the turn that is out, or the next walk begun."""
+        p = self.push
+        if p is None:
+            if second >= self.next_at:
+                self._step(pad, now, [("stick", ["left", "0", "1"])], "walk %d of the spiral" % (self.leg + 1))
+                self.push = {"kind": "walk", "began": second, "ends": second + WALK_LEGS[self.leg % len(WALK_LEGS)] * self.pace}
+        elif second < p["ends"]:
+            return
+        elif p["kind"] == "turn":
+            self._step(pad, now, [("stick", ["right", "0", "0"])], "the turn's end")
+            self.push, self.next_at = None, second
+        else:
+            self.end_walk(pad, now, second, samples)
+
+    def end_walk(self, pad, now, second, samples):
+        """The end of a walk, and the turn after it."""
+        p = self.push
+        self._step(pad, now, [("stick", ["left", "0", "0"]), ("stick", ["right", "1", "0"])],
+                   "a turn right after walk %d" % (self.leg + 1))
+        got = self.window(samples, p["began"], second)
+        self.rows.append({"run second": round(p["began"], 1), "phase": "walk", "what": "walk %d, %g s" % (
+            self.leg + 1, p["ends"] - p["began"]), "answered": None, "up-down change": None,
+            "moved": round(max(distance(got[0][1], q) for _, q, _ in got), 2) if got else None})
+        self.leg += 1
+        self.push = {"kind": "turn", "ends": second + max(WALK_TURN * self.pace, self.frame_time)}

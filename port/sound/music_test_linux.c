@@ -1,5 +1,5 @@
-/* The calls of the system's decoding library (libavcodec) that music_linux.c
-   finds: music_test_decoder.h says what they give. */
+/* Stands in for libavcodec in the music tests, supplying the calls that
+   music_linux.c looks up. music_test_decoder.h describes the samples. */
 #define _GNU_SOURCE /* dladdr */
 #include "music_test_decoder.h"
 #include <dlfcn.h>

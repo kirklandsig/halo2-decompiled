@@ -6,7 +6,7 @@
    in, moves and unplugs, and which records what the backend asks of it.
 
    This one file makes both sides. Built with PORT_FAKE_GAMEPAD_LIBRARY it is
-   the stand-in library (test.py links it as port_fake_gamepads.dll, beside
+   the stand-in library (windows_tests.py links it as port_fake_gamepads.dll, beside
    the test program, with its calls exported under the system's names); built
    without, it is the test. Its parts:
 
@@ -24,8 +24,7 @@
 
 /* ---- what both sides share: the gamepads of the gamepad library ---- */
 
-/* port/winplay/pad_library.py reads this record's layout and the button
-   bits below from the source text for --pad live. */
+/* one gamepad as the test sets it and the library shows it */
 struct fake_gamepad
 {
 	/* set by the test */
@@ -66,8 +65,8 @@ enum
 
 /* the host's own calls (kernel32.dll and the C library; none is a name
    the game uses). The first two are imported as the backend imports them;
-   the third is bound by its plain name, as test.py's import libraries
-   give every call the runtime itself does not import. */
+   the third is bound by its plain name, as windows_tests.py's import
+   libraries give calls outside their lists of argument sizes. */
 extern "C" __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 extern "C" __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 extern "C" void *__stdcall GetModuleHandleA(const char *name) __asm__("_GetModuleHandleA");
@@ -87,9 +86,9 @@ static XDEVICE_PREALLOC_TYPE g_device_types[] =
 	{ XDEVICE_TYPE_VOICE_HEADPHONE, 4 }
 };
 
-/* Collect all insertions and removals in *seen_in and *seen_out.
-   Stop when all requested port bits appear or the time runs out.
-   With both requested masks zero, watch for the full interval. */
+/* Collects insertions and removals in *seen_in and *seen_out until all
+   requested port bits appear or the time runs out. With both requested
+   masks zero, watches for the full interval. */
 static void wait_for_changes(DWORD wanted_in, DWORD wanted_out, DWORD milliseconds, DWORD *seen_in, DWORD *seen_out)
 {
 	DWORD start = GetTickCount();
@@ -110,12 +109,18 @@ static void wait_for_changes(DWORD wanted_in, DWORD wanted_out, DWORD millisecon
 	}
 }
 
-/* whether nobody comes or goes for so long */
-static bool nothing_changes(DWORD milliseconds)
+/* whether in so long the ports of these bits get a gamepad, and nothing else
+   changes */
+static bool just_these_come(DWORD wanted_in, DWORD milliseconds)
 {
 	DWORD seen_in, seen_out;
 	wait_for_changes(0, 0, milliseconds, &seen_in, &seen_out);
-	return seen_in == 0 && seen_out == 0;
+	return seen_in == wanted_in && seen_out == 0;
+}
+
+static bool nothing_changes(DWORD milliseconds)
+{
+	return just_these_come(0, milliseconds);
 }
 
 /* whether the ports of these bits, and no others, get and lose a gamepad */
@@ -124,6 +129,12 @@ static bool changes_are(DWORD wanted_in, DWORD wanted_out)
 	DWORD seen_in, seen_out;
 	wait_for_changes(wanted_in, wanted_out, 6000, &seen_in, &seen_out);
 	return seen_in == wanted_in && seen_out == wanted_out;
+}
+
+/* the gamepad in one of the game's ports, from 0 on, or NULL */
+static HANDLE open_port(DWORD port)
+{
+	return XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
 }
 
 static XINPUT_STATE g_state;
@@ -192,7 +203,8 @@ static int test_done()
 	return test_failures != 0;
 }
 
-/* input.c treats trigger values from 0 through 30 as released. */
+/* Returns the trigger value the game should read, with values in
+   the release range of input.c treated as zero. */
 static int trigger_place(long place)
 {
 	return place > 30 ? (int)place : 0;
@@ -222,23 +234,23 @@ static bool reports_can_be_read(void *library)
 	return true;
 }
 
-/* ---- the ways without the stand-in's gamepads ---- */
+/* ---- the ways without the stand-in's gamepads or with other pads beside them ---- */
 
-/* "off" sets HALO2_PORT_GAMEPADS=0. "missing" sets HALO2_PORT_GAMEPAD_LIBRARY
-   to a nonexistent library. Neither mode should load a library or find pads. */
+/* Checks that no gamepad library loads and no pad opens when the backend
+   is turned off ("off") or HALO2_PORT_GAMEPAD_LIBRARY names a library
+   that is not there ("missing"). */
 static int run_without_library(const char *mode, void *)
 {
 	const bool off = test_same(mode, "off");
-	DWORD seen_in, seen_out;
 	XInitDevices(3, g_device_types);
 	TEST_CHECK("XInitDevices", "returns", true);
-	wait_for_changes(0, 0, 1500, &seen_in, &seen_out);
+	const bool none = nothing_changes(1500);
 	TEST_CHECK("port_windows_gamepad_library", off ? "with HALO2_PORT_GAMEPADS=0 the library is never loaded" : "a library that is not there is not in use",
 		port_windows_gamepad_library() == NULL && GetModuleHandleA(FAKE_LIBRARY) == NULL);
-	TEST_CHECK("XGetDeviceChanges", off ? "no gamepads when turned off" : "no gamepads without a library", seen_in == 0 && seen_out == 0);
+	TEST_CHECK("XGetDeviceChanges", off ? "no gamepads when turned off" : "no gamepads without a library", none);
 	bool any_opens = false;
 	for (DWORD port = 0; port < 4; port++)
-		any_opens = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL) != NULL || any_opens;
+		any_opens = open_port(port) != NULL || any_opens;
 	TEST_CHECK("XInputOpen", "fails on every port", !any_opens);
 	port_gamepad_stop_rumble();
 	TEST_CHECK("port_gamepad_stop_rumble", "returns with no backend", true);
@@ -252,17 +264,14 @@ static int run_without_library(const char *mode, void *)
    the program a crash status even when every check passes. */
 static int run_with_script(const char *, void *)
 {
-	DWORD seen_in, seen_out, start;
-	HANDLE pad;
 	bool pressed = false;
 	XInitDevices(3, g_device_types);
-	wait_for_changes(1, 0, 3000, &seen_in, &seen_out);
-	TEST_CHECK("XInitDevices", "with a script set, the scripted gamepad is plugged into the first port", seen_in == 1);
+	TEST_CHECK("XInitDevices", "with a script set, the scripted gamepad is plugged into the first port", changes_are(1, 0));
 	TEST_CHECK("port_windows_gamepad_library", "with a script set, no library is loaded",
 		port_windows_gamepad_library() == NULL && GetModuleHandleA(FAKE_LIBRARY) == NULL);
-	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	HANDLE pad = open_port(0);
 	TEST_CHECK("XInputOpen", "with a script set, opens the scripted gamepad", pad != NULL);
-	start = GetTickCount();
+	const DWORD start = GetTickCount();
 	while (pad && !pressed && GetTickCount() - start < 3000)
 	{
 		pressed = read_state(pad) && buttons_are(0, 0, 0xff);
@@ -294,7 +303,7 @@ static int run_with_system_library(const char *, void *)
 		if (!(seen_in & (1u << port)) || (seen_out & (1u << port)))
 			continue;
 		found++;
-		HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
+		HANDLE pad = open_port(port);
 		if (!pad || !read_state(pad))
 			all_read = false;
 		if (pad)
@@ -311,13 +320,12 @@ static int run_with_system_library(const char *, void *)
 
 /* "others" and "others-playing": pads that Windows has and the gamepad library
    does not present, two nobody knows and two PlayStation pads that another
-   program keeps. No port gets one, for longer than two searches take. test.py
+   program keeps. No port gets one, for longer than two searches take. output_checks.py
    reads what the program said of them: one line for each, once, and only the
    two kept ones while a gamepad plays ("others-playing") */
 static int run_with_others(const char *mode, void *library)
 {
 	const bool playing = test_same(mode, "others-playing");
-	DWORD seen_in, seen_out;
 	long *listed = (long *)GetProcAddress(library, "port_fake_listed");
 	TEST_CHECK("XInitDevices", "the stand-in library lists the input devices", listed != NULL);
 	fake_report_pad *pads = (fake_report_pad *)GetProcAddress(library, "port_fake_report_pads");
@@ -328,9 +336,8 @@ static int run_with_others(const char *mode, void *library)
 	}
 	g_fake[0].plugged_in = playing;
 	XInitDevices(3, g_device_types);
-	wait_for_changes(0, 0, 3500, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", playing ? "only the library's gamepad is in a port" :
-		"a pad that the gamepad library does not present is in no port", seen_in == (playing ? 1u : 0u) && seen_out == 0);
+		"a pad that the gamepad library does not present is in no port", just_these_come(playing, 3500));
 	return test_done();
 }
 
@@ -358,9 +365,9 @@ static void __cdecl slow_library(int call)
 
 enum { TAPS = 20, TAP_NUMBER = 2 };
 
-/* Tap Start and A together for 50 ms between reads. Vary the delay
-   before each tap to sample different points in the search cycle.
-   Count taps present on the next read and gone on the following read. */
+/* Counts short presses of Start and A together between reads that appear
+   on the next read and are gone on the following one. Varies the delay
+   before each press to sample different points in the search cycle. */
 static int taps_kept(HANDLE pad, bool rumbles)
 {
 	static XINPUT_FEEDBACK feedback;
@@ -382,31 +389,10 @@ static int taps_kept(HANDLE pad, bool rumbles)
 	return kept;
 }
 
-/* "taps" checks that quick frames see the latest sample and slow frames
-   see each short press once. Try immediate replies, then 100 ms delays
-   on empty slots and on motor commands in turn. Check how often the
-   backend probes empty slots. Finally, delay both kinds of call and
-   return from main with the motors running to check the stop at exit. */
-static int run_taps(const char *, void *library)
+/* A driver can stall on any of its calls, so the game's own thread makes none:
+   the backend's threads read the state and send the motor speeds. */
+static void check_game_calls_no_driver(HANDLE pad)
 {
-	DWORD seen_in, seen_out, start = GetTickCount();
-	static XINPUT_FEEDBACK feedback;
-	typedef void (__cdecl *slow_hook)(int call);
-	slow_hook *slow = (slow_hook *)GetProcAddress(library, "port_fake_slow_hook");
-	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
-	TEST_CHECK("XInitDevices", "the stand-in library has its two hooks", slow != NULL && hook != NULL);
-	if (!slow || !hook)
-		return test_done();
-	g_main_thread = thread_id();
-	*slow = slow_library;
-	g_fake[TAP_NUMBER].plugged_in = 1;
-	XInitDevices(3, g_device_types);
-	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
-	TEST_CHECK("XInputOpen", "opens the gamepad's port", seen_in == 1 && pad != NULL);
-
-	/* A driver can stall on any of these calls. Count calls made by
-	   the game itself, even on a PC that answers them at once. */
 	static XINPUT_FEEDBACK running;
 	rumble(pad, 500, 600, &running);
 	const bool runs = motors_reach(TAP_NUMBER, 500, 600);
@@ -418,8 +404,11 @@ static int run_taps(const char *, void *library)
 	port_gamepad_away(0);
 	TEST_CHECK("port_gamepad_away", "the worker stops and restarts the motors on a change of focus",
 		runs && stopped && motors_reach(TAP_NUMBER, 500, 600) && !g_game_calls);
+}
 
-	/* At quick frames every sample lasts until the next one. */
+/* At quick frames every sample lasts until the next one. */
+static void check_quick_frames(HANDLE pad)
+{
 	bool same = true;
 	for (int i = 0; i < 200; i++)
 	{
@@ -430,23 +419,32 @@ static int run_taps(const char *, void *library)
 	}
 	set_buttons(TAP_NUMBER, 0);
 	TEST_CHECK("XInputGetState", "with quick frames every read gives the latest sample", same);
+}
 
-	/* (a busy host may keep the backend's thread from running for a whole
-	   press: one of the twenty may go) */
-	int quick = taps_kept(pad, false);
+/* Slow frames see each short press once, with a library that answers at once
+   and with one that is slow about empty numbers or about motor speeds. (A busy
+   host may keep the backend's thread from running for a whole press: one of
+   the twenty may go.) */
+static void check_short_presses(HANDLE pad)
+{
+	const int quick = taps_kept(pad, false);
 	g_slow_empty = 100;
-	int empty = taps_kept(pad, false);
+	const int empty = taps_kept(pad, false);
 	g_slow_empty = 0;
 	g_slow_motors = 100;
-	int motors = taps_kept(pad, true);
+	const int motors = taps_kept(pad, true);
 	g_slow_motors = 0;
 	printf("NOTE presses of 50 ms between two reads, of %d: %d kept; %d with a library slow about empty numbers; "
 		"%d with one slow about motors\n", (int)TAPS, quick, empty, motors);
 	TEST_CHECK("XInputGetState", "a press that begins and ends between two reads is in the next one, once", quick >= TAPS - 1);
 	TEST_CHECK("XInputGetState", "and so with a library that takes 100 ms to say a number has no gamepad", empty >= TAPS - 1);
 	TEST_CHECK("XInputGetState", "and so with a library that takes 100 ms for motor speeds", motors >= TAPS - 1);
+}
 
-	long seconds = (long)((GetTickCount() - start) / 1000);
+/* how often the library was asked about each number since the test's START */
+static void check_empty_numbers(DWORD start)
+{
+	const long seconds = (long)((GetTickCount() - start) / 1000);
 	long asks = 0;
 	for (int i = 0; i < 4; i++)
 		if (i != TAP_NUMBER && g_fake[i].state_calls > asks)
@@ -454,9 +452,34 @@ static int run_taps(const char *, void *library)
 	printf("NOTE in %ld s: %ld asks for an empty number\n", seconds, asks);
 	TEST_CHECK("XGetDeviceChanges", "an empty number is asked about once a second at most through it all",
 		asks >= 2 && asks <= seconds + 2);
+}
 
-	/* the end while the library is slow with both: main returns, and the
-	   runtime's stop at exit is the library's last call */
+/* "taps": what the game's reads see of quick changes, and how often the library
+   is asked. At the end the library is slow with every call and main returns
+   with the motors running: the runtime's stop at exit is its last motor command. */
+static int run_taps(const char *, void *library)
+{
+	const DWORD start = GetTickCount();
+	static XINPUT_FEEDBACK feedback;
+	typedef void (__cdecl *slow_hook)(int call);
+	slow_hook *slow = (slow_hook *)GetProcAddress(library, "port_fake_slow_hook");
+	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
+	TEST_CHECK("XInitDevices", "the stand-in library has its two hooks", slow != NULL && hook != NULL);
+	if (!slow || !hook)
+		return test_done();
+	g_main_thread = thread_id();
+	*slow = slow_library;
+	g_fake[TAP_NUMBER].plugged_in = 1;
+	XInitDevices(3, g_device_types);
+	const bool found = changes_are(1, 0);
+	HANDLE pad = open_port(0);
+	TEST_CHECK("XInputOpen", "opens the gamepad's port", found && pad != NULL);
+
+	check_game_calls_no_driver(pad);
+	check_quick_frames(pad);
+	check_short_presses(pad);
+	check_empty_numbers(start);
+
 	rumble(pad, 3000, 6000, &feedback);
 	TEST_CHECK("XInputSetState", "the gamepad's motors run", motors_reach(TAP_NUMBER, 3000, 6000));
 	g_slow_empty = 100;
@@ -475,25 +498,23 @@ static int run_taps(const char *, void *library)
    three ports */
 static HANDLE g_first, g_second, g_third;
 
-/* a gamepad already plugged in when the game starts: the library's number 1,
-   with its left trigger at 77 and its motors left running */
+/* Checks that a pad plugged in before start-up gets the first free port,
+   has its motors stopped and still reports its initial trigger position. */
 static void check_found_at_start()
 {
-	DWORD seen_in, seen_out;
 	g_fake[1].plugged_in = 1;
 	g_fake[1].left_trigger = 77;
 	g_fake[1].motor_left = 4000;
 	g_fake[1].motor_right = 5000;
 	XInitDevices(3, g_device_types);
 	TEST_CHECK("XInitDevices", "returns", true);
-	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "a gamepad plugged in before the start is an insertion on the first free port",
-		seen_in == 1 && seen_out == 0);
+		changes_are(1, 0));
 	const char *name = port_windows_gamepad_library();
 	TEST_CHECK("port_windows_gamepad_library", "names the library in use", name && test_same(name, FAKE_LIBRARY));
 	TEST_CHECK("XInputSetState", "a gamepad's motors are stopped when it is plugged in",
 		g_fake[1].motor_calls == 1 && g_fake[1].motor_left == 0 && g_fake[1].motor_right == 0);
-	g_first = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	g_first = open_port(0);
 	TEST_CHECK("XInputOpen", "opens the gamepad's port", g_first != NULL);
 	XINPUT_CAPABILITIES capabilities;
 	capabilities.SubType = 0;
@@ -624,13 +645,11 @@ static void check_motors()
    variable says at that moment */
 static void check_more_gamepads()
 {
-	DWORD seen_in, seen_out;
 	static XINPUT_FEEDBACK feedback;
 	g_fake[3].plugged_in = 1;
 	g_fake[3].right_x = 111;
-	wait_for_changes(2, 0, 5000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "a gamepad plugged in later is an insertion on the next free port", seen_in == 2 && seen_out == 0);
-	g_second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XGetDeviceChanges", "a gamepad plugged in later is an insertion on the next free port", changes_are(2, 0));
+	g_second = open_port(1);
 	set_buttons(3, FAKE_B);
 	set_buttons(1, FAKE_A);
 	bool second_right = g_second && sample_and_read(g_second) && buttons_are(0, 1, 0xff) && g_state.Gamepad.sThumbRX == 111;
@@ -642,12 +661,12 @@ static void check_more_gamepads()
 
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
 	g_fake[0].plugged_in = 1;
-	wait_for_changes(4, 0, 5000, &seen_in, &seen_out);
+	bool swapped = changes_are(4, 0);
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "", 1);
-	g_third = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
+	g_third = open_port(2);
 	set_buttons(0, FAKE_X);
 	set_buttons(1, FAKE_X);
-	bool swapped = seen_in == 4 && g_third && sample_and_read(g_third) && buttons_are(0, 3, 0xff);
+	swapped = swapped && g_third && sample_and_read(g_third) && buttons_are(0, 3, 0xff);
 	set_buttons(0, FAKE_Y);
 	swapped = swapped && sample_and_read(g_third) && buttons_are(0, 2, 0xff);
 	TEST_CHECK("XInputGetState", "HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps X and Y for a gamepad plugged in then, and for no other",
@@ -657,37 +676,32 @@ static void check_more_gamepads()
 /* unplugged and plugged in again, until all four ports are taken */
 static void check_unplugged()
 {
-	DWORD seen_in, seen_out;
 	/* unplugged while the game reads it: the read fails at once, and the
 	   port shows a removal */
 	g_fake[1].plugged_in = 0;
 	TEST_CHECK("XInputGetState", "fails on the first sample after unplugging", !sample_and_read(g_first));
-	wait_for_changes(0, 1, 2000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "an unplugged gamepad is a removal on its port", seen_out == 1 && seen_in == 0);
+	TEST_CHECK("XGetDeviceChanges", "an unplugged gamepad is a removal on its port", changes_are(0, 1));
 	XInputClose(g_first);
 	/* unplugged while the game is not reading it: the thread finds out */
 	g_fake[3].plugged_in = 0;
-	wait_for_changes(0, 2, 2000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "a gamepad the game is not reading is still taken out when unplugged", seen_out == 2 && seen_in == 0);
+	TEST_CHECK("XGetDeviceChanges", "a gamepad the game is not reading is still taken out when unplugged", changes_are(0, 2));
 	XInputClose(g_second);
 
 	/* plugged in again: the lowest free port, motors stopped again */
 	long first_sends = g_fake[1].motor_calls;
 	g_fake[1].motor_left = 123;
 	g_fake[1].plugged_in = 1;
-	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "plugged in again, it takes the lowest free port", seen_in == 1 && seen_out == 0);
+	TEST_CHECK("XGetDeviceChanges", "plugged in again, it takes the lowest free port", changes_are(1, 0));
 	TEST_CHECK("XInputSetState", "and its motors are stopped again",
 		g_fake[1].motor_calls == first_sends + 1 && g_fake[1].motor_left == 0);
 
 	/* all four */
 	g_fake[2].plugged_in = 1;
 	g_fake[3].plugged_in = 1;
-	wait_for_changes(2 | 8, 0, 5000, &seen_in, &seen_out);
-	bool four = seen_in == (2 | 8);
+	bool four = changes_are(2 | 8, 0);
 	for (DWORD port = 0; port < 4; port++)
 	{
-		HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
+		HANDLE pad = open_port(port);
 		four = four && pad && sample_and_read(pad);
 		if (pad)
 			XInputClose(pad);
@@ -700,12 +714,11 @@ static void check_unplugged()
    (the library's number 1 is in the first port) */
 static void check_ports_kept()
 {
-	DWORD seen_in, seen_out;
 	DWORD third_port = 4;
 	g_fake[3].right_x = 31000;
 	for (DWORD port = 0; port < 4; port++)
 	{
-		HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL);
+		HANDLE pad = open_port(port);
 		if (pad && sample_and_read(pad) && g_state.Gamepad.sThumbRX == 31000)
 			third_port = port;
 		if (pad)
@@ -714,15 +727,12 @@ static void check_ports_kept()
 	DWORD third_bit = third_port < 4 ? 1u << third_port : 0;
 	g_fake[1].plugged_in = 0;
 	g_fake[3].plugged_in = 0;
-	wait_for_changes(0, 1 | third_bit, 2000, &seen_in, &seen_out);
-	bool both_out = third_port != 0 && third_port < 4 && seen_out == (1 | third_bit);
+	const bool both_out = third_port != 0 && third_port < 4 && changes_are(0, 1 | third_bit);
 	g_fake[3].plugged_in = 1;
-	wait_for_changes(third_bit, 0, 3000, &seen_in, &seen_out);
 	TEST_CHECK("XGetDeviceChanges", "a gamepad that comes back while another is away gets its own port, not the other's",
-		both_out && seen_in == third_bit);
+		both_out && changes_are(third_bit, 0));
 	g_fake[1].plugged_in = 1;
-	wait_for_changes(1, 0, 3000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "and the other its own", seen_in == 1);
+	TEST_CHECK("XGetDeviceChanges", "and the other its own", changes_are(1, 0));
 }
 
 /* gamepads found at the start and later, every button, trigger and stick as

@@ -1,7 +1,7 @@
 """port/window/demo_run.py: start port/link.py, watch for the game's window and report the run's outcome.
 
 The link runs in a separate session so demo.py receives the terminal's Ctrl+C first.
-run_link decides which processes to signal. A window that fails to open also requests a stop."""
+LinkRun.hand_on decides which processes to signal. A window that fails to open also requests a stop."""
 
 import os
 import re
@@ -26,7 +26,7 @@ NO_WINDOW_STATUS = 4
 WINDOWS_RUN_OPTION = "--windows-run"
 WINDOWS_RUN_SECONDS = 30.0
 WINDOWS_DESKTOP_OPTION = "--windows-desktop"
-# lines of the game's log: what draws it; what is wrong with the folder of its data (port/link/data_folder.c), and with
+# lines of the game's log: what draws it; what is wrong with the folder of its data, and with
 # the folders and the disk it writes on (port/runtime/drives.c)
 CARD_LINE_RE = re.compile(r"^graphics: Vulkan backend (on|off)\b.*$", re.M)
 DATA_LINE = "port link: game data: "
@@ -138,103 +138,109 @@ def ignores_interrupt(pid):
     return False
 
 
+class LinkRun:
+    """The link while it runs, in a session of its own: what the window says of itself, and an interrupt handed on to whoever
+    ends the run well."""
+
+    def __init__(self, command, tree, env, out, state, window, images):
+        self.out, self.state, self.window, self.images = out, state, window, images
+        self.waiting = list(images)     # the programs whose windows have said nothing yet
+        self.desktop = any(word == WINDOWS_DESKTOP_OPTION or word.startswith(WINDOWS_DESKTOP_OPTION + "=")
+                           for word in command)
+        self.began = time.time()
+        self.link = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True)
+        self.handled = 0                # the interrupts so far
+        self.ends_by_link = False       # the game ignores an interrupt, so the link gets them
+        self.ends_by_group = False      # the link's process group gets them; a game on Wine's desktop may be outside it
+
+    def look(self):
+        """What the next window says, printed once. False: it could not open. Remove the file for the next program."""
+        said = window_state(self.state) if self.state is not None and self.waiting else None
+        if not said:
+            return True
+        if len(self.waiting) > 1 and run_reports(self.out, self.began):
+            # the first program's run is over (its report is written) and its window never said: this is the next
+            self.waiting.pop(0)
+        program = self.waiting.pop(0)
+        whose = "the Windows program's" if program == "windows" else "the"
+        self.window.clear()
+        self.window.update(said, program=program)
+        if self.waiting:
+            try:
+                self.state.unlink()
+            except OSError:
+                pass
+        opened = said["kind"] == "open"
+        print(("demo.py: %s window is open: %s" if opened else "demo.py: %s window could not open (%s); ending the run, "
+               "which would go on with nothing to see") % (whose, said["words"]), flush=True)
+        return opened
+
+    def hand_on(self, count):
+        """The interrupt number COUNT. A game that takes one gets the first and ends as when its window is closed.
+        A game that ignores it leaves it to the link, which ends the run as at its time limit. With a Windows game or
+        no game yet, signal the link's process group. A second interrupt goes to the link or group as before, otherwise
+        the group gets a termination signal."""
+        self.handled = count
+        first = count == 1
+        game = running_game(self.link.pid, self.out) if first else None
+        if game and ignores_interrupt(game):
+            self.ends_by_link = True
+        elif first and not game and "windows" in self.images and windows_game(self.out):
+            self.ends_by_group = True
+        if self.ends_by_link and count <= 2:
+            words = "ending the run (the interrupt goes to the link, which ends the run as at its time limit and writes " \
+                "its report)" if first else \
+                "ending the run at once (a second interrupt to the link; it still writes its report)"
+            send, whom, number = os.kill, self.link.pid, signal.SIGINT
+        elif self.ends_by_group and count <= 2:
+            # Under Wine the link expects the game to receive the interrupt too and waits for it before reporting.
+            # A second interrupt makes the game's console handler end it immediately.
+            words = self.windows_words(first)
+            send, whom, number = os.killpg, self.link.pid, signal.SIGINT
+        elif game:
+            words = "ending the run (the interrupt goes to the game; the link then writes its report)"
+            send, whom, number = os.kill, game, signal.SIGINT
+        else:
+            words = "stopping the link" + (" (no game is running yet)" if first else "")
+            send, whom, number = os.killpg, self.link.pid, signal.SIGINT if first else signal.SIGTERM
+        print("demo.py: " + words, flush=True)
+        try:
+            send(whom, number)
+        except OSError:
+            pass
+
+    def windows_words(self, first):
+        if not first:
+            return "ending the run at once (a second interrupt to the link and the Windows program)"
+        if self.desktop:
+            return "ending the run (the interrupt goes to the link; the Windows program, on a desktop of Wine's own, gets " \
+                "none: the link waits for it a little, writes its report, and the program goes on to its own time limit)"
+        return "ending the run (the interrupt goes to the link and the Windows program, which ends as at Ctrl+C in its " \
+            "console; the link then writes its report)"
+
+
 def run_link(command, tree, env, out, state=None, window=None, images=("linux",)):
     """Run command in tree with environment env and return the link's exit status.
 
-    Read the optional state file in images order. Print each result and
-    replace the contents of window with the latest kind, words and program.
-    Remove the file between programs so the next one can report its state.
+    Read the optional state file in images order, removing it between programs.
+    Print each result and replace window's contents with the latest kind, words and program.
 
-    Ctrl+C, hang-up, termination and a failed window all request a stop.
-    If the game ignores SIGINT, signal the link so it can end the game and
-    write its report. Otherwise signal the game directly. For a Windows
-    game found through its mapped image, signal the link's process group.
-    A game on Wine's own desktop can miss that signal.
-
-    A second request repeats SIGINT to the link or the Windows process
-    group when that was the first route. Otherwise it sends SIGTERM to
-    the group, as do later requests. During the build the first request
-    sends SIGINT to the group."""
+    Ctrl+C, hang-up, termination and a failed window all request a stop,
+    which LinkRun.hand_on passes to whoever ends the run well."""
     asked = []
     names = [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else [])
     before = dict((number, signal.signal(number, lambda number, frame: asked.append(number))) for number in names)
-    began = time.time()
-    link = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True)
-    handled = 0
-    to_link = False             # the link ends the run itself at an interrupt
-    to_session = False          # send SIGINT to the link's process group for a Windows run
-    waiting = list(images)      # the programs whose windows' states are still to come
-    if window is None:
-        window = {}
     try:
+        run = LinkRun(command, tree, env, out, state, {} if window is None else window, images)
         while True:
             try:
-                return link.wait(timeout=0.2)
+                return run.link.wait(timeout=0.2)
             except subprocess.TimeoutExpired:
                 pass
-            said = window_state(state) if state is not None and waiting else None
-            if said:
-                if len(waiting) > 1 and run_reports(out, began):
-                    # A report already exists for the Windows run. Treat
-                    # this first window message as the Linux game's.
-                    waiting.pop(0)
-                program = waiting.pop(0)
-                whose = "the Windows program's" if program == "windows" else "the"
-                window.clear()
-                window.update(said, program=program)
-                if waiting:
-                    try:
-                        state.unlink()
-                    except OSError:
-                        pass
-                if said["kind"] == "open":
-                    print("demo.py: %s window is open: %s" % (whose, said["words"]))
-                else:
-                    # nothing to see: the run ends here, as at Ctrl+C
-                    print("demo.py: %s window could not open (%s); ending the run, which would go on with nothing "
-                          "to see" % (whose, said["words"]))
-                    asked.append("no window")
-                sys.stdout.flush()
-            if len(asked) == handled:
-                continue
-            handled = len(asked)
-
-            # Choose the signal recipient on the first request. The game
-            # may already be gone when another request arrives.
-            game = running_game(link.pid, out) if handled == 1 else None
-            if game and ignores_interrupt(game):
-                to_link = True
-            elif handled == 1 and not game and "windows" in images and windows_game(out):
-                to_session = True
-            try:
-                if to_link and handled <= 2:
-                    print("demo.py: ending the run (the interrupt goes to the link, which ends the run as at its time "
-                          "limit and writes its report)" if handled == 1 else
-                          "demo.py: ending the run at once (a second interrupt to the link; it still writes its report)")
-                    sys.stdout.flush()
-                    os.kill(link.pid, signal.SIGINT)
-                elif to_session and handled <= 2:
-                    desktop = any(word == WINDOWS_DESKTOP_OPTION or word.startswith(WINDOWS_DESKTOP_OPTION + "=")
-                                  for word in command)
-                    print("demo.py: ending the run at once (a second interrupt to the link and the Windows program)"
-                          if handled == 2 else
-                          "demo.py: ending the run (the interrupt goes to the link; the Windows program, on a desktop of "
-                          "Wine's own, gets none: the link waits for it a little, writes its report, and the program "
-                          "goes on to its own time limit)" if desktop else
-                          "demo.py: ending the run (the interrupt goes to the link and the Windows program, which ends "
-                          "as at Ctrl+C in its console; the link then writes its report)")
-                    sys.stdout.flush()
-                    os.killpg(link.pid, signal.SIGINT)
-                elif game:
-                    print("demo.py: ending the run (the interrupt goes to the game; the link then writes its report)")
-                    sys.stdout.flush()
-                    os.kill(game, signal.SIGINT)
-                else:
-                    print("demo.py: stopping the link" + (" (no game is running yet)" if handled == 1 else ""))
-                    sys.stdout.flush()
-                    os.killpg(link.pid, signal.SIGINT if handled == 1 else signal.SIGTERM)
-            except OSError:
-                pass
+            if not run.look():
+                asked.append("no window")
+            if len(asked) > run.handled:
+                run.hand_on(len(asked))
     finally:
         for number, handler in before.items():
             signal.signal(number, handler)
@@ -299,7 +305,7 @@ def report_run(out, began, sound):
             print("\n".join("  " + line for line in level))
         if sound:
             # the output's choice or its failure, and its losses at the end
-            # (a run stopped at its time limit prints no end-of-run line)
+            # (a run stopped at its time limit can report them too)
             print("the sound's lines in the run's log:")
             print("\n".join("  " + line for line in said) or "  none (the sound device was not made, or a host "
                                                               "output named on its own opened without a word)")

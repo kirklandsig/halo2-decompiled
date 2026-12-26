@@ -1,6 +1,6 @@
-/* Pause the game at a frame boundary. Freeze its wall and elapsed
-   clocks until it resumes, and translate its absolute deadlines
-   back to system time for the host's wait functions. */
+/* The app's frame boundary pause and the game clocks and waits that account for it.
+   The game's wall and elapsed clocks stand still during a pause.
+   The host's wait functions need absolute deadlines expressed in system time when waits are absolute. */
 #include "../../runtime/host_paths.h"
 extern void sound_lock_and_mix(void), sound_unlock(void);
 static unsigned outputs_in_progress;
@@ -64,15 +64,16 @@ int port_app_pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *lock,
 	return pthread_cond_clockwait(cond, lock, clock, &end);
 }
 
-/* Enter and return with the session lock held. */
+/* Waits for the game to resume or for a stop request.
+   The caller holds the session lock on entry and again on return. */
 static void wait_for_resume(void)
 {
 	while (session->pause_start && !session->stop)
 		pthread_cond_wait(&session->changed, &session->lock);
 }
 
-/* Wait out a pause unless the host requests a stop. Leave the calling
-   thread if the game is finishing. */
+/* Wait out a pause unless the host requests a stop. Leave the current
+   worker or callback if the game is finishing. */
 void port_app_wait(void)
 {
 	pthread_mutex_lock(&session->lock);
@@ -113,6 +114,7 @@ void port_app_output_end(void)
    write before pausing, but go on at the time UNTIL. A negative result
    from port_host_saves_rest means there has been no save. */
 enum { save_quiet_ms = 250, save_poll_ns = 5000000 };
+/* Waits for save writes to fall quiet unless the deadline passes or the host requests a stop. */
 static void wait_for_saves(int64_t until)
 {
 	while (port_monotonic_ms() < until)

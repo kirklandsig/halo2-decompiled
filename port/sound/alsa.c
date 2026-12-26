@@ -17,8 +17,7 @@ enum { alsa_playback = 0, alsa_no_wait = 1, alsa_s16le = 2, alsa_interleaved = 3
 struct alsa_stream;
 typedef void (*alsa_message)(const char *file, int line, const char *function, int error, const char *format, ...);
 
-/* The device is asked for 100 ms of buffer (sound_host_reserve), so a write
-   waits at most that. */
+/* The device is asked for 100 ms of buffer (sound_host_reserve). */
 enum { alsa_latency_us = sound_host_reserve / (sound_output_rate / 1000) * 1000 };
 
 static void *library;
@@ -32,7 +31,7 @@ static unsigned device_channels;
 static int kept;
 
 static int (*open_stream)(struct alsa_stream **, const char *, int, int);
-static int (*set_waiting)(struct alsa_stream *, int);
+static int (*set_nonblocking)(struct alsa_stream *, int);
 static int (*set_shape)(struct alsa_stream *, int, int, unsigned, unsigned, int, unsigned);
 static long (*write_frames)(struct alsa_stream *, const void *, unsigned long);
 static int (*recover)(struct alsa_stream *, int, int);
@@ -132,8 +131,8 @@ static int alsa_play(const int16_t *samples, unsigned frames)
 }
 
 /* The frames written and not played yet, by the library's delay (the
-   queue follows the device's clock with it); unknown without the call, or
-   when the device is not running. */
+   queue follows the device's clock with it). Unknown without the call,
+   when it fails or when the delay is negative. */
 static unsigned alsa_holding(void)
 {
     long frames;
@@ -165,8 +164,8 @@ static void alsa_finish(int played)
     release();
 }
 
-/* The device's own channel map for the six channels it was opened with,
-   when the library can say it (the map is the caller's to free). */
+/* The device's own channel order for the six channels it was opened with,
+   or the usual order when the library gives no usable map. */
 static void device_order(void)
 {
     struct alsa_map *(*current)(struct alsa_stream *) = dlsym(library, "snd_pcm_get_chmap");
@@ -181,10 +180,9 @@ static void device_order(void)
    library's own channel conversion (flag 0x20000), so it answers with the
    channels it takes itself, and is closed again; nothing is written. A
    device that takes six channels and no fewer has them (a surround device);
-   one that takes six among others (a card that can carry six) has them when
-   it offers a channel map of the six speakers. One that takes fewer than
-   six, or only more (a studio's interface, whose first two play), or offers
-   no such map, has the pair. */
+   otherwise a device that takes up to six channels or more has them when
+   it offers a channel map of the six speakers. The rest have the pair.
+   A device that gives no answer leaves the question open. */
 enum { alsa_own_channels = 0x20000 };
 struct alsa_shape;
 
@@ -254,7 +252,7 @@ int sound_alsa_open(void)
     if (!library)
         return -1;
     open_stream = dlsym(library, "snd_pcm_open");
-    set_waiting = dlsym(library, "snd_pcm_nonblock");
+    set_nonblocking = dlsym(library, "snd_pcm_nonblock");
     set_shape = dlsym(library, "snd_pcm_set_params");
     write_frames = dlsym(library, "snd_pcm_writei");
     recover = dlsym(library, "snd_pcm_recover");
@@ -267,11 +265,11 @@ int sound_alsa_open(void)
     stream = NULL;
     /* Opened without waiting, so a busy device fails at once, then
        switched to writes that wait for room. */
-    int usable = open_stream && set_waiting && set_shape && write_frames && recover && drain && close_stream;
+    int usable = open_stream && set_nonblocking && set_shape && write_frames && recover && drain && close_stream;
     if (usable &&
         open_stream(&stream, device ? device : "default", alsa_playback, alsa_no_wait) >= 0 &&
         stream) {
-        int opened = set_waiting(stream, 0) >= 0;
+        int opened = set_nonblocking(stream, 0) >= 0;
         device_channels = sound_output_channels();
         if (opened && !take_shape(device_channels)) {
             opened = device_channels == 6 && take_shape(2);

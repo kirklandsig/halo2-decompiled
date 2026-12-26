@@ -2,7 +2,6 @@
 import json
 import os
 import re
-import shutil
 import socket
 import tempfile
 import textwrap
@@ -12,19 +11,16 @@ import linker  # noqa: F401  (puts port/link on the path, where player_folder is
 import player_folder
 from runner import PLAYERS_GAME, PLAY_OUT, PLAY_RUN, ROOT, SCRIPTS, WINPLAY_RUN
 from runner.commands import FOLLOW_ENV, PREFERENCES_OPTIONS
+from runner.groups import game_groups
 from runner.port_bases import SHIFTS, bases_of, free_shift, moved
+from runner.ready import ready_times
 from runner.run_report import PLAY_PREFERENCES, play_preferences
-from runner.script_copies import PACE_ROOM, pace_copy, slack_copies
-from runner.scripts import CAMPAIGN, GAME_START, PREFERENCES, check_script, level_offsets, read_steps, script_settings
+from runner.script_copies import PACE_ROOM, pace_copy
+from runner.scripts import PREFERENCES, check_script, level_offsets, read_steps, script_settings
 from runner.table_text import table_text
 from runner.windows_program import (
     NETWORK_OFF, NETWORK_SETTINGS, WINDOWS_LIBRARY, WINDOWS_TAG, HeldCache, stop_text, winplay_command)
-from tests.common import (
-    PLAY, check, dry_run, read_file, replaced, run_py, scratch_root, script_header, scripts, written)
-from tests.script_links import (
-    a_lobby_back_from_a_game_takes_a_guest_or_a_new_type, a_new_hosts_second_game_keeps_its_order,
-    handed_on_lead_and_two_player_leaders_quit_keep_their_order, lead_and_two_player_games_keep_their_order,
-    link_games_keep_their_order)
+from tests.common import PLAY, check, dry_run, read_file, replaced, run_py, scratch_root, scripts, written
 from winplay.image import DEFAULT_PORT_OPT
 
 
@@ -52,119 +48,35 @@ def dry_run_commands():
         line, = dry_run("settings", "--ready", "90", "--menus-out", d)
         assert "--script %s " % os.path.join(d, "run-scripts", "settings.txt") in line and FOLLOW_ENV in line, line
         assert not os.path.exists(os.path.join(d, "run-scripts")), "a dry run wrote the run's copy"
-    # --spread: the scripts with no tag of their own take the listed tags in turn; the native-network scripts keep
-    # theirs
-    tags = [re.search(r"--tag (\S+)", line).group(1) for line in dry_run("--parallel", "--spread", "menus,menus-b")]
-    own = [t for t in tags if t not in ("menus", "menus-b")]
-    plain = [t for t in tags if t in ("menus", "menus-b")]
-    given = set(script_settings(path)[0].get("--tag", [""])[-1] for path in scripts()) - {""}
-    assert own and set(own) == given and "menus-online" in given, (tags, given)
-    assert plain == ["menus", "menus-b"] * (len(plain) // 2) + ["menus"] * (len(plain) % 2), tags
-    out = run_py("--dry-run", "--spread", "menus,menus-b")
-    assert out.returncode == 1 and "--parallel" in out.stdout, out.stdout
 
 
 @check
-def slack_waits_longer_for_each_games_start_and_end():
-    """--slack plays copies of the game-start scripts, line for line the
-    scripts, with other waits only: every step of a group after a game's
-    start, and again every step at or after its first B on the post-game
-    statistics, comes that much later, on one clock for all its copies,
-    and the time limit grows by it for each such moment and once more. On a
-    small pair whose guest joins between two games every number is known:
-    the guest's join moves with the first game's start and end and its
-    steps in the second game with the second's. On the scripts here, group
-    by group, every group has two such moments for each of its games, four at
-    most (and the two paths of kept variants more, with three and four games;
-    a copy that joins a
-    game already going adds its own level), no
-    script loses a step, and the checks of the copies' order hold on the
-    copies too."""
-    host = textwrap.dedent("""\
-        # a hosting copy
-        # menus: --seconds 900 --online-loopback 51800,51900 --game-start --cache c
-        60    press start-button 8    # title screen [0x9]: start
-        88    press a-button 8        # lobby [0xe]: A on the start entry
-        level mark                    # [any]: the first level (at 100 s)
-        +50   tap a-button            # dialog [0x7]: A ends the first game
-        +50   tap b-button            # post-game statistics [0x10]: B
-        +200  tap a-button            # lobby [0xe]: A on the start entry again
-        +88   pad 2 tap a-button      # dialog [0x7]: A ends the second game
-        +62   tap b-button            # post-game statistics [0x10]: B
-        +25   tap b-button            # lobby [0xe]: B leaves
-    """)
-    guest = textwrap.dedent("""\
-        # a copy that joins between the games
-        # menus: --seconds 800 --online-loopback 51900,51800 --game-start --cache d
-        60    press start-button 8    # title screen [0x9]: start
-        300   tap a-button            # games [0xd]: A joins it
-        level mark                    # [any]: this copy's first level (at 412 s)
-        +130  tap start-button        # in the game [any]: start
-        +8    tap b-button            # post-game statistics [0x10]: B
-        +25   tap b-button            # games [0xd]: B back
-    """)
-
-    def words(text):
-        return [(line.split()[0], line.split("#", 1)[1]) for line in text.splitlines()
-                if line.split("#", 1)[0].strip()]
-
+def copies_of_a_game_share_one_clock():
+    """A host and a guest that joins between its two games: the guest's own steps lie on the host's clock where its
+    level begins, which is the second game's. Scripts are grouped by the bases they name, and one with none is alone."""
+    host = """\
+# menus: --online-loopback 51800,51900 --game-start
+60    press start-button 8    # title screen [0x9]: start
+88    press a-button 8        # lobby [0xe]: A on the start entry
+level mark                    # [any]: the first level (at 100 s)
++50   tap a-button            # dialog [0x7]: A ends the first game
++50   tap b-button            # post-game statistics [0x10]: B
++200  tap a-button            # lobby [0xe]: A on the start entry again
++88   pad 2 tap a-button      # dialog [0x7]: A ends the second game
+"""
+    guest = """\
+# menus: --online-loopback 51900,51800 --game-start
+60    press start-button 8    # title screen [0x9]: start
+300   tap a-button            # games [0xd]: A joins it
+level mark                    # [any]: this copy's first level (at 412 s)
++130  tap start-button        # in the game [any]: start
+"""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        paths = []
-        for name, text in (("a-host.txt", host), ("a-guest.txt", guest), ("plain.txt", host.replace(
-                " --game-start --cache c", ""))):
-            paths.append(os.path.join(d, name))
-            written(paths[-1], text)
-        copies = slack_copies(PLAY, paths, 40, os.path.join(d, "copies"))
-        assert sorted(copies) == sorted(paths[:2]), copies
-        got = []
-        for path in paths[:2]:
-            got.append(read_file(copies[path]))
-        assert [w for w, _ in words(got[0])] == ["60", "88", "level", "+90", "+90", "+200", "+128", "+102", "+25"], (
-                got[0])
-        # the guest's own B on the second game's statistics (138 s into its level, 450 s on the host's clock) is the
-        # second moment
-        assert [w for w, _ in words(got[1])] == ["60", "380", "level", "+170", "+48", "+25"], got[1]
-        assert "--seconds 1100 " in got[0] and "--seconds 1000 " in got[1], got
-        for old, new in zip((host, guest), got):
-            assert [n for _, n in words(old)] == [n for _, n in words(new)], new
-            assert len(old.splitlines()) == len(new.splitlines()), new
-        for value in ("0", "-5", "601"):
-            bad = run_py("--dry-run", "--slack=" + value, "--menus-out", d, paths[0])
-            assert bad.returncode == 1 and "--slack" in bad.stdout, bad.stdout
-
-        everything = scripts()
-        out = os.path.join(d, "all")
-        by_name = dict((os.path.basename(p)[:-4], p) for p in everything)
-        copies = {}
-        for name, path in by_name.items():      # each group as its scripts' opening comments run it
-            header = re.sub(r"- (?=[a-z])", "-", script_header(path))
-            m = re.search(r"python3 port/menus/run\.py ((?:[\w-]+ )+)--parallel", header)
-            group = m.group(1).split() if m else [name]
-            if group[0] == name:
-                copies.update(slack_copies(PLAY, [by_name[n] for n in group], 80, out))
-        games = [p for p in everything if GAME_START in script_settings(p)[0]]
-        assert sorted(copies) == sorted(games) and len(games) >= 40, len(games)
-        for path in games:
-            old = read_file(path)
-            new = read_file(copies[path])
-            assert [n for _, n in words(old)] == [n for _, n in words(new)], path
-            more = [float(re.search(r"--seconds[ =]([0-9.]+)", x).group(1)) for x in (old, new)]
-            # (a start and an end for each game the script itself starts, and once more; a campaign's level has no end)
-            own = len(re.findall(r"A on the start entry", old))
-            alone = "--online-loopback" not in script_settings(path)[0]
-            wide = (80, 80 * (own + 1)) if CAMPAIGN in script_settings(path)[0] else (80 * (2 * own + 1),) if alone \
-                else (240, 320, 400, 480, 560)
-            assert more[1] - more[0] in wide, (path, more, wide)
-            assert not check_script(PLAY, copies[path])[1], path
-        for path in everything:
-            if path not in copies:
-                shutil.copy(path, out)
-        with replaced(SCRIPTS=out):
-            for fn in (link_games_keep_their_order, lead_and_two_player_games_keep_their_order,
-                       handed_on_lead_and_two_player_leaders_quit_keep_their_order,
-                       a_new_hosts_second_game_keeps_its_order,
-                       a_lobby_back_from_a_game_takes_a_guest_or_a_new_type):
-                fn()
+        alone = written(os.path.join(d, "alone.txt"), host.replace(" --online-loopback 51800,51900", ""))
+        pair = [written(os.path.join(d, name), text) for name, text in (("host.txt", host), ("guest.txt", guest))]
+        assert game_groups([pair[0], alone, pair[1]]) == [pair, [alone]]
+        times = ready_times(PLAY, pair)
+        assert [list(t.values()) for t in times] == [[60, 88, 100, 150, 200, 400, 488], [60, 300, 412, 542]], times
 
 
 @check
@@ -176,7 +88,7 @@ def pace_shortens_every_wait_alike():
     its game keeps the whole of it. On every script here: the same steps, comments, rows and level mark, and nothing the
     format check says no to."""
     text = textwrap.dedent("""\
-        # a script with every kind of line
+        # a script with waits in seconds and reads
         # menus: --seconds 900 --game-start --cache c
         60    press start-button 8    # title screen [0x9]: start
         190   pad 2 plug              # [any]: the second gamepad goes in
@@ -236,8 +148,8 @@ def pace_shortens_every_wait_alike():
 def a_kept_cache_is_held_for_a_windows_run():
     """The Windows program gets port/play's kept cache by port/play's own functions: its lock is held while the run
     goes, and its preferences file is deleted ('reset': the game keeps the last variant's name there, so a kept one
-    opens the next lobby on the last game's type), put back as an earlier run left it ('frozen') or left alone ('kept').
-    No other file is touched."""
+    opens the next lobby on the last game's type), saved or put back from the saved copy ('frozen') or left alone
+    ('kept'). The map copies stay."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         folder = os.path.join(d, "cache", "test-game")
         for drive in ("z", "n"):
@@ -265,7 +177,7 @@ def kept_cache_preferences_through_port_play():
     """What a run that keeps a cache does with the kept preferences file is the runner's --preferences, or the script's
     own on its settings line: 'reset' (the default) hands port/play its --forget-preferences, 'frozen' its
     --freeze-preferences (the map copies stay), and 'kept' nothing. A script with no --cache gets none, and may not name
-    --preferences; the table's word is port/play's own, from its report."""
+    --preferences; for 'reset' and 'frozen' the table includes port/play's own words from its report."""
     options = PREFERENCES_OPTIONS
     assert sorted(options) == sorted(PREFERENCES), options
     forget, freeze = options["reset"], options["frozen"]
@@ -379,7 +291,7 @@ def the_windows_commands():
     rule = read_file(os.path.join(ROOT, "port", "linker", "run_settings.py"))
     for name, value in (("ONLINE_SETTINGS", NETWORK_SETTINGS), ("ONLINE_ADDRESS_SETTING", NETWORK_OFF[:-4])):
         assert re.search(r'^(\w+, )?%s\b.* = .*"%s"' % (name, value), rule, re.M), (name, value)
-    # the words of each end a Windows run can have
+    # the words of a crash, an exit and a missing function
     for stop, words in (({"kind": "crash", "what": "a bad memory access", "at": {"text": "f (x.cpp)"}, "stack": [
             {"text": "g"}]}, "a bad memory access at f (x.cpp) (chain: g)"),
             ({"kind": "exit", "status": 0}, "the program ended by itself with status 0"),

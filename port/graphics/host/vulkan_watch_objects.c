@@ -183,7 +183,7 @@ static uint32_t const graphics_stages[] = { STAGE_DRAW_INDIRECT, VK_PIPELINE_STA
 	VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
 enum { GRAPHICS_STAGES = sizeof(graphics_stages) / sizeof(graphics_stages[0]) };
 
-/* a barrier's source stages and all that come before them */
+/* a barrier's source stages and all that come before them, except TOP_OF_PIPE on its own */
 static uint32_t stages_before(uint32_t s)
 {
 	int i, seen = 0;
@@ -201,7 +201,7 @@ static uint32_t stages_before(uint32_t s)
 	return m;
 }
 
-/* a barrier's destination stages and all that come after them */
+/* a barrier's destination stages and all that come after them, except BOTTOM_OF_PIPE on its own */
 static uint32_t stages_after(uint32_t s)
 {
 	int i, seen = 0;

@@ -4,8 +4,8 @@
    checks the counts. test.py runs it with the setting and without, and reads
    the list it leaves. The program's word says which run it is:
 
-   on      each count is checked, a function below for each part of the list
-   off     the setting is not there, and nothing is counted
+   on      the scene's counts are checked, a function below for each part tested
+   off     the setting is absent or "0", and nothing is counted
    stop    as on, but the program ends without its exit-time functions, as a
            run the port stops does. The list must be in its file if it is
            written as the run goes, and not if it is written at the end alone
@@ -166,8 +166,8 @@ static void nothing_counted(void)
 		row_is(-1, D3DRS_SRCBLEND, 0, 0, 0, 0, 0) && row_is(0, D3DTSS_COLORKEYOP, 0, 0, 0, 0, 0));
 }
 
-/* the four kinds a state's set is counted as */
-static void four_kinds(void)
+/* three of the four kinds a state's set is counted as: done, same and over */
+static void three_kinds(void)
 {
 	TEST_CHECK("passed", "a read state with a value its reader knows: done", row_is(-1, D3DRS_CULLMODE, 1, 0, 0, 0, 0));
 	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
@@ -196,7 +196,7 @@ static void four_kinds(void)
 /* a state read before the game set it */
 static void states_never_set(void)
 {
-	/* Both draws in four_kinds read the unset depth clip control and the
+	/* Both draws in three_kinds read the unset depth clip control and the
 	   cull mode set by set_scene. Neither uses the depth test, lines or stage 1. */
 	TEST_CHECK("passed", "a read state never set: each draw is counted for it",
 		port_passed_unset_of(-1, D3DRS_DEPTHCLIPCONTROL) == 2);
@@ -337,7 +337,7 @@ static void fog_factor(void)
 	D3DDevice_SetRenderState(D3DRS_FOGENABLE, 0);
 }
 
-/* Recreate the three sample pixels from nothing_counted while checking the draw and clear totals. */
+/* Checks the draw and clear totals and reproduces the sample pixels from nothing_counted. */
 static void picture_and_totals(void)
 {
 	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
@@ -410,6 +410,19 @@ static void __cdecl put_aside(void)
 extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes,
 	void *(__cdecl *start)(void *), void *argument);
 
+/* In "full" mode the disk takes nothing more: every write to a file fails from here on. */
+struct file_limit { unsigned long now, most; };
+extern "C" int __cdecl setrlimit(int which, file_limit const *limit);
+typedef void (__cdecl *signal_answer)(int);
+extern "C" signal_answer __cdecl signal(int number, signal_answer answer);
+static void fill_the_disk()
+{
+	enum { LARGEST_FILE = 1, FILE_TOO_LARGE = 25 }; /* RLIMIT_FSIZE, SIGXFSZ */
+	file_limit const none = {0, 0};
+	signal(FILE_TOO_LARGE, (signal_answer)1); /* SIG_IGN: the write fails instead */
+	setrlimit(LARGEST_FILE, &none);
+}
+
 /* In "beside" mode, exit from this thread while the main thread draws. */
 static void *__cdecl ends(void *)
 {
@@ -422,7 +435,8 @@ static void *__cdecl ends(void *)
 int main(int count, char **words)
 {
 	int stop = count > 1 && !strcmp(words[1], "stop"), beside = count > 1 && !strcmp(words[1], "beside");
-	int on = stop || beside || (count > 1 && !strcmp(words[1], "on"));
+	int full = count > 1 && !strcmp(words[1], "full");
+	int on = stop || beside || full || (count > 1 && !strcmp(words[1], "on"));
 	if (beside)
 		atexit(put_aside);
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
@@ -438,7 +452,7 @@ int main(int count, char **words)
 	set_scene();
 	if (on)
 	{
-		four_kinds();
+		three_kinds();
 		states_never_set();
 		values_and_switches();
 		stage_states();
@@ -462,5 +476,7 @@ int main(int count, char **words)
 		for (;;)
 			sheet(300, 300, 0xff00ff00);
 	}
+	if (full)
+		fill_the_disk();
 	return test_end();
 }

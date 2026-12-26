@@ -109,8 +109,8 @@ def a_campaigns_steps_are_held_to_its_saves():
 
 
 @check
-def a_scene_is_skipped_only_when_the_level_goes_back():
-    """{campaign skips} on a made-up level: A leaves the scene out (the clock goes back to the scene's save) or brings
+def a_scene_is_skipped_when_the_clock_goes_back_or_the_level_changes():
+    """{campaign skips} on a made-up level: A leaves the scene out (the clock goes back) or brings
     the next level; a scene that takes no A, one that plays to its end, and a level without one are named."""
 
     def skips(takes=0, ends=None, next_level=False, scene=True):
@@ -179,5 +179,5 @@ def a_checkpoint_is_the_levels_own_new_save():
         assert walks((1600, 1590)) == (True, 1590) and walks((1600, 1590), before=200) == (True, 1590)
         assert walks() == (False, 0) and walks(before=200) == (False, 200)
         assert not walks((1600, 90000))[0]
-        # (a save made between the opening scene and this step counts, the one the scene began with does not)
+        # (a save made between the scene skip and this step counts, the one there at the skip does not)
         assert walks(before=990, scene=30) == (True, 990) and walks(before=30, scene=30) == (False, 30)

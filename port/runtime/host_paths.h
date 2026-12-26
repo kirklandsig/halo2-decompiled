@@ -25,7 +25,7 @@ extern "C" {
 
 /* Writes the host path for a console path ("d:\launch.txt",
    "z:\preferences.dat", or a name without a drive, which is on d:) into
-   host_path, which has size bytes. README.md has the rules ("Console paths"):
+   host_path, which has size bytes. docs/files.md has the rules ("Console paths"):
    the drive's folder under the root and never above it, slashes for
    backslashes, and the name in another case where the exact one is missing. A
    drive's folder that is missing is made, unless a setting names it as the
@@ -40,8 +40,8 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 
 /* The milliseconds since the last file or folder of a save was done; 0
    while one is being written or made, and -1 where this program has made
-   none. A save is several files, one soon after the other, so one second
-   without any means that it is whole. The game's map copies, its lists on
+   none. A save is several files, one soon after the other, so the app
+   waits for a quarter second of quiet. The game's map copies, its lists on
    z: and n: and the settings beside them are no saves. Any thread may call
    it, but not a signal handler. */
 int PORT_HOST_CALL port_host_saves_rest(void);

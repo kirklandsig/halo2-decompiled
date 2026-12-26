@@ -10,8 +10,8 @@
    gamepad_evdev_twice.c    a pad that a program shows a second time
    gamepad_evdev_rumble.c   the motors
 
-   Every change of a pad goes to input.c, which has the game's side: it keeps
-   a short press until the game has read it. */
+   Each report goes to input.c, which has the game's side: it keeps
+   short presses that the console would have sampled for the game's next reads. */
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -95,6 +95,7 @@ void port_evdev_start(void)
 	pthread_once(&port_evdev_once, port_evdev_start_once);
 }
 
+/* Records which gamepad last had the port, or marks its identity unknown when WHO is NULL. */
 void port_evdev_remember(int port, const struct port_evdev_identity *who)
 {
 	port_evdev_last[port].known = who != NULL;
@@ -102,8 +103,8 @@ void port_evdev_remember(int port, const struct port_evdev_identity *who)
 		port_evdev_last[port].who = *who;
 }
 
-/* The port the gamepad last had when that is free, else the lowest free one;
-   called with the lock. A pad with a number of its own that is in another socket
+/* The port the gamepad last had when that is free, else the lowest free one, or
+   the one lent to the keyboard, else -1; called with the lock. A pad with a number of its own that is in another socket
    now is looked for by the number alone, after the ports whose last pad was in
    this one */
 int port_evdev_claim(const struct port_evdev_identity *who)
@@ -155,8 +156,8 @@ static struct port_evdev_pad *port_evdev_free_entry(void)
 	return NULL;
 }
 
-/* whether a stream with these FLAGS can be read, and without waiting from now
-   on: a read that waits would hold the lock */
+/* whether a stream with these FLAGS can be read, setting it nonblocking
+   if needed: a read that waits would hold the lock */
 static int port_evdev_readable(int fd, int flags)
 {
 	return flags >= 0 && (flags & O_ACCMODE) != O_WRONLY && ((flags & O_NONBLOCK) || fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0);

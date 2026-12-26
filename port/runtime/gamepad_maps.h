@@ -58,7 +58,7 @@ static inline int port_map_condition(const char *value, size_t length)
 		return 0;
 	memcpy(name, value, n);
 	name[n] = 0;
-	/* the default's digits, up to the line's end: behind a file's last line the text itself has none */
+	/* the default's digits, up to the field's end: a file's last line may have no line ending */
 	if (n + 2 < length && value[n + 1] == '=')
 		for (n += 2; n < length && value[n] >= '0' && value[n] <= '9'; n++)
 			holds |= value[n] != '0';
@@ -76,7 +76,7 @@ static inline int port_map_condition(const char *value, size_t length)
 /* a file's text as plain letters, in its own room; its new length. Editors of
    Windows put a mark in front, or save 16 bits a letter behind another one;
    of those only a name in a line can have more than plain letters, and
-   nothing reads that */
+   the Linux backend prints it in the log */
 static inline size_t port_map_plain(char *text, size_t length)
 {
 	const unsigned char *from = (const unsigned char *)text;
@@ -94,8 +94,9 @@ static inline size_t port_map_plain(char *text, size_t length)
 	return i - 1;
 }
 
-/* the same of a file of lines, up to 16 MB, which it closes: its text with a
-   zero behind it, to be freed, or NULL for one that is empty or not read */
+/* Reads and closes a controller map file and returns its null-terminated
+   text for the caller to free. Returns NULL for an empty or oversized file
+   or a failure before the read. */
 static inline char *port_map_file_text(FILE *file)
 {
 	char *text = NULL;
@@ -111,7 +112,7 @@ static inline char *port_map_file_text(FILE *file)
 enum port_map_kind
 {
 	PORT_MAP_NOTHING,    /* an empty one or a remark */
-	PORT_MAP_UNREADABLE, /* none that begins with a GUID of 32 hex digits */
+	PORT_MAP_UNREADABLE, /* one without 32 hex digits and a comma in front */
 	PORT_MAP_ELSEWHERE,  /* one for another system */
 	PORT_MAP_OTHER_WAY,  /* one that numbers a pad's parts as another way to read pads does */
 	PORT_MAP_NOT_NOW,    /* one whose condition does not hold */

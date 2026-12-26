@@ -1,4 +1,5 @@
-"""port/winplay/tests/test_doors.py: shut doors: waited at, looked for from the other side, and left."""
+"""port/winplay/tests/test_doors.py: checks for test.py of how the level answer waits at shut doors, leaves them
+and deals with units that hold them open."""
 
 import math
 import os
@@ -70,9 +71,8 @@ RUN_WAY = [[1.0, 0.0, 0.0], [2.2, 0.0, 0.0], [3.5, 0.0, 0.0], [4.1, 0.0, 0.0], [
 
 @check
 def level_door_wait():
-    """A shut door across a way: it opens only for a unit that stays beside it 22 s. The unit stands there with no push that
-    counts against the way, none of them a run way's longer one across the door, and walks on once it is open; without the
-    rule three failed pushes take it a place back."""
+    """Checks that the unit waits beside a shut door and walks on when it opens, without losing its place on the way.
+    No long push takes it across the shut door on a run. Without the door reads, failed pushes take it back."""
     w, lv, n, rows = door_run(DoorWorld, RUN_WAY, 140.0, runs=[9])
     assert w.passed and w.opened and n["backs"] == 0 and n["failed"] <= 2 and n["doors"][0][0] == 5 and \
         20.0 <= n["doors"][0][2] <= doors.DOOR_WAIT and any("a shut door" in q for q in rows), (w.passed, w.opened, n, rows[-8:])
@@ -149,9 +149,9 @@ def level_stay():
 
 @check
 def level_door_hunt():
-    """A script that waits, with the player in a volume, for the door behind to shut: an enemy in the door's reach holds it
-    open. After DOOR_HUNT_AFTER seconds in the box the enemy is gone for and the wait passes, the unit in the box again; with
-    nobody in the door's reach, or the fight off, the unit stands."""
+    """Checks that the unit goes after an enemy holding a door open and returns to the volume to pass the script's wait.
+    It waits at least DOOR_HUNT_AFTER seconds in the box before going after the enemy. With nobody in the door's
+    reach or the fight off, the unit stands."""
     class ShutWorld(SquadWorld):
         """Volume 9's wait passes once the unit is in its box and the enemy at the door is gone."""
         def read(self):
@@ -190,8 +190,9 @@ def level_door_hunt():
 
 @check
 def level_door_holders():
-    """Who holds a door is told as the game tells it: a unit whose sphere meets the door's and that is not marked dead,
-    whatever is left of its body. One with nothing left of it is an enemy to the fight only while it is to be struck."""
+    """Who else holds a door is told as the game tells it: a unit other than the player's whose sphere meets the door's and
+    that is not marked dead, whatever is left of its body. One with nothing left of it is an enemy to the fight only while
+    it is to be struck."""
     # (index, kind, where, its sphere, its body, its team, marked dead)
     units = [(1, 0, 0.5, 0.5, 1.0, 0, 0), (2, 0, 1.9, 0.5, 0.0, 3, 0), (3, 0, 0.6, 0.5, 0.0, 3, 4), (4, 0, 2.1, 0.5, 1.0, 3, 0),
              (6, 1, 2.8, 1.5, 1.0, 1, 0)]
@@ -223,9 +224,8 @@ def level_door_holders():
 
 @check
 def level_leave_door():
-    """The player's own unit holds a door open whose shutting the script waits for: the walk ends just inside the volume, in
-    the door's reach. The unit goes on into the box, to the first place out of reach, the door shuts and the wait passes;
-    without the rule it stands there."""
+    """Checks that the player's unit moves farther into the volume to get out of the door's reach and pass the wait.
+    The initial walk ends just inside the volume, within the door's reach. Without the rule the unit stands there."""
     door = [3.0, 0.4, 1.3]
 
     class OwnWorld(FireWorld):
@@ -310,13 +310,13 @@ class DoorWatcher(FightWatcher):
 @check
 def level_doors():
     """The doors near the unit, read as the game's machine update keeps them: how far open, the flags, on which side the unit
-    stands, who else is within its radius; a row each time a door's state changes; a machine that is no door is left out, a
-    door out of reach counted with no rows; the report says what the flags mean."""
+    stands, how many others are within its radius; a row each time a door's state changes; a machine that is no door is left
+    out, a door out of reach counted with no rows; the report says what the flags mean."""
     w, lv = fire_world_run(watcher=DoorWatcher, kind=FightWorld, foe_until=-1.0, fight=True, limit=120.0,
                            ways={"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {}})
     door_rows = dict((str(d["object"]), d) for d in lv.summary()["doors"])
-    assert sorted(door_rows) == ["20", "21", "23"] and not door_rows["23"]["rows"] and door_rows["20"]["flags"] == 9 and door_rows["20"]["radius"] == 2.5 and \
-        door_rows["21"]["radius"] == 0.7 and door_rows["20"]["faces"] == -90.0, door_rows
+    assert sorted(door_rows) == ["20", "21", "23"] and not door_rows["23"]["rows"] and door_rows["20"]["flags"] == 9 and \
+        door_rows["20"]["radius"] == 2.5 and door_rows["21"]["radius"] == 0.7 and door_rows["20"]["faces"] == -90.0, door_rows
     states = [(r[1], round(r[0])) for r in door_rows["20"]["rows"]]
     assert [q for q, _ in states] == ["shut", "opening", "open", "shutting", "shut"] and \
         all(abs(t - at) <= 1 for (_, t), at in zip(states[1:], (60, 62, 80, 82))), states

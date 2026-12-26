@@ -21,6 +21,7 @@ bool player_appearance_decode(s_bitstream *, s_player_appearance *appearance)
 	return true;
 }
 
+/* Tells whether the game accepts a session description with the indicated name left unterminated, or none. */
 static bool takes(long name_without_an_end)
 {
 	static byte packet[4096];

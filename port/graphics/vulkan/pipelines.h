@@ -11,7 +11,8 @@
 
    - with more than a room full of them (drawn with, and made ahead for a draw), the ones longest unused,
      but none used within the last twenty seconds: a view that needs more than the room keeps them all;
-   - where the processor draws, one unused for ten minutes in any case.
+   - where the processor draws, one unused for ten minutes, except the current level's undrawn ones
+     while there is room.
 
    Both only after thirty presents without it too, so that a run that shows a frame a minute keeps
    its own. One the card may still be drawing with stays until its submission is finished. What is
@@ -20,7 +21,7 @@
    The room (HALO2_PORT_VULKAN_PIPELINES; 0: all are kept) is 2,048 on a card: a level's list, the
    game's own passes and what the draws of a long game settle have to be there together, or what the
    level has not drawn yet goes after twenty seconds and is made at its first draw in the middle of a
-   fight. It is 240 where the processor draws: 120 made ahead for the menus and 120 for a level. */
+   fight. It is 240 where the processor draws, with 120 the usual limit for a level's list. */
 #define PORT_VK_PIPELINES_PROCESSOR 240
 #define PORT_VK_PIPELINES_CARD 2048
 #define PORT_VK_PIPELINES_SECONDS 20
@@ -56,7 +57,7 @@ static void port_vk_pipeline_room_read(void)
 	}
 }
 
-/* the most pipelines kept: the room, or as many as the table has */
+/* the room for pipelines made ahead, or as many as the table has */
 static int port_vk_pipelines_most(void)
 {
 	return port_vk_pipeline_room > 0 ? port_vk_pipeline_room : PORT_VULKAN_PIPELINES;
@@ -65,7 +66,7 @@ static int port_vk_pipelines_most(void)
 /* What this run has drawn with: each shape, and the levels that drew it.
    When a level comes again those are the surest to be drawn again, and a
    shape that some other level drew is a likelier one than most
-   (port_vulkan_level). The file has them for the next start alone */
+   (port_vulkan_level). The file keeps the shapes for later starts */
 static int port_vk_open_shape(struct port_shader_key *shape);
 static struct port_vk_drawn
 {
@@ -211,8 +212,8 @@ static void port_vk_present_counted(uint64_t second)
 	}
 }
 
-/* how many pipelines there are: drawn with or standing in for one, and made
-   ahead of a draw */
+/* how many pipeline entries there are: drawn with or using an open one,
+   and those made ahead of a draw */
 static int port_vk_pipelines_held(void)
 {
 	int i, held = 0;
@@ -241,8 +242,8 @@ static int port_vk_pipelines_held(void)
 }
 
 /* The one longest unused, of those drawn with and of those made ahead that no
-   draw took (*ahead 1), whose time counts from when they came on the list. Its
-   place, -1 with none, and in *second when it was last used.
+   draw took (*ahead 1). A draw's request counts from the first count after it
+   is made. Its place, -1 with none, and in *second when it was last used.
 
    Of equally old ones those made ahead go first, the least likely before the
    others: when a level comes, all it may draw with counts as used in that
@@ -397,8 +398,8 @@ void port_vulkan_pipeline_counts(unsigned long counts[5])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* Record a shape when a draw first requests it, even if the draw uses
-   its open form. Count a repeated hash as a rebuild and skip the write. */
+/* Asks to record a shape in the file when a draw first gets its pipeline or uses
+   its open form while waiting for it. Counts a previously stored hash as a rebuild and skips the write. */
 static void port_vk_shapes_add(struct port_vk_shape_record const *record)
 {
 	static uint32_t added[PORT_VULKAN_PIPELINES];
@@ -428,8 +429,8 @@ static void port_vk_shapes_add(struct port_vk_shape_record const *record)
    material comes in several shapes, more than can be told ahead. An open shape
    leaves those numbers open (PORT_FIXED_LEVELS_OPEN): its shader takes them
    from the uniform buffer, where every draw has them, and the pixels are the
-   same. Those made ahead of a level are open, and a draw uses one until a
-   thread has made its own */
+   same. A level's list can have both forms, and a draw uses the open one
+   until a thread has made its own */
 static int port_vk_open_shape(struct port_shader_key *shape)
 {
 	int stage, open = 0;
@@ -522,8 +523,8 @@ static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
 
 /* the pipeline for a draw whose own the host device refused: its open
    shape's where that is there, which draws the same pixels. Without it the
-   draw would be the software path's, with both images moved to the
-   processor's memory and back, at every frame */
+   draw would be the software path's, which may move the target and the
+   depth buffer to the processor's memory and back */
 static VkPipeline port_vk_pixel_pipeline_refused(struct port_vulkan_pipeline_key const *key)
 {
 	struct port_vk_shape_record record;
@@ -539,10 +540,9 @@ static VkPipeline port_vk_pixel_pipeline_refused(struct port_vulkan_pipeline_key
 	return port_vk_pipeline_table[open].pipeline;
 }
 
-/* HALO2_PORT_SHAPES_WHY=1 logs each pipeline a draw tries to make itself,
-   the time taken and whether the shape is listed. For an unlisted shape,
-   find the record with the fewest differing words. Show the first 12
-   differences by field, word index and the two values. */
+/* Checks whether HALO2_PORT_SHAPES_WHY enables logging of pipelines a draw tries to make itself.
+   The log gives the time taken and whether the shape is listed. For an unlisted shape it shows
+   the first differences from the nearest record by field, word index and the two values. */
 static int port_vk_why_wanted(void)
 {
 	static int wanted = -1;
@@ -629,10 +629,9 @@ static void port_vk_why_compiled(struct port_vk_shape_record const *record, int 
 	fprintf(stderr, "\n");
 }
 
-/* Find or make the pipeline for this draw. The open shape can stand in
-   while a worker makes the requested pipeline or if the driver refuses it.
-   port_vk_pipeline_last identifies the pipeline returned. Return
-   VK_NULL_HANDLE if the table is full or neither pipeline is available. */
+/* Finds or makes the pipeline for this draw. The open shape can stand in while a worker makes
+   the requested pipeline or if the driver refuses it. port_vk_pipeline_last identifies the pipeline
+   returned. Returns VK_NULL_HANDLE if a new entry cannot fit or neither pipeline is available. */
 static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *key)
 {
 	struct port_vk_shape_record record;

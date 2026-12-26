@@ -924,7 +924,11 @@ bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *e
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
+#if GAME_BUILD /* The message can name any object here. The other vehicle events look at its type. */
+	if (unit_index != NONE && ((1 << TYPED_OBJECT_HEADER(unit_index)->type) & k_object_unit_mask))
+#else
 	if (unit_index != NONE)
+#endif
 	{
 		s_unit_record *unit = UNIT_OBJECT(unit_index);
 		long vehicle_index = simulation_entity_get_object(entities[1]);

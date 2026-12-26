@@ -2,35 +2,23 @@
 from tests.common import check
 from tests.programs import host_test, right
 
-# these tests have counts and a near and a far plane of their own
+# this test has counts of its own
 NO_PIXELS = ["graphics_pixel.c", "graphics_samplers.c"]
 
 
-def dropped_triangles():
-    """The triangles never put together against the assembly, the device's cuts and its cull."""
-    what = "the corners' places"
-    runs = host_test(what, "dropped_triangles_test.c", [(200000, "as set")], without=NO_PIXELS)
-    if runs:
-        ok, bad = right(runs, "200000 draws, ")
-        check(what + ": the assembly's triangles, cuts and cull, draw by draw", ok and runs[0].numbers[1] > 50000,
-              bad or runs[0].line)
-
-
 def named_corners():
-    """A draw made from its different vertices against the device's whole way with the list written out, that way with the
-    triangles before the near plane left out against it with all of them, and four faults put in on purpose."""
+    """A draw made from its different vertices against the device's whole way with the list written out, and three faults
+    put in on purpose."""
     what = "the different vertices"
     runs = host_test(what, "named_corners_test.c", [
-        (200000, fault, ("fault %d" % fault if fault else "as set", {})) for fault in range(5)], without=NO_PIXELS)
+        (200000, fault, ("fault %d" % fault if fault else "as set", {})) for fault in range(4)], without=NO_PIXELS)
     if not runs:
         return
-    # draws, given, with a cut, triangles, past a side, refused, left out before the near plane, wrong
-    ok, bad = right(runs[:1], "200000 draws, ", 8)
-    numbers, line = runs[0].numbers, bad or runs[0].line
+    # draws, given, with a cut, triangles, past a side, refused, wrong
+    ok, bad = right(runs[:1], "200000 draws, ", 7)
+    numbers = runs[0].numbers
     check(what + ": the same triangles, cuts, counts and order as the list written out, draw by draw",
-          ok and numbers[1] > 150000 and numbers[2] > 20000 and numbers[4] > 100000, line)
-    check("the triangles before the near plane: left out as the list is put together, the same list and counts",
-          ok and numbers[6] > 50000, line)
+          ok and numbers[1] > 150000 and numbers[2] > 20000 and numbers[4] > 100000, bad or runs[0].line)
     check(what + ": each fault put in on purpose is told",
           all(r.code != 0 and r.numbers[:1] == [200000] and r.numbers[-1] for r in runs[1:]), [r.line for r in runs[1:]])
 
@@ -45,15 +33,15 @@ def hidden_blocks():
     if not runs:
         return
     check(what + " of a triangle left out: the same colours, depths and stencils in eight forms", *right(runs, "300 scenes, ", 5))
-    # scenes, draws, triangles made smaller or left out, pixels of theirs, wrong
+    # scenes, draws, triangle boxes made smaller or left out, pixels left out, wrong
     numbers = [r.numbers for r in runs]
     check(what + ": thousands of triangles made smaller or left out, each of their pixels through the test itself",
           all(len(n) == 5 and n[2] > 3000 and n[3] > 1000000 for n in numbers[:-1]) and numbers[-1][2:3] == [0], numbers)
 
 
 def joined_draws():
-    """Small draws of one state joined in the queue against the same with every draw apart. Without the queue, and under
-    its check, nothing is joined."""
+    """Small draws of one state joined in the queue, about half of all draws given by their corners, against the same
+    with every draw apart and written out. Without the queue, and under its check, nothing is joined."""
     what = "small draws"
     runs = host_test(what + " joined", "joined_draws_test.c", [(60, form) for form in (
         "as set", "four", "eight by halves", "one", "one thread", "every second row",
@@ -61,7 +49,8 @@ def joined_draws():
         ("the queue's check", {"HALO2_PORT_RASTER_QUEUE": "check"}))])
     if not runs:
         return
-    check(what + " joined in the queue: the same colours, depths and copies as apart, in nine forms",
+    check(what + " joined in the queue, half of them given by their corners: the same colours, depths and copies as apart and "
+          "written out, in nine forms",
           *right(runs, "60 scenes, 24000 draws, "))
     joined = [r.numbers[2] if len(r.numbers) > 2 else -1 for r in runs]
     check(what + ": over half of them joined, the same ones each time; none without the queue or under its check",

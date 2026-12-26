@@ -6,6 +6,7 @@ import shutil
 import sys
 import time
 
+import pads
 from person.reading import Memory, SOUND_WINDOWS, TIME, TIME_TICK
 from starts.linux import Run
 
@@ -93,6 +94,10 @@ class UnderWine(Run):
 
     def seen_as(self, path):
         return wine_path(path)
+
+    def own_pads(self, env):
+        env.update(HALO2_PORT_GAMEPAD_LIBRARY=wine_path(self.args.out / "gamepads.dll"), STAND_IN_PADS=wine_path(self.folder / "pads"))
+        return pads.WindowsPads(self.folder / "pads")
 
     def environment(self):
         env = super().environment()

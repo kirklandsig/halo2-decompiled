@@ -1,5 +1,6 @@
-/* Check all 256 combinations of six damage kind bits and two flags. The console copies the whole byte
-   even where the field is declared bool. Unoptimised clang can copy only the low bit. */
+/* Supplies the damage_kind_*.cpp tests with a shared check that every damage kind and modifier combination survives.
+   The console copies the whole byte even where the field is declared bool. Unoptimized clang can copy only
+   the low bit. */
 
 static int port_wrong, port_kind_8, port_kind_3;
 

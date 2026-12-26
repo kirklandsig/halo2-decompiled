@@ -1,7 +1,7 @@
 /* port/macos/app/xiso.c: copies every file out of the player's own Xbox disc image (XDVDFS) into a folder.
  *   xiso IMAGE FOLDER
  * IMAGE is the whole disc, or the game's partition alone. The name of each file goes to the standard output as its copy
- * begins. When something is wrong the last line says what (launch.sh shows it to the player) and the status is 1. */
+ * begins. Files of the same name are overwritten. When something is wrong the last line says what and the status is 1. */
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>

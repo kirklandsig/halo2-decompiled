@@ -62,7 +62,7 @@ class LobbyLists:
 
 
 class OtherPlanner:
-    """In the place of menu_run.py's Planner: it notes its own steps and hands the taps to the made-up lobby."""
+    """In the place of menu_planner.py's Planner: it notes its own steps and hands the taps to the made-up lobby."""
 
     def __init__(self, copy, plan):
         self.copy, self.steps, self.index, self.wait_until = copy, plan, 0, 0
@@ -83,7 +83,7 @@ class OtherPlanner:
 
 
 class MenuRun:
-    """In the place of menu_run.py."""
+    """A stand-in for the menu planner and its settings."""
     Planner, LOBBY_SCREEN, SETTLE, MOVE_WAIT = OtherPlanner, "lobby", 1.0, 2.0
 
 
@@ -105,7 +105,7 @@ def tap_through(planner, screens):
 
 @check
 def games_options():
-    """games.py: the score to win and the time limit set through the lobby's lists, begun from a lobby that is shown with
+    """games.py: the score to win and the time limit set through the lobby's lists, begun from a lobby shown alone or with
     another screen under it."""
     g = games_file()
     assert g.nearest([0, 1, 5, 25], 5) == 2 and g.nearest([0, 300, 480], 360) == 1
@@ -125,7 +125,7 @@ def games_options():
 @check
 def games_menu_focus():
     """games.py: a profile that has been used opens the main menu on the item it chose last, so the focus is read there, once,
-    before menu_run.py's own step moves it."""
+    before the menu planner's own step moves it."""
     g = games_file()
     menu = LobbyLists(g)
     menu.main_menu = lambda copy: menu.item

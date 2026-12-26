@@ -1,5 +1,5 @@
 /* port/graphics/host/vulkan_watch.c: a stand-in for the host's Vulkan loader (libvulkan.so.1) for the backend's
-   tests, by the public specification. Every call goes on to the host's own loader, and what breaks one of the
+   tests, by the public specification. Calls normally go on to the host's own loader, and what breaks one of the
    specification's rules on the way is reported. It can also play cards this PC has not, and lose, slow or refuse
    what it is asked to. README.md has the rules it holds and its settings.
 
@@ -48,17 +48,17 @@ static int failure_count;
 unsigned long calls_failed, allocations_most, allocations_live, allocations_made, submissions_made;
 double megabytes_live, megabytes_most;
 long seen_buffers;
-unsigned long codes_compiled, codes_found, code_bytes_given, code_bytes_asked;
+unsigned long codes_compiled, codes_found, code_bytes_given, code_requests;
 VkPhysicalDevice open_card, last_card;
 pthread_t drawing_thread;
-int has_drawn;
+int has_submitted;
 enum { REPORTS_MOST = 256 };
 static struct { char text[200]; unsigned long count; } reports[REPORTS_MOST];
 static int report_count;
 
 /* ---- the report ---- */
 
-/* the whole report, written anew each time: what the program came to is there however it ends */
+/* the whole report, written anew each time: what the program came to at the last write */
 void write_log(void)
 {
 	char const *path = getenv("WATCH_LOG");
@@ -79,7 +79,7 @@ void write_log(void)
 		report_count, submissions_made, allocations_most, megabytes_most, allocations_made, calls_failed);
 	if (getenv("WATCH_CODE"))
 		fprintf(f, "CODE compiled %lu, found %lu, bytes given %lu, asked for %lu times\n", codes_compiled, codes_found,
-			code_bytes_given, code_bytes_asked);
+			code_bytes_given, code_requests);
 	if (option_no_draw)
 		fprintf(f, "DRIVER made %lu pipelines, %.1f ms each, %.1f the longest\n", driver_pipelines,
 			driver_pipelines ? driver_time / (double)driver_pipelines : 0.0, driver_longest);
@@ -389,13 +389,14 @@ EXPORT void watch_ended(void)
 		report("the backend's end was over with a thread in vkCreateInstance");
 }
 
-/* what the program asks, by a word; -1 for one that is not here:
-   "live", the pieces of the device's memory there are now, and "mb", their megabytes;
-   "asked", the graphics pipelines asked for so far, and "inside", the threads that make one or ask for memory now;
-   "seen", the buffers in the card's memory that the processor writes too (WATCH_SEEN);
-   "silent", whether the device still hangs, and "unanswered", the waits that ended without an answer from one so far;
-   "rest", which waits until the host's own driver has done what it was given before the hang (its compiler would crash
-   as the program ends) */
+/* Answers a test program's requests by name. Returns -1 for an unknown request.
+   "live" counts current memory allocations and "mb" gives the whole MiB charged against WATCH_MB.
+   "asked" counts graphics pipeline requests so far and "inside" counts threads now creating pipelines or
+   requesting memory.
+   "seen" counts buffers bound so far to simulated device memory the CPU can also write (WATCH_SEEN).
+   "silent" tells whether the device still hangs and "unanswered" counts fence waits that time out during a hang.
+   "rest" waits for the host driver to finish work it received before the hang, since its compiler can crash at
+   exit. It returns the driver's result or 0 if no device is open. */
 EXPORT long watch_ask(char const *what)
 {
 	if (!strcmp(what, "inside"))

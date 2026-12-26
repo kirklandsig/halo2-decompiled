@@ -1,8 +1,7 @@
-/* port/graphics/frame_test.cpp: a frame's pixels: the clear within the viewport, the pixels the game
-   writes into the back buffer itself, the clear of the depth and stencil buffer, and the frame that is
-   presented. The test makes each frame with the calls of the game's own code (named at each function),
-   keeps a copy of its own of what the buffers must hold, and compares byte for byte: the memory the
-   game locks, and the pixels the backend holds.
+/* port/graphics/frame_test.cpp: tests for test.py of viewport clears, direct writes to the back buffer,
+   depth and stencil clears, and the pixels presented. The test makes each frame with the game's calls
+   and compares its own copies of the expected buffers byte for byte with both the memory the game
+   locks and the pixels the backend holds.
 
    test.py runs it on the software path, whose pixels lie in the back buffer's memory; on the Vulkan
    backend, whose pixels lie in an image; there with the check (HALO2_PORT_GRAPHICS_CHECK), which keeps
@@ -79,8 +78,8 @@ static void clear_whole_picture(void)
 	expect_clear(0, 0, 640, 480, 0xffffffffu, 0);
 }
 
-/* render_target_clear's clear of the viewport, in the channels its flags name (0x10 red, 0x20 green, 0x40 blue, 0x80
-   alpha) */
+/* render_target_clear's clear of the viewport, in the channels the device's flags name (0x10 red, 0x20 green,
+   0x40 blue, 0x80 alpha) */
 static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, DWORD color)
 {
 	DWORD mask = ((flags & 0x10) ? 0x00ff0000u : 0) | ((flags & 0x20) ? 0x0000ff00u : 0) |
@@ -90,7 +89,7 @@ static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD fl
 	expect_clear(x, y, width, height, mask, color);
 }
 
-/* render_target_clear's clear of the depth (flag 1) and the stencil (flag 2)
+/* render_target_clear's clear of the depth (device flag 1) and the stencil (device flag 2)
    alone, within the viewport */
 static void clear_depth(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, float z, DWORD stencil)
 {
@@ -99,10 +98,9 @@ static void clear_depth(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags
 	expect_depth_clear(x, y, width, height, flags, z, stencil);
 }
 
-/* Write a grey ramp through screen_overlay_draw's 0xf0000000 view of the
-   back buffer and into the test's copy. scale multiplies the brightness.
-   Return false if the surface size is wrong or, when compare is set,
-   the back buffer differs from the copy before the write. */
+/* Writes a gray ramp into a rectangle of the back buffer through screen_overlay_draw's view and
+   into the test's copy. scale multiplies the brightness. Returns false if the surface size is wrong
+   or, with compare set, the back buffer differs from the copy before the write. */
 static bool game_writes_rectangle(long left, long top, long right, long bottom, long scale, bool compare)
 {
 	bool same = true;
@@ -179,8 +177,8 @@ static bool memory_holds_expected(void)
 	return same;
 }
 
-/* the front buffer's memory, as a lock gives it (the backend's image
-   comes to it first), against the copy of the frame last presented */
+/* the front buffer's memory, as a lock gives it (any newer pixels from the backend's image
+   come to it first), against the copy of the frame last presented */
 static bool shown_holds_expected(void)
 {
 	D3DSurface *front = NULL;
@@ -242,9 +240,8 @@ static counts read_counts(void)
 	return c;
 }
 
-/* the precision of a PC's x87 unit: 0x200 is 53 bits, what the game's threads run
-   with (_control87(0x9001f, 0xfffff), game_loop.cpp), 0x300 the host's 64. ARM
-   processors have no such unit: their doubles always have the 53 */
+/* Sets the x87 precision to the game's 53 bits or the host's 64 for the depth clear tests.
+   Does nothing on ARM, where there is no x87 unit and doubles already have 53 bits of precision. */
 static void x87_precision(unsigned short bits)
 {
 #if defined(__i386__) || defined(__x86_64__)
@@ -306,8 +303,8 @@ static void first_frame(void)
 		"in the memory", backend_holds_expected() && memory_holds_expected());
 }
 
-/* Frame 2 starts in the other buffer, still black after the first flip.
-   A partial clear must leave the pixels outside the viewport black. */
+/* Checks that a partial clear leaves the pixels outside the viewport black.
+   The first flip gives this frame the other buffer, still black. */
 static void second_frame(void)
 {
 	clear_viewport(100, 50, 200, 150, 0xf0, 0x11aa22bb);
@@ -341,7 +338,7 @@ static void third_frame(void)
 		depth_after.backend_clears == depth_before.backend_clears + (g_drawing ? 1 : 0) &&
 		depth_after.software_clears == depth_before.software_clears + (!g_drawing || g_checking ? 1 : 0));
 	/* render_target_clear translates the game's alpha flag 0x10 to the device's 0x80.
-	   The next two clears select red, then green and blue, in device flags. */
+	   The three clears select alpha, then red, then green and blue, in device flags. */
 	clear_viewport(0, 60, 320, 180, 0x80, 0x00ffffff);
 	clear_viewport(320, 60, 320, 180, 0x10, 0x5a000000 | 0x00a50000);
 	clear_viewport(0, 240, 320, 180, 0x60, 0x00123456);
@@ -531,9 +528,9 @@ static void other_targets(void)
 	TEST_CHECK("frame", "the sixth frame is the fourth again (its buffer), byte for byte", shown_holds_expected());
 }
 
-/* The texture cache lends memory for render_target_create_temporary's surface 18.
-   When texture_cache_take_back_block reclaims it, XPhysicalProtect tells Vulkan
-   to discard the image. A later lock must leave the next user's data intact. */
+/* Checks that locking a surface after a simulated return of its memory to the texture cache leaves
+   the next user's data intact. When texture_cache_take_back_block reclaims the memory,
+   XPhysicalProtect tells Vulkan to discard the image. */
 static void memory_handed_on(void)
 {
 	DWORD const size = 640 * 480 * 4;
@@ -640,7 +637,7 @@ static void frames_in_any_order(void)
 }
 
 /* On a resize, Reset gives the existing surfaces new memory.
-   The test keeps using g_back, g_front and g_depth without fetching them again. */
+   The test keeps using g_back and g_depth without fetching them again. */
 static void reset_to_another_size(void)
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(720, 480);
@@ -682,7 +679,7 @@ static void a_second_device(void)
 	D3DDevice_Release();
 }
 
-/* the totals, and the shutdown */
+/* the totals and shutdown, then one frame on a second device */
 static void totals_and_release(void)
 {
 	counts total = read_counts();
@@ -711,8 +708,8 @@ static void totals_and_release(void)
 	a_second_device();
 }
 
-/* The writer reports -1 before it runs, 0 without an alternate signal stack
-   and 1 with one. Only 0 fails here. frame_tests.py requires 1 in EVERY_MODES. */
+/* Checks that the frame file's writer thread has the runtime's alternate signal stack if it runs.
+   frame_tests.py also requires the thread to run in EVERY_MODES. */
 static void writer_thread_stack(void)
 {
 	int writer = port_frame_writer_fault_stack();

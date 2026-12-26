@@ -54,9 +54,9 @@ def debug_bytes(image):
 
 
 def split_debug(image):
-    """Move debug sections to a neighbouring .debug file and add a link so the debugger can find it.
-    Keep the loadable contents and symbol names. Replace the image only if both objcopy commands succeed.
-    Return a line for the summary."""
+    """Move debug sections to a neighboring .debug file and link the image to it so the debugger can find it.
+    Delete old .debug and .slim files first. Replace the image only if both objcopy commands succeed,
+    keeping the loadable contents and symbol names. Return a line for the summary."""
     aside = image.with_name(image.name + DEBUG_FILE_SUFFIX)
     slim = image.with_name(image.name + ".slim")
     for old in (aside, slim):
@@ -129,7 +129,7 @@ def host_link_command(link, image, more=()):
 
 
 def link_with_libraries(link):
-    """image-host.elf: the same objects with the PC's libraries. Its warnings are the names the program still lacks."""
+    """image-host.elf: the same objects with the PC's libraries. Its undefined reference warnings name what it still lacks."""
     if link.early is not None:
         link.host_note, link.host_missing = link.early.kept["host_note"], set(link.early.kept["host_missing"])
         return

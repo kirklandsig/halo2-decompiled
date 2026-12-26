@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/online/full_house_plans_test.py: whom the full house test's host puts
-where, what its drivers do and which copies hear of a meeting, in a made-up
-world (full_house_plans_test.cpp).
+where, what its drivers do, which copies hear of a meeting and whom a copy may
+still hear, in a made-up world (full_house_plans_test.cpp).
 
     python3 port/online/full_house_plans_test.py                # needs no game data, some seconds
     python3 port/online/full_house_plans_test.py --online DIR   # the full house test's files from DIR

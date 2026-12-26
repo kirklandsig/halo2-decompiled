@@ -32,19 +32,19 @@
    The code works on the span's registers (b->s) and keeps its working
    values right after them (b->span_work), both from the one address it
    is given; it reads the stage's numbers (factors, addends, scales,
-   known values) where the plan keeps them, at their own addresses (the
-   plan is one static object). Only on a 32-bit x86 host. Elsewhere, where
+   known values) where the plan keeps them, at their own addresses (each
+   plan has static storage). Only on a 32-bit x86 host. Elsewhere, where
    the host gives no memory to run, and for a draw whose stages choose by
    R0's alpha (the multiplexer) when the plan does not round to the nearest
-   (its lrintf then rounds through the x87 unit's mode), the span runs
-   port_span_combine.
+   (its lrintf then rounds through the x87 unit's mode), the four-pixel
+   combiners run port_span_combine.
 
    The code for a draw goes into its plan's own region of one mapping, so a
    region is written again only when its plan is given to another draw
    (each draw's bands have all finished before that: port_pixel_plan_end).
 
-   HALO2_PORT_PIXEL_CODE: unset or 1, the code runs; 0, never (every span
-   through port_span_combine); check, each span runs both, from the same
+   HALO2_PORT_PIXEL_CODE: unset or 1, the code runs; 0, never (four pixels
+   through port_span_combine, eight may use a list of steps); check, each span runs both, from the same
    registers, takes port_span_combine's parts and counts the spans whose
    parts differ (a line on the error output at a difference and every
    500 draws, like the plan's check). */
@@ -64,8 +64,8 @@ int port_pixel_code_mode(void)
 }
 
 /* a region for each plan, its own (the pool's plans in order, then the one
-   plan of a draw drawn at once): a plan's code is written only when the
-   plan is begun, after the draw that had it before is done
+   plan of a draw drawn at once): a plan's code is written only while the
+   draw is set up, after the draw that had the plan before is done
    (port_pixel_plan_end), so no thread is in it; and two plans begun at the
    same time on two threads (queued draws are set up ahead, on the drawing
    threads) write two regions. */
@@ -240,8 +240,8 @@ static void port_code_scale(struct port_code *c, struct port_plan_stage const *s
 	}
 }
 
-/* port_span_stage_run's steps; 0 for a stage the code leaves to
-   port_span_combine */
+/* Emits machine code for one combiner stage following port_span_stage_run's steps.
+   Returns 0 for a stage that leaves the whole program to port_span_combine. */
 static int port_code_stage(struct port_code *c, struct port_pixel_plan const *plan, struct port_plan_stage const *st)
 {
 	enum { AB = 0, CD = 4, SUM = 8 };
@@ -297,8 +297,8 @@ static int port_code_stage(struct port_code *c, struct port_pixel_plan const *pl
 			/* each pixel's R0 alpha chooses (port_span_stage_run's
 			   steps, with the plan rounding to the nearest: the clamped
 			   alpha times 255, added to 2^23 and taken off again, then
-			   truncated, the same whole number; a not-a-number truncates
-			   to 0x80000000 both ways). xmm0 is all ones where the bit is
+			   truncated, the same whole number; a not-a-number gives
+			   0x80000000 both ways). xmm0 is all ones where the bit is
 			   clear (AB kept) and 0 where it is set (CD) */
 			port_code_op(c, PORT_CODE_LOAD, 0, port_code_slot(PORT_REG_R0, 3));
 			port_code_clamp(c, 0, 1, &port_code_zero, &port_code_one);

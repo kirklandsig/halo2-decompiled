@@ -1,5 +1,5 @@
 /* port/macos/host/crt.c: the C library's functions the game calls, under host_ names (build_host.py hands them to the
-   image). Built with the second pass (pass/host_bias.cpp), so that the game's addresses get the window's base. A FILE
+   image). Built with the second pass (pass/host_bias.cpp), so that the game's addresses get the window's base. A FILE *
    does not fit in the game's 4 bytes, so the game is given a number for each. */
 #include <stdio.h>
 #include <stdlib.h>

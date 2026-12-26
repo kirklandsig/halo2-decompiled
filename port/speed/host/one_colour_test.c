@@ -1,5 +1,5 @@
 /* port/speed/host/one_colour_test.c: triangles of one colour, whose colour is
-   worked out once (graphics_raster.c), a host C test of port/speed/test.py's.
+   worked out once per band (graphics_raster.c), a host C test of port/speed/test.py's.
    It takes graphics_raster.c in whole.
 
    Each scene is a row of draws on one memory: panels, triangles, lists of both
@@ -17,7 +17,7 @@
 #include <math.h>
 #include <stdio.h>
 
-static unsigned long long test_runs, test_groups;    /* what the short ways wrote (graphics_raster.c's PORT_TEST_STILL) */
+static unsigned long long test_run_pixels, test_groups;  /* pixels in runs and groups the other way (graphics_raster.c's PORT_TEST_STILL) */
 #define PORT_TEST_STILL(count, pixels) __atomic_add_fetch((count), (pixels), __ATOMIC_RELAXED)
 #include "../../graphics/graphics_raster.c"
 #include "test_random.h"
@@ -30,7 +30,7 @@ static unsigned long long test_runs, test_groups;    /* what the short ways wrot
 #define TEST_TEXTURES 6
 #define TEST_DRAWS 40
 #define TEST_TRIANGLES 24
-#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_samplers.c) */
+#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_texel_reads.c) */
 
 struct test_draw
 {
@@ -96,7 +96,7 @@ static void test_make_draw(struct test_draw *d)
 		s->kind = TEST_KIND;
 		s->bits = (BYTE *)test_texels[d->texture];
 		s->format = 6;
-		s->swizzled = 1;   /* (a texture whose levels are kept worked out, so known to be of one colour) */
+		s->swizzled = 1;   /* (a texture whose levels can be kept worked out and checked for one color) */
 		s->address_u = s->address_v = 1;
 		s->mag_filter = s->min_filter = 1 + test_next(2);
 		s->mip_levels = s->depth = 1;
@@ -189,6 +189,6 @@ int main(int argc, char **argv)
 			sum = test_sum(sum, test_after[1][0][k]);
 	}
 	printf("one_colour: %u scenes, %u draws, %llu pixels written in runs, %llu groups another way, sum %016llx, %llu wrong\n", scenes,
-		scenes * TEST_DRAWS, test_runs, test_groups, sum, wrong);
+		scenes * TEST_DRAWS, test_run_pixels, test_groups, sum, wrong);
 	return wrong != 0;
 }

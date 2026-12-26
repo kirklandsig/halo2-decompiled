@@ -10,6 +10,7 @@
    The check links the port's own socket calls for Windows (online_host_windows.c). They call a few functions of
    online_host.c, which would bring the voice's files along: these stand in their place. */
 
+/* Records the last network error and returns failure. */
 int port_net_record(int reason, int detail)
 {
 	port_net_host_set_last(reason, detail ? detail : port_net_host_invalid());
@@ -59,7 +60,7 @@ typedef int (__stdcall *control_call)(uintptr_t socket, unsigned long code, void
 	unsigned long out_size, unsigned long *returned, void *later, void *routine);
 static control_call real_control;
 
-/* on a PC with no network the list of its networks is empty */
+/* Simulates a PC with no network for the test by giving an empty list of networks. */
 static int __stdcall no_networks(uintptr_t socket, unsigned long code, void *in, unsigned long in_size, void *out,
 	unsigned long out_size, unsigned long *returned, void *later, void *routine)
 {
@@ -153,8 +154,8 @@ struct port_adapter
 /* the kinds of network that a tunnel may be listed as */
 enum { NETWORK_DIALLED = 23, NETWORK_VIRTUAL = 53, NETWORK_TUNNEL = 131 };
 
-/* how many networks the PC is on, and whether the one with this address is
-   a tunnel (a provider's or an office's private way through the net) */
+/* how many network cards have an address, and whether the one with this address
+   looks like a tunnel (a provider's or an office's private way through the net) */
 static int networks(const unsigned char *own, int *tunnel)
 {
 	static struct port_adapter list[32];
@@ -202,8 +203,16 @@ static int networks(const unsigned char *own, int *tunnel)
 
 #define MOST_RULES 20000 /* a PC has some hundreds */
 
+/* whether a rule counts on private networks: it names them, or no kind of network at all */
+static int is_for_private(const char *rule)
+{
+	return strstr(rule, "|Profile=Private|") || !strstr(rule, "|Profile=");
+}
+
 /* the rules for what comes in to the game's program. After a "no" to the
-   firewall's question there is one that refuses, and it does not ask again */
+   firewall's question there is one that refuses, and it does not ask again.
+   A "yes" for private networks alone leaves two: one that allows there, and
+   one that refuses on public networks, which is as it should be */
 static void look_at_firewall(void)
 {
 	static const char *const key = "SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules";
@@ -211,7 +220,7 @@ static void look_at_firewall(void)
 	char image[PATH_ROOM + 300], word[PATH_ROOM + 310];
 	port_wide wide[PATH_ROOM + 300];
 	unsigned long i, rules = 0;
-	int allowed = 0, refused = 0;
+	int allowed = 0, allowed_private = 0, refused = 0, refused_private = 0;
 	if (find_image(image, sizeof(image)) <= 0 || !MultiByteToWideChar(0, 0, image, -1, wide, PATH_ROOM + 300))
 		return;
 	/* with its letters as the rules' text has them (value_text) */
@@ -222,12 +231,22 @@ static void look_at_firewall(void)
 		rules++;
 		if (!holds(rule, word) || !strstr(rule, "|Active=TRUE|") || !strstr(rule, "|Dir=In|"))
 			continue;
-		allowed |= strstr(rule, "|Action=Allow|") != NULL;
-		refused |= strstr(rule, "|Action=Block|") != NULL;
+		if (strstr(rule, "|Action=Allow|"))
+		{
+			allowed = 1;
+			allowed_private |= is_for_private(rule);
+		}
+		if (strstr(rule, "|Action=Block|"))
+		{
+			refused = 1;
+			refused_private |= is_for_private(rule);
+		}
 	}
-	if (refused)
+	if (refused_private || (refused && !allowed_private))
 		result(FAILED, "Windows's firewall keeps other PCs and consoles from the game, as after a \"no\" to its question, and does not "
 			"ask again. In the firewall's settings, allow the game's program on private networks.");
+	else if (refused)
+		result(PASSED, "Windows's firewall lets the game's program take part in network games on private networks.");
 	else if (allowed)
 		result(PASSED, "Windows's firewall lets the game's program take part in network games.");
 	else if (rules)
@@ -315,7 +334,7 @@ static void look_at_packets(void)
 
 /* ---- the address for system link ---- */
 
-/* the one the game takes by itself */
+/* Checks the address the game chooses for system link when the player has set none. */
 static void look_at_networks(void)
 {
 	unsigned char own[4];

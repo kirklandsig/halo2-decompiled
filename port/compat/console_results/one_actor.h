@@ -1,4 +1,5 @@
-/* Provide one actor and one target reference. Both start zeroed. The reference has no tracking record. */
+/* Provides the actor behavior tests with one actor and one target reference.
+   Both start zeroed. The reference has no tracking record. */
 
 s_record_pool *g_actors, *g_prop_references;
 short g_actor_behavior_result_none = NONE, g_actor_behavior_result_continue;
@@ -7,7 +8,8 @@ static s_prop_node_view port_node;
 
 s_prop_tracking_view *prop_view_get_from_node(s_prop_datum *) { return NULL; }
 
-/* Pass 0 for the target reference or NONE for an actor without a target. */
+/* Sets up the actor and target reference pools and assigns the actor its target.
+   A target of 0 selects the reference, and NONE leaves the actor without a target. */
 static void port_make_actor(long target)
 {
 	static s_record_pool actors, props;

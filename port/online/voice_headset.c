@@ -41,11 +41,11 @@ static unsigned int port_voice_given[PORT_VOICE_PORTS];  /* the frames handed ov
 /* what is heard of each talker */
 static struct port_voice_heard port_voice_ears[PORT_VOICE_TALKERS];
 static int port_voice_ears_used[PORT_VOICE_TALKERS];  /* a run has begun */
-static unsigned int port_voice_ears_time[PORT_VOICE_TALKERS]; /* when the last number came */
+static unsigned int port_voice_ears_time[PORT_VOICE_TALKERS]; /* when the highest number of the run first came */
 
-/* The game takes a headset for a whole one, and the talk of the lobby and the
-   radio goes there and not to the speakers. So the log says once which end is
-   missing, for the player who wonders why nobody is heard */
+/* Logs once whether the headset lacks a microphone or an earpiece.
+   The game assumes a complete headset and normally sends lobby and radio
+   talk there, so a missing earpiece can leave the player hearing nobody. */
 static void port_voice_tell_missing(void)
 {
 	static int told;
@@ -110,6 +110,7 @@ int PORT_NET_CALL port_voice_headset(int port)
 	return port >= 0 && port < PORT_VOICE_PORTS && port_voice_ports[port];
 }
 
+/* the host's own microphone ignores this switch */
 void PORT_NET_CALL port_voice_talk(int port, int on)
 {
 	if (port >= 0 && port < PORT_VOICE_PORTS)
@@ -238,21 +239,21 @@ static void port_voice_hear(unsigned int talker, const unsigned char *frame, int
 		/* a run begins with this frame */
 		port_voice_ears_used[talker] = 1;
 		ear->first = number;
-		ear->last = number;
+		ear->highest_number = number;
 		port_voice_ears_time[talker] = port_net_milliseconds();
 	}
-	else if (number > ear->last)
+	else if (number > ear->highest_number)
 	{
-		ear->lost += number - ear->last - 1;
-		ear->last = number;
+		ear->lost += number - ear->highest_number - 1;
+		ear->highest_number = number;
 		port_voice_ears_time[talker] = port_net_milliseconds();
 	}
 	else
 	{
 		unsigned int late = port_net_milliseconds() - port_voice_ears_time[talker];
 		ear->out_of_order++;
-		if (ear->last - number > ear->behind)
-			ear->behind = ear->last - number;
+		if (ear->highest_number - number > ear->behind)
+			ear->behind = ear->highest_number - number;
 		if (late > ear->late)
 			ear->late = late;
 	}

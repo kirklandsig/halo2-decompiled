@@ -1,5 +1,5 @@
-"""port/online/menu_fight.py: steer a player through a system link game
-until the round ends by score or time.
+"""port/online/menu_fight.py: the menu runner's "fight" step steers a player
+toward opponents and attacks them until the round ends by score or time.
 
 Read the game state from the copy's memory. Send all controls through
 menu_pad.c's "steer" lines in the pad file. Nothing writes to game memory.
@@ -9,7 +9,8 @@ menu_pad.c's "steer" lines in the pad file. Nothing writes to game memory.
 - Ways finds routes over that grid by walking, dropping and jumping.
 - Fighter prefers the nearest visible enemy, falling back to the nearest
   living enemy. It steers, aims and attacks through the gamepad. A player
-  low on ammunition can instead head for the last enemy's fallen weapon.
+  low on ammunition can instead head for the last known position of its
+  last enemy.
 
 All routes come from the loaded map. No map-specific locations are stored.
 """
@@ -23,24 +24,23 @@ import sys
 import threading
 import time
 
-# the game's globals this file reads (menu_run.py finds them in the image's
-# symbols by these names)
+# the game's globals this file reads, by their names in the image's symbols
 SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp", "g_player_records",
            "g_local_player_assignments", "g_object_headers", "g_player_control_globals",
            "g_multiplayer_match_state", "g_current_game",
            "g_game_time_globals", "g_render_view_storage", "menu_pad_reads")
 
 # the structure (g_loaded_level_section): its instances' definitions and the instances
-# (src/collision_queries.cpp's s_structure_bsp_tag and s_structure_geometry_instance)
+# (include/globals.h's s_structure_bsp_tag and include/structure_geometry.h's s_structure_geometry_instance)
 SECTIONS, SECTION_SIZE, SECTION_MESH = 0x13c, 0xc8, 0x70
 INSTANCES, INSTANCE_SIZE, INSTANCE_SECTION = 0x140, 0x58, 0x34
 # a collision mesh (g_structure_collision_bsp, and a section's + 0x70): planes, surfaces of 8
 # bytes, edges of 12, vertices of 16 (src/decal_placement.cpp's
 # s_decal_mesh_view and its records)
 MESH_PLANES, MESH_FACES, MESH_EDGES, MESH_VERTICES = 0x08, 0x28, 0x30, 0x38
-# the data arrays (include/data_array.h), a player (include/player_queries.h)
-# and an object (src/damage.cpp, src/object_transforms.cpp)
-POOL_HIGH, POOL_DATA = 0x38, 0x44
+# the data arrays (include/data_array.h), a player (include/player_datum.h)
+# and an object (include/object_datum.h)
+POOL_HIGH_WATER, POOL_DATA = 0x38, 0x44
 PLAYER_SIZE, PLAYER_UNIT = 0x21c, 0x2c
 HEADER_SIZE, HEADER_OBJECT = 12, 8
 OBJECT_CENTRE, OBJECT_POSITION, OBJECT_VITALITY = 0x30, 0x64, 0xe4
@@ -55,11 +55,11 @@ CONTROL_ENTRY, CONTROL_FACING = 0x14, 0x10
 # src/game_engine_authority_transfer.cpp)
 SCORES, SCORE_SIZE, SCORE_PLAYERS = 0x304 + 4, 0x1c, 16
 OPTIONS_SCORE = 0x18c   # and the time limit, in seconds, behind it
-# Steer only while ROUND_STATE is ROUND_PLAYED and FINISH_STATE is not FINISHED.
+# Steer only while ROUND_STATE is ROUND_PLAYED and REQUESTED_ROUND_STATE is not FINISHED.
 # The first state governs scoring (game_engine_add_player_score). The second
-# marks the end of the round (game_engine_win_round).
+# is the requested round state (game_engine_win_round).
 ROUND_STATE, ROUND_PLAYED = 0x6c, 1
-FINISH_STATE, FINISHED = 0xc04, 2
+REQUESTED_ROUND_STATE, FINISHED = 0xc04, 2
 
 CELL = 0.2              # the grid's columns are this wide
 LAYER = 0.1             # and their solid parts are marked in layers this high
@@ -96,7 +96,8 @@ def turn(a):
 
 
 class Memory:
-    """A copy's memory through /proc/PID/mem, with its globals' addresses."""
+    """A copy's memory through /proc/PID/mem, with its globals' addresses.
+    Failed reads give None, or zero for word and pointer."""
 
     def __init__(self, pid, moved, symbols):
         self.file = open("/proc/%d/mem" % pid, "rb", buffering=0)
@@ -519,15 +520,15 @@ class Fighter:
         self.track = []             # recent (tick, world position) samples for detecting stalls
         self.jump_until = self.side_until = self.strike_after = -1
         self.side = 1
-        self.shots = self.strikes = self.deaths = self.stuck = self.lines = 0
+        self.trigger_lines = self.melee_lines = self.deaths = self.stuck = self.lines = 0
         self.alive = False
         self.why = None
         self.rounds = None          # the rounds its weapons hold
         self.target = None          # the enemy fought last: (its unit, where it stood)
-        self.fell = None            # where it fell, until this player has been there: (place, tick)
+        self.fell = None            # where it was last seen and when it disappeared: (place, tick)
         self.games = []             # a record of each game (begin)
         self.active = False
-        self.quiet = 0              # the tick of the last fight, or of this life's begin
+        self.quiet = 0              # the tick of the last fight within RANGE, or of this life's begin
         if fires:
             Fighter.FIRING.append(self)
 
@@ -535,11 +536,11 @@ class Fighter:
 
     def begin(self, t):
         """A game has begun: a new record, and the steering is on."""
-        self.games.append({"from": t, "limits": None, "events": [], "ended": None, "deaths": 0, "shots": 0,
-                           "strikes": 0, "stuck": 0, "lines": 0})
+        self.games.append({"from": t, "limits": None, "events": [], "ended": None, "deaths": 0, "trigger_lines": 0,
+                           "melee_lines": 0, "stuck": 0, "lines": 0})
         self.ways = self.way = self.reads = None
         self.scores, self.track, self.alive = {}, [], False
-        self.shots = self.strikes = self.deaths = self.stuck = self.lines = 0
+        self.trigger_lines = self.melee_lines = self.deaths = self.stuck = self.lines = 0
         self.jump_until = self.side_until = self.strike_after = -1
         self.target = self.fell = None
         self.active = True
@@ -553,7 +554,7 @@ class Fighter:
             self.memory = None
 
     def run(self, start, proc, every=0.012):
-        """The copy's thread: a step each frame while a game is on. What
+        """The copy's thread: a step every few milliseconds while a game is on. What
         goes wrong in a step ends the steering, not the run."""
         while proc.poll() is None:
             if self.active:
@@ -570,8 +571,8 @@ class Fighter:
         self.log(t, text if tick is None else "tick %d: %s" % (tick, text))
 
     def round_over(self, t, tick):
-        """The game's own state says the round is no longer played: why, by
-        the scores and the limits, and nothing is pressed from then on."""
+        """Records when the round ended, the scores and whether anyone reached
+        the score needed to win. The fighter sends no more steer lines for this game."""
         game = self.games[-1]
         if game["ended"] is None:
             best = max(self.scores.values()) if self.scores else None
@@ -610,13 +611,13 @@ class Fighter:
                       struct.unpack_from("<i", raw, 0x14)[0])
 
     def look_round(self):
-        """Reads the players, the scores and the view; False when the copy
-        is not in a map with its player."""
+        """Reads the players, the scores and the view. True even when the
+        local player has no unit or its record is missing."""
         m = self.memory
         pool = m.pointer("g_player_records")
         if not pool:
             return False
-        high, data = m.word(pool + POOL_HIGH), m.word(pool + POOL_DATA)
+        high, data = m.word(pool + POOL_HIGH_WATER), m.word(pool + POOL_DATA)
         local = m.pointer("g_local_player_assignments")
         me = m.word(local + 0xc) if local else 0xffffffff
         if not data or high > 16 or me == 0xffffffff:
@@ -734,12 +735,12 @@ class Fighter:
         game = self.games[-1] if self.games else None
         engine = m.pointer("g_multiplayer_match_state")
         state, = (m.get(engine + ROUND_STATE, "<h") if engine else None) or (None,)
-        finish, = (m.get(engine + FINISH_STATE, "<i") if engine else None) or (None,)
+        finish, = (m.get(engine + REQUESTED_ROUND_STATE, "<i") if engine else None) or (None,)
         if game is not None and game["ended"] is not None:
             return False                    # the copy is on its way out of the map
         if game is not None:
-            game.update(limits=self.limits, deaths=self.deaths, shots=self.shots, strikes=self.strikes,
-                        stuck=self.stuck, lines=self.lines)
+            game.update(limits=self.limits, deaths=self.deaths, stuck=self.stuck, lines=self.lines,
+                        trigger_lines=self.trigger_lines, melee_lines=self.melee_lines)
         if self.scores != scores and (any(self.scores.values()) or scores):
             self.note(t, self.tick, "the scores (player: score): %s" % self.score_text())
         if state != ROUND_PLAYED or finish == FINISHED:
@@ -764,8 +765,8 @@ class Fighter:
         return alive
 
     def wants_rounds(self, foes):
-        """Whether the player walks to where its last enemy fell, for the rounds
-        there: it has few, and no other is about to strike."""
+        """Whether the player walks to where it last saw its enemy, for the rounds
+        there. It has few, and the nearest foe is out of sight or far enough away."""
         mine = self.players[self.me]
         if self.target is not None and not any(p.unit == self.target[0] for p in foes):
             self.fell, self.target = (self.target[1], self.tick), None
@@ -776,7 +777,7 @@ class Fighter:
             foes and self.sees(foes[0]) and distance(foes[0].at, mine.at) <= MELEE * 3)
 
     def step(self, t):
-        """One look, and one line of the pad file when the game has read
+        """One look, and at most one line of the pad file when the game has read
         the pad since the last."""
         if not self.open() or not self.new_read():
             return
@@ -846,11 +847,11 @@ class Fighter:
         buttons = []
         if self.fires and away <= MELEE and abs(turn(yaw - self.yaw)) < 0.5 and self.tick >= self.strike_after:
             buttons.append("b-button")
-            self.strikes += 1
+            self.melee_lines += 1
             self.strike_after = self.tick + 20
         elif on:
             buttons.append("right-trigger")
-            self.shots += 1
+            self.trigger_lines += 1
         left = (0.0, 0.0)
         if away > 0.8 and not stay:
             left = self.walk(math.atan2(foe.at[1] - mine.at[1], foe.at[0] - mine.at[0]))
@@ -878,7 +879,7 @@ class Fighter:
         self.steer(4, (), self.walk(yaw), self.look(yaw, 0.0))
 
     def next_place(self):
-        """The farthest point of the way that the player can go straight to, and
+        """A point ahead on the way for the player to go straight to, and
         whether it has to jump there. The way is given up when the player has
         come off it."""
         mine, ways, way = self.players[self.me], self.ways, self.way
@@ -935,7 +936,7 @@ class Fighter:
             if on:
                 self.target = (foe.unit, foe.at)
                 buttons.append("right-trigger")
-                self.shots += 1
+                self.trigger_lines += 1
         self.steer(3, buttons, self.walk(push), self.look(view, tilt))
 
 

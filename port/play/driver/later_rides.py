@@ -5,7 +5,7 @@ import struct
 from driver import watches
 from driver.flying import LEAD
 from driver.geometry import flat, half_turn, heading
-from driver.look import move_stick
+from driver.look import LET_GO, move_stick
 from driver.planned_walk import RUN
 from driver.watches import parked_specs, triple
 
@@ -194,7 +194,7 @@ class LaterRides:
 
     def on_car(self, seconds, tick, reads, pos, squads, on):
         """On the car: a blow every 40 ticks, every other one a grenade after a while, for a tank wants one put into it;
-        off it once nobody is left in it."""
+        off it once actors are read but none of these squads is near."""
         s = self.s
         if not on:
             on = s["later_on"] = tick
@@ -205,11 +205,11 @@ class LaterRides:
             if not 0 <= tick - s.get("used_at", -1000) < 90:
                 s["used_at"], button = tick, ("x-button", "a-button")[tick // 90 % 2]
                 self.log("t%d nobody of theirs is left in the car: off it by %s" % (tick, button))
-                self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", "+0 press %s 30t" % button])
+                self.send(LET_GO + ("+0 press %s 30t" % button,))
         elif not 0 <= tick - s.get("blow_at", -1000) < 40:
             s["blow_at"] = tick
-            self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0",
-                       "+0 tap %s" % ("left-trigger" if tick - on > 100 and (tick - on) // 40 % 2 else "b-button")])
+            self.send(LET_GO + ("+0 tap %s" % ("left-trigger" if tick - on > 100 and (tick - on) // 40 % 2 else
+                                               "b-button"),))
 
     def to_car(self, seconds, tick, reads, pos, fw, cars):
         """To the nearest of these cars (or the one gone to already, as long as it is not much farther),

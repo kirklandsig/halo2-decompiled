@@ -11,7 +11,7 @@ from winplay.tests.level_worlds import LevelWorld, SaveWorld, answer_of, level_w
 def save_run(at=(12,), limit=700.0, ask=None, resume=None, **world):
     """Run SaveWorld with saves requested before the volumes in at or by the file ask.
     Set resume to the way file's trigger volume count to start from a save.
-    Return the world, the view answer and the volume numbers copied (None for a file request)."""
+    Return the world, the view answer and the volume numbers passed to the stand-in copier (None for a file request)."""
     copies, answers, begin = [], [], view.ViewAnswer.__init__
 
     class World(SaveWorld):
@@ -95,8 +95,9 @@ def saves_copied():
 
 @check
 def level_from_save():
-    """The saved level has 30 trigger volumes. With --saves-from, start playing it immediately if the way file
-    also says 30. If the file says 31, wait RESUME_OTHER seconds. Stay in the waiting phase in the menus (3)."""
+    """Checks how early --saves-from starts playing the saved level. Play begins no earlier than the level's
+    arrival if the trigger volume count matches the way file's, or RESUME_OTHER seconds later if it differs.
+    The menus alone never start play."""
     for resume, begins in ((30, 60.0), (31, 60.0 + view.RESUME_OTHER)):
         w, a, _ = save_run(at=(), resume=resume, menu=60.0)
         first = a.level.hops[0]["read at"]

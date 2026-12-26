@@ -9,7 +9,8 @@ tree's own command from port/probe.py. It compares the code and initial data, th
 and the order of functions and variables in the two objects.
 
     matching build    GAME_BUILD is undefined. Every object must match.
-    game build        GAME_BUILD is defined. Differences are reported and fail the test only with --game-too.
+    game build        GAME_BUILD is defined. Object differences fail only with --game-too.
+                      A file present or compiling in just one tree always fails.
 
     python3 port/link/same_objects_test.py                   # the tree as it lies, against its last commit
     python3 port/link/same_objects_test.py --from COMMIT     # against another commit
@@ -25,7 +26,8 @@ compile command affects every file in that build. Both commands set __LINE__ to 
 Only the console's compiler can settle whether a function matches. Even a rewrite that produces identical
 bytes on the console can produce different code here. Use tools/check.py to check those functions.
 
-The test keeps differing objects under build/port/same-objects-test/differ/ and removes its temporary files.
+The test clears build/port/same-objects-test/differ/ before each comparison, keeps differing objects there
+and removes its temporary files.
 Exit status is 0 on success, 1 on a failed check and 2 if the compiler or a tree is unavailable.
 """
 import argparse
@@ -62,7 +64,8 @@ SHOWN = 12
 # ---- a tree, and the files of it that a compile reads ----
 
 class Tree:
-    """One side of the comparison: a folder with the game's source, and the command its own port/probe.py gives."""
+    """One side of the comparison: a folder with the game's source, and the command its own port/probe.py gives.
+    Create missing shim headers in the folder."""
 
     def __init__(self, root, probe_root=None):
         self.root = Path(root)
@@ -224,10 +227,9 @@ def compile_one(tree, build, name, objects):
 
 
 def compare(without, with_, builds, out, jobs):
-    """Return a Found record for each build.
-    changed lists files selected for recompilation, including all common files if the command changes.
-    only lists files present in just one tree. differ maps files to object differences.
-    broken maps files that compile in only one tree to a description of the first error."""
+    """Compile affected files in both trees and compare their objects for each build.
+    Each Found record lists files recompiled (changed) and files in just one tree (only).
+    differ maps files to object differences. broken gives the first error for files that compile in just one tree."""
     both = [f for f in with_.files if f in set(without.files)]
     only = sorted(set(with_.files) ^ set(without.files))
     other_text = [f for f in both if without.reads(f) != with_.reads(f)]
@@ -340,7 +342,8 @@ def plain_name(name):
 
 
 def planted(out, jobs):
-    """Return the number of failed checks, counting each change separately in each build."""
+    """Check that compare reports the expected effects of known changes to a made-up game.
+    Return the number of failed checks, counting each change separately in each build."""
     wrong = 0
 
     def tree(folder, files):

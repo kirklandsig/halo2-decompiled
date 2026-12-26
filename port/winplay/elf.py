@@ -9,7 +9,7 @@ MOST = 64 << 20                 # bytes read of one table at most
 
 class ElfFile:
     """Read a little-endian 32-bit or 64-bit ELF file from the open binary stream F.
-    Raise ValueError if the initial header check fails."""
+    Raise ValueError if the initial header check fails. Each read stops at MOST bytes."""
 
     def __init__(self, f):
         self.f = f
@@ -62,8 +62,9 @@ class ElfFile:
         return [(kind, at, size, link, each) for _, kind, _, _, at, size, link, _, _, each in rows]
 
     def functions(self, wanted, most):
-        """Read up to MOST entries from each symbol table of type WANTED.
-        Return the distinct (address, size in bytes, name) tuples for defined functions, sorted by address."""
+        """Lists the functions defined in the file by its symbol tables of type WANTED.
+        Returns distinct (address, size in bytes, name) tuples sorted by address.
+        Reads at most MOST entries from each table."""
         got, sections = set(), self.sections()
         for kind, at, size, link, each in sections:
             if kind != wanted or not each or link >= len(sections):

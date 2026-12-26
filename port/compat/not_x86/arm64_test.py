@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""port/compat/not_x86/arm64_test.py: a small 64-bit ARM program of both kinds of code, and what they hand each other.
+"""Builds and runs an AArch64 test of calls between game code with four-byte pointers and native 64-bit C.
 
     python3 port/compat/not_x86/arm64_test.py
 

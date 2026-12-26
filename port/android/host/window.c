@@ -60,5 +60,5 @@ const char *port_window_library_unseen(void) { return NULL; }
 const struct port_window_backend port_window_library_backend = {
 	"Android", start, resize, size, show, pump,
 	unsupported, always_true, unsupported, /* capture, query_focus, fullscreen */
-	describe, id, title, always_true, NULL /* hide succeeds, waiting is unavailable */
+	describe, id, title, always_true, NULL /* title and hide report success without doing anything, waiting is unavailable */
 };

@@ -116,7 +116,7 @@ int *__cdecl _errno(void);
 unsigned long *__cdecl __doserrno(void);
 int __cdecl _write(int handle, const void *data, unsigned int size);
 
-/* the test's settings and the count it reads (host_layer_test.c) */
+/* the test's settings and the counts it reads (host_layer_test.c) */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 const char *port_strict_disk;
 int port_strict_shared;
@@ -129,8 +129,8 @@ volatile int port_strict_selecting;
 volatile int port_strict_box_open, port_strict_boxes, port_strict_boxes_most;
 unsigned short port_strict_box_text[400];
 
-/* held alone by a rename by POSIX's rule, shared by the calls on names, so
-   that the rename is one step to them */
+/* held alone by a rename by POSIX's rule, shared by opens and attribute
+   queries, so that the rename is one step to them */
 static void *strict_names; /* SRWLOCK */
 
 /* sets the thread's last error, which Windows keeps in its thread
@@ -276,7 +276,7 @@ void __stdcall port_strict_AcquireSRWLockShared(void **lock)
 int __stdcall port_strict_GetDiskFreeSpaceExW(const unsigned short *path, uint64_t *available, uint64_t *total,
 	uint64_t *free_bytes)
 {
-	/* A share needs the last backslash. Never go to the network. */
+	/* A plain share path needs the last backslash. Answer it here. */
 	if (path[0] == '\\' && path[1] == '\\' && path[2] != '?')
 	{
 		int length = 2;
@@ -300,7 +300,8 @@ struct strict_rename
 };
 
 /* the rename by POSIX's rule, made with the plain calls: the old file moved
-   aside, the new one in, the old one deleted, all behind the names' lock */
+   aside, the new one in, the old one deleted, all behind the names' lock.
+   Moving aside replaces any file at the destination's ".strict" name. */
 static int strict_rename(void *file, const struct strict_rename *words, unsigned long size)
 {
 	static const unsigned char after[] = ".strict";
@@ -392,8 +393,8 @@ void __stdcall port_strict_GetStartupInfoW(void *start)
 	}
 }
 
-/* The shortcut key (0x200) and standard handles (0x100) share a slot.
-   A child given standard handles must inherit them. */
+/* Rejects invalid standard handle settings before creating a child process.
+   The shortcut key and standard handles share a slot. A child given standard handles must inherit them. */
 int __stdcall port_strict_CreateProcessW(const unsigned short *program, unsigned short *line, void *process_rules,
 	void *thread_rules, int inherit, unsigned long flags, void *environment, const unsigned short *folder, void *start,
 	void *process)

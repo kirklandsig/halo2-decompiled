@@ -1,178 +1,32 @@
-"""port/winplay/tests/test_pads.py: the two other ways of playing the pad: a gamepad library driven from here, and a script
-the program goes on reading."""
+"""port/winplay/tests/test_pads.py: the pad played as the run goes (--pad follow): a script the program goes on reading,
+and the lines added to it."""
 
 import json
 import os
-import struct
 
-from winplay import follow_pad, live_pad, pad_library, pad_scripts, paths, watched
-from winplay.tests.support import Skip, capture, check, scratch_folder
+from winplay import follow_pad, pad_scripts, paths, watched
+from winplay.tests.support import capture, check, scratch_folder
 from winplay.tests.stage import Stage
 
 
-def fake_pad_library(path):
-    """A file laid out as the stand-in gamepad library is in memory (each place in the file at its address from the start): a
-    PE header whose export table names the four gamepad records at 0x400."""
-    b = bytearray(0x1000)
-    b[0:2] = b"MZ"
-    struct.pack_into("<I", b, 0x3c, 0x80)
-    b[0x80:0x84] = b"PE\0\0"
-    struct.pack_into("<HH", b, 0x84, 0x14c, 0)
-    struct.pack_into("<H", b, 0x98, 0x10b)                  # the optional header's kind: 32-bit
-    struct.pack_into("<II", b, 0x98 + 0x60, 0x200, 0x100)    # the export table's place and size
-    struct.pack_into("<IIIIIII", b, 0x200 + 12, 0x300, 1, 2, 2, 0x240, 0x250, 0x260)   # the export directory
-    struct.pack_into("<II", b, 0x240, 0x400, 0x500)          # the records, the hook
-    struct.pack_into("<II", b, 0x250, 0x320, 0x340)
-    struct.pack_into("<HH", b, 0x260, 0, 1)
-    b[0x300:0x316] = b"port_fake_gamepads.dll"
-    b[0x320:0x332] = b"port_fake_gamepads"
-    b[0x340:0x354] = b"port_fake_motor_hook"
-    with open(path, "wb") as f:
-        f.write(bytes(b))
-    return path
-
-
-def stand_in_layout():
-    """The gamepad record of port/runtime's stand-in library, by its source."""
-    if not os.path.isfile(pad_library.PAD_SOURCE) or not os.path.isfile(pad_library.RUNTIME_TEST):
-        raise Skip("port/runtime's stand-in gamepad library or its test is not here")
-    with open(pad_library.PAD_SOURCE) as f:
-        return pad_library.pad_layout(f.read())
-
-
 @check
-def live_pad_library():
-    """The stand-in gamepad library of --pad live: port/runtime/test.py's table entry for it (read, not run), and the gamepad
-    record's layout and the button bits from its source; a source without a field is refused."""
-    layout = stand_in_layout()
-    entry = pad_library.pad_library_table()
-    assert entry and entry[0].endswith(".dll") and pad_library.PAD_RECORDS in entry[2], entry
-    fields = layout["fields"]
-    assert fields["plugged_in"][0] == 0 and fields["buttons"] == (4, "<H") and fields["right_y"] == (14, "<h"), fields
-    assert layout["size"] == 28 and layout["bits"]["START"] == 0x10 and layout["bits"]["A"] == 0x1000, layout
-    try:
-        pad_library.pad_layout("struct fake_gamepad\n{\n\tvolatile long plugged_in;\n};\n")
-        raise AssertionError("a record with no buttons was taken")
-    except ValueError as e:
-        assert "buttons" in str(e), e
-    with scratch_folder() as d:
-        table = os.path.join(d, "table.py")
-        for text, want in (
-                ("X = 1\nWINDOWS_TEST_LIBRARIES = {\"other_test.cpp\": (\"o.dll\", \"-DO\", {})}\n", None),
-                ("import os\nWINDOWS_TEST_LIBRARIES = {\"gamepad_windows_test.cpp\": (\"p.dll\", \"-DP\", "
-                 "{\"port_fake_gamepads\": \"port_fake_gamepads,DATA\"})}\nos.exit(1)\n",
-                 ("p.dll", "-DP", {"port_fake_gamepads": "port_fake_gamepads,DATA"}))):
-            with open(table, "w") as f:
-                f.write(text)
-            assert pad_library.pad_library_table(table) == want, text
-    return "the record of %d bytes" % layout["size"]
-
-
-@check
-def live_pad_steps():
-    """--pad live: a script's steps in the runtime's order (a press as a down and an up), and each step on the record as
-    gamepad_script.c makes it, with the runtime's own note."""
-    layout = stand_in_layout()
+def pad_events_in_order():
+    """A script's steps in the runtime's order, a press as a down and an up."""
     with scratch_folder() as d:
         script = os.path.join(d, "s.txt")
         with open(script, "w") as f:
             f.write("1 press start-button\n1 stick right 0 1\n2 press a-button 3\n2 down left-trigger 0.5\n3 release\n")
-        events = live_pad.pad_events(paths.load_play().read_script(script)[0])
+        events = pad_scripts.pad_events(paths.load_play().read_script(script)[0])
     assert [(e[0], e[3], e[4][:1]) for e in events] == [
         (1.0, "down", ["start-button"]), (1.0, "stick", ["right"]), (1.5, "up", ["start-button"]),
         (2.0, "down", ["a-button"]), (2.0, "down", ["left-trigger"]), (3.0, "release", []), (5.0, "up", ["a-button"])], events
-    pad = live_pad.LivePad(layout, events, [])
-    notes = [pad.apply(e[3], e[4]) for e in events[:5]]
-    assert notes == ["start-button down", "right stick 0.00 1.00", "start-button up", "a-button down",
-                     "left-trigger down 0.50"], notes
-    assert pad.buttons == 0x1000 and pad.triggers == [128, 0] and pad.sticks == [0, 0, 0, 32767], (
-        pad.buttons, pad.triggers, pad.sticks)
-    assert pad.apply("down", ["white-button"]) == "white-button down" and pad.buttons == 0x1100
-    assert pad.apply("stick", ["left", "-1", "0.5"]) == "left stick -1.00 0.50" and pad.sticks[:2] == [-32767, 16384], pad.sticks
-    assert pad.apply("release", []) == "release" and pad.buttons == 0 and pad.sticks == [0, 0, 0, 0]
-    return "%d steps in the runtime's order" % len(events)
-
-
-@check
-def live_pad_exports():
-    """The address of the stand-in library's records, from a PE export table in memory."""
-    with scratch_folder() as d:
-        with open(fake_pad_library(os.path.join(d, "pad.dll")), "rb") as f:
-            memory = b"\0" * 0x10000 + f.read()
-
-    def read(address, size):
-        return memory[address:address + size] if 0 <= address and address + size <= len(memory) else None
-    got = live_pad.pe_exports(read, 0x10000)
-    assert got == {"port_fake_gamepads": 0x10400, "port_fake_motor_hook": 0x10500}, got
-    assert live_pad.pe_exports(read, 0) == {} and live_pad.pe_exports(read, 0x10400) == {}
-    return "the records at 0x10400"
-
-
-@check
-def live_run():
-    """A whole run with --pad live --answer-view against a stand-in Wine that maps the image's file and the stand-in
-    library's file and plays a level whose three look tests want the view down, up and down: the run gets the library and no
-    script, the harness finds the library in the process and plays the first script's press on its record, then answers the
-    three tests from the camera (a test inverted the other way round too, with another value watched before the camera) and
-    walks; the report has the steps, the answer's rows and the walk; --answer-view without --pad live, or with --then, is
-    refused."""
-    with Stage() as stage:
-        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--answer-view"), stage.env())
-        assert status != 0 and "--answer-view needs --pad follow or --pad live" in err, err
-        status, o, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "live", "--answer-view", "--then",
-                                            "walk"), stage.env())
-        assert status != 0 and "no --then" in err, err
-        library = fake_pad_library(os.path.join(stage.dir, "port_fake_gamepads.dll"))
-        script = os.path.join(stage.dir, "first.txt")
-        with open(script, "w") as f:
-            f.write("0.5 press start-button 0.5 # title screen: start\n")
-        results = []
-        for name, inverted in (("live", ""), ("live-inverted", "1")):
-            seen = os.path.join(stage.dir, name + "-seen.json")
-            # the inverted run watches another value first: the answer finds the camera by its name
-            more = ["--watch", "g_example"] if inverted else []
-            status, o, err = capture(stage.argv("--no-data", "--pad", "live", "--pad-library", library, "--answer-view",
-                                                "--answer-pace", "0.2", "--watch-every", "0.1", "--script", script,
-                                                "--script-delay", "0", "--seconds", "18", "--name", name, *more),
-                                     dict(stage.env("live"), FAKE_PAD_SEEN=seen, FAKE_LEVEL_AT="3",
-                                          FAKE_INVERTED=inverted))
-            assert status == 0, err + o
-            run_env = stage.seen_runs()[-1]["env"]
-            assert "HALO2_PORT_GAMEPAD_SCRIPT" not in run_env and \
-                run_env["HALO2_PORT_GAMEPAD_LIBRARY"] == "Z:" + library, run_env
-            with open(seen) as f:
-                game = json.load(f)
-            report, text = stage.report(name), stage.text(name)
-            lp, a = report["summary"]["live pad"], report["summary"]["answer"]
-            # (a write may fail as the program ends: it unmaps the library)
-            assert lp["found at run second"] is not None and lp["steps made"] == 2 and lp["writes"] >= 10 and \
-                lp["failed writes"] <= 2, lp
-            assert [1, 0x10] in [s[1:] for s in game["seen"]] and game["seen"][-1][1:] == [1, 0], game
-            pads = [(g["what"], g.get("note")) for g in report["summary"]["gamepad"] if "line" in g]
-            assert pads[:2] == [("start-button down", "title screen: start"), ("start-button up", "title screen: start")], \
-                pads[:3]
-            assert game["tests"] == 3 and a["look answers"] == 3 and a["walks from run second"] is not None, (game, a)
-            looks = [r for r in a["rows"] if r["phase"] == "look" and r["answered"]]
-            assert [r["what"] for r in looks[:3]] == ["the view down", "the view up", "the view down"], looks
-            assert game["x"] > 5.5 and a["spiral walks"] >= 1, (game["x"], a)
-            assert ("look test 1: the view down" in [p[1] for p in pads]) and "The view answer" in text and \
-                "gamepad: played by the harness" in text, text
-            if inverted:
-                assert a["inverted at the end"] and any(r.get("way") == "inverted" for r in looks), looks
-            else:
-                assert not a["inverted at the end"] and looks[0]["stick"] == -1, looks
-            with open(os.path.join(stage.out, name, "answer.tsv")) as f:
-                assert f.readline().startswith("run second\tphase\twhat") and len(f.readlines()) == len(a["rows"])
-            results.append("%s: %d pushes, walking from %.1f s" % (name, a["look pushes"], a["walks from run second"]))
-    return "; ".join(results)
 
 
 @check
 def followed_pieces():
-    """--pad follow's parts: the runtime's source is read for the setting; a round of a second script moved to its start on
-    the script's clock with its heading, its comments in the first round only and its +TIME lines kept; the pad adds the view
-    answer's steps as lines made at once and gives their lines back; it is ready once the runtime says it reads the copy, and
-    says so when the runtime does not follow it."""
+    """Checks how --pad follow detects runtime support, prepares script rounds and adds view answers to the run's copy.
+    Each round keeps relative times and only the first keeps comment lines. The pad returns the line numbers of
+    the steps it adds and reports when the runtime reads the copy without saying it follows it."""
     with scratch_folder() as d:
         source = os.path.join(d, "gamepad_script.c")
         with open(source, "w") as f:
@@ -193,7 +47,7 @@ def followed_pieces():
         with open(copy, "w") as f:
             f.write("0.5 press start-button 8\n")
         lines = []
-        pad = follow_pad.FollowPad(copy, lines, live_pad.pad_events([{"time": 0.5, "line": 1, "action": "press",
+        pad = follow_pad.FollowPad(copy, lines, pad_scripts.pad_events([{"time": 0.5, "line": 1, "action": "press",
                                                           "words": ["start-button", "8"]}]))
         assert not pad.ready and not pad.attach(None, 10.0, 1.0)
         lines.append((10.0, "port runtime: gamepad script: Z:%s: 1 lines, 1 steps; a gamepad in the first port; "
@@ -222,7 +76,7 @@ def followed_pieces():
 
 
 def follow_stage(stage):
-    """For a run with --pad follow in STAGE: (a script source that follows its file, a first script of one press)."""
+    """For a run with --pad follow in STAGE: (a script source naming the follow setting, a first script of one press)."""
     source, script = os.path.join(stage.dir, "gamepad_script.c"), os.path.join(stage.dir, "first.txt")
     for path, text in ((source, '/* getenv("%s") */\n' % follow_pad.FOLLOW_SETTING),
                        (script, "0.5 press start-button 0.5 # title screen: start\n")):
@@ -247,31 +101,24 @@ def followed_run(stage, name, level_at, *options):
 @check
 def follow_run():
     """A whole run with --pad follow against a stand-in Wine whose script reader follows the run's copy: the first script's
-    press read from the copy, then the three look tests answered by lines added to it, and the walk (the same level as
-    live_run's)."""
+    press read from the copy, then the four look tests answered by lines added to it, and the walk."""
     with Stage() as stage:
-        # (a slower pace than live_run's: the gaps then outlast the level's still second after each test by more on a busy
-        # machine)
         report, text, copy, game = followed_run(stage, "follow", "3", "--answer-view", "--answer-pace", "0.3",
-                                                "--watch-every", "0.1", "--seconds", "18")
+                                                "--watch-every", "0.1", "--seconds", "20")
         env = stage.seen_runs()[-1]["env"]
         path = os.path.join(stage.out, "follow", "gamepad-script.txt")
     assert env["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + path and env[follow_pad.FOLLOW_SETTING] == "1" and \
         "HALO2_PORT_GAMEPAD_LIBRARY" not in env, env
     fp, a, settings = report["summary"]["followed script"], report["summary"]["answer"], report["settings"]
-    assert fp["followed"] and fp["lines added"] >= 6 and fp["steps made"] >= 8, fp
-    # (on a busy machine a walk try can come out short: one more look push then comes between two tries, and is answered too)
-    assert game["tests"] == 3 and a["look answers"] >= 3 and a["walks from run second"] is not None, (game, a)
-    # (--look-by counts is the default with --pad follow; the stand-in's map has no script globals, so the camera judges)
-    assert settings["look_by"] == "counts" and a["look by"] == "camera", (settings, a)
-    looks = [r["what"] for r in a["rows"] if r["phase"] == "look" and r["answered"]]
-    assert looks[:3] == ["the view down", "the view up", "the view down"], looks
+    assert fp["followed"] and fp["lines added"] >= 6 and fp["step notes"] >= 8, fp
+    assert game["tests"] == 4 and a["look answers"] == 4 and a["walks from run second"] is not None, (game, a)
+    assert [p["asked"] for p in a["passes"]] == ["up", "down", "up", "down"] and a["branch"] == "normal", a["passes"]
     assert game["x"] > 5.5 and a["spiral walks"] >= 1, (game["x"], a)
     pad = [(g["what"], g.get("note")) for g in report["summary"]["gamepad"] if "line" in g]
     assert pad[:2] == [("start-button down", "title screen: start"), ("start-button up", "title screen: start")], pad[:3]
-    assert "look test 1: the view down" in [note for _, note in pad], pad
+    assert any(note.startswith("look test 1: the view up") for _, note in pad), pad
     added = copy.splitlines()[1:]
-    assert added[0].startswith("+0 stick right 0 -1") and "# look test 1: the view down" in added[0], added[:2]
+    assert added[0].startswith("+0 stick right 0 0.75") and "# look test 1: the view up" in added[0], added[:2]
     assert "which it follows" in text and "and said it follows it" in text and "The view answer" in text, text
     # (the menus' presses are the first script's one line: those that the answer adds are not counted there)
     assert settings["script_lines"] == 1, settings.get("script_lines")

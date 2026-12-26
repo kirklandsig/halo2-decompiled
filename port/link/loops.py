@@ -69,11 +69,11 @@ CONDITIONS = {"e": ("e", True), "z": ("e", True), "ne": ("e", False), "nz": ("e"
               "nc": ("b", False), "be": ("be", True), "na": ("be", True), "a": ("be", False), "nbe": ("be", False),
               "s": ("s", True), "ns": ("s", False), "p": ("p", True), "np": ("p", False),
               "o": ("o", True), "no": ("o", False)}
-WIDTH = {"low": 0xff, "high": 0xff, "word": 0xffff, "full": 0xffffffff}
+PART_MASK = {"low": 0xff, "high": 0xff, "word": 0xffff, "full": 0xffffffff}
 
 
 class GiveUp(Exception):
-    """The walk met a value that grows, or its bound of steps."""
+    """The walk met a value that grows or an instruction it cannot follow."""
 
 
 def number(v):
@@ -103,7 +103,7 @@ def split_operands(text):
 
 
 class State:
-    """The registers, the memory words written so far, the last compare, and
+    """The registers, the memory words written so far, the flags, and
     which way each unknown test went."""
     __slots__ = ("regs", "mem", "flags", "went")
 
@@ -124,7 +124,7 @@ class State:
         if v[0] == "op" and v[2] == "part" and v[3] == part:
             return v[4]
         if v[0] == "n":
-            return ("n", (v[1] >> 8 if part == "high" else v[1]) & WIDTH[part])
+            return ("n", (v[1] >> 8 if part == "high" else v[1]) & PART_MASK[part])
         return make("read", part, v)
 
     def set_reg(self, name, value):
@@ -132,7 +132,7 @@ class State:
         if part != "full":
             old = self.regs.get(full, ("in", full))
             if old[0] == "n" and value[0] == "n" and part != "high":
-                value = ("n", (old[1] & ~WIDTH[part] & 0xffffffff) | (value[1] & WIDTH[part]))
+                value = ("n", (old[1] & ~PART_MASK[part] & 0xffffffff) | (value[1] & PART_MASK[part]))
             else:
                 if old[0] == "op" and old[2] == "part" and old[3] == part:
                     old = old[5]
@@ -169,7 +169,7 @@ def on_stack(place):
 
 
 def read(state, text, reads=None, mask=0xffffffff):
-    """An operand's value; a read of memory outside the stack goes to reads."""
+    """An operand's value; a read of unwritten memory outside the stack goes to reads."""
     if text.startswith("$"):
         try:
             return ("n", int(text[1:], 16) & mask)
@@ -216,7 +216,7 @@ def outcome(flags, test):
 def operand_mask(mnemonic, operands):
     for o in operands:
         if o.startswith("%") and o[1:] in REG32:
-            return WIDTH[REG32[o[1:]][1]]
+            return PART_MASK[REG32[o[1:]][1]]
     return {"b": 0xff, "w": 0xffff}.get(mnemonic[-1:], 0xffffffff) if mnemonic[:3] in ("cmp", "tes", "mov") \
         else 0xffffffff
 
@@ -266,9 +266,9 @@ def moved(m, value):
         return value
     if number(value) is None:
         return make(m, value)
-    size = 0xff if m[4] == "b" else 0xffff
-    low = number(value) & size
-    return ("n", (signed(low, size) if m[3] == "s" else low) & 0xffffffff)
+    low_mask = 0xff if m[4] == "b" else 0xffff
+    low = number(value) & low_mask
+    return ("n", (signed(low, low_mask) if m[3] == "s" else low) & 0xffffffff)
 
 
 def address_value(place):
@@ -297,7 +297,7 @@ def step_unknown(state, m, ops, reads):
     changes to implicit state such as the x87 stack."""
     other = state.regs.get("other", ("in", "other"))
     grown = make(m, *([read(state, o, reads) for o in ops] or [other]))
-    if m.startswith("f") or not ops:                    # the x87 stack, string and one-word instructions
+    if m.startswith("f") or not ops:                    # the x87 stack and instructions with no operands
         state.regs["other"] = make(m, grown, other)
     if m.startswith(("mul", "div", "idiv")) or (m.startswith("imul") and len(ops) == 1) or m in ("cltd", "cwtl", "cdq"):
         held = make(m, grown, state.reg("eax"), state.reg("edx"))
@@ -358,7 +358,7 @@ def registers_written(m, ops):
 
 class Walk:
     """One loop followed from one entry. found: "endless", "wait" or None;
-    gave_up: whether a value grew or the bound of steps was met. joins: the
+    gave_up: whether the walk ran out of steps or gave up without finding a cycle. joins: the
     places that more than one other leads to."""
 
     def __init__(self, code, succ, joins, loop, entry):
@@ -548,7 +548,8 @@ def function_loops(name, code):
 
 
 def object_loops(path, objdump="objdump"):
-    """Return the object's loop rows and the number of loops it gave up on."""
+    """Return the object's loop rows and the number of loops it gave up on.
+    A failed disassembly can give an empty list."""
     p = subprocess.run([objdump, "-d", "--no-show-raw-insn", str(path)], capture_output=True, text=True,
                        errors="replace")
     rows, gave_up, name, code = [], 0, None, []
@@ -590,9 +591,9 @@ def reader(objdump="objdump"):
 
 
 def scan(paths, jobs=8, objdump="objdump", kept=None):
-    """Return (results, number of objects served from the cache).
-    Each result is (object path, rows, number of loops it gave up on),
-    in input order. If supplied, kept is the cache file to read and update."""
+    """Find waits and endless loops in each object, in input order.
+    Return a list of (object path, rows, number of loops the walk gave up on)
+    and the number of objects served from the cache. Read and update kept if supplied."""
     paths = [str(p) for p in paths]
     by, before = reader(objdump), {}
     if kept:

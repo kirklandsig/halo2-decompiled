@@ -142,10 +142,11 @@ class Opening(Screens):
 
 
 class Asked:
-    """A test run that records faults, script lines and requests to close the window."""
+    """A test run that records faults, reports and requests to close the window."""
 
     def __init__(self, folder):
         self.folder, self.faults, self.told, self.closed = folder / "out", [], [], 0
+        self.pads = None
         self.folder.mkdir(exist_ok=True)
 
     def close(self):
@@ -178,7 +179,7 @@ def play(folder, game, steps, looks=80):
 
 
 def troubled(folder, game, steps, looks=120):
-    """Run STEPS with trouble.py's player until they finish, the window closes or LOOKS seconds pass.
+    """Run STEPS with trouble.py's player until they finish, the player asks to close the window or LOOKS seconds pass.
     Return the run so the caller can check its faults and close count."""
     run = Asked(folder)
     player = heard(Troubled(game, run), game)

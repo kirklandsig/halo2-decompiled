@@ -9,7 +9,8 @@
 #include "graphics_core.h"
 
 /* Call port_passed_asked before recording an event. The first call reads
-   the setting and changes port_passed_on from -1 to 0 (off) or 1 (on). */
+   the setting and changes port_passed_on from -1 to 0 (off) or 1 (on).
+   The recording functions below do nothing while port_passed_on is 0. */
 extern int port_passed_on;
 int port_passed_read(void);
 static inline int port_passed_asked(void)

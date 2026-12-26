@@ -124,7 +124,7 @@ def room_level_problems(recording, light):
 IMPULSE_STARTS, IMPULSE_FRAMES = 3, 2400
 # The first three packets play for RESTART_WORK frames, then move toward row 1 for RESTART_CUT frames.
 # A flush ends each of the first two, so the next packet starts at its own level.
-# The third ends naturally. The fourth continues its glide for the next RESTART_WORK frames.
+# The third ends naturally. The fourth finishes its glide within the next RESTART_WORK frames.
 # Each RESTART_PACKETS entry gives the starting row and whether the previous glide continues.
 RESTART_LEVELS = ((0, -600), (-1200, -300), (-300, -1500))
 RESTART_PACKETS = ((0, False), (2, False), (0, False), (1, True))

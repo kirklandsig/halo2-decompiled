@@ -25,7 +25,7 @@
 
 /* the inline vertex array method and its no-increment flag: effect_sprite_draw_quad
    writes 0x40201818 for eight words; the method sits below the count
-   (bit 18), so the top bit is the flag */
+   (bit 18), and bit 30 is the flag */
 #define D3DPUSH_INLINE_ARRAY 0x1818
 #define D3DPUSH_NOINCREMENT_FLAG 0x40000000
 
@@ -133,7 +133,7 @@ void WINAPI D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *attribu
 /* inline in the game's build */
 /* the push buffer's size and its segment size: render_device_initialize passes
    0x100000 and 0x8000, stored as two words; the second is the one the
-   game reads back as the device's push segment size (immediate_primitive_end) */
+   game reads back as the device's push segment size (push_buffer_reserve) */
 void WINAPI Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size);
 void WINAPI D3DDevice_EndPush(DWORD *push);
 void WINAPI D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK callback, DWORD context);

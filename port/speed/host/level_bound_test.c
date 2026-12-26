@@ -7,8 +7,8 @@
    Each case is a random stage (texels or fractions of a size, with and without
    a bias and levels), a random plane of 1/w, two coordinates' planes (some far
    from 0, where their steps cancel) and a box of pixels. The coordinates are
-   scaled to the largest the bound still answers for, so every case stands at
-   the bound's edge; there each pixel's level by port_pixel_lods_at (and eight
+   scaled to the largest the bound still answers for, skipping cases where it
+   never answers; there each sampled pixel's level by port_pixel_lods_at (and eight
    at a time, where the machine has them) must be 0. How near the edge is to
    the truth is counted too: the cases where a tenth more finds a pixel with a
    level.
@@ -18,7 +18,7 @@
    alone are scaled to the bound's edge, and the level is port_plan_cube_rho's
    from port_pixel_lods_at's coordinates. The bound takes any part for the
    face's own axis, whose change counts twice, so close is within two thirds
-   more here, and half the cases have one part well above the others, as a
+   more here, and half the cases give one part a large starting value, as a
    direction on a mesh has.
 
    Prints "level_bound: <cases> cases, <edges> at an edge, <close> close,
@@ -53,8 +53,9 @@ static int test_near(struct port_lod_planes const *planes, float scale, long con
 		(test_cubes ? PORT_LOD_NEAR_CUBES : 0) & 1u);
 }
 
-/* the pixels of the box with a level: every one of a small box, else its
-   edges' and some inside */
+/* Counts nonzero texture levels in the box and failures of the eight-pixel level calculation.
+   Checks every pixel of a small box, otherwise some along its edges and some
+   across the box. */
 static unsigned long test_levels(struct port_lod_planes const *planes, long const box[4], unsigned long *pixels)
 {
 	long wide = box[1] - box[0] + 1, high = box[3] - box[2] + 1, n, all = wide * high, looks = all < 600 ? all : 600;

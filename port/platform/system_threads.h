@@ -17,7 +17,8 @@ extern "C" {
 /* a thread's entry point: async_thread_proc takes a pointer and returns a DWORD */
 typedef DWORD (__stdcall *port_thread_routine)(void *parameter);
 
-/* threads (async.cpp starts its worker with a 0x4000-byte stack, priority 1) */
+/* threads (async.cpp requests a 0x4000-byte stack and priority 1;
+   the port enlarges the stack and ignores priority) */
 HANDLE WINAPI CreateThread(void *security, DWORD stack_size, port_thread_routine routine, void *parameter,
 	DWORD flags, DWORD *thread_id);
 void WINAPI SetThreadPriority(HANDLE thread, int priority);

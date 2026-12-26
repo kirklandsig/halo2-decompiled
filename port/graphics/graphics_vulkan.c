@@ -1,19 +1,19 @@
 /* port/graphics/graphics_vulkan.c: the port's second way to draw, by the host's graphics card
-   through Vulkan. It is on with HALO2_PORT_GRAPHICS=vulkan; docs/vulkan.md, "The Vulkan backend", has
-   the rules it draws by.
+   through Vulkan. It is on with HALO2_PORT_GRAPHICS=vulkan, and on Android where that is not set;
+   docs/vulkan.md, "The Vulkan backend", has the rules it draws by.
 
    For each colour target and depth buffer the device works on, the backend keeps an image on the
    card. The game reads and writes its targets' memory itself, so each image notes which of the two
    is newer: the memory's pixels go to the image before the backend works on it, and the image's
-   come back before the game gets to the memory. An image keeps a pixel's four bytes in the memory's
-   order, so a copy either way is byte for byte.
+   come back before the game gets to the memory. A color image keeps a pixel's four bytes in the
+   memory's order. A depth image keeps the depth and stencil apart.
 
    With HALO2_PORT_GRAPHICS_CHECK the software path draws everything too, into the memory. The image
    then never goes back there; what the game itself writes is found by a comparison with a copy, and
-   at each presented frame image and memory are compared.
+   at each drawn frame's present image and memory are compared.
 
    When the loader, a card or a later call fails, the log says so once and the software path draws
-   on. A card that is lost is opened again (vulkan/lost_card.h).
+   on. After a loss the backend tries to open a card again (vulkan/lost_card.h).
 
    This file finds the loader, chooses the card and opens it. The rest is divided by subject into
    the files of vulkan/, which are one program text with this one: each is included once, in the
@@ -135,7 +135,7 @@ PORT_VULKAN_CALLS_ASKED(PORT_VULKAN_POINTER)
 static int port_vk_lost;
 static char const *port_vk_why;
 
-/* a call failed: say so once and go back to the headless paths (the
+/* a call failed: say so once and go back to the software path (the
    images stay as they are; nothing reads them again). While the device is
    lost, which was said, only what failed is kept, for port_vulkan_again */
 static void port_vk_shapes_no_more(void);
@@ -163,8 +163,8 @@ static int port_vulkan_fail(char const *what)
 	return 0;
 }
 
-/* the same for a call that says why it failed: a lost device is
-   opened again ("a lost device", below) */
+/* the same for a call that says why it failed: after a loss, shortage
+   of memory or hang the backend may try again (vulkan/lost_card.h) */
 static int port_vk_broke(VkResult result, char const *what);
 
 /* the same where the card still works and only something could not be made (no room for an image,
@@ -381,7 +381,7 @@ static int port_vk_subgroups_of(VkPhysicalDeviceSubgroupProperties *subgroups)
 }
 
 /* the choice made for the backend, and the device's first queue family that
-   draws */
+   draws and computes, or the first that draws */
 static int port_vk_take;                         /* which: PORT_VK_TAKE_ANY until a card is lost */
 static unsigned port_vk_passed;                  /* those that could not be used */
 static int port_vk_place, port_vk_left;          /* the one chosen last, and how many graphics cards after it */
@@ -405,8 +405,8 @@ static int port_vulkan_pick(void)
 		/* the vertex shader passes all but the place on to the
 		   fragment shader: 23 vectors of four parts. The specification
 		   promises 64 parts (the place counts too): with fewer than the
-		   shaders' 96 they pass the triangle's number in the place of its
-		   flat rows (graphics_shader_vertex.c) */
+		   shaders' 96 they pass the index of the triangle's first record
+		   vector in place of its flat rows (graphics_shader_vertex.c) */
 		port_vk_few_parts = properties.rest.limits.maxVertexOutputComponents < 4 * PORT_VULKAN_CORNER_VECTORS ||
 			properties.rest.limits.maxFragmentInputComponents < 4 * PORT_VULKAN_CORNER_VECTORS;
 		port_shader_few_parts(port_vk_few_parts);
@@ -520,8 +520,8 @@ static void port_vk_release(void);
 int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes);
 
 /* the backend on the best card that can be used: one that cannot be opened,
-   that passes too few parts to a pixel or has no queue that draws gives its
-   place to the next */
+   cannot draw on the game's color images or has no queue that draws gives
+   its place to the next unless a card was asked for by name */
 static int port_vulkan_start(void)
 {
 	port_vk_passed = 0;
@@ -577,7 +577,7 @@ int port_vulkan_on(void)
 					port_vk_vertex_room = room < 8192 ? 8192 : room;
 				}
 			}
-			/* the check keeps the software path's close calls (graphics_pixel.h) */
+			/* the check keeps the software path's close calls (graphics_raster.h) */
 			if (port_vulkan_check && !port_close_map)
 				port_close_map = calloc(PORT_CLOSE_SIDE, PORT_CLOSE_SIDE);
 			port_vulkan_state = 1;

@@ -1,8 +1,6 @@
-/* Load the embedded AArch64 game executable below 4 GB so its addresses
-   fit in four bytes. The host executable or app library can load anywhere.
-
-   The build supplies the ELF image, its section headers and the
-   relocations retained by lld's --emit-relocs. No player file is read. */
+/* Loads the embedded AArch64 game executable below 4 GB so its addresses fit in four bytes.
+   The host executable or app library can load anywhere. The build supplies the ELF image,
+   its section headers and the relocations retained by lld's --emit-relocs. No player file is read. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -153,8 +151,9 @@ static void bind_name(const Elf64_Shdr *table, const Elf64_Rela *rel)
 	imports++;
 }
 
-/* Adjust a nonzero 4-byte or 8-byte address in place. The linker has
-   included the addend. Use memcpy because the slot may be unaligned. */
+/* Relocates a nonzero address in the image from its linked to its loaded position.
+   The linker has included the addend. The slot may be unaligned, so memcpy
+   reads and writes it. */
 static void move_address(uintptr_t at, size_t size)
 {
 	void *slot = low(at, size);
@@ -364,6 +363,7 @@ static const Elf64_Shdr *prepare_image(void)
 }
 
 #ifdef PORT_APP
+/* Failure jumps back to launch in app.c. */
 port_entry port_load(port_init **starts, size_t *count)
 {
 	base = limit = slide = imports = words = pointers = 0;

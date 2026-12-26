@@ -1,5 +1,4 @@
 """--ready: when a step is made, on a clock of the check's own."""
-import json
 import os
 import re
 import struct
@@ -15,17 +14,16 @@ from runner.presses import press_rows
 from runner.ready import READY_END, ReadyClock, ready_steps, ready_times, ready_words
 from runner.scripts import CAMPAIGN, level_offsets, read_steps, script_settings
 from runner.step_driver import (
-    READY_BLIND, READY_FRAMES, READY_KEPT, READY_LEVEL, READY_PAUSED, READY_ROW, READY_SCREEN, READY_SHOWN,
-    READY_STILL, StepDriver)
-from runner.tables import keep_pictures
-from tests.common import PLAY, check, read_file, scratch_root, script_header, scripts, steps_of, written
+    READY_BLIND, READY_FRAMES, READY_LEVEL, READY_PAUSED, READY_ROW, READY_SCREEN, READY_SHOWN, READY_STILL,
+    StepDriver)
+from tests.common import PLAY, check, scratch_root, script_header, scripts, steps_of, written
 from tests.made_up import FakeMemory
 
 
 def ready_drive(drivers, show, until, step=0.02):
-    """Plays StepDrivers on a clock of its own, no game: SHOW(name, second, presses made so far by all as [(second,
-    name, text)]) gives (screen on top, [row, rows] or None, tick, the newest picture (frame, black) or None). Returns
-    the lines added."""
+    """Plays StepDrivers on a clock of its own, no game: SHOW(name, second, lines added so far by all as [(second,
+    name, text)]) gives (screen on top, [row, rows] or None, tick, the newest picture (frame, black) or None). Replaces
+    each driver's add and returns the lines added."""
     added = []
     for i in range(int(until / step) + 1):
         now = i * step
@@ -42,7 +40,7 @@ def ready_drive(drivers, show, until, step=0.02):
 
 
 def ready_pair(texts, most=20.0, ends=6):
-    """StepDrivers of the scripts TEXTS ({name: text}), one game's copies."""
+    """StepDrivers of the scripts TEXTS (a list of (name, text) pairs), one game's copies."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         paths = []
         for name, text in texts:
@@ -63,7 +61,8 @@ def ready_pair(texts, most=20.0, ends=6):
 def ready_presses_wait_for_their_screen_and_row():
     """--ready: a press is made once the screen and the row its comment names are up, not at its time alone, and as a
     tap; the other copy's later steps wait with it, and its earlier ones do not. A game that stands still after a press
-    gets the next one only when it has run again. A press whose screen never comes is made after the longest wait, is
+    gets the next one when it runs again or the wait runs out. A press whose screen never comes is made after the
+    longest wait, is
     named, and the second one ends the run."""
     texts = [("one", """\
         1     press start-button 2    # title screen [0x9]: start
@@ -118,7 +117,7 @@ def ready_presses_wait_for_their_screen_and_row():
 @check
 def ready_steps_count_from_the_levels_own_start():
     """--ready: the level mark goes to the runtime with the step before it, and the steps after it count from the moment
-    the game's tick count went back (a level began), in every copy, the first press in the level only once the level has
+    the last copy's tick count goes back (a level begins), the first press in each copy only once its level has
     presented some frames; with every step made, the run ends on the screen its path ends on. A level that never begins
     ends the run."""
     texts = [("host", """\
@@ -222,7 +221,7 @@ def ready_holds_a_second_games_start_until_its_level():
 @check
 def ready_holds_a_start_until_the_screen_before_it_is_gone():
     """--ready: the second player's start in the game waits until the dialog that the first player's B closes has gone,
-    however long it takes: the dialog would take the press for itself."""
+    up to the longest wait: the dialog would take the press for itself."""
     text = """\
         1     press start-button 2      # title screen [0x9]: start
         level mark                      # [any]: the game's level begins (its tick 0)
@@ -292,43 +291,24 @@ def ready_plays_every_script_in_its_groups_order():
 
 @check
 def a_press_waits_for_its_screens_picture():
-    """With --pictures a step waits until a picture drawn READY_STILL after its screen came is there and the harness has
-    had time to keep it, and without it the step comes as before; and the picture kept for a press is the newest between
-    the press before and its own read, under the path's name, the line and the screen it was read on; none is kept for a
-    press with no such picture."""
-    made = {}
-    for wants in (False, True):
-        lines = []
+    """With --pictures a press waits until a picture is there that was begun READY_STILL after its screen, or the press
+    before, came, however long pictures are on their way to the file; without it the press comes as before."""
+    for wants, late in ((False, 0.0), (True, 0.0), (True, 2.5)):
         steps = [{"line": n, "level": False, "press": True, "pad": 0, "button": "a-button", "screen": 6, "row": None,
                   "text": "+0 tap a-button"} for n in (1, 2)]
-        clock = ReadyClock(1)
+        clock, came = ReadyClock(1), 1.0
         clock.begin("x", 0.0)
-        driver = StepDriver("x", steps, {1: 0.0, 2: 0.0}, clock, 0, lines.append, 60.0, "any", wants)
-        for i in range(1, 2001):                # the screen is up from 1 s on; a picture is drawn each second
+        driver = StepDriver("x", steps, {1: 0.0, 2: 0.0}, clock, 0, [].append, 60.0, "any", wants)
+        for i in range(1, 2001):        # the screen is up from 1 s on; 60 frames a second, of which one has its picture
             now = i / 100.0
             driver.see(now, 6 if now >= 1 else 9, None, i)
-            driver.poll(now, now, (int(now) * 60, False))
-        made[wants] = [round(at, 1) for _, at, _ in driver.made]
-    # (the first picture seen 1.2 s after the screen came is the one at 3 s; the next was drawn later for certain)
-    first = 4 + READY_KEPT
-    assert made[False][0] < 7.5 and len(made[True]) == 2, made
-    assert made[True][0] >= first and made[True][1] - made[True][0] >= READY_STILL + READY_KEPT, made
-    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
-        os.makedirs(os.path.join(d, "run", "frames"))
-        frames = [{"number": n, "second": s} for n, s in ((10, 1.0), (20, 4.0), (30, 5.5), (40, 6.2), (50, 9.0))]
-        for f in frames:
-            written(os.path.join(d, "run", "frames", "frame-%06d.bmp" % f["number"]), str(f["number"]))
-        with open(os.path.join(d, "run", "report.json"), "w") as f:
-            json.dump({"frames": frames}, f)
-        data = {"name": "p", "presses": [
-            {"line": 7, "read": {"second": 5.0, "on": 9}}, {"line": 8, "read": {"second": 7.0, "on": 6}},
-            {"line": 9, "read": {"second": 7.5, "on": 7}}, {"line": 10, "read": None}]}
-        kept = os.path.join(d, "kept")
-        assert keep_pictures(data, os.path.join(d, "run"), kept) == 2
-        got = {}
-        for name in os.listdir(kept):
-            got[name] = read_file(os.path.join(kept, name))
-        assert got == {"p-007-0x9.bmp": "20", "p-008-0x6.bmp": "40"}, got
+            picture = max(0, int(now - late)) * 60 + 1
+            if driver.poll(now, now, (picture, False), int(now * 60)) is None:
+                continue
+            assert not wants or picture > (came + READY_STILL) * 60 + 1, (late, came, now, picture)
+            assert wants or now < 7.5, (came, now)
+            came = now
+        assert len(driver.made) == 2, (wants, late, driver.made)
 
 
 @check
@@ -356,12 +336,12 @@ def a_film_holds_the_path_and_is_ended_where_the_game_lets_it():
     """No step is made while a film plays in front of the screens, its time counts for no wait, and the runner taps a
     button only for one the game ends by a button."""
     mem, base = FakeMemory(0x100), 0x40
-    for begun, movie, flags, over, wanted in ((0, 0x5000, 0x1c6, 1, None), (1, 0, 0x1c6, 1, None),
+    for begun, movie, flags, can_skip, wanted in ((0, 0x5000, 0x1c6, 1, None), (1, 0, 0x1c6, 1, None),
                                               (1, 0x5000, 0x1c6, 1, "may end"), (1, 0x5000, 0x1c6, 0, "goes on"),
                                               (1, 0x5000, 0xc6, 0, "may end"), (1, 0x5000, 0xc4, 1, "goes on")):
-        mem.data[base:base + 0x10] = struct.pack("<BBBBIII", begun, 0, 0, over, 0, flags, movie)
+        mem.data[base:base + 0x10] = struct.pack("<BBBBIII", begun, 0, 0, can_skip, 0, flags, movie)
         found = read_film(mem, base)
-        assert found == wanted, (begun, movie, flags, over, found)
+        assert found == wanted, (begun, movie, flags, can_skip, found)
     assert read_film(mem, None) is None
     for kind, length in (("may end", 60.0), ("goes on", 200.0)):
         steps = [{"line": n, "level": False, "press": True, "pad": 0, "button": "a-button", "screen": at, "row": None,

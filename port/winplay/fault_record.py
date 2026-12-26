@@ -190,7 +190,7 @@ def segment_words(out, threads, signal):
 
 
 def register_words(regs, at):
-    """Where each of the other registers points."""
+    """Where each general register points."""
     words = []
     for n in GENERAL:
         v = regs.get(n)
@@ -224,7 +224,7 @@ class FaultRecord:
             self.problem = "the host does not write its fault records into the process's own folder"
 
     def own_folder(self, pid):
-        """The process's own folder if it is inside the run's, None if it is outside, False if the process is gone."""
+        """The process's own folder if it is inside the run's, None if outside, False if the folder cannot be read."""
         try:
             folder = os.path.realpath(os.readlink("/proc/%d/cwd" % pid))
         except OSError:
@@ -242,7 +242,7 @@ class FaultRecord:
         return True
 
     def begin(self, pid, now):
-        """Verify the memory filter and working directory, then enable core files for PID.
+        """Set the memory filter to zero, verify it and the working directory, then enable core files for PID.
         Return an error message on failure, or None on success or if the working directory cannot be read."""
         try:
             with open("/proc/%d/coredump_filter" % pid, "w") as f:
@@ -265,7 +265,9 @@ class FaultRecord:
         return None
 
     def poll(self, pid, now):
-        """PID is the image's process, once found. The record is taken off again if its folder leaves the run's."""
+        """Tries to enable core files once the image's process is known and checks its working directory during the run.
+        Tries to turn off core files if the directory leaves the run's folder.
+        Periodically records thread names and the signals the threads block, keeping at most NAMES_MOST entries."""
         if self.problem or pid is None:
             return
         if self.pid is None:
@@ -302,9 +304,10 @@ class FaultRecord:
             if len(self.names) < NAMES_MOST or int(thread) in self.names:
                 self.names[int(thread)] = (name, blocked)
 
-    def read(self, image, places, base=None, hide=()):
-        """Delete each recognised core file from this run. Skip records that contain process memory.
-        Return the report for the last accepted file in name order, or None."""
+    def take_report(self, image, places, base=None, hide=()):
+        """Returns the fault report from the last accepted core file in name order, or None.
+        Reads and deletes recent core files named core* in the process's folder, regardless of PID.
+        Rejects records that contain process memory."""
         if not self.folder or not os.path.isdir(self.folder):
             return None
         found = None

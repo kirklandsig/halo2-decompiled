@@ -1,4 +1,4 @@
-/* Check that the AI keeps a separate record and seat reservation for each campaign player.
+/* Checks that the AI keeps a separate record and seat reservation for each campaign player.
    The first two records occupy the original block. The extra two sit at the end of saved memory. */
 
 #include "game.h"
@@ -71,8 +71,8 @@ static void a_seat_is_held_for_ten_seconds()
 	}
 }
 
-/* A two-player save can leave both extra records full of zeros. Searching them would
-   make ai_player_get(0) find a player who is absent. */
+/* Checks that the AI ignores the extra player records in a two-player game. A save can leave them
+   full of zeros, which would make ai_player_get(0) find a player who is absent. */
 static void with_two_players_the_others_do_not_exist()
 {
 	level_begins(2);

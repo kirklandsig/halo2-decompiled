@@ -1,4 +1,5 @@
-"""run.py's other tables: runs compared, scenes, slow places, source lines; on made-up runs."""
+"""Tests the speed test runner's tables using made-up runs.
+The checks cover comparisons between runs, scenes, slow places and samples by source line."""
 import json
 import os
 import shutil
@@ -94,8 +95,9 @@ def scene():
 
 
 def slowest():
-    """Check four ten-second windows. The second has half the first's frames for the same work.
-    The third has only two frames and must be skipped. The fourth has only main-thread samples."""
+    """Checks that scenes.slowest ranks windows by processor time per frame, highest first,
+    and skips those with too few frames.
+    The second window has half the first's frames for the same work. The last has only main-thread samples."""
     def rates(at):
         frames = 4 if at < 10 or at >= 30 else 2 if at < 20 else 1 if at < 22 else 0
         return frames, frames * 5
@@ -116,7 +118,7 @@ def slowest():
 
 
 def lines():
-    """--lines: each function's samples on a line of its own source, a function or a span alone, one thread alone."""
+    """--lines: each function's samples on a line of its own source, a function and a span together, one thread alone."""
     program, at = known_program()
     three, one = at["speed_test_three"] + 4, at["speed_test_one"] + 4
     # 0 to 10 s: 60 samples in one function; 10 to 20: 30 in another, and 10 in a library

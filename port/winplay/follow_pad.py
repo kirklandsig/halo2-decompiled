@@ -1,10 +1,11 @@
 """port/winplay/follow_pad.py: the gamepad played by port/runtime's own script reader, to whose script lines are added as the
 run goes (--pad follow).
 
-With FOLLOW_SETTING the reader reads its file again some times a second, from the end of its last whole line. Each line added
-becomes a step, and a "+" time on it counts from the line before, or from the moment it was read. So nothing is written into
-the run's process, and every step is made on the game's own gamepad path. The rounds of a second script (--then) are added
-one at a time, each once the last step of the one before was made, and the answers' steps as they choose them."""
+With FOLLOW_SETTING the reader reads its file again some times a second, from the end of its last whole line. An action
+gives one step, a press two. A "+" time counts from the action before, or from the moment the lines were read. So nothing
+is written into the run's process, and every step is made on the game's own gamepad path. The rounds of a second script
+(--then) are added one at a time, each after the previous round's last action line is noted, and the answers' steps as
+they choose them."""
 
 import os
 import re
@@ -45,7 +46,7 @@ class FollowPad:
         self.followed = None        # whether it said that it follows it
         self.added, self.steps_added, self.by_others = 0, 0, 0  # lines and steps added, and lines somebody else added
         self.rounds, self.later_line = 0, None  # the rounds added; the copy's line at which the second one begins
-        self.made, self.made_lines = 0, {}  # the steps noted; a line: (when its newest note was seen, how many: a press has two)
+        self.notes_seen, self.made_lines = 0, {}  # the notes with a line number; a line: (when its newest note was seen, how many)
         # the step whose note lets the next round go, and whether it is a button's coming up
         last = first_events[-1] if first_events else None
         self.wait = (last[2], last[3] == "up") if last else None
@@ -76,8 +77,8 @@ class FollowPad:
     # ---- the lines added
 
     def append(self, lines):
-        """LINES added to the copy in one write; the first one's number. Lines that somebody else has added meanwhile, a push
-        made by hand, are counted too: a push is judged by the note of its own line."""
+        """LINES added to the copy in one write; the first one's number. Lines that somebody else has added meanwhile are
+        counted too, and an unfinished one gets its end of line. A push is judged by the note of its own line."""
         with open(self.path, "rb+") as f:
             if f.seek(0, os.SEEK_END) != self.length:
                 f.seek(self.length)
@@ -97,8 +98,8 @@ class FollowPad:
         return first
 
     def play(self, now, steps):
-        """Steps chosen now, [(line, action, words, note[, time])], added to be made at once, or at the time given; the
-        copy's line of each."""
+        """Steps chosen now, [(line, action, words, note[, time])], added with "+0" or the time given; the copy's line
+        of each. The given line numbers are ignored."""
         lines = ["%s %s%s%s" % (step[4] if len(step) > 4 and step[4] else "+0", step[1], "".join(" " + w for w in step[2]),
                                 "  # " + step[3] if step[3] else "") for step in steps]
         if not lines:
@@ -129,7 +130,7 @@ class FollowPad:
             m = PAD_STEP_RE.match(text)
             if not m:
                 continue
-            self.made += 1
+            self.notes_seen += 1
             line = int(m.group(2))
             self.made_lines[line] = (when, self.made_lines.get(line, (0, 0))[1] + 1)
             if self.wait and line == self.wait[0] and (not self.wait[1] or re.search(r" up( |$)", m.group(3))):
@@ -151,4 +152,4 @@ class FollowPad:
     def where(self):
         """What the report says of the pad."""
         return {"found at run second": self.found_at, "followed": self.followed, "lines added": self.added,
-                "steps added": self.steps_added, "rounds added": self.rounds, "steps made": self.made, "problem": self.problem}
+                "steps added": self.steps_added, "rounds added": self.rounds, "step notes": self.notes_seen, "problem": self.problem}

@@ -37,7 +37,7 @@ def told(looks):
     return progress.counts, progress.faults, lines
 
 
-def campaigns():
+def campaigns(_):
     counts, faults, lines = told(RIGHT)
     bad = check(faults == 0 and counts == STEPS, "a right campaign has every step and no fault",
                 "%d, %s, %s" % (faults, counts, lines))

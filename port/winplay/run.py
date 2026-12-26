@@ -4,8 +4,8 @@
 Build or reuse a Windows image and run it under Wine without a window or sound. The gamepad can follow a script
 or respond to values the harness reads from the running game's memory.
 
-By default, build/winplay/NAME/report.txt records the frames, elapsed time, gamepad steps, files opened and
-where the run stopped. port/link.py builds the image.
+By default, build/winplay/NAME/report.txt records elapsed time, gamepad steps and where the run stopped,
+with frames and file opens when requested. port/link.py builds the image.
 
     python3 port/winplay/run.py --script campaign --seconds 420 --every 10 --name first
     python3 port/winplay/run.py --library both --script campaign --seconds 420 --every 10
@@ -44,7 +44,8 @@ def forget_prefix(prefix):
 
 
 def compare(runs, out):
-    """Print a comparison of two runs. Each argument can name a run under OUT, a run directory or a report.json."""
+    """Prints how far two runs got and compares their kept frames by number and picture.
+    Each run can be a name under OUT, a run directory or a report.json."""
     names = [os.path.basename(os.path.dirname(os.path.abspath(n))) if os.path.isfile(n) else n for n in runs]
     if names[0] == names[1]:
         names = ["%s (first)" % names[0], "%s (second)" % names[1]]

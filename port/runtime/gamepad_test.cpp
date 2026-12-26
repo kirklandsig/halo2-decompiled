@@ -62,7 +62,7 @@ static void report(int fd)
 static XINPUT_STATE g_state;
 
 /* reads the gamepad until the change counter moves past what it was (the
-   backend's thread hands each report over), at most two seconds */
+   backend hands each report over), at most 2,000 tries a millisecond apart */
 static bool next_state(HANDLE pad, DWORD *counter)
 {
 	for (long i = 0; i < 2000; i++)
@@ -223,8 +223,8 @@ static int g_stream;
 static HANDLE g_pad;
 static DWORD g_counter;
 
-/* waits until the gamepad of a port is out, and nothing else has changed; at
-   most ten seconds, since the host may be busy */
+/* waits for a report of the removal of that port alone, passing over other
+   reports, for up to ten seconds since the host may be busy */
 static bool wait_for_removal(int port)
 {
 	DWORD insertions, removals;
@@ -258,10 +258,10 @@ static void check_attached()
 		g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0 && g_state.Gamepad.sThumbRX == 0 && g_state.Gamepad.sThumbRY == 0);
 }
 
-static void check_buttons_and_sticks()
+/* A, X, the left bumper (white), start, the pad up, the sticks and the triggers
+   in one report */
+static void check_one_report()
 {
-	/* A, X, the left bumper (white), start, the pad up, the sticks and the
-	   triggers in one report */
 	send_event(g_stream, EV_KEY, BTN_A, 1);
 	send_event(g_stream, EV_KEY, BTN_X, 1);
 	send_event(g_stream, EV_KEY, BTN_TL, 1);
@@ -284,8 +284,11 @@ static void check_buttons_and_sticks()
 		g_state.Gamepad.sThumbLX == 32767 && g_state.Gamepad.sThumbLY == 32767);
 	TEST_CHECK("port_evdev_attach", "the right stick left and down reads -x and -y",
 		g_state.Gamepad.sThumbRX == -32768 && g_state.Gamepad.sThumbRY == -32768);
+}
 
-	/* nothing shows before the report that ends it */
+/* nothing shows before the report that ends it */
+static void check_unfinished_report()
+{
 	send_event(g_stream, EV_KEY, BTN_B, 1);
 	Sleep(100);
 	XInputGetState(g_pad, &g_state);
@@ -293,8 +296,11 @@ static void check_buttons_and_sticks()
 	report(g_stream);
 	next_state(g_pad, &g_counter);
 	TEST_CHECK("port_evdev_attach", "B is analog button 1", g_state.Gamepad.bAnalogButtons[1] == 0xff);
+}
 
-	/* releases, the rest of the buttons */
+/* what is down is let go, and the rest of the buttons are pressed */
+static void check_releases()
+{
 	send_event(g_stream, EV_KEY, BTN_A, 0);
 	send_event(g_stream, EV_KEY, BTN_B, 0);
 	send_event(g_stream, EV_KEY, BTN_X, 0);
@@ -534,8 +540,8 @@ static void check_stop_and_refusals(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 		next_state(rumbler, &rumbler_counter) && g_state.Gamepad.bAnalogButtons[0] == 0xff);
 }
 
-/* the rumble, on the stand-in device in port 3 (freed first); none of the pipes
-   above took it (each is open for reading only) */
+/* the rumble, on the stand-in device in port 3 (closes FOURTH to free it first).
+   None of the pipes above took it (each is open for reading only) */
 static void check_rumble(int fourth)
 {
 	DWORD insertions, removals;
@@ -579,7 +585,9 @@ int main()
 		!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
 
 	check_attached();
-	check_buttons_and_sticks();
+	check_one_report();
+	check_unfinished_report();
+	check_releases();
 	check_other_codes();
 	check_broken_streams();
 	const int fourth = check_more_gamepads();

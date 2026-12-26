@@ -35,7 +35,7 @@ def file_state(path):
 
 
 def data_state(folder):
-    """(a folder's file count, bytes, newest change time)"""
+    """(a folder's file count, bytes, newest modification time)"""
     states = [s for s in map(file_state, files_of(folder)) if s]
     return len(states), sum(s[0] for s in states), max([s[1] for s in states], default=0)
 
@@ -55,7 +55,7 @@ def drive_counts(root):
 
 def make_side(side, data, xbe):
     """Build drive d: for --xbe-beside with links to the maps folder and the player's executable.
-    This puts them side by side without copying either or writing to the data folder."""
+    Remove existing links in SIDE first. Neither file nor folder is copied or the data folder written to."""
     drop_side(side)
     os.makedirs(side)
     os.symlink(os.path.join(data, "maps"), os.path.join(side, "maps"))

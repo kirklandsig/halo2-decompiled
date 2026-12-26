@@ -3,9 +3,9 @@
 Every program is linked with lld-link, the port's own Windows start (windows/start.c and the part for one of Windows's
 two C libraries) and import libraries made from the DLLs' lists of names. In those the system calls carry the size of
 their arguments, as a Windows SDK's have them, so the system offers each of the game's own calls (_Sleep@4) under the
-runtime's very name: the runtime's objects stand first on the link line, and
+runtime's very name. The port's objects stand before the import libraries on the link line, and
 
-- the link map has to show each of those names in the runtime's object, and none imported;
+- the link map has to show each of those names in the port's own object, and none imported;
 - a host object that imports one of them has to stop the link ("duplicate symbol"), so that no wrong one passes unseen;
 - a program without the runtime has to get Windows's own, which shows that the test can tell the two apart.
 
@@ -40,7 +40,7 @@ FAMILIES = [
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
     ("a save cut off", "saves_test.cpp"),
-    ("the host layer's edges", "host_review_test.cpp"),
+    ("the host layer's edges", "host_edges_test.cpp"),
     ("memory", "memory_test.cpp"),
     ("the fixed places", "places_test.cpp"),
     ("the log's length", "log_test.cpp"),
@@ -82,11 +82,12 @@ def pads(shows, mode, **more):
 
 
 # {a test: [(what the run shows, its settings)]}. SCRIPT and LINES stand for files made in the run's folder, LETTERS for a
-# folder by the name of the same name below. A test that is not here runs once, with HALO2_PORT_GAMEPADS=0, so that none
-# sees the PC's own gamepads.
+# folder with LETTERS in its name. Apart from the saves and settings file tests, a test that is not here runs once,
+# with HALO2_PORT_GAMEPADS=0, so it sees none of the PC's own gamepads.
 RUNS = {
     "gamepad_first_test.cpp": output_checks.FIRST_RUNS,
     "drives_test.cpp": output_checks.DRIVES_RUNS,
+    "map_packs_test.cpp": output_checks.PACK_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "log_test.cpp": output_checks.LOG_RUNS_WINDOWS,
     "places_test.cpp": output_checks.PLACES_RUNS_WINDOWS,
@@ -189,7 +190,7 @@ WINDOWS_ENTRY = "port_windows_start"
 # kernel32 and ws2_32 have the game's own names, ntdll the counter and the compiler's helpers, winmm the timer's period
 WINDOWS_SYSTEM = ("kernel32", "ntdll", "ws2_32", "winmm")
 # The library that the host layer's test loads by its file name: the test's own source built again with a define. Its entry
-# point, and {the export's name: the object's}; the third is a stand-in for the loader of the sound calls.
+# point, and {the export's name: the object's}. The third is a stand-in for one of the sound calls.
 HOST_TEST_LIBRARY = ("port_host_layer_library.dll", "-DPORT_HOST_LAYER_LIBRARY", "port_library_entry@12",
                      {"port_library_sum": "_port_library_sum@8", "port_library_mode": "port_library_mode,DATA",
                       "waveOutOpen": "_port_library_wave_open@24"})
@@ -211,8 +212,8 @@ WRAPS = {"saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS
 # the runtime's may call one
 PLAIN_FILE_CALLS = ("fopen", "remove", "rename", "_open", "_unlink", "_mkdir", "_rmdir", "_chsize", "_chsize_s",
                     "_stat64", "_stat", "_findfirst64", "_access")
-# Calls that came with Windows 7 or later. The port asks for them by name and does without where there are none: an older
-# Windows refuses a program that imports one before its first line.
+# Calls that came with Windows 7 or later. Where the port uses one it asks for it by name and does without it if absent.
+# An older Windows refuses a program that imports one before its first line.
 LATER_CALLS = (
     # Windows 8 and later
     "GetSystemTimePreciseAsFileTime", "SetProcessInformation", "SetProcessMitigationPolicy",
@@ -254,7 +255,8 @@ class WindowsBuild:
     """The runtime's Windows objects and all that a test program is linked with."""
 
     def __init__(self, args, lists):
-        """args: test.py's options. lists: test.py, for its lists of the runtime's Windows files and flags."""
+        """args: test.py's options. lists: test.py, for its lists of the runtime's Windows files and flags.
+        Clears the chosen Windows build folder before building."""
         self.lists, self.library, self.log = lists, args.windows_library, []
         self.probe = tools.load_probe()
         self.out = tools.OUT / ("windows" if self.library == "msvcrt" else "windows-" + self.library)
@@ -290,8 +292,8 @@ class WindowsBuild:
         self.runtime = [self.host_object(name) for name in self.lists.WINDOWS_RUNTIME]
         self.online = self.game_object("port/online/online_offline.cpp", "online_offline")
         self.start = {key: self.host_object(name) for key, name in [("start", WINDOWS_START), *WINDOWS_START_LIBRARY.items()]}
-        # the compiler layer's runtime: every program over ucrtbase.dll takes it as the game's does, for a _vsnprintf,
-        # which that DLL does not export; over msvcrt.dll the ones with files of the game's do
+        # the compiler layer's runtime: programs with the host layer over ucrtbase.dll take it as the game's does,
+        # for a _vsnprintf which that DLL does not export. Over msvcrt.dll the ones with files of the game's do
         self.compiler_runtime = self.out / "msvc_runtime.obj"
         done = tools.run(self.probe.windows_runtime_command(self.probe.settings(), self.compiler_runtime), self.log)
         if done.returncode:
@@ -361,8 +363,8 @@ class WindowsBuild:
     # ---- under Wine
 
     def use_wine(self, wine):
-        """the environment of every run: a folder that no test may write in stands for the drives, so that a program
-        that names none does not get the player's"""
+        """the default environment under Wine: a folder that no test may write in stands for the drives, so that a
+        program that names none does not get the player's"""
         self.wine = wine
         self.no_root = tools.test_environment(WINEDEBUG="-all", HALO2_PORT_ROOT="Z:%s" % (self.out / "root_of_none"))
         self.env = dict(self.no_root, HALO2_PORT_GAMEPADS="0")
@@ -386,14 +388,14 @@ def check_names(build, part):
              % (len(build.namesakes), ", ".join(counts), len(build.imported), ", ".join(clash) or "none"))
     later = sorted(set(build.imported) & set(LATER_CALLS))
     part.say("windows: calls among them that an older Windows (Vista, 7) lacks: %s" % (", ".join(later) or "none"), bool(later))
-    # (the start-up makes one such call, for the file of its own setting: its test links it without the host layer)
+    # (the start-up makes one such call, for make-report.cmd beside the program. Its test links it without the host layer)
     plain = sorted("%s in %s" % (name[1:], obj.name) for obj in build.runtime
                    for name in set(tools.symbols(str(obj), False)) & {"_" + name for name in PLAIN_FILE_CALLS})
     part.say("windows: the C library's plain file calls the runtime's files make: %s" % (", ".join(plain) or "none"), bool(plain))
 
 
 def link_namesakes(build, part):
-    """The test of the names, linked: each has to be the runtime's own in the link map, and none imported."""
+    """The test of the names, linked: each has to be the port's own in the link map, and none imported."""
     test = build.game_object("port/runtime/" + NAMESAKES_TEST, "namesakes_test")
     program = build.link([test, build.online, *build.runtime, *build.start_files()], build.out / "namesakes_test.exe")
     defined_by = {}
@@ -471,7 +473,7 @@ def run_namesakes(build, part, program):
 # A family's test
 
 class FamilyTest:
-    """One of FAMILIES: its program, and its runs one after another."""
+    """One of FAMILIES: its program, and its runs one after another except in the test of a save cut off."""
 
     def __init__(self, build, family, test):
         self.build, self.family, self.test, self.stem = build, family, test, pathlib.Path(test).stem
@@ -488,7 +490,7 @@ class FamilyTest:
             build.link_dll(obj, build.out / library, exports=exports)
 
     def run(self):
-        """every run: a Part"""
+        """one Part for all the family's runs"""
         part = tools.Part()
         part.programs = 1
         refusals = self.build.refusals(self.program, self.stem, part.log)
@@ -525,6 +527,8 @@ class FamilyTest:
         root.mkdir()
         tools.make_kept_times(root, self.stem)
         output_checks.make_drives_folders(root, self.stem)
+        if mode == "look":
+            output_checks.make_pack_folder(root, self.stem)
         env = self.environment(extra, root, small, letters)
         settings_run = output_checks.SettingsRun(extra, root, "Z:") if self.test == output_checks.SETTINGS_TEST else None
         out_path = self.build.out / (self.stem + (".%s" % mode if mode else ".letters" if letters else "") + ".out")
@@ -670,8 +674,9 @@ class HostLayerTest:
 # ---------------------------------------------------------------------------
 
 def run_all(args, lists):
-    """test.py --windows: 0 when everything passes, 1 when something fails, 2 where a tool is missing or --family names
-    nothing. lists: test.py, for its lists of the runtime's Windows files and flags."""
+    """Runs the Windows link checks and, with Wine, the selected runtime tests for test.py --windows.
+    Returns 0 when no failure is reported, 1 on a failure, 2 when --family names nothing.
+    lists is test.py, which supplies the runtime's Windows files and flags."""
     families = [one for one in FAMILIES if not args.family or args.family in (*one, one[1].replace("_test.cpp", ""))]
     with_host = not args.family or args.family in ("host layer", tools.HOST_TEST)
     with_start = not args.family or args.family in ("start-up", windows_start_tests.TEST)
@@ -706,8 +711,8 @@ def run_all(args, lists):
 
 
 def run_parts(build, whole, families, with_host, with_start):
-    """Builds the tests one after another and runs each as soon as it is there, beside the others; the report has them
-    in their order."""
+    """Builds the tests one after another and runs them beside one another, the start's after all its programs are built.
+    The report has them in their order."""
     pools = [concurrent.futures.ThreadPoolExecutor(count) for count in (4, 3, 4)]
     going = []
     for family, test in families:

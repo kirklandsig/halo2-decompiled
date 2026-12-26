@@ -21,10 +21,9 @@ static void port_light_relax(struct port_spirv *s, uint32_t id)
 	PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_RELAXED_PRECISION);
 }
 
-/* Pass the corner from vulkan/light_corners.h to the card. Its position carries the w for perspective
-   interpolation, or 1 for linear interpolation on the screen.
-   All light shapes share this shader. Mark the position Invariant because later lighting passes
-   test for exactly the same depth. */
+/* Builds the shared vertex shader that passes each corner's position, colors, coordinates and fog factor to the card.
+   The position carries the corner's w for perspective interpolation or 1 for linear interpolation on the screen.
+   It is marked Invariant because later lighting passes test for exactly the same depth. */
 uint32_t *port_shader_light_vertex(size_t *count)
 {
 	struct port_spirv s;
@@ -79,9 +78,9 @@ uint32_t *port_shader_light_vertex(size_t *count)
 
 /* ---- the texture reads ---- */
 
-/* Use the card's filter unless port_vk_light_by_hand sets PORT_FIXED_SET for a manual read.
+/* Tests whether the lighter shader uses the card's filter for this stage.
    The water's ripples need bytes 127 and 128 interpreted as 127 and -128 before filtering.
-   Some flat textures also need a border colour the card cannot supply. */
+   Some flat textures also need a border color the card cannot supply. */
 int port_light_filters(struct port_fragment const *f, DWORD stage)
 {
 	return f->key->light && !(f->key->fixed[stage] & PORT_FIXED_SET);
@@ -274,7 +273,8 @@ static void port_light_loads(struct port_fragment *f)
 		f->lods[i] = zero;
 }
 
-/* Modes 0 to 4 never use a texel to locate another read, so the texels can use half precision. */
+/* Tests whether every stage uses a mode that allows half-precision texels.
+   These modes never use a texel to locate another texture read. */
 static int port_light_colours_alone(struct port_shader_key const *key)
 {
 	int stage;
@@ -284,12 +284,9 @@ static int port_light_colours_alone(struct port_shader_key const *key)
 	return 1;
 }
 
-/* Delay the alpha and stipple tests until after texture reads. The card needs neighbouring pixels
-   to choose the mip level.
-
-   Leave depth to the card for early testing unless the draw and buffer use different depth formats
-   (port_vk_draw_depth). Then key->depth is 1 and the shader converts between the depth fraction
-   and the reciprocal depth word by dividing PORT_DEPTH_STEP by the incoming depth. */
+/* Builds the lighter fragment shader for the draw's pixel program or vertex color.
+   It delays alpha and stipple tests until after texture reads because the card needs neighboring pixels to choose
+   the mip level. It leaves depth to the card for early testing unless the draw and buffer need a depth conversion. */
 uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 {
 	struct port_fragment fragment;

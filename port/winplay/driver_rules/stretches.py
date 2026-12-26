@@ -35,6 +35,7 @@ AWAIT = {9075: (377.3, -172.2, -9.9), 9018: (384.5, -172.9, -9.9),
          9047: (393.5, -172.0, -8.7), 7039: (-202.6, 118.0, -5.4)}
 AWAIT_MOST, CLEAR_MOST = 1800, 5400     # ticks before pursuit begins and total ticks allowed for clearing
 NEAR, HIGH, QUIET = 14.0, 4.0, 90       # horizontal distance, height difference and ticks without a nearby enemy
+TAKEN = 7.0                             # a waiting place with an armoured enemy so near is not used
 
 # the twelfth level's last fight is over once one of its two groups has fallen, and after ten minutes in any case (the level's
 # script 425). The unit goes back to where it waited for the hall's last group: the bridge there lies lower than the sill of the
@@ -86,18 +87,28 @@ def held_up(driver, tick):
 
 
 def cleared(driver, tick, pos, goal):
-    """Whether to move on. Stop clearing after QUIET ticks without a nearby enemy, at the time limit,
+    """Whether to move on. Stop clearing after QUIET ticks without a nearby enemy that can be beaten, at the time limit,
     or when endless reinforcements start at ENDS. Skip the wait if the unit starts far from its waiting point."""
     s = driver.s
     c = s.get("clearing")
     if not c or c["goal"] != goal or c["last"] > tick:
         beyond = goal in AWAIT and math.dist(AWAIT[goal], pos) > NEAR
         c = s["clearing"] = {"goal": goal, "since": tick, "last": tick, "beyond": beyond}
-    if any(driver.enemy(a[2]) and math.dist(a[3][:2], pos[:2]) <= NEAR and abs(a[3][2] - pos[2]) <= HIGH
-           for a in s.get("actors") or ()):
+    if any(driver.enemy(a[2]) and a[1] not in s.get("armoured", ()) and math.dist(a[3][:2], pos[:2]) <= NEAR and
+           abs(a[3][2] - pos[2]) <= HIGH for a in s.get("actors") or ()):
         c["last"] = tick
     return c["beyond"] or tick - c["last"] >= QUIET or tick - c["since"] >= CLEAR_MOST or \
         goal == ENDS and bool((s.get("later_threads") or {}).get(ENDLESS))
+
+
+def waiting_place(driver, tick, goal):
+    """The place a step back at which the unit waits before this goal, or None: there is none, it has waited long enough, or
+    armoured enemies are there, who do not go away again."""
+    at, s = AWAIT.get(goal), driver.s
+    if at is None or tick - s["clearing"]["since"] >= AWAIT_MOST or any(
+            a[1] in s.get("armoured", ()) and math.dist(a[3], at) <= TAKEN for a in s.get("actors") or ()):
+        return None
+    return at
 
 
 class Stretches(Rule):
@@ -107,10 +118,11 @@ class Stretches(Rule):
             "take")
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
-        if goal not in CLEAR or cleared(self, tick, pos, goal):
+        # (a run under way, as past armoured enemies, stops for nobody)
+        if goal not in CLEAR or cleared(self, tick, pos, goal) or "rush" in self.s:
             super().later_walk(seconds, tick, reads, pos, fw, goal)
             return
-        at = AWAIT.get(goal) if tick - self.s["clearing"]["since"] < AWAIT_MOST else None
+        at = waiting_place(self, tick, goal)
         if at and math.dist(at, pos) > THERE:
             self.later_go(seconds, tick, reads, pos, fw, ("await", goal), {"point": at})
         elif at or not self.later_hunt(seconds, tick, reads, pos, fw, NEAR):
@@ -136,7 +148,7 @@ class Stretches(Rule):
         return no_way_back(self) if runs(self, tick, pos) else super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):
-        # (after a set back the unit stands until its shield is full, but not in sight of those it is to hide from)
+        # (after a set back the unit waits for its shield, but not far from where it is to hold out)
         if out_of_place(self, pos):
             self.s.pop("restored", None)
             return False

@@ -1,6 +1,6 @@
-/* Exercise the game's calling conventions on AArch64. This side uses
-   four-byte pointers and Microsoft's layout. The native C side in
-   arm64_test.c checks each value that crosses between them. */
+/* The game's side of the AArch64 calling convention tests in arm64_test.py.
+   It uses four-byte pointers and Microsoft's layout. The native C side in
+   arm64_test.c checks the values that cross between them. */
 #include "arm64_test.h"
 
 extern "C" int printf(const char *format, ...);
@@ -28,7 +28,7 @@ SIDE int game_compare(const void *a, const void *b, unsigned long long count)
 	return memcmp(a, b, (unsigned)count);
 }
 
-SIDE int game_pointer_size() { return sizeof(void *) + 16 * sizeof(test_record); }
+SIDE int game_pointer_and_record_sizes() { return sizeof(void *) + 16 * sizeof(test_record); }
 SIDE void game_take(test_values *out, TEST_VALUES) { keep(out, a, b, c, d, e, f, g, h, i, j, k, l, m); }
 
 /* the same values the other way, straight and through a pointer that the C side gave */
@@ -41,7 +41,7 @@ SIDE void game_hand_on(test_values *out, take_function to, const test_values *v)
 }
 SIDE take_function game_take_address() { return game_take; }
 
-/* narrow results of functions that leave the register's other bits as they come */
+/* narrow results of functions that set extra bits above the result */
 SIDE bool c_dirty_bool(int value);
 SIDE short c_dirty_short(int value);
 SIDE unsigned char c_dirty_byte(int value);
@@ -65,6 +65,11 @@ SIDE int game_sum_of_own_stack()
 	test_record second = { 20, &g_last, "x" }, first = { 10, &second, "y" };
 	return c_sum(&first);
 }
+
+/* a float that comes back: a C++ function's as a double (console_floats.py), a C function's as it is */
+float game_half(float value) { return value * 0.5f; }
+SIDE float c_half(float value);
+float game_half_and_one(float value) { return c_half(value) + 1; }
 
 /* records by value: floats alone go in the float registers on both sides. Others are words to the game's code */
 SIDE test_three game_three(test_three a, float by)
@@ -111,7 +116,7 @@ public:
 	c_test_more(int v) : c_test(v * 2) {}
 	virtual int get(int add) { return c_test::get(add) + 1; }
 };
-static c_test_more g_object(21); /* made before main */
+static c_test_more g_object(21); /* made before the test's main */
 static int g_order = c_dirty_byte(200);
 SIDE c_test *game_object() { return &g_object; }
 SIDE int game_order() { return g_order; }

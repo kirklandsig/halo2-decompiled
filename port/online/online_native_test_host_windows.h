@@ -271,7 +271,7 @@ int PORT_TEST_CALL port_test_setenv(const char *name, const char *value)
 
 /* A second process. This host cannot split a process in two, so the second one is
    this program started again, with the state it needs in its environment as
-   hexadecimal digits. The test's main asks port_test_is_second first of all: a
+   hexadecimal digits. After the overflow check, main asks port_test_is_second: a
    process started so gets the state back and does the second one's part */
 #define PORT_TEST_SECOND "PORT_ONLINE_TEST_SECOND"
 #define PORT_TEST_STATE_ROOM 256       /* the most bytes of state */
@@ -304,7 +304,8 @@ int PORT_TEST_CALL port_test_second(const void *state, int size)
 	return process > 0 && process < 0x7fffffff ? (int)process : -1;
 }
 
-/* 1 in a process port_test_second started, with the state it was given */
+/* 1 in a process port_test_second started, with the state it was given;
+   removes that state from the environment */
 int PORT_TEST_CALL port_test_is_second(void *state, int size)
 {
 	const char *text = getenv(PORT_TEST_SECOND);
@@ -327,8 +328,8 @@ int PORT_TEST_CALL port_test_is_second(void *state, int size)
 }
 
 /* waits up to milliseconds for the second process to end: its exit
-   status, -1 when it ended otherwise, -2 while it still runs; with a
-   negative time it is stopped (-1) */
+   status, -1 when the wait or the question about its status fails,
+   -2 when time runs out; a negative time asks it to stop (-1) */
 int PORT_TEST_CALL port_test_wait_child(int child, int milliseconds)
 {
 	void *process = (void *)(intptr_t)child;

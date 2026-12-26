@@ -2605,6 +2605,11 @@ void hs_thread_run(long thread_index)
 		{
 			short function_index = expression->function_index;
 
+#if GAME_BUILD /* Function 3 has no code, so the console's code jumps to address 0. Here it gives zero. */
+			if (!g_hs_functions_table[function_index]->evaluate)
+				hs_thread_return_value(thread_index, 0);
+			else
+#endif
 			g_hs_functions_table[function_index]->evaluate(function_index, thread_index, initialize);
 		}
 		else

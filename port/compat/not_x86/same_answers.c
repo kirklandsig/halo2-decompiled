@@ -1,7 +1,6 @@
-/* Call game functions with the same inputs on a PC and on ARM.
-   same_answers.py supplies the table of calls and compares the results
-   and memory changes. A child runs successive trials of one function.
-   The parent records crashes and starts a fresh child for the next trial. */
+/* Calls game functions with the same inputs on a PC and on ARM for same_answers.py
+   to compare their results and memory changes. A child runs successive trials of
+   one function. After a crash the parent starts a fresh child for any further trials. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fenv.h>
@@ -25,7 +24,7 @@ struct row {
 };
 extern const struct row rows[];
 extern const int row_count;
-/* the addresses of the functions that run before main: 4 bytes each, in 64-bit ARM code too */
+/* the addresses of the game constructors that work runs before the trials: 4 bytes each, in 64-bit ARM code too */
 extern const uint32_t __start_game_starts[] __attribute__((weak)), __stop_game_starts[] __attribute__((weak));
 
 #define PROGRAM 0x50000000u /* same_answers.py links the program here */
@@ -59,7 +58,7 @@ static uint32_t next(uint64_t *state)
 	return (uint32_t)(z ^ (z >> 31));
 }
 
-/* Mix zero and both signs of one with floats from -1.9 to 1.9. */
+/* Returns the bits of a random small float, favoring zero and both signs of one. */
 static uint32_t float_bits(uint64_t *state)
 {
 	union { float f; uint32_t u; } v;
@@ -79,9 +78,8 @@ static uint32_t place(uint64_t *state)
 	return MEMORY + (next(state) % (MEMORY_WORDS / 2) & ~3u) * 4;
 }
 
-/* Cycle through five memory patterns in order of trial number.
-   Use floats, integers, a mix of floats, integers and pointers,
-   pointers alone, then mostly zeros with a few floats. */
+/* Fills trial memory with floats, integers, a mix of both with pointers,
+   pointers alone, or mostly zeros with a few floats, according to the trial number. */
 static void fill(uint32_t *memory, int kind, uint64_t *state)
 {
 	for (uint32_t i = 0; i < MEMORY_WORDS; i++) {
@@ -92,8 +90,8 @@ static void fill(uint32_t *memory, int kind, uint64_t *state)
 	}
 }
 
-/* Addresses can differ between builds. Replace words in the program
-   and stack address ranges with a distinct marker for each range. */
+/* Replaces a word in the program or stack address range with a marker for that range.
+   The addresses can differ between builds. */
 static uint32_t plain(uint32_t word)
 {
 	return word - PROGRAM < STACK - PROGRAM ? 0xc0de0000u : word - STACK < 2 * STACK_SIZE ? 0x57ac0000u : word;
@@ -206,7 +204,8 @@ static void processor_state(void)
 #endif
 }
 
-/* Pack each argument into one word, or two for doubles and 64-bit integers. */
+/* Generates the arguments for a trial call and returns the number of words they occupy.
+   Doubles and 64-bit integers take two words each. */
 static int make_values(const char *kinds, uint64_t *state, uint32_t *in)
 {
 	int k = 0;
@@ -260,8 +259,8 @@ static void print_values(const char *kinds, const uint32_t *in, int count, const
 	fflush(stdout);
 }
 
-/* Hash every changed word and its index. Save the first KEPT changes
-   individually so same_answers.py can compare their values. */
+/* Counts and hashes the words the call changed in trial memory, including their indices.
+   Saves the first KEPT changes individually so same_answers.py can compare their values. */
 static void note_changes(struct answer *a, const uint32_t *memory)
 {
 	a->sum = 2166136261u;
@@ -281,9 +280,9 @@ static void note_changes(struct answer *a, const uint32_t *memory)
 	}
 }
 
-/* Seed the inputs from the row and trial so a single replay gets
-   the same values. A caught signal ends the trial with its signal
-   number in status and no result or memory changes recorded. */
+/* Runs one trial of a game function and records its result and memory changes.
+   The row and trial determine the inputs so a replay gets the same values.
+   A caught signal leaves its number in status and no result or memory changes. */
 static void one(int number, int trial, struct answer *a, int print)
 {
 	uint32_t *memory = (uint32_t *)(uintptr_t)MEMORY, in[2 * VALUES], out[2] = { 0, 0 };
@@ -316,8 +315,8 @@ static void one(int number, int trial, struct answer *a, int print)
 	note_changes(a, memory);
 }
 
-/* Count the game constructors that return normally. Continue with
-   the next constructor after a caught signal or timeout. */
+/* Runs the game constructors before the trials and counts those that return normally.
+   A caught signal or timeout leaves the next constructor to run. */
 static int starts(void)
 {
 	int count = 0;
@@ -354,7 +353,8 @@ static void show(int number, int trial)
 		printf("  %04x: %08x -> %08x\n", a->words[i][0], before[a->words[i][0] / 4], a->words[i][1]);
 }
 
-/* Start at the first unfinished trial. Return the child's wait status. */
+/* Runs one function's remaining trials in a child until a trial stops or all finish.
+   Returns the child's wait status or -1 on error. */
 static int call_in_a_process(int number, int trial, int trials)
 {
 	int how;
@@ -391,6 +391,7 @@ static int write_answer(FILE *out, const struct answer *a)
 	return fwrite(a, sizeof(uint32_t), count, out) == count;
 }
 
+/* Runs one function's trials and writes their answers, stopping early after repeated crashes or timeouts. */
 static int write_answers(int number, int trials, FILE *out)
 {
 	int crashes = 0, slow = 0;

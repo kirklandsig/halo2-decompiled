@@ -29,8 +29,9 @@ void enter_commands(char const *name)
 	pthread_mutex_lock(&watch_lock);
 }
 
-/* The card runs the second buffer we record before the frame's buffer.
-   Hide the frame's open render pass until leave_commands restores it. */
+/* Locks command recording and sets up the watch for a command in this buffer.
+   The card runs the second buffer we record before the frame's buffer, so the watch hides
+   the frame's open render pass until leave_commands restores it. */
 void enter_buffer(char const *name, VkCommandBuffer c)
 {
 	enter_commands(name);
@@ -53,7 +54,7 @@ void leave_commands(void)
 
 /* ---- submissions ---- */
 
-/* WATCH_LAZY queues submissions here until a wait, a full queue or more than
+/* WATCH_LAZY queues submissions here until a wait, another submission to a full queue or more than
    ASKED_MOST fence status checks. The checks count across all fences. */
 static struct
 {
@@ -125,7 +126,7 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 	check_driver_data("vkQueueSubmit");
 	FAIL_IF_ASKED(vkQueueSubmit);
 	drawing_thread = pthread_self();
-	has_drawn = 1;
+	has_submitted = 1;
 	if (n && ++device_submits == submission_asked("WATCH_LOST"))
 		device_lose();
 	FAIL_IF_LOST();
@@ -271,6 +272,7 @@ EXPORT VkResult vkResetFences(VkDevice d, uint32_t n, const VkFence *f)
 	return real_vkResetFences(d, n, f);
 }
 
+/* The watch treats a successful wait as covering every fence. */
 EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool32 all, uint64_t t)
 {
 	VkResult r;

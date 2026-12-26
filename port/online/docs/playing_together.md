@@ -43,9 +43,10 @@ first.
 - Before the host starts, friends sharing a PC press START on their own
   gamepads in the lobby. Each can take an unused saved profile or "Default".
   Several can take "Default". Make any new profiles before entering the lobby.
-- The host chooses the map and kind of game under "Game Setup" and starts
-  the countdown. If anyone lacks the map, the lobby says so and A does
-  nothing. Choose another map or give that PC a complete copy of the game.
+- The host chooses the map and kind of game under "Game Setup" and starts the
+  countdown. If anyone lacks the map, the lobby says so and A does nothing.
+  Choose another map, or give that PC a complete copy of the game or the same
+  [map pack](../../docs/map_packs.md).
 
 **5. Two copies on one PC.** The second needs a place of its own for its files,
 or it says that the game runs already and ends. Unpack the port a second time.

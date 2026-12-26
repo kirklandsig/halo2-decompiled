@@ -16,9 +16,9 @@ static void port_vk_host_reads(void)
 		NULL, 0, NULL);
 }
 
-/* what is recorded ended, for one submission: the commands that go ahead, if
-   there are any, then the frame's. How many buffers; 0 when one could not be
-   ended */
+/* Ends the command buffers for one submission and lists them in submission order.
+   The frame's buffer is ended first but comes after any buffer that goes ahead.
+   Returns the number of buffers, or 0 if one could not be ended. */
 static uint32_t port_vk_commands_end(VkCommandBuffer buffers[2])
 {
 	uint32_t count = 0;
@@ -41,7 +41,7 @@ static uint32_t port_vk_commands_end(VkCommandBuffer buffers[2])
 }
 
 /* gives the recorded commands to the host device and waits for them, and
-   for any the present gave without a wait; then every ring is
+   for any the present or a ring's turn gave without a wait, then every ring is
    free again */
 static int port_vk_flush(int why)
 {
@@ -53,7 +53,7 @@ static int port_vk_flush(int why)
 	int i;
 	if (port_vk_hung)
 		return 0;
-	if (!port_vk_recording && !port_vk_in_flight)
+	if (!port_vk_recording && !port_vk_given_since_flush)
 	{
 		port_vk_pixel_flushed();
 		port_vk_queries_read();
@@ -79,7 +79,7 @@ static int port_vk_flush(int why)
 	port_vk_drain_ns[why] += port_time_clock() - from;
 	port_vk_finished = port_vk_submitted;
 	port_vk_draws_given_last = port_vk_draw_now;
-	port_vk_in_flight = 0;
+	port_vk_given_since_flush = 0;
 	for (i = 0; i < PORT_VULKAN_SUBMITS; i++)
 		port_vk_pending[i] = 0;
 	for (i = 0; i < PORT_VULKAN_IMAGES; i++)
@@ -130,7 +130,7 @@ static int port_vk_give(int present)
 	port_vk_pending[port_vk_current] = 1;
 	port_vk_numbers[port_vk_current] = ++port_vk_submitted;
 	port_vk_draws_given[port_vk_current] = port_vk_draws_given_last = port_vk_draw_now;
-	port_vk_in_flight = 1;
+	port_vk_given_since_flush = 1;
 	if (present)
 		port_vk_submits_unwaited++;
 	port_vk_current = (port_vk_current + 1) % PORT_VULKAN_SUBMITS;

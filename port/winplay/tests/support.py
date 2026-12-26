@@ -1,5 +1,5 @@
-"""port/winplay/tests/support.py: register checks, create scratch folders, run the harness and temporarily
-replace its module and class attributes."""
+"""port/winplay/tests/support.py: the list of checks for test.py and the helpers the checks share to create scratch
+folders, run the harness and temporarily replace its module and class attributes."""
 
 import contextlib
 import os

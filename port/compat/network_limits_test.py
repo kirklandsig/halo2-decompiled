@@ -6,50 +6,54 @@
 
 A machine in a network game cannot trust what another one sends: a count, a size or an index in a message may lie
 past the end of what it stands for. The console's program relies on it in a few places. The port checks there, under
-GAME_BUILD, and refuses the message as the game refuses a damaged one.
+GAME_BUILD, and refuses the message as the game refuses a damaged one. limits.py says how the tests run.
 
-Each file of port/compat/network_limits calls the game's own function with such a message and with a right one. It
-runs as the port is built, where every check has to pass, and without the port's part, where it has to fail: so a
-test that would not notice the missing check does not count as passed.
+network_limits/decoders.tsv names every function that reads from a message, with what bounds each number in it. The
+test fails when the source has one that the list lacks."""
 
-Needs clang with a 32-bit host C library; no game data."""
-
-import concurrent.futures
+import re
 import sys
-import tempfile
+from pathlib import Path
 
-import game_tests
+import limits
 
 FOLDER = "port/compat/network_limits"
+READS = re.compile(r"\b(?:bitstream_read_\w+|stream_read_bit|read_word_string|read_byte_string)\s*\(")
+HEAD = re.compile(r"([\w:~]+)\s*\(")
+
+
+def decoders(source):
+    """The names of the functions in a source file that call one of the readers. A function's head begins without an
+    indent and ends at the brace that opens its body, which has none either."""
+    found, head, inside = [], "", False
+    for line in source.splitlines():
+        if line.startswith("{"):
+            name, inside = HEAD.search(head), True
+        elif line.startswith("}"):
+            head, inside = "", False
+        elif not inside:
+            head = "" if line.rstrip().endswith((";", "*/")) or line.startswith(("//", "#")) else head + line
+        elif READS.search(line) and name.group(1) not in found:
+            found.append(name.group(1))
+    return found
+
+
+def missing_and_extra():
+    """What the list lacks, and what it has too many of."""
+    listed = {tuple(line.split("\t")[:2]) for line in Path(FOLDER, "decoders.tsv").read_text().splitlines() if line[:1] != "#"}
+    files = sorted([*limits.game_tests.ROOT.glob("src/*.cpp"), *limits.game_tests.ROOT.glob("include/*.h")])
+    there = {(path.name, name) for path in files for name in decoders(path.read_text(encoding="utf-8", errors="replace"))}
+    return sorted(there - listed), sorted(listed - there)
 
 
 def main():
-    tests = [test for test in game_tests.tests_in(FOLDER) if not sys.argv[1:] or test.stem in sys.argv[1:]]
-    unknown = set(sys.argv[1:]) - {test.stem for test in tests}
-    if unknown or not tests:
-        sys.exit("no such test: " + ", ".join(sorted(unknown)))
-    compiler = game_tests.Compiler()
-    failed = total = 0
-    with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(4) as pool:
-        runs = [(test, level, on, pool.submit(
-            game_tests.build_and_run, compiler, [str(test)] + " ".join(game_tests.words_of(test, "with")).split(),
-            flags + ["-UGAME_BUILD", "-DGAME_BUILD=%d" % on],
-            "%s/%s%s%d" % (folder, test.stem, level, on)))
-            for test in tests for level, flags in compiler.levels.items() for on in (1, 0)]
-        for test, level, on, run in runs:
-            done = run.result()
-            # a compiler or linker that fails says so on the error output; the test itself never writes there
-            built = not done.stderr.strip()
-            good = built and (done.returncode == 0) == bool(on)
-            total += 1
-            failed += not good
-            print("%s %s, %s, %s: status %d" % (
-                "ok  " if good else "FAIL", test.stem, level, "as the port" if on else "without the port's part",
-                done.returncode))
-            if not good:
-                print((done.stdout + done.stderr)[-2000:])
-    print("network limits: %d of %d pass" % (total - failed, total))
-    return 1 if failed else 0
+    lacks, extra = missing_and_extra()
+    for words, names in (("not in decoders.tsv, so nobody has said what bounds it", lacks), ("in decoders.tsv and not in the source", extra)):
+        for file, name in names:
+            print("FAIL %s: %s is %s" % (file, name, words))
+    if not lacks and not extra:
+        print("ok   every function that reads from a message is in decoders.tsv")
+    return limits.main(FOLDER, "network limits", __doc__.split("\n")[0]) or bool(lacks or extra)
 
 
 if __name__ == "__main__":

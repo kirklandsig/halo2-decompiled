@@ -1,0 +1,314 @@
+"""port/online/menu_profile_steps.py: the steps of a plan (menu_plans.py) in the title's
+list of profiles, on the name screen and in the list of accounts. menu_planner.py's
+Planner has them, and all that they keep is in it."""
+from menu_plans import (CHANGE_WAIT, MENU_SETTLE, MOVE_WAIT, PRESSES, PROFILE_AGAIN, PROFILE_DIALOGS,
+                        PROFILE_NAME, PROFILE_TASK, PROFILE_TITLE)
+from menu_screens import AccountList, PROFILE_ACCOUNTS, PROFILE_LIST, ProfileList
+
+
+class ProfileSteps:
+    """How a copy takes a profile, a saved one or a new one, and an account."""
+
+    def profile_target(self, view):
+        """(The position of the item the step wants in the list as read, None),
+        or (None, why not)."""
+        items, focus = view["items"], view["focus"]
+        # the drive's own profiles: not "create new profile", and not the game's cached "Default"
+        # (bit 21 of the file index: saved_game_list_by_type's cached locations)
+        saved = [i for i, item in enumerate(items) if item["index"] is not None and not (item["index"] >> 21) & 1]
+        if self.profile_name is not None:
+            named = [i for i, item in enumerate(items) if item["name"] == self.profile_name]
+            if named:
+                return named[0], None
+            if view["data"] > len(items):
+                return None, "more"      # not shown yet: the list holds more than its items show
+            return None, "no item of the list is named %r" % self.profile_name
+        if self.profile_want == "new":
+            new = [i for i, item in enumerate(items) if item["index"] is None]
+            return (new[0], None) if new else \
+                (None, "the list has no \"create new profile\" (profile_list_rebuild leaves it out while a session "
+                       "is not ready)")
+        if self.profile_want == "kept":
+            if focus in saved:
+                return focus, None
+            return (saved[0], None) if saved else (None, "the list has no saved profile of the drive")
+        return focus, None
+
+    def profile_read(self, t, screens):
+        """The list as the copy's memory holds it: the step's next press
+        (A on the item it wants, or one dpad tap towards it). False when the
+        list cannot be read, so the step stops for --profile-name or presses
+        A on the item in focus."""
+        view = self.read_list() if self.read_list else None
+        if view is None or not view["items"] or view["focus"] is None:
+            if self.read_list and not self.list_views:
+                self.note(t, "the list of profiles: not read from the copy's memory%s; A on the item in focus" % (
+                    "" if view is None else " (%s)" % ProfileList.describe(view)))
+            return False
+        text = ProfileList.describe(view)
+        if not self.list_views or self.list_views[-1][1] != text:
+            self.list_views.append((t, text))
+            self.note(t, "the list of profiles (the copy's memory): " + text)
+        target, why = self.profile_target(view)
+        limit = 2 * max(view["data"], len(view["items"])) + 2
+        if target is None and why != "more":
+            self.give_up(t, "the list of profiles: %s" % why)
+            return True
+        if target == view["focus"]:
+            self.profile_item = dict(view["items"][target])
+            self.press(t, "a-button", 2, "step %d, the list of profiles: %s, in focus" % (
+                self.index + 1, self.profile_item["name"]))
+            self.profile = ["chosen", screens, t, 1]
+            return True
+        if self.profile_moves >= limit:
+            self.note(t, "the list of profiles: %d moves and the focus not on the item wanted: the plan stops at "
+                         "step %d" % (self.profile_moves, self.index + 1))
+            self.halt()
+            return True
+        button = "dpad-down" if target is None or target > view["focus"] else "dpad-up"
+        with open(self.pad_file, "a") as f:
+            f.write("tap %s\n" % button)
+        self.note(t, "tap %s (step %d, the list of profiles: from item %d towards %s)" % (
+            button, self.index + 1, view["focus"] + 1,
+            "item %d" % (target + 1) if target is not None else "an item not shown yet"))
+        self.profile_moves += 1
+        self.moving_from = (view["focus"], view["items"][view["focus"]]["index"])
+        self.moving_button = button
+        self.profile = ["moving", screens, t, 1]
+        return True
+
+    def profile_step(self, t, screens, settled):
+        """Chooses a saved profile or creates a new one from the title's list.
+        The step keeps [the phase, the screens it last acted on, when it last
+        pressed, how many presses]."""
+        if self.profile is None:
+            if settled and PROFILE_LIST in screens and not self.profile_read(t, screens):
+                self.take_unread_profile(t, screens)
+            return
+        phase, before, at, count = self.profile
+        if phase == "moving":
+            self.await_profile_move(t, screens, before, at, count)
+        elif screens == before:
+            if t - at < CHANGE_WAIT:
+                return
+            if count >= PRESSES:
+                self.give_up(t, "no change after %d presses" % count)
+                return
+            self.press(t, PROFILE_AGAIN[phase], 2, "again, step %d" % (self.index + 1))
+            self.profile = [phase, screens, t, count + 1]
+        elif settled:
+            self.profile = [phase, screens, at, count]
+            {"chosen": self.after_profile, "named": self.after_profile_name, "cancel": self.after_name_cancel,
+             "title": self.after_title, "signin-cancel": self.after_signin_cancel, "retitle": self.after_title}[phase](t, screens)
+
+    def take_unread_profile(self, t, screens):
+        """The list cannot be read: stop for --profile-name, otherwise A on whatever is in focus."""
+        if self.profile_name is not None:
+            self.give_up(t, "--profile-name needs the list read from the copy's memory")
+            return
+        self.press(t, "a-button", 2, "step %d, the list of profiles: the item in focus" % (self.index + 1))
+        self.profile = ["chosen", screens, t, 1]
+
+    def await_profile_move(self, t, screens, before, at, count):
+        """After a dpad tap in the list: once the focus the copy's memory holds has
+        moved the list is read again. Or once the item in focus stands for another
+        profile: with more profiles than the list's four items, a move down from the
+        last one scrolls the list, and the focus stays there."""
+        view = self.read_list() if PROFILE_LIST in screens else None
+        if view is not None and view["focus"] is not None and \
+                (view["focus"], view["items"][view["focus"]]["index"]) != self.moving_from:
+            self.profile = None
+            self.profile_step(t, screens, True)
+        elif PROFILE_LIST not in screens and screens != before:
+            self.give_up(t, "the list of profiles left during a move")
+        elif t - at >= MOVE_WAIT:
+            if count >= PRESSES:
+                self.give_up(t, "the focus did not move after %d taps" % count)
+                return
+            self.tap(t, self.moving_button, "step %d, the list of profiles: the focus did not move, again" % (self.index + 1))
+            self.profile = ["moving", before, t, count + 1]
+
+    def after_profile(self, t, screens):
+        """What follows A on an item of the list."""
+        dialog = any(n in screens for n in PROFILE_DIALOGS)
+        sign_in_tried = any(PROFILE_TASK in shown for when, shown in self.copy.screen_log if when >= self.profile[2])
+        if PROFILE_NAME in screens:
+            self.answer_profile_name(t, screens)
+        elif dialog and sign_in_tried:
+            self.after_signin_at_once(t, screens)
+        elif dialog:
+            # asked before the list's leaving is read as a profile taken: a dialog is neither outcome
+            self.give_up(t, "the list of profiles: a dialog follows (a saved profile that does not load, or a "
+                         "drive with no room for a new one)")
+        elif PROFILE_LIST not in screens:
+            self.note(t, "the list of profiles: no name screen, the list gone: a saved profile of the drive, taken as it "
+                      "is" + (" and signed in at once with the account it remembers (the online task screen came after A)"
+                              if sign_in_tried else ""))
+            self.saved_profile_taken(t, sign_in_tried, "--profile new asked for a new profile (a drive seeded without u/ has "
+                                     "none saved)")
+
+    def saved_profile_taken(self, t, sign_in_tried, not_new):
+        """The step's end, unless it was to take a new profile."""
+        self.profile_taken, self.profile_sign_in_tried, self.profile = ("kept", t), sign_in_tried, None
+        if self.profile_want == "new":
+            self.give_up(t, not_new)
+        else:
+            self.index += 1
+
+    def answer_profile_name(self, t, screens):
+        """The name screen, for a new profile. When a saved one was asked for, the
+        focus was on "create new profile", since the preferences name no profile of
+        the drive. B goes back to the title, and the first saved profile is the item
+        under the first (profile_list_rebuild's order): so B, START, down and A. Once;
+        with no saved profile on the drive there is nothing to move to."""
+        if self.profile_name is not None:
+            self.give_up(t, "the list of profiles: the name screen follows A on the item named %r, no name taken" % self.profile_name)
+        elif self.profile_want != "kept":
+            self.note(t, "the list of profiles: the name screen follows: a new profile")
+            self.press(t, "start-button", 2, "step %d, the name the game offers: done" % (self.index + 1))
+            self.profile = ["named", screens, t, 1]
+        elif self.profile_moved or not self.copy.named_saves:
+            self.give_up(t, "the list of profiles: the name screen follows, so the focus was on \"create new profile\" (%s), "
+                         "where --profile kept asked for a saved one, no name taken" % (
+                             "again, after the move down" if self.profile_moved else "the drive has no saved profile"))
+        else:
+            self.note(t, "the list of profiles: the name screen follows, so the focus was on \"create new "
+                      "profile\" (the preferences name no profile of the drive)")
+            self.press(t, "b-button", 2, "step %d, the name screen: back to the title, no name taken" % (self.index + 1))
+            self.profile = ["cancel", screens, t, 1]
+
+    def after_signin_at_once(self, t, screens):
+        """Handles the dialog after a saved profile's automatic sign-in attempt.
+        The online task screen between A and the dialog means profile_list_on_selection tries the remembered
+        account with automatic sign-in enabled (online_find_automatic_signin_user). No service answers here,
+        so the plan cannot reach the main menu that way.
+
+        If the plan allows a saved profile, has not retaken one and needs the accounts step next, it presses A
+        on Cancel, the initial choice. It presses START if the title returns and takes the same profile again.
+        Nothing clears g_online_auto_signin_attempted during the run, so the game now opens the account list
+        (online_open_account_picker) for the next step."""
+        following = self.steps[self.index + 1] if self.index + 1 < len(self.steps) else None
+        if self.profile_want != "new" and following is not None and following[0] == "accounts" and not self.profile_retaken:
+            self.profile_auto_dialog = t
+            self.note(t, "the list of profiles: the list gone, the online task screen, then a dialog: the "
+                      "game signed the profile in at once with the account it remembers, and the sign-in "
+                      "ended there; the plan goes on to the main menu: Cancel, and the profile again")
+            self.press(t, "a-button", 2, "step %d, the sign-in's dialog: Cancel, where its focus starts" % (self.index + 1))
+            self.profile = ["signin-cancel", screens, t, 1]
+            return
+        if self.profile_want != "new":
+            self.note(t, "the list of profiles: the list gone, the online task screen, then a dialog: a saved "
+                      "profile taken and signed in at once with the account it remembers; the dialog is the "
+                      "sign-in's end")
+        self.saved_profile_taken(t, True, "the list of profiles: a saved profile signed in at once; --profile new asked for "
+                                 "a new profile")
+
+    def after_profile_name(self, t, screens):
+        if PROFILE_NAME not in screens:
+            self.profile_taken, self.profile = ("new", t), None
+            self.index += 1
+
+    def after_name_cancel(self, t, screens):
+        """B on the name screen: the title again, or the list."""
+        if PROFILE_LIST in screens:
+            self.profile_down(t, screens)
+        elif PROFILE_NAME not in screens:
+            self.press(t, "start-button", 2, "step %d, the title again" % (self.index + 1))
+            self.profile = ["title", screens, t, 1]
+
+    def after_title(self, t, screens):
+        """START on the title: the list again, for the item under the first, or after
+        an automatic sign-in's Cancel for the same profile."""
+        if PROFILE_LIST not in screens:
+            return
+        if self.profile[0] == "title":
+            self.profile_down(t, screens)
+        else:
+            self.note(t, "the list of profiles again; the profile again")
+            self.profile_retaken, self.profile = True, None
+
+    def after_signin_cancel(self, t, screens):
+        """Cancel on the automatic sign-in's dialog: the title again, or the list."""
+        if any(n in screens for n in PROFILE_DIALOGS):
+            return
+        if PROFILE_LIST in screens:
+            self.note(t, "after Cancel: the list of profiles again; the profile again")
+            self.profile_retaken, self.profile = True, None
+        elif PROFILE_TITLE in screens:
+            self.note(t, "after Cancel: the title")
+            self.press(t, "start-button", 2, "step %d, the title again" % (self.index + 1))
+            self.profile = ["retitle", screens, t, 1]
+        else:
+            self.give_up(t, "after Cancel on the sign-in's dialog: %s, neither the title nor the list of profiles" % (
+                ", ".join(screens) or "no screen"))
+
+    def profile_down(self, t, screens):
+        """The list of profiles with the focus on its first item: one move
+        down and A as one tap of the two (menu_pad.c: A goes down at the read
+        after the move's), onto the first saved profile."""
+        with open(self.pad_file, "a") as f:
+            f.write("tap dpad-down a-button\n")
+        self.note(t, "tap dpad-down a-button (step %d, the list of profiles: the item under the first)"
+                  % (self.index + 1))
+        self.profile_moved = True
+        self.profile = ["chosen", screens, t, 1]
+
+    def accounts_step(self, t, screens, settled, want, history):
+        """("accounts", WANT, "a-button", HOLD): the list of
+        accounts (c_gamertag_select_screen), read from the copy's memory
+        (AccountList); the focus moved onto the item wanted a checked dpad
+        tap at a time, then A, and the plan goes on when the screens
+        change, as after a press. WANT None is "Don't sign in", a number N
+        the Nth account shown. The list's focus starts on the account
+        the profile taken remembers (focus_signed_in_gamertag), so a
+        profile that remembers one of the machine's accounts does not start
+        on "Don't sign in". When the list cannot be read: A for "Don't
+        sign in", a tap of dpad-down and A for the first account. A copy whose link is down (no network, or no ports
+        for it) shows the main menu and no list: the plan goes on there."""
+        what, where = "\"Don't sign in\"" if want is None else "account %d" % want, "the list of accounts"
+        if self.accounts is not None:
+            if PROFILE_ACCOUNTS not in screens:
+                self.give_up(t, "the list of accounts left during a move")
+                return
+            view = self.read_accounts() if self.read_accounts else None
+            if self.still_moving(t, self.accounts, self.accounts[2] if view is None or view["focus"] is None else view["focus"], where):
+                return
+            self.accounts = None
+        since = history.get(self.copy.name, {}).get("c_main_menu_screen")
+        if want is None and since is not None and t - since >= MENU_SETTLE and "c_main_menu_screen" in screens and \
+                PROFILE_ACCOUNTS not in screens:
+            self.note(t, "no list of accounts: the main menu came at once, as it does without a network")
+            self.index += 1
+            return
+        if not settled and not self.account_moves or PROFILE_ACCOUNTS not in screens:
+            return
+        view = self.read_accounts() if self.read_accounts else None
+        if view is None or not view["items"] or view["focus"] is None:
+            self.note(t, "the list of accounts: not read from the copy's memory")
+            if want is None:
+                self.press(t, "a-button", 2, "step %d, the list of accounts: \"Don't sign in\", the first item"
+                           % (self.index + 1))
+            else:
+                self.tap(t, "dpad-down a-button", "step %d, the list of accounts: the first account" % (self.index + 1))
+            self.pressed = (t, screens, 1)
+            return
+        text = AccountList.describe(view)
+        if not self.account_views or self.account_views[-1][1] != text:
+            self.account_views.append((t, text))
+            self.note(t, "the list of accounts (the copy's memory): " + text)
+        if want is None:
+            targets = [i for i, item in enumerate(view["items"]) if item["kind"] == "none"]
+        else:
+            targets = [i for i, item in enumerate(view["items"]) if item["kind"] == "account"][want - 1:want]
+        if not targets:
+            self.give_up(t, "the list of accounts has no %s" % what)
+        elif targets[0] == view["focus"]:
+            self.press(t, "a-button", 2, "step %d, the list of accounts: %s, in focus" % (
+                self.index + 1, view["items"][targets[0]]["name"]))
+            self.pressed = (t, screens, 1)
+            self.account_moves = 0
+        elif self.account_moves >= 2 * len(view["items"]) + 2:
+            self.give_up(t, "the list of accounts: %d moves and the focus not on %s" % (self.account_moves, what))
+        else:
+            self.accounts = self.move_towards(t, view["focus"], targets[0], where, what)
+            self.account_moves += 1

@@ -1,5 +1,5 @@
 /* Test Android sound output against the simulated AAudio devices in audio_test.c.
-   Check recovery after a disconnect, playback delay and six-channel fallback. */
+   Check recovery after a disconnect, playback delay and stereo fallback. */
 #include "../../sound/output.h"
 #include <assert.h>
 #include <stdatomic.h>
@@ -36,7 +36,8 @@ static void headset(void)
 	puts("PASS automatic AAudio, short write, disconnect, failed reopen, a headset that starts late, recovery and close");
 }
 
-/* Mixing the centre sample of 256 into stereo adds 181 to each side.
+/* Tests six-channel output and stereo fallback across devices while the mixer keeps six channels.
+   The center sample contributes equally to both stereo channels.
    The front samples distinguish the two frames after a short write. */
 static void six_channels(void)
 {

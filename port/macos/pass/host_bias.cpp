@@ -104,7 +104,8 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         use.set(none.test(b, pointer, least));
     }
 
-    /* shared.h: the variable becomes the window's fixed place; what it starts as is copied there before main */
+    /* shared.h: the variable becomes the window's fixed place; the loader copies its nonzero initializer there
+       before the port's other constructors */
     static void share(Module &m) {
         static const char *const names[] = {
 #define SHARED(name) name,
@@ -139,7 +140,7 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
 
     /* Names of the image that the port's C uses: build_host.py lists their addresses (name address, a line each) in the
        file HALO2_HOST_IMAGE_VARIABLES names, with ~ for @ as the image has them. A variable of the game's (?g_) that is
-       only declared becomes the image's. So does anything the port defines weakly and the image has: on Linux and
+       only declared becomes the image's. So does anything the port defines weakly and the list names: on Linux and
        Windows the game's definition takes a weak one's place when the two are linked, but here they are linked apart,
        and the Mac's program would be left with its own empty variable, or its function that does nothing. */
     static void reach(Module &m) {
@@ -257,7 +258,7 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
                         call->removeRetAttr(Attribute::SExt);
                         operand(at, call->getCalledOperandUse(), least_address);
                     }
-                    /* a system function, or one reached through a pointer, does not pass through this pass. A library's
+                    /* a system function, or one reached through a pointer, may not pass through this pass. A library's
                        handle is no address: the system mixes two into it, and its upper half may well be zero */
                     bool handle = direct && (direct->getName() == "dlsym" || direct->getName() == "dlclose");
                     if (!direct || (direct->isDeclaration() && !direct->getName().starts_with("port_")))

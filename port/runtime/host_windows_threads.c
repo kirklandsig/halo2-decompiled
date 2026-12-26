@@ -47,7 +47,7 @@ int64_t __cdecl _mkgmtime64(struct tm *parts);
 static int port_thread_clock_time(void *thread, struct timespec *now);
 static int port_thread_clock_of(clockid_t clock, struct timespec *now);
 
-/* the wall clock's call, looked up by name once: the exact one, or on a
+/* the wall clock's call, looked up by name and saved: the exact one, or on a
    Windows before 8, which has none, the usual one (its name is one the
    game uses, so it is looked up too). A program that imports a call the
    system lacks is refused before its first line */
@@ -449,8 +449,8 @@ struct port_thread_record
 
 static void *port_threads_lock;    /* SRWLOCK */
 static void *port_threads_changed; /* CONDITION_VARIABLE */
-/* every record that is not freed, so that a clock made from a thread that
-   has ended is known for what it is (port_host_clock_gettime) */
+/* every record that is not freed, so that a clock's record can be
+   looked up by address (port_host_clock_gettime) */
 static struct port_thread_record *port_threads_first;
 
 /* takes a record out of the list and frees it, under the lock */
@@ -465,15 +465,14 @@ static void port_thread_forget(struct port_thread_record *record)
 }
 
 /* the start-up's room at the bottom of a thread's stack for a stack
-   overflow's report (windows/start.c, "A stack overflow"), kept by each
-   thread before its routine runs; a weak name, null in a library built
+   overflow's report (windows/start_crash.h, "room for a stack overflow's report"),
+   requested before the routine runs on stacks large enough; a weak name, null in a library built
    with the host layer and no start-up, whose threads keep none */
 void __cdecl port_windows_stack_room(void) __attribute__((weak));
 
-/* host_faults.h's alternate signal stack for a stack overflow's report
-   is Linux's (sse_fixup.c); on Windows the start-up keeps its room on the
-   main thread before main and on each thread started here, so there is
-   nothing to do: 1 when the program has the start-up, 0 without it */
+/* Reports whether the program has the Windows start-up that asks for room
+   to report a stack overflow. It does so on stacks large enough before main
+   and each thread's routine, so no alternate signal stack is set up here. */
 int PORT_HOST_CALL port_host_fault_stack(void)
 {
 	return port_windows_stack_room != NULL;
@@ -489,7 +488,7 @@ static void port_thread_run(struct port_thread_record *record)
 	if (record->detached)
 	{
 		/* its handle, kept since pthread_detach (null for a thread made
-		   detached, whose handle is the C library's), closed here; the
+		   detached, whose handle pthread_create closes), closed here; the
 		   thread goes on to its end */
 		void *handle = record->handle;
 		port_thread_forget(record);
@@ -513,15 +512,16 @@ static unsigned int __stdcall port_thread_entry(void *start)
 	return 0;
 }
 
-/* The handle of a thread made detached is closed at once (the thread runs on
-   without it); that of any other goes into its record */
+/* Starts a detached or joinable thread with _beginthreadex. A detached
+   thread runs on after NtClose closes its handle here (CloseHandle is the
+   runtime's own name). A joinable thread's record keeps the handle. */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
 {
 	struct port_thread_record *record = (struct port_thread_record *)calloc(1, sizeof(*record));
 	int detached = attributes && attributes->detached;
 	/* 1 MB for a thread that names no size: 0 would be the program's own
-	   main stack's (the link's /STACK, 8 MB), of the 4 GB of addresses a
-	   thread. The flag below makes the size the room kept; without it the
+	   main stack's (the link's /STACK, 8 MB), out of the program's 4 GB of
+	   addresses. The flag below makes the size the room kept; without it the
 	   size is what is committed at once, in a room of 8 MB still */
 	unsigned int stack_size = attributes && attributes->stack_size ? (unsigned int)attributes->stack_size : 1u << 20;
 	uintptr_t handle;
@@ -545,8 +545,8 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*
 	}
 	else
 	{
-		/* the record holds the handle before anyone may join (the caller
-		   has not had the thread's name yet) */
+		/* the record holds the handle before pthread_create returns
+		   to the caller, who may then join */
 		handle = _beginthreadex(NULL, stack_size, port_thread_entry, record, PORT_THREAD_STACK_KEPT, NULL);
 		record->handle = (void *)handle;
 	}
@@ -618,8 +618,8 @@ int sched_yield(void)
    low bits (a record, from calloc, is aligned to 8 at least), which no
    other clock's number has (0, 1 and 3 are the header's clocks); the
    record's handle is read when the clock is, until the record is freed.
-   A clock kept past that fails (EINVAL), as Linux's does for a thread that
-   is gone */
+   A clock kept past that fails (EINVAL) unless another thread's record
+   takes the same address */
 int pthread_getcpuclockid(pthread_t thread, clockid_t *clock)
 {
 	uintptr_t record = (uintptr_t)thread;
@@ -635,8 +635,8 @@ static int port_thread_clock_of(clockid_t clock, struct timespec *now)
 		(const struct port_thread_record *)((uintptr_t)(unsigned int)clock & ~(uintptr_t)3);
 	const struct port_thread_record *record;
 	int result;
-	/* the lock is held for the question too: a record's thread closes its
-	   handle only once it has the lock */
+	/* the lock is held for the question too: the record is taken out of
+	   the list under the lock before its handle is closed */
 	AcquireSRWLockExclusive(&port_threads_lock);
 	for (record = port_threads_first; record && record != wanted; record = record->next)
 		;

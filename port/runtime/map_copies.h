@@ -25,12 +25,6 @@ unsigned long port_copy_length(const char *path);
    check the remaining copies against their source maps. */
 void port_copies_start(void);
 
-#ifdef _WIN32
-/* Retry an open that failed with EACCES. All copies share a ten-second
-   deadline. Return the descriptor or -1. */
-int port_copy_open_held(const char *host_path, int open_flags);
-#endif
-
 /* ---- its length ---- */
 
 /* On reopening a short copy, restore the length the game sees. Leave the
@@ -46,7 +40,7 @@ DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size);
 /* ---- its way to the disk ---- */
 
 /* SIZE more bytes were written to an unbuffered file, which its caller holds
-   by HANDLE */
+   by HANDLE. May wait for a flush or flush the file itself. */
 void port_behind_add(HANDLE handle, struct port_file *file, DWORD size);
 /* Wait for both the game's flush and any background flush of this file.
    Return the game's flush error or 0. Either flush can fail the next write. */

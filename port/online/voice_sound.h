@@ -7,7 +7,7 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-/* opens what the two settings name, or closes what they no longer do:
+/* a change to either setting reopens both, starting the earpiece's file anew:
    1 when the headsets are sound ones, 0 when they are the scripted ones */
 int port_voice_sound_settings(void);
 
@@ -25,7 +25,7 @@ int port_voice_sound_capture(int talking, const float *mask, unsigned char *fram
 void port_voice_sound_play(unsigned int ear, const unsigned char *frame);
 
 /* the milliseconds of sound the earpiece still has to play from an ear's
-   talk, or -1 when no talk of it is playing */
+   talk, 0 just after it runs dry in a word, or -1 otherwise when idle */
 int port_voice_sound_left(unsigned int ear);
 
 /* ---- the host's own sound, for voice_sound.c ----
@@ -38,27 +38,27 @@ int port_voice_sound_left(unsigned int ear);
 struct port_voice_device;
 
 /* the host's default microphone (record 1) or its default output (0),
-   under a name for the host's own lists; NULL only when the host has no
-   library for them. A test may name another library in
+   under a name for the sound server's lists, kept until close. NULL when
+   the library or memory is lacking. A test may name another library in
    PORT_ONLINE_HEADSET_LIBRARY */
 struct port_voice_device *port_voice_device_open(int record, const char *what);
 /* the next count samples of the microphone (a block: 160); waits for
-   them. 0, or -1 when the device gives no more */
+   them. 0 even when the device goes away, -1 on Windows for a wrong direction or count */
 int port_voice_device_read(struct port_voice_device *device, short *samples, int count);
 /* count samples to play (a block); waits while the device still has
-   about 60 ms to play. 0, or -1 when the device takes no more */
+   about 60 ms to play. 0 even when the device goes away, -1 on Windows for a wrong direction or count */
 int port_voice_device_write(struct port_voice_device *device, const short *samples, int count);
 void port_voice_device_close(struct port_voice_device *device);
 
 /* ---- and what voice_sound.c gives the devices ---- */
 
 /* samples of a room in which nobody speaks, as loud as the headset takes one
-   to be at first, for a microphone that has none to give. They are never
-   sent, and after them the headset takes the room for as quiet as at first */
+   to be at first, for a microphone that has none to give. They never
+   begin a word, and after them the headset takes the room for as quiet as at first */
 void port_voice_quiet_room(short *samples, int count);
 
-/* tells the player what became of a device. told: how often this one's player
-   was told already, since one that comes and goes all the time is not told of
+/* tells the player what became of a device. told: how often this call was
+   made for it, since one that comes and goes all the time is not told of
    for ever */
 enum port_voice_device_news { port_voice_device_missing, port_voice_device_lost, port_voice_device_back };
 void port_voice_device_tell(int record, enum port_voice_device_news news, int *told);

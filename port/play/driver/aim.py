@@ -9,7 +9,7 @@ LAG = 0.15
 # the game's ticks from a step of the script to the first turn of the view that a sample shows
 FRAMES = 1.0
 LEAST = 3.0                 # the ticks a push lasts at the least
-CONE = 8.0                  # degrees from a target within which the game's aim help slows the view
+CONE = 8.0                  # degrees from a target within which the driver expects aim help to slow the view
 MIDDLE = 0.25               # how far below eye level to aim when both units stand at the same height
 
 
@@ -30,7 +30,7 @@ class Aim:
         def off(target, eye):
             return (half_turn(bearing(eye, target) - yaw),
                     math.degrees(math.atan2(target[2] - eye[2] - MIDDLE, max(flat(target, eye), 0.3))) - pitch)
-        err, speed = off(a[3], pos), self.speeds(f, now, a, pos)
+        err, speed = off(a[3], pos), self.smoothed_velocities(f, now, a, pos)
         lag, more, held, slow = self.push_before(f, now, yaw, pitch, err, pace)
         v, long, near = (0.0, 0.0), LEAST / pace, False
 
@@ -50,7 +50,7 @@ class Aim:
         return (*self.look.stick(-v[0], v[1]), long, err)
 
     @staticmethod
-    def speeds(f, now, a, pos):
+    def smoothed_velocities(f, now, a, pos):
         """Return six smoothed velocities per second, x, y and z for the target followed by x, y and z for the unit.
         In a fight, drift predicts the unit's side steps because they can reverse during a push."""
         last, f["seen"] = f.get("seen"), (now, a[0], a[3], pos)
@@ -129,7 +129,7 @@ class Aim:
 
     @staticmethod
     def stood(f, tick):
-        """Whether the game has not run since the aim's last push. (It stands for seconds where a new group comes
+        """Whether the game has not run since the last check. Keeps this tick. (It stands for seconds where a new group comes
         in, and its next frame turns the view by the stick over all of that time: the push made last is let go
         meanwhile, by its seconds.)"""
         same, f["aim_tick"] = f.get("aim_tick") == tick, tick
@@ -148,7 +148,8 @@ class Aim:
 
     @staticmethod
     def aim_held(f):
-        """Report the middle observed-to-expected turn ratio on each axis and the number of samples on target."""
+        """Report the middle observed-to-expected turn ratio on each axis and the number of samples on target.
+        Clear both records."""
         turned, words = f.pop("turned", None) or [], []
         for k, name in enumerate(("to the side", "up")):
             got = sorted(did / due for axis, due, did in turned if axis == k)

@@ -356,7 +356,11 @@ bool bitstream_read_flag(s_bitstream *stream)
 {
 	long position = stream->bit_position;
 	bool bit = false;
+#if GAME_BUILD /* The console's test lets the first bit behind the data through. It reads as 0. */
+	if (position < (stream->size_in_bytes << k_bits_per_byte_shift))
+#else
 	if (position <= (stream->size_in_bytes << k_bits_per_byte_shift))
+#endif
 		bit = (stream->data[position / k_stream_bits_per_byte] & (1 << (position % k_stream_bits_per_byte))) != 0;
 	stream->bit_position = position + 1;
 	return bit;

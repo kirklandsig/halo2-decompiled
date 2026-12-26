@@ -17,9 +17,9 @@ enum
 	SWIZZLED = 0x06, SWIZZLED_NO_ALPHA = 0x07, IN_ROWS = 0x12, IN_ROWS_NO_ALPHA = 0x1e
 };
 
-#define VERTEX_COLOR 0xff0055aau   /* what a path without the mode draws: no texel of a stage 1 to 3 has its blue */
+#define VERTEX_COLOR 0xff0055aau   /* what a path without the pixel program draws: no texel of colors has its blue */
 
-static unsigned long g_quads;      /* the draws made so far, each of one rectangle */
+static unsigned long g_quads;      /* the draws made so far, each of one quad */
 
 /* the pixel stage: stage 0 reads its texture as it is, each stage of
    `stages` (a bit each) by mode 6; stage 1 is always fed by stage 0, stage 2
@@ -43,7 +43,7 @@ static void use_pixel_program(DWORD stages, DWORD two, DWORD three, DWORD shown)
 }
 
 /* how a stage reads its texture: the filter within a level and between
-   levels, the address modes; no other state of it is on */
+   levels, the address modes; leaves the four numbers alone */
 static void sampler_states(DWORD stage, DWORD filter, DWORD mip, DWORD address_u, DWORD address_v)
 {
 	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, address_u);
@@ -183,7 +183,7 @@ enum { PAIR, BLOCKS, WORDS };
    against the rule: 1 right, 0 wrong. NUMBER chooses the pair and the place,
    IS_SIGNED has a bit for each part that is signed: 8 blue, 4 green, 2 red, 1
    alpha */
-static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed, int kind)
+static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD signed_parts, int kind)
 {
 	/* the pair's low byte (its blue, the first part) and its high one (its
 	   green, the second) */
@@ -214,14 +214,14 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed,
 		else
 			((WORD *)locked.pBits)[i] = (WORD)(high << 8 | low);
 	D3DTexture_UnlockRect(texture, 0);
-	double const a = part_of(low, (is_signed & 8) != 0), b = part_of(high, (is_signed & 4) != 0);
+	double const a = part_of(low, (signed_parts & 8) != 0), b = part_of(high, (signed_parts & 4) != 0);
 
 	/* the two stages */
 	D3DDevice_SetTexture(0, texture);
 	D3DDevice_SetTexture(stage, colors[stage - 1]);
 	for (DWORD i = 0; i < 4; i++)
 		sampler_states(i, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
-	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, is_signed << 28);
+	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << 28);
 	push_numbers(stage, m);
 	use_pixel_program(1u << stage, 0, 0, stage);
 
@@ -251,17 +251,18 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed,
 	DWORD const wanted = color_texel(stage, wrapped(s + m[0] * a + m[2] * b), wrapped(t + m[1] * a + m[3] * b));
 	if (((pixel ^ wanted) & 0xffffff) != 0)
 		printf("rule %lu: stage %lu, texture %d, signed %lx: %08lx, not %08lx\n", (unsigned long)number,
-			(unsigned long)stage, kind, (unsigned long)is_signed, (unsigned long)pixel, (unsigned long)wanted);
+			(unsigned long)stage, kind, (unsigned long)signed_parts, (unsigned long)pixel, (unsigned long)wanted);
 	return ((pixel ^ wanted) & 0xffffff) == 0;
 }
 
 /* ---- part two: random draws ----
 
-   Slanted rectangles with a q of their own, any filter and address mode, a
-   stage fed by stage 0 or by another of mode 6. Stage 0 reads pairs in rows in
-   a half of them, swizzled pairs in a quarter, a compressed texture in the
-   last. */
+   Slanted quads with a q at each corner, point or linear filtering, any
+   address mode, a stage fed by stage 0 or by an earlier stage that may be off.
+   Stage 0 reads pairs in rows about half the time, swizzled pairs a quarter,
+   a compressed texture the rest. */
 
+/* draws a slanted quad with random texture stages, sampling settings and coordinates */
 static void random_draw(void)
 {
 	DWORD const in_rows = next() % 2, stages = 2u | (next() & 12u), two = next() % 2, three = next() % 3;
@@ -354,8 +355,8 @@ static void make_noise_textures(void)
 	}
 }
 
-/* a square at a window place that shows a whole texture: stage 0's places go
-   from 0 to WHOLE, the other stages' from 0 to 1 */
+/* a square at a window place: stage 0's places go from 0 to WHOLE,
+   the other stages' from 0 to 1 */
 static void plain_quad(float x, float y, float side, float whole)
 {
 	corner_of corners[4];
@@ -404,18 +405,18 @@ static void read_noise(D3DTexture *const textures[KINDS])
 {
 	float const m[4] = { 0.11f, -0.07f, 0.05f, 0.13f };
 	for (int k = 0; k < KINDS; k++)
-		for (DWORD is_signed = 0; is_signed < 16; is_signed++)
+		for (DWORD signed_parts = 0; signed_parts < 16; signed_parts++)
 			for (int shown = 0; shown < 2; shown++)
 			{
-				DWORD const filter = (is_signed ^ k) & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+				DWORD const filter = (signed_parts ^ k) & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT;
 				D3DDevice_SetTexture(0, textures[k]);
 				D3DDevice_SetTexture(1, shown ? colors[0] : NULL);
 				sampler_states(0, filter, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP);
 				sampler_states(1, D3DTEXF_POINT, D3DTEXF_NONE, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
-				D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, is_signed << 28);
+				D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, signed_parts << 28);
 				push_numbers(1, m);
 				use_pixel_program(shown ? 2 : 0, 0, 0, shown);
-				plain_quad(is_signed * 40.0f, (k * 2 + shown) * 40.0f, 37.0f,
+				plain_quad(signed_parts * 40.0f, (k * 2 + shown) * 40.0f, 37.0f,
 					k < KINDS_IN_ROWS ? (float)SIDE : 1.0f);
 			}
 	D3DDevice_SetTexture(0, NULL);
@@ -563,19 +564,20 @@ static void begin_picture(void)
 	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
 }
 
-/* part one: every way the four parts can be signed, on each of the three stages */
+/* part one checks the texture reads of stages 1 through 3 against the rule for every way the four parts
+   of stage 0's texture can be signed. It tries pairs of bytes, compressed textures and textures of whole colors. */
 static void reads_by_rule(void)
 {
 	int right[3] = { 0, 0, 0 }, others[2] = { 0, 0 };
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &g_back);
 	D3DDevice_SetRenderTarget(g_back, g_depth);
 	D3DDevice_SetViewport(&g_view);
-	for (DWORD is_signed = 0; is_signed < 16; is_signed++)
+	for (DWORD signed_parts = 0; signed_parts < 16; signed_parts++)
 		for (DWORD stage = 1; stage < 4; stage++)
 		{
-			right[stage - 1] += by_rule(g_back, is_signed, stage, is_signed, PAIR);
-			others[0] += by_rule(g_back, is_signed, stage, is_signed, BLOCKS);
-			others[1] += by_rule(g_back, is_signed, stage, is_signed, WORDS);
+			right[stage - 1] += by_rule(g_back, signed_parts, stage, signed_parts, PAIR);
+			others[0] += by_rule(g_back, signed_parts, stage, signed_parts, BLOCKS);
+			others[1] += by_rule(g_back, signed_parts, stage, signed_parts, WORDS);
 		}
 	D3DDevice_Swap(0);
 	D3DResource_Release(g_back);
@@ -587,7 +589,7 @@ static void reads_by_rule(void)
 	TEST_CHECK("water", "and with a texture of whole colours", others[1] == 48);
 }
 
-/* part two: FRAMES pictures of DRAWS draws each */
+/* part two draws random quads and prints each frame's checksum for picture_tests.py to compare across runs. */
 static void random_frames(void)
 {
 	for (int frame = 0; frame < FRAMES; frame++)
@@ -606,8 +608,8 @@ static void random_frames(void)
 	}
 }
 
-/* part three: the frames 0 and 2 read the textures that were drawn into, 1 and 3 those written into the memory. In
-   frame 2 each is drawn into again after it was read */
+/* part three checks that drawing into a texture gives the same picture as writing the same words into its memory.
+   The second comparison draws into the textures again after they have been read. */
 static void reads_what_was_drawn(void)
 {
 	DWORD sums[2] = { 0, 0 };
@@ -635,7 +637,8 @@ static void reads_what_was_drawn(void)
 		"swizzled, with and without its alpha, what the same words in the memory give", same);
 }
 
-/* part four: a sum of the three frames, and one of the words the shared memory holds after them */
+/* part four reads swizzled textures after drawing by turns into them and into targets in rows that share their memory.
+   It prints a checksum of the frames and another of the words left in memory. */
 static void reads_in_shared_memory(void)
 {
 	DWORD sum = 2166136261u, words = 2166136261u;

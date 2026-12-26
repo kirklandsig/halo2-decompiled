@@ -2,10 +2,10 @@
 # that takes the game from start-up through the main menu's split-screen
 # entry to its pregame lobby and starts the game there, with the offline
 # build. The lobby then waits until the game has copied the maps it needs
-# into its cache partition, one step a frame (README.md, "The lobby's wait for
-# the map copies"), so give the run a long limit or a kept cache. Timing as
-# main-menu.txt: start and A held 5 s, 35 to 40 s apart; the d-pad steps are
-# held 3 s, one or two of the game's reads at a frame every 1.5 to 3 s.
+# into its cache partition, one step a frame (port/play/docs/scripts.md, "The lobby's
+# wait for the map copies"), so give the run a long limit or a kept cache. Timing as
+# main-menu.txt: start and A held 5 s, 35 to 40 s apart; the d-pad steps are held 3 s,
+# one or two of the game's reads at a frame every 1.5 to 3 s.
 20    press start-button 5    # title screen: start
 55    press a-button 5        # choose profile: A on the new profile (the first entry)
 90    press start-button 5    # profile name keyboard: start (ends it with the offered name); the main menu follows

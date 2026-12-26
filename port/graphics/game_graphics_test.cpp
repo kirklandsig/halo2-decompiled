@@ -45,11 +45,11 @@ static unsigned int video_used(void)
 	return used;
 }
 
-/* render_device_create_basic's block */
+/* a shortened version of render_device_create_basic's block */
 static void create_device(void)
 {
 	void *device = NULL;
-	/* render_device_create_basic's block */
+	/* the size, formats and refresh rate from render_device_create_basic */
 	D3DPRESENT_PARAMETERS parameters;
 	unsigned char *bytes = (unsigned char *)&parameters;
 	for (unsigned i = 0; i < sizeof(parameters); i++)
@@ -206,8 +206,8 @@ static void push_buffer_space(void)
 	TEST_CHECK("push_buffer_reserve", "5000 reservations of 0x2e words", always);
 }
 
-/* small_render_targets_dispose and placeholder_textures_dispose: the releases; start: the video memory in use
-   before the first of them */
+/* small_render_targets_dispose and placeholder_textures_dispose: the releases. start is the video memory in use
+   just after device creation */
 static void releases(unsigned int start)
 {
 	small_render_targets_dispose();

@@ -12,7 +12,7 @@
 
    On Linux time_limit.c has the ways to end a run from outside, and an exit of its
    own that lets one thread alone end the program. thread_start.c lists the threads.
-   Their functions are weak names here, as the runtime's and data_folder.c's are: a
+   Their functions are weak names here, as the runtime's and the map watcher's are: a
    test's program links without those files, and the part is left out.
 
    The file is built as a game file is, so what is declared here has the game's
@@ -21,7 +21,7 @@
 #include <stddef.h>
 #include <stdio.h>
 
-/* The game's table of its map files, of which only the maps it copied are read
+/* The game's table of its map files, of which only the failed copies are read
    here. It comes from the game's own header, so that a table with another name or
    form there stops the build: a weak name alone would only be missing. */
 struct s_cache_file
@@ -59,7 +59,7 @@ extern "C" void __cdecl port_link_signal_end(void) __asm__("port_link_signal_end
 extern "C" void __cdecl port_link_thread_main(void) __asm__("port_link_thread_main") __attribute__((weak));
 /* the runtime's count of the misaligned moves it made for the game (host_faults.h).
    The line about it goes out by write: the game's headers have no standard error */
-extern "C" unsigned long __cdecl port_link_fixup_moves(unsigned long *places) __asm__("port_sse_fixup_moves")
+extern "C" unsigned long __cdecl port_link_fixup_count(unsigned long *places) __asm__("port_sse_fixup_count")
 	__attribute__((weak));
 extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
 
@@ -87,8 +87,7 @@ static void port_link_put_number(char **at, unsigned long value)
    not say which file it was. */
 #define COPIES_TRIED 3
 
-/* names each map given up to data_folder.c, which finds out what is wrong with the
-   file and says it, once a file; ends: whether the program ends */
+/* names each map given up to port_link_map_given_up; ends: whether the program ends */
 static void look_at_maps(int ends)
 {
 	if (!&g_cache_file_table || !port_link_map_given_up)
@@ -101,7 +100,7 @@ static void look_at_maps(int ends)
 	}
 }
 
-/* called once a second, from a thread of data_folder.c */
+/* called by the map watcher while the program runs */
 static void __cdecl look_while_it_runs(void)
 {
 	look_at_maps(0);
@@ -113,11 +112,11 @@ static void __cdecl port_link_end(int status, void *data)
 	(void)data;
 	look_at_maps(1);
 #ifdef __ELF__
-	if (port_link_fixup_moves)
+	if (port_link_fixup_count)
 	{
-		/* port/link.py puts this line into its note of the run */
+		/* port/link.py puts these counts into its note of the run */
 		char line[128], *at = line;
-		unsigned long places = 0, moves = port_link_fixup_moves(&places);
+		unsigned long places = 0, moves = port_link_fixup_count(&places);
 		port_link_put(&at, "port link: sse fix-up: ");
 		port_link_put_number(&at, moves);
 		port_link_put(&at, " moves made unaligned in the run, at ");

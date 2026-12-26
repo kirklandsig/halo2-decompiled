@@ -1,17 +1,17 @@
 /* port/window/window.c: the port's window on every system, from the first frame to
-   the close. Each other subject has a file of its own (window_parts.h names them),
+   the close. Each other subject has a file of its own (README.md names them),
    and README.md says what a player sees of all of it.
 
    The graphics device hands each presented frame to port_window_present (window.h). The
    first one opens the window through the system's backend (window_backend.h):
    window_library.c on Linux, window_system.c on Windows. With no library or no display
-   one line of the log says so, and the run goes on without a window.
+   one line of the log says so. The run then goes on without a window, or ends where nobody
+   reads the log (port_host_player_no_window).
 
-   Threads. The backends' calls are made on the thread that presents, since the window
-   belongs to it. A read of the game's on that thread takes the waiting events first; on
-   another one it gives the state that the last frame's events made. On Windows the
-   window has a thread of its own (window_system.c, HALO2_PORT_WINDOW_THREAD), and its
-   events come from there as they happen. */
+   Threads. The presenting thread takes the events at frames and before the game's
+   reads on that thread. A read on another thread uses the events taken so far.
+   On Windows the window normally has a thread of its own (window_system.c,
+   HALO2_PORT_WINDOW_THREAD), and its events come from there as they happen. */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -26,7 +26,7 @@
 #include "../runtime/host_faults.h"
 #include "../runtime/host_player.h"
 
-/* player.c's; null in a program that has the window without that file */
+/* player.c's; null in a program that supplies no such call */
 extern __typeof__(port_host_player_no_window) port_host_player_no_window __attribute__((weak));
 
 /* port_window_answer takes the events at most this often (seconds) */
@@ -140,7 +140,7 @@ static struct
 	   last took them */
 	int read_took;
 	double pumped_at;
-	/* the player's close hid the window (the backend said so) */
+	/* the close hid the window (the backend said so) */
 	int hidden_at_close;
 } port_window;
 
@@ -321,10 +321,9 @@ void port_window_end(void)
 	port_host_interrupt();
 }
 
-/* The player's close (the title bar's cross, Alt and F4, the desktop's menu). A campaign
-   level is left first, which saves it, and so is a session with other machines, so that they
-   are told (window_room.c; docs/closing.md, "Closed in a campaign level"). A second close,
-   and one anywhere else, ends the run at once */
+/* Handles the player's request to close the window. It ends the run unless window_room.c
+   asks it to wait while the game leaves a solo campaign level to save it or leaves a
+   session to tell the other machines (docs/closing.md, "Closed in a campaign level"). */
 void port_window_on_close(void)
 {
 	if (!port_window_close_waits(port_window_clock()))
@@ -412,7 +411,8 @@ static void port_window_limit_scale(unsigned width, unsigned height)
 }
 
 /* The window's first size: the first frame's size times the scale. With auto that is the
-   largest one whose window fits the display's free room (1 when the room is not known) */
+   largest scale, up to PORT_WINDOW_SCALE_MOST, whose window fits the display's free room
+   (1 when none fits or the room is not known) */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height)
 {
 	unsigned frame_width = port_window.opening_width, frame_height = port_window.opening_height;
@@ -488,7 +488,7 @@ static void port_window_no_window(const char *why)
 		port_host_player_no_window(why);
 }
 
-/* the opening line: the window's size, what draws it, the map and the port */
+/* the opening line: size and what draws it, with the map and port on desktops */
 static void port_window_opening_line(char *text, size_t size)
 {
 #ifdef __ANDROID__
@@ -634,7 +634,7 @@ static int port_window_frame(const struct port_window_frame *frame)
 	int shown = port_window_show_frame(frame, &picture), closed, again, fullscreen;
 	shown_at = port_window_clock();
 	port_window_events(PORT_WINDOW_AT_FRAME);
-	/* closed in these events: it is hidden, and nothing more is drawn in it or set on it */
+	/* closed in these events: no new title or second showing of the frame */
 	closed = port_window_state() == PORT_WINDOW_CLOSED;
 	if (!closed)
 		port_window_title_frame(frame, shown_at);
@@ -709,7 +709,6 @@ int PORT_WINDOW_CALL port_window_answer(void)
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 {
 	struct port_window_script_counts script;
-	unsigned width, height;
 	memset(status, 0, sizeof(*status));
 	pthread_mutex_lock(&port_window_lock);
 	port_window_ask();
@@ -728,11 +727,6 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->refresh_hertz = port_window.refresh_hertz;
 	status->hidden_at_close = port_window.hidden_at_close;
 	snprintf(status->backend, sizeof(status->backend), "%s", port_window.describe);
-	if (status->state == PORT_WINDOW_OPEN || status->state == PORT_WINDOW_CLOSED)
-	{
-		port_window_natural_size(status->frame_width, status->frame_height, status->scale, &width, &height);
-		status->player_sized = !status->fullscreen && (status->width != width || status->height != height);
-	}
 	pthread_mutex_unlock(&port_window_lock);
 	if (status->state == PORT_WINDOW_OPEN || status->state == PORT_WINDOW_CLOSED)
 		status->window_id = port_window.backend->window_id();

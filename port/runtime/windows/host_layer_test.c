@@ -305,9 +305,9 @@ static int make_file(const char *path, const char *bytes)
 	return good;
 }
 
-/* a folder of this name made, a file in it written, found, read, renamed
-   and deleted, the folder listed by its name and removed: the number of the
-   first step that failed, 0 when all worked */
+/* a folder of this name made, a file in it written, found and read,
+   both listed by name, the file renamed and deleted and the folder removed:
+   the number of the first step that failed, 0 when all worked */
 static int use_folder(const char *parent, const char *name)
 {
 	static char folder[1100], file[1200], other[1200];
@@ -656,7 +656,7 @@ static int replace_with_old_ones_open(const char *folder, int times)
    system's own, so a second lock of this program is refused too) */
 static void test_folder_lock(const char *folder)
 {
-	static char missing[1100];
+	static char missing[1100], marked[1100];
 	intptr_t lock = -1, other = -1;
 	int good, held;
 	good = count_names(folder) == 0 && port_host_folder_take(folder, &lock) == 1;
@@ -666,6 +666,13 @@ static void test_folder_lock(const char *folder)
 	good = count_names(folder) == 0 && port_host_folder_take(folder, &other) == 1;
 	port_host_folder_let_go(other);
 	TEST_CHECK("port_host_folder_let_go", "lets it go, and leaves nothing in it", good && count_names(folder) == 0);
+	snprintf(marked, sizeof(marked), "%s/port~saves.lock", folder);
+	good = make_file(marked, "") && chmod(marked, 0400) == 0 && port_host_folder_take(folder, &lock) == 1;
+	if (good)
+		port_host_folder_let_go(lock);
+	chmod(marked, 0600);
+	unlink(marked);
+	TEST_CHECK("port_host_folder_take", "takes one whose lock file came back from a backup, marked against writing", good);
 	snprintf(missing, sizeof(missing), "%s/no_such_folder", folder);
 	TEST_CHECK("port_host_folder_take", "says that a folder that is not there cannot be locked",
 		port_host_folder_take(missing, &lock) == -1);
@@ -730,7 +737,7 @@ static void test_renames(const char *folder)
 	TEST_CHECK("rename", "replaces two open files of a folder one after the other", replace_two_open_files(folder));
 }
 
-/* what the threads below work on, and what each found wrong */
+/* what the threads below work on, the first fault and the counts */
 static char g_shared[1100], g_temporary[1100];
 static volatile int g_race_over;
 static struct { const char *what; int error; } g_race_fault;
@@ -748,9 +755,9 @@ static void race_fault(const char *what)
 	pthread_mutex_unlock(&g_guard);
 }
 
-/* one look at the shared name: by open, by fopen or by stat. A file found
-   there is whole: 4,096 bytes, all the same. gone_is_good: the name may
-   have no file (ENOENT, and nothing else) */
+/* one look at the shared name: by open, by fopen or by stat. A read gives
+   4,096 bytes, all the same. With gone_is_good the file may still be
+   growing or the name may have no file (ENOENT, and nothing else) */
 static void look_once(int way, int gone_is_good)
 {
 	char bytes[4096];
@@ -867,7 +874,7 @@ static void race(const char *call, const char *what, void *(*looker)(void *), in
 		call, made, rounds, g_race_good[0], g_race_good[1], g_race_good[2], g_race_faults, g_race_faults ? g_race_fault.error : 0);
 }
 
-/* each round two threads take one file's name away at once */
+/* each round two threads try to take one file's name away at once */
 static int g_round, g_round_left, g_taken_away;
 static pthread_cond_t g_round_changed = PTHREAD_COND_INITIALIZER;
 enum { DELETE_ROUNDS = 150 };
@@ -1049,7 +1056,7 @@ static void test_many_threads(void)
 		started += pthread_create(&threads[i], NULL, i % 2 ? take_items : put_items, NULL) == 0;
 	for (i = 0; i < started; i++)
 		pthread_join(threads[i], NULL);
-	TEST_CHECK("pthread_cond_wait", "no signal is lost: four threads take what four put (6000 items)",
+	TEST_CHECK("pthread_cond_timedwait", "no signal is lost: four threads take what four put (6000 items)",
 		started == 8 && g_items == 0 && g_items_taken == 4 * ITEMS_EACH && g_items_late == 0);
 	for (i = started = 0; i < 8; i++)
 		started += pthread_create(&threads[i], NULL, call_first, NULL) == 0;
@@ -1309,7 +1316,7 @@ static double message_seconds(const char *text, int seconds)
 	return (double)(to.tv_sec - from.tv_sec) + (double)(to.tv_nsec - from.tv_nsec) * 1e-9;
 }
 
-/* waits until COUNT message windows have been opened, five seconds at most */
+/* waits until COUNT message windows have been opened, up to 1,000 sleeps of 5 ms */
 static int messages_are(int count)
 {
 	const struct timespec moment = {0, 5000000L};
@@ -1319,10 +1326,10 @@ static int messages_are(int count)
 	return port_strict_boxes == count;
 }
 
-static void *close_message(void *seconds)
+static void *close_message(void *message_count)
 {
 	const struct timespec moment = {0, 300000000L};
-	messages_are(*(int *)seconds);
+	messages_are(*(int *)message_count);
 	nanosleep(&moment, NULL);
 	port_strict_box_open = 0;
 	return NULL;
@@ -1885,7 +1892,7 @@ static void test_standard_output(void)
 static void test_float_environment(void)
 {
 	fenv_t saved;
-	volatile double third;
+	volatile double two_thirds;
 	unsigned short narrow = 0x007f, restored = 0; /* x87 control word: 24-bit results, all exceptions masked */
 	int kept;
 	fegetenv(&saved);
@@ -1893,8 +1900,8 @@ static void test_float_environment(void)
 	fesetenv(&saved);
 	__asm__ volatile("fnstcw %0" : "=m"(restored));
 	kept = restored != narrow;
-	third = g_two / 3.0;
-	TEST_CHECK("fesetenv", "puts back the environment fegetenv stored", kept && third > 0.66 && third < 0.67);
+	two_thirds = g_two / 3.0;
+	TEST_CHECK("fesetenv", "puts back the environment fegetenv stored", kept && two_thirds > 0.66 && two_thirds < 0.67);
 }
 
 static void test_strings(void)
@@ -2070,7 +2077,8 @@ static void test_write_at(const char *path)
 		close(fd);
 }
 
-/* and so does a read (port/library/startup.c reads the player's executable so) */
+/* Checks that pread reads at the given offset without moving the file's position,
+   and gives only the bytes left at the end. port/runtime/log_limit.c reads the log this way. */
 static void test_read_at(const char *path)
 {
 	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
@@ -2085,10 +2093,10 @@ static void test_read_at(const char *path)
 	off_t length = fd >= 0 ? lseek(fd, 0, SEEK_END) : -1;
 	int short_read = length > 3 && lseek(fd, length - 3, SEEK_SET) == length - 3 && read(fd, tail, 3) == 3 &&
 		pread(fd, bytes, 8, length - 3) == 3 && memcmp(bytes, tail, 3) == 0 && tail[2] == '\n';
-	int at_end = length > 0 && pread(fd, bytes, 8, length + 100) == 0;
+	int past_end = length > 0 && pread(fd, bytes, 8, length + 100) == 0;
 	TEST_CHECK("O_NONBLOCK", "an open of a plain file with it succeeds", fd >= 0);
 	TEST_CHECK("pread", "reads at the offset and leaves the file's position", moved && got && stayed);
-	TEST_CHECK("pread", "gives fewer bytes at the file's end, 0 past it", short_read && at_end);
+	TEST_CHECK("pread", "gives fewer bytes at the file's end, 0 past it", short_read && past_end);
 	if (fd >= 0)
 		close(fd);
 }
@@ -2102,8 +2110,8 @@ static void test_file_kinds(const char *root, const char *second)
 		S_ISDIR(folder_status.st_mode));
 }
 
-/* a file's write time to 100 ns, where the Windows C library's own is a whole second. test_tools.py makes the files and sets
-   their times, so both systems' programs must read the same units; a link has the time of the file it names */
+/* a file's write time to 100 ns, where the Windows C library's own is a whole second. Both systems' programs must
+   read the same units from the files in the times folder. A link has the time of the file it names */
 static void test_file_times(const char *root)
 {
 	static const struct { const char *name; long long seconds; long units; } kept[4] = {

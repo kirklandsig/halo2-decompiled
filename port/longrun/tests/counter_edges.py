@@ -9,7 +9,7 @@ from unittest import mock
 from tests.checks import ROOT, check
 
 
-def counter_edges():
+def counter_edges(_):
     """Run test.py's main with made-up results in the place of the programs."""
     spec = importlib.util.spec_from_file_location("longrun_counters", ROOT / "port" / "longrun" / "test.py")
     counters = importlib.util.module_from_spec(spec)

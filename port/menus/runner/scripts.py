@@ -30,7 +30,7 @@ NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)(?: (?P<row>\d+|\?)/(?P<r
 
 
 def script_settings(path):
-    """Read all '# menus:' lines. Return (options, problems).
+    """Reads a script's run settings from all its '# menus:' lines. Returns (options, problems).
     Each option maps to a list of values in file order. A flag contributes an empty string."""
     found, problems = {}, []
     with open(path) as f:
@@ -141,7 +141,7 @@ def check_script(play, path):
         elif expected_screen(s["note"]) is None:
             problems.append((s["line"], "a step whose comment gives no screen id in brackets"))
         if s["time"] is None:
-            continue  # a +TIME after a line on another clock: only the run knows it
+            continue  # a wait, now or a relative time only the run knows
         if s["time"] < last:
             problems.append((s["line"], "a step before the step above it"))
         last = s["time"]

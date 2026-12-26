@@ -7,7 +7,7 @@ from winplay.tests.support import check
 
 class Corridor:
     """What the rule finds of the driver, in a small world: a corridor along x with a corner at 0, so that who stands past 0 is
-    seen from (9, 0). The game asks for a checkpoint and waits 240 ticks to make it, by its own rule for enemies."""
+    seen from (9, 0). The game asks for a checkpoint and waits up to 240 ticks to make it, by its own rule for enemies."""
 
     def __init__(self, x=1.0, foe=(9.0, 0.0, 0.0)):
         self.at, self.x, self.foe = [], x, foe
@@ -93,8 +93,8 @@ WithRule = with_rules(Corridor, None, (Checkpoint,))
 @check
 def driven_checkpoint():
     """While the game waits to make a checkpoint the unit goes back round a corner and gets it; one without the rule, which
-    walks on, does not. Near the middle of its volume, where the driver asks only for a fight, the rule holds too. With nobody
-    in the way the unit stands still until the checkpoint is made."""
+    stays to fight, does not. Near the middle of its volume, where the driver skips the shield, the rule holds too. With
+    nobody in the way the unit stands still until the checkpoint is made."""
     without, unit = Corridor(), WithRule()
     without.play(400)
     unit.play(400)
@@ -131,7 +131,7 @@ def driven_checkpoint_not():
         unit.s.update(state)
         unit.play(20)
         assert "keeping" not in unit.s and not unit.said, state
-    ride, still = WithRule(), 1008 + checkpoint.SINCE_LIFT
+    ride, still = WithRule(), 1008 + checkpoint.CARRIED_TICKS
     ride.s["actors"] = []
     for tick, height, stops in ((1000, 0.0, True), (1004, 1.0, False), (1008, 2.0, False), (1012, 2.0, False), (still, 2.0, True)):
         assert ride.asked_at(tick, (1.0, 0.0, height)) is stops, tick
@@ -147,7 +147,7 @@ def driven_checkpoint_not():
 def driven_checkpoint_carried():
     """On a car that comes on faster than a unit walks the unit does not go back by the places it came by, which are in the air
     behind the car, neither during the ride nor soon after it, and they are forgotten. At a goal with edges beside it, by the
-    driver's list, it stands but does not go back."""
+    driver's list, it gives up the stop rather than go back among enemies."""
     foe = [(5, 58, 7, (12.0, 0.0, 0.0), 3, 1.0)]
     for speed, rides in ((0.12, True), (0.066, False)):
         unit = WithRule()
@@ -180,11 +180,11 @@ def driven_checkpoint_lifted():
 
 @check
 def driven_checkpoint_from_whom():
-    """The unit goes back from one in the way that only the game has found, after a look of its own. One that stays in the way
-    has the unit go on after the request's time, and not wait for the next request at once."""
+    """The unit goes back from one in the way that only the game has found, after a look of its own. With no better place
+    behind it the unit goes on at once, and does not wait for another request right away."""
     told = WithRule()
     told.s["actors"] = [(5, 58, 7, (20.0, 0.0, 0.0), 0, 1.0)]
-    looked = 1000 + checkpoint.LOOK
+    looked = 1000 + checkpoint.NEXT_LOOK
     for tick, holds, back in ((1000, checkpoint.NOBODY, False), (1004, 77, False), (looked, 77, True)):
         assert told.asked_at(tick, (1.0, 0.0, 0.0), holds) and bool(told.s.get("retreat_path")) is back, tick
     held = WithRule()
@@ -196,13 +196,13 @@ def driven_checkpoint_from_whom():
 @check
 def driven_checkpoint_without_end():
     """For a request that has no end the unit stops no longer than for another, though its way back is barred; and from an enemy
-    that comes after it, it goes back once for each request, and once in each life."""
+    that comes after it, it goes back once for each request in each life."""
     here, foes = (1.0, 0.0, 0.0), lambda away: [(5, 58, 7, (1.0 + away, 0.0, 0.0), 3, 1.0)]
     barred = WithRule()
     barred.stage, barred.s["actors"] = 2, foes(8.0)
-    stops = [barred.asked_at(tick, here) for tick in range(1000, 1000 + checkpoint.LASTS, 4)]
+    stops = [barred.asked_at(tick, here) for tick in range(1000, 1000 + checkpoint.REQUEST_LASTS, 4)]
     assert stops[0] and not stops[-1] and barred.s["kept_at"] > 1000, stops
-    unit, later = WithRule(), 1044 + checkpoint.AGAIN
+    unit, later = WithRule(), 1044 + checkpoint.NEXT_STOP
     unit.stage = 2
     for request, tick, away, back in ((1000, 1000, 8.0, True), (1000, 1040, 1.0, False), (1000, 1044, 3.0, False),
                                       (1000, later, 8.0, False), (later + 400, later + 400, 8.0, True), (1000, 1000, 8.0, True)):
@@ -213,8 +213,8 @@ def driven_checkpoint_without_end():
 
 @check
 def driven_checkpoint_way_back():
-    """The way back stops short of an enemy that the unit left behind, leads toward none, and through a hall walked up and down
-    is the hall's length, not the trail's."""
+    """The way back stops short of an enemy that the unit left behind, ends farther from the nearest enemy, and through a
+    hall walked up and down is the hall's length, not the trail's."""
     unit = WithRule()
     unit.s["trail"] = [(-6.0, 0.0, 0.0), (-3.0, 0.0, 0.0), (0.0, 0.0, 0.0)]
     unit.s["actors"] = [(5, 58, 7, (9.0, 0.0, 0.0), 3, 1.0), (6, 58, 7, (-7.0, 0.0, 0.0), 0, 1.0)]

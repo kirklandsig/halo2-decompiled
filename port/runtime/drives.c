@@ -7,7 +7,7 @@
    full or the folder may not be written to, it says that the disc is dirty
    or damaged, or in a lobby that a player failed to load the map (the same
    words as for a map that cannot be read), and when a profile cannot be made
-   for one of those reasons, that there are too many profiles. This file
+   for one of those reasons, that there is no room or the profile was not saved. This file
    writes the true reason, a line for the player (host_player.h): on the
    standard error, on Windows in the text window too, and on Linux in a
    message window where the game was started with no terminal:
@@ -20,7 +20,7 @@
      for itself alone, and the runtime does not enforce that), so the second
      one ends. It also has the saves that were ended in the middle of their
      making taken away (save_folders.c, port_saves_start), and the copy of the
-     menu's map and those of maps the player has no longer emptied
+     menu's map and those whose headers differ from the player's maps emptied
      (map_copies.c, port_copies_start);
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
      game may not write in, a file held by another program, a folder that
@@ -32,9 +32,8 @@
      ends (console.c), so the player is told which folder it is about, how
      much is free there and how much is missing.
 
-   With HALO2_PORT_DATA_CHECK set (port/link/data_folder.c: the program ends
-   after a look at the player's data) the look is made before that one, so a
-   start file shows both before the game starts.
+   With HALO2_PORT_DATA_CHECK set the look at the drives is made before
+   main, so a start file can show what is wrong before the game starts.
 
    Nothing here changes what the game's call returns. A folder with nothing
    wrong gets no line. */
@@ -125,7 +124,7 @@ int port_drive_make(char drive, const char *folder)
 	return 0;
 }
 
-/* whether the drive's folder has been there since the program started */
+/* whether this is the folder the drive was last found at */
 static int port_drive_was_there(char drive, const char *folder)
 {
 	return __atomic_load_n(&port_drive_found[drive - 'a'], __ATOMIC_RELAXED) == port_folder_number(folder);
@@ -376,6 +375,7 @@ static int port_copies_room(char shown[2][PORT_PATH_SIZE], uint64_t wants[2], ui
 	return 0;
 }
 
+/* counts the copies as fitting where the room cannot be told */
 int port_copies_fit(void)
 {
 	char shown[2][PORT_PATH_SIZE];
@@ -411,12 +411,11 @@ static void port_look_at_room(void)
    src/saved_game_catalog.cpp). */
 #define PORT_BLOCK_SIZE 0x4000u
 
-/* The game's page about a disk with too little room has two choices, and the
-   first, which has the focus, opens the console's own page for making room
-   (src/dialog_callbacks.cpp). BLOCKS is the room the game wants for a save
-   of the kind it could not make; 0 where the room is not the matter, but the
-   number of saves. The game cannot go on after this call, so the line says
-   that it has ended, and why. */
+/* Tells the player why the game ends and how to make room for saves.
+   The first of the disk space dialog's two choices has focus and opens the
+   console's storage page (src/dialog_callbacks.cpp). The game cannot resume
+   after that request. BLOCKS gives the size of a save or the minimum space
+   needed to play, in 16 KB blocks. Zero means the number of saves is at the limit. */
 void port_drives_want_room(char drive, unsigned long blocks)
 {
 	char folder[PORT_PATH_SIZE], nearest[PORT_PATH_SIZE], shown[PORT_PATH_SIZE], line[PORT_LINE_SIZE];
@@ -558,8 +557,8 @@ static void port_drives_let_go(void)
 	}
 }
 
-/* takes the folders: 0, or the drive whose folder another program has, and
-   still has 3 seconds later (a copy that was closed a moment ago may still
+/* takes the folders: 0, or the drive whose folder another program has after
+   3 seconds of waiting in all (a copy that was closed a moment ago may still
    be ending). A folder that cannot be made or locked counts as free; without
    make, one that is not there does too */
 static char port_drives_in_use(int make)
@@ -645,7 +644,7 @@ void port_drives_start(void)
 	if (__atomic_exchange_n(&started, 1, __ATOMIC_RELAXED))
 		return;
 #ifndef _WIN32
-	port_player_keep(); /* the game begins: from here on its lines have a file (player.c) */
+	port_player_keep(); /* the game begins: keep its unread lines in a file (player.c) */
 #endif
 	if ((taken = port_drives_in_use(1)) != 0)
 	{

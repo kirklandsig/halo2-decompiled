@@ -115,9 +115,9 @@ static const struct { unsigned key; unsigned short digital; int analog; } switch
 };
 enum { SWITCH_KEYS = sizeof(switch_game_keys) / sizeof(switch_game_keys[0]) };
 
-/* Check each key and direction, then release them all. Short reports
-   omit the edge buttons and encode the direction as a single number,
-   so skip the last six rows for those reports. */
+/* Checks each key and direction as the game reads it, then checks
+   that all are released. Short reports omit the edge buttons and use
+   a single direction number, so they cannot show opposing directions. */
 static bool switch_buttons(HANDLE pad, int number, bool shorter)
 {
 	bool good = true;
@@ -180,20 +180,18 @@ static void __cdecl away_and_back(void)
    the pad is being opened */
 static HANDLE check_switch_start(void *library)
 {
-	DWORD seen_in, seen_out;
 	fake_switch_pad &one = g_switch_pads[0];
 	*(long *)GetProcAddress(library, "port_fake_keyboards") = 100;
 	*(void (__cdecl **)(void))GetProcAddress(library, "port_fake_open_hook") = away_and_back;
 	switch_pad_in(0);
 	XInitDevices(3, g_device_types);
-	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "a pad on a cable, which says nothing by itself, is in the first port", seen_in == 1 && seen_out == 0);
+	TEST_CHECK("XGetDeviceChanges", "a pad on a cable, which says nothing by itself, is in the first port", changes_are(1, 0));
 	TEST_CHECK("WriteFile", "it was greeted, told of the faster line and greeted again, told to stay, and asked for its measures, its motors "
 		"and full reports, once each", one.greeted == 2 && one.line == 1 && one.stays == 1 && one.asked == 4 && one.motors_on &&
 		one.full && one.wrong == 0 && one.out_opened == 1);
 	TEST_CHECK("WriteFile", "it lights one lamp for the first port, and is told so once", switch_lamps_reach(0, 1) && one.lamp_orders == 1 &&
 		one.wrong == 0);
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	HANDLE pad = open_port(0);
 	if (!pad)
 		return NULL;
 	TEST_CHECK("XInputGetState", "at rest nothing is down, and its sticks are in the middle that the pad tells of", read_state(pad) &&
@@ -241,7 +239,6 @@ static void check_switch_motors(HANDLE pad)
 /* one without a cable, whose player has measured the right stick alone */
 static void check_switch_wireless()
 {
-	DWORD seen_in, seen_out;
 	static XINPUT_FEEDBACK feedback;
 	fake_switch_pad &one = g_switch_pads[0], &two = g_switch_pads[1];
 	two.wireless = 1;
@@ -251,13 +248,12 @@ static void check_switch_wireless()
 	two.players[11] = 0xb2;
 	two.players[12] = 0xa1;
 	switch_pad_in(1);
-	wait_for_changes(2, 0, 6000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "one without a cable goes into the second port, with no button pressed", seen_in == 2 && seen_out == 0);
+	TEST_CHECK("XGetDeviceChanges", "one without a cable goes into the second port, with no button pressed", changes_are(2, 0));
 	TEST_CHECK("WriteFile", "it is not greeted, and asked for the rest", two.greeted + two.line + two.stays == 0 && two.asked == 4 &&
 		two.motors_on && two.full && two.wrong == 0);
 	TEST_CHECK("WriteFile", "and it lights two lamps, while the first one keeps its one", switch_lamps_reach(1, 3) && one.lamps == 1 &&
 		one.lamp_orders == 1);
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	HANDLE pad = open_port(1);
 	if (!pad)
 		return;
 	const int ends[4][3] = {{620, 2101, 3490}, {555, 1987, 3333}, {410, 2011, 3777}, {401, 2077, 3696}};
@@ -269,14 +265,13 @@ static void check_switch_wireless()
 	/* switched off while they run, and on again */
 	XInputClose(pad);
 	switch_pad_out(1);
-	wait_for_changes(0, 2, 5000, &seen_in, &seen_out);
-	TEST_CHECK("CloseHandle", "one that goes is closed both ways", seen_out == 2 && two.closed == 1 && two.out_closed == 1);
+	TEST_CHECK("CloseHandle", "one that goes is closed both ways", changes_are(0, 2) && two.closed == 1 && two.out_closed == 1);
 	two.full = two.motors_on = two.asked = two.turn = two.motor_reports = two.lamps = 0;
 	two.left_step = two.right_step = 0;
 	switch_pad_in(1);
-	wait_for_changes(2, 0, 6000, &seen_in, &seen_out);
+	const bool in = changes_are(2, 0);
 	Sleep(300);
-	TEST_CHECK("XGetDeviceChanges", "back it is asked anew and has its port, and its motors stand still", seen_in == 2 && two.asked == 4 &&
+	TEST_CHECK("XGetDeviceChanges", "back it is asked anew and has its port, and its motors stand still", in && two.asked == 4 &&
 		two.full && two.motors_on && two.wrong == 0 && two.motor_reports == 0);
 	TEST_CHECK("WriteFile", "and its lamps are lit again", switch_lamps_reach(1, 3));
 }
@@ -284,14 +279,13 @@ static void check_switch_wireless()
 /* X and Y swapped for a pad plugged in while the variable is set */
 static void check_switch_swapped(HANDLE pad)
 {
-	DWORD seen_in, seen_out;
 	fake_switch_pad &one = g_switch_pads[0];
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
 	switch_pad_out(0);
-	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	changes_are(0, 1);
 	one.full = one.greeted = one.stays = one.turn = 0;
 	switch_pad_in(0);
-	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
+	changes_are(1, 0);
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "", 1);
 	switch_keys(0, 1);
 	TEST_CHECK("XInputGetState", "HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps X and Y for one that is plugged in then", read_state(pad) &&
@@ -314,41 +308,57 @@ static int run_switch(const char *, void *library)
 	return test_done();
 }
 
-/* "switch-silent": pads that do not do as they are told: one that does not
-   answer at first, one that knows no orders, one that another program has
-   started, and one that lets nobody write to it */
-static int run_switch_silent(const char *, void *library)
+/* a pad on a cable that says nothing at first, and then answers; it is pulled
+   out in the end, as after each of the checks below */
+static void check_silent_on_a_cable()
 {
-	DWORD seen_in, seen_out;
-	static XINPUT_FEEDBACK feedback;
-	if (!switch_pads_there(library))
-		return 1;
-	fake_switch_pad &one = g_switch_pads[0], &two = g_switch_pads[1];
+	fake_switch_pad &one = g_switch_pads[0];
 	one.mute = 1;
 	switch_pad_in(0);
 	XInitDevices(3, g_device_types);
-	wait_for_changes(0, 0, 5000, &seen_in, &seen_out);
+	const bool waits = nothing_changes(5000);
 	printf("NOTE a pad that says nothing was sent %ld reports in 5 s\n", one.writes);
-	TEST_CHECK("XGetDeviceChanges", "a pad on a cable that does not answer is in no port, and is greeted on", seen_in == 0 && seen_out == 0 &&
+	TEST_CHECK("XGetDeviceChanges", "a pad on a cable that does not answer is in no port, and is greeted on", waits &&
 		one.writes >= 4 && one.writes <= 9 && one.asked == 0 && one.wrong == 0);
 	one.mute = 0;
-	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "as soon as it answers it plays", seen_in == 1 && seen_out == 0 && one.greeted == 2 && one.wrong == 0);
+	TEST_CHECK("XGetDeviceChanges", "as soon as it answers it plays", changes_are(1, 0) && one.greeted == 2 && one.wrong == 0);
 	switch_pad_out(0);
-	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	changes_are(0, 1);
+}
 
-	/* without a cable, and it knows no orders: its short reports do */
+/* the sticks by the short reports, whose 16 bits have each 12-bit place in their
+   upper part: no measure applies */
+static bool switch_short_sticks(HANDLE pad, int number)
+{
+	bool good = true;
+	for (int value = 0; value < 4096; value += 65)
+	{
+		const int places[4] = {value, 4095 - value, value ^ 0x555, value ^ 0xaaa};
+		for (int i = 0; i < 4; i++)
+			g_switch_pads[number].place[i] = (unsigned short)places[i];
+		switch_keys(number, 0);
+		good = read_state(pad) && sticks_are(
+			places[0] * 16 - 32768, places[1] * 16 - 32768,
+			places[2] * 16 - 32768, places[3] * 16 - 32768) && good;
+	}
+	return good;
+}
+
+/* one without a cable that knows no orders: it plays by its short reports */
+static void check_wireless_without_orders()
+{
+	static XINPUT_FEEDBACK feedback;
+	fake_switch_pad &two = g_switch_pads[1];
 	two.wireless = two.mute = 1;
 	switch_pad_in(1);
-	wait_for_changes(0, 0, 5500, &seen_in, &seen_out);
-	const long asked = two.asked;
-	TEST_CHECK("WriteFile", "one without a cable that answers no order is asked three times for each", seen_in == 0 && asked == 12 && two.wrong == 0);
+	const bool waits = nothing_changes(5500);
+	TEST_CHECK("WriteFile", "one without a cable that answers no order is asked three times for each", waits && two.asked == 12 && two.wrong == 0);
 	switch_keys(1, 4);
-	wait_for_changes(1, 0, 3000, &seen_in, &seen_out);
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
-	TEST_CHECK("XInputGetState", "its first press puts it into a port", seen_in == 1 && pad && read_state(pad) && buttons_are(0, 0, 0xff));
+	const bool in = changes_are(1, 0);
+	HANDLE pad = open_port(0);
+	TEST_CHECK("XInputGetState", "its first press puts it into a port", in && pad && read_state(pad) && buttons_are(0, 0, 0xff));
 	if (!pad)
-		return 1;
+		return;
 	TEST_CHECK("XInputGetState", "its keys, by the short reports", switch_buttons(pad, 1, true));
 	Sleep(1200);
 	TEST_CHECK("WriteFile", "its lamps are asked for three times too, and no more", two.lamp_orders == 3 && two.wrong == 0);
@@ -356,42 +366,38 @@ static int run_switch_silent(const char *, void *library)
 	TEST_CHECK("XInputSetState", "and its motors run all the same", switch_motors_reach(1, 69, 37) && two.wrong == 0);
 	rumble(pad, 0, 0, &feedback);
 	switch_motors_reach(1, 0, 0);
-	bool good = true;
-	for (int value = 0; value < 4096; value += 65)
-	{
-		const int places[4] = {value, 4095 - value, value ^ 0x555, value ^ 0xaaa};
-		for (int i = 0; i < 4; i++)
-			two.place[i] = (unsigned short)places[i];
-		switch_keys(1, 0);
-		/* Short reports put each 12-bit position in the high bits of a
-		   16-bit value. No stick calibration applies. */
-		good = read_state(pad) && sticks_are(
-			places[0] * 16 - 32768, places[1] * 16 - 32768,
-			places[2] * 16 - 32768, places[3] * 16 - 32768) && good;
-	}
-	TEST_CHECK("XInputGetState", "and its sticks, up and right positive", good);
+	TEST_CHECK("XInputGetState", "and its sticks, up and right positive", switch_short_sticks(pad, 1));
 	XInputClose(pad);
 	switch_pad_out(1);
-	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	changes_are(0, 1);
+}
 
-	/* on a cable, and another program has started it */
+/* one on a cable that another program has started */
+static void check_started_already()
+{
+	fake_switch_pad &one = g_switch_pads[0];
 	one.full = 1;
 	one.greeted = one.line = one.stays = one.asked = one.turn = 0;
 	const long wrong = one.wrong;
 	switch_pad_in(0);
-	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
-	TEST_CHECK("WriteFile", "one that reports already is not greeted", seen_in == 1 && one.greeted + one.line + one.stays == 0 && one.asked == 4 &&
-		one.wrong == wrong);
+	TEST_CHECK("WriteFile", "one that reports already is not greeted", changes_are(1, 0) && one.greeted + one.line + one.stays == 0 &&
+		one.asked == 4 && one.wrong == wrong);
 	switch_pad_out(0);
-	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	changes_are(0, 1);
+}
 
-	/* and nobody may write to it: a common pad's measures */
+/* one that nobody may write to, and then one with a measure that cannot be: both
+   play by a common pad's measures */
+static void check_common_measures()
+{
+	static XINPUT_FEEDBACK feedback;
+	fake_switch_pad &one = g_switch_pads[0];
 	one.out_kept = 1;
 	one.asked = one.writes = 0;
 	switch_pad_in(0);
-	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
-	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
-	TEST_CHECK("XInputGetState", "one that nobody may write to plays by the measures of a common pad", seen_in == 1 && pad &&
+	bool in = changes_are(1, 0);
+	HANDLE pad = open_port(0);
+	TEST_CHECK("XInputGetState", "one that nobody may write to plays by the measures of a common pad", in && pad &&
 		switch_sticks(pad, 0, switch_common) && one.writes == 0);
 	if (pad)
 		rumble(pad, 0x4000, 0x4000, &feedback);
@@ -402,16 +408,27 @@ static int run_switch_silent(const char *, void *library)
 	one.quiet = 0;
 	TEST_CHECK("XGetDeviceChanges", "even without a writer, silence takes the pad out until its reports resume",
 		gone && changes_are(1, 0) && one.writes == 0);
-	/* a measure that cannot be: the common one too */
+
 	switch_pad_out(0);
-	wait_for_changes(0, 1, 5000, &seen_in, &seen_out);
+	changes_are(0, 1);
 	one.out_kept = 0;
 	one.turn = 0;
 	switch_pad_in(0);
 	for (int i = 0; i < 18; i++)
 		one.makers[i] = 0xff;
-	wait_for_changes(1, 0, 6000, &seen_in, &seen_out);
-	TEST_CHECK("XInputGetState", "and so does one that was never measured", seen_in == 1 && pad && switch_sticks(pad, 0, switch_common));
+	in = changes_are(1, 0);
+	TEST_CHECK("XInputGetState", "and so does one that was never measured", in && pad && switch_sticks(pad, 0, switch_common));
+}
+
+/* "switch-silent": pads that do not do as they are told */
+static int run_switch_silent(const char *, void *library)
+{
+	if (!switch_pads_there(library))
+		return 1;
+	check_silent_on_a_cable();
+	check_wireless_without_orders();
+	check_started_already();
+	check_common_measures();
 	return test_done();
 }
 
@@ -441,7 +458,7 @@ static int run_switch_open(const char *, void *library)
 }
 
 /* both kinds' motors running, and the program ends: through exit, or by a
-   crash. The stand-in tells of each report it is sent */
+   crash. At a crash the stand-in tells of each report it is sent */
 static bool g_switch_crash;
 static volatile long g_switch_over;
 
@@ -479,7 +496,6 @@ static void __cdecl switch_exit_function(void)
 
 static int run_switch_end(const char *mode, void *library)
 {
-	DWORD seen_in, seen_out;
 	static XINPUT_FEEDBACK first, second;
 	void (__cdecl **heard)(int) = (void (__cdecl **)(int))GetProcAddress(library, "port_fake_switch_hook");
 	if (!switch_pads_there(library) || !heard)
@@ -492,8 +508,8 @@ static int run_switch_end(const char *mode, void *library)
 	switch_pad_in(0);
 	switch_pad_in(1);
 	XInitDevices(3, g_device_types);
-	wait_for_changes(3, 0, 6000, &seen_in, &seen_out);
-	HANDLE pads[2] = {XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL), XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL)};
+	changes_are(3, 0);
+	HANDLE pads[2] = {open_port(0), open_port(1)};
 	if (pads[0] && pads[1])
 	{
 		rumble(pads[0], 0x8000, 0x8000, &first);

@@ -20,7 +20,7 @@ CELL = 0.5
 def flat(a, b): return math.hypot(a[0] - b[0], a[1] - b[1])
 SECTIONS = SECTION_SIZE = SECTION_MESH = INSTANCES = INSTANCE_SIZE = INSTANCE_SECTION = 0
 class Mesh:
-    # a floor of 20 by 20 cells at height 0, a wall at column 10 but for its last cell; one far surface
+    # a floor of 20 by 20 cells at height 0, a gap at column 10 but for its last cell; one far surface
     def __init__(self): self.floors, self.solid, self.low = {}, {}, 0.0
     @staticmethod
     def polygons(memory, mesh):
@@ -56,7 +56,7 @@ class Ways:
 
 @check
 def plan_process():
-    """plan.py as a process, against a stand-in for port/online's classes: a way round a wall into a box, to a place, as near
+    """plan.py as a process, against a stand-in for port/online's classes: a way round a gap into a box, to a place, as near
     as can be to one that cannot be reached, round a place that held the unit, and no way with no level loaded; and what can
     be seen."""
     with scratch_folder(prefix="winplay-plan-") as folder:
@@ -187,8 +187,8 @@ def plan_carried():
 
 @check
 def plan_carried_floor():
-    """The floor of an object that moves is laid out for a way where it stands, and again once it has moved; also with several
-    objects named at once, one of them with no collision model."""
+    """The floor of an object that moves calls for a new layout where it stands, and again once it has moved far enough;
+    also with several objects named at once, one of them with no collision model."""
     at = [30.0, 0.0, 0.0]
     p, _, on, bare = carrier_planner(at)
     p.lots, p.ways = [], "laid out"

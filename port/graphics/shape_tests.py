@@ -44,7 +44,7 @@ LEVELS_RUNS = (("damage", ["damage", 4000], None), ("headless", ["levels", LEVEL
 OWN_TEST = "own_test.cpp"
 OWN_PASSES = 137        # all of them, and those drawn on more maps than one
 OWN_USUAL = 38
-# (a room as large as the list: own_test.cpp's presents fill it with other pipelines, and what no draw uses goes at once)
+# (a room as large as the list: own_test.cpp's presents fill it with other pipelines, but the game's unused passes stay)
 OWN_RUNS = (("headless", 1, None), ("first", 0, {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_USUAL}),
             ("every", 1, {"HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES, "HALO2_PORT_OWN_SHAPES": "2"}),
             # (every pipeline kept: else those unused for 20 seconds go, which is no longer than this test on a busy PC)
@@ -61,7 +61,8 @@ def run_shapes_test(objs, log, report):
     """Run SHAPES_TEST on Vulkan without a saved list, then run two copies in parallel with the list it writes.
     The first run draws an extra shape first so that the same shapes have different numbers in later runs.
     One copy waits for every pipeline and must reuse all but the extra one. The other starts drawing at once
-    and may make any pipeline it needs. All three runs must pass their checks and draw identical frames."""
+    and may make any pipeline it needs. All three runs must pass their checks and draw identical frames.
+    Returns 0 also when Vulkan is unavailable."""
     exe = build_test(SHAPES_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % SHAPES_TEST)
@@ -193,7 +194,7 @@ def run_levels_with_lists(exe):
         return {name: result for got in pool.map(with_its_list, chains) for name, result in got.items()}
 
 
-# run_levels drops the level number from both lines printed by levels_part in levels_test.cpp.
+# run_levels drops the level number from the "level" and "kept" counts printed by levels_part in levels_test.cpp.
 # "level"  0 levels loaded, 1 passes found, 2 already available, 3 shapes listed, 4 made ahead,
 #          5 ready before the wait ends, 6 taken by draws, 7 made at a draw, 8 milliseconds waited,
 #          9 shapes using an open pipeline at first, 10 still using one at the end, 11 after the first frames.
@@ -263,8 +264,8 @@ def check_levels_listed(got, want, check):
 
 def check_levels_other(got, check):
     """the pipelines given back while nothing is drawn, a trail's shapes, and room for few"""
-    # columns of "quiet": pipelines there before the presents alone, after them, given back in them, a state sent last
-    # that names one of those
+    # columns of "quiet": used pipelines there before the presents alone, after them, given back in them, the running
+    # count of picture mismatches and stale states
     quiet = [[int(n) for n in line.split()[1:]] for line in got["quiet"]["lines"] if line.startswith("quiet ")]
     check(len(quiet) == 2 and all(q[0] > 20 and q[1] <= 1 and q[3] == 0 for q in quiet),
           "quiet: the pipelines did not go, or the state sent last names one that did: %s" % quiet)
@@ -294,9 +295,9 @@ def levels_memory(got, check):
 
 def run_levels_test(objs, log, report):
     """levels_test.cpp in each of LEVELS_RUNS and with lists of shapes, at the same time: levels one after another with
-    materials of their own. Returns 0 when every run draws the same pictures; when the shapes made ahead are all a level's
-    draws want; when the pipelines not used for long go, and the program's memory then stays level from the third level
-    on; and when a level's tables can be damaged anywhere without harm"""
+    materials of their own. Checks the pictures against the headless device's, the shapes made ahead, the release of
+    unused pipelines, memory growth from the third level on, and the walk through damaged tables.
+    Returns 0 when the checks pass. Without Vulkan it skips the pipeline and picture comparisons."""
     exe = build_test(LEVELS_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % LEVELS_TEST)
@@ -413,9 +414,9 @@ def check_own_made(got, check):
 
 
 def check_own_again(got, check):
-    """the passes drawn once more after a level has come. Columns of "again": the passes a level has, pipelines given back
-    before the first draws and after them, pipelines made at the second draws: those of the menus' passes alone, and at the
-    third: none"""
+    """Checks how many pipelines the device releases and rebuilds when the game's passes are drawn again after a level loads.
+    The "again" columns count passes used in levels, unused pipelines released before the first draws, used ones released
+    afterward, and pipelines made at the second and third draws. The third draws must make none."""
     # ("late" has them from the list "seed" left, which fills its room: those go before the first draws)
     for name, passes in (("first", OWN_USUAL), ("every", OWN_PASSES), ("late", OWN_PASSES)):
         again = ([[int(n) for n in line.split()[1:]] for line in got[name]["lines"] if line.startswith("again ")] or [[0] * 5])[0]

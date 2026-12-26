@@ -5,7 +5,10 @@
    over the channel's divisor is the value the software path reads. Most formats
    have that number in the texel itself, so it is taken from there: a new level's
    textures are ready much sooner than by way of the values
-   (port_sampler_decode), and nothing is rounded. */
+   (port_sampler_decode), and nothing is rounded. Recovering the bytes from the
+   values takes a multiply, a table lookup and a comparison per channel.
+   Measurements put that work at 50 to 150 ms on the game thread in the
+   frame that loads a new level's textures. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -14,7 +17,7 @@
 
 #include "graphics_plan.h"
 
-/* HALO2_PORT_PIXEL_DECODE=0 turns this file off: its two calls answer 0, and
+/* HALO2_PORT_PIXEL_DECODE=0 turns both byte readers off: they answer 0, and
    the caller goes the long way, by the values. With check, port_sampler_bytes
    goes the long way as well and compares the two. The tests of every kind of
    texel are host/decode_test.c and port/speed/host/card_bytes_test.c */
@@ -52,8 +55,8 @@ static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sa
 	uint32_t *out)
 {
 	DWORD bytes = narrow ? 2 : port_wide_bytes(kind), x, y, side = 0;
-	/* in a swizzled level SIDE has the bits a column's number is spread over. Where the width is a power of two, a
-	   subtraction of SIDE under that mask goes on to the next column; any other column's place is worked out */
+	/* in a swizzled level whose width is a power of two, SIDE has the bits a column's number is spread over. A
+	   subtraction of SIDE under that mask goes on to the next column; otherwise each column's place is worked out */
 	int power_of_two = !(s->width & (s->width - 1));
 	if (s->swizzled)
 		side = port_bytes_place(s, s->width - 1, 0);
@@ -71,10 +74,9 @@ static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sa
 	}
 }
 
-/* a level of 32-bit texels, four at a time. In a row they lie side by side; in
-   swizzled order in pairs, the second pair SECOND texels after the first. SIDE
-   has the bits of the columns 4, 8 and so on, so each step goes on by four
-   columns (port_bytes_rows) */
+/* Converts a level of 32-bit texels to rows of red, green, blue and alpha bytes, four texels at a time.
+   In swizzled order the texels come in pairs, the second pair SECOND texels after the first.
+   SIDE leaves out the low column bits so each step advances by four columns (port_bytes_rows). */
 static void port_bytes_words(struct port_sampler const *s, uint32_t *out)
 {
 	__m128i const alpha = _mm_set1_epi32(s->kind == PORT_TEXEL_XRGB8888 ? (int)0xff000000u : 0);
@@ -180,7 +182,7 @@ static void port_bytes_checked(struct port_sampler const *sampler, DWORD level, 
 
 /* the texels of a level's face, each channel as the whole number the texture
    has for it; 0, with nothing written, for a kind that has none (a depth, a
-   pair of bytes) */
+   pair of bytes). Advances s->bits to the face even on refusal */
 static int port_bytes_level(struct port_sampler *s, DWORD face, uint32_t *out)
 {
 	s->bits += (size_t)face * s->face_bytes;

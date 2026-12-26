@@ -7,13 +7,15 @@ import re
 import struct
 import types
 
+from measures.bombs import arm_bomb
 from measures.carrying import (
-    BASE_SIDES, CARRIER_SPEEDS, EXTRA, EXTRA_SECONDS, IN_THE_OPEN, LIES_FOR, MARKERS, MARKER_SIZE, REACH, arm_bomb,
-    bring_home, drop_flag, may_take, outlast_round, send_home)
+    BASE_SIDES, CARRIER_SPEEDS, EXTRA, EXTRA_SECONDS, IN_THE_OPEN, LIES_FOR, MARKERS, MARKER_SIZE, REACH, drop_thing,
+    may_take, outlast_round)
+from measures.flags import bring_home, send_home
 from measures.game import (
     ARMED, ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK, CTF, FLAG_AWAY, FLAG_SECONDS, FLAG_STATE,
-    GOALS_AT, GOAL_BOUNDS, GOING, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, SCORES, SCORE_SIZE, THINGS,
-    THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE)
+    GOALS_AT, GOAL_BOUNDS, NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, PLANTED, REQUESTED_ROUND_STATE, SCORES, SCORE_SIZE,
+    THINGS, THING_SIZE, UNIT_CAMOUFLAGE, UNIT_PLACE)
 from measures.layout import HEADER_SIZE, MAP_GLOBALS, OBJECTS, SCENARIO, UNIT_WEAPONS
 from measures.markers import (
     DRAWS_FOR, DRAWS_MOST, MARKS, MARK_HEIGHT, STACK_READ, marker_due, stack_ends, watch_markers)
@@ -34,8 +36,8 @@ CARRYING = "src/ctf_assault.cpp"
 @check
 def a_flag_that_lies_about_goes_home_by_its_settings():
     """{game drops N} and {game returns N}: a made-up flag that a touch sends home, or that waits for its time, and ones
-    that do not keep to the settings. The first player, of the flag's side, walks to it; the second has it and lets it
-    fall."""
+    that do not keep to the settings. The first player, of the flag's side, walks to it in one game and carries it
+    and lets it fall in another."""
     FLAG, MINE = 0x10001, 0
     where = {"me": 0.0, "flag": 0.0, "ahead": 0.0, "to": 1, "tap": False}
 
@@ -98,7 +100,8 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
             probe.mem, probe.pad_line = game, line
             probe.control = lambda pad=None: (1, math.pi if where["to"] < 0 else 0.0, 0.0)
             where.update(me=0.1 if drop else -8.0, flag=0.0, ahead=0.0, to=1, tap=False)
-            found, results = play((drop_flag if drop else send_home)(probe, 6 if drop else 4), probe, game, touch, does,
+            step = drop_thing(probe, 6) if drop else send_home(probe, 4)
+            found, results = play(step, probe, game, touch, does,
                                   drop, holds)
             assert results and found == wrong, (drop, asks, does, touch, holds, results)
             assert not drop or holds or where["fell"] - 0.1 >= IN_THE_OPEN, where
@@ -117,9 +120,9 @@ def a_flag_that_lies_about_goes_home_by_its_settings():
 
 class MadeUpField:
     """A made-up flat level with a base at either end, for the steps that carry a flag or a bomb: players walk and turn
-    as the runner's sticks say, and each tick keeps the rules of c_game_engine_markers (src/ctf_carrier_scoring.cpp,
-    src/ctf_assault.cpp) but for those that WRONG names. Side 0 has its base at -20 and side 1 at 20. A thing is [side,
-    place, carrier]; PLAYERS gives where each stands and HAS which side's thing each has."""
+    as the runner's sticks say, and each tick models some rules of c_game_engine_markers (src/ctf_carrier_scoring.cpp,
+    src/ctf_assault.cpp), with the faults WRONG names. Side 0 has its base at -20 and side 1 at 20. Each side's thing
+    is [place, carrier]. PLAYERS gives where each stands and HAS which side's thing each has."""
 
     WALK, FUSE, PLANTS, EVERY = 0.09, 3, 1.0, 30
 
@@ -227,7 +230,7 @@ class MadeUpField:
                 self.over = tick
             self.game.put(self.game.ENGINE + CLOCK, "<h", left // 30)
         put, at = self.game.put, self.game.ENGINE
-        put(at + GOING, "<i", 1 if self.over is None else 2)
+        put(at + REQUESTED_ROUND_STATE, "<i", 1 if self.over is None else 2)
         put(at + THINGS, "<I", len(self.things))
         for n, (side, (place, who)) in enumerate(sorted(self.things.items())):
             put(at + THINGS + 4 + n * THING_SIZE, "<ih2xii", 0x100 + side, side, 0, -1 if who is None else who)
@@ -239,7 +242,7 @@ class MadeUpField:
             put(self.object(0x10 + i) + UNIT_PLACE, "<3f", self.at[i][0], self.at[i][1], 0.0)
 
     def play(self, step, asked, pad=0, begins=0, ticks=5400):
-        """The verdicts of a step, as {what: right}, and its results."""
+        """The names of the step's failed verdicts, and all its verdicts."""
         self.probe.pad = pad
         steps, wait, said = step(self.probe, asked), lambda: True, len(self.probe.results)
         with replaced(Level=lambda probe: self, player_at=lambda probe, at=None: probe.pad if at is None else at,
@@ -320,9 +323,9 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
 
 
 @check
-def a_bomb_that_lies_about_goes_home_by_the_other_sides_touch():
-    """{game returns N} for a bomb: the other side's player comes to it, and by setting 0x5c it goes home at once or
-    waits for its time."""
+def a_bomb_that_lies_about_ignores_the_other_sides_touch():
+    """{game returns N} for a bomb: the other side's player comes to it, but it waits for its time even when setting
+    0x5c calls for it to go home at once."""
     for touch, does, wants in ((0, 0, []), (1, 0, ["a touch of the other side"])):
         field = MadeUpField(ASSAULT, {0x3f: 5, 0x3d: 20, 0x5c: touch, 0x61: 0, 0xa: 600}, [(-9.0, 2.0), (12.0, 0.0)],
                             {})
@@ -342,12 +345,12 @@ def a_round_goes_on_while_somebody_has_a_flag():
                                  (0, ("time",), ["the round"])):
             field = MadeUpField(engine, {setting: on, 0xa: 60, LIES_FOR[engine]: 60, 0x3f: 5, 0x61: 0, 0x35: 0},
                                 [(0.0, 3.0), (0.0, 60.0)], {0: 1 if engine == CTF else 0}, wrong)
-            field.probe.rules.games.append({})
+            field.probe.seen.games.append({})
             found, got = field.play(outlast_round, 8, begins=1500)
             assert found == wants, (engine, on, wrong, got)
             if not wrong:
                 # (the time runs on while the thing has fallen and the player still stands near it)
-                extra = field.probe.rules.games[0]["extra"]
+                extra = field.probe.seen.games[0]["extra"]
                 assert abs(extra * 30 + 1800 - field.over) <= 6 and (extra > 13.5 if on else extra == 0), (
                         extra, field.over)
     assert [FIELDS[n] for n in (0x33, 0x3c)] == [("bit", 0xf0, 1)] * 2

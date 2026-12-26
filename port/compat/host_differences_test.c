@@ -29,9 +29,10 @@ static double port_uniform(double low, double high)
 }
 
 /* ------------------------------------------------------------------------
-   The lobby compares teams alone. Two AI comparisons even give a
-   preference when the keys match. Measure how often the host changes
-   the order in each case. */
+   The lobby compares teams alone. Matchmaking also has a comparison
+   that treats all players on the same team as equal. Two AI comparisons
+   even give a preference when the keys match. Measure how often the host
+   changes the order in each case. */
 
 struct port_player {
 	int index; /* join order */
@@ -46,9 +47,9 @@ static int port_compare_team(const void *a, const void *b)
 	return x > y ? 1 : x < y ? -1 : 0;
 }
 
-/* Both comparisons put higher priorities first. Tracking returns -1 on a tie.
-   The prop comparison below models ties between two existing props or two
-   new ones. The game also gives an existing prop precedence over a new one. */
+/* Models the AI's comparisons that put higher priorities first and never return zero.
+   Tracking returns -1 on a tie, props 1 when both are existing or both new.
+   The game also gives an existing prop precedence over a new one. */
 static int port_compare_equal_first(const void *a, const void *b)
 {
 	int x = ((const struct port_player *)a)->team;
@@ -165,9 +166,8 @@ static long long port_ulps(double a, double b)
 	return x > y ? x - y : y - x;
 }
 
-/* the x87 precision control: 0x0 for 24 bits, 0x200 for 53, 0x300 for 64,
-   in the hardware's control word (the game's _control87(0x10000, 0x30000)
-   is 53 bits) */
+/* Sets the precision of the x87 unit on 32-bit x86.
+   The game selects 53-bit precision with _control87. */
 static void port_x87_precision(unsigned short bits)
 {
 #if defined(__i386__)

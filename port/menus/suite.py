@@ -205,7 +205,7 @@ def run_command(group, places, args):
     if len(names) > 1:
         cmd.append("--parallel")
     if args.pictures:
-        cmd += ["--pictures", args.pictures, "--every", "1"]
+        cmd += ["--pictures", args.pictures]
     if args.data:
         cmd += ["--data", args.data]
     if args.menus_out:
@@ -497,7 +497,7 @@ class SetRun:
 
 
 def arguments(argv):
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog="port/menus/README.md, \"The whole set\"")
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog="port/menus/docs/paths.md, \"The whole set\"")
     ap.add_argument("paths", nargs="*", help="paths by name or pattern ('game-team-*'); each is played with its "
                     "partners (default: every path)")
     ap.add_argument("--part", action="append", default=[], choices=PARTS, help="a part of the set (repeatable): menus "
@@ -548,7 +548,7 @@ def check_playable(args, groups):
                        max(len(g["names"]) for g in large), args.copies))
     if any(g["game"] for g in groups) and not os.environ.get("HALO2_PORT_XBE"):
         raise Refused("a path that starts a game needs the player's own executable, named by HALO2_PORT_XBE "
-                      "(port/menus/README.md, \"A game start\"); --part menus --part lobbies play without it")
+                      "(port/menus/docs/options.md); --part menus --part lobbies play without it")
     if not (args.data or os.environ.get("HALO2_PORT_DRIVE_D")):
         raise Refused("no data folder: --data, or HALO2_PORT_DRIVE_D")
 

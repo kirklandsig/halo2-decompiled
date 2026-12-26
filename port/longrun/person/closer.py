@@ -26,12 +26,12 @@ class Closer:
         elif place in ("sign-in", "lobby", "maps") or place in CLOSES["closes-shared"]:
             yield from self.to_shared(place, kept)
         elif place in ("campaign menu", "difficulty"):
-            yield from self.main_row(0, screens.CAMPAIGN_MENU)
+            yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
             if place == "difficulty":
                 yield from self.to_difficulty()
         elif place == "loading":
             yield from self.to_level(kept)
-            yield from self.until(lambda: self.shows(screens.CAMPAIGN_WAIT), 20)
+            yield from self.until(lambda: self.shows(screens.CAMPAIGN_LOADING), 20)
             yield from self.wait(2)
             if self.game.state == CAMPAIGN:
                 self.note("the level is there already")
@@ -92,7 +92,7 @@ class Closer:
 
     def campaign_of_two(self, kept):
         """A level that two play on one screen. The game never saves one, so the first player's own campaign must stay as it is."""
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         # A saved campaign adds a resume row above the two-player option.
         yield from self.choose(2 if kept.place else 1, screens.SIGN_IN)
         if kept.second:
@@ -124,5 +124,5 @@ class Closer:
         elif place in ("pause", "question"):
             yield from self.press("start-button", screens.PAUSE)
             if place == "question":
-                yield from self.onto(screens.PAUSE_LAST[screens.PAUSE])
+                yield from self.onto(screens.PAUSE_LEAVE_ROW[screens.PAUSE])
                 yield from self.press("a-button", screens.CHOICE)

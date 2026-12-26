@@ -65,7 +65,8 @@ class Floor:
 
 
 def floor(start):
-    """Check that LastFight applies exactly once and only on a driver with this level. Return the unit at start."""
+    """Returns a unit at start with the LastFight rule.
+    Checks that the rule applies only once and only to a driver that has the level."""
     parts = SimpleNamespace(levels=SimpleNamespace(later=SimpleNamespace(
         LEVELS={last_fight.LEVEL: {"goals": Floor.goals}})))
     kind = with_rules(Floor, parts, (LastFight,))
@@ -190,7 +191,9 @@ def walker(at):
 
 @check
 def driven_last_fight_far():
-    """Jump the block on the way to the opening. If the distant opponent stays still, wait there, then approach it."""
+    """Checks how the driver tries to draw out a distant opponent.
+    It requests a jump over the block on the way to the opening, waits at the opening and requests a move
+    closer if the opponent stays still."""
     ring, foe = last_fight.ring_place, (-35.0, 206.0, 21.0)
     d, pushes = walker(-46.0)
     look_on_floor(d, 5000, foe)

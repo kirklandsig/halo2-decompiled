@@ -1,5 +1,5 @@
 """Every link in the guides leads somewhere: in the pages at the top of the repository, in docs/ and in port/. So does
-every page that the link's programs name with its heading.
+every page that the port's programs and scripts name with its heading.
 
 A link is looked at when it names a file or a folder here, a heading of a page (the part behind #), or one of this
 repository's files by its address on GitHub. Other addresses are left alone, so the test needs no network. A file that
@@ -70,24 +70,42 @@ def test_every_link_of_the_guides_leads_somewhere():
     assert not broken, "\n" + "\n".join(broken)
 
 
-# port/docs/building.md, "The tools", as a comment or a message names a part of a page
-NAMED = re.compile(r'(port/[\w./-]+\.md)(?:,| \() ?\\?"([^"\\]+)\\?"')
+# port/docs/building.md, "The tools", as a comment or a message names a part of a page, or docs/building.md ("The tools")
+NAMED = re.compile(r'(?<![\w/])((?:[\w.-]+/)*[\w.-]+\.md)`?(?:,|:| \() ?\\?"([^"\\]+)\\?"')
 
 
 def named_headings(source):
     """The (page, heading) pairs that a program's comments and messages name, over the ends of their lines."""
-    source = re.sub(r'"[ \t]*\n[ \t]*"', "", source)
+    source = re.sub(r'"[ \t]*\n[ \t]*"', "", source).replace("\\n", " ")
     return NAMED.findall(re.sub(r"\n[ \t]*(?:#|//|\*)?[ \t]*", " ", source))
 
 
-def test_the_links_programs_name_headings_that_are_there():
-    files = [path for folder in ("port/link", "port/linker") for path in sorted((ROOT / folder).rglob("*"))
-             if path.suffix in (".py", ".c", ".cpp", ".h", ".tsv")]
-    named = [(path.relative_to(ROOT), *pair) for path in files for pair in named_headings(path.read_text(encoding="utf-8"))]
-    assert len(named) > 10
-    gone = ["%s: %s has no heading \"%s\"" % (path, page, heading) for path, page, heading in named
-            if not (ROOT / page).is_file() or not re.search(r"(?m)^#+ " + re.escape(heading), (ROOT / page).read_text(encoding="utf-8"))]
+def has_heading(file, page, heading):
+    """Whether a page that a file names has the heading. The name goes from the top of the repository, or from a folder that
+    the file is in, the nearest that has such a page."""
+    found = next((folder / page for folder in file.parents if folder.is_relative_to(ROOT) and (folder / page).is_file()), None)
+    return bool(found and re.search(r"(?m)^#+ " + re.escape(heading), found.read_text(encoding="utf-8")))
+
+
+def test_the_ports_programs_name_headings_that_are_there():
+    listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "port"], cwd=ROOT, capture_output=True, text=True,
+                            check=True).stdout.splitlines()
+    named = []
+    for file in (ROOT / name for name in listed if not name.endswith(".md") and (ROOT / name).is_file()):
+        source = file.read_bytes().decode("utf-8", "replace")
+        named += [(file, page, heading) for page, heading in named_headings(source)]
+    assert len(named) > 150
+    gone = ["%s: %s has no heading \"%s\"" % (file.relative_to(ROOT), page, heading) for file, page, heading in named
+            if not has_heading(file, page, heading)]
     assert not gone, "\n" + "\n".join(gone)
+
+
+def test_a_heading_is_looked_for_beside_the_file_first():
+    text = '/* (docs/controls.md, "Your\n   own keys"), or README.md: "Tests" */ open("README.md"), "no heading"'
+    assert named_headings(text) == [("docs/controls.md", "Your own keys"), ("README.md", "Tests")]
+    file = ROOT / "port" / "window" / "host" / "made_up.c"
+    assert has_heading(file, "docs/controls.md", "Your own keys") and has_heading(file, "port/window/docs/controls.md", "The map")
+    assert not has_heading(file, "docs/controls.md", "Two ways to draw") and not has_heading(file, "docs/gone.md", "Tests")
 
 
 GOOD = """# Top

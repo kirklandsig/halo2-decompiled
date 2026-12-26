@@ -69,7 +69,7 @@ static void scene(DWORD number)
 				/* In two draws out of four, all vertices lie beyond one edge.
 				   In the second, each triangle has one vertex behind the eye.
 				   Clipping at the eye or near plane can bring it into view.
-				   The z test here leaves the original coordinates intact. */
+				   The z test here clips at the eye and the depth range. */
 				if (side >= 0)
 					w[c] = d % 4 && c == 0 ? between(-4000.0f, -100.0f) : between(100.0f, 4000.0f);
 				if (side == LEFT_SIDE)

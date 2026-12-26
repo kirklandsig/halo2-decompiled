@@ -83,7 +83,8 @@ class CodeRuns:
         return p.wait()
 
     def go(self, root, name, program="plain", words=("levels", 2), watch=True, until=None, **settings):
-        """Run one program and record failures. Return its picture hashes, output lines, status and elapsed seconds.
+        """Run one program and record failures, ignoring exit status when until is set.
+        Return its picture hashes, output lines, status and elapsed seconds.
         The four entries in "code" count pipelines compiled, cache hits, bytes given to the first device
         and requests for cache data, in that order. They default to zero without a CODE report."""
         log = self.folder / ("%s.log" % name)
@@ -107,6 +108,7 @@ class CodeRuns:
                 "status": status}
 
     def root(self, name, make=True):
+        """Remove the old folder even when make is false."""
         path = self.folder / ("root-" + name)
         shutil.rmtree(path, ignore_errors=True)
         if make:
@@ -152,7 +154,8 @@ class CodeRuns:
         self.check(got["code"][0] > 0 and not nowhere.exists(), "nowhere: a folder made for the code")
 
     def damaged(self):
-        """Check that each damaged file causes a silent rebuild, preserves the picture and leaves reusable code."""
+        """Check that each damaged file causes a silent rebuild and preserves the picture.
+        Check the last rebuild for reusable code."""
         home = self.root("damaged")
         first = self.go(home, "whole")
         kept = (home / CODE_FILE).read_bytes() if (home / CODE_FILE).exists() else b""
@@ -187,8 +190,8 @@ class CodeRuns:
         self.check(got["code"][1] > 0 and got["code"][2] > CODE_HEAD, "killed: nothing of it found: %s" % got["code"])
 
     def most(self):
-        """The first run saves a limited cache. The second loads it and deletes it when it outgrows the limit.
-        The third starts empty and saves a new cache."""
+        """Check that a pipeline cache that outgrows its size limit is discarded and started anew.
+        The second run loads and deletes the first run's cache. The third starts empty and saves a new one."""
         home = self.root("most")
         for turn, name in enumerate(("most-first", "most-second", "most-third")):
             got = self.go(home, name, "few")
@@ -286,7 +289,7 @@ def run_code_test(objs, log, report):
     if kept is None:
         report.append("the driver's code kept: NOT RUN: no Vulkan here")
         return 0
-    # (alone: the times are compared)
+    # (alone: the times are reported side by side)
     compiled, times = code.turns()
     first, second = (", ".join("%.1f" % t for t in some) for some in times)
     report.append("the driver's code kept from start to start (levels_test.cpp, watch_test.cpp, %s): %d runs, %d wrong; a driver "

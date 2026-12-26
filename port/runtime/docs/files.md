@@ -39,9 +39,13 @@ Slots 0 and 1 hold the two shared maps, 2 the menu, 3 a multiplayer map and 4 an
 - **The copies' full length**, 1.5 GB in all, is given before the first picture. A FAT stick writes it out as zeros,
   and Windows takes its room at once. On such a stick, and on Windows with less room than that, the runtime keeps the
   length itself (`map_copies.c`): each file is as long as what was written to it.
-- **A copy that another program holds** as the game starts (Windows) is waited for, 10 seconds at most for all six:
-  without it the game calls the disc dirty. A mark against writing on a file of `z:` or `n:`, as from a backup, is taken
-  off.
+- **A file that another program holds** as the game starts (Windows). The game opens the copies, its settings and the
+  two files for a level's checkpoints once. Each that is held is waited for, 10 seconds at most for all of them:
+  without a copy the game calls the disc dirty, without the settings it forgets them and copies every map anew, and
+  without the checkpoints a death begins the level anew.
+- **A mark against writing** on a file of `z:` or `n:`, as from a backup, is taken off when the game opens it to write
+  (`port_make_writable` in `files.c`), and so is one on the log on Linux and on the lock file on Windows. A drive's own
+  folder keeps its mark: the player is told.
 - **How fast a copy goes.** The game normally advances a copy one step per picture. In the menus
   `map_copy_advance_for_picture` in `src/loading.cpp` asks for the next piece as soon as the last one finishes.
   The loading screen can copy several pieces between pictures. It sleeps until the file thread finishes a piece

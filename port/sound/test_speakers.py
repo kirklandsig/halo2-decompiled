@@ -35,7 +35,7 @@ def speaker_problems(data, order=SIX):
 
 
 def pair_problems(data):
-    """A stereo stream as long as the sound, and not silent"""
+    """A stereo stream at least as long as the sound, and not silent"""
     return [] if len(data) % 4 == 0 and len(data) >= 4 * SOUND_FRAMES and any(data) else [f"no stereo sound ({len(data)} bytes)"]
 
 
@@ -46,7 +46,7 @@ def speakers_part(bench, check):
     going = {kind: bench.start("surround_test", ["speakers"], HALO2_PORT_SOUND_OUTPUT=kind, **six) for kind in bench.outputs}
     for kind, order, opened, how in (
             ("alsa", KERNEL_ORDER, ["shape 2 3 6 48000 1 100000"], "in its own order"),
-            ("pulse", SIX, ["connect -|Halo 2|-|Game sound 1 3 48000 6 map6:1,2,3,7,5,6 57600"], "with the map of the six"),
+            ("pulse", SIX, ["play Halo 2|-|Game sound 3 48000 6 map6:1,2,3,7,5,6 57600"], "with the map of the six"),
             ("windows", SIX, ["open 4294967295 65534 6 48000 576000 12 16 22", "extended 16 63 01000000-00001000800000aa00389b71"],
              "in the extended format, with the mask of the six")):
         if kind in going:
@@ -76,11 +76,10 @@ def speaker_files_part(bench, check):
 # for its default sink's channel map, alsa.c the device for its channels and its maps, output_windows.c the system for its
 # default device's format. The stand-ins answer by SOUND_STAND_IN_SPEAKERS and list each step.
 HOST_SPEAKERS_SAID = "sound: {} output: the host has six speakers, using 6 channels"
-PULSE_ASKED = ["loop new", "context Halo 2", "connect - 1 -", "sink @DEFAULT_SINK@", "operation unref", "disconnect",
-               "context unref", "loop free"]
-PULSE_UNANSWERED = ["loop new", "context Halo 2", "connect - 1 -", "disconnect", "context unref", "loop free"]
+PULSE_ASKED = ["connect -|Halo 2 1 -", "sink @DEFAULT_SINK@", "operation unref", "disconnect", "context unref", "loop free"]
+PULSE_UNANSWERED = ["connect -|Halo 2 1 -", "disconnect", "context unref", "loop free"]
 SERVER_SILENT = "sound: pulse output: the sound server does not answer"
-PULSE_OPENED = "connect -|Halo 2|-|Game sound 1 3 48000 "
+PULSE_OPENED = "play Halo 2|-|Game sound 3 48000 "
 ALSA_OPEN_ASKED = "open default 0 131073"
 
 
@@ -93,8 +92,8 @@ def alsa_asked(fewest, most, maps, looked):
     return steps + ["shape free", "close"]
 
 
-# (label, settings, channels taken, the six bins' places in each frame, the question's steps (None: not asked), what is
-# said, the line of the open)
+# (label, settings, channels taken, the bin at each place in a six-channel frame, the question's steps (None: not asked),
+# what is said, the line of the open)
 HOST_SPEAKER_CASES = (
     ("pulse: a sink of the six speakers", {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,5,6"},
      6, SIX, PULSE_ASKED, [HOST_SPEAKERS_SAID.format("pulse")],

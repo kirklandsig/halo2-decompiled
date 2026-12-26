@@ -3,7 +3,7 @@
 
     python3 port/link/name_report_test.py
 
-It needs clang, lld and nm, as a link does, and none of the game's files.
+It needs clang, lld, nm, readelf, c++filt and llvm-undname, and none of the game's files.
 """
 
 import contextlib
@@ -19,12 +19,15 @@ sys.path.insert(0, str(HERE))
 import name_report  # noqa: E402
 
 # The functions start 16 bytes apart in this order. A direct call returns
-# at offset 5, a call through %eax at offset 2. The nop and jmp make no call.
+# at offset 5, a call through %eax at offset 2. The nop and the jumps make no call.
+# made_stub is what a linker makes for a library's function.
 CALLS = (("made_crashes", "nop"), ("made_middle", "call {made_crashes}"), ("made_outer", "call {made_middle}"),
          ("made_over_long_ago", "call {made_outer}"), ("made_by_pointer", "call *%eax"), ("made_jumps_on", "jmp {made_crashes}"),
          ("made_calls_the_jump", "call {made_jumps_on}"), ("made_start", "call {made_calls_the_jump}"),
          ("made_earlier", "call {made_start}"), ("made_first", "call {made_earlier}"),
-         ("made_leftover", "call {made_by_pointer}"), ("made_older_leftover", "call {made_leftover}"))
+         ("made_leftover", "call {made_by_pointer}"), ("made_older_leftover", "call {made_leftover}"),
+         ("made_stub", "jmp *_made_table"), ("made_calls_library", "call {made_stub}"),
+         ("made_library_user", "call {made_calls_library}"))
 LINUX_CODE, WINDOWS_CODE = 0x08049000, 0x00401000
 MOVED = 0x00a50000                  # how far Windows had moved the program in the made-up reports
 BUILD = "Source: 0123456789 of 2026-01-02\nThe game's program: halo2-port.exe, 4096 bytes, checksum 1 (cksum)\n"
@@ -55,7 +58,8 @@ def programs(folder):
         source, made_object = folder / (target + ".s"), folder / (target + ".o")
         source.write_text("".join(".balign 16\n.globl {0}\n{0}:\n{1}\nret\n".format(names[name], call.format(**names))
                                   for name, call in CALLS) + ".globl _made_entry\n_made_entry:\nret\n"
-                          ".globl _made_by_nobody\n_made_by_nobody = 0\n")        # as a game's program has names that nobody defines
+                          ".globl _made_by_nobody\n_made_by_nobody = 0\n"         # as a game's program has names that nobody defines
+                          ".data\n_made_table:\n.long 0\n")
         run("clang", "--target=" + target, "-c", "-o", made_object, source)
         run(*link_command, made_object)
         made.append(Path(link_command[-1]) if sign == "~" else folder / "image.exe")
@@ -73,7 +77,7 @@ def functions(lines):
 
 
 def ask(folder, program, text):
-    """(the status, the lines it printed)"""
+    """(the status, the lines it printed). Overwrites report.txt in folder."""
     (folder / "report.txt").write_text(text)
     said = io.StringIO()
     with contextlib.redirect_stdout(said):
@@ -86,9 +90,15 @@ def crash_line(at, stack, how="reading 0x00000010", base=0x400000 + MOVED):
         at, base, how, " ".join(stack))
 
 
+def words_line(at, where):
+    return "port windows: the program crashed: it read memory it does not have, at 0x00000010; in %s, exception 0xc0000005 at %s " \
+        "(the line \"port windows: crash:\" further up has its callers)\n" % (where, at)
+
+
 def thread_line(number, at, words, left_out=3):
-    return "port windows: thread 0x%08x at %s (image base 0x%08x); stack pointer 0x0019f000, top 0x001a0000; stack words: %s " \
-        "(%d that are no place in the program are left out)\n" % (number, at, 0x400000 + MOVED, " ".join(words), left_out)
+    return "port windows: thread 0x%08x at %s (image base 0x%08x); stack pointer 0x0019f000, top 0x001a0000; stack words:%s " \
+        "(%d that are no place in the program are left out)\n" % (
+            number, at, 0x400000 + MOVED, "".join(" " + word for word in words), left_out)
 
 
 OLD = place("made_over_long_ago", 5)
@@ -122,6 +132,37 @@ def check_windows(folder, program):
     check("Windows: one call by a pointer that lies there more than once", sum("made_by_pointer" in line for line in got[1]) == 1, got)
 
 
+def check_windows_library(folder, program):
+    """A crash in a library that was handed something bad: the function that called it comes first."""
+    library, stack = "0x7a57a327", [place("made_middle", 5), place("made_calls_library", 5), place("made_library_user", 5)]
+    got = ask(folder, program, crash_line(library, stack) + words_line(library, "msvcrt.dll"))
+    check("Windows: a crash in a library", got[0] == 0 and "in msvcrt.dll, exception 0xc0000005 at " + library in got[1][-4] and
+          functions(got[1][-3:]) == ["in 0x7a57a327, outside the program", "called from made_calls_library",
+                                     "called from made_library_user"], got)
+    got = ask(folder, program, crash_line(library, [place("made_by_pointer", 2), place("made_leftover", 5), place("made_calls_library", 5)]))
+    check("Windows: a library that was called by a pointer", functions(got[1][-2:]) == [
+        "perhaps from made_by_pointer", "called from made_leftover"], got)
+    got = ask(folder, program, crash_line(INSIDE, [place("made_calls_library", 5), place("made_middle", 5), place("made_outer", 5)]) +
+              words_line(library, "msvcrt.dll"))
+    check("Windows: a library's call that was over, and another crash's words", got[1][-4].startswith("port windows: crash: ") and
+          functions(got[1][-3:]) == ["in made_crashes", "called from made_middle", "called from made_outer"], got)
+
+
+def check_windows_frames(folder, program):
+    """From the first frame on the frame pointers tell the callers, whatever older calls left on the stack."""
+    left_over = [place(name, 5) for name in ("made_calls_the_jump", "made_start", "made_earlier", "made_first")]
+    frames = "port windows: the frames at the crash: %s %s\n" % (place("made_by_pointer", 2), place("made_leftover", 5))
+    got = ask(folder, program, crash_line(INSIDE, left_over + [place("made_by_pointer", 2)]) + frames)
+    check("Windows: callers by the frame pointers", got[0] == 0 and functions(got[1][-2:]) == [
+        "called from made_by_pointer", "called from made_leftover"], got)
+    stack = [OLD, place("made_middle", 5), place("made_outer", 5), place("made_leftover", 5)]
+    got = ask(folder, program, crash_line(INSIDE, stack) + frames.replace(place("made_by_pointer", 2), place("made_outer", 5)))
+    check("Windows: and below them those that keep none", functions(got[1][-3:]) == [
+        "called from made_middle", "called from made_outer", "called from made_leftover"], got)
+    got = ask(folder, program, crash_line(INSIDE, [OLD]) + crash_line(INSIDE, []) + frames)
+    check("Windows: frames of the crash before them alone", sum("made_leftover" in line for line in got[1]) == 1, got)
+
+
 def check_threads(folder, program):
     """The list of threads behind a crash has more of the stack than the crash's own line, and where the others were."""
     text = crash_line(INSIDE, [place("made_middle", 5)]) + \
@@ -133,6 +174,15 @@ def check_threads(folder, program):
     check("Windows: more callers from the list of threads, and the other thread", got[0] == 0 and functions(got[1][-4:]) == [
         "in made_crashes", "called from made_middle", "called from made_outer",
         "thread 0x00000028: in 0x7bc10000, outside the program <- made_by_pointer"], got)
+    got = ask(folder, program, crash_line(INSIDE, [OLD, place("made_middle", 5), OLD, place("made_outer", 5)]) + thread_line(
+        0x24, INSIDE, [OLD, "0x00000007", place("made_middle", 5)]))
+    check("Windows: callers beyond the words of the list", functions(got[1][-2:]) == [
+        "called from made_middle", "called from made_outer"], got)
+    waiting = [thread_line(number, "0x7bc10000", [place("made_by_pointer", 2)]) for number in (0x2c, 0x30)]
+    got = ask(folder, program, text + "".join(waiting) + thread_line(0x34, "0x7bc10000", []))
+    check("Windows: threads in the same place share a line", functions(got[1][-2:]) == [
+        "thread 0x00000028 and 2 more: in 0x7bc10000, outside the program <- made_by_pointer",
+        "thread 0x00000034: in 0x7bc10000, outside the program"], got)
     got = ask(folder, program, text + text)
     check("Windows: two games in one report", got[0] == 0 and sum(line.startswith("port windows: crash") for line in got[1]) == 2, got)
 
@@ -153,6 +203,10 @@ def check_linux(folder, program):
         lines = functions(line for line in got[1] if line.startswith(("in ", "called from ")))
         check("Linux: %s" % what, got[0] == 0 and lines[0] == first and
               lines[-2:] == ["called from made_middle", "called from made_outer"], got)
+    got = ask(folder, program, "port runtime: %sat 0xe83541c5 in liblate.so + 0x000011c5, called from %s; callers %s\n" % (
+        bad, place("made_calls_library", 5, LINUX_CODE), place("made_library_user", 5, LINUX_CODE)))
+    check("Linux: who called the library", got[0] == 0 and functions(got[1][-3:]) == [
+        "in 0xe83541c5, outside the program", "called from made_calls_library", "called from made_library_user"], got)
 
 
 def check_links_lines(folder, program):
@@ -175,7 +229,8 @@ def check_links_lines(folder, program):
 
 
 def check_refused(folder, linux, windows):
-    """Check the exit status and explanation for each unusable input and for a report without a crash."""
+    """Check the exit status and explanation for each unusable input and for a report without a crash.
+    Deletes the Windows program's map."""
     # None of these offsets follows the direct call at the start of its function.
     line = crash_line(INSIDE, [place("made_middle", 6), place("made_outer", 9), place("made_start", 1)])
     got = ask(folder, windows, BUILD + line)
@@ -196,6 +251,8 @@ def main():
         folder = Path(name)
         linux, windows = programs(folder)
         check_windows(folder, windows)
+        check_windows_library(folder, windows)
+        check_windows_frames(folder, windows)
         check_threads(folder, windows)
         check_linux(folder, linux)
         check_links_lines(folder, linux)

@@ -1,11 +1,10 @@
 /* port/runtime/host_settings.h: a setting's value, as plain C calls for the
    port's host code.
 
-   Every setting of the port is one line of settings_table.h. Its value is the
-   environment's. The few that a player may put into the settings file
-   (settings.txt) are there too: settings.c reads the file before anything else
-   runs and puts its values into the environment, where the player's own word is
-   not. With neither, the value is the one the reading code has built in.
+   A setting's value is the environment's. The few that a player may put
+   into the settings file (settings.txt) are in the settings table too:
+   settings.c reads the file at startup and puts its values into the
+   environment, where the player's own word is not. With neither, the value is the one the reading code has built in.
 
    The header stands alone and includes no platform type, so host code and game
    objects can include it, and a program without settings.c too. */
@@ -34,7 +33,7 @@ extern "C" {
 /* The value of a setting, or null for the one the caller has built in: also
    for a setting that is there and empty. A value of the file has been checked
    against the table; the environment's comes as it is, and the caller says
-   what it cannot use. The text stays where it is until the program ends.
+   what it cannot use. The text belongs to the environment and may change with it.
    Any thread may ask. */
 static inline const char *port_setting(const char *name)
 {

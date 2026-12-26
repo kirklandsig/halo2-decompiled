@@ -3,7 +3,7 @@
 
 #include "vulkan_watch.h"
 
-/* what ../vulkan_api.h has no name for, as the port itself never uses it */
+/* values and masks that ../vulkan_api.h has no name for */
 enum
 {
 	LAYOUT_DEPTH_READ_ONLY = 4, LAYOUT_PREINITIALIZED = 8,
@@ -23,7 +23,7 @@ enum { BOTH_PARTS = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT };
 struct bound_state bound;
 struct object *compute_pipeline, *compute_set;
 
-/* Clear references to a destroyed pipeline, pass or framebuffer.
+/* Clears references to a destroyed pipeline, pass or framebuffer from the command buffer's state.
    The next draw must bind a pipeline if it lost its binding here. */
 void state_forget(struct object *o)
 {

@@ -21,7 +21,7 @@
    writes them there: a lock, the surface found within a texture, a draw or clear the software path
    takes, a texture read from that memory. They are dropped when the memory is handed on
    (port_vulkan_handed_on) or when an image over them is copied back, as its pixels are newer. A
-   target whose first use is a clear of all of it is not filled at all. The check
+   target whose first use is a clear of all of it needs no fill outside the check. The check
    (HALO2_PORT_GRAPHICS_CHECK) carries nothing: its images are never ahead of the memory. */
 
 #define PORT_VULKAN_CARRY_BYTES 0x4000000u
@@ -56,12 +56,13 @@ enum
 	PORT_CARRY_REUSED,      /* parked images taken up again */
 	PORT_CARRY_CLEARED,     /* targets not filled, as their first use cleared all of them */
 	PORT_CARRY_SNAPSHOTS,   /* copies of a target for a draw into it that reads it (port_vk_target_snapshot) */
-	PORT_CARRY_TURNS,       /* times a ring's part was used up and the commands went on (port_vk_ring_turn) */
+	PORT_CARRY_TURNS,       /* times a full ring part led to submission without a wait (port_vk_ring_turn) */
 	PORT_CARRY_COUNTS
 };
 static unsigned long port_vk_carry_count[PORT_CARRY_COUNTS];
 
-/* Return 1 if [start, end) overlaps a stored range. Adjacent ranges share no bytes. */
+/* Tests whether [start, end) overlaps a stored range. The caller must supply
+   a nonempty range. Adjacent ranges share no bytes. */
 static int port_vk_ranges_touch(struct port_vk_ranges const *set, DWORD start, DWORD end)
 {
 	int i;
@@ -71,8 +72,8 @@ static int port_vk_ranges_touch(struct port_vk_ranges const *set, DWORD start, D
 	return 0;
 }
 
-/* Add [start, end), merging overlapping and adjacent ranges. Return 0 without
-   changing the set only if a new entry is needed and the table is full. */
+/* Adds [start, end) to the set, merging overlapping and adjacent ranges.
+   Returns 0 without changing the set only if a new entry is needed and the table is full. */
 static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end)
 {
 	int i, merges = 0;
@@ -102,8 +103,9 @@ static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end
 	return 1;
 }
 
-/* Remove [start, end). Splitting a range needs one free entry or the upper
-   part is lost. port_vk_copy_back makes room before a possible split. */
+/* Removes the nonempty range [start, end) from the set. Splitting a range
+   needs one free entry or the upper part is lost. port_vk_copy_back makes
+   room before a possible split. */
 static void port_vk_ranges_remove(struct port_vk_ranges *set, DWORD start, DWORD end)
 {
 	int i;
@@ -136,7 +138,8 @@ static void port_vk_ranges_remove(struct port_vk_ranges *set, DWORD start, DWORD
 	}
 }
 
-/* a command just recorded reads or writes the buffer's bytes start to end */
+/* Marks the carry buffer's bytes [start, end) as busy until the backend waits for all outstanding commands.
+   If the ranges no longer fit in the table, the whole buffer counts as busy. */
 static void port_vk_carry_busy_add(DWORD start, DWORD end)
 {
 	if (!port_vk_ranges_add(&port_vk_carry_busy, start, end))

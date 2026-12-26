@@ -12,7 +12,7 @@
      volume V | bus V | send BIN V | headroom H
                                   a stream's volume, its buffer's, one bin's
                                   level, a buffer's headroom
-     filter MODE Q W0 W1 [W2 W3]  a stream's filter, its words in hex
+     filter MODE Q W0 W1 [W2 W3]  a stream's filter, its words in decimal or 0x hex
      bus_filter MODE Q W0 W1      the same on the buffer a stream feeds
      both DELAY DELTA CUTOFF AMPLITUDE | vibrato DELAY DELTA PITCH
                                   a stream's two oscillators
@@ -204,7 +204,7 @@ int main(int argc, char **argv)
         printf("FAIL no device or no stream\n");
         return 1;
     }
-    /* alone it plays to the front left; into a buffer, the buffer does */
+    /* by default it plays to the front left; into a buffer, the buffer does */
     if (strncmp(argv[1], "bus", 3) && strcmp(argv[1], "headroom") && strcmp(argv[1], "source"))
         IDirectSoundStream_SetMixBins(s, &bins);
     const struct stream_calls *calls = test_stream_calls(s);

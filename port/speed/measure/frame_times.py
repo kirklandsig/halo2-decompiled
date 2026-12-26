@@ -1,4 +1,4 @@
-"""Build small_pc.py's frame rate tables from the graphics device's timings or the frame counter in memory.
+"""Build frame rate tables from the graphics device's timings or the frame counter in memory.
 With timings, also show late frames and where each frame spends its time."""
 import os
 
@@ -14,8 +14,8 @@ TIMES, LOOKS, SETTINGS = "times.tsv", "looks.tsv", "settings.txt"
 # ---- the run's files
 
 def read_times(path):
-    """Return (part names, frame rows). Each row gives total and part times in ms, draws and, if present, CPU ms.
-    Skip an unfinished last line."""
+    """Read the graphics device's timing file and return the part names and a row per frame.
+    Each row gives total and part times in ms, draws and, if present, CPU ms. Skip an unfinished last line."""
     with open(path) as f:
         head, *lines = f.read().split("\n")
     names = head.split("\t")
@@ -103,7 +103,7 @@ def processors_in(looks, a, b):
 
 
 def below(values, part):
-    """The value that PART of the values (0 to 1) lie below."""
+    """The value at fraction PART (0 to 1) of the sorted list."""
     return sorted(values)[min(len(values) - 1, int(part * len(values)))]
 
 

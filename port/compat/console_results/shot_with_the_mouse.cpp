@@ -1,5 +1,5 @@
-// Fire at a target beside the crosshair with a mouse, an assisted gamepad and a tracking-only gamepad.
-// All three shots record the target and time. Only the assisted gamepad shot bends towards the target.
+// Checks aim assistance and target tracking for shots at a target beside the crosshair.
+// The mouse and both gamepad modes record the target and time. Only the assisted gamepad shot bends toward it.
 
 #include "../../../src/aim_assist_and_behavior_choice.cpp"
 #include "check.h"

@@ -2,8 +2,8 @@
    ids, sign-in, tasks, friends, presence, invitations, mute lists,
    messages, clans (teams), matchmaking, statistics, arbitration, storage,
    feedback and notifications. There is no online service for the port:
-   port/online/online_offline.cpp answers each call so that the game carries
-   on without one, by the notes above the calls, below.
+   port/online/online_offline.cpp and, natively, online_native.cpp and
+   online_accounts.cpp answer the calls so that the game carries on without one.
 
    Every layout and constant here was read from the game's own code: field
    offsets, widths and sizes from the matched functions named beside them
@@ -44,7 +44,7 @@ static inline BOOL __stdcall XOnlineAreUsersIdentical(const XUID *a, const XUID 
    record's name runs from +0xc to +0x1c */
 #define XONLINE_GAMERTAG_SIZE 16
 /* online_get_logon_users 0x6ced0 clears and copies four users;
-   controller_index_next stops below 3 */
+   controller_index_next stops after 3 */
 #define XONLINE_MAX_LOGON_USERS 4
 
 /* a signed-in user: 0x70 bytes (online_get_logon_users copies 0x70 dwords
@@ -366,7 +366,7 @@ typedef struct _XONLINE_ATTRIBUTE_SPEC
 #define X_ATTRIBUTE_DATATYPE_INTEGER 0x00000000
 #define X_ATTRIBUTE_DATATYPE_NULL 0x00f00000
 
-/* the attributes the game passes are its own s_online_search_parameter array, cast */
+/* the game casts its own s_online_search_parameter or s_online_session_attribute array */
 typedef struct port_xonline_attribute *PXONLINE_ATTRIBUTE;
 
 /* a search result (online_match_search_get_results 0x8fb30): the session at +4, the host
@@ -502,16 +502,16 @@ typedef struct port_xonline_feedback_params
    the machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
    port/online/online_host.h), and with none every answer is the offline
    one below. A sign-in with one of them gets a task (online_logon_add_user
-   keeps it as g_online_logon_task_index) that runs for a second, XONLINETASK_S_RUNNING
+   keeps it as g_online_logon_task_index) that gives XONLINETASK_S_RUNNING
    from both calls (online_task_get_logon_status 0x6cd50: status 0, the
-   online task screen waits), and then ends with
+   online task screen waits) until the first XOnlineTaskContinue after a second ends it with
    XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE (status 4): online_logon_task_update
    0x6c2a0 marks it failed and the profile's sign_in_failed 0x24ba33
    runs, as when a console cannot reach the service. Status 1 (connected)
    is never given, so nobody is signed in and the rest stays as it is
    offline. Every other call answers as below.
 
-   After start-up with the transport up, the game makes these calls, each
+   With the transport up and no accounts, the game makes these calls, each
    answered offline (port/online/online_service_test.cpp checks them
    through the game's own code, and online_offline.cpp names each answer's
    readers): its frames make none (online_tasks_update 0x6b4a0 updates the
@@ -519,14 +519,14 @@ typedef struct port_xonline_feedback_params
    per attempt and gets no task; the screens call XOnlineGetUsers,
    XOnlineGetLogonUsers, XOnlineFriendsGetAcceptedGameInvite,
    XOnlineFriendsGetTitleName and XOnlineTitleIdIsSameTitle; storage calls
-   XOnlineStorageCreateServerPath. Everything else is behind the sign-in
-   test and is not reached.
+   XOnlineStorageCreateServerPath. The downloader launch also calls
+   XOnlineSaveLogonState without a sign-in.
 
    Offline, from the callers. The transport never starts (xtl_net.h,
    XNetGetEthernetLinkStatus), so sign-in never starts (online_logon_add_user
    0x6c8b0 needs the transport), the sign-in task g_online_logon_task_index stays NONE and
    online_logon_connected() is false.
-   - Every task-starting call (one taking a PXONLINETASK_HANDLE) is behind
+   - Every task-starting call except XOnlineLogon is behind
      that test: online_task_new_if_logged_on 0x6b730, or online_task_allocate_if_logged_on's
      own test for statistics and arbitration. If one is reached anyway, it
      returns a negative HRESULT: the game frees the task slot
@@ -555,9 +555,9 @@ typedef struct port_xonline_feedback_params
      helper return its error 1 without starting a task.
      XOnlineFriendsGetTitleName: a failure; online_get_title_name 0x6b590
      then shows "?".
-     XOnlineSaveLogonState: a failure; xbox_launch_content_downloader 0x22387b then starts
-     the downloader without a saved sign-in.
-     XOnlineTitleIdIsSameTitle: TRUE only for the game's own title id.
+     XOnlineSaveLogonState: a failure; xbox_launch_content_downloader 0x22387b then tries
+     to start the downloader without a saved sign-in.
+     XOnlineTitleIdIsSameTitle: FALSE for every title id.
      Every caller asks about a friend's, a presence record's or a
      message's title (online_friend_state_get_flags 0x8cf00,
      online_friend_get_presence_status 0x8d230, online_presence_get_flags 0x8c280,
@@ -579,7 +579,7 @@ HRESULT __stdcall XOnlineChangeLogonUsers(const XONLINE_USER *users, HANDLE even
 HRESULT __stdcall XOnlineChangeLogonUsersTaskGetResults(XONLINETASK_HANDLE task, HRESULT *results);
 HRESULT __stdcall XOnlineSaveLogonState(XONLINE_LOGON_STATE *state);
 HRESULT __stdcall XOnlineGetServiceInfo(DWORD service, XONLINE_SERVICE_INFO *info);
-DWORD __stdcall XOnlineGetNatType(void);                            /* XONLINE_NAT_... */
+DWORD __stdcall XOnlineGetNatType(void);                            /* 0 for unknown, otherwise XONLINE_NAT_... */
 BOOL __stdcall XOnlineTitleIdIsSameTitle(DWORD title_id);
 
 /* tasks */
@@ -610,6 +610,7 @@ HRESULT __stdcall XOnlineGameInviteSend(DWORD user, WORD count, const XUID *reci
 
 /* mute lists */
 HRESULT __stdcall XOnlineMutelistStartup(HANDLE event, PXONLINETASK_HANDLE task);
+/* Fails the request for the user's mute list and returns no task and no users. */
 HRESULT __stdcall XOnlineMutelistGet(DWORD user, DWORD maximum, HANDLE event, PXONLINETASK_HANDLE task,
 	XONLINE_MUTELISTUSER *users, DWORD *count);
 HRESULT __stdcall XOnlineMutelistAdd(DWORD user, XUID xuid);
@@ -636,6 +637,7 @@ HRESULT __stdcall XOnlineMessageDownloadAttachmentToMemory(XONLINETASK_HANDLE de
 	BYTE *buffer, DWORD size, HANDLE event, PXONLINETASK_HANDLE task);
 HRESULT __stdcall XOnlineMessageDownloadAttachmentToMemoryGetResults(XONLINETASK_HANDLE task, BYTE **data,
 	DWORD *received_size, DWORD *total_size);
+/* Fails to create a message, leaving online_message_block_reset with nothing to destroy. */
 HRESULT __stdcall XOnlineMessageCreate(BYTE type, WORD property_count, DWORD zero, ULONGLONG context,
 	DWORD flags, WORD expire_minutes, XONLINE_MSG_HANDLE *message);
 HRESULT __stdcall XOnlineMessageSetProperty(XONLINE_MSG_HANDLE message, WORD tag, DWORD size, const void *value, DWORD zero);
@@ -666,7 +668,8 @@ HRESULT __stdcall XOnlineTeamMemberAnswerRecruit(DWORD user, XUID team, XONLINE_
 	HANDLE event, PXONLINETASK_HANDLE task);
 
 /* matchmaking */
-/* bytes */
+/* Gives the size in bytes of the matchmaking search results. The stand-in
+   returns zero because only XOnlineMatchSearch uses the size and it fails. */
 DWORD __stdcall XOnlineMatchSearchResultsLen(DWORD maximum_results, DWORD attribute_count,
 	const XONLINE_ATTRIBUTE_SPEC *specs);
 HRESULT __stdcall XOnlineMatchSearch(DWORD procedure, DWORD maximum_results, DWORD attribute_count,
@@ -700,6 +703,8 @@ HRESULT __stdcall XOnlineArbitrationReport(const XONLINE_ARB_ID *id, DWORD count
 	const XONLINE_STAT_PROC *procedures, const void *null, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task);
 
 /* storage */
+/* Fails the request for a server path. The storage helpers ask for the path
+   before checking sign-in, so they return an error without starting a transfer. */
 HRESULT __stdcall XOnlineStorageCreateServerPath(DWORD facility, ULONGLONG user, ULONGLONG team,
 	const WCHAR *name, WCHAR *path, DWORD *path_size);
 HRESULT __stdcall XOnlineStorageDownload(DWORD facility, DWORD user, const WCHAR *path, const char *directory,
@@ -712,6 +717,7 @@ HRESULT __stdcall XOnlineStorageUploadByServerPath(DWORD facility, DWORD user, c
 	FILETIME expiration, const char *directory, DWORD zero5, DWORD zero6, PXONLINETASK_HANDLE task);
 HRESULT __stdcall XOnlineStorageUploadFromMemory(DWORD facility, DWORD user, const WCHAR *path,
 	FILETIME expiration, const BYTE *buffer, DWORD size, DWORD zero6, DWORD zero7, PXONLINETASK_HANDLE task);
+/* Reports no progress on the storage transfer and returns a failure. */
 HRESULT __stdcall XOnlineStorageGetProgress(XONLINETASK_HANDLE task, DWORD *hundredths, const void *null2,
 	const void *null3);
 

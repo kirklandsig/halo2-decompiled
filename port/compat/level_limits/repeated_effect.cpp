@@ -1,0 +1,59 @@
+// An effect that repeats, such as smoke or sparks. Each of its events has a chance to be skipped. In a level that
+// somebody made the chance can be so high that no event is left to play.
+
+#include "../../../src/effect_instances.cpp"
+#include "../network_limits/limits.h"
+
+enum { EVENTS = 3 };
+
+s_tag_instance *g_tag_instances;
+s_random_globals *g_random_seeds;
+
+static s_tag_instance tags[1];
+static s_random_globals seeds;
+static s_effect_definition definition;
+static s_effect_event events[EVENTS];
+
+/* The event that comes after the last one of an effect that starts over. */
+static long follows(real first, real second, real third, dword seed)
+{
+	s_effect_datum effect;
+
+	memset(&effect, 0, sizeof(effect));
+	effect.is_sustained = true;
+	effect.event_index = EVENTS - 1;
+	events[0].skip_chance = first;
+	events[1].skip_chance = second;
+	events[2].skip_chance = third;
+	seeds.seed = port_seed = seed;
+	return effect_choose_next_event(&effect);
+}
+
+static void port_test(void)
+{
+	bool same = true, both = false;
+
+	limit_seconds(3);
+	definition.restart_event_index = NONE;
+	definition.event_count = EVENTS;
+	definition.events = events;
+	tags[0].bytes = (byte *)&definition;
+	g_tag_instances = tags;
+	g_random_seeds = &seeds;
+
+	limit_check(follows(0.0f, 1.0f, 1.0f, 1) == 0 && seeds.seed == 1,
+		"an event that is never skipped comes without a random number");
+	limit_check(follows(2.0f, 0.0f, 2.0f, 1) == 1, "one that is always skipped is passed over");
+	for (dword seed = 1; seed < 200; seed++)
+	{
+		long found = follows(0.9f, 0.5f, 0.9f, seed), wanted = 0;
+		static real const chances[EVENTS] = { 0.9f, 0.5f, 0.9f };
+
+		while (port_draw() < chances[wanted])
+			wanted = (wanted + 1) % EVENTS;
+		same = same && found == wanted && seeds.seed == port_seed;
+		both = both || found == 2;
+	}
+	limit_check(same && both, "the others play by the same random numbers");
+	limit_check(follows(1.5f, 2.0f, 1.5f, 1) == EVENTS, "the effect ends where none of its events can play");
+}

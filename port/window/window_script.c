@@ -13,7 +13,7 @@
        TIME press NAME [HOLD]   down at TIME, up HOLD later (0.5 s without one)
        TIME down NAME           held from TIME
        TIME up NAME
-       TIME tap NAME            down and up at once: one read of the game's
+       TIME tap NAME            down and up at once, as for a real tap
        TIME mouse X Y           the mouse moving at X, Y pixels a second
                                 (right and down positive) until told again
        TIME wheel up|down       a notch of the wheel
@@ -22,13 +22,13 @@
 
    TIME is seconds after the window opened (30, 12.5), or after the step before
    when it starts with a +. With an r after a whole number it counts the game's
-   reads of the window's port: 600r is made just before the read that follows the
-   600th, so that read sees it first; +3r is three reads after the step before.
+   reads of the window's port: 600r comes due after the 600th read,
+   and +3r three reads after the step before.
    HOLD is seconds or reads the same way (press space 4r: down for four reads).
 
    The steps are made in the file's order, each when its time has come and the
-   one before it is made. A tap waits until the tap before it has been read and
-   let go (two reads), so two taps are two presses. */
+   one before it is made. A tap waits at least two reads after the tap before it.
+   In a level the game can see a tap held longer. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -131,7 +131,7 @@ static int port_window_script_speed(const char *word, double *speed)
 	return end != word && *end == 0 && *speed >= -1e9 && *speed <= 1e9;
 }
 
-/* the line cut into its words, up to a remark: how many there are */
+/* the line cut into its words, up to a remark: how many fit in WORDS */
 static int port_window_script_words(char *line, char *words[PORT_WINDOW_SCRIPT_WORDS])
 {
 	int count = 0;
@@ -216,7 +216,7 @@ static int port_window_script_next_line(char *line, int size, int *whole)
 }
 
 /* the file's lines from where it was left. FOLLOW: a last line without its end
-   is one that somebody is still writing, and is left until it is whole */
+   is left until it is whole unless it fills the buffer */
 static void port_window_script_lines(int follow)
 {
 	static char line[512];

@@ -13,7 +13,7 @@ Each key has a JSON list of objects and the files each compile read, including s
 A lookup compares file contents. Failed compiles add nothing to the cache.
 
 Separate cache folders with the system's path separator. Lookups search them in order.
-New objects go into the first folder. --trim 4 removes the least recently used files
+New objects go into the first folder. --trim 4 removes the least recently modified files
 from that folder until at most 4 GB remain. A cache error need not stop compilation."""
 
 import hashlib

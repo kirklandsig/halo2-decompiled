@@ -1,6 +1,7 @@
 /* Report failed assumptions and compiler checks at the game source
-   location. Suppress repeats while the game runs. A failed stack
-   check stops immediately because the return address may be damaged. */
+   location. Suppress repeats while the game runs. HALO2_PORT_ASSUME_STOP=1
+   stops on a failed assumption. A failed stack check stops immediately
+   because the return address may be damaged. */
 #define PORT_ASSUME_PLACES 64
 
 static const char *port_assume_files[PORT_ASSUME_PLACES];
@@ -102,9 +103,9 @@ static void port_hex_text(char *message, unsigned long value, int digits)
 	*p = 0;
 }
 
-/* clang may test the lowest bit alone, and does without optimisation.
-   After an odd byte report again for an even one, which that bit calls
-   false. */
+/* Reports an invalid bool read at its source location. After an odd byte it reports again for an even one.
+   Clang may test the lowest bit alone and does so without optimization, making an even nonzero byte
+   false here where the console reads it as true. */
 void __ubsan_handle_load_invalid_value(struct port_type_place *place, unsigned long value)
 {
 	char message[400];
@@ -220,17 +221,17 @@ void __ubsan_handle_float_cast_overflow(struct port_cast_place *place, unsigned 
 	port_tell(message);
 }
 
-int port_bool_places(void)
+int port_bool_reports(void)
 {
 	return port_bool_count;
 }
 
-int port_call_types(void)
+int port_call_reports(void)
 {
 	return port_call_count;
 }
 
-int port_cast_places(void)
+int port_cast_reports(void)
 {
 	return port_cast_count;
 }

@@ -149,8 +149,8 @@ static bool answers_free(int count)
 	return taken == 0 && clocks_after == clocks && locks_after == locks;
 }
 
-/* Check that both counters work. Reading the status takes a lock and
-   host_seconds reads the clock. */
+/* Checks that the lock and clock counters work. Reading the window's status
+   takes a lock and host_seconds reads the clock. */
 static bool calls_counted()
 {
 	struct port_window_status status;
@@ -218,7 +218,7 @@ static void answer_events()
 		"themselves", after_frame == 0 && after_read == 0);
 }
 
-/* a frame of 2.5 s, answered every 20 ms, with keys let go within it */
+/* a frame of 2.5 s, the answer called every 20 ms, with a key and mouse button let go */
 static void answer_long_frame()
 {
 	struct port_window_status status;

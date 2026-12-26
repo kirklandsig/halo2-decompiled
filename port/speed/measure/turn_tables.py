@@ -1,4 +1,4 @@
-"""Schedule turns for different drawing configurations and compare their frame costs for compare_forms.py."""
+"""Sets the turn order and builds tables comparing the cost per frame of different drawing configurations."""
 import math
 
 from measure.scenes import in_scene

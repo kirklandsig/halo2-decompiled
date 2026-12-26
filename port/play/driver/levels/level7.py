@@ -169,11 +169,13 @@ ARMS_UNDER = {"hall7": 60, 4016: 60, 4018: 60, 4019: 60, 4020: 60, "yard7": 8, 4
 RUN_DRY = ("lift7", 4018, 4019, 4020, "yard7", 4022)
 # Goals gone to past the enemies (see the third level's DASH). Up the core's ramps those that fly over them are out of
 # reach; from there to the core's lift, down the shaft and round under the core a fight's step goes off the floor, and
-# the level waits for none of them; up through the last building more come the longer a fight lasts
-DASH = {4035: (1.2, 0.25), **dict.fromkeys(("ride7", "down7", "core8", 4049, "fall7", 4050, 4051) + UP, (-99.0, 0.0))}
-# and on these nothing is fired: the view would follow the target, the feet follow the view, and there
+# the level waits for none of them; up through the last building more come the longer a fight lasts, but at the foot of
+# its ramp the unit waits, and is shot at from right there and from the first landing, 1.5 up
+DASH = {4035: (1.2, 0.25), **dict.fromkeys(("ride7", "down7", "core8", 4049, "fall7", 4050, 4051) + UP, (-99.0, 0.0)),
+        4068: (2.2, 0.0), 4067: (2.2, 0.0)}
+# and on these nothing is fired in passing: the view would follow the target, the feet follow the view, and there
 # is an edge beside the way
-NO_SHOTS = ("ride7", "cut7", "down7", 4050, 4051)
+NO_PASSING_SHOTS = ("ride7", "cut7", "down7", 4050, 4051)
 NEAR = {"boss7": 8.0}
 HIGH = {"boss7": 5.0}
 # goals whose script waits for these squads alone: nobody else is fought while one of theirs is there
@@ -221,6 +223,8 @@ class Level7:
         goal = now
         if goal == 4067:
             return self.behind_ramp(seconds, tick, pos, fw)
+        if goal in (4050, 4051):
+            return self.clears_landing(tick, pos, fw)
         wait = {"hall7": self.in_first_room, "mouth7": self.before_shaft_lift, "lift7": self.on_shaft_lift,
                 "yard7": self.in_yard,
                 "door7": self.between_doors, "core7": self.before_core, "ride7": self.on_core_lift,
@@ -233,7 +237,7 @@ class Level7:
 
     def back_to_wait(self, tick, pos, goal):
         """The goal to work at now: the one before it again where the unit went on too early, or was set back to
-        where a door is shut again."""
+        where a door is shut again. Going back undoes the last goal and resets the walk."""
         s, scripts = self.s, self.s.get("threads") or {}
         why = None
         if goal == 4016 and scripts.get(171) and not scripts.get(168):
@@ -264,7 +268,8 @@ class Level7:
         return False
 
     def in_first_room(self, seconds, tick, pos, fw):
-        """Until script 171, which opens the far door, has ended."""
+        """Waits in the first room for the far door to clear, hunting when healed.
+        The wait ends when script 171 ends, script 168 runs or the door is half open."""
         s, scripts = self.s, self.s.get("threads") or {}
         if 171 in scripts:
             s["wait7"] = tick
@@ -305,8 +310,8 @@ class Level7:
             self.stand_in_tower("yard7", YARD, seconds, tick, pos, fw, 2.0)
 
     def between_doors(self, seconds, tick, pos, fw):
-        """Between the hall and the passage to the core: script 208 wakes 233 as it frees the south door. The squads
-        beyond fight one another and the unit's friends meanwhile, so it goes 300 ticks later, with a full shield."""
+        """Waits at the south door for a nearly full shield and a fighting head start for the squads beyond.
+        Script 208 wakes 233 as it frees the door. The squads fight one another and the unit's friends meanwhile."""
         s = self.s
         known = 0 <= tick - s.get("free7", tick + 1) < 3000
         if not (self.thread(233) or (self.device(356) or 0.0) >= 0.3 or known):
@@ -319,9 +324,9 @@ class Level7:
             self.stand_in_tower("door7", DOOR, seconds, tick, pos, fw, 0.6)
 
     def before_core(self, seconds, tick, pos, fw):
-        """Script 252 places two squads in the core and waits for both to have fallen; a scene then puts the unit
-        inside, and script 236 is woken. An enemy inside is gone to from the stand before the door only: from the ramp's
-        end the wall beside it is in the way."""
+        """Hunts the two squads in the core until a scene puts the unit inside.
+        The unit goes to the stand before the door before pursuing an enemy inside, because the wall beside
+        the door blocks the way from the end of the ramp."""
         s = self.s
         if self.foes(pos, 26.0) or not 0 <= tick - s.get("core7", tick + 1):
             s["core7"] = tick
@@ -404,9 +409,9 @@ class Level7:
             self.in_scene(seconds, tick, pos, fw)
 
     def behind_ramp(self, seconds, tick, pos, fw):
-        """Before volume 67: two squads go up the ramp as the unit comes, at war with others above. It stands behind the
-        ramp's corner, where nothing hits it and the game makes a checkpoint, until they are gone or have long stopped
-        on the first landing. True while it stands."""
+        """Returns True while the unit waits behind the ramp's corner, where the game makes a checkpoint.
+        Two squads go up the ramp to fight others above. After a short wait the unit can leave early
+        if both squads are gone and its shield has recovered."""
         s = self.s
         if self.frame(pos)[2] + START[2] >= 28.8:
             return False

@@ -1,6 +1,6 @@
 /* port/graphics/host/blank_test.c: the game's wait for the display (port_blank_wait, graphics_device.c), a host C test
-   of test.py's. The count is the game's: the vertical blank's callback adds to it. The wait ends with the blank it is
-   for and no later, and the thread sleeps meanwhile. Each check prints "PASS blank <what>" or "FAIL blank <what>". */
+   of test.py's. The count is the game's: the vertical blank's callback adds to it. The wait usually ends with the blank
+   it is for and never earlier, and the thread sleeps meanwhile. Each check prints "PASS blank <what>" or "FAIL blank <what>". */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -12,7 +12,7 @@
 #define TEST_NAME "blank"
 #include "host_test.h"
 
-PORT_GFX_EXPORT(D3DDevice_SetVerticalBlankCallback, "_D3DDevice_SetVerticalBlankCallback@4");
+PORT_GFX_CALL(D3DDevice_SetVerticalBlankCallback);
 
 static volatile long long blanks;
 

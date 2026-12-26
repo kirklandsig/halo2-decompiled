@@ -11,7 +11,7 @@ from .names import demangle_all
 
 
 WINDOWS_BASE = 0x400000            # the image base the linker gives a 32-bit program (the map's addresses)
-WINDOWS_GLOBAL_FLOOR = 65536       # a missing global whose size no Linux object gives
+WINDOWS_GLOBAL_DEFAULT_SIZE = 65536  # a missing global whose size no Linux object gives
 COFF_I386 = 0x14c                  # a COFF object's machine field for 32-bit x86
 
 # how the names of the objects begin that hold no game code: the port's, the start-up's, link.py's own
@@ -66,7 +66,7 @@ def windows_elf_name(name):
 
 
 def windows_coff_name(name):
-    """windows_elf_name the other way."""
+    """Returns the COFF spelling of a symbol from the Linux link. Names beginning with '?' stay unchanged."""
     return name if name.startswith("?") else "_" + name
 
 
@@ -160,6 +160,6 @@ class WindowsCode(ImageCode):
         return start + self.delta, self.names[name], self.owner.get(name)
 
     def place(self, address):
-        """An address in words, or None outside the program's functions."""
+        """An address in words, or None without a nearby preceding map symbol."""
         function = self.function(address)
         return function and "%s+0x%x" % (function[1], address - function[0])

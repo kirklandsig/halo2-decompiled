@@ -51,7 +51,8 @@ def made_before(text):
 
 
 def refused_before(text):
-    """Return the syntax probe's output or None. Pass the log after made_before removes its digest line."""
+    """Returns the syntax probe's output from an earlier compile log marked as a source failure, or None.
+    Takes the log after made_before removes its digest line."""
     if not text.endswith("\n" + REFUSED_LINE + "\n") or PROBE_LINE not in text:
         return None
     said = text[:-len(REFUSED_LINE) - 1].split(PROBE_LINE, 1)[1]
@@ -143,8 +144,8 @@ def source_state(path, own=True):
 
 
 def made_of(path, own=True):
-    """What an object of a source file is made of, in one digest: the compilers, every header and the source. None when the
-    source cannot be read, and the object is then never kept."""
+    """What an object is made of, in one digest: the compilers, headers and source files. own=False omits the source
+    itself. None when the source cannot be read, and the object is then never kept."""
     source = source_state(path, own)
     return None if source is None else \
         hashlib.sha1("\n".join((tools_state(), headers_state(), source)).encode()).hexdigest()

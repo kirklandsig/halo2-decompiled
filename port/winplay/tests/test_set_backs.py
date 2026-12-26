@@ -1,0 +1,142 @@
+"""port/winplay/tests/test_set_backs.py: the game time falls: a set back to the last save, or the next level."""
+
+from winplay import player_report
+from winplay.player import level, steering, waits
+from winplay.tests.support import check
+from winplay.tests.level_worlds import BackWorld, answer_of, play, still_answer
+
+
+class NextWorld(BackWorld):
+    """BackWorld whose fall of the game time is another level's start: the count of trigger volumes is COUNTS[0] before it
+    and COUNTS[1] from EARLY seconds before the fall, and the script then waits on the volumes of THEN. With SCENE, the new
+    level opens with a scene of that many seconds, at whose end the time falls once more; its first picture, for a second, is
+    the player's own view, as in the game."""
+
+    def __init__(self, start, boxes, waits, then, counts, early=0.0, scene=None, **world):
+        BackWorld.__init__(self, start, boxes, waits, **world)
+        self.then, self.counts, self.early, self.scene = then, counts, early, scene
+
+    def read(self):
+        at, self.first = self.back_at, list(self.then)
+        BackWorld.read(self)
+        if at is not None and not self.backs:
+            self.count = self.counts[self.t >= at - self.early]
+        elif at is not None and self.back_at is None:
+            self.count = self.counts[1]
+            if self.scene is not None and self.backs == 1:
+                self.back_at = self.scene_end = at + self.scene
+
+    def values(self):
+        v = BackWorld.values(self)
+        if self.scene_end - (self.scene or 0.0) <= self.t < self.scene_end - (self.scene or 0.0) + 1.0:
+            v[0] = list(self.eye)
+        return v
+
+
+@check
+def level_next():
+    """--answer-level when a level ends and the next begins: the game time falls as at a set back, but the count of trigger
+    volumes is another's. It is told as another level, not as a set back or a death, what was kept of the level before is
+    forgotten (a run from a save is one no more, the structures left can be gone to), and the next level's waits are
+    answered; also when the new count is read before the time's fall. A second fall soon after, no wait passed, is the end of
+    the new level's opening scene; also for an answer that begins during that scene, or so soon that the first time it reads
+    is the level's before. The same count is a set back."""
+    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+             12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    told = []
+    for counts, early, scene, begins in (((52, 132), 0.0, None, 0.0), ((52, 132), 2.5, None, 0.0), ((52, 132), 0.0, 6.0, 0.0),
+                                         ((52, 132), 0.0, 6.0, 72.0), ((52, 132), 2.5, 6.0, 69.0), ((52, 52), 0.0, None, 0.0)):
+        w = NextWorld([0.0, 0.0, 1.6], boxes, (9, 9), (12,), counts, early, scene, scene_end=20.0, back_at=70.0)
+        lv = answer_of(w)
+        lv.resumed, lv.structures_left, lv.volume_scripts = not begins, {0: -1, 2: 5}, {41: -1}
+        play(w, lv, 300.0, begins=begins, over=lambda: w.passed and w.passed[-1][0] == 12)
+        q = lv.summary()
+        assert w.passed and w.passed[-1][0] == 12, (counts, early, w.passed)
+        text = "\n".join(player_report.level_text(dict(q, rows=lv.rows)))
+        if counts[0] == counts[1]:
+            assert len(q["set back"]) == 1 and not q["levels"] and lv.resumed and lv.structures_left == {0: -1, 2: 5}, q
+            continue
+        assert not q["set back"] and not lv.deaths, q["set back"]
+        if begins:
+            assert w.backs == 2 and not q["levels"] and "The level was set back at" not in text, (w.backs, q["levels"], text)
+            continue
+        assert [n["volumes"] for n in q["levels"]] == [[52, 132]], q["levels"]
+        assert not lv.resumed and not lv.structures_left and 41 not in lv.volume_scripts and lv.back_rest is None
+        assert "Another level began at" in text and "The level was set back at" not in text, text
+        assert (scene is not None) == ("play began" in q["levels"][0]) == ("its opening scene over" in text), q["levels"]
+        told.append("%.0f s" % q["levels"][0]["run second"])
+    return "another level told at %s (the count read with the time's fall, before it, and with a scene first), its " \
+        "volume answered" % ", ".join(told)
+
+
+def back_run(back_at, limit=400.0, late=0.0):
+    """A level set back at the second BACK_AT: the world, the level answer, its summary."""
+    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    w = BackWorld([0.0, 0.0, 1.6], boxes, (9, 12), 20.0, None, back_at=back_at, late=late)
+    lv = answer_of(w)
+    play(w, lv, limit)
+    return w, lv, lv.summary()
+
+
+@check
+def level_set_back():
+    """--answer-level when the level is set back: the game time read with the script threads falls over 50 ticks (a revert
+    to a checkpoint), the script waits again for a volume already passed, and the answer forgets its passed waits and answers
+    them again; the report says so. A game time that only runs on sets nothing back. A unit found in a box by a read from
+    before the set back, and then at the start, was moved by it and not carried, and the walk goes on."""
+    w, lv, s = back_run(70.0)
+    back, went = s["set back"], [h["index"] for h in s["hops"]]
+    assert w.backs == 1 and [p[0] for p in w.passed] == [9, 9, 12], w.passed
+    assert len(back) == 1 and back[0]["passed"] == 1 and back[0]["game time"][1] < back[0]["game time"][0] - 50, back
+    assert s["passed"] == [[40, 9], [40, 12]] and went[:1] == [9] and went[-2:] == [9, 12], (s["passed"], went)
+    text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
+    assert "The level was set back at" in text and "its waits read again" in text, text
+    assert any("the level was set back; the 1 waits passed" in r["what"] for r in lv.rows), lv.rows
+    w2, _, s2 = back_run(None, 200.0)
+    assert not s2["set back"] and [p[0] for p in w2.passed] == [9, 12], w2.passed
+    w3, lv3, _ = back_run(41.0, 300.0, late=8.0)
+    said = [r["what"] for r in lv3.rows]
+    assert w3.backs == 1 and [p[0] for p in w3.passed] == [9, 12] and not any("carried out" in x for x in said) and any(
+        "the set back moved the unit, the walk begins again" in x for x in said), (w3.passed, said[-12:])
+    return "set back once at %.0f s with 1 wait passed: volumes 9 and 12 answered again (%s)" % (
+        back[0]["run second"], ", ".join("%.0f s" % p[1] for p in w.passed))
+
+
+@check
+def level_pace_learnt():
+    """The free walk's size: one that carried the unit across a set back is not learnt from. One faster walk is none yet, two
+    are, and they are forgotten RATE_KEPT walks later. A set back has it learnt again, not from the jump back itself."""
+    lv = still_answer()
+    for moved in (0.50, 0.52, 0.48, 0.50, 0.51):
+        assert lv.learn_rate(moved, 2)
+    near = lambda rate: abs(lv.rate_best - rate) < 0.001
+    assert near(0.255) and not lv.learn_rate(5.17, 7) and near(0.255), lv.rate_best
+    assert lv.learn_rate(0.9, 2) and near(0.26), lv.rate_best
+    assert lv.learn_rate(0.88, 2) and near(0.44), lv.rate_best
+    for _ in range(steering.RATE_KEPT):
+        assert lv.learn_rate(0.5, 2)
+    assert near(0.25), lv.rate_best
+    lv.time_high = 4000
+    lv.set_back(None, None, 0.0, 500.0, 3200)
+    assert lv.rate_best == 0.0 and lv.rate_walks == 0 and len(lv.backs) == 1, (lv.rate_best, lv.backs)
+    assert not lv.learn_rate(45.0, 12) and lv.rate_best == 0.0 and lv.learn_rate(0.5, 2) and near(0.25), lv.rate_best
+
+
+@check
+def level_rest_grows():
+    """Set backs in a row to the same save stand longer each time, up to a most. One to a save made after a structure change
+    keeps that change, one before it forgets it."""
+    lv = still_answer()
+
+    def back(second, to):
+        """How often in a row, and how long, the unit stands after a set back at SECOND to the game time TO."""
+        lv.time_high = 6000
+        lv.set_back(None, None, 0.0, second, to)
+        return lv.back_rest["of"], lv.back_rest["until"] - lv.back_rest["from"]
+    assert back(500.0, 3200) == (1, level.BACK_REST), lv.back_rest
+    lv.structures_left, lv.volume_scripts = {0: 1000, 2: 5000}, {41: 900, 44: 4000}
+    assert back(600.0, 3205) == (2, 2 * level.BACK_REST), lv.back_rest
+    assert lv.structures_left == {0: 1000} and lv.volume_scripts == {41: 900}, (lv.structures_left, lv.volume_scripts)
+    for k in range(20):
+        rested = back(700.0 + 50.0 * k, 3205)
+    assert rested[1] == level.BACK_REST_MOST and back(2000.0, 4500)[0] == 1, (rested, lv.back_rest)

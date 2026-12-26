@@ -44,7 +44,8 @@ class SampleView(object):
     folder        the tag's folder, where run.txt goes
     sampler       the Sampler; sampler.code.function(address) names a code address, and sampler.chains may be set to "all",
                   "main" or "none": the threads whose callers are worked out from the next sample on
-    pid, seconds, number    the run's process, its seconds so far, and the sample's number from 1 (0 in begin and end)
+    pid, seconds, number    the run's process (strace in begin and end under tracing), seconds so far, and sample number
+                            from 1 (0 in begin and end)
     reads, texts  maps from watch specifications to raw values and to their text in watch.tsv
                   An unreadable value is None in reads and "" in texts.
     labels        {LABEL: value} of the watches with one
@@ -85,7 +86,7 @@ def load_sample_module(text):
 
 
 def stopped_to_be_read(pid):
-    """Stops a run, so that a sample reads it at one moment; whether it was there to be stopped."""
+    """Ask the run to stop for a sample. True means SIGSTOP was sent, even if the wait timed out."""
     try:
         os.kill(pid, signal.SIGSTOP)
         stand_still(pid)
@@ -100,14 +101,15 @@ class Sampler(WatchList):
     A thread row holds (id, is main, system call or None, stack pointer, instruction pointer, callers).
     scripts is (game time, script threads) or None. picture is (checksum, nonblack pixels, distinct colours) or None.
     held records each stop's duration in seconds. Set chains to "all", "main" or "none" between samples
-    to choose which threads get call chains."""
+    to choose which threads get call chains.
+    Initialization clears the watch log and any active module's log."""
 
-    def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=(), bodies=None, module=None,
-                 module_log=None, watch_file=None, watch_log=None):
+    def __init__(self, image, every, unlink=None, symbol_sources=None, frame_file=None, watch=(), bodies=None,
+                 module=None, module_log=None, watch_file=None, watch_log=None):
         self.every, self.frame_file, self.chains, self.held = every, frame_file, "all", []
         self.kept = {}                  # chain_rows: each thread's place, stack and callers at the last sample
         self.ends, self.ends_of = [], None      # mapping_ends: the last read, and the threads it was read for
-        self.code = ImageCode(image, unlink, sym_obj)
+        self.code = ImageCode(image, unlink, symbol_sources)
         self.script_addrs = script_globals(image)
         self.start_watches(image, None, watch, watch_file, watch_log)
         self.bodies = bodies                    # --script-body's ScriptBodies
@@ -197,8 +199,8 @@ class Sampler(WatchList):
         return ("%08x" % (zlib.crc32(raw[54:]) & 0xffffffff), numbers[2], numbers[3]) if numbers else None
 
     def mapping_ends(self, pid):
-        """Where the run's mappings end, in order, read before a sample stops it and only when its threads have changed: a
-        stack's end stays while its thread lives, and a game's map takes long to read."""
+        """Where the run's mappings end, in order, read before a sample stops it when the thread list changes or cannot
+        be read. A stack's end stays while its thread lives, and a game's map takes long to read."""
         try:
             tids = set(os.listdir("/proc/%d/task" % pid))
         except OSError:

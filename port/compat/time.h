@@ -1,6 +1,7 @@
-/* The game calls time(NULL) for timestamps and random seeds. Its time_t
-   is 32 bits. Passing NULL avoids a wider host time_t being written into
-   four bytes. Both Windows libraries export _time32 as __time32 in COFF. */
+/* Declares the game's calendar time function for timestamps and random seeds.
+   The game passes NULL so a wider host time_t cannot overwrite its 32-bit time_t.
+   Both Windows libraries export _time32 as __time32 in COFF.
+   Unlike msvcrt.dll, ucrtbase.dll exports no function named time. */
 
 #ifndef PORT_TIME_H
 #define PORT_TIME_H

@@ -1,5 +1,5 @@
-/* Queue each player's decoded speech and voice mail for the speakers.
-   Resample each talker from 8 kHz to 48 kHz and mix it through the same
+/* Queues decoded speech and voice mail from the voice engine and mixes them
+   into the device's output. Each talker is resampled and takes the same
    routes as a mono game sound (voice_source.h). */
 #include "state.h"
 #include "voice_source.h"
@@ -8,7 +8,8 @@
 /* Each queue holds one second. The game sends 20 ms blocks in batches
    about 83 ms apart. The first batch holds only 60 ms. To cover delays,
    playback starts when the queue holds its lead or the first sample has
-   waited that long. The initial lead is 120 ms.
+   waited that long. The initial lead of 120 ms covers one batch interval
+   and one game frame.
 
    Running dry mid-word adds 20 ms to the next talk's lead, up to 400 ms.
    Speech arriving less than half a second after the break resumes with
@@ -28,6 +29,8 @@ enum {
     voice_again = 60 * voice_ms,  /* the lead after a break */
     voice_apart = sound_output_rate / 2, /* the frames after which a talk is another */
     voice_change = 20 * voice_ms, /* a longer or a shorter wait */
+    /* In tests on a poor network, a two-second window doubles the silence.
+       A 40 ms reserve makes the queue run dry up to twice as often. */
     voice_window = 6000 * voice_ms,
     voice_spare = 80 * voice_ms,
     voice_too_late = 600 * voice_ms,
@@ -97,9 +100,9 @@ static int spoken(const struct talker *t, unsigned level)
     return level > 60 && level * 4 > t->peak;
 }
 
-/* Update the queue's minimum depth and decide whether to skip 20 ms.
-   To avoid a click, crossfade the first 5 ms of the skipped block into
-   the first 5 ms of the following block. */
+/* Lets a late talker catch up by skipping a block in a pause or, if very late,
+   during speech. To avoid a click, it crossfades the start of the skipped
+   block into the start of the following block. */
 static void catch_up(struct talker *t, unsigned frames)
 {
     unsigned spare = voice_spare + t->waits, passed = frames / voice_step + 1;
@@ -164,12 +167,10 @@ static int listed(const DSMIXBINVOLUMEPAIR *list, DWORD count, DWORD bin, DWORD 
     return 0;
 }
 
-/* The game omits the quietest of five speakers (voice_observer_compute_mix_bins).
-   As the player turns, the remaining bins can change order. The mixer
-   tracks each level by list position (routing.c), so keep the old bins
-   in place, fade omitted bins to silence and append new bins at silence.
-   Use the supplied list directly if it repeats a bin or the combined
-   list would exceed eight entries. */
+/* Sets a talker's routes, keeping bins in place because the mixer tracks levels by position (routing.c).
+   As the game omits the quietest speaker, bins dropped from a playing talker's list fade out
+   and new ones start at silence when the mixer glides between levels.
+   Uses the supplied list directly if it repeats a bin or the combined list would be too long. */
 void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmixbins *bins)
 {
     if (talker >= sound_voice_talkers)
@@ -264,10 +265,9 @@ unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker)
     return held;
 }
 
-/* Return the milliseconds of queued speech plus any remaining startup wait.
-   The engine uses this to decide how long to wait for a missing piece.
-   Return 0 during a recent mid-word break, even if new samples are waiting
-   to play, and -1 when there is no active talk or the talker is invalid. */
+/* Gives the engine the milliseconds of queued sound left to play, including the startup wait.
+   A recent mid-word break gives 0 until playback resumes, even with new samples waiting to play.
+   An inactive or invalid talker gives -1. */
 int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
 {
     if (talker >= sound_voice_talkers)

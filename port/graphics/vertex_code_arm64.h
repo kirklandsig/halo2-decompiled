@@ -10,9 +10,9 @@
    The values are the loops', bit for bit, wherever no number is "not a number" (NaN): the same single-precision
    operations on the same operands in the same order (no fused multiply-add, no estimate instructions; fdiv and fsqrt,
    compare and select for the minimum and maximum). Where one is, the loops' product of 0 and a NaN or an infinity is 0
-   and their NaNs keep x86's bits, so the block must be run again by the loops: every product or sum that anything but
-   another product or sum reads is taken into a running maximum (a NaN stays in it), and the code ends with a signalling
-   compare of it, which sets the processor's invalid-operation flag; port_row_code_run asks that flag, as on x86.
+   and their NaNs keep x86's bits, so the block must be run again by the loops: a product or sum used beyond products,
+   sums and negations is taken into one of two running maxima (a NaN stays in it). A signaling compare of each at the end
+   sets the processor's invalid-operation flag for a NaN. port_row_code_run asks that flag, as on x86.
 
    Included after the kept-program table and PORT_ROW_* and before port_row_code_find. */
 
@@ -33,7 +33,7 @@ enum
 	PORT_V_ROW_AT,                      /* the constant at imm + the address in lane b of a */
 	PORT_V_TRN1S, PORT_V_TRN2S, PORT_V_TRN1D, PORT_V_TRN2D,
 	/* scalar operation imm (past PORT_SCALAR_OVER_ROOT) on the parts a, b, c, d; no value of its own. With
-	   PORT_V_EXPONENT only the exponents are taken: the parts from bit 4 on */
+	   PORT_V_EXPONENT the power or logarithm in z is unused: the parts from bit 4 on */
 	PORT_V_CALL,
 	PORT_V_RESULT                       /* part imm of the call a's result */
 };
@@ -222,7 +222,7 @@ static int port_step_part_alone(int vector_op, int a, int b, int c, int one, int
 	}
 }
 
-/* the vector operation's result, a value a part; zeros for the parts nothing takes */
+/* the vector operation's result, a value a part; zeros for parts left uncomputed */
 static void port_step_vector(struct port_state *s, struct port_row_step const *step, int const a[4], int const b[4],
 	int const c[4], int vector[4])
 {
@@ -380,7 +380,7 @@ static void port_values_stores(struct port_state const *s)
 static void port_values_uses(void)
 {
 	struct port_values *p = &port_values;
-	static unsigned char plain[PORT_V_MOST];  /* read by something a NaN does not pass through */
+	static unsigned char plain[PORT_V_MOST];  /* used beyond products, sums and negations */
 	static int number[PORT_V_MOST];
 	int operands[4], i, k, n, total = 0;
 	memset(plain, 0, (size_t)p->count);
@@ -503,7 +503,7 @@ static void port_row_code_library(float *group, unsigned op)
 			scratch[i * (PORT_ROW_PLACE(1) / 4) + l] = result[l][i];
 }
 
-/* the same where only the exponents are taken: step is the operation and, from its fifth bit on, the parts */
+/* the same where z is unused: step holds the operation and, from its fifth bit on, the parts */
 static void port_row_code_exponent(float *group, unsigned step)
 {
 	float *const scratch = group + PORT_ROW_SCRATCH * (PORT_ROW_PLACE(1) / 4);
@@ -524,7 +524,7 @@ static int port_value_next_use(int k)
 	return v->use_at < port_values.use_end[k] ? port_values.uses[v->use_at] : 0x7fffffff;
 }
 
-/* a value that can be made again with one instruction, needing no other */
+/* a value that can be made again without another value or a spill slot */
 static int port_value_again(struct port_value const *v)
 {
 	return v->op == PORT_V_ZERO || v->op == PORT_V_ONE || v->op == PORT_V_BITS || v->op == PORT_V_CONSTANT ||
@@ -581,7 +581,7 @@ static void port_register_hold(int reg, int k)
 	port_values.v[k].reg = reg;
 }
 
-/* the instructions that make value k in a register, from nothing but the rows and the constants */
+/* the instructions that make value v in a register, from nothing but the rows and the constants */
 static void port_value_emit_leaf(struct port_value const *v, int d)
 {
 	switch (v->op)
@@ -637,8 +637,8 @@ static void port_value_used(int k, int place)
 	}
 }
 
-/* a call for a group's scalar operation (port_row_code_library, or port_row_code_exponent where only the exponents are
-   taken), and its results out of the scratch rows, which are the next call's too */
+/* a call for a group's scalar operation (port_row_code_library, or port_row_code_exponent for a power or logarithm
+   whose z is unused), and its results out of the scratch rows, which are the next call's too */
 static void port_value_emit_call(int k, struct port_value const *v, int const operands[4])
 {
 	struct port_values *p = &port_values;
@@ -651,7 +651,7 @@ static void port_value_emit_call(int k, struct port_value const *v, int const op
 	}
 	for (i = 0; i < 4; i++)
 		port_value_used(operands[i], k);
-	/* the call keeps only the low halves of v8 to v15: every value goes to its slot */
+	/* the call keeps only the low halves of v8 to v15: save live values that cannot be made again */
 	for (i = 0; i < PORT_V_REGISTERS; i++)
 		port_register_give_up(i);
 	port_a64_q(PORT_A64_STR_Q, PORT_V_NAN, PORT_A64_SP, 0);

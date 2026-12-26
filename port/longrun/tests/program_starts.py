@@ -2,7 +2,7 @@
 
 Small programs in host/ exercise the stand-in clock and sound card. Temporary drives exercise
 write restrictions and a full disk. The Windows tests check startup files, process selection,
-symbol lookup and sound library exports without running Wine."""
+symbol lookup and the exports of the sound and gamepad libraries without running Wine."""
 
 import mmap
 import os
@@ -57,8 +57,9 @@ def card(folder):
     """Check that the stand-in card disappears and returns on request.
     In a second run it must kill the process only when a new temporary save appears."""
     ask, place = folder / "card.txt", folder / "00000001"
-    command = [str(built(folder, "plays_to_the_card")), str(folder / "card.so")]
-    env = dict(os.environ, STAND_IN_CARD_ASK=str(ask), SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2")
+    command = [str(built(folder, "plays_to_the_card"))]
+    env = dict(os.environ, HALO2_PORT_SOUND_PULSE_LIBRARY=str(folder / "card.so"), STAND_IN_CARD_ASK=str(ask),
+               SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2")
     p = subprocess.run(command, capture_output=True, text=True, timeout=60, env=env)
     got = re.findall(r"\d+", p.stdout)
     bad = check(p.returncode == 0 and len(got) == 2 and int(got[0]) <= 7 and 200 <= int(got[1]) < 3000 and not ask.exists(),
@@ -81,7 +82,7 @@ def card(folder):
 
 
 def a_start(folder, case):
-    """Prepare a Run for CASE with one complete save. Leave the process unstarted."""
+    """Delete the case's old drives and prepare a Run for CASE with one complete save. Leave the process unstarted."""
     args = SimpleNamespace(image=pathlib.Path("/bin/sleep"), disk="1m", out=folder, pictures=False)
     run = Run(args, case, None, None, folder / case, folder / (case + "-drives"), 1)
     shutil.rmtree(run.drives, ignore_errors=True)
@@ -123,6 +124,7 @@ def folders(folder):
 
 
 def small_disk(folder):
+    """Checks how saves are listed and whether filling and freeing a private disk stops and restores writes."""
     run = a_start(folder, "folder-closed")
     (run.drives / "u" / "a" / "save.port-new-0a0b0c0d").write_text("half")
     (run.drives / "u" / "port~saves.lock").write_text("")
@@ -238,25 +240,29 @@ def windows_settings(folder, case):
                        "%s: a Wine folder of its own" % case)
 
 
-def windows_card(folder):
+def windows_libraries(folder):
+    """Check that card.dll and gamepads.dll export the calls that the Windows program asks its libraries for."""
     try:
         stand_ins.build_windows(folder)
     except SystemExit as e:
-        print("not tried: the sound card for Windows (%s)" % str(e).splitlines()[0])
+        print("not tried: the libraries for Windows (%s)" % str(e).splitlines()[0])
         return 0
     probe = stand_ins.load("probe", ROOT / "port" / "probe.py")
-    listed = stand_ins.quiet([probe.windows_tools()["readobj"], "--coff-exports", folder / "card.dll"])
+    card, gamepads = (stand_ins.quiet([probe.windows_tools()["readobj"], "--coff-exports", folder / name])
+                      for name in ("card.dll", "gamepads.dll"))
     wanted = {"waveOut" + n for n in ("Open", "PrepareHeader", "UnprepareHeader", "Write", "Reset", "Close", "Pause", "Restart",
                                       "GetPosition")}
-    return check(set(re.findall(r"Name: (wave\w+)", listed)) == wanted, "the sound card as the wave library of Windows", listed[-200:])
+    return check(set(re.findall(r"Name: (wave\w+)", card)) == wanted, "the sound card as the wave library of Windows", card[-200:]) + \
+        check(re.findall(r"Name: (\w+)$", gamepads, re.M) == sorted(stand_ins.GAMEPAD_CALLS), "the gamepads as a library of Windows",
+              gamepads[-200:])
 
 
 def program_starts(folder):
     if not shutil.which("clang"):
-        return check(False, "clang builds the two stand-ins")
+        return check(False, "clang builds the stand-ins")
     stand_ins.build(folder)
     bad = clock(folder) + card(folder) + folders(folder) + small_disk(folder) + linux_names() + windows_names(folder) + windows_process(folder)
     (folder / "wine" / "drive_c").mkdir(parents=True)
     for name in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
         (folder / "wine" / name).write_text(name)
-    return bad + windows_settings(folder, "closes-menus") + windows_settings(folder, "sleep-night") + windows_card(folder)
+    return bad + windows_settings(folder, "closes-menus") + windows_settings(folder, "sleep-night") + windows_libraries(folder)

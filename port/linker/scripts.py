@@ -14,7 +14,7 @@ SCRIPT_GLOBALS = ("g_hs_threads", "g_hs_expression_nodes", "g_game_time_globals"
 POOL_SIZE, POOL_HIGH_WATER, POOL_DATA = 0x24, 0x38, 0x44       # s_record_pool's size, high_water_index, data
 HS_THREAD_SIZE, HS_NODE_SIZE = 0x418, 0x14                     # s_hs_thread, s_hs_expression_node
 HS_THREAD_STACK = 0x18                                         # s_hs_thread::stack, the bottom frame
-HS_THREAD_KINDS = ("script", "global initialise", "runtime evaluate", "expression evaluate", "command script")
+HS_THREAD_KINDS = ("script", "global initialize", "runtime evaluate", "expression evaluate", "command script")
 GAME_TIME_OFFSET = 8                                           # s_game_time_globals::game_time
 HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression_node::next_node_index, value
 
@@ -85,12 +85,12 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
 
 
 def read_scripts(read_mem, addrs):
-    """Use read_mem(address, size) and the globals in addrs to return (game time, thread rows).
-    The clock can be available even when the thread list is empty.
-    Each row holds (thread id, kind, script index, sleep_until, flags, frames).
-    The id combines the salt in the high 16 bits with the pool index in the low 16 bits.
-    Frames run innermost first. Each is ('function', index, evaluator address), ('script', index)
-    or ('value',). An innermost function frame also holds its expression."""
+    """Reads the game's clock and script threads using read_mem(address, size) and the global addresses in addrs.
+    Returns (game time, thread rows). Game time can be available with no rows and is None if unreadable.
+    Each row holds (thread id, kind, script index, sleep_until, flags, frames). The id holds the salt in the
+    high 16 bits and the pool index in the low 16 bits.
+    Frames run innermost first. Each is ('function', index, evaluator address), ('script', index) or ('value',).
+    An innermost function frame also holds its expression as a fourth item."""
     def u32(a):
         b = read_mem(a, 4)
         return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
@@ -140,7 +140,7 @@ def read_scripts(read_mem, addrs):
                     frames.append(("value",))
                 else:
                     entry = u32(addrs["g_hs_functions_table"] + 4 * index) if 0 <= index < 0x1000 else None
-                    # the innermost frame also gets its expression: what a waiting thread tests each tick
+                    # the innermost frame also gets its expression: what a waiting thread tests at each poll
                     frames.append(("function", index, u32(entry + 4) if entry else None) +
                                   ((tree(node, HS_TREE_DEPTH, [HS_TREE_NODES]),) if not frames else ()))
             frame = nxt
@@ -155,11 +155,9 @@ def script_name(raw):
 
 
 def read_script_bodies(read_mem, addrs, wanted, cache=None):
-    """Read the indexes in wanted, or all scripts if wanted is None.
-    Return (script count, bodies, block key), or None if the required data is unavailable.
-    bodies maps each index to (type, return type, root node, nodes read, expression, name).
-    The block key holds the script block's address, count and checksum.
-    The cache also checks the node pool's address, byte count and checksum before reusing all the bodies."""
+    """Reads the bodies of the level's scripts selected by wanted, or all of them if wanted is None.
+    Returns (script count, bodies by index, block key), or None if the required data is unavailable.
+    Each selection needs its own cache, which checks both the script block and the expression nodes."""
     def u32(a):
         b = read_mem(a, 4)
         return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
@@ -277,8 +275,8 @@ def script_body_lines(expr, name_of, types, indent="  "):
 
 
 def script_body_list(texts):
-    """Parse --script-body values. Return (sorted unique indexes, None), (None, None) for all,
-    or (None, error message) for an invalid index."""
+    """Parse --script-body values. Return (sorted unique indexes, None), (None, None) on reaching all,
+    or (None, error message) on reaching an invalid index."""
     got = set()
     for text in texts:
         for item in text.split(","):
@@ -306,8 +304,8 @@ def script_bodies(args):
 
 class ScriptBodies:
     """--script-body, read at each sample. A body becomes a row (seconds, game time, script count, index, body) when it is
-    first read, when it differs from its last read, and when the level's script block does: another map, whose bodies are
-    all kept."""
+    first read, when it differs from its last read, and when the level's script block changes. Then all the requested
+    bodies are kept."""
 
     def __init__(self, wanted):
         self.wanted, self.rows, self.last, self.reads, self.counts = wanted, [], {}, 0, set()

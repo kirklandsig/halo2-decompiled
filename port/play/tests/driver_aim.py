@@ -2,7 +2,7 @@
 import math
 import struct
 
-from driver import aim, levels, look, shooting
+from driver import aim, levels, look, objects, shooting
 from driver.levels import level7
 from tests.common import ORIGIN, check, load_drive, walk_of
 from tests.worlds import ToyAim
@@ -49,8 +49,8 @@ def look_rule_turns():
 
 @check
 def aim_in_a_made_up_fight():
-    """The view is on a walking target most of the time and the trigger held then; also with the view slowed by half
-    near a target."""
+    """The view is on a walking target with the trigger held for over two fifths of the fight, also with the view
+    slowed by half near a target."""
     drive, frames = load_drive(), aim.FRAMES
 
     def shares(**how):
@@ -112,7 +112,7 @@ def feet_on_the_move():
 
 @check
 def view_stops_with_the_target():
-    """The one fired at is gone while the view still turns to it: the look stick is let go, or the walk's next push
+    """The one aimed at is gone while the view still turns to it: the look stick is let go, or the walk's next push
     would lead off beside its way. Once, and not when that turn is over or another has begun."""
     for later, more, stops in ((0.2, {}, True), (3.0, {}, False), (0.2, {"turn": {"t0": 108, "n": 9}}, False)):
         d, sent = on_the_move()
@@ -132,7 +132,7 @@ def no_fire_on_the_move():
                   {"actors": [(3, 60, 3, (0.0, 4.0, 0.0), 0, 2.0)]}, {"actors": [(3, 60, 1, (0.0, 4.0, 0.0), 3, 2.0)]}):
         d, sent = on_the_move(**state)
         assert not d.moving(106, ORIGIN) and not sent, (state, sent)
-    for name in levels.NO_SHOTS:
+    for name in levels.NO_PASSING_SHOTS:
         d, sent = on_the_move(level=7, goal=level7.GOALS.index(name), actors=[(3, 60, 4, (0.0, 4.0, 0.0), 2, 2.0)])
         assert d.goals[d.s["goal"]] == name and not d.moving(106, ORIGIN) and not sent, (name, sent)
         d.s["goal"] = level7.GOALS.index(4030)
@@ -159,8 +159,8 @@ def weapon_changed_on_the_move():
 
 @check
 def up_to_one_for_a_blow():
-    """One at arm's length, nothing left to fire and the shield gone: the feet go up to it for a blow, not away from
-    it; with rounds left they do not."""
+    """One at arm's length, nothing left to fire and the shield nearly gone: the feet go up to it for a blow,
+    not away from it. With rounds left they do not."""
     for rounds, up in (((0, 0), True), ((60, 0), False)):
         d, sent = on_the_move(rounds=rounds, pending=None, actors=[(3, 60, 3, (1.4, 0.0, 0.0), 2, 0.7)],
                               vit_now=(30.0, 70.0, 1.0, 0.1), hit_at=95, trail=[(-3.0, 0.0, 0.0), ORIGIN])
@@ -171,41 +171,28 @@ def up_to_one_for_a_blow():
         assert (bool(feet) and feet[-1] > 0.9) == up, (rounds, sent)
 
 
-def held_trigger(used, energy):
-    """The driver with the trigger held for 160 ticks, by a weapon that uses so many rounds in 30 of them, what the
-    trigger keeps, and the ticks at which it was pulled over the last 60."""
-    d, _ = on_the_move(weapon=7, rounds=(60, 0), trigger=True, energy=energy)
-    kept, pulls = {}, []
-    for tick in range(60, 100, 4):          # (put off at each sample: nothing is told by that)
-        d.trigger(kept, tick, 3)
-    for tick in range(100, 260, 4):
-        d.s["rounds"] = (60 - used * ((tick - 100) // 30), 0)
-        lines = d.trigger(kept, tick, 0)
-        assert not d.single() or tick > 160, tick
-        if tick >= 200:
-            pulls += [tick + at for at, what in lines if what.startswith("down") and at < 4]
-    return d, kept, pulls
-
-
 @check
 def trigger_pulled_or_held():
-    """A weapon that uses 3 rounds in a hold of 30 ticks fires once a pull, and is pulled every PULL ticks from then
-    on, whatever the samples' times; one that uses 12 is held, and so is one that spends a charge, which goes by
-    hundredths, 1 to 4 in as long."""
-    for used, energy in ((12, False), (0, False), (3, True)):
-        d, _, pulls = held_trigger(used, energy)
-        assert not d.single() and len(pulls) == 15, (used, pulls)
-    d, kept, pulls = held_trigger(3, False)
-    starts = [k for k in pulls if k - 4 not in pulls]           # (one under way is told again at the next sample)
-    assert d.single() and len(starts) >= 3, pulls
-    assert {b - a for a, b in zip(starts[1:], starts[2:])} == {shooting.PULL}, pulls
-    for tick in (260, 264, 268):
-        assert any(what.startswith("up") for _, what in d.trigger(kept, tick, 0)), tick
+    """A weapon that fires once a pull is pulled as fast as it can fire, with samples four ticks apart, and let go of
+    for PULL_UP ticks between pulls. Any other is held."""
+    for pull in (None, 7, 11):
+        d, _ = on_the_move(weapon=7, rounds=(60, 0), in_hand=objects.Make(True, False, pull))
+        kept, line = {}, {}
+        for tick in range(100, 200, 4):
+            line = dict((at, what) for at, what in line.items() if at < tick)
+            line.update((tick + at, what.split()[0]) for at, what in d.trigger(kept, tick, 0))
+        downs, was = [], "up"
+        for tick in range(100, 200):
+            now = line.get(tick, was)
+            downs += [tick] if now == "down" != was else []
+            was = now
+        assert d.single() == bool(pull) and downs == list(range(100, 200, pull or 100)), (pull, downs)
+        assert not pull or line[100 + pull - shooting.PULL_UP] == "up", line
 
 
 @check
 def trigger_let_go():
-    """Whatever drops the lines to come lets a held trigger go."""
+    """Dropping the lines to come without a new trigger command lets a held trigger go."""
     d, sent = on_the_move(trigger=True)
     d.send(["+0 drop", "+0 stick left 0 0"])
     assert sent == ["+0 drop", "+0 up right-trigger", "+0 stick left 0 0"] and not d.s["trigger"], sent

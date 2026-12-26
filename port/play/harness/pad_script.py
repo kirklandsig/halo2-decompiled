@@ -1,4 +1,5 @@
-"""Gamepad scripts, read the way the runtime reads them (port/runtime/gamepad_script.c)."""
+"""Reads and checks gamepad scripts for run.py and the tests.
+Counts one step per action line even where the runtime makes two (port/runtime/gamepad_script_lines.h)."""
 import os
 import re
 
@@ -93,10 +94,9 @@ def read_script(path):
 
 
 def script_steps(lines):
-    """Return (steps, problems). Each valid line gives a step with line, time, clock, pad, action, words,
-    note (the comment after #) and wait (the original wait word or None). Each problem is (line, message).
-    The time is None for waits and now. A relative time is also unknown if the previous step has
-    no known time or uses another clock."""
+    """Parses a gamepad script into steps and reports problems as (line, message) pairs.
+    Each step keeps its line number, comment after # and any wait word. The time is None for waits and now,
+    and for a relative time if the previous step has no known time or uses another clock."""
     steps, problems = [], []
     previous, previous_clock = 0.0, "seconds"
     for number, raw in enumerate(lines, 1):

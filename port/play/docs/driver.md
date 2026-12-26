@@ -20,10 +20,12 @@ kept script is never written.
   `# drive: given back` are left out of the copy, and the lines after them are held
   until the driver has done that part (`tutorial.txt`, three times in the second level).
   Without `--drive` every line is played.
-- **Samples are not free**: each stops the whole game, for some 0.03 s, and at times for
-  seconds, and the sound with it: what standard error says of sound skipped or run dry
-  comes, in a driven or sampled run, from those stops and not from the port. Judge the
-  sound in a run without samples. To keep the stops few the driver asks for one every 4
+- **Samples are not free**: each stops the whole game while `link.py` reads the
+  watched places one by one, for some 0.03 s, and at times for seconds, and the sound
+  with it: what standard error says of sound skipped or run dry comes, in a driven or
+  sampled run, from those stops and not from the port. Judge the sound in a run
+  without samples. To keep the stops short the driver reads the game's long lists
+  itself, each in one go while the game runs. To keep them few it asks for one every 4
   ticks in a fight (0.12 s at the least) and every 10 on a calm walk (a second at the
   most), and `run.py` has only the game's own thread's call chain worked out.
 - **Its log** (`drive.log`) has places, distances, ticks and counts only, nothing of the
@@ -78,9 +80,10 @@ of the same meaning in the part's file.
 - The search keeps out of boxes that kill. A trigger volume can carry a kill
   number, and a unit inside it dies whatever its shield; the driver reads which
   are on (`kills`).
-- Over a drop the unit goes at half a stick. A place marked `"jump"` is taken
-  with one push, the jump button, and the crouch button in the air, which
-  reaches 1.3 up where a plain jump reaches 1.08.
+- Over a drop the unit goes at half a stick, and so does a player who follows
+  it. A place marked `"jump"` is taken with one push, the jump button, and the
+  crouch button in the air, which reaches 1.3 up where a plain jump reaches
+  1.08.
 - Where there is nothing beside the floor (`EDGES`, `NARROW`), a fight's steps
   go only to where there is floor.
 - On numbered goals in the fourth to seventh levels, `shut_in` watches for
@@ -88,11 +91,11 @@ of the same meaning in the part's file.
   the stay and no fight is on, the driver goes back to it by the pause screen,
   twice a goal at most. It leaves out planned waits and the goals in `NO_PEN`.
 
-**The shield.** Under 0.45 of it the unit goes back along the places it came
-by, to the latest where its shield was full, or to a place of `COVER` known to
-be out of sight, and stands until it is full. Some stretches are run instead,
-with no fight and no way back (`RUSH`): open ground where standing costs more
-than going on.
+**The shield.** Under 0.45 of it the unit goes back along the places it came by,
+to the latest where its shield was full, or to a place of `COVER` known to be
+out of sight, and stands until it is full. If it is still hit there it goes on
+to an older of those places. Some stretches are run instead, with no fight and
+no way back (`RUSH`): open ground where standing costs more than going on.
 
 **After the game restores a checkpoint** the driver takes up the goals again
 from that tick. It normally waits up to 600 ticks for a full shield. On a repeat
@@ -126,15 +129,16 @@ fires while it walks (`moving`). The move stick has the same dead zone on each a
 `move_stick` allows for it, or a walk would go up to 16 degrees beside its way.
 
 **Rounds and weapons.** The driver reads the rounds of both weapons, or the charge of an
-energy weapon. A dry one is changed for the other. From the third to the seventh
-level the driver looks for a weapon when both are dry, or in a lull when the spare
-is dry and the one in hand has 60 rounds or fewer. It looks on the same floor
-within 7 and checks how much ammunition is left (`WORTH`). `ARMS` gives routes
-to weapons the level keeps.
-The driver holds fire with a weapon that bursts until the view is on the target
-and the target is at least 2 away. In the sixth and seventh levels four pulls
-that spend nothing can tell the driver it has a blade. With nothing left the
-unit runs on or goes in for blows.
+energy weapon. The game's own definition of each weapon tells it whether that is a
+blade, and whether it fires once a pull of the trigger and how soon again (`make_of`).
+Such a weapon is pulled as fast as it fires; any other is held. A dry one is changed for
+the other, and so is a blade. From the third to the seventh level the driver looks for a
+weapon when both are dry, or in a lull when the spare is dry and the one in hand has 60
+rounds or fewer. It looks on the same floor within 7 and checks how much ammunition is
+left (`WORTH`). `ARMS` gives routes to weapons the level keeps; after two trips in vain
+to one the driver leaves it alone unless both weapons are dry. The driver holds fire
+with a weapon that bursts until the view is on the target and the target is at least 2
+away. With nothing left the unit runs on or goes in for blows.
 
 **Vehicles.** In the fourth and fifth levels the driver looks near the road for
 an upright, still vehicle of a known kind with nobody driving. It stands beside

@@ -17,14 +17,17 @@
    frames and lets a slower host fall behind. On overflow discard the
    oldest frames down to the usual lead. */
 enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };
-/* demo.py looks for this name to leave the queue at its game default. */
+/* demo_sound.py looks for this name to leave the queue at its game default. */
 enum { whole_game_queue_ms = default_queue_ms };
 /* A hold is looked at again this often (in microseconds), so a burst that
    came during it, or the close, ends it. */
 enum { hold_check_us = 10000 };
-/* A queue that stayed empty this much longer than the host's reserve lasts
-   (in microseconds) has let the host run dry. */
+/* A queue that waited for a whole period this much longer than the host's
+   reserve lasts (in microseconds) has let the host run dry. */
 enum { idle_margin_us = 10000 };
+/* So many writes after the oldest frames gave way the host has long been full
+   again, and says rightly what it holds. */
+enum { catch_up_writes = 20 };
 /* Closing waits this long for the thread beyond the sound still to play
    (the wave output gives a block that does not come back 2 s itself). */
 enum { close_grace_ms = 3000 };
@@ -95,7 +98,9 @@ static void rest(unsigned long us)
     pthread_mutex_lock(&lock);
 }
 
-/* Until the thread sets DONE, US at most: whether it did (under the lock). */
+/* Waits for DONE to be set and returns whether it was set, under the lock.
+   Each poll counts at most look_ms milliseconds toward the timeout of US microseconds,
+   so a sleeping PC need not use up the wait. */
 static int wait_for(const int *done, unsigned long us, unsigned long poll_us)
 {
     uint64_t before = port_monotonic_us();
@@ -269,13 +274,20 @@ struct serving {
     enum silence_notice silence;     /* what was said of a time without sound */
     unsigned long streamed;          /* frames since the host's reserve last ran out */
     int holding;                     /* the host is dry: the next frames wait for the lead */
+    unsigned late;                   /* writes until catch_up looks, once the oldest frames gave way */
     struct clock_follow follow;
 };
 
+/* The new device holds nothing, so of what came meanwhile the usual lead
+   stays, and no more. */
 static int reopen_served(struct serving *now)
 {
     int open = reopen(now->output);
     now->output = host;
+    if (count > lead)
+        drop_oldest(count - lead);
+    frames_gave_way = 0;
+    now->late = 0;
     return open;
 }
 
@@ -304,6 +316,22 @@ static int wait_for_frames(struct serving *now)
     return 1;
 }
 
+/* Drops excess queued frames under the lock once the host plays again.
+   A stalled host fills the queue until the oldest frames drop out. The remaining backlog would
+   delay every later sound for the life of the output. Once the host's count settles, it counts
+   toward the usual lead, with at least one host period left in the queue. */
+static void catch_up(struct serving *now, unsigned host_has)
+{
+    if (!now->late || --now->late)
+        return;
+    unsigned keep = host_has + sound_host_period < lead ? lead - host_has : sound_host_period;
+    if (count <= keep + lead / 4)
+        return;
+    drop_oldest(count - keep);
+    frames_gave_way = 0;
+    sound_follow_restart(&now->follow);
+}
+
 /* Serve one output under the queue lock. On close, drain without waiting
    for the lead and let the device finish the frames it has taken. */
 static void serve(void)
@@ -329,6 +357,7 @@ static void serve(void)
                keeps its level: no frame was lost, and the device is only
                behind by the time it was dry) */
             frames_gave_way = 0;
+            now.late = catch_up_writes;
             sound_follow_restart(&now.follow);
         }
         unsigned frames = prepare_chunk(&now.follow, chunk);
@@ -343,9 +372,11 @@ static void serve(void)
         add(&now.streamed, frames);
         if (closing)
             continue;
-        look_behind(now.output->holding && host_has != sound_host_unknown ? host_has : now.output->reserve);
+        unsigned holds = now.output->holding && host_has != sound_host_unknown ? host_has : now.output->reserve;
+        look_behind(holds);
         if (follow_on && host_has != sound_host_unknown)
             sound_follow_look(&now.follow, lead, count, host_has, frames);
+        catch_up(&now, holds);
     }
     if (open) {
         int played = !thread_abandoned;
@@ -519,9 +550,10 @@ static int queue_write(const int16_t *samples, unsigned frames)
 }
 
 /* The end of a run: the thread plays what is queued, lets the host play
-   what it holds, releases it and goes back to waiting, and the counts are
-   reported if any is not zero. A thread stuck in its host is left behind
-   after the grace time: no output starts until it has come back. */
+   what it holds, releases it and goes back to waiting. Nonzero counts are
+   reported, but stops only when there is more than one. A thread stuck in
+   its host is left behind after the grace time: no output starts until it
+   has come back. */
 static void queue_close(void)
 {
     pthread_mutex_lock(&lock);

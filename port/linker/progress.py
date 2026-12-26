@@ -28,8 +28,9 @@ PROGRESS_INTERVAL = 0.1
 
 
 def progress_fields(image, out):
-    """Return (fields, note). Each field is a (label, address, struct format) tuple.
-    Include sound work and thread counters when present. The note lists unreadable device counters."""
+    """Finds the counters a run can read from the program image, including sound work and thread counters when present.
+    Returns (fields, note), with a (label, address, struct format) tuple for each counter.
+    The note lists unreadable device counters."""
     p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
     objects = dict((l.split()[2], int(l.split()[0], 16)) for l in p.stdout.splitlines()
                    if len(l.split()) == 3 and l.split()[1] in "BbDdGgSs")
@@ -75,9 +76,9 @@ def progress_fields(image, out):
 
 
 class ProgressReader(threading.Thread):
-    """Poll the program every PROGRESS_INTERVAL seconds. Under strace the program is the tracer's child.
-    Append (seconds since t0, values) to rows on the first reading and whenever a counter changes.
-    Refresh maps every MAPS_INTERVAL seconds and take samples when the sampler is due."""
+    """Reads the running program's counters every PROGRESS_INTERVAL seconds. Under strace the program is the tracer's child.
+    Appends (seconds since t0, values) to rows on the first reading and whenever a counter changes.
+    Refreshes maps every MAPS_INTERVAL seconds and takes samples when the sampler is due."""
 
     def __init__(self, proc, fields, traced, maps, sampler, t0):
         threading.Thread.__init__(self, daemon=True)
@@ -120,8 +121,8 @@ class ProgressReader(threading.Thread):
 
 
 def progress_summary(fields, rows):
-    """Return the summary line and a list of (label, first time or None, last value).
-    Most counters count from their first nonzero reading. The mixer must change from its first nonzero reading.
+    """Summarizes the run's counters for run.txt and returns the line and a list of (label, first time or None, last value).
+    The first time is the first nonzero reading, except that the mixer must change from its first nonzero reading.
     The device can run the mixer on its own clock, so the work counter identifies the game's sound update."""
     parts, firsts = [], []
     counted = any(f[0] == WORK_LABEL for f in fields)
@@ -150,7 +151,7 @@ def progress_summary(fields, rows):
             if label == THREAD_LABELS[0]:
                 given = next((rows[-1][1][k] for k, f in enumerate(fields) if f[0] == THREAD_LABELS[1]),
                              None) if rows else None
-                # by the last read: a run that ends at once is read only before main has started any
+                # by the last read: a run that ends at once may be read only before main has started any
                 parts.append("the port's code started %d thread%s %s%s" % (
                     lastv, "" if lastv == 1 else "s", "by the last read (%.2f s)" % rows[-1][0] if rows
                     else "(never read)", ", %d of them given the runtime's alternate stack" % given

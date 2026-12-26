@@ -2,7 +2,7 @@
 from measures.results import RESULTS, results_page
 from runner.memory import read_word
 
-# WINDOWS lists each current screen pointer's offset in g_window_manager, topmost first.
+# WINDOWS lists the current screen pointers the runner reads in g_window_manager, topmost first.
 # Labels give the channel and, where needed, the window index (window_manager_get_channel_window).
 # Channel 5 has a separate window for each player's pause screen, dialogs and pages.
 # See c_widget::widget_has_overlying_window for the order and tests/readings.py for the offset checks.
@@ -21,7 +21,7 @@ DIALOG_SCREENS = (7, 8, 0xf0)
 SCREEN_DETAILS = {0xdd: (0xc9c, "category"), 0xde: (0xc9c, "category"), 0xdf: (0x9b4, "setting")}
 # Stop an unintended visit to the campaign before level selection.
 # Choosing Campaign on the main menu opens the options dialog (0xda).
-GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign options", 0xb: "level select", 0xc: "difficulty"}
+GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign loading", 0xb: "level select", 0xc: "difficulty"}
 
 # Follow the focused widget's parents to find its list item or button (c_ui_widget::has_focus_in_subtree).
 # Scrolling changes which record each visible item shows. Find the item's datum_index among the pool's
@@ -31,7 +31,7 @@ WIDGET_TYPE, WIDGET_PARENT, WIDGET_CHILD, WIDGET_NEXT = 0x4, 0x10, 0x14, 0x18
 WIDGET_ITEM, WIDGET_BUTTON = 2, 3                       # the types of a list's item and of a button
 WIDGET_DEPTH, WIDGETS_MAX = 16, 256                     # how deep and how long a chain of widgets is followed
 LIST_DATA, ITEM_DATUM = 0x70, 0x70                      # c_ui_item_list::data, c_ui_list_entry::datum_index
-# a record pool: its room, a record's size, the first index never used, its records, and a bit for each that is in use
+# a record pool: its room, a record's size, one past the highest occupied index, its records, and a bit for each in use
 POOL_MAXIMUM, POOL_SIZE, POOL_HIGH_WATER, POOL_DATA, POOL_BITMAP = 0x20, 0x24, 0x38, 0x44, 0x48
 # (the longest list a menu makes, the variants', has room for 0x1066 rows)
 POOL_ROWS_MAX = 0x2000
@@ -148,8 +148,9 @@ def read_pool_row(mem, pool, datum):
 
 
 def read_focus(mem, base):
-    """Return [window, screen ID, row, row count] for the top screen, or None if no reliable reading is available.
-    Rows start at 1. Row 0 means no row has focus. The count is None when focus is outside a list or button group."""
+    """Reads which row has focus on the top screen. Returns [window, screen ID, row, row count], or None if the
+    reading fails its checks. Rows start at 1. Row 0 means no focused row was found. The count is None when
+    no list or button group is found."""
     for window, off in WINDOWS:
         screen = read_word(mem, base + off)
         if screen is None:

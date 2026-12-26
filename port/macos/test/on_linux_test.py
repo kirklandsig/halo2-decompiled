@@ -5,9 +5,10 @@
 
 The files of port/macos/app and port/macos/host that need little of Apple's are built with clang against small stand-ins
 for Apple's headers (HEADERS and CALLS, below) and run: the copying of a disc image, the application's executable, the
-heap, the threads' stacks, the program's end, the player's language and the answers without a network. This shows the files' own work and
-nothing of Apple's side. It needs clang; no game data, no window, some seconds."""
+heap, the threads' stacks, the program's end, the player's language and the answers without a network. Of the sound the
+lists of files alone are looked at (port/macos/sound/build.py), and of the keyboard the lines that are for one system. This shows the files' own work and nothing of Apple's side. It needs clang; no game data, no window, some seconds."""
 
+import ast
 import concurrent.futures
 import os
 import pathlib
@@ -165,8 +166,8 @@ int slow_spawn(pid_t *made, const char *path, const posix_spawn_file_actions_t *
 """
 
 HEAP = r"""
-/* blocks of many sizes, taken and given back in no order, each with its number all through it; then sizes that no window
-   holds, when the lists of free blocks are full */
+/* blocks of many sizes, taken and given back in no order, each with its number all through it; then sizes too large
+   for the heap's part of the window */
 #include <stdio.h>
 #include "../../../port/macos/host/window.h"
 enum { BLOCKS = 600, STEPS = 60000 };
@@ -285,7 +286,7 @@ int main(int count, char **words)
 """
 
 END = r"""
-/* the ways a program is ended from outside, in the middle of a save: "window" closes the window (stubs.c), anything else
+/* the ways a program is ended from outside, with a save to wait for: "window" calls the close handler (stubs.c), the rest
    waits for a signal, which gamepad_mac.c takes once the game has asked for its gamepads */
 #include <signal.h>
 #include <stdio.h>
@@ -316,7 +317,7 @@ int main(int count, char **words)
 }
 """
 
-# the gamepad library with one pad in it, whose motors say what they are told
+# the gamepad library with one pad in it, whose low motor says what it is told
 SDL = r"""
 #include <stdint.h>
 #include <stdio.h>
@@ -342,6 +343,26 @@ int16_t SDL_GameControllerGetAxis(void *of, int which) { return 0; }
 int SDL_GameControllerRumble(void *of, uint16_t low, uint16_t high, uint32_t ms) { return dprintf(1, "motors %d\n", low), 0; }
 void SDL_FlushEvents(uint32_t from, uint32_t to) {}
 void SDL_Delay(uint32_t ms) {}
+"""
+
+# window_map.c for a Mac, with the lines of a player's keys as the program's words
+KEYS = """
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#define __APPLE__ 1
+#include "%s"
+int main(int count, char **words)
+{
+	int i;
+	for (i = 1; i < count; i++)
+	{
+		struct port_window_piece line = {words[i], strlen(words[i])};
+		printf("%%d ", port_window_is_for_keys(line));
+	}
+	return 0;
+}
 """
 
 CC = ["clang", "-std=gnu11", "-O1", "-g", "-w", "-isystem", str(OUT / "apple"), "-include", str(OUT / "apple" / "apple.h")]
@@ -375,7 +396,7 @@ SECTOR = 2048
 
 
 def entry(left, right, sector, size, name, folder=False):
-    """One entry of a directory, filled up to four bytes; left and right: links, in units of four bytes."""
+    """One entry of a directory, padded to a multiple of four bytes. Left and right are links in units of four bytes."""
     text = struct.pack("<HHIIBB", left, right, sector, size, 0x10 if folder else 0, len(name)) + name
     return text + b"\xff" * (-len(text) % 4)
 
@@ -397,7 +418,7 @@ def disc_images():
     folder, bad = OUT / "disc", 0
 
     def copy(name):
-        """(status, the lines of a log that takes both outputs, the files that came)"""
+        """Clears the destination first. (status, the lines of a log that takes both outputs, the files that came)"""
         shutil.rmtree(folder, ignore_errors=True)
         with open(OUT / "xiso.log", "w") as log:
             status = subprocess.run([str(xiso), str(OUT / name), str(folder)], stdout=log, stderr=log, timeout=60).returncode
@@ -438,7 +459,7 @@ def application():
     script.write_text('trap "exit 9" TERM\necho "$1"\n[ "$1" = wait ] || exit 7\nwhile :; do sleep 0.05; done\n')
 
     def started(words, quits=False):
-        """(its status, or that it never ended; what it said); quits: told to quit at the launcher's first word"""
+        """(its status or timeout, its first line). With quits, told to quit after the launcher's first line."""
         p = subprocess.Popen(words, stdout=subprocess.PIPE, text=True, start_new_session=True)
         said = p.stdout.readline()
         if quits:
@@ -534,6 +555,49 @@ def ends():
     return bad
 
 
+def keyboard_lines():
+    """port/window/window_map.c, built as for a Mac: which lines of a player's keys are for this system."""
+    program = build("keys", [KEYS % (ROOT / "port" / "window" / "window_map.c")], flags=["-Wno-everything", "-Wl,--gc-sections", "-ffunction-sections"])
+    lines = {"a:k": "1", "a:k, platform:Mac": "1", "a:k, Platform : mac": "1", "a:k, platform:Linux": "0", "a:k, platform:Windows": "0"}
+    got = dict(zip(lines, run(program, *lines).stdout.split()))
+    return check(got == lines, "keys: a line with platform:Mac is for this system, one with another word is not", got)
+
+
+def sound_lists():
+    """port/macos/sound/build.py makes four programs of port/sound's files, each from a list. What a file of a list asks of
+    port/sound must be in the same list, or in the Mac's own files."""
+    tree = ast.parse((MAC / "sound" / "build.py").read_text())
+    device = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "DEVICE")
+    lists = {"the device": {name + ".c" for name in device}, "the device with Linux's outputs": {name + ".c" for name in device} | {
+        "alsa.c", "pulse.c"}}
+    for f in tree.body:
+        if isinstance(f, ast.FunctionDef) and f.name in ("outputs", "coreaudio"):
+            lists[f.name] = {n.value for n in ast.walk(f) if isinstance(n, ast.Constant) and str(n.value).endswith(".c")}
+    sound, objects = ROOT / "port" / "sound", OUT / "sound"
+    objects.mkdir()
+    own = "\n".join(path.read_text() for path in sorted((MAC / "sound").glob("*.c")))
+
+    def names(path):
+        """The port's names that an object has, and those that it asks for."""
+        made = objects / (path.stem + ".o")
+        done = subprocess.run(["clang", "-std=gnu99", "-O1", "-w", "-fms-extensions", "-ffunction-sections", "-I" + str(ROOT / "port" / "platform"), "-I" + str(sound),
+                               "-c", str(path), "-o", str(made)], capture_output=True, text=True)
+        if done.returncode:
+            raise SystemExit("on_linux_test.py: %s does not build:\n%s" % (path.name, done.stderr[:2000]))
+        listed = [line.split() for line in subprocess.run(["nm", str(made)], capture_output=True, text=True).stdout.splitlines()]
+        return {w[-1] for w in listed if w[-2] in "TDBRCVW"}, {w[-1] for w in listed if w[-2] == "U" and w[-1].startswith("sound_")}
+    files = {name: sound / name for name in set().union(*lists.values()) if (sound / name).exists()}
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        of = dict(zip(files, pool.map(names, files.values())))
+    bad = 0
+    for title, listed in lists.items():
+        has = set().union(*(of[name][0] for name in listed if name in of))
+        lacks = sorted({(ask, name) for name in listed if name in of for ask in of[name][1] if ask not in has and ask not in own})
+        bad += check(not lacks, "sound, %s: %d files, and all that they ask of each other" % (title, len(listed)),
+                     ", ".join("%s of %s" % one for one in lacks))
+    return bad
+
+
 def main():
     if not shutil.which("clang"):
         raise SystemExit("on_linux_test.py: clang is not there")
@@ -542,7 +606,7 @@ def main():
         path = OUT / "apple" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#pragma once\n" + text)
-    parts = disc_images, application, heap, threads, network, language, ends
+    parts = disc_images, application, heap, threads, network, language, ends, keyboard_lines, sound_lists
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
         bad = sum(pool.map(lambda part: part(), parts))
     print("%d failed" % bad)

@@ -1,7 +1,6 @@
 """A path's table to read (NAME.txt): what the run was, what the runner read beside the presses, and each press."""
 from measures.words import measurement_lines
 from runner.facts import builtins_words, facts_words, finish_lines
-from runner.pictures_drawn import every_frame_lines
 from runner.press_times import frame_lines
 from runner.presses import answer_lines, own_pictures, read_words
 from runner.ready import ready_words
@@ -15,11 +14,12 @@ HOW_COUNTED = {"tick back": "its tick count gone back: the last level's end not 
 
 
 def table_text(data, names, after_mark=0):
-    """The whole text of a table's DATA. NAMES are the screens' names, AFTER_MARK the count of the steps in the game."""
+    """The whole text of a table's DATA. NAMES are the screens' names, AFTER_MARK the count of presses and taps
+    after the level mark."""
     rows = data.get("presses") or []
     lines = ["port/menus path: %s" % data["name"], "", "settings: %s" % data["settings"]]
     lines += run_lines(data, after_mark) + reading_lines(data)
-    lines += every_frame_lines(data.get("every frame")) + measurement_lines(data.get("settings in the level"))
+    lines += measurement_lines(data.get("settings in the level"))
     lines += answer_lines(rows) + frame_lines(rows)
     own, pictures = own_pictures(rows)
     if pictures:
@@ -53,9 +53,6 @@ def run_lines(data, after_mark):
             lines.append("the runtime's level starts (run second: level, how it counted it): %s" % ", ".join(
                 "%.1f: level %d (%s)" % (at, number, HOW_COUNTED[how]) for at, number, how in levels))
         lines.append("steps in the game: %s" % level_mark_words(levels, data.get("mark"), after_mark))
-        if settings.get("slack"):
-            lines.append("slack: %g s more after each game's start and for its end than the script gives (--slack)" %
-                         settings["slack"])
     if settings.get("pace"):
         lines.append("pace: every wait of the script times %g (--pace)" % settings["pace"])
     if data.get("ready"):

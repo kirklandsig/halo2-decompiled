@@ -21,9 +21,9 @@ from .wine import WINDOWS_FIND_EVERY, WINDOWS_MAP_SECTION_RE, windows_image_proc
 
 
 def windows_progress_fields(probe, win, rows):
-    """Return ([(label, address, struct format)], a note on unreadable counters).
-    rows supplies (address, name) pairs from the linker map. Windows and Linux can lay out the same
-    struct differently, so compile the offsets and sizes for Windows and read them from the object's .data section."""
+    """Finds the Windows program's progress counters using the linker map and compiled field offsets and sizes.
+    Returns ([(label, address, struct format)], a note on unreadable counters). Windows and Linux can lay out
+    the same struct differently, so it compiles the offsets and sizes for Windows and reads them from .data."""
     addresses = dict((n, a) for a, n in rows)
     got, missing = [], []
     for folder in sorted(set(f[1] for f in PROGRESS_FIELDS)):
@@ -173,8 +173,8 @@ class WindowsSampler(WatchList):
         self.samples.append((seconds, rows, scripts, picture))
 
     def poll(self, pid=None, last=False):
-        """Looks once at the request that is out. pid: the program's process, whose memory map names what lies outside the
-        program; last: the run is over, and the answer is not waited for any longer."""
+        """Checks once for the requested thread locations and adds them to the sample that asked for them.
+        The memory map of pid identifies addresses outside the program. With last, the wait ends here."""
         if self.requests is None or self.out is None:
             return
         answer = self.requests.answer(last)

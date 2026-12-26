@@ -98,12 +98,12 @@ game's own settings are in its menus, as on the console.
 
 def library_asked(image):
     """the newest version of the C library a program's bytes ask for, 2.N,
-    as N (check-pc.sh reads it the same way)"""
+    as N, or 0 when none is found"""
     return max((int(version) for version in re.findall(rb"GLIBC_2\.(\d+)", image)), default=0)
 
 
 def build_name(image):
-    """the name in a program that was built with one (port/link/data_folder.c, PORT_BUILD_NAME), or None"""
+    """the name in a program's "port build: " line, or None"""
     found = re.search(rb"port build: ([A-Za-z0-9][A-Za-z0-9 .()-]*)\n", image)
     return found and found.group(1).decode("ascii")
 

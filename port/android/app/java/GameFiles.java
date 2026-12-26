@@ -27,9 +27,9 @@ final class GameFiles {
     }
 
     static final String level = "maps/*.map";
-    // The folder of the player's map packs, one folder in it for each, and the
-    // files that make one, either or both (port/runtime/map_packs.c). The game
-    // reads no deeper.
+    // The folder of the player's map packs and the files that mark a pack,
+    // either or both (port/runtime/map_packs.c). The launcher looks one or
+    // two folders below content.
     static final String content = "content";
     private static final String marker = content + "/[^/]+/([^/]+/)?patch(_v3)?\\.lvl";
     private static final int packDepth = 2;

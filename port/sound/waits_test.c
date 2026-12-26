@@ -51,6 +51,7 @@ static void wait_for_driver(void)
     sound_game_waits();
 }
 
+/* Ends the simulated driver wait and marks the game as playing again. */
 static void back(void)
 {
     sound_game_back();

@@ -44,7 +44,7 @@ static struct
 	unsigned dark_frames;
 	double dark_at;
 	int closing;    /* the close's words are given */
-	char text[128]; /* the title as last set */
+	char text[128]; /* the title as last set, apart from the close's words */
 } port_window_title;
 
 void port_window_title_ask(void)

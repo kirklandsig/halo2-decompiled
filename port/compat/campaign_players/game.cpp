@@ -28,7 +28,7 @@ void check(bool right, char const *what, long asked, long players)
 /* ---- the players' records and the units ---- */
 
 s_vehicle_record units[MOST_PLAYERS + 1];
-long blocked, refused, airborne, attempts, deleted, born, moved, turned;
+long blocked, refused, airborne, attempts, deleted, spawn_tried, moved, turned;
 real moved_to;
 bool scene, enemy_near, legendary;
 
@@ -89,13 +89,13 @@ void player_set_unit(long player_index, long index)
 		units[index & 0xffff].controlling_player = player_index;
 }
 
-/* Record each attempt to spawn a new unit. The test level has no unit types or starting places,
+/* Record which players try to spawn a new unit. The test level has no unit types or starting places,
    so only a player with a kept unit can get one back. */
 static s_tag_header_globals no_bodies;
 s_tag_header_globals *g_globals_tag = &no_bodies;
 long player_choose_spawn_location(long player_index, long, bool, bool)
 {
-	born |= 1 << (player_index & 0xffff);
+	spawn_tried |= 1 << (player_index & 0xffff);
 	return NONE;
 }
 
@@ -225,7 +225,7 @@ static void game_begin(long state, long players, long without_unit)
 	players_state()->player_count = players;
 	players_state()->reserved_unit_index = NONE;
 	players_state()->bsp_switch_player_index = NONE;
-	blocked = refused = airborne = attempts = born = moved = turned = 0;
+	blocked = refused = airborne = attempts = spawn_tried = moved = turned = 0;
 	moved_to = -1.0f;
 	deleted = NONE;
 	scene = enemy_near = legendary = false;

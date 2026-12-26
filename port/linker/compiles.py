@@ -40,10 +40,9 @@ class Compiles:
 
 
 def kept_or_built(items, keep, build, jobs, compiles=None, size=None):
-    """Yield results in input order. Call keep(item) on the calling thread and submit build(item) to the pool
-    only when keep returns None. The small reads in keep are faster on one thread.
-    If supplied, size(item) estimates build time. Submit the longest jobs first.
-    compiles optionally shares a concurrency limit with other pools."""
+    """Yields results in input order, using build(item) in parallel where keep(item) returns None and keep(item) otherwise.
+    Calls keep on the calling thread because its small reads are faster there. If size estimates build time,
+    it submits the longest jobs first. compiles optionally shares a concurrency limit with other pools."""
     items = list(items)
     got = [keep(x) for x in items]
     left = [i for i, g in enumerate(got) if g is None]

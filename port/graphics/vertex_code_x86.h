@@ -2,17 +2,17 @@
    graphics_program_code.c, as vertex_code_arm64.h is for ARM64.
 
    The code is straight-line code for one group of four vertices, run for each group of the block in turn (ebx: the
-   group's rows; esi: the groups left). Each step is the same operations on the same values in the same order as the
-   loops' (graphics_program_rows.c), the first operand of a product or a sum the one in the result's register, so each
-   part comes out the same bits, NaNs too:
+   group's rows; esi: the groups left). Each product and sum takes its operands in the loops' order
+   (graphics_program_rows.c), the first operand the one in the result's register. Where a product with zero
+   may give a NaN instead of zero, port_row_code_run can send the block back through the loops:
    - an operand is read where it lies: its row, or the constant's own memory made four-wide (the constants change
      between draws, their places do not), or no memory for a part that is always 0; its sign flipped only where the step
      negates it;
-   - each part goes to its rows as soon as it is made where no later part of the step reads what it writes, else from
-     registers once all four are made; the scalar result, read before any write, waits in a register (or in scratch rows,
-     for a move of several parts);
+   - each vector part goes to its rows as soon as it is made where no later part reads what it writes, else from
+     registers once all the needed parts are made. The scalar result, read before any write, waits in a register
+     or in scratch rows (for a move of several different parts or a call).
    - the position's temporary is output 0 itself: the loops copy output 0 into it before a step that names it and back
-     after one that writes it, and an output the step writes there too is then lost, which the code leaves out;
+     after one that writes it, except for the parts the step writes to output 0 itself.
    - the scalar operations that may need the C library go through a call, a group at a time, with the loops' own
      arithmetic.
    A group is one after another rather than each step over every group: no lane reads another's numbers, and the address
@@ -324,7 +324,7 @@ static int port_rc_indexed_inline(void)
 }
 
 /* the address register's whole numbers, made where the step that writes it stores its floats (register 0 holds them), so
-   that no step that reads a constant through it has to: each lane cut towards 0, made a float again, and 1 taken where
+   that an inline read of a constant through it need not do so. Each lane is cut toward 0, made a float again, and 1 taken where
    that float is above the lane's own (the compare gives all ones there, which is -1 as a whole number, and zeros for a
    NaN). Registers 0 to 2 are used */
 static void port_rc_whole(struct port_row_writer *c)
@@ -350,10 +350,10 @@ static void port_rc_whole(struct port_row_writer *c)
    that constant's four floats read into the lane's register, or zeros
    where the sum is no constant's number (compared as an unsigned number,
    so a negative one is none as well). A float the conversion cannot hold
-   (a NaN, or 2^31 and above in size) gives no constant's number either
-   way: the call adds the conversion's own answer for those, -2^31, and so
-   does this, less 1 for a number below -2^31, and with a constant number
-   of 0 to 255 neither sum lies in 0 to 191. The four lanes are then
+   (a NaN, a number below -2^31 or one at least 2^31) gives no constant's
+   number either way. The call adds -256, the inline code -2^31, less 1
+   for a number below -2^31. With a constant number of 0 to 255 neither
+   sum lies in 0 to 191. The four lanes are then
    turned into the four shared rows (first parts, second parts, ...), by
    moves alone, as the call's transpose does. It uses registers 0 to 5 and
    eax: nothing of the step is in a register yet. */
@@ -492,8 +492,8 @@ static void port_rc_scalar_rcc(struct port_row_writer *c, unsigned xmm)
 	port_rc_registers(c, PORT_RC_XOR, xmm, 1);
 }
 
-/* the scalar result: one value for every part in xmm (0 returned), or a part in each of the scratch rows (1); 1 to 3 are
-   used */
+/* the scalar result: one value for every part in xmm (0 returned), or each needed part in its scratch row (1).
+   Registers 1 to 3 are used */
 static int port_rc_scalar(struct port_row_writer *c, unsigned xmm)
 {
 	switch (c->step->scalar_op)
@@ -612,7 +612,7 @@ static void port_rc_look(struct port_row_writer *c)
 }
 
 /* the plan (port_row_steps, count of them) as code at `at`; 0 where a step is not taken. *end: where the code ends. The
-   room is always enough (PORT_ROW_CODE_STEP) */
+   caller reserves enough room (PORT_ROW_CODE_STEP). The writer does not check it */
 static int port_row_code_write(unsigned char *at, size_t room, int count, unsigned char **end)
 {
 	struct port_row_writer c;

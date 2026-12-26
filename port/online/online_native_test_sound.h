@@ -9,7 +9,7 @@
 struct s_sound_run
 {
 	DWORD given;      /* frames the microphone gave */
-	DWORD most;       /* the most handed to the far end at once */
+	DWORD most;       /* the most gathered at once, including lost frames */
 	bool talking;     /* the far end took the talker as talking meanwhile */
 };
 
@@ -18,7 +18,7 @@ struct s_sound_run
 static DWORD sound_crowd;
 
 /* The engine as two machines' at once: what its microphone gives comes back as the
-   far talker's, 83 ms of it together, as the game's sends bring it. The frames
+   far talker's, in batches at least 83 ms apart, as the game's sends bring it. The frames
    from lost_from up to lost_to, counted in the order they were given, are left
    out */
 static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int milliseconds, unsigned int talk_for, DWORD lost_from, DWORD lost_to,
@@ -68,8 +68,8 @@ static void sound_word(const char *spoken, const char *heard, int skip, int word
 		printf("note: word %d: %d ms later, %d of 100 alike, %d of 100 as loud\n", word, later, alike, loud);
 }
 
-/* the sound headset's two settings, read at once (the port reads them at
-   the next call after the secure layer starts) */
+/* the sound headset's two settings, read at once with an engine (the port
+   reads them at the next call for settings after the secure layer starts) */
 static void sound_settings(XHVEngine *engine, const char *microphone, const char *earpiece)
 {
 	port_test_setenv("PORT_ONLINE_HEADSET_MICROPHONE", microphone);
@@ -83,7 +83,7 @@ static void sound_settings(XHVEngine *engine, const char *microphone, const char
    writes, one at another rate, and what the stand-in for the server writes */
 static const char spoken[] = "voice-spoken.wav", heard[] = "voice-heard.wav", wrong[] = "voice-wrong.wav", played[] = "voice-played.raw";
 
-/* the far talker, with nothing of an earlier run left */
+/* the far talker registered anew, with the headset's counts kept */
 static void sound_talker_anew(XHVEngine *engine)
 {
 	engine->UnregisterRemoteTalker(test_talker(5));
@@ -192,10 +192,11 @@ static void sound_of_the_second_controller(XHVEngine *engine)
 	sound_talker_anew(engine);
 	engine->DoWork();
 	check(test_headset(engine, 1) && !test_headset(engine, 0), "sound: with the second controller named, that one has the headset alone");
-	DWORD first_port = test_voice.frames[0], second_port = test_voice.frames[1];
+	DWORD first_port_frames = test_voice.frames[0], second_port_frames = test_voice.frames[1];
 	s_sound_run run = sound_run(engine, five, 2200, 1700, 0, 0, 1);
 	sound_settings(engine, spoken, NULL);
-	check(run.given >= 35 && test_voice.frames[1] - second_port == run.given && test_voice.frames[0] == first_port,
+	check(run.given >= 35 && test_voice.frames[1] - second_port_frames == run.given &&
+			test_voice.frames[0] == first_port_frames,
 		"sound: its microphone's frames are the second controller's");
 	sound_word(spoken, heard, 44, 0, 80, "sound: and its earpiece plays the far talker");
 }
@@ -232,6 +233,7 @@ static void sound_of_a_talker_off_the_headset(XHVEngine *engine)
 static BYTE message[0x499a];
 static DWORD message_size;
 
+/* Checks that the sound headset records a voice message and plays it back on the earpiece. */
 static void sound_of_voice_mail(XHVEngine *engine)
 {
 	int sounding = 0;
@@ -336,7 +338,8 @@ static void sound_through_the_server(XHVEngine *engine)
 	port_test_remove(stacks);
 }
 
-/* no server, and then no settings */
+/* Checks that the headset stays present but silent without a sound server
+   and disappears when its settings are removed. */
 static void sound_with_no_server(XHVEngine *engine)
 {
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", NULL);

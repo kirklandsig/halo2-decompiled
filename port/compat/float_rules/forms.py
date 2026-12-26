@@ -1,0 +1,127 @@
+"""port/compat/float_rules/forms.py: the lines of clang's intermediate form that the rules ask about,
+and the names and numbers in them."""
+
+import os
+import re
+import struct
+
+NAME = r'%(?:"[^"]*"|[-\w$.]+)'
+VALUE = r'(?:%s|[-+.\w]+)' % NAME
+FLAG = r'(?:(?:nnan|ninf|nsz|arcp|contract|afn|reassoc|fast) )*'
+LABEL = re.compile(r'^("[^"]*"|[-\w$.]+):')
+DEFINE = re.compile(r'^define [^\n]*\{(?:[^\n]*)$')
+TOKEN = re.compile(NAME)
+BINARY = re.compile(r'^  (%s) = (fadd|fsub|fmul|fdiv) (%s)float (%s), (%s)(.*)$' % (NAME, FLAG, VALUE, VALUE))
+NEGATE = re.compile(r'^  (%s) = (fneg) (%s)float (%s)(.*)$' % (NAME, FLAG, VALUE))
+INTRINSIC = re.compile(r'^  (%s) = ((?:tail |notail )?call) (%s)float @llvm\.(fabs|sqrt|fmuladd)\.f32\((.*?)\)(.*)$' % (NAME, FLAG))
+COMPARE = re.compile(r'^  (%s) = fcmp (%s)(\w+) float (%s), (%s)(.*)$' % (NAME, FLAG, VALUE, VALUE))
+NARROW = re.compile(r'^  (%s) = fptrunc (%s)double (%s) to float(.*)$' % (NAME, FLAG, VALUE))
+WIDEN = re.compile(r'^  (%s) = fpext (%s)float (%s) to double(.*)$' % (NAME, FLAG, VALUE))
+FROM_INTEGER = re.compile(r'^  (%s) = (sitofp|uitofp) ((?:nneg )?)(i\d+) (%s) to float(.*)$' % (NAME, VALUE))
+# a whole number of which only the low byte is used: made a byte, or masked
+LOW_BYTE = re.compile(r'^  %s = (?:trunc (?:nuw |nsw )*i32 %s to i8|and i32 %s, 255)(?:$|,| )' % (NAME, NAME, NAME))
+TO_INTEGER = re.compile(r'^  (%s) = (fptosi|fptoui) float (%s) to (i\d+)(.*)$' % (NAME, VALUE))
+CALL = re.compile(r'^  (%s) = ((?:tail |notail |musttail )?call) ([^@%%(]*?)\bfloat ((?:@(?:"[^"]*"|[-\w$.]+)|%s)\(.*)$' %
+                  (NAME, NAME))
+RETURN = re.compile(r'^  ret float (%s)(.*)$' % VALUE)
+PHI = re.compile(r'^  (%s) = phi (%s)float (\[.*\])(.*)$' % (NAME, FLAG))
+# a step that clang has taken out of an arm, and its choice of a number that changes nothing for the other arm: the names say so
+ONE_ARM = {"mul": ("fmul", "1.000000e+00"), "div": ("fdiv", "1.000000e+00"), "add": ("fadd", "-0.000000e+00"),
+           "sub": ("fsub", "0.000000e+00")}
+STEP_OF_TWO = re.compile(r'^  (%s) = (fadd|fsub|fmul|fdiv) (%s)float (%s), (%s)$' % (NAME, FLAG, VALUE, VALUE))
+CHOICE = re.compile(r'^  (%s) = select (%s)i1 (%s), float (%s), float (%s)(.*)$' % (NAME, FLAG, VALUE, VALUE, VALUE))
+VARIABLE = re.compile(r"(?:\.\d+|^cond\d*)(?:\.i\d*)*$")
+MERGED = re.compile(r'(?:^|\.)(?:storemerge|sink)\d*(?:\.|$)')
+EDGES = re.compile(r'\[ ([^\[\]]*?), (%s) \]' % NAME)
+EDGE = re.compile(r'\[ (%s), (%s) \]' % (VALUE, NAME))
+LEADS = re.compile(r'^  br label %("[^"]*"|[-\w$.]+)')
+FLOAT_RESULT = re.compile(r'^((?:define|declare) [^@]*?)\bfloat (@(?:"[^"]*"|[-\w$.]+)\()')
+ANY_CALL = re.compile(r'^  (?:%s = )?(?:tail |notail |musttail )?(?:call|invoke) ' % NAME)
+CALLEE = re.compile(r'@("[^"]*"|[-\w$.]+)\(')
+DECORATED = re.compile(r'(?:\\01)?\?(\w+)@(?:(\w+)@)?@')
+with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "float_returns.txt")) as names:
+    # the functions that hand their float back rounded, a class's as CLASS::FUNCTION
+    ROUNDED_RESULTS = {line.strip() for line in names if line.strip() and not line.startswith("#")}
+# these the console's compiler writes in place, or hands values over to on the float unit: nothing is stored for them
+MATHEMATICAL = ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "fabs", "exp", "log", "log10", "pow", "fmod")
+# (and by the names compat/math.h gives them, which clang writes as they are where it adds no underscore of its own)
+IN_PLACE = {before + name for name in MATHEMATICAL for before in ("", "port_x87_", "\\01port_x87_", "\\01_port_x87_")}
+TURNS = re.compile(r"^  %s = icmp (?:eq|ne|ult|slt|ule|sle) i\d+ %s, [1-8]$" % (NAME, NAME))
+LOADED = re.compile(r"^  (%s) = load float, ptr (%s)?" % (NAME, NAME))
+LOAD = re.compile(r"^  %s = load float, ptr ((?:%s|@(?:\"[^\"]*\"|[-\w$.]+)))," % (NAME, NAME))
+PLACE = re.compile(r"^  (%s) = getelementptr [^,]*, ptr (%s)," % (NAME, NAME))
+STORE = re.compile(r'^  store float (%s), ptr ((?:%s|@(?:"[^"]*"|[-\w$.]+))),' % (NAME, NAME))
+WIDENED = re.compile(r"^  (%s) = fpext (?:%s)float (%s) to double" % (NAME, FLAG, NAME))
+RESULT = re.compile(r"^  (%s) = " % NAME)
+MATHS = re.compile(r'^  %s = (?:tail |notail )?call [^@]*\bdouble @"?(?:llvm\.|(?:\\01_?)?port_x87_)?(?:%s)(?:\.f64)?"?\(' % (
+    NAME, "|".join(MATHEMATICAL)))
+PLAIN = re.compile(r"^  %s = (?:fpext|fptrunc|fadd|fsub|fmul|fdiv|fneg|"
+                   r"(?:tail )?call [^@]*(?:float|double) @llvm\.fabs\.) ?" % NAME)
+IN_DOUBLE = re.compile(r"^  (%s) = (fadd|fsub|fmul|fdiv|fneg) (%s)double (%s)(?:, (%s))?(.*)$" % (NAME, FLAG, VALUE, VALUE))
+DIVISION = re.compile(r"^  (%s) = fdiv (%s)(float|double) (%s), (%s)(.*)$" % (NAME, FLAG, VALUE, VALUE))
+
+
+def plain(name):
+    return name[1:].strip('"')
+
+
+def number(text, kind):
+    """The value of a constant of the intermediate form, or None."""
+    try:
+        if text.startswith("0x"):
+            return struct.unpack(">d", bytes.fromhex(text[2:].rjust(16, "0")))[0]
+        return float(text)
+    except (ValueError, struct.error):
+        return None
+
+
+def written(value, kind):
+    """A number as a constant of the intermediate form: a float's too has the digits of a double."""
+    if kind == "float":
+        value = struct.unpack("f", struct.pack("f", value))[0]
+    return "0x" + struct.pack(">d", value).hex().upper()
+
+
+def gives_rounded(line):
+    """Whether the function that a line calls or defines hands its float back rounded, in a register of SSE"""
+    callee = CALLEE.search(line)
+    name = DECORATED.match(callee.group(1).strip('"')) if callee else None
+    return bool(name) and "::".join(filter(None, (name.group(2), name.group(1)))) in ROUNDED_RESULTS
+
+
+def is_call(line):
+    """Whether a line is a call of a function or an assembly block of the game's, before allowing for functions written in
+    place. Not an intrinsic or an instruction of the port's own without side effects, such as the root of
+    compat/xmmintrin.h and PORT_ROUNDED"""
+    return bool(ANY_CALL.match(line)) and "@llvm." not in line and ' asm "' not in line
+
+
+def is_vector_root(line):
+    """Whether a line is the root of a vector call (sqrtss): the instruction, or on ARM the intrinsic without the mark of the
+    game's own arithmetic. A value waits through it on the unit, but not if it has to last over a branch as well"""
+    return ' asm "sqrtss ' in line or " call float @llvm.sqrt.f32(" in line
+
+
+def written_in_place(lines):
+    """The functions of a file whose call the console's compiler replaces by their lines, so that nothing is stored for it:
+    those defined in a class or marked inline that clang's first run left as calls, if they call only others written in
+    place, but for those of float_returns.txt, which the console calls."""
+    calls, name = {}, None
+    for line in lines:
+        if name is None:
+            m = DEFINE.match(line) and " linkonce_odr " in line and not gives_rounded(line) and CALLEE.search(line)
+            if m:
+                name = m.group(1).strip('"')
+                calls[name] = set()
+        elif line == "}":
+            name = None
+        elif is_call(line):
+            m = CALLEE.search(line)
+            calls[name].add(m.group(1).strip('"') if m else None)
+    # (compat/xmmintrin.h's functions for the two approximate reciprocals are one instruction on the console)
+    found, more = IN_PLACE | set(re.findall(r"\?port_reciprocal(?:_root)?@@[^\"(]*", "\n".join(lines))), True
+    while more:
+        now = {n for n, called in calls.items() if n not in found and called <= found}
+        found |= now
+        more = bool(now)
+    return found

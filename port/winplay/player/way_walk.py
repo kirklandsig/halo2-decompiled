@@ -35,7 +35,7 @@ CROUCH, CROUCH_REACH = 8, 8     # the crouch button's hold in a crouched jump, t
 # At the run-up, compare the distance to the landing with the length of the jump leg.
 # Allow UNDER less or OVER more. PUSHES limits the adjustments and SHARE is the minimum stick deflection.
 RUN_UP_UNDER, RUN_UP_OVER, RUN_UP_PUSHES, RUN_UP_SHARE = 0.15, 0.1, 8, 0.4
-EDGE_READS = 6                  # the longest push on a planned way by edges
+EDGE_READS = 6                  # the most reads of a single walking leg on a planned way by edges
 RUN_READS, RUN_LEVEL = 20, 0.35     # a push over several places: so long at most, between places no further apart in height
 RUN_REST = 30.0                 # seconds a run waits for a full shield before it begins,
 REST_FALL = 0.05                # unless it falls by so much more: somebody shoots at the place
@@ -70,7 +70,7 @@ class WayWalk:
     """The pushes along the kept way."""
 
     def follow_way(self, view, pad, now, second, r):
-        """One push along the way, or a wait on it; False once the way has ended."""
+        """One push along the way, or a wait on it. An ambush timeout ends the way but returns True."""
         if self.ambush_step(view, pad, now, second, r) or self.press_step(view, pad, now, second, r):
             return True
         k, u = self.kept, r["unit centre"]
@@ -199,7 +199,7 @@ class WayWalk:
     # ---- off the way
 
     def pushed_off(self, k, u, second, r):
-        """A unit far from the way on every side: the way is joined where it is near, or ends, and one is planned."""
+        """A unit far from both ends of its leg: the way is joined where it is near, or ends."""
         places, at = k["places"], k["at"]
         if self.planner is None or not at or self.retreat is not None or flat(places[at - 1], places[at]) > LEVEL_TRACK_GAP or \
                 min(flat(u, places[at]), flat(u, places[at - 1])) <= WAY_FLUNG:
@@ -243,7 +243,7 @@ class WayWalk:
         k["at"], k["fails"] = j, 0
 
     def dropped_off(self, k, u, ride, second, r):
-        """Whether the unit is under the way on a floor it has no place on: then the way ends."""
+        """Whether the unit is under its leg with no nearby place of the way at its height: then the way ends."""
         places, at = k["places"], k["at"]
         low = min(places[max(0, at - 1)][2], places[at][2])
         if ride or u[2] >= low - STUCK_DROP or any(
@@ -300,7 +300,7 @@ class WayWalk:
         return False
 
     def note_things(self, things, note, second, r):
-        """What stands on the leg that held the unit: the planner keeps clear of it from now on."""
+        """What stands on the leg that held the unit: the planner tries to keep clear of the last THINGS_KEPT."""
         if not things:
             return
         note["held by"] = [[kind, index, self.frame_place(at), round(size, 2)] for kind, index, at, size in things]
@@ -384,7 +384,7 @@ class WayWalk:
         if s.jump:
             note["jumps"] = note.get("jumps", 0) + 1
         want = off(angles(r["direction"])[1], bearing(u, goal))
-        # near a fast vehicle, and on a "dash" way, the stick stays over from push to push
+        # on a run near a fast vehicle, or on a "dash" way, the stick stays over from push to push
         wary = self.wary(second) and bool(k["runs"][at])
         dashed, most = wary or k["runs"][at] == "dash", WARY_READS if wary else DASH_READS
         if wary and not s.jump:

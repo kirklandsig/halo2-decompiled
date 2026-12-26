@@ -80,7 +80,8 @@ def throws(before, seen, after):
 
 
 def lights(before, seen, after):
-    """Check for a change at any reading. In bright areas the game turns the light off after four seconds."""
+    """Checks whether the player's light changes state at any reading during or after the press.
+    With the global light switch off, the light goes out after four seconds."""
     return None if any(r.light != before.light for r in seen + [after]) else \
         "the light stays %s" % ("on" if before.light else "off")
 

@@ -30,8 +30,8 @@ int port_android_show(const struct port_frame *frame)
 }
 void port_android_screen_driver(int answers) { (void)answers; }
 
-/* Four writers share one unbuffered stream. Delay each callback so the
-   assertion catches a second writer entering before the first leaves. */
+/* Checks that the shared log stream calls only one writer callback at a time.
+   The callback delays its return to catch another writer entering before it leaves. */
 static int write_chunk(void *cookie, const char *bytes, int size)
 {
 	atomic_int *inside = cookie;

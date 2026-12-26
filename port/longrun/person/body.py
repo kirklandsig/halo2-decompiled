@@ -11,13 +11,13 @@ USE, FREE_SEAT, TURN_OVER = 3, 5, 8                     # use a switch, take an 
 SCORES = "g_game_engine_local_state"                    # how far the list of scores is open, a byte a player
 
 # ---- the game's things: a table of 12 bytes each, the kind at +3 and the record's address at +8
-OBJECTS, POOL_COUNT, POOL_DATA = "g_object_headers", 0x38, 0x44
+OBJECTS, POOL_HIGH_WATER, POOL_DATA = "g_object_headers", 0x38, 0x44
 WEAPON, VEHICLE, SWITCH = 2, 1, 8                       # three of the kinds
-PARENT, PLACE, ROOF, SPEED = 0x14, 0x64, 0x7c, 0x88     # carrier, position, up vector and velocity
+PARENT, PLACE, ROOF, VELOCITY = 0x14, 0x64, 0x7c, 0x88  # carrier, position, up vector and velocity
 FLAGS, SITS, HELD, WEAPONS, GRENADES = 0x134, 0x1fc, 0x212, 0x218, 0x23e        # in a body's
 LIGHT = 1 << 29                                         # (the flag of a body whose light is on)
-ROUNDS, SPENT = 0x22a, 0x184                            # reserve and loaded rounds, then charge spent at SPENT
-PUT_DOWN_BY, BARREL_WORKS = 0x14c, 0x1a5                # last body to drop the weapon, barrel state (0 when idle)
+ROUNDS, CHARGE_SPENT = 0x22a, 0x184                     # reserve and loaded rounds, and the share of a charge spent
+IGNORED_BODY, BARREL_WORKS = 0x14c, 0x1a5               # body ignored for a while after a drop, barrel state (0 when idle)
 TURNS_GROUP = 0x13c                                     # in a switch's: the group of things it turns
 GROUPS, GROUP_SIZE = "g_device_groups", 12              # all of those groups: a number, its marks and where it stands
 
@@ -63,7 +63,7 @@ class Reading:
         self.rides, = struct.unpack_from("<i", body, PARENT)
         self.sits, = struct.unpack_from("<h", body, SITS)
         self.place = struct.unpack_from("<3f", body, PLACE)
-        self.speed = math.hypot(*struct.unpack_from("<2f", body, SPEED))
+        self.speed = math.hypot(*struct.unpack_from("<2f", body, VELOCITY))
         self.light = bool(struct.unpack_from("<I", body, FLAGS)[0] & LIGHT)
         self.right, self.left = struct.unpack_from("<2b", body, HELD)
         self.weapons = struct.unpack_from("<4i", body, WEAPONS)
@@ -79,13 +79,13 @@ class Reading:
 
     def loaded(self, hand):
         """Return loaded rounds minus charge spent, or None for an empty hand or unreadable weapon.
-        For a charge weapon the value is negative and falls as the weapon fires."""
+        For a charge weapon the value starts at zero and falls as the weapon fires."""
         slot = self.right if hand == "right" else self.left
         return round(self.rounds[slot][1] - self.rounds[slot][2], 3) if slot >= 0 and self.rounds[slot] else None
 
 
 def thing(memory, table, handle):
-    """An object's address by its handle, or None."""
+    """An object's address by its handle, or None. The slot's salt is not checked."""
     return memory.word(table + (handle & 0xffff) * 12 + 8) if table and handle not in (None, -1) else None
 
 
@@ -110,4 +110,4 @@ def definition(memory, record):
 def rounds(memory, address):
     """Return (reserve rounds, loaded rounds, charge spent), or None if the round counts are unreadable."""
     raw = memory.bytes(address + ROUNDS, 4) if address else None
-    return struct.unpack("<2h", raw) + (memory.word(address + SPENT, "<f") or 0.0,) if raw else None
+    return struct.unpack("<2h", raw) + (memory.word(address + CHARGE_SPENT, "<f") or 0.0,) if raw else None

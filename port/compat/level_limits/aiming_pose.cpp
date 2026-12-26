@@ -1,0 +1,94 @@
+// The poses with which a character aims, one for each direction. Between two of them the game mixes both. These poses
+// are made to be laid over another animation. A level that somebody changed can have one here that stands for itself.
+
+/* Without the port's part a place is reached that the source calls unreachable. The port reports that, and a report
+   would count as a failure to build. */
+#undef __assume
+#define __assume(e) ((void)0)
+
+#include "../../../src/animation_node_sampling.cpp"
+#include "../network_limits/limits.h"
+
+enum { NODES = 40, CODEC = 2, PACKED = 16, FLAGS = (NODES + 31) / 32 * 4 };
+
+s_animation_output *g_animation_decode_output;
+long g_animation_rotation_channel_index, g_animation_translation_channel_index, g_animation_scale_channel_index;
+
+/* Every node stands upright, as many yards to the east as its number says, and ten yards farther in the second pose. */
+void animation_codec_uncompressed_rotation_sample()
+{
+	memset(&g_animation_decode_output->rotation, 0, sizeof(g_animation_decode_output->rotation));
+	g_animation_decode_output->rotation.w = 1.0f;
+}
+void animation_codec_uncompressed_translation_sample()
+{
+	g_animation_decode_output->position.i =
+		(real)(g_animation_translation_channel_index + 10 * g_sampling_settings.frame_index);
+	g_animation_decode_output->position.j = g_animation_decode_output->position.k = 0.0f;
+}
+void animation_codec_uncompressed_scale_sample() { g_animation_decode_output->scale = 1.0f; }
+
+static s_animation animation;
+static s_animation_data_sizes sizes;
+static byte packed[PACKED + 3 * FLAGS];
+
+s_animation *animation_graph_resolve_and_request(s_graph_tag *, c_animation_in_graph) { return &animation; }
+void animation_graph_get_codec_input(s_animation_data *data, s_graph_tag *, c_animation_in_graph)
+{
+	data->data = packed;
+	data->sizes = &sizes;
+	data->node_count = NODES;
+	data->frame_count = animation.frame_count;
+}
+
+static short other_numbers[NODES];
+static byte every_node[FLAGS];
+
+/* Tells whether every node comes to lie this share of the way from the first pose to the second. */
+static bool aims(byte type, real share, bool other_body)
+{
+	static s_graph_inheritance body;
+	s_aiming_screen screen = { 0.0f, 0.0f, 0, 0, 0.0f, 1.0f, 0, 1 };
+	s_animation_output *nodes = (s_animation_output *)memory_before_a_wall(NODES * sizeof(s_animation_output));
+	c_animation_in_graph id;
+	bool right = true;
+
+	body.node_map = other_numbers;
+	body.node_map_flags = every_node;
+	body.root_z_scale = 1.0f;
+	animation.type = type;
+	for (long i = 0; i < NODES; i++)
+	{
+		nodes[i].rotation.w = 1.0f;
+		nodes[i].scale = 1.0f;
+	}
+	animation_sample_aiming_screen(&screen, NULL, id, NODES, 0.0f, share, 1.0f, other_body ? &body : NULL, NULL,
+		(real_quaternion_transform *)nodes);
+	for (long i = 0; i < NODES; i++)
+	{
+		s_animation_output *node = &nodes[other_body ? NODES - 1 - i : i];
+
+		right = right && fabs(node->position.i - ((real)i + 10.0f * share)) < 0.001f && node->position.j == 0.0f &&
+			fabs(node->rotation.w - 1.0f) < 0.001f && node->scale == 1.0f;
+	}
+	return right;
+}
+
+static void port_test(void)
+{
+	packed[0] = CODEC;
+	memset(packed + PACKED, 0xff, 3 * FLAGS);
+	memset(every_node, 0xff, FLAGS);
+	for (long i = 0; i < NODES; i++)
+		other_numbers[i] = (short)(NODES - 1 - i);
+	sizes.animated_data_size = PACKED;
+	animation.frame_count = 2;
+	animation.node_count = NODES;
+
+	limit_check(aims(_animation_type_overlay, 0.25f, false), "a pose over another one is mixed from two");
+	limit_check(aims(_animation_type_overlay, 0.25f, true), "so it is with the poses of another body");
+	limit_check(aims(_animation_type_base, 0.0f, false), "one that stands for itself is taken as it is");
+	limit_check(aims(_animation_type_base, 0.25f, false), "it is mixed from two as well");
+	limit_check(aims(_animation_type_base, 0.75f, true), "also with the poses of another body");
+	limit_check(aims(_animation_type_overlay, 0.5f, false), "the next one is right again");
+}

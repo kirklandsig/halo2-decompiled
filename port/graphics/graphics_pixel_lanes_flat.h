@@ -6,13 +6,13 @@
    usually start at the same mip level. PORT_W(flat_two) also handles
    two adjacent starting levels. Each lane can blend in the next level.
 
-   A return of 1 means OUT holds the result. A return of 0 leaves the
-   counts unchanged so the caller can retry with the general reader.
+   A return of 1 means OUT holds the result. A return of 0 may change
+   OUT but leaves the counts unchanged so the caller can retry with the general reader.
    That reader can choose a different level for every lane. */
 
 #if PORT_WIDE_LANES == 8
 /* Repeating byte N three times gives N * (2^24 - 1) / 255, an integer
-   a float holds exactly. Adding 2^-24 of that number in one fused step
+   a float holds exactly. Adding 2^-24 of that number with one rounding
    gives the rounded value of N / 255 scaled by 2^24. port_wide_begin
    checks all 256 bytes.
 
@@ -97,8 +97,8 @@ static inline __attribute__((always_inline)) int PORT_W(flat_level)(struct port_
 		x1 &= port_w_splati(l->wrap_u);
 		y0 &= port_w_splati(l->wrap_v);
 		y1 &= port_w_splati(l->wrap_v);
-		/* (every lane on its first texel's centre, as a pass that copies
-		   pixel for pixel: that texel alone) */
+		/* (every lane gives its first texel all the weight, as a pass
+		   that copies pixel for pixel: that texel alone) */
 		if (linear_bits && PORT_W(none)((wide_vec)((wide_ivec)a | (wide_ivec)b)))
 			linear_bits = 0;
 		if (!PORT_W(beside)(l, (__m256i)x0, (__m256i)x1, (__m256i)y0, (__m256i)y1, !linear_bits, t->rows_words, words))

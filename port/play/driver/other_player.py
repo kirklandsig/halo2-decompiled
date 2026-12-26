@@ -6,7 +6,7 @@ never shoots and takes no weapon: a run shows what the game does with a player w
 calls look() at each sample; the lines it sends go into the run's script."""
 import math
 
-from driver.geometry import bearing, half_turn
+from driver.geometry import DEEP, TO_THE_RIM, bearing, half_turn
 from driver.look import move_stick
 from driver.watches import other_specs, triple
 
@@ -29,7 +29,7 @@ ASIDE, TURN, SIDES = 120, 24, 6
 KEPT = 80                                   # so many of the places it has come by are kept
 
 # a seat beside the first one: the sides of the vehicle it tries, in degrees from its front; how far off it walks round
-# it, and how near its middle it goes (a seat is taken from within 1.25 of its marker: vehicle_seat_accepts_approach;
+# it, and how near its middle it goes (each seat sets its entry distance from its marker: vehicle_seat_accepts_approach;
 # nearer, it climbs onto the hood)
 CAR_SIDES, CAR_OFF, CAR_NEAR = (-90, 90, 180, -45, 45, -135, 135), 2.4, 1.0
 # so near the first one it leaves the trail for a seat; how far off that one it still goes on with it, and how far off
@@ -48,10 +48,14 @@ ACTION = "press x-button 35t"
 
 
 class OtherPlayer:
-    """Its places: "own" where it is, "first" where the first player is, "trail" the places between them, "past" those
-    of the first one's way that it has come by, "back" the place that it went back to one of them for. "sits" is its
-    seat as (what it sits in, the seat, what that is on), "car" the vehicle it goes to, "refused" those it got into by
-    no side, "air" its flight, "behind" whether the first player has flown off without it."""
+    """Controls another player's gamepad to follow the first player on foot or in a vehicle.
+    "own" and "first" give the follower's and first player's positions. "trail" holds the places still to follow
+    and "past" the recent places passed or skipped. "back" marks the target that last prompted backtracking.
+    "foot" marks the bottom of a deep drop ahead or below.
+
+    "sits" records what the unit sits in, the seat and what that object sits on. "car" tracks the vehicle
+    the follower tries to board. "refused" lists handles of vehicles it gives up on or that have only one
+    player seat. "air" tracks its flight. "behind" says whether the first player flies off without it."""
 
     def __init__(self, send, log, pad):
         self.send_lines, self.log, self.pad, self.name, self.specs = send, log, pad, NAMES[pad], other_specs(pad)
@@ -64,7 +68,7 @@ class OtherPlayer:
     def forget(self):
         """The level begins anew: whoever had fallen has a unit again, and nobody has walked anywhere."""
         self.trail, self.last, self.first, self.own, self.gone = [], None, None, None, None
-        self.past, self.back = [], None
+        self.past, self.back, self.foot = [], None, None
         self.toward, self.nearest, self.aside, self.hopped = None, (0.0, 0), (0, 0.0), -1000
         self.car, self.refused, self.out_at, self.air, self.behind = None, [], -1000, None, False
 
@@ -214,7 +218,7 @@ class OtherPlayer:
     # ---- the sticks
 
     def push(self, x, y, more=()):
-        """The move stick, sent only when it changes: what the game holds stays until then."""
+        """The move stick, sent when it changes or with more steps: what the game holds stays until then."""
         if (x, y) != self.stick or more:
             self.stick = x, y
             self.send("stick left %.2f %.2f" % move_stick(x, y), *more)
@@ -269,11 +273,22 @@ class OtherPlayer:
             x, y = round(y * self.aside[1], 1) + 0.0, round(-x * self.aside[1], 1) + 0.0
         elif held > HELD and tick - self.hopped > HOP:
             self.hopped, more = tick, ["tap a-button"]
+        if self.goes_deep(at):
+            x, y = 0.5 * x, 0.5 * y
         self.push(x, y, more)
 
+    def goes_deep(self, at):
+        """Whether it is at the rim of a deep drop of the trail, or in the air over its foot."""
+        near = [p for p in self.trail[:6] if math.dist(p[:2], at[:2]) < TO_THE_RIM + STEP and at[2] - p[2] > DEEP]
+        if near:
+            self.foot = near[-1]
+        elif self.foot and at[2] - self.foot[2] < LEVEL:
+            self.foot = None
+        return self.foot is not None
+
     def held_at(self, seconds, tick, at, to):
-        """No nearer to a place of the trail for so long: a step to one side of it, then to the other for longer, SIDES
-        of them; then, once for each such place, back to the nearest it has come by at its own height, and the way from
+        """No nearer to a place of the trail for so long: steps to either side in turn, each pair longer, SIDES
+        of them; then, unless it last went back for this place, back to the nearest it has come by at its own height,
         there once more; else the trail's next places are taken. Fallen off beside a ramp, say, onto the floor it leads
         to, it goes on from where the trail comes to that height."""
         here = next((i for i, p in enumerate(self.trail) if abs(p[2] - at[2]) < LEVEL), None) if self.sides >= 2 and \
@@ -296,7 +311,7 @@ class OtherPlayer:
 
     @staticmethod
     def inside(b, at):
-        """The place of a volume's box nearest to that one, INSET from its sides."""
+        """The nearest place between the sides of a volume's box, INSET from them, at the same height in the box."""
         p = list(at)
         for way, long in zip(b[:2], b[4]):
             v = sum((at[i] - b[3][i]) * way[i] for i in range(3))
@@ -307,7 +322,7 @@ class OtherPlayer:
     # ---- into a seat
 
     def comes(self, handle, first):
-        """Whether it is on its way to a seat in the first one's vehicle."""
+        """Whether the first player should wait for it to take a seat in the vehicle."""
         return self.own is not None and handle not in self.refused and \
                 (self.sits is None or handle not in (self.sits[0], self.sits[2])) and \
             math.dist(self.own, first) < CAR_FAR
@@ -393,7 +408,7 @@ class OtherPlayer:
         return None
 
     def look_for_seat(self, tick, at, faces, c, place, turn):
-        """The view at the vehicle's middle, then beside it, two pushes for each; then the next side."""
+        """The view at the vehicle's middle, then beside it, up to two pushes for each; then the next side."""
         side = half_turn(bearing(at, place) - bearing((0.0, 0.0), faces) + CAR_LOOKS[c["n"]])
         up = -15.0 - self.pitch(faces)
         if turn is not None and (abs(side) > 12.0 or abs(up) > 25.0) and c["turns"] < 2:

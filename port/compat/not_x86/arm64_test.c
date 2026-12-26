@@ -1,6 +1,6 @@
-/* Check calls between native AArch64 C and game code with four-byte
-   pointers. The C side calls arm64_test_game.cpp and the game's array
-   sort. Both call back into C using memory and stacks below 4 GB. */
+/* The native AArch64 C side of the test of calls to and from game code with four-byte pointers.
+   It calls arm64_test_game.cpp and the game's array sort. Both call back into C
+   using memory and stacks below 4 GB. */
 #include <pthread.h>
 #include <semaphore.h>
 #include <stdint.h>
@@ -23,7 +23,7 @@ static void check(const char *what, int good)
 #define LOW(pointer) ((uint32_t)(uintptr_t)(pointer))
 #define HIGH(type, address) ((type *)(uintptr_t)(address))
 
-int game_pointer_size(void);
+int game_pointer_and_record_sizes(void);
 int game_compare(const void *, const void *, unsigned long long);
 void game_take(struct test_values *out, TEST_VALUES);
 typedef void take_function(struct test_values *out, TEST_VALUES);
@@ -34,6 +34,8 @@ int game_index(const int *numbers, int index, _Bool twice);
 int game_sum(const struct test_record *record);
 struct test_record *game_records(void);
 int game_sum_of_own_stack(void);
+double game_half(float value) __asm__("?game_half~~YAMM~Z");
+double game_half_and_one(float value) __asm__("?game_half_and_one~~YAMM~Z");
 struct test_three game_three(struct test_three a, float by);
 int game_two(int a_a, int a_b, int b); /* the game's side takes the record's words one by one */
 void game_ten(struct test_ten *result, int first); /* and writes a record where a first pointer says */
@@ -57,6 +59,8 @@ void c_take(struct test_values *out, TEST_VALUES)
 	*out = v;
 }
 
+float c_half(float value) { return value / 2; }
+
 int c_sum(const struct test_record *record)
 {
 	int sum = 0;
@@ -71,7 +75,7 @@ __asm__(".text\n"
 	"c_dirty_bool: cmp w0, #0\n cset w0, ne\n movk w0, #0xabcd, lsl #16\n movk x0, #0x1234, lsl #32\n ret\n"
 	"c_dirty_short: movk w0, #0x7777, lsl #16\n ret\n"
 	"c_dirty_byte: and w0, w0, #0xff\n orr w0, w0, #0xff00\n ret\n"
-	/* game_index(numbers, index, twice) with the other bits of each register set */
+	/* game_index(numbers, index, twice) with extra bits set above index and twice */
 	"dirty_index: movk x1, #0x5a5a, lsl #48\n and w2, w2, #1\n orr w2, w2, #0xff00\n b game_index\n");
 int dirty_index(const int *numbers, int index, _Bool twice);
 
@@ -94,7 +98,7 @@ static void memory_and_sizes(struct test_record *records)
 	int here = 0;
 	check("the game passes only the low word of a length", !game_compare("ax", "ay", 0x100000001ull));
 	check("a pointer has 8 bytes here and 4 in the game's code, a record 12 on both sides",
-		sizeof(void *) == 8 && sizeof(struct test_record) == 12 && game_pointer_size() == 4 + 16 * 12);
+		sizeof(void *) == 8 && sizeof(struct test_record) == 12 && game_pointer_and_record_sizes() == 4 + 16 * 12);
 	check("memory, a variable on the stack and a function lie below 4 GB", (uintptr_t)records >> 32 == 0 &&
 		(uintptr_t)&here >> 32 == 0 && (uintptr_t)by_key >> 32 == 0 && records);
 }
@@ -223,6 +227,12 @@ static void detached_stacks(void)
 	check("reuse detached stacks after their threads finish", i == runs);
 }
 
+static void returned_floats(void)
+{
+	check("a float of a C++ function, a double here", game_half(5) == 2.5);
+	check("a float of a C function, and of a C++ function that calls it", game_half_and_one(5) == 3.5);
+}
+
 static void records_by_value(void)
 {
 	struct test_three three = { 1, 2, 3 };
@@ -280,6 +290,7 @@ int main(void)
 	free(records);
 	stack_reuse();
 	detached_stacks();
+	returned_floats();
 	records_by_value();
 	any_number_of_values();
 	before_main();

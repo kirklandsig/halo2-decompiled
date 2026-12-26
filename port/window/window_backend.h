@@ -1,7 +1,8 @@
 /* port/window/window_backend.h: what the window's common part (window.c and the
    files of window_parts.h) and a backend say to each other. A backend is one way of
    making a window: window_library.c by the host's window library on Linux,
-   window_system.c by Windows's own calls. It fills in the calls of struct
+   window_system.c by Windows's own calls, port/android/host/window.c in the
+   window that Android gives the app. It fills in the calls of struct
    port_window_backend, and turns the system's events into calls of
    port_window_on_key and those after it.
 
@@ -74,7 +75,7 @@ struct port_window_backend
 };
 
 /* the window's title as it opens (window_title.c has what comes to stand beside it). With
-   the build's name, where it was given one (demo.py --build-name), so that a player's
+   the build's name, where given one (port/link/player_folder.py --build-name), so that a player's
    picture of the window says which build it is of */
 #ifdef PORT_BUILD_NAME
 #define PORT_WINDOW_TITLE "Halo 2 (native port), " PORT_BUILD_NAME
@@ -122,7 +123,7 @@ unsigned long port_window_system_asked_again(void);
 void port_window_on_message_time(unsigned milliseconds);
 void port_window_on_key(unsigned key, int down);
 void port_window_on_button(unsigned button, int down); /* 1 left, 2 middle, 3 right, 4 and 5 the side buttons */
-void port_window_on_motion(int dx, int dy);           /* relative, in pixels; y down */
+void port_window_on_motion(int dx, int dy);           /* relative, in pixels or raw mouse counts, y down */
 void port_window_on_wheel(int steps);                 /* positive away from the player */
 void port_window_on_focus(int gained);
 void port_window_on_resize(void); /* the inside changed size, or a part of it was uncovered */
@@ -152,11 +153,12 @@ int port_window_level_ticks(unsigned *ticks);
 
    The player may resize the window or switch it to full screen. The frame keeps its shape:
    the picture is the largest of the frame's shape (a third wider with
-   HALO2_PORT_WIDESCREEN=1) that fits the window's inside, centred, and the rest is black
-   bars. A backend draws it by port_window_draw, or has the system or the graphics card scale
+   HALO2_PORT_WIDESCREEN=1) that fits the window's inside, or with
+   HALO2_PORT_WINDOW_FIT=whole the largest whole multiple of the frame, centered, and the rest
+   is black bars. A backend draws it by port_window_draw, or has the system or the graphics card scale
    the frame to that place. */
 
-/* The window's first inside size (window.c), which a backend's open asks for once, before it
+/* The window's first inside size (window.c), which a backend's open asks for before it
    makes the window: the first frame's size times the scale, or with
    HALO2_PORT_WINDOW_SCALE=auto the largest whole scale whose window fits the free room. That
    room is the largest inside a window can have on its display, less the system's panels and
@@ -197,8 +199,8 @@ const char *port_window_filter_name(void);
 /* ---- the wait for the display's refresh (window.c; HALO2_PORT_WINDOW_VSYNC,
    docs/picture.md, "Waiting for the display's refresh") ---- */
 
-/* whether the setting asks for it. A backend whose drawing has no such wait says so in a
-   note */
+/* whether the setting asks for it. The window reads the setting before it calls the backend's
+   open. A backend whose drawing has no such wait says so in a note */
 int port_window_refresh_wanted(void);
 /* told once the drawing is set up: it waits (1), at the display's rate in hertz (0: not
    known); and again when it no longer does (0, as the renderer gave up) */

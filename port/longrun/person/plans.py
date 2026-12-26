@@ -8,12 +8,10 @@ from person.reading import SHARED
 
 
 class Plans:
-    def rest(self, seconds, place):
-        yield from self.wait(seconds)
-        self.stop(place)
+    """The plans that evening.py's player follows to play games and check what survives a restart."""
 
     def part(self, name, steps):
-        """Run STEPS, log any GaveUp and try to return to the main menu before the next part."""
+        """Run STEPS, log any GaveUp from them and try to return to the main menu before the next part."""
         began, lost = self.now, self.lost
         self.note("BEGIN " + name)
         try:
@@ -28,7 +26,7 @@ class Plans:
             pass
 
     def evening(self):
-        yield from self.part("start", self.start())
+        yield from self.part("start", self.to_main_menu())
         while self.now < self.length:
             self.lap += 1
             lap = self.lap
@@ -71,7 +69,7 @@ class Plans:
         self.tap("a-button")
         yield from self.until(lambda: self.shows(screens.KEYBOARD) or not self.shows(screens.PROFILES), 20)
         if self.shows(screens.KEYBOARD):
-            self.note("FAULT the list of players begins with a new one: is the saved one lost?")
+            self.fault("the list of players begins with a new one: is the saved one lost?")
             yield from self.press("start-button", (screens.MAIN,), seconds=25)
         yield from self.until(lambda: self.shows(screens.MAIN), 20)
         yield from self.wait(3)
@@ -79,13 +77,13 @@ class Plans:
         now = self.words_of(self.game.slots[0])
         self.note("AGAIN settings %s, left as %s" % (now, settings))
         if now != settings:
-            self.note("FAULT the settings are not the ones saved")
+            self.fault("the settings are not the ones saved")
         yield from self.campaign_again(key, tick)
         self.note("END")
 
     def campaign_again(self, key, tick):
         """Resume the campaign, check its map against KEY and log the starting tick alongside TICK."""
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         self.stop("campaign menu, started again")
         yield from self.row(0)
         self.tap("a-button")
@@ -93,7 +91,7 @@ class Plans:
         self.note("AGAIN the campaign from tick %s, left at %s; the same map: %s" % (
             self.game.tick, tick, "not known" if key == "-" else self.game.map_key == key))
         if key not in ("-", self.game.map_key):
-            self.note("FAULT the campaign did not go on where it was left")
+            self.fault("the campaign did not go on where it was left")
         yield from self.wait(8)
         self.stop("campaign, started again")
         yield from self.walk(16, [1])
@@ -102,7 +100,7 @@ class Plans:
     def maps(self):
         """Leave the campaign, then play each split screen map in turn.
         Measure memory back in the lobby after each game."""
-        yield from self.part("start", self.start())
+        yield from self.part("start", self.to_main_menu())
         yield from self.part("campaign", self.campaign(True, 8))
         yield from self.to_lobby(2)
         while self.now < self.length:
@@ -116,7 +114,7 @@ class Plans:
         """Play split screen games of MINUTES minutes with PLAYERS gamepads.
         Normally change maps each game and unplug one gamepad once in the second half of the session.
         If GAMES is given, play up to that many games on one map with all gamepads connected."""
-        yield from self.part("start", self.start())
+        yield from self.part("start", self.to_main_menu())
         pads = list(range(1, players + 1))
         yield from self.to_lobby(*pads[1:])
         skip_pull = games is not None
@@ -126,7 +124,7 @@ class Plans:
             skip_pull = yield from self.party_game(pads, 60 * minutes, skip_pull)
             for pad in pads:
                 if self.game.slots[pad - 1] is None:
-                    self.note("FAULT player %d is gone from the lobby after the game" % pad)
+                    self.fault("player %d is gone from the lobby after the game" % pad)
             if games is None:
                 yield from self.pick(0, screens.MAPS, 1)
         self.stop("lobby")

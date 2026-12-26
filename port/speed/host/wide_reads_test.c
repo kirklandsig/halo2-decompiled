@@ -1,26 +1,26 @@
-/* port/speed/host/wide_reads_test.c: a stage's eight reads of one level at
-   once (graphics_wide.c's port_wide8_flat) against the reads that take any
+/* port/speed/host/wide_reads_test.c: a stage's eight reads at once
+   (graphics_pixel_lanes_flat.h's PORT_W(flat)) against the reads that take any
    lanes, a host C test of port/speed/test.py's. It takes graphics_plan.c,
    graphics_wide.c and graphics_kept.c in whole, for their own parts.
 
    Each draw is a random stage: compressed blocks of the three kinds, 32-bit
    texels, a palette's indices or greys in the swizzled order, or 32-bit texels
    in rows, of any size and number of levels, flat or a cube map, under any
-   address mode, filter and bias, on random bytes; some of the bytes are
-   written over between draws, so blocks a tile kept change under it. Two draws
-   in three take a texture an earlier one had, so its levels are kept worked
+   address mode, with point or linear filtering, on random bytes; some of the
+   bytes are written over between draws, so blocks a tile kept change under it.
+   Two draws in three try the last draw's place, so its levels are kept worked
    out; what is told of the bytes written over is what the rasteriser tells:
    that memory's own change, a change anywhere, or, before some draw writes it,
    that draws write it. Its spans walk along rows near each other, as a
    triangle's do (some jump anywhere, some coordinates are no number or far
-   away), and each goes both ways, in two bands of their own: the parts the
-   plan's combiners read and the counts must be the same bits. How many spans
-   went the shorter way is counted too, by the kind of read. After each draw
-   every kept level's bytes are compared with the memory; and each kind of
-   notice comes once in a fixed order first (test_notices), then reads with no
-   notice at all between them (test_beats), after the notices of some memory
-   alone have each marked the levels over that memory and no other, in lists of
-   every length with levels anywhere in the 4 GB (test_marks). Volumes come
+   away), and each goes three ways, in three bands of their own: all four
+   parts and the counts must be the same bits. How many spans went the shorter
+   way is counted too, by kind, and how many could try it on cube maps. After
+   each draw apart from cube maps the kept levels' bytes are compared with the
+   memory. First come the kinds of notice in a fixed order (test_notices) and
+   the marks of notices of some memory alone, in lists of several lengths with
+   levels anywhere in the 4 GB (test_marks), then reads with no notice between
+   them (test_beats). Volumes come
    before the draws, against the plain read of each of their pixels
    (test_volumes).
 
@@ -28,7 +28,7 @@
    <swizzled> swizzled, <rows> in rows, <cubes> of cube maps, <kept> of kept
    levels, <again> levels worked out again, <stale> of them stale, <volumes> of
    volumes, <past> pixels past a border, <wrong> wrong", or "wide_reads: no
-   eight lanes here" on a machine without them. */
+   eight lanes here" when the chosen form is not the one under test. */
 
 #include "../../graphics/graphics_plan.c"
 #include "../../graphics/graphics_wide.c"
@@ -176,8 +176,8 @@ way:
 /* the marks of a notice of some memory against the rule asked of each level
    alone: a level is marked when a byte of its own or of its palette is
    among those told of. Made-up levels, whose memory is never read; the
-   ranges told of end at a level's first byte or begin at its last as often
-   as they lie anywhere. The marks that went wrong */
+   ranges told of often begin or end at or near a level's ends.
+   Clears the table of kept levels. The marks that went wrong */
 static unsigned long test_marks(void)
 {
 	static unsigned const sizes[] = { 1, 2, 3, 4, 5, 6, 7, 8, 50, 1001, 6000 };
@@ -472,7 +472,7 @@ static int test_plan_of(void)
 }
 
 /* volumes against the plain read of each pixel (port_sample_volume). Half of
-   the spans lie well outside, where the border is all there is. The parts are
+   the spans start over a wider range, often well outside. The parts are
    asked for as a program does, all of them or some. The spans that went wrong */
 static unsigned long test_volumes(unsigned long *spans, unsigned long *bordered)
 {
@@ -538,7 +538,7 @@ TEST_STEPS static void test_line_span(struct test_line *line, struct port_sample
 			x = floorf(x) + 0.5f;
 			y = floorf(y) + 0.5f;
 		}
-		/* (a cube map's: a direction near the first face's middle) */
+		/* (a cube map's: a direction with its first part set to 1) */
 		((float *)&in[8])[lane] = s->cube ? 1.0f : x / wide;
 		((float *)&in[9])[lane] = s->cube ? x / wide - 0.5f : y / high;
 		((float *)&in[10])[lane] = s->cube ? y / high - 0.5f : 0.0f;
@@ -565,8 +565,8 @@ static int test_alike(TEST_W(vec) const a[16][4], TEST_W(vec) const b[16][4], st
 
 /* a span read at once, by the reads that take any lanes from the memory, and
    by those from the kept levels; how many of the other two differ from the
-   second. TAKEN: the ways at once, by blocks, swizzled, by rows and of cube maps;
-   *KEPT: the spans of kept levels */
+   second. TAKEN: the reads at once by blocks, swizzled and by rows, and the
+   cube map spans that can try them; *KEPT: spans whose first lane's level is kept */
 TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct port_plan_texture *t, unsigned long taken[4],
 	unsigned long *kept)
 {
@@ -600,7 +600,7 @@ TEST_STEPS static unsigned test_span(struct test_line *line, int fresh, struct p
 	return wrong;
 }
 
-/* the kept levels of a texture just read that do not hold the memory's bytes */
+/* the kept levels of a texture just read that do not hold the memory's bytes, apart from cube maps */
 static unsigned test_stale(struct port_sampler const *s, struct port_plan_texture const *t)
 {
 	unsigned level, stale = 0;

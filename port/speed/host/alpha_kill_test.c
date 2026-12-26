@@ -1,5 +1,5 @@
 /* port/speed/host/alpha_kill_test.c: draws that leave a pixel out where a
-   texel's alpha is 0, eight or four pixels at a time (port_plan_kill_of in
+   texel's alpha rounds to 0, eight or four pixels at a time (port_plan_kill_of in
    graphics_plan.c). A host C test of port/speed/test.py's.
 
    Each random draw is made twice on the same memory: a pixel at a time
@@ -21,7 +21,7 @@
 #include "test_random_draws.h"
 
 /* a draw one or more of whose stages leave a pixel out where the texel's
-   alpha is 0 */
+   alpha rounds to 0 */
 static void test_draw(void)
 {
 	unsigned stages = 1 + test_next(4), stage;

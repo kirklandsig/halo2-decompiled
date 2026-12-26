@@ -1,7 +1,6 @@
-/* What the sound's tests share. The calls of observe_test.c give a clock that
-   the test sets, and a look at what the device keeps to itself. The tests in
-   C++, which call the device as the game does, have CHECK and its report too;
-   those in C have the game's calls by their symbols. */
+/* Gives sound tests a clock they control and access to the device's private state through observe_test.c.
+   C++ tests call the device as the game does and use CHECK to report results.
+   C tests have the game's calls by their symbols. */
 #ifndef PORT_SOUND_CHECKS_H
 #define PORT_SOUND_CHECKS_H
 #ifdef __cplusplus
@@ -27,7 +26,7 @@ void __cdecl test_real_clock(void);
 DWORD __cdecl test_samples(const WAVEFORMATEX *wave, const BYTE *data, DWORD size, short *out, DWORD count);
 void __cdecl test_watch_free(void *address);
 int __cdecl test_freed(void); /* how often that was given back since */
-int __cdecl test_device_count(void);
+int __cdecl test_device_references(void);
 int __cdecl test_buffer_count(void);
 int __cdecl test_stream_count(void);
 DWORD __cdecl test_stream_flags(LPDIRECTSOUNDSTREAM s);

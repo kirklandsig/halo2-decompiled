@@ -1,4 +1,4 @@
-// Check the four points that layered_fog_update chooses for a new view.
+// Checks the fog layer points that layered_fog_update chooses for a new view.
 // Both coordinates of a point should use the second of two random draws.
 // @part a differ: the points of a view's fog layers
 
@@ -8,10 +8,10 @@
 static s_random_globals port_random;
 static s_tag_instance port_tags[2];
 static byte port_definition[0x400];
-static transform4x3f port_identity;
+static transform4x3f port_zero_transform;
 s_random_globals *g_random_seeds = &port_random;
 s_tag_instance *g_tag_instances = port_tags;
-transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
+transform4x3f *g_real_math_identity_matrix4x3 = &port_zero_transform;
 
 /* The view initializer reads the fallback angle. layered_fog_update
    reads the frame globals and calls the geometry stubs below. */
@@ -28,8 +28,8 @@ void point2f_set(point2f *point, real x, real y)
 void matrix4x3_invert(transform4x3f const *, transform4x3f *) {}
 int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const *, transform4x3f *) { return 0; }
 
-/* Zero depth bounds make the update return after it initializes the
-   four points but before it computes the sheet positions. */
+/* Checks the initial fog layer points for a new view with different random seeds.
+   Zero depth bounds make the update return before it computes the sheet positions. */
 static void port_test(void)
 {
 	port_tags[1].bytes = port_definition;

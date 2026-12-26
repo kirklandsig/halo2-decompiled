@@ -15,7 +15,8 @@ TITLE_FALLBACK = 21.4           # seconds to the title screen on a busy machine,
 
 
 def first_press(steps):
-    """Return the earliest script time of a press or down action, or None if there is neither."""
+    """Return the earliest script time of a press or down action, or None if there is neither.
+    Their times must be known and on the same clock."""
     return min((s["time"] for s in steps if s["action"] in ("press", "down")), default=None)
 
 
@@ -37,7 +38,7 @@ def read_title_times(path, graphics, trace):
 
 
 def note_title_time(path, name, library, graphics, trace, title, began, delay):
-    """Append one row in a single write so concurrent runs keep their rows separate.
+    """Appends the run's title screen time to the table in a single write so concurrent runs keep their rows separate.
     title starts with the run second and frame number. began is the first press's run second, or None."""
     try:
         load = "%.1f" % os.getloadavg()[0]

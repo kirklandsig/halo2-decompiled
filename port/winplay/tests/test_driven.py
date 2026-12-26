@@ -63,7 +63,7 @@ def driven_pieces():
         assert driver.WATCHES.count("g_tag_instances") == 1, "arms.py cannot find a weapon's definition"
         driver.end(view)
         with open(log) as f:
-            assert "the driver plays with LastFight, Arms, Boarding, Stretches, Checkpoint\n" in f.read(), "the log does not name the rules"
+            assert "the driver plays with LastFight, Arms, Armoured, Boarding, Stretches, Checkpoint\n" in f.read(), "the log does not name the rules"
         for i in range(50):
             view.take(None, i / 10.0, 7, ["a line"] if i == 49 else [])
         assert view.reads == {"a": 4.9, "b": None} and view.scripts == (147, []) and view.pid == 7, view.reads
@@ -73,8 +73,7 @@ def driven_pieces():
 
 @check
 def driven_record():
-    """A row of what a program holds every so many seconds and one as the run ends, for a process that is there and one that
-    is not."""
+    """A row of what a program holds every so many seconds and one as the run ends; no row for a process that is gone."""
     with scratch_folder() as folder, mock.patch.object(d, "read_room", lambda pid: (1200, 1777)):
         path = os.path.join(folder, "held.tsv")
         record = d.Record(path, 600)

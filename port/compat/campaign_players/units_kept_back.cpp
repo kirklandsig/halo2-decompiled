@@ -47,7 +47,8 @@ static void a_scene_holds_the_retry()
 		"the countdown moves once beside the last grounded teammate");
 }
 
-/* What belongs to no player is hidden or deleted as the level goes over to its next structure. */
+/* Checks that a kept unit and what it carries still belong to the player. A change of structure can hide
+   or delete what belongs to no player. */
 static void a_change_of_structure_leaves_it()
 {
 	campaign_begin(4);
@@ -71,8 +72,8 @@ static void a_change_of_structure_leaves_it()
 void players_save_loadouts(s_game_options *options);
 long unit_find_unused_weapon(long) { return NONE; }
 
-/* what the next level gives a player: the first set of a player's traits, whose first byte says that there is one */
-enum { k_traits_offset = 0xac, k_traits_size = 0x1c, k_grenades_offset = 0x1a };
+/* what the player takes to the next level: the first loadout, whose first byte says that there is one */
+enum { k_loadout_offset = 0xac, k_loadout_size = 0x1c, k_grenades_offset = 0x1a };
 
 static byte const *taken_along(long number)
 {
@@ -84,14 +85,14 @@ static byte const *taken_along(long number)
 		memset(&next_level.players[i].id, 1 + i, sizeof(next_level.players[i].id));
 	}
 	players_save_loadouts(&next_level);
-	return (byte const *)&next_level.players[number] + k_traits_offset;
+	return (byte const *)&next_level.players[number] + k_loadout_offset;
 }
 
 static void the_next_level_gets_what_it_carries()
 {
 	campaign_begin(4);
 	units[2].both_grenade_counts = 0x0301;
-	byte on_the_map[k_traits_size];
+	byte on_the_map[k_loadout_size];
 	memcpy(on_the_map, taken_along(2), sizeof(on_the_map));
 	check(on_the_map[0] && *(short *)&on_the_map[k_grenades_offset] == 0x0301, "a player takes the grenades along");
 	refused = 1 << 2;

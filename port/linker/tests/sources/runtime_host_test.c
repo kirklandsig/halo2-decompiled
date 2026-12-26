@@ -1,7 +1,7 @@
 /* The PC's own C library functions, which runtime_game_test.cpp compares those of
    port/link/game_runtime.c with. Built as the port's C files are, so that a plain name here
-   is the PC's. The print and scan functions pass their arguments on as they are and not as
-   an argument list, which is how game_runtime.c does it. */
+   is the PC's. The printf, sprintf and fscanf calls pass their arguments on as they are.
+   game_runtime.c passes them on as an argument list. */
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>

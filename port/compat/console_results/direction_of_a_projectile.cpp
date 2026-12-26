@@ -1,4 +1,4 @@
-// Check the aim of a projectile given two angles. Compare all three direction components with the console.
+// Checks a projectile's wander direction from two angles by comparing each component with the console.
 
 #include "../../../src/projectiles.cpp"
 #include "check.h"

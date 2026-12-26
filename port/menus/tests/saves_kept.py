@@ -17,7 +17,7 @@ from tests.common import Skip, check, scratch_root, scripts, written
 @check
 def kept_saves_go_from_one_path_to_the_next():
     """--saves-new and --saves: both programs' commands put the saves' two drives in the named folder, each program in
-    one of its own; a script on kept saves names a folder another script makes."""
+    one of its own; a script with --saves names a folder another script makes."""
     made, used = set(), set()
     for path in scripts():
         own, _ = script_settings(path)

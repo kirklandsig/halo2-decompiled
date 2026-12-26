@@ -4570,10 +4570,14 @@ void sprite_set_default_states(void)
 		/* Turns the alpha test off and clears the color sign of stage 0. The barrier is there to match the
 		   original's code. */
 		D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_ALPHATESTENABLE], 0);
+#if GAME_BUILD // the port's device may still draw by its tables beside the game, so they are its own
+		D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
+#else
 		D3D__DirtyFlags |= D3DDIRTYFLAG_TEXTURE_STATE_0;
 		_ReadWriteBarrier();
 		D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
 		D3D__TextureState[0][D3DTSS_COLORSIGN] = 0;
+#endif
 		D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 		g_render_state_cache[_render_state_alpha_blend_enabled] = 1;
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
@@ -7579,6 +7583,10 @@ void __stdcall font_render_cache_add_character(long character_index)
 	if (font_cache_character_render_index_get(character_index) != NONE)
 		return;
 	s_font_character_header *header = font_cache_character_get_header(character_index);
+#if GAME_BUILD /* The console's code gives the character a place first and never asks whether its pixels came. */
+	if (!font_cache_character_copy_pixels(character_index, pixels))
+		return;
+#endif
 	bool removed = false;
 	// A new line when the character does not fit behind the last one
 	if (header->width + g_glyphs_storage.cursor.fields.x > k_glyph_bitmap_size)
@@ -7629,7 +7637,9 @@ void __stdcall font_render_cache_add_character(long character_index)
 	font_render_entry_get(slot)->character_index = character_index;
 	font_render_entry_get(slot)->position.x = g_glyphs_storage.cursor.fields.x;
 	font_render_entry_get(slot)->position.y = g_glyphs_storage.y;
+#if !GAME_BUILD
 	font_cache_character_copy_pixels(character_index, pixels);
+#endif
 	// The device may still read the pixels of a character that was taken off, so wait for it in that case.
 	long wait = 0;
 	if (removed)

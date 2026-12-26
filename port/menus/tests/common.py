@@ -118,7 +118,7 @@ def presses(steps):
 
 
 def steps_of(path):
-    """A script's steps as the runner reads them (its taps, and the rest with port/play's reader)."""
+    """A script's steps as the runner reads them with port/play's reader."""
     steps, problems = read_steps(PLAY, path)
     assert not problems, "%s: %s" % (os.path.basename(path), problems)
     return steps
@@ -224,7 +224,7 @@ def bit_place(file, record, name):
 
 
 def variant_setting_fields():
-    """The place of each of a variant's settings, by its number: (its kind, its offset, its bit). The source names
+    """The place of each variant setting by number: (kind, offset, bit if needed), or None for an unused entry. The source names
     them (game_variant_fields.cpp, their bits in game_variant_validation.h), and the compiler says where they are under
     the console's layout."""
     text = re.sub(r"//[^\n]*", "", read_file(os.path.join(ROOT, "src", "game_variant_fields.cpp")))

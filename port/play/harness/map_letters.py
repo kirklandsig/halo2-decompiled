@@ -7,7 +7,7 @@ import time
 from harness import PLAY_OUT
 
 LETTERS_FILE = os.path.join(PLAY_OUT, "map-letters.tsv")
-# the copies of the maps that the game's start-up makes on its cache drives: their name is the game's own
+# the copies of the maps that the game makes on its cache drives: their name is the game's own
 # (src/cache_file_cleanup.cpp)
 CACHE_RE = re.compile(r"^cache\d+\.map$", re.IGNORECASE)
 # Seconds to wait for the lock and seconds after which to assume its owner has died.
@@ -34,7 +34,8 @@ def label_index(label):
 
 
 class LettersLock:
-    """Only one run can create the lock folder beside the key. That run can assign a new letter."""
+    """Locks the shared map key while a run assigns a new letter.
+    Only one run at a time can create the lock folder beside the key."""
 
     def __init__(self, path):
         self.path = path + ".lock"
@@ -71,11 +72,11 @@ class MapLetters:
 
     def __init__(self, path=LETTERS_FILE):
         self.path, self.key = path, {}
-        self.last = -1                      # the highest letter the file gives, to any line
+        self.last = -1                      # the highest letter the file gives to any valid line
         self.read()
 
     def read(self):
-        """Merge the file into the key. Keep each name's first letter but reserve every letter in the file."""
+        """Merge the file into the key. Keep each name's first letter but reserve every letter on a valid line."""
         if not os.path.exists(self.path):
             return
         with open(self.path) as f:
@@ -99,7 +100,7 @@ class MapLetters:
         return "map " + self.key[base]
 
     def path_of(self, path, drive="d"):
-        """A drive's path with its map file named by letter. Only d:, the user's data, holds the game's maps."""
+        """A drive's path with its map file named by letter. Only names on d:, the user's data, are changed."""
         if drive.rstrip(":").lower() == "d" and path.lower().endswith(".map"):
             return os.path.join(os.path.dirname(path), "[%s]" % self.letter(path))
         return path

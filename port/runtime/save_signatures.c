@@ -1,4 +1,4 @@
-/* port/runtime/save_signatures.c: the signature that ends each file of a
+/* port/runtime/save_signatures.c: the signature that ends a signed file of a
    save, by the console's calls for it, and whether a file has the one it
    should have.
 

@@ -1,8 +1,8 @@
 """port/winplay/player/retreat.py: back to where the unit's shield fills again.
 
 With its shield low the unit goes back along its own track, or by the way file's places to one out of sight (its "cover"
-lines), stands there until the shield is whole, and walks on. It does not go back from an enemy close by, who would only
-follow, nor from the volume it is about to enter."""
+lines), stands there until the shield is whole, and walks on. It does not go back from an enemy in sight close by,
+who would only follow, nor from near the middle of the volume it is about to enter."""
 
 import math
 
@@ -12,9 +12,9 @@ from winplay.player.common import (
     LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW, LEVEL_THROW_FAR, LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY, WAY_HIGH, WAY_JOIN)
 
 TRACK_LOOP = 0.7                # two places of the track this near are one: what lies between is a loop, and is left out
-LEVEL_RETREAT_MIN = 4.0         # it goes back so far at least,
+LEVEL_RETREAT_MIN = 4.0         # without a cover line it goes back so far at least,
 RETREAT_WAY = 8.0               # and with a shorter track so far by the way's own places
-RETREAT_BODY = 0.2              # a body that falls by so much more while the unit stands sends it further back,
+RETREAT_BODY = 0.2              # a body down this much since the retreat began sends it further back at the stand,
 LEVEL_RETREAT_FILL = 9.0        # and so does a shield that has not risen for this long: the place is in somebody's fire
 RETREAT_NEAR = 2.5              # no retreat this near the middle of the box gone for
 RETREAT_AT = 0.5                # a place of it is reached this near
@@ -30,7 +30,7 @@ class Retreat:
     """The way back, and the stand at its end."""
 
     def fresh(self):
-        self.retreat_on = True              # whether there is any (--no-retreat)
+        self.retreat_on = True              # (the checks also play without the rule)
         self.retreat, self.retreats = None, []  # the one that is on; each one's note
         self.no_back = None                 # when one last found no place to go back to
         self.retreat_quiet = None           # no new one before this run second
@@ -194,8 +194,8 @@ class Retreat:
         return path, length
 
     def back_path(self, u, last, cover):
-        """Where a retreat from the track's place LAST would lead: (places, length, the track's place it ends at), or None
-        with nothing LEVEL_RETREAT_MIN or more back. COVER: the way file's places to one out of sight, or None."""
+        """Where a retreat from the track's place LAST would lead: (places, length, track index or zero), or None
+        with no cover and nothing LEVEL_RETREAT_MIN or more back. COVER: the way file's cover line, or None."""
         if cover is not None:
             path = [frame_to_world(self.frame, q) for q in cover["places"]]
             path = path[-1:] if flat(u, path[-1]) <= COVER_AT else path
@@ -208,7 +208,7 @@ class Retreat:
             if length >= LEVEL_RETREAT_MIN and self.track[k]["full"]:
                 return path, length, k
         if not path or length < LEVEL_RETREAT_MIN:
-            path, length = self.way_back(u)         # (the track begins anew at a jump or a fall)
+            path, length = self.way_back(u)         # (the track begins anew after a wide gap or a fall)
         return (path, length, 0) if path and length >= LEVEL_RETREAT_MIN else None
 
     def begin_retreat(self, second, r, last, note=None):

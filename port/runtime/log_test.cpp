@@ -5,7 +5,7 @@
    that others may read it and no more.
 
    HALO2_PORT_TEST_MODE says what it does; what is in the log afterwards
-   test.py looks at (log_file_checks):
+   output_checks.py looks at (log_file_checks):
 
    - long: numbered lines past the limit twice, each time until the log is
      short again;
@@ -59,7 +59,7 @@ extern "C" int __cdecl __wrap_ftruncate64(int file, long long size)
 /* one write each, under the C library's lock, as the port's lines are */
 static void put(const char *text) { fputs(text, stderr); }
 static void open_root() { chmod(getenv("HALO2_PORT_ROOT"), 0755); }
-/* where the next line goes, which is the log's length */
+/* where the next line goes, the log's length except during a cut */
 static long length_now() { return lseek(2, 0, 1); }
 #else
 /* the same on Windows (lld-link's /wrap) */

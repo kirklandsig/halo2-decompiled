@@ -63,10 +63,9 @@ static int port_save_order(const void *a, const void *b)
 	return strcmp(((const XGAME_FIND_DATA *)a)->wfd.cFileName, ((const XGAME_FIND_DATA *)b)->wfd.cFileName);
 }
 
-/* Collect and sort the saves matching pattern under root. Return 1 for
-   a nonempty list, 0 for no results or a failed search open, and -1 if
-   the result array cannot grow. The game shows a folder that cannot be
-   listed as one with no saves, so the player is told of it here. */
+/* Collects the saves matching pattern under root and sorts them by folder name.
+   Returns 1 for a nonempty list, 0 for no results or a failed search open, and -1 if the array cannot grow.
+   Reports a failed open here because the game shows an unreadable folder as one with no saves. */
 static int port_save_list(struct port_save_search *search, const char *root, const char *pattern)
 {
 	XGAME_FIND_DATA entry;

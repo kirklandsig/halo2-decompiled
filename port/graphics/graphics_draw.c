@@ -110,7 +110,7 @@ void port_draw_end(void)
 {
 	port_draw_held_run();
 	if (port_graphics.in_begin && !port_draw_passed)
-		port_target_draw_named(port_graphics.primitive, port_draw_vertices, port_draw_count, port_draw_room, NULL,
+		port_target_draw(port_graphics.primitive, port_draw_vertices, port_draw_count, port_draw_room, NULL,
 			port_draw_count);
 	port_draw_count = 0;
 	port_graphics.in_begin = 0;
@@ -126,14 +126,14 @@ void port_draw_end(void)
    four bytes) and gives the corners by vertex data calls. So a vertex data call and
    the end read what the buffer holds first. */
 
-PORT_GFX_EXPORT(D3DDevice_Begin, "_D3DDevice_Begin@4");
+PORT_GFX_CALL(D3DDevice_Begin);
 void WINAPI port_D3DDevice_Begin(D3DPRIMITIVETYPE primitive)
 {
 	port_push_run();
 	port_draw_begin(primitive);
 }
 
-PORT_GFX_EXPORT(D3DDevice_End, "_D3DDevice_End@0");
+PORT_GFX_CALL(D3DDevice_End);
 void WINAPI port_D3DDevice_End(void)
 {
 	port_push_catch_up();
@@ -169,9 +169,8 @@ void port_vertex_end(void)
 	port_time_leave();
 }
 
-/* a vertex data register: the position is register 0 and -1 is the
-   vertex itself (screen_grid_draw tests for -1); writing the position or
-   the vertex ends a vertex */
+/* Writes a vertex data register and ends the vertex when given the position or the vertex itself.
+   Both write the position register. screen_grid_draw passes -1 for attribute 0. */
 static void port_vertex_data(int index, float a, float b, float c, float d)
 {
 	int slot = index < 0 ? 0 : index;
@@ -196,25 +195,25 @@ static void port_vertex_data(int index, float a, float b, float c, float d)
    interface_quad_draw_corners gives its colour in register 9 as a colour word, and the
    game's built-in program (g_vertex_shader_builtin_code) moves register 9 straight to the
    colour output, whose parts run from 0 to 1. */
-PORT_GFX_EXPORT(D3DDevice_SetVertexData2f, "_D3DDevice_SetVertexData2f@12");
+PORT_GFX_CALL(D3DDevice_SetVertexData2f);
 void WINAPI port_D3DDevice_SetVertexData2f(int index, float a, float b)
 {
 	port_vertex_data(index, a, b, 0.0f, 1.0f);
 }
 
-PORT_GFX_EXPORT(D3DDevice_SetVertexData2s, "_D3DDevice_SetVertexData2s@12");
+PORT_GFX_CALL(D3DDevice_SetVertexData2s);
 void WINAPI port_D3DDevice_SetVertexData2s(int index, short a, short b)
 {
 	port_vertex_data(index, (float)a, (float)b, 0.0f, 1.0f);
 }
 
-PORT_GFX_EXPORT(D3DDevice_SetVertexData4f, "_D3DDevice_SetVertexData4f@20");
+PORT_GFX_CALL(D3DDevice_SetVertexData4f);
 void WINAPI port_D3DDevice_SetVertexData4f(int index, float a, float b, float c, float d)
 {
 	port_vertex_data(index, a, b, c, d);
 }
 
-PORT_GFX_EXPORT(D3DDevice_SetVertexData4ub, "_D3DDevice_SetVertexData4ub@20");
+PORT_GFX_CALL(D3DDevice_SetVertexData4ub);
 void WINAPI port_D3DDevice_SetVertexData4ub(int index, BYTE a, BYTE b, BYTE c, BYTE d)
 {
 	port_vertex_data(index, (float)a / 255.0f, (float)b / 255.0f, (float)c / 255.0f, (float)d / 255.0f);
@@ -222,7 +221,7 @@ void WINAPI port_D3DDevice_SetVertexData4ub(int index, BYTE a, BYTE b, BYTE c, B
 
 /* a colour word: red, green, blue and alpha (the word has alpha in its
    top byte, then red, green and blue: graphics_target.c) */
-PORT_GFX_EXPORT(D3DDevice_SetVertexDataColor, "_D3DDevice_SetVertexDataColor@8");
+PORT_GFX_CALL(D3DDevice_SetVertexDataColor);
 void WINAPI port_D3DDevice_SetVertexDataColor(int index, D3DCOLOR color)
 {
 	port_vertex_data(index, (float)((color >> 16) & 0xff) / 255.0f, (float)((color >> 8) & 0xff) / 255.0f,

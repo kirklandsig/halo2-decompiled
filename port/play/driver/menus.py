@@ -18,7 +18,7 @@ MENUS = {0x9: ("title screen", "start-button", None), 0xa: ("choose profile", "a
          0xda: ("campaign options", "a-button", (0, 0, 1)), 0xb: ("select level", "a-button", None),
          0xc: ("choose difficulty", "a-button", "difficulty"), 0xd1: ("the campaign's wait", "a-button", None),
          0x7: ("a dialog", "a-button", None), 0x8: ("a dialog", "a-button", None), 0xf0: ("a dialog", "a-button", None),
-         # (where the program has its network ports: its first row is not to sign in)
+         # (where the program has its network ports: the first row offers offline play if nobody is online)
          0x14: ("the question whether to sign in", "a-button", None)}
 TITLE, PROFILES, KEYBOARD, MAIN_MENU, SIGN_IN, NEW_PROFILE, LOBBY, SETTINGS, LEVEL_LIST, DIFFICULTIES, WAIT = \
     0x9, 0xa, 0xa7, 0x6, 0x1e, 0x26, 0xe, 0x17, 0xb, 0xc, 0xd1

@@ -88,7 +88,8 @@ def named_numbers(path):
 
 @functools.lru_cache(maxsize=None)
 def source_in_numbers(path):
-    """The source file PATH (from the repository's root, or a whole path) with its named numbers written out."""
+    """The source file PATH (from the repository's root, or a whole path) without comments, with its named numbers
+    written out and recognized integer literals in decimal."""
     path = os.path.normpath(os.path.join(ROOT, path))
     with open(path, errors="replace") as f:
         return write_out(f.read(), named_numbers(path))

@@ -34,7 +34,8 @@ def has_part(parts, name):
 
 
 def with_rules(driver, parts, rules):
-    """The class DRIVER with those of RULES that fit it before it, the last of them first of all. PARTS: its package."""
+    """The class DRIVER with those of RULES that fit it before it, the last of them first of all.
+    PARTS is its package, whose tables the rules may change."""
     for rule in rules:
         if not issubclass(driver, rule) and all(hasattr(driver, n) for n in rule.USES) and \
                 all(has_part(parts, n) for n in rule.NEEDS) and rule.begin(parts):

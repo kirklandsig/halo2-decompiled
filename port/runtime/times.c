@@ -12,9 +12,9 @@
      second +0xc (local_time_get);
    - FileTimeToLocalFileTime and FileTimeToSystemTime turn a message's time
      into a date to show (profile_and_variant_screens.cpp).
-   The count starts at 1601-01-01 UTC (the port's choice; the game's code
-   only subtracts and compares file times and converts them back through
-   these calls). Months count from 1 (January) and days from 1. */
+   The count starts at 1601-01-01 UTC (the port's choice). The game also
+   counts six-minute intervals from that date (recent_players_cache.cpp).
+   Months count from 1 (January) and days from 1. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -66,8 +66,8 @@ static void port_system_time_store(SYSTEMTIME *system_time, const struct tm *par
 	system_time->wSecond = (WORD)parts->tm_sec;
 	/* the two words the game never reads keep the weekday (+4) and the
 	   milliseconds (+0xe) (the port's choice) */
-	system_time->port_unused04 = (WORD)parts->tm_wday;
-	system_time->port_unused0e = (WORD)milliseconds;
+	system_time->wDayOfWeek = (WORD)parts->tm_wday;
+	system_time->wMilliseconds = (WORD)milliseconds;
 }
 
 PORT_EXPORT(GetSystemTimeAsFileTime, "_GetSystemTimeAsFileTime@4");
@@ -96,7 +96,8 @@ LONG WINAPI port_CompareFileTime(const FILETIME *first, const FILETIME *second)
 	return a > b ? 1 : a < b ? -1 : 0;
 }
 
-/* the host's offset from UTC at that time, in seconds */
+/* the host's offset from UTC at that time, in seconds.
+   On failure FileTimeToLocalFileTime succeeds with the time unchanged. */
 static long port_local_offset(int64_t seconds)
 {
 #ifdef _WIN32

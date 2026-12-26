@@ -2,13 +2,13 @@
 import math
 import struct
 
-from driver import fight, geometry, shooting, watches
+from driver import fight, geometry, look, shooting, watches
 from driver.levels import level3
 from tests.common import AHEAD, ORIGIN, check, facing, fighter, walk_of
 
 
 def fires(sent):
-    """Whether the lines hold the trigger down from now on."""
+    """Whether the lines include a pull of the trigger at +0."""
     return "+0 down right-trigger" in sent
 
 
@@ -24,8 +24,9 @@ def feet(sent):
 
 @check
 def fight_begins_and_ends():
-    """No fight without a hit or an enemy very near; then the walk's steps are dropped, the view goes to the enemy, and
-    the trigger is held once it is on it and no friend stands in the line; and the fight ends when no enemy is near."""
+    """With one enemy, no fight without a hit or the enemy very near. The walk's steps are dropped, the view goes to
+    the enemy, and the trigger is held once it is on it and no friend stands in the line. The fight ends when no enemy
+    is near."""
     d, sent, log = fighter([(0, 60, 3, (0.0, 6.0, 0.25)), (1, 61, 2, (3.0, 0.0, 0.0))])
     assert not d.fight(1.0, 100, ORIGIN, AHEAD) and not sent
     assert d.enemy(3) and not d.enemy(2) and not d.enemy(1)
@@ -82,7 +83,7 @@ def fight_steps():
             d.s["fight"]["step"]["t0"] == 1000, sent
     assert d.fight(1.1, 1032, ORIGIN, facing(150)) and d.s["fight"]["blocked"] == 1 and len(feet(sent)) == 2, sent
     d.fight_end(1040, "the test")
-    assert sent[-2:] == ["+0 stick right 0 0", "+0 stick left 0 0"], sent
+    assert sent[-4:] == ["+0 drop", "+0 up right-trigger", *look.LET_GO[1:]], sent
     assert d.fight(1.2, 1300, ORIGIN, facing(150)) and "step" in d.s["fight"]
     d.fight_end(1301, "the shield is low")
     assert sent[-1] == "+0 stick right 0 0", "a retreat's first push is taken back"
@@ -97,6 +98,21 @@ def fight_steps():
     for tick, step in ((1000, None), (1016, None), (1031, (1.0, 0.0)), (1042, None), (1048, (-1.0, 0.0))):
         del sent[:]
         assert d.fight(1.0, tick, ORIGIN, AHEAD) and feet(sent) == ([step] if step else []), (tick, sent)
+
+
+@check
+def fight_step_ends():
+    """The stick is let go of in the first look after a step under fire that no other follows, and only there: each look
+    takes back what the one before it had still to send, the step's own end too."""
+    d, sent, _ = fighter([(0, 60, 3, (6.0, 0.0, 0.25))])
+    for tick, hit, moves in ((1000, 1000, True), (1008, 1000, True), (1017, 880, False), (1021, 880, None)):
+        d.s["hit_at"] = hit
+        del sent[:]
+        assert d.fight(tick / 30.0, tick, ORIGIN, AHEAD), sent
+        while "+0 drop" in sent:
+            del sent[:sent.index("+0 drop") + 1]
+        now = [l for l in sent if l.startswith("+0 stick left ")]
+        assert len(now) == (moves is not None) and bool(feet(now)) == bool(moves), (tick, sent)
 
 
 @check
@@ -176,9 +192,9 @@ def fight_throws():
 
 @check
 def fight_that_does_no_harm_ends():
-    """After 150 ticks: not with an enemy close, nor with the shield under 0.8, nor while the bursts take from the
-    enemy, nor on the way to volumes 45 and 46, whose waits end with the enemies beaten. And no fight is broken off by
-    time while it takes of its target."""
+    """The driver breaks off a fight after a spell without damaging the enemy if the shield holds and no enemy is
+    close. It keeps fighting where the wait ends with the enemies beaten. Recent damage to the target triples
+    the fight's time limit."""
     for away, shield, ends in ((3.0, 1.0, True), (3.0, 0.7, False), (2.0, 1.0, False)):
         d, _, log = fighter([(0, 60, 3, (away, 0.0, 0.25))])
         d.s["vit_now"], d.s["hit_at"] = (30.0, 70.0, 1.0, shield), 1000
@@ -246,7 +262,7 @@ def samples_come_quicker():
 
 @check
 def fight_leaves_alone():
-    """An enemy that stands still under eight full bursts and hits nothing is left alone while it stays there."""
+    """An enemy that stands still under eight full bursts with no recent hit on the unit is left alone while it stays there."""
     d, sent, log = fighter([(0, 60, 3, (3.0, 0.0, 0.25))])
     d.s["goal"] = level3.GOALS.index(45)
     for k in range(8):
@@ -262,7 +278,7 @@ def fight_leaves_alone():
 
 @check
 def left_alone_until_it_hits():
-    """One left alone is an enemy again once it hits the unit from near; not one far off, nor another one's hit."""
+    """A hit makes the nearest enemy that sees the unit an enemy again if left alone nearby, not one far off."""
     for far, sight, again in ((2.9, 3, True), (6.0, 3, False), (2.9, 0, False)):
         there = far, 0.0, 0.0
         d, _, _ = fighter([(7, 22, 3, there, sight, 0.07), (8, 23, 3, (8.0, 0.0, 0.0), 2, 1.0)])
@@ -275,7 +291,7 @@ def left_alone_until_it_hits():
 @check
 def fight_leaves_one_it_does_not_lower():
     """One whose body and shield four full bursts do not lower is left alone while it stays there; one they lower is
-    fought on. One within step_away is never left, nor one within 5.0 that hits the unit."""
+    fought on. Those four bursts do not put aside one within step_away, nor one within 5.0 that sees the unit just hit."""
     for away, falls, stays, hit in ((3.5, 0.0, False, False), (5.5, 0.0, False, True), (3.5, 0.0, True, True),
                                      (3.5, 0.05, True, True), (2.0, 0.0, True, True)):
         d, _, log = fighter([(0, 60, 3, (away, 0.0, 0.25), 1, 2.0)], charge=0, step_away=2.2)
@@ -312,8 +328,8 @@ def fight_before_volume_42():
 
 @check
 def fight_before_volume_43():
-    """An enemy 5 away begins a fight on the way to volume 43 only, and there not one of script 346's squads, which
-    cannot die before the doors past volume 42 open."""
+    """An enemy 5 away begins a fight on the way to volume 43 but not 27, and there not one of script 346's squads,
+    which cannot die before the doors past volume 42 open."""
     shut, opens = {}, {445: 0.1, 446: 0.3}
     for goal, squad, doors, fights in ((27, 60, shut, False), (43, 60, shut, True), (43, 62, shut, False),
                                        (43, 62, opens, True)):
@@ -354,7 +370,7 @@ def fight_target():
 
 @check
 def fight_target_kept():
-    """The target is kept for one sample in which it does not see the unit, and a new one for 60 ticks."""
+    """The target counts as seeing the unit for 40 ticks after it last did, and a new one is favored for 60 ticks."""
     d, _, _ = fighter([])
     for tick, sight, target in ((1000, 1, 4), (1010, 0, 4), (1020, 1, 4), (1030, 0, 4), (1070, 0, 8), (1080, 1, 8),
                                 (1125, 1, 8), (1140, 1, 4)):
@@ -365,7 +381,7 @@ def fight_target_kept():
 @check
 def fight_passes_over_the_hidden():
     """One that has not seen the unit for 45 ticks is passed over, a wall between them, unless it is within step_away;
-    two bursts at the most until then. One whose sight is not read is fought."""
+    no more shots once two full bursts count against it. One whose sight is not read is fought."""
     for away, seen, fights in ((3.5, 0, False), (3.5, -1, False), (3.5, 1, True), (3.5, None, True), (2.0, 0, True)):
         d, sent, log = fighter([(0, 60, 3, (away, 0.0, 0.25), seen)])
         d.s["goal"] = level3.GOALS.index(45)
@@ -397,9 +413,9 @@ def fight_goes_on_with_one_seen_again():
 
 @check
 def fight_changes_weapon():
-    """A dry weapon is changed for one with rounds, once in 60 ticks, and not for another dry one; the other is also
-    taken after SWAP_AFTER bursts at one target, but not one without rounds for one with, and a new target begins its
-    own count. Samples closer than a burst's ticks count for the ticks between them only."""
+    """A dry weapon is changed for one with rounds once in 60 ticks. After SWAP_AFTER full bursts at one target the
+    other is taken even with both dry, but not one without rounds for one with. A new target begins its own count.
+    Samples closer than a burst's ticks count for the ticks between them only."""
     for rounds, swaps in (((0, 40), 1), ((0, 0), 0), ((5, 40), 0), ((None, None), 0)):
         d, sent, _ = fighter([(0, 62, 3, (3.0, 0.0, 0.25), 1)])
         d.s["rounds"] = rounds

@@ -278,6 +278,10 @@ bool c_unit_type::v15(long is_creation, dword *read_flags, long state_size, long
 		*flags |= k_unit_update_weapon_set;
 		if (update->desired_primary_slot != NONE && update->desired_primary_slot == update->desired_secondary_slot)
 			is_valid = false;
+#if GAME_BUILD /* The three bits reach slot 6, which the unit would take over and look up. */
+		if (update->desired_primary_slot >= k_unit_weapon_slot_count || update->desired_secondary_slot >= k_unit_weapon_slot_count)
+			is_valid = false;
+#endif
 	}
 
 	// Each slot can carry a new weapon, new ammunition or both.
@@ -322,6 +326,9 @@ bool c_unit_type::v15(long is_creation, dword *read_flags, long state_size, long
 	// As in the original, a read right at capacity takes a bit past the end before the final check fails.
 	long capacity = stream->size_in_bytes;
 	capacity <<= k_byte_to_bit_shift;
+#if GAME_BUILD /* The bit at the limit is the first behind the data. */
+	capacity--;
+#endif
 	long position = stream->bit_position;
 	bool has_camouflage_update = false;
 	if (position <= capacity)

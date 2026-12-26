@@ -66,6 +66,7 @@ def check_kept_rows(folder, made):
 
 
 def check_command(made):
+    """Check that the loops.py command succeeds and prints the expected number of rows and loop counts."""
     out, said = io.StringIO(), io.StringIO()
     before, sys.argv = sys.argv, ["loops.py", "--jobs", "1", str(made)]
     try:

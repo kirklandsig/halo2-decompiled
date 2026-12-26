@@ -10,7 +10,7 @@ from measure import symbols
 from measure.folders import OUT, ROOT, write
 
 NAME_MOST = 15                  # characters of a process's name that the host keeps
-DEVICE = "port_graphics"        # the graphics device's structure in the program (graphics.h)
+DEVICE = "port_graphics"        # the graphics device's structure in the program (graphics_core.h)
 SWAPS_C = """#include <stddef.h>
 #include "graphics.h"
 char const swaps_at[offsetof(__typeof__(port_graphics), swaps) + 1] = { 0 };
@@ -47,15 +47,15 @@ def thread_times(pid):
     return out
 
 
-def processor_seconds(pid):
-    """The processor time of all a process's threads so far."""
-    return sum(ran for _, ran, _ in thread_times(pid).values())
+def processor_seconds(pid, main=False):
+    """The processor time so far of a process's surviving threads, or of its main one alone."""
+    return sum(ran for thread, (_, ran, _) in thread_times(pid).items() if thread == pid or not main)
 
 
 def game_process(pid, program):
-    """The game's process: PID itself, or under Wine one that has the program's name, among those PID started or, when
-    Wine started it some other way, with this very program in its command. The process that only started the game keeps
-    the name too, so of several it is the one that has worked the longest. None while there is none."""
+    """The game's process among those with the program's name, either PID itself, one of its descendants or one
+    with the program's path in its command. The process that only started the game keeps the name too, so of
+    several it is the one with the most processor time. None while there is none."""
     name, path, own = os.path.basename(program)[:NAME_MOST], os.path.abspath(program), children(pid)
 
     def commanded(process):
@@ -67,7 +67,7 @@ def game_process(pid, program):
 
 
 def memory_of(pid):
-    """(MB in memory, MB of addresses) of a process; None when it is gone."""
+    """(MiB in memory, MiB of addresses) of a process, or None when it is gone."""
     pages = (read_file("/proc/%d/statm" % pid) or "").split()
     if len(pages) < 2:
         return None

@@ -87,27 +87,17 @@ def settings_text(s):
 
 
 def pad_text(settings, summary):
-    """How the gamepad was played: by the stand-in library, or by the script the runtime follows."""
-    if settings.get("pad") == "live":
-        lp = summary.get("live pad") or {}
-        if lp.get("found at run second") is None:
-            what = "never found in the run's process%s" % (" (%s)" % lp["problem"] if lp.get("problem") else "")
-        else:
-            what = "found in the run's process at run second %.1f; %d of %d script steps made, %d writes%s" % (
-                lp["found at run second"], lp["steps made"], lp["steps in the script"], lp["writes"],
-                ", %d failed" % lp["failed writes"] if lp.get("failed writes") else "")
-        return ["gamepad: played by the harness through port/runtime's stand-in library (%s): %s" % (
-            settings.get("pad_library"), what)]
+    """How the gamepad was played, when the runtime followed the run's script."""
     if settings.get("pad") == "follow":
         fp = summary.get("followed script") or {}
         if fp.get("found at run second") is None:
             what = "the runtime never said it reads the copy"
         else:
-            what = "it read the copy from run second %.1f%s; the harness added %d lines (%d steps%s), and the reader noted %d " \
-                "steps made" % (
+            what = "it read the copy from run second %.1f%s; the harness added %d lines (%d steps%s), and the reader wrote %d " \
+                "notes of steps" % (
                     fp["found at run second"], ", and said it follows it" if fp.get("followed") else
                     ", but did NOT say it follows it: the lines added were never read", fp["lines added"], fp["steps added"],
-                    "; %d rounds of the second script" % fp["rounds added"] if fp.get("rounds added") else "", fp["steps made"])
+                    "; %d rounds of the second script" % fp["rounds added"] if fp.get("rounds added") else "", fp["step notes"])
         return ["gamepad: port/runtime's script reader on the run's copy, which it follows (%s=1): %s" % (FOLLOW_SETTING, what)]
     return []
 
@@ -219,7 +209,7 @@ def stop_text(stop):
 # ---- the gamepad's steps
 
 def steps_text(settings, summary):
-    """Each step of the script as it was made, and the presses the game cannot have taken."""
+    """The script's steps as made, later rounds counted together, and the presses the game cannot have taken."""
     if not summary.get("gamepad"):
         return []
     lines = ["", "gamepad (script second, line, step, run second, the line's note; for a press, the frames drawn while it was "
@@ -289,7 +279,7 @@ def frames_text(frames):
 
 
 def left_text(summary, files, play):
-    """The files the game opened, its writable drives, and that the user's own files are as they were."""
+    """The files the game tried to open, its writable drives, and whether the user's own files changed."""
     lines = []
     if files is not None:
         lines += ["", "files the game opened (game path: result):"]
@@ -338,7 +328,7 @@ def write_report(run_dir, report, play):
 
 
 def load_report(name, out_root):
-    """A run's report.json: a run name under build/winplay, or a path. A port/play run's has the same frame rows."""
+    """A run's report.json: a run name under OUT_ROOT, or a path. A port/play run's shares the frame counts."""
     for path in (name, os.path.join(out_root, name, "report.json"), os.path.join(name, "report.json")):
         if os.path.isfile(path):
             with open(path) as f:
@@ -366,7 +356,8 @@ def reached_line(report):
 
 def report_again(args, play, library, name, tag):
     """--report-only: a finished run's report written again from the files in its folder. The stop is read again from its
-    output and the image's map, the title screen and the presses from the frame notes, the watched values from their table.
+    output and the image's map, the title screen from the frame notes, the presses from the saved gamepad steps,
+    the watched values from their table.
     """
     run_dir = os.path.join(args.out, name)
     if not all(os.path.isfile(os.path.join(run_dir, f)) for f in ("report.json", "stdout.txt", "stderr.txt")):

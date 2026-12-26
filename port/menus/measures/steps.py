@@ -2,17 +2,20 @@
 2}, {campaign saved}, ...). docs/measuring.md lists them all ("A player's settings", "How a game ends")."""
 import struct
 
+from measures.bombs import arm_bomb
 from measures.campaign import campaign_step
-from measures.carrying import (
-    arm_bomb, bring_home, drop_flag, outlast_round, pick_up, run_ahead, send_home, stand_in_hill)
+from measures.carrying import drop_thing, outlast_round, pick_up, run_ahead
+from measures.endings import judge_end, judge_standings, same_end_as_others
 from measures.fights import (
     FightForHits, FightForLives, FightWithoutHarm, end_own_lives, fire_rounds, strike_for_points)
+from measures.flags import bring_home, send_home
 from measures.game import has_teams, player_at, read_game, values_of_game, weapon_choices
+from measures.hill import stand_in_hill
 from measures.idle import wait_for_session, watch_idle_film
 from measures.layout import PLAYERS_MOST
 from measures.markers import watch_markers
 from measures.results import ROWS, ROW_COUNT, ROW_SIZE, ROW_STANDING
-from measures.rules import clock_within, is_grown, judge_end, judge_level, judge_standings, same_end_as_others
+from measures.rules import clock_within, is_grown, judge_level
 from measures.variant_steps import judge_variant
 from measures.vehicles import board_vehicle, drive_vehicle
 from runner import ROOT
@@ -31,7 +34,7 @@ def results_page_shown(probe, asked):
 def game_ends(probe, why):
     """{game ends WHY}: why the game that is just over ended, and whether it kept its variant's rules."""
     yield lambda: True
-    game, page = probe.rules.games[-1] if probe.rules.games else None, probe.page()
+    game, page = probe.seen.games[-1] if probe.seen.games else None, probe.page()
     first = 1 if game and has_teams(*values_of_game(game)) else 2
     probe.said(judge_end(game, why) + same_end_as_others(probe, game) + [
         ("results", "open on page %d" % first, "page %s" % page, page == first)], game=game)
@@ -43,12 +46,12 @@ def game_places(probe, name):
     count = read_word(probe.mem, probe.at(ROW_COUNT)) or 0
     raw = read_block(probe.mem, probe.at(ROWS), min(count, PLAYERS_MOST) * ROW_SIZE) or b""
     shown = [struct.unpack_from("<h", raw, i * ROW_SIZE + ROW_STANDING)[0] for i in range(len(raw) // ROW_SIZE)]
-    probe.said([judge_standings(probe.rules.games[-1], shown)] if probe.rules.games
+    probe.said([judge_standings(probe.seen.games[-1], shown)] if probe.seen.games
                else [("the places", name, "no game", False)])
 
 
 def game_round(probe, number):
-    """{game round N}: waits until round N goes on."""
+    """{game round N}: waits until round N or a later round goes on."""
     def goes_on():
         got = read_game(probe.mem, probe.at)
         return got is not None and got["going"] == 1 and got["round"] + 1 >= int(number)
@@ -85,7 +88,7 @@ def game_over(probe):
 
 
 def game_near(probe, seconds):
-    """{game near N}: waits until the round's clock has no more than N seconds left."""
+    """{game near N}: waits until the round's clock shows at most N seconds, counting up or down."""
     if seconds == "over":
         yield from game_over(probe)
         return
@@ -100,9 +103,9 @@ LOOKS = {"ends": game_ends, "places": game_places, "round": game_round, "holds":
 # what the step's player does in it, with a whole number of its own
 DEEDS = {"dies": end_own_lives, "kills": lambda probe, lives: FightForLives(probe, lives).run(),
          "spares": lambda probe, seconds: FightWithoutHarm(probe, seconds).run(),
-         "hits": lambda probe, shots: FightForHits(probe, shots).run(), "strikes": strike_for_points,
+         "hits": lambda probe, hits_wanted: FightForHits(probe, hits_wanted).run(), "strikes": strike_for_points,
          "spites": lambda probe, lives: strike_for_points(probe, lives, spites=True), "fires": fire_rounds,
-         "runs": run_ahead, "takes": pick_up, "stands": stand_in_hill, "drops": drop_flag, "returns": send_home,
+         "runs": run_ahead, "takes": pick_up, "stands": stand_in_hill, "drops": drop_thing, "returns": send_home,
          "scores": bring_home, "extends": outlast_round,
          "primes": lambda probe, seconds: arm_bomb(probe, seconds, whole=False),
          "arms": lambda probe, points: arm_bomb(probe, points, whole=True), "marks": watch_markers,

@@ -21,8 +21,9 @@ static int playing_film(void)
 	return film;
 }
 
-/* Check for a change of picture at clear and swap. Start timing before
-   the first clear can wait for the driver. The game's clock excludes pauses. */
+/* Starts the wait for the first visible menu or level frame and cancels it when loading resumes.
+   Checks at clear and swap so timing starts before the first clear can wait for the driver.
+   The game's clock excludes pauses. */
 void port_android_begin_picture(void)
 {
 	enum picture_kind kind = port_map_state != 2 || port_map_request || playing_film() ? LOADING :
@@ -75,7 +76,7 @@ int port_android_preparing(void)
 	return preparing;
 }
 
-/* Count pipelines made before the first visible picture, including
+/* Count graphics pipelines made before the first visible picture, including
    those made by workers or without a driver cache. */
 void port_android_program_made(void)
 {
@@ -100,12 +101,12 @@ static void measure_picture(const struct port_slow_frame *picture)
 		group->count++;
 		group->ns += picture->frame_ns;
 	}
-	/* These parts are exclusive. The window handoff is timed with the
+	/* These parts are exclusive within each thread. The window handoff is timed with the
 	   frame file. Pacing is a separate wait imposed by the game. */
 	p->game += ns[PORT_TIME_GAME];
 	p->vertex += ns[PORT_TIME_VERTEX];
 	p->draw += ns[PORT_TIME_PUSH] + ns[PORT_TIME_DRAW] + ns[PORT_TIME_RECORD] +
-		ns[PORT_TIME_HASH] + ns[PORT_TIME_TEXTURE] + ns[PORT_TIME_MEMORY] +
+		ns[PORT_TIME_COMPARE] + ns[PORT_TIME_TEXTURE] + ns[PORT_TIME_MEMORY] +
 		ns[PORT_TIME_RASTER] + ns[PORT_TIME_CLEAR];
 	p->driver += ns[PORT_TIME_PIPELINE];
 	p->wait += ns[PORT_TIME_WAIT];

@@ -112,8 +112,8 @@ def main():
         trial.check("without a folder it can use it compiles all the same",
                     trial.compile(kept=no_folder) == trial.compile(kept=False))
         left = kept_objects.trim(trial.kept, 3000)
-        trial.check("a trim leaves what was used last", left <= 3000 and trial.objects() != [])
-        trial.check("and what it took is made again", trial.compile() == trial.compile(kept=False))
+        trial.check("a trim keeps to its size and leaves an object", left <= 3000 and trial.objects() != [])
+        trial.check("and a compile after it gives the same object", trial.compile() == trial.compile(kept=False))
         trial.check("nothing is left beside an object", sorted(p.name for p in trial.tree.iterdir()) ==
                     ["first", "second", "src", "thing.o"])
     print("kept objects: %s" % ("everything passes" if not trial.bad else "%d FAIL" % trial.bad))

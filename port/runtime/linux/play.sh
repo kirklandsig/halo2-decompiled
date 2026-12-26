@@ -13,8 +13,8 @@
 # It lies beside the game's program, halo2-port, and check-pc.sh
 # (port/link/player_folder.py makes such a folder).
 #
-# The copy: the word it was started with, else HALO2_PORT_DRIVE_D's folder,
-# else the folder this file is in when the maps folder is there; else the
+# The copy: the word it was started with, else HALO2_PORT_DRIVE_D in the
+# environment or the settings file, else this folder when maps is here; else the
 # program takes the one of last time, or asks for one.
 #
 # The game's own settings (the HALO2_PORT_ names) are left as they are where
@@ -23,13 +23,13 @@
 # window, the graphics card, the sound. HALO2_PORT_FILE_FIRST names those that
 # this file chose, so that the program puts the settings file before them.
 #
-# With no terminal everything it says is a message window. When the program
+# With nobody reading its lines it tries a message window. When the program
 # cannot start, or has no window to open, check-pc.sh says why. After a game
-# that had no sound or no music, or that could not use something of the
-# player's settings file, one message says so (after_game).
+# that had no sound or no music, or that could not use a map pack or something
+# of the player's settings file, one message says so (after_game).
 #
-# A build with a name (such as "test build 5"): the program has it, and says it
-# first in its log (port/link/data_folder.c). The script that makes the folder
+# A build with a name (such as "test build 5"): the program has it behind
+# "port build: ". The script that makes the folder
 # writes the same name into the line below. When the two differ, one of the
 # files is another version's that stayed in the folder, so the game is not
 # started and the player is told.
@@ -56,16 +56,18 @@ say()
 	printf '%s\n' "$1" >&2
 	read_by_somebody && return
 	[ "$DISPLAY$WAYLAND_DISPLAY" ] || return
-	if command -v zenity > /dev/null
-	then
-		$apart zenity --error --no-markup --width=520 --title="$title" --text="$1"
-	elif command -v kdialog > /dev/null
-	then
-		$apart kdialog --title "$title" --error "$1"
-	elif command -v xmessage > /dev/null
-	then
-		$apart xmessage -center "$(printf '%s\n' "$1" | fold -s -w 72)"
-	fi > /dev/null 2>&1
+	# the desktop's own kind first, as for the program's messages (port/runtime/player.c)
+	case ${XDG_CURRENT_DESKTOP:-} in *KDE*) viewers='kdialog zenity' ;; *) viewers='zenity kdialog' ;; esac
+	for viewer in $viewers xmessage
+	do
+		command -v $viewer > /dev/null || continue
+		case $viewer in
+		zenity) $apart zenity --error --no-markup --width=520 --title="$title" --text="$1" ;;
+		kdialog) $apart kdialog --title "$title" --error "$1" ;;
+		xmessage) $apart xmessage -center -title "$title" "$(printf '%s\n' "$1" | fold -s -w 72)" ;;
+		esac > /dev/null 2>&1
+		return
+	done
 }
 
 # the folder of the saves, as the runtime finds it (port/runtime/paths.c): in
@@ -128,8 +130,13 @@ place()
 }
 
 # the file is where the saves are when nothing in it says otherwise
-settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
-[ "$settings" = 0 ] && settings=
+find_settings()
+{
+	settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
+	[ "$settings" = 0 ] && settings=
+}
+
+find_settings
 # (for the step that keeps a log, which port/link/player_folder.py puts in)
 saves=$(place HALO2_PORT_ROOT)
 [ "$saves" ] || saves=$drives
@@ -233,7 +240,8 @@ fi
 part()
 {
 	lines=$(grep -a "$2" "$log" | awk '!said[$0]++' | head -n 5 |
-		sed 's/^sound: music: //; s/^sound: //; s/^port runtime: settings: //; s/^port window: map: //')
+		sed 's/^sound: music: //; s/^sound: //; s/^port runtime: map packs: fault: //
+			s/^port runtime: settings: //; s/^port window: map: //')
 	[ -z "$lines" ] || printf '%s\n%s\n\n' "$1" "$lines"
 }
 
@@ -255,6 +263,7 @@ after_game()
 	words=$(
 		part "The game had no sound as it ended:" "$silent"
 		part "The game had no music:" 'music is silent'
+		part "What is wrong with your map packs:" '^port runtime: map packs: fault: '
 		part "What the game could not use of your settings file:" '^port runtime: settings: '
 		part "What it could not use of your own keys in that file:" '^port window: map: "'
 		part "What was wrong with your file of keys:" '^port window: map: the file '
@@ -278,7 +287,7 @@ trap ':' TERM
 status=$?
 case $status in
 0 | 130)
-	# (the game's own end, and its window's close)
+	# (the game's own end, its window's close or Ctrl+C)
 	after_game
 	;;
 4 | 99 | 126 | 127)

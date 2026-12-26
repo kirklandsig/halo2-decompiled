@@ -1,4 +1,3 @@
-/* port/runtime/windows/pthread.h: for a Windows build of the port's host code. Code that asks for
-   <pthread.h> gets this header, since the folder comes first on the include path, and with it
-   every C and POSIX name that the runtime's host layer has. */
+/* port/runtime/windows/pthread.h: supplies the runtime's host layer in place of <pthread.h> for
+   Windows builds of the port's host code. Its folder follows port/platform on the game's include path. */
 #include "../host_windows.h"

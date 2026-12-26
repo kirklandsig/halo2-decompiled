@@ -84,7 +84,7 @@ class Pickups:
     def charge_of(self, obj):
         """Return the remaining charge as rounds, or None if unavailable.
         Charge cannot transfer between weapons. Ignore a charged weapon that matches one the unit
-        intends to keep, since the game would replace that one instead."""
+        intends to keep, since the game may replace that one instead."""
         left, held, least = weapon_charge(self.watcher, obj), self.held_arms(), self.least_held()
         if not left or len(held) < 2:
             return left
@@ -124,7 +124,7 @@ class Pickups:
         return (same or lying or [None])[0]
 
     def arm_step(self, view, pad, now, second, r):
-        """One push toward a weapon that lies near, or the action button held over it."""
+        """One push toward a weapon that lies near, a change of weapon, or the action button held over it."""
         a, mine = self.arm, dict((x["index"], x) for x in self.held_arms())
         if a is not None and a["index"] in mine:
             a["note"]["taken"] = round(second, 1)
@@ -208,7 +208,8 @@ class Pickups:
         return None
 
     def ask_fetch(self, second, r):
-        """The planner is asked for the way to a weapon worth it; whether there is one."""
+        """Chooses a weapon worth fetching and asks the planner for a way to it.
+        Returns True if the request succeeds. The weapon counts as tried even if the request fails."""
         u = r["unit centre"]
         found = self.fetch_choice(u)
         if found is None:

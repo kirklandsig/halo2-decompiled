@@ -1,6 +1,6 @@
-/* port/macos/pass/guest_bias.cpp: the game's 4-byte addresses on a system that keeps the low 4 GB closed.
- *
- * An LLVM pass plugin for the arm64-32 build (port/compat/not_x86/arm64.py), run after the optimiser. The game keeps
+/* port/macos/pass/guest_bias.cpp: an LLVM pass that redirects the game's memory accesses and indirect calls into
+ * the Mac's address window because the system keeps the low 4 GB closed.
+ * The arm64-32 build (port/compat/not_x86/arm64.py) runs the pass after the optimizer. The game keeps
  * computing and storing addresses in 4 bytes. Only where memory is reached, a load, a store, an atomic or a call
  * through a pointer, is the window's base added: a 64-bit pointer of address space 272 with GUEST_BIAS set. The base is
  * a multiple of 4 GB, so an address of the window cut to 4 bytes is the game's address again, and code that finds its
@@ -45,7 +45,8 @@ struct GuestBiasPass : PassInfoMixin<GuestBiasPass> {
         at.setOperand(index, move(b, pointer));
     }
 
-    /* memcpy and its kin become calls of the image's own, which take the game's addresses (memory.s) */
+    /* memcpy and its kin become calls of the image's own, which take the game's addresses (memory.s).
+       The original instruction is erased. */
     static void library(MemIntrinsic &at) {
         Module &m = *at.getModule();
         IRBuilder<NoFolder> b(&at);
@@ -59,7 +60,7 @@ struct GuestBiasPass : PassInfoMixin<GuestBiasPass> {
         at.eraseFromParent();
     }
 
-    /* an assembly statement with no instructions that reads and writes one place: it only stops the optimiser, which has
+    /* an assembly statement with no instructions that names one place: it only stops the optimizer, which has
        run by now */
     static bool barrier(const CallBase &call) {
         if (!cast<InlineAsm>(call.getCalledOperand())->getAsmString().empty() || !call.getType()->isVoidTy() ||

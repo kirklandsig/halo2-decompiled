@@ -106,7 +106,7 @@ def way_frame():
 
 def stair_places(level):
     """Return the route through stair_level() in the player's start frame.
-    Go round the platform's east end, under the deck and up both flights. Heights are relative to the
+    Go round the platform's east end, past the deck and up both flights. Heights are relative to the
     lowest floor, where the unit's centre starts 1.0 above ground."""
     x0, y0 = level["start"][:2]
     world = [(1.0, -4.8, 0.0), (3.6, -4.8, 0.0), (3.6, 0.75, 0.0), (0.7, 0.75, 0.0), (-0.7, 0.75, 0.65), (-1.6, 0.75, 1.1),
@@ -121,8 +121,9 @@ def stair_run(ways, level=None, limit=400.0):
 
 @check
 def way_stair():
-    """Use the first settled reading as the start frame. Join the way at its first place and climb both
-    flights without searching. If search alone succeeds, the recorded way must take less than half its time."""
+    """Checks that the unit joins the recorded way at its first place and climbs both flights to the box without
+    searching. The run's first settled reading supplies the start frame. If search alone succeeds, the recorded
+    way must take less than half its time."""
     lvl = stair_level()
     places = stair_places(lvl)
     w0, _ = stair_run(None, lvl, 1500.0)
@@ -151,8 +152,9 @@ def strip_ways():
 
 @check
 def way_strip():
-    """strip_level(): the stair shut toward the platform, its foot reached only from the far room by the strip under the
-    landing. The way walks it, each place reached, no push failed."""
+    """Checks that the unit follows the recorded way through strip_level() to the box without searching or failing
+    a push. The way reaches the foot of the stairs from the far room by the strip under the landing.
+    The unit reaches all but at most the last place."""
     real, ways = strip_ways()
     w, a = stair_run(ways, real, 600.0)
     n = first_walk(a)
@@ -231,8 +233,8 @@ def way_place_in_a_fall():
 
 @check
 def way_gone_for_again():
-    """A closed door defeats both the recorded way and the search. With no other wait to pursue, the unit
-    retries and passes through after the door opens at 330 seconds."""
+    """Checks that the unit retries its only wait after a closed door defeats both the recorded way and the search.
+    The unit passes through after the door opens."""
     class LaterWorld(WallWorld):
         def read(self):
             if self.t >= 330.0:
@@ -277,7 +279,7 @@ def sill_run(kind, **more):
 def way_jump():
     """A low sill across the way that only a jump passes: a push that gained nothing is followed by one with a jump. A place
     marked as jumped to: every push at it is a crouched jump, the first one over the sill, and none is made at the places
-    before and after it."""
+    before it."""
     w, a = sill_run(SillWorld)
     n = first_walk(a)
     assert w.passed and w.crossed and n.get("jumps", 0) >= 1 and n["backs"] <= 1 and not a.level.searches, (
@@ -312,8 +314,8 @@ def way_not_near():
 
 @check
 def way_linked():
-    """The way to volume 9 starts too far away to join directly. The way to 77 ends near its first place.
-    Check that the unit walks both ways in sequence and cannot join the way to 9 when the link is removed."""
+    """Checks that the unit follows a nearby way to join one too far away to join directly.
+    The first way ends near the start of the second. Without the first way the unit cannot join the second."""
     link = stand_in_ways({9: [[7.0, 0.0, 0.0], [8.0, 0.0, 0.0], [9.0, 0.0, 0.0]],
                           77: [[1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [5.0, 0.0, 0.0], [6.5, 0.0, 0.0]],
                           78: [[20.0, 0.0, 0.0], [21.0, 0.0, 0.0]]})
@@ -364,7 +366,7 @@ def way_hold():
 
 
 class PlaceWorld(StandWorld):
-    """StandWorld whose machine moves only while the unit is within 0.5 of one place of the box."""
+    """StandWorld whose machine moves only while the unit is within 0.5 of a place just outside the box."""
     spot = (3.6, 2.6)
 
     def __init__(self, start, boxes, waits_for, scene_end=20.0, also=None, **world):
@@ -386,7 +388,7 @@ class PlaceWorld(StandWorld):
 
 @check
 def way_stand_place():
-    """A stand place: the straight walk ends elsewhere in the box, and the file's stand line leads to the place once the
+    """A stand place: the straight walk ends in the box, and the file's stand line leads just outside it once the
     volume's wait has passed. One out of reach is not walked to."""
     boxes = {**near_box(), 15: ((7.0, 3.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
 

@@ -1,4 +1,4 @@
-// Check the melee damage event sent to other machines. Every bit of the hit's damage kind must reach the event.
+// Checks that the melee damage event prepared for the host preserves every bit of the hit's damage kind and modifier.
 
 #include "../../../src/object_attachment.cpp"
 #include "check.h"

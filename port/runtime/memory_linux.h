@@ -21,10 +21,10 @@ static int port_protection(DWORD protection)
 
 /* pages the caller has no address for, below 0x80000000: right under the
    last such pages, at a multiple of 64 KB as on the console, or 1 MB
-   further down each time something is there; once more from the top when
-   the bottom is reached, so freed places come back into use. The program's
-   own image and the C library's heap after it lie below the range. NULL
-   when it has no room: the caller then takes what the host gives */
+   further down each time something is there (64 KB in an app). Try once
+   more from the top when the bottom is reached, so freed places come
+   back into use. With no room below, an app fails, standalone ARM64 tries
+   a higher range and other builds let the host choose */
 #ifdef PORT_APP
 #define PORT_VIRTUAL_START 0x10000u
 #define PORT_VIRTUAL_STEP 0x10000u
@@ -102,7 +102,7 @@ static void *port_pages_new(void *address, size_t length, int protection)
 	if (address && result != address)
 #endif
 	{
-		/* The game's last byte must fit too. A kernel without MAP_FIXED_NOREPLACE put it elsewhere */
+		/* The last byte is out of range on ARM64, or a kernel without MAP_FIXED_NOREPLACE put it elsewhere */
 		munmap(result, length);
 		errno = ENOMEM;
 		return NULL;

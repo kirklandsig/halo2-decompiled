@@ -1,9 +1,10 @@
-"""port/link/version_resource.py: what Windows shows under Properties, Details.
+"""port/link/version_resource.py: builds the version resource that the Windows link uses
+to supply the executable's details under Properties, Details.
 
     version_info(build, program) -> version resource bytes
 
 build is the build name and program is the executable's file name.
-port/runtime/windows/start.c embeds the resource beside the manifest.
+port/runtime/windows/start_image.h embeds the resource beside the manifest.
 Writing the bytes here lets the link run without a resource compiler.
 
 The resource consists of nested blocks aligned to four bytes. Each block

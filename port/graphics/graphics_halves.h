@@ -1,4 +1,4 @@
-/* port/graphics/graphics_halves.h: implement the software renderer's
+/* port/graphics/graphics_halves.h: implements the software renderer's
    eight-lane operations with two four-lane registers.
 
    graphics_lanes.h selects these operations for SSE4.1 and for 64-bit ARM
@@ -7,7 +7,7 @@
 
    Only the operand combinations used by the renderer need to match AVX2.
    For example, port_halves_fmadd_ps multiplies and adds separately.
-   Its callers choose products that fit exactly in a float, so only the
+   Its callers in the renderer choose products that fit exactly in a float, so only the
    addition rounds, just as in the fused operation. */
 
 #ifndef PORT_GRAPHICS_HALVES_H
@@ -146,7 +146,7 @@ PORT_HALVES __m256i port_halves_sll_epi32(__m256i v, __m128i n)
 {
 	return port_halves_bothi(_mm_sll_epi32(port_halves_lowi(v), n), _mm_sll_epi32(port_halves_highi(v), n));
 }
-/* Make a mask with bit n set in each lane (0 <= n <= 31).
+/* Makes a mask with bit n set in each lane (0 <= n <= 31).
    Adding n to the exponent of 1.0f gives 2^n before conversion to an integer. */
 PORT_HALVES __m128i port_halves_bit(__m128i n)
 {
@@ -173,15 +173,15 @@ PORT_HALVES __m256 port_halves_fmadd_ps(__m256 a, __m256 b, __m256 c)
 	return port_halves_both(_mm_add_ps(_mm_mul_ps(port_halves_low(a), port_halves_low(b)), port_halves_low(c)),
 		_mm_add_ps(_mm_mul_ps(port_halves_high(a), port_halves_high(b)), port_halves_high(c)));
 }
-/* The only caller passes 1 for way, rounding down. */
+/* All callers pass 1 for way, rounding down. */
 #define port_halves_round_ps(v, way) \
 	port_halves_both(_mm_floor_ps(port_halves_low(v)), _mm_floor_ps(port_halves_high(v)))
 #define port_halves_shuffle_ps(a, b, order) \
 	port_halves_both(_mm_shuffle_ps(port_halves_low(a), port_halves_low(b), order), \
 		_mm_shuffle_ps(port_halves_high(a), port_halves_high(b), order))
 
-/* Each lane selects one of eight words with its low three bits.
-   Expand each word index into four consecutive byte indices, 0 to 31. */
+/* Turns each lane's word index into the consecutive byte indices for
+   port_halves_pick. The low three bits select the word. */
 PORT_HALVES __m128i port_halves_picks(__m128i at)
 {
 	at = _mm_shuffle_epi8(_mm_slli_epi32(_mm_and_si128(at, _mm_set1_epi32(7)), 2),

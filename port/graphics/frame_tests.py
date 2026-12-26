@@ -27,7 +27,7 @@ EVERY_MODES = ("headless-every", "vulkan-every", EVERY_CHECK_MODE)
 # left, no temporary file
 NOTES_MODE = "headless-notes"
 # A run of each frame test with a part of the backend's rings for each command buffer and the corners' part so small
-# (room for seven triangles) that it is used up every few triangles: the commands go on to the card without a wait and
+# (8,192 bytes) that it is used up every few triangles: the commands go on to the card without a wait and
 # the other buffer takes the next ones. The notes count these turns
 TURNS_MODE = "vulkan-turns"
 TURNS_ROOM = 8192
@@ -103,8 +103,10 @@ def frame_times_fine(path, mode):
     """Check the HALO2_PORT_GRAPHICS_TIMES file. Return (success, report text).
 
     Rows must run from frame 1 through at least FRAME_FILE_NUMBER. Each frame's times
-    must add up to its total, allowing for rounding to whole microseconds.
-    Check drawing time, device waits and render passes against the selected backend."""
+    must add up to its total, allowing for rounding to whole microseconds; with the
+    second thread on they may be more, as it works beside the game.
+    Check drawing time, device waits and render passes against the selected backend.
+    The cpu column measures the presenting thread's own processor time in microseconds."""
     try:
         lines = path.read_text().splitlines()
     except OSError:
@@ -112,8 +114,8 @@ def frame_times_fine(path, mode):
     header = lines[0].split("\t") if lines else []
     counted = ["waits", "draws", "triangles", "passes", "switches", "barriers", "copies", "cpu"]
     parts = header[2:-len(counted)]
-    wanted = ["game", "push", "vertex", "draw", "record", "hash", "texture", "pipeline", "memory", "wait", "raster",
-              "clear", "present", "check", "file", "pace"]
+    wanted = ["game", "push", "vertex", "draw", "record", "compared", "texture", "pipeline", "memory", "wait", "raster",
+              "clear", "present", "check", "file", "pace", "second"]
     if header[:2] != ["frame", "us"] or parts != wanted or header[-len(counted):] != counted:
         return False, "FAILS (header %r)" % header
     rows = []
@@ -127,7 +129,8 @@ def frame_times_fine(path, mode):
         return False, "FAILS (frames %r)" % numbers[:10]
     column = {name: i + 2 for i, name in enumerate(parts)}
     for row in rows:
-        if abs(sum(row[2:2 + len(parts)]) - row[1]) > len(parts) + 1:
+        more = sum(row[2:2 + len(parts)]) - row[1]
+        if more < -len(parts) - 1 or (more > len(parts) + 1 and not os.environ.get("HALO2_PORT_SECOND_THREAD")):
             return False, "FAILS (frame %d: parts %d us, frame %d us)" % (row[0], sum(row[2:2 + len(parts)]), row[1])
     total = lambda name: sum(row[column[name]] for row in rows)
     waits = sum(row[-8] for row in rows)
@@ -180,7 +183,7 @@ MODE_SETTINGS = {
     # the backend asked for and no card to be had: one line in the log, and the headless device goes on
     "vulkan-refused": {"HALO2_PORT_VULKAN_DEVICE": "no such device"},
 }
-# the runs that write the frame their file is asked for by no number: the newest, or every one
+# the runs with no frame number: the newest frame, every frame the writer can take, or the notes alone
 UNNUMBERED = ("headless-newest", NOTES_MODE) + EVERY_MODES
 
 
@@ -188,7 +191,7 @@ class Run:
     """one run of a frame test: what it is given, then (look) what it left"""
 
     def __init__(self, stem, mode, number=FRAME_FILE_NUMBER):
-        """NUMBER: the frame written to the file"""
+        """Remove the run's old output files. NUMBER selects the frame in numbered runs."""
         self.mode = mode
         name = "%s-%s" % (stem, mode)
         self.frame_file = OUT / (name + ".bmp")
@@ -221,9 +224,10 @@ class Run:
         self.env = env
 
     def open_window(self, env, name):
-        """the window on, on the library's driver that shows nothing, with no display to reach and an empty runtime folder; the
-        gamepads' code reads no device. No frame file (its read back would wait for the card at that frame) but the frame the
-        window was handed with that number, which must be the test's own frame and the headless file's bytes"""
+        """the window on, on the library's driver that shows nothing, with no display to reach. Delete and remake the
+        run's runtime folder. The gamepads' code reads no device. No frame file (its read back would wait for the card
+        at that frame) but the frame the window was handed with that number, which must be the test's own frame and
+        the headless file's bytes"""
         runtime_dir = OUT / "window-runtime" / name
         shutil.rmtree(runtime_dir, ignore_errors=True)
         runtime_dir.mkdir(parents=True, mode=0o700)
@@ -300,7 +304,7 @@ def passed(checks):
 MODES = ("headless", "headless-one-thread", "vulkan", "vulkan-check", "vulkan-host-blend", "headless-newest", DRAWN_MODE,
          "vulkan-refused", TURNS_MODE) + WINDOW_MODES + EVERY_MODES + (NOTES_MODE,) + tuple(SETTING_MODES)
 # the numbers a test prints at its end, by the first words of their line: the test, how many there are, and the runs they
-# are looked at in (None: every one)
+# are looked at in (None: every run kept for comparison)
 COUNTED = {
     "stream rows": ("draw_test", 3, ("headless", STREAM_ROWS_CHECK_MODE) + VERTEX_MODES),
     "vertex code": ("draw_test", 6, ("headless", CODE_CHECK_MODE) + VERTEX_MODES),
@@ -447,8 +451,8 @@ class FrameTest:
             presented = max(len(run.times_file.read_text().splitlines()) - 1, 0)
         except OSError:
             presented = 0
-        # a frame behind the present on both paths, so the last one or two are not shown when the test ends: the software
-        # path's frame is copied in the queue's order and shown at the next present, a card's comes from the copy the
+        # the window may be a frame behind the present on the software path or two on Vulkan. The software path's
+        # frame is copied in the queue's order and shown at the next present, a card's comes from the copy the
         # present's own commands made
         headless = run.mode == "headless-window"
         opened = [line for line in said if " x " in line and "video driver %s" % WINDOW_DRIVER in line]
@@ -566,7 +570,7 @@ class FrameTest:
         words = "holds frame %d of %d presented (the frame its notes name), byte for byte, by %s" % (number, presented, how)
         if not held:
             # the writer puts the picture in place, then the notes; at exit it is given at most 5 s to finish
-            # (port_frame_writer_finish), so on a very loaded host the notes can be the frame before the picture's: then any
+            # (port_frame_writer_finish), so on a very loaded host the notes can be an earlier frame's: then any
             # frame the test presented
             other = frame_file_presented(run.picture, run.frames, run.drawn)
             held, words = bool(other), "holds frame %d of %d presented, byte for byte, the notes beside it frame %d's (the " \
@@ -606,8 +610,8 @@ class FrameTest:
             "written, all but the first by the writer's thread%s)" % (number, len(run.frames), written, words) if fine else
             "FAILS (frame %d, held %s, written %d, left %r, exit %s, the queue's steps %r)" % (
                 number, held, written, left, run.result["status"], steps)))
-        # the writer's thread (the other runs write their frame on the presenting thread and start none) has the runtime's
-        # signal stack (port_host_fault_stack)
+        # the writer's thread (the numbered runs write their frame on the presenting thread and start none) has the
+        # runtime's signal stack (port_host_fault_stack)
         stacks = [line.split()[0] for line in run.said("thread stacks ")]
         self.tell(stacks == ["1"], "fault stack (%s, %s): %s" % (
             self.test, run.backend, "the frame file's writer thread ran with the runtime's alternate signal stack"
@@ -734,7 +738,8 @@ class FrameTest:
                   "%d draws compared with their triangles written out, none different" % (*plain[:3], checked[3]), counts)
 
     def texture_bytes(self, counts):
-        """the textures' images of bytes and of four floats, the bytes filled, those made again of floats"""
+        """Checks that Vulkan creates and fills byte images only with the texture bytes setting on.
+        The plain run must create float images, and neither run may fall back to float images after staging fails."""
         floats, made = counts.get("vulkan"), counts.get(BYTES_MODE)
         self.told(made and floats and made[2] >= made[0] > 0 and made[3] == 0 and floats[1] > 0 and
                   floats[0] == floats[2] == floats[3] == 0, "textures' images of bytes",
@@ -858,7 +863,7 @@ class FrameTest:
 
 def run_frame_tests(objs, log, report, require_vulkan=False):
     """Build and run FRAME_TESTS. Return 0 if all required checks pass, 1 otherwise.
-    With require_vulkan, a run that cannot start the Vulkan backend also fails."""
+    With require_vulkan, a Vulkan run that cannot start the backend also fails, except for vulkan-refused."""
     tests = []
     for test in FRAME_TESTS:
         exe = build_test(test, objs, log)

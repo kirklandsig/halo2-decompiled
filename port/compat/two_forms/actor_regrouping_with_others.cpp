@@ -1,0 +1,46 @@
+// Compares a regrouping actor's aim and gaze with GAME_BUILD on and off.
+// With no target, only the GAME_BUILD form ignores the tracking record.
+// @part a agree: a regrouping actor with a target
+// @part b differ: a regrouping actor with none
+
+#include "../../../src/actor_behavior_cover_regroup.cpp"
+#include "numbers.h"
+
+s_record_pool *g_actors, *g_prop_references, *g_clumps, *g_joint_states;
+static long port_actors[2][sizeof(s_actor_view) / 4];
+static long port_view[sizeof(s_prop_view_fields) / 4];
+
+s_prop_tracking_view *prop_view_get_from_node(s_prop_datum *) { return (s_prop_tracking_view *)port_view; }
+
+static void port_test(void)
+{
+	static s_record_pool actors, props;
+	static byte nodes[4 * sizeof(s_prop_node_view)];
+	s_actor_view *actor = (s_actor_view *)port_actors[0];
+
+	actors.data = (byte *)port_actors;
+	props.data = nodes;
+	g_actors = &actors;
+	g_prop_references = &props;
+	for (int i = 0; i < 20000; i++)
+	{
+		s_slot_target_list list;
+		s_prop_view_fields *view = (s_prop_view_fields *)port_view;
+		bool none = i & 1;
+
+		for (unsigned int j = 0; j < sizeof(port_actors) / 4; j++)
+			((long *)port_actors)[j] = (long)port_step();
+		for (int j = 0; j < (int)(sizeof(list.entries) / sizeof(*list.entries)); j++)
+			list.entries[j].actor_index = (long)(port_step() >> 30) - 1 > 0 ? 1 : NONE;
+		/* Vary the record so a lookup with no target can change the result. */
+		view->last_position_visibility = (short)(port_step() >> 30) - 1;
+		*(byte *)&view->is_last_position_checked = (byte)(port_step() >> 31);
+		actor->prop_ref_index = none ? NONE : i & 2 ? 1 : 0;
+		actor_behavior_cover_regroup_control(0, 0, &list);
+		long const found[] = { actor->aiming_mode, actor->aiming_direction_type,
+			actor->wants_weapon_lowered, actor->looking_mode, actor->looking_direction_type,
+			actor->looking_target.object_index, actor->unused_look_parameter };
+		for (unsigned int j = 0; j < sizeof(found) / 4; j++)
+			port_put(none ? 'b' : 'a', false, 0, found[j]);
+	}
+}

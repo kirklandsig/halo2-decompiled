@@ -1,9 +1,9 @@
-/* port/link/thread_start.c: the start of every thread of the Linux program, the
-   port's own and those that a library (the graphics driver, the sound server's
-   client) starts inside itself. Each thread gets a stack of its own for signals, so
-   that a stack overflow on it can still be reported; it lets the signals of its own
-   faults in; and it gets 2 MB of stack where nobody named a size. All of them are
-   counted and written into a table, which port/link.py reads for its reports.
+/* port/link/thread_start.c: the Linux threads started through pthread_create here,
+   the port's own and those that a library (the graphics driver, the sound server's
+   client) starts inside itself. The runtime tries to give each a stack for signals,
+   so that a stack overflow can still be reported; each lets the signals of its own
+   faults in and gets 2 MB of stack where no attributes were supplied. They are
+   counted and the first ones written into a table, which port/link.py reads for its reports.
 
    On Windows the file is empty: the start-up there does what is needed
    (port/runtime/windows/start.c). */
@@ -21,14 +21,15 @@
 
 #include "../runtime/host_faults.h"
 
-/* weak: link_test.py's small programs have no runtime, and their threads get no
-   stack for signals */
+/* weak: some of link_test.py's small programs have no runtime, and their threads
+   get no stack for signals */
 #pragma weak port_host_fault_stack
 
-/* What a thread gets that names no size. The C library would give it the limit of
+/* What a thread gets with no attributes supplied. The C library would give it the limit of
    the terminal the game was started from, 8 MB on most systems, out of the 4 GB of
    addresses a 32-bit program has; and the software graphics driver starts a thread
-   for each processor, none of which needs more than 64 KB. */
+   for each processor. Measurements across six game runs show 21 to 24 such
+   threads per run, each using at most 64 KB of stack. */
 #define PORT_LINK_THREAD_STACK (2u << 20)
 
 typedef int (*port_link_create)(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *),
@@ -49,9 +50,10 @@ volatile unsigned long port_link_library_threads_started, port_link_library_thre
 /* The threads' table: a row for each of the first PORT_LINK_THREAD_ROWS threads,
    written once as the thread begins, its kernel id last, so that a row with an id is
    whole. port/link.py reads it while the program runs (port/linker/run_threads.py,
-   THREAD_TABLE). Any other thread without a row was started inside the C library, for
-   a timer for example, by a name that nothing here can take the place of. It blocks
-   every signal, so no handler could run on it anyway. */
+   THREAD_TABLE). A thread without a row may also have started inside the C library,
+   for a timer for example, by a name that nothing here can take the place of.
+   The C library's timer and asynchronous I/O helpers block every signal, so
+   a signal handler cannot install an alternate stack on them either. */
 #define PORT_LINK_THREAD_ROWS 4096
 enum
 {
@@ -90,8 +92,9 @@ static const int port_link_thread_faults[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE }
 
 /* Lets the fault signals in on the calling thread. Where a thread blocks the signal
    of its own fault the system ends the program with no handler run, so nothing would
-   be reported; the graphics drivers start their threads with three of the four
-   blocked. Returns the row's bits for those that were: PORT_LINK_THREAD_OPENED and a
+   be reported. On the Vulkan device tested, threads start with SIGBUS, SIGILL
+   and SIGFPE blocked and SIGSEGV unblocked.
+   Returns the row's bits for those that were: PORT_LINK_THREAD_OPENED and a
    PORT_LINK_THREAD_BLOCKED bit each, or 0. */
 static unsigned int port_link_thread_open_faults(void)
 {
@@ -145,8 +148,8 @@ int port_link_real_thread(pthread_t *thread, const pthread_attr_t *attributes, v
 }
 #endif
 
-/* what every thread runs first; then the routine it was started for, whose result is
-   the thread's */
+/* what a thread started here runs first; frees data, then calls the routine it was
+   started for, whose result is the thread's */
 static void *port_link_thread_begin(void *data)
 {
 	struct port_link_thread_start start = *(struct port_link_thread_start *)data;
@@ -180,7 +183,7 @@ static int port_link_thread_create(int library, pthread_t *thread, const pthread
 	int result;
 	if (!real)
 		return EAGAIN;
-	/* no size named: the same once more, with attributes that name one */
+	/* no attributes supplied: the same once more, with attributes that name a size */
 	if (!attributes && pthread_attr_init(&kept) == 0)
 	{
 		pthread_attr_setstacksize(&kept, PORT_LINK_THREAD_STACK);
@@ -201,22 +204,22 @@ static int port_link_thread_create(int library, pthread_t *thread, const pthread
 	return result;
 }
 
-/* The calls of the port's own code: port/link.py has the linker turn them to this
-   name (--wrap). */
+/* Starts a thread for the port's own code. port/link.py uses the linker's --wrap
+   to send the port's calls of pthread_create here. */
 int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *),
 	void *argument)
 {
 	return port_link_thread_create(0, thread, attributes, routine, argument);
 }
 
-/* the first and last addresses of the program's code, as the linker names them
+/* the start of the executable and the address past its code, as the linker names them
    (weak: null with a linker that does not) */
 extern char __executable_start[] __attribute__((weak));
 extern char etext[] __attribute__((weak));
 
-/* The calls of the libraries: the dynamic loader looks a name up in the program first,
-   and port/link.py has this one exported. In a link without --wrap the program's own
-   calls come here too; the address a call returns to tells them apart. */
+/* Starts threads for host libraries. port/link.py exports this name so the dynamic
+   loader finds it in the program first. Without --wrap the program's own calls come
+   here too, and the return address tells them apart. */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
 {
 	char *caller = (char *)__builtin_return_address(0);

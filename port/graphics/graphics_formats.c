@@ -68,7 +68,7 @@ int port_format_linear(DWORD format)
 	return 0;
 }
 
-/* Return the matching linear format, or the input format if there is no match. */
+/* Return the matching linear format from the table, or the input format if there is no match. */
 DWORD port_format_linear_of(DWORD format)
 {
 	int b;
@@ -95,7 +95,7 @@ static DWORD port_align(DWORD value, DWORD alignment)
 	return (value + alignment - 1) & ~(alignment - 1);
 }
 
-/* Fill in one level's dimensions, row pitch, slice size and total bytes.
+/* Fills in one texture level's dimensions, row pitch, slice size and total bytes.
    The caller looks up bits per pixel and compression once for all levels. */
 static void port_level_shape(DWORD bits, int compressed, DWORD width, DWORD height, DWORD depth, struct port_level *out)
 {
@@ -151,7 +151,9 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 	if (level >= levels || face >= ((container->Format & PORT_FORMAT_CUBEMAP) ? 6u : 1u))
 		return 0;
 	/* For face 0, stop at the requested level. For later faces, visit
-	   every level to find the byte distance between faces. */
+	   every level to find the byte distance between faces.
+	   When sampler setup builds a texture layout, it asks for each level
+	   in turn. Walking the remaining levels each time costs game thread time. */
 	if (face == 0)
 		levels = level + 1;
 	bits = (DWORD)port_format_bits(format);

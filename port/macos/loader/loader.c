@@ -57,8 +57,8 @@ static symbol *symbols;
 static size_t symbol_count;
 static const char *names;
 static uint32_t constructors, constructors_end, start; /* the game's addresses of its list of constructors and its main */
-/* --explore: a missing function answers 0 and is listed once, to see what the game asks for next. Its answers are wrong,
-   so what comes after them is a hint only */
+/* --explore: a missing function answers 0. The first 2048 distinct trap addresses are listed once each, to see what the
+   game asks for next. Its answers are wrong, so what comes after them is a hint only */
 static int explore;
 static uint64_t seen[2048];
 static size_t seen_count;
@@ -71,7 +71,7 @@ static void fail(const char *why)
     exit(2);
 }
 
-/* the function an address lies in: the nearest name at or below it */
+/* the nearest function name at or below an address in the window */
 static const char *name_of(uint64_t address, uint64_t *offset)
 {
     const char *best = "?";

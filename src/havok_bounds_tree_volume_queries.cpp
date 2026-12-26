@@ -67,7 +67,11 @@ enum e_havok_tree_command
 struct s_havok_tree_walk_state
 {
 	long offset;
+#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
+	long values[4];
+#else
 	long values[1];
+#endif
 	long corner[3];
 	long shift;
 };

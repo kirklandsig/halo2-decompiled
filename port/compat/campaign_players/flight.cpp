@@ -149,18 +149,19 @@ static void somebody_fell_before_the_flight()
 	falls(2);
 	both_seated();
 	wait_seconds(10);
-	check(!born && players_without_unit() == k_waiting_players,
+	check(!spawn_tried && players_without_unit() == k_waiting_players,
 		"a fallen third player does not come back beside the machines");
 	ride(0, false);
 	wait_seconds(4);
-	check(born == 1 << 2 && players_without_unit() == 1 << 2, "but does once a teammate is on foot, with the fourth");
+	check(spawn_tried == 1 << 2 && players_without_unit() == 1 << 2,
+		"but does once a teammate is on foot, with the fourth");
 
 	campaign_begin(3);
 	falls(1);
 	falls(2);
 	script_seats(0);
 	wait_seconds(10);
-	check(!born, "nor do two fallen beside the machine of the only one left", 4, 3);
+	check(!spawn_tried, "nor do two fallen beside the machine of the only one left", 4, 3);
 }
 
 /* An initial spawn clears the wait for a ride, so a later death follows the usual respawn rules. */
@@ -173,7 +174,7 @@ static void a_new_start_ends_the_wait()
 	check(players_without_unit() == 1 << 3, "the third player begins");
 	falls(2);
 	wait_seconds(10);
-	check(born == 1 << 2, "and later comes back beside a machine on the ground, like anybody who fell");
+	check(spawn_tried == 1 << 2, "and later comes back beside a machine on the ground, like anybody who fell");
 }
 
 static long prompts;                  /* whose screen shows a prompt */

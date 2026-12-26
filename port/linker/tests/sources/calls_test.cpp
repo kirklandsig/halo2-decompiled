@@ -45,7 +45,7 @@ long port_test_aligned[4] __attribute__((aligned(16))) = {1, 2, 3, 4};
 long port_test_plain[3] = {5, 6, 7};
 
 /* stops the program as the port's operator delete does for an address that its operator
-   new did not return (port/compat/msvc_runtime.c), with the same words */
+   new did not return (port/compat/runtime/operators.h), with a shorter message */
 static void __attribute__((noinline)) port_test_refuse(void *block)
 {
 	char message[192];
@@ -108,11 +108,11 @@ long port_test_none_index = -1;
 double port_test_double = 2.25;
 
 /* writes one node */
-static void port_test_node(int index, short function_index, unsigned char flags, long next, long value)
+static void port_test_node(int index, short index_or_type, unsigned char flags, long next, long value)
 {
 	unsigned char *n = port_test_nodes + index * 0x14;
 	*(short *)n = (short)(0x70 + index);
-	*(short *)(n + 2) = function_index;
+	*(short *)(n + 2) = index_or_type;
 	n[6] = flags;
 	*(long *)(n + 8) = next;
 	*(long *)(n + 0x10) = value;
@@ -201,7 +201,7 @@ static int __attribute__((noinline)) port_test_chain_outer(int n)
 
 /* a stack overflow: the main thread's stack is limited to 1 MB and gets a stack for
    signals, as the runtime gives each thread one (none with "plain"). Then a function with
-   frames of 1,000 bytes calls itself until the stack is used up */
+   1,000 bytes of local storage calls itself until the stack is used up */
 struct port_test_alt_stack
 {
 	void *base;
@@ -251,12 +251,12 @@ enum
 	does_wait,              /* waits in a system call until the time limit */
 	does_unreachable,       /* the compiler's trap for a place that is never reached */
 	does_misaligned_store,
-	does_refused_release,   /* releases an address that the runtime refuses */
+	does_refused_release,   /* imitates the runtime's refusal to release an address */
 	does_deep,              /* goes on until the time limit, three frames deeper */
 	does_chain              /* writes through a null pointer under a large frame */
 };
 
-/* returns a bit for each kind of call after which the stack pointer was another one */
+/* returns a bit for each kind of call that moved the stack pointer or failed the float result check */
 static int __attribute__((noinline)) port_test_calls(int what)
 {
 	int bad = 0;
@@ -315,7 +315,7 @@ static int __attribute__((noinline)) port_test_calls(int what)
 
 /* The first letter of an argument says what to do (faults.py and samples.py write the
    whole word). With any other word the number of arguments does. Without one the status is
-   the number of the first call that moved the stack pointer, 0 where none did. */
+   the number of the first call that fails the stack or float check, 0 where none does. */
 extern "C" int __cdecl port_test_main(int argc, char **argv)
 {
 	port_test_left left;

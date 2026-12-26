@@ -129,7 +129,7 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 	return 0;
 }
 
-unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places)
+unsigned long PORT_HOST_CALL port_sse_fixup_count(unsigned long *places)
 {
 	if (places)
 		*places = 0;
@@ -183,7 +183,7 @@ int PORT_HOST_CALL port_host_fault_stack(void)
 /* files.c's; a weak name, null in a program without it */
 void port_files_finish(void) __attribute__((weak));
 
-/* as sse_fixup.c's: the program ends as at Ctrl+C */
+/* Sends the program the interrupt signal as at Ctrl+C, as sse_fixup.c does on x86. A handler may return. */
 void PORT_HOST_CALL port_host_interrupt(void)
 {
 	static const char line[] = "port runtime: an interrupt from the program (port_host_interrupt); the program "

@@ -115,8 +115,9 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             update();
     }
 
-    // Only window handoffs take this lock. Detach never has to wait behind
-    // a queued pause or stop, which can take a whole game frame or longer.
+    // Gives the running game the current surface if one is available.
+    // Only window handoffs take this lock, so the UI can detach without waiting
+    // behind a queued pause or stop, which can take a whole game frame or longer.
     private synchronized void attach() {
         if (started && surface != null) {
             Bridge.window(surface);
@@ -184,7 +185,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
     // Poll the game and motors every 50 ms while the activity can play.
     private void tick() {
-        if (Bridge.ended()) {
+        if (Bridge.stoppingOrEnded()) {
             end();
             return;
         }
@@ -208,7 +209,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         return (playing && pads.motion(event)) || super.dispatchGenericMotionEvent(event);
     }
 
-    // A thumb on the controls can trigger Back by accident. Ask before leaving.
+    // Requests a pause and asks whether to resume or leave the game.
+    // A thumb on the controls can trigger Back by accident.
     public void onBackPressed() {
         audio.block();
         sound(false, R.string.leave);
@@ -241,7 +243,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
 
             // Decide who ended the game before stop() changes its state.
             LastRun.Ending ending = LastRun.Ending.GAME;
-            if (started && !Bridge.ended())
+            if (started && !Bridge.stoppingOrEnded())
                 ending = player ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
             int stopped = Bridge.stop();
             int result = stopped == 0 ? Bridge.result() : -1;

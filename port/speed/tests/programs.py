@@ -12,9 +12,9 @@ from tests.common import check, have, read, scratch
 GRAPHICS = os.path.join(ROOT, "port", "graphics")
 # the software drawing's files
 DRAWING_FILES = ["graphics_%s.c" % name for name in (
-    "triangles", "planes", "raster", "raster_list", "raster_hidden", "queue", "bands", "meets", "threads", "census", "pixel",
-    "samplers", "pixel_colour", "plan", "plan_reads", "plan_colour", "plan_levels", "plan_unchanged", "wide", "combiners",
-    "combiners_eight", "kept", "texels")]
+    "triangles", "triangles_cut", "triangles_named", "planes", "raster", "raster_plain", "raster_list", "raster_hidden",
+    "queue", "bands", "meets", "threads", "census", "pixel", "samplers", "texel_reads", "pixel_colour", "plan", "plan_reads",
+    "plan_colour", "plan_levels", "plan_unchanged", "wide", "combiners", "combiners_eight", "kept", "texels")]
 # its steps for several pixels at once, which two of those files take in
 DRAWING_LANES = ["graphics_raster_lanes.h", "graphics_pixel_lanes.h"] + [
     "graphics_pixel_lanes_%s.h" % name for name in ("reads", "flat", "levels", "dots", "passes")]
@@ -25,7 +25,7 @@ ARM_HEADERS = "/usr/aarch64-linux-gnu/include"
 ARM_FILES = os.path.join(ROOT, "port", "compat", "not_x86")
 
 Host = collections.namedtuple("Host", "name cc link start settings")      # how a test is built and started
-Run = collections.namedtuple("Run", "form code line numbers text")        # one run: its last line, and the numbers in it
+Run = collections.namedtuple("Run", "form code line numbers text")        # one run: its last line beginning with the test's name, and the numbers in it
 
 
 def emulated(number):
@@ -78,7 +78,7 @@ def compile_all(host, sources, folder, words=()):
 
 
 def drawing_objects(host):
-    """The drawing's files and the stand-ins, as objects. Each is compiled once: every host test links them."""
+    """The drawing's files and the stand-ins, as objects. Each is compiled once per host. Tests link the ones they need."""
     with OBJECTS_LOCK:
         if host.name not in OBJECTS:
             OBJECTS[host.name] = compile_all(host, [os.path.join(GRAPHICS, name) for name in DRAWING_FILES] +
@@ -94,7 +94,7 @@ def taken_whole(source):
 
 
 def built(host, source, name, words, without):
-    """A host test's program: (its path, what the tools said)."""
+    """A host test's program: (its path even if the build fails, what the tools said)."""
     folder = scratch("%s-%s" % (name, host.name))
     left_out = [os.path.splitext(x)[0] + ".o" for x in list(without) + taken_whole(source)]
     drawing, said = drawing_objects(host)
@@ -112,7 +112,7 @@ def numbers_in(line):
 def host_test(what, source, forms, name=None, words=(), host=None, without=()):
     """Builds a host test as the port is built (with the compiler's WORDS, and none of the drawing's files WITHOUT names)
     and runs it in each of FORMS side by side: a form is its arguments, then its name in FORMS or (a name, settings).
-    Their Runs; none after a check that WHAT did not build. A test's last line begins with its name."""
+    Their Runs, none after a check that WHAT did not build. Take the last line beginning with the test's name."""
     host, title = host or CHOSEN[0], source[:-len("_test.c")]
     program, said = built(host, source, name or title, words, without)
     if not os.path.exists(program):

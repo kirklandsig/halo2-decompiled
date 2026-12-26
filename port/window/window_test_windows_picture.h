@@ -25,8 +25,9 @@ static void make_frame(unsigned width, unsigned height, unsigned pitch, unsigned
 		}
 }
 
-/* Present test_frame and return 1 if shown, 0 otherwise. In the +own modes,
-   wait for the window's thread to drain its queue before and after the call. */
+/* Presents test_frame and returns whether it was shown. In the +own modes,
+   once the window's handle is known, waits for its thread to drain its queue
+   before and after the call. */
 static int show_frame(unsigned width, unsigned height, unsigned pitch, unsigned format)
 {
 	int shown;
@@ -70,9 +71,9 @@ static int client_is(int width, int height)
 
 static int test_wide; /* frames are shown a third wider (mode_wide) */
 
-/* Independently calculate the largest centred picture that fits the area.
-   Preserve the frame's aspect ratio, widened by a third in wide mode.
-   Return the top left corner and size through the four fit parameters. */
+/* Independently calculates the position and size of the largest centered
+   picture that fits the area at the frame's aspect ratio. In wide mode
+   the picture is a third wider for the same height. */
 static void rule_fit(unsigned width, unsigned height, unsigned area_width, unsigned area_height,
 	unsigned *fit_x, unsigned *fit_y, unsigned *fit_width, unsigned *fit_height)
 {
@@ -338,11 +339,9 @@ static double filtered_byte(unsigned width, unsigned height, unsigned pitch, uns
 	return (1 - fv) * top + fv * bottom;
 }
 
-/* Count nonblack bar pixels and picture pixels with any colour channel
-   more than half a step from the expected blend, allowing for rounding.
-   Store the largest channel difference in *most. As in compare_fitted,
-   a wrong size or position counts as every pixel wrong. Return -1 if
-   the window cannot be read. */
+/* Counts window pixels that differ from the filtered frame or its black bars, allowing half a step for rounding.
+   Stores the largest picture channel difference in *most. A wrong size or position counts as every pixel wrong.
+   Returns -1 if the window cannot be read. */
 static long compare_filtered(unsigned width, unsigned height, unsigned pitch, double *most)
 {
 	struct port_window_status status;

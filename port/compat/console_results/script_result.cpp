@@ -6,8 +6,8 @@
 #include <string.h>
 #include "check.h"
 
-/* The comparison and logical operators set only the low byte of their result. All three pass the
-   word to hs_thread_return_value, which looks up the result width in the script type table. */
+/* The comparison and logical operators set only the low byte on the console. The port clears the other three.
+   All three pass the word to hs_thread_return_value, which looks up the result width in the script type table. */
 enum { k_equal = 13, k_test_function = 900 };
 static s_record_pool port_threads, port_nodes;
 s_record_pool *g_hs_expression_nodes = &port_nodes;
@@ -36,8 +36,8 @@ __attribute__((noinline)) static void port_soil_stack(void)
 		soil[i] = 0xa5;
 }
 
-/* Stack a function or script call above a caller waiting for one word. The three expression
-   nodes describe the call, its name and the first argument. */
+/* Builds and returns a function or script call frame above a caller waiting for one word.
+   The expression nodes describe the call, its name and the first argument. */
 static s_hs_frame *port_call(short which, short wanted, byte flags, short argument)
 {
 	s_hs_thread *thread = (s_hs_thread *)port_thread_memory;

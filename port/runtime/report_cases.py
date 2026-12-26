@@ -90,6 +90,10 @@ NEVER = [
          "The folder: {copy}{s}content{s}Bob's quarrel",
          "port runtime: map packs: pack 2: patch.lvl has 185340 bytes (1 records and 0 bytes), there is no patch_v3.lvl; 1 map file. "
          "The folder: (your copy of the game){s}" + FOLDER),
+        ("port runtime: map packs: fault: pack 3: the file of one of its maps is not whole. Copy the pack again. The folder: "
+         "{copy}{s}content{s}Bob's quarrel",
+         "port runtime: map packs: fault: pack 3: the file of one of its maps is not whole. Copy the pack again. The folder: "
+         "(your copy of the game){s}" + FOLDER),
         (r"\\?\uNc\wrenbox\games\x", FOLDER),
         (r"\/wrenbox/games\x", FOLDER),
         (r"\\wrenbox\games\x", FOLDER),
@@ -206,6 +210,7 @@ KEPT = [
     "port runtime: gamepads: HALO2_PORT_GAMEPAD_MAP has lines for another system alone. Copy the gamepad's line that has platform:Windows in it",
     "port runtime: map packs: 4 found with 10 maps, 9 of them good. The menu hides 1 until the player has reached the campaign's last level. "
     "Something is wrong with 1 of the packs, and the menu says so.",
+    "port runtime: map packs: fault: pack 3: the file of one of its maps is not whole. Copy the pack again.",
     "port runtime: map packs: pack 3, byte 741360: type 2, kind 1, sum right, map 4294967295. Its file has 83886080 bytes and is cut short: it "
     "should have 83886081, more than the 83886080 this game takes, version 9 where this game takes 8, another build of the game, needs a "
     "mainmenu.map 204 days newer than the one here, needs a shared.map 12 days older than the one here, needs single_player_shared.map, which "
@@ -284,12 +289,14 @@ def lines(windows, places):
 # what a player can do about a line that says something is wrong: every such
 # line of the two checks has one of these words
 NEXT_STEP = r"\b([Cc]opy|[Uu]npack|[Ii]nstall|[Aa]llow|Write|[Ee]nd (?:it|such|that|other|programs)|Restart|Make room|Move|Give|Choose|Switch|" \
-            r"[Pp]lug|[Ss]tart|Keep|Put|Look|Run|[Pp]lay with|[Ss]end|ask|deleted?|chmod|Add it|close the|wait|needs a 64-bit|cannot run)\b"
+            r"[Pp]lug|[Ss]tart|Take (?:out|the)|Keep|Put|Look|Run|[Pp]lay with|[Ss]end|ask|deleted?|chmod|Add it|close the|wait|needs a 64-bit|cannot run)\b"
 
 
 def without_a_step(texts):
-    """those of the checks' lines that say nothing of what to do"""
-    return ["a line does not say what to do next: %s" % text for text in texts if not re.search(NEXT_STEP, text)]
+    """those of the checks' lines that say nothing of what to do. (What is said of a map pack the game's program gives them:
+    output_checks.py holds its words to this)"""
+    return ["a line does not say what to do next: %s" % text for text in texts
+            if not re.search(NEXT_STEP, text) and not text.startswith("Map packs: ")]
 
 
 def section(text, title):

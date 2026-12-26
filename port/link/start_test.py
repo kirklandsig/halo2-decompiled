@@ -16,7 +16,7 @@ The tests also check when the program reports abandoned map copies and whether i
 A thread with default attributes gets a 2 MB stack. A thread that requests 512 KB gets that size.
 
 Compile both C files separately with the Windows compiler flags and the stand-in headers in
-port/runtime/windows. This catches calls that those headers do not declare.
+port/runtime/windows. Both files are empty on Windows.
 
     python3 port/link/start_test.py                 # every case, a few seconds
     python3 port/link/start_test.py --port FOLDER   # the three files from another copy of port/ (an older
@@ -55,7 +55,7 @@ struct s_cache_file
 };
 #include "cache_file_table.h"
 extern "C" void __cdecl port_test_game(void);
-/* the maps it copied: two it gave up, one that failed twice, and a free place */
+/* the failed copies: two it gave up, one that failed twice, and five free places */
 s_cache_file_table g_cache_file_table = {{}, 0, {{"d:\\maps\\one.map", 0, 3}, {"d:\\maps\\two.map", 0, 2}, {"", 0, 3}, {}, {}, {}, {},
 	{"d:\\maps\\three.map", 0, 4}}};
 void program_run()
@@ -85,7 +85,7 @@ static int is(const char *name)
 {
 	return strcmp(test_case, name) == 0;
 }
-/* the time limit's signal, as the stand-ins' handler takes it */
+/* SIGUSR1 stands in for the time limit's signal */
 static void on_limit(int number)
 {
 	(void)number;
@@ -94,7 +94,7 @@ static void on_limit(int number)
 }
 void port_link_map_given_up(const char *path, int ends)
 {
-	if (is("given up") == ends) /* asked while it runs in that case alone, else at the end */
+	if (is("given up") == ends) /* report while it runs in that case alone, else at the end */
 		return;
 	say(strstr(path, "one") ? "given up one\n" : strstr(path, "three") ? "given up three\n" : "given up another\n");
 }
@@ -199,7 +199,7 @@ void port_test_game(void)
 }
 """
 
-# The "given up" case reports abandoned maps during the run. The other cases report them after the exit handlers.
+# The "given up" case reports abandoned maps during the run. The rest except "second interrupt" do so after the handlers.
 SLOW, LAST = ["slow begins", "slow done"], ["last function", "given up one", "given up three"]
 # Each case gives its name, expected messages in order and exit status. A negative status names a signal.
 ENDS = (

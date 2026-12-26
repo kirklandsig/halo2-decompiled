@@ -3,8 +3,8 @@
    game file is, and each part is a run of its own in a private network
    (changing_network_test.py).
 
-   It makes the console's calls in the game's order: a frame reads the four
-   sockets until all are empty (network_link_receive 0x92f80), then polls the
+   It makes the console's calls in the game's order: a receive frame reads the four
+   sockets until none gives a packet (network_link_receive 0x92f80), then polls the
    link (transport_update 0x8d7e0), and starts or stops the transport when the
    link's bit changes (transport_start_network_libraries 0x8d840,
    transport_shutdown 0x8d970). */
@@ -147,7 +147,8 @@ static void transport_frame(void)
 		own_address();
 }
 
-/* network_link_receive 0x92f80; each datagram read goes to take */
+/* Reads the game's sockets until none gives a packet from a nonzero address, as network_link_receive does.
+   Passes each such packet to take or discards it if take is NULL. */
 static void receive_frame(void (*take)(int endpoint, const BYTE *data, int size, DWORD from))
 {
 	bool received;
@@ -175,7 +176,7 @@ static void receive_frame(void (*take)(int endpoint, const BYTE *data, int size,
 	while (received);
 }
 
-/* the game's frames for so long */
+/* the game's transport updates for so long, without reading the four sockets */
 static void frames(int milliseconds)
 {
 	unsigned start = port_net_milliseconds();
@@ -193,8 +194,8 @@ static void key_of(XNKID *kid, XNKEY *key)
 	XNetRegisterKey(kid, key);
 }
 
-/* a datagram's header as another copy of the port writes it, at a host
-   address and with a port base; its length. The sender is an XNADDR as bytes:
+/* a datagram's header as another copy of the port writes it with
+   PORT_ONLINE_ADDRESS set and a port base; its length. The sender is an XNADDR as bytes:
    the address, the base at 8, and the machine's name at 10, which is both */
 static int header(BYTE *out, int kind, const BYTE *host, unsigned base, const XNKID *kid)
 {
@@ -229,7 +230,7 @@ static void cards(void)
 	check(own_known && !memcmp(&own_kept, lan_address, 4), "the card the system sends from is taken, not a virtual machine's");
 }
 
-/* ---- tunnel: the system sends everything through a private network ---- */
+/* ---- tunnel: the system's default route goes through a private network ---- */
 
 static void tunnel(void)
 {
@@ -343,7 +344,7 @@ static void tunnel_later(void)
 
 /* ---- others: whom a machine's other addresses are told ---- */
 
-/* the first datagram with the port's header on a socket of the test's */
+/* the first datagram long enough for the port's header on a socket of the test's */
 static bool next_frame(int s, port_net_frame *frame)
 {
 	BYTE data[2048];
@@ -608,7 +609,7 @@ static void none(void)
 
 /* ---- flood: somebody sends faster than the game reads ---- */
 
-static unsigned got[2], late_most;	/* read from the member, by port, and the latest one's microseconds */
+static unsigned got[2], late_most;	/* read from the member, by port, and the longest delay in microseconds */
 static bool counting;
 
 static void take_numbered(int endpoint, const BYTE *data, int size, DWORD from)
@@ -626,8 +627,8 @@ static void take_numbered(int endpoint, const BYTE *data, int size, DWORD from)
 		late_most = now - sent;
 }
 
-/* a member sends 60 datagrams a second to the game's port and 60 to the
-   voice port; a stranger sends rate a second, with the port's header or not */
+/* Checks how many of a member's datagrams reach the game and first loopback ports while a stranger sends
+   datagrams at the given rate, with or without the port's header. Measures delivery delays and frame times. */
 static void flood_at(int rate, bool with_header)
 {
 	static const BYTE member[4] = { 127, 0, 0, 2 }, stranger[4] = { 127, 0, 0, 3 };
@@ -684,7 +685,7 @@ static void flood(void)
 	flood_at(10000, true);
 }
 
-/* ---- drown: all four ports at once, as fast as four senders can ---- */
+/* ---- drown: all four ports at once, each sender tries 150,000 datagrams a second ---- */
 
 static unsigned datagrams_read;
 
@@ -749,7 +750,7 @@ static void probes(void)
 	memset(probe + length, 0, 8);
 	/* its answers come back to a socket of the test's */
 	int s = cn_socket("127.0.0.3", 40999);
-	unsigned asked = 0, answered = 0, bytes = 0, longest = 0, frames = 0, busy = cn_processor_microseconds(), sending = 0;
+	unsigned asked = 0, answered = 0, bytes = 0, longest = 0, frames = 0, busy = cn_processor_microseconds(), socket_time = 0;
 	unsigned start = cn_microseconds();
 	while (cn_microseconds() - start < 3000000)
 	{
@@ -760,7 +761,7 @@ static void probes(void)
 			if (cn_socket_send(s, "127.0.0.1", 1002 + (int)test_base, probe, length + 8) > 0)
 				asked++;
 		}
-		sending += cn_processor_microseconds() - t;
+		socket_time += cn_processor_microseconds() - t;
 		unsigned before = cn_microseconds();
 		transport_frame();
 		unsigned took = cn_microseconds() - before;
@@ -772,11 +773,11 @@ static void probes(void)
 			answered++;
 			bytes += (unsigned)read;
 		}
-		sending += cn_processor_microseconds() - t;
+		socket_time += cn_processor_microseconds() - t;
 		frames++;
 		cn_sleep(14);
 	}
-	busy = cn_processor_microseconds() - busy - sending;
+	busy = cn_processor_microseconds() - busy - socket_time;
 	printf("  asked %u times (%u bytes); answered %u times with %u bytes, %u.%u times as many; %u us of the processor a frame, the longest %u ms\n",
 		asked, asked * (unsigned)(length + 8), answered, bytes, bytes / (asked * (unsigned)(length + 8)),
 		bytes * 10 / (asked * (unsigned)(length + 8)) % 10, busy / frames, longest / 1000);
@@ -802,7 +803,7 @@ static void probes(void)
 	XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE);
 }
 
-/* ---- doubles: a datagram that comes two ways, one for another machine, one of another state of the port ---- */
+/* ---- doubles: a datagram that comes three ways, one for another machine, one of another state of the port ---- */
 
 /* how many of the datagrams the game reads that are sent so many times */
 static unsigned read_after(int s, const BYTE *data, int length, int times)

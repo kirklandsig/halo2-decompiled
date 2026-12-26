@@ -6,7 +6,7 @@ from measure.folders import write
 from measure.run_files import LOG, log_lines
 from measure.text_table import share, table
 
-# ---- the checks (settings whose value is "check")
+# ---- the checks (settings whose value starts with "check")
 
 # a check's name, then what it counted so far or, where something differs, what
 CHECK_LINE = re.compile(r"(?:graphics: )?((?:raster|pixel|triangle|hidden)\b[a-z ]*check): (?:at the end, )?(.*)")

@@ -7,8 +7,8 @@ Run from the worktree's root, with Python 3 and clang (no Wine):
     python3 port/graphics/test.py --compat DIR     # with another compiler layer
     python3 port/graphics/test.py --require-vulkan # a host with no Vulkan device is a failure
 
-It builds the device (the C files here), and each test program as the game's objects are built: clang for the Microsoft
-ABI in ELF objects, over the platform layer's <xtl.h>. A test prints a line for each check. Most run twice, on the
+It builds the device (the C files here), and the usual 32-bit C++ tests as the game's objects are built: clang for the
+Microsoft ABI in ELF objects, over the platform layer's <xtl.h>. A test prints a line for each check. Many run on the
 headless device and on the Vulkan backend (the host's software device, unless HALO2_PORT_VULKAN_DEVICE names another),
 and leave the same pictures, byte for byte. A test that finds no Vulkan device says so in its line. No run opens a
 window that can be seen.
@@ -22,6 +22,7 @@ over, and the game's own texture and push buffer code on the device. The other t
     code_tests.py       the driver's finished code kept from start to start
     watch_tests.py      a card lost, memory running out, long runs, frames left out
     card_tests.py       other cards than this computer's, and what a player is told
+    second_tests.py     a second thread for the drawing, and checks for races
     graphics_tools.py   what they all use
 
 And two screens: every name the device defines for the game is one the game's source uses, and its symbol is the one a
@@ -52,18 +53,20 @@ from graphics_tools import (
 from picture_tests import (
     run_combine_test, run_depth_test, run_division_test, run_merge_test, run_outside_test, run_sides_test,
     run_spread_test, run_stipple_test, run_water_test)
+from second_tests import run_race_test, run_second_test
 from shape_tests import run_levels_test, run_own_test, run_shapes_test
 from watch_tests import run_behind_test, run_frames_test, run_room_test, run_watch_test
 
-# the one setting of the caller's these tests take: the host device they run on
-KEPT_SETTINGS = ("HALO2_PORT_VULKAN_DEVICE",)
+# the settings of the caller's these tests take: the host device they run on, and the second thread for the drawing, with
+# which every part must hold as without it
+KEPT_SETTINGS = ("HALO2_PORT_VULKAN_DEVICE", "HALO2_PORT_SECOND_THREAD")
 
 CALLS_TEST = "device_test.cpp"      # every call the game makes
 RECORD_TEST = "record_test.cpp"     # the push recorder (graphics_record.c, HALO2_PORT_PUSH_RECORD)
 
 # the device's own parts tested in C: (test, the second word of its PASS and FAIL lines, how the line with its counts
-# begins, its title in the report). They lie one folder down, as port/link.py links every C file directly in a folder
-# of port/ into the game
+# begins, its title in the report). They lie one folder down. port/link.py skips tests by name even directly in a
+# folder of port/
 HOST_TESTS = (
     ("host/program_test.c", "program", "random programs ", "vertex stage on random programs"),
     ("host/wide_test.c", "wide", "random records ", "triangles' records in one pass on random triangles"),
@@ -327,6 +330,7 @@ def run_faults_test(objs, log, report):
 PASSED_TEST = "passed_test.cpp"
 PASSED_FILE = "graphics_passed.c"
 PASSED_SETTING = "HALO2_PORT_PASSED_OVER"
+PASSED_BEFORE = "passed over\tthe list of the time before\n"
 PASSED_MODES = ("headless", "vulkan")
 PASSED_NOT_READ = ("HOW_FIXED", "HOW_OWN", "HOW_UNUSED", "HOW_NEVER")
 PASSED_ROWS = (("render state", "D3DRS_FILLMODE", "not read", "0x1b01: 2 sets, 5 draws"),
@@ -372,6 +376,7 @@ def run_passed_test(objs, log, report):
                                            ("going", "stop", str(OUT / ("passed-%s-going.txt" % mode)), "1"),
                                            ("end", "stop", str(OUT / ("passed-%s-end.txt" % mode)), "0"),
                                            ("beside", "beside", str(OUT / ("passed-%s-beside.txt" % mode)), "1"),
+                                           ("full", "full", str(OUT / ("passed-%s-full.txt" % mode)), "0"),
                                            ("nowhere", "on", str(OUT / "no-such-folder" / "passed.txt"), None)):
             env = test_settings.fresh()
             if mode == "vulkan":
@@ -385,6 +390,8 @@ def run_passed_test(objs, log, report):
             if setting not in (None, "0", "1"):
                 for old in (pathlib.Path(setting), pathlib.Path(setting + ".part"), pathlib.Path(setting + ".last")):
                     old.unlink(missing_ok=True)
+            if word == "full":
+                pathlib.Path(setting).write_text(PASSED_BEFORE)
             runs[name] = run_test_program([exe, word], env)
             (OUT / ("%s-%s-%s.out" % (exe.name, mode, name))).write_text(
                 runs[name][0] + "".join("stderr: " + line + "\n" for line in runs[name][1].splitlines()))
@@ -431,9 +438,13 @@ def run_passed_test(objs, log, report):
             lines.append("  the list of a program that another thread ended is not whole (%d lines)" % len(got))
         if beside.exists() or part.exists():
             lines.append("  a program that another thread ended wrote its list again after the last one")
-        if len(re.findall(r"^graphics: the list of what the device passes over .* could not be written$", runs["nowhere"][1],
-                          re.M)) != 1:
-            lines.append("  a list that cannot be written: no line says so, or more than one")
+        for name in ("nowhere", "full"):
+            if len(re.findall(r"^graphics: the list of what the device passes over .* could not be written$", runs[name][1],
+                              re.M)) != 1:
+                lines.append("  %s: a list that cannot be written: no line says so, or more than one" % name)
+        kept, part = (OUT / ("passed-%s-full.txt%s" % (mode, end)) for end in ("", ".part"))
+        if not kept.exists() or kept.read_text() != PASSED_BEFORE or part.exists():
+            lines.append("  a full disk: the list of the time before is gone, or half a new one stands beside it")
         for name in ("unset", "zero"):
             if "passed over\t" in runs[name][0] + runs[name][1]:
                 lines.append("  %s: a list was written with the count off" % name)
@@ -450,7 +461,7 @@ def run_passed_test(objs, log, report):
 
 
 def judged(test, result, checks, report):
-    """whether a test ran to its end with every one of its checks passing; a line in the report where it did not"""
+    """whether a test ran to its end with every check passing. Report an early stop or a failed exit."""
     whole = result["status"] == 0 and result["done"]
     if not whole:
         report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))
@@ -584,7 +595,7 @@ PARTS = (run_calls_test, run_settings_screen, run_record_test, run_host_tests, r
          run_cardless_test, run_least_test, run_division_test, run_made_test, run_light_test, run_rules_test,
          run_told_test, run_water_test, run_shapes_test, run_levels_test, run_own_test, run_room_test, run_watch_test,
          run_code_test, run_outside_test, run_merge_test, run_faults_test, run_passed_test, run_frames_test,
-         run_layer_test, run_game_tests)
+         run_layer_test, run_game_tests, run_second_test, run_race_test)
 
 
 def build_all(log):

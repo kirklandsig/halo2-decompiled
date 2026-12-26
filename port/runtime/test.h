@@ -1,8 +1,8 @@
-/* port/runtime/test.h: what the runtime's test programs share. The tests
-   are compiled the way the game's objects are (Microsoft ABI, the platform
-   layer's <xtl.h>), so every call goes through the game's own declaration
-   and symbol. Each check prints one line, "PASS <call> <what>" or
-   "FAIL <call> <what>", which port/runtime/test.py counts per call. */
+/* port/runtime/test.h: the checks and helpers shared by the runtime's test programs. The tests
+   that use this header are compiled the way the game's objects are (Microsoft ABI, the platform
+   layer's <xtl.h>), so the game's calls go through its own declarations
+   and symbols. Each check prints one line, "PASS <call> <what>" or
+   "FAIL <call> <what> (line <number>)", which port/runtime/test.py uses to report passing and failing calls. */
 #ifndef PORT_RUNTIME_TEST_H
 #define PORT_RUNTIME_TEST_H
 
@@ -82,8 +82,9 @@ static inline void test_few_files(bool few) { (void)few; }
 
 /* setting an environment variable: POSIX's setenv on Linux (ELF); a
    Windows build (port/runtime/test.py --windows) has the C library's
-   _putenv instead (msvcrt.dll has no setenv), where an empty value removes
-   the variable, which the runtime reads as unset either way */
+   _putenv instead (msvcrt.dll has no setenv), which ignores the overwrite
+   argument here. An empty value removes the variable, which the runtime
+   reads as unset either way */
 #ifdef __ELF__
 extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
 #else

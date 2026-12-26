@@ -48,7 +48,7 @@ SCRIPT = textwrap.dedent('''\
 # the campaign options (0xda)
 GAME_C = textwrap.dedent('''\
     /* a stand-in game for port/menus/test.py's guard check; it ends after
-       60 s or as soon as its parent (the stand-in harness) is gone */
+       62 s or as soon as its parent (the stand-in harness) is gone */
     #include <unistd.h>
     struct screen { char before[0x70]; long id; };
     static struct screen shown;
@@ -74,7 +74,7 @@ GAME_C = textwrap.dedent('''\
 # it also makes a save folder on its scratch root's drive u at 0.5 s (as
 # the runtime does for a new profile) and deletes it at 3 s. It ends with
 # its game, and ends its game and itself when its own parent (the runner)
-# is gone or 90 s have passed, so a test that fails or is stopped leaves
+# is gone or MENUS_TEST_LIMIT seconds (90 by default) have passed, so a test that fails or is stopped leaves
 # no stand-in behind;
 # it never waits on the game without a time limit
 GUARD_PLAY = textwrap.dedent('''\
@@ -189,7 +189,7 @@ TAP_SCRIPT = textwrap.dedent("""\
 # 2 s, as the lobby's start entry sets it on the host
 LOBBY_GAME_C = textwrap.dedent('''\
     /* a stand-in game for port/menus/test.py's lobby start check; it ends
-       after 60 s or as soon as its parent (the stand-in harness) is gone */
+       after 62 s or as soon as its parent (the stand-in harness) is gone */
     #include <unistd.h>
     struct screen { char before[0x70]; long id; };
     static struct screen shown;
@@ -232,7 +232,7 @@ LOBBY_GAME_C = textwrap.dedent('''\
 # a stand-in game for the game-start guard check: a lobby whose countdown starts at 1 s (its time globals counting the
 # menus' level's ticks), the session manager in its start game state at 1.5 s and in game at 2 s with a new level's tick
 # 0, a pause screen in channel 5's window 1 at 2.5 s with a choice dialog (id 0xaf) over it at 3 s, and the campaign
-# options (0xda) at 4 s; it ends after 30 s or as soon as its parent is gone
+# options (0xda) at 4 s; it ends after 34 s or as soon as its parent is gone
 GAME_START_C = textwrap.dedent('''\
     /* a stand-in game for port/menus/test.py's game-start check */
     #include <unistd.h>
@@ -464,11 +464,11 @@ WHOLE_GAME_C = textwrap.dedent("""\
     }
 """)
 # a stand-in for port/play/run.py that plays WHOLE_GAME_C, whose presses begin
-# once the runner has its memory open (that takes seconds on a busy machine),
+# once the runner has its memory open or 30 s have passed,
 # and writes the report a run writes, but what its name (the path's) asks for: 'missed'
-# leaves the last press out, 'fault' ends on a signal, 'black' draws nothing
+# leaves the last press out, 'fault' reports a signal, 'black' reports a black picture
 # after the last press, 'silent' ends before its game starts and leaves
-# nothing at all, 'broken' leaves half a report
+# nothing at all, 'broken' leaves the first 200 characters of the report
 WHOLE_PLAY = textwrap.dedent("""\
     import argparse, json, os, subprocess, sys, time
     ap = argparse.ArgumentParser()
@@ -503,7 +503,7 @@ WHOLE_PLAY = textwrap.dedent("""\
     d = os.path.join(a.out, a.name)
     os.makedirs(d, exist_ok=True)
     stop = {"signal": 11, "at": {"text": "somewhere"}, "what": "a fault"} if mode == "fault" else {"time limit": True}
-    # a kept picture of 100 pixels after each press, the last one black
+    # a kept picture of 100 pixels after each press, the last one black only in 'black' mode
     frames = [{"number": i + 1, "second": 5.9 + late + i * 0.5, "lit": 0 if mode == "black" and i == 3 else 99,
                "pixels": 100, "colours": 9, "crc": "0"} for i in range(4)]
     rep = {"settings": {}, "frames": frames, "summary": {"gamepad": pad, "stop": stop, "reached": {
@@ -540,11 +540,12 @@ def build_game(d, text, tags=("menus",), defines=()):
 
 
 # a stand-in game that follows its script file as the runtime does (the times in seconds, "+0" lines added while it
-# runs, a tap down until one read) and stands still for STALL seconds after the title's start and for a second after
-# each other press: what is pressed for less than that is never read
+# runs, a tap down until one read) and stands still for 2.5 seconds after the title's start and for a second after
+# each other press: a press that begins and ends while it stands still is never read
 READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""\
     #include <stdio.h>
     #include <time.h>
+    char port_graphics[0x10000];        /* the graphics device's record, with its count of frames */
     static struct { double at, until; int place, tap, line; const char *name; } presses[64];
     static double now(void)
     {
@@ -638,8 +639,15 @@ READY_PLAY = textwrap.dedent("""\
     last = pad[-1]["run second"] if pad else 0.0
     stop = {"time limit": True} if status is None else {"ended": {
         "kind": "interrupt" if status == -signal.SIGTERM else "signal", "words": "status %s" % status}}
-    rep = {"settings": {}, "frames": [{"number": i + 1, "second": q["run second"] + 0.1, "lit": 99, "pixels": 100,
-           "colours": 9, "crc": "0"} for i, q in enumerate(pad)], "summary": {"gamepad": pad, "stop": stop,
+    # (a picture right before each press and one right after it)
+    seconds = [q["run second"] + off for q in pad for off in (-0.1, 0.1)]
+    frames = [{"number": i + 1, "second": at, "lit": 99, "pixels": 100, "colours": 9, "crc": "0"}
+              for i, at in enumerate(seconds)]
+    os.makedirs(os.path.join(d, "frames"), exist_ok=True)
+    for frame in frames:
+        with open(os.path.join(d, "frames", "frame-%06d.bmp" % frame["number"]), "w") as f:
+            f.write(str(frame["number"]))
+    rep = {"settings": {}, "frames": frames, "summary": {"gamepad": pad, "stop": stop,
            "reached": {"frames": 10, "frames_last_changed": last, "seconds": last + 3.0}}}
     with open(os.path.join(d, "report.json"), "w") as f:
         json.dump(rep, f)
@@ -653,6 +661,27 @@ READY_SCRIPT = textwrap.dedent("""\
     4     press b-button 0.3      # settings [0x13 1/3]: B goes back
     4.5   tap dpad-up             # main menu [0x6 5/5]: the menu still answers
 """)
+# a stand-in for the graphics device's frame file: frame k's picture (64 x 48, 32 bits a pixel, k * 100
+# pixels lit) is renamed into place and then its note, as port/graphics does, every 0.04 s
+FRAME_WRITER = textwrap.dedent('''\
+    import os, struct, sys, time
+    path, count = sys.argv[1], int(sys.argv[2])
+    w, h = 64, 48
+    def put(name, data):
+        with open(name + ".tmp", "wb") as f:
+            f.write(data)
+        os.rename(name + ".tmp", name)
+    for k in range(1, count + 1):
+        px = bytearray(w * h * 4)
+        for i in range(min(k * 100, w * h - 1)):
+            px[i * 4 + (k % 3)] = 7
+        px[(w * h - 1) * 4 + 3] = 255  # the fourth byte alone: still black
+        head = b"BM" + struct.pack("<IHHI", 54 + len(px), 0, 0, 54) + \\
+            struct.pack("<iiiHHIIiiII", 40, w, h, 1, 32, 0, len(px), 0, 0, 0, 0)
+        put(path, head + bytes(px))
+        put(path + ".txt", b"backend\\tstand-in\\nframe\\t%d\\n" % k)
+        time.sleep(0.04)
+''')
 # READY_GAME_C as the Windows program is seen from outside: it takes its script from the port's setting, spelled for
 # Wine's Z: drive, maps the image it is given at a place of its own (the harness finds the process by it), says what the
 # start-up and the runtime say, and ends through its own handler at an interrupt

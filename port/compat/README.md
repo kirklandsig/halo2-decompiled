@@ -10,8 +10,9 @@ It does four things:
    flags](docs/compiler.md).
 2. **It is the C library the game sees.** The small headers here have only the names the game uses.
    [Most calls go to the host's library](docs/c_library.md); where that would answer otherwise, the port has its own.
-3. **It adjusts float rounding in optimised x86 builds.** A compiler step keeps some calculations in double
-   precision and [rounds them where the console stored a float](docs/float_rounding.md).
+3. **It adjusts float rounding in optimised builds.** A compiler step keeps some
+   calculations in double precision and [rounds them where the console stored a
+   float](docs/float_rounding.md).
 4. **It replaces x86 assembly for [other processors](docs/arm.md).** The compiler reads copies of the source
    with calls to portable C++ functions in place of the assembly blocks.
 
@@ -19,14 +20,14 @@ It does four things:
 
 | File | What it gives |
 | --- | --- |
-| `msvc.h` | Microsoft's keywords for GCC, `__assume(0)`, the time stamp counter, the ARM memory barrier and `PORT_ROUNDED`. It also enables the port's answers to `include/mouse_aim.h`, `include/campaign_players.h` and `include/split_screen_detail.h` |
+| `msvc.h` | Microsoft's keywords for GCC, `__assume(0)`, the time stamp counter, the ARM memory barrier and `PORT_ROUNDED`. It also enables the port's answers to `include/mouse_aim.h`, `include/campaign_players.h`, `include/split_screen_detail.h` and `include/game_notes.h` |
 | `msvc_runtime.c` | host C calls, compiler helpers and the private headers in `runtime/`, built as one object |
 | `runtime/text.h`, `runtime/sort.h` | 16-bit strings, case comparisons and the game's sorting order |
 | `runtime/print.h`, `runtime/print_float.h` | narrow and wide printing, including Microsoft's two rounding steps for floats |
 | `runtime/control_word.h`, `runtime/reciprocal_blocks.h` | the float unit's control word and the reciprocal instructions in assembly blocks |
 | `runtime/checks.h`, `runtime/operators.h` | reports from compiler checks and ownership of C++ allocations |
 | `xmmintrin.h`, `mmintrin.h` | the vector type and the calls the game makes on it |
-| `float_unit.py`, `float_rules.py` | the compiler step that applies the [float rounding rules](docs/float_rounding.md) |
+| `float_unit.py`, `float_rules/` | the compiler step that applies the [float rounding rules](docs/float_rounding.md) |
 | `kept_objects.py` | reuses compiled game objects across builds when you set `HALO2_PORT_KEPT_OBJECTS` to a cache folder |
 | `float_order.py` | the part of that step that adds three products in the console's order |
 | `float_returns.txt` | the game's functions that hand a float back rounded, for that step |
@@ -60,13 +61,14 @@ such as `work` from [First steps for work](../README.md#first-steps-for-work).
 | `python3 port/compat/two_forms_test.py` | the functions with a part of their own under `GAME_BUILD`, in `two_forms/`: with it they give the console's numbers, and each file says whether they would without it |
 | `python3 port/compat/evaluation_order_test.py` | looks for parts of an expression that C++ lets the compiler evaluate in either order, where one writes what another reads or writes. It follows function calls and builds nothing. For each new finding, write out the console's order under `GAME_BUILD` or explain in `KNOWN` why the order does not matter |
 | `python3 port/compat/same_code.py COMMIT` | compares the machine code of each game function with that of an earlier Git commit, using the player's build flags. Use it after a clean-up, especially under `GAME_BUILD`, which the console checker skips. It accounts for renames and skips files whose source and headers changed only in comments. `--all` includes them. Exit 1 means there are differences to inspect |
-| `python3 port/compat/float_unit_test.py` | 159 patterns compiled with and without SSE, 14 of them for the order of adding, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged, and each name in `float_returns.txt` has to be a function of the game that returns a float |
+| `python3 port/compat/float_unit_test.py` | 162 patterns compiled with and without SSE, 14 of them for the order of adding, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged, and each name in `float_returns.txt` has to be a function of the game that returns a float. `--arm` runs the patterns on both kinds of ARM too, in an emulator |
 | `python3 port/compat/kept_objects_test.py` | that an object of an earlier compile (`kept_objects.py`) comes back exactly when nothing that it was made of has changed: a small file with two headers, compiled again after one change at a time |
 | `python3 port/compat/console_code_test.py --tag TAG` | needs a current `build/halo2.exe` from `tools/check.py` and a Linux build with `--game-opt 2`. Compares functions that can run alone, bit for bit, on 5,000 made-up inputs each. By default it takes functions that work with floats. `--all` includes the others. `--inputs N` changes the count. `--show FUNCTION` prints differences and their inputs. See `console_code/known.txt` for known differences and `console_code_runner_test.py` for the comparison's own tests |
 | `python3 port/compat/x86_in_c_test.py` | C replacements for assembly and vector instructions against a million inputs each. `--every` covers every float for single-float inputs. `--arm` adds an emulated ARM run |
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |
 | `python3 port/compat/campaign_players_test.py` | the game's rules for three and four players in a campaign (`src/campaign_players.cpp`), on a made-up game. Each rule is a file of `campaign_players/`; with their names it runs those alone |
-| `python3 port/compat/network_limits_test.py` | that the game refuses a network message whose count, size or index goes past the room there is. Each file of `network_limits/` calls one of the game's own functions with such a message and with a right one, as the port is built and without the port's part, where it has to fail; with their names it runs those alone |
+| `python3 port/compat/network_limits_test.py` | that the game refuses a network message whose count, size or index goes past the room there is. Each file of `network_limits/` calls one of the game's own functions with such a message and with a right one, as the port is built and without the port's part, where it has to fail; with their names it runs those alone. `--wine` and `--arm` run them as Windows and ARM programs. It also holds `network_limits/decoders.tsv`, which names every function that reads from a message and what bounds the numbers in it, against the source |
+| `python3 port/compat/file_limits_test.py`, `python3 port/compat/level_limits_test.py` | the same for files that cannot be read back or hold more than the game has room for (`file_limits/`) and for a level with more of something than the game has room for (`level_limits/`), as one that somebody made can have: the game goes on without the surplus and says so once in the log. `limits.py` is what the three share |
 | `python3 port/compat/replaced_names_test.py` | which body survives when the game and the port define the same name |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime as a game file reaches it, and 40,000 random numbers printed through it. `--target msvc --wine` as Windows programs, `--target linux` and `--compiler gcc` with the other layouts |
 | `python3 port/compat/host_differences_test.py` | measures how the Linux C library sorts ties and rounds numbers. [Differences](docs/c_library.md#host-differences) are for inspection and do not fail the test |

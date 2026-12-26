@@ -25,9 +25,9 @@ static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, floa
 	return memcmp(port_vk_uniforms[0], port_vk_uniforms[1], sizeof(port_vk_uniforms[0])) == 0;
 }
 
-/* Copy the pixel state for a depth-only pass. Blending has no effect.
-   Keep the pixel program and texture reads when an alpha test or alpha
-   kill can discard a pixel before it updates depth or stencil. */
+/* Copies the pixel state and disables work unnecessary for a depth-only pass. Blending has no effect.
+   Keeps the pixel program and texture reads when an alpha test or alpha kill can
+   discard a pixel before it updates depth or stencil. */
 static void port_vk_reduce(struct port_pixel_state const *pixel, struct port_pixel_state *reduced)
 {
 	int stage;

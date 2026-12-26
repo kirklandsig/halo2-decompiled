@@ -57,17 +57,22 @@ def charges_are_read():
 class LyingAbout:
     """The game's pool with these weapons in it, each (place, spare and loaded rounds, share of its charge spent, kind),
     and with one that is carried and an object that is no weapon. Kind 0 has a magazine, 1 fires from a charge, 2 is a
-    blade."""
+    blade, and 3 and 4 fire once a pull, the one every 0.3 s and the other every 0.1."""
     TABLE, KINDS, POOL = 0x100000, 0x200000, 0x300000
 
     def __init__(self, *weapons):
-        self.parts = {self.POOL: bytearray(12 * watches.POOL_SIZE), self.TABLE: bytearray(16 * 3)}
-        for kind, (magazines, most, triggers) in enumerate(((1, 36, 1), (1, 0, 1), (0, 0, 0))):
+        self.parts = {self.POOL: bytearray(12 * watches.POOL_SIZE), self.TABLE: bytearray(16 * 5)}
+        for kind, (magazines, most, triggers, behavior, recovery) in enumerate((
+                (1, 36, 1, 0, 0.1), (1, 0, 1, 3, 0.1), (0, 0, 0, 0, 0.0), (1, 12, 1, 1, 0.3), (1, 12, 1, 1, 0.1))):
             at = self.KINDS + 0x1000 * kind
             struct.pack_into("<I", self.parts[self.TABLE], 16 * kind + 8, at)
-            self.parts[at] = bytearray(objects.PARTS + 20)
-            struct.pack_into("<iIiIi", self.parts[at], objects.PARTS, magazines, at + 0x800, triggers, 0, triggers)
+            self.parts[at] = bytearray(objects.PARTS + 24)
+            struct.pack_into("<iIiIiI", self.parts[at], objects.PARTS, magazines, at + 0x800, triggers, at + 0x900,
+                             2 * triggers, at + 0xa00)
             self.parts[at + 0x800] = struct.pack("<10x2h", most, 0)
+            self.parts[at + 0x900] = struct.pack("<6x2h", behavior, 1)          # (the second of its barrels)
+            self.parts[at + 0xa00] = bytearray(2 * objects.BARREL)
+            struct.pack_into("<f", self.parts[at + 0xa00], objects.BARREL + objects.RECOVERY, recovery)
         rows = [(w, objects.WEAPON, 0xffffffff) for w in weapons]
         rows += [(((1.0, 0.0, 0.0), 90, 30, 0.0, 0), sort, held) for sort, held in ((1, 0xffffffff), (2, 0xe1000005))]
         for i, ((place, spare, loaded, spent, kind), sort, held) in enumerate(rows):
@@ -76,7 +81,7 @@ class LyingAbout:
             struct.pack_into("<I", raw, 0, 0xab0000 + kind)
             struct.pack_into("<I", raw, objects.PARENT, held)
             struct.pack_into("<3f", raw, objects.PLACE, *place)
-            struct.pack_into("<f", raw, objects.CHARGE, spent)
+            struct.pack_into("<f", raw, objects.CHARGE_SPENT, spent)
             struct.pack_into("<2h", raw, objects.ROUNDS, spare, loaded)
             self.parts[at] = raw
         self.reads = {watches.POOL: self.POOL, watches.DEFINITIONS: self.TABLE}
@@ -99,10 +104,41 @@ def weapons_that_lie_about():
 
 
 @check
+def what_a_weapon_is():
+    """By its definition: whether it fires at all, from what, and how soon after a pull of the trigger the next one."""
+    there = LyingAbout()
+    d, _, _ = fighter([])
+    d.memory = there.memory
+    assert [tuple(d.make_of(0xab0000 + kind, there.TABLE)) for kind in range(5)] == [
+        (True, False, None), (True, True, None), (False, True, None), (True, False, 11),
+        (True, False, objects.PULL_LEAST)]
+    there.parts.clear()
+    assert d.make_of(0xab0003, there.TABLE).pull == 11 and d.make_of(0xab0005, there.TABLE) is None
+
+
+@check
+def blade_is_put_away():
+    """With a blade in the hand the other weapon, if that has more than two rounds left; not while the blade is at work.
+    A blade counts as empty in the hand and out of it."""
+    there = LyingAbout()
+    for held, spare, cutting, away in ((0, 40, 0, True), (0, 0, 0, False), (0, 40, 990, False), (1, 40, 0, False)):
+        d, sent, _ = fighter([])
+        d.memory, reads = there.memory, dict(there.reads, **{watches.HELD: held})
+        for i, (handle, both, kind) in enumerate(((0xe1000003, 0, 0xab0002), (0xe1000004, spare, 0xab0003))):
+            reads.update(zip(watches.weapon_specs(i), (handle, both, as_read(0.0))))
+            reads.update(zip(watches.magazine_specs(i), (kind, 1 if i else 0, 12)))
+        d.s["cutting"] = cutting
+        d.weapon_in_hand(1000, reads)
+        assert d.s["blades"] == [0xe1000003] and d.single() == bool(held), d.s
+        assert d.s["rounds"] == ((spare, 0) if held else (0, spare)), d.s["rounds"]
+        assert sent == ["+0 " + weapons.OTHER_WEAPON] * away, (held, spare, cutting, sent)
+
+
+@check
 def weapon_gone_to():
-    """Both weapons dry: to the nearest that lies about with something in it, and the action button held there; taken
-    when the weapon in hand is another, which counts as good for 10 bursts more though it reads no round; else three
-    tries, and not to that one again for a while. With rounds left, or on the later levels, nothing is looked for."""
+    """Both weapons dry: to the nearest that lies about with enough left in it, and the action button held there; taken
+    when the weapon in hand changes or reads rounds. A new one counts as good for 10 bursts though it reads no round.
+    Else three tries, then leave it awhile. With plenty left, or on the later levels, nothing is looked for."""
     there = LyingAbout(((1.5, 0.0, 0.0), 0, 4, 0.0, 0), ((3.0, 0.0, 0.0), 0, 40, 0.0, 0),
                        ((-6.0, 0.0, 0.0), 0, 0, 0.0, 1))
     for takes in (True, False):
@@ -171,7 +207,7 @@ def second_weapon_is_changed():
 @check
 def weapon_that_bursts_is_changed():
     """On board of the fifth level's platform the second weapon that bursts is changed for one that lies about, whatever
-    the first one has left, once, and the unit goes back to its stand; elsewhere, or with the other one in hand,
+    the first one has left, once, and the unit goes back to its stand; elsewhere, or with the one that bursts in hand,
     nothing is."""
     for more, takes in (({}, True), ({"on_deck": None}, False), ({"weapon": 9}, False), ({"blast": -1}, False)):
         d, sent, log = near_a_weapon((96, 8), **dict({"blast": 9, "on_deck": 500, "fronts": 3, "due": 3}, **more))
@@ -217,7 +253,8 @@ def near_the_racks(goal=41, **more):
 
 
 def way_to_a_rack(d, tick, at):
-    """The places of the way to a rack from a place of the start's frame, in that frame, or None."""
+    """The places of the way to a rack from a place of the start's frame, in that frame, or None.
+    Counts the rack as gone to."""
     way = d.arms(tick, in_world(d, at))
     return way and [d.frame(q) for q in way]
 
@@ -228,8 +265,8 @@ def same(a, b):
 
 @check
 def racks_when():
-    """Low on rounds near them; not with many rounds, far off or under them, just hit or with the shield half down. With
-    none left at all with the shield half down too, once nothing has hit the unit for 60 ticks."""
+    """Checks when the driver goes to a nearby weapon rack for more rounds. It stays away if below the rack,
+    just hit or short of shield. With both weapons dry, it can go with the shield half down after a quiet spell."""
     for more, at, takes in (({}, DOORWAY, True), ({"rounds": (170, 40)}, DOORWAY, False),
                             ({"hit_at": 950}, DOORWAY, False), ({"vit_now": (30.0, 70.0, 1.0, 0.5)}, DOORWAY, False),
                             ({}, (28.6, -45.49, -4.0), False), ({}, (19.75, -45.49, -5.4), False),
@@ -262,17 +299,22 @@ def rack_gone_to():
 
 @check
 def rack_gone_to_again():
-    """A trip broken off by a fight of 900 ticks before the unit is there is made again."""
+    """Checks that the driver retries a trip to a weapon rack if time runs out before it gets there.
+    After two failed trips it avoids that rack unless both weapons are dry."""
     d, _, log = near_the_racks()
     at = in_world(d, DOORWAY)
     assert d.take(1000, at, AHEAD) and d.take(1950, at, AHEAD) and d.s["take"]["t0"] == 1950, d.s["take"]
     assert "30 rounds left: to the weapons kept at (+18.58 -42.70" in log[-1], log
+    rack = d.s["take"]["place"]
+    assert d.take(2900, at, AHEAD) and d.s["take"]["place"] != rack, d.s["take"]
+    d.s.update(arms={}, rounds=(0, 0))
+    assert same(d.arms(2910, at)[-1], rack), "with both dry"
 
 
 @check
 def each_rack_once():
-    """Each place once until the level is set back; from volume 40's side by the way back through the doorway, but not
-    so far with rounds left."""
+    """Checks that the driver selects each weapon rack only once until enough time passes or the level is set back.
+    From the far side of the doorway it chooses a route back through the door only when low on rounds."""
     d, _, _ = near_the_racks()
     far = (28.4, -56.9, -4.0)
     d.s["rounds"] = (0, 0)

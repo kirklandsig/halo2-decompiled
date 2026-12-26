@@ -6,7 +6,7 @@ import os
 import struct
 
 import menu_fight
-from driver.watches import BOX_FIELDS, box_spec
+from driver.watches import BOX_FIELDS, VOLUME_SIZE, box_spec
 
 # the map file's header (include/map_tags_and_load_progress.h, s_cache_header): where the tags are in the file, the size
 # of their two parts, and the size of the memory they are read into, the second part at its end
@@ -17,7 +17,7 @@ INSTANCE = 16           # a tag's entry: its group, its number, its address, its
 # (src/scenario_structure_change.cpp), and the sizes of an entry of each
 MACHINES, MACHINE_SIZE, TYPES, TYPE_SIZE = 0xa8, 0x48, 0xb0, 0x28
 WEAPONS, WEAPON_SIZE = 0x90, 0x54       # (a placed one begins as a machine does: type, script object, flags, place)
-VOLUMES, VOLUME_SIZE = 0x108, 0x44
+VOLUMES = 0x108
 STRUCTURES, STRUCTURE_SIZE = 0x210, 0x44
 # a model's nodes: each one's parent, place and turn at rest (src/object_transforms.cpp reads the parents there)
 NODES, NODE_SIZE = 0x78, 0x5c
@@ -102,15 +102,15 @@ class MapFile:
         kind, name = self.get(at, "<hh")
         return kind, name, self.get(at + 8, "<3f"), self.get(at + 0x14, "<f")[0], self.word(at + 0x3c)
 
-    def never_opens(self, index):
-        """Whether a placed machine is a door that nothing in the level opens: not by itself, no script, no device
-        group, and not placed open."""
+    def looks_shut(self, index):
+        """Whether a placed machine looks shut for good: not automatic, no script object number, no device
+        group, and not placed open. A melee hit may still open it."""
         at, (_, name, _, _, flags) = self.machine_at(index), self.machine(index)
         return bool(flags & 1) and name < 0 and not self.word(at + 0x38) & 1 and self.get(at + 0x34, "<hh") == (-1, -1)
 
     def stands_in(self, at):
-        """A bit for each structure that a placed object without a number stands in, by the game's own rule
-        (object_placement_can_spawn_here): its mask, where its policy is 2, else the one it was made for, or all."""
+        """A bit for each structure the planner puts a placed object without a number in:
+        its mask, where its policy is 2, else the one it was made for, or all."""
         mask, origin, policy = self.get(at + 0x26, "<H")[0], self.get(at + 0x2c, "<h")[0], self.get(at + 0x30, "<b")[0]
         return mask if policy == 2 else 0xffff if origin == -1 else 1 << origin
 
@@ -134,8 +134,8 @@ class MapFile:
         return self.word(self.instances + (index & 0xffff) * INSTANCE + 8)
 
     def shape(self, index):
-        """A placed machine's own collision surfaces in the world, [(corners, the way up)]: every part where the
-        model's nodes first are (an animation may move it)."""
+        """A placed machine's own collision surfaces in the world, [(corners, the way up)]: the first look of each
+        region where the model's nodes first are (an animation may move it)."""
         kind, _, place, yaw, _ = self.machine(index)
         model = self.tag_of(self.type_tag(kind), b"hlmt", 0xc0)
         shape = self.tag_of(model, b"coll", 0x100) if model else 0

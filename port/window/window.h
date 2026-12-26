@@ -23,25 +23,23 @@ extern "C" {
 #define PORT_WINDOW_FORMAT_LINEAR_A 0x12u
 #define PORT_WINDOW_FORMAT_LINEAR_B 0x1eu
 
-/* One presented frame: its pixels, its width and height, the bytes from the start
-   of one row to the next (rows top first) and the device's format. Call it on the
-   thread that presents, once a frame. It never fails the caller.
+/* Shows a frame and handles the window's events, opening the window on the first valid frame if enabled.
+   The presenting thread calls this once per frame it passes to the window. Rows run top first, with pitch
+   bytes between row starts. The frame uses one of the device formats above and measures 1 to 8,192 pixels
+   on each axis. Pitch must cover at least four bytes per pixel.
 
-   The first call opens the window, of the frame's size times
-   HALO2_PORT_WINDOW_SCALE, and plugs the keyboard and mouse in as a gamepad. Each
-   call shows the frame and then takes the window's events: the keys, the mouse,
-   the focus, the player's resizing, the full-screen key and the close (which ends
-   the run as Ctrl+C does: docs/closing.md).
+   HALO2_PORT_WINDOW_SCALE sets the window's initial scale. The keyboard and mouse act as a gamepad.
+   After drawing, the window handles input, focus, resizing, the full-screen key and closing.
+   Closing ends the run as Ctrl+C does (docs/closing.md).
 
-   The frame keeps its shape in a window of any size: the largest picture of that
-   shape that fits, centred, with black bars round it. A frame of another size
-   resizes the window while that still has the size the frames gave it, not after
-   the player gave it another and not in full screen.
+   The largest picture that fits keeps the frame's shape, a third wider with HALO2_PORT_WIDESCREEN=1, and sits
+   centered between black bars. HALO2_PORT_WINDOW_FIT=whole takes the largest whole multiple of the frame.
+   A change in frame size resizes the window only while it still has the size the frames gave it and
+   is out of full screen.
 
-   1 when the frame is in the window. 0 when there is none (off, no window library,
-   no display, or closed by the player while the program is still ending), when it
-   is hidden or minimised, and for a frame that it does not show (another format, or
-   more than 8,192 pixels a side). */
+   Returns 1 if the last attempt to show the frame succeeds, including any redraw after the events.
+   Returns 0 for an invalid frame, a disabled, unavailable or closed window, or a failed drawing attempt,
+   as when the window is hidden or minimized. The game can go on without a window. */
 int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
 	unsigned format);
 
@@ -144,13 +142,13 @@ struct port_window_status
 	int state; /* one of the four above */
 
 	/* ---- the picture ---- */
-	unsigned width, height;                 /* the window's inside in pixels, as the last frame was drawn into it */
-	unsigned scale;                         /* the whole factor from the frame to the window's first size */
+	unsigned width, height;                 /* the window's inside in the display's pixels, as the last
+	                                           frame was drawn into it */
+	unsigned scale;                         /* the current whole scale of the window's natural size */
 	unsigned frame_width, frame_height;     /* the last frame's size */
 	unsigned picture_x, picture_y;          /* the picture's place in the window's inside (the rest is bars) */
 	unsigned picture_width, picture_height; /* and its size */
 	int fullscreen;                         /* 1 while the window covers the display */
-	int player_sized;                       /* 1 when the window no longer has the size the frames gave it */
 	unsigned long switches;                 /* full-screen switches made (on and off) */
 	unsigned long redraws; /* frames shown again at once, as the window changed size or was uncovered */
 	unsigned long refits;  /* full screen put over its display again, which had changed its size, or which the window

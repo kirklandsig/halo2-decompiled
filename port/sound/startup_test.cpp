@@ -5,7 +5,7 @@ int main()
 {
     LPDIRECTSOUND sound = open_device();
     if (!sound) return finish();
-    CHECK(DirectSoundCreate, test_device_count() == 1);
+    CHECK(DirectSoundCreate, test_device_references() == 1);
     CHECK(DirectSoundCreate, FAILED(DirectSoundCreate(NULL, NULL, NULL)));
 
     struct { DWORD before; DSCAPS caps; DWORD after; } bounded;
@@ -36,10 +36,10 @@ int main()
     CHECK(DirectSoundUseLightHRTF4Channel, test_places_and_glides() == 1);
 
     LPDIRECTSOUND again = open_device();
-    CHECK(DirectSoundCreate, again == sound && test_device_count() == 2);
+    CHECK(DirectSoundCreate, again == sound && test_device_references() == 2);
     IDirectSound_Release(again);
-    CHECK(IDirectSound_Release, test_device_count() == 1 && listener->rolloff == 2.5f);
+    CHECK(IDirectSound_Release, test_device_references() == 1 && listener->rolloff == 2.5f);
     IDirectSound_Release(sound);
-    CHECK(IDirectSound_Release, !test_device_count() && !test_places_and_glides());
+    CHECK(IDirectSound_Release, !test_device_references() && !test_places_and_glides());
     return finish();
 }

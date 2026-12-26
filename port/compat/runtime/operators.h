@@ -1,5 +1,6 @@
 /* Microsoft C++ new and delete for clang. Record addresses returned by
-   new so delete can reject pool addresses. A direct call to free leaves
+   new so delete stops the program on an unrecorded nonnull address.
+   A direct call to free leaves
    the address in the table. If allocation or recording fails, new returns
    null. The game checks for null before running a constructor. */
 #if defined(__clang__)
@@ -117,7 +118,8 @@ int port_operator_new_owns(const void *block)
 	return owns;
 }
 
-/* The runtime test counts distinct addresses retained after direct frees. */
+/* Returns the number of distinct addresses still recorded for operator new.
+   A direct call to free leaves the address in the count. */
 size_t port_operator_new_blocks(void)
 {
 	size_t blocks;

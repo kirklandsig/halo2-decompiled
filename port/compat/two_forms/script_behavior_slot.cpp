@@ -1,5 +1,5 @@
-// Check the argument a command script passes to its child behaviour.
-// The evaluator needs all four bytes of the slot address.
+// Checks the slot address a command script passes to its child behavior.
+// The evaluator needs the full address.
 // @part a differ: the slot a script's behaviour hands on
 
 #include "../../../src/actor_behavior_command_script.cpp"

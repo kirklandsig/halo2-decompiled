@@ -34,6 +34,9 @@ struct s_havok_tree_root_state_view
 {
 	long offset;
 	long command_value;
+#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
+	long other_command_values[3];
+#endif
 	long corner_x;
 	long corner_y;
 	long corner_z;

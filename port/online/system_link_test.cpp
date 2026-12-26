@@ -32,7 +32,7 @@
    With "join" the client then joins the session it found, as the network squad
    browser does (session_search_menu_join 0x199c47). A join needs one thing that
    the game makes when it loads a map, and this test makes it alone: the link's
-   connections, their message streams and the network's heap
+   connections, their message streams and the network's plus 30 frame periods for a join heap
    (network_memory_initialize 0x81780 with stage 1). The process then ends without
    the functions a program runs at its end, as the console never ran the game's:
    they would close the connection after the network is gone.
@@ -162,7 +162,7 @@ static void host(const char *directory)
 	if (!ready)
 		return;
 	check(summary.version == k_session_description_version && summary.unlisted == 0 && summary.network_type == _network_session_type_system_link,
-		"the summary: version 2, offered (kind 0), a networked session (type 1)");
+		"the summary: version 2, listed, a networked session (type 1)");
 	path(file, directory, "summary.bin");
 	check(port_link_test_write(file, &summary, summary_size) == 0, "the summary is handed to the client");
 	printf("host: hosting; the summary's player count is %d\n", summary.player_count);
@@ -215,7 +215,9 @@ struct join_view
 	long connected_after;	/* milliseconds from the join's begin to the channel to the host, or 0 */
 	long requests;		/* the join requests sent */
 	long members;
-	long membership;	/* 1: the host's list of the members and its settings have come */
+	long membership;	/* 1: the host's list of the members and its settings have come.
+				   network_session_update_joining (0x617c0) requires both before
+				   it establishes the session. */
 };
 /* join compares two of these byte by byte, so there must be no gap between the fields */
 typedef char join_view_has_no_gap[__has_unique_object_representations(join_view) ? 1 : -1];
@@ -351,8 +353,11 @@ static void client(const char *directory, bool alone)
 			   must go on answering for this one to stay */
 			frames(3500);
 			check(session_search_menu_next(NONE) == index, "the session is still listed 3.5 s later (the host keeps answering)");
-			if (join_mode)
+			/* as the menu does (c_squad_browser_list::handle_item): a session is joined only while it offers its description */
+			if (join_mode && session_search_menu_get_description(index))
 				join(index, &hosted, directory);
+			else if (join_mode)
+				check(false, "its description is still offered as the join begins");
 		}
 	}
 	session_search_menu_close();

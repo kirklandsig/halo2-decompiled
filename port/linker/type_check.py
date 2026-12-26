@@ -50,8 +50,9 @@ def global_clash(uses):
 
 
 def function_clashes(link):
-    """Group Microsoft signatures by the function name, parameters and method const qualifier that Linux keeps.
-    For each group with multiple signatures, return (Linux key, what differs, list of uses)."""
+    """Finds functions with different Microsoft signatures for the same Linux key.
+    Groups them by the name, parameters and method const qualifier that Linux keeps.
+    Returns (Linux key, reported difference, list of uses) for each clash."""
     named = collections.defaultdict(lambda: collections.defaultdict(dict))
     for obj, symbols in link.tables.items():
         for mangled, kind, size in symbols:
@@ -87,7 +88,7 @@ def function_site(index, name, source, what):
 
 
 def list_type_clashes(link):
-    """type-clashes.tsv, one row a type and place."""
+    """type-clashes.tsv, one row a type and place. Without Microsoft names, delete the old list."""
     path = link.out / "type-clashes.tsv"
     if not link.microsoft:
         path.unlink(missing_ok=True)

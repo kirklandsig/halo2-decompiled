@@ -22,10 +22,9 @@ STEPS = ((1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1))
 
 
 class WaySearch:
-    """ORIGIN is the centre of cell (0, 0) on floor 0. POSITION, FORWARD, UP and EXTENTS describe the target box.
-    AVOID lists circles (x, y, radius) to exclude. NEAR limits the grid to a circle around the box's centre,
-    extending NEAR beyond its horizontal half-diagonal. EVERY_SIDE requires failed approaches from all visited
-    neighbouring cells at nearby heights before a place counts as solid."""
+    """The grid the player uses to find a way into a trigger volume by trying steps from place to place.
+    ORIGIN centers the starting cell. AVOID excludes circles. NEAR extends the search radius beyond the box's
+    horizontal half-diagonal. EVERY_SIDE requires failed approaches from all visited neighbors at nearby heights."""
 
     def __init__(self, origin, position, forward, up, extents, cell=LEVEL_CELL, reach=SEARCH_REACH, floor=FLOOR_HIGH,
                  near=None, climb=SEARCH_CLIMB, every_side=False, avoid=()):
@@ -39,8 +38,8 @@ class WaySearch:
         self.cells = {}             # each cell asked about: whether it is one of the grid's
         self.visited = set()        # the places the unit has stood in
         self.cols = {}              # a cell: the floors it has stood on there
-        self.shut = set()           # the steps that failed: (from place, to cell)
-        self.fails = {}             # a place never stood in: the places a step into it failed from
+        self.shut = set()           # failed steps and their reverses: (from place, to cell)
+        self.fails = {}             # a place: where steps into it failed before the unit stood there or nearby in height
         self.known = {}             # a step that worked: the place it led to
         self.not_goal = set()       # the places in the footprint that turned out not to be in the box
         self.tries = {}             # the pushes at a step so far
@@ -224,7 +223,7 @@ class WaySearch:
 
     def summary(self):
         return {"cell": self.cell, "floor": self.floor, "near": self.near, "steps": self.steps, "failed": self.failed,
-                "cells": len(self.visited), "shut": len(self.shut) // 2, "solid": sum(1 for c in self.fails if self.solid(c)),
+                "places": len(self.visited), "shut": len(self.shut) // 2, "solid": sum(1 for c in self.fails if self.solid(c)),
                 "forgiven": self.forgiven, "plans": self.plans, "floors": list(self.floors), "avoided": len(self.avoid),
                 "floors stood on": sorted(set(n[2] for n in self.visited)),
                 "height": [round(self.low, 2), round(self.high, 2)]}

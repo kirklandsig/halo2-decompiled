@@ -9,7 +9,7 @@ another file may get a different value.
 
 Run the Linux image from port/link.py with the game files in their original,
 reversed and shuffled orders. Compare .data and .bss at entry to main.
-Ignore changes in the port's variables and the C++ exception pool.
+Ignore names beginning with port_ or _port_ and the C++ exception pool.
 Both Windows builds use the same constructor list.
 
 First check that the test detects the dependency in SMALL, where the
@@ -73,8 +73,8 @@ class Program:
         self.slots = [i for i, a in enumerate(self.order) if re.match(game, functions.get(a, ""))]
 
     def run(self, path, turn):
-        """Write a copy at path with the selected constructors in the order given by turn.
-        Each index in turn selects an entry in self.slots. Return the address and bytes
+        """Runs a copy of the program with the selected constructors in the order given by turn.
+        Each index in turn selects an entry in self.slots. Returns the address and bytes
         of each data section at entry to main."""
         order, data = list(self.order), bytearray(self.data)
         for slot, other in zip(self.slots, turn):
@@ -117,8 +117,9 @@ class Program:
             LIBC.ptrace(CONTINUE, process, None, ctypes.c_void_p(passed))
 
     def differ(self, one, other):
-        """Compare sections in 4096-byte chunks. Assign each changed byte to the
-        last variable whose start address is at or below that byte's address."""
+        """Returns the names of variables whose bytes differ between two runs.
+        Assigns each changed byte to the last variable starting at or below its address,
+        or to the first variable if none starts that low."""
         names = set()
         for (start, a), (_, b) in zip(one, other):
             for i in range(0, len(a), 4096):
@@ -129,8 +130,9 @@ class Program:
 
 
 def compare(path, folder, game, what):
-    """Return the names of game variables that change in either reordered run
-    and the number of start-up functions selected by the game pattern."""
+    """Runs the program with the selected constructors in original, reversed and shuffled order.
+    Returns the names of variables that differ at main after filtering out host changes,
+    along with the number of selected constructors."""
     program = Program(str(path), game)
     count = len(program.slots)
     mixed = list(range(count))
@@ -139,7 +141,7 @@ def compare(path, folder, game, what):
     own = program.run(copy, range(count))
     for name, turn in (("the other way round", range(count - 1, -1, -1)), ("mixed", mixed)):
         names = program.differ(own, program.run(copy, turn))
-        # Ignore the port's variables and the C++ library's heap-allocated exception pool.
+        # Ignore names beginning with port_ or _port_ and the C++ library's exception pool.
         host = {n for n in names if re.match(r"_?port_|_ZN12_GLOBAL__N_114emergency_poolE$", n)}
         print("%s: %d files' start-up code %s: %d of the game's variables differ%s" % (
             what, count, name, len(names - host), ", %d of the host's" % len(host) if host else ""))

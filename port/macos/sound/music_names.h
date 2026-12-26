@@ -1,6 +1,6 @@
-/* port/macos/sound/music_names.h: put in front of music_linux.c by build.py
-   (-include). The Linux names of FFmpeg's library become those of Homebrew's;
-   any other name, as HALO2_PORT_SOUND_MUSIC_LIBRARY gives one, stays. */
+/* port/macos/sound/music_names.h: translates Linux's libavcodec names to
+   Homebrew's for music_linux.c. build.py includes it with -include.
+   Names that do not start with libavcodec.so. pass through unchanged, including custom paths with other prefixes. */
 #include <dlfcn.h>
 #include <stdio.h>
 #include <string.h>

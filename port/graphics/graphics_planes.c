@@ -1,7 +1,6 @@
-/* port/graphics/graphics_planes.c: prepare a triangle for drawing.
-   Round its corners to 1/256 of a pixel and calculate the planes for
-   depth, texture coordinates and level of detail. The software and
-   Vulkan paths use the same arithmetic so their results agree bit for bit. */
+/* port/graphics/graphics_planes.c: prepares triangles for the software and Vulkan drawing paths.
+   Rounds the corners to subpixel steps and calculates the depth, texture coordinate and level-of-detail
+   planes. Both paths use the same arithmetic so their results agree bit for bit. */
 
 #define _GNU_SOURCE
 
@@ -84,7 +83,7 @@ static void port_setup_last_report(void)
 /* 1 when the x87 unit (the 32-bit host library's lrintf converts there)
    and the SSE unit both round to the nearest, ties to even, as they do from
    the start and the game leaves them. Then the SSE unit's conversion gives
-   lrintf's whole number for any number in a long's range, tiny ones
+   lrintf's whole number for any number in the signed 32-bit range, tiny ones
    included (0 either way, whether or not the SSE unit takes them as 0) */
 static inline int port_raster_both_nearest(void)
 {
@@ -109,6 +108,7 @@ long port_snap_library(float steps)
 	return out;
 }
 
+/* Checks whether the quick form is on and both units round to nearest so SSE can take the place of lrintf. */
 int port_snap_fast(void)
 {
 	return port_setup_mode() == 1 && port_raster_both_nearest();
@@ -119,9 +119,9 @@ int port_raster_snap(float value, long *out)
 	return port_snap_with(value, out, port_snap_fast());
 }
 
-/* Return a bit for each coordinate successfully rounded. Bits 0 to 2
-   cover x and bits 3 to 5 cover y, in corner order. Leave the caller's
-   step unchanged for an out-of-range coordinate or NaN. */
+/* Rounds a triangle's corner coordinates to subpixel steps and returns
+   a bit for each success, first x then y in corner order. An out-of-range
+   coordinate or NaN leaves the caller's step unchanged. */
 unsigned port_raster_snap_corners(float const x[3], float const y[3], long step_x[3], long step_y[3])
 {
 	int fast = port_snap_fast();
@@ -276,6 +276,7 @@ static inline __attribute__((always_inline)) void port_depth_plane(float const x
 	plane[4] = y[0];
 }
 
+/* Builds the depth plane from the reciprocal of w at each corner. */
 void port_triangle_depth_plane(struct port_triangle const *triangle, float plane[5])
 {
 	float x[3], y[3], d[3];
@@ -289,6 +290,7 @@ void port_triangle_depth_plane(struct port_triangle const *triangle, float plane
 	port_depth_plane(x, y, d, plane);
 }
 
+/* Builds the depth plane from window z at each corner and applies the depth offset if enabled. */
 void port_triangle_z_plane(struct port_triangle const *triangle, struct port_pixel_state const *pixel, float plane[5])
 {
 	float x[3], y[3], d[3];
@@ -464,10 +466,10 @@ static __attribute__((noinline)) int port_lod_planes_other(int mode, struct port
 		struct port_lod_planes four;
 		int made_four, same;
 		DWORD stage;
-		/* (what the quick form leaves out keeps a pattern no plane has) */
+		/* (what the quick form leaves out keeps the fill pattern) */
 		memset(&four, 0xa5, sizeof(four));
 		made_four = port_lod_planes_four(triangle, state, &four, spreads);
-		/* the two masks always, the planes where some are made, and of those
+		/* the two masks when the results agree, the planes where some are made, and of those
 		   the stages the masks name */
 		same = made_four == made && four.stages == planes->stages && four.needs == planes->needs &&
 			(!made || memcmp(four.q, planes->q, sizeof(four.q)) == 0);
@@ -480,6 +482,7 @@ static __attribute__((noinline)) int port_lod_planes_other(int mode, struct port
 	return made;
 }
 
+/* Builds the planes for per-pixel level of detail, including stages with several reads on any triangle. */
 int port_triangle_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes, unsigned spreads)
 {

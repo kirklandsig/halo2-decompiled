@@ -1,16 +1,17 @@
 /* port/graphics/vulkan/driver_code.h: the driver's finished code, kept for the
    next start.
 
-   Every pipeline is asked for with the interface's cache object, which several
-   threads may use at once. The driver looks there first and puts what it had to
-   compile there. The object's bytes go to a file, and the next run's object
-   begins with them (graphics_code.c has the file, and which bytes a driver is
-   given at all). So a second start waits for no compiler.
+   Pipelines are normally asked for with the interface's cache object, which
+   several threads may use at once. The driver can keep what it compiles there.
+   The object's bytes go to a file, and the next run's object begins with them
+   (graphics_code.c has the file, and which bytes a driver is given at all).
+   So a second start may wait less for the compiler.
 
    The bytes are asked for and written on a thread of their own, some seconds
    after a pipeline was made and once more when the device goes, as the driver may
-   take a while over them and they are megabytes. The first pipeline after which
-   the object holds more than its head begins that thread. The driver that draws
+   take a while over them and they are megabytes. Of the first PORT_VK_CODE_TRIES
+   pipelines, the first after which the object holds more than its head begins
+   that thread. The driver that draws
    on the processor keeps its code in a folder of its own and gives the object
    nothing (port_code_folder): there no thread is begun and no file written. */
 #ifndef PORT_VK_CODE_REST                /* (a test's build has shorter ones) */
@@ -27,9 +28,9 @@ static int port_vk_code_ends;            /* it is to end: 1 once it has written 
 static int port_vk_code_alive;           /* the thread has not ended yet */
 static int port_vk_gone;                 /* the open device was lost, also where it is not opened again (port_vk_broke) */
 /* pipelines made, and how many there were when the thread last began to write (also where the writing failed) */
-static unsigned long port_vk_code_made, port_vk_code_kept;
+static unsigned long port_vk_code_made, port_vk_code_taken;
 static size_t port_vk_code_size;         /* the object's bytes when they were last asked for (the thread's) */
-/* for the notes: the bytes this run began with, those written last, how often */
+/* for the notes: the bytes this cache began with, those written last, how often */
 static unsigned long port_vk_code_counts[3];
 
 void port_vulkan_code_counts(unsigned long counts[3])
@@ -82,7 +83,7 @@ static void port_vk_code_open(void)
 	}
 	free(bytes);
 	port_vk_code_counts[0] = (unsigned long)size;
-	port_vk_code_made = port_vk_code_kept = 0;
+	port_vk_code_made = port_vk_code_taken = 0;
 	port_vk_code_size = size;
 	port_vk_code_runs = port_vk_code_ends = 0;
 }
@@ -146,7 +147,7 @@ void port_android_keep_programs(void)
 	pthread_mutex_lock(&port_vk_code_lock);
 	if (port_vk_code_runs == 1 && !port_vk_code_ends && !port_vk_code_late)
 	{
-		port_vk_code_requested = port_vk_code_made != port_vk_code_kept;
+		port_vk_code_requested = port_vk_code_made != port_vk_code_taken;
 		pthread_cond_broadcast(&port_vk_code_signal);
 		while ((port_vk_code_requested || port_vk_code_writing) && !port_vk_code_late)
 			port_vk_code_late = pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock,
@@ -184,7 +185,7 @@ static void *port_vk_code_main(void *unused)
 	for (;;)
 	{
 		struct timespec until;
-		while (!port_vk_code_ends && port_vk_code_made == port_vk_code_kept)
+		while (!port_vk_code_ends && port_vk_code_made == port_vk_code_taken)
 			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
 		clock_gettime(CLOCK_MONOTONIC, &until);
 #ifdef PORT_ANDROID_APP
@@ -207,9 +208,9 @@ static void *port_vk_code_main(void *unused)
 			pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock, CLOCK_MONOTONIC, &until) == 0)
 		{
 		}
-		if (port_vk_code_ends == 2 || port_vk_code_made == port_vk_code_kept)
+		if (port_vk_code_ends == 2 || port_vk_code_made == port_vk_code_taken)
 			break;
-		port_vk_code_kept = port_vk_code_made;
+		port_vk_code_taken = port_vk_code_made;
 #ifdef PORT_ANDROID_APP
 		port_vk_code_requested = 0;
 		port_vk_code_writing = 1;
@@ -249,16 +250,15 @@ static void port_vk_code_more(void)
 			port_vk_code_alive = 1;
 			port_vk_code_runs = pthread_create(&port_vk_code_thread, NULL, port_vk_code_main, NULL) == 0 ? 1 : 2;
 		}
-		if (port_vk_code_runs == 1 && port_vk_code_made == port_vk_code_kept + 1)
+		if (port_vk_code_runs == 1 && port_vk_code_made == port_vk_code_taken + 1)
 			pthread_cond_broadcast(&port_vk_code_signal);
 	}
 	pthread_mutex_unlock(&port_vk_code_lock);
 }
 
-/* The device goes. What is not written yet is written, but a device that was lost
-   or hangs is not asked for it. One that hangs may keep the thread, which is left
-   where it is after two seconds, as those that make shapes are
-   (port_vk_shapes_stop) */
+/* Stops the pipeline cache writer and releases the cache when the device closes.
+   The writer tries to save pending changes unless the device was lost or hangs. A hung driver may hold the
+   thread, so after two seconds it is detached like the threads that make shapes (port_vk_shapes_stop). */
 static void port_vk_code_close(void)
 {
 	pthread_mutex_lock(&port_vk_code_lock);

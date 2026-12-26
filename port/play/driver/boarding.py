@@ -3,10 +3,11 @@ import math
 
 from driver.geometry import SPEED, bearing, flat, half_turn, off_line
 from driver.levels import level4, level5, level6
+from driver.look import LET_GO
 
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
 NEAR, OWN_NEAR = 16.0, 3.0
-MOVES = 0.05                # its speed a tick over which it is let come to a stop first
+MOVES = 0.05                # its speed a second at or above which it is let come to a stop first
 AGAIN = 6000                # ticks one that could not be entered is left alone, or one that was fetched
 ACTION = "+0 press x-button 35t"            # the action button, held as long as getting in or out asks
 WALKS, TRIES = 25, 6        # pushes toward one, and presses beside it, at the most
@@ -19,15 +20,15 @@ WALKED = ("trail", "trail_full", "retreat", "restored", "return", "take")
 
 
 class Boarding:
-    """s["board"] is the vehicle gone to: its handle and kind, "walks" and "tries" made, "held" the tick of the last
-    press; s["ridden"] are those that the unit has driven, s["refused"] those that never took it, s["board_bad"] those
-    left alone and since when."""
+    """Chooses a vehicle for the unit, walks it to a seat and tries to get it in and out of unwanted seats.
+    s["board"] tracks the current attempt, s["ridden"] the vehicles driven and s["refused"] those given up after
+    TRIES presses. s["board_bad"] gives the tick each vehicle's wait counts from."""
 
     # ---- out of a seat
 
     def press_out(self):
         """The sticks and the trigger let go, and the action button, which takes the unit out of a seat."""
-        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", ACTION])
+        self.send(LET_GO + (ACTION,))
 
     def forget(self, names):
         for k in names:
@@ -127,8 +128,8 @@ class Boarding:
                                                 for _, kind, place, why in barred[:8]) if barred else ""))
 
     def choose_vehicle(self, tick, reads, pos):
-        """The vehicle to go to, looked for every 30 ticks: the one the unit was just thrown from, else the nearest that
-        stands. As s["board"], or None."""
+        """The vehicle to go to, looked for every 30 ticks, sooner while its own rolls: a nearby one driven before,
+        else the nearest that stands. Lets go and resets the walk on choosing one. As s["board"], or None."""
         s = self.s
         if 0 <= tick - s.get("board_look", -1000) < 30:
             return None
@@ -158,23 +159,24 @@ class Boarding:
         v = min(near, key=lambda v: flat(v.place, pos))
         s["board"] = {"t0": tick, "handle": v.handle, "kind": v.kind, "walks": 0, "walked": 0, "tries": 0, "faced": 0,
                       "held": None, "turned": False}
-        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+        self.send(LET_GO)
         s.pop("pending", None)
         self.reset_walk()
         self.log("t%d to the vehicle at %s, %.1f away" % (tick, self.where(v.place), flat(v.place, pos)))
         return s["board"]
 
     def friends_take(self, v):
-        """Whether it is the middle one of the sixth level's three, as long as the unit's friends have not flown off
-        in it."""
+        """Whether to leave the vehicle for the unit's friends. On the sixth level the middle vehicle is theirs
+        until the unit first reaches the volume that starts the waits."""
         return self.level == 6 and abs(v.place[1]) <= level6.FRIENDS_LINE and not self.peeked()
 
     def is_own(self, v, pos):
         return v.handle in self.s.get("ridden", ()) and flat(v.place, pos) <= OWN_NEAR
 
     def not_boarded(self, tick, pos, b, v):
-        """Given up. One that was not reached, or that the game itself took away, may be gone to again in 300
-        ticks, from further on."""
+        """Gives up the attempt to board the vehicle and records when the unit may try again.
+        The wait is shorter without a press, shortest if the vehicle is too far away.
+        After a press it rules out the vehicle through tick + AGAIN, and after TRIES presses it refuses the vehicle."""
         s = self.s
         self.log("t%d not into the vehicle (%s) after %d walks and %d tries, at %s" % (
             tick, "%.2f away" % flat(v.place, pos) if v else "gone or taken", b["walks"], b["tries"], self.where(pos)))
@@ -249,7 +251,7 @@ class Boarding:
     # ---- back for one
 
     def fetch(self, tick, reads, pos):
-        """On foot on the fourth level's road with nobody near: back along it to a vehicle that nobody drives,
+        """On foot on the fourth level's road with the shield up and no recent hit: back to a vehicle nobody drives,
         RIDE_BACK of road at the most, and to one that has carried the unit before any other; each once in AGAIN ticks.
         True when a walk to one begins."""
         s = self.s

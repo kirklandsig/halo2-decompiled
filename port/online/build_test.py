@@ -4,10 +4,10 @@
 are built, link them with the host's C library, run the test, and list the
 names the stand-ins define. With --native, build the native networking too
 (NATIVE_GAME_SIDE as game files, and the host side's files; all with
-PORT_ONLINE_NATIVE), and run both
+PORT_ONLINE_NATIVE), and run the
 tests: the offline one checks that every family not yet native still
-answers offline, and online_native_test.cpp drives the native families on
-the loopback interface. The native programs link the runtime's file with
+answers offline, online_native_test.cpp drives the native families on
+the loopback interface, and menu_pad_test.c checks the scripted gamepads. The native programs link the runtime's file with
 the fault calls too (RUNTIME_FAULTS: the sound headset's threads ask it
 for their alternate signal stack), and the native test is then run twice
 more, each time with one of the headset's two threads made to run its
@@ -21,7 +21,7 @@ Use port/probe.py's command() to compile the game-side files with the game's
 compiler layer and platform headers. Build objects at -O1 in place of the
 syntax check. If the tree lacks port/probe.py, only --compiler gcc works.
 
-Usage, from any directory:
+Usage, from the tree's root:
 
     python3 port/online/build_test.py                     # the port's compiler: clang, msvc-elf,
                                                           #   gnu++11, __fastcall default
@@ -78,7 +78,7 @@ HOST_SOURCES = ("online_host.c", "online_host_lag.c", "online_host_trace.c",
 PORT_HOST_SOURCES = HOST_SOURCES[:-1]
 # the sound headset's test runs with this library in front of the host's
 SERVER_SOURCE = "online_native_test_server.c"
-SERVER_LIBRARY = "libpulse-simple.so.0"
+SERVER_LIBRARY = "libpulse.so.0"
 NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
 
 # The two voice_sound.c threads call port_host_fault_stack. POSIX builds get it from sse_fixup.c,
@@ -142,7 +142,7 @@ def compile_command(probe, args, src):
 
 class Build:
     """One build: its options, the tree's probe, the output folder, and the log
-    of every command."""
+    of the build and test commands. Clears inherited settings and sets the test's root."""
 
     def __init__(self, args):
         self.args = args
@@ -164,7 +164,7 @@ class Build:
                 open(os.path.join(folder, h), "w").close()
 
     def quiet(self, cmd, cwd=None, env=None):
-        """Log the command and its output without printing them. Return the completed process."""
+        """Runs a command, logs it and its output without printing them, and returns the completed process."""
         p = subprocess.run(cmd, cwd=cwd or self.tree, env=env or self.env,
                            capture_output=True, text=True, errors="replace")
         self.log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
@@ -209,9 +209,9 @@ def plain_name(name):
 
 
 def name_rule(folder, game_side, refers, words):
-    """Write each host object's references to host-names.txt.
-    Return True if none of their plain names occurs in GAME_SIDE.
-    REFERS maps source files to linker names. WORDS supplies the two labels for the summary."""
+    """Returns True if no host object refers to a name in GAME_SIDE after linker decorations are removed.
+    Writes each host object's references to host-names.txt. REFERS maps source files to linker names.
+    WORDS supplies the labels for the summary."""
     clashes = ["%s refers to %s" % (src, name)
                for src, names in refers.items() for name in names if plain_name(name) in game_side]
     with open(os.path.join(folder, "host-names.txt"), "w") as f:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Runs the game's assembly blocks beside the calls of plain C bodies that
-stand for them on a processor that is not an x86 (port/compat/x86_in_c.h), on
-this machine's processor, and compares every answer bit for bit.
+"""Runs the game's assembly blocks beside their C++ replacements
+(port/compat/x86_in_c.h) on 32-bit x86 and compares answers bit for bit.
+The sampled tests accept two NaNs as equal.
 
 Read assembly blocks from the game source and their replacements from
 port/compat/not_x86/source.py. Match blocks by instruction sequence so a
@@ -16,7 +16,7 @@ port/compat/not_x86/emmintrin.h with x86 instructions.
 
     python3 port/compat/x86_in_c_test.py [--inputs N] [--every] [--arm]
 
---inputs: how many inputs each body gets (default 1000000).
+--inputs: how many trials each test group gets (default 1000000).
 --every: test all 2^32 float bit patterns for the five single-input operations
 in the optimised x86 build. This takes several minutes on six threads.
 --arm: also run both programs for 32-bit ARM and compare the checksums of
@@ -59,7 +59,7 @@ BLOCKS = {
     "pixel32": ("color_between", 0, "first second zero t scale rounding"),
     "checksum": ("checksum", 0, "seed count buffer no_seed done next"),
     "dot9": ("dot_product9", 0, "a b result"),
-    "distance": ("distance_squared", 0, "result a b"),
+    "squared_distance": ("distance_squared", 0, "result a b"),
     "points": ("transform_points", 0, "matrix count done source destination again"),
     "product": ("transform_product", 0, "a b result"),
     "to_matrix": ("rotation_to_matrix", 0, "rotation matrix epsilon big one done sign"),
@@ -137,8 +137,8 @@ def source_blocks(source):
 
 
 def names_do_not_matter(source, found):
-    """Return failures from two checks on highest_bit.
-    Renaming an operand must update the call. Changing bsr to bsf must report an unknown block.
+    """Check that source.py recognizes highest_bit after an operand rename but rejects a changed instruction.
+    Return any failures to update the call or report an unknown block.
     """
     file, _, text, instructions, names = found[next(block for word, block, _ in source.CALLS if word == "highest_bit")]
     whole, faults = (ROOT / file).read_text(errors="surrogateescape"), []

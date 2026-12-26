@@ -103,7 +103,8 @@ def slow_host(run, kind):
 
 
 def held_host(run, kind):
-    """HELD_HOST. The server's simple library tells of no underrun, and its queue never ran empty"""
+    """Checks that every frame reaches the host in order when a write stalls longer than the host's reserve lasts.
+    Allows zero reported underruns for PulseAudio and requires at least one for the other outputs."""
     spells = run.spells(kind)
     held = [spell for spell in spells if spell[2] >= HELD_HOST_MS * 1000]
     others = [spell for spell in spells if spell not in held]
@@ -121,7 +122,8 @@ def held_host(run, kind):
 
 
 def short_hold(run, kind):
-    """SHORT_HOLD: no dry spell but one that began a whole reserve after the write before it"""
+    """Check that the default queue delivers every frame in order through a brief stall in a host write.
+    Allow a dry spell only if nearly a full reserve or more has passed since the previous write."""
     spells = run.spells(kind)
     early = [spell for spell in spells if spell[2] < OUTPUT_RESERVE_US - 5000]
     problems = sent_in_order(run, SHORT_HOLD_FRAMES) + hold_up_problems([spell for spell in spells if spell not in early])
@@ -145,7 +147,7 @@ def small_pieces(run, kind):
 
 
 def long_pause(run, kind):
-    """LONG_PAUSE: one dry spell, behind the first pass (give or take what its pass came late or early by)"""
+    """LONG_PAUSE: one long dry spell, behind the first pass (give or take what its pass came late or early by)"""
     spells = run.spells(kind)
     long_ones = [spell for spell in spells if spell[0] >= LONGEST_HOLD_UP_US]
     others = [spell for spell in spells if spell not in long_ones]
@@ -344,11 +346,14 @@ def minute_runs(kind, calls):
 # The following counted in samples (follow_test.c), on a clock that moves on only when the queue's thread has nothing to
 # do: an hour passes in seconds and gives the same counts on any machine. All of the drift is made up but for what the
 # level moves by before it is held, less than the lead. (parts in a million, seconds, "on" or "off", a change of devices as
-# "from:how many ms later it plays:until", or "asleep:from": the PC sleeps for an hour in the middle of a write)
+# "from:how many ms later it plays:until", "asleep:from": the PC sleeps for an hour in the middle of a write, or
+# "stands:from:how many ms": the device stands still)
 FOLLOW_SECONDS = 3600
 FOLLOW_CASES = tuple((ppm, FOLLOW_SECONDS, mode, None) for ppm, mode in (
     (DRIFT_PPM, "on"), (-DRIFT_PPM, "on"), (0, "on"), (DRIFT_PPM, "off"), (-DRIFT_PPM, "off"))) + (
-    (0, 120, "on", "asleep:60"), (0, 120, "on", "20:180:70"), (0, 120, "on", "22:300:73"), (0, 120, "on", "20:40:70"),
+    (0, 120, "on", "asleep:60"), (0, 60, "on", "stands:3:1500"), (0, 60, "on", "stands:30:1500"),
+    (0, 120, "on", "stands:2:150"), (0, 120, "on", "stands:30:150"),
+    (0, 120, "on", "20:180:70"), (0, 120, "on", "22:300:73"), (0, 120, "on", "20:40:70"),
     (1000, 300, "on", "60:180:200"), (-1000, 300, "on", "60:180:200"),
     (DRIFT_PPM, 300, "on", "60:180:200"), (-DRIFT_PPM, 300, "on", "62:180:203"))
 FOLLOW_LEAD = QUEUE_DEFAULT_MS * 48 // 2
@@ -358,13 +363,19 @@ FOLLOW_BEHIND = 240
 
 def follow_check(ppm, seconds, mode, change, text):
     """One of FOLLOW_CASES by follow_test's lines"""
-    found = re.search(r"^BEHIND (\d+) (\d+) (\d+)\nFOLLOW (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$", text, re.M)
+    found = re.search(r"^BEHIND (\d+) (\d+) (\d+) (\d+)\nFOLLOW (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)$", text, re.M)
     if not found:
         return f"followed by the count, {ppm} {mode}", ["no FOLLOW line: " + text[-300:]]
-    off, least, most, brought, taken, left_out, repeated, dropped, dry = map(int, found.groups())
+    off, least, most, last, brought, taken, left_out, repeated, dropped, dry = map(int, found.groups())
     drift = abs(ppm) * brought // 1000000
     changed, other = (repeated, left_out) if ppm > 0 else (left_out, repeated)
-    if mode == "off":
+    stands = change.split(":")[1:] if change and change.startswith("stands:") else None
+    if stands:
+        # what came meanwhile gives way or is left out bit by bit, but for a quarter of the lead at most
+        gone, came = dropped + left_out, int(stands[1]) * 48
+        good = not (repeated or dry) and off <= FOLLOW_BEHIND and last <= FOLLOW_LEAD * 5 // 4 and \
+            abs(gone - came) <= FOLLOW_LEAD // 4
+    elif mode == "off":
         good = not changed and not other and (dry if ppm > 0 else dropped)
     else:
         good = not (other or dropped or dry) and off <= FOLLOW_BEHIND and \
@@ -374,6 +385,8 @@ def follow_check(ppm, seconds, mode, change, text):
     device = f"a device {abs(ppm)} parts in a million {'fast' if ppm > 0 else 'slow'}" if ppm else "a device on the clock"
     if change and change.startswith("asleep:"):
         device += f", the PC asleep for an hour from {change[7:]} s on"
+    elif stands:
+        device += f", which stands still for {stands[1]} ms from {stands[0]} s on"
     elif change:
         start, ms, end = change.split(":")
         device += f", from {start} to {end} s one that plays {ms} ms later"
@@ -381,4 +394,4 @@ def follow_check(ppm, seconds, mode, change, text):
         device += ", not followed"
     return (f"{seconds} s counted in samples, {device} ({taken} frames taken of {brought}, a drift of {drift}: {left_out} left "
             f"out, {repeated} repeated, {dropped} dropped, dry {dry} times; heard {least / 48:.0f} to {most / 48:.0f} ms behind "
-            f"the mixer, told within {off / 48:.1f} ms)", [] if good else ["not as it must be"])
+            f"the mixer, {last / 48:.0f} at the end, told within {off / 48:.1f} ms)", [] if good else ["not as it must be"])

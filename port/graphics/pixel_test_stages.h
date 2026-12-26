@@ -291,10 +291,10 @@ static void test_stencil_modes(void)
 	free(words);
 }
 
-/* Test stencil replacement on depth failure and on stencil failure.
-   The farther quad fails the depth test. It writes 7 to the stencil and leaves the nearer quad's colour and depth.
-   The next two quads both fail the stencil comparison against 5. Only the one that passes the alpha test writes 5
-   to the stencil. Neither writes colour. */
+/* Tests stencil replacement when the depth or stencil test fails.
+   The farther quad fails the depth test and writes 7 to the stencil, leaving the nearer quad's color and depth intact.
+   Neither of the next two quads matches stencil value 5 or writes color. Only the one that passes the alpha test
+   writes 5 to the stencil. */
 static void test_stencil_operations(void)
 {
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
@@ -333,8 +333,8 @@ static void test_stencil_operations(void)
 	free(words);
 }
 
-/* Test dot products with a flat texture, then reflections with the cube map from test_cube_map.
-   Mapping 1 turns each RGB byte into (byte - 128) / 127, so 0x8080ff gives the vector (0, 0, 1). */
+/* Tests reads of a flat texture at coordinates given by dot products, then reads of the cube map from test_cube_map
+   at the resulting direction and the eye's reflection. The first texture supplies the vector for the dot products. */
 static void test_dot_product_modes(D3DCubeTexture *cube)
 {
 	static DWORD const normals[3] = { 0xffff8080, 0xff80ff80, 0xff8080ff };
@@ -545,11 +545,12 @@ static void test_levels_of_the_games_own(void)
 	D3DDevice_SetTexture(0, NULL);
 }
 
-/* The game uses material border colours (render_filters_and_visibility.cpp), transparent white in the first level
-   and 0x46000000 for radar blips (radar_blip_rendering.cpp).
-   With u running from -1 to 1, the point filter reads the border on the left half of each quad.
+/* Checks how the point and linear filters use the texture stage's border color.
+   The game sets material border colors in render_filters_and_visibility.cpp. It uses transparent white in the
+   first level and 0x46000000 for radar blips (radar_blip_rendering.cpp).
+   As u runs from -1 to 1, the point filter reads the border on the left half of each quad.
    At u = -0.0625, a quarter of a texel outside the 4 x 4 texture, the linear filter gives three quarters border
-   colour and one quarter texture colour. */
+   color and one quarter texture color. */
 static void test_border_colours(void)
 {
 	static DWORD const borders[3] = { 0xff40c080, 0x00ffffff, 0x46000000 };
@@ -563,7 +564,7 @@ static void test_border_colours(void)
 		D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, borders[i]);
 		slanted_quad((float)x, 450, (float)x + 32, 470, 1000, 1000, 0xffffffff, 0xffffffff, -1.0f, 1.0f);
 		/* The lighter path uses the card's opaque white border even for transparent white. */
-		DWORD opaque_alpha = light_way() && borders[i] == 0x00ffffff ? 0xff000000 : 0;
+		DWORD opaque_alpha = light_asked_for() && borders[i] == 0x00ffffff ? 0xff000000 : 0;
 		expect_rectangle(x, 450, x + 16, 470, 0xffffffffu, borders[i] | opaque_alpha);
 		expect_rectangle(x + 16, 450, x + 32, 470, 0xffffffffu, 0xffc02020);
 	}
@@ -1023,9 +1024,8 @@ static void test_levels_of_reflections(D3DCubeTexture *faces)
 		drawn_as_expected("reflection mode levels"));
 }
 
-/* The dot-product reads (dot_product_program) of an 8 x 8 texture with four levels: the vector 0, 0, 1 makes the
-   products the third coordinates, so stage 1's third coordinate from 0 to 4 r across 32 pixels is r texels a pixel.
-   Then the reflection modes, with the cube map of levels */
+/* Checks that a flat texture read at two dot products takes its mip level from how much the products change across
+   a pixel, even where the quad goes into the depth. Then checks mip levels in the cube map's reflection modes. */
 static void test_levels_of_dot_products(D3DCubeTexture *faces)
 {
 	static DWORD const vector_texels[2] = { 0xff8080ff, 0xff8080c0 };
@@ -1109,10 +1109,12 @@ static void test_triangles_far_outside(void)
 		drawn_as_expected("triangles far outside the window"));
 }
 
-/* Fog. The game turns fog on at start-up (render_device.cpp), sets the fog colour (render_queue.cpp) and nothing else
-   of it: the factor is the vertex program's fog output (output 5), which a pixel program reads as the fog register's
-   alpha in its final combiner. The test's program sends register 13 to the fog output; the pixel program mixes the
-   vertex colour and the fog colour by the factor (A the fog register's alpha, B the vertex colour, C the fog colour) */
+/* Checks how the final combiner mixes the vertex color and the fog color using the vertex program's fog output.
+   The game enables fog at startup (render_device.cpp) and sets its color (render_queue.cpp). The vertex program
+   supplies the factor through output 5. The test sends register 13 to that output.
+   The final combiner takes A from the fog register's alpha, B from the vertex color and C from the fog color.
+   The factor varies across the quad with 1/w. With fog off or no fog output, the factor is 1 and the vertex
+   color stands. */
 static void test_fog(void)
 {
 	static own_move const fog_program[5] = { { 8, 9 }, { 10, 10 }, { 11, 11 }, { 12, 12 }, { 13, 5 } };

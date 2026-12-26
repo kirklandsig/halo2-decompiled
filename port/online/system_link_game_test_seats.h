@@ -14,8 +14,8 @@
    - A copy holds X in a try only while its player lives, has no seat and stands
      within SEAT_NEAR of such a vehicle. That is a try that met every condition,
      and only a player who had one and never sat counts as a miss. (A dead
-     player's X would ask the game to boot whoever killed it: README.md, "What
-     can stop a game or a player".)
+     player's X would ask the game to boot whoever killed it:
+     docs/system_link_game.md, "What can stop a game or a player".)
    - When another player gets into the vehicle first, or it leaves its place, or
      the player dies before it sits, the try is lost: it is told of, and is no
      miss. */
@@ -24,7 +24,7 @@ enum
 	SEAT_FIRST_PLACES = 64
 };
 #define SEAT_HOME 3.0f		/* how far a vehicle may be from its first place */
-#define SEAT_RAISED 2.0f	/* how much higher than the lowest vehicle's first place a raised one starts */
+#define SEAT_RAISED 2.0f	/* how far above the lowest vehicle's first place a low one may start */
 #define SEAT_NEAR 3.0f		/* how close the player must be to the vehicle */
 #define SEAT_UPRIGHT 0.5f	/* how upright it must stand (vehicle_uprightness): one left on its back has -0.9 */
 static long first_vehicles[SEAT_FIRST_PLACES];
@@ -39,7 +39,7 @@ static long seat_wait_last;
 static long seat_dead;		/* the player is dead: the X button stays up */
 static long seat_dead_last;
 static long seat_try_vehicle;	/* the vehicle of the try's first press, until the player sits */
-static long seat_lost;		/* met every condition at first, and lost the vehicle before the player sat */
+static long seat_lost;		/* met every condition at first, and lost the vehicle, or the player died, before it sat */
 static long seat_lost_to;	/* who rides the last vehicle lost so, or NONE */
 
 /* how upright an object stands: the upward part of its up, 1 when it is level
@@ -158,7 +158,7 @@ static long vehicle_ridden[SEAT_FIRST_PLACES];	/* the frames of the game's tries
 static long window_ridden[SEAT_FIRST_PLACES];	/* and of this window's */
 static long window_tries_at[SEAT_FIRST_PLACES];	/* this copy's tries at it in this window that met every condition */
 static long counted_at[SEAT_FIRST_PLACES];	/* and those of the game that count */
-static long seat_window = NONE;		/* the window under way, counted from the game's start, or NONE */
+static long seat_window = NONE;		/* the window under way, counted from FIRST_CYCLE_TICK, or NONE */
 static long unentered_tries;		/* the tries set apart in this game, */
 static long unentered_windows;		/* the windows that had some, */
 static long unentered_vehicle = NONE;	/* and the first vehicle of such a try */
@@ -256,8 +256,9 @@ static void count_vehicle_riders(void)
 		}
 }
 
-/* every copy, as a seat window ends, at the next one's begin or the game's end:
-   which of its tries in it count */
+/* Counts this copy's seat tries as the window ends. Sets aside tries at a
+   vehicle nobody rode if a player rode another vehicle in the same window.
+   When nobody rode any vehicle, all the tries count */
 static void close_seat_window(void)
 {
 	long ridden = 0, apart = 0;

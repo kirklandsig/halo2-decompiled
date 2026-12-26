@@ -17,7 +17,7 @@ static void mode_resize()
 	printf("NOTE resize: the first window %u x %u, picture %u x %u at %u, %u\n", status.width, status.height,
 		status.picture_width, status.picture_height, status.picture_x, status.picture_y);
 	TEST_CHECK("resize", "the window opens at the frame's height times the scale, the shape's width",
-		window_is(width, height) && status.player_sized == 0);
+		window_is(width, height));
 	/* the library's flag that lets the player drag the window's edges
 	   (0x20 in its window flags) */
 	TEST_CHECK("resize", "the window is one the player can resize", (g_window_flags(test_window()) & 0x20u) != 0);
@@ -33,7 +33,7 @@ static void mode_resize()
 	printf("NOTE resize: the player's 1000 x 500, picture %u x %u at %u, %u\n", status.picture_width,
 		status.picture_height, status.picture_x, status.picture_y);
 	TEST_CHECK("resize", "the player's size (1000 x 500): the picture keeps its shape, centred, black bars at the "
-		"sides", window_is(1000, 500) && status.player_sized == 1 && compare_fitted(400, 300, 400 * 4) == 0);
+		"sides", window_is(1000, 500) && compare_fitted(400, 300, 400 * 4) == 0);
 	present(640, 400, 4);
 	TEST_CHECK("resize", "a frame of another shape (640 x 400) in the player's window: the window keeps its size, the "
 		"picture is fitted again", window_is(1000, 500) && compare_fitted(640, 400, 640 * 4) == 0);
@@ -85,13 +85,10 @@ static void mode_resize()
 	natural_size(640, 400, 2, &width, &height);
 	g_set_size(test_window(), (int)width, (int)height);
 	present(640, 400, 11);
-	port_window_read_status(&status);
-	TEST_CHECK("resize", "the player gives the window the frames' size back: it is not the player's size any more",
-		window_is(width, height) && status.player_sized == 0);
 	present(320, 240, 12);
 	natural_size(320, 240, 2, &width, &height);
-	TEST_CHECK("resize", "and follows the next frame of another size again", window_is(width, height) &&
-		compare_fitted(320, 240, 320 * 4) == 0);
+	TEST_CHECK("resize", "the player gives the window the frames' size back: it follows the next frame of another size",
+		window_is(width, height) && compare_fitted(320, 240, 320 * 4) == 0);
 }
 
 /* full screen: the key (F11), Alt+Enter, a frame of another size there,
@@ -179,7 +176,7 @@ static void mode_fullscreen()
 	push_window(LIBRARY_FOCUS_LOST);
 	push_window(LIBRARY_FOCUS_GAINED);
 	present(320, 200, 10);
-	/* The last gamepad read saw Enter as A. Losing focus must clear it. */
+	/* Losing focus must clear Alt and the window's claim on Enter. */
 	TEST_CHECK("fullscreen", "with the focus lost nothing is held", read_pad(g_pad) && nothing_held());
 	push_key(KEY_ENTER, true);
 	TEST_CHECK("fullscreen", "after the focus was lost during Alt+Enter, Enter alone is A again", read_pad(g_pad) &&
@@ -188,7 +185,7 @@ static void mode_fullscreen()
 }
 
 /* With HALO2_PORT_WINDOW_SCALE=auto, allow 16 pixels in width and 64
-   in height for the window frame, as window_library.c does. Expect the
+   in height for the window frame, as window_library_place.c does. Expect the
    largest whole scale up to 16 that fits the remaining space, or 1 if
    none fits or the usable size is unknown. Later frames keep that scale. */
 static void mode_scale_auto(const char *width_text, const char *height_text)
@@ -220,7 +217,7 @@ static void mode_scale_auto(const char *width_text, const char *height_text)
 	printf("NOTE scale auto: a %u x %u frame, the display's free room %u x %u: scale %u, window %u x %u\n",
 		frame_width, frame_height, room_width, room_height, status.scale, status.width, status.height);
 	TEST_CHECK("scale", "auto: the largest whole scale whose window fits the display's free room",
-		status.scale == expect && window_is(width, height) && status.player_sized == 0 &&
+		status.scale == expect && window_is(width, height) &&
 		compare_fitted(frame_width, frame_height, frame_width * 4) == 0);
 	present(frame_width / 2, frame_height / 2, 2);
 	natural_size(frame_width / 2, frame_height / 2, expect, &width, &height);

@@ -35,8 +35,8 @@ struct port_handle_entry
 
 static struct port_handle_entry port_handles[PORT_HANDLE_COUNT];
 /* where the search for a free place starts: past the last one given, so a
-   closed handle's value comes back only after the rest of the table, and a
-   stale handle fails instead of reaching the object opened next */
+   closed handle's value need not come back at once. A stale handle fails
+   until its place is given out again */
 static long port_handle_next;
 static pthread_mutex_t port_handle_lock = PTHREAD_MUTEX_INITIALIZER;
 
@@ -197,10 +197,9 @@ BOOL WINAPI port_CloseHandle(HANDLE object)
 }
 
 #ifdef PORT_APP
-/* The searches and files that are still open when the app stops the game.
-   Every thread that used them has ended by then, and nothing uses the table
-   after this. A save that was being written is given up, and the one before
-   it stays. */
+/* Closes the searches and files left open when the app stops the game.
+   All threads that used them have ended, and nothing uses the table
+   afterward. An unfinished save in a separate file is discarded and the previous save stays. */
 void port_app_files_close(void)
 {
 	for (int i = 0; i < PORT_HANDLE_COUNT; i++)

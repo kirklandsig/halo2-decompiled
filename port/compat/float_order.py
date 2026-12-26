@@ -21,13 +21,14 @@ Move t1 to the end only if t3 ranks above t1. Further rules depend on the produc
 
 FILE.ll is what clang writes with -O2 -Xclang -disable-llvm-passes -S -emit-llvm -fno-discard-value-names.
 
-float_rules.py calls before() while each expression is still intact in clang's intermediate code.
+float_rules/compiling.py calls before() while each expression is still intact in clang's intermediate code.
 Two temporary flags carry information across optimisation.
 
 - SQUARE marks the first product and both additions of a sum of squares. After inlining,
   after() can tell whether the values still come from memory.
 - READS_FIELD marks arithmetic with exactly one operand read through a pointer. The optimiser
-  can replace a field read with a value stored earlier. float_rules.py uses the mark to recognize it.
+  can replace a field read with a value stored earlier. float_rules/on_the_unit.py uses the mark to
+  recognize it.
 
 without_marks() removes both flags before code generation.
 
@@ -218,7 +219,7 @@ def without_marks(text):
     return FLAGGED.sub(lambda m: m.group(1) + m.group(2).replace(SQUARE + " ", "").replace(READS_FIELD + " ", ""), text)
 
 
-def last_is_first(lines, inner, outer, first, second, third):
+def first_added_last(lines, inner, outer, first, second, third):
     """Rewrite (first + second) + third as (second + third) + first.
     Move the inner addition next to the outer one so that third is available."""
     a, b = STEP.match(lines[inner]), STEP.match(lines[outer])
@@ -244,7 +245,8 @@ def functions(text, work):
 
 
 def before(text):
-    """Reorder eligible sums before optimisation. Mark sums of squares for after()."""
+    """Reorder sums of three products to match the console compiler's addition order before optimization.
+    Mark eligible sums of squares for after()."""
     types, inline = Types(text), set(INLINE.findall(text))
 
     def work(lines):
@@ -277,7 +279,7 @@ def before(text):
                 for k in (body.line[first], at, i):
                     lines[k] = with_mark(lines[k])
             else:
-                last_is_first(lines, at, i, first, second, third)
+                first_added_last(lines, at, i, first, second, third)
 
     return functions(text, work)
 
@@ -314,7 +316,7 @@ def after(text):
                 continue
             uses = sum(len(re.findall(re.escape(value) + r'(?![-\w$.])', line)) for line in lines if line)
             if uses == 2:
-                last_is_first(lines, at[value], at[name], first, second, third)
+                first_added_last(lines, at[value], at[name], first, second, third)
 
     return functions(text, work)
 

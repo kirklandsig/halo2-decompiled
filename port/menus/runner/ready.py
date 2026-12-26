@@ -4,11 +4,11 @@ import os
 import threading
 
 from measures.probe import probe_name
-from runner.script_copies import slack_moments
+from runner.groups import group_clocks
 from runner.scripts import expected_row, expected_screen, level_offsets, read_steps
 
 # With --ready the runner makes a script's steps itself, one by one, through the followed copy of the script: each at
-# its time, but a press no earlier than when the screen and the row its comment names are up, and as a tap, which the
+# its time, but a press waits for its screen and row or until its wait runs out, and comes as a tap, which the
 # runtime holds until the game has read it once. On a machine so loaded that the game stands still for some seconds, a
 # press by the clock would come before its screen.
 READY_LEAST, READY_MOST = 5.0, 600.0        # how long a press may be told to wait for its screen, in seconds
@@ -50,14 +50,14 @@ def ready_steps(play, path):
 
 def ready_times(play, group, pace=1.0):
     """The second of each step of a group's scripts on one clock, one {line: second} for each path of GROUP: the first
-    pads' own seconds up to a game's start, and from there the place slack_moments gives each copy's level, so a step
+    pads' own seconds up to a game's start, and from there the place group_clocks gives each copy's level, so a step
     made in one copy's level comes in the scripts' order with the other copies'. A copy's steps never go back in time.
     PACE is the factor for every one of them."""
     scripts = []
     for path in group:
         offsets, mark = level_offsets(path)
         scripts.append({"steps": read_steps(play, path)[0], "offsets": offsets, "mark": mark})
-    _, clocks = slack_moments(scripts)
+    clocks = group_clocks(scripts)
     zero = [s["time"] - clock[s["line"]] for x, (_, clock) in zip(scripts, clocks) for s in x["steps"]
             if s["time"] is not None and s["line"] in clock and s["line"] not in x["offsets"]]
     out = []

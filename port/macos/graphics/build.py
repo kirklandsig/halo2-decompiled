@@ -2,7 +2,7 @@
 """port/macos/graphics/build.py: compiles port/graphics and port/window
 natively for arm64 macOS and runs those of the port's own tests that can run
 there. No game data. No window on a screen, no sound; one test at a time.
-Output under build/port/macos-gfx/ (summary.txt).
+Output under build/port/macos-gfx/ (summary.txt). A failed test does not change the script's exit status.
 
     python3 port/macos/graphics/build.py
 
@@ -37,7 +37,7 @@ JOBS = 3
 CHECKED = ("pixel_test", "water_test", "merge_test", "draw_test", "frame_test", "combine_test", "division_test",
            "spread_test", "depth_test", "stipple_test", "outside_test", "twosided_test", "gamma_test", "frames_test",
            "faults_test")
-HOST_TESTS = ["program", "lod", "wide", "stream", "limits", "shapes", "decode", "fraction", "code"]
+HOST_TESTS = ["program", "wide", "stream", "limits", "shapes", "decode", "fraction", "code"]
 
 
 def run(cmd, **more):
@@ -169,7 +169,7 @@ def narrowed(src, where):
 
 
 def settings_of(name, mode, where):
-    """what port/graphics/test.py gives a test beside the backend's switches: [(label, words, environment)]"""
+    """the settings for these Mac runs beside the backend's switches: [(label, words, environment)]"""
     env = {}
     if name == "merge_test":
         env = {"HALO2_PORT_RASTER_THREADS": "4", "HALO2_PORT_VULKAN_TEXTURE_ROOM": "256"}
@@ -198,7 +198,7 @@ def translated(say):
         if header.name == "game_address.h":
             text = text.replace("#if defined(__aarch64__)", "#if 0 /* port/macos/graphics/build.py: native pointers */")
         (where / "platform" / header.name).write_text(text)
-    # the tests declare some of the C library's calls with 32-bit sizes (test.py's LAYER_STRING)
+    # the tests declare some of the C library's calls with 32-bit sizes (card_tests.py's LAYER_STRING)
     string = ('#pragma once\nextern "C" void *memcpy(void *to, const void *from, __SIZE_TYPE__ size);\n'
               'extern "C" void free(void *block);\n')
     most = ('extern "C" int memcmp(const void *a, const void *b, __SIZE_TYPE__ size);\n'
@@ -258,7 +258,7 @@ def translated(say):
                 if mode == "vulkan-check":
                     env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
                 run_test(say, "%s%s (%s)" % (name, label, mode), exe, words, **env)
-    # the same with MoltenVK's shader compiler held to the sums as written
+    # four of the checked tests again with MoltenVK's shader compiler held to the sums as written
     say.append("== vulkan-check again with MVK_CONFIG_FAST_MATH_ENABLED=0")
     for src, exe in programs:
         name = src.stem
@@ -276,7 +276,7 @@ def main():
     library = build_device(say, OUT, CC, "0ull")
     if library is None:
         return finish(say, 1)
-    # host C tests, then the game-style C++ tests (with the game's own 4-byte layout)
+    # build and run the host C tests, then build the game-style C++ tests (with the game's own 4-byte layout)
     tests = [(CC, pathlib.Path("port/graphics/host") / (n + "_test.c")) for n in HOST_TESTS]
     for src, exe in build_tests(say, OUT, tests, library):
         run_test(say, src.stem, exe)

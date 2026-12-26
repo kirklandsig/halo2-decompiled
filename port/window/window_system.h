@@ -226,13 +226,14 @@ void port_system_player_is_here(void);
 void port_system_message_from(uint32_t time);
 /* a key's or the mouse's message: 1 with the answer to it in *ANSWER, or 0 when the system is to do its own part too */
 int port_system_input_came(uint32_t message, uintptr_t wparam, intptr_t lparam, intptr_t *answer);
-/* the window got the keyboard's focus, or lost it */
+/* the window got the keyboard's focus, or lost it (Ctrl+Escape can give the game Escape) */
 void port_system_focus_came(int gained);
-/* one of the system's own loops begins or ends: a move, a sizing, a menu; and whether one is under way */
+/* one of the system's own loops begins or ends (a move, a sizing, a menu), letting all keys and buttons go,
+   and whether one is under way */
 void port_system_loop(int on);
 int port_system_is_looping(void);
 /* Hide and confine the pointer when on, otherwise release it.
-   Return 1 even if confinement must wait for a window operation to finish. */
+   Always return 1, even if confinement must wait or the system refuses it. */
 int port_system_hold(int on);
 /* the window has another place or size: the pointer's room follows it */
 void port_system_hold_follows(void);
@@ -264,8 +265,8 @@ void port_system_place_turn(void);
 
 /* ---- a frame in it (window_system_draw.c) ---- */
 
-/* Draw a frame on the presenting thread. pitch is the row stride in bytes.
-   Return 1 if drawn, with the destination rectangle in *picture, otherwise 0. */
+/* Draws a frame on the presenting thread. pitch is the row stride in bytes.
+   Returns 1 if drawn, with the destination rectangle in *picture, otherwise 0. */
 int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture);
 /* Redraw the last frame on the dedicated window thread if no new frame

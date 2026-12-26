@@ -13,7 +13,8 @@ REPORT is the player's report.txt or log.txt. PROGRAM must match the build that 
 For each crash the output gives the crash line, the function and its callers, innermost first.
 Linux reports the callers directly. On Windows the stack can contain return addresses from calls that
 have already ended. The script finds the chain of calls that fits best and marks uncertain callers
-with "perhaps". It also lists the other Windows threads.
+of the crashed thread with "perhaps". Where the report has the game's frame pointers, the callers
+along them are certain. The other Windows threads follow, those in the same place on one line.
 
 Exit status is 0 for a crash, 1 for no crash and 2 for unreadable input or an unsuitable program.
 """
@@ -32,28 +33,32 @@ from linker.fault_report import FAULT_RE, FRAME_RE  # noqa: E402
 from linker.names import bare_name  # noqa: E402
 from linker.objects import text_symbols  # noqa: E402
 from linker.windows_objects import WINDOWS_BASE, WindowsCode, windows_map  # noqa: E402
-from linker.windows_places import WINDOWS_CRASH_RE, WINDOWS_PLACE_RE  # noqa: E402
+from linker.windows_places import WINDOWS_CRASH_RE, WINDOWS_FRAMES_RE, WINDOWS_PLACE_RE, fuller_stack  # noqa: E402
 
 # port/runtime/sse_fixup.c writes the crash and callers on one line.
 # port/linker/missing_code.s writes a signal line and a separate line for each frame.
 LINUX_LINE_RE = re.compile(
     r"^(?P<crash>port runtime: (?:the game crashed: |stack overflow on thread ).*?"
-    r"(?:(?:, called from|: at|, at) 0x(?P<at>[0-9a-f]{8}).*?)?); callers(?P<callers>(?: 0x[0-9a-f]{8})*).*$"
+    r"(?:(?:, called from|: at|, at) 0x(?P<at>[0-9a-f]{8})(?: in .*?, called from 0x(?P<library_caller>[0-9a-f]{8}))?.*?)?)"
+    r"; callers(?P<callers>(?: 0x[0-9a-f]{8})*).*$"
     r"|^port link: (?:signal|frame) 0x.*$", re.M)
-# what the report's maker writes behind a thread's words (port/runtime/windows/report.c)
-LEFT_OUT_RE = re.compile(r" \(\d+ that are no place in the program are left out\)$", re.M)
+# what the report's maker writes behind a thread's words, or in the place of them all (port/runtime/windows/report.c)
+LEFT_OUT_RE = re.compile(r"(?:; stack words:)? \(\d+ that are no place in the program are left out\)$", re.M)
+# the crash in words, behind the threads (port/runtime/windows/start_crash.h): it names the library that a place lies in
+WINDOWS_WORDS_RE = re.compile(r"^port windows: the program crashed: .*?, exception 0x[0-9a-f]{8} at 0x([0-9a-f]{8})", re.M)
 BUILD_RE = re.compile(r"^(?:Source|The game's program): .*$", re.M)
 CALLERS, OTHER_CALLERS = 12, 4      # as many as are shown of the thread that crashed, and of another one
 
 
 class Unusable(Exception):
-    """why there is nothing to say, a sentence for the one who asked"""
+    """Explains to the user why the report or program cannot be used to name the functions in a crash."""
 
 
 # A thread's description (said), instruction address (at, possibly None),
 # caller addresses on Linux or candidate stack words on Windows (stack),
-# and the Windows image base (base, None on Linux).
-Place = collections.namedtuple("Place", "said at stack base")
+# the Windows image base (base, None on Linux), and the callers that Windows
+# found along the frame pointers of the thread that crashed (frames).
+Place = collections.namedtuple("Place", "said at stack base frames", defaults=[()])
 # One crash. known: the return addresses that the player's program itself found; others: the other threads' Places.
 Crash = collections.namedtuple("Crash", "place known others")
 
@@ -69,14 +74,17 @@ def windows_crashes(text):
     lines, crashes = list(WINDOWS_CRASH_RE.finditer(text)), []
     for line, following in zip(lines, lines[1:] + [None]):
         at, base, known = int(line.group(2), 16), int(line.group(3), 16), numbers(line.group(6))
-        crash = Place(line.group(0).split("; stack: ")[0], at, known, base)
         listed = text[line.end():following.start() if following else len(text)]
+        words = WINDOWS_WORDS_RE.search(listed)
+        said = words.group() if words and int(words.group(1), 16) == at else line.group().split("; stack: ")[0]
+        frames = WINDOWS_FRAMES_RE.search(listed)
+        crash = Place(said, at, known, base, numbers(frames.group(1)) if frames else [])
         others = [Place("thread 0x" + thread.group(1) + (thread.group(2) or ""),
                         int(thread.group(3), 16), numbers(thread.group(7)), base)
                   for thread in WINDOWS_PLACE_RE.finditer(listed) if thread.group(3)]
         # The first thread is the one that crashed. Its stack may give us more callers.
         if others and others[0].at == at:
-            crash = crash._replace(stack=others.pop(0).stack or known)
+            crash = crash._replace(stack=fuller_stack(others.pop(0).stack, known))
         crashes.append(Crash(crash, known, others))
     return crashes
 
@@ -84,19 +92,20 @@ def windows_crashes(text):
 def linux_crashes(text):
     """Read crashes from either the runtime or the link's signal handler.
     Merge a signal line with the preceding crash at the same address.
-    Keep the longer of the two caller lists."""
+    Keep the longer of the two caller lists, behind the runtime's word on who called the library that a crash is in."""
     crashes = []
     for line in LINUX_LINE_RE.finditer(text):
         fault, frame = FAULT_RE.match(line.group()), FRAME_RE.match(line.group())
         if line.group("crash"):
-            crashes.append([line.group("crash"), numbers(line.group("at"))[:1], numbers(line.group("callers")), []])
+            crashes.append([line.group("crash"), numbers(line.group("at"))[:1], numbers(line.group("callers")), [],
+                            numbers(line.group("library_caller"))])
         elif fault and not (crashes and crashes[-1][1] == numbers(fault.group(2))):
-            crashes.append([line.group(), numbers(fault.group(2)), [], []])
+            crashes.append([line.group(), numbers(fault.group(2)), [], [], []])
         elif frame and crashes:
             crashes[-1][3] += numbers(frame.group(1))
-    chains = [max(callers, frames, key=len) for _, _, callers, frames in crashes]
+    chains = [library_caller + max(callers, frames, key=len) for _, _, callers, frames, library_caller in crashes]
     return [Crash(Place(said, at[0] if at else None, chain, None), chain, [])
-            for (said, at, _, _), chain in zip(crashes, chains)]
+            for (said, at, *_), chain in zip(crashes, chains)]
 
 
 class Program:
@@ -144,7 +153,7 @@ class Program:
 
     def callers(self, place):
         """[(a caller in words, whether it is sure)], innermost first."""
-        found = self.code.callers_among(place.stack, place.at) if self.windows else \
+        found = self.code.callers_by_frames(place.stack, place.frames, place.at) if self.windows else \
             [(word, True) for word in place.stack if self.code.function(word - 1)]
         return [(self.words(word, 1), sure) for word, sure in found]
 
@@ -157,10 +166,13 @@ def crash_lines(program, crash):
         lines.append("  in " + program.words(crash.place.at))
     lines += ["  %s from %s" % ("called" if sure else "perhaps", caller)
               for caller, sure in program.callers(crash.place)[:CALLERS]]
+    alike = {}                      # {where a thread was: every thread that was there}
     for place in crash.others:
-        lines.append("%s: in %s" % (place.said, " <- ".join(
-            [program.words(place.at)] + [caller.split(" (")[0] for caller, _ in program.callers(place)[:OTHER_CALLERS]])))
-    return lines
+        where = " <- ".join([program.words(place.at)] + [
+            caller.split(" (")[0] for caller, _ in program.callers(place)[:OTHER_CALLERS]])
+        alike.setdefault(where, []).append(place.said)
+    return lines + ["%s%s: in %s" % (threads[0], " and %d more" % (len(threads) - 1) if threads[1:] else "", where)
+                    for where, threads in alike.items()]
 
 
 def report_lines(text, program):

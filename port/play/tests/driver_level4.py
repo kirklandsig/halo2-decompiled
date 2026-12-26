@@ -45,19 +45,19 @@ def at4(*q):
 
 @check
 def fourth_level_ways():
-    """Its goals are kept apart from the third level's, each with a way that goes on from about
-    where one before it ends."""
+    """Its volume goals are kept apart from the third level's, each with a way that goes on from about
+    where one before it passes."""
     third = [g for g in level3.GOALS if isinstance(g, int)]
     fourth = [g for g in level4.GOALS if isinstance(g, int)]
     assert not set(third) & set(fourth) and all(level4.THOUSAND <= g < level4.THOUSAND + level4.VOLUMES for g in fourth)
     assert len(set(level4.GOALS)) == len(level4.GOALS) and level4.GOALS[-1] == "end4"
     assert all(g in levels.WAYS and levels.DWELL[g] == 5 for g in fourth)
-    # each way goes on from about where one before it ends (ways planned ahead have no hole between them)
-    ends = [level4.YARD]
+    # each way goes on from near a place on an earlier way (ways planned ahead have no hole between them)
+    recent_places = [level4.YARD]
     for g in fourth[1:]:
         way = levels.WAYS[g]
-        assert min(math.dist(way[0][:2], e[:2]) for e in ends) < 13.0, (g, way[0])
-        ends = (ends + [q[:3] for q in way])[-12:]
+        assert min(math.dist(way[0][:2], e[:2]) for e in recent_places) < 13.0, (g, way[0])
+        recent_places = (recent_places + [q[:3] for q in way])[-12:]
     assert set(level4.TOLD) < set(fourth) and set(level4.TOLD.values()) | {43, 44} <= set(watches.GLOBALS)
 
 
@@ -157,12 +157,11 @@ def sections_are_passed():
 @check
 def volumes_that_kill_are_read():
     """Up to the level's own count."""
-    # the volumes that kill are read up to the level's own count, all of them where the count is not read
     d, sent, logs = a_driver()
     kill = world(START, (), [(48, FAR, 2.0), (100, YARD, 2.0)])
     kill.update({watches.kill_spec(48): 1, watches.kill_spec(100): 2})
     kill.update((k, 0) for k in watches.KILL_BITS)
-    for count, want in ((52, [48]), (132, [48, 100]), (None, [48, 100])):
+    for count, want in ((52, [48]), (132, [48, 100]), (None, [])):
         d.kills(1000, dict(kill, **{watches.VOLUMES: count}), START)
         assert [n for n, _ in d.s["kill"]] == want, (count, d.s["kill"])
 
@@ -174,10 +173,10 @@ def weapon_that_fires_on():
     for step, pulled, held, pulls in ((3, 900, False, True), (3, 995, False, False), (3, 900, True, False),
                                       (0, 900, False, False), (60, 900, False, False)):
         d, sent, logs = a_driver()
-        d.s.update(pulled_at=pulled, trigger=held, rounds=(240, 0))
+        d.s.update(trigger_line_at=pulled, trigger=held, rounds=(240, 0))
         for n in range(1, 6):
             before, d.s["rounds"] = d.s["rounds"], (240 - step * n, 0)
-            d.s["prev_tick"] = 1000 + 6 * n
+            d.s["newest_tick"] = 1000 + 6 * n
             d.fires_on(1000 + 6 * n, before)
         assert sent == (["+0 press right-trigger 3t"] if pulls else []), (step, pulled, held, sent)
 
@@ -210,7 +209,7 @@ def hunts_in_the_yard():
 @check
 def weapons_of_the_yard():
     """The yard's own weapons: with little left the unit goes to the one on its floor, and to those up the ramp once
-    that one is had; from the start's side of the yard it goes to none."""
+    that one has been gone to; from the start's side of the yard it goes to none."""
     for unit, went, want in (((13.8, 18.8, -1.57), {}, (6.85, 24.05)), ((10.4, 15.3, -1.57), {}, (6.85, 24.05)),
                              ((10.4, 15.3, -1.57), {(6.85, 24.05, -1.57): 900}, (7.85, 33.85)),
                              ((10.4, 6.0, -1.57), {}, None)):
@@ -235,7 +234,7 @@ def runs_of_the_fourth_level():
         d, logs = by_gate(*foes, shield=shield)
         assert bool(d.rush(1.0, 1000, at4(17.0, 17.6, -1.6), 1016, None)) == runs == ("rush" in d.s), \
                 (foes, shield, logs)
-    # to volume 52 at a run from 24 off with both weapons dry, with rounds in hand at a walk
+    # to volume 52 at a run from less than 24 off with both weapons dry, with rounds in hand at a walk
     box52 = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), at4(19.0, 263.0, -9.0), (3.0, 3.0, 4.0))
     for rounds, x, runs in (((0, 0), 40.0, True), ((60, 0), 40.0, False), ((0, 0), 60.0, False)):
         d, sent, logs = at_goal(1052, at4(x, 257.0, -8.2), origin=level4.START, fa=0.0, rounds=rounds,

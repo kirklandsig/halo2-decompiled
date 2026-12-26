@@ -1,4 +1,4 @@
-/* Declare the game's 16-bit string, character and print functions.
+/* Declares the game's 16-bit string, character and print functions.
    On ELF hosts the port supplies these because the host C library
    uses 32-bit wide characters. */
 
@@ -7,8 +7,8 @@
 
 #include "port_crt.h"
 
-/* A wide character as the character tests take and return it: 16 bits, as
-   on the console. */
+/* A wide character as the character tests take it and towlower returns it:
+   16 bits, as on the console. */
 typedef unsigned short wint_t;
 
 PORT_EXTERN_C_BEGIN
@@ -22,7 +22,7 @@ int __cdecl wcsncmp(const wchar_t *a, const wchar_t *b, size_t count) PORT_WIDE(
 /* one function, returning a plain pointer into a const string, as in C */
 wchar_t *__cdecl wcschr(const wchar_t *text, wchar_t character) PORT_WIDE(wcschr);
 
-/* wide characters (the C locale's rules: the port never changes locale) */
+/* wide characters (on ELF, iswalnum also accepts the keyboard's accented letters) */
 wint_t __cdecl towlower(wint_t character) PORT_WIDE(towlower);
 int __cdecl iswspace(wint_t character) PORT_WIDE(iswspace);
 int __cdecl iswalnum(wint_t character) PORT_WIDE(iswalnum);

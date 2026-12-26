@@ -1,0 +1,28 @@
+// The marks for the visible parts of what is drawn, a bit for each part. All pieces in view share 512 words of 32 bits,
+// and one piece of a level can say that it has 65,535 parts.
+
+#include "../../../src/visibility_query.cpp"
+#include "../network_limits/limits.h"
+
+enum { ROOM = k_visibility_query_pool_words * 32 };
+
+static long told;
+extern "C" void __cdecl port_game_note(char const *) { told++; }
+
+static void port_test(void)
+{
+	s_bit_vector_pool *query = (s_bit_vector_pool *)memory_before_a_wall(sizeof(s_bit_vector_pool));
+
+	limit_check(visibility_allocate_bit_vector(0, query) == NULL, "a piece without parts gets no marks");
+	limit_check(visibility_allocate_bit_vector(33, query) == query->pool && query->pool_used == 2,
+		"one with 33 parts gets two words");
+	limit_check(visibility_allocate_bit_vector(1, query) == query->pool + 2 && query->pool_used == 3,
+		"the next one gets the word after them");
+	limit_check(visibility_allocate_bit_vector(ROOM - 32, query) == query->pool && query->pool_used == 3,
+		"where the words run out a piece shares those of others");
+	limit_check(visibility_allocate_bit_vector(ROOM, query) == query->pool, "so does one that takes all of them");
+	limit_check(told == 0, "nothing is said");
+	limit_check(visibility_allocate_bit_vector(ROOM + 1, query) == NULL && told == 1,
+		"one with more parts than there are bits gets none, so that all of it shows, and the limit is told");
+	limit_check(visibility_allocate_bit_vector(0xffff, query) == NULL, "nor does the largest one");
+}

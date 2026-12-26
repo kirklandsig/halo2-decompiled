@@ -64,7 +64,7 @@ struct film_stream_calls {
 #define film_stream_call(stream, member) ((*(const struct film_stream_calls *const *)(stream))->member)
 #endif
 
-/* The game reads these seven numbers directly through the handle.
+/* The game reads six of these seven numbers directly through the handle.
    Picture numbers start at 1. The file index starts at 0. */
 struct film_record {
     uint32_t width, height, frames, number, last_number, rate, rate_divisor;
@@ -80,7 +80,7 @@ enum { film_skip_limit = 30 };
 #define FILM_CLOCK_SLACK 0.010
 #define FILM_DEVICE_PATIENCE 1.0
 /* Longer than this between two looks, the PC slept or the program was held.
-   The sound leaves such a time out too (port/sound/mixer.c). */
+   With its clock thread running, the mixer leaves such a time out too (port/sound/mixer.c). */
 #define FILM_ASLEEP 2.0
 /* The low flag bits select 32-bit pixels, blue first. */
 enum { film_surface_32 = 3 };
@@ -190,7 +190,8 @@ static void film_report_once(const char *name, const char *why)
         fprintf(stderr, "film: %s: %s\n", name, why);
 }
 
-/* Only the first attempt tells us whether to explain the loading screen. */
+/* Explains the loading screen and dark picture at startup if the first call reports a missing film
+   or unavailable decoders. */
 static void film_report_start(int missing)
 {
     static int said;
@@ -202,8 +203,8 @@ static void film_report_start(int missing)
 
 enum { film_alignment = 16 };
 
-/* Keep the original allocation for release. The game may return an
-   unaligned address, but the decoders need 16-byte alignment. */
+/* Allocates zeroed, aligned memory for the film player.
+   The game may return an unaligned address, so *block keeps the original address for release. */
 static void *film_allocate_aligned(size_t bytes, void **block)
 {
     size_t allocation = bytes + film_alignment;
@@ -242,8 +243,8 @@ static void film_report_early_close(const struct film *film)
 
 /* ---- Sound queue and device ---- */
 
-/* Under the lock, retire packets in order. The device updates each
-   status word on its own thread when it plays or discards a packet. */
+/* Retires completed sound packets in order while the caller holds the lock.
+   The device updates each status word when it plays or discards a packet. */
 static void film_retire_slots(struct film *film)
 {
     while (film->pending &&
@@ -329,9 +330,9 @@ static int film_queue_samples(void *context, const int16_t *samples, unsigned fr
     return 1;
 }
 
-/* The packet gives its decoded length in bytes. If that exceeds two
-   seconds of sound, use the previous packet's length instead.
-   Fill any shortfall with silence to keep later sound in sync. */
+/* Decodes a sound packet and queues its samples, filling any shortfall with silence to keep later sound in sync.
+   If the declared length exceeds two seconds of sound, the previous packet's length stands in,
+   or zero for the first packet. */
 static int film_feed_packet(struct film *film, uint32_t bytes)
 {
     enum { silence_frames = 256 };
@@ -379,7 +380,8 @@ static void *film_feeder(void *given)
     return NULL;
 }
 
-/* Let the feeder fill the queue while the stream is paused. */
+/* Pauses the sound stream and starts the feeder thread to fill the queue.
+   Playback can begin before the thread fills it. */
 static void film_sound_start(struct film *film)
 {
     if (!film->stream)
@@ -498,8 +500,8 @@ static void film_sound_make(struct film *film, size_t *buffer_bytes)
 
 /* ---- Picture clock ---- */
 
-/* Start sound and picture time together at the first wait.
-   If the caller skips the wait, decoding picture 2 starts both. */
+/* Starts sound and picture time together at the first wait.
+   If the caller skips the wait, decoding the second picture starts both. */
 static void film_start(struct film *film)
 {
     film->running = 1;
@@ -510,10 +512,9 @@ static void film_start(struct film *film)
         IDirectSoundStream_Pause(film->stream, DSSTREAMPAUSE_RESUME);
 }
 
-/* Limit the clock to one slot plus FILM_CLOCK_SLACK beyond completed sound.
-   Lift the limit when the feeder finishes and the queue empties, or when
-   the device stalls for a second. Count at most 50 ms per poll towards
-   a stall so a long pause on the host cannot trigger one by itself. */
+/* Keeps the clock between completed sound and one slot plus FILM_CLOCK_SLACK ahead of it.
+   The upper limit goes away when the feeder finishes and the queue empties, or when the device stalls.
+   Each poll counts only a limited time toward a stall so a long host pause cannot trigger one by itself. */
 static double film_follow_sound(struct film *film, double step, double time)
 {
     uint64_t played;
@@ -657,7 +658,7 @@ static void film_end(struct film *film)
 /* ---- Game entry points ---- */
 
 /* The game supplies the record, index, packet buffers and sound slots.
-   The decoder libraries allocate their own private data. */
+   The decoder libraries allocate their own private data. Return 0 on success. */
 int __stdcall BinkSetMemory(film_allocate allocate, film_release release)
     __asm__("?BinkSetMemory@@Y" PORT_CC("G") "HP6" PORT_CC("G") "PAXK@ZP6" PORT_CC("G") "XPAX@Z@Z");
 int __stdcall BinkSetMemory(film_allocate allocate, film_release release)
@@ -684,9 +685,9 @@ void *__stdcall bink_on_direct_sound_open(void *device)
     return NULL;
 }
 
-/* The index follows struct film in the first allocation. The second holds
-   both packet buffers and the sound queue, if any.
-   Return NULL on success or a message explaining why the film cannot open. */
+/* Reads the frame index and sets up the decoders, buffers and picture timing for playback.
+   The index follows struct film. A second allocation holds both packet buffers and the sound queue, if any.
+   Returns NULL on success or a message explaining why the film cannot open. */
 static const char *film_prepare(struct film *film)
 {
     const struct film_file *file = &film->file;
@@ -699,7 +700,7 @@ static const char *film_prepare(struct film *film)
         return why;
     if (!film_picture_open(&film->pictures, file->tag, file->picture_flags, file->width, file->height))
         return "the decoder does not take it";
-    /* Both threads need a padded, aligned buffer for the largest frame. */
+    /* Give each thread a padded, aligned buffer for the largest frame. */
     packet_bytes = ((size_t)file->largest + library_padding + film_alignment - 1) & ~(size_t)(film_alignment - 1);
     buffer_bytes = 2 * packet_bytes;
     film_sound_make(film, &buffer_bytes);
@@ -719,6 +720,7 @@ static const char *film_prepare(struct film *film)
     return NULL;
 }
 
+/* Opening a film clears queued gamepad presses. */
 void *__stdcall bink_open_movie(const char *name, DWORD flags)
     __asm__("?bink_open_movie@@Y" PORT_CC("G") "PAXPBDK@Z");
 void *__stdcall bink_open_movie(const char *name, DWORD flags)
@@ -811,8 +813,8 @@ int __stdcall bink_track_set_bin_volumes(void *movie, DWORD track, DWORD *bins, 
     return 1;
 }
 
-/* Picture N is due after N - 1 periods. Sleep between polls unless
-   the deadline is close. */
+/* Picture N is due after N - 1 periods. The first wait starts sound and picture time.
+   Sleep between polls unless the deadline is close. */
 int __stdcall bink_is_frame_pending(void *movie) __asm__("?bink_is_frame_pending@@Y" PORT_CC("G") "HPAX@Z");
 int __stdcall bink_is_frame_pending(void *movie)
 {
@@ -887,7 +889,7 @@ void __stdcall bink_advance_movie_frame(void *movie)
 
 /* Clip to the destination rows and pitch. If decoding fails, leave the
    last picture on screen or fill with black if none has been copied.
-   Return 1 for a decoded picture, 0 for black or no copy. */
+   Return 1 for a decoded picture even if entirely clipped, 0 otherwise. */
 int __stdcall bink_copy_decoded_frame(void *movie, void *destination, LONG pitch, LONG height,
                                         LONG x, LONG y, DWORD flags)
     __asm__("?bink_copy_decoded_frame@@Y" PORT_CC("G") "HPAX0JJJJK@Z");

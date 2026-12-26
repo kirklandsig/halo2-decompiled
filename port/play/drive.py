@@ -3,7 +3,7 @@
 run.py --drive names this file to port/link.py's --sample-module, which calls sample(view) after each of its looks at
 the running game. The driver decides what to press next and appends it to the run's followed gamepad script
 (HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW). It writes places, distances, ticks and counts to its log, nothing of the game's
-data. Its parts are in driver/, by subject; docs/driver.md, "The driver", has the rules."""
+data. Its parts are in driver/, by subject; docs/driver.md, "The driver's rules", has the rules."""
 import os
 import sys
 
@@ -58,12 +58,12 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     """One run's driver. What it knows of the run is in the dict s, and its options are in the dict o (options.py)."""
 
     def __init__(self, send, script, log, held=None, opts=None):
-        """send(lines) appends lines to the run's followed script; script() gives its text so far; log(text) writes a
-        line to the driver's log; held is the kept script's lines after its hand-over (run.py's cut), appended once the
-        driver has done its part in the second level, or at once when it cannot."""
+        """Sets up the driver for one run with its options and the calls to append to the script, read it and log.
+        held contains the kept script's lines between hand-overs, which the driver appends in parts as it finishes
+        each walk in the second level or gives it up."""
         self.send_lines, self.script, self.write = send, script, log
         self.held = list(held or [])
-        # set by Beside before each look: the followed script's last line the runtime has made; the run's
+        # set by Beside before each look: the highest script line number the runtime has reported; the run's
         # folder, where a file named save-now asks for a save; link.py's sampler, whose interval sample_rate
         # sets; and the run's process
         self.made_line = self.folder = self.sampler = self.pid = None
@@ -81,7 +81,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     @property
     def level(self):
         """The number of the level that is played: the third where nothing says otherwise, the first one that
-        the driver walks through."""
+        the driver follows goals through."""
         return self.s.get("level", 3)
 
     @property
@@ -90,16 +90,16 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
 
     @property
     def goal(self):
-        """The goal that is gone to, a trigger volume's number or a name; None before the level is played."""
+        """The goal that is gone to, a volume number with the level's offset or a name; None before play."""
         return self.goals[self.s["goal"]] if "goal" in self.s else None
 
     def log(self, text):
         self.write("drive: " + text + "\n")
 
     def send(self, lines):
-        """Appends the lines to the followed script; the number of the last one."""
+        """Appends the lines to the followed script; the last line number, or None if send_lines gives none."""
         if any("right-trigger" in l for l in lines):
-            self.s["pulled_at"] = self.s.get("prev_tick") or 0
+            self.s["trigger_line_at"] = self.s.get("newest_tick") or 0
         if self.s.get("trigger") and "+0 drop" in lines and not any("right-trigger" in l for l in lines):
             # (the drop takes the release of a held trigger with it)
             i = lines.index("+0 drop") + 1
@@ -112,7 +112,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     def from_now(lines):
         """The lines with a mark before them, so that their times count from now. Of the lines the runtime reads
         together only the first one's +TIME counts from that moment, the others' from the line before
-        (port/runtime/gamepad_script.c, port_script_place): without the mark a second batch would wait for the
+        (port/runtime/gamepad_script_lines.h, port_script_place): without the mark a second batch would wait for the
         last hold of the first."""
         return ["now mark"] + list(lines) if lines and lines[0].startswith("+") else lines
 
@@ -146,7 +146,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     def sample(self, seconds, tick, reads, scripts=None):
         """One look at the run: its second, the game's tick (or None), {watch place: value} and link.py's script threads
         ((game time, threads) or None)."""
-        s = self.s
+        s, reads = self.s, self.with_volumes(reads)
         self.sample_rate(tick)
         pos, fw = triple(reads.get(watches.PLACE)), triple(reads.get(watches.FACING))
         s["seat"] = self.seated(reads)
@@ -160,7 +160,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         self.tell_game_state(seconds, tick, reads, pos)
         self.first_scenes(seconds, tick, count, pos)
         self.second_level(seconds, tick, count, reads, pos, fw, scripts)
-        prev_tick, s["prev_tick"] = s.get("prev_tick"), tick
+        prev_tick, s["newest_tick"] = s.get("newest_tick"), tick
         if s.get("saving") and self.saving(seconds, tick, prev_tick, count, pos):
             return
         if not isinstance(count, int) or count <= 40:

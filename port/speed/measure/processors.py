@@ -36,7 +36,7 @@ def processor_times(text=None):
     out = {}
     for number, counts in re.findall(r"^cpu(\d+)\s+(.*)$", text, re.M):
         ticks = [int(x) for x in counts.split()[:8]]
-        out[int(number)] = ((sum(ticks) - ticks[3] - ticks[4]) / hz, sum(ticks) / hz)        # (3 and 4 are idle)
+        out[int(number)] = ((sum(ticks) - ticks[3] - ticks[4]) / hz, sum(ticks) / hz)        # (3 is idle, 4 is I/O wait)
     return out
 
 
@@ -77,7 +77,8 @@ def hold(folder, count, free, choose):
 
 
 def hold_quietest(count, seconds):
-    """hold's answer for the COUNT processors least at work over the next SECONDS."""
+    """Chooses the COUNT least busy eligible processors over the next SECONDS and returns them with any locks held.
+    Keeps them on one memory node if possible. If fewer than COUNT can be locked, all allowed processors are eligible."""
     before = processor_times()
     time.sleep(seconds)
     after, nodes = processor_times(), memory_nodes()

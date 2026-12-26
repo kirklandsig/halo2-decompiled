@@ -177,6 +177,11 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		return;
 	}
 
+#if GAME_BUILD
+	if (!breakable_surface_has_place(geometry_instance_index, bit_index))
+		return;
+#endif
+
 	// An instance shares its collision faces with the other copies of its definition.
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	s_bsp3d *collision_bsp = geometry_instance_index != NONE ?

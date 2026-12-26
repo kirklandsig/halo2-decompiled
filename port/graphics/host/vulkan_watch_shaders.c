@@ -5,6 +5,8 @@
 #include "vulkan_watch.h"
 
 /* ---- a pipeline's finished code ---- */
+
+/* Extends a shader or pipeline hash with the next block of bytes. */
 static uint64_t bytes_hash(uint64_t mark, void const *bytes, size_t count)
 {
 	unsigned char const *at = bytes;
@@ -13,7 +15,7 @@ static uint64_t bytes_hash(uint64_t mark, void const *bytes, size_t count)
 	return mark;
 }
 
-/* WATCH_CODE stores a 32-byte device header followed by a 256-byte record per pipeline.
+/* WATCH_CODE stores a 32-byte device header followed by a 256-byte record per cached graphics pipeline hash.
    Each record contains the pipeline hash, its bitwise complement and padding derived from the hash. */
 enum { CODE_HEAD = 32, CODE_BYTES = 256, CODES = 4096 };
 struct codes { int count; uint64_t marks[CODES]; };
@@ -123,14 +125,14 @@ EXPORT VkResult vkGetPipelineCacheData(VkDevice d, VkPipelineCache c, size_t *si
 	FAIL_IF_ASKED(vkGetPipelineCacheData);
 	if (device_is_lost && out)
 		report("the finished code asked of a lost device");
-	if (out && has_drawn && pthread_equal(pthread_self(), drawing_thread))
+	if (out && has_submitted && pthread_equal(pthread_self(), drawing_thread))
 		report("the finished code asked for on the thread that draws");
 	if (!getenv("WATCH_CODE"))
 		return real_vkGetPipelineCacheData(d, c, size, out);
 	if (out)
 		call_slow("vkGetPipelineCacheData");
 	pthread_mutex_lock(&watch_lock);
-	code_bytes_asked += out != NULL;
+	code_requests += out != NULL;
 	whole = CODE_HEAD + (size_t)codes->count * CODE_BYTES;
 	if (!out)
 	{
@@ -151,8 +153,9 @@ EXPORT VkResult vkGetPipelineCacheData(VkDevice d, VkPipelineCache c, size_t *si
 	return *size < whole ? VK_INCOMPLETE : 0;
 }
 
-/* Hash the shader modules and blend and depth/stencil state. On a cache miss,
-   simulate compilation by sleeping for WATCH_CODE milliseconds, then cache the hash if there is room. */
+/* Simulates the driver's pipeline cache and compilation time when WATCH_CODE is set.
+   The cache key covers the shader modules and blend and depth/stencil state. On a miss,
+   it sleeps for WATCH_CODE milliseconds and caches the hash if there is room. */
 static void driver_compiles(VkPipelineCache c, const VkGraphicsPipelineCreateInfo *i)
 {
 	struct codes *codes = (struct codes *)(uintptr_t)c;
@@ -604,7 +607,7 @@ EXPORT VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_
 			o->bindings |= m->bindings;
 	depth = i->pDepthStencilState;
 	if (depth)
-		o->depth_test = depth->depthTestEnable || depth->stencilTestEnable;
+		o->depth_or_stencil_test = depth->depthTestEnable || depth->stencilTestEnable;
 	pthread_mutex_unlock(&watch_lock);
 	return r;
 }

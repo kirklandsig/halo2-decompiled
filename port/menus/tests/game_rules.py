@@ -6,22 +6,23 @@ import struct
 import types
 
 from measures.campaign import LINE_AT, TEXT_SIZE
-from measures.carrying import hill_points, stand_in_hill
+from measures.endings import (
+    judge_end, judge_hills, judge_standings, same_end_as_others, standings, team_score)
 from measures.game import (
-    CLOCK, EXTRAS, GLOBALS_SIZE, GOING, GUEST, HILL_AT, HILL_MIDDLE, MODE_AT, NEAR_BY, NEAR_RULES, OWN_AT,
-    PLAYER_HANDICAP, PLAYER_INSIDE, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, ROUNDS_AT, ROUND_BEGAN,
+    CLOCK, EXTRAS, GLOBALS_READ_SIZE, GUEST, HILL_AT, HILL_MIDDLE, MODE_AT, NEAR_BY, NEAR_RULES, OWN_AT,
+    PLAYER_HANDICAP, PLAYER_INSIDE, PLAYER_LIVES, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_WAIT, REQUESTED_ROUND_STATE,
+    ROUNDS_AT, ROUND_BEGAN,
     ROUND_NUMBER, ROUND_STATE, SCORES, SCORE_SIZE, SCORE_TABLE, SCORE_WORDS, STATE_AT, TEAM_SCORES,
     TEAM_SCORE_SIZE, TERRITORIES_AT, THINGS, THINGS_MOST, THING_SIZE, UNIT_CAMOUFLAGE, WEAPONS_LISTED, WINS, Level,
     has_teams, player_at, read_game, start_choices, weapon_choices)
+from measures.hill import hill_points, stand_in_hill
 from measures.layout import (
     DIFFICULTY, ENGINE, HEADER_SIZE, MAP_GLOBALS, MAP_NAME, OBJECTS, PLAYER_SIZE, PLAYER_UNIT, SCENARIO,
     STORE_SAVED, STORE_TIME, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
 from measures.places import PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE, MapPlace
 from measures.probe import Probe
 from measures.results import PAGES, PAGE_AT
-from measures.rules import (
-    HANDICAPS, HUDS, HUD_SENSOR, HUD_SIZE, SHIELDS, clock_within, is_grown, judge_end, judge_hills, judge_level,
-    judge_standings, same_end_as_others, standings, team_score)
+from measures.rules import HANDICAPS, HUDS, HUD_SENSOR, HUD_SIZE, SHIELDS, clock_within, is_grown, judge_level
 from measures.steps import step_measurement
 from measures.variant import FIELDS, VARIANT_AT
 from measures.vehicles import OBJECT_CARRIER, PLACE_AT, PLACE_LEFT, Vehicle, comes_back, is_there, seat_of, sits_in
@@ -74,7 +75,7 @@ def the_games_readings_are_where_the_source_keeps_them():
         ("offsetof(s_game_engine_globals, current_round_index)", ROUND_NUMBER),
         ("offsetof(s_game_engine_globals, round_start_time)", ROUND_BEGAN),
         ("offsetof(s_game_engine_globals, round_time)", CLOCK),
-        ("offsetof(s_game_engine_globals, requested_round_state)", GOING),
+        ("offsetof(s_game_engine_globals, requested_round_state)", REQUESTED_ROUND_STATE),
         ("offsetof(s_game_engine_globals, engine_index) + 4", THINGS),
         ("offsetof(s_game_engine_globals, statborg.players)", SCORES), ("sizeof(s_statborg_player)", SCORE_SIZE),
         ("offsetof(s_game_engine_globals, statborg.teams)", TEAM_SCORES), ("sizeof(s_statborg_team)", TEAM_SCORE_SIZE),
@@ -105,7 +106,7 @@ def the_games_readings_are_where_the_source_keeps_them():
                "weapons": [("offsetof(s_weapon, magazines) + 6", ROUNDS_AT), ("sizeof(s_weapon_magazine)", 0x10)],
                "game_state_memory": [("offsetof(s_game_state_globals, has_selected_save)", STORE_SAVED),
                                      ("offsetof(s_game_state_globals, time)", STORE_TIME)],}
-    assert THINGS + 4 + THINGS_MOST * THING_SIZE <= GLOBALS_SIZE
+    assert THINGS + 4 + THINGS_MOST * THING_SIZE <= GLOBALS_READ_SIZE
     for name, holds in records.items():
         hold_places([os.path.join(ROOT, "src", name + ".cpp")], holds)
 
@@ -113,7 +114,7 @@ def the_games_readings_are_where_the_source_keeps_them():
 @check
 def a_running_game_shows_what_its_variant_sets():
     """{game holds NAME} on a made-up game: each thing the variant sets is found right when the game has it so, and is
-    named, and it alone, when the game has it another way. (The map's places need a map: the runs have those.)"""
+    named, and it alone, when the game has it another way. (The map's places are made up too.)"""
 
     def held(engine, variant, change=lambda game: None, teams=None, handicaps=(0, 2), shields=(1.0, 0.5), hidden=0.0,
              grenades=2, sensor=1, waits=None):
@@ -208,15 +209,15 @@ def a_running_game_shows_what_its_variant_sets():
 @check
 def the_hills_points_go_to_whom_its_settings_say():
     """{game stands N}: a player that walks into a made-up hill, in a game that keeps to the hill's settings and in ones
-    that do not. The points are counted as hill_update_scores counts them, tick by tick, on teams and without."""
-    for teams, inside, contested, each, wants in (
+    that do not. The points are counted once a second, on teams and without."""
+    for teams, inside, uncontested_only, each, wants in (
             (None, (0,), 1, 0, [((0,), 9), ((1,), 0)]), (None, (0, 1), 1, 0, [((0,), 0), ((1,), 0)]),
             (None, (0, 1), 0, 0, [((0,), 9), ((1,), 9)]), ([0, 0], (0, 1), 1, 0, [((0, 1), 9)]),
             ([0, 0], (0, 1), 1, 1, [((0,), 9), ((1,), 9)]), ([0, 1], (0, 1), 1, 1, [((0,), 0), ((1,), 0)]),
             ([0, 1], (0, 1), 0, 0, [((0,), 9), ((1,), 9)])):
         sides = dict(enumerate(teams or (0, 1)))
-        assert hill_points({0x26: contested, 0x27: each}, bool(teams), sides, inside, 9) == wants, (
-                teams, inside, contested, each)
+        assert hill_points({0x26: uncontested_only, 0x27: each}, bool(teams), sides, inside, 9) == wants, (
+                teams, inside, uncontested_only, each)
     source = read_file(os.path.join(ROOT, "src", "hill_and_territories.cpp"))
     rule = source[source.index("void hill_update_scores()\n{"):]
     assert (rule.index("engine_flags & k_hill_uncontested_scoring_flag") < rule.index("((teams - 1) & teams)") <
@@ -249,10 +250,10 @@ def the_hills_points_go_to_whom_its_settings_say():
                 probe.tick, probe.now, game.tick = tick, tick / 30.0, tick
                 # (the second player has stood in the hill all the time)
                 ticks = [ticks[0] + 1 if max(0.0, 9 - tick / 10.0) < 3 else 0, ticks[1] + 1]
-                sides = [i for i in (0, 1) if ticks[i]]
+                occupants = [i for i in (0, 1) if ticks[i]]
                 teams = keeps[0x5b]
-                if tick % 30 == 0 and (teams or not (keeps[0x26] and len(sides) > 1)):
-                    for i in sides if keeps[0x27] or not teams else [max(sides, key=lambda i: ticks[i])]:
+                if tick % 30 == 0 and (teams or not (keeps[0x26] and len(occupants) > 1)):
+                    for i in occupants if keeps[0x27] or not teams else [max(occupants, key=lambda i: ticks[i])]:
                         scores[i] += 1
                         if teams and not keeps[0x27]:
                             ticks[i] = 1
@@ -342,7 +343,7 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
         names = re.search(r"const byte %s\[\] =\s*\{([^}]*)\}" % name, code).group(1).split(",")
         lists.append([criteria[x.strip()] for x in names])
         assert lists[-1].pop() == 0xff
-    # (the settled list goes on with the lives; what else it names counts only for players who left, and for teams)
+    # (the settled list adds kills, deaths and assists for teams and players)
     assert lists[0] == [0, 2, 3, 10, 12, 14, 18, 4, 6]
     assert lists[1][-3:] == [7, 8, 9] and [x for x in lists[1] if x not in lists[0]] == [15, 16, 17, 7, 8, 9], lists
     assert "CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x%x)" % SCORE_TABLE in read_file(
@@ -358,10 +359,12 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
             game.put(game.ENGINE + SCORE_TABLE + SCORE_SIZE + 2 * n, "<h", 1)
         game.run(50)
         game.over()
-        assert judge_standings(game.rules.games[-1], shown)[3] == right, (settled, shown)
+        assert judge_standings(game.seen.games[-1], shown)[3] == right, (settled, shown)
 
     def played(won, more=True, wrong=0):
-        """Three rounds: the first ends by the time with nobody ahead, then player 0 wins two; WON: what a tie gives."""
+        """Plays a made-up game whose first round ends in a tie and returns the faults that judge_end reports.
+        WON credits the first player with the tied round. MORE lets play continue until that player has enough wins
+        unless WRONG cuts the game short."""
         game = PlayedGame(2, {0xa: 50, 0x0: 4, 0x2: 1})
         wins = 0
         game.run(50)
@@ -427,38 +430,38 @@ def a_guests_game_ends_by_what_a_guest_keeps():
         game.run(8)
         game.dies(1)
         game.run(7)
-        game.dies(1, score=0)
+        game.dies(1, scorer=0)
         game.over()
-        assert game.wrongs("score") == [], (guest, judge_end(game.rules.games[-1], "score"))
+        assert game.wrongs("score") == [], (guest, judge_end(game.seen.games[-1], "score"))
         assert game.wrongs("time") and game.wrongs("menu")
-        waits = [d for d in game.rules.games[-1]["deaths"] if d["back"] is not None]
+        waits = [d for d in game.seen.games[-1]["deaths"] if d["back"] is not None]
         assert len(waits) == 1 and abs(waits[0]["back"] - waits[0]["tick"] - 150) <= 6, waits
         game = PlayedGame(2, {0xa: 40}, guest=guest)
         game.run(40)
         game.over()
-        assert game.wrongs("time") == [] and game.wrongs("menu"), judge_end(game.rules.games[-1], "time")
+        assert game.wrongs("time") == [] and game.wrongs("menu"), judge_end(game.seen.games[-1], "time")
         game = PlayedGame(2, {0xa: 40}, guest=guest)
         game.run(12)                    # (the host's pause screen ends it: no round is over)
         game.put(game.OPTIONS + FINISH_FLAG, "<B", 1)
         game.run(0.2)
-        assert game.wrongs("menu") == [] and game.wrongs("time"), judge_end(game.rules.games[-1], "menu")
+        assert game.wrongs("menu") == [] and game.wrongs("time"), judge_end(game.seen.games[-1], "menu")
         # (a guest that comes in with 29 of the 40 seconds left sees those; a host's round has them all)
         game = PlayedGame(2, {0xa: 40}, guest=guest, wrong={0xa: 29})
         game.run(29)
         game.over()
-        assert game.wrongs("time") == ([] if guest else ["the clock"]), judge_end(game.rules.games[-1], "time")
+        assert game.wrongs("time") == ([] if guest else ["the clock"]), judge_end(game.seen.games[-1], "time")
         # (the clock of a slow host is behind a guest's own ticks, and ahead of a slow guest's; a host's own is neither)
         for before, after, right in ((20, 9, guest), (20, -9, guest)):
             game = PlayedGame(2, {0xa: 40}, guest=guest)
             game.run(before)
             for _ in range(max(after, 0) * 30):     # (the clock stands still)
                 game.tick += 1
-                game.rules.look(game, game.tick)
+                game.seen.look(game, game.tick)
             game.began += after * 30
             game.run(40 + min(after, 0) - before)
             game.over()
             assert game.wrongs("time") == ([] if right else ["the clock"]), (guest, after,
-                                                                             judge_end(game.rules.games[-1], "time"))
+                                                                             judge_end(game.seen.games[-1], "time"))
 
 
 @check
@@ -502,6 +505,7 @@ def a_game_is_held_to_its_variant():
         game = PlayedGame(2, {0xa: 20, 0x0: 1, 0xb: value}, 1)
         for n in range(2):
             if n:
+                game.look_as_it_changes(n)
                 game.round(n)
             for i in range(12):
                 game.put(game.ENGINE + STATES_AT + i * STATE_SIZE, "<i", 0x90000 + i + (0 if stays else n << 16))
@@ -509,7 +513,7 @@ def a_game_is_held_to_its_variant():
             game.over(n)
         assert game.wrongs("time") == ([] if right else ["the map between rounds"]), (value, stays, game.wrongs("time"))
     short = timed(rounds=2)
-    short.rules.games[-1]["rounds"].pop()
+    short.seen.games[-1]["rounds"].pop()
     assert short.wrongs("time") == ["rounds"], short.wrongs("time")
 
     def fought(wrong=None, own=False, lives=0):
@@ -536,7 +540,7 @@ def a_game_is_held_to_its_variant():
     assert fought(lives=2).wrongs("menu") == [] and fought(lives=1).wrongs("left") == []
     assert fought({0x10: 3}, lives=2).wrongs("menu") == ["lives"]
     level = fought()
-    assert [d["back"] is not None for d in level.rules.games[-1]["deaths"]] == [True, False]
+    assert [d["back"] is not None for d in level.seen.games[-1]["deaths"]] == [True, False]
     assert not clock_within(read_game(level, level.names.get), 99) and clock_within({"going": 1, "clock": 3}, 3)
     assert [team_score(way, (3, 1)) for way in (0, 1, 2)] == [4, 1, 3] and [
         team_score(way, (-1, 0)) for way in (0, 1, 2)] == [-1, 0, 0]
@@ -556,7 +560,9 @@ def a_game_is_held_to_its_variant():
         game.over()
         assert game.wrongs("time") == ([] if right else ["team scoring"]), (way, shown, game.wrongs("time"))
     hills = {"hills": [[0, 0, 3, 298], [0, 1, 301, 300], [0, 2, 603, 298]]}
-    assert judge_hills(hills, 10)[3] and not judge_hills(hills, 15)[3] and not judge_hills(hills, 0)[3]
+    for seconds, right in ((10, True), (15, False), (0, False)):
+        (_, _, shown, holds), = judge_hills(types.SimpleNamespace(values={0x28: seconds}, game=hills))
+        assert holds == right, (seconds, shown)
 
 
 @check
@@ -585,7 +591,7 @@ def who_may_come_back_and_when_is_held_to_the_variant():
             game.dies(i, True)
         game.run(20)
         game.over()
-        return game.rules.games[-1], game.wrongs("menu")
+        return game.seen.games[-1], game.wrongs("menu")
     for way in (0, 1, 2):
         game, wrong = together(way)
         assert wrong == [], (way, wrong, game["deaths"])
@@ -593,7 +599,8 @@ def who_may_come_back_and_when_is_held_to_the_variant():
             assert together(way, {0x19: other})[1] == ["respawn time"], (way, other)
 
     code = " ".join(read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp")).split())
-    assert "else if (!(flags & k_player_respawn_hold_flag) && !player_is_out_of_lives(player_index)) result = true;" in code
+    assert ("else if (!(flags & k_player_respawn_hold_flag) && !player_is_out_of_lives(player_index)) "
+            "result = true;") in code
     assert ("if (game_engine_player_is_in_play(player_index) && game_engine_is_round_active()) "
             "{ if (player->respawn_ticks > 0)") in code
     alone, sides = (0, 1, 2, 3), (0, 0, 0, 1)
@@ -612,4 +619,4 @@ def who_may_come_back_and_when_is_held_to_the_variant():
         game.over()
         wrong = game.wrongs("menu")
         assert wrong == ([] if right else ["players at once"]), (variant, most, hurries,
-                                                                 judge_end(game.rules.games[-1], "menu"))
+                                                                 judge_end(game.seen.games[-1], "menu"))

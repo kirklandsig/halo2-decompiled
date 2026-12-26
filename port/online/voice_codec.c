@@ -1,13 +1,13 @@
 /* port: the port's own speech codec and the voice mask (voice_codec.h): 20 ms
    of speech at 8,000 samples a second in 72 bits. Plain arithmetic, no host
-   calls but the C library's mathematics.
+   calls but the C library's mathematics and memory operations.
 
    The codec is a linear-prediction coder with analysis by synthesis, the
    textbook kind. Each frame carries a short-term predictor (the shape of the
    mouth) and, for each half of the frame, an excitation (the sound of the
    throat) made of two parts: the excitation one pitch period ago, and one of a
    fixed set of noise-like shapes. The encoder picks both by making the far
-   end's sound for each choice and keeping the one nearest the speech, with the
+   end's sound for each choice and seeking a close fit to the speech, with the
    error weighted so that it hides under the loud parts of the spectrum.
 
    The 72 bits of a frame, in their order:
@@ -194,7 +194,7 @@ static void all_zero(const float *a, const float *in, float *out, int count, flo
 	}
 }
 
-/* the nearest that a sample can hold */
+/* the value clipped to a sample's range, with the fraction dropped */
 static short sample_of(float value)
 {
 	return (short)(value > 32767.0f ? 32767.0f : value < -32768.0f ? -32768.0f : value);
@@ -367,8 +367,8 @@ static void hear(const struct half_frame *half, const float *excitation, float *
 	}
 }
 
-/* the pitch period between low and high whose sound a period ago is nearest
-   the target, and the share of it that would be right alone */
+/* a pitch period between low and high whose sound a period ago fits the
+   target, favoring shorter periods, and the share of it that would be right alone */
 static void choose_pitch(const struct port_voice_encoder *encoder, struct half_frame *half, int low, int high)
 {
 	float heard[PART], best = -1.0f, with, energy;
@@ -543,7 +543,7 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
    sound is read at another pace, which changes its pitch, and the mouth's
    shape is put back, so that the words stay clear. A reader slower than the
    speech falls behind, so now and then it jumps to a later place where the
-   sound goes on alike, a whole number of pitch periods away. Breath is noise
+   sound goes on most alike. Breath is noise
    as loud as the throat's sound. How the console's library made its masks is
    not in the game's source: the numbers are the game's, the way is the port's
    own. */
@@ -640,7 +640,7 @@ static void add_breath(struct port_voice_mask *mask, float whisper, float *voice
 	}
 }
 
-/* the block goes out as loud as it was spoken */
+/* the gain moves toward making the block as loud as it was spoken */
 static void as_loud(struct port_voice_mask *mask, const float *made, short *out)
 {
 	const float *spoken = mask->speech + PART;
@@ -721,8 +721,8 @@ static int within(int value, int least, int most)
 	return value < least ? least : value > most ? most : value;
 }
 
-/* the next half's period and gains, from its bits; the second half's are
-   counted from the first's. Its shape and sign, as they are coded */
+/* the next half's period and gains, from its bits; the second half's period
+   and shape gain are counted from the first's. Its shape and sign, as coded */
 static int read_half(struct port_voice_decoder *decoder, const unsigned char *frame, int *at, int second, int *gain_index)
 {
 	int lag = (int)get_bits(frame, at, second ? 4 : 7), gain;

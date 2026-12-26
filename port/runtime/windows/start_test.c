@@ -1,13 +1,14 @@
 /* port/runtime/windows/start_test.c: the test of the port's Windows start-up (start.c, with start_msvcrt.c or
    start_ucrtbase.c). Only for Windows.
 
-   A plain C program, linked with the start-up for each Windows C library and started under Wine once for each mode
-   (HALO2_PORT_TEST_MODE), with the arguments "first" and "two words" and HALO2_PORT_TEST_VALUE=start in its environment.
+   A plain C program, linked with the start-up for each Windows C library and started under Wine in several modes
+   (HALO2_PORT_TEST_MODE). The ordinary runs have the arguments "first" and "two words" and HALO2_PORT_TEST_VALUE=start
+   in their environment.
    It prints a line for each check ("ok ..." or "FAIL ...") and one for each exit-time function ("exit-time ...").
    windows_start_tests.py starts it and checks the lines, their order, the exit status and what the start-up says.
 
-   PORT_TEST_PLAIN_MAIN builds it a second time with main under the plain symbol "main", as port/link/start.cpp has it, in
-   place of the C name _main: the start-up takes it by its alternate name. PORT_START_LIBRARY builds the library of the
+   PORT_TEST_PLAIN_MAIN builds it a second time with main under the plain symbol "main", in place of the C name _main
+   that port/link/start.cpp uses on Windows: the start-up takes it by its alternate name. PORT_START_LIBRARY builds the library of the
    "library-" modes. */
 
 #ifdef _WIN32
@@ -16,7 +17,7 @@
 
 /* the library of the "library-" modes, a DLL of its own with no C library:
    its last call (reason 0, with the process ending) says so on the
-   program's standard error, which test.py looks for */
+   program's standard error, which windows_start_tests.py looks for */
 __declspec(dllimport) void *__stdcall GetStdHandle(unsigned long which);
 __declspec(dllimport) long __stdcall NtWriteFile(void *file, void *event, void *routine, void *data, void *result,
 	const void *bytes, unsigned long size, void *place, void *key);
@@ -61,7 +62,7 @@ int __cdecl _write(int file, const void *bytes, unsigned int size);
 __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 void *__cdecl memset(void *data, int value, unsigned int size);
-/* the start-up's own (start.c; port/runtime/host_faults.h) */
+/* the start-up's own (start_exit.h; port/runtime/host_faults.h) */
 void __cdecl port_host_interrupt(void);
 
 static int port_failures;
@@ -121,7 +122,7 @@ static void __cdecl port_end(int status, void *data)
 	_exit(status);
 }
 
-/* the graphics backend's end, which start.c's exit calls first where the
+/* the graphics backend's end, which start_exit.h's exit calls first where the
    program has one: every run has this one, and "graphics" alone hears it */
 static int port_graphics_heard;
 
@@ -186,7 +187,7 @@ static void __cdecl port_hangs(void)
 	_flushall();
 }
 
-/* still running when test.py's Ctrl+C comes */
+/* Delays exit so windows_start_tests.py can send Ctrl+C while an exit-time function is running. */
 static void __cdecl port_waits(void)
 {
 	printf("exit-time function waits for Ctrl+C\n");
@@ -230,22 +231,15 @@ static void __cdecl port_place(int status, void *data)
 
 /* ---- what the C library DLL holds of the start-up's settings ---- */
 
-/* With ucrtbase.dll the start-up has abort report no fault to the system
-   (start_ucrtbase.c). The DLL says what it holds: _set_abort_behavior
-   with a mask of 0 changes nothing and returns the setting (bit 1: write
-   the abort message, bit 2: report a fault). The DLL is the one test.py
-   names in HALO2_PORT_TEST_LIBRARY (Wine's own DLLs may load the other
-   one into the process too), found with LoadLibraryA, which gives an
-   already loaded DLL's handle: the image imports it, so it is loaded
-   before the start-up runs (the test imports only calls that the
-   runtime's files import too, whose import library names carry their
-   argument bytes). Wine's DLL keeps the setting as Microsoft's does, so
-   a start-up that left the call out fails here; what Microsoft's abort
-   then does is for a run on Windows. msvcrt.dll has no such setting, and
-   neither DLL of Wine's says what kind of program it holds (both
-   _query_app_type and __get_app_type end the program there as calls
-   Wine does not have): test.py's trace of the start-up's calls covers
-   the rest */
+/* Checks that start-up leaves ucrtbase.dll's abort message on and fault reporting off.
+   With a zero mask, _set_abort_behavior returns the setting unchanged. Bit 1 enables the message
+   and bit 2 enables fault reporting. Wine keeps the setting, so the test catches a missing call
+   in start_ucrtbase.c. Testing Microsoft's abort itself takes a run on Windows.
+
+   Wine may load both C libraries. windows_start_tests.py names the imported one in HALO2_PORT_TEST_LIBRARY.
+   LoadLibraryA returns its handle because the image imports it before start-up runs.
+   msvcrt.dll has no such setting. Wine ends the program on _query_app_type or __get_app_type,
+   so windows_start_tests.py checks the remaining calls in the start-up trace. */
 static void port_library_checks(void)
 {
 	const char *name = getenv("HALO2_PORT_TEST_LIBRARY");
@@ -266,6 +260,8 @@ static void port_library_checks(void)
 	port_check(abort_behavior != 0, "ucrtbase.dll has _set_abort_behavior");
 	if (!abort_behavior)
 		return;
+	/* The program imports ucrtbase.dll, so LoadLibraryA returns the DLL that start-up configures.
+	   A zero mask reads its abort setting without changing it. */
 	setting = abort_behavior(0, 0);
 	port_check((setting & 2) == 0, "ucrtbase.dll's abort reports no fault to the system");
 	port_check((setting & 1) != 0, "ucrtbase.dll's abort still writes its message");
@@ -390,10 +386,13 @@ static volatile unsigned char port_no_code[16] = {0xc3, 0xc3, 0xc3, 0xc3};
 /* ---- a crash deep in calls with large frames ---- */
 
 /* each level keeps 20 KB of zeroed variables below its caller's return
-   address, and uses its callee's result (no tail call) */
+   address, and uses its callee's result (no tail call). Asking for the frame's
+   address gives it a frame pointer, as every function of the game has */
+static void *volatile port_deep_frame;
 __attribute__((noinline)) static int port_deep(int level)
 {
 	volatile char room[20000];
+	port_deep_frame = __builtin_frame_address(0);
 	memset((void *)room, 0, sizeof(room));
 	if (level == 0)
 	{
@@ -637,8 +636,8 @@ static int mode_request(void)
 void __cdecl port_settings_load(void);
 void __cdecl port_settings_load(void) {}
 
-/* The game's place where a player starts it (launch_windows.c, play.cmd). With HALO2_PORT_DATA_CHECK the game's program
-   looks at the player's files and ends; so does this one. */
+/* Writes the simulated game's messages to standard error for the launch_windows.c and play.cmd tests.
+   Suppresses them during HALO2_PORT_DATA_CHECK, when the test gives only the file check's messages. */
 static void port_play_lines(const char *lines, unsigned int size)
 {
 	if (!getenv("HALO2_PORT_DATA_CHECK"))
@@ -654,16 +653,22 @@ static int mode_play_fine(void)
 	return 0;
 }
 
-/* one with something to say on each thing that a player can have better */
+/* Simulates a game that reports several problems the player can fix.
+   The preliminary file check reports a faulty map pack. */
 static int mode_play_advice(void)
 {
+	static const char look[] = "port runtime: map packs: fault: pack 1: a stand-in's, by the look\n";
 	static const char lines[] = "port link: game data: a stand-in's shared.map is cut short\n"
+		"port runtime: map packs: 2 found with 3 maps, 2 of them good.\n"
+		"port runtime: map packs: fault: pack 1: a stand-in's, by the game\n"
 		"port runtime: drives: the disk of a stand-in's folder is full: the profile could not be written.\n"
 		"port runtime: settings: a stand-in's settings.txt, line 3: no setting has this name\n"
 		"port window: map: \"keybord\" is left out: it has no colon.\n"
 		"port window: map: no key is left for white, since other buttons were given theirs\n"
 		"port window: map: the file a stand-in's keys.txt cannot be read, so its keys do not count.\n"
 		"sound: windows output: no sound device now, silence until one opens.\n";
+	if (getenv("HALO2_PORT_DATA_CHECK"))
+		_write(2, look, sizeof(look) - 1);
 	port_play_lines(lines, sizeof(lines) - 1);
 	return 0;
 }
@@ -677,7 +682,7 @@ static int mode_play_line(void)
 	return 0;
 }
 
-/* one that had no memory addresses left and closed itself, by the way of its window's close */
+/* one that was running out of memory addresses and closed itself, by the way of its window's close */
 static int mode_play_addresses(void)
 {
 	static const char line[] = "port window: room: The game was running out of memory addresses, says a stand-in, and has closed.\n";
@@ -726,11 +731,11 @@ static void port_take_on_exit(void)
 }
 
 /* the exit-time functions of a run that ends on another thread or at an event */
-static void port_take_exit_functions(void (__cdecl *last)(void))
+static void port_take_exit_functions(void (__cdecl *second_to_run)(void))
 {
 	atexit(port_before);
 	port_take_on_exit();
-	atexit(last);
+	atexit(second_to_run);
 	atexit(port_where);
 	_flushall();
 }
@@ -814,9 +819,9 @@ static int mode_window_stuck(void)
 }
 
 /* The time limit: it ends the program through exit, on a thread that is not the main one. */
-static int port_wait_for_limit(void (__cdecl *last)(void))
+static int port_wait_for_limit(void (__cdecl *second_to_run)(void))
 {
-	port_take_exit_functions(last);
+	port_take_exit_functions(second_to_run);
 	SleepEx(30000, 0);
 	printf("the time limit did not come\n");
 	return 1;
@@ -875,9 +880,9 @@ static int mode_exit_in_exit(void)
 }
 
 /* Ctrl+C, typed by the test: the program ends through exit, on a thread that is neither the main one nor the event's. */
-static int port_wait_for_key(void (__cdecl *last)(void))
+static int port_wait_for_key(void (__cdecl *second_to_run)(void))
 {
-	port_take_exit_functions(last);
+	port_take_exit_functions(second_to_run);
 	printf("waiting for Ctrl+C\n");
 	_flushall();
 	SleepEx(20000, 0);

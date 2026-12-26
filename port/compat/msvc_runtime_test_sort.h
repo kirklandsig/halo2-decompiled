@@ -1,5 +1,6 @@
-/* Compare the port's qsort with the game's own quicksort, including ties.
-   Check that every entry survives and the bytes on either side stay intact. */
+/* The qsort tests for msvc_runtime_test.cpp compare the port's sort with
+   the game's own quicksort, including ties. They also check that every
+   entry survives and the bytes on either side stay intact. */
 
 #include "../../src/array_sort.cpp" /* the game's own sort, against which the port's is held */
 
@@ -129,8 +130,8 @@ static int sort_elements_whole(long count)
 	return 1;
 }
 
-/* Choose 2 to 39 elements, or every tenth round 2 to SORT_MOST.
-   The network priority list holds up to 2,000 entries. */
+/* Chooses a random length for a test array. Most arrays are short,
+   but some can be as long as the game's network priority list. */
 static long sort_count(long round)
 {
 	return 2 + (long)(sort_random() % (round % 10 == 9 ? SORT_MOST - 1 : 38));
@@ -149,8 +150,8 @@ static void test_sort_longs(void)
 	CHECK(values[0] == -3 && values[1] == 0 && values[2] == 2 && values[3] == 5 && values[4] == 9);
 }
 
-/* The lobby collects players in slot order, then sorts by team.
-   Check the exact order within each team for eight players and for four. */
+/* Checks the exact order of players within each team after the lobby's
+   sort by team. The players start in slot order. */
 static void test_sort_teams(void)
 {
 	long players[8] = {0, 1, 2, 3, 4, 5, 6, 7}, four[4] = {0, 1, 2, 3};

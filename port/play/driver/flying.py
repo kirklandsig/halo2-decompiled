@@ -4,6 +4,7 @@ import math
 from driver.boarding import ON_FOOT, WALKED
 from driver.geometry import bearing, flat, half_turn
 from driver.levels import level6, level7
+from driver.look import LET_GO
 
 LEAD = 9.0                  # how far ahead on the line the view is
 STANDS_FOR, BACK_FOR = 60, 45               # ticks after which one that something holds goes back, and for how long
@@ -37,7 +38,7 @@ class Flying:
         return sum((p - q) * (e - q) for p, q, e in zip(pos, a, b)) >= math.dist(a, b) ** 2
 
     def begin_flight(self, seconds, tick, pos, line, i):
-        """The state of a flight that begins at the line's place i: whatever the unit did on foot is over."""
+        """The state of a flight that begins toward the line's place i: whatever the unit did on foot is over."""
         self.forget(ON_FOOT + WALKED + ("later_way", "later_take"))
         self.fight_end(tick, "in a vehicle")
         self.reset_walk()
@@ -82,7 +83,7 @@ class Flying:
     def peeked(self):
         """Whether the unit has been in the sixth level's volume 80 since the save it goes on from, which begins the
         waits before global 27."""
-        return 0 <= (self.s.get("prev_tick") or 0) - self.s.get("peek6", 1 << 30)
+        return 0 <= (self.s.get("newest_tick") or 0) - self.s.get("peek6", 1 << 30)
 
     def fly(self, seconds, tick, pos):
         """One sample of those levels' flights. True while the unit sits in the vehicle."""
@@ -98,7 +99,7 @@ class Flying:
                 self.log("%.1f s t%d: in volume 80 at %s: its waits are on, and back" % (
                     seconds, tick, self.where(pos)))
             line, places = level6.FLIGHT, range(len(level6.FLIGHT))
-            if not s["globals"].get(27):    # (there and back: which half it is on says whether it has been there)
+            if not s["globals"].get(27):    # (there and back: whether it has been there says which half to begin on)
                 line = level6.LOOK_ROUND
                 places = range(len(level6.FLIGHT) - 2, len(line)) if self.peeked() else range(5)
         r = s.get("fly")
@@ -121,7 +122,7 @@ class Flying:
         r = self.s.pop("fly", None)
         if not r:
             return
-        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+        self.send(LET_GO)
         self.reset_walk()
         self.forget(WALKED)
         self.log("%.1f s t%d: out of the vehicle at %s after %d ticks in the air" % (
@@ -156,6 +157,6 @@ class Flying:
         x, y, z = self.along(line, r["i"], pos, LEAD)
         to = line[max(0, r["i"] - 2)] if r.get("away", -1) > tick else (x, y, z - r["sag"])
         if self.steer(tick, pos, r, to, 1.0, ticks, moved):
-            if 0 <= tick - r.get("stood", -1000) < 400:         # (twice in one place: to a place before, and in again)
+            if 0 <= tick - r.get("stood", -1000) < 400:         # (twice in 400 ticks: to a place before, and in again)
                 r["away"], r["i"] = tick + 300, max(1, r["i"] - 1)
             r["stood"] = tick

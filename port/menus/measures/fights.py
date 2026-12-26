@@ -18,7 +18,7 @@ OTHER_GROUND = 4.0
 def end_own_lives(probe, times):
     """The player at the step's gamepad throws grenades at its own feet until TIMES lives are gone, or its grenades
     are. One that leaves the player alive rolled away down a slope, so the next is thrown on other ground."""
-    rules, done, most = probe.rules, 0, probe.now + PROBE_MOST - 20
+    seen, done, most = probe.seen, 0, probe.now + PROBE_MOST - 20
 
     def dead():
         return (probe.control() or (-1,))[0] == -1
@@ -53,7 +53,7 @@ def end_own_lives(probe, times):
             break
         done += 1
         yield probe.ticks(4)
-        rules.suicide(me, probe.tick)
+        seen.suicide(me, probe.tick)
     probe.said([("own deaths", "%d" % times, "%d" % done, done == times)])
 
 
@@ -98,8 +98,8 @@ def points_of_a_strike(values, engine, points, ones, killer, victim):
 
 
 def strike_for_points(probe, times, spites=False):
-    """The player at the step's gamepad takes TIMES lives with strikes, the leader's if one player leads, and what it
-    has for them; with SPITES one of the two who are no juggernaut takes the other's."""
+    """The player at the step's gamepad takes TIMES lives with strikes, the leader's if another player leads alone,
+    and what it has for them; with SPITES one of the two who are no juggernaut takes the other's."""
     got, kept = read_game(probe.mem, probe.at), probe.pad
     values, engine = settings_of(got)
 
@@ -134,9 +134,9 @@ def strike_for_points(probe, times, spites=False):
         now, had, asks = read_game(probe.mem, probe.at), dict(points), [0, 0]
         for victim in taken:
             # (the role as it was before that death gave it to another)
-            died = (next((d["tick"] for d in reversed(probe.rules.games[-1]["deaths"]) if d["player"] == victim),
+            died = (next((d["tick"] for d in reversed(probe.seen.games[-1]["deaths"]) if d["player"] == victim),
                          probe.tick)
-                    if probe.rules.games else probe.tick)
+                    if probe.seen.games else probe.tick)
             each = points_of_a_strike(values, engine, had,
                                       next((who for tick, who in reversed(held) if tick < died), []), me, victim)
             asks = [a + b for a, b in zip(asks, each)]
@@ -185,11 +185,11 @@ def fire_rounds(probe, seconds):
 
 
 class Fight:
-    """The player at the step's gamepad goes to the nearest other player, one of another team if there is one, which
-    comes to meet it, and fires and strikes at it until the fight is over. Who carries a flag, a bomb or a ball strikes
-    only, and who stands in the hill stays there. The kinds of fight below say when it is over and what came of it."""
+    """The player at the step's gamepad goes to the nearest other player it may attack, one of another team if there
+    is one, which comes to meet it, and fires and strikes at it until the fight is over. The kinds of fight below say
+    who strikes only, who stays put, when it is over and what came of it."""
 
-    CLOSE = False           # whether it is fired from close by only: no hill or wall is between the two then
+    CLOSE = False           # whether it is fired from close by only, to keep hills and walls out of the way
     LOOK_TICKS = 4          # the ticks between two looks
     LAST_TICKS = 5          # and after the last one, until the verdicts are read
 
@@ -280,7 +280,7 @@ class Fight:
         return False
 
     def close_in(self, got, me, units, far):
-        """Walks the two towards each other; how far the player's view is off the other one, or None."""
+        """Walks the two towards each other; how far the player's view is off its next heading, or None."""
         probe, local, mine, there = self.probe, got["players"][self.who]["local"], units[me][4], units[self.who][4]
         for pad in (probe.pad, local):
             if 0 <= pad < 4 and pad not in self.walkers:
@@ -316,8 +316,9 @@ class Fight:
 
 
 class FightForLives(Fight):
-    """Until so many lives of others are gone. STRIKES: it only strikes; ATTACKS(game, player) says whom it goes for;
-    and JUDGE has the players whose lives it took and gives the verdicts that go with them."""
+    """Fights for a count of TIMES lives, using the player's score gain to catch deaths missed as a round ends.
+    With STRIKES the player only strikes. ATTACKS(game, player) says whom it may attack.
+    JUDGE receives the list of other players seen to lose their lives and returns the verdicts for them."""
 
     LAST_TICKS = 15         # (a point comes some ticks after the life)
 
@@ -361,10 +362,9 @@ class FightWithoutHarm(Fight):
 
 
 class FightForHits(Fight):
-    """Until so many shots took something of the other's shields: a shot takes 1.5 times as much of them with setting
-    0x68 and half as much with 0x69 (game_engine_damage_scale_between_players) as the run's first one did, and the
-    type's own settings count for a shot from who stands in its hill, carries its thing or is its juggernaut, and at
-    that one."""
+    """Checks how much damage shots or strikes do to another player's shields. Compares the smallest loss in
+    TIMES hits with the first full measurement of that kind, allowing for the damage settings and the rules
+    for players in the hill, carriers and juggernauts."""
 
     CLOSE, LOOK_TICKS = True, 2
     WALLED_TICKS = 120      # close by for so long with nothing getting through: a wall is between the two
@@ -413,7 +413,7 @@ class FightForHits(Fight):
         return self.by_hand and self.probe.tick - self.struck > 45
 
     def factor(self, got):
-        """(how many times the run's first shot one takes by the settings, the words that say why)."""
+        """(how much the settings multiply the harm of a shot or strike, the words that say why)."""
         values, engine = settings_of(got)
         factor, why = (1.5 if values[0x68] else 1.0) * (0.5 if values[0x69] else 1.0), ""
         if self.shields and carries_something(got, self.who) and values[CARRIERS[engine][3]]:

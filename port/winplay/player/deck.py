@@ -19,7 +19,7 @@ DECK_STILL, DECK_SETTLED = 0.08, 0.3    # on board once the unit's height there 
 DECK_STALE = 4.0                # seconds after a set back in which no place read is taken to be on board
 DECK_OFF = 1.5                  # seconds out of the box until it is off board again
 DECK_AT, DECK_HIGH = 0.45, 0.9  # a place of the lines is come to: this near, flat and in height
-DECK_RATE = 0.22                # the least a read of a push there is taken to move the unit: no push runs past its place
+DECK_RATE = 0.22                # the least a read of a push there is taken to move the unit, to avoid running past its place
 DECK_HELD, DECK_LEFT = 3, 7     # pushes that gained nothing: a jump goes with the next ones; the place is passed over
 # a line is joined at the place nearest the unit that is no more than CLIMB over it, and at the one after that only from
 # beside the leg between the two
@@ -33,11 +33,11 @@ DECK_ARMS, DECK_ARMS_POST = 1.5, 1.5    # and before a weapon that lies there is
 DECK_CALLS = 3                  # calls that brought nobody
 DECK_THROWS, DECK_THROW_EVERY, DECK_THROWN = 2, 3.0, 1.0    # a call's grenades, the seconds between two, and after the last
 DECK_AIM = 5.0                  # degrees off: the view is on a line's place
-DECK_BURSTS = 8                 # a weapon loaded with no more rounds than that is one whose shots burst
+DECK_BURSTS = 8                 # a weapon seen loaded with at most this many rounds is taken for one whose shots burst
 DECK_LOADED = 0.7               # between two fights a weapon with less than this part of its most loaded is loaded
-DECK_BELOW = 20.0               # seconds at the slope's foot with nothing to do before the way back up to the post
+DECK_BELOW = 20.0               # seconds to stand for a script's wait on the way down before going back up
 DECK_UP = 8.0                   # and at most on the way up from there with a low shield
-DECK_ROOF_AGAIN, DECK_ROOF_REST = 20.0, 5.0     # seconds between two ways to the roof, and with a whole shield up there
+DECK_ROOF_AGAIN, DECK_ROOF_REST = 20.0, 5.0     # seconds before another way to the roof, and to rest up there after arrival or a hit
 # the roof is not gone to by a unit within HIDE of the hide line's last place past one of the crew within PAST of the way to
 # it, unless that one stands lower than HEAD, far enough under the way
 DECK_PAST, DECK_HIDE, DECK_HEAD = 2.5, 2.2, 2.2
@@ -58,7 +58,7 @@ class Deck:
 
     def read_carrier(self, second):
         """The object of the way file's deck lines as it stands now: its address, its definitions' and the matrix of the node
-        that carries its volume; None while there is none in the level."""
+        that carries its volume. On board, keep the last reading when a read fails."""
         decks = self.rules("decks")
         if not decks or (self.carrier_at is not None and second - self.carrier_at < DECK_EVERY):
             return
@@ -79,7 +79,8 @@ class Deck:
         return {"on": [c["object"], c["definitions"]]}
 
     def carriers_asked(self, u):
-        """And of all the objects near the unit at U that carry a volume's box: the floor there may be theirs."""
+        """Returns the planner's "on" entry for objects near the unit at U seen carrying a waited volume's box.
+        The floor there may be theirs. Returns an empty dictionary if there are none."""
         got = []
         for vol in sorted(self.carried):
             c = self.read_box(vol).get("carrier")
@@ -88,7 +89,7 @@ class Deck:
         return {"on": got} if got else {}
 
     def bursting(self, weapon):
-        """Whether a held weapon is taken for one whose shots burst: few rounds loaded at the most, and no charge."""
+        """Whether a held weapon is taken for one whose shots burst: few rounds loaded at the most, counting charge too."""
         return weapon["index"] in self.with_rounds and 0 < self.most_loaded.get(weapon["index"], 0) <= DECK_BURSTS
 
     def crew(self):
@@ -140,7 +141,7 @@ class Deck:
         return second - seen[0] >= DECK_SETTLED
 
     def begin_deck(self, second, r, at):
-        """The unit is on board: every way, search and errand is over."""
+        """The unit is on board: the way, search, retreat and errands for weapons are over."""
         c, crew = self.carrier, len(self.crew())
         note = dict({"run second": round(second, 1), "place": [round(x, 2) for x in at], "crew": crew}, **dict.fromkeys(
             ("posts", "calls", "throws", "downs", "ups", "roofs", "hides", "passed over"), 0), to=None, ended=None)
@@ -178,7 +179,7 @@ class Deck:
             if d["walk"] is not None:
                 d["walk"]["held"], d["walk"]["best"] = 0, None
             return True
-        if self.trigger_on or self.left_on:
+        if self.trigger_may_be_on or self.left_on:
             self.let_go(view, pad, now, "the fight on board is over")
         if d["called"] is not None and d["fought"] > d["called"]:
             d["calls"], d["called"] = 0, None   # (that call brought somebody)
@@ -393,8 +394,8 @@ class Deck:
         self.deck_aim(view, pad, now, second, r, name, 2.0 * DECK_AIM, place)
 
     def deck_aim(self, view, pad, now, second, r, name, most=DECK_AIM, place=None):
-        """One push of the look stick, on both axes, toward the deck line NAME's place; False when the view is within MOST
-        degrees of it."""
+        """One push of the look stick toward the deck line NAME's place. False within MOST degrees on both axes.
+        Without the look rule or view angles, turn only, by the usual fight tolerance."""
         point = from_node(self.carrier["matrix"], place or self.carrier["lines"][name][0])
         rule, own = self.look_rule(second), self.look_now()
         if rule is None or own is None:

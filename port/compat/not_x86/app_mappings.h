@@ -1,4 +1,4 @@
-/* Track the game's mappings so the app can release them at shutdown.
+/* Tracks the game's mappings so the app can release them at shutdown.
    A MAP_FIXED request may replace pages only inside a listed mapping.
    The game can also borrow unused pages from the Java heap. */
 static struct mapping
@@ -18,10 +18,12 @@ static pthread_mutex_t map_lock = PTHREAD_MUTEX_INITIALIZER;
 /* The Linux tests use a named memory file for the Java heap. */
 #define PORT_LENDER_MAPPING "/memfd:" PORT_LENDER_NAME " (deleted)\n"
 #endif
+/* The Java runtime allocates large objects from the start of the range.
+   The game assumes its few Java objects stay within the first 64 MB. */
 #define PORT_LENDER_KEEPS (64ul << 20)
 
-/* Leave the first 64 MB of the Java heap alone. The exact heap name
-   must cover the entire requested range, even across mapping boundaries.
+/* Tells whether the requested range lies wholly in the part of the Java heap the game may borrow.
+   It skips the beginning of the heap and requires the exact heap name throughout the range.
    A gap between matching mappings may belong to another allocator. */
 static int port_in_lender(uintptr_t start, size_t size)
 {
@@ -120,7 +122,7 @@ void *port_app_mmap(void *start, size_t size, int prot, int flags, int fd, off_t
 		struct mapping *mapping = malloc(sizeof(*mapping));
 		if (mapping)
 		{
-			/* Try the address as a hint. Enforce MAP_FIXED_NOREPLACE ourselves. */
+			/* Try the address as a hint. Enforce MAP_FIXED_NOREPLACE ourselves, except for borrowed pages. */
 			result = mmap(start, size, prot, flags & ~MAP_FIXED_NOREPLACE, fd, offset);
 			if (result != MAP_FAILED && (flags & MAP_FIXED_NOREPLACE) && result != start)
 			{

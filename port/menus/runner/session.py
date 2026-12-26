@@ -9,9 +9,9 @@ SESSION_MANAGER = "g_session_lifecycle_state"
 MANAGER_INITIALIZED, MANAGER_STATE, MANAGER_SESSION = 0x0, 0x4, 0x34
 START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
 # The session (c_network_game_session, include/network_session_records.h): its state, live from 3 to 8, and the
-# countdown's flag. A on a lobby's first entry (c_session_lobby_screen::handle_lobby_choice) goes through
-# session_lobby_start_countdown and sets that flag on the host at once (network_session_set_countdown); the countdown
-# runs 10 s or more, and the maps are copied after it, so a run that is stopped then never reaches a level.
+# countdown's flag. A on a ready lobby's first entry (c_session_lobby_screen::handle_lobby_choice) goes through
+# session_lobby_start_countdown and asks the host to set that flag (network_session_set_countdown). The countdown
+# starts at 10 s and can be shortened. Maps may already be copying when it starts.
 SESSION_STATE, SESSION_COUNTDOWN, SESSION_LIVE = 0x741c, 0x49a8, range(3, 9)
 # the machines in it, and the players (network_session_get_membership)
 SESSION_MEMBERS, SESSION_PLAYERS = 0x54, 0x1118
@@ -27,8 +27,8 @@ PLAYER_RECORD_SIZE, PLAYER_RECORD_COUNT = 0x13c, 16
 PLAYER_RECORD_MEMBER, PLAYER_RECORD_SLOT, PLAYER_RECORD_ASKED, PLAYER_RECORD_SET = 0xc, 0x10, 0x18, 0xa8
 PROPERTIES_TEAM, PROPERTIES_HANDICAP = 0x7c, 0x7d       # a char, NONE for no team, and a byte
 # The four local player slots, one for each gamepad (s_player_slot_view, include/player_slots.h): whether a player is
-# signed in, its user in the session (NONE for none), the handle of its profile's saved file (a profile choice leaves
-# out the profiles whose handle a signed-in slot holds: player_slot_profile_in_use) and the gamepad that its sign-in
+# signed in, its user in the session (NONE for none), its profile index (a profile choice leaves out saved profiles
+# whose index a signed-in slot holds, except built-ins: player_slot_profile_in_use) and the gamepad that its sign-in
 # names, whose slot a sign-out clears
 PLAYER_SLOTS = "g_player_slots"
 SLOT_SIZE, SLOT_COUNT = 0xc70, 4
@@ -111,7 +111,7 @@ def slots_words(row):
 
 
 def session_start(reading):
-    """Return the guard's reason for stopping, or None.
+    """Returns the guard's reason for stopping if the session reading shows a game start, or None otherwise.
     A start means the manager is starting or running a game or match, or a live session has its countdown flag set."""
     if not reading:
         return None

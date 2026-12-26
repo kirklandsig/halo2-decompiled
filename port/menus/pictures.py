@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/menus/pictures.py: compare the pictures two runs kept of each screen.
 
-run.py and suite.py save pictures before button presses in the folder
+run.py saves pictures before button presses in the folder
 --pictures names. Each file is PATH-LINE-SCREEN.bmp. Matching names in the
 Linux and Windows runs identify the same script step and screen. The same
 row should have the focus, and the text, list rows and buttons should line up.
@@ -14,8 +14,8 @@ at least three rows high against darker pixels on either side.
 
 'missing' is the fraction of writing pixels in the first picture with no
 writing within REACH pixels in the second. 'extra' measures the reverse.
-Each score is the worst fraction in any band of BAND rows with at least
-LEAST writing pixels.
+Each score is the worst fraction in bands of up to BAND rows with at least
+LEAST writing pixels, starting every half band.
 
 High scores suggest missing, clipped or displaced text. Check the sheets
 even for low scores. A missing line should stand out in every pair for that
@@ -61,7 +61,8 @@ def read_grey(path):
 
 
 def writing(rows):
-    """Return one bit mask per row. Bit x marks a writing pixel at column x."""
+    """Finds the pixels that look like writing in the picture.
+    Returns one bit mask per row, with bit x set for column x."""
     out = []
     for row in rows:
         bits = 0
@@ -103,7 +104,7 @@ def ones(marks):
 
 
 def worst_band(marks, gone):
-    """The largest part of a line's writing (MARKS) that is in GONE."""
+    """The largest fraction of a sampled band's writing (MARKS) that is in GONE."""
     worst = 0.0
     for y in range(0, len(marks), BAND // 2):
         there = ones(marks[y:y + BAND])
@@ -113,8 +114,9 @@ def worst_band(marks, gone):
 
 
 def compare(pair):
-    """Compare two BMP files. Return their writing pixel counts, followed by
-    the worst missing and extra fractions."""
+    """Compares the writing in two BMP files.
+    Returns their writing pixel counts, followed by the worst fractions
+    of missing and extra writing in any sampled band."""
     marks = [writing(read_grey(path)[2]) for path in pair]
     wide = [spread(m) for m in marks]
     count = [ones(m) for m in marks]

@@ -1,4 +1,5 @@
-"""Measure how the game responds to one gamepad's sticks and buttons and record the player's profile."""
+"""The {probe NAME} step measures how the game responds to one gamepad's sticks and buttons and records
+the player's profile."""
 import struct
 
 from measures.layout import (

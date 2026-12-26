@@ -76,6 +76,7 @@ unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void) { retu
 int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *, int fallback) { return fallback; }
 void PORT_LINK_TEST_CALL port_link_test_sleep(int) {}
 
+/* Simulates a write to the shared folder by recording only the file's name. */
 int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *, int)
 {
 	for (long i = 0; i < 8 && !disk_is_full; i++)
@@ -87,6 +88,7 @@ int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *, int
 	return -1;
 }
 
+/* Simulates a read by checking whether the shared folder has a file of that name. */
 int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *, int)
 {
 	for (long i = 0; i < 8; i++)
@@ -167,6 +169,15 @@ static void the_microphone_goes_off(void)
 	microphone_on = false;
 }
 
+/* with two copies the client is the last one, though the host goes by the same number where none is set */
+static void the_last_client_is_no_host(void)
+{
+	begin_as("(host) ");
+	expect(!this_is_the_last_client(), "the host is not the last client, so it does not vanish in its place");
+	begin_as("(client) ");
+	expect(this_is_the_last_client(), "the one client is");
+}
+
 /* one of the two is not there when they are to talk */
 static void who_is_missing_is_told(void)
 {
@@ -213,6 +224,7 @@ extern "C" int __cdecl parts_test_main(void) __asm__("main");
 extern "C" int __cdecl parts_test_main(void)
 {
 	the_microphone_goes_off();
+	the_last_client_is_no_host();
 	who_is_missing_is_told();
 	a_full_disk_is_told();
 	the_end_of_the_samples_is_told();

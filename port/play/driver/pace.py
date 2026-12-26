@@ -13,7 +13,7 @@ class Pace:
     tick)."""
 
     def sample_rate(self, tick):
-        """Sample more often during fights, for 150 ticks after a hit or a nearby enemy sighting,
+        """Sample more often during fights, for 150 ticks after a hit or a nearby enemy sees the unit,
         and for 30 ticks after the vehicle tilts or slows at a hazard. Keep the run's minimum interval."""
         every = getattr(self.sampler, "every", None)
         if not every:

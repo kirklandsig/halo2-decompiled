@@ -1,4 +1,5 @@
-"""Names for code addresses: a program's functions and lines, and those of the libraries it loaded."""
+"""Names for the speed reports' code addresses, from the program's functions and source lines
+and the functions of the libraries it loaded."""
 import bisect
 import collections
 import os
@@ -38,7 +39,7 @@ def with_lines(path):
 
 
 def copy_program(source, to):
-    """A program copied to TO, with the file of its source lines."""
+    """A program copied to TO, with the file of its source lines. Make TO executable even when copying nothing."""
     if os.path.abspath(source) != os.path.abspath(to):
         shutil.copyfile(source, to)
         if os.path.exists(source + ".debug"):
@@ -147,7 +148,7 @@ class Namer:
 
     def name_all(self, addresses):
         """Map each address to (stage, function, file). The file is a source path for the program,
-        a library name for library code, or empty when unknown."""
+        "??" for an unknown source path, a library name for library code, or empty without a symbol."""
         out, by_file = {}, collections.defaultdict(list)        # path -> [(runtime address, symbol address)]
         for address in set(addresses):
             mapping = self.mapping(address)

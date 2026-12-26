@@ -3,7 +3,7 @@
 port/link.py asks two questions about both Linux (ELF) and Windows (COFF) objects.
 
 - Which missing functions and variables can the program reach? Program.walk follows calls, jumps and
-  references from the entry points and the sections the system calls. lacking checks the missing names
+  references from the entry points and the root sections. lacking checks the missing names
   against missing_known.tsv.
 
 - Which definition wins when the game and the port both define a name? choose normally prefers the game's
@@ -29,8 +29,8 @@ RULED_PORT, ALWAYS_PORT = "port until the game's is whole", "port"
 SIDES = (GAME, RULED_PORT, ALWAYS_PORT)
 REACHED, NOT_REACHED = "reached", "not reached"
 
-# the sections whose words the start-up and the end of a program call
-CALLED_SECTIONS = (".init_array", ".preinit_array", ".fini_array", ".ctors", ".dtors", ".init", ".fini", ".CRT$", ".tls")
+# the sections for startup, shutdown and thread-local data
+ROOT_SECTIONS = (".init_array", ".preinit_array", ".fini_array", ".ctors", ".dtors", ".init", ".fini", ".CRT$", ".tls")
 NEAR_RE = re.compile(rb"[\xe8\xe9]|\x0f[\x80-\x8f]")
 
 
@@ -40,7 +40,7 @@ class Pieces:
     defines lists (name, strong, section, offset). default maps weak names to fallback names.
     Each reference records (source section, offset, target name, target section, target offset, exact).
     A named target is resolved at link time. For a local target, exact marks a known start.
-    roots holds the sections called at startup or shutdown."""
+    roots holds the sections for startup, shutdown and thread-local data."""
 
     def __init__(self):
         self.starts, self.names, self.defines, self.refs, self.roots = {}, {}, [], [], set()
@@ -50,7 +50,7 @@ class Pieces:
         self.starts[section] = {0}
         if holds_code:
             self.code.add(section)
-        if title.startswith(CALLED_SECTIONS):
+        if title.startswith(ROOT_SECTIONS):
             self.roots.add(section)
 
     def cut(self, section, at, name=None):
@@ -59,8 +59,7 @@ class Pieces:
             self.names.setdefault((section, at), name)
 
     def near_calls(self, section, raw, covered):
-        """The calls and jumps to another function of the same section, whose distance the compiler has filled in: no
-        reference in the object names them."""
+        """Possible calls and jumps to a piece's start in the same section, whose distance the compiler has filled in."""
         starts = self.starts.get(section, ())
         for m in NEAR_RE.finditer(raw):
             at = m.end()
@@ -303,7 +302,7 @@ class Program:
         return None if not found else () if found[0][1] is None else found[0][1]
 
     def make_own(self, key, name):
-        """An object's definition of a name becomes its own: what asks for the name there comes to it, and nothing else does."""
+        """An object's weak definition becomes its own: what asks for the name there comes to it, and nothing else does."""
         index, piece = self.keys.index(key), next(at for k, at in self.weak[name] if k == key)
         self.weak[name] = [(k, at) for k, at in self.weak[name] if k != key]
         for here, asked in self.asks.items():

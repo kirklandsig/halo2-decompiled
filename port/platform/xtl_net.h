@@ -1,8 +1,8 @@
 /* port: the networking part of the console's system services header, as
    the game uses it: sockets, the secure network layer (addresses, key
    exchange, connections) and quality-of-service probes. The calls are made
-   in the files that port/online/online_native.h names; a build without the
-   native network has the stand-ins of port/online/online_offline.cpp.
+   in the files that port/online/online_native.h names and in
+   port/online/online_offline.cpp, which answers them all without the native network.
    xtl.h includes this file at its end.
 
    Every layout and constant here was read from the game's own code: field
@@ -86,7 +86,8 @@ int __stdcall closesocket(long s);
 #endif
 
 /* The game keeps a socket in a long and compares it with -1 (NONE); every
-   call takes it back the same way. Each returns 0 or a count on success
+   call takes it back the same way. On success socket returns the socket,
+   the others 0 or a count,
    and -1 on failure, with the reason from WSAGetLastError. These share
    their names with the host C library's own socket calls, so they keep
    C++ linkage: a native implementation then cannot replace the host's.
@@ -97,28 +98,28 @@ int __stdcall closesocket(long s);
    number for it. WSAStartup returns 0. A non-blocking call with nothing
    to do yet, and a connection still being made, fail with
    WSAEWOULDBLOCK (transport_endpoint_receive, transport_endpoint_receive_from: try again;
-   transport_endpoint_begin_connection: wait for the connection); no route to the peer is
-   WSAEHOSTUNREACH (transport_endpoint_send, transport_endpoint_send_to); any other reason is
+   transport_endpoint_begin_connection: wait for the connection); no route gives
+   WSAEHOSTUNREACH unless a known peer's datagram counts as lost while the link is up. Any other reason is
    the host's own error number, which is neither. The game's three kinds
-   are taken (UDP, the voice-and-data kind as UDP, TCP), the four options
-   it reads or writes as one number at SOL_SOCKET, FIONBIO, flags of 0
+   are taken (UDP, the voice-and-data kind as UDP, TCP), four options
+   taking one number at SOL_SOCKET, FIONBIO, flags of 0
    and shutdown's 2; SO_LINGER (never used) and option 0x4001 (no host
    equivalent; transport_endpoint_begin_connection ignores the result) fail.
    Every datagram natively carries the port's own header (the sender's
-   console address and, to a peer, the key; port/online/online_host.h),
+   console address and, to a peer, the key identifier; port/online/online_host.h),
    and the port's datagram ports are the game's plus a base (by default
-   30000, as the game's ports 1000 to 1006 are below the host's
-   unprivileged ones): a datagram without the header is dropped, a
+   the first free set starting at 30000, as the game's ports 1000 to 1006
+   are below the host's unprivileged ones): a datagram without the header is dropped, a
    sender's port is given less its base, and a peer's secure address
    (see XNetXnAddrToInAddr below) is sent to at the peer's host address.
    A datagram to 255.255.255.255 (the system link query, system_link_search_update
    0xb2ea0, and a host's answer, network_message_answer_search 0x93fa0, both on port
-   1001 from a socket with SO_BROADCAST set) goes to the broadcast address
-   of every network the host has a card on, for the port's own base and
-   each other base the settings list (port/docs/settings.md), and to each
-   copy of the port heard lately where it was heard; the far end takes the
-   first that comes. It succeeds when one is sent. Streams carry no header and take ports as
-   they are. */
+   1001 from a socket with SO_BROADCAST set) goes to the broadcast addresses
+   and bases chosen by the port or its settings (port/docs/settings.md),
+   and to each copy heard lately where it was heard. The far end takes the
+   first that comes. One send suffices. Broadcasts over the rate limit
+   count as sent but are dropped. Streams carry no header and connect to
+   ports as they are. */
 long __stdcall socket(int family, int type, int protocol);
 int __stdcall bind(long s, const struct sockaddr *address, int length);
 int __stdcall connect(long s, const struct sockaddr *address, int length);
@@ -141,7 +142,10 @@ WORD __stdcall htons(WORD value);
    first argument of select, which the console ignores.
    A C file of the port's that reads this header (layout_test.c) has the
    host's own C library, whose <stdlib.h> brings sets of the same names. It
-   waits on no socket, so it keeps those. */
+   waits on no socket, so it keeps those.
+   The game's call must never reach POSIX select. Its first argument of 0
+   tells POSIX to check no sockets, and the POSIX exception set reports
+   urgent data where the game expects a failed connection. */
 #include <stdlib.h>
 #ifndef FD_SET
 typedef struct port_fd_set
@@ -249,8 +253,8 @@ typedef struct port_xnet_startup_params
      needs the transport started).
    - XNetRandom does not wait for the transport: transport_get_random_bytes
      0x7ad80 uses it whenever the transport's globals are set up
-     (transport_address_cache_initialize sets that flag at start-up, link or not), so every
-     caller of that function reaches it, offline too (session ids, for
+     (transport_address_cache_initialize sets that flag at start-up, link or not), so
+     callers reach it offline too (game ids, for
      example network_session_host_prepare_game when a session starts a game). It must fill
      all count bytes with random data: transport_get_random_identifier 0x7ad50 asks again
      until the 8 bytes are not all zero, so a stand-in that leaves zeros
@@ -261,17 +265,17 @@ typedef struct port_xnet_startup_params
      makes no key, address or connection call.
    - The key, address and connection calls, if a networked mode is ever
      reached: return nonzero (failure); transport_security_register_key
-     0x7a920 and its callers then give up on that session. XNetCreateKey's
-     result is not tested (transport_security_create_key 0x7a8a0), so on
-     failure it should still clear the identifier and key it was given.
+     0x7a920 and its callers then give up on that session.
+     transport_security_create_key 0x7a8a0 tries registration even when
+     XNetCreateKey fails, so failure should clear the identifier and key.
 
    Natively (everything here but XNetTsAddrToInAddr, which stays as it is
    offline: there is no online service; the QoS calls have their own note
    below):
    - XNetGetEthernetLinkStatus returns XNET_ETHERNET_LINK_ACTIVE when the
      port has a host address (its settings: PORT_ONLINE_ADDRESS, or that
-     of a running interface that is not the loopback one), and 0 without
-     one, so the game then stays offline. XNetStartup takes the key and
+     of a running interface that is not the loopback one) and port_is_taken
+     reports no conflict, otherwise 0. XNetStartup takes the key and
      peer counts (cfgKeyRegMax 8, cfgSecRegMax 40), reads the settings
      again and returns 0; XNetCleanup drops every key and peer and
      returns 0.
@@ -283,9 +287,9 @@ typedef struct port_xnet_startup_params
      that reach each other: two PCs can have a card with the same address
      (a virtual machine's), so the name is made from the cards' hardware
      addresses and the base, and from the address and the base when a
-     setting gives the address. The first 16 bytes of abOnline are the PC's
-     other cards' addresses, four at most, for the peers that cannot reach
-     the first. The game copies them whole and only describes them
+     setting gives the address. Without that setting the first 16 bytes of
+     abOnline hold up to four other addresses for peers that cannot reach
+     the first. The game copies and compares them whole and describes them
      (online_result_describe 0xb3b70).
    - The game takes only an address whose first byte is 0 as a peer's
      (transport_address_to_secure_xnet_ip 0x7aec0) and treats 127.0.0.1 as its own
@@ -294,16 +298,16 @@ typedef struct port_xnet_startup_params
      127.0.0.1, and for any other with a host address a secure address
      0.x.y.z of the port's own, one per peer (40 at most), now under that
      key. XNetInAddrToXnAddr turns a secure address back into the peer's
-     console address and key, whole, as transport_security_resolve_address 0x7ab60 needs,
+     console address and key identifier, as transport_security_resolve_address 0x7ab60 needs,
      and fails (clearing both) for anything else. A peer the port has only
      received from is known from the header of its datagrams, when its key
      is registered here.
    - XNetCreateKey fills the identifier and key from the host's random
      source (transport_security_create_key then sets the identifier's top
-     bits). XNetRegisterKey keeps up to 8 keys, counting a key registered
-     twice, since two of the game's registry entries may hold the same
-     one; XNetUnregisterKey releases one registration (the last one also
-     drops the peers made under the key) and fails for a key not
+     bits). XNetRegisterKey keeps up to 8 distinct key identifiers and
+     counts registrations of each, since two of the game's entries may hold
+     the same one. XNetUnregisterKey releases one registration (the last
+     drops peers using no other key) and fails for a key not
      registered (no caller reads it).
    - XNetConnect returns 0 and XNetGetConnectStatus 2 (the state
      network_observer_answer_connect_request needs) for a known peer's secure address and for
@@ -377,8 +381,8 @@ typedef struct port_xnqos
    network_qos.cpp and network_session_set_key), so none is reached. If
    one is: XNetQosLookup and XNetQosServiceLookup return nonzero, and the
    game then reads no result and keeps its QoS handle at NONE (qos_lookup
-   0x7b4c0, qos_service_lookup 0x7b5e0); XNetQosListen's result is not
-   read; XNetQosRelease returns 0.
+   0x7b4c0, qos_service_lookup 0x7b5e0); XNetQosListen fails, so
+   session_listing_update_probe_reply leaves listening off. XNetQosRelease returns 0.
 
    Natively, XNetQosServiceLookup (the online service's probe; there is
    no service) returns 0 with a result that is already complete: one
@@ -389,23 +393,23 @@ typedef struct port_xnqos
    0x7b7b0 needs the contacted flag) and releases it. For the others,
    each machine answers probes itself on the game port
    1002 (unused by the game) plus the port base. XNetQosListen keeps a
-   listener per key: flag 1 starts it (0 on success; session_listing_update_probe_reply goes
-   on only then), 4 sets the data to answer with (session_listing_update_probe_reply's 5, up
+   listener per key: flag 1 starts it (0 even if the port is busy;
+   session_listing_update_probe_reply needs 0), 4 sets the data to answer with (its 5, up
    to cfgQosDataLimitDiv4 0xff times 4 = 0x3fc bytes, its buffer's size),
    8 the rate (its 9), 0x10 stops it. XNetQosLookup sends each target the
    probes asked for (8 from network_observer_channel_probe 0x77480), one
    after another over most of a second; for none (session_state_joining_update_lookup
-   0x6f4b0, which wants only the data) it asks for the data, again and
-   again until it comes. It returns
+   0x6f4b0, which wants only the data) it asks again until the target
+   sends the data or says it has none. It returns
    0 with a result whose fields fill in as the answers are read (each time
    the game polls XNetGetEthernetLinkStatus, every frame): a target
-   completes when all its probes are answered or the data alone has come,
-   or after 2 seconds,
+   completes if the first send fails, when all probes are answered or
+   the data request is settled, or after 2 seconds,
    contacted or not, so cxnqosPending always reaches 0 (session_state_joining_update_lookup
    waits for that with no limit of its own). The round trips count from
    a probe's sending to the frame its answer is read in; the rates are the
-   lookup's own (up) and the target's listener's (down), as the port
-   measures no bandwidth. XNetQosRelease frees a result (0), and returns 1
+   lookup's own (up) and the listener's or, if zero, the lookup's (down).
+   The port measures no bandwidth. XNetQosRelease frees a result (0), and returns 1
    for one it did not hand out. */
 #ifdef __cplusplus
 extern "C" {

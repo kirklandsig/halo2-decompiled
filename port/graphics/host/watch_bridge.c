@@ -1,5 +1,5 @@
 /* port/graphics/host/watch_bridge.c: let tests query the Vulkan watch and make
-   the next count calls to a named function fail with result. Look up the watch
+   the next count calls to a named function fail with result. Zero cancels the failures. Look up the watch
    in the loaded Vulkan library. Without it, test_ask returns -1 and test_fail does nothing. */
 #define _POSIX_C_SOURCE 200809L
 #include <dlfcn.h>
@@ -12,6 +12,7 @@ static void *watch_call(char const *name)
 	return library ? dlsym(library, name) : NULL;
 }
 
+/* "rest" waits for the host's device to finish its work. */
 long test_ask(char const *what)
 {
 	long (*ask)(char const *) = (long (*)(char const *))watch_call("watch_ask");

@@ -25,8 +25,8 @@
 
 static const struct port_wave_calls *wave;
 
-/* called with the headset's lock held (voice_sound.c opens its devices
-   so), so one thread at a time; both sets of calls are needed */
+/* Gets the wave library's calls for recording and playback. Both sets are needed.
+   voice_sound.c holds the headset's lock while opening devices, so only one thread does this at a time. */
 static int wave_library(void)
 {
 	const struct port_wave_calls *calls;
@@ -79,7 +79,7 @@ struct port_voice_device
 	int record;
 	struct wave_stream *stream;        /* NULL while there is no device */
 	int tried;                         /* one has been asked for */
-	unsigned int asked;                /* when that was, the last time */
+	unsigned int asked;                /* when the device was last asked for or lost */
 	unsigned int due;                  /* with none: when the next block's time is over */
 	int told;                          /* port_voice_device_tell's */
 };
@@ -129,7 +129,7 @@ static void wave_stream_close(struct wave_stream *stream, int record)
 		struct port_wave_block *block = &stream->blocks[i];
 		if (!(wave_flags(block) & PORT_WAVE_PREPARED))
 			continue;
-		/* the patience is one for all of them */
+		/* after one block times out, no more are waited for */
 		if ((wave_flags(block) & PORT_WAVE_OUT) && (kept || wave_wait(block, PORT_WAVE_OUT, 0)))
 			kept = 1;
 		if (record)
@@ -227,7 +227,8 @@ static int wave_none(struct port_voice_device *device)
 	return 0;
 }
 
-/* the device itself is opened at the first block (wave_none) */
+/* Allocates the headset's recording or playback device. The first block
+   tries to open the system's default device through wave_none. */
 struct port_voice_device *port_voice_device_open(int record, const char *what)
 {
 	struct port_voice_device *device;

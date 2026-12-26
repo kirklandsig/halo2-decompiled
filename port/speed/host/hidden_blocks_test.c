@@ -5,12 +5,12 @@
 
    Each scene is one memory, colour and depth, and a row of draws on it: meshes
    and large triangles before and behind what is there, some seen nearly from
-   their edge, with every depth function, depth writes on and off, the stencil
+   their edge, with six depth functions, depth writes on and off, the stencil
    with operations that keep and that change a word where a test fails, an
    alpha test, and between two draws now and then a part of the depth set by
    hand, nearer or farther, as a clear or a copy does. A scene is drawn three
-   times: with the short way off, on, and on with its check, which puts every
-   pixel left out through the test itself. The three memories must be the same
+   times: with the short way off, on, and on with its check, which tests every
+   pixel left out for less or equal depth. The three memories must be the same
    to the last bit.
 
    Prints "hidden_blocks: <scenes> scenes, <draws> draws, <boxes> triangles

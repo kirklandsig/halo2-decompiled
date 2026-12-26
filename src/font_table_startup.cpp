@@ -14,6 +14,9 @@
 #include "main_requests.h"
 #include "string_append.h"
 #include "font_character_loading.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 struct s_font_directories
 {
@@ -118,6 +121,13 @@ void fonts_initialize(void)
 					}
 					if (matching_slot != NONE)
 						g_font_index_table[slot_count] = g_font_index_table[matching_slot];
+#if GAME_BUILD /* The console's code loads an eleventh file past the end of the entries. */
+					else if (file_count >= k_maximum_font_count)
+					{
+						port_game_note("the list of fonts names more than 10 files: the first font stands in for the last");
+						g_font_index_table[slot_count] = 0;
+					}
+#endif
 					else
 					{
 						g_font_index_table[slot_count] = file_count;

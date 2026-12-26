@@ -13,7 +13,7 @@ harness plays by](player_rules.md) has both in full.
 With all the answers together the harness plays the campaign from start-up. This is the longest form:
 
     python3 port/winplay/run.py --script campaign --difficulty easy --script-hold 8 \
-        --pad follow --answer-view --answer-device --answer-volume --volume-next --answer-level --answer-revert \
+        --pad follow --answer-view --answer-device --answer-volume --answer-level --answer-revert \
         --scripts 2 --plan-ways \
         --level-way port/winplay/ways/level-way.txt --level-way port/winplay/ways/level-way-2.txt \
         --level-way port/winplay/ways/level-way-3.txt --level-way port/winplay/ways/level-way-4.txt \
@@ -69,17 +69,17 @@ goal.
 whose methods stand before the driver's own. One is left out where the driver lacks what it goes by; the driver's log
 names those that play.
 
-- `arms.py`, **the weapon in hand**: the game's own definition of a weapon says whether it fires as long as the trigger
-  is held or once for each pull, how soon it can fire again, and whether it has rounds, a charge or neither. The trigger
-  is pulled by that, and a blade counts as empty.
+- `arms.py`, **the weapon in hand**: a blade counts as empty, and of a weapon that fires from a charge the charge alone
+  counts. With nothing left in either hand no trigger is pulled.
 - `arms.py`, **weapons that lie about**: with 24 rounds or fewer the unit looks through the game's own list of objects
   for the nearest weapon within 12 that has more in it than it has left. It walks straight only where the floor is known
   to go on, else by a planned way, and never to one more than 0.9 below, for there may be no way back up. One within 4
   is fetched before the fight goes on. With 12 rounds or fewer it fetches one while nobody is near, and fires only from
   within 4.5. After four in a minute that left it with nothing in hand it goes on without.
-- `arms.py`, **armoured enemies**: a squad of two at most, from whose units five blows took nothing. The unit steps back
-  from them, farther than from others, fires, and throws a grenade every 60 ticks from 3 to 8 away; with nothing in hand
-  it runs on past.
+- `armoured.py`: **armoured enemies**, a squad of two at most, from whose units five blows took nothing; the pair of
+  the twelfth level's last hall is known as such. While others are near, the unit steps back from them, farther than
+  from others, fires, and throws a grenade every 60 ticks from 3 to 8 away, which it fetches where they lie. With
+  nobody else to fight, or with nothing in hand, it runs on past them: no volume asks for their end.
 - `arms.py`, **on what moves**: where a level holds the unit still, on a ship or a lift, it fires as far as 14 and never
   goes back along its own trail. An enemy there is where its body is, and not where the game last noted it.
 - `last_fight.py`: the last opponent can be hurt only while one of the level's numbers counts down, two to three seconds
@@ -91,9 +91,10 @@ names those that play.
   ticks after a player has boarded it; if the opponent has any strength left by then, the player is thrown off and the
   next one comes whole. So the car goes before its guards while it is in reach, and on it the unit does nothing but
   strike.
-- `stretches.py`: **hard stretches**, by what the level's own script does there. Where it sends in new enemies until the
-  player has reached the next volume, the unit runs, armed first where a weapon lies near. At other places it beats
-  everybody near it first, or waits a step back for those who come. The twelfth level's last fight it waits out.
+- `stretches.py`: **hard stretches**, by what the level's own script does there. Where it sends in new enemies until
+  the player has reached the next volume, the unit runs, armed first where a weapon lies near. At other places it
+  beats everybody near it first but armoured ones, or waits a step back for those who come. The twelfth level's last
+  fight it waits out.
 - `checkpoint.py`: a script asks for a checkpoint once, and the game then has eight seconds to find the player safe
   three times in a row. While it waits the unit stands still, or goes back once by the places it came by, out of the
   sight of whoever is in the way; for a request without an end it stops no longer than for another. A unit that walks on
@@ -226,19 +227,15 @@ level. Neither stops the process.
 | `--script-hold N` | 0 | the least a press is held |
 | `--difficulty easy/normal/heroic/legendary` | `normal` | taps added before the press on the difficulty screen |
 | `--then`, `--then-at`, `--then-repeat` | | the second script |
-| `--pad script/follow/live`, `--pad-library FILE` | `script` | who plays the pad |
-| `--skip-scenes` | | taps the A button during the first scenes; one read long, it has not ended any |
-| `--answer-view`, `--look-by counts/camera` | | the look tests |
-| `--answer-device`, `--device-object`, `--device-group`, `--device-flag`, `--device-near` | 79, 6, 1, 6 | the tutorial's control |
-| `--answer-follow`, `--follow-object`, `--follow-near`, `--follow-press`, `--follow-buttons`, `--follow-press-every` | 168, 1.5 | the guide |
-| `--answer-volume [N]`, `--volume-player`, `--volume-global`, `--volume-wait`, `--volume-next` | 0, 166, 43, 600 | the second level's volumes |
+| `--pad script/follow` | `script` | who plays the pad |
+| `--answer-view` | | the look tests |
+| `--answer-device` | | the tutorial's control |
+| `--answer-volume` | | the second level's volumes |
 | `--answer-revert` | | the look tests again after a death there |
 | `--answer-level` | | the later levels |
 | `--level-way FILE` | | a way file; once for each level |
 | `--plan-ways [FILE]` | `port/online/menu_fight.py` | planned ways, and who can be seen |
-| `--level-tests LIST` | 32,33,34 | the script functions that test a volume |
 | `--level-cell N`, `--level-fine N` | 1, 0.5 | the searches' cells; 0 turns one off |
-| `--no-fight`, `--no-retreat`, `--no-go-back`, `--camera-walk` | | turn a rule off |
 | `--save-at`, `--keep-saves`, `--saves-from` | | see [Saves](#saves) |
 | `--frames`, `--exact-frame`, `--every N`, `--at`, `--png` | | which frames to keep |
 | `--watch SPEC`, `--watch-every N` | , 1 | values read |

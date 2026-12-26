@@ -6,26 +6,27 @@
 
    Three kinds of shapes stand on it, one kind behind the other:
 
-   - those of earlier runs. The key of every pipeline a draw needed goes to a file (graphics_shapes.c), and the next run
-     reads it when the backend first draws, the last run's first, in the order it used them;
+   - those of earlier runs. The keys of pipelines draws ask for go to a file (graphics_shapes.c), and the next run
+     reads it when the pixel stage starts, the last run's first, in the order it used them;
    - those of the game's own passes, which it draws with no material (graphics_own.c). They are known before anything is
-     loaded and come at the first clear (port_vk_own_begin), so that they are made while the game still reads its files,
-     also on a computer's very first start. Every map draws them: they are made before the file's, and their places are
-     kept free of it;
+     loaded and come at the first clear with a depth buffer (port_vk_own_begin), while the game still reads its files,
+     also on a computer's very first start. They come before what is left of the file's, and their places are kept
+     free of it;
    - those of a level's materials, and behind them what its draws ask for. They are made first, by several threads, while
      the game waits behind its loading screen; what the time is too short for is made after it, beside the game. The next
-     level's take their places. They are open shapes (port_vk_open_shape), of which a draw takes one at once and asks for
-     its own.
+     level's take their places. Among them are open shapes (port_vk_open_shape), of which a draw takes one at once and
+     asks for its own.
 
-   A draw that needs a pipeline for the first time asks the list (port_vk_shapes_take). One that is made it takes; for one
-   in a thread's hand it waits; one that is not begun it makes itself, and the threads pass it by. The tables of shapes and
-   of pipelines are the drawing thread's alone: the other threads only fill the list, under a lock of its own and never the
-   backend's. HALO2_PORT_SHAPES_WAIT=1 (tests and timing): the first draw waits until the whole list is made. */
+   A draw that needs a pipeline for the first time asks the list (port_vk_shapes_take). One that is made it takes.
+   Without an open shape to draw with, it waits for one in a thread's hand or makes one not begun itself.
+   The tables of shapes and of pipelines are the drawing thread's alone: the other threads only fill the list, under
+   a lock of its own and never the backend's. HALO2_PORT_SHAPES_WAIT=1 (tests and timing) waits for the file's shapes
+   at the start and the game's own at the clear. */
 #define PORT_VK_SHAPES_ROOM 512          /* the most of the file's (each keeps the driver's memory) */
 #ifndef PORT_VK_LEVEL_ROOM               /* (a test has fewer places) */
 #define PORT_VK_LEVEL_ROOM 1536          /* and of a level's (HALO2_PORT_LEVEL_SHAPES_MOST: as many as asked, up to it):
                                             the game's have 800 to 1,110 */
-#define PORT_VK_ASKED_ROOM 512           /* and of those draws have asked for since the level came */
+#define PORT_VK_ASKED_ROOM 512           /* extra room for shapes draws ask for and pipelines kept from earlier levels */
 #endif
 #define PORT_VK_OWN_ROOM 192             /* and of the game's own passes */
 #define PORT_VK_SHAPES_THREADS 8         /* the most threads that make them */
@@ -77,8 +78,8 @@ static void port_vk_pipeline_room_read(void);
 static int port_vk_pipeline_room = -1;   /* not read yet */
 static uint64_t port_vk_nanoseconds(void);
 static uint64_t port_vk_shown, port_vk_second;
-/* read from the list, made by the thread, of them taken by a draw, waited
-   for by one, and pipelines a draw made itself */
+/* read from the file, of those made by a thread and taken by a draw,
+   waits for any shape, and attempts to make a pipeline at a draw */
 static unsigned long port_vk_shapes_counts[5];
 /* the level's (port_vulkan_level_counts) */
 static struct port_vulkan_level_counts port_vk_level_now;
@@ -124,8 +125,8 @@ static int port_vk_shapes_next(int thread)
 	return next;
 }
 
-/* Whether the program has addresses to spare. It is a 32-bit one, a
-   card's driver lives in it too, and what that keeps of a pipeline is not
+/* Whether the program has addresses to spare. In a 32-bit build a
+   card's driver lives in the same address space, and what it keeps of a pipeline is not
    known: a tenth of a megabyte with some, and 2.5 on the software one. With
    none left a driver may write to where nothing is, and the game is gone. So
    on a card a thread asks, now and then, whether so many megabytes would
@@ -276,7 +277,7 @@ static int port_vk_shapes_start(int wanted)
 
 #ifdef __APPLE__
 /* On a Mac the threads that stay beside the game all begin with the first, not only when a level comes: they make
-   shapes side by side (no cache object, vulkan/driver_code.h), and what is listed before the first level is then made
+   shapes side by side (no cache object by default, vulkan/driver_code.h), and what is listed before the first level is made
    sooner. (Not port_vk_shapes_start with their number: that is the level's hurry) */
 static void port_vk_shapes_start_stay(void)
 {
@@ -419,7 +420,7 @@ static void port_vk_shapes_once_more(int i)
 	port_vk_shapes[i].asked = 0;
 }
 
-/* a shape that a draw wants and does not wait for: a thread makes it next,
+/* a shape that a draw wants and does not wait for: it gets the first turn,
    beside the game. index: its place on the list, -1 where it is not there yet.
    0 where it cannot be asked for */
 static int port_vk_shapes_ask(struct port_vk_shape_record const *record, int index)
@@ -463,7 +464,8 @@ static int port_vk_shapes_ask(struct port_vk_shape_record const *record, int ind
 	return 1;
 }
 
-/* a draw's first use of a pipeline: 1 with the one the thread made for it */
+/* a draw's first use of a pipeline: 1 with the one the thread made for it.
+   A waiting entry is canceled even on 0 */
 static int port_vk_shapes_take(struct port_vk_shape_record const *record, VkPipeline *out)
 {
 	int i = port_vk_shapes_find(record), taken = 0;

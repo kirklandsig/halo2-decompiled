@@ -1,4 +1,4 @@
-/* port: test how native networking handles nonmembers, departing peers
+/* port: tests of how native networking handles nonmembers, departing peers
    and lost quality-of-service (QoS) probes.
    online_native_test.cpp includes this file and nothing else does. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_STRANGERS_H
@@ -23,10 +23,9 @@ static bool send_forged(DWORD source, unsigned port, int kind, const XNADDR *sen
 	return port_test_send_from(source, (unsigned short)port, whole, (int)sizeof(frame) + length, times) == 0;
 }
 
-/* A departing copy releases the session key (network_session_close
-   0x5a520). One frame later its observer sends the peer a close message
-   (0x784a0). Check that the message still arrives and that the route
-   through the old address expires after two seconds. */
+/* Checks that a departing copy's close message reaches the peer after the session
+   key is released and that the old route then expires. The observer can send the
+   message after network_session_close releases the key. */
 static void last_word(void)
 {
 	unsigned base = 0, far_base = 0;
@@ -419,9 +418,9 @@ static void outsiders(void)
 	hello_in_a_members_name();
 }
 
-/* Poll the link once and return the number of probes read from s.
-   Accumulate one bit per probe in seen and, for probes requesting data,
-   in wanting. Copy the last probe's first six bytes into question. */
+/* Polls the link once and returns the number of probes read from s.
+   Sets a bit for each probe in seen and for each that asks for data in wanting.
+   Copies the part of the last probe that an answer must echo into question. */
 static int probes_come(long s, BYTE *question, unsigned *seen, unsigned *wanting)
 {
 	int count = 0;
@@ -512,10 +511,9 @@ static void three_of_eight_lost(void)
 	XNetQosRelease(probe);
 }
 
-/* A lookup with a probe count of zero requests only session data
-   (session_state_joining_update_lookup 0x6f4b0). Check that it retries
-   after a lost request and a deferred reply, then finishes when the
-   peer supplies the data or says it has none. */
+/* Checks that a lookup for session data alone retries after a lost request
+   and a deferred reply. The lookup ends when the peer supplies the data or
+   says it has none. */
 static void the_data_is_lost(void)
 {
 	BYTE question[8];

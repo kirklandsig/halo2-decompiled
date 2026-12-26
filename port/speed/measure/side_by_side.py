@@ -33,8 +33,8 @@ def part_of(run, span):
 
 
 def window_row(label, name, w):
-    """Show processor-seconds per frame for all sampled threads and the device threads' separate host count.
-    Device samples already contribute to the total."""
+    """Format one run's comparison row for a window, with frame count, frame rate and processor-seconds per frame.
+    The host counts device threads separately. Their samples already contribute to the total."""
     a_frame = (w["to"] - w["from"]) / w["frames"] if w["frames"] else 0.0
     return (label, name, "%d" % w["frames"], "%.2f" % w["fps"], "%.2f" % ((w["main busy"] + w["others"]) * a_frame),
             "%.2f" % (w["device"] * a_frame))
@@ -50,7 +50,8 @@ def shader_line(name, run):
 
 
 def compare_runs(names, out, span=None):
-    """The runs NAMES of the folder OUT window by window, the shaders' time of each, and with SPAN that part of each."""
+    """The runs NAMES of the folder OUT window by window, the shaders' time of each, and with SPAN
+    the slices wholly inside it."""
     runs = [(name, read_run(out, name)) for name in names]
     labels = list(dict.fromkeys(w["window"] for _, run in runs for w in run["windows"]))
     lines = table(["Window", "Run", "Frames", "Frames a second", "Processor-seconds a frame", "of them the host device's"],
@@ -67,8 +68,9 @@ def compare_runs(names, out, span=None):
 
 
 def compare_scenes(named, top=30):
-    """Return table lines with one column per (run name, find_scene result).
-    Rank the TOP functions by their highest main-thread milliseconds per frame across the runs."""
+    """Compare scenes across runs by frame rate and processor time per frame, with one column per run.
+    Break down main-thread time by owner and function. Rank the TOP functions by their highest
+    main-thread milliseconds per frame across the runs."""
     names, found = [name for name, _ in named], [scene for _, scene in named]
     lines = table([""] + names, [[label] + [form % scene[key] for scene in found] for label, key, form in (
         ("Frames", "frames", "%d"), ("Frames a second", "fps", "%.2f"),

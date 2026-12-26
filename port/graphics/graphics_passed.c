@@ -1,5 +1,5 @@
-/* port/graphics/graphics_passed.c: report what the game asks the device
-   to do that the drawing code ignores or handles with a fallback.
+/* port/graphics/graphics_passed.c: the device's report of requests from
+   the game that the drawing code ignores or handles with a fallback.
    HALO2_PORT_PASSED_OVER selects standard error (`1`) or a file by name.
    Unset, empty or `0` turns the report off.
 
@@ -55,7 +55,7 @@ int port_passed_on = -1;
 enum
 {
 	HOW_UNKNOWN,     /* no rule: a state the game's source does not name */
-	HOW_ANY,         /* read, every value has a meaning (a colour, a reference, a mask, a float) */
+	HOW_ANY,         /* read, every value counts as done (a color, a reference, a mask, a float) */
 	HOW_SWITCH,      /* read as off (0) or on */
 	HOW_COMPARE,     /* read: 0x200 to 0x207 */
 	HOW_FACTOR,      /* read: a blend factor port_factor knows */
@@ -148,7 +148,7 @@ static struct port_passed_rule const port_passed_render_rules[] = {
 	   They vary factor A. We treat B and C alike because all three enter
 	   the same sum. With scaling off the console uses a fixed size, so
 	   count point draws with scaling off. The game enables scaling for
-	   both its point draws (view_projection_and_weather.cpp). */
+	   its weather particles drawn as points (view_projection_and_weather.cpp). */
 	{ D3DRS_POINTSCALEENABLE, HOW_FIXED, 1, "D3DRS_POINTSCALEENABLE" },
 	{ D3DRS_POINTSCALE_A, HOW_UNUSED, 0, "D3DRS_POINTSCALE_A" },
 	{ D3DRS_POINTSCALE_B, HOW_UNUSED, 0, "D3DRS_POINTSCALE_B" },
@@ -235,7 +235,7 @@ static struct
 	struct port_passed_row render[PORT_RENDER_STATE_COUNT];
 	struct port_passed_row stage[PORT_TEXTURE_STAGES][PASSED_STAGE_STATES];
 	/* how many rows hold a value of the last two kinds now: a draw looks
-	   at the rows only when some do */
+	   at the rows only when some do or some read states are still unset */
 	unsigned render_wrong, stage_wrong;
 	unsigned long draws, clears;
 	unsigned long draws_no_program, draws_no_program_textured;
@@ -245,8 +245,8 @@ static struct
 	   such vertices as it stood at the draw before) */
 	unsigned long draws_fog, draws_fog_unwritten, fog_unwritten_seen;
 	unsigned long clear_flags[256], clears_other_bits;
-	/* draws made while a stage held a colour sign, by the format of the
-	   texture the stage read (carried out for every one but a depth) */
+	/* draws counted once per stage with a color sign, by the format of the
+	   texture the stage reads (carried out for every one but a depth) */
 	unsigned long sign_draws[256];
 	/* draws with a nonzero slope and depth offset enabled on w.
 	   Only the constant offset contributes to the pixel's w. */
@@ -367,8 +367,8 @@ int port_passed_read(void)
 	return 1;
 }
 
-/* Find the value's slot or give it the first empty slot.
-   Return -1 if all slots hold other values. */
+/* Finds the value's slot in the row or gives it the first empty slot.
+   Returns -1 if all slots hold other values. */
 static int port_passed_value(struct port_passed_row *row, DWORD value)
 {
 	int i;
@@ -459,11 +459,11 @@ static DWORD port_passed_switch(DWORD state)
 
 static int port_passed_reads_fog(D3DPIXELSHADERDEF const *program);
 
-/* After checking the state's switch, decide whether to count this draw.
-   Width applies to lines, point settings to points, blend colour to
-   constant factors and fog colour to programs that read the fog register.
-   Count the shadow function for a depth texture on any stage with a
-   nonzero texture mode. */
+/* Decides whether a render state applies to this draw once the caller
+   has checked its switch. Line width counts for lines, point settings
+   for points, blend color for constant blend factors and fog color for
+   programs that read the fog register. The shadow function counts for
+   a depth texture on any stage with a nonzero texture mode. */
 static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 {
 	unsigned stage;
@@ -471,6 +471,7 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 		return primitive == D3DPT_LINELIST || primitive == D3DPT_LINESTRIP || (DWORD)primitive == 3;
 	if (state == D3DRS_POINTSPRITEENABLE || state == D3DRS_POINTSCALEENABLE)
 		return primitive == D3DPT_POINTLIST;
+	/* Factors 0x8001 through 0x8004 use the constant blend color or its alpha. */
 	if (state == D3DRS_BLENDCOLOR)
 		return (D3D__RenderState[D3DRS_SRCBLEND] >= 0x8001 && D3D__RenderState[D3DRS_SRCBLEND] <= 0x8004) ||
 			(D3D__RenderState[D3DRS_DESTBLEND] >= 0x8001 && D3D__RenderState[D3DRS_DESTBLEND] <= 0x8004);
@@ -490,10 +491,10 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 	return 0;
 }
 
-/* the same for a stage's state and the stage's texture mode: the two by two
-   matrix is read in the mode that pushes the coordinates through it (6), the
-   third address mode in the one that reads a volume (2), the border's colour
-   where an address mode is the border's (4) */
+/* Decides whether a texture stage uses this state in its current mode.
+   Mode 6 uses the 2 by 2 matrix to offset the coordinates. Only mode 2
+   counts the W address mode. Border color counts if U, V or, in mode 2,
+   W uses border addressing (4). */
 static int port_passed_stage_reads(unsigned stage, unsigned state, DWORD mode)
 {
 	if (state == D3DTSS_ADDRESSW)
@@ -748,10 +749,9 @@ static void port_passed_unset_write(FILE *file, int stage, unsigned state, struc
 		"a value its reader knows" : "no value its reader knows", row->unset_draws, row->sets);
 }
 
-/* Write states with unsupported settings first, then ignored states
-   whose settings match the device, then states read before the first set.
-   The summary adds the draw counts of the rows, so a draw can count
-   once for each affected state. */
+/* Writes the report's state tables and summary. Unsupported settings
+   come first, then ignored settings that match the device, then states
+   read before their first set. A draw counts once per affected state. */
 static void port_passed_states_write(FILE *file)
 {
 	unsigned done = 0, same = 0, over = 0, state, i, pass;
@@ -863,18 +863,20 @@ static void port_passed_list_write(FILE *file)
 }
 
 /* the list in its file: written under a name beside it and put in its place
-   whole, so that a run stopped in the middle of a write leaves the list of
-   the time before. 0 where it could not be */
+   whole, so that a run stopped in the middle of a write, or a full disk,
+   leaves the list of the time before. 0 where it could not be */
 static int port_passed_file_write(void)
 {
 	char part[sizeof port_passed.path + 8];
 	FILE *file;
+	int whole;
 	snprintf(part, sizeof part, "%s.part", port_passed.path);
 	file = fopen(part, "w");
 	if (!file)
 		return 0;
 	port_passed_list_write(file);
-	if (fclose(file) == 0)
+	whole = !ferror(file); /* fclose does not tell of an earlier write that failed */
+	if (fclose(file) == 0 && whole)
 		return port_file_replace(part, port_passed.path);
 	remove(part);
 	return 0;

@@ -1,0 +1,254 @@
+/* port: the native test's part about the quality-of-service probes, in one
+   process. online_native_test.cpp includes this file and nothing else does. */
+#ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_PROBES_H
+#define PORT_ONLINE_ONLINE_NATIVE_TEST_PROBES_H
+
+/* qos_target_status 0x7b720: 0 nothing sent, 1 probing, 2 partial,
+   3 complete (or unknown), 4 disabled, 5 contacted */
+static long qos_status(const XNQOS *qos, long index)
+{
+	const XNQOSINFO *info = &qos->axnqosinfo[index];
+	if (info->bFlags & XNET_XNQOSINFO_COMPLETE)
+	{
+		if (info->bFlags & XNET_XNQOSINFO_TARGET_DISABLED)
+			return 4;
+		return (info->bFlags & XNET_XNQOSINFO_TARGET_CONTACTED) ? 5 : 3;
+	}
+	if (info->bFlags & XNET_XNQOSINFO_PARTIAL_COMPLETE)
+		return 2;
+	return info->cProbesXmit > 0;
+}
+
+/* polls the link as transport_update does, with 10 ms between calls, until
+   nothing is pending (qos_is_complete 0x7b6c0) or the time is up */
+static bool qos_wait(const XNQOS *qos, int milliseconds)
+{
+	for (int waited = 0; qos && waited <= milliseconds; waited += 10)
+	{
+		XNetGetEthernetLinkStatus();
+		if (qos->cxnqosPending == 0)
+			return true;
+		port_test_sleep(10);
+	}
+	return false;
+}
+
+static const char test_description[] = "a session's description";
+
+/* what the probes' checks share: a session's key, listened under; a key that is
+   not; and a lookup's two targets, this machine under each */
+static struct
+{
+	XNKID kid, stranger;
+	XNKEY key;
+	XNADDR own;
+	const XNADDR *addresses[2];
+	const XNKID *kids[2];
+	const XNKEY *keys[2];
+} qos_test;
+
+static void qos_start(void)
+{
+	/* the QoS port is the game's 1002 plus the base, so not base 0 */
+	unsigned base = 0;
+	check(port_test_free_base(&base) == 0, "QoS: a base with game ports 1000 and 1002 free");
+	/* The last start had port 1002 itself where a program may take it (as
+	   root, or in the emulator), and a second start keeps that socket even
+	   when the base changes. */
+	XNetCleanup();
+	set_base(base);
+	check(XNetCreateKey(&qos_test.kid, &qos_test.key) == 0 && XNetRegisterKey(&qos_test.kid, &qos_test.key) == 0, "QoS: a session's key");
+	memset(&qos_test.stranger, 0x5a, sizeof(qos_test.stranger));
+	XNetGetTitleXnAddr(&qos_test.own);
+	qos_test.addresses[0] = qos_test.addresses[1] = &qos_test.own;
+	qos_test.kids[0] = &qos_test.kid;
+	qos_test.kids[1] = &qos_test.stranger;
+	qos_test.keys[0] = qos_test.keys[1] = &qos_test.key;
+}
+
+/* network_session_set_key 0x5fb00, then session_listing_update_probe_reply 0x731d0 */
+static void qos_listen(void)
+{
+	check(XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "listen under the key (1)");
+	check(XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data to answer with (5)");
+	check(XNetQosListen(&qos_test.kid, NULL, 0, 20000, 9) == 0, "the rate (9)");
+	static BYTE big[0x3fd];
+	check(XNetQosListen(&qos_test.kid, big, 0x3fc, 0, 5) == 0 && XNetQosListen(&qos_test.kid, big, sizeof(big), 0, 5) != 0,
+		"0x3fc bytes of data (cfgQosDataLimitDiv4 0xff), not 0x3fd");
+	check(XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0, "the data again");
+	check(XNetQosListen(&qos_test.stranger, big, sizeof(big), 0, 5) != 0, "a new listener refuses too much data");
+	check(XNetQosListen(&qos_test.stranger, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) != 0, "no listener to stop for a key not listened under");
+}
+
+/* network_observer_channel_probe 0x77480: 8 probes, 16384 bits a
+   second (qos_lookup's rate for NONE); one target answers, one (a key
+   not listened under) does not and completes when its time is up */
+static XNQOS *qos_two_targets(void)
+{
+	XNQOS *probe = NULL;
+	unsigned asked = port_net_milliseconds();
+	check(XNetQosLookup(2, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && probe &&
+		probe->cxnqos == 2 && probe->axnqosinfo[0].cProbesXmit == 1, "a lookup of two targets: 0, a result, one probe out");
+	check(qos_wait(probe, 4000), "it completes (qos_is_complete), the unanswered target too");
+	asked = port_net_milliseconds() - asked;
+	check(asked >= 1900 && asked < 3000, "after 2 seconds");
+	if (probe && probe->cxnqosPending == 0)
+	{
+		const XNQOSINFO *info = &probe->axnqosinfo[0];
+		check(qos_status(probe, 0) == 5 && qos_status(probe, 1) == 3, "contacted (5); the other complete, not contacted (3)");
+		check(info->cProbesXmit == 8 && info->cProbesRecv == 8, "8 probes sent, 8 answered");
+		check((info->bFlags & XNET_XNQOSINFO_DATA_RECEIVED) && info->cbData == sizeof(test_description) &&
+			info->pbData && memcmp(info->pbData, test_description, sizeof(test_description)) == 0,
+			"the listener's data (qos_target_result)");
+		check(info->wRttMinInMsecs <= info->wRttMedInMsecs && info->wRttMedInMsecs < 2000, "round trips: minimum, median");
+		check(info->dwUpBitsPerSec == 16384 && info->dwDnBitsPerSec == 20000, "rates: the lookup's up, the listener's down");
+		check(probe->axnqosinfo[1].cProbesRecv == 0 && !(probe->axnqosinfo[1].bFlags & XNET_XNQOSINFO_DATA_RECEIVED),
+			"nothing from the other");
+	}
+	return probe;
+}
+
+/* session_state_joining_update_lookup 0x6f4b0: no probes, only the data */
+static XNQOS *qos_data_only(void)
+{
+	XNQOS *data_only = NULL;
+	check(XNetQosLookup(1, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 0, 4096, 0, 0, &data_only) == 0 && qos_wait(data_only, 3000) &&
+		qos_status(data_only, 0) == 5 && data_only->axnqosinfo[0].cbData == sizeof(test_description),
+		"a lookup with no probes: the data");
+	return data_only;
+}
+
+/* the online service's probe (qos_service_lookup 0x7b5e0, which
+   online_logon_update_qos_probe 0x2bb04e starts while a sign-in task's
+   status is 1): no service, so a result complete at once, its one target
+   not contacted; the game counts it as done, takes no measurement from it
+   and releases it (online_logon_finish_qos_probe 0x2bb0e9), so it does not
+   start a new probe the next frame */
+static void qos_of_the_service(void)
+{
+	XNQOS *service = NULL, *service_again = NULL;
+	check(XNetQosServiceLookup(0, 0, &service) == 0 && service && service->cxnqos == 1 && service->cxnqosPending == 0,
+		"the service's probe: 0, a result with nothing pending (qos_is_complete)");
+	check(service && qos_status(service, 0) == 3 && !(service->axnqosinfo[0].bFlags & XNET_XNQOSINFO_TARGET_CONTACTED) &&
+		service->axnqosinfo[0].cProbesXmit == 0 && service->axnqosinfo[0].cbData == 0,
+		"its target complete, not contacted (3): no measurement (qos_target_result)");
+	check(XNetQosServiceLookup(0, 0, &service_again) == 0 && service_again && service_again != service,
+		"a second call: a result of its own");
+	check(XNetQosRelease(service) == 0 && XNetQosRelease(service_again) == 0 && XNetQosRelease(service) != 0,
+		"both released, each once");
+}
+
+/* the tables' ends: 8 listeners, one a key; 32 lookups at once, the
+   game's own pool of handles (qos_attempts_initialize 0x7b3e0); 64 targets a
+   lookup. One past each is refused, and room given back is used again */
+static void qos_most_listeners(void)
+{
+	XNKID listened[9];
+	bool all = true;
+	for (int i = 0; i < 9; i++)
+	{
+		memset(&listened[i], 0x60 + i, sizeof(listened[i]));
+		if (i < 8)
+			all = all && XNetQosListen(&listened[i], NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0;
+	}
+	check(all, "8 listeners");
+	check(XNetQosListen(&listened[8], NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) != 0, "a 9th is refused");
+	check(XNetQosListen(&listened[3], NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) == 0 &&
+		XNetQosListen(&listened[8], NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0, "one stopped, and the 9th listens");
+	all = true;
+	for (int i = 0; i < 9; i++)
+		all = (XNetQosListen(&listened[i], NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) == 0) == (i != 3) && all;
+	check(all, "every listener stopped");
+}
+
+static void qos_most_lookups(void)
+{
+	static XNQOS *lookups[33];
+	bool all = true;
+	const XNKID *nobody[1] = { &qos_test.stranger };
+	for (int i = 0; i < 32; i++)
+		all = XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[i]) == 0 && lookups[i] && all;
+	check(all, "32 lookups at once");
+	check(XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[32]) != 0 && !lookups[32],
+		"a 33rd is refused, with no result");
+	check(XNetQosRelease(lookups[5]) == 0 &&
+		XNetQosLookup(1, qos_test.addresses, nobody, qos_test.keys, 0, 0, 0, 1, 16384, 0, 0, &lookups[5]) == 0, "one released, and the next has room");
+	all = true;
+	for (int i = 0; i < 32; i++)
+		all = XNetQosRelease(lookups[i]) == 0 && all;
+	check(all, "every lookup released");
+}
+
+static void qos_most_targets(void)
+{
+	static const XNADDR *many_addresses[65];
+	static const XNKID *many_kids[65];
+	static const XNKEY *many_keys[65];
+	for (int i = 0; i < 65; i++)
+	{
+		many_addresses[i] = &qos_test.own;
+		many_kids[i] = &qos_test.stranger;
+		many_keys[i] = &qos_test.key;
+	}
+	XNQOS *many = NULL;
+	check(XNetQosLookup(65, many_addresses, many_kids, many_keys, 0, 0, 0, 1, 16384, 0, 0, &many) != 0 && !many,
+		"65 targets in a lookup are refused");
+	check(XNetQosLookup(64, many_addresses, many_kids, many_keys, 0, 0, 0, 20, 16384, 0, 0, &many) == 0 && many &&
+		many->cxnqos == 64 && qos_wait(many, 4000) && many->axnqosinfo[63].cProbesXmit == 16,
+		"64 are not; of 20 probes to each, 16 are sent");
+	check(XNetQosRelease(many) == 0, "and the lookup is released");
+}
+
+static void qos(void)
+{
+	qos_start();
+	qos_listen();
+	XNQOS *probe = qos_two_targets(), *data_only = qos_data_only();
+
+	/* network_session_release_key 0x5fb60 */
+	check(XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE) == 0, "listening stops (0x10)");
+	check(XNetQosRelease(probe) == 0 && XNetQosRelease(data_only) == 0, "XNetQosRelease: 0 (qos_release forgets them)");
+	check(XNetQosRelease(probe) != 0, "a result released twice: 1");
+	qos_of_the_service();
+	qos_most_listeners();
+	qos_most_lookups();
+	qos_most_targets();
+
+	/* clean-up completes what is pending */
+	XNQOS *pending = NULL;
+	check(XNetQosLookup(1, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 8, 16384, 0, 0, &pending) == 0 && pending &&
+		pending->cxnqosPending == 1, "a lookup nobody answers now");
+	check(XNetCleanup() == 0 && pending && pending->cxnqosPending == 0 && qos_status(pending, 0) == 3,
+		"XNetCleanup completes it, not contacted");
+	check(XNetQosRelease(pending) == 0, "and it is released after");
+	set_base(0);
+}
+
+/* another program has the probe port when a session begins to listen
+   (network_session_set_key 0x5fb00 does not read whether it could): the key
+   is listened under all the same, and answered once the port is free */
+static void qos_port_taken(void)
+{
+	qos_start();
+	XNetCleanup();
+	long other = nonblocking_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+	test_socket_address probe_port = test_ipv4(0, 1002);
+	check(other != -1 && bind(other, (const sockaddr *)&probe_port, 0x10) == 0, "another socket has the probe port");
+	XNetStartupParams parameters = test_parameters();
+	XNetStartup(&parameters);
+	check(XNetRegisterKey(&qos_test.kid, &qos_test.key) == 0 &&
+		XNetQosListen(&qos_test.kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE) == 0 &&
+		XNetQosListen(&qos_test.kid, (const BYTE *)test_description, sizeof(test_description), 0, 5) == 0,
+		"a session's key is listened under all the same");
+	closesocket(other);
+	XNetGetEthernetLinkStatus();           /* a frame, in which the port is asked for again */
+	XNQOS *probe = NULL;
+	check(XNetQosLookup(1, qos_test.addresses, qos_test.kids, qos_test.keys, 0, 0, 0, 8, 16384, 0, 0, &probe) == 0 && qos_wait(probe, 4000) &&
+		probe->axnqosinfo[0].cProbesRecv == 8 && probe->axnqosinfo[0].cbData == sizeof(test_description),
+		"and answers all 8 probes, with its data, once the port is free");
+	XNetQosRelease(probe);
+	XNetCleanup();
+	set_base(0);
+}
+
+#endif

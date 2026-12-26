@@ -1,15 +1,12 @@
 /* port/speed/host/shadow_maps_test.c: the reads of the lights' depth maps in
-   the software path (port_sample_shadow in graphics_samplers.c, PORT_W(shadow)
+   the software path (port_sample_shadow in graphics_texel_reads.c, PORT_W(shadow)
    in graphics_pixel_lanes_levels.h), a host C test of port/speed/test.py's.
 
    Each draw is a rectangle whose first three stages each read a depth map of
    random depths, of any size from 1 by 1 to 64 by 64, in rows (now and then in
    the swizzled order), through one of the eight compares, with random filters
    and address modes, a border of one colour or of four different parts, and
-   coordinates divided by a fourth that changes over the rectangle. Two draws
-   of three have only maps the lanes read side by side: a draw with one other
-   map goes pixel by pixel. The pixel's colour is one stage's answer and its
-   alpha another's. What it must be is worked out here from the rule alone, in
+
    double: the texels around the place each compared with the third coordinate,
    and the answers weighed. A pixel too near a texel's edge, a compare's turn
    or a rounding step is passed over and counted.

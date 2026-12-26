@@ -581,7 +581,7 @@ def disagreements(files):
 
 def text_form(job):
     """One file's two text forms, read: (source, the two, "", shared_names'
-    answer) or (source, None, an error, None)."""
+    answer or None if names were not requested) or (source, None, an error, None)."""
     source, command, opt, names = job
     p = subprocess.run(command + IR_FLAGS + [source], capture_output=True)
     if p.returncode:
@@ -593,7 +593,7 @@ def text_form(job):
             return source, None, q.stderr.decode("utf-8", "replace").strip()[:300], None
         f = File(source, q.stdout.decode("utf-8", "replace"))
         out.append((f.globals, f.functions, f.starts, f.loose))
-    # (read before the passes above, which drop and add words of a declaration)
+    # (read from the input to the passes above, which drop and add words of a declaration)
     return source, out, "", shared_names(p.stdout.decode("utf-8", "replace")) if names else None
 
 
@@ -743,9 +743,9 @@ def main():
             variables = sum(len(f[1]) for _, (_, fs, _, _) in form for f in fs.values())
             named = set((s if linkage == "internal" else "", n) for s, (g, _, _, _) in form for n, (_, linkage) in g.items())
     print("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls")
-    for (what, kind, home, function, v), (size, end, where, steps, user) in sorted(rows.items()):
+    for (what, kind, home, function, v), (size, reached_to, where, steps, user) in sorted(rows.items()):
         calls = " <- ".join("%s (called at %s)" % s for s in reversed(steps))
-        print("\t".join((what, kind, home, function, v, str(size), str(end), where, calls or "its own code")))
+        print("\t".join((what, kind, home, function, v, str(size), str(reached_to), where, calls or "its own code")))
     print("%d files read, %d not; %d locals and by-value parameters, %d globals; %d rows" % (
         len(forms), len(failed), variables, len(named), len(rows)), file=sys.stderr)
     for source, error in failed[:20]:

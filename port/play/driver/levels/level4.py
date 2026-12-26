@@ -21,7 +21,7 @@ GOALS = tuple([1079, "waves4", "gate4"] + [THOUSAND + n for n in (
     55, 56, 57, 96, 58, 97, 54, 61, 60, 98, 84, 63, 69, 62, 64, 65)] + ["end4"])
 DWELL = dict((goal, 5) for goal in GOALS if isinstance(goal, int))
 TOLD = {1016: 37, 1018: 36, 1023: 32, 1029: 29, 1037: 28, 1041: 24, 1050: 20, 1051: 14, 1053: 13, 1084: 9, 1065: 3}
-# each woken by the one before
+# scripts whose calls and termination the driver logs
 WATCHED_SCRIPTS = (404, 405, 402, 399, 377, 374, 372, 362, 342, 330, 312, 297, 287, 266, 245, 230, 201, 196, 178)
 GATE = (21.08, 17.96, -0.79)
 YARD = (10.45, 15.2, -1.57)                 # the stand between the waves: in volumes 67 and 79, not in 11 or 68
@@ -87,7 +87,7 @@ WAYS = {
 NOOK = [(10.65, 26.05, -1.57), (10.85, 24.45, -1.57)]
 LEADS = {1016: [([(12.05, 32.05, -1.57), (12.05, 29.05, -1.57)] + NOOK, 0),
                ([(9.25, 32.25, 0.13), (7.65, 31.05, -0.06), (7.45, 28.45, -1.36), (9.05, 27.05, -1.57)] + NOOK, 0)]}
-# ways to where the yard's enemies stand off, higher than the unit: the side room in the east by its ramp, from the
+# ways to where the yard's enemies stand off, above the unit or behind a wall: the side room by its east ramp, from the
 # yard and from the nook under it; the west walkway; the start's own floor; and, by two ways, the yard's floor
 # behind the wall in the north
 SIDE_ROOM = [(20.45, 28.65, -1.57), (24.85, 28.65, -0.43), (25.25, 29.05, -0.43), (25.25, 30.45, -0.43)]
@@ -197,7 +197,7 @@ ARMS = {"waves4": ARMS_YARD, "gate4": ARMS_YARD, 1016: ARMS_YARD,
         1089: ARMS_88, 1088: ARMS_88, 1052: ARMS_52, 1053: ARMS_52, 1020: ARMS_18, 1019: ARMS_18 + ARMS_19,
         1023: ARMS_19 + ((((63.85, 8.85, -1.57),), (62.6, 64.2, 7.2, 9.2)),),
         1021: ARMS_27, 1029: ARMS_27, 1034: ARMS_31, 1031: ARMS_31, 1037: ARMS_31}
-# Run toward these volumes when both weapons are dry. The last goal, 1065, allows a run with rounds left too.
+# Run toward these volumes when both weapons are dry. The last volume goal, 1065, allows a run with rounds left too.
 # RUSH gives the horizontal distance from each volume's centre at which the run can begin.
 RUSH_DRY = (1052, 1053, 1002, 1055, 1056, 1057, 1096, 1058, 1097, 1054, 1061, 1060, 1098, 1084, 1063, 1069,
             1062, 1064, 1065)
@@ -205,7 +205,7 @@ RUSH = dict.fromkeys(RUSH_DRY[1:], 60.0)
 RUSH.update({1052: 24.0, 1065: 110.0})
 # and those run for with rounds left too, once turned back three times
 TURNED_BACK = RUSH_DRY[RUSH_DRY.index(1098):]
-# (past this y the last tunnel is run through to its end, 99 before volume 65's middle)
+# (past this y, getting out of the vehicle starts a run toward volume 65)
 LAST_RUN = 905.0
 # not run on to: its doorway is held by the five of squad 66
 FIGHT_FOR = (1041,)
@@ -249,8 +249,9 @@ class Level4:
         return True
 
     def waves4(self, seconds, tick, pos, fw):
-        """Wait at YARD between fights. After 400 quiet ticks with the shield nearly full, hunt enemies within 40.
-        Leave the starting floor first unless a nearby enemy is on it too."""
+        """Takes the unit to the yard for the first waves and holds it there between fights. After a quiet spell
+        with the shield nearly full, it hunts nearby enemies. It leaves the starting floor first unless a nearby
+        enemy is on it too."""
         s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a[2])]
         quiet = tick - max(s.get("hit_at", 0), (s.get("fight") or {}).get("ended", 0), s["passed"][-1][1])
         leave_start_first = not s.get("hunted") and self.frame(pos)[1] < 8.0 and not any(

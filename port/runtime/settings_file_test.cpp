@@ -1,8 +1,8 @@
 /* port/runtime/settings_file_test.cpp tests how settings.c reads and writes
-   the player's file. settings_test.py supplies the cases and checks the
-   output and the file left after each run.
+   the player's file. output_checks.py asks for the cases and calls the
+   checks on the output and the file left after each run.
 
-   Every run prints each set value and its source. HALO2_PORT_TEST_MODE
+   Each run prints the set values it checks and their sources. HALO2_PORT_TEST_MODE
    selects what happens next.
    - Unset or unrecognized modes leave the file alone.
    - start calls XMountSecondaryUtilityDrive to create or update the file.

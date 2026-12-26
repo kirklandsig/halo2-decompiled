@@ -63,7 +63,7 @@ def magazine_specs(i):
 
 def charged(reads, i):
     """Whether that weapon fires from a charge: its definition has no magazine, or a first one that holds no rounds (the
-    rule of weapon_has_ammunition). None when it is not read."""
+    rule of weapon_has_ammunition). None when the magazine count is not read."""
     count, most = (reads.get(w) for w in magazine_specs(i)[1:])
     return None if not isinstance(count, int) else count <= 0 or most is not None and most & 0xffff == 0
 
@@ -110,10 +110,11 @@ RIDE_ROOM = ["ridekind=g_object_headers->0x44->8+[ride&0xffff]*12->0x0"] + [
     "g_tag_instances->8+[ridekind&0xffff]*16->0x%x" % o for o in (0x1c8, 0x1cc)]
 SEAT_SIZE, SEAT_CLOSED = 0xb0, 1 << 11 | 1 << 16
 
-# ---- the level: its trigger volumes with the four fields of each box (forward, up, corner, extent), its
-# structure, its scripts' globals
-VOLUMES, VOLUME_COUNT_WATCHED = "g_scenario->0x108", 132
-BOX_FIELDS = (0xc, 0x18, 0x24, 0x30)
+# ---- the level: how many trigger volumes it has and where their records are, a record's size, the four fields of its
+# box (forward, up, corner, extent) and its kill number (with_volumes in level_state.py); the level's structure, and its
+# scripts' globals
+VOLUMES, VOLUME_RECORDS, VOLUME_SIZE = "g_scenario->0x108", "g_scenario->0x10c", 0x44
+BOX_FIELDS, KILL_NUMBER = (0xc, 0x18, 0x24, 0x30), 0x40
 STRUCTURE = "g_scenario_loaded_structure:2"
 GLOBALS = dict((n, 0x20ec + 8 * n) for n in (3, 6, 7, 9, 10, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 26, 27, 28, 29,
                                              30, 32, 33, 35, 36, 37, 43, 44, 54))
@@ -131,11 +132,11 @@ KILL_BITS = ("g_kill_volume_globals->0x0", "g_kill_volume_globals->0x4")
 
 
 def box_spec(n, field):
-    return "g_scenario->0x10c->0x%x:float3" % (0x44 * n + field)
+    return VOLUME_RECORDS + "->0x%x:float3" % (VOLUME_SIZE * n + field)
 
 
 def kill_spec(n):
-    return "g_scenario->0x10c->0x%x:2" % (0x44 * n + 0x40)
+    return VOLUME_RECORDS + "->0x%x:2" % (VOLUME_SIZE * n + KILL_NUMBER)
 
 
 def global_spec(n):
@@ -190,17 +191,18 @@ def parked_specs(n):
     return handle, place, place.replace("0x64:", "0x70:")
 
 
-# ---- the objects: the pool's heads (salt, flags, sort, address), and the level's vehicle, machine and weapon types
+# ---- the objects: the pool's heads (salt, flags, sort, address), and the level's vehicle and machine types
 POOL, POOL_SIZE = "g_object_headers->0x44", 2048
 VEHICLE_TYPES, MACHINE_TYPES = "g_scenario->0x7c", "g_scenario->0xb4"
-BLADE_TYPE = "g_scenario->0x9c->0xa4"                   # the seventh level's blade: its fifth weapon type
 DEFINITIONS = "g_tag_instances"                         # the table of what the game's things are defined by
 
 # ---- the actors (the pool g_actors, 0x888 bytes a record, include/squads.h): so many of its records are read
 ACTORS_WATCHED = 32
-# and of each so many of its references to the objects it knows of (include/props.h: chained by +0x2c, the newest first;
-# where friends fight beside the unit an enemy knows of a dozen and more)
-SIGHT_DEPTH = 20
+# what the actors know of (the pool g_prop_references; s_prop_node_view in include/slot_handler.h): its records, how
+# many of them may be in use, the size of one, and in it the object, how well the actor sees that, and the next one the
+# actor knows of (sights in enemies.py)
+KNOWN, KNOWN_HIGH_WATER, KNOWN_SIZE = "g_prop_references->0x44", "g_prop_references->0x38", 0x3c
+KNOWN_FIELDS = "<32xI3xB4xI"
 
 
 def actor_specs(i):
@@ -210,40 +212,12 @@ def actor_specs(i):
             "g_actors->0x44->0x%x" % (0x888 * i + 0x30), obj + "0x64:float3", obj + "0x138:2", obj + "0xe4:float4"]
 
 
-def sight_specs(i):
-    """Actor i's chain: its first reference, then for each its object, its state (whose last byte is how well the actor
-    sees it now) and the next one."""
-    ref = "g_prop_references->0x44->0x%x+[p%dr%d&0xffff]*60"
-    got = ["p%dr0=g_actors->0x44->0x%x" % (i, 0x888 * i + 0x58)]
-    for k in range(SIGHT_DEPTH):
-        got += [ref % (0x20, i, k), ref % (0x24, i, k)]
-        if k + 1 < SIGHT_DEPTH:
-            got.append(("p%dr%d=" % (i, k + 1)) + ref % (0x2c, i, k))
-    return got
+def first_known(i):
+    """The first of what actor i knows of, the newest."""
+    return "g_actors->0x44->0x%x" % (0x888 * i + 0x58)
 
 
-def sight(reads, i):
-    """How well actor i sees the player's unit (0: not at all), -1 when its chain ends without the unit (it
-    knows nothing of it), or None when that is not read or the chain is longer than what is read of it."""
-    unit = reads.get(UNIT_INDEX)
-    if not isinstance(unit, int) or unit & 0xffff == 0xffff:
-        return None
-    specs = sight_specs(i)
-    for k in range(SIGHT_DEPTH):
-        here = reads.get(specs[0] if k == 0 else specs[3 * k])
-        if not isinstance(here, int):
-            return None
-        if here & 0xffff == 0xffff:
-            return -1
-        what, state = reads.get(specs[3 * k + 1]), reads.get(specs[3 * k + 2])
-        if not isinstance(what, int) or not isinstance(state, int):
-            return None
-        if what & 0xffffffff == unit & 0xffffffff:
-            return state >> 24 & 0xff
-    return None
-
-
-# ---- the screens: the window manager's current screen of each window, the front one first, its number and the widget
+# ---- the screens: the window manager's current screen of each watched window, the front one first, its number and the widget
 # that has its focus; whether a menu or the campaign is on; and the film in front of them (g_movie_player_state: whether
 # films can play, whether this one takes a button yet, its flags, and its handle)
 MENU_WINDOWS = (0x40c, 0x3d4, 0x2f4, 0x618, 0x2bc, 0x1dc, 0x450, 0x19c, 0x15c, 0x11c, 0xdc, 0x9c, 0x34)
@@ -267,10 +241,9 @@ def read_film(reads):
 WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
             "d467=g_object_indices_by_name->0x74c", DEVICE_VALUE, DEVICE + "0x64:float3",
             "g_device_groups->0x44->0x718", "g_player_look_test_pitch"]
-           + [box_spec(n, f) for n in range(VOLUME_COUNT_WATCHED) for f in BOX_FIELDS]
-           + [kill_spec(n) for n in range(VOLUME_COUNT_WATCHED)] + list(KILL_BITS)
+           + [VOLUME_RECORDS] + list(KILL_BITS)
            + [HELD, GRENADES] + [w for i in range(4) for w in weapon_specs(i) + magazine_specs(i)] + RIDE_READS +
-           RIDE_ROOM + [POOL, VEHICLE_TYPES, MACHINE_TYPES, BLADE_TYPE, DEFINITIONS]
+           RIDE_ROOM + [POOL, VEHICLE_TYPES, MACHINE_TYPES, DEFINITIONS]
            + [VITALITY, STRUCTURE] + [global_spec(n) for n in sorted(GLOBALS)]
            + [FLAGS[k] for k in sorted(FLAGS)] + [FLAG_COUNT, SWITCHES]
            + [switch_spec(i) for i in range(SWITCH_RECORDS)] + [DIFFICULTY, CHECKPOINT] + look.READS +
@@ -278,4 +251,4 @@ WATCHES = ([UNIT_INDEX, PLACE, FACING, UNIT + "0x30:float3", VOLUMES,
            + [w for n in DEVICES_WATCHED for w in device_specs(n)]
            + [w for pad in OTHER_PADS for w in other_specs(pad)]
            + [TEAM] + [w for i in range(ACTORS_WATCHED) for w in actor_specs(i)]
-           + [w for i in range(ACTORS_WATCHED) for w in sight_specs(i)])
+           + [KNOWN, KNOWN_HIGH_WATER] + [first_known(i) for i in range(ACTORS_WATCHED)])

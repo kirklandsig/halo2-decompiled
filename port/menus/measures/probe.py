@@ -4,11 +4,11 @@ import struct
 
 from measures.campaign import CAMPAIGN_STEPS
 from measures.gamepad import profile_measurement
+from measures.games_seen import GamesSeen
 from measures.layout import (
     CONTROL, CONTROL_ANGLES, CONTROL_FIRST, CONTROL_LEVELS, CONTROL_SIZE, CONTROL_UNIT, GAMEPAD_PREFERENCES,
     MAPPED, MAPPED_SIZE)
 from measures.profile import angle_between
-from measures.rules import Rules
 from measures.steps import DEEDS, LOOKS, step_measurement
 from measures.variant_steps import variant_measurement
 from runner.facts import TAGS
@@ -46,7 +46,7 @@ class Probe:
         self.front, self.clock = front, clock or (lambda: self.tick)
         self.add, self.address, self.session, self.pad, self.put = add, address, session, pad, put
         self.members, self.shared = members, {} if shared is None else shared
-        self.page, self.rules, self.kept = page, Rules(address), {}
+        self.page, self.seen, self.kept = page, GamesSeen(address), {}
         self.name = self.steps = self.wait = None
         self.addresses, self.results, self.finished = {}, [], set()
         self.mem = self.tick = None
@@ -81,7 +81,7 @@ class Probe:
             self.watch_others()
         if self.steps is None or (tick is None and not self.name.startswith(TICKLESS)) or (
                 self.wait is not None and not self.wait()):
-            return      # (between two levels there is no tick, and no wait is over)
+            return      # (between two levels there is no tick, but TICKLESS measurements can go on)
         try:
             self.wait = next(self.steps)
         except StopIteration:
@@ -89,7 +89,7 @@ class Probe:
             self.steps = self.wait = None
 
     def said(self, verdicts, **more):
-        """Ends a measurement: its verdicts, [(what, what was asked, what the game showed, whether that is right)]."""
+        """Records a measurement's verdicts, [(what, what was asked, what the game showed, whether that is right)]."""
         self.results.append(dict(more, name=self.name, tick=self.tick, pad=self.pad + 1,
                                  said=[list(v) for v in verdicts]))
 
@@ -99,8 +99,8 @@ class Probe:
         return self.addresses[name]
 
     def control(self, pad=None):
-        """(unit, yaw, pitch, movement ahead and aside, whether the view is levelling) of the player at the gamepad
-        measured, or at PAD."""
+        """(unit, yaw, pitch, movement ahead and aside, whether the view can level itself) of the local player
+        at the measured gamepad's slot, or at slot PAD."""
         base = read_word(self.mem, self.at(CONTROL))
         raw = read_block(self.mem, base and base + CONTROL_FIRST + (self.pad if pad is None else pad) * CONTROL_SIZE,
                     CONTROL_SIZE)
@@ -137,7 +137,7 @@ class Probe:
             self.others[pad] = now
 
     def ticks(self, count, each=None):
-        """A wait of COUNT game ticks; EACH is called at every look of it."""
+        """A wait of COUNT game ticks, over early if the tick goes backward. EACH runs at every look."""
         start = self.tick
 
         def over():

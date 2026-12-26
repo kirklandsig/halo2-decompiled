@@ -93,6 +93,9 @@ The names of the Windows program are in the `.map` beside it, on the PC that mad
 commit that the report names and the command in the folder's `built-from.txt` make the same program again. "perhaps"
 stands before a caller that cannot be told from what older calls left on the stack.
 
+When the crash was in a library ("outside the program"), the first caller is the function that gave the library something
+bad. The other threads of a Windows report come last, and those that stood in the same place share a line.
+
 ## Running under Wine
 
 `--windows-run SECONDS` and tests with `--wine` want a prefix of their own. On Debian or Ubuntu with i386 enabled:

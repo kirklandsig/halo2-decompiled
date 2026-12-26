@@ -3,8 +3,8 @@
 The rule is the game's (src/input_gamepads.cpp, player_control_read_gamepad): each axis of the stick loses a dead zone;
 the two together are stretched from the stick's round to a square; what is left goes through a curve to a share of the
 player's look speed; and an axis held past a threshold speeds up over some time. Near a target its aim help slows the
-view. The curve, the speeds and the times are read from the running game; none is written down here. The move stick's
-rule is the dead zone alone (move_stick)."""
+view. The curve, the speeds and the times are read from the running game; none is written down here. The move stick
+also loses the dead zone and is stretched to a square (move_stick)."""
 import math
 import struct
 
@@ -20,11 +20,13 @@ VIEW = "g_player_control_globals->0x24:float2"          # the view's own yaw and
 HELP = SETTINGS + "0x0:float2"
 READS = [VIEW, HELP, COUNT] + list(RAMPS) + CURVE + [SPEED, HELD]
 DEAD = 9000.0 / 32767.0                                 # the dead zone (src/input_gamepads.cpp)
+# the lines that take back what is still to come and let both sticks go: a push whose end is taken back goes on
+LET_GO = ("+0 drop", "+0 stick left 0 0", "+0 stick right 0 0")
 
 
 def move_stick(right, ahead):
     """Where the move stick is pushed for a walk so far to the right of the view and ahead. Each axis loses its dead
-    zone before the two make a direction, which would bend a push toward the nearer axis, by 16 degrees at the most:
+    zone before the two make a direction, which would bend a full push toward the nearer axis by up to 16 degrees:
     both go as far past theirs as keeps the direction. A push along one axis is as strong as it is asked for; none goes
     past the stick's end, for the runtime takes no such line."""
     pace = math.hypot(right, ahead)

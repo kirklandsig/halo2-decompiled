@@ -137,7 +137,7 @@ def a_caller_gets_its_own_calls(link, d):
 
 
 def main():
-    link.child_subreaper(True)      # (as menu_run.py does, so a program's memory can be read)
+    link.child_subreaper(True)      # (so the test adopts the program and can read its memory)
     failed = 0
     with tempfile.TemporaryDirectory() as d:
         for check in (a_copy_runs_on_its_own_desktop, a_program_that_never_starts_ends_the_copy,

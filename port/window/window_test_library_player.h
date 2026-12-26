@@ -163,8 +163,25 @@ static void part_late_mouse(void)
 	taken = library.taken;
 	push_motion(3, 0);
 	present();
-	check("late-mouse", "the first motion after a while without one takes the captured mouse again, once",
-		library.taken == taken + 1 && library.let_go >= 1);
+	check("late-mouse", "the first motion of all takes the captured mouse again, once", library.taken == taken + 1 &&
+		library.let_go >= 1);
+	frames(1.5);
+	push_motion(3, 0);
+	present();
+	check("late-mouse", "the first after a short rest does not: none of the hand's motions is lost",
+		library.taken == taken + 1);
+	frames(20);
+	again = library.taken;
+	push_motion(3, 0);
+	present();
+	check("late-mouse", "in a longer rest it is taken again, once, and not at the motion that ends it",
+		again == taken + 2 && library.taken == again);
+	frames(90);
+	again = library.taken;
+	push_motion(3, 0);
+	present();
+	check("late-mouse", "after a minute and a half without a motion the next one takes it, as the mouse may have been away",
+		library.taken == again + 1);
 	again = library.taken;
 	for (i = 0; i < 200; i++)
 	{
@@ -179,10 +196,63 @@ static void part_late_mouse(void)
 	push_motion(3, 0);
 	present();
 	check("late-mouse", "a motion without the focus takes nothing", library.taken == taken);
+	push_focus(1);
+	present();
+	taken = library.taken;
+	frames(1);
+	push_motion(3, 0);
+	present();
+	push_motion(3, 0);
+	present();
+	check("late-mouse", "back at the window, the first motion takes it again, once", library.taken == taken + 1);
 }
 
-/* Fail the third call to SDL_SetRelativeMouseMode. The first captures the
-   mouse at startup, the second releases it and the third tries to recapture it. */
+/* whether the right stick turns after a motion of the hand's */
+static int view_turns(int across)
+{
+	push_motion(across, 0);
+	present();
+	read_pad();
+	return pad.right_x != 0 || pad.right_y != 0;
+}
+
+/* a switch to full screen, or back, as a Wayland desktop makes it: the new size, then, with the next motion, the place the
+   captured pointer has in the window by then, which the library tells as a motion */
+static int switch_and_leap(const char *driver, double pause)
+{
+	int leapt;
+	driver_name = driver;
+	push_key(KEY_F11, 1);
+	push_key(KEY_F11, 0);
+	present();
+	push_window(6);
+	frames(pause);
+	push_motion(376, 209);
+	leapt = view_turns(1);
+	frames(0.5);
+	return leapt;
+}
+static void part_placed_pointer(void)
+{
+	int i, leapt = 0, turns = 1;
+	driver_name = "wayland";
+	present();
+	frames(2);
+	for (i = 0; i < 4; i++)
+	{
+		leapt |= switch_and_leap("wayland", i < 2 ? 3 : 0.4);
+		turns &= view_turns(40);
+		frames(0.5);
+	}
+	check("placed-pointer", "Wayland, full screen and back, twice: the pointer's new place in the window, which the library "
+		"tells as a motion of 376 pixels, does not turn the view", !leapt);
+	check("placed-pointer", "and the hand's next motion does", turns);
+	check("placed-pointer", "on X11 nothing is left out", switch_and_leap("x11", 3));
+}
+
+/* Checks that motion or a click can recapture the mouse after one failed
+   attempt. SDL_SetRelativeMouseMode succeeds at startup and on release,
+   then fails on the first attempt to recapture the mouse. */
 static void part_capture_fails_once(void)
 {
 	library.fails = "SDL_SetRelativeMouseMode";
@@ -205,18 +275,18 @@ static void part_capture_fails_once(void)
 		library.captured);
 }
 
-/* Event word 1 is the timestamp in milliseconds. A focus loss and gain in
-   the same opening batch leave the first click alone. After a separate
-   loss of focus, the window ignores clicks within 50 ms of regaining it. */
+/* Checks that the click that brings the player back to the window fires no shot,
+   but the next click does. Losing and regaining focus in the same batch of
+   opening events must still let the first click through. */
 static void part_return_click(void)
 {
 	present();
 	push_focus(1);
 	push_focus(0);
 	push_focus(1);
-	library.events[(library.last - 1) % 64][1] = 60000;
+	library.events[(library.next_event - 1) % 64][1] = 60000;
 	push_button(1, 1);
-	library.events[(library.last - 1) % 64][1] = 60002;
+	library.events[(library.next_event - 1) % 64][1] = 60002;
 	present();
 	read_pad();
 	check("return-click",
@@ -228,16 +298,16 @@ static void part_return_click(void)
 	push_focus(0);
 	present();
 	push_focus(1);
-	library.events[(library.last - 1) % 64][1] = 70000;
+	library.events[(library.next_event - 1) % 64][1] = 70000;
 	push_button(1, 1);
-	library.events[(library.last - 1) % 64][1] = 70004;
+	library.events[(library.next_event - 1) % 64][1] = 70004;
 	present();
 	read_pad();
 	check("return-click", "the click that brings the player back to the window fires no shot", nothing_held());
 	push_button(1, 0);
-	library.events[(library.last - 1) % 64][1] = 70090;
+	library.events[(library.next_event - 1) % 64][1] = 70090;
 	push_button(1, 1);
-	library.events[(library.last - 1) % 64][1] = 70300;
+	library.events[(library.next_event - 1) % 64][1] = 70300;
 	present();
 	read_pad();
 	check("return-click", "the next one does", pad.analog[7] == 255);
@@ -306,8 +376,9 @@ static const char *file_of(const char *text)
 	return name;
 }
 
-/* Each bit in pads_away marks a port the runtime should ignore.
-   The keyboard owns port 0 here, so 14 excludes it and 15 covers all four ports. */
+/* Checks which gamepads the window tells the runtime to ignore as it loses
+   and regains focus and closes. Each bit in pads_away marks an ignored port.
+   The keyboard's own port is exempt here. */
 static void part_pads(void)
 {
 	present();

@@ -1,4 +1,4 @@
-/* port: numbers as bytes, for every file here that reads or writes one in a
+/* port: numbers as bytes, for files here that read or write one in a
    datagram, a sound file or a socket address: le has the lowest byte first
    (the port's datagrams, sound files), be the highest first (the port of a
    socket address). Host files and game files include it alike. */

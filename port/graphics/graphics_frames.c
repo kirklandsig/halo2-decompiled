@@ -1,5 +1,5 @@
-/* port/graphics/graphics_frames.c: choose which frames to draw during
-   long unattended runs. The game still runs and presents at its usual pace.
+/* port/graphics/graphics_frames.c: selects which frames the device draws
+   during long unattended runs. The game still runs and presents at its usual pace.
 
    HALO2_PORT_DRAW_FRAMES defaults to 1, every frame. A whole number N
    requests one frame in N. A value such as 10s or 0.5s sets an interval
@@ -7,8 +7,9 @@
    HALO2_PORT_FRAME_NUMBER. Only drawn frames go to the window and frame file.
 
    Drawn frames must be an odd number of presents apart. Each present swaps
-   the front and back buffers' memory (port_flip). The game uses its frame
-   count to find the previous picture as a texture. An odd gap puts the
+   the front and back buffers' memory (port_flip). The game's
+   texture_stage_bind_render_target uses the frame count to find the
+   previous picture as a texture. An odd gap puts the
    last drawn picture in the buffer the game expects. Round an even N up
    and apply the same rule to timed and numbered frames.
 
@@ -19,8 +20,10 @@
    and recent use. Vulkan submits that work at the skipped frame's present.
 
    For a skipped visibility test, graphics_visibility.c returns the last
-   count for that slot. Lens flares use it for brightness. Water uses it
-   to decide whether to draw at all, so its substitute count is at least 1. */
+   count for that slot. The count affects only rendering.
+   visibility_slots_read_results uses it for lens flare brightness.
+   water_render calls water_test_visibility to decide whether to draw
+   water at all, so its substitute count is at least 1. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -146,9 +149,9 @@ void port_frames_counts_of(struct port_frames_counts *out)
 	*out = port_frames_count;
 }
 
-/* frames_test.cpp supplies HALO2_PORT_DRAW_FRAMES as value and
-   HALO2_PORT_VISIBILITY_WAIT as visibility_wait (-1 for unset).
-   Treat the current frame as drawn and start a new interval here. */
+/* Sets the frame interval and visibility wait for frames_test.cpp as if
+   supplied through HALO2_PORT_DRAW_FRAMES and HALO2_PORT_VISIBILITY_WAIT
+   (-1 for unset). Marks the current frame for drawing and starts the interval here. */
 void port_frames_choose(char const *value, int visibility_wait)
 {
 	if (port_frames_mode < 0)

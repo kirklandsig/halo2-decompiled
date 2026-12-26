@@ -62,9 +62,9 @@ public:
 		return S_OK;
 	}
 
-	DWORD frames[4];       /* how many each port's microphone gave */
+	DWORD frames[4];       /* how many frames each port gave chat */
 	BYTE kept[4][64][10];  /* the first ones of each port */
-	BYTE relay[256][10];   /* every frame, until sound_run takes it */
+	BYTE relay[256][10];   /* up to 256 frames, until sound_run takes them */
 	DWORD relayed;
 	DWORD bad_frames;      /* of another size, or of no port */
 	DWORD updates;         /* CommunicatorStatusUpdate's calls, and the last one's words */
@@ -90,7 +90,8 @@ static XUID test_talker(DWORD id)
 	return xuid;
 }
 
-/* the engine made and set up as voice_xhv_create 0x55810 does it */
+/* the engine made and set up as voice_xhv_create 0x55810 does it,
+   with test_voice cleared of the last engine's calls */
 static XHVEngine *test_voice_create(DWORD remote_talkers)
 {
 	XHV_RUNTIME_PARAMS parameters;
@@ -116,7 +117,8 @@ static XHVEngine *test_voice_create(DWORD remote_talkers)
 	return engine;
 }
 
-/* whether the engine says that a port has a headset */
+/* whether the engine says that a port has a headset;
+   DoWork no longer reports a change seen here */
 static bool test_headset(XHVEngine *engine, DWORD port)
 {
 	XHV_LOCAL_TALKER_STATUS status;
@@ -173,9 +175,9 @@ static void test_anew(XHVEngine *engine, XUID talker)
 	port_voice_heard_anew((unsigned int)talker.qwUserID);
 }
 
-/* a talker whom only the speakers play: a lost frame is waited for as long as
-   they have sound of the talk left, and no longer (sound_voice_left; the
-   stand-in's plays nothing, so it has all that it was fed) */
+/* a talker on the speakers: a lost frame is given up before the speakers
+   run out of sound (sound_voice_left; the stand-in plays nothing, so it
+   has all that it was fed here) */
 static void voice_speakers_run_dry(XHVEngine *engine)
 {
 	XUID talker = test_talker(14);
@@ -205,7 +207,7 @@ static void voice_speakers_run_dry(XHVEngine *engine)
 	engine->SetPlaybackPriority(talker, PORT_VOICE_SPEAKERS, (XHV_PLAYBACK_PRIORITY)-1);
 }
 
-/* frames whose numbers leave as many out as a run may: each number that is
+/* frames whose numbers leave 30 out between them: each number that is
    given up costs the decoder what a frame does */
 static void voice_flood_of_gaps(XHVEngine *engine)
 {
@@ -368,7 +370,7 @@ static void mail_feeds_the_speakers(XHVEngine *engine)
 	check(frames == 0, "speakers: the message of the scripted headset's frames fed the speakers nothing");
 	/* the recorded message's header, and speech in place of its frames
 	   (a loop: the compiler layer sends a copy of a size not known
-	   here to the runtime, which this test does not link) */
+	   here to the runtime, which not every build of this test links) */
 	for (DWORD i = 0; i < mail_size; i++)
 		speech[i] = i < 44 ? mail_message[i] : 0x37;
 	check(SUCCEEDED(engine->VoiceMailPlay(1, mail_size, speech, TRUE)), "speakers: a message of speech sent to the speakers plays");
@@ -403,7 +405,8 @@ static void mail_of_another_format(XHVEngine *engine)
 		"voice mail: a message in another format, or too short, fails as offline and makes no callback");
 }
 
-/* at the longest time the game gives, and at the buffer's end */
+/* Checks that a voice mail recording ends by itself at its time limit or
+   when its buffer fills, and that a recording of silence also ends. */
 static void mail_ends_by_itself(XHVEngine *engine)
 {
 	DWORD ready = test_voice.ready;
@@ -454,7 +457,8 @@ static void mail_time_limits(XHVEngine *engine)
 /* voice mail, driven as the voice message screen drives it (record
    0x2c9532, stop_recording 0x2c95ac, play 0x2c961d, stop_playing 0x2c9677,
    through voice_xhv_record_voice_mail 0x55520 and
-   voice_xhv_play_voice_mail 0x554c0): ports 0 and 2 have a headset */
+   voice_xhv_play_voice_mail 0x554c0): ports 0 and 2 have a headset.
+   Leaves a recording under way on port 0 */
 static void voice_mail(XHVEngine *engine)
 {
 	mail_refused(engine);
@@ -506,7 +510,8 @@ static DWORD voice_talks(XHVEngine *engine)
 	engine->DoWork();
 	check(test_voice.frames[0] == 0 && test_voice.updates == 0, "voice: a headset that does not talk gives no frame");
 
-	/* the engine runs every 16 ms, as a frame does */
+	/* the engine runs every 16 ms, as a frame does; on a busy PC a pause takes longer */
+	unsigned int from = port_net_milliseconds();
 	port_voice_talk(0, 1);
 	DWORD most = 0;
 	for (int i = 0; i < 25; i++)
@@ -519,9 +524,9 @@ static DWORD voice_talks(XHVEngine *engine)
 	}
 	port_voice_talk(0, 0);
 	engine->DoWork();
-	DWORD given = test_voice.frames[0];
-	check(given >= 15 && given <= 24 && test_voice.bad_frames == 0,
-		"voice: 400 ms of talk are about 20 frames of 10 bytes (LocalChatDataReady 0x555f0)");
+	DWORD given = test_voice.frames[0], due = (port_net_milliseconds() - from) / PORT_VOICE_FRAME_MILLISECONDS;
+	check(given + 5 >= due && given <= due + 4 && test_voice.bad_frames == 0,
+		"voice: a talk is a frame of 10 bytes for about every 20 ms (LocalChatDataReady 0x555f0)");
 	bool numbered = true;
 	for (DWORD i = 0; i < given && i < 64; i++)
 		numbered = numbered && test_voice.kept[0][i][0] == (BYTE)i;
@@ -560,7 +565,7 @@ static void voice_comes_back(XHVEngine *engine, DWORD given)
 	port_voice_heard heard;
 	memset(&heard, 0, sizeof(heard));
 	check(port_voice_heard_from(5, &heard) == 0 && heard.frames == sent && heard.lost == 0 && heard.out_of_order == 0 &&
-		heard.unknown == 0 && heard.port == 0 && heard.last - heard.first == sent - 1,
+		heard.unknown == 0 && heard.port == 0 && heard.highest_number - heard.first == sent - 1,
 		"voice: the headset heard every frame, in order, none changed");
 	check(FAILED(engine->SubmitIncomingVoicePacket(five, test_voice.kept[0][0], 9)), "voice: a frame of another size is refused");
 	BYTE noise[10];
@@ -652,7 +657,7 @@ static void voice_order_shuffled(XHVEngine *engine, XUID seven)
 	port_voice_heard after = test_ear(7);
 	port_voice_order order = test_order(7);
 	check(after.frames - before.frames == 12 && after.out_of_order == before.out_of_order && after.lost == before.lost &&
-		after.unknown == before.unknown && after.last - after.first == 11,
+		after.unknown == before.unknown && after.highest_number - after.first == 11,
 		"voice order: the headset hears all twelve in the talker's order, none lost");
 	check(order.held == 4 && order.late == 0 && order.given_up == 0 && order.runs == 1,
 		"voice order: four of them waited for an earlier one, none dropped, one run");
@@ -699,8 +704,8 @@ static void voice_order_far_ahead(XHVEngine *engine, XUID seven)
 		"voice order: after the wait it goes out too, 3 to 17 given up");
 }
 
-/* a jump of 32 or more begins a new run (the game's out-of-sync
-   distance); what waited goes out first */
+/* a number 32 or more from the expected one begins a new run
+   (the game's out-of-sync distance); what waited goes out first */
 static void voice_order_new_run(XHVEngine *engine, XUID seven)
 {
 	test_anew(engine, seven);
@@ -743,9 +748,9 @@ static void voice_order_after_silence(XHVEngine *engine, XUID seven)
 		test_order(7).late == 0, "voice order: after 600 ms without a frame, a lower number begins a new run and plays");
 }
 
-/* The order. The game relays some frames through the host, so they come shuffled:
-   with three and four machines up to 7 numbers and 84 ms late. The headset must
-   hear them in the talker's order */
+/* Checks that the headset hears voice frames in the talker's order even when
+   they arrive out of order. The game relays some frames through the host,
+   so they can arrive late. */
 static void voice_order(XHVEngine *engine)
 {
 	XUID seven = test_talker(7);
@@ -777,7 +782,7 @@ static void voice_headset_changes(XHVEngine *engine)
 		"voice: and two put in are reported, one update each");
 }
 
-/* the parts above, one after another on one engine, and an engine with a short list */
+/* an engine without a headset, one for the rest, and one with a short list */
 static void voice(void)
 {
 	voice_without_a_headset();
@@ -799,7 +804,7 @@ static void voice(void)
 	voice_mail(engine);
 	check(engine->Release() == 0, "voice: release");
 
-	/* the list is as long as the game asked for */
+	/* the list is as long as the test asked for */
 	engine = test_voice_create(2);
 	check(engine && SUCCEEDED(engine->RegisterRemoteTalker(test_talker(1))) && SUCCEEDED(engine->RegisterRemoteTalker(test_talker(2))) &&
 		SUCCEEDED(engine->RegisterRemoteTalker(test_talker(2))) && FAILED(engine->RegisterRemoteTalker(test_talker(3))),

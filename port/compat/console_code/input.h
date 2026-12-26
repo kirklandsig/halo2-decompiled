@@ -14,7 +14,7 @@ struct function
 	char const *name;
 	void *port;
 	unsigned console;
-	char const *arguments; /* in the order of the source */
+	char const *arguments; /* implicit pointers first, then arguments in source order */
 	char result;
 	char convention;       /* the port's: I fastcall, G stdcall, E thiscall, A cdecl */
 	int on_stack;          /* how many the console's function takes off the stack */
@@ -82,7 +82,9 @@ static void make_numbers(unsigned *block, float scale, int directions)
 	memcpy(block, number, sizeof(number));
 }
 
-/* the input with this number, always the same for the same shape */
+/* The input with this number, repeatable for the same function, shape and only_truths setting.
+   A float argument is a share of one, or in every other input a number from -64 to 64,
+   for decibels, angles in degrees and speeds. */
 static void make_input(struct function const *f, unsigned number, struct trial *t)
 {
 	int i, blocks = 0;
@@ -94,7 +96,7 @@ static void make_input(struct function const *f, unsigned number, struct trial *
 	for (i = 0; f->arguments[i]; i++)
 	{
 		const char kind = f->arguments[i];
-		const float one = (float)(next() & 0xffffff) / 16777216.0f;
+		const float share = (float)(next() & 0xffffff) / 16777216.0f, one = number & 1 ? share * 128.0f - 64.0f : share;
 		if (kind == 'P')
 			t->arguments[i] = (unsigned)block_at(blocks++);
 		else if (kind == 'f')
@@ -139,7 +141,7 @@ static unsigned result_of(struct function const *f, struct call const *call, int
 	unsigned word;
 	memcpy(&word, &number, 4);
 	return f->result == 'f' ? word : f->result == 'b' ? call->whole & 0xff : f->result == 's' ? call->whole & 0xffff :
-		f->result == 'i' ? call->whole : 0; /* (nothing, or a pointer, which says no more than what it points to) */
+		f->result == 'i' ? call->whole : 0; /* (nothing, or a pointer whose value we ignore) */
 }
 
 /* A calling convention assigns each argument a location in where[].
@@ -164,7 +166,7 @@ static void find_port_way(struct function const *f)
 }
 
 /* Pass NULL for console to call the port, or a proposed calling convention to call the console.
-   On success, left holds the updated input and *result holds the return word.
+   On success, left holds the updated input and *result holds the return word, or zero for pointers and void.
    Return 0 on a fault or timeout. */
 static int run(struct function const *f, struct way const *console, struct trial const *input, unsigned *result)
 {

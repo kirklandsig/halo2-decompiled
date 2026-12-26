@@ -54,6 +54,7 @@ void port_surface_error(const char *what, int code)
 
 /* A driver that keeps the frames it was given. */
 static int keeps_frames;
+/* Checks the fence wait against the app's pause limit and simulates a timeout when the driver keeps frames. */
 static VkResult wait_for_frames(VkDevice device, uint32_t count, const VkFence *fences, VkBool32 all, uint64_t timeout)
 {
 	assert(timeout <= PORT_APP_PAUSE_MS * 1000000ull);

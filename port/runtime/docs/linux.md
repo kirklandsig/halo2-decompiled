@@ -24,9 +24,10 @@ Look for `halo2-port` and `play.sh` in `FOLDER`. For a folder to hand on use
 
 ## After a game
 
-After status 0 or 130 `play.sh` checks the new log for missing sound or music and settings or keys the game
-could not use. It shows the lines in one message. It skips this message in a terminal or if the caller set
-`HALO2_PORT_WINDOW`.
+After status 0 or 130 `play.sh` checks the new log for missing sound or music,
+map packs with a fault, and settings or keys the game could not use. It shows
+the lines in one message. It skips this message in a terminal or if the caller
+set `HALO2_PORT_WINDOW`.
 
 Status 137 gets a separate warning, even in a terminal. The system killed the game, possibly for lack of memory.
 The script tries to show the warning in a separate systemd group so it can outlast the game.
@@ -48,9 +49,10 @@ The player's `play.sh` makes its own copy of terminal output. That copy has a se
 
 ## The messages
 
-Linux uses zenity, kdialog, xmessage or a desktop notification. The game does not wait for the player to close it.
-Windows uses the system's message window. For a message shown just before the program ends, Windows waits up to
-ten minutes (`port_player_say` in `player.c`). Each message says what is wrong and what to do next.
+Linux uses zenity, kdialog, xmessage or a desktop notification, on KDE kdialog first. The game does not wait
+for the player to close it. Windows uses the system's message window. For a message shown just before the
+program ends, Windows waits up to ten minutes (`port_player_say` in `player.c`). Each message says what is
+wrong and what to do next.
 
 ## No window to open
 

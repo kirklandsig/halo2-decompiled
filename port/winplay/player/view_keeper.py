@@ -21,7 +21,8 @@ class ViewKeeper:
         self.dropped = 0
 
     def update(self, samples):
-        """Pass the full sample history. Check only new samples and revise earlier decisions if a cut is confirmed."""
+        """Decides which new camera samples show the player's own view.
+        Takes the full sample history and revises earlier decisions if a camera cut is confirmed."""
         p_col, d_col = self.camera
         for i in range(len(self.kept), len(samples)):
             p, d = samples[i][1][p_col], samples[i][1][d_col]

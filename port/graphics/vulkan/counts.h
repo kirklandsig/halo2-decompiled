@@ -1,7 +1,7 @@
 /* port/graphics/vulkan/counts.h: counts of the backend's work, for the notes beside a frame file and for the tests
-   (graphics_test_calls.h and graphics_vulkan.h say what each number of a list is). Two functions here are no counts:
-   the device calls port_vulkan_forget_all as the game lets it go, and a busy test calls port_vulkan_memory_marked, as the
-   game may write a texture's memory after it. */
+   (graphics_test_calls.h and graphics_vulkan.h say what each number of a list is). Three functions do other work:
+   the device calls port_vulkan_forget_all as the game lets it go, a busy test calls port_vulkan_memory_marked, as the
+   game may write a texture's memory after it, and port_vulkan_computes tells whether the queue runs compute shaders. */
 
 void port_vulkan_submit_counts(unsigned long counts[3])
 {

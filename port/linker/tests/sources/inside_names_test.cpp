@@ -4,12 +4,12 @@
    link has to put most of them at those bytes (INSIDE_WANTED says which), so that this
    file sees what the other one writes.
 
-   Each PORT_TEST_ macro makes one name or table another; records.py says what the link has
-   to make of it. */
+   The PORT_TEST_ macros change names, tables or how they are used. records.py says what
+   the link has to make of it. */
 long g_600c0c;
 long g_600004;
 float g_600008[4];
-extern long g_600018;                                   // no file defines it
+extern long g_600018;                                   // only INSIDE_WEAK defines it, weakly
 bool g_600103 = false;
 long g_600204 = 2;
 #ifdef PORT_TEST_TABLE

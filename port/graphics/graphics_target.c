@@ -95,11 +95,13 @@ int port_depth_describe(struct D3DPixelContainer const *surface, struct port_tar
 	return 1;
 }
 
-/* A swizzled colour target describes one flat level. Its size word is zero and its format word gives
-   the dimensions. Formats 0x06 and 0x07 correspond to the linear formats 0x12 and 0x1e.
-   small_render_targets_create makes two 64 x 64 textures for targets 16, 29 and 17.
-   render_targets_initialize makes entries 13, 21 and 22. Entry 13 has three levels, each with its own
-   surface header, so surface_select_with_viewport can bind any one of them without a depth buffer. */
+/* Checks whether the surface is a swizzled color target and fills out its description in the corresponding
+   linear format. Each surface describes one flat level. Its size word is zero and its format word gives
+   the dimensions. Formats 0x06 and 0x07 correspond to linear formats 0x12 and 0x1e, respectively.
+
+   small_render_targets_create makes two 64 x 64 textures. Targets 16 and 29 share the first, and 17
+   uses the second. render_targets_initialize creates entries 13, 21 and 22. Each of entry 13's three
+   levels has its own surface header so surface_select_with_viewport can bind any one without a depth buffer. */
 int port_swizzled_describe(struct D3DPixelContainer const *surface, struct port_target *out)
 {
 	struct port_level level;
@@ -160,8 +162,8 @@ void port_memory_changes(void)
 		port_memory_epoch = 1;
 }
 
-/* Mark Vulkan textures whose pixels or palette overlap this range for comparison at the next draw.
-   Return the number newly marked. The global epoch stays unchanged. */
+/* Marks Vulkan textures whose pixels or palette overlap this range for comparison at their next draw.
+   Returns the number newly marked. The global epoch stays unchanged. */
 unsigned port_memory_changes_of(void const *bits, size_t bytes)
 {
 	return port_vulkan_on() ? port_vulkan_memory_marked(bits, bytes) : 0;
@@ -177,7 +179,8 @@ unsigned port_memory_changes_of(void const *bits, size_t bytes)
    up to eight sizes (graphics_queue.c). With Vulkan on, or when a copy cannot be queued, the device thread
    waits for queued draws and does that copy itself. */
 
-/* One row buffer shared by all swizzled targets copied by the device thread. */
+/* One row buffer shared by all swizzled targets copied by the device thread.
+   Even with the software queue on, the device thread handles both copies while a visibility test counts. */
 static BYTE *port_swizzled_rows;
 static size_t port_swizzled_room;
 
@@ -305,8 +308,9 @@ void port_swizzled_count(struct port_target const *swizzled, int clear)
 /* ---- a frame left out (graphics_frames.c) ----
 
    A skipped frame can still produce a texture that a later frame reads. For example, the game saves a
-   scene's last picture to fade into the next scene. Targets it redraws every frame, such as the motion
-   sensor, need no such update.
+   scene's last picture to fade into the next scene. If the device skips that picture, the first drawn
+   frame after the cut reads unwritten memory and shows a band of noise at the top of the screen.
+   Targets it redraws every frame, such as the motion sensor, need no such update.
 
    Count frames that request each target, including drawn frames. Two frames without a request start a
    new run. In a skipped frame, keep the draws and clears for:
@@ -351,8 +355,9 @@ static struct port_late_target *port_late_target_of(struct port_target const *ta
 	return &port_late_targets[i];
 }
 
-/* Record a request for this target. drawn counts drawn frames, while swaps counts all completed frames.
-   Return 1 to keep this target even if the frame is skipped. All requests in the frame get the same answer. */
+/* Records a request for the target and decides whether to keep drawing into it if the frame is skipped.
+   Requests for it in the same frame reuse the answer while its entry remains in the list.
+   drawn counts drawn frames, swaps all completed frames. */
 static int port_late_target_asked(struct port_target const *target, unsigned long drawn)
 {
 	struct port_late_target *late = port_late_target_of(target);
@@ -396,7 +401,8 @@ int port_target_passed(int clear)
 /* ---- the clear ----
 
    A clear covers the viewport; every caller passes no rectangles. With a letterboxed picture
-   (g_frame_storage.scaled) render_target_clear first calls render_target_clear_full_screen, which sets the viewport to
+   (g_frame_storage.scaled) on the frame buffer, render_target_clear first calls render_target_clear_full_screen,
+   which sets the viewport to
    the whole 640 x 480, clears, and puts the saved viewport back.
 
    The flags are the graphics unit's clear word. render_target_clear makes it of the game's own flags: bit 0 gives 0xf0
@@ -411,7 +417,7 @@ static DWORD port_clear_mask(DWORD flags)
 		((flags & 0x40) ? 0x000000ffu : 0) | ((flags & 0x80) ? 0xff000000u : 0);
 }
 
-/* every caller clears to 1.0 but render_target_clear, which passes on its caller's. The public register descriptions
+/* every depth clear uses 1.0 but render_target_clear, which passes on its caller's. The public register descriptions
    have the depth in a word as a fraction of the largest 24-bit number */
 DWORD port_depth_of(float z)
 {
@@ -427,7 +433,7 @@ static void port_software_clear(struct port_target const *target, DWORD x, DWORD
 	DWORD mask, D3DCOLOR color)
 {
 	DWORD row, column;
-	/* in the queue, after the draws queued before it, with nothing to wait for */
+	/* in the queue, after the draws queued before it, without waiting for them to finish */
 	if (port_raster_clear(target, x, y, width, height, mask, color))
 	{
 		port_memory_changes();
@@ -517,9 +523,9 @@ static int port_swizzled_clear(struct port_target const *target, DWORD mask, D3D
 	return 1;
 }
 
-/* Clear all colour channels with a Vulkan clear, or selected channels with a masked draw.
-   at holds the left, top, right and bottom edges. Return 1 if the clear is complete, or 0 if the caller
-   must clear memory for the check or because Vulkan did not handle the clear. */
+/* Requests a color clear on the Vulkan image, with a clear for all channels or a masked draw for some.
+   at holds the left, top, right and bottom edges. Returns 0 if the caller must clear memory for the check
+   or because Vulkan did not handle the clear. */
 static int port_backend_clear(struct port_target const *target, DWORD const at[4], DWORD mask, D3DCOLOR color)
 {
 	DWORD const width = at[2] - at[0], height = at[3] - at[1];
@@ -592,6 +598,7 @@ void port_target_forget_all(void)
 
 /* ---- the counts, for the tests (graphics_test_calls.h) ---- */
 
+/* Gives the draw and clear counts for swizzled targets of this size, both zero if the size is unrecorded. */
 void port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[2])
 {
 	unsigned i;
@@ -607,6 +614,7 @@ void port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[
 	}
 }
 
+/* Gives the backend's draws and clears on swizzled targets, the other draws and clears, and the check's counts. */
 void port_swizzled_counts(unsigned long counts[7])
 {
 	counts[0] = port_target_counts.swizzled_backend_draws;
@@ -626,6 +634,7 @@ void port_queued_copy_counts(unsigned long counts[4])
 	counts[3] = port_target_counts.swizzled_queue_different;
 }
 
+/* Tests whether the surface header describes a usable depth target or a color target in rows, without reading pixels. */
 int port_surface_taken(void const *surface)
 {
 	struct port_target target;

@@ -1,7 +1,7 @@
 /* port/graphics/test.h: what the graphics device's test programs share: the
-   checks, a clock, and the C library's calls. The tests are compiled the way
-   the game's objects are (Microsoft ABI, the platform layer's <xtl.h>), so
-   every call goes through the game's own declaration and symbol. TEST_CHECK
+   checks, a clock, and the C library's calls. The usual 32-bit tests are compiled
+   the way the game's objects are (Microsoft ABI, the platform layer's <xtl.h>),
+   so the game's calls use its own declarations and symbols. TEST_CHECK
    prints "PASS <call> <what>" or "FAIL <call> <what> (line <number>)".
    graphics_tools.py groups these lines by call. */
 #ifndef PORT_GRAPHICS_TEST_H
@@ -35,7 +35,7 @@ extern "C" void __cdecl _exit(int status);
 extern "C" int __cdecl usleep(unsigned int microseconds);
 
 /* the steady clock, in milliseconds. Each system has a number of its own for
-   it (<time.h>'s CLOCK_MONOTONIC); a wrong one leaves the time unset. The C
+   it (<time.h>'s CLOCK_MONOTONIC). A wrong one may select another clock. The C
    library's long has eight bytes on 64-bit ARM, the game's four */
 #ifdef PORT_ARM64_32
 struct host_time { long long seconds, nanoseconds; };
@@ -56,7 +56,7 @@ static inline double now_ms(void)
 	return t.seconds * 1000.0 + t.nanoseconds / 1000000.0;
 }
 
-#include "graphics_test_calls.h"     /* what a test calls of the device beside the game's calls */
+#include "test_looks.h"              /* what a test calls of the device beside the game's calls */
 extern "C" int port_frame_left_out;  /* graphics_frames.h */
 
 static int test_failures;
@@ -119,7 +119,7 @@ namespace D3D
 /* texture_creation.cpp */
 extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, UINT);
 
-/* ---- the window (port/window), which the device hands each presented frame ---- */
+/* ---- the window (port/window), which the device hands drawn frames when wanted ---- */
 
 #include "../window/window.h"
 

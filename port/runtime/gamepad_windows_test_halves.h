@@ -3,8 +3,9 @@
    are each a device of its own (gamepad_reports.c, "a gamepad in two halves").
    To the stand-in a half is a Switch pad with one side alone. */
 
-/* Connect a half. SITS is 1 for left and 2 for right. The grip test
-   also uses 0 with mute set for an empty side and 13 for an unknown device. */
+/* Connects a stand-in Joy-Con half. SITS is 1 for left and 2 for right.
+   The grip test also uses 0 with mute set for an empty side and 13 for
+   an unknown device. */
 static void half_in(int half, int sits)
 {
 	fake_switch_pad &one = g_switch_pads[half];
@@ -87,7 +88,7 @@ static HANDLE check_halves_start()
 	/* Each successive port lights one more lamp. The first three masks are 1, 3 and 7. */
 	TEST_CHECK("WriteFile", "both light the lamp of that port",
 		switch_lamps_reach(FAKE_HALF_LEFT, 1) && switch_lamps_reach(FAKE_HALF_RIGHT, 1));
-	return XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	return open_port(0);
 }
 
 static void check_halves_play(HANDLE pad)
@@ -135,8 +136,8 @@ static void check_more_pairs()
 	static XINPUT_FEEDBACK feedback;
 	/* After the spare takes over, the first pair is LEFT with RIGHT_2
 	   and the second is LEFT_2 with RIGHT. */
-	HANDLE first = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL),
-		second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	HANDLE first = open_port(0),
+		second = open_port(1);
 	if (!first || !second)
 	{
 		TEST_CHECK("XInputOpen", "both gamepads open", false);
@@ -170,7 +171,7 @@ static void check_silent_halves()
 {
 	static XINPUT_FEEDBACK feedback;
 	fake_switch_pad &far = g_switch_pads[FAKE_HALF_RIGHT_2], &grip = g_switch_pads[FAKE_GRIP_SIDE];
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	HANDLE pad = open_port(0);
 	if (pad)
 		rumble(pad, 0x8000, 0x8000, &feedback);
 	switch_keys(FAKE_HALF_RIGHT_2, 0x000004);
@@ -185,7 +186,7 @@ static void check_silent_halves()
 	far.quiet = 0;
 	TEST_CHECK("XGetDeviceChanges", "back in reach it plays in its port, without being asked anew, and its motor is stopped", changes_are(1, 0) &&
 		far.asked == 4 && switch_motors_reach(FAKE_HALF_RIGHT_2, 0, 0));
-	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	pad = open_port(0);
 	TEST_CHECK("XInputGetState", "with each key and nothing held", pad && halves_buttons(pad, FAKE_HALF_LEFT, FAKE_HALF_RIGHT_2));
 	if (pad)
 		XInputClose(pad);
@@ -210,15 +211,15 @@ static void check_silent_halves()
 	grip.mute = 0;
 	TEST_CHECK("XGetDeviceChanges", "a half taken out of the grip goes too, and the next one there is greeted and plays", gone && changes_are(4, 0) &&
 		half_was_asked(FAKE_GRIP_SIDE, 5) && grip.greeted == 2);
-	pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
+	pad = open_port(2);
 	TEST_CHECK("XInputGetState", "the new half has its own stick centre", pad && read_state(pad) && sticks_are(0, 0, 0, 0));
 	if (pad)
 		XInputClose(pad);
 }
 
-/* Disconnect both wireless pairs and leave the grip connected.
-   Halves from different pairs wait for their partners unless the
-   player holds L and R together to make a new pair. */
+/* Checks that returning wireless halves wait for their partners and
+   regain their old ports. Holding L and R together makes a new pair
+   from halves that played with different partners. */
 static void check_returning_pairs()
 {
 	for (int i = FAKE_HALF_LEFT; i < FAKE_GRIP_SIDE; i++)
@@ -281,7 +282,7 @@ static int run_halves_grip(const char *, void *library)
 	empty.mute = 0;
 	TEST_CHECK("XGetDeviceChanges", "a refused question about the half is asked again and the two play",
 		changes_are(1, 0) && half_was_asked(FAKE_GRIP_SIDE, 6));
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	HANDLE pad = open_port(0);
 	TEST_CHECK("XInputGetState", "with every key and both sticks", pad && halves_buttons(pad, FAKE_GRIP_SIDE_2, FAKE_GRIP_SIDE) &&
 		halves_sticks(pad, FAKE_GRIP_SIDE_2, FAKE_GRIP_SIDE));
 	if (pad)
@@ -303,9 +304,9 @@ static int run_halves_grip(const char *, void *library)
 	return test_done();
 }
 
-/* Set the left stick's X position and press B on the right half
+/* Sets the left stick's X position and taps B on the right half
    (the game's A). Library pad COPY repeats the stick position and
-   button changes 20 ms later. A negative COPY means no second pad. */
+   button changes a little later. A negative COPY means no second pad. */
 static void press_halves(int copy, int place)
 {
 	g_switch_pads[FAKE_HALF_LEFT].place[0] = (unsigned short)place;
@@ -339,8 +340,7 @@ static int run_halves_beside(const char *, void *library)
 	half_in(FAKE_HALF_LEFT, 1);
 	half_in(FAKE_HALF_RIGHT, 2);
 	XInitDevices(3, g_device_types);
-	wait_for_changes(0, 0, 3000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "with both there from the start only the library's gamepad is in a port", seen_in == 1 && seen_out == 0);
+	TEST_CHECK("XGetDeviceChanges", "with both there from the start only the library's gamepad is in a port", just_these_come(1, 3000));
 	for (int i = 0; i < 6; i++)
 		press_halves(0, i & 1 ? 2101 : 3200);
 	TEST_CHECK("XGetDeviceChanges", "two halves whose presses it shares never get a port", nothing_changes(300));

@@ -18,8 +18,8 @@
    report is waited for there: the system is given it and says later what became
    of it, and a pad that is still busy with one gets no other. (A pad without a
    cable that goes out of reach keeps a report for seconds, and the other
-   players' motors would run on for as long.) Only the last reports, at the
-   program's end, are waited for, a tenth of a second at most.
+   players' motors would run on for as long.) At the program's end each
+   report gets a tenth of a second, and on closing a pad a second.
 
    A pad takes a port at its first report that can be read, not when it is
    found: a program may have put it into a mode in which it reports in a
@@ -39,9 +39,9 @@
      gamepad came while it was away: one that was there all along is no copy
      of it, which would have gone with it.
    - A pad that has a port keeps it when such a gamepad comes: that may be a
-     friend's. A copy has as many presses as the pad, each as long after it
-     as the last, and its sticks go where the pad's go. So twelve presses in
-     a row that it shares at one distance, four of them with a stick pushed
+     friend's. A copy gains as many presses as the pad, each about as long
+     after it as the last, and its sticks go where the pad's go. So twelve
+     presses in a row at much the same distance, four with a stick pushed
      the same way, say that it is the same one, and then it takes this one's
      place at the player's port. (Two players who press a button over and
      over, to end a film, share many presses, and at one distance where both
@@ -60,16 +60,16 @@
 #define PORT_REPORT_UNREAD 500       /* reports in another form before a word about it */
 #define PORT_REPORT_FINE 0x00110000l /* the library's word for "done" */
 #define PORT_REPORT_BEFORE_MS 40     /* a copy seen before its press, by a busy PC */
-#define PORT_REPORT_AFTER_MS 150     /* and as long after it as a copy may be */
+#define PORT_REPORT_AFTER_MS 150     /* how long to wait after a press before deciding */
 #define PORT_REPORT_SPREAD_MS 60     /* how far a copy's distances may differ */
-#define PORT_REPORT_SHARED_MOST 12   /* so many shared presses in a row, */
-#define PORT_REPORT_PUSHED_MOST 4    /* and so many of them with a stick pushed: the same pad */
+#define PORT_REPORT_SHARED_LEAST 12  /* so many shared presses in a row, */
+#define PORT_REPORT_PUSHED_LEAST 4   /* and so many of them with a stick pushed: the same pad */
 #define PORT_REPORT_PUSHED 12000     /* pushed: past the quarter by which the two may differ */
 #define PORT_REPORT_LATER 0x40000000ul /* opened so that a write does not wait, */
 #define PORT_REPORT_PENDING 997      /* the system's error for a write that goes on, */
 #define PORT_REPORT_GOES_ON 0x103ul  /* and what its record has until the end; then 0, or why not */
 #define PORT_REPORT_LAST_MS 100      /* how long the last reports are waited for */
-#define PORT_REPORT_LONGEST_MS 2000  /* a report that takes longer is taken back */
+#define PORT_REPORT_LONGEST_MS 2000  /* after this long, ask to take the report back */
 #define PORT_REPORT_SILENT_MS 2000   /* so long without a report from one that has many a second: it is gone */
 
 /* ---- the system's calls, found by name ---- */
@@ -246,7 +246,7 @@ static int port_report_compare(struct port_report_pad *pad, const struct port_re
 			__atomic_store_n(&pad->apart, 1, __ATOMIC_RELAXED);
 		return 0;
 	}
-	/* a copy has as many presses as this one, give or take the one on its way */
+	/* a copy gains as many presses as this one, give or take the one on its way */
 	port_windows_gamepad_like(NULL, pad->like, &when, &theirs);
 	if (pad->distance < pad->least)
 		pad->least = pad->distance;
@@ -261,7 +261,7 @@ static int port_report_compare(struct port_report_pad *pad, const struct port_re
 		pad->like_before = pad->like;
 	}
 	pad->pushed += pad->push;
-	return ++pad->shared >= PORT_REPORT_SHARED_MOST && pad->pushed >= PORT_REPORT_PUSHED_MOST;
+	return ++pad->shared >= PORT_REPORT_SHARED_LEAST && pad->pushed >= PORT_REPORT_PUSHED_LEAST;
 }
 
 /* the pad gives its port to the gamepad of the library that it is */
@@ -557,8 +557,9 @@ static int port_report_busy(struct port_report_pad *pad, int *taken)
 	return 0;
 }
 
-/* the same, but waits for the end (by the clock: a sleep of a millisecond can
-   take sixteen) */
+/* Waits for the pad's pending write to finish or for the deadline MILLISECONDS
+   away to pass and returns 1 if it is still busy. Uses the clock because a
+   sleep of a millisecond can take sixteen. */
 static int port_report_busy_for(struct port_report_pad *pad, int milliseconds)
 {
 	const struct timespec step = {0, 1000000L};
@@ -587,18 +588,18 @@ static void port_report_pad_off(struct port_report_pad *pad)
 	}
 }
 
-/* the pad takes nothing: 1 when that is the last time it is asked */
-static int port_report_refused(struct port_report_pad *pad)
+/* the pad has not taken a report for its motors; after so many it is asked no
+   more */
+static void port_report_refused(struct port_report_pad *pad)
 {
 	if (pad->refused + 1 < PORT_REPORT_REFUSED_MOST)
 	{
 		pad->refused++;
-		return 0;
+		return;
 	}
 	__atomic_store_n(&pad->refused, PORT_REPORT_REFUSED_MOST, __ATOMIC_RELAXED);
 	fprintf(stderr, "port runtime: gamepads: the %s (%04lx:%04lx) refuses what its motors are sent; it does "
 		"not rumble\n", pad->kind->name, pad->model >> 16, pad->model & 0xffff);
-	return 1;
 }
 
 /* the next report of a pad's start-up or for its lamps: 1 while there is one,
@@ -622,50 +623,38 @@ static int port_report_begin(struct port_report_pad *pad, int port, long long no
 	return length >= 0;
 }
 
-/* what one pad has to be sent now; the sending lock held */
-static void port_report_pad_send(struct port_report_pad *pad, long long now)
+/* what became of a pad's last report; 0 while the pad is busy with it. The
+   sending lock held */
+static int port_report_settled(struct port_report_pad *pad, int silent, long long now)
 {
-	unsigned short strong = 0, weak = 0;
-	unsigned long length;
-	int port, open, silent, speeds, taken, waited;
-	pthread_mutex_lock(&port_report_lock);
-	open = pad->open && !pad->ended;
-	pthread_mutex_unlock(&port_report_lock);
-	if (!open)
-		return;
-	if (port_gamepad_ending())
-	{
-		/* the last reports it gets from this program */
-		pad->ended = 1;
-		port_report_pad_off(pad);
-		return;
-	}
-	/* A reader in the middle of a report gets to finish first. */
-	if (pthread_mutex_trylock(&port_report_turn_lock) != 0)
-		return;
-	silent = port_report_is_silent(pad, now);
-	port = port_report_front(pad)->port;
-	pthread_mutex_unlock(&port_report_turn_lock);
-	waited = pad->waits;
+	const int waited = pad->waits;
+	int taken;
 	if (port_report_busy(pad, &taken))
 	{
 		if ((silent || now - pad->waits_since > PORT_REPORT_LONGEST_MS) && port_report_calls.cancel)
 			port_report_calls.cancel(pad->out, (void *)pad->progress);
-		return;
+		return 0;
 	}
-	if (waited && taken && pad->waits_motors)
-		pad->refused = 0;
-	if (!taken && pad->waits_motors)
+	if (pad->waits_motors && !taken)
 	{
 		/* (the speeds are what they were) */
 		__atomic_store_n(&pad->sent, pad->sent_before, __ATOMIC_RELAXED);
 		pad->sent_at = 0;
-		if (port_report_refused(pad))
-			return;
+		port_report_refused(pad);
 	}
-	if (silent || pad->refused >= PORT_REPORT_REFUSED_MOST || port_report_begin(pad, port_gamepad_seat(port), now))
-		return;
-	/* (one whose port another has now: its motors stop) */
+	else if (pad->waits_motors && waited)
+		pad->refused = 0;
+	return 1;
+}
+
+/* the motor speeds that the game wants at a port, or none for a pad whose port
+   another has now: sent when they are others than the last ones, and again while
+   they are held. The sending lock held */
+static void port_report_send_speeds(struct port_report_pad *pad, int port, long long now)
+{
+	unsigned short strong = 0, weak = 0;
+	unsigned long length;
+	int speeds;
 	if (port >= 0)
 		port_gamepad_rumble(port, &strong, &weak);
 	speeds = (strong >> 8) << 8 | weak >> 8;
@@ -686,6 +675,33 @@ static void port_report_pad_send(struct port_report_pad *pad, long long now)
 	}
 	else if (pad->out)
 		port_report_refused(pad);
+}
+
+/* what one pad has to be sent now; the sending lock held */
+static void port_report_pad_send(struct port_report_pad *pad, long long now)
+{
+	int port, open, silent;
+	pthread_mutex_lock(&port_report_lock);
+	open = pad->open && !pad->ended;
+	pthread_mutex_unlock(&port_report_lock);
+	if (!open)
+		return;
+	if (port_gamepad_ending())
+	{
+		/* the last reports it gets from this program */
+		pad->ended = 1;
+		port_report_pad_off(pad);
+		return;
+	}
+	/* A reader in the middle of a report gets to finish first. */
+	if (pthread_mutex_trylock(&port_report_turn_lock) != 0)
+		return;
+	silent = port_report_is_silent(pad, now);
+	port = port_report_front(pad)->port;
+	pthread_mutex_unlock(&port_report_turn_lock);
+	if (port_report_settled(pad, silent, now) && !silent && pad->refused < PORT_REPORT_REFUSED_MOST &&
+		!port_report_begin(pad, port_gamepad_seat(port), now))
+		port_report_send_speeds(pad, port, now);
 }
 
 void port_report_pads_send(void)
@@ -726,7 +742,7 @@ static void port_report_close(struct port_report_pad *pad)
 	pad->ended = 1;
 	if (pad->out)
 	{
-		/* (a report it still had is over before its room is used again) */
+		/* (give a report it still had a second to finish before its room is used again) */
 		if (pad->waits && port_report_calls.cancel)
 			port_report_calls.cancel(pad->out, (void *)pad->progress);
 		port_report_busy_for(pad, 10 * PORT_REPORT_LAST_MS);
@@ -742,6 +758,21 @@ static void port_report_close(struct port_report_pad *pad)
 	pthread_mutex_lock(&port_report_turn_lock);
 	port_report_out(pad, 1);
 	pthread_mutex_unlock(&port_report_turn_lock);
+}
+
+/* a report of this number has come: the pad is within reach, and one of the steady
+   ones has to be followed by more. The turn lock held */
+static void port_report_heard(struct port_report_pad *pad, unsigned char number)
+{
+	if (number == pad->kind->steady[0] || number == pad->kind->steady[1])
+		pad->heard = (unsigned)port_report_milliseconds() | 1;
+	else if (number == pad->kind->short_report && pad->heard)
+	{
+		/* A power cycle can finish before the timeout. Short
+		   reports on their own need no timer. */
+		pad->silent = 1;
+		pad->heard = 0;
+	}
 }
 
 static void *port_report_thread(void *argument)
@@ -763,17 +794,7 @@ static void *port_report_thread(void *argument)
 		pthread_mutex_lock(&port_report_turn_lock);
 		result = got ? pad->kind->read(pad, report, got, &state) : PORT_REPORT_UNREADABLE;
 		if (result != PORT_REPORT_UNREADABLE)
-		{
-			if (report[0] == pad->kind->steady[0] || report[0] == pad->kind->steady[1])
-				pad->heard = (unsigned)port_report_milliseconds() | 1;
-			else if (report[0] == pad->kind->short_report && pad->heard)
-			{
-				/* A power cycle can finish before the timeout. Short
-				   reports on their own need no timer. */
-				pad->silent = 1;
-				pad->heard = 0;
-			}
-		}
+			port_report_heard(pad, report[0]);
 		switch (result)
 		{
 		case PORT_REPORT_READ:
@@ -800,8 +821,8 @@ static void *port_report_thread(void *argument)
 	return NULL;
 }
 
-/* opens a pad and starts its thread: 1, 0 when another program keeps the
-   pad for itself, or -1 for any other reason */
+/* opens a pad and starts its thread: 1, 0 when the pad cannot be opened,
+   or -1 for a failure after opening */
 static int port_report_open(struct port_report_pad *pad)
 {
 	unsigned short path[PORT_HOST_PAD_NAME];
@@ -898,7 +919,7 @@ static struct port_report_pad *port_report_new(const struct port_host_pad *found
 	return pad;
 }
 
-/* says once of each pad that another program keeps it */
+/* says once of up to PORT_REPORT_PADS different paths that another program keeps the pad */
 static void port_report_tell_kept(const struct port_host_pad *found, const struct port_report_kind *kind)
 {
 	static char told[PORT_REPORT_PADS][PORT_HOST_PAD_NAME];

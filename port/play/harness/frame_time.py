@@ -63,7 +63,7 @@ def frame_time(samples, progress, start, end=None):
     for r in rows:
         at, chain = place(r.get("at", "")), chain_places(r.get(CALLS, ""))
         chain = ([at] if "function" in at else []) + chain
-        # Count each game function once per sample, keeping its innermost occurrence for the depth calculation.
+        # Count each short game function name once per sample, keeping its innermost occurrence for the depth calculation.
         names = {}
         for i, p in enumerate(chain):
             if is_game(p):
@@ -84,12 +84,12 @@ def frame_time(samples, progress, start, end=None):
                 for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP]]
 
     # List functions present in at least 95% of samples separately, outermost first.
-    always = sorted((k for k, v in under.items() if v >= 0.95 * n), key=lambda k: depth[k])
-    for k in always:
+    nearly_always = sorted((k for k, v in under.items() if v >= 0.95 * n), key=lambda k: depth[k])
+    for k in nearly_always:
         del under[k]
     return {"from": start, "to": end, "seconds": round(seconds, 2), "frames": frames,
             "frames per second": round(frames / seconds, 2), "ms per frame": round(a_frame, 1), "samples": n,
-            "in every sample": always, "doing": table(doing), "under game function": table(under),
+            "in 95% of the samples or more": nearly_always, "doing": table(doing), "under game function": table(under),
             "game call into the port": table(calls), "innermost port function": table(inner)}
 
 
@@ -98,8 +98,9 @@ def frame_time_text(ft):
     lines = ["time per frame (the main thread's samples from %.1f to %.1f s of the run: %d frames in %.1f s, %.2f a "
              "second, %.1f ms each; %d samples):" % (
         ft["from"], ft["to"], ft["frames"], ft["seconds"], ft["frames per second"], ft["ms per frame"], ft["samples"])]
-    if ft["in every sample"]:
-        lines.append("  in 95%% of the samples or more (outermost first): %s" % " -> ".join(ft["in every sample"]))
+    nearly_always = ft["in 95% of the samples or more"]
+    if nearly_always:
+        lines.append("  in 95%% of the samples or more (outermost first): %s" % " -> ".join(nearly_always))
     for title, group in (("what the main thread was doing", "doing"),
                          ("under each game function (inclusive)", "under game function"),
                          ("the game's call into the port (game function+offset -> port function called)",

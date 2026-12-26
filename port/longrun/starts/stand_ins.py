@@ -1,4 +1,5 @@
-"""Build the libraries in host/ that simulate a clock jump or a sound card disconnect on Linux and under Wine."""
+"""Build the libraries from host/ that simulate a clock jump, a sound card disconnect or gamepads (pads.py) on Linux and under
+Wine."""
 
 import argparse
 import importlib.util
@@ -8,12 +9,15 @@ import re
 import subprocess
 import sys
 
+import pads
+
 HOST = pathlib.Path(__file__).resolve().parents[1] / "host"
 ROOT = HOST.parents[2]
 
 
 def build(out):
-    """Build the 32-bit Linux card.so and clock.so in OUT."""
+    """Build the 32-bit Linux card.so, clock.so and stand_in_pads.so in OUT."""
+    pads.build(str(out))
     flags = ["clang", "--target=i686-linux-gnu", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra", "-Werror",
              "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64"]
     subprocess.run(flags + ["-std=c99", "-DSTAND_IN_PULSE", str(HOST / "stand_in_card.c"),
@@ -42,41 +46,47 @@ def quiet(command):
     return p.stdout
 
 
+GAMEPAD_CALLS = {"XInputGetState": "_stand_in_state@8", "XInputSetState": "_stand_in_motors@8"}
+
+
 def build_windows(out):
-    """Build card.dll for Windows wave output and clock64.so for Wine's 64-bit processes, including its server."""
+    """Build card.dll for Windows wave output, gamepads.dll for its gamepads, and clock64.so for Wine's 64-bit
+    processes, including its server."""
     probe, sound = load("probe", ROOT / "port" / "probe.py"), \
         load("sound_test_build", ROOT / "port" / "sound" / "test_build.py")
     tools, libraries = probe.windows_tools(), probe.windows_dll_dir(argparse.Namespace(windows_dlls=None))
     if not tools or not libraries:
-        sys.exit(
-            "port/longrun: the stand-in card for Windows needs lld-link, llvm-readobj, llvm-dlltool and a folder of 32-bit "
-            "Windows DLLs")
+        sys.exit("port/longrun: the stand-ins for Windows need lld-link, llvm-readobj, llvm-dlltool and a folder of 32-bit "
+                 "Windows DLLs")
 
     quiet(["clang", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra", "-Werror", "-std=gnu99",
            HOST / "stand_in_clock.c", "-o", out / "clock64.so", "-ldl"])
 
     layer = probe.load_runtime_test().WINDOWS_HOST_LAYER
-    card, host = out / "card.obj", [out / name.replace(".c", ".obj") for name in layer]
-    quiet(probe.WINDOWS_PORT_CC + ["-I" + probe.WINDOWS_HOST_HEADERS, "-DSTAND_IN_WAVE",
-                                   "-c", HOST / "stand_in_card.c", "-o", card])
+    host = [out / name.replace(".c", ".obj") for name in layer]
     for name, made in zip(layer, host):
         quiet(probe.WINDOWS_START_CC + ["-c", "port/runtime/" + name, "-o", made])
 
-    # Export only the sound test's entry points that this card defines.
-    symbols = quiet([tools["nm"], card]).splitlines()
-    card_functions = {line.split()[-1] for line in symbols if " T " in line}
-    symbols += quiet([tools["nm"], *host]).splitlines()
+    # Each library's source, with its flags, and the calls it may answer: {the system's name: the function}.
+    libraries_made = {"card": (["-DSTAND_IN_WAVE", HOST / "stand_in_card.c"], sound.WINDOWS_STAND_IN_EXPORTS),
+                      "gamepads": ([HOST / "stand_in_pads_windows.c"], GAMEPAD_CALLS)}
+    objects = {name: out / (name + ".obj") for name in libraries_made}
+    for name, (source, _) in libraries_made.items():
+        quiet(probe.WINDOWS_PORT_CC + ["-I" + probe.WINDOWS_HOST_HEADERS, *source, "-c", "-o", objects[name]])
+
+    symbols = quiet([tools["nm"], *objects.values(), *host])
     # Imported symbols encode the argument size in bytes after @.
-    wanted = dict(re.findall(r" U __imp__(\w+)@(\d+)$", "\n".join(symbols), re.M))
+    wanted = dict(re.findall(r" U __imp__(\w+)@(\d+)$", symbols, re.M))
     imports = [import_library(out, tools, name, os.path.join(libraries, name + ".dll"),
                               {} if name == "msvcrt" else wanted)
                for name in ("msvcrt",) + tuple(probe.WINDOWS_DECORATED_LIBRARIES)]
-    exports = ["/EXPORT:%s=%s" % (name, at)
-               for name, at in sorted(sound.WINDOWS_STAND_IN_EXPORTS.items()) if at in card_functions]
-
-    quiet([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/SAFESEH:NO",
-           "/OUT:%s" % (out / "card.dll")] +
-          exports + [card, *host] + imports)
+    for name, (_, calls) in libraries_made.items():
+        # Export only the entry points that this library defines.
+        defined = set(re.findall(r" T (\S+)$", quiet([tools["nm"], objects[name]]), re.M))
+        exports = ["/EXPORT:%s=%s" % (call, at) for call, at in sorted(calls.items()) if at in defined]
+        quiet([tools["lld"], "/NOLOGO", "/MACHINE:X86", "/DLL", "/NOENTRY", "/NODEFAULTLIB", "/SAFESEH:NO",
+               "/OUT:%s" % (out / (name + ".dll"))] +
+              exports + [objects[name], *host] + imports)
 
 
 def import_library(out, tools, name, dll, wanted):

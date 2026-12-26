@@ -26,7 +26,7 @@ class LevelScripts:
         return self.threads, self.read_at
 
     def game_time(self):
-        """The world's game time as of the newest read; None for a world without one."""
+        """The world's current game time, or None before the first read or for a world without one."""
         return self.world.game_time() if self.read_at is not None and hasattr(self.world, "game_time") else None
 
 
@@ -82,8 +82,9 @@ class LevelWatcher:
 
 class LevelWorld(VolumeWorld):
     """VolumeWorld as another level: its trigger volumes BOXES ({index: (centre, turn, extents, object name)}), an opening
-    scene whose camera is 30 away from the player until SCENE_END, and a script (40) that waits on the volumes of WAITS in
-    turn (each a test of function 34 on the volume's index, inside a wait of function 20), each passed once the unit has been
+    scene whose camera is 30 along x and 5 above the eyes until SCENE_END, and a script (40) that waits on the volumes of
+    WAITS in turn (each a test of function 34 on the volume's index, inside a wait of function 21), each passed once the
+    unit has been
     inside its box 2 s; a thread of another script (41) sleeps all the while."""
 
     def __init__(self, start, boxes, waits, scene_end=20.0, also=None, **world):
@@ -141,13 +142,21 @@ class LevelWorld(VolumeWorld):
 
 def answer_of(w, watcher=LevelWatcher, scripts_every=2.0, **kw):
     """A level answer that reads the world W by the class WATCHER, its scripts each SCRIPTS_EVERY seconds."""
-    return level.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, LevelScripts(w, scripts_every), watcher(w), **kw)
+    cols = {role: VOLUME_COLS[role] for role in ("point", "direction", "unit centre")}
+    return level.LevelAnswer(cols, LevelScripts(w, scripts_every), watcher(w), **kw)
+
+
+def still_answer():
+    """A level answer of no run, to ask by hand; it keeps no rows."""
+    lv = answer_of(LevelWorld([0.0, 0.0, 1.6], {15: ((8.0, -3.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, (15,)))
+    lv._row = lambda *args: None
+    return lv
 
 
 def play(w, lv, limit, read_every=0.5, begins=0.0, over=lambda: False):
     """The world W played to LIMIT seconds, or until OVER() is so, with the level answer LV at the pad from the second BEGINS
     on: behind a view answer whose device answer is done and whose volume answer is at another level, which it gives back.
-    The watches are read each READ_EVERY seconds."""
+    The watches are read at the first frame and then at intervals of at least READ_EVERY seconds."""
     w.yaw = 0.0
     d, v = device.DeviceAnswer(dict(DEVICE_COLS)), volume.VolumeAnswer(dict(VOLUME_COLS))
     d.state, d.set_at, v.state = "done", 0.0, "another level"
@@ -179,7 +188,7 @@ def level_world_run(limit=500.0, boxes=None, waits=(9, 12), scene_end=20.0, also
 class StandWorld(LevelWorld):
     """LevelWorld whose script 40 may wait on a far machine between its volume waits (a step "machine" in WAITS): a thread
     under a sleep until whose condition is function 18 on function 257 of object name 467, the machine's position at 0.1 or
-    under (script 334). The machine moves only while the player stays within STAY of where that wait began (the game updates
+    under. The machine moves only while the player stays within STAY of where that wait began (the game updates
     it only while its cluster is active); it gets there after SECONDS of that. MOVES counts the reads the player spent away
     during the wait."""
 
@@ -193,7 +202,7 @@ class StandWorld(LevelWorld):
 
     def read(self):
         if self.waits and (self.waits[0] == "structure" or (self.on_global and self.waits[0] == "machine")):
-            # the level's structure changes once the player is in the other script's volume
+            # the structure or global wait passes once the player is in the other script's volume
             VolumeWorld.read(self)
             if self.also and self.inside_box(self.also[1]):
                 self.passed.append((self.waits.pop(0), round(self.t, 1)))
@@ -215,7 +224,7 @@ class StandWorld(LevelWorld):
 
     def threads(self):
         if self.waits and self.waits[0] == "structure":
-            # script 337 at its end: a sleep until function 13 of function 510 and 2
+            # script 40: a sleep until function 13 of function 510 and 2
             return [(0x00280000, 40, 13, ("call", 13, None, [("call", 510, None, []), ("value", 5, 2)]), 0,
                      [13, 21, 0]),
                     (0x002a0002, self.also[0], 33, ("call", 33, None, [
@@ -316,7 +325,7 @@ class StairWorld(WallWorld):
 def stair_level(shift=(0.0, 0.0), island=True):
     """A stand-in level in the shape the runs' records give the room of the next level's volume 7 (no number of it is the
     level's): an upper floor 2.0 above the lowest one, the waited box on its edge and partly over the lower floor; beside the
-    box a stair of two flights 1.1 wide, the lower one rising away from the box to a landing 1.0 up (a second lower flight
+    box a stair of two flights 1.15 wide, the lower one rising away from the box to a landing 1.0 up (a second lower flight
     comes up to the landing from the far side), the upper one coming back beside it to the upper floor; and a platform 0.5
     high between the player's start and the box, got onto by a ramp on its far side. SHIFT moves the whole level, so the
     search's grid lies otherwise on it. Gives level_world_run's settings: boxes, walls, surfaces, holes, and the player's
@@ -330,7 +339,7 @@ def stair_level(shift=(0.0, 0.0), island=True):
         return ((x0 + sx, y0 + sy), (x1 + sx, y1 + sy))
     north, south = r(-1.7, 0.2, 0.3, 1.35), r(-3.9, 0.2, -2.7, 1.35)
     landing, upper, deck = r(-2.7, 0.2, -1.7, 2.5), r(-1.7, 1.35, 0.0, 2.5), r(0.0, 1.35, 6.0, 8.0)
-    surfaces = [(north, (1.15, -0.5, 0.0)),         # 0.15 at its foot (a first stair), 1.0 at the landing
+    surfaces = [(north, (1.15, -0.5, 0.0)),         # 0.15 at its foot (a first stair), 1.15 at the landing
                 (south, (0.1, 0.75, 0.0)),          # 0.1 at its foot, 1.0 at the landing
                 (landing, (1.0, 0.0, 0.0)),
                 (upper, (1.0, 1.0 / 1.7, 0.0)),     # 1.0 at the landing, 2.0 at the upper floor
@@ -346,11 +355,51 @@ def stair_level(shift=(0.0, 0.0), island=True):
         block, ramp = r(-3.0, -4.0, 3.0, -1.0), r(-4.0, -4.0, -3.0, -1.0)
         surfaces += [(block, (0.5, 0.0, 0.0)), (ramp, (0.0, 0.5, 0.0))]
         holes += [block, ramp]
-    # the box as the level's: 2.02 by 3.18 by 1.42, the upper floor 0.37 above its floor (the unit's centre is 1.0 above the
-    # ground it stands on)
+    # the box as the level's: 2.02 by 3.18 by 1.42, its floor 0.63 above the upper floor (the unit's center is 1.0 above
+    # the ground it stands on)
     boxes = {7: ((1.01 + sx, 1.59 + sy, 3.34), 0.0, (2.02, 3.18, 1.42), 0xffff)}
     return {"boxes": boxes, "walls": tuple(walls), "surfaces": surfaces, "holes": holes,
             "start": [-1.4 + sx, -4.8 + sy, 1.6]}
+
+
+class StructureWorld(LevelWorld):
+    """LevelWorld with the level's structure index and its table of structure changes: TABLE is [(volume, from, to)], NOW the
+    index of the current structure. Once script 40's volume waits are passed it waits on the structure index (a sleep until
+    function 13 of function 510 and WANTED) until the index is WANTED or more. The index changes to a row's other structure
+    in the read that finds the unit inside the row's volume while the row's structure is the current one (not for a volume in
+    DEAD); CHANGED lists the rows taken. With EARLY, script 44 waits on the index from the level's start. With FINISHED,
+    script 40's thread stays in the list once the index is WANTED, its sleep -1; with LOOP, script 44 then waits for the
+    index to be 0 again (a script that waits on it in a loop)."""
+
+    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, table=(), wanted=2, dead=(), early=False,
+                 finished=False, loop=False, **world):
+        LevelWorld.__init__(self, start, boxes, waits, scene_end, also, **world)
+        self.table, self.wanted, self.now, self.changed = [tuple(r) for r in table], wanted, 0, []
+        self.dead, self.early, self.finished, self.loop = set(dead), early, finished, loop
+
+    def read(self):
+        LevelWorld.read(self)
+        for k, (vol, a, b) in enumerate(self.table):
+            if a == self.now and vol not in self.dead and self.inside_box(vol):
+                self.now = b
+                self.changed.append((k, round(self.t, 1)))
+                break
+
+    def threads(self):
+        got = LevelWorld.threads(self)
+        wait = ("call", 13, None, [("call", 510, None, []), ("value", 5, self.wanted)])
+        if self.now < self.wanted:
+            if self.early:
+                got.append((0x002c0004, 44, 13, wait, 0, [13, 21, 0]))
+            if not self.waits:
+                got.insert(0, (0x00280000, 40, 13, wait, 0, [13, 21, 0]))
+        else:
+            if self.finished:
+                got.insert(0, (0x00280000, 40, None, None, -1, []))
+            if self.loop:
+                back = ("call", 13, None, [("call", 510, None, []), ("value", 5, 0)])
+                got.append((0x002c0004, 44, 13, back, 0, [13, 21, 0]))
+        return got
 
 
 class BackWorld(LevelWorld):
@@ -384,8 +433,8 @@ class BackWorld(LevelWorld):
 
 
 class SaveWorld(BackWorld):
-    """BackWorld whose level can be saved and quit: the pause screen's presses (run.SAVE_QUIT) leave the level 5 s after
-    their last (its trigger volumes are then the menu's), the two of run.SAVE_AGAIN bring it back 10 s after theirs, 300
+    """BackWorld whose level can be saved and quit: the pause screen's presses (saves.SAVE_QUIT) leave the level 5 s after
+    their last (its trigger volumes are then the menu's), the two of saves.SAVE_AGAIN bring it back 10 s after theirs, 300
     ticks before it was left, the unit where it stood. DEAF: that many quits do nothing (a scene's)."""
 
     def __init__(self, *args, deaf=0, menu=0.0, **world):

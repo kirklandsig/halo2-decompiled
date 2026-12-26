@@ -21,11 +21,11 @@ from .scripts import script_bodies
 from .streams import FileLines, say_data_line
 from .watches import watch_file_of
 from .windows_objects import (
-    WINDOWS_BASE, WINDOWS_GLOBAL_FLOOR, WINDOWS_PORT_OBJECTS, WindowsCode, windows_elf_name, windows_map
+    WINDOWS_BASE, WINDOWS_GLOBAL_DEFAULT_SIZE, WINDOWS_PORT_OBJECTS, WindowsCode, windows_elf_name, windows_map
 )
 from .windows_places import (
-    WINDOWS_CRASH_RE, WINDOWS_PLACE_RE, WINDOWS_PLACES_FILE_SETTING, WINDOWS_STACK_WORDS_SETTING, WindowsPlaceRequests,
-    windows_exception_words, windows_request_lists, windows_thread_places
+    WINDOWS_CRASH_RE, WINDOWS_FRAMES_RE, WINDOWS_PLACE_RE, WINDOWS_PLACES_FILE_SETTING, WINDOWS_STACK_WORDS_SETTING,
+    WindowsPlaceRequests, fuller_stack, windows_exception_words, windows_request_lists, windows_thread_places
 )
 from .windows_samples import WindowsProgressReader, WindowsSampler, windows_progress_fields
 from .windows_stand_ins import WINDOWS_MISSING_RE, windows_standins_text
@@ -52,7 +52,7 @@ def windows_log_cut(outs, errs, wine_errs=None):
 
 
 def windows_run_log(outs, errs, wine_errs=None):
-    """windows/run.log's text after the run's line: the last RUN_LOG_KEEP characters of each stream under a plain '--- '
+    """windows/run.log's text after the run's line: up to RUN_LOG_KEEP characters from each stream's end under a plain '--- '
     heading, by which other programs find the whole ones in the run's folder."""
     tail = "\n--- Wine's own standard error\n%s\n" % log_tail(wine_errs) if wine_errs is not None else ""
     return "--- standard output\n%s\n--- standard error\n%s\n%s" % (log_tail(outs), log_tail(errs), tail)
@@ -78,8 +78,8 @@ def windows_end_kind(missing, crashed, interrupted, waited_out, status, said_sti
 
 
 def missing_kinds(windows, library):
-    """([(mangled, plain, group)] of the functions a program lacks, [(mangled, bytes)] of its globals), told apart, and sized, by
-    their Linux objects."""
+    """([(mangled, plain, group)] of the functions a program lacks, [(mangled, bytes)] of its globals), imports left out.
+    Their Linux objects tell them apart and give their sizes where known."""
     kinds, sizes = {}, {}
     for symbols in windows.link.tables.values():
         for name, kind, size in symbols:
@@ -93,7 +93,7 @@ def missing_kinds(windows, library):
             continue
         if kinds[name] in "DBRGSCV" if name in kinds else \
                 row.mangled.startswith("?") and (MS_DATA_RE.match(row.mangled) or "(" not in row.name):
-            variables.append((row.mangled, max(16, sizes.get(name) or WINDOWS_GLOBAL_FLOOR)))
+            variables.append((row.mangled, max(16, sizes.get(name) or WINDOWS_GLOBAL_DEFAULT_SIZE)))
         else:
             functions.append((row.mangled, row.name, row.group))
     return functions, variables
@@ -113,7 +113,7 @@ class WindowsRun:
         self.rows.append(tuple(cells) + ("",) * (5 - len(cells)))
 
     def link_with_stand_ins(self):
-        """The program for the first C library with a stand-in for every name it lacks; returns why there is none, or None."""
+        """The program for the first C library with stand-ins for missing names except imports. Returns why it fails, or None."""
         library, files = self.windows.libraries[0], self.windows.files
         functions, variables = missing_kinds(self.windows, library)
         source, obj = self.out / "stand-ins.c", self.out / "stand-ins.obj"
@@ -186,8 +186,8 @@ class WindowsRun:
     def run_on_desktop(self, wine, env, told, fixed_addresses):
         """--windows-desktop: on a desktop of Wine's own with no display driver, where its windows open and nothing reaches a
         display. Its output and status come back through files; the status is waited for up to the time limit and
-        WINDOWS_DESKTOP_GRACE more. The program is then an orphan a few processes down, so link.py is made its parent while it
-        runs: a system may let a process read only its descendants' memory."""
+        WINDOWS_DESKTOP_GRACE more. The program is then an orphan a few processes down, so when reading its memory link.py
+        tries to become its parent. A system may let a process read only its descendants' memory."""
         for name in WINDOWS_DESKTOP_UNSET:
             env.pop(name, None)
         self.desktop = "halo2-port-run-%d" % os.getpid()
@@ -224,8 +224,9 @@ class WindowsRun:
     # ---- the report
 
     def read_streams(self):
-        """The streams. The threads' places the samples asked for stay out of the report and the log, a line in the place of
-        each list: samples.tsv has them."""
+        """Reads the program's standard output and error for the report and log.
+        A single line replaces each list of thread locations requested by the sampler.
+        run/stderr.txt has all the lists, samples.tsv only those used in samples."""
         self.text = self.text_of(self.out_file)
         self.lists, self.errors = windows_request_lists(self.text_of(self.err_file), lambda l: (
             "(port/link.py: the threads' places at request %d, %d lines, left out here: windows/run/stderr.txt has them, "
@@ -258,16 +259,19 @@ class WindowsRun:
         return "stopped at the first missing function: %s (%s), called from %s" % (*m.group(2, 1), caller)
 
     def say_crash(self, m):
-        """The start-up's crash report: its line, and the list of threads behind it, which begins with the one that crashed and
-        has more of its stack."""
-        at, base, words = int(m.group(2), 16), int(m.group(3), 16), windows_exception_words(m.group(1))
+        """Reports where the program crashed and which functions called it.
+        The first thread in the start-up's list is the one that crashed and can give more of its stack."""
+        at, base, exception = int(m.group(2), 16), int(m.group(3), 16), windows_exception_words(m.group(1))
         thread = WINDOWS_PLACE_RE.search(self.both, m.end())
-        stack = thread.group(7) if thread and thread.group(3) == m.group(2) else m.group(6)
+        words = (thread.group(7) or "").split() if thread and thread.group(3) == m.group(2) else []
+        stack = [int(word, 16) for word in fuller_stack(words, (m.group(6) or "").split())]
+        chain = WINDOWS_FRAMES_RE.search(self.both, m.end())
+        frames = [int(word, 16) for word in chain.group(1).split()] if chain else []
         said = "crashed (exception 0x%s%s) at %s%s" % (
-            m.group(1), ", " + words if words else "", self.place(at, base), ", %s 0x%s" % m.group(4, 5) if m.group(4) else "")
+            m.group(1), ", " + exception if exception else "", self.place(at, base),
+            ", %s 0x%s" % m.group(4, 5) if m.group(4) else "")
         self.row("crash", m.group(1), said)
-        callers = [self.place(caller - 1, base) for caller, _ in self.code.callers_among(
-            [int(word, 16) for word in (stack or "").split()], at)]
+        callers = [self.place(caller - 1, base) for caller, _ in self.code.callers_by_frames(stack, frames, at)]
         for caller in callers:
             self.row("stack", "", caller)
         return said + ("; called from (innermost first): " + " <- ".join(callers[:4]) if callers else "")
@@ -295,7 +299,8 @@ class WindowsRun:
                      if self.whole_status is None else "the program's status 0x%08X" % self.whole_status)
 
     def say_streams(self, cut):
-        """What the streams say beside the end: the gamepad's steps, the game's data, the threads' places at the time limit."""
+        """What the streams say beside the end: the gamepad's steps, the game's data, the threads' places at the time limit
+        or at a crash."""
         steps = RUNTIME_PAD_RE.findall(self.both)
         if steps:
             self.row("pad", "runtime", "%d lines; last: %s" % (len(steps), steps[-1]))
@@ -365,7 +370,7 @@ class WindowsRun:
             shutil.rmtree(self.root, ignore_errors=True)
 
     def report(self):
-        """Writes windows/run.log and run.txt; returns the summary's line."""
+        """Writes windows/run.log and run.txt, removes run files unless kept and returns the summary's line."""
         self.read_streams()
         cut = self.write_log()
         self.say_end()

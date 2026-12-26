@@ -61,7 +61,7 @@ enum	/* milliseconds, but for the number of turns */
 };
 static const real VOICE_EDGE = 1.0f;	/* how far inside or outside a talker's reach a listener is put */
 static const real VOICE_MARGIN = 0.25f;	/* and who is nearer to its edge than this is neither */
-/* how far a place must be from every other player and from every place given
+/* how far a place must be from every other player but the talker and from every place given
    before it in the same turn, or two listeners stand in one spot */
 static const real VOICE_APART = 2.0f;
 
@@ -72,8 +72,7 @@ static bool voice_radio_down;	/* this copy's gamepad holds the white button now 
 /* whether this copy's player is the one on the second team: the last client's */
 static bool radio_alone(void)
 {
-	return voice_radio && members_expected > 2 && who[1] != 'h' &&
-		port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
+	return voice_radio && members_expected > 2 && this_is_the_last_client();
 }
 
 /* how far a talker's voice goes in a game, as
@@ -111,8 +110,8 @@ struct s_voice_heard
 	unsigned int lost;	/* numbers missing between them */
 	unsigned int swapped;	/* frames that came after a later one */
 	unsigned int changed;	/* frames that are not the headset's */
-	unsigned int first;	/* the first number, and the last, when there is a frame */
-	unsigned int last;
+	unsigned int first;	/* the first number, and the highest, when there is a frame */
+	unsigned int highest_number;
 	unsigned int behind;	/* since the copy began: the most numbers a frame out of order was behind, */
 	unsigned int late;	/* and the most milliseconds */
 };
@@ -128,7 +127,7 @@ static void voice_since(const s_voice_mark *mark, long talker, s_voice_heard *he
 	heard->swapped = now.out_of_order - then->out_of_order;
 	heard->changed = now.unknown - then->unknown;
 	heard->first = now.first;
-	heard->last = now.last;
+	heard->highest_number = now.highest_number;
 	heard->behind = now.behind;
 	heard->late = now.late;
 	/* a frame out of order was counted as missing when the later one came */
@@ -213,98 +212,177 @@ static long speak_milliseconds;
 static bool speakers_asked;
 static long speak_lobby_talker = NONE;	/* a client: the player its game took as the talker in the lobby */
 
+/* what a copy saw of the host's talk in the lobby */
+struct s_speak_look
+{
+	long frames;		/* of the game, while it looked */
+	long marked;		/* those in which the game took another player as talking, */
+	long talker;		/* and which one, or NONE */
+	/* the speakers: each player's voice frames fed before the talk, the game's
+	   frames in which that player was on them, and the most samples that the
+	   voice source held */
+	unsigned int fed_before[SAMPLED_PLAYERS];
+	long on_frames[SAMPLED_PLAYERS];
+	unsigned int held_most[SAMPLED_PLAYERS];
+};
+
+/* the host speaks its file, and every copy goes on for VOICE_LOBBY_LISTEN after the talk */
+static void speak_and_look(bool hosting, s_speak_look *look)
+{
+	const unsigned int talk = (unsigned int)speak_milliseconds;
+	dword others = voice_get_player_mask() & ~voice_get_local_player_mask();
+	memset(look, 0, sizeof(*look));
+	look->talker = NONE;
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+		look->fed_before[i] = port_voice_speakers_fed((unsigned int)i);
+	unsigned int start = port_link_test_milliseconds(), now = start;
+	if (hosting)
+		port_voice_talk(0, 1);
+	for (; now - start < talk + VOICE_LOBBY_LISTEN; now = port_link_test_milliseconds())
+	{
+		if (now - start >= talk)
+			port_voice_talk(0, 0);
+		frame();
+		pace();
+		look->frames++;
+		for (long i = 0; !hosting && i < SAMPLED_PLAYERS; i++)
+		{
+			unsigned int held = port_voice_speakers_held((unsigned int)i);
+			if (others >> i & 1 && voice_player_is_speaking(i))
+			{
+				look->marked++;
+				look->talker = i;
+			}
+			look->on_frames[i] += port_voice_speakers_on((unsigned int)i) != 0;
+			if (held > look->held_most[i])
+				look->held_most[i] = held;
+		}
+	}
+	port_voice_talk(0, 0);	/* also when one long frame went over the whole listen: the talk in the map begins the file anew */
+}
+
+/* a client: what its speakers had of the talk, which the engine got GOT frames
+   of. A copy with a headset plays nothing on them */
+static void speak_on_the_speakers(const s_speak_look *look, unsigned int got, bool speakers)
+{
+	long talker = look->talker;
+	unsigned int fed = port_voice_speakers_fed((unsigned int)talker) - look->fed_before[talker];
+	unsigned int held = port_voice_speakers_held((unsigned int)talker);
+	printf("%sspeakers: the game had player %ld on them in %ld of %ld frames (on at the end: %d); %u of its frames were fed to "
+		"the voice source, which held at most %u samples and holds %u at the end\n", who, talker, look->on_frames[talker], look->frames,
+		port_voice_speakers_on((unsigned int)talker), fed, look->held_most[talker], held);
+	if (!speakers)
+		return;
+	check(look->on_frames[talker] > 0,
+		"speakers: with no headset the game plays the talker on the speakers (port 4's priority 0, voice_talker_apply_routes 0x57eb0)");
+	check(fed > 0 && fed >= got,
+		"speakers: every frame of the talk is fed to the sound device's voice source, decoded (sound_voice_feed)");
+	check(look->held_most[talker] > 0 && held == 0,
+		"speakers: and the voice source has played it all by the end (its mixer takes it: sound_voice_mix)");
+}
+
+/* a client: what it heard of the host */
+static void speak_was_heard(const s_speak_look *look, bool speakers)
+{
+	port_voice_heard heard;
+	memset(&heard, 0, sizeof(heard));
+	if (look->talker != NONE)
+		port_voice_heard_from((unsigned int)look->talker, &heard);
+	speak_lobby_talker = look->talker;
+	/* a copy with no headset counts the talk's frames as unknown ones, since
+	   they are not the scripted headset's (port_voice_hear) */
+	unsigned int got = speakers ? heard.frames + heard.unknown : heard.frames;
+	printf("%svoice: the %s got %u frames from player %ld (%u given up); the game took it as talking in %ld of %ld frames\n", who,
+		speakers ? "engine" : "earpiece", got, look->talker, heard.lost, look->marked, look->frames);
+	check(look->talker != NONE && got > 0, "voice: this copy hears the host speak, and its game takes it as talking");
+	if (look->talker != NONE)
+		speak_on_the_speakers(look, got, speakers);
+}
+
 static void speak_in_the_lobby(const char *directory)
 {
 	if (!speak_milliseconds)
 		return;
-	bool hosting = who[1] == 'h';
+	bool hosting = who[1] == 'h', speakers = speakers_asked && !hosting;
 	voice_wait_in_the_lobby(directory);
 	step("voice: the host speaks in the lobby");
-	bool speakers = speakers_asked && !hosting;
 	if (speakers)
 		check(g_voice_xhv.initialized && !g_voice_xhv.communicator_present[0],
 			"voice: this copy has no headset, and the game's voice is up (voice_xhv_create 0x55810)");
 	else
 		check(g_voice_xhv.initialized && g_voice_xhv.communicator_present[0],
 			"voice: the game has this copy's headset (voice_xhv_create 0x55810 reads it from the engine)");
-
-	/* what is counted: the frames of the game, those in which it took somebody as
-	   talking; and for each player on the speakers the frames fed before the
-	   talk, those of the game that found it on, and the most the voice source
-	   held */
-	dword all = voice_get_player_mask(), local = voice_get_local_player_mask();
-	long talker = NONE, marked = 0, count = 0;
-	unsigned int fed_before[SAMPLED_PLAYERS], held_most[SAMPLED_PLAYERS];
-	long on_frames[SAMPLED_PLAYERS];
-	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	unsigned int given = port_voice_captured(0);
+	s_speak_look look;
+	speak_and_look(hosting, &look);
+	if (!hosting)
 	{
-		fed_before[i] = port_voice_speakers_fed((unsigned int)i);
-		held_most[i] = 0;
-		on_frames[i] = 0;
+		speak_was_heard(&look, speakers);
+		return;
 	}
+	given = port_voice_captured(0) - given;
+	printf("%svoice: the microphone gave %u frames in %ld ms of talk\n", who, given, speak_milliseconds);
+	check(given > 0, "voice: the host's microphone has something to say");
+}
 
-	/* the talk and the listen */
-	s_voice_mark mark;
-	voice_mark(&mark);
+/* how often a copy's game took each player as talking in the lobby: while all
+   talk, and from a second after it on */
+struct s_lobby_talk
+{
+	long frames, late_frames;	/* the game's, in each of the two times */
+	long marked[SAMPLED_PLAYERS], late[SAMPLED_PLAYERS];
+};
+
+static void lobby_talk(s_lobby_talk *talk)
+{
+	memset(talk, 0, sizeof(*talk));
 	unsigned int start = port_link_test_milliseconds(), now = start;
-	if (hosting)
-		port_voice_talk(0, 1);
-	for (; now - start < (unsigned int)speak_milliseconds + VOICE_LOBBY_LISTEN; now = port_link_test_milliseconds())
+	port_voice_talk(0, 1);
+	for (; now - start < VOICE_LOBBY_TALK + VOICE_LOBBY_LISTEN; now = port_link_test_milliseconds())
 	{
-		if (now - start >= (unsigned int)speak_milliseconds)
+		bool talks = now - start < VOICE_LOBBY_TALK, late = now - start >= VOICE_LOBBY_TALK + 1000;
+		if (!talks)
 			port_voice_talk(0, 0);
 		frame();
 		pace();
-		count++;
-		for (long i = 0; !hosting && i < SAMPLED_PLAYERS; i++)
-		{
-			if ((all & (1 << i)) && !(local & (1 << i)) && voice_player_is_speaking(i))
-			{
-				marked++;
-				talker = i;
-			}
-			if (port_voice_speakers_on((unsigned int)i))
-				on_frames[i]++;
-			if (port_voice_speakers_held((unsigned int)i) > held_most[i])
-				held_most[i] = port_voice_speakers_held((unsigned int)i);
-		}
+		talk->frames += talks;
+		talk->late_frames += late;
+		for (long i = 0; (talks || late) && i < SAMPLED_PLAYERS; i++)
+			(talks ? talk->marked : talk->late)[i] += voice_player_is_speaking(i);
 	}
-	port_voice_talk(0, 0);	/* also when one long frame went over the whole listen: the talk in the map begins the file anew */
-	if (hosting)
-	{
-		printf("%svoice: the microphone gave %u frames in %ld ms of talk\n", who, port_voice_captured(0) - mark.given, speak_milliseconds);
-		check(port_voice_captured(0) > mark.given, "voice: the host's microphone has something to say");
-		return;
-	}
+	port_voice_talk(0, 0);
+}
 
-	/* what a client heard of it */
-	port_voice_heard heard;
-	memset(&heard, 0, sizeof(heard));
-	if (talker != NONE)
-		port_voice_heard_from((unsigned int)talker, &heard);
-	speak_lobby_talker = talker;
-	/* a copy with no headset counts the talk's frames as unknown ones, since
-	   they are not the scripted headset's (port_voice_hear) */
-	unsigned int got = speakers ? heard.frames + heard.unknown : heard.frames;
-	printf("%svoice: the %s got %u frames from player %ld (%u given up); the game took it as talking in %ld of %ld frames\n", who,
-		speakers ? "engine" : "earpiece", got, talker, heard.lost, marked, count);
-	check(talker != NONE && got > 0, "voice: this copy hears the host speak, and its game takes it as talking");
-	if (talker == NONE)
-		return;
+/* what a copy heard of the other members, added up */
+struct s_lobby_heard
+{
+	long others, whole, shown;	/* the members, those heard nearly whole, and those the game took as talking */
+	unsigned int changed, swapped, held;	/* frames */
+};
 
-	/* and played on its speakers */
-	unsigned int fed = port_voice_speakers_fed((unsigned int)talker) - fed_before[talker];
-	unsigned int held = port_voice_speakers_held((unsigned int)talker);
-	printf("%sspeakers: the game had player %ld on them in %ld of %ld frames (on at the end: %d); %u of its frames were fed to "
-		"the voice source, which held at most %u samples and holds %u at the end\n", who, talker, on_frames[talker], count,
-		port_voice_speakers_on((unsigned int)talker), fed, held_most[talker], held);
-	if (!speakers)
-		return;
-	check(on_frames[talker] > 0, "speakers: with no headset the game plays the talker on the speakers (port 4's priority 0, voice_talker_apply_routes 0x57eb0)");
-	check(fed > 0 && fed >= got,
-		"speakers: every frame of the talk is fed to the sound device's voice source, decoded (sound_voice_feed)");
-	check(held_most[talker] > 0 && held == 0,
-		"speakers: and the voice source has played it all by the end (its mixer takes it: sound_voice_mix)");
+static const unsigned int VOICE_LOBBY_ENOUGH = VOICE_LOBBY_TALK / PORT_VOICE_FRAME_MILLISECONDS * 9 / 10;	/* frames: nine in ten of a talk's */
+
+static void lobby_heard_from(const s_voice_mark *mark, const s_lobby_talk *talk, long player, s_lobby_heard *all)
+{
+	s_voice_heard heard;
+	port_voice_order order;
+	voice_since(mark, player, &heard);
+	printf("%s  player %ld: heard %u frames, numbers %u to %u (%u missing between them, %u after a later one, %u changed); "
+		"the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after\n",
+		who, player, heard.frames, heard.first, heard.highest_number, heard.lost, heard.swapped, heard.changed, talk->marked[player],
+		talk->frames, talk->late[player], talk->late_frames);
+	if (heard.swapped)
+		printf("%s  player %ld: a frame out of order came at most %u numbers and %u ms after a later one\n", who, player, heard.behind, heard.late);
+	memset(&order, 0, sizeof(order));
+	port_voice_order_of((unsigned int)player, &order);
+	printf("%s  player %ld: the engine held %u frames for an earlier one, dropped %u, gave up %u numbers, in %u runs\n",
+		who, player, order.held, order.late, order.given_up, order.runs);
+	all->others++;
+	all->whole += heard.frames > VOICE_LOBBY_ENOUGH;
+	all->shown += talk->marked[player] * 2 > talk->frames;
+	all->changed += heard.changed;
+	all->swapped += heard.swapped;
+	all->held += order.held;
 }
 
 /* every copy talks at once in the lobby, and must hear every other member */
@@ -314,91 +392,50 @@ static void voice_in_the_lobby(const char *directory)
 		return;
 	voice_wait_in_the_lobby(directory);
 	step("voice: every copy talks in the lobby");
-	dword local = voice_get_local_player_mask(), all = voice_get_player_mask();
 	printf("%svoice in the lobby: the game's voice mode %ld, players %04lx, this copy's %04lx, headset %d\n", who,
-		g_voice_globals.mode, (unsigned long)all, (unsigned long)local, (int)g_voice_xhv.communicator_present[0]);
+		g_voice_globals.mode, (unsigned long)voice_get_player_mask(), (unsigned long)voice_get_local_player_mask(),
+		(int)g_voice_xhv.communicator_present[0]);
 	check(g_voice_xhv.initialized && g_voice_xhv.communicator_present[0],
 		"voice: the game has this copy's headset (voice_xhv_create 0x55810 reads it from the engine)");
 
 	/* the talk and the listen: the game's frames while everybody talks, and from a
 	   second after it on, and in how many of each it took a player as talking */
 	s_voice_mark mark;
+	s_lobby_talk talk;
+	s_lobby_heard all;
 	voice_mark(&mark);
-	long count = 0, marked[SAMPLED_PLAYERS] = {0, 0, 0, 0}, late[SAMPLED_PLAYERS] = {0, 0, 0, 0}, late_count = 0;
-	unsigned int start = port_link_test_milliseconds(), now = start;
-	port_voice_talk(0, 1);
-	for (; now - start < VOICE_LOBBY_TALK + VOICE_LOBBY_LISTEN; now = port_link_test_milliseconds())
-	{
-		if (now - start >= VOICE_LOBBY_TALK)
-			port_voice_talk(0, 0);
-		frame();
-		pace();
-		if (now - start < VOICE_LOBBY_TALK)
-		{
-			count++;
-			for (long i = 0; i < SAMPLED_PLAYERS; i++)
-				marked[i] += voice_player_is_speaking(i);
-		}
-		else if (now - start >= VOICE_LOBBY_TALK + 1000)
-		{
-			late_count++;
-			for (long i = 0; i < SAMPLED_PLAYERS; i++)
-				late[i] += voice_player_is_speaking(i);
-		}
-	}
-	port_voice_talk(0, 0);
-
-	/* what this copy gave, and what it heard of each other member */
-	local = voice_get_local_player_mask();
-	all = voice_get_player_mask();
+	lobby_talk(&talk);
+	dword local = voice_get_local_player_mask(), players = voice_get_player_mask();
 	unsigned int given = port_voice_captured(0) - mark.given;
-	long others = 0, heard_from = 0, shown = 0, still = 0;
-	unsigned int changed = 0, swapped = 0, held = 0;
-	printf("%svoice in the lobby: %ld frames of the game, players %04lx, this copy's %04lx; its headset gave %u frames\n", who, count,
-		(unsigned long)all, (unsigned long)local, given);
+	long still = 0;
+	printf("%svoice in the lobby: %ld frames of the game, players %04lx, this copy's %04lx; its headset gave %u frames\n", who, talk.frames,
+		(unsigned long)players, (unsigned long)local, given);
+	memset(&all, 0, sizeof(all));
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
-		if (!(all & (1 << i)))
+		if (!(players >> i & 1))
 			continue;
-		still += late[i];
-		if (local & (1 << i))
+		still += talk.late[i];
+		if (!(local >> i & 1))
 		{
-			printf("%s  player %ld (this copy's): the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after\n",
-				who, i, marked[i], count, late[i], late_count);
-			check(marked[i] * 2 > count, "voice: the game takes this copy's own player as talking while its headset talks (voice_player_is_speaking 0x53750)");
+			lobby_heard_from(&mark, &talk, i, &all);
 			continue;
 		}
-		s_voice_heard heard;
-		voice_since(&mark, i, &heard);
-		printf("%s  player %ld: heard %u frames, numbers %u to %u (%u missing between them, %u after a later one, %u changed); the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after\n",
-			who, i, heard.frames, heard.first, heard.last, heard.lost, heard.swapped, heard.changed, marked[i], count, late[i], late_count);
-		if (heard.swapped)
-			printf("%s  player %ld: a frame out of order came at most %u numbers and %u ms after a later one\n", who, i, heard.behind, heard.late);
-		port_voice_order order;
-		memset(&order, 0, sizeof(order));
-		port_voice_order_of((unsigned int)i, &order);
-		printf("%s  player %ld: the engine held %u frames for an earlier one, dropped %u, gave up %u numbers, in %u runs\n",
-			who, i, order.held, order.late, order.given_up, order.runs);
-		held += order.held;
-		others++;
-		changed += heard.changed;
-		swapped += heard.swapped;
-		if (heard.frames * 10 > (unsigned int)(VOICE_LOBBY_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9)
-			heard_from++;
-		if (marked[i] * 2 > count)
-			shown++;
+		printf("%s  player %ld (this copy's): the game took it as talking in %ld of %ld frames, and in %ld of %ld a second after\n",
+			who, i, talk.marked[i], talk.frames, talk.late[i], talk.late_frames);
+		check(talk.marked[i] * 2 > talk.frames,
+			"voice: the game takes this copy's own player as talking while its headset talks (voice_player_is_speaking 0x53750)");
 	}
-	check(given * 10 > (unsigned int)(VOICE_LOBBY_TALK / PORT_VOICE_FRAME_MILLISECONDS) * 9,
-		"voice: the engine hands the game this copy's frames (more than nine in ten of a frame every 20 ms)");
-	if (others != members_expected - 1 || heard_from != others)
-		printf("%sstop: voice in the lobby: this copy heard %ld of %ld other members\n", who, heard_from, others);
-	check(others == members_expected - 1 && heard_from == others,
+	check(given > VOICE_LOBBY_ENOUGH, "voice: the engine hands the game this copy's frames (more than nine in ten of a frame every 20 ms)");
+	if (all.others != members_expected - 1 || all.whole != all.others)
+		printf("%sstop: voice in the lobby: this copy heard %ld of %ld other members\n", who, all.whole, all.others);
+	check(all.others == members_expected - 1 && all.whole == all.others,
 		"voice: this copy hears every other member in the lobby (more than nine in ten of each one's frames)");
-	check(changed == 0, "voice: no frame comes changed");
-	if (held)
-		printf("%svoice in the lobby: the engine put %u frames back in their talker's order\n", who, held);
-	check(swapped == 0, "voice: every frame plays in its talker's order (the engine's order, voice_engine.cpp)");
-	check(shown == others, "voice: the game takes every other member as talking while it talks (the engine's IsTalking, 0x551c0)");
+	check(all.changed == 0, "voice: no frame comes changed");
+	if (all.held)
+		printf("%svoice in the lobby: the engine put %u frames back in their talker's order\n", who, all.held);
+	check(all.swapped == 0, "voice: every frame plays in its talker's order (the engine's order, voice_engine.cpp)");
+	check(all.shown == all.others, "voice: the game takes every other member as talking while it talks (the engine's IsTalking, 0x551c0)");
 	check(still == 0, "voice: a second after the talk the game takes nobody as talking");
 }
 

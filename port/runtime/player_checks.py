@@ -1,6 +1,6 @@
 """port/runtime/player_checks.py: player_test.cpp started in each way a Linux desktop starts a program: with a standard
 error that nobody reads, that has a reader, or that is the system's log; with each program that can show a message; and
-ending in each kind of crash. test.py runs it."""
+ending in several kinds of crash. test.py runs it."""
 
 import concurrent.futures
 import os
@@ -14,7 +14,7 @@ import time
 import output_checks
 import test_tools as tools
 
-# player_test.cpp's message, as test.py must find it in the log and in the
+# player_test.cpp's message, as the checks here must find it in the log and in the
 # message window
 MESSAGE = "a message with \"quotes\", 'more', $HOME, `ls`, 100%s & <b>letters</b>: \u00e9."
 # the lines its "play" way writes, in their order
@@ -26,7 +26,7 @@ CRASHES = {
     "crash": (r"a bad address \(signal 11\), a read of 0x00000008, at 0x[0-9a-f]{8}; callers.*", 11),
     "crash-thread": (r"a bad address \(signal 11\), a read of 0x00000008, at 0x[0-9a-f]{8}; callers.*", 11),
     "crash-library": (r"a bad address \(signal 11\), a read of 0x00000000, at (?P<at>0x[0-9a-f]{8}) in libc\.so\.6 \+ "
-                      r"(?P<past>0x[0-9a-f]{8}); callers.*", 11),
+                      r"(?P<past>0x[0-9a-f]{8}), called from (?P<caller>0x[0-9a-f]{8}); callers.*", 11),
     "crash-nowhere": (r"a bad address \(signal 11\), a call to 0x00000000, where there is no code, called from "
                       r"(?P<caller>0x[0-9a-f]{8}); callers.*", 11),
     "divide": (r"an arithmetic fault \(signal 8\), at 0x[0-9a-f]{8}; callers.*", 8),
@@ -95,6 +95,7 @@ class PlayerRun:
         return self
 
     def end(self, timeout=60):
+        """Wait for the program, killing it if the time runs out."""
         try:
             output = self.process.communicate(timeout=timeout)[0]
         except subprocess.TimeoutExpired:
@@ -128,7 +129,7 @@ class PlayerRun:
         return found == SAVES
 
     def message(self, wait=10.0):
-        """what the message program was started with, one word a line; None
+        """what the message program was started with, a newline after each argument; None
         when none was in time"""
         end = time.monotonic() + wait
         while True:
@@ -145,7 +146,7 @@ def lines_of_play(word="a run"):
 
 
 def said(call, what, good, run):
-    """(the check, the run it is of), with all that the run left where it is not as it should be"""
+    """(the check, the run it is of), with some of what the run left where it is not as it should be"""
     return ("PASS" if good else "FAIL", call, what + ("" if good else " (status %s, logs %s, %s; %r; %r)" % (
         run.status, run.logs(), run.lines(), run.written[-300:], run.message(0)))), run
 
@@ -180,6 +181,11 @@ class Ways:
         run.start("play", word="third").end()
         yield said("port_player_keep", "and no older one", run.lines() == lines_of_play("third") and
                    run.lines("log-before.txt") == lines_of_play("second") and run.logs() == ["log.txt", "log-before.txt"], run)
+        for name in LOGS[:2]:
+            (run.root / name).chmod(0o444)
+        run.start("play", word="fourth").end()
+        yield said("port_player_keep", "logs marked against writing, as from a backup, make way like any other",
+                   run.lines() == lines_of_play("fourth") and run.lines("log-before.txt") == lines_of_play("third"), run)
 
     def closed(self):
         run = self.new("closed").start("play", "closed").end()
@@ -252,7 +258,7 @@ class Ways:
                        run.last() == MESSAGE, run)
         run = self.new("window-xmessage", desktop=["xmessage"], name="").start("say").end()
         text = run.message() or ""
-        yield said("port_host_player_say", "the message is shown by xmessage, in lines", text.startswith("xmessage\n-center\n") and
+        yield said("port_host_player_say", "the message is shown by xmessage, in lines", text.startswith("xmessage\n-center\n-title\n%s\n" % title) and
                    whole.replace(" ", "") in text.replace("\n", "").replace(" ", "") and
                    max(map(len, text.replace(str(run.root), "").splitlines())) <= 72, run)
 

@@ -1,6 +1,6 @@
-/* The port's side of check_bridge (../linux_names.py): each function that
-   bridge_game_test.cpp calls, defined under its Microsoft name only, as the runtime's
-   PORT_EXPORT defines them. */
+/* The port's side of check_bridge (../linux_names.py): the functions that
+   bridge_game_test.cpp calls through the bridge, defined under their Microsoft names
+   only, as the runtime's PORT_EXPORT defines them. */
 unsigned long __attribute__((stdcall)) bridge_s(unsigned long a, unsigned long b) __asm__("_port_test_bridge_s@8");
 unsigned long __attribute__((stdcall)) bridge_s(unsigned long a, unsigned long b) { return a * 16 + b; }
 unsigned long __attribute__((fastcall)) bridge_f(unsigned long a, unsigned long b, unsigned long c)
@@ -18,7 +18,8 @@ unsigned long __attribute__((stdcall)) bridge_cpp(unsigned long a, char const *b
 	return a * 256 + (unsigned char)b[2];
 }
 /* the other way round: this file releases a block by the Microsoft name of operator
-   delete, as port/library's page allocator does, and defines the game's operator delete
+   delete, as port/library's page allocator does in a link with Microsoft names,
+   and defines the game's operator delete
    as port/link/game_runtime.c does, by its prefix and the Linux name */
 static unsigned long bridge_released;
 void port_game__ZdlPv(void *block) { bridge_released = 0x50 + (block != 0); }
@@ -29,8 +30,8 @@ unsigned long port_test_bridge_release(void *block) { bridge_ms_delete(block); r
 void port_game__ZdaPv(void *block) { bridge_released = 0x60 + (block != 0); }
 extern void bridge_ms_delete_array(void *block) __asm__("??_V@YAXPAX@Z");
 unsigned long port_test_bridge_release_array(void *block) { bridge_ms_delete_array(block); return bridge_released; }
-/* a global of the game's that this file fills by its Microsoft name, as port/library's
-   start-up loader does; and one that it takes for a float where the game's is a double:
+/* a global of the game's that this file fills by its Microsoft name, and one that
+   it takes for a float where the game's is a double:
    the bridge leaves that alone, and it is never written */
 extern long bridge_level __asm__("?port_test_bridge_level@@3JA");
 extern float bridge_wide __asm__("?port_test_bridge_wide@@3MA");

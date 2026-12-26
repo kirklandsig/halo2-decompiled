@@ -1,4 +1,5 @@
-/* port/graphics/host/vulkan_watch_draw.c: pipelines bound, draws, descriptor sets and queries. */
+/* port/graphics/host/vulkan_watch_draw.c: the Vulkan watch checks pipeline bindings, draws, compute dispatches,
+   descriptor sets and queries. */
 
 #include "vulkan_watch.h"
 
@@ -160,7 +161,7 @@ EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t in, uint32_t f, ui
 	ENTER_BUFFER(vkCmdDraw);
 	if (!in_pass)
 		report("a draw outside a pass");
-	/* (a set only where the pipeline's shaders read one) */
+	/* (a set only where the pipeline's shaders declare bindings) */
 	lacking = ~bound.state & (S_VIEWPORT | S_SCISSOR | S_PIPELINE |
 		(bound.pipeline && bound.pipeline->bindings ? S_SET : 0));
 	if (lacking)
@@ -171,7 +172,7 @@ EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t in, uint32_t f, ui
 	{
 		if (pass_now->colour >= 0)
 			access_check(image_of_view(framebuffer_now->views[pass_now->colour]), 0x400, 0x100, 1, 0, ~0ull, "a draw");
-		if (pass_now->deep >= 0 && bound.pipeline && bound.pipeline->depth_test)
+		if (pass_now->deep >= 0 && bound.pipeline && bound.pipeline->depth_or_stencil_test)
 			access_check(image_of_view(framebuffer_now->views[pass_now->deep]), 0x300, 0x400, 1, 0, ~0ull,
 				"a draw's depth");
 	}
@@ -603,7 +604,7 @@ EXPORT void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k)
 VkResult own_counts(VkDevice d, VkQueryPool q, uint32_t f, uint32_t n, size_t size, void *p, VkDeviceSize stride,
 	VkFlags flags)
 {
-	/* (nothing passed; the word after a count says that it is there) */
+	/* (nothing passed; the word after a count, when asked for, says that it is there) */
 	uint32_t k, wide = flags & 1 ? 8 : 4;
 	memset(p, 0, size);
 	for (k = 0; k < n && flags & 4; k++)

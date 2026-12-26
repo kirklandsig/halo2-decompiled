@@ -20,7 +20,7 @@ MARGIN, UNDER, OVER = 25.0, 60.0, 60.0      # what a grid takes in round the lev
 
 
 def movement(jump, drop):
-    """How a unit moves, for menu_fight's steps from column to column."""
+    """Set how a unit moves for all of menu_fight's steps from column to column."""
     menu_fight.STEP, menu_fight.JUMP, menu_fight.DROP = STEP, jump, drop
 
 
@@ -61,7 +61,7 @@ class Region(menu_fight.Mesh):
                        [f[k] * up[0] + l[k] * up[1] + u[k] * up[2] for k in range(3)])
 
     def share(self, lots):
-        """menu_fight lays the surfaces out here: only those inside the region are handed on."""
+        """menu_fight lays the surfaces out here: hand on those that touch the region, cropped to its four sides."""
         if callable(self.region):
             ends = list(zip(*(self.frame.into(c) for corners, _ in self.placed(lots) for c in corners)))
             self.region = self.region(tuple(f(e) for e in ends for f in (min, max)) or None)
@@ -128,11 +128,11 @@ class Floors:
         return LEVELS.get(self.volumes, {})
 
     def shut_doors(self):
-        """The doors that nothing in the level opens, as (box, a bit for each structure it stands
+        """The doors the planner takes to stay shut, as (box, a bit for each structure it stands
         in): walls to the player."""
         got = []
         for i, (_, _, place, yaw, _) in enumerate(self.memory.machines()):
-            if i in self.level.get("open", ()) or not self.memory.never_opens(i):
+            if i in self.level.get("open", ()) or not self.memory.looks_shut(i):
                 continue                    # "open" lists doors that actors can pass through
             corners = [p for surface, _ in self.memory.shape(i) for p in surface]
             if not corners:
@@ -178,7 +178,7 @@ class Floors:
         """A structure's floors, laid out from the map file: {"floors", "solid", "low"}."""
         memory, more = self.memory, []
         memory.structure(st)
-        # (the level's machines that are floors as they are placed)
+        # (the level's machines that are floors where placed or at a given offset)
         for also in self.level.get("machines", {}).get(st, ()):
             number, off = also if isinstance(also, tuple) else (also, (0.0, 0.0, 0.0))
             for i in [i for i, machine in enumerate(memory.machines()) if machine[1] == number]:
@@ -235,7 +235,7 @@ class Floors:
         search = self.search(grid, q)
         goal, switches = [(q.get("volume"), "there")], [(v, "switch") for v in q.get("switches", ())]
         if switches and "volume" in q and not grid.floor_near(self.boxes[q["volume"]]):
-            # (the goal lies in another structure, and the search for it would go over every floor of
+            # (the goal may lie in another structure, and the search for it could go over every floor of
             # this one: the switches first)
             got = self.first_way(search, start, switches, q)
             if got and got["end"] == "switch":
@@ -248,7 +248,7 @@ class Floors:
         st = q["structure"]
         search = Search(grid, [b for b, where in self.doors if where >> st & 1],
                         [self.boxes[n] for n in q.get("kill", ()) if self.boxes.get(n)], bool(q.get("no_jumps")),
-                        q.get("most_drop", math.inf), q.get("longest", math.inf))
+                        q.get("most_drop", math.inf), q.get("most_cost", math.inf))
         for point in q.get("held", ()):
             search.held_at(point)
         for foot, top in self.level.get("carried", {}).get(st, ()):
@@ -256,8 +256,8 @@ class Floors:
         return search
 
     def first_way(self, search, start, goals, q):
-        """Try goals in order. Return the first complete route, or the partial route to the first goal.
-        Stop trying alternatives if that route ends less than four units short. Return None for no goals."""
+        """Returns the first complete route found in goal order, or the partial route to the first goal.
+        Skips the other goals if the first route falls just short. Returns None for no goals."""
         near = None
         for volume, end in goals:
             found, whole, short = search.way(start, off_point(q["point"], q.get("near", 0.5)) if volume is None
@@ -269,7 +269,7 @@ class Floors:
                     return got
                 near = got
                 if short < 4.0:
-                    break                   # (a lift or a car stands there: no way round by another structure)
+                    break                   # (a lift or a car may stand there: try no other structure)
         return near
 
     def machines(self, at, reach):

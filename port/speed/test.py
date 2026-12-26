@@ -6,8 +6,8 @@
     python3 port/speed/test.py --arm    # the drawing's, as 64-bit ARM programs in the host's emulator
     python3 port/speed/test.py --graphics HALO2_PORT_PIXEL_WIDE=check   # port/graphics/test.py under a setting of the drawing
 
-Needs clang, nm and addr2line; no game data, no Wine. Exit 0 when every check passes. Its scratch files go to a folder of
-their own under build/speed, which is deleted at the end.
+Needs clang, nm and addr2line, no game data, no Wine. Exit 0 when every check passes. Except with --graphics, its scratch
+files go to a folder of their own under build/speed, which is deleted at the end.
 """
 import argparse
 import concurrent.futures
@@ -25,12 +25,12 @@ from tests import common, forms, other_tables, programs, run_table, sampled, sma
 from tests import drawing_order, drawing_pixels, drawing_reads  # noqa: E402
 
 # the C tests of the drawing, which share nothing, so several go side by side
-DRAWING = [drawing_order.dropped_triangles, drawing_order.named_corners, drawing_pixels.alpha_kill,
-           drawing_pixels.unchanged_pixels, drawing_pixels.colour_programs, drawing_reads.level_bound,
-           drawing_reads.wide_reads_by_halves, drawing_pixels.stipple, drawing_reads.water, drawing_reads.shadow_maps,
-           drawing_reads.several_reads, drawing_order.hidden_blocks, drawing_order.joined_draws, drawing_order.waiting_bands,
-           drawing_pixels.one_colour, drawing_reads.row_reads, drawing_pixels.half_rows]
-# and those of what a PC alone has (AVX2), or that hold ARM against it
+DRAWING = [drawing_order.named_corners, drawing_pixels.alpha_kill, drawing_pixels.unchanged_pixels,
+           drawing_pixels.colour_programs, drawing_reads.level_bound, drawing_reads.wide_reads_by_halves,
+           drawing_pixels.stipple, drawing_reads.water, drawing_reads.shadow_maps, drawing_reads.several_reads,
+           drawing_order.hidden_blocks, drawing_order.joined_draws, drawing_order.waiting_bands, drawing_pixels.one_colour,
+           drawing_reads.row_reads, drawing_pixels.half_rows]
+# and those run on the PC alone, or that hold ARM against it
 PC_ALONE = [drawing_reads.level_as_bytes, drawing_reads.wide_reads, drawing_pixels.vector_steps]
 SIDE_BY_SIDE = 4
 # the sampler first: its program is sampled while nothing else runs
@@ -39,9 +39,9 @@ TOOLS = [run_table.harness_command, run_table.main_table, run_table.stages_and_o
          run_table.threads_busy, run_table.drawing_checks, run_table.kept_log, run_table.queue_notes, run_table.census,
          sampled.code_without_a_file, other_tables.compared, other_tables.compared_parts, other_tables.scene,
          other_tables.slowest, other_tables.lines, forms.words_of_a_form, forms.order_and_windows, forms.processors_of_a_run,
-         forms.means, forms.names_of_a_program, forms.memory_of_a_run, forms.way_of_drawing, forms.place_of_the_count,
-         small_pcs.choice_of_processors, small_pcs.processors_of_their_own, small_pcs.finding_the_game,
-         small_pcs.frames_in_memory, small_pcs.settings_of_a_run, small_pcs.frames_by_their_times,
+         forms.means, forms.names_of_a_program, forms.memory_of_a_run, forms.work_of_the_main_thread, forms.way_of_drawing,
+         forms.place_of_the_count, small_pcs.choice_of_processors, small_pcs.processors_of_their_own,
+         small_pcs.finding_the_game, small_pcs.frames_in_memory, small_pcs.settings_of_a_run, small_pcs.frames_by_their_times,
          small_pcs.windows_that_are_none]
 
 
@@ -52,8 +52,8 @@ def side_by_side(tests):
 
 
 def graphics_with(settings):
-    """port/graphics/test.py with SETTINGS (NAME=VALUE, the drawing's) in every program it runs: by itself it takes a
-    caller's settings away, so that nobody's own change its frames. Its answer."""
+    """port/graphics/test.py with SETTINGS (NAME=VALUE, the drawing's) unless a test sets its own.
+    Return its answer. Leave the environment, sys.argv, sys.path and test_settings.without changed."""
     given = dict(setting.partition("=")[::2] for setting in settings)
     wrong = [name for name in given if not name.startswith(("HALO2_PORT_PIXEL_", "HALO2_PORT_RASTER_"))]
     if wrong:

@@ -45,7 +45,7 @@ def run_settings(args, root, script, picture):
 
 
 def trace_file(link):
-    """--trace-files: where strace writes, or None."""
+    """--trace-files: where strace writes, or None. Remove the old trace first."""
     if not link.args.trace_files:
         return None
     if not find_tool("strace"):
@@ -57,11 +57,12 @@ def trace_file(link):
 
 
 def sources_of_names(link):
-    """{a name an object defines: the source file}, for the places in the report."""
+    """{a name an object defines: the source file}, for the places in the report. (nm has "t" for a function that the
+    file keeps to itself. Its "w" is a name that is only asked for, and may be missing.)"""
     found = {}
     for obj, symbols in link.tables.items():
         for name, kind, _ in symbols:
-            if kind in STRONG_TYPES or kind in WEAK_TYPES or kind in "tw":
+            if kind in STRONG_TYPES or kind in WEAK_TYPES or kind == "t":
                 found.setdefault(name, link.file_of(obj))
     return found
 
@@ -75,6 +76,7 @@ def sampler_of(link, sources, picture):
 
 
 def fresh_folder(folder):
+    """Delete the folder and its contents, then make it anew."""
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir()
@@ -106,7 +108,7 @@ def run_program(link):
               notes=notes, early=early)
     if early is None:
         say("  the program is linked and starts now, %.0f s" % link.seconds())
-        link.started = True
+        link.start_attempted = True
     else:
         SAID_MOST[0] = SHORT_LINE if args.short else None
     run.go()

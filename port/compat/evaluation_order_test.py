@@ -4,7 +4,7 @@ source whose value depends on which of its parts is worked out first.
 
 C++ leaves that order open: in `next() - next()` or `count + take()` the
 console's compiler chose one, and the port's may choose the other. Each part of
-such an expression is followed through the functions it calls, to the end; two
+such an expression is followed through the calls the scan can resolve. Two
 parts conflict when one writes what the other reads or writes.
 
     python3 port/compat/evaluation_order_test.py            the whole source
@@ -15,7 +15,8 @@ a small file of its own with known answers, and two game files read without the
 port's own part (GAME_BUILD), where the order is known to matter. Memory is told
 apart by a global's name, a field's name or the type read through a pointer, so
 a conflict can be a false one: those are in KNOWN, each with its reason. The exit
-status is 0 when the known answers come out and every conflict is in KNOWN.
+status is 0 when all files read, the known answers come out and every conflict
+is in KNOWN. A full scan must find every function in KNOWN too.
 
 --list prints the known ones too. --jobs N files are read at once (default 6)."""
 
@@ -239,7 +240,7 @@ class Reader:
         return None
 
     def parts(self, node, what, expressions):
-        """Walks the parts of an expression, notes each two of them, and gives all their effects."""
+        """Walks the parts of an expression, notes pairs that may conflict, and gives all their effects."""
         each = []
         for e in expressions:
             found = Effects()
@@ -272,7 +273,7 @@ class Reader:
         return "*", None
 
     def handed(self, argument):
-        """What a call may reach through this argument: (whose, is it the function's own copy)."""
+        """Whose memory a call may reach through this argument. A copy of its own counts as local."""
         n = stripped(argument)
         if n.kind in ("CXXTemporaryObjectExpr", "CXXConstructExpr", "CallExpr") and "*'" not in argument.rest:
             return ("local", "a value of its own")
@@ -626,7 +627,7 @@ def shown(places):
 
 
 def files_with_every_header(files):
-    """The fewest files that have every header between them: a header's functions are read once, from these."""
+    """Pick files that cover the headers, taking the one that adds the most each time. Read their headers too."""
     named = {}
 
     def included(path):
@@ -649,7 +650,7 @@ def files_with_every_header(files):
 
 
 def finds_what_is_planted(command, folder):
-    """Whether the small file's conflicts come out, and nothing else."""
+    """Whether conflicts come up in just the small file's wrong_ functions."""
     planted = Path(folder, "planted.cpp")
     planted.write_text(PLANTED)
     _, _, found = join([scan((command(str(planted)), str(planted), False))])
@@ -675,7 +676,7 @@ def finds_what_the_port_answers(command, pool):
 
 
 def check_source(command, pool, files, every_file, list_known):
-    """Reads the game's files and prints the conflicts: whether there is none but the known ones, and those all."""
+    """Reads the game's files and prints new conflicts, or all if asked. A full scan must find every known one."""
     cover = files_with_every_header(files)
     results = list(pool.map(scan, [(command(f), f, f in cover) for f in files], chunksize=4))
     unread = [r[4] for r in results if r[4]]

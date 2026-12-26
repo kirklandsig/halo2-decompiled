@@ -20,7 +20,7 @@ static int port_vk_shader(uint32_t *words, size_t count, VkShaderModule *out)
 }
 
 /* the shaders, the layout and the corners' buffer, the first time a draw
-   needs them */
+   needs them; failure turns the backend off */
 static int port_vk_drawing_ready(void)
 {
 	VkPipelineLayoutCreateInfo layout_info;

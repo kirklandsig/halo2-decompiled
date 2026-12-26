@@ -30,7 +30,7 @@ def scripts_start_with_the_presses_to_the_main_menu():
     """Each script opens with the presses of one of port/play's scripts to the main menu: campaign-timed.txt's, or
     campaign-slow.txt's for a busy machine, the same buttons at the same times, except that the first may come later: a
     first press before the title screen is up is lost (it comes at 6 to 12 s), and it must leave a screen change's 25 s
-    before the second. A script that starts the game again on kept saves (--saves) has the first two only: a saved
+    before the second. A script with saved profiles (--saves or --saves-given) has the first two only: a saved
     profile needs no name; one with a damaged save (--saves-harm) only the first. One that starts on kept saves
     without preferences (--preferences reset) finds the list on its first entry, a new profile, so a move down comes
     where the second press would, and the second press 12 s after it."""
@@ -77,7 +77,7 @@ RANDOM_ROWS = (0x31, 0x32, 0xe9)
 
 @check
 def rows_named_fit_the_lists():
-    """A step's row is one of its list's; the lists of LISTS have the rows the game source makes them with; and between
+    """A step's row fits its list. The rows in LISTS fit the room the game source makes for them. Between
     two presses of one pad on one of them the row follows a tap: up or down moves it by one and wraps round the list's
     ends."""
     made = {}
@@ -120,10 +120,9 @@ def rows_named_fit_the_lists():
 
 
 @check
-def scripts_never_choose_the_campaign():
-    """On the main menu (screen 6) the campaign is the first entry and has the focus when the menu opens: an A or start
-    there before any d-pad move would choose it. Only a script with --campaign does, and each of those does: no other
-    lands on a screen of the campaign's."""
+def only_campaign_scripts_choose_the_campaign():
+    """Checks that every script with --campaign names a campaign screen and that all other scripts avoid the campaign.
+    The campaign has the focus on the first visit to the main menu, so A or start before a d-pad move selects it."""
     campaign = [path for path in scripts() if CAMPAIGN in script_settings(path)[0]]
     others = [path for path in scripts() if path not in campaign]
     for path in scripts():
@@ -170,10 +169,10 @@ def scripts_never_choose_the_campaign():
 @check
 def scripts_tap_the_dpad():
     """Every d-pad move is a tap (down for exactly one of the game's reads, so one move at any frame rate): no script
-    holds a d-pad button (press or down), a tap's time is seconds after the script's start (the runner appends it once
-    the game runs), and the next press comes 4 s at least after a tap (a tap waits for the read before it; a held button
-    does not). A tap of A comes only right after a d-pad tap, under 4 s after it: the runtime makes it once the move's
-    release has been read, two reads after the move (join-guest.txt, on a list whose entries come and go)."""
+    holds a d-pad button (press or down). Taps count seconds from the script's start or, after the level mark, from the
+    level's start. The next press comes at least 4 s after a tap except for A after a move. Before the mark a tap of A
+    comes only right after a d-pad tap, under 4 s after it. The runtime makes it once the move's release has been read,
+    two reads after the move (join-guest.txt, on a list whose entries come and go)."""
     for path in scripts():
         steps = steps_of(path)
         for s in steps:
@@ -220,9 +219,9 @@ def scripts_tap_the_dpad():
 
 @check
 def scripts_hold_buttons_past_a_slow_frame():
-    """A, B, X, Y and start act only on the first frame a button is down, so a long hold never repeats; it is held 6 s
-    at least (a busy machine draws a menu frame every 3 to 5 s and a shorter press can fall between two) and let go 4 s
-    at least before the next press."""
+    """Checks that presses of A, B, X, Y and start other than taps last through a slow menu frame and leave time
+    before the next timed press. A short press can fall between frames on a busy machine. A long hold acts only
+    on the first frame, so it never repeats."""
     for path in scripts():
         ps = presses(steps_of(path))
         for a, b in zip(ps, ps[1:] + [None]):
@@ -233,7 +232,7 @@ def scripts_hold_buttons_past_a_slow_frame():
                 assert hold >= 6, "%s line %d holds %s %g s" % (
                     os.path.basename(path), a["line"], a["words"][0], hold)
                 if b is not None and b["time"] is not None:
-                    # (a step in the game, time None, comes after the level's start, minutes after the lobby's start)
+                    # (a step in the game, time None, counts from the level's start)
                     assert b["time"] - a["time"] >= hold + 4, "%s line %d" % (os.path.basename(path), b["line"])
 
 
@@ -257,8 +256,8 @@ def script_settings_line():
 
 @check
 def a_held_dpad_press_is_refused():
-    """A d-pad button that is held moves the focus again at each slow frame, so a script taps it: the runner refuses one
-    that holds it, and says which line does."""
+    """Checks that the runner accepts a d-pad tap but rejects a held press and reports its line.
+    A held d-pad button moves the focus again at each slow frame."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         script = os.path.join(d, "held.txt")
         for press, right in (("press dpad-up 8", False), ("pad 2 press dpad-down 1", False), ("tap dpad-up", True)):
@@ -363,8 +362,8 @@ def a_step_names_its_row():
 
 @check
 def ends_setting():
-    """--ends takes a screen id or any; every script that does not give it ends on the main menu, so its last press must
-    be able to lead there."""
+    """--ends takes a screen id, any or dashboard:REASON. Without it a script must end on the main menu unless it
+    stops the program itself."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         path = os.path.join(d, "x.txt")
         for value, good in (("0x10", True), ("any", True), ("lobby", False), ("", False), ("dashboard:6", True),

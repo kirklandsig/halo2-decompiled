@@ -1,4 +1,4 @@
-"""port/winplay/tests/test_script_threads.py: the level's script threads, read from the running program's memory."""
+"""port/winplay/tests/test_script_threads.py: the level's script threads, read from a made-up program's memory."""
 
 import os
 import re
@@ -113,7 +113,7 @@ def script_thread_kinds():
         raise Skip("port/link.py is not there, or lacks the Windows run's script reader")
     with open(os.path.join(ROOT, "include", "hs_scheduler.h"), encoding="utf-8") as f:
         kinds = re.findall(r"^\s*_hs_thread_kind_(\w+)", f.read(), re.M)
-    assert [kind.replace("initialise", "initialize").replace(" ", "_") for kind in link.HS_THREAD_KINDS] == kinds, kinds
+    assert [kind.replace(" ", "_") for kind in link.HS_THREAD_KINDS] == kinds, kinds
 
 
 @check
@@ -222,10 +222,10 @@ port windows: the threads' places end (lines written: 2)
 
 @check
 def script_places():
-    """With --script-places, pass the request file's Windows path in the environment.
-    A sample requests Windows thread locations. The next poll attaches the reply from stderr to that
-    sample before the next one is due. At shutdown discard any pending request and remove its file.
-    Without the option, make no requests."""
+    """Checks that --script-places requests Windows thread locations for each of two samples and attaches the
+    first reply from stderr on the next poll, before the next sample is due. The environment gives the request
+    file's Windows path. Shutdown drops the unanswered request and removes its file.
+    Without the option there are no requests."""
     with scratch_folder() as d:
         stage = ReaderStage(d)
         if not hasattr(stage.link, "WindowsPlaceRequests"):

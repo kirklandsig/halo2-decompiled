@@ -69,10 +69,9 @@ int __cdecl port_c_fputc(int character, FILE *stream) __asm__("_fputc");
 
 /* ---- text ---- */
 
-/* Return the complete formatted text in a new block and its length in
-   *length, or NULL on failure. _vsnprintf returns -1 on overflow without
-   giving the required size, so retry with a larger block. The newer C
-   library DLL does not export _vscprintf to measure the text. */
+/* Returns the formatted text in a new block and its length in *length, or NULL on failure.
+   The block grows because _vsnprintf gives no required size on overflow.
+   The newer C library DLL lacks _vscprintf, and ntdll.dll's version crashed under Wine. */
 static char *port_print_whole(const char *format, va_list arguments, int *length)
 {
 	size_t size = 512;
@@ -94,7 +93,7 @@ static char *port_print_whole(const char *format, va_list arguments, int *length
 		}
 		free(text);
 		if (size >= ((size_t)1 << 26))
-			return NULL; /* 64 MB: a text no host code prints */
+			return NULL; /* 128 MB: the last block tried */
 		size *= 4;
 	}
 }
@@ -172,8 +171,9 @@ void port_host_error_text(const char *text)
 }
 
 /* fprintf: the text made whole, then written: to handle 2 for stderr (cut
-   at 1 KB), with the C library's fwrite for any other stream (the newer C
-   library DLL exports no vfprintf of its own) */
+   at 1 KB, returning the whole length even if the write fails), with the C
+   library's fwrite for any other stream (the newer C library DLL exports
+   no vfprintf of its own) */
 int port_host_fprintf(FILE *stream, const char *format, ...)
 {
 	va_list arguments;
@@ -196,6 +196,7 @@ int port_host_fprintf(FILE *stream, const char *format, ...)
 	return needed;
 }
 
+/* For stderr return 0 even if the write fails. */
 int port_host_fputs(const char *text, FILE *stream)
 {
 	if (stream != stderr)
@@ -264,11 +265,10 @@ static void __cdecl port_console_line_write(void *data)
 		free(line);
 }
 
-/* The line is written by a thread of its own, and waited for half a second:
-   a click in the text window begins a selection there, and Windows holds
-   every write to the window until the player ends it, for ever if they do
-   not know. The caller is a thread of the game's, whose files wait for it
-   (drives.c) */
+/* Writes the line to the console when standard error goes elsewhere.
+   A click can start a text selection that blocks every write to the window indefinitely.
+   A separate thread writes the line. The caller requests at most 500 sleeps of 1 ms
+   while it waits, since file operations in drives.c wait for the caller. */
 void port_host_console_say(const char *line)
 {
 	static const unsigned short name[] = {'C', 'O', 'N', 'O', 'U', 'T', '$', 0};
@@ -304,7 +304,7 @@ void port_host_console_say(const char *line)
 
 /* The game's window uses this title with an optional build name (port/window/window_backend.h). */
 #define PORT_MESSAGE_TITLE "Halo 2 (native port)"
-/* a program that ends this soon after its line shows no window */
+/* with seconds zero, a program that ends this soon after its line shows no window */
 #define PORT_MESSAGE_MOMENT 500
 
 struct port_message
@@ -323,7 +323,7 @@ static void __cdecl port_message_show(void *data)
 	void *library;
 	SleepEx((unsigned long)message->moment, 0);
 	pthread_mutex_lock(&one);
-	/* looked up as the window's calls are (port/window/window_system.c): a
+	/* looked up as the window's calls are (port/window/window_system_calls.c): a
 	   program with no window needs none of that library */
 	library = LoadLibraryA("user32.dll");
 	*(void **)&show = library ? GetProcAddress(library, "MessageBoxW") : NULL;
@@ -424,8 +424,8 @@ uintptr_t port_host_highest_address(void)
 
 /* ---- the user's language and folders ---- */
 
-/* the low ten bits of a language's number are the language, the rest its
-   country */
+/* the low ten bits of a language's number are the primary language, the
+   rest its sublanguage */
 PORT_IMPORT unsigned short __stdcall GetUserDefaultUILanguage(void);
 
 const char *port_host_language(void)
@@ -465,8 +465,8 @@ char *port_host_from_utf8(const char *text)
 	return letters;
 }
 
-/* a folder's name from the system in the program's own letters; -1 where they
-   lack one of its letters, as on a Windows older than the start-up's manifest */
+/* a folder's name from the system in the program's own letters; -1 where
+   Windows uses the default character, but best-fit substitutions can pass */
 static int port_host_folder_given(const unsigned short *name, char *folder, size_t size)
 {
 	int lost = 0;
@@ -657,7 +657,7 @@ static int port_input_known_to_library(const char *name)
 	return 0;
 }
 
-/* every input device there is, to be freed, and how many; NULL when Windows
+/* every device on the raw input list, to be freed, and how many; NULL when Windows
    does not say. It is asked for the number first: a PC with lamps, fans and
    headsets of their own programs can have a hundred. (Room for a few more, as
    one may be plugged in between the two questions) */
@@ -792,7 +792,7 @@ static const struct
 	{"waveOutGetPosition", offsetof(struct port_wave_calls, out_position)},
 };
 #define PORT_WAVE_INPUT_CALLS 7  /* the first seven are the input's set */
-#define PORT_WAVE_OUTPUT_CALLS 6 /* the next six the output's; the rest are optional */
+#define PORT_WAVE_OUTPUT_CALLS 6 /* the next six the output's; the rest do not affect the output flag */
 #define PORT_WAVE_CALLS ((int)(sizeof(port_wave_names) / sizeof(port_wave_names[0])))
 
 const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *library)
@@ -836,9 +836,9 @@ const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *li
 
 /* ---- math ---- */
 
-/* 2 to the power x: the whole part of x by scaling, which is exact, and
-   the rest through exp; a power too large or small to scale, or not a
-   number, is left to exp */
+/* 2 to the power x: the floor of x by scaling and the rest through exp;
+   an exponent whose floor is outside (-2000, 2000), or not a number,
+   is left to exp */
 double port_host_exp2(double x)
 {
 	double whole = floor(x);

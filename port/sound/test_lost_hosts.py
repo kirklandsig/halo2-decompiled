@@ -62,10 +62,10 @@ class Steps:
         if not least <= ms <= most + HOST_LATE_MS:
             self.problems.append(f"{what} took {ms} ms, not {least} to {most + HOST_LATE_MS}")
 
-    def plays_to(self, last, first=0, whole=False):
-        """The frames taken go to frame LAST and begin at FIRST or later, WHOLE with none left out between"""
-        if self.numbers[-1:] != [last - 1] or self.numbers[0] < first or whole and set(self.steps) != {1}:
-            self.problems.append(f"{len(self.numbers)} frames, from {self.numbers[:1]} to {self.numbers[-1:]} of {last}, "
+    def plays_to(self, past_last, first=0, whole=False):
+        """The frames taken end at PAST_LAST - 1 and begin at FIRST or later, WHOLE with none left out between"""
+        if self.numbers[-1:] != [past_last - 1] or self.numbers[0] < first or whole and set(self.steps) != {1}:
+            self.problems.append(f"{len(self.numbers)} frames, from {self.numbers[:1]} to {self.numbers[-1:]} of {past_last}, "
                                  f"steps {sorted(set(self.steps))[:4]}")
 
 
@@ -82,11 +82,11 @@ def opens_late(s):
     s.expect("opened", [(opened, channels) for opened, _, channels in s.opens], [(True, "2")])
     s.within("the open", s.opens[0][1], HOST_PATIENCE_MS, HOST_PATIENCE_MS)
     # (the kernel library is told the channels after its open came back)
-    shape = {"alsa": r"shape 2 3 (\d) ", "pulse": r"connect .* 1 3 48000 (\d) ", "windows": r"open \d+ \d+ (\d) "}[s.kind]
+    shape = {"alsa": r"shape 2 3 (\d) ", "pulse": r"play .* 3 48000 (\d) ", "windows": r"open \d+ \d+ (\d) "}[s.kind]
     s.expect("the channels of each open", [m[1] for m in (re.match(shape, call) for call in s.run.calls) if m],
              ["2" if s.kind == "alsa" else "6", "2"])
-    _, last, active = s.wrote[0]
-    s.plays_to(last, whole=True)
+    _, past_last, active = s.wrote[0]
+    s.plays_to(past_last, whole=True)
     if not active or len(s.numbers) < 48000:
         s.problems.append(f"{len(s.numbers)} frames, output open: {active}")
     return (f"no answer to the open for a while: silence after {s.opens[0][1]} ms, the sound from {s.numbers[0] // 48} ms "
@@ -118,7 +118,7 @@ def nothing_then_a_card(s):
 
 def answers_at_last(s):
     s.expect("said", s.said, [SERVER_SILENT, "sound: auto output: pulse", lost_line("pulse"), found_line("pulse")])
-    s.expect("the server's opens", len([call for call in s.run.calls if call.startswith("connect ")]), 1)
+    s.expect("the server's opens", len([call for call in s.run.calls if call.startswith("play ")]), 1)
     s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000)
     return "auto, a server that says nothing, and no card: opened once it answers, and not before"
 
@@ -159,9 +159,9 @@ def write_held_up(s, then_plays=True):
     label = f"a write held up through the close ({s.closes[0]} ms): a device made then is silent, "
     if not then_plays:
         return label + "and the program ends cleanly once the write came back"
-    first, last, _ = s.wrote[1]
-    s.expect("the third device's frames", [n for n in s.numbers if n >= first], list(range(first, last)))
-    return label + f"the one after it plays all of its {last - first} frames"
+    first, past_last, _ = s.wrote[1]
+    s.expect("the third device's frames", [n for n in s.numbers if n >= first], list(range(first, past_last)))
+    return label + f"the one after it plays all of its {past_last - first} frames"
 
 
 def host_away(s):
@@ -284,7 +284,8 @@ COARSE_TICK_US = "15625"
 
 
 def lost_device(run, kind, how, auto=None):
-    """AUTO: the output that auto named first, where that was another"""
+    """Check that playback recovers from a lost device and reaches the last frame with a single gap.
+    AUTO is the output that auto named first, even if it is the one that plays."""
     said = [line for line in run.stderr if not re.fullmatch(
         rf"sound: {kind} output: (\d+ underruns, \d+ frames dropped|followed the device's clock: .*)", line)]
     problems = run.write_problems()

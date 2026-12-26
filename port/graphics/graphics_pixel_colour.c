@@ -343,7 +343,7 @@ void port_combine(struct port_pixel_state const *state, float registers[16][4], 
 	{
 		struct port_rgb_out rgb;
 		struct port_half_out alpha;
-		/* Load only the constants this stage reads. Each uses either
+		/* Load the constants this stage's input words name. Each uses either
 		   the stage's own entry or the entry for stage 0. */
 		DWORD rgb_in = def->PSRGBInputs[i], alpha_in = def->PSAlphaInputs[i];
 		if (port_inputs_name(rgb_in, PORT_REG_C0) || port_inputs_name(alpha_in, PORT_REG_C0))

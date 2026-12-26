@@ -82,8 +82,22 @@ def web_of_the_top_floor():
 
 
 @check
+def parts_are_cut_from_outside():
+    """Each stand is at arm's length of its mark, and on its outer side from where that has jumped to: the throw is
+    outward, within 60 degrees, to the wall. A way over the floor ends there."""
+    d = Waits("cut7").d
+    for part, (x, y) in ((378, (0.0, -14.95)), (379, (-12.95, 7.48)), (380, (12.95, 7.48))):
+        out, jumped = math.atan2(y, x), (x * (1 - 0.9 / math.hypot(x, y)), y * (1 - 0.9 / math.hypot(x, y)))
+        for stand in level7_top.STANDS[part]:
+            assert 0.8 < geometry.flat(stand, (x, y)) < 1.1 and level7_top.top_floor(*stand[:2]), stand
+            assert math.cos(geometry.heading(jumped, stand) - out) > 0.5, stand
+            assert d.web(TOP_MIDDLE, stand)[-1] == stand, stand
+
+
+@check
 def objects_are_found_by_number():
-    """In the pool: not one of another number, nor one that hangs on something, nor what a free place still has."""
+    """The driver finds objects in the pool by their script numbers. It includes attached objects and ignores
+    other numbers and the contents of free slots."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1), (92, 0, 0))
     d = Top("cut7", objects).d
     got = d.named(500, objects.reads, (378, 93, 379, 92))
@@ -139,30 +153,31 @@ def floor_that_swings():
 def blade_is_fetched_and_a_part_is_struck():
     """Once the lift has stopped: a blade first, then to the part, and blows at it by the trigger and the button in
     turn; none while the floor swings, nor while the part is proof against harm, nor once it is cut."""
-    objects = Objects((93, 0x100, 0), (378, 0x101, 1))
+    objects, mark = Objects((93, 0x100, 0), (378, 0x101, 1)), (0.0, -15.0, 94.5)
+    objects.set(0, 93, mark, 0.0)
     w = Top("cut7", objects, globals={3: 0, 30: 0, 36: 0}, dev={372: 0.5})
-    d, reads, blade = w.d, w.reads, 0xe0010004
-    reads.update({watches.BLADE_TYPE: blade, watches.HELD: 0})
+    d, reads = w.d, w.reads
     d.cut7(1.0, 600, reads, (0.0, 0.5, 60.0), NORTH)
     assert w.rested.pop() and not w.walked
     d.s["dev"] = {372: 1.0}
     for n in range(8):
         d.cut7(1.0, 700 + 20 * n, reads, TOP_MIDDLE, NORTH)
-    assert set(w.walked) == {"a blade"} and not w.pressed, (w.walked, w.pressed)
+    assert set(w.walked) == {"a blade"} and not w.lines_sent, (w.walked, w.lines_sent)
     d.cut7(1.0, 900, reads, d.s["blade7"], NORTH)
-    assert w.presses("press x-button") == 1, w.pressed
+    assert w.presses("press x-button") == 1, w.lines_sent
 
-    def cut(tick, **values):
-        w.pressed.clear()
+    def cut(tick, at=level7_top.STANDS[378][0], **values):
+        w.lines_sent.clear()
         w.walked.clear()
         d.s["globals"].update((int(n[1:]), v) for n, v in values.items())
-        d.cut7(1.0, tick, reads, (8.0, 6.0, 93.65), NORTH)
-        return [l.split()[2] for l in w.pressed]
-    reads[watches.magazine_specs(1)[0]] = blade
+        d.cut7(1.0, tick, reads, at, NORTH)
+        return [l.split()[2] for l in w.lines_sent]
+    d.s.update(blades=[0x50003], weapon=0x40002)
     assert cut(1000) == ["y-button"] and w.walked == ["part 378"]               # (another weapon is in hand)
-    reads[watches.HELD] = 1
+    d.s["weapon"] = 0x50003
     assert [cut(tick) for tick in (1100, 1120, 1145)] == [["right-trigger"], [], ["b-button"]]
-    assert w.looks[-1] == (8.0, 7.0, 95.0)
+    assert w.looks[-1] == mark
+    assert cut(1200, (1.1, -15.6, 93.65)) == ["left", "left"]                   # (too far off: a step nearer first)
     assert not cut(1300, g36=1) and w.rested.pop()
     objects.set(1, 378, (8.0, 8.0, 95.0), 1.0, proof=True)
     assert not cut(1350, g30=1, g36=0) and w.rested.pop()
@@ -172,10 +187,25 @@ def blade_is_fetched_and_a_part_is_struck():
 
 
 @check
+def crew_is_awaited():
+    """Before the first cut the unit stays in the middle, or goes back there, while one of the crew is about; for 900
+    ticks at the most, and again after a set back or at another place."""
+    w = Top("cut7", Objects())
+    for tick, x, crew, stays in ((1000, 0.0, 5.0, True), (1100, 2.5, 5.0, True), (1200, 0.0, 32.0, False),
+                                 (1950, 0.0, 5.0, False), (900, 0.0, 5.0, True)):
+        w.walked.clear()
+        w.d.s["actors"] = [(7, 68, 4, (x + crew, 0.5, 92.1), 3, 1.0)]
+        assert w.d.awaits_crew("the middle", TOP_MIDDLE, 1.0, tick, (x, 0.5, 92.1), NORTH) == stays == bool(w.walked)
+        assert bool(w.rested) == (stays and not x), (tick, w.rested)
+        w.rested.clear()
+
+
+@check
 def blows_at_the_crew():
-    """With the blade whoever stands near on the unit's own level is turned to and struck, once in 30 ticks; not
-    one that flies, nor one farther off or on another level, for the blow carries the unit to its mark. A gun is
-    changed for the blade first."""
+    """With the blade whoever stands near on the unit's own level is turned to and struck, once in 30 ticks. No
+    blow at one farther off or on another level, for the blow carries the unit to its mark. A gun is changed for
+    the blade first, and the blade for the gun, if more than two rounds are left, where the blow would carry the
+    unit over an edge."""
     w, at = Waits("cut7", vit_now=(1, 1, 1.0, 0.5)), (0.0, 0.5, 92.1)
     w.slow_look(looks=1)
     for place in ((1.5, 0.5, 94.6), (3.0, 0.5, 92.1), (1.5, 0.5, 91.3)):
@@ -186,9 +216,34 @@ def blows_at_the_crew():
     turned = []
     w.d.look_to = lambda place, *_: turned.append(place[:2]) or len(turned) == 1
     for tick, pulls in ((2000, 0), (2004, 1), (2008, 1), (2032, 1), (2036, 2)):
-        assert w.d.strike(tick, at, NORTH, True) and w.presses("right-trigger") == pulls, (tick, w.pressed)
+        assert w.d.strike(tick, at, NORTH, True) and w.presses("right-trigger") == pulls, (tick, w.lines_sent)
     assert set(turned) == {(1.5, 0.5)} and w.d.s["cutting"] == 2036, turned
-    assert w.d.strike(2040, at, NORTH, False) and "y-button" in w.pressed[-1], w.pressed
+    assert w.d.strike(2040, at, NORTH, False) and "y-button" in w.lines_sent[-1], w.lines_sent
+    neck, narrow = (0.0, 6.3, 92.1), [(7, 68, 4, (1.3, 6.3, 92.1), 3, 1.0)]
+    for rounds, blade, press in (((0, 80), True, "y-button"), ((80, 0), False, "right-trigger 24t"),
+                                 ((0, 0), True, "right-trigger 6t"), ((0, 0), False, "y-button")):
+        w.d.s.update(actors=narrow, rounds=rounds, swapped=0, struck7=0)
+        assert w.d.strike(3000, neck, NORTH, blade) and press in w.lines_sent[-1], (rounds, blade, w.lines_sent[-1])
+    mosts = []
+    w.d.look_to = lambda *a: mosts.append(a[-1]) or True
+    for what in ("a blow with the blade", "shots"):
+        for far in (0.4, 1.9):
+            w.d.pull_at((7, 68, 4, (far, 0.5, 92.1), 3, 1.0), what, 3100, at, NORTH)
+    assert 35.0 < mosts[0] <= 40.0 and mosts[1:] == [14.0] * 3, mosts           # (how far off it may still look)
+
+
+@check
+def landing_is_cleared():
+    """Under the core those near that see the unit are shot at from where it stands, 600 ticks at the most; nobody who
+    does not, nor one farther off, nor with a blade or an empty gun in the hand."""
+    at = (0.1, 12.9, 15.0)
+    for y, sight, rounds, weapon, tick, shoots in ((9.9, 3, 60, 1, 2000, True), (9.9, 3, 60, 1, 2650, False),
+                                                   (9.9, 0, 60, 1, 2000, False), (7.9, 3, 60, 1, 2000, False),
+                                                   (9.9, 3, 0, 1, 2000, False), (9.9, 3, 60, 2, 2000, False)):
+        w = Waits(4050, vit_now=(1, 1, 1.0, 0.5), rounds=(rounds, 0), weapon=weapon, blades=[2], landing7=1990,
+                  actors=[(7, 89, 4, (0.1, y, 15.0), sight, 1.0)])
+        w.slow_look(looks=0)
+        assert w.d.clears_landing(tick, at, NORTH) == shoots == bool(w.presses("right-trigger")), (y, sight, tick)
 
 
 @check
@@ -208,22 +263,26 @@ def parts_come_before_all_else():
 
 @check
 def down_from_the_top_floor():
-    """To the plate, the action button at its control every 120 ticks, over once it is below; a unit on the floor, which
-    hangs 2.5 lower after the third cut, is not on its way down. Whoever stands beside it is struck first."""
+    """The unit returns to the lift plate and presses the action button at its control until the lift descends.
+    The floor hangs lower after the third cut, which does not count as a descent. The unit strikes nearby enemies
+    first and waits for the others at the last stand."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1))
     w = Top("down7", objects, globals={3: 1}, dev={372: 1.0})
     plate = level7.CORE_LIFT[:2]
     w.d.down7(1.0, 1500, w.reads, (8.0, 6.0, 93.65), NORTH)
-    assert w.walked[-1] == "the plate" and not w.pressed
-    w.reads.update({watches.BLADE_TYPE: 0xe0010004, watches.magazine_specs(1)[0]: 0xe0010004, watches.HELD: 1})
+    assert w.walked[-1] == "the plate" and not w.lines_sent
     w.walked.clear()
+    w.d.s.update(blades=[0x50003], weapon=0x50003)
     w.d.s["actors"] = [(7, 70, 4, (8.6, 6.0, 93.65), 3, 1.0)]
     w.d.down7(1.0, 1540, w.reads, (8.0, 6.0, 93.65), NORTH)
-    assert w.presses("press right-trigger") == 1 and not w.walked, (w.pressed, w.walked)
+    assert w.presses("press right-trigger") == 1 and not w.walked, (w.lines_sent, w.walked)
+    w.d.s.update(actors=[(7, 70, 4, (-8.0, 6.0, 93.65), 3, 1.0)], stand7=level7_top.STANDS[380][0])
+    w.d.down7(1.0, 1550, w.reads, (8.0, 6.0, 93.65), NORTH)
+    assert w.walked.pop() == "the last stand" and not w.walked
     w.d.s["actors"] = []
     for tick, presses in ((1600, 1), (1660, 1), (1730, 2)):
         w.d.down7(1.0, tick, w.reads, plate + (92.1,), NORTH)
-        assert w.presses("press x-button") == presses, (tick, w.pressed)
+        assert w.presses("press x-button") == presses, (tick, w.lines_sent)
     w.rested.clear()
     w.d.down7(1.0, 1790, w.reads, (0.0, 0.5, 88.0), NORTH)
     assert w.rested.pop() and w.presses("press x-button") == 2
@@ -242,8 +301,8 @@ def down_from_the_top_floor():
 
 @check
 def core_once_more():
-    """To its north door, whoever is there; the drop behind it is taken from the brink; and out of the vehicle by the A
-    button, and into the hall."""
+    """The unit crosses the core to its north door even with enemies there. It takes the drop from the brink
+    and presses A to skip the scene that takes it out of the vehicle and into the hall."""
     w = Waits("core8", threads={278: "f1"}, actors=[(5, 0, 6, (3.0, 3.0, 25.0), 2, 1.0)])
     pushed = []
     w.d.push, w.d.hunt = lambda pos, fw, to, *_, **__: pushed.append(to), lambda *_: False
@@ -253,8 +312,8 @@ def core_once_more():
     assert w.wait("fall7", (0.1, 14.7, 25.0), 5100) and pushed.pop()[1] > 15.0 and not w.stood
     assert w.passes("fall7", (0.1, 15.5, 15.0), 5200)
     w.d.s.update(passed=[("fly7", 5300)], seat=5)
-    w.pressed.clear()
-    assert w.wait("land7", (110.0, 0.0, 27.4), 5400) and not w.passed and w.pressed == ["+0 press a-button 4t"]
+    w.lines_sent.clear()
+    assert w.wait("land7", (110.0, 0.0, 27.4), 5400) and not w.passed and w.lines_sent == ["+0 press a-button 4t"]
     w.d.s["seat"] = None
     assert w.passes("land7", (114.7, -8.2, 26.5), 5420)
 
@@ -293,8 +352,8 @@ def down_the_cores_ramp():
 
 @check
 def landing_under_the_core():
-    """Each place of its known ways is on it, with 0.2 to spare; and a fight's step ends on it, not over its inner
-    side."""
+    """The higher places of its known ways are on it, allowing 0.2 either way on each axis. A fight's step ends
+    on it, not over its inner side."""
     near = [(i, j) for i in (-0.2, 0.0, 0.2) for j in (-0.2, 0.0, 0.2)]
     for goal in (4050, 4051, 4053):
         for x, y, z in levels.WAYS[goal]:

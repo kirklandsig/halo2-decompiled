@@ -38,8 +38,8 @@ def script_expression(code, t):
 
 
 class ScriptReader:
-    """Sample one run using the port/link.py module passed as link.
-    bodies also reads every script body. live names the table of script thread changes.
+    """Samples the level's script threads during one run using the port/link.py module passed as link.
+    bodies includes every script body. live names the table of thread changes, deleted at the start.
     places names the file used to request the Windows threads' locations from the program."""
 
     def __init__(self, link, map_file, every=SCRIPTS_EVERY, bodies=False, live=None, places=None):
@@ -61,7 +61,7 @@ class ScriptReader:
             os.unlink(str(path))
 
     def environment(self, env):
-        """The setting that names the request file to the program."""
+        """Delete any old request file and add its setting to ENV in place."""
         if self.requests:
             self.drop(self.requests.file)
             env[self.link.WINDOWS_PLACES_FILE_SETTING] = wine_path(str(self.requests.file))
@@ -162,8 +162,8 @@ class ScriptReader:
         return sample[2][0] if sample else None
 
     def spans(self):
-        """Group sightings by thread ID and script index.
-        Return [script, kind, first second, last second, sample count] for each pair."""
+        """Returns when each script thread was first and last seen and how often it appeared in the samples.
+        Each thread ID and script index pair gives [script, kind, first second, last second, sample count]."""
         seen = {}
         for sample in self.sampler.samples:
             for thread, kind, script, _, _, _ in self.threads(sample):

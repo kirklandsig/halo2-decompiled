@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """port/compat/reciprocal_test.py: builds and runs reciprocal_test.c, the test
-of the table that stands in for the processor's approximate reciprocal root
-(port/compat/reciprocal.h, HALO2_PORT_RECIPROCAL=table).
+of the tables that stand in for the processor's approximate reciprocal and
+reciprocal square root (port/compat/reciprocal.h, HALO2_PORT_RECIPROCAL=table).
 
     python3 port/compat/reciprocal_test.py [all] [--windows]
 
-With "all" every one of the 2^32 arguments is held against the processor's
-instruction (a quarter of a minute); without it every 256th. Then the setting
-itself: a small program linked with the compiler layer's runtime
-(msvc_runtime.c) says whether the runtime turned the table on, with the
-setting, without it and with another word in it. Then the runtime's five
-routines that stand in the game's assembly blocks where the instruction stood
-(reciprocal_block_test.c): each is called from a state of the whole processor
-and must change the result alone, to the instruction's word without the table
-and to the table's word with it. Needs clang with a 32-bit host C library.
+On Intel processors "all" holds every one of the 2^32 arguments against the
+instructions (a quarter of a minute), otherwise every 256th. Then the runtime's
+five routines that stand in the game's assembly blocks where the instructions
+stood (reciprocal_block_test.c): each is called from a state of the whole
+processor and must change the result alone, to the instruction's word without
+the table and to the table's word with it. Last comes the setting itself:
+a small program linked with the compiler layer's runtime (msvc_runtime.c)
+says whether the runtime turns the table on, with the setting, without it,
+with another word in it and with it empty. Needs clang with a 32-bit host C library.
 
 With --windows the same three programs are built as Windows programs, each
 once for each Windows C library the port links with, and run under Wine: the
@@ -51,8 +51,8 @@ def made(what, command):
 
 
 def built(folder, compiler, headers, runtime):
-    """{part: its object} of the programs and of the runtime, or None. runtime: the command that makes the object it is
-    given."""
+    """{part: its object} of the programs and of the runtime, or None. runtime: a function that returns the command
+    to make the object it is given."""
     (folder / "asks.c").write_text(ASKS)
     objects = {part: folder / (part + ".obj") for part in ["runtime", *PROGRAMS]}
     if not made("the runtime", runtime(objects["runtime"])):

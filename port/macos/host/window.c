@@ -1,6 +1,6 @@
 /* port/macos/host/window.c: the window, the 4 GB of a Mac process that the game's 4-byte addresses stand for
-   (pass/guest_bias.h). All of it is reserved with no access before the program's own start-up code runs. Pages get access
-   when they are taken and lose it when they are given back; the heap takes its blocks out of such pages. */
+   (pass/guest_bias.h). All of it is reserved with no access before the program's own start-up code runs. Outside the
+   console's physical memory, pages get access when taken and lose it when given back; the heap uses such pages. */
 #include <crt_externs.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
@@ -19,7 +19,8 @@
 #include "window.h"
 
 #define PAGE 0x4000ULL
-/* What lies where: from 0 the program's second mapping (mirror); at 0x1f000000 the shared variables (pass/shared.h); at
+/* What lies where: above the first megabyte the program's second mapping (mirror); at 0x1f000000 the shared variables
+   (pass/shared.h); at
    0x20000000 the image (link_game.py); from FIRST to END the pages handed out; at 0x70000000 the stack of the first thread
    (loader/loader.c); then the console's physical memory */
 #define FIRST 0x30000000u
@@ -168,8 +169,8 @@ int window_release(void *address)
 /* ---- the heap ----
 
    A block knows the size of the one before it, a freed block joins its free neighbours, and free blocks lie in lists by
-   size: 16 bytes apart up to 1 KB, then four lists to each power of two. So an allocation's time does not grow with the
-   run. What the caller gets begins behind the block's header of 16 bytes, whose first 8 are the block's size, header
+   size: 16 bytes apart up to 1 KB, then four lists to each power of two. An allocation may still search its whole list.
+   What the caller gets begins behind the block's header of 16 bytes, whose first 8 are the block's size, header
    included (port_mac_realloc reads it). */
 
 #define HEAP_GROWS 0x400000 /* the pages taken at a time, in bytes, where one block does not need more */

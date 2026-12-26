@@ -40,6 +40,9 @@
 #include "havok_overflow_usage.h"
 #include "havok_collision_listeners.h"
 #include "havok_fixed_memory.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 struct s_havok_collidable_pair
 {
@@ -810,9 +813,24 @@ void havok_enforce_entity_limit(long component_index)
 {
 	bool search_active_islands = false;
 	long attempt = 0;
+#if GAME_BUILD
+	/* The console repeats the last attempt for ever if nothing can go. The world has room for more bodies, so here
+	   they stay. A copy of another machine's object is only rebuilt. That makes no room, and its new bodies come
+	   here again. */
+	enum { k_rebuild_limit = 32 };
+	static bool is_making_room;
+	long rebuild_count = 0;
+
+	if (is_making_room)
+		return;
+	is_making_room = true;
+#endif
 
 	while (g_havok_world_entity_count > k_havok_world_entity_eviction_target)
 	{
+#if GAME_BUILD
+		long count_before = g_havok_world_entity_count;
+#endif
 		if (!havok_evict_object(attempt, search_active_islands, false, true, component_index))
 		{
 			if (attempt < 2)
@@ -824,8 +842,21 @@ void havok_enforce_entity_limit(long component_index)
 				search_active_islands = true;
 				attempt = 0;
 			}
+#if GAME_BUILD
+			else
+				break;
+#endif
 		}
+#if GAME_BUILD
+		else if (g_havok_world_entity_count >= count_before && ++rebuild_count == k_rebuild_limit)
+			break;
+#endif
 	}
+#if GAME_BUILD
+	is_making_room = false;
+	if (g_havok_world_entity_count > k_havok_world_entity_eviction_target)
+		port_game_note("this level has more than 846 solid bodies at once, and none of them may go: they all stay");
+#endif
 }
 
 struct s_physics_object_flags_view

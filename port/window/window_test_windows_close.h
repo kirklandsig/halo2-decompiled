@@ -2,9 +2,9 @@
    Test closing the window normally, while the player holds the title bar
    and while an overlay blocks the window thread indefinitely. */
 
-/* Windows runs the exit handlers on a separate thread while the main
+/* The Windows runtime starts a separate thread for exit while the main
    thread continues. By then the window must be hidden, the mouse released
-   and the gamepad clear, even with W and the left button down at close.
+   and the gamepad clear, even with W and the left button pressed before the close.
 
    When another program starts in the same Wine prefix, the display can
    briefly report zero size. The cursor's clipping rectangle can then stay

@@ -17,7 +17,7 @@ LOOPS_KEPT_FILE = "loops-kept.json"          # port/link/loops.py --kept: each o
 
 
 def loop_rows(objects, out, jobs, reuse=False):
-    """Run port/link/loops.py on (source, object) pairs. Return (rows, None) or (None, reason).
+    """Finds waits and endless loops in the objects with port/link/loops.py. Returns (rows, None) or (None, reason).
     Each row holds (kind, source, function, address, instruction count, listing).
     With reuse, unchanged objects keep their previous results."""
     by_path = dict((obj, src) for src, obj in objects)
@@ -56,8 +56,8 @@ NAMES_FOUND_FILE = "names-found.txt"         # reach.py --names writes it, agree
 
 
 def reach_rows(commands, out, jobs):
-    """Run port/link/reach.py on (source, command) pairs. Return (rows, diagnostics) or (None, reason).
-    Each row holds (kind, access, file, function, variable, size, reached, at, calls).
+    """Finds reads and writes outside a variable's bounds with port/link/reach.py.
+    Returns (rows, diagnostics) or (None, reason). Rows can be incomplete when some files fail.
     The --names file lists disagreements between files for agreement.list_signatures."""
     listed = out / "reach.cmds"
     listed.write_text("".join(json.dumps([s, c]) + "\n" for s, c in commands))
@@ -181,7 +181,7 @@ def reach_known_note(state, known):
 
 
 def list_reach(link):
-    """reach.tsv (--reach): the variables code reads or writes past the end of, each held to the known list."""
+    """reach.tsv (--reach): the variables code reads or writes outside the bounds of, each held to the known list."""
     if link.args.compiler != "clang":
         link.tell("loops", "variables reached past their end: not looked for (it reads clang's text form)")
         return

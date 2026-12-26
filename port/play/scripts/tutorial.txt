@@ -8,7 +8,7 @@
 # the car ride that ends the level, and walks the next level's first three
 # trigger volumes (run.py --xbe names the player's executable). With --drive
 # the driver takes the menus, the look tests and the handed-over parts, and all
-# that comes after the last step here (README.md, "The driver").
+# that comes after the last step here (port/play/docs/driver.md, "The driver").
 # Look tests: four, up, down, up, down (the game's look threshold is 15
 # degrees, so none passes by itself), each answered by a full push begun at a
 # time in seconds, from 670 s: the first test begins about 640 s into the run

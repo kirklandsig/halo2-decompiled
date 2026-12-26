@@ -1,5 +1,5 @@
-/* port/graphics/graphics_program_code.c: compile vertex programs to machine
-   code and reuse the code when the game loads the same program again.
+/* port/graphics/graphics_program_code.c: compiles vertex programs to machine code
+   for the blocks of vertices in graphics_program_rows.c and caches the code for reuse.
 
    The loops in graphics_program_rows.c interpret the plan for every block
    of vertices. The writers in vertex_code_x86.h and vertex_code_arm64.h
@@ -13,7 +13,7 @@
 
    HALO2_PORT_VERTEX_CODE selects machine code by default or with 1.
    Set it to 0 for the loops. With check, run both from the same input rows
-   and compare the vertex outputs bit for bit. */
+   and compare the vertex outputs bit for bit, using the loops' results where the code raises the invalid flag. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -128,8 +128,8 @@ static void port_row_kept_forget(void)
 	port_row_code_next = port_row_code_memory;
 }
 
-/* Return the cached program if its instruction words match. On a miss,
-   set *slot to the empty table entry and return NULL. */
+/* Returns the cached program if its instruction words match. On a miss,
+   sets *slot to the empty table entry and returns NULL. */
 static struct port_row_kept *port_row_kept_find(DWORD const *words, DWORD count, DWORD hash, unsigned *slot)
 {
 	unsigned at;
@@ -163,9 +163,9 @@ static void port_row_kept_write(struct port_row_kept *kept, DWORD const *words, 
 	}
 }
 
-/* Plan and cache the selected program. A writer refusal leaves an entry
-   with code == NULL. Failure to allocate pages or change their permissions
-   returns NULL for the entry itself. */
+/* Plans and caches the selected program. A writer refusal leaves an entry
+   with code == NULL. If page allocation or a permission change fails,
+   the function returns NULL for the entry itself. */
 static struct port_row_kept *port_row_kept_make(DWORD const *words, DWORD count, DWORD hash, unsigned slot)
 {
 	size_t const room = 16 * (size_t)count + PORT_ROW_CODE_STEP * ((size_t)count + 1);
@@ -233,7 +233,7 @@ int port_row_code_find(void)
 
 /* ---- a block ---- */
 
-/* Clear the floating-point invalid-operation flag and return its previous value. */
+/* Clears the floating-point invalid-operation flag and returns its previous value. */
 static int port_invalid_flag_take(void)
 {
 #ifdef PORT_ROW_CODE_ARM64
@@ -251,16 +251,15 @@ static int port_invalid_flag_take(void)
 #endif
 }
 
-/* Run one block. Return 1 to keep its results or 0 to use the loops' results.
+/* Runs the compiled code for one block. Returns 1 to keep its results or 0 to rerun the block in the loops.
 
-   port_row_mul gives zero when either operand is zero, even if the other
-   is infinite or NaN. A machine multiply can give NaN instead. Check the
-   invalid-operation flag once per block to avoid testing every product.
+   port_row_mul gives zero when either operand is zero, even if the other is infinite or NaN. A machine
+   multiply can give NaN instead. Clearing the invalid-operation flag before the block and testing it
+   afterward saves testing every product.
 
-   Zero times infinity sets the flag directly. The generated code also
-   checks for NaNs that could affect a result (port_rc_look on x86,
-   the running maxima in vertex_code_arm64.h). Any other cause of the
-   flag simply makes the caller use the loops for this block. */
+   Zero times infinity sets the flag directly. The generated code checks for NaNs that can affect a result
+   using port_rc_look on x86 and the running maxima in vertex_code_arm64.h on ARM64. Any other cause
+   of the flag also sends the block back through the loops. */
 int port_row_code_run(port_row rows[PORT_ROWS], int groups)
 {
 	port_row_code_counted[PORT_CODE_RUN]++;

@@ -36,7 +36,7 @@ class HostNames:
 
     def table(self, path):
         """(the library's loaded parts [(place in the file, address, bytes)], its functions [(address, bytes, name)], which
-        table they are from), or None for a file that is no library or names none."""
+        table they are from), or None if no loaded parts or named functions are found."""
         if path not in self.tables:
             got = None
             try:

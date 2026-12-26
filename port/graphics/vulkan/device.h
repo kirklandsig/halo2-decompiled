@@ -1,17 +1,15 @@
-/* port/graphics/vulkan/device.h: open a Vulkan device, choose its features and formats,
-   and create the command buffers, fences and render passes shared by all frames.
-
-   Vulkan 1.0 is enough. See "What it asks of the card" in ../docs/vulkan.md for optional
-   features and their fallbacks. */
+/* port/graphics/vulkan/device.h: opens the backend's Vulkan device, chooses its features and formats
+   and creates the command buffers, fences and render passes shared by all frames.
+   Vulkan 1.0 is enough. "What it asks of the card" in ../docs/vulkan.md covers optional features and fallbacks. */
 
 #define PORT_VK_COLOUR_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
 	VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)
 #define PORT_VK_DEPTH_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
 	VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
 
-/* Check the format, type and all requested uses together, then check the size,
-   mip levels and array layers against the reported limits. Assume support
-   if the query is unavailable. */
+/* Checks whether the card supports an image of this format, type, size, mip levels and array layers
+   with all the requested uses together. A driver need not reject an unsupported image at creation.
+   Assumes support if the query is unavailable. */
 static int port_vk_image_kind_fits(uint32_t format, uint32_t type, VkFlags flags, VkFlags usage, VkExtent3D const *size,
 	uint32_t levels, uint32_t layers)
 {
@@ -39,9 +37,9 @@ static int port_vk_image_make(VkImageCreateInfo const *info, VkImage *image)
 		vkCreateImage(port_vk_device, info, NULL, image) == VK_SUCCESS;
 }
 
-/* An overlay or recorder can fail between the game and the driver during startup.
-   Before creating the instance, log the layers the loader lists, skipping known
-   vendor and Khronos prefixes. The list includes layers that may be inactive. */
+/* Logs the layers the loader lists before instance creation, skipping known vendor and Khronos prefixes.
+   An overlay or recorder can fail between the game and the driver during startup.
+   The list can include inactive layers. */
 static void port_vk_layers_say(void)
 {
 	static char const *const makers[] = { "VK_LAYER_MESA_", "VK_LAYER_NV_", "VK_LAYER_AMD_", "VK_LAYER_INTEL_",
@@ -95,10 +93,9 @@ static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
 	return vkCreateInstance(&info, NULL, instance);
 }
 
-/* HALO2_PORT_VULKAN_LIGHT selects lighter shading with 1 and exact shading with 0.
-   Otherwise choose lighter shading for a small phone chip by three signs together:
-   lazily allocated memory, no 64-bit shader integers and a subgroup size below 64
-   or unavailable. See "The lighter way" in ../docs/shaders.md. */
+/* Chooses lighter or exact shading. HALO2_PORT_VULKAN_LIGHT selects lighter shading with 1 and exact with 0.
+   Otherwise a small phone chip gets lighter shading if it has lazily allocated memory, lacks 64-bit shader
+   integers and reports a subgroup size below 64 or none. See "The lighter way" in ../docs/shaders.md. */
 static void port_vk_light_choose(void)
 {
 	char const *asked = getenv("HALO2_PORT_VULKAN_LIGHT");
@@ -122,10 +119,10 @@ static void port_vk_light_choose(void)
 			"graphics: the lighter way of shading, for a phone's small chip (HALO2_PORT_VULKAN_LIGHT=0: the exact one)");
 }
 
-/* Prefer 24-bit depth with an 8-bit stencil. Try floating-point depth first
-   for HALO2_PORT_VULKAN_DEPTH_FLOAT=1 or lighter shading, which can store
-   reciprocal depth in a float (port_vulkan_depth_over). Try the other format
-   if the first fails. Leave port_vk_depth_format zero if neither fits. */
+/* Chooses a supported depth and stencil format, normally preferring 24-bit depth.
+   HALO2_PORT_VULKAN_DEPTH_FLOAT=1 or lighter shading favors floating-point depth, which can hold
+   reciprocal depth (port_vulkan_depth_over). If neither fits, port_vk_depth_format stays zero
+   and the depth buffer stays in console memory. */
 static void port_vk_depth_choose(void)
 {
 	static uint32_t const formats[2] = { VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT };
@@ -143,11 +140,9 @@ static void port_vk_depth_choose(void)
 	port_shader_depth_float(port_vk_depth_float);
 }
 
-/* Request ordered colour reads for shader blending. Only then request ordered
-   depth reads for early depth tests. Lighter shading and HALO2_PORT_VULKAN_HOST_BLEND
-   disable both. HALO2_PORT_VULKAN_DEPTH_READ=0 disables depth reads alone.
-   Return the supported extension name and fill reads with the features to enable,
-   or return NULL to use the card's blend unit. */
+/* Selects ordered color reads for shader blending and, only with them, depth reads for early depth tests.
+   Lighter shading and HALO2_PORT_VULKAN_HOST_BLEND disable both. HALO2_PORT_VULKAN_DEPTH_READ=0 disables depth alone.
+   Returns the extension name and fills reads with the features to enable, or returns NULL for the card's blend unit. */
 static char const *port_vk_ordered_ask(VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT *reads)
 {
 	static char const *const names[2] = { "VK_EXT_rasterization_order_attachment_access",
@@ -274,13 +269,11 @@ static int port_vk_submits_make(void)
 	return vkCreateFence(port_vk_device, &fence, NULL, &port_vk_idle_fence) == VK_SUCCESS || port_vulkan_fail("no fence");
 }
 
-/* Create one render pass. colour and depth each specify whether the attachment
-   is absent, loaded or cleared at the start (state.h). Attachments that the
-   shader also reads use the general layout during the subpass.
-
-   The two external dependencies order the pass against earlier and later uses
-   of its attachments. Earlier writes and layout changes must finish before the
-   pass uses the images, and later accesses must see the pass's writes. */
+/* Creates a render pass with each color or depth attachment absent, loaded or cleared at the start (state.h).
+   Attachments the shader reads use the general layout during the subpass. External dependencies make the pass
+   wait for earlier writes and layout changes and make its writes visible to later accesses.
+   The incoming dependency covers the stages where port_vk_layout ends its barriers. Without it, the pass's
+   own layout transition can race an earlier draw or barrier, leaving a tile missing or testing stale depth. */
 static int port_vk_pass_make(int colour, int depth)
 {
 	VkFlags const stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |

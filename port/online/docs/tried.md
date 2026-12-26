@@ -43,6 +43,18 @@ up to 2.3 units a second.
   showed the same results. The tests covered every kind of game, the menu's
   39 presets, every map on the disc, radio, headsets, vehicles, a Windows
   host and four homes joined by a VPN.
+- **What a player looks like.** Name, colours, emblem, the weapon in each hand,
+  camouflage and an overshield were the same on every copy, on all 12 maps. An
+  overshield shows two seconds late on the others, since the game's host tells of
+  it only when it is full.
+- **A weapon in each hand.** Shots of the second hand hit, kill and are seen by
+  the others like any, from a client too.
+- **Who killed whom.** Each announcement of the host's (a kill, a flag taken, a
+  new leader) came to every other copy once, after 0.02 seconds. With 90 ms of delay
+  each way and 2 datagrams in 100 lost it took 0.43 at most.
+- **Messages between PCs.** Of the game's 26 kinds (a shot, a boarded vehicle, a
+  used switch) 25 were seen to arrive and to be carried out. No game sent the last,
+  a second weapon put away.
 - **Objects at rest.** Positions of vehicles, crates, weapons and a flag
   agreed within 0.4 units. A crate can sink if it appears before the one
   under it. Some dropped weapons fell through the floor on every client.
@@ -58,6 +70,13 @@ up to 2.3 units a second.
   players. With the host at 13 frames a second, other players' vehicles
   hopped about once a second on every screen. With the host at 5 frames
   a second, a minute of play took three minutes.
+- **A slow disk.** The lobby starts nothing until every PC has its copy of the
+  map, and the game stands still for all until each has loaded it. A PC that took
+  about 20 seconds came in, also as the host. A PC says nothing while it loads, so
+  one that needs more than [the game's 22 seconds](system_link_game.md#the-games-own-limits)
+  is left out.
+- **A map pack.** A Windows and a Linux PC with the same pack, in folders of
+  different names, played its map to the end, whichever was the host.
 
 [How to join on another gamepad](playing_together.md). The lobby leaves out
 the new-profile row and saved profiles already in use (`profile_list_rebuild`).
@@ -88,6 +107,9 @@ with the position on the host, in [game units](#a-full-house).
   90 ms later than on a local network. The shooter saw the shield fall about
   200 ms later. This held for vehicle guns too. The host's own player had
   no network delay.
+- **Who only looks on sees the shots.** On a local network a third PC showed
+  1,737 of 1,754 rounds of seven weapons, the first within 0.1 seconds. With
+  90 ms each way and 2 datagrams in 100 lost it showed 1,249 of 1,286.
 - **Who aims with the mouse itself** ([`HALO2_PORT_WINDOW_MOUSE_AIM`](../../window/docs/mouse_aim.md)) gets no help with
   the aim from any copy, near or far. Shots that fly after their target do so for the mouse too.
 - **Uneven delay makes other players' vehicles hop.** A client corrects a

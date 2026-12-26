@@ -1,8 +1,6 @@
-/* Wrap each assembly block and its replacement in matching functions.
-   x86_in_c_test.cpp includes this header for the replacements on every
-   processor and for the assembly on 32-bit x86. IN selects the generated
-   .call or .inc file. CALLED selects the corresponding wrapper for product.
-   The local names must match BLOCKS in x86_in_c_test.py. */
+/* Provides wrappers for x86_in_c_test.cpp to test each assembly block in BLOCKS and its replacement.
+   IN selects the generated .call file on every processor or the .inc file on 32-bit x86.
+   CALLED selects the wrapper for product. Local names must match BLOCKS in x86_in_c_test.py. */
 
 BLOCK long real_to_long(real value)
 {
@@ -101,11 +99,11 @@ BLOCK real dot9(real const *a, real const *b)
 	return result;
 }
 /* Both forms return the squared distance between two 3D points. */
-BLOCK real distance(real const *a, real const *b)
+BLOCK real squared_distance(real const *a, real const *b)
 {
 	real squared;
 	real *result = &squared;
-#include IN(distance)
+#include IN(squared_distance)
 	return squared;
 }
 BLOCK long points(real const *matrix, long count, real const *source, real *destination)

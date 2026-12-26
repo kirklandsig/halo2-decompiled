@@ -10,16 +10,16 @@
      HALO2_PORT_WINDOW_MOUSE_AIM=1, its motion is an angle that the view turns by
      (port_window_mouse_turn, for mouse_look.cpp);
    - a tap shorter than a frame still reaches one of the game's reads, and the
-     second of two the read after the next (port_window_pressed);
+     second of two after the game sees the key up (port_window_pressed);
    - in a level, what a read had stays until one of the game's updates has seen it,
      since a picture may have none (port_window_kept);
-   - without the focus nothing is held, the mouse is let go, and no gamepad of the
-     PC plays: the player is at another program.
+   - on losing the focus the keys and mouse are let go, and no gamepad of the PC
+     plays: the player is at another program.
 
    The state goes to the runtime just before each of the game's reads of the port,
    and after a frame's events where the game does not read (port_window_give_state).
    The keys come on the thread that takes the window's events, and the reads on the
-   game's: all of this file's state is under its lock. */
+   game's: the state they share is under this file's lock. */
 
 #include <pthread.h>
 #include <stdio.h>
@@ -263,10 +263,10 @@ static void port_window_keep_note(struct port_window_keep *keep, int shown, cons
    had read nothing for over a second before that (a level's loading), and of all that
    was pressed one press is left.
 
-   With no press owed the key is shown as it is. A press owed is shown until the game
-   has read it, unless the game's last read had the key down: it would take the second
-   press for the first one still held, so the key is shown let go for one read first,
-   as it was. ticks: null for a hand-over that is not a read's */
+   Once the last read's state need no longer stay, a key with no press owed is shown
+   as it is. A press owed is shown until the game has read it, unless the game's last
+   read had the key down: it would take the second press for the first one still held,
+   so the key is shown let go first. ticks: null for a hand-over that is not a read's */
 static void port_window_show(struct port_window_press *press, int seen, int away, const struct port_window_ticks *ticks)
 {
 	if (seen)
@@ -288,8 +288,8 @@ static void port_window_show(struct port_window_press *press, int seen, int away
 }
 
 /* the wheel at this hand-over: 1 a notch up, 2 a notch down, 0 at rest. A notch is
-   down for two of the game's reads and up for one; seen and ticks as port_window_show
-   has them */
+   down for two of the game's reads and up for one, longer where an update must see
+   it. seen and ticks as port_window_show has them */
 static int port_window_show_wheel(int seen, const struct port_window_ticks *ticks)
 {
 	const int kept = ticks && port_window_kept(&port_window_player.wheel_keep, ticks);
@@ -336,8 +336,8 @@ static void port_window_forget(void)
 	port_window_player.wheel_keep.reads = 0;
 }
 
-/* every key and button up, the wheel and the mouse still. What the last hand-over
-   showed stays, as the game may read it yet */
+/* every key and button up, the mouse still. A wheel notch under way finishes.
+   What the last hand-over showed stays, as the game may read it yet */
 static void port_window_let_go(void)
 {
 	int i;
@@ -441,8 +441,8 @@ static void port_window_hand_over(const struct port_window_pad *pad)
 	}
 	for (i = 0; i < PORT_WINDOW_AXES; i++)
 		held |= pad->down[i];
-	/* a player of its own, until all four ports are taken and one more gamepad comes:
-	   that one shares the keyboard's port */
+	/* a player of its own until a gamepad takes the keyboard's port:
+	   that one shares it */
 	if (!port_window_player.beside && !port_gamepad_lend)
 		port_gamepad_set_state(port, buttons, analog, left_x, left_y, right_x, right_y);
 	else if (!port_window_player.beside && port_gamepad_lend(port, buttons, analog, left_x, left_y, right_x, right_y))
@@ -452,7 +452,7 @@ static void port_window_hand_over(const struct port_window_pad *pad)
 	}
 	if (!port_window_player.beside)
 		return;
-	/* beside the first gamepad. When that one was pulled out the game asks for it, and a
+	/* beside a gamepad. When that one was pulled out the game asks for it, and a
 	   key held now is the player's answer: the keyboard is in again, and the game reads
 	   the key. The mouse moved without a button is no answer: a bumped desk does that */
 	if (held && !port_gamepad_beside_there(port))
@@ -602,7 +602,7 @@ static void port_window_capture(int on)
 
 /* The gamepads while the window has not the focus: a gamepad reaches every program
    there is, and what its buttons do in the one in front must not be done in the game
-   too. The window's own port is left out, as its keys are let go here and its script
+   too. The window's own port is left out unless shared, as its keys are let go here and its script
    goes on. Not before the first focus: where no window ever gets one (a desktop with no
    keyboard at all) the gamepad is all the player has */
 static void port_window_pads_away(int away)

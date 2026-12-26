@@ -1,0 +1,129 @@
+"""port/compat/float_rules/divisions.py: divisions the console's way, as products with an inverse."""
+
+import re
+
+from float_rules.forms import DIVISION, NAME, WIDENED, number, plain, written
+from float_rules.function import Function, dominators
+
+
+def divisions(lines, repeated, divisors):
+    """Replace divisions by constants and eligible repeated divisions by products with a reciprocal.
+    Divisions by constants change lines in place. divisors gets the names of divisors marked for sharing,
+    except those in repeated."""
+    widened = {m.group(1): m.group(2) for m in map(WIDENED.match, lines) if m}
+    found = by_variables(lines)
+    # what a root is taken of is a double here; where its divisor divides floats too, all have the one inverse, a float
+    for divisor, kind in list(found):
+        if kind == "double" and (widened.get(divisor), "float") in found:
+            found[widened[divisor], "float"] += found.pop((divisor, kind))
+    if not any(len(those) > 1 for those in found.values()):
+        return lines
+    f = Function(lines)
+    # a whole number divided by a whole number stands by itself
+    whole_number = lambda name: f.steps.get(f.defined.get(widened.get(name, name)), ("",))[0] == "from"
+    quotients = Quotients(f)
+    for (divisor, kind), those in found.items():
+        those = sorted(((i, m) for i, m in those if not (whole_number(divisor) and whole_number(m.group(4)))), key=lambda d: d[0])
+        if len(those) > 1 and not written_out(f, divisor, those[0]):
+            if divisor not in repeated:
+                divisors.add(divisor)
+            quotients.share(divisor, kind, those)
+    return quotients.text()
+
+
+def by_variables(lines):
+    """The divisions by a variable: {(its name, the type): [(line, match)]}. In place of one by a constant its line gets the
+    product with the inverse."""
+    found = {}
+    for i, line in enumerate(lines):
+        m = DIVISION.match(line) if " = fdiv " in line else None
+        if not m or "contract" not in m.group(2):
+            continue
+        if m.group(5).startswith("%"):
+            found.setdefault((m.group(5), m.group(3)), []).append((i, m))
+            continue
+        divisor = number(m.group(5), m.group(3))
+        if divisor is not None:
+            try:
+                inverse = written(1.0 / divisor, m.group(3))
+            except (ZeroDivisionError, OverflowError):
+                continue
+            lines[i] = "  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), m.group(4), inverse, m.group(6))
+    return found
+
+
+def written_out(function, divisor, first):
+    """What stands written out as the divisor of each quotient is worked out behind the FIRST one's own number, a variable before
+    it: by such a product or sum the console divides each time."""
+    f, (line, m) = function, first
+    by, own = f.defined.get(divisor), f.defined.get(m.group(4))
+    return f.steps.get(by, ("",))[0] == "binary" and f.steps.get(own, ("",))[0] == "binary" and own < by < line and \
+        f.stretch[own] == f.stretch[by] == f.stretch[line] and len(f.reads(own)) == 1
+
+
+class Quotients:
+    """Divisions by one number: one of 1, the inverse, and a product for each"""
+
+    def __init__(self, function):
+        self.f, self.over = function, dominators(function.blocks, function.ways())
+        self.new = {}            # by line: what stands in its place
+        self.gone = set()        # the lines whose work a product has taken over
+        self.places = re.findall(r"float [^,()]*?(%s)(?=[,)])" % NAME, function.lines[0])
+
+    def text(self):
+        out = []
+        for i, line in enumerate(self.f.lines):
+            out += self.new.get(i, [line]) if i not in self.gone else []
+        return out
+
+    def share(self, divisor, kind, those):
+        """The divisions of one divisor. An inverse serves every one that it stands before on each way there."""
+        over, stretch = self.over, self.f.stretch
+        heads = []               # (line, stretch, name) of the divisions of 1 that others can use
+        for i, m in those:
+            alone = number(m.group(4), kind) == 1.0
+            head = next((h for h in heads if h[0] < i and h[1] in over[stretch[i]]), None)
+            if head is None:
+                if not any(k > i and stretch[i] in over[stretch[k]] for k, _ in those):
+                    continue
+                if alone and m.group(3) == kind:
+                    heads.append((i, stretch[i], m.group(1)))
+                    continue
+                head = i, stretch[i], '%%"%s.inverse"' % plain(m.group(1))
+                heads.append(head)
+                self.new[i] = ["  %s = fdiv %s%s %s, %s" % (head[2], m.group(2), kind, written(1.0, kind), divisor)]
+            inverse, own = head[2], self.new.setdefault(i, [])
+            if m.group(3) != kind:
+                inverse = m.group(1) if alone else '%%"%s.by"' % plain(m.group(1))
+                own.append("  %s = fpext float %s to double" % (inverse, head[2]))
+                if alone:
+                    continue
+            own += self.product(i, m, inverse)
+
+    def product(self, i, m, inverse):
+        """The lines of what line i divides, times the inverse. Where that is a product itself, what is worked out or read comes
+        first, then the inverse, parameters and constants."""
+        parts, steps = self.factors(m.group(4), i)
+        if len(parts) == 1:
+            return ["  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), m.group(4), inverse, m.group(6))]
+        self.gone |= set(steps)
+        arguments = self.f.arguments
+        early = [x for x in parts if x.startswith("%") and x not in arguments]
+        order = early + [inverse] + sorted((x for x in parts if x in arguments), key=self.places.index) + [
+            x for x in parts if not x.startswith("%")]
+        out, have = [], order[0]
+        for n, x in enumerate(order[1:-1]):
+            step = '%%"%s.%d"' % (plain(m.group(1)), n)
+            out.append("  %s = fmul %s%s %s, %s" % (step, m.group(2), m.group(3), have, x))
+            have = step
+        return out + ["  %s = fmul %s%s %s, %s%s" % (m.group(1), m.group(2), m.group(3), have, order[-1], m.group(6))]
+
+    def factors(self, name, user):
+        """(the factors of a product that serves line user alone, the lines that work it out)"""
+        f, i = self.f, self.f.defined.get(name)
+        kind, m = f.steps.get(i, ("", None))
+        if kind != "binary" or m.group(2) != "fmul" or "contract" not in m.group(3) or f.uses[name] != [user] or \
+                f.stretch[i] != f.stretch[user] or i in self.new:
+            return [name], []
+        left, right = self.factors(m.group(4), i), self.factors(m.group(5), i)
+        return left[0] + right[0], left[1] + right[1] + [i]

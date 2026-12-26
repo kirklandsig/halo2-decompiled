@@ -128,8 +128,8 @@ def small_link(folder, built=(), port_built=(), args=None, **holds):
 
 
 def refusals_missed(tag, cases):
-    """Try each (options, expected error text) in cases. Return descriptions of any failures to exit with status 1,
-    include the expected text on stderr or leave the tag folder absent."""
+    """Returns what went wrong when port/link.py was given options it must refuse.
+    Each (options, expected error text) in cases must give exit status 1, the expected text on stderr and no tag folder."""
     missed = []
     for words, line in cases:
         p = subprocess.run([sys.executable, "-B", str(ROOT / "port" / "link.py"), "--tag", tag] + words,
@@ -185,7 +185,7 @@ class Case:
         return self.built(command, folder / (file.stem + ".o"), file)
 
     def handler(self, folder):
-        """The object with the handler that every program of the link's has, for its faults and its time limit."""
+        """The object with the Linux run image's handler for its faults and its time limit."""
         text = folder / "stand-ins.s"
         text.write_text(self.link.standins_text([]))
         return self.built(self.asm, text.with_suffix(".o"), text)
@@ -197,7 +197,8 @@ class Case:
 
     def for_linker(self, folder, objects):
         """Return objects ready to link. For Microsoft names, replace '@' because the linker reads it as a version marker.
-        Choose one replacement character unused across all the objects' symbol tables."""
+        Choose one replacement character unused across all the objects' symbol tables.
+        Renaming removes and recreates folder and all its contents."""
         keys = [rel(obj) for obj in objects]
         tables = dict((key, self.link.read_symbols(ROOT / key)) for key in keys)
         names = self.link.link_name_map(tables)[0] if self.ms_names else {}

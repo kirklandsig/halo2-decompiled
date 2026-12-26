@@ -10,7 +10,7 @@ from .common import delete, expand_files, stem_of
 from .port_files import port_link_files, port_object_stem
 
 LISTED_RE = re.compile(r"(?:\d{5}_)?(.+)\.o")   # an object in objects.rsp: a copy has its number before the name
-OWN_OBJECTS = {"work-call"}                     # those the link itself makes, of no file (runtime_calls.py)
+OWN_OBJECTS = {"work-call"}                     # the sound work counter the link makes (runtime_calls.py)
 
 
 def game_names(files=()):

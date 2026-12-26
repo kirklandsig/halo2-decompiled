@@ -40,14 +40,15 @@ static void make_model()
 	model.data = stream;
 }
 
-/* a new picture: nothing is lit */
+/* Starts a new picture with an empty table of lit objects and an empty rendering workspace. */
 static void begin_picture()
 {
 	g_light_transfer_entry_count = 0;
 	g_render_memory_arena.workspace.size = 0;
 }
 
-/* A window shows an object at a level. Returns whether its part finds light to be drawn with, which goes to LIGHT. */
+/* A window shows an object at a level. Returns whether its part finds light to be drawn with.
+   LIGHT gets the object's cached light even when the part finds none. */
 static bool window_shows(long object, long level, real *light = NULL)
 {
 	static struct { long unknown; short node; word node_count; byte rest[0x3c]; real matrix[12]; } nodes =

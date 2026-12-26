@@ -9,10 +9,10 @@
    a block back.
 
    Each vertex comes out the same, bit for bit, as alone and from the words' interpreter (graphics_program.c): the
-   operations are port_program_run_steps's, in the same order on each lane; the results are written in its order (the
-   vector one, the scalar one, the output, the position back from its temporary), each read made before any write; and a
+   operations are port_program_run_steps's, in the same order on each lane. The loops write the vector result, the
+   scalar result, the output, then the parts of the position the output leaves alone, each operand read first. A
    part that nothing takes, which is left out, has no part in the others. host/program_test.c compares them on random
-   programs with NaNs of both signs, and HALO2_PORT_VERTEX_PLAN=check every vertex of a run.
+   programs with NaNs of both signs, and HALO2_PORT_VERTEX_PLAN=check every vertex whose program writes no constants.
 
    A block can come with its inputs already in the rows (port_program_run_filled): the drawing reads the vertex streams
    straight into them. */
@@ -33,8 +33,8 @@ static int port_row_planned;
 static enum { PORT_ROWS_UNKNOWN, PORT_ROWS_LOOPS, PORT_ROWS_CODE, PORT_ROWS_BOTH } port_rows_way;
 static DWORD port_rows_start;
 
-/* the plans made; and the blocks' scalar steps done on all lanes at once (up to PORT_SCALAR_OVER_ROOT, and the exponents
-   alone, port_row_exponent), and lane by lane (the others, which call the C library), a count for each group */
+/* the plans made, and the blocks' scalar steps planned for all lanes at once (up to PORT_SCALAR_OVER_ROOT, and the
+   exponents alone, port_row_exponent) and lane by lane (the others), a count for each group */
 static unsigned long port_row_plans, port_row_wide_steps, port_row_lane_steps;
 
 /* the outputs that a vertex's result takes whole, and where each goes in it; the last two only for lighting on two sides.
@@ -199,8 +199,8 @@ void port_program_plan_rows(void)
 
 /* ---- the loops over the plan ---- */
 
-/* a product and a sum whose machine instruction keeps the first operand where both are NaNs. The
-   host's multiply and add keep the NaN of the operand their result register held; the compiler
+/* a product and a sum that keep the first operand where both are NaNs. On x86 the
+   multiply and add keep the NaN of the operand their result register held. The compiler
    takes these operations as commutative and chooses that register itself, so the same C can keep
    either NaN depending on the code around it. Written as the one instruction with the first operand
    in the result register, the NaN kept is the one the source names first, which is the one the
@@ -298,7 +298,7 @@ static PORT_ROWS_INLINE void port_rows_dot(struct port_row_step const *s, port_r
 	}
 }
 
-/* the vector operation, on the parts that a write takes; an output of the address register's step takes zeros */
+/* the vector operation, on the parts that a write takes. A vector output of the address register's step takes zeros */
 static PORT_ROWS_INLINE void port_rows_vector(struct port_row_step const *s, port_row *rows, int groups, port_row vector[4])
 {
 	__m128 const sa = s->sign[0], sb = s->sign[1], sc = s->sign[2], one = _mm_set1_ps(1.0f);
@@ -364,7 +364,7 @@ static __m128 port_row_rcc(__m128 x)
 }
 
 /* the scalar operation: up to PORT_SCALAR_OVER_ROOT on all lanes at once, and so the exponents alone
-   (port_row_exponent); the others lane by lane */
+   where port_row_exponent can give them. The rest lane by lane */
 static PORT_ROWS_INLINE void port_rows_scalar(struct port_row_step const *s, port_row *rows, int groups, port_row scalar[4])
 {
 	__m128 const sc = s->sign[2], one = _mm_set1_ps(1.0f);
@@ -507,8 +507,8 @@ static int port_rows_differ(port_row *rows, port_row *others, int output, int pa
 	return different;
 }
 
-/* HALO2_PORT_VERTEX_CODE=check: the block by the program's code and by the loops, every row that a vertex's result
-   reads compared */
+/* HALO2_PORT_VERTEX_CODE=check: the block by the program's code and by the loops, their result rows compared
+   where the code accepts the block */
 static void port_rows_check(port_row *rows, int groups)
 {
 	static port_row again[PORT_ROWS];
@@ -569,7 +569,8 @@ static inline void port_rows_place(struct port_vertex_out *const lanes[4], size_
 	_mm_storeu_ps((float *)((char *)lanes[3] + place), w);
 }
 
-/* the results of a group's four vertices from the outputs' rows; an output the program never writes is (0, 0, 0, 1) */
+/* the results of a group's four vertices from the outputs' rows. Unwritten outputs are (0, 0, 0, 1),
+   fog and point size 1 */
 static void port_rows_results(port_row *rows, int g, struct port_vertex_out *const lanes[4])
 {
 	__m128 const none = _mm_setr_ps(0.0f, 0.0f, 0.0f, 1.0f), one = _mm_set1_ps(1.0f);
@@ -634,8 +635,8 @@ unsigned long port_program_row_plan_count(void)
 	return port_row_plans;
 }
 
-void port_program_wide_counts(unsigned long *wide, unsigned long *lanes)
+void port_program_wide_counts(unsigned long *wide, unsigned long *lane_steps)
 {
 	*wide = port_row_wide_steps;
-	*lanes = port_row_lane_steps;
+	*lane_steps = port_row_lane_steps;
 }

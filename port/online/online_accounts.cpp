@@ -1,6 +1,6 @@
 /* port: the machine's accounts and an attempt to sign in with one
-   (docs/how_it_works.md, "Accounts and sign-in"). The accounts are the port's setting
-   (PORT_ONLINE_ACCOUNTS, online_host.h). There is no service behind them: a
+   (docs/how_it_works.md, "Probes, broadcasts and accounts"). The accounts are the
+   port's setting (PORT_ONLINE_ACCOUNTS, online_host.h). There is no service behind them: a
    sign-in with one of them runs for a second and ends as an attempt to reach a
    service that does not answer, and nobody is ever signed in. Without the
    setting there are none, and every answer here is the offline one
@@ -83,7 +83,7 @@ static bool port_is_account(const XONLINE_USER *user)
 }
 
 /* The accounts, into an array of 16 users: S_OK and how many, 0 without any
-   (online_get_users 0x6c800, from the gamertag select screen 0x24ae45 and
+   (online_get_users 0x6c800, from c_gamertag_select_list::initialize 0x24af1a and
    online_find_automatic_signin_user 0x24ab0c). */
 HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 {
@@ -103,7 +103,8 @@ HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 
 /* A sign-in (online_logon_add_user 0x6c8b0, from the slot profile's
    sign_in_live 0x24b824), with four users, the signing-in one at its
-   controller's place. When one of the four is an account of this machine's:
+   controller's place. When one of the four is an account of this machine's
+   and a task slot and output pointer are available:
    S_OK and a task, which online_logon_add_user keeps as
    g_online_logon_task_index and the online task screen
    (online_task_screen_open 0x1487c3) waits for. Otherwise the offline answer, a
@@ -138,8 +139,10 @@ HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services,
 /* ---- the task, each frame ----
    online_logon_task_update 0x6c2a0 (from online_tasks_update 0x6b4a0) makes the
    next two calls, by online_task_continue 0x6c670 and
-   online_task_get_logon_status 0x6cd50. While the attempt runs both give
-   XONLINETASK_S_RUNNING, and the screen keeps waiting. The first
+   online_task_get_logon_status 0x6cd50. The update ignores the return value of
+   XOnlineTaskContinue and takes the status from XOnlineLogonTaskGetResults.
+   While the attempt runs both give XONLINETASK_S_RUNNING (status 0), and
+   the screen keeps waiting. The first
    XOnlineTaskContinue after PORT_LOGON_ATTEMPT_MS ends it, and from then on both
    give XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE. The game then marks the task as
    failed (online_task_logon_failed), the screen's wait ends without a look for

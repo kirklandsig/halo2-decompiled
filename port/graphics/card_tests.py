@@ -37,6 +37,7 @@ LAYER_RUNS = (("pixels", "pixel_test.cpp", [], {}),
               ("pixels-host-blend", "pixel_test.cpp", [], {"HALO2_PORT_VULKAN_HOST_BLEND": "1"}),
               ("water", "water_test.cpp", [], {}),
               ("merge", "merge_test.cpp", [], {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "256"}),
+              ("second-thread", "second_test.cpp", [], {"HALO2_PORT_SECOND_THREAD": "1"}),
               ("levels", "levels_test.cpp", ["levels", 2], {"HALO2_PORT_VULKAN_OPEN_SHAPES": "0",
                                                             "HALO2_PORT_VULKAN_PIPELINES": "96,0"}))
 LAYER_MESSAGE = re.compile(r"^((?:VUID|SYNC|UNASSIGNED)-[\w-]+)", re.M)
@@ -124,7 +125,7 @@ TOLD_RUNS = (
      ("taken: watch discrete", "watch discrete cannot be used", "the next graphics card is tried",
       "Vulkan backend on (watch integrated)"), 1))
 # Each entry gives a case in host/rules_test.c, the card's settings and the expected result.
-# A string must occur in a report. None means no reports. An integer is the call's return value.
+# A string must occur in a report. None means no reports. An integer is the test's printed result.
 # Two entries for the same case and card can check both the report and the return value.
 RULES_TEST = "host/rules_test.c"
 RULES = (
@@ -268,8 +269,8 @@ def blends_apart(pictures):
 
 
 def run_least_test(objs, log, report):
-    """LEAST_TESTS on each of LEAST_CARDS and on the headless device; returns 0 when every check passes, the pictures are
-    the same (but for blends_apart's) and the backend asked nothing of a card that the specification does not promise"""
+    """LEAST_TESTS on each of LEAST_CARDS and on the headless device; returns 0 when every check passes, the pictures
+    match apart from the blend frame (but for blends_apart's) and the backend asks only what the specification promises. Skip with 0 without Vulkan."""
     folder = build_watch("least", log, report)
     built = {test: build_test(test, objs, log) for test in LEAST_TESTS}
     if folder is None or None in built.values():
@@ -323,10 +324,11 @@ def run_least_test(objs, log, report):
     return 1 if wrong else 0
 
 
-def build_layer_tests(log):
-    """Build the device and LAYER_RUNS tests for 64 bits under OUT/layer.
+def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_RUNS})), place="layer", more=()):
+    """Build the device and these tests for 64 bits under OUT/PLACE, with MORE words for the compiler and the linker.
+    Remove the platform and obj folders there first.
     Return ({test: executable}, "") on success or (None, reason) on failure."""
-    folder = OUT / "layer"
+    folder = OUT / place
     platform, objdir = folder / "platform", folder / "obj"
     for made in (platform, objdir):
         shutil.rmtree(made, ignore_errors=True)
@@ -348,7 +350,7 @@ def build_layer_tests(log):
 
     def one(src):
         obj = objdir / ("%s_%s.o" % (src.parent.name, src.stem))
-        p = run(LAYER_CC + ["-I" + str(platform), "-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
+        p = run(LAYER_CC + [*more, "-I" + str(platform), "-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
         return obj if p.returncode == 0 else None
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         objs = list(pool.map(one, sources))
@@ -370,17 +372,16 @@ def build_layer_tests(log):
         stem = pathlib.Path(test).stem
         obj, exe = folder / (stem + ".o"), folder / stem
         for words in ("words", "more"):
-            p = run(LAYER_CXX + ["-I" + str(d) for d in (folder / words, platform, GRAPHICS, OUT)] +
+            p = run(LAYER_CXX + [*more] + ["-I" + str(d) for d in (folder / words, platform, GRAPHICS, OUT)] +
                     ["-c", str((GRAPHICS / test).relative_to(ROOT)), "-o", str(obj)], log)
             if p.returncode == 0:
                 break
         if p.returncode == 0:
             p = run([rename, "--redefine-syms=" + str(folder / "names.txt"), str(obj)], log)
         if p.returncode == 0:
-            p = run(["clang", LAYER_TARGET[0], "-no-pie", str(obj)] + [str(o) for o in objs] +
+            p = run(["clang", LAYER_TARGET[0], *more, "-no-pie", str(obj)] + [str(o) for o in objs] +
                     ["-lpthread", "-ldl", "-lm", "-o", str(exe)], log)
         return exe if p.returncode == 0 else None
-    tests = sorted({test for _, test, _, _ in LAYER_RUNS})
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         programs = dict(zip(tests, pool.map(program, tests)))
     missing = [test for test, exe in programs.items() if exe is None]
@@ -436,8 +437,8 @@ def run_layer_test(objs, log, report):
 
 
 def run_made_test(objs, log, report):
-    """MADE_TESTS on each of MADE_CARDS and on the headless device; returns 0 when every check passes, the pictures are
-    the same (but for blends_apart's) and the backend asked nothing of a card that the card does not promise"""
+    """MADE_TESTS on each of MADE_CARDS and on the headless device; returns 0 when every check passes, the pictures
+    match apart from the blend frame (but for blends_apart's) and the backend asks only what the card promises. Skip with 0 without Vulkan."""
     title = "made-up cards of the big makers and of phones, and one with memory that is not coherent"
     folder = build_watch("made", log, report)
     built = {test: build_test(test, objs, log) for test in MADE_TESTS}
@@ -511,8 +512,8 @@ def run_with_light(exe, test, name, settings, folder, log):
 
 
 def run_light_test(objs, log, report):
-    """LIGHT_TESTS in each of LIGHT_RUNS, and who takes the lighter way unasked (LIGHT_CHOICES); returns 0 when every
-    check passes, the lighter way drew, and the watch reported nothing"""
+    """LIGHT_TESTS in each of LIGHT_RUNS, and who takes the lighter way unasked (LIGHT_CHOICES); returns 0 when the
+    requested runs pass without watch reports and the choices hold. Skip with 0 without Vulkan."""
     title = "the lighter way of shading"
     folder = build_watch("light", log, report)
     built = {test: build_test(test, objs, log) for test in LIGHT_TESTS}
@@ -547,7 +548,7 @@ def run_light_test(objs, log, report):
 
 def run_told_test(objs, log, report):
     """TOLD_TEST in each of TOLD_RUNS; returns 0 when the log has each run's lines, the test's own checks pass and
-    what draws in the end is what the table says (the processor wherever no card can)"""
+    what draws in the end is what the table says (the processor wherever no card can). Skip with 0 without Vulkan."""
     folder = build_watch("told", log, report)
     lacking = build_watch("told-lacking", log, report, TOLD_LACKS)
     exe = build_test(TOLD_TEST, objs, log)
@@ -601,8 +602,9 @@ def run_told_test(objs, log, report):
 
 
 def run_rules_test(_objs, log, report):
-    """Run each distinct case and card in RULES once. Check all expectations for that run.
-    Return 0 if they hold or Vulkan is unavailable."""
+    """Check that the stand-in for the Vulkan loader reports broken rules and stays silent when all are kept.
+    Run each distinct case and card in RULES once and check every expected report.
+    Return 0 if the checks pass or Vulkan is unavailable."""
     folder = build_watch("rules", log, report)
     src = GRAPHICS / RULES_TEST
     exe = OUT / src.stem

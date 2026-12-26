@@ -128,7 +128,8 @@ def stop_of(note, rows):
 
 
 def gamepad_steps(rows, script_steps):
-    """Match runtime log entries to script comments by line number. Keep unrecognised entries as text."""
+    """Returns the gamepad steps the runtime logged, each with the comment from its script line.
+    Keeps unrecognized entries as text."""
     notes, pad = {s["line"]: s["note"] for s in script_steps}, []
     for r in rows:
         if r[0] != "pad" or len(r) < 3:
@@ -202,7 +203,8 @@ def pressed(what):
 
 
 def held_frames(pad, progress, around=20.0):
-    """Count frames between each timed press and its release. This estimates how many reads saw the press.
+    """Count frames from each timed press to the next matching release on any pad.
+    This estimates how many reads saw the press.
     Include around seconds on either side when measuring the median and longest gaps between frames
     and the shortest sum of two consecutive gaps."""
     instants, out = frame_instants(progress), []

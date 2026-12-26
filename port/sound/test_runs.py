@@ -18,9 +18,9 @@ LONGEST_HOLD_UP_US = 200000
 HOLD_UPS_TOTAL_US = 1000000
 # A stand-in whose clock is the PC's gives its frames their time at 48 kHz to within this.
 PACE_SPARE_US = 1
-# the stand-ins' word for a dry spell, and those of their other lines that tell no call
+# the stand-ins' word for a dry spell, and the lines left out of plain_calls
 DRY = {"alsa": "underrun", "pulse": "dry", "windows": "dry"}
-NO_CALLS = ("underrun", "dry", "recover", "pause", "restart", "late", "pace", "least")
+NOT_IN_PLAIN_CALLS = ("underrun", "dry", "recover", "pause", "restart", "late", "pace", "least")
 
 
 def numbered(count):
@@ -41,11 +41,11 @@ def first_difference(data, wanted):
 
 class OutputRun:
     """A completed run's output and CPU time, plus the stand-ins' recorded frames,
-    sound and decoder calls, and speaker queries."""
+    sound and decoder calls, and speaker queries. Reading the recordings deletes their files."""
 
     def __init__(self, stdout, stderr, record, cpu_us):
         self.stdout, self.cpu_us = stdout.splitlines(), cpu_us
-        # (the Windows start-up says once that it calls main)
+        # (with a time limit the Windows start-up says once that it calls main)
         self.stderr = [line for line in stderr.splitlines()
                        if line.strip() and not line.startswith("port windows: start-up done")]
         self.data = self.taken(record) or b""
@@ -82,10 +82,10 @@ class OutputRun:
         return [tuple(map(int, line.split()[1:5])) for line in self.calls if line.startswith(DRY[kind] + " ")]
 
     def plain_calls(self):
-        return [line for line in self.calls if line.split(" ")[0] not in NO_CALLS]
+        return [line for line in self.calls if line.split(" ")[0] not in NOT_IN_PLAIN_CALLS]
 
     def counts(self, kind):
-        """(underruns, dropped frames) by the output's last line, which it leaves out when both are nothing"""
+        """(underruns, dropped frames) by the output's first matching line, omitted when both are nothing"""
         for line in self.stderr:
             match = re.fullmatch(rf"sound: {kind} output: (\d+) underruns, (\d+) frames dropped", line)
             if match:
@@ -93,7 +93,7 @@ class OutputRun:
         return 0, 0
 
     def said_more(self, kind, dropped="0"):
-        """Whether it said anything but that last line, with DROPPED frames (a pattern)"""
+        """Whether it said anything but counts of underruns and DROPPED frames (a pattern)"""
         return any(not re.fullmatch(rf"sound: {kind} output: \d+ underruns, {dropped} frames dropped", line)
                    for line in self.stderr)
 
@@ -160,7 +160,8 @@ class Started:
                                             stderr=stderr)
 
     def finish(self):
-        """Wait for the program and return its OutputRun. Wait without a timeout to avoid killing Wine processes."""
+        """Wait for the program, remove its output files and return its OutputRun.
+        Wait without a timeout to avoid killing Wine processes."""
         _, status, usage = os.wait4(self.process.pid, 0)
         code = self.process.returncode = os.waitstatus_to_exitcode(status)
         stdout, stderr = (path.read_text(errors="replace").replace("\r", "") for path in self.paths)

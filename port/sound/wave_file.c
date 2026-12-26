@@ -40,9 +40,9 @@ static int write_at(off_t offset, const void *data, size_t size)
     return 1;
 }
 
-/* The extended format has the tag 0xfffe and 22 more bytes: 16 valid bits,
-   the mask of front left, front right, centre, low frequency, rear left and
-   rear right (0x3f), and the identifier of plain samples. */
+/* Writes the wave header with the current sample data size. Stereo uses
+   plain PCM. The extended header also gives the valid bits, the speaker
+   mask and the PCM subformat identifier. */
 static int wave_header(void)
 {
     unsigned char header[wave_extended_header] = {0};
@@ -93,8 +93,8 @@ static void wave_close(void)
 const struct sound_sink sound_wave_sink = {wave_write, wave_close};
 
 /* The file recorded last, and for how many speakers. A device made again goes
-   on with it when both are the same. An open that fails leaves the two, and
-   BYTES with them, for the device after it. */
+   on with it when both are the same. Where the file cannot be opened, the
+   two and BYTES stay for the device after it. */
 static char last_path[1024];
 static unsigned last_channels;
 

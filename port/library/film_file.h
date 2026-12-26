@@ -67,10 +67,9 @@ static size_t film_file_index_bytes(const struct film_file *file)
 	return ((size_t)file->frames + 1) * 4;
 }
 
-/* Revision k adds one word after the header. Three tables follow, each
-   with one word per track. They hold decoded sizes, rates and flags,
-   and track numbers. Only the first track's rate and flags are needed.
-   Return 0 on failure and set *why to the reason. */
+/* Reads and checks the film header, locates the frame index and reads the first sound track's rate and flags, if any.
+   Revision k adds a word before the track tables of decoded sizes, rates and flags, and track numbers.
+   Returns 0 on failure and sets *why to the reason. */
 static int film_read_header(struct film_file *file, const char **why)
 {
 	uint8_t header[film_header_bytes], track[4];
@@ -133,9 +132,9 @@ static int film_file_open(struct film_file *file, const char *name, const char *
 	return 0;
 }
 
-/* Read the frame offsets into buffer, which the caller keeps for the film's
-   lifetime. Allocate film_file_index_bytes(file) bytes, including the final
-   end offset. Clear the flag in bit 0 of each offset before comparing them. */
+/* Reads the frame index into buffer and counts the complete frames, even in a truncated film.
+   The caller keeps film_file_index_bytes(file) bytes for the film's lifetime, including the final end offset.
+   The reader clears the low flag bit before comparing offsets. */
 static int film_file_read_index(struct film_file *file, uint32_t *buffer, const char **why)
 {
 	uint32_t count = file->frames + 1, i;
@@ -200,10 +199,9 @@ static int film_file_frame(const struct film_file *file, uint32_t frame, uint8_t
 	return 1;
 }
 
-/* Read the first track's packet into buffer, including its decoded size word.
-   Return 1 and set *bytes to the packet length. A packet shorter than four
-   bytes counts as silence and succeeds with *bytes set to 0.
-   Return 0 for a missing frame or track, a bad length or a failed read. */
+/* Reads the first sound track's packet into buffer, including its decoded size word.
+   Returns 1 with the length in *bytes, or zero bytes if the packet is too short to hold that word.
+   Returns 0 for a missing frame or track, a bad length or a failed read. */
 static int film_file_sound(const struct film_file *file, uint32_t frame, uint8_t *buffer, uint32_t *bytes)
 {
 	uint8_t word[4];

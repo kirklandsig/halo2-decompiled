@@ -16,10 +16,11 @@ enum { sides = 2, behind = 1, rows = 2, outputs = rows * sides };
 
 /* No part of a room may give the sound back as it went in: a lone copy of
    a footstep or a shot some tens of milliseconds after it is heard as a
-   second one, and not as a room. So the input goes through four all-passes
-   first. They leave its spectrum as it is and make one click a train of
-   some dozens of returns within about 10 ms, none of them more than a
-   quarter of it. Everything the room gives back is made of that. */
+   second one, and not as a room. So with diffusion the input goes through
+   four all-passes first. They leave its spectrum as it is and at full
+   diffusion make one click a train of some dozens of returns within about
+   10 ms, none of them more than a quarter of it. Everything the room
+   gives back is made of that. */
 static const unsigned diffuser_delay[diffusers] = {31, 79, 151, 293};
 
 /* The early reflections are a group: the first at the delay the game sets
@@ -59,7 +60,7 @@ struct line {
 struct sound_reverb {
     uint32_t frame;
     /* Frames in a row in which the room took no input and wrote nothing
-       but zeros (to every line and both outputs). */
+       but zeros (to every line and all four outputs). */
     uint32_t quiet;
     unsigned late_delay, tap[outputs][taps];
     double level, rolloff, early, late, diffusion;
@@ -161,8 +162,12 @@ double sound_room_rolloff(unsigned room)
     return sound_device.image->rooms[room]->rolloff;
 }
 
-/* What a line stores of VALUE: zero for one that is too small for a float, as
-   sound_settle does it. Anything else sets SOUNDING. */
+/* Returns the sample to store in a delay line and sets SOUNDING if it is nonzero.
+   As in sound_settle, subnormal samples become zero because a fading tail can
+   otherwise round back to the same tiny value and slow the processor down.
+   With subnormals retained, two rooms in the timing test cost 28 times as
+   much with no input as with sound. Even the largest subnormal float is
+   about 38 orders of magnitude below one output step. */
 static float line_value(double value, int *sounding)
 {
     float stored = (float)value;
@@ -298,8 +303,9 @@ static void mix_reflections(struct sound_reverb *r, struct sound_pair *wet, stru
     }
 }
 
-/* A block of a room that sounds. QUIET counts the frames since anything but
-   zero was written, up to the longest line. */
+/* Renders a block of the room's early reflections and late field for the front
+   and rear pairs. QUIET counts consecutive silent frames up to the length of
+   the longest line. */
 static void room_block(struct sound_reverb *r, const struct sound_pair *in, struct sound_pair *wet,
                        struct sound_pair *wet_behind, unsigned frames)
 {

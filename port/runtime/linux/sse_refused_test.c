@@ -40,7 +40,8 @@ static int refuse(int error)
 
 static unsigned char *pages; /* two; the second is made read only */
 
-/* 0: the moves are right; 1: they are not. Another status: it was ended */
+/* Checks that a movaps load and store at unaligned addresses copy the
+   right bytes. The child exits separately if it cannot install the filter. */
 static int moves(void)
 {
 	unsigned char *at = pages + 100 + 4, out[16];

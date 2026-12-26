@@ -1,9 +1,6 @@
-/* Check the five routines that replace reciprocal instructions in
-   assembly blocks. Run each from the same processor state as an empty
-   routine and compare every register and flag except the result.
-   Check the result against the instruction or the table as selected.
-   A mark below the stack shows whether the routine saved registers
-   for a table lookup even when both paths give the same answer. */
+/* reciprocal_test.py runs these checks on the runtime's replacements for reciprocal instructions in assembly.
+   Each call must match an empty call except for the selected instruction or table result and the x87 pointers.
+   A mark below the stack reveals use of the table path even when both paths give the same answer. */
 
 #include <stdio.h>
 #include <string.h>
@@ -36,7 +33,8 @@ struct registers
 
 /* Load the general registers, flags and SSE state from in. Set up the
    same x87 stack for every call. If push is set, push in->pushed.
-   Call routine and save the resulting processor state in out. */
+   Call routine and save the resulting processor state in out.
+   The caller's x87 state is lost. */
 void harness(const struct registers *in, struct registers *out, void (*routine)(void), int push) NAMED(harness);
 unsigned int harness_out NAMED(harness_out), harness_routine NAMED(harness_routine), harness_stack NAMED(harness_stack);
 unsigned int harness_eax NAMED(harness_eax), harness_control NAMED(harness_control);
@@ -165,9 +163,9 @@ static int same_unit(const unsigned char *a, const unsigned char *b)
 
 static const struct routine { const char *name; void (*code)(void); int from, reciprocal; } routines[] =
 {
-	{ "the root of four reals in a register", port_rsqrtps_xmm0, 0, 0 },
-	{ "the root of a register's first real", port_rsqrtss_xmm0, 0, 0 },
-	{ "the root of a real in memory", port_rsqrtss_xmm0_from, 1, 0 },
+	{ "the reciprocal root of four reals in a register", port_rsqrtps_xmm0, 0, 0 },
+	{ "the reciprocal root of a register's first real", port_rsqrtss_xmm0, 0, 0 },
+	{ "the reciprocal root of a real in memory", port_rsqrtss_xmm0_from, 1, 0 },
 	{ "the reciprocal of a register's first real, into another register", port_rcpss_xmm1_xmm0, 0, 1 },
 	{ "the reciprocal of a real in memory", port_rcpss_xmm0_from, 1, 1 }
 };
@@ -187,7 +185,7 @@ static unsigned int word_for(const struct routine *routine, int table, unsigned 
 }
 
 /* Randomize the registers and put the four inputs in xmm0.
-   For a memory operand, push the first input and randomize lane 0 instead. */
+   For a memory operand, set aside the first input for harness to push and randomize lane 0 instead. */
 static void fill(struct registers *in, unsigned int arguments[4], const struct routine *routine, int call)
 {
 	static const unsigned int controls[4] = { 0x1f80, 0x9fc0, 0x3f80, 0x7f80 };

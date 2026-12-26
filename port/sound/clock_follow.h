@@ -14,6 +14,8 @@ enum { follow_most_per_write = 2 };
 struct follow_parts { double queued, held; };
 
 struct clock_follow {
+    int begun;              /* the queue's part of the level at first is known */
+    double first_queued;    /* that part, in frames */
     int settled;            /* the level to keep is known */
     double level;           /* that level, in frames */
     double queued, held;    /* this window's levels, added up */
@@ -23,9 +25,9 @@ struct clock_follow {
     int active;             /* the sound follows the card's clock now */
     double rate;            /* frames left out (+) or repeated (-) for each frame handed on */
     double owed;            /* left out (+) or repeated (-) still to come */
-    struct follow_parts past[2]; /* the last windows, the newest last */
+    struct follow_parts past[2]; /* the last windows kept for comparison, the newest last */
     int known;              /* how many of them there are */
-    int moved;              /* the device's own delay jumped: the next window says to what */
+    int moved;              /* the device's own delay may have jumped: the next window says to what */
     double before;          /* the host's part before the jump */
 };
 
@@ -33,7 +35,7 @@ struct clock_follow {
 void sound_follow_restart(struct clock_follow *f);
 
 /* How many frames the next write leaves out (+) or repeats (-), with so
-   many QUEUED. */
+   many QUEUED. Call once per write: this spends the correction. */
 int sound_follow_change(struct clock_follow *f, unsigned queued);
 
 /* After a write of FRAMES: what the queue and the host then held. LEAD is

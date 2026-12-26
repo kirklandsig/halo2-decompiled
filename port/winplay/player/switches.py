@@ -86,8 +86,8 @@ class Switches:
         return got
 
     def press_step(self, view, pad, now, second, r):
-        """Check unpressed switches beside places the unit has passed.
-        Return True while working a switch. Return False to resume walking, possibly back to a missed switch."""
+        """Tries to operate unpressed switches beside places earlier than the current place on the way.
+        Returns True while working a switch and False to resume walking, possibly back to a missed switch."""
         k, u = self.kept, r["unit centre"]
         for j, at in sorted((k.get("presses") or {}).items()):
             if at in self.pressed or j >= k["at"]:
@@ -129,7 +129,8 @@ class Switches:
         return note
 
     def other_way(self, vol, shut, second, r):
-        """Try the next "or" way to VOL when door SHUT stays closed. Return True if the unit joins that way."""
+        """Try the next "or" way to VOL when door SHUT stays closed. The old way ends even if joining fails.
+        Return True if the unit joins another way."""
         others = self.rules("ors").get(vol)
         if not others or self.other_ways.get(vol, 0) >= OTHER_WAYS:
             return False

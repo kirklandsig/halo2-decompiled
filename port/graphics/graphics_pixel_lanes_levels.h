@@ -45,7 +45,7 @@ PORT_W_INLINE wide_vec PORT_W(log2)(wide_vec x)
 /* Choose each lane's level from the squared distance in texels (RHO),
    half its base 2 logarithm (HALF) and port_stage_lod_numbers' settings.
    Both 0 and 0.25 can select level 0. The former selects the magnifying
-   filter. The latter selects the minifying filter without a second level. */
+   filter. The latter selects the minifying filter and can blend in level 1. */
 PORT_W_INLINE wide_vec PORT_W(stage_lod)(wide_vec rho, wide_vec half, float const numbers[8])
 {
 	wide_vec zero = port_w_splat(0.0f), quarter = port_w_splat(0.25f), exact = half + port_w_splat(numbers[2]);
@@ -75,7 +75,7 @@ PORT_W_INLINE wide_vec PORT_W(stage_lod)(wide_vec rho, wide_vec half, float cons
 /* Compute the levels that vary from pixel to pixel, one vector per stage.
    LODS has room for PORT_PIXEL_LEVELS vectors. Stages with several reads
    also store the count and the steps in u and v at PORT_PIXEL_SPREAD(stage).
-   Return 0 if a squared distance or a cube direction or its change is NaN.
+   Return 0 if a selected squared distance or a cube direction or its change is NaN.
    The caller then falls back to the pixel-by-pixel path. */
 static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *plan,
 	struct port_lod_planes const *planes,
@@ -313,7 +313,7 @@ PORT_W_INLINE wide_vec PORT_W(compare)(DWORD function, wide_ivec words, wide_vec
 }
 
 /* Read a shadow map at AT = (u, v, reference, q). Divide the first three
-   coordinates by q. Compare the depth at each texel with the reference
+   coordinates by q unless q is zero. Compare each texel's depth with the reference
    before filtering the results.
    Load two adjacent texels per row. At a clamped edge either texel can
    stand for both. Use port_sample_shadow for lanes whose columns wrap

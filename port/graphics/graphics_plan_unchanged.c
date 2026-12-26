@@ -8,8 +8,13 @@
 
    PORT_W(textures_dark) tests these inputs as it reads a span. If every
    live lane passes a zero test and PORT_W(numbers) accepts its inputs,
-   the span skips the remaining texture reads and the combiners. It
+   the span skips the remaining optional texture reads and the combiners. It
    supplies zero colour to the usual blend, depth and stencil steps.
+
+   The zero tests rely on multiplication by zero giving zero. The
+   constants are finite, but vertex inputs and texture samples derived
+   from them can be NaNs, which remain NaNs when multiplied by zero.
+======= NEW
 
    HALO2_PORT_PIXEL_DARK enables this by default. Set it to 0 to disable it. */
 
@@ -31,10 +36,9 @@ static int port_pixel_dark_mode(void)
 	return port_pixel_dark_value;
 }
 
-/* Assume that the channels in parts of register slot and in more of
-   register other are zero. Return the output channels guaranteed to be
-   zero. Each mask uses bits 0 to 3 for red, green, blue and alpha.
-   A product needs either input zero, a sum needs both. */
+/* Finds the output channels guaranteed to be zero when the channels
+   marked by parts in register slot and by more in register other are zero.
+   Each mask has a bit for red, green, blue and alpha, in that order. */
 static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned slot, unsigned parts, unsigned other,
 	unsigned more)
 {

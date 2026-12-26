@@ -34,7 +34,7 @@ void port_host_player_no_window(const char *why)
 
 void port_files_finish(void); /* port/runtime/files.c: waits until a save being written is whole, three seconds at most */
 
-/* the window's close button (and whatever else ends the game from outside) */
+/* Waits for pending saves and ends the program when the player closes the window. */
 void port_host_interrupt(void)
 {
     port_files_finish(); /* _exit runs no exit-time function */
@@ -47,7 +47,8 @@ int port_host_fault_stack(void) { return 0; }
 
 /* ---- memory (memory.c) ---- */
 
-/* the drawing code's second view of the console's memory is there from the start (window.c) */
+/* Reports success without mapping anything. window.c sets up the drawing code's second view of the console's
+   memory at startup and leaves it mapped. */
 int port_host_map_twin(void *first, void *second, unsigned long length)
 {
     (void)first, (void)second, (void)length;
@@ -73,8 +74,8 @@ unsigned port_net_milliseconds(void) { return (unsigned)(clock_gettime_nsec_np(C
 long port_mac_write(int file, const void *bytes, unsigned long size) __asm__("__write");
 long port_mac_write(int file, const void *bytes, unsigned long size) { return write(file, bytes, size); }
 
-/* The game's compressor is not written yet (src/stubs/compression.cpp): the same answer as there, an error, which its
-   callers take (a co-op player joining, an upload). Without these a call stops the run. */
+/* The game's block writer (src/zlib_deflate_block.cpp) asks for these two missing calls. Both return an error.
+   The port's own block writer (port/library/encode.c) takes its place. */
 long port_no_deflate_initialize(void) __asm__("?zlib_deflate_stream_initialize@@YAJPAUs_deflate_stream@@JJJJJPBDJ@Z");
 long port_no_deflate_initialize(void) { return -2; }
 long port_no_deflate_compress(void) __asm__("?zlib_deflate_stream_compress@@YAJPAUs_deflate_stream@@J@Z");

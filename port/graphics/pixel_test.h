@@ -6,7 +6,7 @@
 #include "test_drawing.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
-/* the numbers the device's calls take that the platform's headers have no name for */
+/* the numbers the device's calls take and the place of a backend count */
 enum
 {
 	/* D3DDevice_CreateTexture2's formats of 32 bits a texel */
@@ -64,11 +64,11 @@ static void expect_rectangle(long x0, long y0, long x1, long y1, DWORD mask, DWO
 }
 
 /* The lighter way of shading (HALO2_PORT_VULKAN_LIGHT=1) weighs, filters and blends by the card's own units: a
-   channel may be LIGHT_STEPS beside the exact one, and at most LIGHT_PIXELS pixels, at edges, further */
+   channel may be LIGHT_STEPS beside the exact one, and at most LIGHT_PIXELS pixels further */
 #define LIGHT_STEPS 8
 #define LIGHT_PIXELS 64
 
-static bool light_way(void)
+static bool light_asked_for(void)
 {
 	char const *light = getenv("HALO2_PORT_VULKAN_LIGHT");
 	return light && *light == '1';
@@ -103,13 +103,13 @@ static bool nearly_expected(void)
 	return far <= LIGHT_PIXELS;
 }
 
-/* whether the frame, read back from the backend, is the test's copy */
+/* whether the frame matches the test's copy. The lighter way replaces the copy with what it reads */
 static bool backend_holds_expected(void)
 {
 	unsigned bytes = g_width * g_height * 4;
 	if (port_backend_read_back_buffer(g_read, bytes) != bytes)
 		return false;
-	return light_way() ? nearly_expected() : memcmp(g_read, g_expected, bytes) == 0;
+	return light_asked_for() ? nearly_expected() : memcmp(g_read, g_expected, bytes) == 0;
 }
 
 /* tells the first pixel that differs, under this name */
@@ -129,7 +129,8 @@ static void show_difference(char const *what)
 		}
 }
 
-/* backend_holds_expected; where it does not, the first pixel that differs is told under this name */
+/* Checks whether the backend's frame matches the test's copy. On an exact comparison it reports the first pixel
+   that differs under this name. */
 static bool drawn_as_expected(char const *what)
 {
 	bool same = backend_holds_expected();
@@ -255,7 +256,7 @@ static void set_text_registers(float scale_u, float scale_v)
 	D3DDevice_SetVertexShaderConstant(86, constants, 6);
 }
 
-/* Draw a glyph at (x, y) from texture coordinates (u, v). The four-corner fan
+/* Draws a glyph at (x, y) from texture coordinates (u, v). The four-corner fan
    follows text_draw_glyph_quad's clockwise order unless the caller reverses it. */
 static void glyph(float x, float y, float width, float height, float u, float v, DWORD color, bool clockwise = true)
 {
@@ -458,7 +459,7 @@ static DWORD volume_texel(DWORD x, DWORD y, DWORD z)
 }
 
 /* the texel read for one below 0 on an axis of so many texels, under address mode 1 (wrap) or 2 (mirror). The pattern
-   repeats every TURN texels, so it is the one some whole turns further on */
+   repeats every turn texels, so it is the one some whole turns further on */
 static DWORD place_below_nought(DWORD mode, int texel, int texels)
 {
 	int const turn = (int)mode * texels;

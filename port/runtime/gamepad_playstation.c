@@ -74,9 +74,9 @@ static short port_pspad_stick(unsigned long value, int turned)
 	return (short)(turned ? -1 - scaled : scaled);
 }
 
-/* Decode a long wireless report into the seven values in usage order
-   and a button mask with button 1 in bit 0. Return 1 on success or 0
-   if the report ID differs or fewer than 13 bytes arrived. */
+/* Decodes a long wireless report into the control values in usage order
+   and a button mask with the first button in the lowest bit. Returns 0
+   if the report ID differs or the report is too short, otherwise 1. */
 static int port_pspad_read_own(const struct port_report_pad *pad, const unsigned char *report, unsigned long got,
 	unsigned long values[7], unsigned long *buttons)
 {
@@ -138,8 +138,9 @@ static int port_pspad_read(struct port_report_pad *pad, const unsigned char *rep
 
 /* ---- the motors ---- */
 
-/* Compute the wireless checksum over 0xa2 followed by LENGTH report bytes.
-   The prefix enters the checksum only. The report itself starts at byte 0. */
+/* Computes the checksum for a wireless motor report. The prefix 0xa2
+   enters the checksum before the LENGTH bytes of the report but is
+   never sent as part of it. */
 static unsigned long port_pspad_sum(const unsigned char *report, int length)
 {
 	unsigned long sum = 0xfffffffful;

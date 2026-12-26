@@ -1,8 +1,9 @@
-"""Choose and check port bases for copies of the game that play together on one machine."""
+"""The port bases, UDP port checks and loopback settings that run.py uses to run copies of the game together
+on one machine."""
 import socket
 
 # Add these UDP port numbers to each copy's base. Check availability on all local addresses.
-# port/online/online_host.c also reserves 1003 plus the base between transport starts.
+# port/online/online_host.c reserves 1003 plus the base between transport starts when it chooses the base itself.
 GAME_PORTS, GAME_PORTS_ADDRESS = range(1000, 1007), "0.0.0.0"
 LOOPBACK_BASE_MAX = 65535 - GAME_PORTS[-1]
 # Keep port/play's bases clear of port/menus' bases. When ports are busy, port/menus/runner/port_bases.py
@@ -42,7 +43,7 @@ def ports_in_use(base, address=GAME_PORTS_ADDRESS):
 
 
 def loopback_env(bases):
-    """port/online's settings for a copy on the loopback address: nothing it sends leaves the machine, and its
-    broadcasts reach the other copies' bases."""
+    """port/online's settings for a copy on the loopback address: its broadcasts go to the other copies' bases
+    on this machine unless broadcast addresses are given separately."""
     return ["PORT_ONLINE_ADDRESS=127.0.0.1", "PORT_ONLINE_PORT_BASE=%d" % bases[0]] + (
         ["PORT_ONLINE_LINK_BASES=" + ",".join(map(str, bases[1:]))] if bases[1:] else [])

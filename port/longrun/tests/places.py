@@ -106,3 +106,7 @@ def sound_places(folder):
         p = subprocess.run(compiler + ["-fsyntax-only", "-Iport/sound", str(source)], cwd=ROOT, capture_output=True, text=True)
         bad += check(p.returncode == 0, "%d places in the sound device, %s" % (len(names), host), p.stderr[:300])
     return bad
+
+
+def places(folder):
+    return game_places(folder) + sound_places(folder)

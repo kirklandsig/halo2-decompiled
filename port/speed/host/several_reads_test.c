@@ -5,14 +5,14 @@
 
    Each draw covers the target with two triangles or a mesh of small ones, on a
    plane seen at a slant or straight on. Its pixels give one stage's texel, or
-   two stages' product, the textures random colours with all their levels; a
-   stage asks for up to four reads, for two, or for none. A pixel's colour is
+   two stages' product with the first stage's alpha, the textures random colours with all their levels; a
+   stage asks for up to four reads, for two, or for one. A pixel's colour is
    worked out here from the rule alone, in double, with this file's own reading
    of a texel, and may be a step of 255 away. A pixel whose number of reads
    stands within a hair of the next one's is passed over and counted. Every
    seventh draw is of the other kind: a stage of mode 6 that is not moved,
-   whose texels' alpha is 0 or not, with the stage's alpha state on or off: a
-   pixel of alpha 0 must be left as it was.
+   whose texels' alpha is 0 or not, with the stage's alpha state on or off:
+   with it on, a pixel of alpha 0 must be left as it was.
 
    Prints "several_reads: <draws> draws, <pixels> pixels, <passed> passed over,
    <several> of several reads, <killed> left out, <wrong> wrong, sum <a
@@ -109,7 +109,7 @@ static void test_read(struct test_stage const *s, double u, double v, double lev
 }
 
 /* a stage's colour at a pixel, 0 to 255 a part; the number of its reads,
-   or 0 when it is too near the next one's to say */
+   or 0 near a change of count or of longer side */
 static unsigned test_colour(struct test_draw const *d, struct test_stage const *s, double x, double y, double out[4])
 {
 	double q = d->q[0] + d->q[1] * x + d->q[2] * y, at[2], across[2], down[2], longer, shorter, level;
@@ -144,7 +144,7 @@ static unsigned test_colour(struct test_draw const *d, struct test_stage const *
 	}
 	else
 		level = log2(longer);
-	/* (a hair's place decides the filter there, not the level: level 0 both) */
+	/* (the bias moves the level before it is held between the first and last) */
 	level += s->bias;
 	level = level < 0.0 ? 0.0 : level > last ? last : level;
 	for (c = 0; c < 4; c++)
@@ -222,7 +222,7 @@ static void test_random_stage(struct test_draw *d, unsigned k, unsigned slot, un
 	s->place[1][2] = second * sin(turn);
 	s->place[0][0] = 100.0 * test_part() - 50.0;
 	s->place[1][0] = 100.0 * test_part() - 50.0;
-	/* a stage at the other's own places: its texture's size alone may differ */
+	/* a stage at the other's own places, its texture the same size */
 	if (k && test_next(2))
 	{
 		memcpy(s->place, d->stage[0].place, sizeof(s->place));
@@ -300,7 +300,7 @@ static void test_one(struct test_draw *d, unsigned slot, unsigned number)
 		D3D__TextureState[at[0]][D3DTSS_ALPHAKILL] = d->kill == 2 ? 4 : 0;
 	}
 	port_pixel_kept_moved();
-	/* the program: a stage's texel, or the product of two */
+	/* the program: a stage's texel, or the product of two with the first one's alpha */
 	program->PSCombinerCount = 1;
 	if (d->stages == 2)
 		program->PSFinalCombinerInputsABCD = (DWORD)(PORT_REG_T0 + at[0]) << 24 | (DWORD)(PORT_REG_T0 + at[1]) << 16;

@@ -23,10 +23,19 @@ class Kept:
         self.before, self.newer = {}, None      # file checksums before interruption and the pending resume point
 
 
+# Translate the gamepad buttons in the menu scripts to keys.
+MENU_KEYS = {"a-button": "enter", "b-button": "backspace", "start-button": "escape",
+             "dpad-up": "up", "dpad-down": "down", "dpad-left": "left", "dpad-right": "right"}
+
+
 class Careful(Player):
+    """A player that checks the profile, settings and campaign progress across starts of the game."""
+    at_keyboard = False             # whether the player uses the window's keyboard and no gamepad
+
     def __init__(self, game, run):
-        super().__init__(game, str(run.folder / "pad.txt"), str(run.folder))
+        super().__init__(game, str(run.folder / "pad.txt"), str(run.folder), run.pads)
         self.run = run
+        self.lines_said = 0                             # the lines of the window's key script so far
         self.progress = progress.Progress(lambda what: self.note("RULES " + what))
         self.saved = self.saved_at = self.level = None  # (the last: the campaign's map, as Game.map_key has it)
 
@@ -38,9 +47,20 @@ class Careful(Player):
         if self.game.state == CAMPAIGN:
             self.level = self.game.map_key
 
+    def say(self, *lines):
+        if not self.at_keyboard:
+            return super().say(*lines)
+        with open(self.run.folder / "keys.txt", "a") as f:
+            for line in lines:
+                for button, name in MENU_KEYS.items():
+                    line = line.replace(button, name)
+                f.write(line + "\n")
+        self.lines_said += len(lines)
+        self.note("does " + ", ".join(lines))
+
     def fault(self, what):
         self.run.faults.append(what)
-        self.note("FAULT " + what)
+        super().fault(what)
 
     def close_the_window(self):
         """Request a window close and give the program up to 90 seconds to exit."""
@@ -49,21 +69,13 @@ class Careful(Player):
 
     def begin(self, kept):
         """From the title to the main menu, with the player and the settings that an earlier start left."""
-        yield from self.title()
-        yield from self.press("start-button", (screens.PROFILES, screens.MAIN))
-        yield from self.wait(1)
-        yield from self.press("a-button", (screens.KEYBOARD, screens.MAIN))
-        if self.shows(screens.KEYBOARD):
-            if kept.player:
-                self.fault("the player's profile is gone")
-            yield from self.press("start-button", (screens.MAIN,), seconds=30)
-        yield from self.until(lambda: self.game.slots[0] is not None, 10)
+        if (yield from self.to_main_menu()) and kept.player:
+            self.fault("the player's profile is gone")
         kept.player = True
         now = self.words_of(self.game.slots[0])
         if kept.settings and now not in kept.settings:
             self.fault("the settings are %s, left as %s" % (now, " or ".join(kept.settings)))
         kept.settings = (now,)
-        self.known.add(1)
 
     def new_look_speed(self):
         """Move look speed by one row and return to the controller page.
@@ -80,7 +92,7 @@ class Careful(Player):
 
     def to_level(self, kept):
         """The campaign begun, or gone on with when an earlier start left it."""
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         if kept.place:
             where, tick = kept.place
             # Kept stores a map key across runs. Progress compares the letters assigned in this run.
@@ -93,7 +105,7 @@ class Careful(Player):
     def chosen_level(self, row):
         """The level on ROW of the campaign's list, on the easiest difficulty. The profile is given every level for that."""
         self.game.memory.poke(self.game.memory.at(SLOTS) + PROFILE_LEVELS, struct.pack("<4i", *LAST_LEVELS))
-        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         yield from self.choose(0, screens.LEVELS, seconds=20)
         yield from self.wait(1)
         yield from self.row(row)

@@ -39,7 +39,8 @@ def driver_dry_run():
 
 @check
 def driver_dry_run_for_more_players():
-    """Set HALO2_PORT_CAMPAIGN_PLAYERS for three or four players. Two players need no setting."""
+    """Checks that a dry run shows HALO2_PORT_CAMPAIGN_PLAYERS set to three or four for that many players
+    but does not show it set to two for two players."""
     for players in ("2", "3", "4"):
         _, text = capture(["--script", "split-campaign", "--name", "drv", "--out", os.path.join(scratch(), "drive-dry"),
                            "--drive", "--drive-opt", "players=" + players, "--dry-run"])
@@ -49,7 +50,8 @@ def driver_dry_run_for_more_players():
 
 @check
 def driver_refused():
-    """Reject a missing script, driver options without --drive, an unknown option and a second sample module."""
+    """Checks that run.py rejects --drive without a script, driver options without --drive, an unknown driver
+    option and a second sample module."""
     out = os.path.join(scratch(), "drive-refused")
     for bad in (["--drive"], ["--script", "campaign", "--drive-opt", "cell=2"],
                 ["--script", "tutorial", "--drive", "--drive-opt", "nothing=1"],
@@ -84,7 +86,8 @@ def beside_words():
 
 
 class BesideRun:
-    """Simulate link.py's calls to a private copy of the driver. Pass this object as link.py's view of the run."""
+    """Simulate link.py's calls to a copy of drive.py. Pass this object as link.py's view of the run.
+    Loading the driver clears the driver and planner packages from sys.modules."""
 
     def __init__(self, name):
         self.folder = os.path.join(scratch(), name)
@@ -141,7 +144,7 @@ def beside_a_sample():
     r.scripts = 77, []
     d = r.sample()
     assert r.beside.made == 3 and d.made_line == 3 and d.o["cell"] == 2.0 and r.sampler.chains == "main"
-    assert d.held == ["+1t stick left 0 0"] and d.s["prev_tick"] == 77, d.s
+    assert d.held == ["+1t stick left 0 0"] and d.s["newest_tick"] == 77, d.s
     assert "drive.py loaded\n" in r.log()
 
 

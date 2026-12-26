@@ -66,7 +66,7 @@ def seat_of(level, unit):
                 "passenger")
 
 
-# what the game offers a player, found anew each tick (player_find_interaction_target) and kept beside its gamepad's
+# what the game offers a player, found anew each frame (player_find_interaction_target) and kept beside its gamepad's
 # angles (player_control_build_action): the kind, 4 to 6 for a seat, its number and its object; and a unit's list of
 # seats in its tag, with the flag of those that steer (s_unit_seat_definition)
 OFFER, OFFERS_SEAT, SEATS_LISTED, SEAT_SIZE, STEERS = 0x6c, (4, 5, 6), 0x1cc, 0xb0, 4
@@ -133,8 +133,8 @@ class Boarding:
         return one is not None and sits_in(self.level, unit) == one.first and seat_of(self.level, unit) == "driver"
 
     def run(self, longest, look=None):
-        """The way into a vehicle, for no more than LONGEST seconds: a generator of waits. LOOK(vehicle) is called at
-        each look."""
+        """The way into a vehicle, with LONGEST seconds to start approaches: a generator of waits. LOOK(vehicle) is
+        called before each step towards it."""
         probe, walker, late = self.probe, self.walker, self.probe.now + longest
         walker.patient = True
         while probe.now < late and not self.drives() and not (self.total and self.tries >= self.total):
@@ -241,7 +241,7 @@ class Boarding:
             self.leave()
 
 
-TRIED_LEAST = 3         # from so many sides a carrier must have tried, for its staying out to count
+TRIED_LEAST = 3         # how many tries a carrier needs for its staying out to count, or all it was given if fewer
 
 
 def board_vehicle(probe, times):
@@ -313,7 +313,7 @@ class DrivenAway:
         self.walker.stop()
 
     def leave(self, boarding):
-        """Gets out, once the vehicle stands, and walks away from it."""
+        """Waits a little for the vehicle to stop, tries to get out and walks away from it."""
         probe, level = self.probe, self.level
         for _ in range(6):
             yield probe.ticks(20)
@@ -386,7 +386,7 @@ class DrivenAway:
 
 
 def drive_vehicle(probe, units):
-    """The player at the step's gamepad goes to the nearest vehicle that stands at its place, gets in, drives it so many
+    """The player at the step's gamepad goes to a nearby vehicle at its place, favoring its own height, gets in, drives it
     UNITS away, gets out and leaves it: when the next one comes to the place, and what becomes of the old one."""
     began, late = probe.tick, probe.now + PROBE_MOST - 10
     away = DrivenAway(probe, player_at(probe))

@@ -1,7 +1,6 @@
-/* Run the transport probe checks twice without opening sockets.
-   Both runs start at base zero. The host accepts port 1002 on the
-   first run and refuses it on the second. In each run qos_start()
-   closes the transport and starts it again at base 30000. */
+/* Runs the transport probe checks with a simulated host that first accepts
+   and then refuses the low probe port. Both runs start at base zero.
+   In each run qos_start() closes the transport and restarts it at a new base. */
 #define main all_online_checks
 #include "../../online/online_native_test.cpp"
 #undef main

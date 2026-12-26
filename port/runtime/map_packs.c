@@ -1,12 +1,18 @@
 /* port/runtime/map_packs.c: the map packs that a player already owns, for the
-   game's own search for downloaded content (README.md, "Map packs").
+   game's own search for downloaded content (port/docs/map_packs.md).
 
    The game takes a package for one map: a folder with patch.lvl, which has the
    map's number, its words and its picture, and with the map's own file. A
    player's pack may bring several maps. Then its patch_v3.lvl holds a record
    like a patch.lvl for each. So this file finds the packs in the folders named
-   "content" and gives the game a package for each record in them. The log says
-   what was found. */
+   "content", or some folders deeper, as a copy of a whole drive has them, and
+   gives the game a package for each record in them.
+
+   The log says what was found. After a line on all the packs comes a line
+   "fault: pack 3: ..." for each one with a map that cannot be played: what is
+   wrong and what to do. A player sees these after the game (launch_windows.c,
+   linux/play.sh), and before it from the check of the PC, which has the program
+   look at the packs too (HALO2_PORT_DATA_CHECK). */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -25,6 +31,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_settings.h"
 
 #define PORT_PATH_SIZE 1024
 #define PORT_PATCH_NAME "patch.lvl"
@@ -44,7 +51,7 @@ enum
 	PATCH_FLAGS = 0xc58,
 	PATCH_TYPE = 2,    /* the type of file that the game takes for one */
 	PATCH_NEW_MAP = 1, /* the one kind of package it knows */
-	PATCH_HIDDEN = 1,  /* the flag of a map that the menu hides (level_build_multiplayer_list, src/level_catalog.cpp) */
+	PATCH_HIDDEN = 1,  /* the flag of a map that the menu can hide (c_custom_game_maps_list, src/profile_and_variant_screens.cpp) */
 	PATCH_MOST = 64,   /* of a longer file only so many records are looked at */
 	/* a map's header (include/map_tags_and_load_progress.h and s_copy_header_view, include/cache_copy_globals.h) */
 	MAP_HEADER_BYTES = 0x800,
@@ -61,7 +68,9 @@ enum
 	/* the largest multiplayer map (cache_file_get_maximum_size, src/cache_file_size_limits.cpp) */
 	MAP_LARGEST = 0x5000000,
 	/* the menu's list has 50 places, and the disc's own maps take 12 */
-	PACK_PLACES = 38
+	PACK_PLACES = 38,
+	/* so many folders below the folder content a pack is still found */
+	PACK_DEPTH = 4
 };
 
 /* the build whose maps the game loads (version_is_compatible, src/version_compatibility.cpp) */
@@ -71,6 +80,35 @@ static const char port_game_build[] = "02.09.27.09809";
    (cache_file_slot_from_type, src/cache_file_slots.cpp) */
 static const char *const port_shared_maps[] = {"mainmenu.map", "shared.map", "single_player_shared.map"};
 #define SHARED_MAPS (sizeof(port_shared_maps) / sizeof(port_shared_maps[0]))
+
+/* what can be wrong with a pack. Of several faults the player hears of the first in this list */
+enum port_pack_fault
+{
+	PACK_LACKS_LIST,
+	PACK_IS_SHUT,
+	PACK_LIST_IS_BAD,
+	PACK_LACKS_MAP,
+	PACK_MAP_IS_BAD,
+	PACK_IS_OF_OTHER_VERSION,
+	PACK_IS_OF_OTHER_DISC,
+	PACK_HAS_NO_PLACE,
+	PACK_IS_GOOD
+};
+
+static const char *const port_fault_words[] = {
+	[PACK_LACKS_LIST] = "there is no " PORT_PATCH_NAME " in it. Copy the pack again, with all its files, or take the folder out if it "
+		"is none.",
+	[PACK_IS_SHUT] = "a file of it may not be opened. Give your account the right to read it, or copy the pack again.",
+	[PACK_LIST_IS_BAD] = "its " PORT_PATCH_NAME " or " PORT_PATCHES_NAME " is damaged, or of a kind that this version of the "
+		"game does not know. Copy the pack again, with all its files.",
+	[PACK_LACKS_MAP] = "the file of one of its maps is missing. Copy the pack again, with all its files.",
+	[PACK_MAP_IS_BAD] = "the file of one of its maps is not whole. Copy the pack again.",
+	[PACK_IS_OF_OTHER_VERSION] = "one of its maps is for another version of the game than your disc's, and no match on it can "
+		"begin. Take the pack out, or play its other maps.",
+	[PACK_IS_OF_OTHER_DISC] = "one of its maps goes with other shared map files than the ones in your maps folder, and no "
+		"match on it can begin. Take the pack out, or play its other maps.",
+	[PACK_HAS_NO_PLACE] = "the menu has no place left for all its maps. Take out a pack that you do not play."
+};
 
 /* What the game gets for one map. Its name is made of the map's number, as in
    "t:\content\0001117d", and behind it lie the record, as patch.lvl, and the
@@ -85,6 +123,16 @@ struct port_package
 	char patch[PORT_PATH_SIZE];  /* the file there with its record; empty for a package that the game is to refuse */
 	long start;                  /* where the record begins in that file */
 	int pack;                    /* the number of its pack in the log */
+	int has_map;                 /* the map's file is there */
+	int hidden, placed, no_place; /* what it was counted as in port_packs */
+};
+
+/* whole lines for the log, and how many more there was no room for */
+struct port_lines
+{
+	char text[16384];
+	size_t length;
+	int left_out;
 };
 
 /* one look for packs: the packages for the game, and the log's lines on them */
@@ -93,18 +141,16 @@ struct port_packs
 	struct port_package *packages;
 	int count, room;
 	int asked;                        /* the game asks for them, with its list of maps at hand */
-	int packs, faulty;                /* how many packs there are, and with how many something is wrong */
-	int maps, good, hidden, no_place; /* the maps with a record, and what becomes of them */
+	int packs, refused;               /* how many packs there are, and how many the game is to refuse */
+	int maps, good, hidden, no_place; /* the maps passed to the game, and what becomes of them */
 	int placed;                       /* how many of the menu's free places they take */
-	char lines[16384];
-	size_t lines_length;
-	int lines_left_out;
+	struct port_lines faults, facts;
 };
 
 /* The game's search in its list for a map's number (level_find_multiplayer_map,
    src/level_catalog.cpp): the address of the entry, or 0. While the game asks
    for the packages the list has the disc's own maps alone. By the game's name
-   and defined weakly, as its screens in gamepad_script.c: a program without
+   and defined weakly, as its screens in gamepad_script_screens.h: a program without
    the game has no list. */
 port_game_address __attribute__((fastcall)) port_map_on_disc(LONG map)
 	__asm__("?level_find_multiplayer_map@@Y" PORT_CC("I") "PAUs_multiplayer_level_entry@@J@Z") __attribute__((weak));
@@ -146,7 +192,8 @@ static void port_names_free(struct port_names *names)
 	names->names = NULL;
 }
 
-/* no names where the folder is missing or does not open. Hidden ones are left out */
+/* Lists the names in a folder in sorted order, leaving out those beginning with a dot.
+   Returns an empty list if the folder is missing or cannot be opened. */
 static struct port_names port_names_in(const char *folder)
 {
 	struct port_names names = {NULL, 0};
@@ -261,13 +308,13 @@ static void port_line_grown(struct port_line *line, int length)
 #define PORT_SAYS "port runtime: map packs: "
 
 /* puts a line behind the others. From the first with no room on they are only counted */
-static void port_line_end(struct port_packs *found, struct port_line *line)
+static void port_line_end(struct port_lines *lines, const struct port_line *line)
 {
-	const size_t room = sizeof(found->lines) - found->lines_length;
-	if (!found->lines_left_out && sizeof(PORT_SAYS) + line->length + 1 < room)
-		found->lines_length += (size_t)snprintf(found->lines + found->lines_length, room, PORT_SAYS "%s\n", line->text);
+	const size_t room = sizeof(lines->text) - lines->length;
+	if (!lines->left_out && sizeof(PORT_SAYS) + line->length + 1 < room)
+		lines->length += (size_t)snprintf(lines->text + lines->length, room, PORT_SAYS "%s\n", line->text);
 	else
-		found->lines_left_out++;
+		lines->left_out++;
 }
 
 /* the ending of a word for so many */
@@ -279,11 +326,14 @@ static const char *port_plural(int count)
 /* the line in front of the others: what there is in all */
 static void port_line_first(const struct port_packs *found, struct port_line *line)
 {
+	const int left_out = found->faults.left_out + found->facts.left_out;
 	line->length = 0;
 	if (!found->packs)
 	{
-		LINE_ADD(line, "none found. Each needs a folder of its own in the folder content, with all its files in it: "
-			PORT_PATCH_NAME ", " PORT_PATCHES_NAME " where it has one, and its maps.");
+		LINE_ADD(line, "none found.");
+		if (!found->faults.length)
+			LINE_ADD(line, " Each needs a folder of its own in the folder content, with all its files in it: " PORT_PATCH_NAME ", "
+				PORT_PATCHES_NAME " where it has one, and its maps.");
 		return;
 	}
 	LINE_ADD(line, "%d found with %d map%s, %d of them good.", found->packs, found->maps, port_plural(found->maps), found->good);
@@ -291,24 +341,25 @@ static void port_line_first(const struct port_packs *found, struct port_line *li
 		LINE_ADD(line, " The menu hides %d until the player has reached the campaign's last level.", found->hidden);
 	if (found->no_place)
 		LINE_ADD(line, " The menu has %d places for them, and none for %d.", PACK_PLACES, found->no_place);
-	if (found->faulty)
-		LINE_ADD(line, " Something is wrong with %d of the packs, and the menu says so.", found->faulty);
-	if (found->lines_left_out)
-		LINE_ADD(line, " %d line%s on them are left out here.", found->lines_left_out, port_plural(found->lines_left_out));
+	if (found->refused)
+		LINE_ADD(line, " Something is wrong with %d of the packs, and the menu says so.", found->refused);
+	if (left_out)
+		LINE_ADD(line, " %d line%s on them are left out here.", left_out, port_plural(left_out));
 }
 
-/* says it all, and again only when it has changed: the game searches each time it comes back to its menu */
+/* Logs the map pack counts and as many fault and pack details as fit. Repeats the report only when it changes,
+   since the game searches each time it returns to its menu. */
 static void port_packs_say(const struct port_packs *found)
 {
 	static char *said;
-	const size_t size = sizeof(struct port_line) + found->lines_length;
+	const size_t size = sizeof(struct port_line) + found->faults.length + found->facts.length;
 	struct port_line first;
 	char *text = (char *)malloc(size);
 	if (!text)
 		return;
 	port_line_first(found, &first);
 	/* (whole, in one call: fprintf cuts a text at 1 KB on Windows) */
-	snprintf(text, size, PORT_SAYS "%s\n%s", first.text, found->lines);
+	snprintf(text, size, PORT_SAYS "%s\n%s%s", first.text, found->faults.text, found->facts.text);
 	if (said && strcmp(said, text) == 0)
 	{
 		free(text);
@@ -346,7 +397,7 @@ static struct port_package *port_package_add(struct port_packs *found, const cha
 	return package;
 }
 
-static const struct port_package *port_package_named(const struct port_packs *found, const char *name, size_t length)
+static struct port_package *port_package_named(const struct port_packs *found, const char *name, size_t length)
 {
 	int i;
 	for (i = 0; i < found->count; i++)
@@ -397,38 +448,45 @@ static int port_say_shared(struct port_line *line, const unsigned char *header)
 	return fits;
 }
 
+/* keeps of two faults the one that the player hears of */
+static void port_blame(enum port_pack_fault *fault, enum port_pack_fault found)
+{
+	if (found < *fault)
+		*fault = found;
+}
+
 /* what a map's header tells of whether the game can play it. The menu lists
    the map all the same, as on the console */
-static int port_say_map(struct port_line *line, const char *path)
+static enum port_pack_fault port_say_map(struct port_line *line, const char *path)
 {
 	unsigned char header[MAP_HEADER_BYTES];
 	const unsigned long long length = port_file_length(path);
 	const long got = port_read_start(path, header, sizeof(header));
 	unsigned long whole, version;
-	int good = 1;
+	enum port_pack_fault fault = PACK_IS_GOOD;
 	LINE_ADD(line, " Its file has %llu bytes", length);
 	if (got < MAP_HEADER_BYTES || memcmp(header, "daeh", 4) != 0 || memcmp(header + MAP_FOOTER, "toof", 4) != 0)
 	{
 		LINE_ADD(line, got < 0 ? " and cannot be opened." : " and is no map file.");
-		return 0;
+		return got < 0 ? PACK_IS_SHUT : PACK_MAP_IS_BAD;
 	}
 	whole = port_word_at(header + MAP_LENGTH);
 	version = port_word_at(header + MAP_VERSION);
 	if (length < whole)
 	{
 		LINE_ADD(line, " and is cut short: it should have %lu", whole);
-		good = 0;
+		port_blame(&fault, PACK_MAP_IS_BAD);
 	}
 	if (whole > MAP_LARGEST)
 	{
 		LINE_ADD(line, ", more than the %lu this game takes", (unsigned long)MAP_LARGEST);
-		good = 0;
+		port_blame(&fault, PACK_IS_OF_OTHER_VERSION);
 	}
 	LINE_ADD(line, ", version %lu", version);
 	if (version != MAP_THIS_VERSION)
 	{
 		LINE_ADD(line, " where this game takes %d", MAP_THIS_VERSION);
-		good = 0;
+		port_blame(&fault, PACK_IS_OF_OTHER_VERSION);
 	}
 	/* (which other build is not said: a report has no words out of the game's files) */
 	if (strncmp((const char *)header + MAP_BUILD, port_game_build, MAP_BUILD_BYTES) == 0)
@@ -436,11 +494,12 @@ static int port_say_map(struct port_line *line, const char *path)
 	else
 	{
 		LINE_ADD(line, ", another build of the game");
-		good = 0;
+		port_blame(&fault, PACK_IS_OF_OTHER_VERSION);
 	}
-	good &= port_say_shared(line, header);
+	if (!port_say_shared(line, header))
+		port_blame(&fault, PACK_IS_OF_OTHER_DISC);
 	LINE_ADD(line, ".");
-	return good;
+	return fault;
 }
 
 /* ---- a pack ---- */
@@ -453,8 +512,10 @@ struct port_pack
 	int several;                /* that is patch_v3.lvl */
 	unsigned char *bytes;       /* the file's */
 	long length;
-	int map_files, map_files_used; /* the maps in the folder, and those that a record names */
-	int records, faults;
+	int map_files, records_with_files; /* the maps in the folder, and the records that name a file there */
+	int records;
+	int refused; /* the game is to say that something is wrong with it */
+	enum port_pack_fault fault;
 };
 
 /* the game's sum over a record, which counts the sum's own place as 0
@@ -505,10 +566,14 @@ static void port_pack_no_record(struct port_packs *found, struct port_pack *pack
 			LINE_ADD(&line, "sum right for all of them");
 		else
 			LINE_ADD(&line, "sum wrong");
-		pack->faults += length >= PATCH_BYTES || (end == pack->length && port_word_at(bytes) == PATCH_TYPE);
+		if (length >= PATCH_BYTES || (end == pack->length && port_word_at(bytes) == PATCH_TYPE))
+		{
+			pack->refused = 1;
+			port_blame(&pack->fault, PACK_LIST_IS_BAD);
+		}
 	}
 	LINE_ADD(&line, ".");
-	port_line_end(found, &line);
+	port_line_end(&found->facts, &line);
 }
 
 /* the name of the map's file, as the game makes it of the path in a record: the last part, up to its first dot */
@@ -523,49 +588,74 @@ static void port_map_file_name(const unsigned char *record, char *name, size_t s
 	snprintf(name, size, "%.*s.map", (int)strcspn(last, "."), last);
 }
 
-/* the record at AT: a package for the game, unless another has its map or its file is not there. (A pack of a single
-   map without its file goes to the game all the same, as on the console) */
+/* a package without its map's file gives way to another pack's with the same map: it is out of the counts, and its place
+   in the list is the other's */
+static void port_package_give_way(struct port_packs *found, struct port_package *package, const char *folder)
+{
+	found->maps--;
+	found->hidden -= package->hidden;
+	found->placed -= package->placed;
+	found->no_place -= package->no_place;
+	snprintf(package->folder, sizeof(package->folder), "%s", folder);
+	package->pack = found->packs;
+}
+
+/* the record at AT: a package for the game, unless its file is not there or another pack has the same map. Of two such
+   packs the first one with the map's file counts. (A pack of a single map without its file goes to the game all the
+   same, as on the console) */
 static void port_pack_record(struct port_packs *found, struct port_pack *pack, long at)
 {
 	const unsigned char *record = pack->bytes + at;
 	const unsigned long map = port_word_at(record + PATCH_MAP_ID);
-	const struct port_package *same;
-	struct port_package *package;
+	struct port_package *same, *package;
 	struct port_line line = {"", 0};
 	char name[16], file_name[PATCH_MAP_PATH_BYTES + 8], path[PORT_PATH_SIZE];
-	int there, good = 0;
+	enum port_pack_fault fault = PACK_LACKS_MAP;
+	int there;
 	pack->records++;
 	LINE_ADD(&line, "pack %d, byte %ld: type %d, kind %d, sum right, map %lu.", found->packs, at, PATCH_TYPE, PATCH_NEW_MAP, map);
 	port_map_file_name(record, file_name, sizeof(file_name));
 	there = port_file_in(pack->folder, file_name, path);
-	pack->map_files_used += there;
+	pack->records_with_files += there;
 	if (there)
-		good = port_say_map(&line, path);
+		fault = port_say_map(&line, path);
 	else
 		LINE_ADD(&line, " Its file is not in the folder.");
+	port_blame(&pack->fault, fault);
 	snprintf(name, sizeof(name), "%08lx", map);
 	same = port_package_named(found, name, strlen(name));
-	if (same)
+	if (same && (same->has_map || !there))
 		LINE_ADD(&line, " Left out: pack %d has the same map.", same->pack);
 	else if (!there && pack->several)
 	{
 		LINE_ADD(&line, " Left out.");
-		pack->faults++;
+		pack->refused = 1;
 	}
-	else if ((package = port_package_add(found, name, pack->folder)) != NULL)
+	else if ((package = same ? same : port_package_add(found, name, pack->folder)) != NULL)
 	{
 		const int hidden = (record[PATCH_FLAGS] & PATCH_HIDDEN) != 0;
 		/* one with the number of a map of the disc takes that one's place, and no free one */
 		const int needs_place = !found->asked || !port_map_on_disc((LONG)map);
-		const int no_place = needs_place && found->placed == PACK_PLACES;
+		if (same)
+		{
+			LINE_ADD(&line, " It takes the place of pack %d, which has the same map without its file.", same->pack);
+			port_package_give_way(found, same, pack->folder);
+		}
 		snprintf(package->patch, sizeof(package->patch), "%s", pack->patch);
 		package->start = at;
+		package->has_map = there;
+		package->no_place = needs_place && found->placed == PACK_PLACES;
+		package->placed = needs_place && !package->no_place;
+		package->hidden = hidden && !package->no_place;
 		found->maps++;
-		found->good += good;
-		found->placed += needs_place && !no_place;
-		found->no_place += no_place;
-		if (no_place)
+		found->good += fault == PACK_IS_GOOD;
+		found->placed += package->placed;
+		found->no_place += package->no_place;
+		if (package->no_place)
+		{
 			LINE_ADD(&line, " The menu has no place left for it.");
+			port_blame(&pack->fault, PACK_HAS_NO_PLACE);
+		}
 		else if (hidden)
 		{
 			LINE_ADD(&line, " The menu hides it until the player has reached the campaign's last level.");
@@ -573,10 +663,10 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 		}
 		else
 			LINE_ADD(&line, " The menu lists it.");
-		if (!good)
+		if (fault != PACK_IS_GOOD)
 			LINE_ADD(&line, " No match on it can begin.");
 	}
-	port_line_end(found, &line);
+	port_line_end(&found->facts, &line);
 }
 
 /* reads the pack's file with records, and says which files there are. A patch.lvl beside a patch_v3.lvl is passed over.
@@ -601,24 +691,40 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack)
 		pack->bytes = (unsigned char *)malloc(size + 1);
 		pack->length = pack->bytes ? port_read_start(pack->patch, pack->bytes, size) : -1;
 		if (pack->length < 0)
+		{
 			LINE_ADD(&line, " and cannot be opened");
+			port_blame(&pack->fault, PACK_IS_SHUT);
+		}
 		if (pack->several && has_patch)
 			LINE_ADD(&line, ", " PORT_PATCH_NAME " has %llu and is passed over", port_file_length(alone));
 		else
 			LINE_ADD(&line, ", there is no %s", pack->several ? PORT_PATCH_NAME : PORT_PATCHES_NAME);
 	}
 	else
+	{
 		LINE_ADD(&line, "there is no " PORT_PATCH_NAME " and no " PORT_PATCHES_NAME " in it");
+		port_blame(&pack->fault, PACK_LACKS_LIST);
+	}
 	port_shown(pack->folder, shown, sizeof(shown));
 	LINE_ADD(&line, "; %d map file%s. The folder: %s", pack->map_files, port_plural(pack->map_files), shown);
-	port_line_end(found, &line);
+	port_line_end(&found->facts, &line);
 }
 
-/* a pack: each record in its file, and what stands between them. Where something in it cannot be used the game gets one
-   more package, with nothing in it, at which its menu says that something is wrong */
+/* the player's own line on a pack */
+static void port_pack_say_fault(struct port_packs *found, const struct port_pack *pack)
+{
+	char shown[PORT_PATH_SIZE];
+	struct port_line line = {"", 0};
+	port_shown(pack->folder, shown, sizeof(shown));
+	LINE_ADD(&line, "fault: pack %d: %s The folder: %s", found->packs, port_fault_words[pack->fault], shown);
+	port_line_end(&found->faults, &line);
+}
+
+/* Builds the game's packages from a pack's records and checks the bytes between them.
+   If the pack has content the search refuses, an extra empty package makes the game's menu report a problem. */
 static void port_pack_look(struct port_packs *found, const char *folder)
 {
-	struct port_pack pack = {folder, "", 0, NULL, 0, 0, 0, 0, 0};
+	struct port_pack pack = {folder, "", 0, NULL, 0, 0, 0, 0, 0, PACK_IS_GOOD};
 	struct port_line line = {"", 0};
 	char name[16];
 	long at = 0;
@@ -636,18 +742,25 @@ static void port_pack_look(struct port_packs *found, const char *folder)
 		at = record + PATCH_BYTES;
 	}
 	free(pack.bytes);
-	if (pack.records && pack.map_files > pack.map_files_used)
+	if (pack.records && pack.map_files > pack.records_with_files)
 	{
-		const int more = pack.map_files - pack.map_files_used;
+		const int more = pack.map_files - pack.records_with_files;
 		LINE_ADD(&line, "pack %d: no record names %d of its map files.", found->packs, more);
-		port_line_end(found, &line);
+		port_line_end(&found->facts, &line);
 	}
-	if (pack.faults || !pack.records)
+	if (!pack.records)
 	{
-		found->faulty++;
+		pack.refused = 1;
+		port_blame(&pack.fault, PACK_LIST_IS_BAD);
+	}
+	if (pack.refused)
+	{
+		found->refused++;
 		snprintf(name, sizeof(name), "refused%d", found->packs);
 		port_package_add(found, name, folder);
 	}
+	if (pack.fault != PACK_IS_GOOD)
+		port_pack_say_fault(found, &pack);
 }
 
 /* ---- the search ---- */
@@ -658,28 +771,52 @@ static int port_is_pack(const char *folder)
 	return port_file_in(folder, PORT_PATCHES_NAME, path) || port_file_in(folder, PORT_PATCH_NAME, path);
 }
 
-/* the packs in one folder: each folder in it, or, where that is none, the packs in that (they were unpacked into a folder
-   of their own) */
+/* a folder that is a pack, or else the packs in the folders below it, DEEPER levels of them */
+static void port_packs_below(struct port_packs *found, const char *folder, int deeper)
+{
+	struct port_names names;
+	char inner[PORT_PATH_SIZE];
+	int i;
+	if (port_is_pack(folder))
+	{
+		port_pack_look(found, folder);
+		return;
+	}
+	if (!deeper)
+		return;
+	names = port_names_in(folder);
+	for (i = 0; i < names.count; i++)
+		if (port_join(inner, folder, names.names[i]) && port_is_folder(inner))
+			port_packs_below(found, inner, deeper - 1);
+	port_names_free(&names);
+}
+
+/* the packs in a folder "content". One whose files lie in that folder itself, with none of its own, counts too. A
+   folder there with no pack in it is looked at as one that lacks its files */
 static void port_packs_in(struct port_packs *found, const char *content)
 {
+	const int before = found->packs;
 	struct port_names names = port_names_in(content);
-	char folder[PORT_PATH_SIZE], deeper[PORT_PATH_SIZE];
-	int i, j;
+	struct port_line line = {"", 0};
+	char folder[PORT_PATH_SIZE];
+	int i;
+	if (port_is_pack(content) || port_maps_in(content))
+		port_pack_look(found, content);
 	for (i = 0; i < names.count; i++)
 	{
-		const int before = found->packs;
+		const int here = found->packs;
 		if (!port_join(folder, content, names.names[i]) || !port_is_folder(folder))
 			continue;
-		if (!port_is_pack(folder))
-		{
-			struct port_names inner = port_names_in(folder);
-			for (j = 0; j < inner.count; j++)
-				if (port_join(deeper, folder, inner.names[j]) && port_is_folder(deeper) && port_is_pack(deeper))
-					port_pack_look(found, deeper);
-			port_names_free(&inner);
-		}
-		if (found->packs == before)
+		port_packs_below(found, folder, PACK_DEPTH - 1);
+		if (found->packs == here)
 			port_pack_look(found, folder);
+	}
+	if (names.count && found->packs == before)
+	{
+		port_shown(content, folder, sizeof(folder));
+		LINE_ADD(&line, "fault: there is no pack among these files. Each needs a folder of its own there, with all its files as they "
+			"are, and not packed into one. The folder: %s", folder);
+		port_line_end(&found->faults, &line);
 	}
 	port_names_free(&names);
 }
@@ -764,6 +901,15 @@ long port_map_pack_start(const char *console_path)
 	return port_package_behind(console_path, &package, &rest) && port_is_patch(rest) ? package.start : 0;
 }
 
+/* A start that only looks at the player's files says what it finds here too. */
+static void __attribute__((constructor(206))) port_packs_check(void)
+{
+	const int saved = errno;
+	if (port_setting("HALO2_PORT_DATA_CHECK"))
+		port_packs_search(1);
+	errno = saved;
+}
+
 /* ---- the game's calls ---- */
 
 /* a search the game has begun: the place of the next package in the list */
@@ -785,6 +931,7 @@ static int port_content_next(struct port_content_search *search, XCONTENT_FIND_D
 		const char *shown = strrchr(package->folder, '/') + 1;
 		size_t i;
 		memset(data, 0, sizeof(*data));
+		/* The directory has no trailing backslash because level_apply_map_package adds its own. */
 		snprintf(data->szContentDirectory, sizeof(data->szContentDirectory), PORT_PACKS_PLACE "%s", package->name);
 		for (i = 0; shown[i] && i + 1 < MAX_CONTENT_DISPLAY_NAME; i++)
 			data->szDisplayName[i] = (unsigned char)shown[i];

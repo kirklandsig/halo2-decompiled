@@ -22,9 +22,9 @@ extern "C" long __cdecl strtol(const char *text, char **end, int base);
 
 /* ---- what the host put there ---- */
 
-/* Parse PORT_TEST_SITS as a hex address and a decimal count, e.g. "f3800000 1".
-   Return the address while the restart count in again is below that count,
-   otherwise 0. The first start has no restart count. */
+/* Returns the address the test tries to occupy on this start, or zero for none.
+   PORT_TEST_SITS gives the address in hex and the number of starts in decimal,
+   counting the first start even though it has no restart count. */
 static DWORD sits_at(const char *setting, const char *again)
 {
 	char *rest;
@@ -141,10 +141,9 @@ static bool end_the_starter(unsigned int status)
 	return starter && TerminateProcess(starter, status);
 }
 
-/* Simulate the parent receiving the console close event first. Run the
-   system's CtrlRoutine in the parent, wait up to two seconds, then end it
-   with status. Return 1 if the thread finished, 0 if the wait failed or
-   timed out, and -1 if the test could not start the thread or end the parent. */
+/* Simulates the parent receiving the console close event first, then ends it with status.
+   Returns 1 if the parent's CtrlRoutine thread finished in time, 0 if the wait failed
+   or timed out, and -1 if the test could not start the thread or end the parent. */
 static int close_the_starter(unsigned int status)
 {
 	void *routine = NULL, *thread;
@@ -207,7 +206,8 @@ static bool says_who(const char *text)
 static BYTE *const g_first_view = (BYTE *)0x83145000, *const g_second_view = (BYTE *)0xf3145000;
 static const DWORD g_view_length = 0x4000000 - 0x3145000;
 
-/* LACKING: the number of the graphics memory's place that is still occupied after the last start, 0 for none */
+/* Checks that port_host_places lists the game's and graphics memory ranges and says which are held.
+   LACKING identifies the graphics range still occupied after the last start, or zero for none. */
 static void check_list(int lacking)
 {
 #ifdef __ELF__
@@ -232,7 +232,7 @@ static void check_list(int lacking)
 		lacking ? held == 2 - let_go && !places[lacking].held : held == places_count);
 }
 
-/* the program started again until it had its places: AGAIN times */
+/* the program tried AGAIN more starts to get its places */
 static void check_starts(int again, const char *there, int count, char **words)
 {
 	const char *wanted = getenv("PORT_TEST_AGAIN");

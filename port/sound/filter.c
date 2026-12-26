@@ -27,26 +27,25 @@ static double peak_gain(DWORD word)
     return 1 + fmax(-8191, fmin(32767, value)) / 8192;
 }
 
-/* The low-pass is the loop of two integrators (the state variable filter of
-   the open literature), whose two tuning numbers are what the game's
-   helpers make: twice the sine of half the corner's angle, which the first
-   word holds as a logarithm of 4,096 steps an octave, and the inverse of the
-   resonance. For each frame the loop takes
+/* Sets the low-pass coefficients from the game's cutoff and resonance words and the cutoff shift.
+   The section gives the low output of a state variable filter with two integrators. Each frame follows
 
      band += step * (x - low - damping * band);  low += step * band
 
-   and gives LOW; written with the last two of those, that is the section
-   below. The corner's end, 8,000 Hz, is a step of one: with no resonance the
-   loop then gives back what it is given, frame for frame, so the word 0,
-   which the helper returns for every corner from 8,000 Hz up, is no filter
-   at all. A damping over the critical one, 2 - step, is held to it, and one
-   under the game's strongest resonance, 22.5 dB, to that. */
+   sound_filter_frequency_coefficient encodes twice the sine of half the cutoff angle on a logarithmic
+   scale of 4,096 steps per octave. SHIFT is in octaves. At 8,000 Hz and above the word is zero,
+   so the step is one unless the cutoff shifts down. Without resonance the output then follows
+   the input frame for frame.
+
+   sound_filter_gain_coefficient gives the inverse resonance. Damping ranges from the value for
+   the game's strongest resonance (22.5 dB) to critical damping (2 - step). */
 static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double shift)
 {
     int log_word = pair[0] & 0xffff;
     if (log_word >= 32768)
         log_word -= 65536;
     double step = exp2(fmax(-8, fmin(0, fmin(0, log_word) / 4096.0 + shift)));
+    /* The loop reaches critical damping at 2 - step. */
     double damping = fmin(2 - step, fmax(pow(10, -22.5 / 20), (pair[1] & 0xffff) / 32768.0));
     /* the loop holds BAND, not the difference it made of LOW: a new step makes another of it */
     if (s->b0 > 0)
@@ -88,8 +87,9 @@ static double evaluate(struct sound_biquad *s, double x)
     return y;
 }
 
-/* Set F up for D: returns 0 when D leaves the samples as they are, which
-   also a low-pass at its end does (no stage; it still has its channels). */
+/* Configures filter F from D and returns whether the samples need filtering.
+   A low-pass alone at its highest cutoff without resonance on both channels
+   keeps its channel count but needs no stage. */
 static int prepare(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels, double shift)
 {
     int combined = d->dwMode == DSFILTER_MODE_MULTI && channels == 1;

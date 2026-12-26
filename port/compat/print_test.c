@@ -1,8 +1,8 @@
-/* Print one number per line for msvc_runtime_test.py. Each input gives
-   the kind (f or i), format and hexadecimal bits, as in "f %5.2f 3ff0000000000000".
-   An underscore in the format stands for a space. On Linux each integer
-   is followed by a tab and the host library's answer. Use file descriptors
-   because the two Windows libraries expose their standard streams differently. */
+/* Prints numbers through the runtime's _vsnprintf for msvc_runtime_test.py, one per line.
+   Each input gives the kind, format (underscores for spaces) and hexadecimal bits. On Linux each integer
+   gets the host's answer after a tab. Linux follows the same integer formatting rules as the runtime.
+   The older Windows library lacks support for C99's ll modifier.
+   File descriptors avoid differences between the Windows libraries' streams. */
 #include <stdarg.h>
 #include <stddef.h>
 #ifdef _WIN32
@@ -30,7 +30,8 @@ static int print(char *text, const char *format, ...)
 	return result;
 }
 
-/* Return 1 for a line, 0 at EOF and -1 for a read error or a long line. */
+/* Reads the next input line without its line ending. Returns 1 for a line,
+   0 at EOF and -1 for a read error or a line too long for the buffer. */
 static int next_line(char *line)
 {
 	static char input[1 << 16];

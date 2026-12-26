@@ -28,7 +28,7 @@ SETTINGS_FILE = "HALO2_PORT_DRIVE_D = COPY\r\n# HALO2_PORT_WINDOW = 0\r\nHALO2_P
                 "HALO2_PORT_SOUND_ALSA_DEVICE = desk of zyxolina\r\nPORT_ONLINE_ADDRESS = 192.0.2.7\r\n"
 VERSION = "Halo 2 (native port)\nSource: 0123456789 of 2026-01-02\n"
 # In "no copy yet", starting the program without a data folder runs play.sh,
-# which would ask the player for one. Making a report must never prompt.
+# whose stand-in records the question. Making a report must never prompt.
 RUNS = ("as it is", "another build", "a build with no name", "another awk",
         "read only", "no start", "a double click", "a long log",
         "no copy yet", "saves beside it")
@@ -42,7 +42,7 @@ def other_awk():
 
 
 class ReportRun:
-    """Run one case from RUNS in its own folder. Collect failures in self.wrong."""
+    """Run make-report.sh for one case from RUNS in its own folder and collect failures in self.wrong."""
 
     def __init__(self, shell, how):
         self.shell, self.how, self.wrong = shell, how, []

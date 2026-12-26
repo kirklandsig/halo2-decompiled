@@ -7,7 +7,7 @@ import struct
 from harness import folders, outcome, report, script_copy
 from tests.common import HERE, capture, check, line, refused, scratch
 
-BY_SECONDS = ("campaign-timed", "campaign-slow", "tutorial")        # the scripts that press at a time of their own
+BY_SECONDS = ("campaign-timed", "campaign-slow", "tutorial")        # timed scripts used in these checks
 INDEXED_DIFFICULTIES = tuple(enumerate(script_copy.DIFFICULTIES))
 
 

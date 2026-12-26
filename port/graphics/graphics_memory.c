@@ -2,8 +2,8 @@
    the game's own, seen at the console's two views.
 
    A resource's data word is a physical address. The game reads it at data | 0x80000000
-   (decal_vertex_cache_get_vertices, lightmap_palette_get_color for a palette's colours,
-   render_target_create's surfaces at data + offset) and reads locked bits at bits | 0xf0000000
+   (decal_vertex_cache_get_vertices, lightmap_palette_get_color for a palette's colors),
+   sets render_target_create's surfaces at data + offset and accesses bits at bits | 0xf0000000
    (back_buffer_swap, screen_overlay_draw). So the device's memory lies at 0x80000000 + p, and the
    same memory at 0xf0000000 + p, for p from 0x3145000 to 0x4000000: the part of the console's 64 MB
    above the game's own (physical_memory_reserve_game_range maps 0x61000 to 0x3145000 for itself,
@@ -93,7 +93,7 @@ int port_video_has_write_combined_view(void)
 
 /* Return a zero-filled block in the cached view, or NULL on failure.
    Round the size up to whole pages. Align the offset from the start
-   of the window to at least one page. */
+   of the window to at least one page. Alignment must be a power of two. */
 void *port_video_alloc(size_t size, size_t alignment)
 {
 	DWORD at = 0, length;
@@ -214,7 +214,7 @@ __attribute__((constructor(102))) static void port_addresses_count(void)
 }
 #endif
 
-/* Return 1 if the process has at least MEGABYTES of free address space
+/* Returns 1 if the process has an estimated MEGABYTES or more of free address space
    in total, or if the estimate is unavailable. Any thread may ask.
    Reserving space to test it could briefly deprive the driver of it. */
 int port_addresses_left(unsigned megabytes)

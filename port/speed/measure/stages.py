@@ -6,10 +6,11 @@ from measure.folders import ROOT
 
 # the software drawing's files in port/graphics (graphics_NAME), by its three stages
 DRAWING_STAGES = [
-    ("software pixel stage", "pixel.c samplers.c pixel_colour.c plan.c plan_reads.c plan_colour.c plan_levels.c "
-     "plan_unchanged.c wide.c combiners.c combiners_eight.c kept.c texels.c plan.h combiners.h lod.h lanes.h halves.h "
-     "neon.h"),
-    ("software raster stage", "triangles.c planes.c raster.c raster_list.c raster_hidden.c raster_internal.h stages.h"),
+    ("software pixel stage",
+     "pixel.c samplers.c texel_reads.c pixel_colour.c plan.c plan_reads.c plan_colour.c plan_levels.c plan_unchanged.c "
+     "wide.c combiners.c combiners_eight.c kept.c texels.c plan.h combiners.h lod.h lanes.h halves.h neon.h"),
+    ("software raster stage", "triangles.c triangles_cut.c triangles_named.c triangles_internal.h planes.c raster.c "
+     "raster_plain.c raster_list.c raster_hidden.c raster_internal.h stages.h"),
     ("software drawing's queue", "queue.c queue.h bands.c meets.c threads.c census.c"),
 ]
 # a source file's stage: the first row whose beginning it has
@@ -42,8 +43,8 @@ LIBRARY_STAGES = [
     (re.compile(r"sampler\.so"), "the sampler itself"),
 ]
 
-# code that is in no file. The port names the mappings it writes its own machine code into; what has no name is the
-# host's graphics device's
+# code that is in no file. The port names its machine code mappings where the host allows it.
+# Count unrecognized mappings as the host graphics device's compiled shaders.
 JIT = "host device's compiled shaders (anonymous code)"
 SYSTEM = "system calls (the host's kernel entry)"
 PIXEL_CODE = "software pixel stage's machine code (graphics_combiners.c's programs)"

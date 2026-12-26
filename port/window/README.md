@@ -41,7 +41,7 @@ checkpoint. In a system link session with other machines it first tells them it 
 | `window_counts.c` | what the window did and what that cost, for a status and the log's lines of counts |
 | `window_parts.h` | what these seven share |
 | `window_backend.h` | what they and the backends say to each other |
-| `window_library.c` | Linux: the backend on the SDL library, version 2, loaded at run time (`libSDL2-2.0.so.0`) |
+| `window_library.c`, with `window_library_draw.c`, `window_library_place.c`, `window_library_calls.c`, `window_library.h` | Linux: the backend on the SDL library, version 2: the window, its events and its mouse; a frame; size, place, full screen and a display that goes away; the library loaded at run time (`libSDL2-2.0.so.0`) and its calls taken in; what these share |
 | `window_system.c`, with `window_system_input.c`, `window_system_place.c`, `window_system_draw.c`, `window_system_calls.c`, `window_system.h` | Windows: the backend on the system's own window calls: the window, its messages and its thread; the keys, the mouse and the hold on the pointer; size, place and full screen; a frame; the system's calls taken in, with a test's stand-ins; what these share |
 | `window_room.c` | the watch on the addresses and the closes that save a level or leave a session |
 | `mouse_look.cpp` | aiming with the mouse itself, the half that knows the game; built as a game file is |
@@ -55,8 +55,8 @@ checkpoint. In a system link session with other machines it first tells them it 
 | `window_test_calls.c` | counts the clock reads and lock takings of a call |
 
 `port/link.py` takes the `.c` and `.cpp` files directly in this folder except `*_test.*` and `*_test_*.*`.
-The window's C calls begin with `port_window_`. The Windows backend also uses `port_system`.
-`mouse_look.cpp` defines `port_mouse_aims` and `port_mouse_look`.
+The window's C calls begin with `port_window_`. The Linux backend also uses `port_library`, the Windows
+one `port_system`. `mouse_look.cpp` defines `port_mouse_aims` and `port_mouse_look`.
 
 ## The calls
 
@@ -123,7 +123,7 @@ and `windows-map`. Without the 32-bit window library the modes that need it are 
 | `keys` | the key script against the runtime's gamepad script, read for read, and with `--wine` against the Windows program |
 | `close`, `quit`, `close-handler`, `quit-handler` | the close: the line, the way the program ends, the mouse let go and nothing held |
 | `answer`, `events`, `cost`, `rate`, `summary`, `title`, `vsync` | the window within a long frame; the counts' numbers against the test's own clock; the title; the wait for the refresh |
-| `made-up` | the shared part and the library's backend on a library and a clock of the test's own, where any call can be missing or fail; Windows's calls on a made-up PC with displays, scales, shortcuts and a message queue; the closes in a level and through a PC's sleep; taps against the game's updates at 20 to 240 pictures a second; the title of a load and of a black picture; the gamepads while another program is in front |
+| `made-up` | the shared part and the library's backend on a library and a clock of the test's own, where any call can be missing or fail; a display with a scale; Windows's calls on a made-up PC with displays, scales, shortcuts and a message queue; the closes in a level and through a PC's sleep; taps against the game's updates at 20 to 240 pictures a second; the title of a load and of a black picture; the gamepads while another program is in front |
 | `made-up-walk`, `made-up-library-walk` | random walks: 1,500 steps of keys, clicks, holds, displays plugged and unplugged, sleep, calls that fail and frames, from fixed seeds, with the window's state held against a model of it after each step. The Windows ones run with the window's thread and without, the library's with the surface and with the renderer |
 | `made-up-map` | every kind of line and of slip: the map that comes of it and the log's words; with `--wine` in a Windows program too (`windows-map`) |
 | `made-up-room` | `window_room.c` with a made-up game and the program's addresses really used up: every row of the tables in [Closed in a campaign level](docs/closing.md#closed-in-a-campaign-level) and [When the addresses run out](docs/closing.md#when-the-addresses-run-out), the driver asked before the watch gives up, other machines that are told and one that never answers |

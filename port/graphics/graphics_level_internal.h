@@ -58,14 +58,14 @@ void port_level_header_linear(DWORD format, int powers, DWORD *header, DWORD *si
    Return 0 if unavailable, 1 on success or 2 if reducing the bitmap
    can leave a single mip level and require another shape. */
 int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size);
-/* First bitmap index in the set with a different channel layout,
+/* First of the first 256 bitmaps in a different channel precision group,
    or PORT_LEVEL_NONE if none is found. */
 DWORD port_level_other(DWORD tag, DWORD index);
 /* a bitmap of the globals', by its place there */
 int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size);
 
 /* Texture variants of a pass. port_level_stages returns a mask of other
-   variants to try, with one PORT_LEVEL_BIT per variant. */
+   variants to try, with one PORT_LEVEL_BIT per variant, or -1 for a bad table. */
 enum
 {
 	PORT_LEVEL_LIKELIEST,

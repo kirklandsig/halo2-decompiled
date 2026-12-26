@@ -136,7 +136,8 @@ static void port_system_leave_text_behind(uint32_t now)
 	}
 }
 
-/* what the window needs after its messages */
+/* Checks the window's placement, the Shift keys and the pointer's capture after processing messages,
+   and tries to bring the game back in front if its text window came forward during startup. */
 static void port_system_turn(void)
 {
 	port_system_place_turn();
@@ -230,8 +231,8 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		port_system_display_changed();
 		break;
 	case PORT_SYSTEM_PAINT:
-		/* a part uncovered: the frame again at the next present (the default procedure
-		   marks it painted) */
+		/* a part uncovered: the last frame again if the game has stopped drawing,
+		   and a redraw at present (the default procedure marks it painted) */
 		port_window_on_resize();
 		port_system_draw_last();
 		break;
@@ -274,7 +275,7 @@ static int port_system_kind(uint32_t message)
 /* the queue's messages, each asked for, then dispatched to the window's
    procedure (each part timed: docs/scripts_and_counts.md "Where the events' time goes");
    then what the window needs after them */
-static void port_system_take_all(void)
+static void port_system_take_messages(void)
 {
 	struct port_system_message message;
 	int taken;
@@ -371,14 +372,14 @@ static int port_system_open_here(char *why, size_t room)
 /* ---- the window's own thread, and what others ask of it ---- */
 
 /* something asked of the window's own thread by another: its answer, or 0
-   when that thread does not answer in time (it is ending the program) */
+   when the send fails or that thread does not answer in time */
 static int port_system_call(uint32_t what, uintptr_t a, intptr_t b)
 {
 	uintptr_t result = 0;
 	return port_system.send(port_system_window, what, a, b, 0, PORT_SYSTEM_CALL_MS, &result) ? (int)result : 0;
 }
 
-/* whether the thread that calls is not the window's own */
+/* whether the window has a thread of its own and the caller is elsewhere */
 static int port_system_elsewhere(void)
 {
 	return port_system_threaded && port_host_thread_id() != port_system_thread.number;
@@ -391,6 +392,8 @@ static int port_system_capture(int on)
 	return port_system_hold(on);
 }
 
+/* Covers the display without a frame or restores the window as it was, asking the window's thread
+   to do so if called from another thread. */
 static int port_system_fullscreen(int on)
 {
 	if (port_system_elsewhere())
@@ -554,7 +557,7 @@ static void port_system_pump(void)
 {
 	if (!port_system_threaded)
 	{
-		port_system_take_all();
+		port_system_take_messages();
 		return;
 	}
 	if (!port_system_thread.going)

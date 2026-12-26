@@ -2,8 +2,8 @@
    microphone or loudspeaker. A recording stream gives a sound file once and then
    silence; a playing stream writes what it gets to a file, with no header. Both
    keep the pace of a real device. The tests of the sound headset use it
-   (online_native_test.cpp, online_windows_test.c), and those of a whole game with
-   sound (system_link_game_test.py --host-sound).
+   (online_native_test.cpp, online_windows_test.c). It also stands in for the
+   sound output of a whole game.
 
    Each host's part is in a file of its own:
    - online_native_test_server_posix.h: the sound server's client library, with the
@@ -60,7 +60,8 @@ static int stand_in_number(void)
 }
 
 /* one line of the log: the number, opened or closed, the kind, the form (step: the
-   bytes of one sample of every channel), the bytes handed over and the pauses */
+   bytes of one sample of every channel), the bytes handed over (writes only on
+   POSIX) and the pauses */
 static void stand_in_log(int number, const char *what, int recording, unsigned long rate, unsigned long step,
 	unsigned long taken, unsigned long pauses)
 {

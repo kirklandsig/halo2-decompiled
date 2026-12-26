@@ -49,13 +49,13 @@ The drawing's own files, in the order a draw goes through them:
 
 | File in `port/graphics/` | What it does |
 | --- | --- |
-| `graphics_triangles.c` | puts a draw's triangles together, cuts them, drops those nobody sees |
+| `graphics_triangles_named.c`, `graphics_triangles_cut.c`, `graphics_triangles.c` | name a draw's triangles by their corners, without those nobody sees; cut those that need it; write them out, the longer way |
 | `graphics_planes.c` | a triangle's numbers before any of its pixels |
 | `graphics_queue.c` | the queue of draws, as the game's thread sees it: puts them in, waits where it must |
 | `graphics_bands.c`, `graphics_meets.c` | the queued draws drawn band by band, and which draws must wait for which |
 | `graphics_threads.c` | the threads that draw: how many, asleep or called |
-| `graphics_raster.c`, `graphics_raster_list.c`, `graphics_raster_hidden.c` | which pixels of a band a draw's triangles cover (the *raster stage*); which bands each triangle has pixels in; the parts of a triangle that lie behind what is drawn |
-| `graphics_pixel.c`, `graphics_samplers.c`, `graphics_pixel_colour.c` | a draw's state, a pixel's tests and blend; its texture reads; its colour program: one pixel at a time, the plain way (the *pixel stage*, with the rows down to `graphics_kept.c`) |
+| `graphics_raster.c`, `graphics_raster_plain.c`, `graphics_raster_list.c`, `graphics_raster_hidden.c` | which pixels of a band a draw's triangles cover (the *raster stage*), several side by side; the same one after another; which bands each triangle has pixels in; the parts of a triangle that lie behind what is drawn |
+| `graphics_pixel.c`, `graphics_samplers.c`, `graphics_texel_reads.c`, `graphics_pixel_colour.c` | a draw's state, a pixel's tests and blend; the draw's textures; a pixel's texture reads; its colour program: one pixel at a time, the plain way (the *pixel stage*, with the rows down to `graphics_kept.c`) |
 | `graphics_plan.c` | what is worked out once a draw for all its pixels, its *plan* |
 | `graphics_plan_reads.c`, `graphics_plan_colour.c`, `graphics_plan_levels.c`, `graphics_plan_unchanged.c` | from the plan: a pixel's texture reads, its colour program, its levels of detail, and which pixels a draw leaves as they were |
 | `graphics_wide.c` | from the plan: four or eight pixels side by side, the way nearly every draw goes |
@@ -113,7 +113,7 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
 - *Draws that still go a pixel at a time.* `port_plan_begin_in` in
   `graphics_plan.c` lists the cases. One is a final colour calculation
   that reads `V1 + R0` without limiting the sum to 1.
-- *The game's main thread.* It puts triangles together and copies draws into the
+- *The game's main thread.* It makes the draws and writes their triangles into the
   queue, 16 to 20 ms a frame in the levels with the game's own work, and nothing
   else can share it. The queue keeps whole triangles; keeping vertices, each
   once, would copy less. A second thread could write the corners' record for the

@@ -23,6 +23,7 @@ optimiser.
 | What goes over | How |
 | --- | --- |
 | whole numbers, 64-bit numbers, floats, `bool`, `short` | as between two C functions: eight registers for numbers, eight for floats, then the stack. The side that receives a narrow one widens it itself |
+| but a float that a C++ function returns | as a `double`, on 32-bit ARM too, since [the console's roundings](../../docs/float_rounding.md) hand it back unrounded. C code that calls such a function declares a `double`. A C function returns the float it says |
 | a length passed as a native `size_t` | The game has a four-byte count. Before a direct call, `arm64.py` clears the upper half of each size register listed in `SIZE_REGISTERS`, including for tail calls. |
 | an address | zero above bit 31. The app checks native pointer returns and stores before the game takes the low word |
 | a function's address, either way | the same; both sides' code lies in the low image, placed there by Linux or by `loader.c` |

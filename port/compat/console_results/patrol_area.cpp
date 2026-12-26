@@ -1,5 +1,4 @@
-// Give a patrolling actor two destinations. Check that it chooses the closer one even though the farther one is
-// straight ahead.
+// Checks that a patrolling actor chooses the closer destination even when the farther one is straight ahead.
 
 #include "../../../src/actor_behavior_patrol.cpp"
 #include <string.h>

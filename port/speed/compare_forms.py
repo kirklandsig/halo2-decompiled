@@ -17,6 +17,7 @@ round alone.
     python3 port/speed/compare_forms.py ... --cpus 4    # the run held to four processors
     python3 port/speed/compare_forms.py ... --graphics quiet    # the Vulkan path on a card that takes no time: the
                                 # main thread's own work (host/quiet_card.c)
+    python3 port/speed/compare_forms.py ... --main    # the main thread's work alone, with either drawing
 
 Turns suit a scene that stands still. Behind the menus' panels a scene moves all the time, and two turns meet two parts
 of it: --beside runs the forms at the same time, each in a run of its own begun together, and compares the same seconds.
@@ -24,9 +25,10 @@ of it: --beside runs the forms at the same time, each in a run of its own begun 
 A form is NAME[@IMAGE]:VARIABLE=NUMBER,VARIABLE=NUMBER...; a variable is an int of the program
 (HALO2_PORT_RASTER_HALF's is port_raster_half_value).
 
-The work is the processor time of all the run's threads (the scheduler's own count, in nanoseconds) from one frame's end
-to another's, over the frames between. It is time, not instructions: see docs/measuring.md. The run has no frame file,
-as a player's has none. Nothing of the run is kept but the table; its writable drives are deleted.
+The work is the processor time of all the run's threads, or with --main of the main one (the scheduler's own count, in
+nanoseconds), from one frame's end to another's, over the frames between. It is time, not instructions: see
+docs/measuring.md. The run has no frame file, as a player's has none. Nothing of the run is kept but the table; its
+writable drives are deleted.
 """
 import argparse
 import collections
@@ -74,9 +76,9 @@ class Game:
     """A run of a kept program whose memory is open for the settings and the counts. ADDRESSES: {name: address} of
     them, the count of frames under "frames"."""
 
-    def __init__(self, folder, process, addresses, log=None):
+    def __init__(self, folder, process, addresses, log=None, main=False):
         self.name, self.folder = os.path.basename(folder), folder
-        self.process, self.addresses, self.log = process, addresses, log
+        self.process, self.addresses, self.log, self.main = process, addresses, log, main
         self.memory = None
 
     def ended(self):
@@ -113,7 +115,8 @@ class Game:
             if self.process.poll() is not None:
                 raise self.ended()
             time.sleep(FRAME_POLL)
-        end = FrameEnd(time.time(), self.number("frames"), self.number(DRAWS), processes.processor_seconds(self.process.pid))
+        end = FrameEnd(time.time(), self.number("frames"), self.number(DRAWS),
+                       processes.processor_seconds(self.process.pid, self.main))
         if not end.work:
             raise self.ended()
         return end
@@ -146,7 +149,7 @@ def start_game(image, folder, args, variables, held):
     if args.graphics == "quiet":
         env.update(launch.quiet_card(folder, env))
     log = open(os.path.join(folder, run_files.LOG), "w")
-    return Game(folder, launch.start(image, folder, env, log, held), addresses, log)
+    return Game(folder, launch.start(image, folder, env, log, held), addresses, log, args.main)
 
 
 class SceneFinder:
@@ -259,6 +262,7 @@ def arguments(argv):
                     help="hold a run to this many processors (the host's last ones; with --beside each to its own)")
     ap.add_argument("--graphics", choices=("software", "vulkan", "quiet"), default="software",
                     help="the drawing (quiet: the Vulkan path on a card that takes no time)")
+    ap.add_argument("--main", action="store_true", help="count the main thread's work alone")
     ap.add_argument("--env", action="append", default=[], help="NAME=VALUE for the run")
     ap.add_argument("--beside", action="store_true", help="a run a form, all at once, instead of turns in one run")
     ap.add_argument("--window", dest="windows", action="append", default=[], type=scenes.parse_window, metavar="NAME:FROM-TO",

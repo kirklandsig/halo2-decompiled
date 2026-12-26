@@ -19,6 +19,7 @@ static size_t port_vk_piece_limit;
 struct port_vk_pieces { size_t bytes, largest; };
 static struct port_vk_pieces port_vk_pieces_now, port_vk_pieces_last;
 
+/* Returns the corner bytes allowed in one piece of this frame, or a whole part if the frame has no piece limit. */
 static size_t port_vk_vertex_limit(void)
 {
 	return port_vk_piece_limit ? port_vk_piece_limit : port_vk_vertex_part();
@@ -44,7 +45,8 @@ static void port_vk_corners_frame(void)
 	memset(&port_vk_pieces_now, 0, sizeof(port_vk_pieces_now));
 }
 
-/* Return the last drawn frame's total corner bytes and the bytes in its largest piece, in that order. */
+/* Return the last drawn frame's total corner bytes and largest piece in bytes.
+   With one shared part, only a flush counts its bytes. */
 void port_vulkan_corner_pieces(unsigned long counts[2])
 {
 	pthread_mutex_lock(&port_vulkan_lock);

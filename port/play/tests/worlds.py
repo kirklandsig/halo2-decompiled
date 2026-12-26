@@ -324,7 +324,7 @@ class ToyAim:
             dt = rnd.uniform(0.8, 1.25) / self.fps
             t, tick = t + dt, tick + min(1.0, dt * 30.0)
             way = rnd.choice((-1, 0, 1)) if rnd.random() < 0.7 * dt else way
-            turned += way * 1.2 * min(1.0, self.fps / 30.0) * dt / far      # (the game's ticks, not the clock)
+            turned += way * 1.2 * min(1.0, self.fps / 30.0) * dt / far      # (clock time scaled by the expected tick rate)
             target = (far * math.cos(turned), far * math.sin(turned), 0.0)
             if t >= read:
                 read = t + 0.05
@@ -367,8 +367,8 @@ class ToyRide:
     Hold the action button beside a seat to board. The look stick turns the view at a fraction
     of its speed on foot. The vehicle turns towards the view and the move stick drives it.
 
-    wall(point) blocks a move. other is another vehicle's (kind, position).
-    rock is a (position, radius) pair. Driving into it tips the vehicle."""
+    wall((x, y)) blocks a move. other is another vehicle's (kind, position).
+    rock is an ((x, y), radius) pair. Driving into it tips the vehicle."""
 
     fps, KIND, TAGS = 30.0, 2, 0x100000                 # the vehicle's kind; a table's place
     # Each seat gives the marker's (forward, left) offset in the vehicle, its facing angle,
@@ -509,7 +509,7 @@ class ToyRide:
         self.yaw, self.pitch = self.yaw - side, max(-85.0, min(85.0, self.pitch + up))
 
     def out(self):
-        """Out of the seat, to the vehicle's side."""
+        """Out of the seat, 1.2 units along the world's positive x axis from the vehicle."""
         self.seat, self.pos = None, [self.at[0] + 1.2, self.at[1], self.at[2]]
 
     def button_held(self):
@@ -614,7 +614,7 @@ class MadeUpMap:
         return at
 
     def mesh(self, where, base, faces):
-        """The 0x40 bytes that head a mesh of these faces, each with edges and corners of its own."""
+        """Append the mesh to where and return its 0x40-byte header. Each face has edges and corners of its own."""
         planes, rows, edges, points = b"", b"", b"", b""
         for i, face in enumerate(faces):
             a, b, c = face[:3]

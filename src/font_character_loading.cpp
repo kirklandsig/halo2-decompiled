@@ -21,6 +21,9 @@
 #include "font_character_loading.h"
 #include "fixed_hash_table.h"
 #include "fixed_hash_table_layout.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 CHECK_OFFSET(hash_table, allocator, 0x34);
 
@@ -281,6 +284,15 @@ bool font_cache_character_copy_pixels(long datum_index, void *destination)
 	{
 		s_font_character *character = font_character_at_index(datum_index);
 
+#if GAME_BUILD /* The console's code writes them all, and the caller reads as many as the header's size asks for. */
+		if (character->header.width * character->header.height > k_font_character_pixel_limit ||
+			font_character_decode_pixels(character->header.pixels_size,
+				font_cache_pixels_get_buffer(character->pixels_index), NULL) > k_font_character_pixel_limit)
+		{
+			port_game_note("a font has a letter of more than 4,096 dots: it is not drawn");
+			return false;
+		}
+#endif
 		font_character_decode_pixels(character->header.pixels_size,
 			font_cache_pixels_get_buffer(character->pixels_index), destination);
 	}

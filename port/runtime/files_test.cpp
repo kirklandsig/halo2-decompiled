@@ -3,9 +3,9 @@
    results and error values the game's callers test (files.cpp,
    file_search.cpp, async_file_tasks.cpp, saved_game_file_tasks.cpp,
    saved_game_storage_blocks.cpp). test.py runs it with HALO2_PORT_ROOT set to a folder
-   that holds only the three files of y/times, whose times it set, and its
-   mark. The test writes on d: too, so it does not start with any other
-   folder there (test_root.h). */
+   that holds the three files of y/times, whose times it set, and its
+   mark. The test writes on d: too, so it starts only in a marked
+   folder (test_root.h). */
 
 #include "test.h"
 #include "test_root.h"
@@ -63,7 +63,7 @@ static bool host_same_path(const char *a, const char *b)
 
 /* the host's flush, counted, and made to fail when asked (the linker puts it
    in the runtime's way). The runtime calls it on two threads */
-static volatile LONG g_flushes, g_flushes_here, g_flushes_done; /* all, those on the game's own thread, those at their end */
+static volatile LONG g_flushes, g_flushes_here, g_flushes_done; /* all, those on the game's own thread, successful simulated flushes */
 static volatile bool g_fail_flush;
 static volatile int g_flush_ms = -1; /* what a flush takes, in place of the host's own */
 static volatile bool g_flush_held;   /* and one beside the game that takes until this is taken back, */
@@ -137,8 +137,8 @@ extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
 	return -1;
 }
 
-/* the calendar's clock is an hour ahead when it is read next, and right from
-   then on: it is set back while a wait goes on */
+/* the calendar's clock is an hour ahead if read during the write, and right
+   from then on: a wait by that clock would run an hour longer */
 static bool g_clock_set_back;
 #ifdef PORT_ARM64_32
 #define HOST_CLOCK(prefix) prefix##clock_gettime
@@ -285,7 +285,7 @@ static void roots()
 
 static char g_root[512];
 
-/* the host path under the test's root */
+/* the host path under the test's root, overwritten by the next call */
 static const char *host(const char *relative)
 {
 	static char path[1024];
@@ -422,6 +422,7 @@ static void copy_on_any_other_disk()
 	DeleteFileA(g_copy);
 }
 
+/* Tests the lengths the game sees and the disk receives for map copies and ordinary files. */
 static void copy_lengths()
 {
 	g_fills_room = true;
@@ -464,27 +465,53 @@ static void marked_files()
 }
 
 #ifndef __ELF__
+/* a program that copies the folder reads a new file, and lets nobody write to it meanwhile */
+static void *held_by_another(const char *name, const char *host_name)
+{
+	unsigned short wide[1100];
+	CloseHandle(create(name, GENERIC_WRITE, CREATE_ALWAYS, 0));
+	port_host_wide_name(host(host_name), wide, 1100);
+	return CreateFileW(wide, 0x80000000ul, 1 /* reading */, NULL, 3, 0, NULL);
+}
+
+enum { HELD_FILES = 3 };
+
 static DWORD WINAPI let_go_later(void *held)
 {
 	Sleep(1500);
-	NtClose(held);
+	for (int i = 0; i < HELD_FILES; i++)
+		NtClose(((void **)held)[i]);
 	return 0;
 }
 
-/* a program that copies the folder reads a map's copy, and lets nobody write to it meanwhile */
-static void copy_held_by_another()
+static void held_files()
 {
-	unsigned short wide[1100];
-	CloseHandle(create(g_copy, GENERIC_WRITE, CREATE_ALWAYS, 0));
-	port_host_wide_name(host("n/cache003.map"), wide, 1100);
-	void *held = CreateFileW(wide, 0x80000000ul, 1 /* reading */, NULL, 3, 0, NULL);
+	/* what the game opens once, as it starts */
+	static const char *const names[HELD_FILES] = {"z:\\preferences.dat", "n:\\savegame0.bin", g_copy};
+	void *held[HELD_FILES] = {held_by_another(names[0], "z/preferences.dat"), held_by_another(names[1], "n/savegame0.bin"),
+		held_by_another(names[2], "n/cache003.map")};
 	HANDLE thread = CreateThread(NULL, 0, let_go_later, held, 0, NULL);
-	HANDLE file = open_unbuffered(g_copy);
-	TEST_CHECK("CreateFileA", "a map's copy that another program reads just now: opened when that is done", file != INVALID_HANDLE_VALUE);
+	HANDLE files[HELD_FILES] = {create(names[0], GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, 0),
+		create(names[1], GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, 0), open_unbuffered(names[2])};
+	TEST_CHECK("CreateFileA", "the settings that another program reads just now: opened when that is done", files[0] != INVALID_HANDLE_VALUE);
+	TEST_CHECK("CreateFileA", "a level's checkpoints", files[1] != INVALID_HANDLE_VALUE);
+	TEST_CHECK("CreateFileA", "a map's copy", files[2] != INVALID_HANDLE_VALUE);
 	WaitForSingleObject(thread, INFINITE);
 	CloseHandle(thread);
-	CloseHandle(file);
-	DeleteFileA(g_copy);
+	for (int i = 0; i < HELD_FILES; i++)
+	{
+		CloseHandle(files[i]);
+		DeleteFileA(names[i]);
+	}
+
+	/* a list the game writes as it plays, on the one thread that reads its textures and sounds */
+	static const char list[] = "z:\\player_configuration_cache.dat";
+	void *reader = held_by_another(list, "z/player_configuration_cache.dat");
+	const DWORD begun = GetTickCount();
+	TEST_CHECK("CreateFileA", "a list the game writes as it plays is not waited for",
+		create(list, GENERIC_WRITE, OPEN_ALWAYS, 0) == INVALID_HANDLE_VALUE && GetTickCount() - begun < 5000);
+	NtClose(reader);
+	DeleteFileA(list);
 }
 #endif
 
@@ -588,8 +615,8 @@ static void two_handles()
 
 /* a map's copy: opened unbuffered, written 1 MB at a time and flushed at
    its end. On the console the bytes are on the disk as they are written;
-   here a thread of the runtime's flushes them beside the game's, which
-   reads the textures and sounds too, 4 MB and more at a time. The write
+   here a thread of the runtime's flushes them 4 MB and more at a time
+   beside the game's, which reads the textures and sounds too. The write
    that begins a flush waits for its end where the disk is quick about it.
    On a slow disk a write waits a moment once 16 MB more are behind, and
    for the flush only at 32. A file opened the usual way is flushed when
@@ -712,7 +739,7 @@ static void copies_on_each_disk()
 	TEST_CHECK("WriteFile", "30 MB into any other file: flushed when the game asks alone", other.beside + other.here == 0 && other.last == 1);
 }
 
-/* 32 MB ahead of a disk that is held up: the next write waits for it */
+/* 31 MB ahead of a disk that is held up: the next write waits for it */
 static void copy_ahead_of_its_disk()
 {
 	HANDLE file = open_copy(FILE_FLAG_NO_BUFFERING);
@@ -808,7 +835,7 @@ static DWORD WINAPI no_file_work(void *)
 }
 
 /* the game's loop round SwitchToThread until WORK is done; which kind of wait
-   the runtime counted most, and whether it counted the whole time and no more */
+   the runtime counted most, and whether it counted at least half the time and no more than the wait */
 static int waited_for(DWORD (WINAPI *work)(void *), HANDLE file, bool *whole)
 {
 	port_game_waits before, after;
@@ -904,7 +931,7 @@ static void copy_gives_way_to_the_game()
 	DWORD begun = GetTickCount();
 	write_a_copy_that_flushes(copy);
 	alone = GetTickCount() - begun;
-	/* the game waits, on a disk that would take as long as the write may wait (a busy PC: with some tries) */
+	/* the game waits, on a disk that takes almost as long as the write may wait (a busy PC: with some tries) */
 	bool went_on = false;
 	for (int i = 0; i < 10 && !went_on; i++)
 	{
@@ -1043,8 +1070,8 @@ static void attributes()
 }
 
 /* a file's time is its own to 100 ns on either host: test.py gives three
-   files on y: their times in nanoseconds (KEPT_TIMES there, the numbers
-   here in units of 100 ns since 1601), and both hosts must read these,
+   files on y: their times in nanoseconds (the numbers here in units of
+   100 ns since 1601), and both hosts must read these,
    the last two digits cut and never rounded up. The game compares two
    such times exactly (font_loading.cpp, its font table's) */
 static void exact_times()
@@ -1085,7 +1112,7 @@ static void deleted_files()
 		create("z:\\test\\new.bin", GENERIC_WRITE, 0, 0) == INVALID_HANDLE_VALUE &&
 		GetFileAttributesA("z:\\test\\new.bin") == 0xFFFFFFFF);
 
-	/* delete on close (file_ref_open's temporary files) */
+	/* delete on close (file_ref_open's _file_open_flag_delete_on_close) */
 	HANDLE file = create("z:\\test\\temporary.bin", GENERIC_WRITE, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE);
 	TEST_CHECK("CreateFileA", "a delete-on-close file exists while open", GetFileAttributesA("z:\\test\\temporary.bin") != 0xFFFFFFFF);
 	CloseHandle(file);
@@ -1310,7 +1337,7 @@ int main()
 	copy_lengths();
 	marked_files();
 #ifndef __ELF__
-	copy_held_by_another();
+	held_files();
 #else
 	failed_listing();
 #endif

@@ -49,7 +49,11 @@ struct s_havok_bounds_walk
 	long corner[3];
 	long key_base;
 	long depth;
+#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
+	long values[4];
+#else
 	long values[1];
+#endif
 };
 
 struct __declspec(align(16)) s_havok_cell_range : s_havok_bounds_walk
@@ -563,7 +567,11 @@ struct s_havok_sphere_walk
 	long corner[3];
 	long key_base;
 	long shift;
+#if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
+	long values[4];
+#else
 	long values[1];
+#endif
 };
 
 // The floating-point unit rounds to the nearest integer in its default mode.

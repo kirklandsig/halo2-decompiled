@@ -6,8 +6,8 @@
 
 builds them for each Windows C library and runs them with no display from
 folders made here, whose names and files hold words that must not come back.
-The cases are in pc_check_cases.py. Of every run it checks the exit status,
-the lines the case must give and must not give, that every other part passed
+The check's cases are in pc_check_cases.py. Of each run of the check it checks the exit status,
+the lines the case must give and must not give, that the other lines of GOOD come
 as in the run without a fault, that the text file is plain, short and holds no
 user's or computer's name, no address, no folder and no word of the made
 files, that the screen said the same, that nothing of the check is left in the
@@ -41,7 +41,7 @@ from pc_check import FLAGS, LIBRARIES, MAKE_REPORT, OUT, PROGRAM, REPORT, REPORT
 from pc_check_cases import CASES, DECODER, GOOD, HOST_LINES, ONLY_WHEN_ASKED, PAD_LIBRARY
 from test_tools import windows_path
 
-# the test's own libraries and programs: one source, built each time with another define
+# the test's own libraries and programs except the sound's: one source, built with different defines
 STAND_INS = "port/runtime/windows/pc_check_stand_ins.c"
 PAD_EXPORTS = {"XInputGetState": "_stand_in_state@8", "XInputSetState": "_stand_in_motors@8",
                "XInputGetBatteryInformation": "_stand_in_battery@12",
@@ -127,7 +127,8 @@ class MadeFolders:
         return self.data / "maps" / (FILE_WORD + letter + ".map")
 
     def make(self, images, changes):
-        """makes them; the folder the check is given for the player's files, or None"""
+        """Makes the folders and files for one run, removing the old run's folder first.
+        Returns the path given to the check for the player's files, or None."""
         shutil.rmtree(self.folder, ignore_errors=True)   # (of a run before it, where the case is run again)
         self.own.mkdir(parents=True)
         self.local.mkdir()
@@ -161,7 +162,7 @@ class MadeFolders:
         if not self.among_users or "last copy" in changes:
             (self.saves / "u").mkdir(parents=True)
             (self.saves / "u" / "kept.bin").write_bytes(BYTES_WORD)
-            (self.saves / "u" / "port~saves.room").write_bytes(BYTES_WORD)       # (every game leaves this one: files.c)
+            (self.saves / "u" / "port~saves.room").write_bytes(BYTES_WORD)       # (room the game keeps for a save: saves.c)
         # (the game's copies of its maps, long and with nothing written in them)
         for i, size in enumerate((0xb400000, 0x20800000, 0x5000000, 0x5000000, 0x11800000, 0x11800000)[:changes.get("copies", 0)]):
             copy = self.saves / "zn"[i > 1] / ("cache%03d.map" % i)
@@ -173,7 +174,7 @@ class MadeFolders:
             (self.saves / "data-folder.txt").write_text(windows_path(place) + "\n")
 
     def put_programs(self, images, changes):
-        """the start file, the check, the stand-ins and the game's program, each with its build's name"""
+        """the check and the stand-ins, with the build names given to the start file and the game's program"""
         name, start_name = changes.get("build", (None, None))
         (self.own / "play.cmd").write_bytes((start_file(start_name) + "rem %s\n" % FILE_WORD).replace("\n", "\r\n").encode("ascii"))
         names = {GAME_STAND_IN: GAME_PROGRAM, SITS_PROGRAM: PROGRAM if "sits" in changes else None, DECODER_LIBRARY: None}
@@ -270,8 +271,8 @@ def results(text):
 
 
 class CaseRun:
-    """one case of pc_check_cases.py. Runs side by side take ports of their own (first_port), as each holds its seven for a
-    moment. problems: what was wrong, once run() has come back"""
+    """one case of pc_check_cases.py. Runs side by side take ports of their own (first_port), as each tries its seven
+    in turn. problems: what was wrong, once run() has come back"""
 
     def __init__(self, case, out, first_port):
         self.name, self.changes, self.wanted, self.unwanted = case
@@ -283,7 +284,7 @@ class CaseRun:
 
     def run(self, images, wine, before_start):
         """before_start: the host's address randomisation off, without which Wine's own host side sits in the graphics memory's
-        place in some starts (test_tools.py)"""
+        place in some starts"""
         data = self.made.make(images, self.changes)
         before = listing(self.made.own) + listing(self.made.local)
         env, command = self.environment(), self.command(wine, data)
@@ -386,7 +387,7 @@ class CaseRun:
         if not screen.startswith(text):
             self.problems.append("the screen and the text file differ")
         # what the program itself says of the copy: at the end of the window alone, with the folders' names whole
-        screen, _, aloud = screen.partition("What is wrong with your copy of the game's files (this part is not in pc-check.txt):\n")
+        screen, _, aloud = screen.partition("What is wrong with your game's files (this part is not in pc-check.txt):\n")
         wanted = [words.replace("@DATA@", windows_path(self.made.data)) for words in self.changes.get("aloud", ())]
         if bool(aloud) != bool(wanted) or not all(words in " ".join(aloud.split()) for words in wanted) or \
                 any(len(line) > 96 for line in aloud.splitlines() if FOLDER_WORD not in line):
@@ -471,7 +472,7 @@ REPORT_BUILDS = {"as it is": (("test build 5", "test build 5"), "The build's nam
 
 
 class ReportRun:
-    """make-report.cmd as a made-up player starts it (report_cases.py), with one of REPORT_RUNS changed"""
+    """make-report.cmd as a made-up player starts it, with one of REPORT_RUNS changed"""
 
     def __init__(self, how, out, first_port):
         self.how, self.first_port, self.problems = how, first_port, []
@@ -634,7 +635,8 @@ def wait_for_ports(end):
 
 
 def build(library, windows_dlls):
-    """the builder and the images of one C library: the check first, then the programs and libraries that stand in"""
+    """Builds the check and its stand-ins for one Windows C library, clearing its output folder first.
+    Returns the builder and the images, with the check first."""
     out = OUT / library
     if out.exists():
         for folder, _, _ in os.walk(out):
@@ -701,8 +703,8 @@ class Suite:
         return None
 
     def run(self, cases, reports):
-        """the runs that were made. The game's own ports are the whole host's: the run with no fault and the case that holds one
-        take them one after another; every other run has seven of its own, so they go on beside these"""
+        """the runs that were made. The run with no fault and the cases that hold a port run one after another.
+        The other runs each have seven ports of their own, so they go on beside these"""
         alone = [case for case in cases if "hold port" in case[1] or not case[1]]
         rest = [(CaseRun, case) for case in cases if case not in alone] + [(ReportRun, how) for how in reports]
         with concurrent.futures.ThreadPoolExecutor(1) as chain, concurrent.futures.ThreadPoolExecutor(self.jobs) as pool:

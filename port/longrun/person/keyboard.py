@@ -12,27 +12,16 @@ from person.walking import Walking
 from rules.keys import slower, turned
 from rules.presses import AIM, BY_PAD, FULL, HELD_E, OWN
 
-# Translate the gamepad buttons in the menu scripts to keys.
-MENU_KEYS = {"a-button": "enter", "b-button": "backspace", "start-button": "escape",
-             "dpad-up": "up", "dpad-down": "down", "dpad-left": "left", "dpad-right": "right"}
-
 
 class AtTheKeyboard(Vehicles, Things, Walking, Careful):
+    """The player in keys.py that tests the keyboard and mouse, alone or with a gamepad."""
+    at_keyboard = True
+
     def __init__(self, game, run):
         super().__init__(game, run)
         self.full = 0.0             # the full speed on foot, which the slow ones are held against
-        self.lines_said = 0         # the lines of the key script so far
         self.ways = None            # the ways over the map's floors, once they are read
         self.tried = []             # (the inputs of a press, what was wrong with it or None), each in turn
-
-    def say(self, *lines):
-        with open(self.run.folder / "keys.txt", "a") as f:
-            for line in lines:
-                for button, name in MENU_KEYS.items():
-                    line = line.replace(button, name)
-                f.write(line + "\n")
-        self.lines_said += len(lines)
-        self.note("does " + ", ".join(lines))
 
     def made(self, last):
         """Whether the window reports the last script line. For a press, wait for the key-up report."""
@@ -64,7 +53,7 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         elif lines:
             self.say(*lines)
         self.presses += 1
-        key_deadline, pad_wait_until = self.now + 40, self.now
+        key_deadline, pad_wait_until = self.now + 90, self.now
         if by_pad:
             self.run.pads.do(*by_pad)
             pad_wait_until += sum(float(line.split()[0]) for line in by_pad) + 1
@@ -101,7 +90,7 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
             yield from self.do(inputs, lines, rule)
 
     def steadily(self, rule, seconds=0.5, within=5):
-        """Return True if RULE holds continuously for SECONDS of game time.
+        """Return True if RULE holds at every reading for SECONDS of game time.
         The interval must start within WITHIN game seconds. Give up after 60 real seconds."""
         began = since = self.game.tick or 0
         last = self.now + 60

@@ -2,7 +2,7 @@
 and the lines check-pc.sh must say on each of them."""
 
 FOLDER_32, FOLDER_64 = "/usr/lib/i386-linux-gnu", "/usr/lib/x86_64-linux-gnu"
-LIBRARIES = ("libm.so.6", "libSDL2-2.0.so.0", "libvulkan.so.1", "libpulse-simple.so.0",
+LIBRARIES = ("libm.so.6", "libSDL2-2.0.so.0", "libvulkan.so.1", "libpulse.so.0",
              "libasound.so.2", "libavcodec.so.60", "libvulkan_radeon.so", "libvulkan_intel.so", "libvulkan_lvp.so", "libGLX_nvidia.so.0")
 SYSTEMS = {
     "ubuntu": 'PRETTY_NAME="Ubuntu 24.04 LTS"\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\nUBUNTU_CODENAME=noble\n',
@@ -73,6 +73,11 @@ WRONG_COPY = "there is no maps folder in /made/up folder. Start the game with pl
 NO_EXECUTABLE = "the game's executable, default.xbe, is not beside the maps folder. The menus work"
 BAD_EXECUTABLE = "the game's executable, default.xbe, is not one this program can read"
 SHUT_EXECUTABLE = "the game's executable, default.xbe, cannot be opened"
+# what the program says of two map packs, one of them not whole (map_packs.c); the folder is for the screen alone
+PACK_FOLDER = "The folder: /made/up/content/a pack"
+PACKS = "x\nport runtime: map packs: 2 found with 4 maps, 3 of them good.\n" \
+    "port runtime: map packs: fault: pack 2: the file of one of its maps is missing. Copy the pack again. " + PACK_FOLDER + "\n" \
+    "port runtime: map packs: pack 1: patch.lvl has 185340 bytes; 1 map file. The folder: /made/up/content/one"
 FIXED = "\nThis system keeps its own part read-only, so it may refuse that, and its next update may take\n" \
     "the packages away again. Its own guide says how it takes packages."
 NO_MUSIC = "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form"
@@ -99,7 +104,9 @@ BAD_LOG = GAME_LOG + "graphics: Vulkan backend on (llvmpipe (LLVM 20.1.2, 256 bi
     "port runtime: drives: the game may not write in /made/up, so it can keep no profile\n" \
     "port runtime: drives: the folder /made/up is no longer there: its drive was unplugged, or its network is down.\n" \
     "sound: music: the game's music is silent: the 32-bit libavcodec is not installed.\n" \
-    "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n" + 2 * KEYS_LINE + KEYS_FILE_LINE
+    "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n" \
+    "port online: ERROR: the copy of the game at 192.0.2.7 was built from another state of the port: the two cannot play together. " \
+    "Everybody needs the same one.\n" + 2 * KEYS_LINE + KEYS_FILE_LINE
 SOUND_LOST = "sound: pulse output: no sound device now, silence until one opens. Plug in or switch on speakers or headphones: the sound comes by itself\n"
 SOUND_BACK = "sound: pulse output: a sound device opened, playing on it\n"
 
@@ -179,11 +186,11 @@ CASES = [
     ("NVIDIA's driver without its card", {"cards": ("0x8086",), "drivers": ("libGLX_nvidia.so.0",)}, [
         ("DID NOT PASS", "No graphics card's driver is here")], DEBIAN + "mesa-vulkan-drivers:i386"),
     ("the card's device closed", {"node": 0}, [("DID NOT PASS", "Your account may not use the graphics card")], None),
-    ("the sound card's library alone", {"system": "suse", "lacks": ("libpulse-simple.so.0",)}, [
+    ("the sound card's library alone", {"system": "suse", "lacks": ("libpulse.so.0",)}, [
         ("passed", "The sound card's library (ALSA) is here")], "    sudo zypper install libpulse0-32bit"),
-    ("no sound library", {"system": "other", "lacks": ("libpulse-simple.so.0", "libasound.so.2")}, [
+    ("no sound library", {"system": "other", "lacks": ("libpulse.so.0", "libasound.so.2")}, [
         ("DID NOT PASS", "No sound library is here")],
-     "What is missing: the 32-bit (i386 or i686) packages of your system for\n    libpulse-simple.so.0"),
+     "What is missing: the 32-bit (i386 or i686) packages of your system for\n    libpulse.so.0"),
     ("half a music decoder", {"without": {"libavcodec.so.60": "libvpx.so.9"}}, [
         ("DID NOT PASS", "The game's music will be silent: its decoder, the 32-bit libavcodec, is here, but not what it needs in "
          "turn: libvpx.so.9.")], DEBIAN + "libavcodec60:i386"),
@@ -275,6 +282,7 @@ CASES = [
         ("DID NOT PASS", "The disk ran full in the last game."), ("DID NOT PASS", "The last game could not write in the folder"),
         ("DID NOT PASS", "In the last game a disk went away or failed"), ("DID NOT PASS", "The last game had no music."),
         ("to know", "The last game took other network ports"),
+        ("to know", "The last game met a copy of the game on your network that is of another build"),
         ("to know", "Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use (parts of "
                     "the line: 2)."),
         ("to know", "The last game could use nothing of your file of keys")], None),
@@ -292,6 +300,9 @@ CASES = [
                                                          "music, the music is silent. Install your system's newest one\n" + END_LINE}, [
         ("passed", "The last game opened its window."),
         ("DID NOT PASS", "The last game had no music.")], None),
+    # (nothing is said of the films' decoder where there is no libavcodec at all, also after a game)
+    ("a game on a PC without libavcodec", {"log": SHORT_LOG + END_LINE, "lacks": ("libavcodec.so.60",)}, [
+        ("passed", "The last game opened its window."), ("DID NOT PASS", NO_MUSIC)], "    sudo apt install libavcodec60:i386"),
     ("a game that was ended from outside", {"log": SHORT_LOG}, [
         ("passed", "The last game opened its window."),
         ("to know", "The last game was gone all at once, without a word of its own.")], None),
@@ -306,6 +317,9 @@ CASES = [
         ("to know", "The C library is version 2.39."), ("DID NOT PASS", "The game's program could not be opened.")], None),
     ("the wrong folder of files", {"program": "data", "copy": ()}, [
         ("DID NOT PASS", "Something is wrong with the folder of your copy")], None),
+    ("two map packs, one of them not whole", {"program": "packs"}, [
+        ("to know", "Map packs: 2 found with 4 maps, 3 of them good."),
+        ("DID NOT PASS", "Map packs: pack 2: the file of one of its maps is missing. Copy the pack again.")], None),
     ("no executable beside the maps", {"program": "no executable", "copy": ("maps",)}, [
         ("DID NOT PASS", "Your copy of the game's executable (default.xbe) is not beside the maps folder.")], None),
     ("an executable beside the maps that is not the game's", {"program": "other executable"}, [
@@ -332,6 +346,9 @@ CASES = [
     ("no fixed memory", {"program": "memory"}, [("DID NOT PASS", "The game's program starts and cannot have the memory")], None),
     ("a double click", {"window": True, "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
     ("a double click on an older desktop", {"window": "file", "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
+    ("a double click on KDE", {"window": "KDE", "pads": ()}, [("to know", "No gamepad is plugged in.")], None),
+    ("the wrong folder of files, in a window on KDE", {"window": "KDE", "program": "data", "copy": ()}, [
+        ("DID NOT PASS", "Something is wrong with the folder of your copy of the game's files.")], None),
 ]
 # the lines of the PC in order a case's line stands in place of: by the
 # case's line's beginning, the beginnings of those that go

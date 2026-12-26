@@ -1,10 +1,12 @@
 # The device: how its parts meet
 
 **Calls from the game.** The game calls plain functions with the console's names and
-calling conventions. `PORT_GFX_EXPORT` gives each function the symbol the compiled
-game expects and checks its type against the declaration in `port/platform`.
-A definition that disagrees does not compile. The data the game reads and writes
-by name are plain C data.
+calling conventions. Each has the symbol the compiled game expects, and its type is
+checked against the declaration in `port/platform`: a definition that disagrees does
+not compile. They stand in `graphics_calls.c` and `graphics_calls_after.c` and go on
+to the device's functions (`PORT_GFX_CALL`); the push buffer's own are in
+`graphics_push.c` (`PORT_GFX_EXPORT`). The data the game reads and writes by name are
+plain C data.
 
 **The device object.** The device pointer names one block of 0x2000 bytes.
 The game reads and writes the push pointer at +0, the push limit at +4 and a
@@ -52,7 +54,7 @@ one's size for both hosts as it is compiled.
 3. **The vertex stage** (`graphics_program.c`) runs the game's vertex program for each
    vertex, on the processor for both paths. The programs do the window transform too: out
    come a place in the window, the depth in 24-bit steps, colours and the like.
-4. **Triangles** (`graphics_triangles.c`, `graphics_target_draw.c`). Strips, fans,
+4. **Triangles** (`graphics_triangles_named.c`, `graphics_triangles.c`, `graphics_target_draw.c`). Strips, fans,
    quads, strips of quads, lines and points become triangles (any other kind is
    named once on the error output); those that need it are cut at the
    near plane, the depth range, the eye's plane or the guard lines; those that
@@ -98,6 +100,23 @@ game's clock comes from those counts. Two rules keep it sane:
   held would turn the view by ten seconds' worth at once;
 - a PC that slept does not make up for the night: a blank more than a quarter
   of a second late is forgotten with all those before it.
+
+## A second thread for the drawing
+
+A trial, off by default. The console's graphics unit read the game's commands while the
+game worked on; here one thread does both, one after the other. With
+`HALO2_PORT_SECOND_THREAD=1` and a card that draws, the game's calls go into a queue, each
+with a copy of what it points to, and the same device code runs them in the same order on
+a second thread. The two meet at the end of every picture, so no picture more lies between
+the pad and the screen.
+
+Vertices and texels are not copied: the game asks before it writes over them, and such a
+question waits until every queued call has run. `HALO2_PORT_SECOND_THREAD=check` tells
+where the game wrote without asking; `late` runs each call as late as it can come.
+
+The setting may help a slow chip whose game takes about as long as its drawing. That was
+worked out and not tried on a phone. On a PC the drawing is most of a picture, and heavy
+pictures came out up to a tenth shorter for 1 to 3 ms more processor time each.
 
 ## What the game writes into the push buffer itself
 

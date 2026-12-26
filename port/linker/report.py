@@ -99,10 +99,10 @@ def finish(link):
     link.record.update(
         flags=link.flags, command=link.syntax_cmd, files=link.results, port_sources=link.port_results, interrupted=link.interrupted,
         left_out=[dict(zip(LEFT_OUT_COLUMNS, row)) for row in link.left_out], left_out_fails=left_out_fails,
-        windows_missing=link.windows_missing, windows_missing_fails=missing_fails, two_programs=link.differ,
+        windows_missing=link.windows_missing, missing_fails=missing_fails, two_programs=link.differ,
         past=[[p.name, p.size, p.at] for p in link.past])
     (link.out / "results.json").write_text(json.dumps(link.record, indent=1))
-    if link.args.short and link.started and not status:
+    if link.args.short and link.start_attempted and not status:
         say("port link: the program has ended; the link's whole report (%d lines) is in %s" % (
             len(lines), from_root(link.out / "summary.txt")))
     else:

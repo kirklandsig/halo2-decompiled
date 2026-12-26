@@ -100,7 +100,7 @@ class SampleReport:
     # ---- the threads
 
     def sample_rows(self):
-        """samples.tsv's rows: one a thread and sample, or one a sample where no thread's place was read."""
+        """samples.tsv's rows: one a thread and sample, or one a sample without threads on Windows."""
         for seconds, threads, scripts, picture in self.sampler.samples:
             clock = "" if not scripts or scripts[0] is None else scripts[0]
             shown = "%s %d" % picture[:2] if picture else ""
@@ -156,7 +156,7 @@ class SampleReport:
             taken += 1
             running += call in (None, -1, WINDOWS_IN_IMAGE)
             # Look up the current instruction as is and each caller just before its return address.
-            # Skip indirect calls because their return addresses may be stale.
+            # Skip calls marked "indirect" because their return addresses may be stale.
             chain = [self.code.function(at - 1)
                      for at in [place + 1] + [at for at, how in callers if how != "indirect"]]
             chain = list(dict.fromkeys(f for f in chain if f))
@@ -174,7 +174,8 @@ class SampleReport:
     # ---- the game
 
     def say_game_time(self):
-        """The game's clock. A step back is the game restarting a level, or going back to a save."""
+        """Reports the first and last game times sampled and any steps backward.
+        A step back can mean starting a level or going back to a save."""
         times = [(seconds, scripts[0]) for seconds, _, scripts, _ in self.sampler.samples if scripts and scripts[0] is not None]
         if not times:
             return

@@ -1,11 +1,14 @@
 """What the driver keeps of the level itself at each look, told to the log when it changes: the unit's body and shield,
 the scripts' globals and threads, the devices, and the volumes that kill."""
 import math
+import struct
 
 from driver import watches
 from driver.geometry import box, centre
 from driver.levels import level3, level4
 from driver.watches import four, number, triple
+
+VOLUMES_MOST = 512          # more than any level has: a count past this is not one
 
 
 class LevelState:
@@ -20,11 +23,11 @@ class LevelState:
         return self.s.get("dev", {}).get(n)
 
     def thread(self, n):
-        """What script n evaluates (threads below), or None when it does not run."""
+        """What script n last evaluated (threads below), or None when it is not among the scripts kept."""
         return self.s.get("threads", {}).get(n)
 
     def shield_now(self):
-        """The unit's shield, 0 to 1; 0 where it is not read."""
+        """The unit's shield, 1 when full and more when overcharged, 0 where it is not read."""
         return (self.s.get("vit_now") or (0.0,) * 4)[3]
 
     def healed(self):
@@ -148,13 +151,28 @@ class LevelState:
                 self.log("structure switch record %d of %d: trigger volume %d, in structure %d, to structure %d" % (
                     i, n, record & 0xffff, record >> 16 & 0xffff, record >> 32 & 0xffff))
 
+    def with_volumes(self, reads):
+        """The reads with each trigger volume's box and kill number. The driver reads these itself, all in one go:
+        link.py reads its watches one by one while the game stands still, and a level has up to 143 volumes."""
+        at, count = reads.get(watches.VOLUME_RECORDS), reads.get(watches.VOLUMES)
+        raw = self.memory(at, watches.VOLUME_SIZE * count) if isinstance(at, int) and isinstance(count, int) and \
+            0 < count <= VOLUMES_MOST else None
+        if raw is None:
+            return reads
+        got = dict(reads)
+        for n in range(count):
+            record = watches.VOLUME_SIZE * n
+            got[watches.kill_spec(n)], = struct.unpack_from("<H", raw, record + watches.KILL_NUMBER)
+            for field in watches.BOX_FIELDS:
+                got[watches.box_spec(n, field)] = raw[record + field:record + field + 12]
+        return got
+
     def kills(self, tick, reads, pos):
         """The volumes that kill, in s["kill"] as (volume, box) while their bits are clear; a search keeps out of them.
         To the log those the level has and those that are on."""
         s, have, on = self.s, [], []
         count = reads.get(watches.VOLUMES)
-        for n in range(min(watches.VOLUME_COUNT_WATCHED, count) if isinstance(count, int)
-                       else watches.VOLUME_COUNT_WATCHED):
+        for n in range(count if isinstance(count, int) else 0):
             bit, b = reads.get(watches.kill_spec(n)), box(reads, n)
             if not isinstance(bit, int) or not 0 <= bit < 32 * len(watches.KILL_BITS) or b is None:
                 continue

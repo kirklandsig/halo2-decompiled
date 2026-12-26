@@ -4,7 +4,7 @@ import os
 import sys
 
 from runner import PLAYERS_GAME, PLAY_OUT
-from runner.pictures_drawn import EVERY_FRAME_ENV, draw_frames_env
+from runner.pictures_drawn import draw_frames_env
 from runner.saves_folders import saves_env, saves_folder
 from runner.scripts import DEFAULTS, GAME_START, PREFERENCES
 from runner.windows_program import WINDOWS_TAG, winplay_command
@@ -56,8 +56,7 @@ def linux_command(args, play, path, name, own, follow, common):
     cmd += ["--link-arg=" + word for word in PLAYERS_GAME]
     cmd += ["%s=%s" % (option, value) for option in ("--env", "--link-arg") for value in own.get(option, [])]
     saves = saves_folder(own, out=args.menus_out)
-    env = list(EVERY_FRAME_ENV) if args.every_frame else []
-    env += saves_env(saves) if saves else []
+    env = saves_env(saves) if saves else []
     env += [FOLLOW_ENV] if follow else []
     env += [draw_frames_env(args.draw_frames)] if args.draw_frames else []
     env += (["%s=%s" % (PARTS_ENV, os.path.abspath(os.path.join(args.menus_out, name + PARTS_KEPT)))] if args.times
@@ -68,7 +67,7 @@ def linux_command(args, play, path, name, own, follow, common):
     cmd += args.play_arg
     if args.out:
         cmd += ["--out", args.out]
-    return cmd, dict(common, saves=saves, **{"every frame": args.every_frame, "own": dict(own)})
+    return cmd, dict(common, saves=saves, own=dict(own))
 
 
 def windows_command(args, play, path, name, own, follow, common):
@@ -77,7 +76,7 @@ def windows_command(args, play, path, name, own, follow, common):
     saves = saves_folder(own, "-windows", args.menus_out)
     tag = common["tag"] if args.tags else WINDOWS_TAG
     settings = {"seconds": common["seconds"], "every": common["every"], "windows": True, "saves": saves, "tag": tag,
-                "every frame": False, "own": dict(own)}
+                "own": dict(own)}
     env = list(own.get("--env", [])) + (saves_env(saves, wine_path) if saves else []) + [FOLLOW_ENV]
     if args.draw_frames:
         env.append(draw_frames_env(args.draw_frames))

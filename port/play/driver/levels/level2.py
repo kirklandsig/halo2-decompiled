@@ -7,6 +7,7 @@ import math
 import re
 
 from driver.geometry import SPEED, box, centre, flat, inside
+from driver.look import LET_GO
 from driver.walk import WALK_STATE
 
 VOLUMES = 7
@@ -38,7 +39,7 @@ def step_ticks(text):
 def look_part(text):
     """The script's look tests and what follows them: (the line number, from 1, of its first look push timed in
     seconds, the lines from its last step in seconds on, that step at +0, and that push's second), or None where a
-    script has no such push (or steps in seconds between). The lines the driver has added itself, from the first `now
+    script has no such push or its last step in seconds is no left-stick step. The driver's lines, from the first `now
     mark` on, are no part of it."""
     lines = text.split("\n")
     lines = lines[:lines.index("now mark")] if "now mark" in lines else lines
@@ -107,7 +108,7 @@ class Level2:
         """The look tests, answered as they come: the script's own pushes for them, which are timed in seconds, are
         dropped before the first is made, and each test gets a full push while the level's start-up thread (script 76)
         waits in it, up in script 61 and down in 62, again after 60 ticks. The rest of the script goes on once the
-        thread waits in script 69, the walk test. True while the driver has the view; not where the thread is unread."""
+        thread waits in script 69, the walk test, or after 6,000 ticks. True while the driver has the view."""
         s, l2 = self.s, self.s["l2"]
         if l2["phase"] == "wait":
             part = look_part(self.script())
@@ -150,7 +151,7 @@ class Level2:
         last, l2["last"] = l2.get("last"), pos
         if "moved_at" not in l2:
             if seconds < l2["secs"] - 30:
-                # (the frame from the last sample before the step, for the facing takes a while to settle)
+                # (the frame from the last sample over 30 seconds before the step, for the facing takes a while to settle)
                 l2["rest"] = pos
                 s["origin"], s["fa"] = pos, math.atan2(fw[1], fw[0])
             elif flat(pos, l2["rest"]) >= 0.3:
@@ -225,7 +226,8 @@ class Level2:
 
     def lines_are_made(self, tick, pos):
         """Why the lines given back at volume 5 count as made, for a unit that stands, or None: by the runtime's own
-        count of them, or without it five samples after the start-up thread has come to script 72. What is left 20 ticks
+        count of them, or without it when the unit has stood for five samples and the thread is in script 72.
+        What is left 20 ticks
         into script 72 is dropped: the device test is over."""
         s, l2 = self.s, self.s["l2"]
         last, l2["last0"], over = l2.get("last0"), pos, s.get("l2_script") == 72
@@ -235,7 +237,7 @@ class Level2:
             l2["at72"] = l2.get("at72") or tick
             if tick - l2["at72"] >= 20 and not made:
                 l2["dropped"] = tick
-                self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+                self.send(LET_GO)
         why = "script 72: the rest of them dropped" if l2.get("dropped") else \
             "the runtime made line %d of %d" % (self.made_line, l2["until_line"]) if made else \
             "script 72 and the unit still for five samples" if self.made_line is None and over and \
@@ -273,8 +275,8 @@ class Level2:
             self.give_back(tick, "inside volume 3 at %s" % self.where(pos))
 
     def level2_trace(self, seconds, tick, scripts, pos):
-        """After the first hand-back: the script the start-up thread is in when that changes (70 the device test, 72 the
-        wait for the lift, 73 the level above), and the unit's place every 100 ticks."""
+        """Logs changes of script in the start-up thread and samples the unit's place during the look tests and
+        after the first hand-back. Script 70 is the device test, 72 the wait for the lift and 73 the level above."""
         s = self.s
         if s.get("l2", {}).get("phase") in (None, "wait", "walk"):
             return
@@ -292,7 +294,7 @@ class Level2:
     # ---- the held lines
 
     def next_part(self):
-        """(the held lines to give back now, the hand-over that follows them or None)."""
+        """(the held lines to give back now, the hand-over that follows them or None). Both are taken off self.held."""
         end = next((i for i, line in enumerate(self.held) if line.strip().startswith("# drive: hand over")),
                    len(self.held))
         lines, after = self.held[:end], self.held[end].strip() if end < len(self.held) else None

@@ -1,5 +1,5 @@
-/* port: the online service calls the offline stand-ins record
-   (online_offline.cpp's PORT_CALLED), by address and name, for the tests
+/* port: the online service calls recorded by online_offline.cpp's PORT_CALLED
+   and online_accounts.cpp's PORT_NATIVE_CALLED, by address and name, for the tests
    that read the record (online_offline_test.cpp, online_service_test.cpp).
    It is included after xonline.h, which declares all of these calls but two. */
 #ifndef PORT_ONLINE_SERVICE_CALLS_H

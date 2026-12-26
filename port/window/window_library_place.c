@@ -1,0 +1,255 @@
+/* port/window/window_library_place.c: the size and the place of the window on
+   Linux (window_library.h): the window made, full screen and the way back from it,
+   and a display that goes away. docs/desktops.md, "A player's first hour", has what each
+   desktop does here. */
+
+#ifndef _WIN32
+
+#include <pthread.h>
+#include <stdlib.h>
+
+#include "window_library.h"
+
+/* a new window's place: the middle of the first display; and its state: shown, and
+   its size the player's to change */
+#define PORT_LIBRARY_CENTRED 0x2fff0000
+#define PORT_LIBRARY_SHOWN 0x4u
+#define PORT_LIBRARY_RESIZABLE 0x20u
+/* drawn in the display's own pixels, where a Wayland desktop scales the display. The
+   window's sizes are in the desktop's units all the same */
+#define PORT_LIBRARY_OWN_PIXELS 0x2000u
+/* full screen in the desktop's own mode, with no change of the display's */
+#define PORT_LIBRARY_FULLSCREEN_DESKTOP 0x1001u
+/* pixels left for the title bar and the borders, whose size the library can tell
+   only once the window is there */
+#define PORT_LIBRARY_FRAME_WIDTH 16
+#define PORT_LIBRARY_FRAME_HEIGHT 64
+/* the smallest inside the player can give it */
+#define PORT_LIBRARY_LEAST_WIDTH 64
+#define PORT_LIBRARY_LEAST_HEIGHT 48
+
+/* Opens a centered, resizable window. With automatic scaling it uses the first display's usable space
+   when known, allowing for the frame. */
+int port_library_make_window(int own_pixels)
+{
+	struct port_library_rect usable;
+	unsigned width, height, free_width = 0, free_height = 0;
+	if (port_library.usable && port_library.usable(0, &usable) == 0 && usable.width > PORT_LIBRARY_FRAME_WIDTH &&
+		usable.height > PORT_LIBRARY_FRAME_HEIGHT)
+	{
+		free_width = (unsigned)(usable.width - PORT_LIBRARY_FRAME_WIDTH);
+		free_height = (unsigned)(usable.height - PORT_LIBRARY_FRAME_HEIGHT);
+	}
+	port_window_first_size(free_width, free_height, &width, &height);
+	port_library_window = port_library.create_window(PORT_WINDOW_TITLE, PORT_LIBRARY_CENTRED, PORT_LIBRARY_CENTRED,
+		(int)width, (int)height, PORT_LIBRARY_SHOWN | PORT_LIBRARY_RESIZABLE | (own_pixels ? PORT_LIBRARY_OWN_PIXELS : 0));
+	if (!port_library_window)
+		return 0;
+	port_library.minimum_size(port_library_window, PORT_LIBRARY_LEAST_WIDTH, PORT_LIBRARY_LEAST_HEIGHT);
+	return 1;
+}
+
+int port_library_is_scaled(void)
+{
+	int units = 0, pixels = 0, height;
+	if (!port_library.size_in_pixels)
+		return 0;
+	port_library.get_size(port_library_window, &units, &height);
+	port_library.size_in_pixels(port_library_window, &pixels, &height);
+	return pixels > units;
+}
+
+void port_library_resize(unsigned width, unsigned height)
+{
+	port_library.set_size(port_library_window, (int)width, (int)height);
+}
+
+void port_library_size(unsigned *width, unsigned *height)
+{
+	int w = 0, h = 0;
+	port_library.get_size(port_library_window, &w, &h);
+	*width = w > 0 ? (unsigned)w : 0;
+	*height = h > 0 ? (unsigned)h : 0;
+}
+
+/* ---- the way back from full screen ---- */
+
+#define PORT_LIBRARY_BACK_FROM 0.15 /* seconds: until then the window may still have its size from before the change */
+#define PORT_LIBRARY_BACK_UNTIL 2.0
+
+/* An X window comes back lower by its title bar, since the library puts its inside
+   where its frame had been. Once it has its old size, a shift of at most 100 pixels
+   each way is undone. A larger one is another place, which the desktop chose. */
+#define PORT_LIBRARY_SHIFT 100 /* pixels */
+static struct
+{
+	int x, y, width, height; /* as full screen began */
+	int kept;                /* they are a place to come back to: the window was not maximised */
+	double from, until;      /* when it is compared with them; FROM is 0 with nothing to do */
+} port_library_before;
+
+static void port_library_place_back(void)
+{
+	int x = 0, y = 0, width = 0, height = 0;
+	double now;
+	if (!port_library_before.from)
+		return;
+	now = port_window_clock();
+	if (now < port_library_before.from)
+		return;
+	port_library.get_size(port_library_window, &width, &height);
+	if (width != port_library_before.width || height != port_library_before.height)
+	{
+		if (now >= port_library_before.until)
+			port_library_before.from = 0;
+		return;
+	}
+	port_library_before.from = 0;
+	port_library.get_place(port_library_window, &x, &y);
+	x -= port_library_before.x;
+	y -= port_library_before.y;
+	if ((x || y) && abs(x) <= PORT_LIBRARY_SHIFT && abs(y) <= PORT_LIBRARY_SHIFT)
+		port_library.set_place(port_library_window, port_library_before.x, port_library_before.y);
+}
+
+/* A Wayland desktop keeps a full-screen window's old place to itself. Where the
+   display it was on is unplugged meanwhile, the way back puts the window there all
+   the same, and the game goes on unseen. A Wayland window cannot be moved and is not
+   told where it is; but one that is hidden and shown is a new one to the desktop,
+   which gives it a place on a display that is there. */
+static struct
+{
+	int displays; /* how many there were as full screen began */
+	int wanted;   /* the window is to be shown anew after a short wait */
+	double at;
+} port_library_anew;
+
+static void port_library_show_anew(void)
+{
+	if (!port_library_anew.wanted || port_window_clock() < port_library_anew.at)
+		return;
+	port_library_anew.wanted = 0;
+	port_library.hide_window(port_library_window);
+	port_library.show_window(port_library_window);
+	port_window_on_resize();
+}
+
+int port_library_fullscreen(int on)
+{
+	const int places = port_library.get_place && port_library.set_place;
+	int done;
+	if (on && places && !port_library_before.from) /* else the place kept is still the one to come back to */
+	{
+		port_library.get_place(port_library_window, &port_library_before.x, &port_library_before.y);
+		port_library.get_size(port_library_window, &port_library_before.width, &port_library_before.height);
+		port_library_before.kept = !(port_library.window_flags(port_library_window) & PORT_LIBRARY_MAXIMISED);
+	}
+	done = port_library.set_fullscreen(port_library_window, on ? PORT_LIBRARY_FULLSCREEN_DESKTOP : 0) == 0;
+	port_library_before.from = 0;
+	if (!on && done && places && port_library_before.kept)
+	{
+		port_library_before.from = port_window_clock() + PORT_LIBRARY_BACK_FROM;
+		port_library_before.until = port_window_clock() + PORT_LIBRARY_BACK_UNTIL;
+	}
+	if (done && port_library.displays && port_library.hide_window && port_library.show_window)
+	{
+		if (on)
+			port_library_anew.displays = port_library.displays();
+		port_library_anew.wanted = !on && port_library_on_wayland() && port_library.displays() < port_library_anew.displays;
+		port_library_anew.at = port_window_clock() + PORT_LIBRARY_BACK_FROM;
+	}
+	return done;
+}
+
+/* ---- a display that goes away ---- */
+
+/* On a Wayland desktop a display goes when it is unplugged, or when a monitor drops
+   its line as it falls asleep. Version 2.30.0 of the library then gives the display's
+   record back, reads it, and gives it back once more, unless it was the last display
+   of its list: the program ended there, with the level's progress. The library tells
+   of the display before it does so, and lets a program put its own calls in the place
+   of the ones that take and give back memory. So what is given back from that event
+   to the next look at the events is kept for a while, and the second time is left
+   out. Only the window's thread is held up so. What is kept is some hundred bytes a
+   display, and the oldest goes when the places are used up. */
+#define PORT_LIBRARY_DISPLAY_EVENT 0x150u
+#define PORT_LIBRARY_DISPLAY_GONE 3
+#define PORT_LIBRARY_PIECES 256
+static struct
+{
+	void (*give_back)(void *piece); /* the library's own */
+	void *pieces[PORT_LIBRARY_PIECES];
+	unsigned next;
+	int went;
+	pthread_t thread;
+} port_library_gone;
+
+static void port_library_keep_or_give_back(void *piece)
+{
+	unsigned i;
+	void *oldest;
+	if (!piece || !__atomic_load_n(&port_library_gone.went, __ATOMIC_ACQUIRE) ||
+		!pthread_equal(port_library_gone.thread, pthread_self()))
+	{
+		port_library_gone.give_back(piece);
+		return;
+	}
+	for (i = 0; i < PORT_LIBRARY_PIECES; i++)
+		if (port_library_gone.pieces[i] == piece)
+			return;
+	oldest = port_library_gone.pieces[port_library_gone.next];
+	port_library_gone.pieces[port_library_gone.next] = piece;
+	port_library_gone.next = (port_library_gone.next + 1) % PORT_LIBRARY_PIECES;
+	if (oldest)
+		port_library_gone.give_back(oldest);
+}
+
+static int port_library_display_went(void *data, union port_library_event *event)
+{
+	(void)data;
+	if (event->kind == PORT_LIBRARY_DISPLAY_EVENT && event->window.what == PORT_LIBRARY_DISPLAY_GONE)
+	{
+		port_library_gone.thread = pthread_self();
+		__atomic_store_n(&port_library_gone.went, 1, __ATOMIC_RELEASE);
+	}
+	return 1;
+}
+
+#ifdef PORT_APP
+/* in an app the library stays loaded when the game's image is gone, so it may keep no call of the image's */
+void port_library_keep_displays(void)
+{
+}
+
+void port_library_watch_displays(void)
+{
+}
+#else
+/* Installs a guard against the library freeing a display's record twice when the display goes away. */
+void port_library_keep_displays(void)
+{
+	void *(*make)(size_t) = NULL, *(*make_clear)(size_t, size_t) = NULL, *(*make_again)(void *, size_t) = NULL;
+	if (!port_library.get_memory || !port_library.set_memory)
+		return;
+	port_library_gone.give_back = NULL;
+	port_library.get_memory(&make, &make_clear, &make_again, &port_library_gone.give_back);
+	if (make && make_clear && make_again && port_library_gone.give_back)
+		port_library.set_memory(make, make_clear, make_again, port_library_keep_or_give_back);
+}
+
+void port_library_watch_displays(void)
+{
+	if (port_library.watch)
+		port_library.watch(port_library_display_went, NULL);
+}
+#endif
+
+void port_library_place_turn(void)
+{
+	/* the library is done with a display that went */
+	__atomic_store_n(&port_library_gone.went, 0, __ATOMIC_RELEASE);
+	port_library_place_back();
+	port_library_show_anew();
+}
+
+#endif

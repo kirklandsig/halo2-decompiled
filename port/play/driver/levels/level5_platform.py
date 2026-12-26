@@ -36,9 +36,8 @@ class Platform:
     # ---- the platform itself
 
     def platform(self, tick, reads, pos):
-        """Refresh s["platform"] every 60 ticks. Find script object 102 by the level's first machine type.
-        "place" is the object's position. "body" is its first node's (forward, left, up, origin) in world space.
-        "still" is the tick from which successive body positions differ by less than 0.3.
+        """Tracks the platform's position, its body's frame and how long it has stood still in s["platform"].
+        "place" is the object's position and "body" its first node's (forward, left, up, origin) in world space.
         Volumes 84, 85, 86 and 116 use the body's frame (src/trigger_volumes.cpp)."""
         s, p = self.s, self.s.get("platform")
         if p and p["tick"] <= tick < p["tick"] + 60:
@@ -80,7 +79,7 @@ class Platform:
 
     def platform_footing(self, to, reach):
         """Whether a step of reach that ends at a place of the world has floor there, on the platform (or its roof) once
-        on board, and at the edge before it; None elsewhere."""
+        on board, and at the edge before it. Assume floor below height 2.7 on board. None elsewhere."""
         if self.s.get("on_deck") is not None:
             at = self.body_frame(to)
             if at is None:
@@ -178,7 +177,7 @@ class Platform:
 
     def fights_from_rim(self, seconds, tick, pos, fw, to):
         """Hold the rim for up to 4 * QUIET ticks while enemies remain above. With one left and the shield
-        nearly full, cross after 200 ticks. Once the deck clears, allow 150 ticks after the last sighting or fight.
+        nearly full, cross after 200 ticks. Once the deck clears, allow 150 ticks after the last sighting, fight or hit.
         Return True while holding the rim."""
         s, up = self.s, []
         for a in self.foes():
@@ -282,16 +281,16 @@ class Platform:
                 s["calls"] = 0
             if not self.walk_on_board("call5", SLOPE_HEAD[-1], SLOPE_HEAD, pos, fw, tick, seconds, 0.7):
                 return
-            c = s["called"] = {"tick": tick, "throws": 0, "at": -1000}
+            c = s["called"] = {"tick": tick, "call_tries": 0, "at": -1000}
             self.reset_walk()
             self.log("%.1f s t%d: at the slope's head, %s: %d on the lower floor, grenades %s" % (
                 seconds, tick, self.where(pos), len(self.crew(0.4, 2.5)), s.get("grenades")))
         held = sum(s.get("grenades") or (0, 0))
-        most = min(c["throws"] + 1, 1) if not held else 1 if s.get("call_at") else 2
-        if tick - c["at"] >= 75 and c["throws"] < most and tick - c["tick"] < 400:
+        most = min(c["call_tries"] + 1, 1) if not held else 1 if s.get("call_at") else 2
+        if tick - c["at"] >= 75 and c["call_tries"] < most and tick - c["tick"] < 400:
             if self.look_to(self.on_platform(SLOPE_FOOT), pos, fw, tick):
                 return
-            c["throws"], c["at"] = c["throws"] + 1, tick
+            c["call_tries"], c["at"] = c["call_tries"] + 1, tick
             self.send(["+0 stick left 0 0", "+0 press %s 4t" % ("left-trigger" if held else "right-trigger")])
             self.log("t%d %s down the slope from %s" % (tick, "a grenade" if held else "a shot", self.where(pos)))
         elif tick - c["at"] >= 45:
@@ -328,8 +327,8 @@ class Platform:
         return s["roof5"] is not None
 
     def on_roof(self, seconds, tick, pos, fw):
-        """Return True on the way to the roof and while recovering there.
-        Leave with at least 95% shield and 150 quiet ticks on the roof."""
+        """Takes the unit to the roof and keeps it there until the shield is nearly full and the roof has been
+        quiet long enough. Returns True on the way there and while recovering."""
         s, roof = self.s, self.s.get("roof5")
         if not roof:
             return False
@@ -350,14 +349,15 @@ class Platform:
         return False
 
     def lure(self, tick, pos):
-        """When a nearby enemy sees the unit low on the slope or after a shot or throw, lead it back to the front.
-        Return True to suppress fighting on the way back for up to 360 ticks."""
+        """Calls the unit back to the front without a fight so enemies follow it up the slope one at a time.
+        The return requires a nearby enemy to see the unit, either low on the slope or after a shot or throw.
+        Returns True while fighting is suppressed on the way back."""
         s, at, since = self.s, self.body_frame(pos), self.s.get("lured")
         if s.get("on_deck") is None or at is None:
             return False
         if since is not None:
             return 0 <= tick - since <= 360
-        called = (s.get("called") or {}).get("throws", 0) > 0
+        called = (s.get("called") or {}).get("call_tries", 0) > 0
         if s.get("roof5") or at[2] >= 2.7 and not called or s.get("due", 1) > 40 or \
                 not any(self.sees(a) for a in self.foes(pos, 9.0)):
             return False

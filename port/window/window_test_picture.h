@@ -67,13 +67,11 @@ static void natural_size(unsigned int frame_width, unsigned int frame_height, un
 	*width = nearest((double)*height * across / down);
 }
 
-/* Compare the area (rows area_pitch bytes apart) with g_frame fitted
-   into it by nearest neighbour, with black bars. Return the number of
-   wrong pixels. If the reported size or position is wrong, count them all.
+/* Returns the number of pixels in area that differ from g_frame fitted by nearest neighbor with black bars.
+   Rows in area start area_pitch bytes apart. A wrong reported size or position counts every pixel as wrong.
 
-   A renderer may round a pixel centre to the other side of a frame pixel
-   boundary. If near is supplied, count such matches in *near and accept
-   them within 1/16 of a frame pixel of the boundary on either axis. */
+   A renderer may round a pixel center across a frame pixel boundary. With near supplied, a match across
+   a boundary less than 1/16 of a frame pixel away on either axis counts in *near instead of as wrong. */
 static long compare_fitted_area(const unsigned char *area, unsigned int area_width, unsigned int area_height,
 	unsigned int area_pitch, unsigned int width, unsigned int height, unsigned int pitch, long *near)
 {
@@ -106,7 +104,7 @@ static long compare_fitted_area(const unsigned char *area, unsigned int area_wid
 			if (near)
 			{
 				/* the places allowed across and down: the rule's, and the
-				   one over an edge the centre lies on */
+				   one over an edge the center lies on or near */
 				const double edge = 1.0 / 16;
 				int across[2] = { 0, 0 }, down[2] = { 0, 0 };
 				across[1] = ux - fx < edge ? -1 : ux - fx > 1 - edge ? 1 : 0;
@@ -148,8 +146,8 @@ static void mode_frames()
 {
 	struct port_window_status status;
 	TEST_CHECK("port_window_wanted", "HALO2_PORT_WINDOW=1 asks for a window", port_window_wanted() == 1);
-	/* the device's back buffer as the frame file has it: 640 x 480, rows
-	   with room after them, format 0x12 */
+	/* the device's back buffer: 640 x 480, rows with room after them,
+	   format 0x12 */
 	unsigned int pitch = 640 * 4 + 64;
 	make_frame(640, 480, pitch, 0);
 	int shown = port_window_present(g_frame, 640, 480, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
@@ -276,20 +274,11 @@ static bool text_has(const char *text, const char *part)
 	return false;
 }
 
-/* Check which renderer the driver and HALO2_PORT_WINDOW_RENDERER select,
-   then check its pixels. test.py sets WINDOW_TEST_RENDERER to a name,
-   "none" for the surface or "accelerated" for any hardware renderer.
-
-   Start at scale 4 and keep later sizes within 1280 x 960. The off-screen
-   driver's accelerated drawing buffer keeps its initial size. Read the
-   renderer's pixels before display, or read the window's surface directly. */
-static void mode_renderer()
+/* the first frames, and frames of another format and size */
+static void renderer_frames()
 {
 	struct port_window_status status;
-	library_mode mode;
 	const char *expect = host_getenv("WINDOW_TEST_RENDERER");
-	port_window_library_keep_drawn(1);
-	start_input();
 	/* the device's form: rows with room after them, the fourth byte set */
 	unsigned int pitch = 320 * 4 + 64;
 	make_frame(320, 240, pitch, 5);
@@ -325,7 +314,11 @@ static void mode_renderer()
 	present(320, 240, 8);
 	TEST_CHECK("renderer", "and the first size again (1280 x 960)", window_is(1280, 960) &&
 		shown_right(320, 240, 320 * 4, true));
-	/* the player's sizes: the picture fitted with bars */
+}
+
+/* the player's sizes: the picture fitted with bars */
+static void renderer_player_sizes()
+{
 	g_set_size(test_window(), 1000, 500);
 	present(320, 240, 9);
 	TEST_CHECK("renderer", "the player's 1000 x 500: the picture keeps its shape, black bars at the sides",
@@ -345,7 +338,12 @@ static void mode_renderer()
 	g_set_size(test_window(), 1001, 777);
 	present(320, 240, 14);
 	TEST_CHECK("renderer", "an odd size (1001 x 777)", window_is(1001, 777) && shown_right(320, 240, 320 * 4, false));
-	/* a change of size in a frame's events: the frame again at once */
+}
+
+/* a change of size in a frame's events: the frame again at once */
+static void renderer_drawn_again()
+{
+	struct port_window_status status;
 	port_window_read_status(&status);
 	unsigned long frames = status.frames, redraws = status.redraws;
 	push_window(LIBRARY_SIZE_CHANGED);
@@ -371,7 +369,13 @@ static void mode_renderer()
 	port_window_read_status(&status);
 	TEST_CHECK("renderer", "its drawing targets lost: the same", status.redraws == redraws + 3 &&
 		shown_right(320, 240, 320 * 4, false));
-	/* full screen, and back */
+}
+
+/* full screen, and back */
+static void renderer_fullscreen()
+{
+	struct port_window_status status;
+	library_mode mode;
 	test_fill(&mode, 0, sizeof(mode));
 	g_desktop_mode(0, &mode);
 	g_set_size(test_window(), 640, 480);
@@ -393,10 +397,15 @@ static void mode_renderer()
 	port_window_read_status(&status);
 	TEST_CHECK("renderer", "F11 again: the window as before", status.fullscreen == 0 && window_is(640, 480) &&
 		shown_right(320, 240, 320 * 4, true));
-	/* many frames: the window keeps up, the drawing unchanged */
+}
+
+/* many frames: the window keeps up, the drawing unchanged */
+static void renderer_keeps_up()
+{
+	struct port_window_status status;
 	port_window_library_keep_drawn(0);
 	port_window_read_status(&status);
-	frames = status.frames;
+	unsigned long frames = status.frames;
 	for (int i = 0; i < 200; i++)
 		present_test_frame();
 	port_window_library_keep_drawn(1);
@@ -420,8 +429,23 @@ static void mode_renderer()
 	}
 	else
 		TEST_CHECK("renderer", "the library's calls to hide and show a window are there", false);
+}
+
+/* Checks which renderer the driver and HALO2_PORT_WINDOW_RENDERER select and the pixels it draws.
+   Reads the renderer's pixels before display or the window's surface directly. Later sizes stay within
+   the first window because the off-screen driver's accelerated drawing buffer keeps its initial size. */
+static void mode_renderer()
+{
+	port_window_library_keep_drawn(1);
+	start_input();
+	renderer_frames();
+	const bool drew = port_window_library_renderer() != 0;
+	renderer_player_sizes();
+	renderer_drawn_again();
+	renderer_fullscreen();
+	renderer_keeps_up();
 	TEST_CHECK("renderer", "the renderer, if any, drew to the end (no fall back to the surface on the way)",
-		(port_window_library_renderer() != 0) == (name != 0));
+		(port_window_library_renderer() != 0) == drew);
 	printf("NOTE renderer: %ld picture pixels whose centre lies on an edge between two frame pixels came from the "
 		"other side of it\n", g_near);
 }
@@ -560,6 +584,9 @@ static long compare_filtered_area(const unsigned char *area, unsigned int area_w
    to a byte. Renderers use their own fixed-point coordinates and weights.
    Allow 4 steps from the exact blend for an accelerated renderer and 10
    for the software renderer, whose coordinate errors accumulate.
+   On these noise frames the largest observed error is 1.6 steps with
+   Mesa's llvmpipe and 8 with the software renderer, which uses weights
+   in units of 1/128. A half-pixel offset produces errors of tens of steps.
 
    g_filter_most keeps the largest error for the surface and for renderers
    separately. */
@@ -603,7 +630,7 @@ static bool filtered_right(unsigned int width, unsigned int height, unsigned int
 	return wrong == 0;
 }
 
-/* Present a frame of noise with no padding between rows. */
+/* Makes and presents a frame of noise with no padding between rows. */
 static void present_noise(unsigned int width, unsigned int height, unsigned int seed)
 {
 	make_noise_frame(width, height, width * 4, seed);
@@ -613,7 +640,7 @@ static void present_noise(unsigned int width, unsigned int height, unsigned int 
 /* window_test_lost.c makes texture updates fail for *lost frames, or
    indefinitely for -1. It adds *with to the window flags and clears
    *without. Check that the renderer recovers after a brief failure and
-   that only failures while focused count towards the fallback to the surface. */
+   that once it has drawn, only failures while focused count toward the fallback to the surface. */
 extern "C" int __cdecl host_usleep(unsigned int microseconds) __asm__("usleep");
 static void mode_lost()
 {
@@ -722,7 +749,7 @@ static void mode_filter()
 		TEST_CHECK("filter", sizes[k].what, window_is(sizes[k].width, sizes[k].height) &&
 			FILTER_RIGHT(320, 240, 320 * 4, false));
 	}
-	/* a frame of another size in the player's window, and back */
+	/* frames of two other sizes in the player's window */
 	g_set_size(test_window(), 1000, 750);
 	present_noise(640, 480, 30);
 	TEST_CHECK("filter", "a frame of another size (640 x 480) in the player's 1000 x 750",
@@ -731,7 +758,7 @@ static void mode_filter()
 	TEST_CHECK("filter", "and of 160 x 120 (6.25 times: sharp's factor 6)",
 		window_is(1000, 750) && FILTER_RIGHT(160, 120, 160 * 4, false));
 	/* the renderer's device lost, its targets lost: the frame again at
-	   once, filtered right (the sharp filter's texture made again) */
+	   once, filtered right (the sharp filter's texture made again on device loss) */
 	port_window_read_status(&status);
 	unsigned long redraws = status.redraws;
 	library_event event;
@@ -812,14 +839,14 @@ static void mode_frame_file(const char *path)
 	printf("NOTE frame file: %u x %u, checksum %08lx, colour bytes not zero %lu\n", width, height, sum & 0xffffffffu, lit);
 }
 
-/* Compare builds on the same seven pictures. Fill every input byte with
-   noise, including the fourth byte of each pixel and any row padding.
-   Exercise both formats, resize the window to add and remove bars, then
-   change the frame size. test.py lists the scales in IDENTICAL_RUNS.
+/* Fills every input byte with repeatable noise, including each pixel's fourth byte
+   and any row padding. mode_identical compares builds on seven pictures in both
+   formats. It resizes the window to add and remove bars, then changes the frame
+   size. IDENTICAL_RUNS in test.py lists the scales.
 
-   Check the colours and black bars as in mode_renderer. On the surface
-   also check that every fourth byte is opaque. Print a checksum of all
-   four bytes of every output pixel, including the bars, for each picture. */
+   As in mode_renderer, the test checks the colors and black bars. On the surface
+   it also checks that every pixel is opaque. Each picture's printed checksum
+   covers all four bytes of every output pixel, including the bars. */
 static void make_identical_frame(unsigned int width, unsigned int height, unsigned int pitch, unsigned int seed)
 {
 	for (unsigned int y = 0; y < height; y++)

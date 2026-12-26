@@ -6,15 +6,15 @@
    only; plain C over the runtime's host layer (port/runtime/windows). On
    Linux this file is empty.
 
-   The runtime's gamepad slots are stand-ins here: the five calls the window
-   makes (the script's port, plug a port in, claim a port, give its state,
-   the call before a read of its port) are defined below, so the test reads
+   The runtime's gamepad slots are stand-ins here: eight calls are defined
+   below, including those for a keyboard beside a gamepad and the check
+   that the game has read a state, so the test reads
    the very state the window hands the runtime and needs none of the
    runtime's input code. The system's calls the test itself makes (find
    the window, read a pixel, post a message, move the focus) are loaded at
-   run time, as the backend loads its own.
+   run time. The backend imports most of its own directly.
 
-   One mode a run, the first argument; README.md ("Tests") has a table of them, and
+   One mode a run, the first argument. README.md ("Tests") and docs/tests_on_windows.md list the modes, and
    the part of this program that has a mode says what it does. Each check writes
    "PASS <part> <what>" or "FAIL <part> <what>" to the file that the second
    argument names: a program started on another desktop has no standard output that
@@ -22,8 +22,8 @@
    happens, as nothing outside ever has to stop it. Another writes "MOMENT display
    <when>" each time the display stops reading a size, as it does under Wine for a
    moment while another program of the prefix starts (docs/desktops.md, "Full screen and
-   the display's size"): test.py runs a mode that failed once more only when it had
-   such a moment. */
+   the display's size"): wine_test.py runs a mode that failed again, three times in all
+   at the most, only when it had such a moment. */
 
 #ifdef _WIN32
 
@@ -157,7 +157,7 @@ int PORT_HOST_CALL port_gamepad_state_read(int port)
 	return port == test_pad.port && !test_pad.unread;
 }
 
-/* the call before a read, kept for one port: the window's own */
+/* the keyboard beside a gamepad: give its state as usual and always report it plugged in */
 void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y)
 {
@@ -234,7 +234,7 @@ static int (TEST_SYSTEM_CALL *system_density_aware)(void);
 static uint32_t (TEST_SYSTEM_CALL *system_execution_state)(uint32_t state);
 /* the window's title as the system reads it (the frame rate in the title) */
 static int (TEST_SYSTEM_CALL *system_get_text)(void *window, char *text, int room);
-/* a part of the window marked for repainting (the events mode: a message
+/* the window marked for repainting (the events mode: a message
    of the window's own kind) */
 static int (TEST_SYSTEM_CALL *system_invalidate)(void *window, const struct test_rect *rect, int erase);
 
@@ -304,7 +304,7 @@ static void *find_test_window(void)
 /* ---- the window's own thread, waited for ----
 
    A window with a thread of its own takes each message as it comes. The
-   +own modes run it as a player has it, and wait at every frame and read
+   +own modes run it as a player has it, and once the window is found wait at each frame and read
    until that thread has handled all that the queue holds, so that no check
    hangs on which of the two threads was quicker. PORT_WINDOW_TEST_SETTLE=1
    asks for it (wine_test.py). */
@@ -316,7 +316,7 @@ static pthread_cond_t settle_told = PTHREAD_COND_INITIALIZER;
 static void pc_stamp(struct test_message *message);
 
 /* the call by which that thread waits for its next message. A repaint
-   comes only once nothing else is left, so the queue is settled when
+   can follow the posted messages, so the queue is settled when
    nothing is found behind the test's own message */
 static int TEST_SYSTEM_CALL settling_wait(struct test_message *message, void *window, uint32_t first, uint32_t last)
 {
@@ -363,8 +363,8 @@ static void settle(void)
 		test_check("settle", "the window's thread handled its messages within 10 s", 0);
 }
 
-/* the display's place on the desktop, by README.md's rule ("Full screen
-   and the display's size"): the display the system names for the window
+/* the display's place on the desktop, by the first three readings in docs/desktops.md
+   ("Full screen and the display's size"): the display the system names for the window
    (the nearest), else the desktop window's rectangle, else the screen's
    metrics. 1 when one of them gave a size */
 static int display_rect(struct test_rect *rect)
@@ -453,7 +453,7 @@ static void post_alt_key(int scan, unsigned virtual_key, int down)
    one of them stops giving a size, gives none at the first reading (a
    program that began in such a moment, and may end in it; Wine's ordinary
    desktop without a display, the no-display mode, says so too), or gives
-   its first after that. At most 50 lines */
+   its first size after starting without one. At most 50 lines */
 static void *test_moments(void *unused)
 {
 	uint32_t began = system_ticks();
@@ -479,6 +479,43 @@ static void *test_moments(void *unused)
 	return unused;
 }
 
+/* the modes that take no word */
+static const struct
+{
+	const char *name;
+	void (*run)(void);
+} test_modes[] = {
+	{"frames", mode_frames}, {"input", mode_input}, {"resize", mode_resize}, {"wide", mode_wide},
+	{"scale-auto", mode_scale_auto}, {"fullscreen-display", mode_fullscreen_display}, {"display", mode_display},
+	{"close-stuck", mode_close_stuck}, {"answer", mode_answer}, {"no-display", mode_no_display},
+	{"script", mode_script}, {"display-fail", mode_display_fail}, {"display-none", mode_display_none},
+	{"cut", mode_cut}, {"filter", mode_filter}, {"title", mode_title}, {"events", mode_events}, {"keys", mode_keys},
+	{"changes", mode_changes}, {"pc", mode_pc}, {"pc-old", mode_pc_old}, {"pc-refused", mode_pc_refused},
+	{"session-end", mode_session_end}};
+
+/* a mode by its name, and the word after it, or NULL: 1, or 0 when there is none of that name */
+static int run_mode(const char *mode, const char *word)
+{
+	size_t i;
+	for (i = 0; i < sizeof(test_modes) / sizeof(test_modes[0]); i++)
+		if (strcmp(mode, test_modes[i].name) == 0)
+		{
+			test_modes[i].run();
+			return 1;
+		}
+	if (strcmp(mode, "close") == 0)
+		mode_close(word != NULL);
+	else if (strcmp(mode, "text-window") == 0)
+		mode_text_window(word ? word : "front");
+	else if (strcmp(mode, "held") == 0)
+		mode_held(word != NULL);
+	else if (strcmp(mode, "walk") == 0)
+		mode_walk(word ? word : "20883");
+	else
+		return 0;
+	return 1;
+}
+
 int main(int argc, char **argv)
 {
 	const char *mode = argc > 1 ? argv[1] : "";
@@ -497,69 +534,14 @@ int main(int argc, char **argv)
 	settles = getenv("PORT_WINDOW_TEST_SETTLE") != NULL;
 	if (settles)
 		port_window_system_stand_in("GetMessageA", (void *)settling_wait);
-	if (strcmp(mode, "frames") == 0)
-		mode_frames();
-	else if (strcmp(mode, "input") == 0)
-		mode_input();
-	else if (strcmp(mode, "resize") == 0)
-		mode_resize();
-	else if (strcmp(mode, "wide") == 0)
-		mode_wide();
-	else if (strcmp(mode, "scale-auto") == 0)
-		mode_scale_auto();
-	else if (strcmp(mode, "fullscreen-display") == 0)
-		mode_fullscreen_display();
-	else if (strcmp(mode, "display") == 0)
-		mode_display();
-	else if (strcmp(mode, "close") == 0)
-		mode_close(argc > 3);
-	else if (strcmp(mode, "close-stuck") == 0)
-		mode_close_stuck();
-	else if (strcmp(mode, "answer") == 0)
-		mode_answer();
-	else if (strcmp(mode, "no-display") == 0)
-		mode_no_display();
-	else if (strcmp(mode, "script") == 0)
-		mode_script();
-	else if (strcmp(mode, "display-fail") == 0)
-		mode_display_fail();
-	else if (strcmp(mode, "display-none") == 0)
-		mode_display_none();
-	else if (strcmp(mode, "cut") == 0)
-		mode_cut();
-	else if (strcmp(mode, "filter") == 0)
-		mode_filter();
-	else if (strcmp(mode, "title") == 0)
-		mode_title();
-	else if (strcmp(mode, "events") == 0)
-		mode_events();
-	else if (strcmp(mode, "keys") == 0)
-		mode_keys();
-	else if (strcmp(mode, "changes") == 0)
-		mode_changes();
-	else if (strcmp(mode, "pc") == 0)
-		mode_pc();
-	else if (strcmp(mode, "pc-old") == 0)
-		mode_pc_old();
-	else if (strcmp(mode, "pc-refused") == 0)
-		mode_pc_refused();
-	else if (strcmp(mode, "session-end") == 0)
-		mode_session_end();
-	else if (strcmp(mode, "text-window") == 0)
-		mode_text_window(argc > 3 ? argv[3] : "front");
-	else if (strcmp(mode, "held") == 0)
-		mode_held(argc > 3);
-	else if (strcmp(mode, "walk") == 0)
-		mode_walk(argc > 3 ? argv[3] : "20883");
-	else
+	if (!run_mode(mode, argc > 3 ? argv[3] : NULL))
 	{
 		test_line("FAIL", "test", "no such mode");
 		return 1;
 	}
-	/* a program that began while the display read no size knows it only
-	   once the display reads one (test_moments), so after a check that
-	   failed the end waits for that, a second at most; a display that never
-	   does leaves no line, and the failure stands */
+	/* After a check that failed, wait up to a second for the screen's
+	   metrics to give a size, then another 50 ms. test_moments writes a
+	   line even when the display reads no size from the start. */
 	if (test_failures)
 	{
 		int waited;

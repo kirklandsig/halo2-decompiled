@@ -7,8 +7,8 @@
    18, the second's 19 to 22 (sound_driver_initialize). */
 enum { first_return = 15, returns_per_room = 4, last_return = first_return + sound_rooms * returns_per_room - 1 };
 
-/* Put each live input before the buses it feeds. Multiple voices and
-   parallel sends then share one evaluation of each input's filter. */
+/* Puts each live input before the buses it feeds. Multiple voices and
+   parallel sends then share one evaluation of each input's filter per path. */
 static void order_bus(LPDIRECTSOUNDBUFFER b, LPDIRECTSOUNDBUFFER *head)
 {
     if (b->bus.ordered)

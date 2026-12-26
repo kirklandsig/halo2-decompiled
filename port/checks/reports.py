@@ -58,16 +58,15 @@ ALIGNMENT_ACTS = {"load of": "value", "store to": "value", "member call on": "ca
 
 
 def plain_function(name):
-    """A function's name without the linker's form: ?name~owner~~rest, as the
-    link's copies carry Microsoft's names, gives owner::name; a C name stays."""
+    """A function's name without the compiler's form: ?name@owner@@rest gives owner::name; a C name stays. The link
+    puts one of its LINK_NAME_CHARS (port/linker/link_copies.py) for each @, "~" as a rule."""
     if not name:
         return "?"
-    name = name.replace("~", "@")
     if name.startswith("?"):
-        parts = name[1:].split("@@")[0].split("@")
+        parts = re.sub("[.~#]", "@", name[1:]).split("@@")[0].split("@")
         parts = [p for p in parts if p]
         return "::".join(reversed(parts)) if parts else name
-    m = re.match(r"^[_@]?([A-Za-z_][A-Za-z0-9_]*)@\d+$", name)      # _name@8, @name@8
+    m = re.match(r"^[_@~#]?([A-Za-z_][A-Za-z0-9_]*)[@~#]\d+$", name)      # _name@8, @name@8 (name.8 is the compiler's own)
     return m.group(1) if m else name.split("(")[0]
 
 

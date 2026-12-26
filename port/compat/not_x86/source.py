@@ -4,22 +4,22 @@
     python3 port/compat/not_x86/source.py OUT [--list]
 
 The game's source holds some 130 blocks of x86 assembly, and it is kept as it was written. A compiler for another
-processor refuses each block. So this program reads src/ and include/, puts in the place of each block the call of the C
-body that does the same (port/compat/x86_in_c.h, which x86_in_c_test.py holds against the blocks), and writes the files
+processor refuses each block. So this program reads src/ and include/, puts C code in the place of each block
+(mostly calls of port/compat/x86_in_c.h, which x86_in_c_test.py holds against the blocks), and writes the files
 that changed to OUT. The compiler is told by OUT/overlay.yaml (clang's -ivfsoverlay) to read those in the place of the
 source's own: every #include finds them, and messages and __FILE__ name the source's file. Lines keep their numbers.
 
-port/probe.py does this by itself for its ARM targets, so port/link.py's command has it too.
+port/probe.py does this by itself for its ARM targets unless given --as-written.
 
-CALLS is the first list. A block finds its call by its instructions alone, wherever it stands: the names in it (of
-variables, labels and the source's own macros) are numbered in the order in which they come, and the call takes them by
-their numbers. So a variable, a function or a file can be renamed or moved, and nothing here has to change. A block that
+CALLS is the first list. A block finds its call by its instructions alone, wherever it stands. Variables and labels
+are numbered in the order in which they come, and the call takes them by their numbers. The source's own instruction
+macros stand as MACRO. So a variable, a function or a file can be renamed or moved without changing CALLS. A block that
 no line knows is an error that names its file and line: a new block, or one with another instruction, is never left out
 silently. A line that no longer finds a block is an error too.
 
 VOLATILE is the second list: members that another thread writes and that the game reads as plain memory. An x86 shows
 one thread's writes to another in their order. ARM does so for a volatile member alone (with -fms-volatile, which
-port/probe.py gives), so there the member is declared volatile, or read as one where the source hands out its address.
+port/probe.py gives), so there the member is declared volatile, or read or written through a volatile pointer.
 
 KINDS is the third: a call through a class whose declaration is not the function's, in a way that only an x86 lets
 pass. It hands floats and whole numbers over on the stack alike; ARM has registers for each kind, and the function would
@@ -31,7 +31,7 @@ function whose classes differ in that do not understand each other.
 These two lists have to name a file, and a pattern of the passage in it, with as few of its names as will do. When a
 passage is not found, the error says what it was and why it matters.
 
---list prints every place, with what stands there instead. The exit status is 0 when every block has its call."""
+--list prints every place, with what stands there instead. The exit status is 0 when all three lists match the source."""
 
 import argparse
 import hashlib
@@ -43,8 +43,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 
 # (what it does, the block, the call). In the block and the call $1 is the first name in the block, $2 the second. A
-# long block stands as its number of instructions and a checksum of them, which --list and the errors print.
-# The first word is also the name that port/compat/x86_in_c_test.py knows the line by.
+# long block stands as its number of instructions and a checksum of them, which the errors print.
+# The first word is also the name that port/compat/x86_in_c_test.py knows the line by. A float variable that a block reads
+# goes to its call through x86_read (x86_in_c.h says why).
 CALLS = [
     ("breakpoint", "int 3", "__debugbreak();"),
     # writes the processor's caches back for a graphics chip that reads memory by itself: nothing here to do
@@ -54,41 +55,43 @@ CALLS = [
     ("time_stamp", "push ebx ; pop ebx ; rdtsc ; mov dword ptr $1, eax ; mov dword ptr $1 + 4, edx", "$1 = x86_rdtsc();"),
     # the console build's side of two functions that the port has in C already
     ("scale", "fld $1 ; fmul $2", "return (double)$1 * $2;"),
-    ("round", "fld $1 ; fistp $2", "x87_fistp(&($2), $1);"),
-    ("truncate", "movss xmm0, $1 ; cvttss2si eax, xmm0", "return x86_cvttss2si($1);"),
+    ("round", "fld $1 ; fistp $2", "x87_fistp(&($2), x86_read($1));"),
+    ("truncate", "movss xmm0, $1 ; cvttss2si eax, xmm0", "return x86_cvttss2si(x86_read($1));"),
     ("floor", "movss xmm0, $1 ; cvttss2si eax, xmm0 ; cvtsi2ss xmm1, eax ; cmpneqss xmm1, xmm0 ; cmpltss xmm0, $2 ; "
-              "andps xmm0, xmm1 ; movmskps ecx, xmm0 ; sub eax, ecx", "return x86_floor($1, $2);"),
+              "andps xmm0, xmm1 ; movmskps ecx, xmm0 ; sub eax, ecx", "return x86_floor(x86_read($1), x86_read($2));"),
     ("lowest_bit", "bsf ecx, $1 ; mov $2, ecx", "$2 = x86_bsf($1, 0);"),
     ("lowest_bit_or_none", "mov ecx, -1 ; bsf ecx, $1 ; mov $2, ecx", "$2 = x86_bsf($1, -1);"),
     ("highest_bit", "bsr eax, $1 ; mov $2, eax", "$2 = x86_bsr($1, $2);"),
-    ("inverse_root", "PORT_RSQRTSS_XMM0_FROM($1) ; rsqrtss xmm0, $1 ; movss $2, xmm0", "$2 = x86_rsqrtss($1);"),
-    ("inverse", "rcpss xmm0, $1 ; movss $2, xmm0", "$2 = x86_rcpss($1);"),
-    ("inverse", "PORT_RCPSS_XMM0_FROM($1) ; movss $2, xmm0", "$2 = x86_rcpss($1);"),
-    ("pack_alpha", "fld $1 ; fld $2 ; fmulp st(1), st(0) ; fistp $3 ; shl $3, 24", "$3 = x86_pack_alpha($1, $2);"),
-    ("pack_color3", "20 instructions, 563b6552", "$3 = x86_pack_color3f((float const *)($1), $2);"),
+    ("inverse_root", "PORT_RSQRTSS_XMM0_FROM($1) ; rsqrtss xmm0, $1 ; movss $2, xmm0", "x86_rsqrtss(&($2), x86_read($1));"),
+    ("inverse", "rcpss xmm0, $1 ; movss $2, xmm0", "x86_rcpss(&($2), x86_read($1));"),
+    ("inverse", "PORT_RCPSS_XMM0_FROM($1) ; movss $2, xmm0", "x86_rcpss(&($2), x86_read($1));"),
+    ("pack_alpha", "fld $1 ; fld $2 ; fmulp st(1), st(0) ; fistp $3 ; shl $3, 24",
+     "$3 = x86_pack_alpha(x86_read($1), x86_read($2));"),
+    ("pack_color3", "20 instructions, 563b6552", "$3 = x86_pack_color3f((float const *)($1), x86_read($2));"),
     ("pack_alpha_and_color3", "25 instructions, becc0f46",
-     "$4 = x86_pack_color3f((float const *)($1), $3) | x86_pack_alpha($2, $3);"),
-    ("pack_color4", "25 instructions, c622f4cc", "$7 = x86_pack_color4f((float const *)($1), $2);"),
-    ("color_between", "17 instructions, 0ced600b", "return x86_pixel32_interpolate($4, $2, $1, $5);"),
+     "$4 = x86_pack_color3f((float const *)($1), x86_read($3)) | x86_pack_alpha(x86_read($2), x86_read($3));"),
+    ("pack_color4", "25 instructions, c622f4cc", "$7 = x86_pack_color4f((float const *)($1), x86_read($2));"),
+    ("color_between", "17 instructions, 0ced600b", "return x86_pixel32_interpolate(x86_read($4), $2, $1, x86_read($5));"),
     ("checksum", "30 instructions, c78040df", "return x86_checksum($3, $2);"),
-    ("dot_product9", "21 instructions, bec73846", "$3 = x86_dot9((float const *)($1), (float const *)($2));"),
+    ("dot_product9", "21 instructions, bec73846", "x86_dot9(&($3), (float const *)($1), (float const *)($2));"),
     ("distance_squared", "15 instructions, ce349d60",
-     "*($1) = x86_distance_squared((float const *)($2), (float const *)($3));"),
+     "x86_distance_squared($1, (float const *)($2), (float const *)($3));"),
     ("transform_points", "39 instructions, 4c6d8c79",
      "x86_transform_points((float const *)($1), $2, (float const *)($4), (float *)($5));"
      " return (long)((unsigned char *)($5) - (unsigned char *)($4));"),
-    # a function without a frame of its own, whose pointers come in registers: the names are its parameters'
+    # a function without a frame of its own, whose first two pointers come in registers: the names are its parameters'
     ("transform_product", "69 instructions, f1c6965e",
      "x86_transform_product((float const *)($1), (float const *)($2), (float *)($3)); return (long)($3);"),
     ("rotation_to_matrix", "75 instructions, 94b06308",
-     "x86_orientation_to_matrix((float const *)($1), $3, $5, (float *)($2));"),
+     "x86_orientation_to_matrix((float const *)($1), x86_read($3), x86_read($5), (float *)($2));"),
     ("rotation_between", "22 instructions, 789115c6",
-     "x86_rotation_between((float const *)($1), (float const *)($2), $3, (float *)($4));"),
+     "x86_rotation_between((float const *)($1), (float const *)($2), x86_read($3), (float *)($4));"),
     ("rotation_load", "23 instructions, e80a418e", "x86_rotation_load($1, (float *)($2));"),
     ("rotation_load_macro", "22 instructions, 68238e1f", "x86_rotation_load($1, (float *)($2));"),
-    ("rotation_blend_macro", "39 instructions, ef6af73f", "x86_rotation_blend($1, $2, $4, $5, (float *)($3));"),
+    ("rotation_blend_macro", "39 instructions, ef6af73f",
+     "x86_rotation_blend($1, $2, x86_read($4), x86_read($5), (float *)($3));"),
     ("rotation_blend_shorter", "32 instructions, f61d2e75",
-     "x86_rotation_blend_shorter((float *)($1), (float const *)($2), $3);"),
+     "x86_rotation_blend_shorter((float *)($1), (float const *)($2), x86_read($3));"),
     ("rotation_product", "25 instructions, 6b541f20",
      "x86_rotation_product((float const *)($1), (float const *)($2), (float *)($4));"),
 ]
@@ -183,7 +186,7 @@ OPERAND = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|\d\w*")
 
 def numbered(instructions):
     """(the block as CALLS has it, its names in their order). A macro of the source's own that stands for an
-    instruction is MACRO; the port's (port/compat/reciprocal.h) keep their names"""
+    instruction is MACRO. The port's (port/compat/msvc.h) keep their names"""
     names, lines = [], []
 
     def number(m):
@@ -214,8 +217,8 @@ def with_names(call, names):
 
 
 def parameters(code, at):
-    """for the block at AT, if it is all of a function without a frame (naked): (where the declaration says so, the names
-    of the function's parameters); otherwise None"""
+    """for the block at AT, if it begins the body of a function without a frame (naked), the place that says so and the
+    names of the function's parameters, otherwise None"""
     m = re.search(r"(__declspec\(naked\))[^;{}()]*\(([^;{}()]*)\)\s*\{\s*$", code[:at])
     return m and (m.span(1), [re.findall(r"\w+", one)[-1] for one in m.group(2).split(",")])
 

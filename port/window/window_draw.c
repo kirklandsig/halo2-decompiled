@@ -15,7 +15,7 @@
 
 #include "window_parts.h"
 
-/* the settings: the wide shape, whole multiples alone, and the filter
+/* the settings: the wide shape, whole multiples where they fit, and the filter
    (PORT_WINDOW_NEAREST, _LINEAR or _SHARP) */
 static struct
 {
@@ -74,7 +74,7 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 	if (port_window_view.whole)
 	{
 		/* the frame's height times the largest whole factor whose picture
-		   fits; none fits (an area smaller than the frame): any size */
+		   fits. When even the unscaled picture does not fit, any size */
 		unsigned factor = area_height / frame_height;
 		while (factor >= 1 && port_window_width_for(frame_height * factor, across, down) > area_width)
 			factor--;
@@ -88,7 +88,7 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 	{
 		if ((unsigned long long)area_width * down <= (unsigned long long)area_height * across)
 		{
-			/* the area is narrower than the shape: bars above and below */
+			/* the area is no wider than the shape: any bars above and below */
 			width = area_width;
 			height = (unsigned)(((unsigned long long)area_width * down * 2 + across) / (2ull * across));
 		}
@@ -190,15 +190,15 @@ struct port_window_tap
 	unsigned first, second, weight;
 };
 
-/* The taps of an axis: COUNT picture pixels from SIZE frame pixels.
+/* Finds the two frame pixels to blend and their weights for each of COUNT picture pixels along one axis.
 
-   Each frame pixel is first repeated FACTOR times (sharp; 1 for linear), so the magnified
-   pixel j is the frame's j / FACTOR. The centre of picture pixel i falls at
-   (i + 1/2) * SIZE * FACTOR / COUNT in the magnified frame, where the centres lie at j + 1/2.
-   The pixel is blended from the two whose centres are either side of it, by its distance from
-   each in 256ths. Before the first centre and after the last it is the edge pixel alone.
+   The sharp filter repeats each of SIZE frame pixels FACTOR times. For linear filtering FACTOR is 1.
+   Picture pixel i has its center at (i + 1/2) * SIZE * FACTOR / COUNT in the magnified frame.
+   There pixel j comes from frame pixel j / FACTOR and has its center at j + 1/2.
+   The distance between the picture center and the first of the two neighboring centers gives the
+   second pixel's weight in 256ths. Beyond the outermost centers only the edge pixel contributes.
 
-   The sums need 64 bits (a picture of 16384 from a magnified frame of 16384) */
+   The sums need 64 bits when the picture and the magnified frame each span 16,384 pixels. */
 static void port_window_taps(unsigned size, unsigned factor, unsigned count, struct port_window_tap *taps)
 {
 	unsigned long long magnified = (unsigned long long)size * factor;

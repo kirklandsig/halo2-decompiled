@@ -1,7 +1,6 @@
-/* Test the film player through the game's eleven film calls with a simulated
-   sound device. Play the named film and print the results for movie_test.py.
-   By default movie_clock_test.c controls time and thread scheduling.
-   Use clock=host to run on the host's clock and threads. */
+/* Plays the named film through the game's film calls with a simulated sound device
+   and prints the results for movie_test.py. By default movie_clock_test.c controls
+   time and thread scheduling. With clock=host the program uses the host's clock and threads. */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <malloc.h>
@@ -82,7 +81,8 @@ int port_gamepad_down(char *text, unsigned size)
 /* The device advances only when called. It plays at speed times the
    stream's rate. Zero stalls playback and a negative speed finishes
    packets immediately. With output active it ignores gaps over two
-   seconds, as in port/sound/mixer.c. Optionally save the played samples. */
+   seconds, as port/sound/mixer.c does with its clock thread running.
+   Optionally save the played samples. */
 enum { most_packets = 512 };
 #define METHOD __attribute__((thiscall))
 struct stream_calls {
@@ -378,9 +378,8 @@ static long resident_kb(void)
 
 static unsigned threads_at_start;
 
-/* Report the process's open files, threads and memory use.
-   After close, give joined threads time to disappear from /proc before
-   reporting any extra threads. */
+/* Reports the entry counts in /proc/self/fd and /proc/self/task and the process's memory use.
+   After close, it gives joined threads time to disappear from /proc before reporting extra threads. */
 static void holdings(const char *when, int closed)
 {
     struct mallinfo2 heap = mallinfo2();

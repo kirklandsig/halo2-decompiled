@@ -1,9 +1,8 @@
-/* Count calls on the main loop thread for update_rate_test.py.
-   Group pictures by game type and number of updates so the test can
-   tell how each function's call count varies with the number of updates.
-   Load this library with LD_PRELOAD into a 32-bit Linux program built
-   with -finstrument-functions. Build the hooks with integer registers
-   only because they run inside game functions. */
+/* Counts each function's calls per picture on the main loop thread for update_rate_test.py.
+   Groups pictures by game type and update count to show how calls vary with updates. During play it varies
+   the game's assumed display rate to change the update count.
+   The test uses LD_PRELOAD to load this library into a 32-bit Linux program built with -finstrument-functions.
+   It builds the hooks with integer registers only because they run inside game functions. */
 
 #define _DEFAULT_SOURCE
 #include <limits.h>
@@ -120,7 +119,9 @@ static void picture_done(void)
 	touched_count = updates = 0;
 	every++;
 	/* Cycle through 60, 120 and 240 Hz in play so even a slow machine
-	   produces pictures with no update. */
+	   produces pictures with no update. main_time_advance_frame divides
+	   the number of display intervals by this rate, so a higher rate
+	   makes the same number of intervals count for less game time. */
 	if (clock_place && (kind == 1 || kind == 2))
 		*(short *)clock_place = (short)(60 << every / PICTURES_PER_RATE % 3);
 	if (every % PICTURES_PER_SAMPLE == 0)
@@ -158,8 +159,8 @@ __attribute__((visibility("hidden"))) void rate_enter(unsigned long function)
 		touched[touched_count++] = f;
 }
 
-/* Save the general-purpose registers and flags around rate_enter.
-   The game can pass arguments in registers. The exit hook has nothing to count. */
+/* Reports each function entry to rate_enter and preserves the general-purpose registers
+   and flags because the game can pass arguments in registers. The exit hook has nothing to count. */
 __asm__(".text\n.globl __cyg_profile_func_enter\n.type __cyg_profile_func_enter, @function\n__cyg_profile_func_enter:\n"
 	"pushal\npushfl\ncld\npushl 40(%esp)\ncall rate_enter\naddl $4, %esp\npopfl\npopal\nret\n"
 	".globl __cyg_profile_func_exit\n.type __cyg_profile_func_exit, @function\n__cyg_profile_func_exit:\nret\n");

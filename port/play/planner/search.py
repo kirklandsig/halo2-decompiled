@@ -38,7 +38,8 @@ def off_box(box):
 
 
 def off_point(goal, near):
-    """The goal is within near units horizontally and one unit vertically of the given point."""
+    """Returns a function that tells the search how far a point is from the goal and whether it has arrived.
+    A point qualifies if it is within near units horizontally and one unit vertically of the goal."""
     def left(point):
         far, up = math.dist(point[:2], goal[:2]), abs(point[2] - goal[2])
         return max(far - near, 0.0) + max(up - 1.0, 0.0), far <= near and up <= 1.0
@@ -110,13 +111,13 @@ class Grid(menu_fight.Ways):
 
 
 class Search:
-    """Search one grid. Exclude shut doors and kill volumes. most_drop limits a single drop.
-    longest limits the cost so far plus the estimated distance left, so an unreachable goal
-    need not send the search over the whole grid."""
+    """Finds a route over one grid's floors. Steps avoid shut doors and kill volumes. Shortcuts may cross kill volumes.
+    most_drop limits a single drop. most_cost limits the cost so far plus the estimated distance left
+    so an unreachable goal need not send the search over the whole grid."""
 
-    def __init__(self, grid, doors=(), kill=(), no_jumps=False, most_drop=math.inf, longest=math.inf):
+    def __init__(self, grid, doors=(), kill=(), no_jumps=False, most_drop=math.inf, most_cost=math.inf):
         self.grid, self.doors, self.barred = grid, list(doors), list(doors) + list(kill)
-        self.no_jumps, self.most_drop, self.longest = no_jumps, most_drop, longest
+        self.no_jumps, self.most_drop, self.most_cost = no_jumps, most_drop, most_cost
         self.worse = {}         # place -> what it costs more
         self.lifts = []         # the feet of the columns that carry upwards
         self.carried = {}       # place -> the steps that such a column makes from there
@@ -151,7 +152,7 @@ class Search:
         heap = [best]
         while heap and len(done) < MOST:
             least, place = heapq.heappop(heap)
-            if least > self.longest:
+            if least > self.most_cost:
                 break
             if place in done:
                 continue

@@ -1,4 +1,5 @@
-"""Read the map's item placements and check vehicle and weapon station choices and respawn times."""
+"""The variant tests check which vehicles and weapon stations appear at the map's placements and how long
+they take to respawn."""
 import collections
 import struct
 
@@ -21,7 +22,7 @@ COLLECTIONS = b"cmti", b"chev"                          # the tags that name sev
 # one place: its number and kind, the SECONDS the map gives until the next thing, the tags of the things it NAMES, the
 # tag of what STANDS there or None, and the seconds still to WAIT
 MapPlace = collections.namedtuple("MapPlace", "index kind seconds names stands wait")
-# Watch a full countdown of up to PLACES_WATCH game seconds. Allow PLACES_SLOW real seconds on a slow machine.
+# Watch a full countdown if it fits PLACES_WATCH game seconds with slack. Allow PLACES_SLOW real seconds.
 PLACES_WATCH, PLACES_SLOW = 150.0, 220.0
 # how far from its time a wait may run out: the count is in whole seconds
 CAME_SLACK = 3.0
@@ -34,8 +35,8 @@ CHOICES = {1: _LIGHT, 2: _LIGHT, 3: _HEAVY, 4: {1: 4, 2: 4, 3: ANY, 4: NOTHING},
 
 
 def respawn_seconds(seconds, respawn):
-    """Apply RESPAWN to the map's delay in SECONDS. Return -1 for no respawn.
-    Vehicles use setting 0x4b and weapons use 0x57 (game_engine_update_map_items)."""
+    """Returns the seconds until a vehicle or weapon respawns under setting RESPAWN, or -1 for no respawn.
+    SECONDS is the map's delay. Vehicles use setting 0x4b and weapons use 0x57 (game_engine_update_map_items)."""
     return {1: -1, 2: seconds >> 1, 3: seconds << 1}.get(respawn, seconds)
 
 
@@ -145,7 +146,7 @@ def map_places(probe):
 def watch_map_places(probe):
     """Record the initial placements and the longest countdown at each empty place.
     Record the first tick when an object appears (came) or the countdown restarts without one (again).
-    game_engine_restart_map_items sets every countdown to 1. Only active placements count down,
+    On a map reset, game_engine_restart_map_items sets every countdown to 1. Only active placements count down,
     so a place that stays at 1 goes in others."""
     options = read_word(probe.mem, probe.at(GAME_OPTIONS))
     raw = read_block(probe.mem, options and options + VARIANT_AT, VARIANT_SIZE)

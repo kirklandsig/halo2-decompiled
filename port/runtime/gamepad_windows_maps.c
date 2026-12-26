@@ -74,7 +74,7 @@ struct port_joy_state
 {
 	unsigned long size, asked;
 	unsigned long axis[6]; /* X, Y, Z, R, U, V */
-	unsigned long buttons, button_count;
+	unsigned long buttons, button_number;
 	unsigned long direction; /* in hundredths of a degree from up, to the right */
 	unsigned long rest[2];
 };
@@ -90,7 +90,8 @@ static port_joy_caps_call port_joy_caps_of;
 static port_joy_state_call port_joy_state_of;
 static port_joy_anew_call port_joy_anew;
 
-/* the calls, found once; called by the one thread that searches */
+/* Looks up the Windows joystick calls once and reports whether the calls
+   for the pad's capabilities and state are available. */
 static int port_joy_calls(void *library)
 {
 	static int looked;
@@ -158,8 +159,8 @@ static const char *port_joy_line(const char *line, const char *end, unsigned lon
 	return line + 33;
 }
 
-/* Return the fields after the GUID in the last matching line, or NULL.
-   On a match, set *length to the number of bytes in those fields. */
+/* Returns the fields after the GUID in the last applicable Windows map line for the model,
+   or NULL. On a match, sets *length to the number of bytes in those fields. */
 static const char *port_joy_text_map(const char *text, unsigned long model, size_t *length)
 {
 	const char *found = NULL;
@@ -333,8 +334,8 @@ static const char *port_joy_number(const char *text, const char *end, unsigned c
 	return digits ? text : NULL;
 }
 
-/* Add one binding. The key names the game control and the value names
-   the joystick button, axis or hat direction that supplies it. */
+/* Adds a map field to the pad's bindings if there is room and it recognizes
+   the game control and the joystick button, axis or hat direction named. */
 static void port_joy_bind(struct port_joypad *pad, const char *key, size_t key_length,
 	const char *value, const char *end)
 {
@@ -398,7 +399,7 @@ static void port_joy_axes(struct port_joypad *pad, const struct port_joy_caps *c
 	}
 }
 
-/* a pad's state now: 0, or another number when it is gone */
+/* a pad's state now: 0, or another number when the read fails */
 static unsigned int port_joy_look(unsigned id, struct port_joy_state *now)
 {
 	memset(now, 0, sizeof(*now));
@@ -431,10 +432,9 @@ static int port_joy_two_sticks(const struct port_joypad *pad)
 	return 1;
 }
 
-/* Identify the last three axes by their resting positions. Two near
-   their low ends are triggers. The one near the middle is right-stick Y.
-   Put the triggers in joystick order and the stick last, as the map
-   expects. Return 1 on success, or 0 with the order unchanged. */
+/* Puts the triggers and right stick's vertical axis in the order the map expects.
+   At rest the triggers are near their low ends and the stick near the middle.
+   Returns 1 on success or 0 with the order unchanged if it cannot tell them apart. */
 static int port_joy_look_at_rest(struct port_joypad *pad)
 {
 	struct { int order; unsigned char axis; unsigned long least, most; } last[3], one;
@@ -555,6 +555,30 @@ static unsigned port_joy_hat(unsigned long angle)
 	return bits;
 }
 
+/* An axis as a bind takes it: *VALUE from -32768 to 32767, or from 0 to 32767
+   for one of its halves. 0 while the axis is on the other half. */
+static int port_joy_axis(const struct port_joypad *pad, const struct port_joypad_bind *bind,
+	const struct port_joy_state *now, long *value)
+{
+	const unsigned long least = pad->least[bind->number], most = pad->most[bind->number];
+	unsigned long raw = now->axis[pad->axis[bind->number]];
+	raw = raw < least ? least : raw > most ? most : raw;
+	*value = (long)((unsigned long long)(raw - least) * 65535 / (most - least)) - 32768;
+	if (!bind->half)
+	{
+		if (bind->turned)
+			*value = ~*value;
+		return 1;
+	}
+	if (bind->half < 0)
+		*value = ~*value;
+	if (*value < 0)
+		return 0;
+	if (bind->turned)
+		*value = 32767 - *value;
+	return 1;
+}
+
 int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *state)
 {
 	struct port_joy_state now;
@@ -567,45 +591,29 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 	{
 		const struct port_joypad_bind *bind = &pad->bind[i];
 		const unsigned short bit = port_joy_elements[bind->target].bit;
-		const int axis = port_joy_elements[bind->target].axis;
-		long value; /* -32768 to 32767, or 0 to 32767 for what has one way only */
+		const int axis = port_joy_elements[bind->target].axis, slides = bind->from == 'a';
+		long value = 0; /* -32768 to 32767, or 0 to 32767 for half an axis */
 		int down;
-		if (bind->from == 'a')
+		if (slides)
 		{
-			const unsigned long least = pad->least[bind->number], most = pad->most[bind->number];
-			unsigned long raw = now.axis[pad->axis[bind->number]];
-			raw = raw < least ? least : raw > most ? most : raw;
-			value = (long)((unsigned long long)(raw - least) * 65535 / (most - least)) - 32768;
-			if (bind->half)
-			{
-				if (bind->half < 0)
-					value = ~value;
-				if (value < 0)
-					continue; /* the other half stays at rest */
-				if (bind->turned)
-					value = 32767 - value;
-			}
-			else if (bind->turned)
-				value = ~value;
+			if (!port_joy_axis(pad, bind, &now, &value))
+				continue;
 			down = value > (bind->half ? 16383 : 0);
 		}
 		else
-		{
 			down = bind->from == 'b' ? now.buttons >> bind->number & 1 : (port_joy_hat(now.direction) & bind->number) != 0;
-			value = down ? 32767 : bind->from == 'b' && axis >= PORT_JOY_LEFT_X ? 0 : -32768;
-		}
 		if (bit)
 			state->buttons = (unsigned short)(state->buttons | (down ? bit : 0));
 		else if (axis <= PORT_JOY_RIGHT_TRIGGER)
 		{
-			const unsigned char pull = (unsigned char)(bind->from == 'a' && bind->half ?
-				value * 255 / 32767 : (value + 32768) * 255 / 65535);
+			const unsigned char pull = (unsigned char)(!slides ? (down ? 255 : 0) :
+				bind->half ? value * 255 / 32767 : (value + 32768) * 255 / 65535);
 			if (axis == PORT_JOY_LEFT_TRIGGER)
 				state->left_trigger = pull;
 			else
 				state->right_trigger = pull;
 		}
-		else if (bind->from == 'a')
+		else if (slides)
 			/* (the map's sticks have down positive, the library's up) */
 			*sticks[axis - PORT_JOY_LEFT_X] = (short)(axis == PORT_JOY_LEFT_Y || axis == PORT_JOY_RIGHT_Y ? ~value : value);
 	}

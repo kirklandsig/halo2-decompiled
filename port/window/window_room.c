@@ -1,6 +1,6 @@
-/* port/window/window_room.c: end the game when address space runs low
-   or the player closes the window. Both paths allow time to save a solo
-   campaign or tell other machines that this one is leaving.
+/* port/window/window_room.c: handles the game's shutdown for window.c when address space runs low
+   or the player closes the window. Both paths allow time to save a solo campaign or tell other
+   machines that this one is leaving.
 
    The 32-bit game shares its 4 GB address space with the graphics driver.
    If the driver runs out, it can crash before the game saves. The window
@@ -56,7 +56,7 @@ unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@
 #define PORT_ROOM_QUIT 0x49
 #define PORT_ROOM_CAMPAIGN 1
 #define PORT_ROOM_SHARED 2
-#define PORT_ROOM_TWO 0x134 /* whether two play the campaign on this copy */
+#define PORT_ROOM_COOPERATIVE 0x134 /* whether the campaign is cooperative */
 
 /* The game time record holds the active flag at byte 0, the pause flag
    at byte 1 and the tick count at byte 8. A menu also has a map.
@@ -78,7 +78,7 @@ int port_window_level_ticks(unsigned *ticks)
 	return 1;
 }
 
-/* The session manager holds an active flag and two session addresses.
+/* The window checks the session manager's initialized flag and its party and match addresses.
    port_room_machines counts machines in the party. port_room_leave(0)
    starts a normal exit from both sessions, allowing time to notify peers
    and hand over hosting. Each session's state reaches 0 when it ends. */
@@ -114,7 +114,7 @@ void PORT_WINDOW_CALL port_player_say_end(const char *prefix, const char *text)
 #define PORT_CLOSE_LEAVE 30.0 /* the same for a player who closed the window and waits */
 #define PORT_CLOSE_AGAIN 0.5 /* a close this soon after the first is the same one: one library tells it twice */
 #define PORT_ROOM_TELL 12.0  /* seconds the game has to leave the others' session at the most */
-#define PORT_ROOM_TOLD 0.5   /* and the frames after it: the last message is on its way */
+#define PORT_ROOM_TOLD 0.5   /* and the seconds after it: the last message is on its way */
 
 static struct
 {
@@ -123,7 +123,7 @@ static struct
 	void *piece;                   /* the piece held back */
 	double asked_at;               /* the last question */
 	int step;                      /* PORT_WINDOW_ROOM_... */
-	int campaign;                  /* a campaign level was left for it */
+	int campaign;                  /* the game was asked to leave a campaign level */
 	int ending;                    /* the end is decided: the others are told first */
 	double since, menu_since;
 	port_window_room_call driver;  /* the graphics driver's own answer */
@@ -185,9 +185,9 @@ static void port_room_give(void *piece, unsigned megabytes)
 #endif
 }
 
-/* Both the system and the driver, if present, must have room.
-   The driver can free resources it can recreate, so retry a failed
-   system reservation if the driver reports enough room. */
+/* Checks whether the system and the driver, if present, have room for a block of the requested size.
+   The driver can free resources it can recreate, so a failed system reservation gets another try
+   if the driver reports enough room. */
 static int port_room_fits(unsigned megabytes)
 {
 	void *piece = port_room_take(megabytes);
@@ -211,7 +211,7 @@ static int port_room_state(void)
 		memcpy(&state, PORT_LOAD(unsigned char *, port_room_options) + PORT_ROOM_STATE, sizeof(state));
 	/* main_perform_quit saves checkpoints only in solo campaigns.
 	   Treat cooperative campaigns as multiplayer here. */
-	if (state == PORT_ROOM_CAMPAIGN && PORT_LOAD(unsigned char *, port_room_options)[PORT_ROOM_TWO])
+	if (state == PORT_ROOM_CAMPAIGN && PORT_LOAD(unsigned char *, port_room_options)[PORT_ROOM_COOPERATIVE])
 		state = PORT_ROOM_SHARED;
 	return state;
 }
@@ -263,6 +263,7 @@ static int port_others_wait(double now)
 	return port_others.step != PORT_OTHERS_DONE;
 }
 
+/* A driver joining after startup may be asked for the reserve at once. */
 void PORT_WINDOW_CALL port_window_room_driver(port_window_room_call call)
 {
 	port_room.driver = call;

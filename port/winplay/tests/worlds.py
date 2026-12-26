@@ -1,5 +1,4 @@
-"""port/winplay/tests/worlds.py: stand-ins for the first two levels: a control to use, a guide to follow, volumes on two
-floors."""
+"""port/winplay/tests/worlds.py: stand-ins for the first two levels: a control to use, and volumes on two floors."""
 
 import struct
 
@@ -8,7 +7,7 @@ from winplay import geometry
 
 class ScriptMemory:
     """A made-up process memory for script_reader: bytes at addresses, read through a file-like object as the watcher's /proc
-    memory is (seek, then read; short where nothing was put)."""
+    memory is (seek, then read). A read stops at the first missing byte and leaves the address unchanged."""
 
     def __init__(self):
         self.bytes, self.at, self.fail = {}, 0, False
@@ -36,9 +35,9 @@ class ScriptMemory:
 
 
 class DeviceWorld:
-    """A stand-in level for the device answer: a player whose eyes, turn and up-down angle the right stick moves and whose
-    place the left stick moves, one step for each of the game's reads (a frame every FRAME seconds); a control with a
-    bounding sphere, whose front faces the flag, 0.49 from it; and the action button setting the device group when the game
+    """A stand-in level for the device answer: a player whose turn and up-down angle the right stick moves and whose
+    place the left stick moves, one step for each of the game's reads (a frame every FRAME seconds). A control with a
+    bounding sphere, the flag 0.49 from it, normally in front, and the action button setting the device group when the game
     would take the control as its target (a segment one unit long from the eyes along the view meets the sphere, from the
     front). The pad reads the lines the harness adds as port/runtime does: "+0" at the next read, "+Nr" N reads after the
     line before was made, a press held its reads; each step made is noted by its line. TURN is the turn angle a read of the
@@ -46,7 +45,7 @@ class DeviceWorld:
 
     FRAME = 0.2
 
-    def __init__(self, start, turn=-6.0, pitch=4.0, kind=8, walk=0.06, yaw=0.0, position=1.0, switched_at=None,
+    def __init__(self, start, turn=-6.0, pitch=4.0, kind=8, walk=0.06, yaw=0.0, power_group=1.0, switched_at=None,
                  flag_side=0.0, forward=True, switch_within=None):
         import math
         self.math = math
@@ -65,7 +64,7 @@ class DeviceWorld:
         self.held, self.held_line = 0, None
         self.downs, self.pressed = set(), None      # the buttons held down until an up
         self.group, self.uses = 0.0, 0
-        self.position = position    # the control's position group's value: usable only at 1.0
+        self.power_group = power_group  # the control's power group's value: usable only at 1.0
         self.switched_at = switched_at  # and set to 1.0 at this second (the level's script switches it on)
         self.switch_within = switch_within  # or once the player stands this near its centre, on its front
         self.reads, self.t = 0, 0.0
@@ -74,7 +73,7 @@ class DeviceWorld:
         return now
 
     def reads_of(self, amount):
-        """A hold or a time in reads: "Nr", or "Nt" in the game's ticks (30 a second), a read at the least."""
+        """A hold or a time in reads: "Nr", or "Nt" in the game's ticks (30 a second), ticks giving at least one read."""
         if amount.endswith("t"):
             return max(1, int(round(int(amount[:-1]) / 30.0 / self.FRAME)))
         return int(amount.rstrip("r"))
@@ -122,13 +121,13 @@ class DeviceWorld:
         self.reads += 1
         self.t = round(self.t + self.FRAME, 3)
         if self.switched_at is not None and self.t >= self.switched_at:
-            self.position = 1.0
+            self.power_group = 1.0
         if self.switch_within is not None:
             m = self.math
             dx, dy = self.eye[0] - self.centre[0], self.eye[1] - self.centre[1]
             side = (m.degrees(m.atan2(dy, dx)) - self.front + 180.0) % 360.0 - 180.0
             if m.hypot(dx, dy) <= self.switch_within and abs(side) <= 30.0:
-                self.position = 1.0
+                self.power_group = 1.0
         while self.queue:
             if self.wait > 0:
                 self.wait -= 1
@@ -162,7 +161,7 @@ class DeviceWorld:
             self.eye[0], self.eye[1] = moved
         self.pressed = self.held_line if self.held else None    # the line of the press this read had down
         if self.held:
-            if self.target_taken() and self.kind == 8 and self.position == 1.0:
+            if self.target_taken() and self.kind == 8 and self.power_group == 1.0:
                 self.group = 1.0
                 self.uses += 1
             self.held -= 1
@@ -170,8 +169,8 @@ class DeviceWorld:
                 self._note(self.held_line)
 
     def values(self):
-        # by device_specs()'s roles: point, direction, flag, type, centre, radius, place, forward, device flags, position
-        # group (a handle: group 151 with a salt), power group, control flags, group flags, group
+        # by device_specs()'s roles: point, direction, flag, type, centre, radius, place, forward, device flags, power
+        # group (a handle: group 151 with a salt), position group, control flags, group flags, group
         a = self.math.radians(self.front)
         # (the level's control's forward tilts down: laid flat it is 0.71 long)
         forward = [0.71 * self.math.cos(a), 0.71 * self.math.sin(a), -0.71] if self.forward else None
@@ -181,46 +180,8 @@ class DeviceWorld:
 
 
 DEVICE_COLS = {"point": 0, "direction": 1, "flag": 2, "type": 3, "centre": 4, "radius": 5, "place": 6,
-               "forward": 7, "device flags": 8, "position group": 9, "power group": 10, "control flags": 11,
+               "forward": 7, "device flags": 8, "power group": 9, "position group": 10, "control flags": 11,
                "group flags": 12, "group": 13}
-
-
-class FollowWorld(DeviceWorld):
-    """DeviceWorld with the level's guide: it stands at its first place, then from LEAVES seconds walks the way's corners at
-    SPEED a second; its place reads at the origin while GONE (no object yet). BOX: [x0, y0, x1, y1], a block the player
-    cannot walk into."""
-
-    def __init__(self, start, guide=(12.0, 2.0), way=(), leaves=1e9, speed=0.4, box=None, gone=False, **world):
-        DeviceWorld.__init__(self, start, **world)
-        self.guide = [guide[0], guide[1], 1.0]
-        self.way, self.leaves, self.speed, self.box, self.gone = [list(p) for p in way], leaves, speed, box, gone
-
-    def read(self):
-        before = list(self.eye)
-        DeviceWorld.read(self)
-        b = self.box
-        if b and b[0] <= self.eye[0] <= b[2] and b[1] <= self.eye[1] <= b[3]:
-            self.eye = before
-        if self.t >= self.leaves and self.way:
-            left = self.speed * DeviceWorld.FRAME
-            while left > 0 and self.way:
-                tx, ty = self.way[0]
-                dx, dy = tx - self.guide[0], ty - self.guide[1]
-                n = (dx * dx + dy * dy) ** 0.5
-                if n <= left:
-                    self.guide[0], self.guide[1] = tx, ty
-                    self.way.pop(0)
-                    left -= n
-                else:
-                    self.guide[0] += dx / n * left
-                    self.guide[1] += dy / n * left
-                    left = 0
-
-    def values(self):
-        return DeviceWorld.values(self) + [[0.0, 0.0, 0.0] if self.gone else list(self.guide), 0]
-
-    def to_guide(self):
-        return ((self.eye[0] - self.guide[0]) ** 2 + (self.eye[1] - self.guide[1]) ** 2) ** 0.5
 
 
 def volume_box(centre, turn, extents):
@@ -235,27 +196,32 @@ def volume_box(centre, turn, extents):
     return position, forward, up
 
 
-class VolumeWorld(FollowWorld):
-    """FollowWorld with one of the level's trigger volumes (a box turned TURN degrees, its middle at CENTRE) and the script
+class VolumeWorld(DeviceWorld):
+    """DeviceWorld with one of the level's trigger volumes (a box turned TURN degrees, its middle at CENTRE) and the script
     global that begins the walk (0 until CHANGES_AT, then a countdown). The unit's centre is 0.6 below the eyes. COUNT
-    volumes in the level; the volume on an object when OBJECT is not 0xffff."""
+    volumes in the level. The volume is on an object when OBJECT_NAME is not 0xffff. BOX: [x0, y0, x1, y1], a block the
+    player cannot walk into."""
 
     def __init__(self, start, centre=(0.3, 0.0, 0.8), turn=45.0, extents=(0.8, 0.8, 2.0), changes_at=None,
-                 count=6, object_name=0xffff, lift_after=None, carry_after=None, more=(), **world):
-        FollowWorld.__init__(self, start, guide=(40.0, 40.0), **world)
+                 count=6, object_name=0xffff, lift_after=None, carry_after=None, more=(), box=None, **world):
+        DeviceWorld.__init__(self, start, **world)
+        self.box = box
         self.extents = list(extents)
         self.position, self.vforward, self.vup = volume_box(list(centre), turn, self.extents)
         self.changes_at, self.count, self.object_name = changes_at, count, object_name
-        # LIFT_AFTER: once the unit has been inside this long, the floor under the box rises 4.0 at 0.4 a second, the player
+        # LIFT_AFTER: this long after the unit first enters, the floor under the box rises 4.0 at 0.4 a second, the player
         # on it; MORE: the level's other volumes, (centre, turn, extents, object)
         self.lift_after, self.inside_since, self.lifted = lift_after, None, 0.0
-        # CARRY_AFTER: once the unit has been inside this long, the floor carries the player 20.0 along x at 0.4 a second (a
+        # CARRY_AFTER: this long after the unit first enters, the floor carries the player 20.0 along x at 0.4 a second (a
         # ride)
         self.carry_after, self.carried = carry_after, 0.0
         self.more = [(volume_box(list(c), t, list(e)), list(e), o) for c, t, e, o in more]
 
     def read(self):
-        FollowWorld.read(self)
+        before, b = list(self.eye), self.box
+        DeviceWorld.read(self)
+        if b and b[0] <= self.eye[0] <= b[2] and b[1] <= self.eye[1] <= b[3]:
+            self.eye = before
         if self.lift_after is None and self.carry_after is None:
             return
         if self.inside_since is None and self.inside():
@@ -282,9 +248,9 @@ class VolumeWorld(FollowWorld):
         others = []
         for (position, forward, up), extents, o in self.more:
             others += [o, list(forward), list(up), list(position), list(extents)]
-        return FollowWorld.values(self) + [self.count, self.object_name, list(self.vforward), list(self.vup),
+        return DeviceWorld.values(self) + [self.count, self.object_name, list(self.vforward), list(self.vup),
                                            list(self.position), list(self.extents), self.unit(), g] + others
 
 
-VOLUME_COLS = {"point": 0, "direction": 1, "flag": 2, "volume count": 16, "volume object": 17, "volume forward": 18,
-               "volume up": 19, "volume position": 20, "volume extents": 21, "unit centre": 22, "hint global": 23}
+VOLUME_COLS = {"point": 0, "direction": 1, "flag": 2, "volume count": 14, "volume object": 15, "volume forward": 16,
+               "volume up": 17, "volume position": 18, "volume extents": 19, "unit centre": 20, "hint global": 21}

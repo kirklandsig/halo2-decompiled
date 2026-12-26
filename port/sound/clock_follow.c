@@ -7,10 +7,12 @@
 #include <string.h>
 
 /* The level is looked at in windows of five seconds, longer ones for a long
-   queue. Two windows in a row away from the level to keep are a drift. A
+   queue. Two windows in a row far enough to the same side of the level to keep are a drift. A
    jump in the host alone can be a change to a device with another delay: the
    level to keep then moves with it. */
 enum { follow_window_frames = 5 * sound_output_rate };
+/* What the queue holds this soon is its usual part. */
+enum { follow_first_frames = sound_output_rate / 2 };
 static const double follow_gain = 0.1; /* frames a second for each frame of distance */
 /* The host's part can change by the frames left out or repeated in a window;
    this many times as much is no drift but a jump. */
@@ -36,15 +38,17 @@ int sound_follow_change(struct clock_follow *f, unsigned queued)
     return change;
 }
 
-/* The end of a window. Its mean level is the level to keep, if there is none
-   yet, or is held against that. LEAD is what the queue keeps ahead: a level
-   that is START away from the one to keep is far from it. */
+/* The end of a window: its mean level is held against the level to keep. The
+   first window finds that level. Where a host that stood still has filled the
+   queue meanwhile, the queue's part of it is the one from before, or the sound
+   would stay that much later for good. LEAD is what the queue keeps ahead: a
+   level that is START away from the one to keep is far from it. */
 static void end_window(struct clock_follow *f, unsigned lead)
 {
     double start = lead / 4.0 > sound_host_period ? lead / 4.0 : sound_host_period;
     double jump = follow_jump * f->frames * follow_most_per_write / sound_host_period;
     struct follow_parts now = {f->queued / f->samples, f->held / f->samples};
-    double level = now.queued + now.held;
+    double level = now.queued + now.held, grown = now.queued - f->first_queued;
     f->queued = f->held = 0;
     f->samples = f->frames = 0;
     /* A device with another delay holds more frames or fewer than the one
@@ -66,7 +70,7 @@ static void end_window(struct clock_follow *f, unsigned lead)
     f->past[1] = now;
     f->known += f->known < 2;
     if (!f->settled) {
-        f->level = level;
+        f->level = grown > start ? level - grown : level;
         f->settled = 1;
         return;
     }
@@ -94,6 +98,10 @@ void sound_follow_look(struct clock_follow *f, unsigned lead, unsigned queued, u
     f->held += held;
     ++f->samples;
     f->frames += frames;
+    if (!f->begun && f->frames >= follow_first_frames) {
+        f->first_queued = f->queued / f->samples;
+        f->begun = 1;
+    }
     if (f->frames >= window)
         end_window(f, lead);
 }

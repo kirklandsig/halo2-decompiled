@@ -23,10 +23,10 @@ CLOCK = 0x20
 # c_widget::animation): its kind and its length in milliseconds
 ANIMATION, ANIMATION_LENGTH = 0x34, 0x34 + 0x20
 SCREEN_BYTES = SCREEN_ID + 4
-# the kinds: a screen opens (0 a new one, 1 one gone back to), goes (2 back, 3 for a new one), or stands still (4)
+# the kinds: a screen opens (0 a new one, 1 one gone back to), goes (2 back, 3 for a new one), or plays its idle animation (4)
 OPENS, GOES = (0, 1), (2, 3)
-# the jobs the file thread has not done yet: s_async_globals::tasks_added, which async_task_queue counts up and the
-# thread counts down
+# s_async_globals::tasks_added counts new jobs from the last count of pending tasks. Finished jobs stay in it
+# until the next count.
 JOBS = 0x259c
 # how often the program is read, in seconds: a frame of the menus takes 17 ms at the least
 SAMPLE_EVERY = 0.004
@@ -146,8 +146,8 @@ def read_samples(path):
 
 
 def read_parts(path):
-    """Read HALO2_PORT_GRAPHICS_TIMES into a dictionary of column values per frame.
-    Divide every value by a million to convert timings to seconds. frame_rows skips the scaled counts."""
+    """Reads the graphics device's timings and counts for each frame from the file at PATH.
+    Divides each timing and count by a million to convert timings to seconds. frame_rows skips the scaled counts."""
     got = {}
     try:
         with open(path) as f:
@@ -239,7 +239,7 @@ def press_frames(samples, parts, press, read, turn, target, until):
 
 def timed_presses(rows, turns, samples, parts):
     """Puts into each press's row what went by up to its finished screen (press_frames), from the seconds of every
-    change the runner saw (TURNS). A press that changed nothing before the next one has none."""
+    change the runner saw (TURNS). A press with no change before the next recorded press read has none."""
     reads = [r["read"]["second"] if r.get("read") else None for r in rows]
     for i, r in enumerate(rows):
         r["frames"] = None

@@ -19,6 +19,9 @@
 #include "unit_object_type.h"
 #include "player_lifecycle.h"
 #include "local_player_lookup.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 
 __forceinline s_object_common_datum *object_pool_get_object(s_record_pool *objects, long object_index)
 {
@@ -129,6 +132,13 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 						long definition_weapon_tag = ((s_tag_reference const *)definition->unit.weapons.address)[entry_index].tag_index;
 						if (definition_weapon_tag != NONE)
 						{
+#if GAME_BUILD /* The console writes the fifth past the end of the list. */
+							if (candidates.count == NUMBEROF(candidates.tags))
+							{
+								port_game_note("this level has a character with more than 4 weapons: a cutscene takes no other");
+								break;
+							}
+#endif
 							long position = candidates.count++;
 							candidates.tags[position] = definition_weapon_tag;
 						}

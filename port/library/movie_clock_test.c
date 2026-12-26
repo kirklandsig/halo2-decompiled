@@ -1,11 +1,6 @@
-/* Give movie_film_test.c repeatable timing regardless of host load.
-   The linker wraps clock_gettime, nanosleep, pthread_create and pthread_join
-   so the tests can use the same player object as the game.
-
-   One thread runs at a time. When it sleeps, joins another thread or exits,
-   run the thread with the earliest wake time. Advance the clock to that time
-   if necessary. Each read of CLOCK_MONOTONIC also advances it by look_ns
-   so a loop that polls without sleeping can finish. */
+/* Supplies a simulated clock and thread scheduler for movie_film_test.c so host load cannot change the timing.
+   Linker wrappers let the tests use the game's player object. Threads take turns in wake order.
+   Each read of CLOCK_MONOTONIC also advances the clock by look_ns so a loop that polls without sleeping can finish. */
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdint.h>
@@ -59,7 +54,7 @@ void film_host_sleep(unsigned ms)
 	__real_nanosleep(&time, NULL);
 }
 
-/* Choose the next thread and wake the waiters. The caller holds the lock
+/* Chooses the next thread and wakes the waiters. The caller holds the lock
    and has already changed its own state from running. */
 static void hand_on(void)
 {
@@ -141,8 +136,8 @@ static void *started(void *given)
 	return result;
 }
 
-/* Queue the new thread with the current wake time. Its creator keeps
-   running until it sleeps, waits for a thread or exits. */
+/* Creates a thread and, with the simulated clock, queues it to run at the current simulated time.
+   In that case its creator keeps running until it sleeps, waits for a thread or exits. */
 int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*start)(void *), void *given)
 {
 	int i, failed;

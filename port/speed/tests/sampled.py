@@ -124,7 +124,8 @@ FULL_PROGRAM = r"""
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-static volatile int maps;
+static int maps;
+static char cut[4096]; /* the map that was closed last */
 volatile double sink;
 int fclose(FILE *file)
 {
@@ -134,12 +135,14 @@ int fclose(FILE *file)
 	snprintf(link, sizeof link, "/proc/self/fd/%d", fileno(file));
 	length = readlink(link, path, sizeof path - 1);
 	path[length > 0 ? length : 0] = 0;
-	if (strstr(path, ".maps.tmp") && maps++) {
-		if (ftruncate(fileno(file), 0) == 0)
-			real(file);
-		return EOF;
-	}
-	return real(file);
+	if (!strstr(path, ".maps.tmp"))
+		return real(file);
+	strcpy(cut, path);
+	if (__sync_fetch_and_add(&maps, 1) == 0)
+		return real(file);
+	if (ftruncate(fileno(file), 0) == 0)
+		real(file);
+	return EOF;
 }
 int main(void)
 {
@@ -151,8 +154,11 @@ int main(void)
 		for (i = 0; i < 100000; i++)
 			x += i * 0.5;
 		clock_gettime(CLOCK_MONOTONIC, &now);
-	} while (maps < 2 && now.tv_sec - begun.tv_sec < 60);
+	} while (__sync_fetch_and_add(&maps, 0) < 2 && now.tv_sec - begun.tv_sec < 60);
 	sink = x;
+	/* the sampler's thread takes the cut map away after the call above */
+	for (i = 0; i < 5000 && access(cut, F_OK) == 0; i++)
+		usleep(1000);
 	return maps < 2;
 }
 """
@@ -236,7 +242,7 @@ def known_program():
 
 def sampled(program, name, *arguments, only=None):
     """Run PROGRAM with the sampler loaded. ONLY selects the executable name the sampler accepts.
-    Return the process result and the expected sample file path."""
+    Clear NAME's scratch folder first. Return the process result and the expected sample file path."""
     folder = scratch(name)
     samples = os.path.join(folder, run_files.SAMPLES)
     env = dict(os.environ, HALO2_SPEED_EXE=only or os.path.basename(program),
@@ -350,7 +356,7 @@ def code_without_a_file():
 
 
 def vulkan_calls():
-    """Every call the Vulkan path asks its loader for, by the path's own list."""
+    """Every call the Vulkan path requires of its loader, by the path's own list."""
     return set(re.findall(r"^\s*X\((vk\w+),", read(os.path.join(folders.ROOT, "port", "graphics", "vulkan_api.h")), re.M))
 
 
@@ -372,8 +378,8 @@ def quiet_card():
         return
     log = os.path.join(folder, "calls.tsv")
     said = [subprocess.run([program, os.path.join(folder, "libvulkan.so.1")], env=dict(os.environ, QUIET_LOG=log, **more),
-                           capture_output=True, text=True).stdout.strip() for more in ({"QUIET_NOORDER": "1"}, {})]
-    check("the quiet card: ordered reads the way the Vulkan path asks for them, and none with QUIET_NOORDER",
+                           capture_output=True, text=True).stdout.strip() for more in ({}, {"QUIET_ORDER": "1"})]
+    check("the quiet card: no ordered reads, and with QUIET_ORDER the way the Vulkan path asks for them",
           said == ["ordered 0 0", "ordered 1 1"], said)
     # a texel of the texture has 16 bytes, a depth 4 and a stencil 1
     given = re.search(r"^bytes copied to images\t(\d+)$", read(log), re.M)

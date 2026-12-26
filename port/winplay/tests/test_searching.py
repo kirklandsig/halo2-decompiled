@@ -61,7 +61,7 @@ def level_stair():
     """The finer search near a box on another floor (the stand-in level stair_level(), whose stair is open toward the
     platform: the next level's is not, and the stand-in that has its shape is test_ways.py's strip_level()): the wide search
     brings the player near the box, the finer one finds the stair's foot, the flights are climbed by steps the same way while
-    the unit rises, and the wait passes, from three places of the search's first cell and with three widths of the wide grid;
+    the unit rises, and the wait passes, from three starting places and with three widths of the wide grid;
     the report says so. Without the finer search the same level is not passed from the first of
     them. Then the grid's own rules: its cells near the box only, a cell given up only once every side stood in has failed,
     and the doubt of a straight step."""
@@ -157,7 +157,7 @@ def search_grid():
 
 @check
 def search_floors():
-    """The grid's floors: a box 2.4 above is on floors +2 and +3, and the way planned there climbs through cells not yet stood
+    """The grid's floors: a box 2.6 above is on floors +2 and +3, and the way planned there climbs through cells not yet stood
     in, not through ones stood in on floor 0; a step that worked is kept as where it led, and a way goes on from a place stood
     in on floor +1."""
     position, forward, up = volume_box([6.0, 0.0, 3.6], 0.0, [3.0, 3.0, 1.5])
@@ -180,7 +180,7 @@ def search_floors():
     assert way[0] == (8, 2, 1) and s.is_goal(way[-1]) and len(way) <= 4, way
 
 
-# a level with a box behind a wall, in a pocket whose way out is back the way the player came; another box is open
+# a level with a box beyond a pocket whose way out is back the way the player came, another box outside the walls
 SEARCH_BOXES = {12: ((12.0, -3.0, 0.8), 0.0, (6.0, 4.0, 2.0), 0xffff), 14: ((-14.0, 0.0, 0.8), 0.0, (2.0, 2.0, 2.0), 0xffff)}
 SEARCH_WALLS = (((6.0, -8.0), (6.0, 4.0)), ((2.0, 4.0), (6.0, 4.0)), ((-4.0, -8.0), (20.0, -8.0)),
                 ((20.0, -8.0), (20.0, 10.0)), ((20.0, 10.0), (-4.0, 10.0)), ((-4.0, 10.0), (-4.0, -8.0)))
@@ -197,7 +197,7 @@ def level_search():
     q = s["searches"][0]
     assert q["index"] == 12 and q["script"] == 40 and q["failed"] >= 3 and q["steps"] > q["failed"] and \
         q["inside at"] is not None and q["ended"] == "the wait passed" and 5.0 < q["away"] < 7.5 and \
-        q["cells"] >= 12 and q["solid"] > 0, q
+        q["places"] >= 12 and q["solid"] > 0, q
     assert s["steps aside"] == 0 and w.bumps > 0 and s["hops"][0]["search"] is q, s
     rows = [r["what"] for r in a.level.rows]
     # (the player went back from the wall, 2 or more behind where the search began)
@@ -209,7 +209,7 @@ def level_search():
     assert "A search for a way round to volume 12 (script 40's wait) from" in text and \
         "it ended: the wait passed" in text and "inside the box at" in text, text
     return "the way round a pocket found in %d steps (%d failed, %d places), inside at %.0f s" % (
-        q["steps"], q["failed"], q["cells"], q["inside at"])
+        q["steps"], q["failed"], q["places"], q["inside at"])
 
 
 @check
@@ -291,7 +291,7 @@ def level_floors():
     text = "\n".join(player_report.level_text(dict(lv, rows=a.level.rows)))
     assert "the box on floors +2, +3 of the search's first" in text and "above where it began" in text, text
     return "under the box at %.0f s, on the deck and inside at %.0f s: %d steps (%d failed), %d places on floors %s" % (
-        q["from"], q["inside at"], q["steps"], q["failed"], q["cells"],
+        q["from"], q["inside at"], q["steps"], q["failed"], q["places"],
         ", ".join("%+d" % k for k in q["floors stood on"]))
 
 
@@ -316,7 +316,7 @@ class WaysStub:
 
 
 class CrateWatcher:
-    """The run's WATCHER with crates at PLACES (x, y) besides, objects 70 on."""
+    """The run's WATCHER with only crates in its object list, at PLACES (x, y), objects 70 on."""
     mem = True
 
     def __init__(self, watcher, places):
@@ -508,7 +508,7 @@ def level_detour():
     assert [q[0] for q in w.passed] == [9] and len(asked) == 1 and "box" not in first and \
         [round(x, 2) for x in first["avoid"][0]] == [2.0, 0.0, 0.6 + common.THING_ROUND] and len(first["blocked"]) == 2, (
             w.passed, asked)
-    # (3 on from the place that held it is the way's fourth; 4 of its places are left behind it)
+    # (the first place at least 3 on from the place that held it is the fourth, with 4 places left)
     assert first["to"][:2] == DETOUR_LINE[3] and [n["places"] for n in walked] == [8, 7] and \
         walked[1]["back on the file's way after"] == 3 and walked[1]["reached"] >= 6 and not s["plans"], (first, walked)
     text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))

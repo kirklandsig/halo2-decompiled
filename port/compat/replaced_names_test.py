@@ -4,8 +4,8 @@ the game's object comes first.
 
 The game's writer calls two unavailable console compression functions.
 msvc.h marks it weak so the writer in port/library/encode.c takes precedence.
-Check the weak symbol with nm, then link the game's object ahead of a
-stand-in for the port's writer and check which function runs.
+Link the game's object ahead of a stand-in for the port's writer,
+then check the weak symbol with nm and check which function runs.
 
     python3 port/compat/replaced_names_test.py
 
@@ -20,7 +20,7 @@ import game_tests
 WRITER = "?zlib_pack_buffer@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z"
 STAND_IN = r"""
 /* The replacement returns 42. The game's writer calls first to initialize
-   the stream and second to compress it. Both stubs return -77. */
+   the stream. Both stubs return -77, so it never reaches second. */
 long __attribute__((stdcall)) writer(unsigned char *, long *, unsigned char const *, long, long, void *, void *, void *)
 	__asm__("%s");
 long __attribute__((stdcall)) writer(unsigned char *d, long *n, unsigned char const *s,

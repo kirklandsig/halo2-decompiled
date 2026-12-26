@@ -1,8 +1,7 @@
-/* port/graphics/vulkan/memory_access.h: the game, or the software path, is about to
-   read or write memory that an image stands for. The image's pixels, and what is
-   carried for that memory, come there first. Beside it, for the log and the notes:
-   the depth buffer's format in words, and which reads and clears asked for such
-   copies; and for the check a target's image compared with the memory at a present. */
+/* port/graphics/vulkan/memory_access.h: brings memory up to date before the game or the software
+   path reads or writes it, copying back newer pixels and carried bytes. It names the depth format
+   for the log and records which texture reads and clears require copies for the notes. At present
+   time the optional check compares a target's image with memory. */
 
 /* the depth buffer's format, for the log */
 char const *port_vulkan_depth_format_name(void)
@@ -39,9 +38,9 @@ void port_vulkan_memory_access(DWORD physical, int why)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* Copy back newer pixels and carried bytes anywhere in the range.
-   Set written if the caller may change the memory. A texture read
-   leaves the images up to date. */
+/* Copies back newer pixels and carried bytes for the given memory range.
+   written tells whether the caller may change the memory. A texture read
+   leaves the images' memory_newer flags alone. */
 void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written)
 {
 	pthread_mutex_lock(&port_vulkan_lock);

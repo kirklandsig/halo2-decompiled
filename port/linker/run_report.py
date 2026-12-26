@@ -70,7 +70,7 @@ def time_end_note(ended, errs, where=None):
 
 
 def data_words(text):
-    """Return (data rows, summary text) for messages from port/link/data_folder.c.
+    """Return (data rows, summary text) for the program's game data messages.
     The stream reader preserves each byte as a Latin-1 character. Decode the messages as UTF-8 for the report."""
     lines = [x.encode("latin-1", "replace").decode("utf-8", "replace") for x in DATA_LINE_RE.findall(text)]
     return [("data", "", x, "", "") for x in lines], \
@@ -117,7 +117,8 @@ class Report:
 
     def say_missing(self):
         """Add missing-function reports in call order and return the last match, or None.
-        With --run-through, a returning stand-in reports only its first call."""
+        With --run-through, a returning stand-in reports only its first call.
+        run-order.tsv includes any rows already in the report."""
         calls = list(MISSING_RE.finditer(self.run.err))
         for call in calls:
             self.row("missing", *call.group(1, 2, 3), self.where(int(call.group(4), 16) - 1) if call.group(4) else "")
