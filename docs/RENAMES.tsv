@@ -31433,3 +31433,10 @@ field	s_object_type_definition.unknown10	callbacks_before_create
 field	s_object_default_placement_view.hidden	is_placement_hidden
 field	s_object_header_datum.unknown06	size
 field	s_object_placement_data.unknown08	origin_bsp_and_type
+field	s_scripted_object.unknown109	body_damage_ticks
+field	s_object_child_iterator.child_short	parent_seat_index
+field	s_object_child_iterator.child_value	parent_index
+field	s_unit_boost.boost_rise_power	boost_rise_time
+field	s_unit_boost.boost_fall_power	boost_fall_time
+field	s_online_message_entry.flag_bits.unknown_bits0	service_flags
+field	s_long7.v	values

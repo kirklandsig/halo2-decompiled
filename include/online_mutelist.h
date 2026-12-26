@@ -1,5 +1,4 @@
-/* The mute lists that the online service keeps for each signed-in user: reading them, changing them and
-   looking a player up. */
+/* Each signed-in player has a mute list on Xbox Live. The game keeps a local copy for voice chat. */
 
 #ifndef ONLINE_MUTELIST_H
 #define ONLINE_MUTELIST_H
@@ -10,32 +9,33 @@
 class c_network_game_session;
 struct s_online_mutelist_globals;
 
+extern s_online_mutelist_globals g_online_mutelist_globals;
+
 /* Forgets this controller's list and read task index, plus the shared startup index. No tasks close. */
 void __fastcall online_mutelist_reset(long controller_index);
 
-/* Starts the mute list service through a task, once for all controllers. If that fails, the
-   original closes startup_task, which is still NONE here, so the new task stays allocated. */
+/* Starts the service once for all controllers. On failure it closes startup_task, still NONE,
+   leaving the new task allocated. */
 void __fastcall online_mutelist_startup(long controller_index);
 
 /* Clears the cached list only if the controller has a stored read task index. Closes the shared startup
    task when no mute list read task remains on any controller. */
 void __fastcall online_mutelist_dispose(long controller_index);
 
-/* Starts a task that reads a controller's mute list, unless its last one still exists. */
+/* Starts a read unless the previous task still exists. On failure it closes the old index and leaves
+   the newly allocated task open. */
 void __fastcall online_mutelist_get(long controller_index);
 
-/* Mutes a user and reads the list again; does nothing until the list has been read once. */
+/* When connected with a loaded list, mutes the player and requests a fresh list on success. */
 void __fastcall online_mutelist_add(long controller_index, const XUID *xuid);
 
-/* Takes a user off the mute list and reads the list again; does nothing until the list has been read once. */
+/* When connected with a loaded list, unmutes the player and requests a fresh list on success. */
 void __fastcall online_mutelist_remove(long controller_index, const XUID *xuid);
 
-/* Tells whether the user on this controller has muted a player. */
+/* Checks the cached list. Returns false without a Live user or while the list is unavailable. */
 bool __fastcall online_mutelist_contains(long controller_index, const XUID *xuid);
 
 /* Tells whether the session is running with this machine in it, as host or as member. */
 bool __fastcall network_session_is_established(c_network_game_session *session);
-
-extern s_online_mutelist_globals g_online_mutelist_globals;
 
 #endif

@@ -27,7 +27,7 @@ bool g_online_offering_has_unseen_downloads;
 
 // The menu index selects a service code. The task closes itself after sending.
 // @retail 0x8d3d0
-void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
+void online_feedback_send(const XUID *xuid, DWORD controller_index, long feedback_kind)
 {
 	XONLINE_FEEDBACK_TYPE types[] =
 	{
@@ -49,7 +49,7 @@ void online_feedback_send(const XUID *xuid, DWORD controller_index, long kind)
 	{
 		XONLINE_FEEDBACK_PARAMS params;
 		params.lpStringParam = NULL;
-		if (SUCCEEDED(XOnlineFeedbackSend(controller_index, *xuid, types[kind], &params, NULL,
+		if (SUCCEEDED(XOnlineFeedbackSend(controller_index, *xuid, types[feedback_kind], &params, NULL,
 			(PXONLINETASK_HANDLE)&task->handle)))
 		{
 			task->flags = _online_task_started_flag | _online_task_closes_itself_flag;

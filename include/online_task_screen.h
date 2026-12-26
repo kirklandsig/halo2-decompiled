@@ -1,34 +1,41 @@
-/* The wait screen that is shown while an online task runs. It takes its title and description from the task's
-   type; the code that opens it says what happens when the task ends or the player backs out. */
+/* The Xbox Live wait screen shows the current task and lets the player cancel when the caller allows it. */
+
 #ifndef ONLINE_TASK_SCREEN_H
 #define ONLINE_TASK_SCREEN_H
+
 #include "screen_widgets.h"
 
 class c_online_task_screen;
 typedef void (__stdcall *online_task_screen_callback)(c_online_task_screen *screen);
 
-/* the wait screen (0x624 bytes, screen id 0xb6) */
+/* The window manager gives this screen a task to close and callbacks to poll or cancel it. */
 class c_online_task_screen : public c_ui_screen
 {
 public:
 	c_online_task_screen(long channel, long window_slot, word user_flags);
+	/* Resolves pending sign-in changes for the controller before releasing the task. */
 	virtual ~c_online_task_screen();
+
+	/* Calls finished on every update after refreshing the task text. Closes when finished is NULL. */
 	virtual void update_tree();
+
+	/* Handles B and Back only when cancelled is set. Calls it and ends the wait. */
 	virtual bool handle_event(s_widget_event *event);
+
+	/* Builds the screen from its layout. Ignores parameters. */
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
+	/* The first pair uses screen strings. The second selects a string from a separate block. */
 	void set_title(long string_handle);
 	void set_description(long string_handle);
-	void set_title_from_block(long block_index, long index);
-	void set_description_from_block(long block_index, long index);
+	void set_title_from_block(long block_index, long string_index);
+	void set_description_from_block(long block_index, long string_index);
 
-	/* Each update calls this callback. An update that finds it cleared starts closing the screen. */
 	online_task_screen_callback finished;
-	/* B and Back cancel the wait only when this callback is set. */
 	online_task_screen_callback cancelled;
-	byte callback_argument[4];
-	long task_index;
+	byte callback_argument[sizeof(long)]; /* The caller can pass a profile or message pointer. */
+	long task_index; /* NONE when no task is attached. */
 	/* The error dialog uses the result saved when the screen releases the task. */
 	HRESULT result;
 };

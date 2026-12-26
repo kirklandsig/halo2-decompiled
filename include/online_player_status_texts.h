@@ -1,12 +1,10 @@
-/* What the online menus say about another player: the flags and the presence of a friend, and the texts for them.
-   The rows of the player lists and the screen of the selected player share these. */
+/* The friends and clan lists share these status flags, text IDs and icon frames with the selected player screen. */
 
 #ifndef ONLINE_PLAYER_STATUS_TEXTS_H
 #define ONLINE_PLAYER_STATUS_TEXTS_H
 
-/* Bits of the flags that the online menus keep of a friend or a clan member. The first nine come from
-   online_friend_get_flags. The one for a message is added for a row, and the last two are for the clan. What was
-   received came to the user from that player. */
+/* online_friend_get_flags sets the first nine bits. The menus add the message and clan invitation bits.
+   Received requests and invitations came from the listed player. */
 enum e_friend_flag_bit
 {
 	_friend_flag_online_bit = 0,
@@ -23,7 +21,7 @@ enum e_friend_flag_bit
 	_friend_flag_sent_clan_invite_bit
 };
 
-/* The same bits as masks: the requests and the clan invitations that nobody has answered yet. */
+/* The menus test these masks for presence, requests and invitations. */
 enum
 {
 	k_friend_is_online_flag = 1 << _friend_flag_online_bit,
@@ -32,16 +30,17 @@ enum
 	k_friend_received_request_flag = 1 << _friend_flag_received_friend_request_bit,
 	k_friend_sent_request_flag = 1 << _friend_flag_sent_friend_request_bit,
 	k_friend_open_request_flags = k_friend_received_request_flag | k_friend_sent_request_flag,
-	k_friend_received_game_invite_flags = (1 << _friend_flag_received_game_invite_in_this_title_bit) | (1 << _friend_flag_received_game_invite_bit),
+	k_friend_received_game_invite_flags = (1 << _friend_flag_received_game_invite_in_this_title_bit) |
+		(1 << _friend_flag_received_game_invite_bit),
 	k_friend_received_clan_invite_flag = 1 << _friend_flag_received_clan_invite_bit,
 	k_friend_sent_clan_invite_flag = 1 << _friend_flag_sent_clan_invite_bit,
 	k_friend_open_clan_invite_flags = k_friend_received_clan_invite_flag | k_friend_sent_clan_invite_flag,
-	/* online, voice, playing and joinable: what a user shows only to friends and clan members */
-	k_friend_presence_flags = 0xf
+	/* Only friends and clan members see these four flags. */
+	k_friend_presence_flags = k_friend_is_online_flag | (1 << _friend_flag_has_voice_bit) |
+		(1 << _friend_flag_playing_bit) | k_friend_is_joinable_flag
 };
 
-/* What a member of a clan may do: each rank may do what the ranks below it may. Read from the service, a
-   member's dwPrivileges hold its rank. */
+/* The service supplies the clan rank in dwPrivileges. Higher ranks keep the rights of lower ranks. */
 enum e_clan_rank
 {
 	_clan_rank_lowest = 0,
@@ -52,7 +51,7 @@ enum e_clan_rank
 	k_clan_rank_count
 };
 
-/* s_friend_presence_status::state. The game never gives the unused ones, though each has a text. */
+/* Friends can report states 2 to 4. The local menus normally publish menus, campaign or multiplayer. */
 enum
 {
 	_friend_presence_in_menus = 1,
@@ -72,8 +71,7 @@ enum
 	_friend_lobby_closed
 };
 
-/* s_friend_presence_status::multiplayer_mode: whether the friend's game comes from a hopper of the matchmaking, and
-   whether that hopper limits the size of a party. */
+/* multiplayer_mode tells whether the friend used matchmaking and whether the playlist limits party size. */
 enum
 {
 	_friend_plays_without_hopper = 1,
@@ -81,7 +79,7 @@ enum
 	_friend_plays_in_open_hopper
 };
 
-/* The texts that tell about a player of the online lists. */
+/* String IDs for the player lists and the selected player screen. */
 enum
 {
 	_player_text_offline = 0x700024e,
@@ -104,7 +102,7 @@ enum
 	_player_text_joinable = 0xf000256,
 	_player_text_not_joinable = 0x13000257,
 
-	/* added to the last title of a player who is not in this game now, by e_friend_presence_state */
+	/* Suffix for the last title, selected by s_friend_presence_status::state. */
 	_player_text_last_state_1 = 0x1200025e,
 	_player_text_last_state_2 = 0x1600025f,
 	_player_text_last_state_3 = 0x11000260,
@@ -156,7 +154,7 @@ enum
 	_player_text_player_name = 0x1200027e
 };
 
-/* The parts of a row: its two labels and its three icons. */
+/* Each player row has two labels and three icons. */
 enum
 {
 	_row_label_name = 0,

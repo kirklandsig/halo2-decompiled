@@ -1,4 +1,4 @@
-/* The widgets of objects: antennas, cloths and liquids that hang on an object and move by themselves. */
+/* Each object links its antennas, cloth and liquids in one list. Each type keeps its own pool. */
 
 #ifndef OBJECT_WIDGETS_H
 #define OBJECT_WIDGETS_H
@@ -20,14 +20,16 @@ struct s_widget_type
 	long (__stdcall *create)(long tag_index, long object_index);
 	void (__stdcall *dispose)(long handle);
 	void (__stdcall *advance_simulation)(long elapsed_seconds_bits);
-	long catch_up;
-	long draw_pass_function;
-	void (__stdcall *callback)(void *);
+	long catch_up; /* Antennas can catch up after a pause. */
+	long draw_pass_function; /* Cloth supplies a pass for the render queue. */
+	void (__stdcall *callback)(void *context); /* Draws transparent cloth layers. */
 	long (__stdcall *get_material)(long handle);
 	void (__stdcall *draw)(short group, long handle);
 };
 CHECK_SIZE(s_widget_type, 0x38);
 CHECK_OFFSET(s_widget_type, dispose_type, 0x14);
+
+extern s_widget_type g_object_widget_type_table[k_object_widget_type_count];
 
 /* Allocates the pool of 64 widgets and initializes each widget type. */
 void __fastcall object_widgets_initialize(void);
@@ -38,6 +40,7 @@ void __fastcall object_widgets_on_map_load(void);
 /* Deactivates the widget types and marks the widget pool invalid when a map ends. */
 void __fastcall object_widgets_on_map_unload(void);
 
+/* Advances all widget types by the frame time, passed as the bits of a real in seconds. */
 void __stdcall object_widgets_update_frame(long elapsed_seconds_bits);
 
 /* Creates the widgets that a new object's definition asks for and links them to the object. A widget is
@@ -50,10 +53,8 @@ void __fastcall object_widgets_delete(long object_index);
 /* Removes the first widget with this handle, regardless of type. A handle of NONE matches nothing. */
 void __fastcall object_widget_delete(long object_index, long handle);
 
-/* Draws the widgets of an object in a render group, through the render queue or directly, as their type
-   does. */
+/* Queues cloth surfaces and draws antennas directly. The object's visibility flags decide whether
+   to submit them for lighting and shadows. */
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags);
-
-extern s_widget_type g_object_widget_type_table[k_object_widget_type_count];
 
 #endif

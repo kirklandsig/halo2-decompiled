@@ -87,14 +87,14 @@ static __forceinline void online_selection_get_friend(s_target_player_selection 
 
 /* Opens the screen on which the user writes a message to the selected player. */
 // @retail 0x238e42
-void online_message_open_composer(long controller_index, long type)
+void online_message_open_composer(long controller_index, long message_type)
 {
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
 	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index,
 		_window_channel_submenu, k_window_channel_shared_window, 0);
-	switch (type)
+	switch (message_type)
 	{
 	case _message_send_friend_request:
 		parameters.load = xbox_live_message_send_screen_load_friend_request;

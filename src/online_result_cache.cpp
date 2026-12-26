@@ -90,10 +90,10 @@ void online_result_cache_update(void)
 // Gets the address to reach a server of the list at. Only one server is registered at a time, so another
 // index replaces the last one.
 // @retail 0xb3770
-bool online_result_get_address(long index, IN_ADDR *address)
+bool online_result_get_address(long server_index, IN_ADDR *address)
 {
 	bool result = false;
-	if (g_online_result_cache.list.registered_index == index)
+	if (g_online_result_cache.list.registered_index == server_index)
 	{
 		*address = g_online_result_cache.list.registered_address;
 		result = true;
@@ -102,10 +102,10 @@ bool online_result_get_address(long index, IN_ADDR *address)
 	{
 		IN_ADDR converted = { 0 };
 		online_result_registration_clear();
-		if (online_result_register(&g_online_result_cache.list.results[index], &converted))
+		if (online_result_register(&g_online_result_cache.list.results[server_index], &converted))
 		{
 			*address = converted;
-			g_online_result_cache.list.registered_index = index;
+			g_online_result_cache.list.registered_index = server_index;
 			g_online_result_cache.list.registered_address = *address;
 			result = true;
 		}

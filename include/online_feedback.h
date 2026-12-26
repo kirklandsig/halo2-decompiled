@@ -1,5 +1,4 @@
-/* Sends feedback about another player, asks the online service whether it has new content to download, and
-   walks through the downloaded content on the hard disk. */
+/* Xbox Live feedback about another player and the check for new downloads. */
 
 #ifndef ONLINE_FEEDBACK_H
 #define ONLINE_FEEDBACK_H
@@ -7,13 +6,14 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* Sends feedback about the player with the given identifier through an online task that disposes of itself. kind
-   selects the feedback: the first two are praise, the others complaints. */
-void __fastcall online_feedback_send(const XUID *xuid, DWORD controller_index, long kind);
-
-/* Starts the online task that asks for new content; the task or NONE. */
-long __fastcall online_offering_check_new_content(void);
-
+/* Cleared when a check starts and set when the service reports new content. */
 extern bool g_online_offering_has_unseen_downloads;
+
+/* Sends feedback about xuid if a task can start. Kinds 0 and 1 are praise, 2 through 9 are complaints.
+   The task closes itself. */
+void __fastcall online_feedback_send(const XUID *xuid, DWORD controller_index, long feedback_kind);
+
+/* Returns the task checking for new content, or NONE if the check could not start. */
+long __fastcall online_offering_check_new_content(void);
 
 #endif

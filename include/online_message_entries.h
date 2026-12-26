@@ -1,5 +1,5 @@
-/* The records of online messages: the summary the online service gives of a received message, the game's own
-   copy of that summary, and a message the user is writing. */
+/* Xbox Live supplies a summary for each incoming message. The menus keep a copy in the inbox and
+   use a separate draft for outgoing messages. */
 
 #ifndef ONLINE_MESSAGE_ENTRIES_H
 #define ONLINE_MESSAGE_ENTRIES_H
@@ -14,14 +14,13 @@ enum e_online_message_type
 	_online_message_type_game_invite,
 	_online_message_type_clan_invite,
 
-	/* The game passes these on and does nothing with them. */
+	/* The inbox preserves a separate type flag for each of these. */
 	_online_message_type_5,
 	_online_message_type_6,
 	_online_message_type_7
 };
 
-/* What a message says about itself. The service sets the nine lowest, the game adds the rest to its own copy
-   (s_online_message_entry::flags). It copies the ones called service_bit and never reads them. */
+/* The inbox preserves nine service bits, folds the high byte into one flag and adds a message type flag. */
 enum e_online_message_flag
 {
 	_online_message_service_bit_0_flag = 0x1,
@@ -45,7 +44,14 @@ enum e_online_message_flag
 	_online_message_plain_flag = 0x10000      /* no request and no invitation */
 };
 
-/* the eight highest of the service's flags */
+/* The low nine bits and the summary of the high byte precede the message type flags. */
+enum
+{
+	k_online_message_first_type_bit = 10,
+	k_online_message_gamertag_length = 16 /* Includes the terminating zero. */
+};
+
+/* The eight highest service flags. */
 #define k_online_message_service_high_flags 0xff000000
 
 /* What the user writes (s_online_message_block::message_kind). */
@@ -56,62 +62,6 @@ enum e_online_message_kind
 	_online_message_kind_clan_invite,
 	_online_message_kind_game_invite,
 	_online_message_kind_plain
-};
-
-/* the service's summary of a received message; it starts with the sender's XUID */
-struct s_online_message_service_summary
-{
-	long sender_xuid_low;
-	long sender_xuid_high;
-	long sender_xuid_flags;
-	byte type;  /* an e_online_message_type */
-	byte unknownd[3];
-	long context_low;
-	long context_high;
-	long sent_time_low;
-	long sent_time_high;
-	long message_id;
-	/* the service's flags */
-	union
-	{
-		byte low;
-		dword all;
-	};
-	long title_id;
-	short unknown2c;
-	short unknown2e;
-	char name[0x10];
-};
-
-/* the game's copy of a summary; the sender's XUID, an id of 64 bits and its flags, fills the first three
-   fields */
-struct s_online_message_entry
-{
-	long sender_xuid_low;
-	long sender_xuid_high;
-	long sender_xuid_flags;
-	char name[0x10];
-	/* e_online_message_flag */
-	union
-	{
-		dword flags;
-		struct
-		{
-			dword unknown_bits0 : 10;
-			dword is_friend_request : 1;
-			dword is_game_invite : 1;
-			dword is_clan_invite : 1;
-		} flag_bits;
-	};
-	long message_id;
-	long title_id;
-	long context_low;
-	long context_high;
-	long sent_time_low;
-	long sent_time_high;
-	short unknown38;
-	short unknown3a;
-	byte unknown3c[4];
 };
 
 /* What a message can carry besides its summary. online_message_get_details_tag knows seventeen more, up to
@@ -139,7 +89,7 @@ enum e_online_message_property_tag
 	_message_property_tag_clan_name = 0x681
 };
 
-/* How far a message is that is to be sent (s_online_message_block::send_state). */
+/* Progress of an outgoing message (s_online_message_block::send_state). */
 enum e_online_message_send_state
 {
 	_online_message_not_created,
@@ -151,7 +101,62 @@ enum e_online_message_send_state
 
 enum { k_online_message_text_length = 256 };    /* with the zero at the end */
 
-/* a message being written and sent */
+/* One result from the inbox query. The sender's ID and flags together form an XUID. */
+struct s_online_message_service_summary
+{
+	long sender_xuid_low;
+	long sender_xuid_high;
+	long sender_xuid_flags;
+	byte type;  /* an e_online_message_type */
+	byte unknownd[3];
+	long context_low; /* The context holds the clan ID for a clan invitation. */
+	long context_high;
+	long sent_time_low; /* Low half of the FILETIME used to answer invitations. */
+	long sent_time_high;
+	long message_id;
+	/* the service's flags */
+	union
+	{
+		byte low;
+		dword all;
+	};
+	long title_id;
+	short unknown2c; /* Copied to unknown38 in the inbox entry. */
+	short unknown2e; /* Copied to unknown3a in the inbox entry. */
+	char name[k_online_message_gamertag_length];
+};
+
+/* The menus keep the sender's gamertag beside the XUID and test the message type in flags. */
+struct s_online_message_entry
+{
+	long sender_xuid_low;
+	long sender_xuid_high;
+	long sender_xuid_flags;
+	char name[k_online_message_gamertag_length];
+	/* e_online_message_flag */
+	union
+	{
+		dword flags;
+		struct
+		{
+			dword service_flags : k_online_message_first_type_bit;
+			dword is_friend_request : 1;
+			dword is_game_invite : 1;
+			dword is_clan_invite : 1;
+		} flag_bits;
+	};
+	long message_id;
+	long title_id;
+	long context_low; /* The context holds the clan ID for a clan invitation. */
+	long context_high;
+	long sent_time_low; /* Low half of the FILETIME used to answer invitations. */
+	long sent_time_high;
+	short unknown38;
+	short unknown3a;
+	byte unknown3c[4];
+};
+
+/* The composer allocates a draft on the UI heap. The wait screen takes it when sending starts. */
 struct s_online_message_block
 {
 	bool active;
@@ -162,7 +167,7 @@ struct s_online_message_block
 	long voice_recording;  /* the address of the recording, which the message does not own */
 	long voice_size;  /* in bytes */
 	long voice_duration;  /* in milliseconds */
-	long send_task_index;
+	long send_task_index; /* NONE until a send task starts. */
 	long outgoing_message;  /* the service's handle of the message, 0 when there is none */
 };
 

@@ -1,5 +1,4 @@
-/* The online tasks of matchmaking: searching for sessions, listing a session of this machine with the online
-   service, keeping its listing up to date, and reading their results. */
+/* Xbox Live tasks for finding games, listing a host and updating the places available in a session. */
 
 #ifndef ONLINE_MATCHMAKING_H
 #define ONLINE_MATCHMAKING_H
@@ -10,34 +9,35 @@
 struct s_online_match_session_info;
 struct s_range_input;
 
-/* Examines at most the first *capacity search results. */
+/* The cached and downloaded playlist files share a name. Descriptions use a separate path. */
+extern char const g_matchmaking_hopper_cache_filename[];
+extern char const g_matchmaking_hopper_descriptions_path_literal[];
+extern wchar_t const g_matchmaking_hopper_download_filename[];
+
+/* Examines at most *capacity results. Replaces it with the number copied with all seven properties,
+   zero on failure. A rejected result can leave its key, ID, address and slot counts in the first unused slot. */
 void __fastcall online_match_search_get_results(long task_index, s_online_match_session_info *output, word *capacity);
 
-/* Starts a search for up to k_maximum_match_search_results sessions and returns its task, or NONE. online_task_exists returns at most
-   1, so the limit on tasks at the same time never applies, here and when a session is created or
-   updated. */
+/* Starts a search for up to k_maximum_match_search_results games. Returns its task index or NONE.
+   The search, create and update task limits never apply because online_task_exists returns at most one. */
 long __fastcall online_match_search(const s_range_input *input);
 
 /* Starts listing a session with the online service and returns the task, or NONE.
    online_match_session_get_info reads the key and id that the service gives it. */
 long __fastcall online_match_session_create(const s_online_match_session_info *session);
 
-/* Reads the key and id of a session once the task that lists it has ended, and adds this machine's
-   address. */
+/* Returns false only while the task is unfinished. On completion writes the session ID, key and local
+   address or clears info on failure. A missing task returns true and leaves info unchanged. */
 bool __fastcall online_match_session_get_info(long task_index, s_online_match_session_info *info);
 
-/* Starts sending the player counts and properties of a listed session to the online service. Returns the
-   task, or NONE; a session without an id is not listed and gets none. */
+/* Sends slot counts and properties to the service. Returns the task index or NONE on failure or a zero ID. */
 long __fastcall online_match_session_update(const s_online_match_session_info *session);
 
 /* Tells whether a task has ended, and in succeeded whether it did so without an error. A task that is
    gone, or a lost logon, counts as ended without success. */
 bool __fastcall online_task_get_finished(long task_index, bool *succeeded);
 
+/* Advances the task and reports a failure unless the service simply did not know the session. */
 bool __fastcall online_task_continue_failed(long task_index);
-
-extern char const g_matchmaking_hopper_cache_filename[];
-extern char const g_matchmaking_hopper_descriptions_path_literal[];
-extern wchar_t const g_matchmaking_hopper_download_filename[];
 
 #endif

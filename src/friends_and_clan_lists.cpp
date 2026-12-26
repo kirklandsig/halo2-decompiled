@@ -366,21 +366,21 @@ void c_online_task_screen::set_description(long string_handle)
 }
 
 // @retail 0x1a3003
-void c_online_task_screen::set_title_from_block(long block_index, long index)
+void c_online_task_screen::set_title_from_block(long block_index, long string_index)
 {
 	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 0, false);
 
 	if (text)
-		widget_text_show_block_string(block_index, index, text);
+		widget_text_show_block_string(block_index, string_index, text);
 }
 
 // @retail 0x1a301f
-void c_online_task_screen::set_description_from_block(long block_index, long index)
+void c_online_task_screen::set_description_from_block(long block_index, long string_index)
 {
 	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 
 	if (text)
-		widget_text_show_block_string(block_index, index, text);
+		widget_text_show_block_string(block_index, string_index, text);
 }
 
 /* ---- the friends list ---- */

@@ -342,9 +342,9 @@ long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_ref
 // Fills the data for creating an object with defaults. object_index is the object that creates it, or NONE: a
 // biped or vehicle passes on its team and player. Without an owner the owner fields are NONE.
 // @retail 0xb7930
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner)
+void object_placement_set_defaults(void *placement_data, long tag_index, long object_index, s_effect_owner const *owner)
 {
-	s_object_placement_data *placement = (s_object_placement_data *)data;
+	s_object_placement_data *placement = (s_object_placement_data *)placement_data;
 	memset(placement, 0, sizeof(*placement));
 	placement->tag_index = tag_index;
 	placement->model_variant_override = 0;

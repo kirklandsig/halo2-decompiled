@@ -1,5 +1,5 @@
-/* The table of the 13 object types: finding the type of a tag, linking the types and the types they build
-   on in one list at startup, and calling the functions the types have for three events. */
+/* Links object types to their base types at startup and calls their handlers when placing an object
+   or switching map structures. */
 
 #ifndef OBJECT_TYPE_LINKING_H
 #define OBJECT_TYPE_LINKING_H

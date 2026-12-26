@@ -315,16 +315,16 @@ static __forceinline long storage_error(HRESULT error)
 // Starts the task that downloads a file from online storage to a directory; returns an
 // e_online_storage_status.
 // @retail 0xb4810
-long online_storage_download_to_file(long kind, long controller, struct _XUID owner, wchar_t const *filename,
+long online_storage_download_to_file(long owner_kind, long controller, struct _XUID owner, wchar_t const *filename,
 	char const *directory, long *task_out)
 {
 	(void)&controller; // keeps the parameter on the stack, as in the original
 	*task_out = NONE;
 	long result = _online_storage_failed;
-	long facility = storage_facility(kind);
+	long facility = storage_facility(owner_kind);
 	wchar_t path[k_storage_path_length];
 	dword path_size = k_storage_path_length;
-	if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
+	if (online_storage_build_server_path(owner_kind, owner, filename, path, &path_size))
 	{
 		long task_index = online_task_new_if_logged_on();
 		s_online_operation_record *task = online_task_from_index(task_index);
@@ -351,22 +351,22 @@ done:
 
 // Starts the task that downloads a file from online storage to a buffer; returns an e_online_storage_status.
 // @retail 0xb4450
-long online_storage_download_to_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename,
-	byte *buffer, dword size, long *task_out)
+long online_storage_download_to_memory(long owner_kind, long controller, struct _XUID owner, wchar_t const *filename,
+	byte *buffer, dword size_in_bytes, long *task_out)
 {
 	(void)&controller; // keeps the parameter on the stack, as in the original
 	*task_out = NONE;
 	long result = _online_storage_failed;
-	long facility = storage_facility(kind);
+	long facility = storage_facility(owner_kind);
 	wchar_t path[k_storage_path_length];
 	dword path_size = k_storage_path_length;
-	if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
+	if (online_storage_build_server_path(owner_kind, owner, filename, path, &path_size))
 	{
 		long task_index = online_task_new_if_logged_on();
 		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task)
 		{
-			HRESULT status = XOnlineStorageDownloadToMemory(facility, controller, path, buffer, size, 0, 0,
+			HRESULT status = XOnlineStorageDownloadToMemory(facility, controller, path, buffer, size_in_bytes, 0, 0,
 				(XONLINETASK_HANDLE *)&task->handle);
 			if (status >= 0)
 			{
@@ -389,16 +389,16 @@ done:
 // The first two parameters stand in the other order than in the functions beside it, and the task has the same
 // type as a download to a file.
 // @retail 0xb4670
-long online_storage_upload_from_file(long controller, long kind, struct _XUID owner, wchar_t const *filename,
+long online_storage_upload_from_file(long controller, long owner_kind, struct _XUID owner, wchar_t const *filename,
 	char const *directory, long *task_out)
 {
 	(void)&controller; // keeps the parameter on the stack, as in the original
 	*task_out = NONE;
 	long result = _online_storage_failed;
-	long facility = storage_facility(kind);
+	long facility = storage_facility(owner_kind);
 	wchar_t path[k_storage_path_length];
 	dword path_size = k_storage_path_length;
-	if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
+	if (online_storage_build_server_path(owner_kind, owner, filename, path, &path_size))
 	{
 		long task_index = online_task_new_if_logged_on();
 		s_online_operation_record *task = online_task_from_index(task_index);
@@ -429,22 +429,22 @@ long online_storage_upload_from_file(long controller, long kind, struct _XUID ow
 // Starts the task that uploads a buffer to online storage; returns an e_online_storage_status. The errors that
 // are _online_storage_service_error_5 in the other functions are _online_storage_failed here.
 // @retail 0xb42b0
-long online_storage_upload_from_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename,
-	byte *buffer, dword size, long *task_out)
+long online_storage_upload_from_memory(long owner_kind, long controller, struct _XUID owner, wchar_t const *filename,
+	byte *buffer, dword size_in_bytes, long *task_out)
 {
 	long result = _online_storage_failed;
 	*task_out = NONE;
-	long facility = storage_facility(kind);
+	long facility = storage_facility(owner_kind);
 	wchar_t path[k_storage_path_length];
 	dword path_size = k_storage_path_length;
-	if (online_storage_build_server_path(kind, owner, filename, path, &path_size))
+	if (online_storage_build_server_path(owner_kind, owner, filename, path, &path_size))
 	{
 		long task_index = online_task_new_if_logged_on();
 		s_online_operation_record *task = online_task_from_index(task_index);
 		if (task)
 		{
 			FILETIME expiration = { 0, 0 };
-			HRESULT status = XOnlineStorageUploadFromMemory(facility, controller, path, expiration, buffer, size, 0,
+			HRESULT status = XOnlineStorageUploadFromMemory(facility, controller, path, expiration, buffer, size_in_bytes, 0,
 				0, (XONLINETASK_HANDLE *)&task->handle);
 			if (status >= 0)
 			{

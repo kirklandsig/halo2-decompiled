@@ -954,7 +954,7 @@ void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const
 			unit_rider_iterator_begin(&iterator, object->parent_object_index);
 			while (unit_rider_iterator_next(&iterator))
 			{
-				if (iterator.child_short != NONE && iterator.child_index != object_index)
+				if (iterator.parent_seat_index != NONE && iterator.child_index != object_index)
 					last = false;
 			}
 			if (last)
@@ -1680,7 +1680,7 @@ bool __stdcall damage_object_has_riders(long object_index, bool players_only, bo
 		{
 			do
 			{
-				if (iterator.child_short == NONE)
+				if (iterator.parent_seat_index == NONE)
 					continue;
 				if (players_only)
 				{

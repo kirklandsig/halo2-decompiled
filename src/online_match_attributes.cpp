@@ -28,13 +28,13 @@ const XONLINE_ATTRIBUTE_SPEC g_online_match_attribute_spec_table[k_online_match_
 void online_match_properties_from_attributes(s_long7 *properties, const __int64 *attributes)
 {
 	memset(properties, 0, sizeof(s_long7));
-	properties->v[0] = (long)attributes[0];
-	properties->v[1] = (long)attributes[1];
-	properties->v[2] = (long)attributes[2];
-	properties->v[3] = (long)attributes[3];
-	properties->v[4] = (long)attributes[4];
-	properties->v[5] = (long)attributes[5];
-	properties->v[6] = (long)attributes[6];
+	properties->values[0] = (long)attributes[0];
+	properties->values[1] = (long)attributes[1];
+	properties->values[2] = (long)attributes[2];
+	properties->values[3] = (long)attributes[3];
+	properties->values[4] = (long)attributes[4];
+	properties->values[5] = (long)attributes[5];
+	properties->values[6] = (long)attributes[6];
 }
 
 /* From this size on all parties share a flag. */

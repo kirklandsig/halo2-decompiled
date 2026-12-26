@@ -38,10 +38,10 @@ enum
 // Returns the number of models to draw, or zero when hidden. Nonzero query_mode (light
 // and shadow queries) skips vertex lighting and all overlays except camouflage.
 // @retail 0x4bcc0
-short object_render_batch_setup(byte *output, long object_index, real distance, long query_mode,
+short object_render_batch_setup(byte *batch_storage, long object_index, real distance, long query_mode,
 	bool *uses_first_person_models, bool ignores_first_person, signed char *detail_level)
 {
-	s_object_render_batch *batch = (s_object_render_batch *)output;
+	s_object_render_batch *batch = (s_object_render_batch *)batch_storage;
 	short model_count = 0;
 
 	// Only a visible object can use the cached first-person models.
@@ -200,7 +200,7 @@ short object_render_batch_setup(byte *output, long object_index, real distance, 
 					model_count = 0;
 			}
 
-			object_get_variant_sort_levels(object_index, (s_object_render_batch *)output, model_count);
+			object_get_variant_sort_levels(object_index, (s_object_render_batch *)batch_storage, model_count);
 		}
 	}
 	return model_count;

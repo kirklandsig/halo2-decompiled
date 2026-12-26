@@ -1619,9 +1619,9 @@ bool __stdcall vehicle_seat_is_being_boarded(long unit_index, short target_seat)
 	unit_rider_iterator_begin(&iterator, unit_index);
 	while (unit_rider_iterator_next(&iterator) && !result)
 	{
-		if (iterator.child_value == unit_index && iterator.child_short != NONE)
+		if (iterator.parent_index == unit_index && iterator.parent_seat_index != NONE)
 		{
-			s_unit_seat_definition *seat = &UNIT_SEATS(definition)[iterator.child_short];
+			s_unit_seat_definition *seat = &UNIT_SEATS(definition)[iterator.parent_seat_index];
 
 			if (TEST_FIELD_BIT((*(dword *)&seat->flags >> _seat_boarding_bit) & 1) &&
 				*(short *)((byte *)seat + offsetof(s_unit_seat_definition, boarding_target_seat)) == target_seat)
@@ -3082,10 +3082,10 @@ void unit_update_team(long unit_index)
 		}
 		s_unit_record *rider = UNIT_GET(iterator.child_index);
 
-		if (iterator.child_short != NONE && iterator.child_value != NONE)
+		if (iterator.parent_seat_index != NONE && iterator.parent_index != NONE)
 		{
 			s_unit_seat_definition *seat =
-				&UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(iterator.child_value)))[iterator.child_short];
+				&UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(iterator.parent_index)))[iterator.parent_seat_index];
 
 			if (TEST_FIELD_BIT((*(dword *)&seat->flags >> _seat_boarding_bit) & 1))
 			{
@@ -5105,12 +5105,12 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	{
 		s_unit_record *rider = UNIT_GET(iterator.child_index);
 
-		if (iterator.child_short == seat_index && iterator.child_value == vehicle_index)
+		if (iterator.parent_seat_index == seat_index && iterator.parent_index == vehicle_index)
 		{
 			occupied = true;
 			occupant_index = iterator.child_index;
 		}
-		else if (boarding_seat && rider->parent_seat_index == other_seat_index && iterator.child_value == vehicle_index)
+		else if (boarding_seat && rider->parent_seat_index == other_seat_index && iterator.parent_index == vehicle_index)
 		{
 			if (!game_is_team_hostile(unit->team, rider->team))
 			{
@@ -7136,7 +7136,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 	{
 		if (unit->boost_cooldown_time == 0.0f)
 		{
-			real boost_duration = definition->unit.boost.boost_peak_time + definition->unit.boost.boost_rise_power;
+			real boost_duration = definition->unit.boost.boost_peak_time + definition->unit.boost.boost_rise_time;
 			if (boosting)
 			{
 				unit->boost_cycle_time += g_game_time_globals->seconds_per_tick;
@@ -7151,19 +7151,19 @@ bool __stdcall unit_update_control_input(long unit_index)
 			real cooldown;
 			if (boost_duration > unit->boost_cycle_time)
 			{
-				if (definition->unit.boost.boost_rise_power > unit->boost_cycle_time)
+				if (definition->unit.boost.boost_rise_time > unit->boost_cycle_time)
 				{
-					recovery_time = unit->boost_cycle_time / definition->unit.boost.boost_rise_power * definition->unit.boost.boost_fall_power;
+					recovery_time = unit->boost_cycle_time / definition->unit.boost.boost_rise_time * definition->unit.boost.boost_fall_time;
 				}
 				else
 				{
-					recovery_time = definition->unit.boost.boost_fall_power;
+					recovery_time = definition->unit.boost.boost_fall_time;
 				}
-				cooldown = (unit->boost_cycle_time + recovery_time) * definition->unit.boost.dead_time / (definition->unit.boost.boost_fall_power + boost_duration);
+				cooldown = (unit->boost_cycle_time + recovery_time) * definition->unit.boost.dead_time / (definition->unit.boost.boost_fall_time + boost_duration);
 			}
 			else
 			{
-				recovery_time = definition->unit.boost.boost_fall_power;
+				recovery_time = definition->unit.boost.boost_fall_time;
 				cooldown = definition->unit.boost.dead_time;
 			}
 			if (unit_is_controlled_by_actor(unit_index))

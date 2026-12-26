@@ -254,8 +254,8 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 			{
 				result = true;
 				iterator->child_index = index;
-				iterator->child_short = child->parent_seat_index;
-				iterator->child_value = child->parent_index;
+				iterator->parent_seat_index = child->parent_seat_index;
+				iterator->parent_index = child->parent_index;
 				break;
 			}
 		}
@@ -291,8 +291,8 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 				{
 					result = true;
 					iterator->child_index = index;
-					iterator->child_short = child->parent_seat_index;
-					iterator->child_value = child->parent_index;
+					iterator->parent_seat_index = child->parent_seat_index;
+					iterator->parent_index = child->parent_index;
 					break;
 				}
 			}
@@ -320,12 +320,12 @@ bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 
 // Turns the aim and the look of a unit the same way.
 // @retail 0xd0930
-void unit_set_aim_and_look(long object_index, vector3f *vector)
+void unit_set_aim_and_look(long object_index, vector3f *direction)
 {
 	s_object *object = OBJECT_FROM_INDEX(object_index);
 
-	object->desired_aim_direction = *vector;
-	object->desired_look_direction = *vector;
+	object->desired_aim_direction = *direction;
+	object->desired_look_direction = *direction;
 }
 
 // Clears the last parent, seat, player and actor slot received in unit updates.
@@ -902,12 +902,12 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool h
 // Samples the light at a collision without tracing another ray. Returns an e_light_sample_result. The extra pointer
 // to the sample matches the original's code.
 // @retail 0xd2bb0
-long surface_lighting_sample_collision(void *source, s_light_sample *sample)
+long surface_lighting_sample_collision(void *hit, s_light_sample *sample)
 {
 	s_structure_lightmap_triangle triangle;
 	s_light_sample **sample_reference = &sample;
 	long result = _light_sample_without_surface;
-	if (lightmap_triangle_from_collision((s_collision_test_result const *)source, &triangle))
+	if (lightmap_triangle_from_collision((s_collision_test_result const *)hit, &triangle))
 		result = surface_lighting_sample_triangle(&triangle, *sample_reference, 0, 0);
 	return result;
 }
@@ -1162,7 +1162,7 @@ real g_object_lighting_fill_turn_degrees = 5.0f;
 // lighting tag of the scenario takes precedence over that of the globals. Without an entry for the kind of object
 // fixed numbers are used, with a brighter ambient color for bipeds, vehicles and weapons.
 // @retail 0xd4080
-void object_lighting_build_record(long type, s_light_sample const *sample, long takes_several_samples, s_lighting_record *record)
+void object_lighting_build_record(long object_type, s_light_sample const *sample, long takes_several_samples, s_lighting_record *record)
 {
 	// takes_several_samples has no effect. Its reads, the temporary values and the order of terms match the
 	// original's code.
@@ -1173,7 +1173,7 @@ void object_lighting_build_record(long type, s_light_sample const *sample, long 
 	vector3f const *direction = &sample->direction;
 	real length = magnitude3d(direction);
 	bool is_brighter = false;
-	if (type == _object_kind_biped || type == _object_kind_vehicle || type == _object_kind_weapon)
+	if (object_type == _object_kind_biped || object_type == _object_kind_vehicle || object_type == _object_kind_weapon)
 		is_brighter = true;
 	vector3f normal = *direction;
 	real length_squared = basis_dot_xzy(&normal, &normal);
@@ -1187,7 +1187,7 @@ void object_lighting_build_record(long type, s_light_sample const *sample, long 
 		block = (s_lighting_parameters_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 	else
 		block = (s_lighting_parameters_tag *)g_tag_instances[g_globals_tag->lighting_parameters_index & 0xffff].bytes;
-	bool found = block && object_lighting_apply_parameters(type, sample, block, record, &surface_color, &light_color);
+	bool found = block && object_lighting_apply_parameters(object_type, sample, block, record, &surface_color, &light_color);
 	if (!found)
 	{
 		// Use the sampled color directly. The fallback steepness limit goes to the angle routine unchanged.

@@ -59,7 +59,7 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_online_messag
 // Friends excludes clan invitations, Clan excludes friend requests, and Recent Players and Postgame
 // require a game invitation. The default mode excludes both friend requests and clan invitations.
 // @retail 0x8e7e0
-bool online_messages_find_from(const XUID *sender, DWORD controller_index, long menu_mode)
+bool online_messages_find_from(const XUID *sender, DWORD controller_index, long message_kind)
 {
 	bool found = false;
 	s_online_message_entry entries[k_maximum_messages];
@@ -70,9 +70,9 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 	{
 		s_online_message_entry *entry = &entries[i];
 		if (*(ULONGLONG *)&entry->sender_xuid_low == sender->qwUserID &&
-			(menu_mode == _online_message_kind_friend_request || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
-			(menu_mode == _online_message_kind_clan_invite || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
-			(menu_mode != _online_message_kind_game_invite && menu_mode != _online_message_kind_plain ||
+			(message_kind == _online_message_kind_friend_request || !TEST_FIELD_BIT(entry->flag_bits.is_friend_request)) &&
+			(message_kind == _online_message_kind_clan_invite || !TEST_FIELD_BIT(entry->flag_bits.is_clan_invite)) &&
+			(message_kind != _online_message_kind_game_invite && message_kind != _online_message_kind_plain ||
 				TEST_FIELD_BIT(entry->flag_bits.is_game_invite)))
 		{
 			found = true;
