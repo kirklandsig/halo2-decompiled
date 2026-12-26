@@ -7,11 +7,6 @@
 #include "ai_assault_and_references.h"
 #include "props.h"
 
-enum
-{
-	_behavior_cover_melee = 0x32
-};
-
 short g_actor_assault_and_release_done = NONE;
 short g_actor_assault_and_release_continue = k_actor_result_continue;
 

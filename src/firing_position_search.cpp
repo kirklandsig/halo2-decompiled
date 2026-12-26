@@ -79,8 +79,6 @@ enum
 #define k_firing_position_perch_or_standing_mask 0x60
 #define k_area_vehicle_flag 1
 #define k_area_perch_bit 1
-#define k_order_target_player_flag 0x10
-#define k_order_use_squad_areas_flag 0x20
 #define k_all_area_types_mask 15
 #define k_movement_perch_bit 4
 #define k_target_path_distance_limit_squared 400.0f
@@ -465,20 +463,6 @@ bool firing_position_evaluate_fallback(long actor_index, s_firing_position_searc
 	return position->is_valid;
 }
 
-struct s_squad_iterator
-{
-	short squad_index;
-	short current;
-	short next;
-	short palette_index;
-	word flags;
-	bool flag_a;
-	bool flag_b;
-	bool flag_c;
-	byte unknown0d[3];
-	void *definition;
-};
-
 // Tells whether the areas of the actor's squad hold a firing position within radius of the point. If
 // path_distance is above 0, the path there must be shorter than that. For a flying actor there must be a
 // clear flight instead, from 0.1 units above the point.
@@ -516,7 +500,7 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 		squad_begin_area_search(&iterator, (short)actor->squad_index, k_all_area_types_mask, actor->vehicle_index != NONE);
 		while (!result && squad_find_next_area(&iterator) != NONE)
 		{
-			s_candidate_block *block = &(g_scenario->candidate_zones)[(word)iterator.palette_index];
+			s_candidate_block *block = &(g_scenario->candidate_zones)[(word)iterator.zone_index];
 			s_candidate_range *range = &block->ranges[iterator.current];
 			for (short index = range->first; index < range->first + range->count; ++index)
 			{
@@ -716,11 +700,6 @@ done:
 
 #include "props.h"
 #include "ai_clumps.h"
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state) {}
-};
 
 // Sets up the target, movement limits and lines of fire used to score positions. The default travel
 // limit is 80 units for positive steering modes, 30 for flying actors and 15 otherwise.

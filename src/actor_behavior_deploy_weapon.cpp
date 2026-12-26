@@ -22,8 +22,7 @@
 
 enum
 {
-	k_deployment_point_set_flag = 2,
-	k_deployment_exclusion_count = 4
+	k_deployment_point_set_flag = 2
 };
 
 #define k_deployment_maximum_range 25.0f
@@ -34,34 +33,6 @@ enum
 
 // Repeat the declaration so the original compiler inlines the lookup here.
 __forceinline s_scenario_script_point *scenario_script_point_get(long reference);
-
-// Only the automatic search skips points the actor could not reach.
-struct s_weapon_deployment_state
-{
-	bool was_deployment_accepted;
-	byte unknown01[3];
-	long deployed_weapon_index;
-	point3f facing;
-	bool has_facing;
-	bool has_script_point;
-	byte unknown16[2];
-	long script_point_reference;
-	long excluded_positions[k_deployment_exclusion_count];
-	short excluded_count;
-	byte unknown2e[0x34 - 0x2e];
-};
-
-// The command script supplies its point in this slot before the behavior starts.
-struct s_slot_82
-{
-	s_slot_header header;
-	s_weapon_deployment_state deployment;
-};
-
-CHECK_SIZE(s_slot_82, sizeof(s_slot));
-CHECK_OFFSET(s_slot_82, deployment.deployed_weapon_index, 0x10);
-CHECK_OFFSET(s_slot_82, deployment.excluded_positions, 0x28);
-CHECK_OFFSET(s_slot_82, deployment.excluded_count, 0x38);
 
 real g_actor_behavior_deploy_max_range = k_deployment_maximum_range;
 
@@ -232,7 +203,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded_pos
 
 // Saves a valid point from the command script as the requested deployment position.
 // @retail 0x1c1080
-void actor_deployment_set_script_point(s_slot_82 *state, long reference)
+void actor_deployment_set_script_point(s_deploy_weapon_slot_state *state, long reference)
 {
 	if (command_script_point_is_valid(reference))
 	{
@@ -259,7 +230,7 @@ short __stdcall actor_behavior_deploy_weapon_priority(long actor_index)
 // @retail 0x1c10f0
 bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot)
 {
-	s_slot_82 *state = (s_slot_82 *)slot_state_get(slot);
+	s_deploy_weapon_slot_state *state = (s_deploy_weapon_slot_state *)slot_state_get(slot);
 	s_actor_view *actor = actor_get(actor_index);
 	// Keep the second lookup and the split stores for the original compiler.
 	s_actor_view *movement_actor = actor_get(actor_index);
@@ -430,7 +401,7 @@ done:
 // @retail 0x1c14b0
 void __stdcall actor_behavior_deploy_weapon_control(long actor_index, s_slot *slot)
 {
-	s_slot_82 *state = (s_slot_82 *)slot;
+	s_deploy_weapon_slot_state *state = (s_deploy_weapon_slot_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (actor->route_status == k_route_arrived && state->deployment.has_facing)
@@ -446,7 +417,7 @@ void __stdcall actor_behavior_deploy_weapon_control(long actor_index, s_slot *sl
 // @retail 0x1c1520
 void __stdcall actor_behavior_clear_matching_slot_index(long actor_index, s_slot *slot, long index)
 {
-	s_slot_82 *state = (s_slot_82 *)slot;
+	s_deploy_weapon_slot_state *state = (s_deploy_weapon_slot_state *)slot;
 
 	if (state->deployment.deployed_weapon_index == index)
 	{

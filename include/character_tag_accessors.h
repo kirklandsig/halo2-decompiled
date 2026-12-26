@@ -348,6 +348,24 @@ struct s_character_tracking_settings
 CHECK_SIZE(s_character_tracking_settings, 0x14);
 CHECK_OFFSET(s_character_tracking_settings, minimum_inspection_distance, 0xc);
 
+// The grace period postpones the distance check. All durations are in seconds.
+struct s_character_search_settings
+{
+	byte unknown00[4];
+	real minimum_grace_time;
+	real maximum_grace_time;
+	real minimum_search_time;
+	real maximum_search_time;
+	real maximum_target_displacement;
+	byte unknown18[4];
+	real minimum_suppression_grace_time;
+	real maximum_suppression_grace_time;
+};
+CHECK_SIZE(s_character_search_settings, 0x24);
+CHECK_OFFSET(s_character_search_settings, maximum_target_displacement, 0x14);
+CHECK_OFFSET(s_character_search_settings, minimum_suppression_grace_time, 0x1c);
+CHECK_OFFSET(s_character_search_settings, maximum_suppression_grace_time, 0x20);
+
 /* Retreat triggers use the threat thresholds and loss chances. On foot the actor
    can weave as it withdraws and switch weapons for the retreat animation. */
 struct s_character_retreat_settings

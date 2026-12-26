@@ -22,10 +22,6 @@
 
 enum
 {
-	_behavior_swarm_attack = 0x73,
-	_behavior_swarm_hold_distance = 0x74,
-	_behavior_swarm_claim_body = 0x75,
-	_behavior_swarm_scatter = 0x76,
 
 	_swarm_order_attack = 1,
 	_swarm_order_hold_distance = 3,

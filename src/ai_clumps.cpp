@@ -90,23 +90,6 @@ __declspec(noinline) void clump_regroup_all();
 
 PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator);
 
-// An inactive AI has no clumps to visit.
-struct s_clump_datum_walk
-{
-	s_data_datum_iterator iterator;
-	long clump_index;
-};
-
-static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
-{
-	if (g_ai_shared_state->active)
-	{
-		iterator->iterator.data = g_clumps;
-		iterator->iterator.index = NONE;
-		iterator->iterator.datum_index = NONE;
-	}
-}
-
 /* All three steps return the next clump, or NULL at the end or while the AI is inactive. The same step stands here
    three times, with more or less of it inlined, to match the original's code. */
 PRIVATE __forceinline byte *clump_datum_walk_next(s_clump_datum_walk *iterator, bool active)

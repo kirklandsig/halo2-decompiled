@@ -14,7 +14,6 @@ enum
 	k_regroup_states = 0x7f8, // Alert states 3 through 9 on foot.
 	k_regroup_minimum_participants = 2,
 	k_regroup_maximum_participants = 3,
-	k_regroup_invitation_priority = 3,
 	_dialogue_regroup = 0x86
 };
 
@@ -213,7 +212,7 @@ short __stdcall actor_behavior_cover_regroup_invite(long actor_index, long joint
 			real distance;
 			short ticks;
 			if (other != actor && actor_ally_is_leaving_cover(actor_index, iterator.index, &distance, &ticks) &&
-				joint_add_candidate(joint_index, iterator.index, k_regroup_invitation_priority,
+				joint_add_candidate(joint_index, iterator.index, k_joint_invitation_priority,
 					1.0f / (distance * k_regroup_ticks_per_distance + (real)ticks)))
 			{
 				count++;
@@ -257,7 +256,7 @@ void __stdcall actor_behavior_cover_regroup_control(long actor_index, s_slot *sl
 	}
 	if (other_unit_index != NONE)
 	{
-		actor->looking_mode = k_behavior_look_requested;
+		actor->looking_mode = _actor_look_requested;
 		actor->looking_direction_type = _actor_direction_object;
 		actor->looking_target.object_index = other_unit_index;
 		actor->unknown444 = NONE;

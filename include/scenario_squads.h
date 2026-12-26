@@ -226,6 +226,12 @@ CHECK_OFFSET(s_order_area_switch, count, 0x4);
 CHECK_OFFSET(s_order_area_switch, short_count, 0x4);
 CHECK_OFFSET(s_order_area_switch, entries, 0x8);
 
+enum
+{
+	k_order_target_player_flag = 0x10,
+	k_order_use_squad_areas_flag = 0x20
+};
+
 /* A scenario order sets the squad's style, alertness and areas. Its flags can protect it from group
    orders, keep the squad awake, target a player or borrow another squad's areas. */
 struct s_scenario_order

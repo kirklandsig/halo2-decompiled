@@ -79,7 +79,7 @@ enum
 
 enum
 {
-	_search_inactive = 0,
+	_search_last_known_position = 0,
 	_search_investigation_point = 1
 };
 
@@ -249,6 +249,7 @@ struct s_prop_tracking_view
 	bool needs_search_restart;
 	bool needs_joint_search_restart;
 	byte unknown6e[2];
+	/* s_sighting_view copies the mode and investigation point together. */
 	short search_mode;
 	/* An investigation point can move with an object. Only a world point keeps its cluster. */
 	short investigation_cluster_index;
@@ -285,6 +286,7 @@ CHECK_OFFSET(s_prop_tracking_view, enemy_attention, 0x54);
 CHECK_OFFSET(s_prop_tracking_view, investigation_cluster_index, 0x72);
 CHECK_OFFSET(s_prop_tracking_view, investigation_sector_index, 0x74);
 CHECK_OFFSET(s_prop_tracking_view, investigation_destination, 0x78);
+CHECK_OFFSET(s_prop_tracking_view, search_direction, 0x94);
 
 /* One of 256 shared observations in g_props. The clump shares search history and callouts
    so that another actor can pick up the search without repeating them. */

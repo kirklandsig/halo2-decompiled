@@ -18,8 +18,7 @@ enum
 	k_stalk_priority = 3,
 	k_stalk_target_change_alert_state = 4,
 	k_stalk_states = 0x780,
-	k_stalk_minimum_participants = 1,
-	k_is_joint_behavior = 1
+	k_stalk_minimum_participants = 1
 };
 
 #define k_stalk_minimum_distance 1.6f
@@ -270,7 +269,7 @@ s_slot_handler_2x g_actor_behavior_stalk =
 		{
 			_behavior_stalk, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 			actor_behavior_stalk_priority, actor_behavior_stalk_evaluate, joint_initiate, joint_leave, NONE, {0},
-			0, 0, actor_behavior_stalk_release, 0, 0, 0, k_is_joint_behavior
+			0, 0, actor_behavior_stalk_release, 0, 0, 0, k_behavior_is_joint
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},

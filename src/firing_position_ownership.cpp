@@ -202,20 +202,6 @@ inline long firing_position_lookup_claimant(s_reference reference)
 	return result;
 }
 
-struct s_squad_iterator
-{
-	short squad_index;
-	short current;
-	short next;
-	short palette_index;
-	word flags;
-	bool uses_vehicle_areas;
-	bool unknown0b;
-	bool ignores_vehicle_filter;
-	byte unknown0d[3];
-	s_scenario_order *definition;
-};
-
 // Tests the actor's squad areas. Even when default areas are excluded here, squad_begin_area_search restores them if
 // the order has no preferred areas. Reading exclude_default_areas through a pointer matches the original's code.
 // @retail 0x262590
@@ -235,7 +221,7 @@ bool squad_has_firing_position(long actor_index, s_reference reference, bool exc
 		squad_begin_area_search(&iterator, (short)actor->squad_index, area_types, actor->vehicle_index != NONE);
 		while (squad_find_next_area(&iterator) != NONE)
 		{
-			result = firing_position_is_in_area(iterator.palette_index, iterator.current, reference);
+			result = firing_position_is_in_area(iterator.zone_index, iterator.current, reference);
 			if (result)
 				break;
 		}

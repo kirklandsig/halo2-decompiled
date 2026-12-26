@@ -5,10 +5,34 @@
 #define SQUAD_MANAGEMENT_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
-struct s_squad_iterator;
 struct s_scenario_order;
 struct s_squad_order_view;
+
+/* squad_find_next_area updates both indices before returning the area. Use the unsigned
+   zone index for the scenario lookup and the signed one when saving the choice. */
+struct s_squad_iterator
+{
+	short squad_index;
+	short current;
+	short next; /* NONE at the end. */
+	union
+	{
+		short zone_index;
+		word unsigned_zone_index;
+	};
+	short flags;
+	bool uses_vehicle_areas;
+	bool unknown0b;
+	bool ignores_vehicle_filter;
+	byte unknown0d[3];
+	s_scenario_order *definition;
+};
+CHECK_OFFSET(s_squad_iterator, current, 2);
+CHECK_OFFSET(s_squad_iterator, zone_index, 6);
+CHECK_OFFSET(s_squad_iterator, definition, 0x10);
+CHECK_SIZE(s_squad_iterator, 0x14);
 
 /* Empties both pools, creates the squads and groups that the scenario defines and links them into their
    hierarchy. */
@@ -42,7 +66,7 @@ bool __fastcall squad_can_activate(long squad_index);
    actor_on_projectile_impact exceeds six. */
 long __fastcall actor_has_obstructed_fire(long actor_index);
 
-/* Return the next area index and set palette_index to its zone, or return NONE at the end.
+/* Return the next area index and set zone_index to its zone, or return NONE at the end.
    With a target, use its selected areas and ignore the order type mask. The vehicle filter
    still applies. Even a zero target area count lets the walk examine the first slot. */
 short __fastcall squad_find_next_area(s_squad_iterator *iterator);

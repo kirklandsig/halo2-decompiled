@@ -59,13 +59,6 @@ enum
 
 enum
 {
-	_slot_state_running = 0,
-	_slot_state_stopped = 1,
-	_slot_state_failed = 2
-};
-
-enum
-{
 	_insertion_first = 0,
 	_insertion_before = 1,
 	_insertion_replace = 2,
@@ -513,7 +506,7 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 	short result = g_actor_behavior_result_none;
 	short selected = NONE;
 
-	if (child_slot->state == _slot_state_running && ACTION_ID_VALID(child_slot->type) && slot->child_index != NONE && ACTION_HANDLER_ENABLED(child_slot->type))
+	if (child_slot->state == _slot_running && ACTION_ID_VALID(child_slot->type) && slot->child_index != NONE && ACTION_HANDLER_ENABLED(child_slot->type))
 	{
 		s_slot_handler *handler = g_actor_behavior_handler_table[child_slot->type];
 		short evaluation_result;
@@ -530,7 +523,7 @@ short actor_behavior_evaluate_child(long owner_index, short slot_index, long arg
 		}
 		else
 		{
-			child_slot->state = _slot_state_stopped;
+			child_slot->state = _slot_stopped;
 			if (ACTION_ID_VALID(evaluation_result))
 			{
 				if (ACTION_HANDLER_ENABLED(evaluation_result))
@@ -992,7 +985,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			level--;
 			continue;
 		}
-		if (current->state == _slot_state_stopped)
+		if (current->state == _slot_stopped)
 		{
 			handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 			level--;
@@ -1008,7 +1001,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			else
 			{
 				handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
-				current->state = _slot_state_failed;
+				current->state = _slot_failed;
 				level--;
 			}
 		}
@@ -1061,7 +1054,7 @@ void __stdcall actor_behavior_run_decision_step(long actor_index)
 			}
 			next_handler->disabled_decision_stamp = g_actor_behavior_decision_stamp;
 			/* With no level left, start_level is NONE and this writes in front of the first slot. */
-			(start_level < k_behavior_stack_depth ? &owner->slots[start_level] : NULL)->state = _slot_state_failed;
+			(start_level < k_behavior_stack_depth ? &owner->slots[start_level] : NULL)->state = _slot_failed;
 		}
 	}
 	if (started)

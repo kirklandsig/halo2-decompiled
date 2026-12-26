@@ -58,26 +58,6 @@ enum
 #define k_regroup_initial_distance 50.0f
 #define k_regroup_arrival_radius 1.5f
 
-/* The body-visit start callbacks clear only this part of the slot, through the radius. */
-struct s_actor_body_visit_state
-{
-	long prop_ref_index;
-	short wait_ticks;
-	short timeout_ticks;
-	short unknown08; // Both visits set this to 2. The group callbacks leave it alone.
-	bool vocalized;
-	bool has_move_goal;
-	bool arrived;
-	bool can_regroup;
-	byte unknown0e[2];
-	s_path_node_position destination;
-	long sector_index;
-	real radius;
-};
-CHECK_SIZE(s_actor_body_visit_state, 0x28);
-CHECK_OFFSET(s_actor_body_visit_state, destination, 0x10);
-CHECK_OFFSET(s_actor_body_visit_state, radius, 0x24);
-
 struct s_regroup_slot
 {
 	s_slot_header header;
@@ -105,19 +85,19 @@ inline void actor_request_unit_vocalization(long actor_index, short callout_type
 // @retail 0x1b3590
 short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_visit_ally_body_slot_state *state = (s_visit_ally_body_slot_state *)slot;
+	s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (state->prop_ref_index == NONE)
+	if (state->visit.prop_ref_index == NONE)
 	{
 		result = g_actor_behavior_result_none;
 	}
-	else if ((state->has_move_goal && actor_get(actor_index)->route_status == k_route_arrived) || state->arrived)
+	else if ((state->visit.has_move_goal && actor_get(actor_index)->route_status == k_route_arrived) || state->visit.arrived)
 	{
-		if (--state->wait_ticks <= 0)
+		if (--state->visit.wait_ticks <= 0)
 			result = g_actor_behavior_result_none;
 	}
-	else if (--state->timeout_ticks <= 0)
+	else if (--state->visit.timeout_ticks <= 0)
 	{
 		result = g_actor_behavior_result_none;
 	}
@@ -129,19 +109,19 @@ short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slo
 bool __stdcall actor_behavior_body_visit_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_visit_ally_body_slot_state *state = (s_visit_ally_body_slot_state *)slot_state_get(slot);
+	s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot_state_get(slot);
 	bool result = true;
 
-	if (actor->can_update_path && !state->has_move_goal)
+	if (actor->can_update_path && !state->visit.has_move_goal)
 	{
-		if (state->sector_index != NONE)
-			result = actor_set_point_goal(actor_index, &state->destination, state->sector_index, NONE, false);
+		if (state->visit.sector_index != NONE)
+			result = actor_set_point_goal(actor_index, &state->visit.destination, state->visit.sector_index, NONE, false);
 		else
 			result = false;
 		if (result)
 		{
 			actor->arrival_radius_override = k_body_arrival_radius;
-			state->has_move_goal = true;
+			state->visit.has_move_goal = true;
 		}
 	}
 	return result;
@@ -197,10 +177,10 @@ short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slo
 
 	if (result == g_actor_behavior_result_continue)
 	{
-		s_visit_ally_body_slot_state *state = (s_visit_ally_body_slot_state *)slot;
+		s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot;
 
-		if (actor_get(actor_index)->prop_ref_index != state->prop_ref_index && state->prop_ref_index != NONE)
-			actor_change_combat_focus(state->prop_ref_index, actor_index);
+		if (actor_get(actor_index)->prop_ref_index != state->visit.prop_ref_index && state->visit.prop_ref_index != NONE)
+			actor_change_combat_focus(state->visit.prop_ref_index, actor_index);
 	}
 	return result;
 }
@@ -216,7 +196,7 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = (s_prop_node_view *)datum_get_inlined(g_prop_references, actor->prop_ref_index);
-		s_path_node_position *target = &((s_visit_ally_body_slot_state *)slot)->destination;
+		s_path_node_position *target = &((s_postcombat_slot_state *)slot)->visit.destination;
 		real distance_squared;
 
 		if (target->output_index == NONE)
@@ -237,20 +217,20 @@ void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volat
 		}
 		actor->aiming_mode = _actor_aim_while_moving;
 		actor->aiming_direction_type = _actor_direction_target;
-		actor->looking_mode = k_behavior_look_requested;
+		actor->looking_mode = _actor_look_requested;
 		actor->looking_direction_type = _actor_direction_target;
 		actor->unknown444 = NONE;
 		if (distance_squared < k_enemy_body_fire_distance_squared)
 		{
-			s_visit_ally_body_slot_state *state;
+			s_postcombat_slot_state *state;
 
 			actor->wants_to_fire = true;
 			actor->wants_weapon_raised = true;
-			state = (s_visit_ally_body_slot_state *)slot;
-			if (!state->vocalized && node)
+			state = (s_postcombat_slot_state *)slot;
+			if (!state->visit.vocalized && node)
 			{
 				ai_dialogue_request_actor_line(_dialogue_enemy_body, actor_index, NULL, node->object_index, NONE);
-				state->vocalized = true;
+				state->visit.vocalized = true;
 			}
 		}
 	}
@@ -423,10 +403,10 @@ bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 // @retail 0x1b4310
 short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slot, bool active)
 {
-	s_visit_ally_body_slot_state *state = (s_visit_ally_body_slot_state *)slot;
+	s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
 
-	if (state->can_regroup)
+	if (state->visit.can_regroup)
 		result = _behavior_after_combat_allies;
 	return result;
 }
@@ -448,9 +428,9 @@ short __stdcall actor_behavior_postcombat_priority(long actor_index)
 // @retail 0x1b4480
 void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 {
-	s_visit_ally_body_slot_state *state = (s_visit_ally_body_slot_state *)slot;
+	s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot;
 
-	state->sector_index = NONE;
+	state->visit.sector_index = NONE;
 }
 
 // Here wait_ticks counts up to the casualty callout while timeout_ticks counts down to the allies phase.
@@ -460,19 +440,19 @@ void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_visit_ally_body_slot_state *state = (s_visit_ally_body_slot_state *)&actor->slots[level];
-	state->wait_ticks++;
-	state->timeout_ticks--;
+	s_postcombat_slot_state *state = (s_postcombat_slot_state *)&actor->slots[level];
+	state->visit.wait_ticks++;
+	state->visit.timeout_ticks--;
 	short result = actor_behavior_postcombat_choose(actor_index, level, candidate_slot);
-	if (state->timeout_ticks <= 0)
+	if (state->visit.timeout_ticks <= 0)
 	{
-		*(volatile short *)&state->timeout_ticks = 0;
-		if (((volatile s_visit_ally_body_slot_state *)state)->header.child_index != NONE &&
+		*(volatile short *)&state->visit.timeout_ticks = 0;
+		if (((volatile s_postcombat_slot_state *)state)->header.child_index != NONE &&
 			actor->slots[level + 1].type == _behavior_hold_position)
-			state->can_regroup = true;
+			state->visit.can_regroup = true;
 	}
-	if (state->wait_ticks >= g_game_time_globals->ticks_per_second * k_postcombat_callout_seconds &&
-		!state->vocalized && actor->clump_index != NONE)
+	if (state->visit.wait_ticks >= g_game_time_globals->ticks_per_second * k_postcombat_callout_seconds &&
+		!state->visit.vocalized && actor->clump_index != NONE)
 	{
 		/* Light losses are below a fifth of the clump's side, heavy four fifths or more, moderate between. */
 		short callout_type;
@@ -489,7 +469,7 @@ short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short
 			break;
 		}
 		ai_dialogue_request_actor_line(callout_type, actor_index, NULL, NONE, NONE);
-		state->vocalized = true;
+		state->visit.vocalized = true;
 	}
 	return result;
 }
@@ -498,13 +478,13 @@ short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short
 // @retail 0x1b4490
 bool __stdcall actor_behavior_postcombat_allies_start(long actor_index, s_slot *slot)
 {
-	s_visit_ally_body_slot_state *state = (s_visit_ally_body_slot_state *)slot;
+	s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot;
 	s_actor_view *actor = actor_get(actor_index);
 
-	state->wait_ticks = 0;
-	state->vocalized = false;
-	state->prop_ref_index = actor->prop_ref_index;
-	state->can_regroup = false;
+	state->visit.wait_ticks = 0;
+	state->visit.vocalized = false;
+	state->visit.prop_ref_index = actor->prop_ref_index;
+	state->visit.can_regroup = false;
 	return true;
 }
 
@@ -610,7 +590,7 @@ s_slot_handler_0 g_actor_behavior_inspect_trigger =
 static c_slot_mask_initializer actor_inspect_trigger_initialize_mask(
 	g_actor_behavior_inspect_trigger.mask, g_actor_behavior_inspect_trigger_mask);
 
-long g_actor_behavior_grenade_probe_trigger_mask = k_grenade_probe_or_vehicle_states;
+long g_actor_behavior_grenade_probe_trigger_mask = k_grenade_on_foot_mask;
 
 s_slot_handler_0 g_actor_behavior_grenade_probe =
 {

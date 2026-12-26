@@ -113,8 +113,8 @@ CHECK_OFFSET(s_character_crouch_thresholds, crouch_threshold, 4);
 
 /* Draw from 0 to 1 with the deterministic seed. Keep the macro to match the original's code. */
 #define AI_RANDOM_REAL() \
-	(g_random_seeds->deterministic_seed = 1664525 * g_random_seeds->deterministic_seed + 1013904223, \
-	(real)(g_random_seeds->deterministic_seed >> 16) * (1.f / 65535.f))
+	(g_random_seeds->deterministic_seed = (int)k_random_multiplier * g_random_seeds->deterministic_seed + (int)k_random_increment, \
+	(real)(g_random_seeds->deterministic_seed >> (int)k_random_result_shift) * k_slot_random_scale)
 
 short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
@@ -403,7 +403,7 @@ s_slot_handler_2x g_actor_behavior_joint_rally =
 		{
 			_behavior_joint_rally, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 			actor_behavior_priority_high, actor_behavior_joint_rally_evaluate, joint_initiate, joint_leave, NONE, {0},
-			0, 0, 0, 0, 0, 0, k_joint_behavior_flag
+			0, 0, 0, 0, 0, 0, k_behavior_is_joint
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},
@@ -421,7 +421,7 @@ s_slot_child g_actor_behavior_retreat_wait_child_table[] =
 	{_behavior_joint_rally, k_reconsider_child_flag, _rally_retry_timer, {0}, k_rally_retry_seconds, 0, 0},
 };
 
-long g_actor_behavior_retreat_wait_mask = k_retreat_wait_states;
+long g_actor_behavior_retreat_wait_mask = k_alert_states_2_to_9;
 
 s_slot_handler_1 g_actor_behavior_retreat_wait =
 {
@@ -557,7 +557,7 @@ short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot 
 	return g_actor_behavior_result_none;
 }
 
-long g_actor_behavior_vehicle_grenade_trigger_mask = k_grenade_probe_or_vehicle_states;
+long g_actor_behavior_vehicle_grenade_trigger_mask = k_grenade_on_foot_mask;
 
 s_slot_handler_0 g_actor_behavior_vehicle_grenade =
 {

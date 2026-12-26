@@ -25,6 +25,7 @@
 #include "actor_styles.h"
 #include "actor_threat_assessment.h"
 #include "actor_behavior_follow_leader.h"
+#include "scenario_squads.h"
 #include "squads.h"
 #include "fullscreen_passes.h"
 #include "firing_position_geometry.h"
@@ -116,8 +117,6 @@ enum e_aim_origin_mode
 #define k_firing_position_cluster_lookup_flag 8
 #define k_firing_position_cover_flag 0x10
 #define k_pathfinding_edge_cover_flag 8
-#define k_order_target_player_flag 0x10
-#define k_order_use_linked_squad_flag 0x20
 #define k_character_movement_stay_near_allies_flag 4
 
 #define k_real_epsilon 0.0001f
@@ -1255,11 +1254,11 @@ void __stdcall firing_position_score_squad_spacing(
 	if (actor->squad_index != NONE)
 	{
 		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & k_datum_index_mask) * sizeof(s_squad_datum));
-		s_scenario_order_follow_view *order = squad->order_index != NONE ?
-			&((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index] : NULL;
+		s_scenario_order *order = squad->order_index != NONE ?
+			&g_scenario->orders[squad->order_index] : NULL;
 
 		if (order && ((order->flags & k_order_target_player_flag) ||
-			((order->flags & k_order_use_linked_squad_flag) && order->linked_squad_index != NONE)) &&
+			((order->flags & k_order_use_squad_areas_flag) && order->area_squad_index != NONE)) &&
 			squad->target_object_index != NONE &&
 			!game_is_team_hostile(actor->team, object_get(squad->target_object_index)->team))
 		{

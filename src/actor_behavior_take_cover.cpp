@@ -22,6 +22,7 @@
 #include "vector_products.h"
 
 #include "actor_behavior_take_cover.h"
+#include "actor_behavior_cover_triggers.h"
 #include "vocalization_selection.h"
 #include "actor_state_and_controls.h"
 #include "character_tag_accessors.h"
@@ -90,42 +91,6 @@ enum
 #define k_cover_pull_weight 10.0f
 #define k_cover_attractor_radius 3.0f
 
-// Cover and peek share this state. Starting a peek replaces the remaining cover time.
-struct s_actor_cover_state
-{
-	bool is_initialized;
-	bool needs_position;
-	short ticks;
-	bool is_in_cover;
-	byte unknown05;
-	bool is_ready_to_leave;
-	bool has_facing;
-	vector3f facing;
-	short dialogue_delay_ticks;
-	short exposure_grace_ticks;
-	bool waits_indefinitely;
-	bool has_pose;
-	byte unknown1a[2];
-	s_path_node_position point;
-	union { char pose_type; signed char signed_pose_type; };
-	bool should_keep_pose;
-	bool was_pose_accepted;
-	bool has_requested_reload;
-	byte unknown30[0x34 - 0x30];
-};
-CHECK_SIZE(s_actor_cover_state, 0x34);
-CHECK_OFFSET(s_actor_cover_state, is_in_cover, 4);
-CHECK_OFFSET(s_actor_cover_state, point, 0x1c);
-CHECK_OFFSET(s_actor_cover_state, pose_type, 0x2c);
-
-struct s_cover_slot
-{
-	s_slot_header header;
-	s_actor_cover_state cover;
-};
-CHECK_SIZE(s_cover_slot, 0x40);
-CHECK_OFFSET(s_cover_slot, cover, 0xc);
-
 struct s_vehicle_reposition_state
 {
 	bool has_destination;
@@ -137,17 +102,6 @@ CHECK_SIZE(s_vehicle_reposition_state, 0x34);
 CHECK_OFFSET(s_vehicle_reposition_state, ticks_beyond_range, 2);
 
 #define UNIT_POSE(unit_index) UNIT_ACTIONS_GET((s_unit_record *)ai_object_get(unit_index))->pose_mode
-
-// A negative duration keeps the actor in cover indefinitely.
-struct s_character_cover_settings
-{
-	byte unknown00[4];
-	real minimum_seconds;
-	real maximum_seconds;
-	byte unknown0c[0x18 - 0xc];
-	real exit_shield_threshold;
-};
-CHECK_OFFSET(s_character_cover_settings, exit_shield_threshold, 0x18);
 
 /* The same as random_real_between. The random value goes into a local first to match the original's code. */
 static inline real random_range(real lower, real upper)
@@ -193,7 +147,7 @@ bool __stdcall actor_behavior_peek_start(long actor_index, s_slot *slot)
 	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 
 	actor_cover_set_rounded_ticks(g_game_time_globals->ticks_per_second *
-		((random_next_real(&g_random_seeds->deterministic_seed, 0, 0) + 1.0f) * k_peek_duration_scale_seconds), &state->ticks);
+		((random_next_real(&g_random_seeds->deterministic_seed, 0, 0) + 1.0f) * k_peek_duration_scale_seconds), &state->remaining_ticks);
 	state->should_keep_pose = false;
 	return true;
 }
@@ -213,7 +167,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 	{
 		short delay_seconds = k_peek_hit_minimum_seconds +
 			random_index(&g_random_seeds->deterministic_seed, k_peek_hit_delay_choices);
-		actor_cover_add_rounded_ticks((real)delay_seconds * g_game_time_globals->ticks_per_second, &state->ticks);
+		actor_cover_add_rounded_ticks((real)delay_seconds * g_game_time_globals->ticks_per_second, &state->remaining_ticks);
 		state->is_ready_to_leave = false;
 		actor_cover_set_rounded_ticks(g_game_time_globals->ticks_per_second * k_exposure_grace_seconds, &state->exposure_grace_ticks);
 		if (actor->prop_ref_index != NONE)
@@ -230,7 +184,7 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 	}
 	else if (mode == _unit_pose_none)
 		result = _behavior_take_cover;
-	else if (state->ticks == 0)
+	else if (state->remaining_ticks == 0)
 	{
 		unit_request_by_type(unit_index, _unit_request_exit_pose);
 		g_actor_behavior_handler_table[_behavior_take_cover]->disabled_decision_stamp = g_actor_behavior_decision_stamp;
@@ -284,8 +238,8 @@ void __stdcall actor_behavior_peek_tick(long actor_index, s_slot *slot)
 {
 	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 
-	if (state->ticks > 0)
-		state->ticks--;
+	if (state->remaining_ticks > 0)
+		state->remaining_ticks--;
 }
 
 // Aims at the target and allows fire while the unit leans out of cover.
@@ -320,7 +274,7 @@ short __stdcall actor_behavior_cover_priority(long actor_index)
 // @retail 0x1ac430
 bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
 {
-	s_character_cover_settings *character = (s_character_cover_settings *)actor_get_character_cover_settings(actor_index);
+	s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 	s_actor_cover_state *state = (s_actor_cover_state *)slot->local_variables;
 	bool *keep_pose = &state->should_keep_pose;
 
@@ -344,11 +298,12 @@ bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
 		actor_reset_movement_goal(actor_index);
 		if (g_math_real_zero > delay)
 		{
+			// Indefinite cover leaves remaining_ticks untouched, as in the original.
 			state->waits_indefinitely = true;
 		}
 		else
 		{
-			state->ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * delay);
+			state->remaining_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * delay);
 			state->waits_indefinitely = false;
 		}
 	}
@@ -392,7 +347,7 @@ short __stdcall actor_behavior_cover_evaluate(long actor_index, s_slot *slot, s_
 void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_character_cover_settings *character = (s_character_cover_settings *)actor_get_character_cover_settings(actor_index);
+	s_character_cover_thresholds *character = (s_character_cover_thresholds *)actor_get_character_cover_settings(actor_index);
 	s_actor_cover_state *state = (s_actor_cover_state *)slot_state_get(slot)->local_variables;
 
 	if (actor->prop_ref_index == NONE)
@@ -415,7 +370,7 @@ void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 			}
 			else
 			{
-				short remaining = --state->ticks;
+				short remaining = --state->remaining_ticks;
 
 				if (prop_is_marked_unreachable(actor->prop_ref_index))
 					state->is_ready_to_leave = false;

@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "real_math_types.h"
+#include "globals.h"
 
 enum
 {
@@ -31,6 +32,23 @@ enum e_clump_side_losses
 	_clump_light_losses = 1,
 	_clump_heavy_losses = 2
 };
+
+// An inactive AI has no clumps to visit.
+struct s_clump_datum_walk
+{
+	s_data_datum_iterator iterator;
+	long clump_index;
+};
+
+static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
+{
+	if (g_ai_shared_state->active)
+	{
+		iterator->iterator.data = g_clumps;
+		iterator->iterator.index = NONE;
+		iterator->iterator.datum_index = NONE;
+	}
+}
 
 /* One group in g_clumps. The group keeps a common alert state and remembers sightings
    and losses even as its membership changes. */

@@ -9,25 +9,6 @@
 struct s_slot;
 struct s_slot_handler_2;
 
-/* The order can target a player or borrow another squad's areas. Both allow the actor to follow
-   the object its squad has selected as leader.
-   See s_scenario_order in scenario_squads.h for the areas and transitions in the same order. */
-struct s_scenario_order_follow_view
-{
-	byte unknown00[0x24];
-	dword flags; /* Follow the player or use the linked squad. */
-	byte unknown28[0x4e - 0x28];
-	short linked_squad_index; /* NONE if the order names no squad. */
-	byte unknown50[0x7c - 0x50];
-};
-
-/* The scenario holds the orders indexed by each squad. */
-struct s_scenario_follow_orders_view
-{
-	byte unknown000[0x244];
-	s_scenario_order_follow_view *orders;
-};
-
 extern s_slot_handler_2 g_actor_behavior_follow_leader;
 
 /* Writes two squared distance thresholds for following the leader at object_index. The firing position

@@ -38,8 +38,7 @@ enum
 	_flip_rear = 2,
 	k_flip_place_count = 3,
 	k_flip_solo_count = 1,
-	k_flip_on_foot_mask = 0x7fc,
-	_actor_look_requested = k_behavior_look_requested
+	k_flip_on_foot_mask = 0x7fc
 };
 
 #define k_flip_clearance_fraction 0.8f

@@ -1064,7 +1064,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 }
 
 // A dying or attacking unit uses the observer's vitality settings for its danger radius.
-// The prop reference stays zero, so the next hazard update drops it.
+// As in the original, the zero prop reference prevents a dive and the next update drops the hazard.
 // @retail 0x265550
 bool __stdcall actor_consider_unit_hazard(long actor_index, long prop_ref_index)
 {

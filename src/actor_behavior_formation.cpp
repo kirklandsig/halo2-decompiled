@@ -317,6 +317,7 @@ short actor_formation_choose_position(long actor_index, s_formation_slot *state,
 			{
 				vector2f delta;
 
+				// Modes 1 through 4 leave these coordinates uninitialized, as in the original.
 				delta.i = actor->position.x - points[i].x;
 				delta.j = actor->position.y - points[i].y;
 

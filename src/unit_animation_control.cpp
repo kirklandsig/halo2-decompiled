@@ -2793,13 +2793,6 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 	return is_running;
 }
 
-/* The pose mode of a unit's actions, 0 for none. Written this way to match the original's code. */
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state) {}
-};
-
 // Reaction type selects a directional lookup, a base set and a mode independently.
 // A missing lookup still permits the base set to change.
 const long g_unit_hit_animation_index_table[k_unit_hit_reaction_count] =

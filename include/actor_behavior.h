@@ -37,6 +37,7 @@ enum
 {
 	_slot_running = 0,
 	_slot_stopped = 1,
+	_slot_failed = 2,
 	k_behavior_candidate_limit = 0x200,
 	k_behavior_is_joint = 1,
 	k_behavior_type_word_shift = 5,
@@ -45,7 +46,7 @@ enum
 
 enum
 {
-	k_behavior_look_requested = 2,
+	_actor_look_requested = 2,
 	_actor_aim_requested = 2,
 	_actor_aim_while_moving = 3,
 	_actor_aim_to_fire = 4
@@ -68,10 +69,10 @@ enum
 	k_target_search_states = 0xffc, /* Alert states 2 through 9 on foot or driving. */
 	k_any_alert_driver_mask = 0xbff,
 	k_any_alert_on_foot_mask = 0x7ff,
-	k_retreat_wait_states = 0x1ffc,
+	k_alert_states_2_to_9 = 0x1ffc, /* On foot, driving or riding as a passenger. */
 	k_behavior_alert_states = 0x1ff8, /* Alert states 3 through 9 in any movement mode. */
 	k_alert_on_foot_mask = 0x7fe,
-	k_grenade_probe_or_vehicle_states = 0x7f0, /* Alert states 4 through 9 on foot. */
+	k_grenade_on_foot_mask = 0x7f0, /* Alert states 4 through 9 on foot. */
 	k_vehicle_seat_capacity = 0x40
 };
 
@@ -86,6 +87,7 @@ enum
 	_behavior_follow_leader = 0x6,
 	_behavior_wait = 0x7,
 	_behavior_smash_obstacle = 0x8,
+	_behavior_shoot_obstacle = 0x9,
 	_behavior_cover_wait = 0xa,
 	_behavior_support_ally = 0xb,
 	_behavior_flee_projectile = 0xc,
@@ -121,6 +123,7 @@ enum
 	_behavior_dive_trigger = 0x2f,
 	_behavior_cover_pressure = 0x30,
 	_behavior_crouch_trigger = 0x31,
+	_behavior_cover_melee = 0x32,
 	_behavior_cover_proximity = 0x33,
 	_behavior_cover_unreachable = 0x34,
 	_behavior_cover_outmatched = 0x35,
@@ -150,6 +153,7 @@ enum
 	_behavior_take_vehicle = 0x50,
 	_behavior_vehicle_combat = 0x51,
 	_behavior_vehicle_charging = 0x52,
+	_behavior_vehicle_ram = 0x53,
 	_behavior_vehicle_reposition = 0x54,
 	_behavior_cover_vehicle = 0x55,
 	_behavior_cover_rear = 0x56,
@@ -173,8 +177,13 @@ enum
 	_behavior_squad_area = 0x6b,
 	_behavior_point_circuit = 0x6c,
 	_behavior_patrol_route = 0x6d,
+	_behavior_never_trigger = 0x6e,
 	_behavior_group_pause = 0x70,
 	_behavior_swarm_root = 0x72,
+	_behavior_swarm_attack = 0x73,
+	_behavior_swarm_hold_distance = 0x74,
+	_behavior_swarm_claim_body = 0x75,
+	_behavior_swarm_scatter = 0x76,
 	_behavior_release_creature = 0x77,
 	_behavior_group_assault = 0x78,
 	_behavior_taunt = 0x79,
@@ -197,7 +206,6 @@ enum
 {
 	k_joint_invitation_priority = 3,
 	k_joint_pair_size = 2,
-	k_joint_behavior_flag = k_behavior_is_joint,
 	_joint_running = 1
 };
 
@@ -289,30 +297,39 @@ CHECK_OFFSET(s_retreat_slot_state, route.threat_actor_index, 0x1c);
 CHECK_OFFSET(s_retreat_slot_state, route.is_initialized, 0x20);
 CHECK_OFFSET(s_retreat_slot_state, route.dialogue_delay_ticks, 0x22);
 
-/* Body visits and the two postcombat groups use the same slot. A visit counts wait_ticks
-   down after arrival. The first group counts up to its callout instead. */
-struct s_visit_ally_body_slot_state
+/* The body-visit start callbacks clear only this part of the slot, through the radius. */
+struct s_actor_body_visit_state
 {
-	s_slot_header header;
 	long prop_ref_index;
 	short wait_ticks;
 	short timeout_ticks;
-	short unknown14;
+	short unknown08; // Both visits set this to 2. The group callbacks leave it alone.
 	bool vocalized;
 	bool has_move_goal;
 	bool arrived;
 	bool can_regroup;
-	byte unknown1a[2];
+	byte unknown0e[2];
 	s_path_node_position destination;
 	long sector_index;
-	real radius; /* An ally visit stops inside this radius but marks arrival within two units. */
+	real radius; /* Allies stop inside this radius and mark arrival within two units. Enemy fire has a separate range. */
+};
+CHECK_SIZE(s_actor_body_visit_state, 0x28);
+CHECK_OFFSET(s_actor_body_visit_state, destination, 0x10);
+CHECK_OFFSET(s_actor_body_visit_state, radius, 0x24);
+
+/* Body visits and the two postcombat groups use the same slot. A visit counts wait_ticks
+   down after arrival. The first group counts up to its callout instead. */
+struct s_postcombat_slot_state
+{
+	s_slot_header header;
+	s_actor_body_visit_state visit;
 	byte unknown34[sizeof(s_slot) - 0x34];
 };
-CHECK_SIZE(s_visit_ally_body_slot_state, sizeof(s_slot));
-CHECK_OFFSET(s_visit_ally_body_slot_state, has_move_goal, 0x17);
-CHECK_OFFSET(s_visit_ally_body_slot_state, sector_index, 0x2c);
-CHECK_OFFSET(s_visit_ally_body_slot_state, destination, 0x1c);
-CHECK_OFFSET(s_visit_ally_body_slot_state, radius, 0x30);
+CHECK_SIZE(s_postcombat_slot_state, sizeof(s_slot));
+CHECK_OFFSET(s_postcombat_slot_state, visit.has_move_goal, 0x17);
+CHECK_OFFSET(s_postcombat_slot_state, visit.sector_index, 0x2c);
+CHECK_OFFSET(s_postcombat_slot_state, visit.destination, 0x1c);
+CHECK_OFFSET(s_postcombat_slot_state, visit.radius, 0x30);
 
 /* The point circuit keeps the next point index here. The wait behavior counts down ticks instead. */
 struct s_counter_behavior_state
@@ -355,13 +372,36 @@ struct s_keep_distance_slot_state
 };
 CHECK_SIZE(s_keep_distance_slot_state, sizeof(s_slot));
 
-/* The deployment callback records the weapon here so the actor can take its seat. */
+enum { k_deployment_exclusion_count = 4 };
+
+// Only the automatic search skips points the actor could not reach.
+struct s_weapon_deployment_state
+{
+	bool was_deployment_accepted;
+	byte unknown01[3];
+	long deployed_weapon_index; /* NONE until the deployment callback supplies it. */
+	point3f facing;
+	bool has_facing;
+	bool has_script_point;
+	byte unknown16[2];
+	long script_point_reference;
+	long excluded_positions[k_deployment_exclusion_count];
+	short excluded_count;
+	byte unknown2e[0x34 - 0x2e];
+};
+
+// The command script supplies its point in this slot before the behavior starts.
 struct s_deploy_weapon_slot_state
 {
 	s_slot_header header;
-	byte deployment_status[0x10 - 0xc]; /* First byte records whether the unit accepted deployment. */
-	long deployed_weapon_index; /* NONE until the deployment callback supplies it. */
+	s_weapon_deployment_state deployment;
 };
+
+CHECK_SIZE(s_deploy_weapon_slot_state, sizeof(s_slot));
+CHECK_OFFSET(s_deploy_weapon_slot_state, deployment.was_deployment_accepted, 0xc);
+CHECK_OFFSET(s_deploy_weapon_slot_state, deployment.deployed_weapon_index, 0x10);
+CHECK_OFFSET(s_deploy_weapon_slot_state, deployment.excluded_positions, 0x28);
+CHECK_OFFSET(s_deploy_weapon_slot_state, deployment.excluded_count, 0x38);
 
 /* The wait behavior draws its delay in seconds from this range in the character tag. */
 struct s_character_wait_range

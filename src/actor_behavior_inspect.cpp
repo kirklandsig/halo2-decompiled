@@ -129,7 +129,7 @@ void __stdcall actor_behavior_inspect_tick(long actor_index, s_slot *slot)
 			state->is_finished = false;
 		}
 
-		if (view->search_mode != _search_inactive || !prop_is_last_position_checked(node))
+		if (view->search_mode != _search_last_known_position || !prop_is_last_position_checked(node))
 			return;
 
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
@@ -170,7 +170,7 @@ void __stdcall actor_behavior_inspect_check_position_look(long actor_index, s_sl
 			actor->aiming_mode = _actor_aim_while_moving;
 			actor->aiming_direction_type = _actor_direction_path;
 		}
-		else if (view->search_mode == _search_inactive)
+		else if (view->search_mode == _search_last_known_position)
 		{
 			actor->aiming_direction_type = _actor_direction_target;
 			actor->aiming_mode = _actor_aim_to_fire;

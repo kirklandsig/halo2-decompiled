@@ -141,8 +141,12 @@ CHECK_OFFSET(s_actor_combat_view, offhand_weapon_trigger, 0x824);
    and the time to go from start to end. */
 struct s_combat_ramp
 {
-	real start;
-	real end;
+	real initial_blend;
+	union
+	{
+		real final_blend;
+		long final_blend_bits; /* Support and suppression copy the blend without converting it. */
+	};
 	real seconds;
 };
 

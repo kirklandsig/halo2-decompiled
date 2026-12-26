@@ -17,6 +17,7 @@
 #include "actor_path_maneuvers.h"
 #include "path.h"
 #include "slot_handler.h"
+#include "actor_behavior.h"
 #include "layout_checks.h"
 
 CHECK_OFFSET(s_path_search_state, destination_radius, 0x6c);
@@ -64,8 +65,6 @@ enum
 #define k_path_marker_vault_mask 3
 #define k_path_marker_leap_mask 0xe0
 #define k_path_marker_climb_mask 0x1800
-
-#define _behavior_shoot_obstacle 9
 
 /* A detour goes left or right around a group of overlapping circles. The original blocker
    can differ from the obstacle that supplied the tangent. */

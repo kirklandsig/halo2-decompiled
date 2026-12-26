@@ -120,7 +120,7 @@ short __stdcall actor_behavior_tracking_evaluate(long actor_index, s_slot *slot,
 
 			if (view && clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 			{
-				if (view->search_mode == _search_inactive)
+				if (view->search_mode == _search_last_known_position)
 					ai_dialogue_request_actor_line(_dialogue_position_checked, actor_index, NULL, node->object_index, NONE);
 				else
 					ai_dialogue_request_actor_line(_dialogue_investigation_checked, actor_index, NULL, node->object_index, NONE);
@@ -209,7 +209,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 		}
 		// Without an investigation point, follow the trail a short way beyond the last sighting.
 		search_mode = view->search_mode;
-		if (view->search_mode == _search_inactive)
+		if (view->search_mode == _search_last_known_position)
 		{
 			// s_prop_view_fields ends before search_direction (0x94). Byte addressing keeps the three component calculations separate.
 			vector3f *direction = (vector3f *)((byte *)view + (long)offsetof(s_prop_tracking_view, search_direction));
@@ -268,7 +268,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			}
 			else if (actor->is_flying || actor->path_exclusion_mask >= (actor->vehicle_index == NONE ? k_tracking_foot_exclusion_limit : k_tracking_vehicle_exclusion_limit))
 			{
-				if (view->search_mode == _search_inactive)
+				if (view->search_mode == _search_last_known_position)
 					prop_search_finish(actor->prop_ref_index, _search_unreachable, actor_index);
 				state->is_finished = true;
 			}
@@ -302,7 +302,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 		{
 			if (view)
 			{
-				if (view->search_mode == _search_inactive)
+				if (view->search_mode == _search_last_known_position)
 				{
 					actor->aiming_mode = _actor_aim_while_moving;
 					actor->aiming_direction_type = _actor_direction_target;
@@ -318,7 +318,7 @@ void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot)
 				}
 			}
 		}
-		if (view && view->search_mode == _search_inactive)
+		if (view && view->search_mode == _search_last_known_position)
 			actor->wants_to_fire = actor_get_target_threat_level(actor) >= _threat_recently_seen;
 		character = (s_character_search_duration *)actor_get_character_tracking_settings(actor_index);
 		if (character)
@@ -353,7 +353,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 	real duration;
 	if (!view)
 		goto failed;
-	if (view->search_mode == _search_inactive)
+	if (view->search_mode == _search_last_known_position)
 	{
 		duration = k_tracking_duration_seconds;
 		if (target_observation->sector_index == NONE ||
@@ -382,7 +382,7 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot)
 	state->unknown01 = false;
 	if (clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 	{
-		if (view->search_mode == _search_inactive)
+		if (view->search_mode == _search_last_known_position)
 		{
 			s_ai_prop *prop = (s_ai_prop *)(g_props->data + (node->prop_index & 0xffff) * (long)sizeof(s_ai_prop));
 			/* The clump shares this flag so only one actor announces the start of the search. */

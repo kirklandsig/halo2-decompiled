@@ -288,15 +288,6 @@ void unit_action_on_animation_event(long unit_index, long animation_name, long p
 	}
 }
 
-// The record keeps the console calling convention for a pose returned by value.
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state)
-	{
-	}
-};
-
 // Finishes the action and chooses the next animation. Overlays have no output names.
 // @retail 0xe6b00
 void unit_action_on_animation_end(long unit_index, long animation_name, long *state_name, long *action_name)
@@ -532,7 +523,7 @@ bool unit_action_animation_has_requested(long unit_index, bool *use_default_mode
 
 // Returns the pose that the unit will leave on its next exit animation.
 // @retail 0xe70b0
-PRIVATE s_unit_action_state unit_action_get_pose_mode(long unit_index)
+s_unit_action_state unit_action_get_pose_mode(long unit_index)
 {
 	return s_unit_action_state(UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index))->pose_mode);
 }

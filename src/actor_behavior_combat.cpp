@@ -334,14 +334,6 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 	return result;
 }
 
-/* the pose mode of a unit's actions, 7 while it peeks from cover; it is a struct to match the original's
-   code */
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state) {}
-};
-
 // Let attackers share the callout delay for a target. Request the cover pose once on arrival.
 // @retail 0x1afb30
 void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
@@ -458,7 +450,7 @@ s_slot_child g_actor_behavior_combat_child_table[k_combat_child_count] =
 };
 
 // Both masks allow foot soldiers and passengers. Only the group admits drivers and alert state 2.
-long g_actor_behavior_combat_mask = 0x1ffc;
+long g_actor_behavior_combat_mask = k_alert_states_2_to_9;
 
 s_slot_handler_1 g_actor_behavior_combat =
 {

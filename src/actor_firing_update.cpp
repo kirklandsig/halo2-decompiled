@@ -493,10 +493,10 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		}
 		if (!target_changed && actor->firing_state != _actor_firing_initial_delay &&
 			actor->firing_state != _actor_firing_primary_only && actor->firing_state != _actor_firing_idle)
-			actor->firing_pattern_blend_fraction += (ramp->end - ramp->start) / ((real)g_game_time_globals->ticks_per_second * ramp->seconds);
+			actor->firing_pattern_blend_fraction += (ramp->final_blend - ramp->initial_blend) / ((real)g_game_time_globals->ticks_per_second * ramp->seconds);
 		else
-			actor->firing_pattern_blend_fraction = ramp->start;
-		actor->firing_pattern_blend_fraction = PIN(actor->firing_pattern_blend_fraction, 0.0f, ramp->end);
+			actor->firing_pattern_blend_fraction = ramp->initial_blend;
+		actor->firing_pattern_blend_fraction = PIN(actor->firing_pattern_blend_fraction, 0.0f, ramp->final_blend);
 		if (!actor_blend_firing_patterns(actor_index, actor->firing_pattern_blend_fraction, &pattern))
 		{
 			if (actor->firing_state != _actor_firing_idle)

@@ -325,15 +325,6 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 	}
 }
 
-/* unit_action_get_pose_mode returns this one-field record by value to match the original's code. */
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state)
-	{
-	}
-};
-
 // Resolve the destination before searching. Direct goals and flying perches select a flight route.
 static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *actor, short *route_mode, bool *direct)
 {

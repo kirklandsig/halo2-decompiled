@@ -32,7 +32,6 @@
 
 enum
 {
-	_behavior_cover_melee = 0x32,
 	_dialogue_search_area = 0x4c,
 	_firing_position_search_search = 5,
 	_search_exhausted = 2,
@@ -68,22 +67,6 @@ struct s_cover_group_slot
 CHECK_SIZE(s_cover_group_slot, sizeof(s_slot));
 CHECK_OFFSET(s_cover_group_slot, is_ready_to_regroup, 0xd);
 
-// Taking cover and peeking share the same timer.
-struct s_actor_cover_timer
-{
-	bool is_initialized;
-	bool needs_position;
-	short remaining_ticks;
-};
-
-struct s_cover_timer_slot
-{
-	s_slot_header header;
-	s_actor_cover_timer timer;
-};
-CHECK_OFFSET(s_cover_timer_slot, timer, 0xc);
-CHECK_OFFSET(s_cover_timer_slot, timer.remaining_ticks, 0xe);
-
 void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot *slot);
@@ -102,7 +85,7 @@ bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 		s_prop_view_fields *view = prop_node_view(node);
 
 		prop_search_record_area(node->prop_index);
-		if (view && view->search_mode == _search_inactive &&
+		if (view && view->search_mode == _search_last_known_position &&
 			clump_can_announce_search(node->prop_index, actor_index, actor->clump_index))
 			ai_dialogue_request_actor_line(_dialogue_search_area, actor_index, NULL, node->object_index, NONE);
 	}
@@ -244,7 +227,7 @@ short actor_cover_get_remaining_ticks(long actor_index)
 			level = actor_behavior_find_level(actor_index, _behavior_peek);
 		if (level != NONE)
 		{
-			s_actor_cover_timer const *timer = &((s_cover_timer_slot const *)&actor->slots[level])->timer;
+			s_actor_cover_state const *timer = &((s_cover_slot const *)&actor->slots[level])->cover;
 
 			if (timer->is_initialized)
 				result = timer->remaining_ticks;
@@ -601,7 +584,7 @@ s_slot_child g_actor_behavior_cover_group_child_table[] =
 };
 
 // Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_cover_group_mask = 0x1ffc;
+long g_actor_behavior_cover_group_mask = k_alert_states_2_to_9;
 
 s_slot_handler_1 g_actor_behavior_cover_group =
 {
@@ -697,7 +680,7 @@ void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot
 
 		if (view)
 		{
-			if (view->search_mode == _search_inactive)
+			if (view->search_mode == _search_last_known_position)
 			{
 				actor->aiming_mode = _actor_aim_while_moving;
 				actor->aiming_direction_type = _actor_direction_target;

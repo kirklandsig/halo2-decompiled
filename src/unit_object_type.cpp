@@ -556,15 +556,6 @@ struct s_light_globals
 	bool is_rendering_enabled;
 };
 
-// The pose query returns a short wrapped in a struct.
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state)
-	{
-	}
-};
-
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b,
 	point3f const *origin, vector3f const *direction);
 

@@ -531,8 +531,8 @@ static inline real actor_behavior_distance_squared3d(point3f const *from, point3
 void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_visit_ally_body_slot_state *state = (s_visit_ally_body_slot_state *)slot;
-	s_path_node_position *destination = &state->destination;
+	s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot;
+	s_path_node_position *destination = &state->visit.destination;
 	real distance_squared;
 
 	// A point attached to an object must first be brought into world space.
@@ -556,25 +556,25 @@ void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *
 		path_point_get_world_position(destination, &point);
 		distance_squared = actor_behavior_distance_squared3d(&actor->position, &point);
 	}
-	if (state->radius * state->radius > distance_squared)
+	if (state->visit.radius * state->visit.radius > distance_squared)
 		actor_hold_position(actor_index);
-	if (state->prop_ref_index != NONE)
+	if (state->visit.prop_ref_index != NONE)
 	{
 		if (distance_squared < k_body_visit_distance_squared)
 		{
-			if (!state->vocalized)
+			if (!state->visit.vocalized)
 			{
 				ai_dialogue_request_actor_line(_dialogue_visit_ally_body, actor_index, NULL,
-					prop_node_get(state->prop_ref_index)->object_index, NONE);
-				state->vocalized = true;
+					prop_node_get(state->visit.prop_ref_index)->object_index, NONE);
+				state->visit.vocalized = true;
 			}
-			state->arrived = true;
+			state->visit.arrived = true;
 			actor->aiming_mode = _actor_aim_while_moving;
 			actor->aiming_direction_type = _actor_direction_prop;
-			actor->aiming_target.object_index = state->prop_ref_index;
-			actor->looking_mode = k_behavior_look_requested;
+			actor->aiming_target.object_index = state->visit.prop_ref_index;
+			actor->looking_mode = _actor_look_requested;
 			actor->looking_direction_type = _actor_direction_prop;
-			actor->looking_target.object_index = state->prop_ref_index;
+			actor->looking_target.object_index = state->visit.prop_ref_index;
 			actor->unknown444 = NONE;
 			actor->should_crouch_at_rest = true;
 			actor->should_crouch_while_moving = false;
@@ -820,7 +820,7 @@ void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapo
 
 	if (level != NONE)
 	{
-		((s_deploy_weapon_slot_state *)&actor->slots[level])->deployed_weapon_index = deployed_weapon_index;
+		((s_deploy_weapon_slot_state *)&actor->slots[level])->deployment.deployed_weapon_index = deployed_weapon_index;
 	}
 	actor->has_deployable_weapon = false;
 }

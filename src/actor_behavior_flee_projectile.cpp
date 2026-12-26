@@ -275,23 +275,6 @@ bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *directi
 	return !trace.blocked;
 }
 
-// The clump walk is empty while AI is inactive.
-struct s_clump_datum_walk
-{
-	s_data_datum_iterator iterator;
-	long clump_index;
-};
-
-static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
-{
-	if (g_ai_shared_state->active)
-	{
-		iterator->iterator.data = g_clumps;
-		iterator->iterator.index = NONE;
-		iterator->iterator.datum_index = NONE;
-	}
-}
-
 /* Forced inline to match the original's code. It returns NULL at the end or while AI is inactive. */
 PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterator)
 {

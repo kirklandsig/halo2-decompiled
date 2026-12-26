@@ -5,6 +5,7 @@
 #include "string_handles.h"
 #include "base_definitions.h"
 #include "actor_behavior.h"
+#include "actor_path_maneuvers.h"
 #include "ai_object_iterators.h"
 #include "actor_behavior_release_creature.h"
 #include "actor_behavior_release_creature_spawn.h"
@@ -12,8 +13,7 @@
 enum
 {
 	k_combat_restriction_no_melee = 1,
-	k_combat_restriction_no_firing = 2,
-	_movement_axis_forward = 0
+	k_combat_restriction_no_firing = 2
 };
 
 #define k_minimum_release_delay_seconds 2.f

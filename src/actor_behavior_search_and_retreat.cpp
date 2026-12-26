@@ -66,22 +66,6 @@ struct s_joint_search_slot
 CHECK_SIZE(s_joint_search_slot, sizeof(s_slot));
 CHECK_OFFSET(s_joint_search_slot, search_start_time, 0x1c);
 
-// The grace period postpones the distance check. All durations are in seconds.
-struct s_character_search_settings
-{
-	byte unknown00[4];
-	real minimum_grace_time;
-	real maximum_grace_time;
-	real minimum_search_time;
-	real maximum_search_time;
-	real maximum_target_displacement;
-	byte unknown18[4];
-	real minimum_suppression_grace_time;
-	real maximum_suppression_grace_time;
-};
-CHECK_SIZE(s_character_search_settings, 0x24);
-CHECK_OFFSET(s_character_search_settings, maximum_target_displacement, 0x14);
-
 // The group keeps the prop reference of the member with the newest sighting.
 struct s_joint_search
 {
@@ -546,7 +530,7 @@ PRIVATE __forceinline real actor_retreat_random_fraction(void)
 	s_random_globals *random_globals = g_random_seeds;
 	dword *seed = &random_globals->deterministic_seed;
 	*seed = k_random_multiplier * *seed + k_random_increment;
-	return (real)(*seed >> k_random_result_shift) * (1.f / 65535.f);
+	return (real)(*seed >> k_random_result_shift) * k_slot_random_scale;
 }
 
 // After a nearby leader dies, actor_on_ally_death queues this check. If no leader of that type remains

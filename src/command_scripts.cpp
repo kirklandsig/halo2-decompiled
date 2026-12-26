@@ -99,7 +99,6 @@ enum
 enum
 {
 	_actor_aim_requested_movement = 3,
-	_actor_look_requested = 2,
 	_actor_route_failed = 3,
 	_actor_firing_override_forced = 2,
 	_actor_alert_baseline = 1,
@@ -2477,7 +2476,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		{
 			if (command_script_point_is_valid(cs->reference))
 			{
-				actor_deployment_set_script_point((s_slot_82 *)g_command_script_behavior_parameters, cs->reference);
+				actor_deployment_set_script_point((s_deploy_weapon_slot_state *)g_command_script_behavior_parameters, cs->reference);
 				state->action_flags |= k_cs_action_behavior_started;
 				*(short *)g_command_script_behavior_result = _behavior_deploy_weapon;
 				done = false;

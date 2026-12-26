@@ -117,7 +117,7 @@ bool actor_update_bsp_locations(long actor_index)
 				view->is_joint_search_complete = false;
 				view->is_search_complete = false;
 				view->has_search_failed = false;
-				view->search_mode = _search_inactive;
+				view->search_mode = _search_last_known_position;
 				view->needs_search_restart = true;
 				view->needs_joint_search_restart = true;
 				view->is_last_position_checked = false;

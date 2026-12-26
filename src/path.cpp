@@ -51,7 +51,6 @@ enum
 	_vertical_with_endpoints = 0,
 	_vertical_near_entry = 1,
 	_vertical_distinct_entry = 3,
-	_behavior_shoot_obstacle = 9,
 	k_shoot_obstacle_request_priority = 3,
 	_behavior_insert_after = 3
 };

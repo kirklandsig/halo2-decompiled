@@ -156,7 +156,7 @@ short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slo
 			// Keep the seed local so the original compiler expands the draw here.
 			dword *seed = &g_random_seeds->deterministic_seed;
 			*seed = k_random_multiplier * *seed + k_random_increment;
-			if (k_pursuit_action_chance > (real)(*seed >> k_random_result_shift) * (1.f / 65535.f))
+			if (k_pursuit_action_chance > (real)(*seed >> k_random_result_shift) * k_slot_random_scale)
 				actor->has_handled_pursuit_action = true;
 		}
 	}
@@ -209,6 +209,7 @@ void actor_melee_update_approach(long actor_index, real distance, bool *approach
 				*approach_failed = true;
 				*approaching = false;
 				actor_hold_position(actor_index);
+				// As in the original, this skips the next reachability check this tick.
 				actor_get(actor_index)->can_update_path = false;
 			}
 		}
@@ -740,6 +741,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					{
 						if (state->strike_reach > target_distance)
 							should_strike = true;
+						// The distance cannot be negative, so the speed test never runs, as in the original.
 						else if (0.0f > target_distance)
 						{
 							vector3f relative_velocity;

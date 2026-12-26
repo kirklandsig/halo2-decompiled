@@ -216,7 +216,7 @@ inline void prop_view_reset(s_prop_tracking_view *view)
 	view->is_joint_search_complete = false;
 	view->is_search_complete = false;
 	view->has_search_failed = false;
-	view->search_mode = _search_inactive;
+	view->search_mode = _search_last_known_position;
 	view->needs_search_restart = true;
 	view->needs_joint_search_restart = true;
 	view->is_last_position_checked = false;
@@ -394,7 +394,7 @@ void actor_announce_target_reacquired(long actor_index, long prop_ref_index)
 			{
 				ai_dialogue_request_actor_line(_dialogue_reacquired_joint_search, actor_index, NULL, datum->object_index, NONE);
 			}
-			else if (view->search_mode == _search_inactive)
+			else if (view->search_mode == _search_last_known_position)
 			{
 				ai_dialogue_request_actor_line(_dialogue_reacquired_before_search, actor_index, NULL, datum->object_index, NONE);
 			}

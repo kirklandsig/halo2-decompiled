@@ -28,7 +28,6 @@
 
 enum
 {
-	_behavior_vehicle_ram = 0x53,
 	_special_fire_gunner = 3,
 	k_ram_priority = 3,
 	k_charge_priority = 4,

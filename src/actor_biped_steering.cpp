@@ -173,15 +173,6 @@ CHECK_OFFSET(s_obstacle_climb_request, facing, offsetof(s_unit_request, position
 CHECK_SIZE(s_prepare_jump_request, sizeof(s_unit_request));
 CHECK_OFFSET(s_prepare_jump_request, direction, offsetof(s_unit_request, prepare_jump.facing));
 
-// It has a constructor to match the original's code. The pose constants are in unit_request_dispatch.h.
-struct s_unit_action_state
-{
-	short value;
-	s_unit_action_state(short state) : value(state)
-	{
-	}
-};
-
 /* The actor's pending jump starts at has_pending_jump in s_actor_view. */
 struct s_actor_path_jump
 {

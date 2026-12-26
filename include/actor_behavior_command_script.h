@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 
+struct s_slot;
 struct s_slot_handler_1;
 
 extern s_slot_handler_1 g_actor_behavior_command_script;
@@ -13,6 +14,6 @@ extern s_slot_handler_1 g_actor_behavior_command_script;
 short __fastcall actor_behavior_find_level(long actor_index, short type);
 
 /* Requests fire at a perceived or just lost target. Leaves the controls alone otherwise. */
-void __stdcall actor_behavior_path_recovery_update_controls(long actor_index, long unused);
+void __stdcall actor_behavior_path_recovery_update_controls(long actor_index, s_slot *unused);
 
 #endif

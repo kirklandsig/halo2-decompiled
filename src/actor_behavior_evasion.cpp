@@ -38,7 +38,6 @@ enum
 	_behavior_priority_high = 3,
 	_firing_position_search_avoid_hazard = 6,
 	k_evasion_fire_threat = 6,
-	k_rally_states = 0x1ffc,
 	k_alert_driver_mask = 0xbfe,
 	k_evade_on_foot_states = 0x780,
 	_evade_timer = 10,
@@ -365,7 +364,7 @@ s_slot_child g_actor_behavior_rally_child_table[] =
 };
 
 // Alert states 2 to 9, on foot or in any seat. The handler gets this mask at startup, as in the original.
-long g_actor_behavior_rally_mask = k_rally_states;
+long g_actor_behavior_rally_mask = k_alert_states_2_to_9;
 
 s_slot_handler_1 g_actor_behavior_rally_group =
 {

@@ -23,12 +23,6 @@ enum
 #define k_pursuit_arrival_distance 1.2f
 #define k_squad_vehicle_speed 0.6f
 
-// This search only asks whether the squad has a matching area.
-struct s_squad_iterator
-{
-	byte unknown00[0x14];
-};
-
 // @retail 0x1bcc90
 short __stdcall actor_behavior_squad_area_priority(long actor_index)
 {
