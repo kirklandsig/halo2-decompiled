@@ -31820,3 +31820,17 @@ field	s_actor_prop_view.unknown33c	threat_prop_ref_index
 field	s_actor_prop_view.unknown33c	sight_blocker_index
 field	c_havok_multiray_cleanup_view.field_4	size_and_reference_count
 field	s_geometry_stream.unknown14	inline_trailer
+field	s_flock_member.unknown04	destination_index
+field	s_flock_member.unknown0c	is_pending_deletion
+field	s_flock_object.unknown138	ai_size
+field	s_flock_object_header.unknown00	identifier
+field	s_flock_object_header.unknown03	type
+field	s_sky_tag.unknown48	fog_layers
+field	s_candidate_position.unknown12	cluster_index
+field	s_candidate_position.unknown18	facing_angles
+field	s_sky_light.unknown00	direction
+field	s_sky_light.unknown1c	fog_samples
+field	s_controller_reference.unknown00	type
+field	s_player_profile_settings.unknown120	appearance_tail
+field	s_bitmap_block.height	progress_bottom
+field	s_player_profile_settings.flags4	profile_flags

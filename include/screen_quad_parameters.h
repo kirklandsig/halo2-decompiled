@@ -1,5 +1,5 @@
-/* What screen_quad_get_vertex_attribute (src/render_lights_shadows_sky.cpp) needs to know about a quad over the
-   screen that is drawn with up to four textures. */
+/* Full-screen passes draw a rectangle or grid with up to four textures. The vertex callback
+   shifts the samples for blur and can pull them toward the center. */
 
 #ifndef SCREEN_QUAD_PARAMETERS_H
 #define SCREEN_QUAD_PARAMETERS_H
@@ -8,23 +8,7 @@
 #include "layout_checks.h"
 #include "real_math_types.h"
 
-/* depth is the distance from the viewer. Each texture has an offset, a scale and a weight that pulls its
-   coordinates toward the center of the quad, in full from the radius high on and not at all below low. The
-   distortion moves the four textures apart, each toward another corner. scale multiplies the place of the
-   corners. */
-struct s_screen_quad_parameters
-{
-	real depth;
-	real distortion;
-	point2f offsets[4];
-	point2f scales[4];
-	real weights[4];
-	real low, high, scale;
-	long count;
-};
-CHECK_SIZE(s_screen_quad_parameters, 0x68);
-
-/* What the callback of a screen quad is asked for */
+/* Attributes requested from screen_quad_get_vertex_attribute. */
 enum e_screen_quad_attribute
 {
 	_screen_quad_position = 0,
@@ -34,5 +18,24 @@ enum e_screen_quad_attribute
 	_screen_quad_fourth_texture = 4,
 	_screen_quad_plain_coordinates = 5,
 };
+
+enum { k_screen_quad_texture_count = _screen_quad_fourth_texture - _screen_quad_first_texture + 1 };
+
+/* The draw supplies one transform per texture. Scale the sample coordinates before adding offsets.
+   Radius runs from zero at the center to one at the edge and beyond. Equal thresholds apply the
+   full weight everywhere. */
+struct s_screen_quad_parameters
+{
+	real depth; /* Distance from the viewer. */
+	real distortion; /* Separate the four samples toward different corners. */
+	point2f offsets[k_screen_quad_texture_count];
+	point2f scales[k_screen_quad_texture_count];
+	real weights[k_screen_quad_texture_count]; /* Fraction of the way toward the center. */
+	real low; /* Radius at which the weight starts at zero. */
+	real high; /* Radius at which the weight reaches its full value. */
+	real scale; /* Multiplies the vertex position in x and y. */
+	long count; /* Number of textures. Higher slots have no coordinates. */
+};
+CHECK_SIZE(s_screen_quad_parameters, 0x68);
 
 #endif

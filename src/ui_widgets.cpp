@@ -717,13 +717,13 @@ c_ui_widget *c_ui_widget::find_group(short index)
 
 // Shows or hides a child, if the widget has it.
 // @retail 0x22ee47
-void c_ui_widget::set_child_visible(long type, short index, bool value)
+void c_ui_widget::set_child_visible(long type, short index, bool visible)
 {
 	c_ui_widget *widget = find_child(type, index, false);
 
 	if (widget)
 	{
-		widget->is_visible = value;
+		widget->is_visible = visible;
 	}
 }
 

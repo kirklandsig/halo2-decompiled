@@ -3,13 +3,11 @@
 #ifndef SCENARIO_FOG_CLUSTERS_H
 #define SCENARIO_FOG_CLUSTERS_H
 
-#include "base_definitions.h"
+#include "globals.h"
 
-union point3f;
+enum { k_fog_cluster_limit = k_maximum_clusters };
 
-enum { k_fog_cluster_limit = 512 };
-
-/* Where the fog of a cluster comes from */
+/* Where the fog of a cluster comes from. A clear cluster can also receive a blend weight. */
 enum e_fog_source
 {
 	_fog_source_too_far = 0,
@@ -18,18 +16,20 @@ enum e_fog_source
 	_fog_source_sky = 3,
 };
 
-/* A cluster near the viewer and the fog it brings. source_index is the number of the fog entry or of the sky. If ramps
-   change the fog entry, ramped_entry_index is the place of the changed copy, otherwise NONE. */
+/* One entry in the view's fog blend. The portal walk supplies the cluster and distance.
+   The ramp and blend steps supply the fog source and weight. */
 struct s_fog_cluster_distance
 {
 	long cluster_index;
-	real distance;
+	real distance; /* Shortest portal distance in world units, zero in the starting cluster. */
 	long source_kind;  /* e_fog_source */
-	long source_index;
-	real source_weight;
-	long ramped_entry_index;
+	long source_index; /* Scenario fog entry or sky slot, otherwise NONE. */
+	real source_weight; /* Falls from 1 to 0 over the blend distance. */
+	long ramped_entry_index; /* Index of the modified copy, or NONE to use the original. */
 };
 
+/* Fill clusters in discovery order and return the count, including the starting cluster.
+   Follow portals less than ten world units from point. Reserve k_fog_cluster_limit entries. */
 long __fastcall scenario_fog_clusters_find(
 	long cluster_index, point3f const *point, s_fog_cluster_distance *clusters);
 

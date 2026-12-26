@@ -1,4 +1,5 @@
-/* The skies of the scenario. A cluster and a view name their sky by its place in the scenario's list. */
+/* Each sky supplies lights, lens flares, fog and brightness settings for the view.
+   A cluster selects its sky by its place in the scenario's list. */
 
 #ifndef SCENARIO_SKIES_H
 #define SCENARIO_SKIES_H
@@ -10,14 +11,19 @@
 #include <stddef.h>
 #include "layout_checks.h"
 
-/* A direction, in radians */
+/* The scenario can supply the first sky to clusters with no sky of their own. */
+enum { k_scenario_first_sky_is_default_flag = 2 };
+
+enum { k_sky_has_clear_color_flag = 0x20 };
+
+/* The heading and elevation of a sky light, in radians. */
 struct s_angle_pair
 {
 	real heading;
 	real elevation;
 };
 
-/* The color and the strength of a light of the sky, for objects without baked light around them */
+/* Object lighting uses the first power entry of each sky light when baked lighting is unavailable. */
 struct s_sky_light_power
 {
 	byte unknown00[4];
@@ -26,14 +32,14 @@ struct s_sky_light_power
 };
 CHECK_OFFSET(s_sky_light_power, power, 0x10);
 
-/* A light of a sky. angles lead toward it. */
+/* A directional light in the sky tag. Its angles point toward the light. */
 struct s_sky_light
 {
-	byte unknown00[0xc];
+	vector3f direction; /* Fog sampling uses the angles if this vector is zero. */
 	s_angle_pair angles;
 	byte unknown14[4];
-	long lens_flare_index;
-	byte unknown1c[0x2c - 0x1c];
+	long lens_flare_index; /* NONE skips the flare. */
+	byte fog_samples[0x2c - 0x1c]; /* Sample sets for this direction and its opposite. */
 	long power_count;
 	s_sky_light_power *powers;
 };
@@ -41,23 +47,21 @@ CHECK_SIZE(s_sky_light, 0x34);
 CHECK_OFFSET(s_sky_light, angles, 0xc);
 CHECK_OFFSET(s_sky_light, lens_flare_index, 0x18);
 
-/* A flag of the scenario: clusters without a sky show the first one. */
-enum { k_scenario_first_sky_is_default_flag = 2 };
-
-enum { k_sky_has_clear_color_flag = 0x20 };
-
-/* The tag of a sky */
+/* The sky tag also holds the fog layers read by sky_get_fog_for_direction. */
 struct s_sky_tag
 {
 	byte unknown00[4];
-	long render_model_index;
+	long render_model_index; /* NONE if there is no sky model. */
 	byte unknown08[8];
-	byte flags;
-	byte unknown11[0x34 - 0x11];
+	byte flags; /* Controls the clear color and whether fog can default to the visible sky. */
+	byte unknown11[0x14 - 0x11];
+	real scale; /* Scale of the sky model. */
+	real camera_position_scale; /* Share of the camera's movement applied to the sky model. */
+	byte unknown1c[0x34 - 0x1c];
 	color3f ambient_color;  /* for objects that no light of the sky reaches */
 	byte unknown40[4];
-	real fog_blend_distance;  /* or 0 for g_fog_default_blend_distance */
-	byte unknown48[0x60 - 0x48];
+	real fog_blend_distance;  /* World units, capped at ten. Nonpositive values use the default. */
+	byte fog_layers[0x60 - 0x48]; /* Three blocks in s_fog_direction_tag. */
 	long fog_sheet_count;
 	struct s_fog_sheet_settings *fog_sheets;
 	real gamma_weight;  /* 0 leaves the brightness of the picture alone */
@@ -66,11 +70,13 @@ struct s_sky_tag
 	real gamma;
 	long light_count;
 	s_sky_light *lights;
-	real heading;  /* turns the lights with the sky */
+	real heading;  /* Sky rotation in radians. */
 	byte unknown84[0xa0 - 0x84];
-	vector3f clear_color;
+	vector3f clear_color; /* Used with k_sky_has_clear_color_flag. */
 };
 CHECK_OFFSET(s_sky_tag, flags, 0x10);
+CHECK_OFFSET(s_sky_tag, scale, 0x14);
+CHECK_OFFSET(s_sky_tag, camera_position_scale, 0x18);
 CHECK_OFFSET(s_sky_tag, ambient_color, 0x34);
 CHECK_OFFSET(s_sky_tag, fog_blend_distance, 0x44);
 CHECK_OFFSET(s_sky_tag, fog_sheet_count, 0x60);
@@ -92,7 +98,7 @@ __forceinline s_sky_tag *scenario_get_sky(short index)
 	}
 	byte *result = NULL;
 	if (tag_index != NONE)
-		result = g_tag_instances[tag_index & 0xffff].bytes;
+		result = g_tag_instances[tag_index & k_record_pool_index_mask].bytes;
 	return (s_sky_tag *)result;
 }
 
