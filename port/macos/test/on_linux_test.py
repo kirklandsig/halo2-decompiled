@@ -5,7 +5,7 @@
 
 The files of port/macos/app and port/macos/host that need little of Apple's are built with clang against small stand-ins
 for Apple's headers (HEADERS and CALLS, below) and run: the copying of a disc image, the application's executable, the
-heap, the threads' stacks, the program's end and the answers without a network. This shows the files' own work and
+heap, the threads' stacks, the program's end, the player's language and the answers without a network. This shows the files' own work and
 nothing of Apple's side. It needs clang; no game data, no window, some seconds."""
 
 import concurrent.futures
@@ -89,6 +89,15 @@ int mac_syscall(int number);
 #include <stdbool.h>
 extern const void *const kCFRunLoopDefaultMode;
 int CFRunLoopRunInMode(const void *mode, double seconds, bool once);
+/* a list of texts, NULL behind the last, and a text: none is ever given back here */
+typedef const char *const *CFArrayRef;
+typedef const char *CFStringRef;
+enum { kCFStringEncodingUTF8 };
+#define CFSTR(text) text
+#define CFRelease(of) ((void)(of))
+CFArrayRef CFLocaleCopyPreferredLanguages(void);
+CFStringRef CFStringCreateByCombiningStrings(const void *how, CFArrayRef texts, CFStringRef between);
+bool CFStringGetCString(CFStringRef text, char *to, long size, int encoding);
 """,
 }
 
@@ -248,6 +257,30 @@ int main(void)
     if (port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM) != -1 || port_voice_headset(0) || port_voice_left(0) != -1)
         return printf("a socket, a headset or somebody's talk\n"), 1;
     return port_net_random(name, sizeof(name));
+}
+"""
+
+LANGUAGE = r"""
+/* the number of the language that the game is told, on a Mac set to the languages of the command line */
+#include <stdio.h>
+#include <CoreFoundation/CoreFoundation.h>
+#include "runtime.h"
+PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
+static const char *const *languages;
+CFArrayRef CFLocaleCopyPreferredLanguages(void) { return *languages ? languages : NULL; }
+CFStringRef CFStringCreateByCombiningStrings(const void *how, CFArrayRef texts, CFStringRef between)
+{
+    static char all[1000];
+    for (int i = 0; texts[i]; i++)
+        strcat(strcat(all, i ? between : ""), texts[i]);
+    return all;
+}
+bool CFStringGetCString(CFStringRef text, char *to, long size, int encoding) { return snprintf(to, size, "%s", text) < size; }
+unsigned long port_setting_number(const char *name, unsigned long otherwise) { return otherwise; }
+int main(int count, char **words)
+{
+    languages = (const char *const *)words + 1;
+    return printf("%lu", (unsigned long)port_XGetLanguage()) < 0;
 }
 """
 
@@ -454,6 +487,25 @@ def network():
     return check(done.returncode == 0, "no network: no address, no name, no socket", "%s %s" % (done.returncode, done.stdout))
 
 
+# ---- the player's language
+def language():
+    # console.c as build_host.py builds it, and of it no more than the one call (--gc-sections)
+    port = ROOT / "port"
+    program = build("language", (LANGUAGE,), ["host/language.c", "../runtime/console.c"],
+                    ["-D__APPLE__", "-ffunction-sections", "-Wl,--gc-sections", "-I%s" % (port / "platform"), "-I%s" % (port / "runtime"),
+                     "-I%s" % (port / "compat" / "not_x86"), "-include", str(port / "compat" / "not_x86" / "x86_names.h")])
+    cases = (("from the Finder the game speaks the Mac's language", {}, ("de-DE", "en-DE"), "3"),
+             ("the first of the Mac's languages that the game has", {}, ("nl-NL", "zh-Hans-NL", "de-NL"), "8"),
+             ("English when the game has none of them", {}, ("nl-NL", "sv-NL"), "1"),
+             ("English when the Mac names none", {}, (), "1"),
+             ("a terminal's locale goes before the Mac's language", {"LANG": "fr_FR.UTF-8"}, ("de-DE",), "4"))
+    bad = 0
+    for what, settings, languages, want in cases:
+        done = run(program, *languages, env=settings)
+        bad += check((done.returncode, done.stdout) == (0, want), what, "%s %r" % (done.returncode, done.stdout))
+    return bad
+
+
 # ---- the end
 def ends():
     program = build("end", (END, CALLS), ["host/gamepad_mac.c", "host/stubs.c"], ["-Wno-everything"])
@@ -490,7 +542,7 @@ def main():
         path = OUT / "apple" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#pragma once\n" + text)
-    parts = disc_images, application, heap, threads, network, ends
+    parts = disc_images, application, heap, threads, network, language, ends
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
         bad = sum(pool.map(lambda part: part(), parts))
     print("%d failed" % bad)

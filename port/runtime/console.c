@@ -35,6 +35,11 @@
 #pragma weak port_host_end_limit
 #endif
 
+#ifdef __APPLE__
+/* port/macos/host/language.c: the languages this Mac is set to, as a list */
+const char *port_host_language(void);
+#endif
+
 /* ---- settings ---- */
 
 /* a locale's language by language_from_console_setting's numbers; 0 for one that the
@@ -52,12 +57,22 @@ static DWORD port_language_of(const char *locale)
 	return 0;
 }
 
+/* the same for a list, "de:en", the most wanted first: the first language in it
+   that the game has. A locale by itself is a list of one */
+static DWORD port_language_wanted(const char *list)
+{
+	DWORD language = 0;
+	for (; !language && *list; list += strcspn(list, ":"), list += *list == ':')
+		language = port_language_of(list);
+	return language;
+}
+
 /* The language: $HALO2_PORT_LANGUAGE (1-9), else the host's locale, else English
-   (1). On Windows, where no variable names a locale, it is the language of the
-   system's own windows. Elsewhere $LANGUAGE goes before the locale, as for the
-   desktop's own programs. It is a list, "de:en", of the languages the player
-   wants, the most wanted first, for a locale that only says how dates and
-   numbers look. Beside the C locale it says nothing */
+   (1). Where no variable names a locale, on Windows and on a Mac's desktop, it is
+   the language the system itself is set to. Except on Windows $LANGUAGE goes
+   before the locale, as for the desktop's own programs: the list of the languages
+   the player wants, for a locale that only says how dates and numbers look.
+   Beside the C locale it says nothing */
 PORT_EXPORT(XGetLanguage, "_XGetLanguage@0");
 DWORD WINAPI port_XGetLanguage(void)
 {
@@ -70,19 +85,19 @@ DWORD WINAPI port_XGetLanguage(void)
 		locale = getenv("LC_MESSAGES");
 	if (!locale || !*locale)
 		locale = getenv("LANG");
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
 	if (!locale || !*locale)
 		locale = port_host_language();
-#else
+#endif
+#ifndef _WIN32
 	if (locale && *locale && strcmp(locale, "POSIX") != 0 && !(locale[0] == 'C' && (!locale[1] || locale[1] == '.')))
 	{
 		const char *wanted = getenv("LANGUAGE");
-		for (; wanted && *wanted; wanted += strcspn(wanted, ":"), wanted += *wanted == ':')
-			if ((language = port_language_of(wanted)) != 0)
-				return language;
+		if (wanted && (language = port_language_wanted(wanted)) != 0)
+			return language;
 	}
 #endif
-	language = locale ? port_language_of(locale) : 0;
+	language = locale ? port_language_wanted(locale) : 0;
 	return language ? language : 1;
 }
 

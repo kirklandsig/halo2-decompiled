@@ -302,8 +302,9 @@ empty one, or one of zeros, as a power cut could leave of an older version's, is
 **Three readers** follow the same rules, held against each other by `settings_test.py`: `settings.c` (`check-pc.exe`
 has it too), `settings.py`, and the lines `play.sh` and `check-pc.sh` share.
 
-With no language set the game takes the system's: on Linux `LANGUAGE`, then `LC_ALL`, `LC_MESSAGES`, `LANG`; on Windows
-the language of its own windows; else English.
+With no language set the game takes the system's: on Linux and in a Mac's terminal `LANGUAGE`, then `LC_ALL`,
+`LC_MESSAGES`, `LANG`; on Windows the language of its own windows; started from a Mac's Finder the first of the
+system's preferred languages that the game has; else English.
 
 ## Adding one
 
