@@ -114,13 +114,8 @@ the card's filter.
   *memory's epoch* on, and a texture is compared once in an epoch. A busy test
   of one resource marks that resource's memory alone. A present does not move
   the epoch, as the game writes no texture without one of the others.
-- **Images of bytes, and of fours.** Where each channel is a whole number over
-  its divisor (255, 63, 31, 15; checked as the image is filled) an image on a
-  card has four bytes a texel, and the divisors come with the draw, so the
-  bitmap's format makes no other shape. Where the processor draws, a fetch costs
-  the same whatever it brings and a filtered read needs four: there a texel
-  holds its own bytes and its three neighbours'. Other textures, volumes and
-  depth textures have four floats a texel.
+- **Images of bytes, of fours, or of four floats.** [The texels of an
+  image](#the-texels-of-an-image) has which texture becomes what.
 - **Render targets are read from their own images**, without a copy, where the
   texture is the target's whole surface, also under a colour sign. A draw that
   reads the target it draws into reads a copy made on the card.
@@ -135,6 +130,41 @@ the card's filter.
   seconds, never what a view reads in every frame.
 - An image larger or with more layers than the card takes is left to the
   software path.
+
+### The texels of an image
+
+`vulkan/texel_formats.h` chooses among three kinds of image.
+
+| Kind | Bytes a texel | Used for |
+| --- | --- | --- |
+| bytes | 4 | on a graphics card, and always in [the lighter way](shaders.md#the-lighter-way) |
+| fours | 16 | where the processor draws: a texel holds its own bytes and those of the texels after it, below it, and below and after it, the texture taken to repeat |
+| four floats | 16 | volumes, raw depths, signed parts, formats not listed there, and a format whose bytes failed the check below. The lighter way has rounded bytes in its place, but for raw depths |
+
+**The values stay the software path's.** It gives each channel as a whole number
+k over the channel's divisor d (255, 63, 31 or 15), by the tables `port_over_255`,
+`port_over_63`, `port_over_31` and `port_over_15`. The image holds k (red first,
+`VK_FORMAT_R8G8B8A8_UNORM`), and the shader does the same single-precision
+division. The byte readers give k directly. Where both decline, every channel is
+checked as the image is filled: k over d must be the decoded value, bit for bit.
+If one fails, the texture and its format have four floats from then on.
+
+**On a card bytes are the default.** A card keeps the texels it has just read
+close by, so four reads side by side cost it little. An image of fours is four
+times the bytes to write, to send to the card and to keep there: where a view
+turned or something new came in sight, up to 108 MB of them went in one frame,
+which used the upload ring up three times over, with a wait for the card each
+time. The divisors come with the draw, so a shape is the same whatever the
+bitmap's format is. A level has fewer shapes to make ahead, and a particle whose
+bitmap has another format than its material's draws with a shape that is there.
+
+**Where the processor draws fours are the default.** There the texel reads are
+three quarters of the drawing threads' time in a level, and a fetch costs as much
+for four bytes as for four floats. A filtered read needs four texels, which is
+one fetch from fours. `llvmpipe` reads a byte texel for eight pixels with one
+gather instruction and a four-float texel a pixel at a time with plain loads. On
+the PC measured the gather is the slower, and with the division the byte images
+cost it 2 to 7% more time in a level.
 
 ## Targets that share memory
 

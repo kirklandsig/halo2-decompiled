@@ -143,7 +143,7 @@ the machine. Output goes to `build/port/TAG/`.
 | `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--how`, `--away`, `--every`, `--map-seconds` and `--expect` set how: `--how sleep` has the PC sleep, `--second-card` leaves it another card. | the link, the maps; Linux with user namespaces |
 | `poor_network_test.py` | A game over a relay with a delay, a loss and swapped datagrams. `--grid` plays nine networks; on the worst of them a join can fail, and so the test. | the link, the maps; Linux with user namespaces |
 | `full_house_test.py` | [Up to 16 players](docs/tests.md#the-full-house-test). | the link, the maps; Linux with user namespaces |
-| `menu_run.py` | [Copies driven through the menus](docs/tests.md#through-the-menus). | the link, the maps |
+| `menu_run.py` | [Copies driven through the menus](docs/menu_run.md). | the link, the maps |
 
 "The link" is `port/link.py`'s build of the whole game, which a script makes
 itself unless `--reuse` finds one. The whole-game tests take `--windows` for
@@ -159,11 +159,12 @@ frames take seconds meets the game's own limits.
 | Page | What it has |
 | --- | --- |
 | [Playing together on a home network](docs/playing_together.md) | the steps for players: starting, the firewall, two copies on one PC, when it does not work, a headset |
-| [How the network works](docs/how_it_works.md) | [The native families](docs/how_it_works.md); [Machines and datagrams](docs/how_it_works.md#machines-and-datagrams), [Probes, broadcasts and accounts](docs/how_it_works.md#probes-broadcasts-and-accounts), [Voice](docs/how_it_works.md#voice), [How much the tables hold](docs/how_it_works.md#how-much-the-tables-hold), [How the stand-ins answer (offline)](docs/how_it_works.md#how-the-stand-ins-answer-offline), [On Windows: the host side](docs/how_it_works.md#on-windows-the-host-side) |
+| [How the network works](docs/how_it_works.md) | [The native families](docs/how_it_works.md); [Machines and datagrams](docs/how_it_works.md#machines-and-datagrams), [Probes, broadcasts and accounts](docs/how_it_works.md#probes-broadcasts-and-accounts), [The probes, call by call](docs/how_it_works.md#the-probes-call-by-call), [Voice](docs/how_it_works.md#voice), [How much the tables hold](docs/how_it_works.md#how-much-the-tables-hold), [How the stand-ins answer (offline)](docs/how_it_works.md#how-the-stand-ins-answer-offline), [On Windows: the host side](docs/how_it_works.md#on-windows-the-host-side) |
 | [Strangers on the network, and a network that fails](docs/strangers_and_failures.md) | [What a stranger on the network can send](docs/strangers_and_failures.md#what-a-stranger-on-the-network-can-send), [When the network fails](docs/strangers_and_failures.md#when-the-network-fails) |
 | [How a system link game goes](docs/system_link_game.md) | whose word counts, who leaves, what the menus ask an online service; [What can stop a game or a player](docs/system_link_game.md#what-can-stop-a-game-or-a-player), [The host's moves of a client's player](docs/system_link_game.md#the-hosts-moves-of-a-clients-player), [The end of a game](docs/system_link_game.md#the-end-of-a-game), [The game's own limits](docs/system_link_game.md#the-games-own-limits), [The online service past start-up](docs/system_link_game.md#the-online-service-past-start-up) |
 | [What was tried](docs/tried.md) | [The networks people have at home](docs/tried.md#the-networks-people-have-at-home), [A full house](docs/tried.md#a-full-house), [A network that is not perfect](docs/tried.md#a-network-that-is-not-perfect) |
 | [The larger tests and their options](docs/tests.md) | [The game test](docs/tests.md#the-game-test), [The full house test](docs/tests.md#the-full-house-test), [Through the menus](docs/tests.md#through-the-menus) |
+| [Copies driven through the menus](docs/menu_run.md) | `menu_run.py`: [what a copy is](docs/menu_run.md#what-a-copy-is), [what it writes](docs/menu_run.md#what-it-writes), [kept drives](docs/menu_run.md#drives-kept-for-the-next-run), [presses](docs/menu_run.md#presses), [a game to its end](docs/menu_run.md#a-game-to-its-end), [Windows programs](docs/menu_run.md#windows-programs) |
 
 The settings begin with `PORT_ONLINE_` and are in [Settings](../docs/settings.md#more-on-some-of-them).
 
