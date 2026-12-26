@@ -18,10 +18,10 @@ void c_havok_triangle_multisphere_agent::get_penetrations(void const *triangle_b
 
 // Without an agent, the overlap test computes the triangle's terms once for the entire set.
 // @retail 0x2f8680
-void __cdecl havok_triangle_multisphere_penetrations(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_triangle_multisphere_penetrations(void const *triangle_body, void const *multisphere_body, void const *input, void *collector)
 {
 	c_havok_reversed_pair_collector swapped(collector);
-	havok_multisphere_triangle_penetrations(b, a, input, &swapped);
+	havok_multisphere_triangle_penetrations(multisphere_body, triangle_body, input, &swapped);
 }
 
 // Each sphere within tolerance contributes a point on its surface with a normal towards the triangle.

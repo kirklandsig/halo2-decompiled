@@ -39,26 +39,26 @@ public:
 	void havok_transform_agent_update_filter(void const *a, void const *b, void *input);
 };
 
-void c_havok_transform_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
+void c_havok_transform_agent::get_penetrations(void const *wrapped_body, void const *other_body, void const *input, void *collector)
 {
-	((c_havok_transform_overlap_view *)this)->havok_transform_agent_penetrations(a, b, input, collector);
+	((c_havok_transform_overlap_view *)this)->havok_transform_agent_penetrations(wrapped_body, other_body, input, collector);
 }
 
-void c_havok_transform_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_transform_agent::get_closest_points(void const *wrapped_body, void const *other_body, void const *input, void *collector)
 {
-	((c_havok_transform_distance_view *)this)->havok_transform_agent_closest_points(a, b, input, collector);
+	((c_havok_transform_distance_view *)this)->havok_transform_agent_closest_points(wrapped_body, other_body, input, collector);
 }
 
-void c_havok_transform_agent::cast_pair(void const *a, void const *b, void const *input, void *collector, void *start)
+void c_havok_transform_agent::cast_pair(void const *wrapped_body, void const *other_body, void const *input, void *collector, void *start_collector)
 {
 	((c_havok_transform_agent_view *)this)->havok_transform_agent_linear_cast(
-		(s_havok_transform_query_side const *)a, (long)b, (long)input, (long)collector, (long)start);
+		(s_havok_transform_query_side const *)wrapped_body, (long)other_body, (long)input, (long)collector, (long)start_collector);
 }
 
-void c_havok_transform_agent::process_contacts(void const *a, void const *b, void const *input, void *hits)
+void c_havok_transform_agent::process_contacts(void const *wrapped_body, void const *other_body, void const *input, void *hits)
 {
 	((c_havok_transform_agent_view *)this)->havok_transform_agent_collect_contacts(
-		(s_havok_transform_query_side const *)a, (long)b, (long)input, (long)hits);
+		(s_havok_transform_query_side const *)wrapped_body, (long)other_body, (long)input, (long)hits);
 }
 
 void c_havok_transform_agent::cleanup()
@@ -72,7 +72,7 @@ void c_havok_transform_agent::is_swapped(bool *result)
 	((c_havok_stream_writer *)this)->c_havok_stream_writer::seek_supported(result);
 }
 
-void c_havok_transform_agent::update_filter(void const *a, void const *b, void *input)
+void c_havok_transform_agent::update_filter(void const *wrapped_body, void const *other_body, void *input)
 {
-	((c_havok_transform_filter_view *)this)->havok_transform_agent_update_filter(a, b, input);
+	((c_havok_transform_filter_view *)this)->havok_transform_agent_update_filter(wrapped_body, other_body, input);
 }

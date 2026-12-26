@@ -1,14 +1,24 @@
-// A tree shape holds references to a collection of child shapes and the tree that indexes them.
-// The collection supplies the overall bounds. Ray casts and overlap queries use the tree to
-// find individual children by key.
+/* A tree shape holds references to a collection of child shapes and the tree that indexes them. The
+   collection supplies the overall bounds. Ray casts and overlap queries use the tree to find individual
+   children by key. */
+
 #ifndef HAVOK_TREE_SHAPE_H
 #define HAVOK_TREE_SHAPE_H
 
 #include "base_definitions.h"
 #include "havok_object_base.h"
+#include "havok_shape_base.h"
 #include "havok_reference.h"
 #include "globals.h"
 #include <xmmintrin.h>
+
+enum
+{
+	k_havok_tree_shape_tag = 0x22,
+	k_havok_tree_shape_kind = 3,
+	k_havok_command_tree_kind = 0x13,
+	k_havok_tree_user_bytes = 4
+};
 
 struct s_havok_shape_ray;
 struct s_havok_ray_body;
@@ -19,10 +29,10 @@ struct s_surface_key_array;
 struct c_query_transform;
 struct s_query_bounds;
 struct s_havok_tree_shape_type;
-extern s_havok_tree_shape_type g_havok_tree_shape_type;
 struct s_havok_tree_shape_description;
 class c_havok_counted_tree;
 
+/* True when the cast found a child hit. The closest hit and key go in the output record. */
 struct s_havok_tree_cast_answer
 {
 	s_havok_tree_cast_answer() {}
@@ -30,27 +40,27 @@ struct s_havok_tree_cast_answer
 	bool hit;
 };
 
-#include "havok_shape_base.h"
+/* The tree stores its user value as a word that the bounds query also sees as four bytes. */
 struct c_shape_reference_base : c_havok_object_base
 {
 	c_shape_reference_base() : c_havok_object_base(1)
 	{
-		field_8_long = 0;
+		user_value = 0;
 	}
 	__forceinline c_shape_reference_base(s_havok_shape_description_header const &info) : c_havok_object_base(1)
 	{
-		field_8_long = info.user_value;
+		user_value = info.user_value;
 	}
 
-	// The shape description stores these four bytes as a single user value.
+	/* The shape description stores these four bytes as a single user value. */
 	union
 	{
-		long field_8_long;
-		byte user_data[4];
+		long user_value;
+		byte user_data[k_havok_tree_user_bytes];
 	};
 };
 
-// Shape type 3 supplies the common interface for queries against a tree of children.
+/* A tree shape retains the collection that turns keys into child shapes. */
 struct c_shape_reference : c_shape_reference_base
 {
 	c_shape_reference() {}
@@ -61,56 +71,89 @@ struct c_shape_reference : c_shape_reference_base
 	}
 	__forceinline c_shape_reference(s_havok_tree_shape_description const &info);
 
-	c_havok_reference_counted *object;
+	c_havok_reference_counted *object; // Retained child collection.
+
 	virtual ~c_shape_reference();
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() { return 3; }
-	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const = 0;
+	virtual long shape_kind() { return k_havok_tree_shape_kind; }
+	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
+		s_havok_local_bounds &bounds) const = 0;
+
+	/* Projects the bounds onto the direction to find the reach. */
 	virtual float reach(__m128 const &direction) const;
 
-	// A ray cast keeps the closest hit. The callback form reports hits as the tree visits them.
+	/* A ray cast keeps the closest hit. The callback form reports hits as the tree visits them. */
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output) = 0;
 	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback) = 0;
+
+	/* Appends candidate keys for a sphere with its radius in the fourth component. */
 	virtual void query_sphere(const __m128 *sphere, s_surface_key_array *keys) = 0;
-	virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys) = 0;
+
+	/* Projects the half extents onto the tree axes and expands each side by tolerance. */
+	virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance,
+		s_surface_key_array *keys) = 0;
+
+	/* Appends keys for the supplied axis-aligned box in tree coordinates. */
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys) = 0;
 	void operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_base *)block)->size_and_flags, 0x22);
+		g_havok_memory_allocator->release_block((long)block,
+			((c_havok_object_base *)block)->size_and_flags, k_havok_tree_shape_tag);
 	}
 };
 
-// Shape type 0x13 uses a tree stored as a stream of commands.
+extern s_havok_tree_shape_type g_havok_tree_shape_type;
+
+/* The level stores this tree as a stream of commands. Its destructor releases the tree
+   before the base releases the collection. */
 struct c_havok_tree_shape : c_shape_reference
 {
 	c_havok_tree_shape() {}
+
+	/* Retains both the collection and the tree code. Starts with a zero user value. */
 	c_havok_tree_shape(c_havok_reference_counted *collection, long tree_code);
+
+	/* Also restores the user value from the description. */
 	c_havok_tree_shape(s_havok_tree_shape_description const &info);
 	virtual ~c_havok_tree_shape();
 	virtual void *get_type_descriptor() { return &g_havok_tree_shape_type; }
 	virtual void add_referenced_object(dword) {}
-	virtual long shape_kind() { return 0x13; }
-	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_local_bounds &bounds) const;
+	virtual long shape_kind() { return k_havok_command_tree_kind; }
+	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance,
+		s_havok_local_bounds &bounds) const;
 	virtual float reach(__m128 const &direction) const;
-	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output) { return havok_tree_shape_cast_ray(ray, output); }
-	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback) { havok_tree_shape_collect_hits(ray, body, callback); }
+	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output)
+	{
+		return havok_tree_shape_cast_ray(ray, output);
+	}
+	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback)
+	{
+		havok_tree_shape_collect_hits(ray, body, callback);
+	}
 	virtual void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
-	virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys);
+	virtual void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance,
+		s_surface_key_array *keys);
 	virtual void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 
-	// The description holds the tree handle. Queries read the same tree that the destructor releases.
+	/* The description holds the tree handle. Queries read the same tree that the destructor releases. */
 	union
 	{
 		long handle;
 		c_havok_counted_tree *tree_reference;
 		void const *tree;
 	};
+
+	/* Returns whether a child was hit and writes the closest hit and key to output. */
 	s_havok_tree_cast_answer havok_tree_shape_cast_ray(void const *ray, void *output);
-	void havok_tree_shape_collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
+
+	/* The callback receives each hit as the walk visits leaves and may shorten the search. */
+	void havok_tree_shape_collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body,
+		c_query_callback *callback);
 
 	void operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_base *)block)->size_and_flags, 0x22);
+		g_havok_memory_allocator->release_block((long)block,
+			((c_havok_object_base *)block)->size_and_flags, k_havok_tree_shape_tag);
 	}
 };
 

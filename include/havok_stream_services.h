@@ -1,60 +1,70 @@
-// Havok uses these services to open files and set up its two standard text outputs at startup.
+/* Havok uses these services to open files and set up its two standard text outputs at startup. */
+
 #ifndef HAVOK_STREAM_SERVICES_H
 #define HAVOK_STREAM_SERVICES_H
+
 #include "havok_reference_base.h"
 #include "havok_sized_reference.h"
 #include "havok_text_stream.h"
 #include "game_subsystem_callbacks.h"
 
+enum { k_havok_service_allocation_tag = 0x13 };
+
+/* Startup calls the registered service once. The default hook does nothing. */
 class c_havok_startup_hook : public c_havok_reference_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x13)
+	HAVOK_REFERENCED_NEW(k_havok_service_allocation_tag)
 	virtual void initialize() { callback_empty(); }
 };
 
 class c_havok_debug_writer;
-
 class c_havok_stream_writer;
 
-// The factory adds no fields to the reference-counted base. Its three operations follow
-// the deleting destructor in the virtual table.
+/* Returns a service block using the size stored in the object if construction fails. */
+void __cdecl havok_service_free(void *object);
+
+/* The file factory installed at physics startup also supplies the two debug outputs. */
 class c_havok_file_stream_factory : public c_havok_reference_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x13)
+	HAVOK_REFERENCED_NEW(k_havok_service_allocation_tag)
+	/* Every stream ID gets a new debug writer. */
 	virtual c_havok_debug_writer *open(long stream_id);
+	/* Opens a binary file and adds a buffer only if the reader lacks marks. Check status after opening. */
 	virtual c_sized_reference_base *open_reader(char const *name);
+	/* Returns a buffered writer that holds the file open. */
 	virtual c_havok_stream_writer *open_writer(char const *name);
 };
 
-// The standard outputs use only the first part of the factory interface.
+/* The standard outputs use only the first part of the factory interface. */
 class c_havok_standard_stream_factory : public c_sized_reference_base
 {
 public:
 	virtual c_havok_referenced_object *open(long stream_id) = 0;
 };
-void __cdecl havok_service_free(void *object);
 
-// The virtual table at 0x411d20 contains the deleting destructor followed by the two stream accessors.
+/* Owns the text streams opened with IDs 1 and 2. The accessors return their addresses. */
 class c_havok_standard_streams : public c_sized_reference_base
 {
 public:
 	static void __cdecl operator delete(void *object)
 	{
 		g_havok_block_allocator->release_block(object,
-			((c_havok_standard_streams *)object)->memory_size, 0x13);
+			((c_havok_standard_streams *)object)->memory_size, block_category);
 	}
-	enum allocation_category { block_category = 0x13 };
+	enum allocation_category { block_category = k_havok_service_allocation_tag };
 	static void *operator new(unsigned int size, allocation_category category = block_category)
 		REFERENCED_ALLOCATION_BODY(category)
 	static void __cdecl operator delete(void *block, allocation_category)
 	{
 		havok_service_free(block);
 	}
+
 	c_havok_standard_streams();
 	virtual c_havok_text_stream *first_stream();
 	virtual c_havok_text_stream *second_stream();
+
 	c_havok_text_stream first;
 	c_havok_text_stream second;
 };

@@ -206,10 +206,10 @@ void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query c
 // The box test adds opposite corners to get twice the box centre. To use the same scale, the walk
 // takes the sphere's doubled centre relative to the tree origin and its diameter.
 // @retail 0x2ddbd0
-void __cdecl havok_tree_collect_in_sphere(void *data, s_visibility_sphere_query const *query,
+void __cdecl havok_tree_collect_in_sphere(void *visibility_tree, s_visibility_sphere_query const *query,
 	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges)
 {
-	s_havok_tree_header const *tree = (s_havok_tree_header const *)data;
+	s_havok_tree_header const *tree = (s_havok_tree_header const *)visibility_tree;
 	c_havok_tree_sphere_collector walk;
 	walk.scale = 1.0f / tree->origin.m128_f32[3];
 	walk.root_lower = _mm_setzero_ps();

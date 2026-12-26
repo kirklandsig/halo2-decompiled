@@ -6,7 +6,7 @@
 class c_havok_world;
 struct s_havok_world_settings;
 
-/* The constructor checks the supplied version against 0x4f4c. */
+/* Return a new world built with the version the constructor expects (0x4f4c). */
 c_havok_world *__cdecl havok_world_create_from_description(s_havok_world_settings const &description);
 
 #endif

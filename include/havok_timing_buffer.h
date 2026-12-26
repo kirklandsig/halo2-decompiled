@@ -1,19 +1,24 @@
-// A reference-counted owner manages the shared buffer where Havok records timing marks.
+/* A reference-counted owner manages the shared buffer where Havok records timing marks. */
 
 #ifndef HAVOK_TIMING_BUFFER_H
 #define HAVOK_TIMING_BUFFER_H
+
 #include "havok_referenced_objects.h"
 
+enum { k_havok_timing_allocation_tag = 0x16 };
+
+/* The inline constructor resets these pointers before the first allocation. */
 extern char *g_havok_timing_buffer_start;
 extern char *g_havok_timing_buffer_cursor;
-// The limit sits 16 bytes before the end so the last mark fits.
+/* The limit sits 16 bytes before the end so the last mark fits. */
 extern char *g_havok_timing_buffer_limit;
 extern char *g_havok_timing_buffer_end;
 
+/* The timing service frees the shared buffer and clears all four pointers on destruction. */
 class c_havok_timing_buffer_owner : public c_havok_referenced_object
 {
 public:
-	HAVOK_REFERENCED_NEW(0x16)
+	HAVOK_REFERENCED_NEW(k_havok_timing_allocation_tag)
 
 	c_havok_timing_buffer_owner()
 	{

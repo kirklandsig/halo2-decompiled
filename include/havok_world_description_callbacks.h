@@ -13,7 +13,7 @@ void __cdecl havok_world_export_settings(
 	c_havok_world_settings_reader const *object, s_havok_world_settings_snapshot *out);
 
 /* The world updates gravity, sleep test intervals and solver settings. It recalculates the step factors
-   and keeps its current broad phase bounds. */
+   from a nonzero iteration count. Broad phase bounds and collision options stay unchanged. */
 void __cdecl havok_world_apply_settings(c_havok_world_settings_writer *object, void const *record);
 
 #endif

@@ -1,8 +1,9 @@
-// A transform shape holds a reference to a child shape and places it with a 3 by 4 matrix.
-// The first three columns give the axes and the fourth gives the position.
+/* A transform shape holds a reference to a child shape and places it with a 3 by 4 matrix. The first
+   three columns give the axes and the fourth gives the position. */
 
 #ifndef HAVOK_TRANSFORM_SHAPE_H
 #define HAVOK_TRANSFORM_SHAPE_H
+
 #include "havok_shape_base.h"
 #include "havok_reference.h"
 #include "layout_checks.h"
@@ -10,21 +11,28 @@
 #include "child_transform.h"
 #endif
 
+enum { k_havok_transform_column_count = 4 };
+
+/* The type factory supplies the child and its placement relative to the parent. */
 struct s_havok_transform_shape_input : s_havok_shape_description_header
 {
 	c_havok_reference_counted *child;
 	long unknown8;
 	long unknownc;
-	__m128 transform[4];
+	__m128 transform[k_havok_transform_column_count];
 };
 
-void __cdecl havok_child_transform_free(void *object);
+/* Releases the fixed-size block if construction fails. */
+void __cdecl havok_child_transform_free(void *block);
 
+/* The wrapper retains the child and copies the four placement columns from its description. */
 class c_havok_transform_shape : public c_havok_shape_base
 {
 public:
-	// This allocator tags the block but leaves the size unrecorded.
+	/* This allocator tags the block but leaves the size unrecorded. */
 	enum allocation_category { block_category = 0x22 };
+	enum { k_transform_shape_size = 0x50 };
+
 	static void *operator new(unsigned int size, allocation_category category = block_category)
 	{
 		return g_havok_block_allocator->allocate_block(size, category);
@@ -36,38 +44,52 @@ public:
 	static void operator delete(void *object)
 	{
 #if GAME_BUILD
-		// The PC build frees the fixed size used by the child transform because no size was stored.
-		g_havok_block_allocator->release_block(object, 0x50, 0x22);
+		/* The PC build frees the fixed size used by the child transform because no size was stored. */
+		g_havok_block_allocator->release_block(object, k_transform_shape_size, block_category);
 #else
-		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->memory_size, 0x22);
+		g_havok_block_allocator->release_block(object,
+			((c_havok_referenced_object *)object)->memory_size, block_category);
 #endif
 	}
 
 	c_havok_reference_counted *child;
-	__m128 transform[4];
+	__m128 transform[k_havok_transform_column_count];
 
 	c_havok_transform_shape(s_havok_transform_shape_input const &info);
 #if GAME_BUILD
-	// The original virtual table at 0x4553f0 has ten slots.
-	// The PC build uses the matching layout of c_child_transform and c_physics_transform_shape for these calls.
-	// The destructor releases the child. The next two slots read and set the object name.
-	// The fourth slot returns the type descriptor and the fifth ignores its argument.
+	/* The port uses the matching layouts of c_child_transform and c_physics_transform_shape.
+	   Destruction releases the child. A null name removes the registry entry. */
 	virtual ~c_havok_transform_shape() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); }
-	virtual unsigned int copy_name(char *buffer, unsigned int size) { return part()->c_part_registry::copy_name(buffer, size); }
+	virtual unsigned int copy_name(char *buffer, unsigned int size)
+	{
+		return part()->c_part_registry::copy_name(buffer, size);
+	}
 	virtual void set_name(char const *name) { part()->c_part_registry::set_name(name); }
 	virtual void *get_type_descriptor() { return part()->c_physics_transform_shape::get_type_descriptor(); }
 	virtual void add_referenced_object(dword value) { part()->c_part_registry::add_referenced_object(value); }
 	virtual long shape_kind() const { return part()->c_physics_transform_shape::shape_kind(); }
+
+	/* Composes matrix with the local placement before asking the child for its bounds. */
 	virtual void get_bounds(s_extent_transform const *matrix, float tolerance, __m128 *bounds)
 	{
 		part()->c_physics_transform_shape::get_bounds(matrix, tolerance, bounds);
 	}
-	virtual float reach(__m128 const &direction) const { return part()->c_physics_transform_shape::reach(direction); }
+
+	/* Returns the extent along a unit direction, including the child offset. */
+	virtual float reach(__m128 const &direction) const
+	{
+		return part()->c_physics_transform_shape::reach(direction);
+	}
+
+	/* Casts in child coordinates and rotates a hit normal back to the caller's frame. */
 	virtual c_havok_child_ray_result cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
 	{
 		return part()->c_physics_transform_shape::cast_ray(ray, hit);
 	}
-	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body, void *collector) const
+
+	/* Reports hits on the child with the parent key and the combined placement. */
+	virtual void collect_hit(s_havok_child_ray const *ray, s_havok_child_collidable const *body,
+		void *collector) const
 	{
 		part()->c_physics_transform_shape::collect_hit(ray, body, collector);
 	}

@@ -218,35 +218,35 @@ struct s_havok_overlap_key_array
 // The first shape's bounds in the tree's frame select candidate keys. For each key that
 // passes the filter, the dispatcher supplies a penetration test without creating a child agent.
 // @retail 0x2ead90
-void __cdecl havok_tree_query_penetrations(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_tree_query_penetrations(void const *other_body, void const *tree_body, void const *input, void *collector)
 {
 	HAVOK_ADD_TIMER("LtBvTree");
 	s_havok_relative_bounds bounds;
 	havok_noop_constructor(&bounds);
-	havok_compute_relative_bounds(a, b, input, &bounds);
-	c_havok_overlap_shape_view const *tree = ((s_havok_overlap_query_side const *)b)->shape;
+	havok_compute_relative_bounds(other_body, tree_body, input, &bounds);
+	c_havok_overlap_shape_view const *tree = ((s_havok_overlap_query_side const *)tree_body)->shape;
 	s_havok_overlap_key_array keys;
 	tree->overlapping_keys(&bounds, &keys);
 	HAVOK_ADD_TIMER("StNarrowPhase");
-	long const kind_a = havok_query_side_get_shape(a)->kind();
+	long const kind_a = havok_query_side_get_shape(other_body)->kind();
 	long *key = keys.data;
 	long *const end = keys.data + keys.size;
 	s_havok_overlap_query_side part;
-	part.parent = (s_havok_overlap_query_side const *)b;
-	part.placement = ((s_havok_overlap_query_side const *)b)->placement;
+	part.parent = (s_havok_overlap_query_side const *)tree_body;
+	part.placement = ((s_havok_overlap_query_side const *)tree_body)->placement;
 	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)((s_node const *)tree)->get_next_event();
 	__declspec(align(16)) char buffer[0x100];
 	while (key != end)
 	{
 		byte allowed;
 		if (((s_flag_byte *)((s_havok_penetration_query_input const *)input)->filter->allowed(
-			&allowed, input, a, b, container, *key))->is_set())
+			&allowed, input, other_body, tree_body, container, *key))->is_set())
 		{
 			c_havok_overlap_shape_view const *child = container->part(*key, buffer);
 			part.set_part(*key, child);
 			long const kind_b = child->kind();
 			t_havok_penetration_query query = ((s_havok_penetration_query_input const *)input)->dispatcher->queries[kind_a][kind_b];
-			query(a, &part, input, collector);
+			query(other_body, &part, input, collector);
 			byte stop;
 			if (((s_flag_byte *)((c_havok_collector_stop_flag const *)collector)->copy_value(&stop))->is_set())
 			{

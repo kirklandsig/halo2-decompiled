@@ -27,10 +27,10 @@ __forceinline float havok_barycentric_dot3(__m128 const &a, __m128 const &b)
 // falls outside the triangle. A triangle with no area uses its longest edge. If all three
 // vertices coincide, all three weights are zero.
 // @retail 0x308260
-void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 const *a, __m128 const *b, __m128 const *c, float *weights)
+void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 const *corner_a, __m128 const *corner_b, __m128 const *corner_c, float *weights)
 {
-	__m128 const ab = _mm_sub_ps(*a, *b);
-	__m128 const cb = _mm_sub_ps(*c, *b);
+	__m128 const ab = _mm_sub_ps(*corner_a, *corner_b);
+	__m128 const cb = _mm_sub_ps(*corner_c, *corner_b);
 	float ab_squared;
 	havok_barycentric_store_dot3(&ab_squared, ab, ab);
 	float cb_squared;
@@ -41,7 +41,7 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 	if (determinant > 0.0f)
 	{
 		float const inverse = 1.0f / determinant;
-		__m128 const to_b = _mm_sub_ps(*b, *point);
+		__m128 const to_b = _mm_sub_ps(*corner_b, *point);
 		float along_ab;
 		havok_barycentric_store_dot3(&along_ab, to_b, ab);
 		float const along_cb = havok_barycentric_dot3(to_b, cb);
@@ -54,8 +54,8 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 	else
 	{
 		// Project onto the line through the longest edge. The weights can extend past either end.
-		// Ties favour the edge from a to c, then the edge from a to b.
-		__m128 const ac = _mm_sub_ps(*a, *c);
+		// Ties favour the edge from corner_a to corner_c, then the edge from corner_a to corner_b.
+		__m128 const ac = _mm_sub_ps(*corner_a, *corner_c);
 		float const ac_squared = havok_barycentric_dot3(ac, ac);
 		if (ab_squared >= cb_squared)
 		{
@@ -64,7 +64,7 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 				weights[1] = 0.0f;
 				if (ac_squared > 0.0f)
 				{
-					float const along = havok_barycentric_dot3(_mm_sub_ps(*point, *c), ac);
+					float const along = havok_barycentric_dot3(_mm_sub_ps(*point, *corner_c), ac);
 					float const t = along / ac_squared;
 					weights[0] = t;
 					weights[2] = 1.0f - t;
@@ -77,7 +77,7 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 			}
 			else
 			{
-				float const along = havok_barycentric_dot3(_mm_sub_ps(*point, *b), ab);
+				float const along = havok_barycentric_dot3(_mm_sub_ps(*point, *corner_b), ab);
 				float const t = along / ab_squared;
 				weights[0] = t;
 				weights[1] = 1.0f - t;
@@ -86,7 +86,7 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 		}
 		else if (ac_squared >= cb_squared)
 		{
-			float const along = havok_barycentric_dot3(_mm_sub_ps(*point, *c), ac);
+			float const along = havok_barycentric_dot3(_mm_sub_ps(*point, *corner_c), ac);
 			float const t = along / ac_squared;
 			weights[0] = t;
 			weights[1] = 0.0f;
@@ -94,7 +94,7 @@ void __cdecl havok_triangle_get_barycentric_weights(__m128 const *point, __m128 
 		}
 		else
 		{
-			float const along = havok_barycentric_dot3(_mm_sub_ps(*point, *b), cb);
+			float const along = havok_barycentric_dot3(_mm_sub_ps(*point, *corner_b), cb);
 			float const t = along / cb_squared;
 			weights[0] = 0.0f;
 			weights[2] = t;

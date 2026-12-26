@@ -7,15 +7,15 @@
 struct s_havok_child_query_body;
 struct s_havok_distance_query_input;
 
-/* The value parameter holds the caller's point collector. The wrapper moves each point along its normal by
-   the separation and reverses the normal before passing the result on. */
+/* Moves the point by the signed separation along the normal and reverses the normal
+   before passing the hit to point_collector. */
 void __cdecl havok_tree_query_closest_points_swapped(
-	s_havok_child_query_body const *a, s_havok_child_query_body const *b,
-	s_havok_distance_query_input const *input, long value);
+	s_havok_child_query_body const *tree_body, s_havok_child_query_body const *other_body,
+	s_havok_distance_query_input const *input, long point_collector);
 
-/* The other shape moves in the opposite direction through the tree. Both collectors shift each point by
-   the original direction times the fourth component of the reported position. */
+/* Casts in reverse and shifts hits back along the original path by the fraction travelled.
+   start_collector is optional and receives initial contacts. */
 void __cdecl havok_tree_query_linear_cast_swapped(
-	void const *a, void const *b, void const *input, void *collector, void *second_collector);
+	void const *tree_body, void const *other_body, void const *input, void *collector, void *start_collector);
 
 #endif

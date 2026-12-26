@@ -50,9 +50,9 @@ s_havok_swept_ray_result c_havok_swept_shape::cast_ray(long ray, long hit)
 // Slot 16 calls the child's hit collector interface in slot 9. The child body inherits
 // the parent's key and placement and links back to the parent.
 // @retail 0x2dbeb0
-void c_havok_swept_shape::slot_16(long ray, const s_havok_swept_ray_body *parent_body, long collector)
+void c_havok_swept_shape::slot_16(long ray, const s_havok_swept_ray_body *body, long collector)
 {
-	c_havok_child_shape_query query(parent_body);
+	c_havok_child_shape_query query(body);
 	query.set_shape((c_havok_ray_target_shape *)child);
 	((c_havok_ray_target_shape *)child)->slot9(ray, &query, collector);
 }

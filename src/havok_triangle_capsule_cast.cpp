@@ -11,30 +11,30 @@
 
 // The collector moves the closest point from the triangle to the capsule along the contact normal.
 // @retail 0x2f78b0
-void __cdecl havok_triangle_capsule_closest_points(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_triangle_capsule_closest_points(void const *triangle_body, void const *capsule_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector flipped(collector);
-	havok_capsule_triangle_closest_points(b, a, input, &flipped);
+	havok_capsule_triangle_closest_points(capsule_body, triangle_body, input, &flipped);
 }
 
 // Sweeping the triangle is equivalent to moving the capsule in the opposite direction.
 // Both collectors use the original direction to adjust hit positions. The optional second
 // collector receives contacts within tolerance at the start of the sweep.
 // @retail 0x2f7910
-void __cdecl havok_triangle_capsule_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void __cdecl havok_triangle_capsule_linear_cast(void const *triangle_body, void const *capsule_body, void const *input, void *collector, void *start_collector)
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
 	c_havok_reversed_cast_collector first(query->direction, collector);
-	if (second_collector)
+	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, second_collector);
-		havok_pair_linear_cast(b, a, &swapped, &first, &second);
+		c_havok_reversed_cast_collector second(query->direction, start_collector);
+		havok_pair_linear_cast(capsule_body, triangle_body, &swapped, &first, &second);
 	}
 	else
 	{
-		havok_pair_linear_cast(b, a, &swapped, &first, 0);
+		havok_pair_linear_cast(capsule_body, triangle_body, &swapped, &first, 0);
 	}
 }
 

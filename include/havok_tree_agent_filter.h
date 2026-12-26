@@ -1,19 +1,21 @@
-// A tree agent checks each overlapping child against the collision filter.
-// The collection supplies the child shape by key, and the dispatcher selects an agent
-// for the pair of shape types when the filter accepts a new child.
+/* A tree agent checks each overlapping child against the collision filter. The collection supplies the
+   child shape by key, and the dispatcher selects an agent for the pair of shape types when the filter
+   accepts a new child. */
+
 #ifndef HAVOK_TREE_AGENT_FILTER_H
 #define HAVOK_TREE_AGENT_FILTER_H
 
 #include <xmmintrin.h>
 
-struct s_havok_empty_agent_storage;
+enum { k_havok_tree_child_buffer_vectors = 16 };
 
-// The collection can build a temporary child shape in this buffer.
+/* The collection can build a temporary child shape in this buffer. */
 struct s_havok_tree_child_buffer
 {
-	__m128 storage[16];
+	__m128 storage[k_havok_tree_child_buffer_vectors];
 };
 
+/* The dispatcher reads the shape type when it needs a new child agent. */
 struct s_havok_tree_type_view
 {
 	virtual void slot_0() {}
@@ -24,6 +26,7 @@ struct s_havok_tree_type_view
 	virtual long type() { return 0; }
 };
 
+/* The tree asks its collection to resolve a child key during a filter update. */
 struct s_havok_tree_child_collection
 {
 	virtual void slot_0() {}
@@ -39,16 +42,19 @@ struct s_havok_tree_child_collection
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	virtual void slot_12() {}
+
+	/* The returned shape may occupy the caller's temporary buffer. */
 	virtual s_havok_tree_type_view const *child(long key, s_havok_tree_child_buffer *buffer) const { return 0; }
 };
 
-// The tree shape wraps the collection that supplies the child shapes.
+/* The tree shape wraps the collection that supplies the child shapes. */
 struct s_havok_tree_collection_wrapper
 {
 	char unknown0[0xc];
 	void const *inner;
 };
 
+/* The parent body supplies the collection and world placement for the child test. */
 struct s_havok_tree_body_view
 {
 	s_havok_tree_collection_wrapper const *shape;
@@ -57,7 +63,7 @@ struct s_havok_tree_body_view
 	s_havok_tree_body_view const *parent;
 };
 
-// The child inherits its parent's placement.
+/* The child inherits its parent's placement. */
 struct s_havok_tree_child_body
 {
 	long shape;
@@ -68,33 +74,41 @@ struct s_havok_tree_child_body
 
 struct s_havok_tree_filter_context;
 
-typedef long (__cdecl *s_havok_tree_child_factory)(s_havok_tree_type_view **other, s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context, long contact_manager);
+typedef long (__cdecl *s_havok_tree_child_factory)(s_havok_tree_type_view **other,
+	s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context, long contact_manager);
 
-// The other shape's type selects the row and the child's type selects the column.
+/* The other shape's type selects the row and the child's type selects the column. */
 struct s_havok_tree_agent_dispatcher
 {
+	enum { k_shape_type_count = 32 };
+
 	char unknown0[0x18c];
-	s_havok_tree_child_factory handlers[1][32];
+	s_havok_tree_child_factory handlers[1][k_shape_type_count];
 };
 
+/* The filter returns true for a child that can collide with the other body. */
 struct s_havok_tree_filter_result
 {
 	bool value;
 };
 
+/* The filter checks the child key even if its agent already exists. */
 struct s_havok_tree_child_filter
 {
-	virtual s_havok_tree_filter_result accept(s_havok_tree_filter_context const *context, s_havok_tree_type_view **other, s_havok_tree_body_view const *parent, s_havok_tree_child_collection const *shape, long key) = 0;
+	virtual s_havok_tree_filter_result accept(s_havok_tree_filter_context const *context,
+		s_havok_tree_type_view **other, s_havok_tree_body_view const *parent,
+		s_havok_tree_child_collection const *shape, long key) = 0;
 };
 
+/* The pair supplies the same context for filtering and agent creation. */
 struct s_havok_tree_filter_context
 {
 	s_havok_tree_agent_dispatcher *dispatcher;
 	s_havok_tree_child_filter *filter;
 };
 
-// The filter update releases a child's agent through slot 5 if the filter now rejects the child.
-// Slot 7 refreshes an existing agent for a child that remains accepted.
+/* A child that remains accepted keeps its agent. On rejection the tree releases the agent
+   and puts the shared empty agent in its place. */
 struct s_havok_tree_child_agent
 {
 	virtual void slot_0() {}
@@ -104,7 +118,8 @@ struct s_havok_tree_child_agent
 	virtual void slot_4() {}
 	virtual void release() {}
 	virtual void slot_6() {}
-	virtual void refresh(s_havok_tree_type_view **other, s_havok_tree_child_body const *child, s_havok_tree_filter_context const *context) {}
+	virtual void refresh(s_havok_tree_type_view **other, s_havok_tree_child_body const *child,
+		s_havok_tree_filter_context const *context) {}
 };
 
 #endif

@@ -5,9 +5,9 @@
 
 // The parent comes before the callback table here. The settings record puts the callbacks first.
 // @retail 0x2d9750
-c_havok_type_descriptor::c_havok_type_descriptor(long type_name_, long parent_type_, descriptor_callback const *callbacks_,
-	long description_size_, long declared_items_, long declared_item_count_, long members_, long member_count_)
-	: type_name(type_name_), parent_type(parent_type_), callbacks(callbacks_), description_size(description_size_),
-	  declared_items(declared_items_), declared_item_count(declared_item_count_), members(members_), member_count(member_count_)
+c_havok_type_descriptor::c_havok_type_descriptor(long name_address, long parent_address, descriptor_callback const *operations,
+	long size_in_bytes, long item_list, long number_of_items, long member_list, long number_of_members)
+	: type_name(name_address), parent_type(parent_address), callbacks(operations), description_size(size_in_bytes),
+	  declared_items(item_list), declared_item_count(number_of_items), members(member_list), member_count(number_of_members)
 {
 }

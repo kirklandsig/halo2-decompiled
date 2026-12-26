@@ -5,6 +5,7 @@
 
 struct c_havok_tree_shape;
 struct s_havok_tree_shape_description;
+
 /* The new shape retains both the child collection and the tree used to query it. */
 c_havok_tree_shape *__cdecl havok_tree_type_create(s_havok_tree_shape_description const &info);
 

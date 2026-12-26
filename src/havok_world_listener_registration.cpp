@@ -97,7 +97,7 @@ public:
 	s_havok_world_pointer_list listeners;
 	char unknownc0[0x23e - 0xc0];
 	bool started;
-	byte listening;
+	byte uses_threshold_listener;
 	bool listener_added;
 	char unknown241[0x254 - 0x241];
 	c_havok_contact_threshold_listener *listener;
@@ -153,9 +153,9 @@ void c_havok_world::havok_world_enable_contact_threshold(s_havok_world_option re
 	if (!started)
 	{
 		started = true;
-		listening = registration.is_enabled;
+		uses_threshold_listener = registration.is_enabled;
 		listener = new c_havok_contact_threshold_listener;
-		if (listening)
+		if (uses_threshold_listener)
 		{
 			// The contact list stores the interface eight bytes into the listener.
 			listeners.append(static_cast<c_havok_contact_event_interface *>(listener));

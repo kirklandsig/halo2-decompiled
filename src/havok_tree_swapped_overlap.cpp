@@ -20,10 +20,10 @@ void c_havok_reversed_bounded_agent::get_penetrations(
 // A direct query tests candidates that pass the filter until the collector stops it or the keys run out.
 // It creates no child agents.
 // @retail 0x2eb1d0
-void __cdecl havok_tree_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_tree_query_penetrations_swapped(void const *tree_body, void const *other_body, void const *input, void *collector)
 {
 	c_havok_reversed_pair_collector swapped(collector);
-	havok_tree_query_penetrations(b, a, input, &swapped);
+	havok_tree_query_penetrations(other_body, tree_body, input, &swapped);
 }
 
 // The collector moves the point to the opposite surface and turns the normal towards the tree.
