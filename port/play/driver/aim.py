@@ -30,14 +30,14 @@ class Aim:
         def off(target, eye):
             return (half_turn(bearing(eye, target) - yaw),
                     math.degrees(math.atan2(target[2] - eye[2] - MIDDLE, max(flat(target, eye), 0.3))) - pitch)
-        err, speed = off(a[3], pos), self.smoothed_velocities(f, now, a, pos)
+        err, speed = off(a.place, pos), self.smoothed_velocities(f, now, a, pos)
         lag, more, held, slow = self.push_before(f, now, yaw, pitch, err, pace)
         v, long, near = (0.0, 0.0), LEAST / pace, False
 
         # The first estimate of the push duration tells the second pass how far ahead to aim.
         for _ in range(2):
-            ahead = min(0.5, lag + long) * min(1.0, flat(a[3], pos) / 1.5)
-            there = [x + ahead * u for x, u in zip(tuple(a[3]) + tuple(pos), speed)]
+            ahead = min(0.5, lag + long) * min(1.0, flat(a.place, pos) / 1.5)
+            there = [x + ahead * u for x, u in zip(tuple(a.place) + tuple(pos), speed)]
             if f.get("moves"):
                 there[3:5] = [x + u for x, u in zip(there[3:5], self.drift(f["moves"], now, now + ahead))]
             ex, ey = off(there[:3], there[3:])
@@ -53,11 +53,11 @@ class Aim:
     def smoothed_velocities(f, now, a, pos):
         """Return six smoothed velocities per second, x, y and z for the target followed by x, y and z for the unit.
         In a fight, drift predicts the unit's side steps because they can reverse during a push."""
-        last, f["seen"] = f.get("seen"), (now, a[0], a[3], pos)
-        if not last or last[1] != a[0]:
+        last, f["seen"] = f.get("seen"), (now, a.record, a.place, pos)
+        if not last or last[1] != a.record:
             f["speed"] = (0.0,) * 6
         elif 0.02 < now - last[0] < 1.0:
-            step = [(b - c) / (now - last[0]) for b, c in zip(tuple(a[3]) + tuple(pos),
+            step = [(b - c) / (now - last[0]) for b, c in zip(tuple(a.place) + tuple(pos),
                                                               tuple(last[2]) + tuple(last[3]))]
             if f.get("on"):
                 step[3:] = (0.0,) * 3

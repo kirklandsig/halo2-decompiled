@@ -5,6 +5,7 @@ import re
 import struct
 
 from driver import geometry, level_changes, saves, watches
+from driver.enemies import Actor
 from driver.levels import level2, level3
 from harness import script_copy
 from tests.common import AHEAD, HERE, ORIGIN, box_reads, check, fighter, kept_save_reads, load_drive, scratch
@@ -544,7 +545,7 @@ def set_back_in_somebodys_view():
     At five quick lives and every fourth thereafter the old rule applies."""
     for quick, old_rule in ((0, True), (1, True), (2, False), (3, False), (4, False), (5, True), (6, False)):
         d, _ = set_back(9, 1.0, quick=quick, goal=level3.GOALS.index(31), team=1,
-                        actors=[(3, 95, 3, (11.0, 0.0, 0.0), 2, 2.0)])
+                        actors=[Actor(3, 95, 3, (11.0, 0.0, 0.0), 2, 2.0)])
         assert d.fight(1.0, 5005, ORIGIN, AHEAD) != old_rule, quick
         d.s.pop("fight")
         assert d.restored(1.0, 5010, ORIGIN) == old_rule, quick

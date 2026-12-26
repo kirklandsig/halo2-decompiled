@@ -417,7 +417,7 @@ class Level7:
             return False
         if not 0 <= tick - s.get("lee7", tick + 1) < 3000:
             s["lee7"] = tick
-        there, stood = [a for a in s.get("actors") or () if a[1] in RAMP_SQUADS], tick - s["lee7"]
+        there, stood = [a for a in s.get("actors") or () if a.squad in RAMP_SQUADS], tick - s["lee7"]
         if stood >= 1200 or stood >= 120 and not there and self.healed():
             return False
         self.stand_in_tower("lee7", RAMP_LEE, seconds, tick, pos, fw, 0.6)

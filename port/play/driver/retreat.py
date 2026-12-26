@@ -35,7 +35,7 @@ class Retreat:
         at = self.frame(pos) if known else None
         got = [way for way, (x0, x1, y0, y1, *z) in known if x0 <= at[0] <= x1 and y0 <= at[1] <= y1 and
                (z[0] <= at[2] <= z[1] if z else abs(at[2] - way[0][2]) <= 0.5)]
-        foes = [self.frame(a[3]) for a in self.foes(pos, 12.0)] if got else ()
+        foes = [self.frame(a.place) for a in self.foes(pos, 12.0)] if got else ()
         if foes:
             here, off = min(math.dist(q, at) for q in foes), lambda p: min(math.dist(q, p) for q in foes)
             got = [w for w in got if off(w[-1]) >= min(4.0, here + 0.5) and
@@ -150,7 +150,7 @@ class Retreat:
         far = [i for i, p in enumerate(trail) if flat(pos, p) >= (FAR_BACK if s.get("later") else BACK)] or [
             i for i, p in enumerate(trail) if flat(pos, p) >= BACK]
         safe = [i for i in far if full[i]]
-        foes = [a[3] for a in self.foes(pos, 12.0)]
+        foes = [a.place for a in self.foes(pos, 12.0)]
         if foes:
             off = lambda p: min(math.dist(q, p) for q in foes)
             here = off(pos)

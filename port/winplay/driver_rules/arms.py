@@ -133,7 +133,7 @@ def carried(driver, reads):
     got = []
     for a in driver.s.get("actors") or ():
         at = driver.middle_of_actor(reads, a)
-        got.append(tuple(a[:3]) + (tuple(at),) + tuple(a[4:]) if math.dist(at, a[3]) > BODY_APART else a)
+        got.append(a._replace(place=tuple(at)) if math.dist(at, a.place) > BODY_APART else a)
     return got
 
 

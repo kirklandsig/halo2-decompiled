@@ -38,8 +38,8 @@ def chief(driver, pos):
     step, reads = step_now(driver), driver.s.get("reads_now")
     if step is None or reads is None or pos is None:
         return None
-    return min(((driver.middle_of_actor(reads, a), a[5] if len(a) > 5 else None)
-                for a in driver.s.get("actors") or () if a[1] in step[1]), key=lambda c: math.dist(c[0], pos), default=None)
+    return min(((driver.middle_of_actor(reads, a), a.left)
+                for a in driver.s.get("actors") or () if a.squad in step[1]), key=lambda c: math.dist(c[0], pos), default=None)
 
 
 def in_reach(pos, place):

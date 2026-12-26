@@ -252,10 +252,10 @@ class Level4:
         """Takes the unit to the yard for the first waves and holds it there between fights. After a quiet spell
         with the shield nearly full, it hunts nearby enemies. It leaves the starting floor first unless a nearby
         enemy is on it too."""
-        s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a[2])]
+        s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a.team)]
         quiet = tick - max(s.get("hit_at", 0), (s.get("fight") or {}).get("ended", 0), s["passed"][-1][1])
         leave_start_first = not s.get("hunted") and self.frame(pos)[1] < 8.0 and not any(
-            math.dist(a[3], pos) <= 40.0 and self.frame(a[3])[1] < 8.0 for a in foes)
+            math.dist(a.place, pos) <= 40.0 and self.frame(a.place)[1] < 8.0 for a in foes)
         if (s.get("hunted") or quiet >= 400 and not leave_start_first) and \
                 (s.get("vitality") or (0, 0, 0, 0))[3] >= 0.95 and \
                 self.hunt(seconds, tick, pos, fw, 40.0):

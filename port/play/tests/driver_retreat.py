@@ -3,6 +3,7 @@ import math
 import struct
 
 from driver import levels, watches
+from driver.enemies import Actor
 from driver.levels import level3, level4
 from tests.common import AHEAD, ORIGIN, box_reads, check, fighter, framed, in_world, load_drive
 
@@ -80,10 +81,10 @@ def retreat_away_from_enemies():
     way back leads to the only enemy near: the fight goes on."""
     trail = [(5.0, 0.0, 0.0), (0.0, 1.0, 0.0), (-5.0, 0.0, 0.0), (-1.0, 0.0, 0.0)]
     for foe, back_to in (((-6.0, 0.0, 0.0), (5.0, 0.0, 0.0)), (None, (-5.0, 0.0, 0.0))):
-        d, _ = low_on_shield(16, [(0, 62, 3, foe, 1)] if foe else [], trail, hit_at=0)
+        d, _ = low_on_shield(16, [Actor(0, 62, 3, foe, 1)] if foe else [], trail, hit_at=0)
         assert d.shield(1.0, 1000, ORIGIN, AHEAD) and d.s["retreat_path"][-1] == back_to, (foe, d.s["retreat_path"])
     for foe, back in (((-4.0, 0.0, 0.25), False), ((4.0, 0.0, 0.25), True)):
-        d, log = low_on_shield(40, [(0, 60, 3, foe, 3)], [(-5.0, 0.0, 0.0), (-3.0, 0.0, 0.0), ORIGIN],
+        d, log = low_on_shield(40, [Actor(0, 60, 3, foe, 3)], [(-5.0, 0.0, 0.0), (-3.0, 0.0, 0.0), ORIGIN],
                                vitality=(30.0, 70.0, 1.0, 0.4))
         assert d.shield(1.0, 1000, ORIGIN, AHEAD) == back == ("retreat" in d.s), log
 
@@ -99,7 +100,7 @@ def retreat_with_one_at_its_side():
     """On a retreat the fight with an enemy at the unit's side begins within 1.5 and, once on, goes on until none is
     within step_away, 2.2."""
     for away, on, fights in ((1.4, False, True), (2.1, False, False), (2.1, True, True), (2.6, True, False)):
-        d, log = low_on_shield(16, [(0, 62, 3, (away, 0.0, 0.25), 1)], [], vitality=(1.0, 1.0, 1.0, 0.1))
+        d, log = low_on_shield(16, [Actor(0, 62, 3, (away, 0.0, 0.25), 1)], [], vitality=(1.0, 1.0, 1.0, 0.1))
         in_play(d, 46, retreat=900, hit_at=990, fight={"on": on, "since": 950, "bursts": 0, "pushes": 0, "blows": 0,
                                                        "steps": 0, "dodges": 0, "foes0": 0})
         calls = []
@@ -127,7 +128,7 @@ def cover_from(goal, at, foe=None):
     """The way to cover from a place on the way to a goal, in the start's frame; [] for none. foe: where an enemy
     stands."""
     d = framed(fighter([])[0])
-    d.s.update(goal=level3.GOALS.index(goal), actors=[(0, 62, 3, in_world(d, foe), 3, 2.0)] if foe else [])
+    d.s.update(goal=level3.GOALS.index(goal), actors=[Actor(0, 62, 3, in_world(d, foe), 3, 2.0)] if foe else [])
     return [d.frame(p) for p in d.cover(in_world(d, at)) or ()]
 
 
@@ -174,7 +175,7 @@ def retreat_to_cover():
     send the unit back to an older place of the trail."""
     d, log = low_on_shield(41, [], [])
     at, by, to = (in_world(framed(d), q) for q in ((20.8, -45.2, -4.0),) + level3.COVER_17[0][0])
-    d.s.update(trail=[at], trail_healed=[True], actors=[(0, 60, 3, in_world(d, (24.7, -43.2, -4.0)), 3)])
+    d.s.update(trail=[at], trail_healed=[True], actors=[Actor(0, 60, 3, in_world(d, (24.7, -43.2, -4.0)), 3)])
     assert d.shield(1.0, 1000, at, AHEAD) and "out of sight at (+17.75 -43.20 z-4.00)" in " ".join(log), log
     assert [math.dist(a, b) < 0.001 for a, b in zip(d.s["retreat_path"], (by, to))] == [True, True], d.s
     d.s.update(vitality=(30.0, 70.0, 0.6, 0.0), pending=None, trail=[ORIGIN, at], trail_healed=[True, True], retreat_i=1)
@@ -207,7 +208,7 @@ def retreat_place_not_reached():
 
 # ---- where a retreat does not help, and after it
 
-NEAR_ONE = [(0, 60, 3, (4.2, 0.0, 0.0), 3)]
+NEAR_ONE = [Actor(0, 60, 3, (4.2, 0.0, 0.0), 3)]
 
 
 @check
@@ -265,7 +266,7 @@ def run_on_the_last_stretch():
     from a retreat with less than 0.95 of it."""
     for off, shield, later, runs in ((6.0, 0.96, 0, True), (6.0, 0.96, 300, True), (6.0, 0.96, 950, False),
                                      (12.0, 0.96, 0, False), (6.0, 0.9, 0, False)):
-        d, sent, log = fighter([(1, 61, 3, (1.5, 0.0, 0.0), 3, 2.0)], hints=0)
+        d, sent, log = fighter([Actor(1, 61, 3, (1.5, 0.0, 0.0), 3, 2.0)], hints=0)
         in_play(d, 35, goal=level3.GOALS.index(4), hit_at=995, retreat=990)
         fights = []
         d.fight = lambda *a, **k: fights.append(a) or True

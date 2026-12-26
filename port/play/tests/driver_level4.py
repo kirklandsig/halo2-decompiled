@@ -3,6 +3,7 @@ import math
 import struct
 
 from driver import levels, options, watches
+from driver.enemies import Actor
 from driver.levels import level3, level4
 from tests.common import a_driver, check
 
@@ -114,7 +115,7 @@ def waves_and_gate():
     for foe, want in (((18.0, 18.8, -1.5), "yard"), ((2.0, 5.0, 0.1), "hunt")):
         d, sent, logs = at_goal("waves4", [a + b for a, b in zip(level4.START, (6.1, 4.6, -0.33))],
                                 origin=level4.START, start_facing=0.0, vitality=(30.0, 70.0, 1.0, 1.0), team=1, actors=[
-                                    (3, 19, 3, [a + b for a, b in zip(level4.START, foe)], 0, 1.0)])
+                                    Actor(3, 19, 3, [a + b for a, b in zip(level4.START, foe)], 0, 1.0)])
         d.waves4(2.0, 9000, d.unframe((6.1, 4.6)) + (level4.START[2] - 0.33,), (0.0, 1.0, 0.0))
         assert ("to the enemy" in "\n".join(logs)) == (want == "hunt") and sent, (foe, logs)
         assert want == "hunt" or "the known way to volume yard, from its point 1" in "\n".join(logs), logs
@@ -226,7 +227,7 @@ def runs_of_the_fourth_level():
     def by_gate(*foes, shield=1.0):
         d, sent, logs = at_goal(1016, at4(17.0, 17.6, -1.6), level=4, origin=level4.START, start_facing=0.0,
                                 vitality=(30.0, 70.0, 1.0, shield), team=1, rounds=(40, 0),
-                                actors=[(n, 31, 3, at4(*q), 3, 1.0) for n, q in enumerate(foes)])
+                                actors=[Actor(n, 31, 3, at4(*q), 3, 1.0) for n, q in enumerate(foes)])
         return d, logs
     for foes, shield, runs in ((((16.0, 19.0, -1.6), (14.0, 17.0, -1.6)), 1.0, True),
                                (((18.5, 17.8, -1.6),), 1.0, False), (((16.0, 19.0, -1.6),), 0.5, False),

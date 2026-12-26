@@ -68,12 +68,12 @@ def in_the_way(driver, pos, tick):
     s, got = driver.s, []
     saw = s.setdefault("saw", {})
     for a in s.get("actors") or ():
-        if not driver.enemy(a[2]):
+        if not driver.enemy(a.team):
             continue
-        d, sees = math.dist(a[3], pos), driver.sees(a)
+        d, sees = math.dist(a.place, pos), driver.sees(a)
         if sees:
-            saw[a[0]] = tick
-        lately = 0 <= tick - saw.get(a[0], -SAW_TICKS - 1) <= SAW_TICKS
+            saw[a.record] = tick
+        lately = 0 <= tick - saw.get(a.record, -SAW_TICKS - 1) <= SAW_TICKS
         if d <= NEAR_ANYHOW or lately and d <= NEAR_AND_SAW or sees and d <= NEAR_AND_SEES:
             got.append(a)
     return got
@@ -210,7 +210,7 @@ class Checkpoint(Rule):
     def go_back(self, k, tick, pos, left):
         """The one way back for a request: away from everybody, not only from those in the way."""
         s = self.s
-        path = way_back(s.get("trail") or [], pos, [a[3] for a in s.get("actors") or () if self.enemy(a[2])],
+        path = way_back(s.get("trail") or [], pos, [a.place for a in s.get("actors") or () if self.enemy(a.team)],
                         BACK_SPEED * max(0, left - THREE_LOOKS))
         k["went"] = True
         if path:

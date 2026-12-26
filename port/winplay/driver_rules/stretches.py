@@ -48,7 +48,7 @@ def blades(driver, pos):
     """Whether to fight the blades before the hall. Either one within reach is enough if the unit has ammunition.
     They can keep up with the unit and kill it in two blows, so allow the usual fight and retreat."""
     return goal_now(driver) == HALL and not driver.dry() and any(
-        a[1] == BLADES and math.dist(a[3], pos) <= BLADES_NEAR for a in driver.s.get("actors") or ())
+        a.squad == BLADES and math.dist(a.place, pos) <= BLADES_NEAR for a in driver.s.get("actors") or ())
 
 
 def out_of_place(driver, pos):
@@ -94,8 +94,8 @@ def cleared(driver, tick, pos, goal):
     if not c or c["goal"] != goal or c["last"] > tick:
         beyond = goal in AWAIT and math.dist(AWAIT[goal], pos) > NEAR
         c = s["clearing"] = {"goal": goal, "since": tick, "last": tick, "beyond": beyond}
-    if any(driver.enemy(a[2]) and a[1] not in s.get("armoured", ()) and math.dist(a[3][:2], pos[:2]) <= NEAR and
-           abs(a[3][2] - pos[2]) <= HIGH for a in s.get("actors") or ()):
+    if any(driver.enemy(a.team) and a.squad not in s.get("armoured", ()) and math.dist(a.place[:2], pos[:2]) <= NEAR and
+           abs(a.place[2] - pos[2]) <= HIGH for a in s.get("actors") or ()):
         c["last"] = tick
     return c["beyond"] or tick - c["last"] >= QUIET or tick - c["since"] >= CLEAR_MOST or \
         goal == ENDS and bool((s.get("later_threads") or {}).get(ENDLESS))
@@ -106,7 +106,7 @@ def waiting_place(driver, tick, goal):
     armoured enemies are there, who do not go away again."""
     at, s = AWAIT.get(goal), driver.s
     if at is None or tick - s["clearing"]["since"] >= AWAIT_MOST or any(
-            a[1] in s.get("armoured", ()) and math.dist(a[3], at) <= TAKEN for a in s.get("actors") or ()):
+            a.squad in s.get("armoured", ()) and math.dist(a.place, at) <= TAKEN for a in s.get("actors") or ()):
         return None
     return at
 

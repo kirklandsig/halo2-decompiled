@@ -102,7 +102,7 @@ class View:
         s = self.s
         if s.get("team") is None or self.past(self.o["face"]):
             return not self.risen(fw, tick)
-        near = min([math.dist(a[3], pos) for a in self.foes()] or [1e9])
+        near = min([math.dist(a.place, pos) for a in self.foes()] or [1e9])
         if near > QUIET * (1.0 if s.get("rested") else 1.33) and tick - s.get("hit_at", -10000) > CALM_FOR:
             return tick - s.get("rose", -1000) > 100 and self.rest(fw, tick)
         if s.get("rested"):

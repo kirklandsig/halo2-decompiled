@@ -60,8 +60,8 @@ class PlannedWalk:
         On some retries it ignores people, rules out jumps and allows deeper drops. A comrade can block a control,
         and the floors may give no warning of an obstacle overhead."""
         s, third = self.s, self.s.get("later_blocks", {}).get(key, 0) % 3 == 2
-        people = [] if third else [list(a[3]) for a in s.get("actors") or () if 0.8 < math.dist(a[3], pos) < 15.0 and
-                                   key != ("foe", a[0])]
+        people = [] if third else [list(a.place) for a in s.get("actors") or () if 0.8 < math.dist(a.place, pos) < 15.0 and
+                                   key != ("foe", a.record)]
         volume = box(reads, to["volume"]) if "volume" in to else None
         aim = centre(volume) if volume else to.get("point")
         question = dict(to, at=pos, structure=structure,

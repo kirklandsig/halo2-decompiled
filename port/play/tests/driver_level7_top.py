@@ -4,6 +4,7 @@ import math
 import struct
 
 from driver import geometry, levels, watches
+from driver.enemies import Actor
 from driver.levels import level6, level7, level7_top
 from driver.levels.level7_top import HANGS_BY, TOP_MIDDLE
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
@@ -194,7 +195,7 @@ def crew_is_awaited():
     for tick, x, crew, stays in ((1000, 0.0, 5.0, True), (1100, 2.5, 5.0, True), (1200, 0.0, 32.0, False),
                                  (1950, 0.0, 5.0, False), (900, 0.0, 5.0, True)):
         w.walked.clear()
-        w.d.s["actors"] = [(7, 68, 4, (x + crew, 0.5, 92.1), 3, 1.0)]
+        w.d.s["actors"] = [Actor(7, 68, 4, (x + crew, 0.5, 92.1), 3, 1.0)]
         assert w.d.awaits_crew("the middle", TOP_MIDDLE, 1.0, tick, (x, 0.5, 92.1), NORTH) == stays == bool(w.walked)
         assert bool(w.rested) == (stays and not x), (tick, w.rested)
         w.rested.clear()
@@ -209,17 +210,17 @@ def blows_at_the_crew():
     w, at = Waits("cut7", vitality=(1, 1, 1.0, 0.5)), (0.0, 0.5, 92.1)
     w.slow_look(looks=1)
     for place in ((1.5, 0.5, 94.6), (3.0, 0.5, 92.1), (1.5, 0.5, 91.3)):
-        w.d.s["actors"] = [(7, 68, 4, place, 3, 1.0)]
+        w.d.s["actors"] = [Actor(7, 68, 4, place, 3, 1.0)]
         assert not w.d.strike(2000, at, NORTH, True) and not w.looks, place
-    w.d.s["actors"] = [(6, 69, 5, (0.5, 0.5, 94.0), 3, 1.0), (7, 68, 4, (1.5, 0.5, 92.2), 3, 1.0),
-                       (8, 68, 4, (-1.9, 0.5, 92.1), 3, 1.0)]
+    w.d.s["actors"] = [Actor(6, 69, 5, (0.5, 0.5, 94.0), 3, 1.0), Actor(7, 68, 4, (1.5, 0.5, 92.2), 3, 1.0),
+                       Actor(8, 68, 4, (-1.9, 0.5, 92.1), 3, 1.0)]
     turned = []
     w.d.look_to = lambda place, *_: turned.append(place[:2]) or len(turned) == 1
     for tick, pulls in ((2000, 0), (2004, 1), (2008, 1), (2032, 1), (2036, 2)):
         assert w.d.strike(tick, at, NORTH, True) and w.presses("right-trigger") == pulls, (tick, w.lines_sent)
     assert set(turned) == {(1.5, 0.5)} and w.d.s["cutting"] == 2036, turned
     assert w.d.strike(2040, at, NORTH, False) and "y-button" in w.lines_sent[-1], w.lines_sent
-    neck, narrow = (0.0, 6.3, 92.1), [(7, 68, 4, (1.3, 6.3, 92.1), 3, 1.0)]
+    neck, narrow = (0.0, 6.3, 92.1), [Actor(7, 68, 4, (1.3, 6.3, 92.1), 3, 1.0)]
     for rounds, blade, press in (((0, 80), True, "y-button"), ((80, 0), False, "right-trigger 24t"),
                                  ((0, 0), True, "right-trigger 6t"), ((0, 0), False, "y-button")):
         w.d.s.update(actors=narrow, rounds=rounds, swapped=0, struck7=0)
@@ -228,7 +229,7 @@ def blows_at_the_crew():
     w.d.look_to = lambda *a: mosts.append(a[-1]) or True
     for what in ("a blow with the blade", "shots"):
         for far in (0.4, 1.9):
-            w.d.pull_at((7, 68, 4, (far, 0.5, 92.1), 3, 1.0), what, 3100, at, NORTH)
+            w.d.pull_at(Actor(7, 68, 4, (far, 0.5, 92.1), 3, 1.0), what, 3100, at, NORTH)
     assert 35.0 < mosts[0] <= 40.0 and mosts[1:] == [14.0] * 3, mosts           # (how far off it may still look)
 
 
@@ -241,7 +242,7 @@ def landing_is_cleared():
                                                    (9.9, 0, 60, 1, 2000, False), (7.9, 3, 60, 1, 2000, False),
                                                    (9.9, 3, 0, 1, 2000, False), (9.9, 3, 60, 2, 2000, False)):
         w = Waits(4050, vitality=(1, 1, 1.0, 0.5), rounds=(rounds, 0), weapon=weapon, blades=[2], landing7=1990,
-                  actors=[(7, 89, 4, (0.1, y, 15.0), sight, 1.0)])
+                  actors=[Actor(7, 89, 4, (0.1, y, 15.0), sight, 1.0)])
         w.slow_look(looks=0)
         assert w.d.clears_landing(tick, at, NORTH) == shoots == bool(w.presses("right-trigger")), (y, sight, tick)
 
@@ -273,10 +274,10 @@ def down_from_the_top_floor():
     assert w.walked[-1] == "the plate" and not w.lines_sent
     w.walked.clear()
     w.d.s.update(blades=[0x50003], weapon=0x50003)
-    w.d.s["actors"] = [(7, 70, 4, (8.6, 6.0, 93.65), 3, 1.0)]
+    w.d.s["actors"] = [Actor(7, 70, 4, (8.6, 6.0, 93.65), 3, 1.0)]
     w.d.down7(1.0, 1540, w.reads, (8.0, 6.0, 93.65), NORTH)
     assert w.presses("press right-trigger") == 1 and not w.walked, (w.lines_sent, w.walked)
-    w.d.s.update(actors=[(7, 70, 4, (-8.0, 6.0, 93.65), 3, 1.0)], stand7=level7_top.STANDS[380][0])
+    w.d.s.update(actors=[Actor(7, 70, 4, (-8.0, 6.0, 93.65), 3, 1.0)], stand7=level7_top.STANDS[380][0])
     w.d.down7(1.0, 1550, w.reads, (8.0, 6.0, 93.65), NORTH)
     assert w.walked.pop() == "the last stand" and not w.walked
     w.d.s["actors"] = []
@@ -303,7 +304,7 @@ def down_from_the_top_floor():
 def core_once_more():
     """The unit crosses the core to its north door even with enemies there. It takes the drop from the brink
     and presses A to skip the scene that takes it out of the vehicle and into the hall."""
-    w = Waits("core8", threads={278: "f1"}, actors=[(5, 0, 6, (3.0, 3.0, 25.0), 2, 1.0)])
+    w = Waits("core8", threads={278: "f1"}, actors=[Actor(5, 0, 6, (3.0, 3.0, 25.0), 2, 1.0)])
     pushed = []
     w.d.push, w.d.hunt = lambda pos, fw, to, *_, **__: pushed.append(to), lambda *_: False
     assert w.stands("core8", (-4.4, 0.4, 25.0), 2000)
@@ -415,7 +416,7 @@ def last_room():
     w.d.hunt = lambda *_: False
     for tick, there, presses in ((6000, True, 0), (6200, False, 0), (6310, False, 1), (6400, False, 1),
                                  (6470, False, 2)):
-        w.d.s["actors"] = [(5, 0, 6, (130.0, 1.0, 40.0), 2, 1.0)] * there
+        w.d.s["actors"] = [Actor(5, 0, 6, (130.0, 1.0, 40.0), 2, 1.0)] * there
         assert w.wait("boss7", (126.0, 0.1, 40.0), tick) and not w.passed and w.presses("a-button") == presses, tick
     d, _, logs = a_driver()
     d.begin_level(1.0, 5800, ORIGIN, "boss7", "a check")
@@ -428,8 +429,8 @@ def last_room():
 def one_of_three_that_counts():
     """Of three as strong as each other the one that the room's script waits for, though the others are nearer; the
     others once it is gone; and all alike before any other goal."""
-    three = [(1, 137, 6, (127.0, 0.1, 40.0), 3, 2.0), (2, 136, 6, (128.0, 0.1, 40.0), 3, 2.0),
-             (3, 135, 6, (131.0, 0.1, 43.0), 3, 2.0)]
+    three = [Actor(1, 137, 6, (127.0, 0.1, 40.0), 3, 2.0), Actor(2, 136, 6, (128.0, 0.1, 40.0), 3, 2.0),
+             Actor(3, 135, 6, (131.0, 0.1, 43.0), 3, 2.0)]
     at = (126.0, 0.1, 40.0)
     for who, them, wanted in ((3, three, three[2:]), (1, three[:2], three[:2])):
         w = Waits("boss7", actors=them)

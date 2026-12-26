@@ -296,11 +296,11 @@ class Driving:
     def gun(self, pos, yaw, pitch):
         """How many degrees the view goes up, a little down along the road or to the nearest enemy if ahead,
         and whether to fire at that one."""
-        foe = min(self.foes(pos, SIGHT), key=lambda a: math.dist(a[3], pos), default=None)
+        foe = min(self.foes(pos, SIGHT), key=lambda a: math.dist(a.place, pos), default=None)
         if foe is None:
             return -4.0 - pitch, False
-        far, aside = flat(foe[3], pos), abs(half_turn(bearing(pos, foe[3]) - yaw))
-        up = math.degrees(math.atan2(foe[3][2] - pos[2] - 0.2, max(0.5, far))) if aside <= 25.0 else -4.0
+        far, aside = flat(foe.place, pos), abs(half_turn(bearing(pos, foe.place) - yaw))
+        up = math.degrees(math.atan2(foe.place[2] - pos[2] - 0.2, max(0.5, far))) if aside <= 25.0 else -4.0
         near = 3.5 if self.level == 5 else 0.0              # (that one's shot bursts)
         return up - pitch, aside <= max(6.0, math.degrees(math.atan2(0.8, max(0.5, far)))) and near <= far <= SHOT
 

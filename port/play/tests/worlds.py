@@ -7,6 +7,7 @@ import random
 
 from planner.floors import Frame
 from driver import geometry, look, watches
+from driver.enemies import Actor
 from driver.levels import later, level3, level4, level5
 from tests.common import walk_of
 
@@ -352,7 +353,7 @@ class ToyAim:
             if t >= sample:
                 sample, dr = t + max(0.12, 4.0 / min(self.fps, 30.0)), self.driver
                 y, p = math.radians(self.yaw), math.radians(self.pitch)
-                dr.s.update(pace_samples=pace[-150:], hit_at=int(tick), actors=[(0, 60, 3, target, 3, 2.0 - 0.2 * fired)],
+                dr.s.update(pace_samples=pace[-150:], hit_at=int(tick), actors=[Actor(0, 60, 3, target, 3, 2.0 - 0.2 * fired)],
                             view=(self.yaw, self.pitch))
                 dr.look, dr.look_held, dr.now = rule, tuple(self.held), t
                 dr.steps_made(t, self.told)

@@ -75,7 +75,7 @@ class Runs:
         if goal not in levels.ARMOURED or "origin" not in s or s.get("take") or tick - s.get("rushed", -10000) < 60 or \
                 (s.get("vitality") or (0, 0, 0, 0))[3] < 0.7:
             return False
-        hard = [a[3] for a in self.foes(pos, 9.0) if a[1] in levels.ARMOURED[goal]]
+        hard = [a.place for a in self.foes(pos, 9.0) if a.squad in levels.ARMOURED[goal]]
         left = [w for w in levels.WAYS.get(goal, ()) if w[0] > self.frame(pos)[0] + 1.0]
         if not hard or not left:
             return False

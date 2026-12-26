@@ -2,6 +2,7 @@
 import math
 
 from driver import boarding, driving, geometry, levels, watches
+from driver.enemies import Actor
 from driver.levels import level4, level5
 from tests.common import check, load_drive
 from tests.worlds import ToyRide
@@ -53,7 +54,7 @@ def enemy_ahead(w):
     """An enemy 12 before the vehicle, wherever it goes."""
     def actors(*_):
         h = math.radians(w.head)
-        w.driver.s.update(actors=[(0, 60, 3, (w.at[0] + 12.0 * math.cos(h), w.at[1] + 12.0 * math.sin(h), w.at[2]), 3,
+        w.driver.s.update(actors=[Actor(0, 60, 3, (w.at[0] + 12.0 * math.cos(h), w.at[1] + 12.0 * math.sin(h), w.at[2]), 3,
                                    1.0)], team=1)
     w.driver.actors = actors
 

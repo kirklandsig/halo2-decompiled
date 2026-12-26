@@ -4,8 +4,8 @@ Each module has a class, a Rule, whose methods stand before the driver's own and
 makes a class of the driver's with those that fit it.
 
 They are for the driver's later levels. s is the driver's own state there: "goal" the number of the goal it is at,
-"later_step" how far it has come in that goal's list of steps, "actors" the units it reads, [(number, squad, team, place,
-sight, strength)], and "rounds" what is left in the weapon in hand and in the other one."""
+"later_step" how far it has come in that goal's list of steps, "actors" the units it reads, each an Actor of
+driver/enemies.py, and "rounds" what is left in the weapon in hand and in the other one."""
 
 import functools
 import math
@@ -62,7 +62,7 @@ def stand_still(driver, *more):
 
 def at_arm(driver, pos, but=()):
     """Whether an enemy stands at arm's length, but for those of the squads BUT."""
-    return any(driver.enemy(a[2]) and a[1] not in but and math.dist(a[3], pos) <= ARM for a in driver.s.get("actors") or ())
+    return any(driver.enemy(a.team) and a.squad not in but and math.dist(a.place, pos) <= ARM for a in driver.s.get("actors") or ())
 
 
 def leave_fight(driver, tick, why):

@@ -218,7 +218,7 @@ class LaterSteps:
         at = triple(reads.get(middle_specs(ship)[1]))
         if not at:
             return
-        here, foes = heading(at, pos), [a[3] for a in self.foes(pos, 25.0)]
+        here, foes = heading(at, pos), [a.place for a in self.foes(pos, 25.0)]
         want = heading([sum(p[k] for p in foes) / len(foes) for k in (0, 1)], at) if foes else here
         way = here + max(-0.7, min(0.7, (want - here + math.pi) % (2 * math.pi) - math.pi))
         to = at[0] + far * math.cos(way), at[1] + far * math.sin(way), pos[2]
@@ -237,11 +237,11 @@ class LaterSteps:
         foe = self.hunted(tick, pos, reach)
         if foe is None:
             return False
-        far = math.dist(foe[3], pos)
+        far = math.dist(foe.place, pos)
         if self.left_alone(foe) and far <= self.o["step_away"]:
-            s["left_alone"].pop(foe[0])
-        if far > 5.0 or self.left_alone(foe) or not self.look_at(foe[3], pos, fw, tick, 12.0):
-            self.later_go(seconds, tick, reads, pos, fw, ("foe", foe[0]),
+            s["left_alone"].pop(foe.record)
+        if far > 5.0 or self.left_alone(foe) or not self.look_at(foe.place, pos, fw, tick, 12.0):
+            self.later_go(seconds, tick, reads, pos, fw, ("foe", foe.record),
                           {"point": s["later_foe"][2], "near": 1.2, "most_drop": HUNT_DROP})
         return True
 
@@ -249,17 +249,17 @@ class LaterSteps:
         """The enemy gone to, kept in s["later_foe"] as (its record, since when, where it was) until its
         time is over; or None."""
         s, left, h = self.s, self.s.setdefault("later_left", {}), self.s.get("later_foe")
-        foes = [a for a in self.foes(pos, reach) if not 0 <= tick - left.get(a[0], -10000) < LEFT_FOR]
-        a = next((a for a in foes if h and a[0] == h[0]), None)
-        if a is not None and 0 <= tick - h[1] < HUNT_FOR and math.dist(a[3], h[2]) <= 6.0:
+        foes = [a for a in self.foes(pos, reach) if not 0 <= tick - left.get(a.record, -10000) < LEFT_FOR]
+        a = next((a for a in foes if h and a.record == h[0]), None)
+        if a is not None and 0 <= tick - h[1] < HUNT_FOR and math.dist(a.place, h[2]) <= 6.0:
             return a
         if a is not None and tick - h[1] >= HUNT_FOR:
-            left[a[0]], h = tick, None
+            left[a.record], h = tick, None
             s["later_foe"] = None
             foes.remove(a)
         if not foes:
             return None
         a = min(foes, key=lambda x: math.dist(x[3], pos) + 3.0 * abs(x[3][2] - pos[2]))
-        s["later_foe"] = a[0], h[1] if h and a[0] == h[0] else tick, a[3]
+        s["later_foe"] = a.record, h[1] if h and a.record == h[0] else tick, a.place
         s.pop("later_way", None)
         return a

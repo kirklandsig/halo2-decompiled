@@ -65,7 +65,7 @@ class Armoured(Rule):
         s = self.s
         hard, have = s.get("armoured") or (), s.get("grenades")
         if have is None or sum(have) > 1 or not any(
-                a[1] in hard and math.dist(a[3], pos) <= GRENADES_WANTED for a in s.get("actors") or ()):
+                a.squad in hard and math.dist(a.place, pos) <= GRENADES_WANTED for a in s.get("actors") or ()):
             s["bomb"] = None
         elif self.looks_again("bombs_looked", tick):
             went, was = s.setdefault("bombs_went", {}), s.get("bomb")
@@ -95,15 +95,15 @@ class Armoured(Rule):
     def throw(self, f, tick, pos, d, a):
         # (the driver itself keeps them for two enemies together or one with more strength than these have)
         s = self.s
-        if a[1] not in s.get("armoured", ()):
+        if a.squad not in s.get("armoured", ()):
             return super().throw(f, tick, pos, d, a)
-        friend_there = any(not self.enemy(b[2]) and math.dist(b[3], pos) > 0.5 and math.dist(b[3], a[3]) <= 2.0
+        friend_there = any(not self.enemy(b.team) and math.dist(b.place, pos) > 0.5 and math.dist(b.place, a.place) <= 2.0
                            for b in s.get("actors") or ())
         if friend_there or not THROW_FROM <= d <= THROW_TO or not any(s.get("grenades") or ()) or \
                 0 <= tick - s.get("threw", -THROW_EVERY) < THROW_EVERY:
             return None
         s["threw"] = tick
-        self.log("t%d a grenade at an armoured one, %.1f away, %s left of it" % (tick, d, a[5] if len(a) > 5 else "-"))
+        self.log("t%d a grenade at an armoured one, %.1f away, %s left of it" % (tick, d, a.left))
         return "press left-trigger 4t"
 
     # ---- the fight
@@ -114,18 +114,18 @@ class Armoured(Rule):
             return super().fight(seconds, tick, pos, fw, *more, **named)
         bomb = s.get("bomb")
         if bomb and math.dist(bomb[1], pos) <= GRENADE_FIRST and not any(
-                self.enemy(a[2]) and math.dist(a[3], pos) <= ENEMY_BESIDE for a in around or ()):
+                self.enemy(a.team) and math.dist(a.place, pos) <= ENEMY_BESIDE for a in around or ()):
             return False                        # (that first: shots win nothing)
         hard = self.note_armoured(tick, around or ())
         if self.runs_past(seconds, tick, pos, around or (), hard):
             return False
         if self.dry():
-            s["actors"] = [a for a in around or () if a[1] not in hard and s["unhurt"].get(a[0], {}).get("n", 0) < BLOWS]
+            s["actors"] = [a for a in around or () if a.squad not in hard and s["unhurt"].get(a.record, {}).get("n", 0) < BLOWS]
         usual, before = self.o, (s.get("fight") or {}).get("blows", 0)
         goal, known = goal_now(self), self.parts.levels.ARMOURED
         table = known.get(goal, ())
-        near = min((a for a in around or () if self.enemy(a[2])), key=lambda a: math.dist(a[3], pos), default=None)
-        if near and near[1] in hard and not self.dry():
+        near = min((a for a in around or () if self.enemy(a.team)), key=lambda a: math.dist(a.place, pos), default=None)
+        if near and near.squad in hard and not self.dry():
             # (from farther off, and fired at, which the driver's own table would have it do only at arm's length)
             s["at_armour"], self.o = True, dict(usual, step_away=KEEP_APART, melee=0.0, charge=0, dry=0)
             known[goal] = tuple(q for q in table if q not in hard)
@@ -141,8 +141,8 @@ class Armoured(Rule):
         """With one near and nobody else to fight, or nothing in hand, on the way to a volume: a run past it, not every
         moment."""
         s, dry = self.s, self.dry()
-        one = any(a[1] in hard and math.dist(a[3], pos) <= RUN_NEAR for a in around)
-        others = any(self.enemy(a[2]) and a[1] not in hard and math.dist(a[3], pos) <= NEAR for a in around)
+        one = any(a.squad in hard and math.dist(a.place, pos) <= RUN_NEAR for a in around)
+        others = any(self.enemy(a.team) and a.squad not in hard and math.dist(a.place, pos) <= NEAR for a in around)
         if not one or others and not dry or self.fetches_first(tick, pos) or not isinstance(goal_now(self), int) or \
                 0 <= tick - s.get("ran_past", -RUN_TICKS) < RUN_TICKS + RUN_PAUSE:
             return False
@@ -160,9 +160,9 @@ class Armoured(Rule):
         s["unhurt"] = dict((k, v) for k, v in s.get("unhurt", {}).items() if 0 <= tick - v["t"] < BLOWS_KEPT)
         hard, marks, was = s.setdefault("armoured", set()), s.setdefault("armoured_at", set()), s.get("hard_left", {})
         hard.update(sure)
-        left = s["hard_left"] = dict((a[0], a[5]) for a in around if a[1] in hard and len(a) > 5 and a[5] is not None)
-        for squad in [q for q in hard if q not in sure and (sum(a[1] == q for a in around) > SQUAD_MOST or any(
-                a[1] == q and was.get(a[0], 0.0) - left.get(a[0], 9.0) >= HARM for a in around))]:
+        left = s["hard_left"] = dict((a.record, a.left) for a in around if a.squad in hard and a.left is not None)
+        for squad in [q for q in hard if q not in sure and (sum(a.squad == q for a in around) > SQUAD_MOST or any(
+                a.squad == q and was.get(a.record, 0.0) - left.get(a.record, 9.0) >= HARM for a in around))]:
             hard.discard(squad)
             for g in [g for g, q in marks if q == squad]:
                 known[g] = tuple(q for q in known.get(g, ()) if q != squad)
@@ -177,14 +177,14 @@ class Armoured(Rule):
         """Count blows at close quarters since the last clear loss of strength."""
         s, f = self.s, self.s.get("fight") or {}
         around, unhurt = s.get("actors") or (), s["unhurt"]
-        a = next((a for a in around if a[0] == f.get("target")), None)
-        if not a or f.get("blows", 0) <= before or len(a) < 6 or a[5] is None or math.dist(a[3], pos) > BLOW_REACH:
+        a = next((a for a in around if a.record == f.get("target")), None)
+        if not a or f.get("blows", 0) <= before or a.left is None or math.dist(a.place, pos) > BLOW_REACH:
             return
-        v = unhurt.get(a[0])
-        if not v or a[5] < v["left"] - BLOW_LITTLE:
-            v = unhurt[a[0]] = {"n": 0, "left": a[5]}
+        v = unhurt.get(a.record)
+        if not v or a.left < v["left"] - BLOW_LITTLE:
+            v = unhurt[a.record] = {"n": 0, "left": a.left}
         v["n"], v["t"] = v["n"] + 1, tick
-        if v["n"] == BLOWS and sum(b[1] == a[1] for b in around) <= SQUAD_MOST:
+        if v["n"] == BLOWS and sum(b.squad == a.squad for b in around) <= SQUAD_MOST:
             self.log("t%d %d blows took nothing from actor %d (squad %s): not gone up to, and let be with nothing in hand" % (
-                tick, BLOWS, a[0], a[1]))
-            s["armoured"].add(a[1])
+                tick, BLOWS, a.record, a.squad))
+            s["armoured"].add(a.squad)

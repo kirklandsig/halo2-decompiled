@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 from winplay.driver_rules import last_fight, with_rules
 from winplay.driver_rules.last_fight import LastFight
+from winplay.tests.arms_worlds import Actor
 from winplay.tests.support import check
 
 
@@ -37,7 +38,7 @@ class Floor:
         self.step(to["point"], 0.066 * 4, to["near"])
 
     def fight(self, seconds, tick, pos, fw, stand=False):
-        return math.dist(self.s["actors"][0][3], pos) <= self.o["fight_near"]
+        return math.dist(self.s["actors"][0].place, pos) <= self.o["fight_near"]
 
     def shield(self, seconds, tick, pos, fw):
         return True
@@ -99,7 +100,7 @@ def driven_crawl():
 
 def opponent(place):
     """The driver's list of enemies with only the last opponent in it."""
-    return [(0, last_fight.CHIEF, 7, tuple(place))]
+    return [Actor(0, last_fight.CHIEF, 7, tuple(place))]
 
 
 def look_on_floor(d, tick, foe):
@@ -233,6 +234,6 @@ def driven_last_fight_left():
     assert d.restored(0.0, 1, ledge), "it stands at any other goal"
     d.s["goal"] += 1
     assert not d.restored(0.0, 1, ledge) and "restored" not in d.s, "it stood by the guards"
-    d.s["actors"] = [(0, 104, 7, (-9.0, 196.0, 22.7))]
+    d.s["actors"] = [Actor(0, 104, 7, (-9.0, 196.0, 22.7))]
     assert not d.fight(0.0, 1, ledge, ahead) and not d.shield(0.0, 1, ledge, ahead)
     assert d.shield(0.0, 1, (-2.0, 196.0, 23.1), ahead), "past the ledge the driver is its own again"

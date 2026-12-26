@@ -3,6 +3,7 @@ import math
 import struct
 
 from driver import geometry, levels, runs, watches
+from driver.enemies import Actor
 from driver.levels import level3, level4, level5
 from driver.levels.level5_platform import CALL_QUIET, CALLS, DECK_DOWN, DECK_FRONT, OFF_ROOF, QUIET, ROOF, SLOPE_HEAD
 from tests.common import AHEAD, ORIGIN, a_driver, check, load_drive
@@ -106,7 +107,7 @@ class Aboard:
 
     def foe(self, q, sight=3, squad=84):
         """One of the crew at a place of that frame."""
-        return 3, squad, 3, self.d.on_platform(q), sight, 1.0
+        return Actor(3, squad, 3, self.d.on_platform(q), sight, 1.0)
 
     def pressed(self, button):
         """How often a button was pressed since sent was cleared."""
@@ -249,7 +250,7 @@ def weapon_that_bursts():
                    rounds=(6, 0))
         d.look_held, d.now = [0.0, 0.0], 10.0
         d.aim = lambda f, a, pos, yaw, pitch: (0.1, 0.0, 0.05, (off, 0.0))
-        foe = (3, 49, 3, (far, 0.0, 0.0), sight, 1.0)
+        foe = Actor(3, 49, 3, (far, 0.0, 0.0), sight, 1.0)
         d.aim_and_fire({"t0": 900, "pushes": 0, "bursts": 0, "at_it": 0, "blows": 0, "steps": 0, "dodges": 0,
                         "target": 3}, 1000, ORIGIN, 0.0, 0.0, far, foe, [foe])
         assert any("down right-trigger" in line for line in sent) == fires, (blast, off, sight, far, sent)
@@ -470,11 +471,11 @@ def crew_that_is_fought():
     for on, up, rounds, far, fights in ((1, -1.8, (8, 144), 3.0, False), (1, 0.0, (8, 144), 3.0, True),
                                         (None, -1.7, (8, 144), 6.0, True), (None, -3.7, (8, 144), 5.0, False),
                                         (1, 0.0, (0, 0), 3.0, False), (1, 0.0, (0, 0), 1.4, True)):
-        _, fight = in_a_fight(ORIGIN, (3, 84, 3, (far, 0.0, up), 3, 1.0), on_deck=on, rounds=rounds)
+        _, fight = in_a_fight(ORIGIN, Actor(3, 84, 3, (far, 0.0, up), 3, 1.0), on_deck=on, rounds=rounds)
         assert bool(fight.get("on")) == fights, (on, up, rounds, far)
 
     def foe(n, far, left):
-        return n, 84, 3, (LEDGE[0] + far, LEDGE[1], LEDGE[2] - 1.8), 0, left
+        return Actor(n, 84, 3, (LEDGE[0] + far, LEDGE[1], LEDGE[2] - 1.8), 0, left)
     for foes, target in (((foe(3, 5.0, 2.0), foe(4, 7.0, 0.5)), 4), ((foe(3, 5.0, 2.0), foe(4, 7.2, 1.5)), 3),
                          ((foe(3, 4.0, 2.0), foe(4, 7.0, 0.5)), 3), ((foe(3, 7.0, 2.0),), 3)):
         d, fight = in_a_fight(LEDGE, *foes, on_deck=None, rounds=(144, 8))
@@ -513,7 +514,7 @@ def bursting_weapon_on_board():
                                               (9000, 5, (144, 8), 9400, False), (9000, 7, (8, 0), 9500, False)):
         d.s.update(on_deck=on, weapon=weapon, bursting=7, rounds=rounds)
         assert (d.other_weapon({"at_it": 0}, tick) is not None) == changes, (on, weapon, rounds, tick)
-    strong = (3, 84, 3, (3.3, 0.0, 0.0), 3, 2.0)
+    strong = Actor(3, 84, 3, (3.3, 0.0, 0.0), 3, 2.0)
     d.s.update(weapon=5, bursting=7, rounds=(144, 8))
     for on in (9000, None):
         d.s["on_deck"] = on

@@ -282,9 +282,9 @@ class Top:
         if not near:
             s.pop("strike7", None)
             return False
-        a = min(near, key=lambda a: math.dist(a[3], pos))
+        a = min(near, key=lambda a: math.dist(a.place, pos))
         gun = (s.get("rounds") or (0, 0))[1 if ready else 0] or 0           # (what is left in the other weapon)
-        fires = gun > 2 and not self.lunge_ends_well(pos, a[3])
+        fires = gun > 2 and not self.lunge_ends_well(pos, a.place)
         if not fires:
             s["cutting"] = tick             # (the blade stays in hand)
         if "strike7" not in s:
@@ -300,14 +300,14 @@ class Top:
     def pull_at(self, a, what, tick, pos, fw):
         """The view turned to an enemy, for a blow the less exactly the nearer it is, and then a pull of the trigger
         every 30 ticks: a long one for a gun that fires on."""
-        s, body = self.s, math.degrees(math.atan2(0.35, flat(a[3], pos)))
+        s, body = self.s, math.degrees(math.atan2(0.35, flat(a.place, pos)))
         most = 14.0 if what == "shots" else min(max(14.0, body), 40.0)
-        if self.look_to((a[3][0], a[3][1], a[3][2] + 0.45), pos, fw, tick, most) or \
+        if self.look_to((a.place[0], a.place[1], a.place[2] + 0.45), pos, fw, tick, most) or \
                 0 <= tick - s.get("struck7", -1000) < 30:
             return
         s["struck7"], s["strikes"] = tick, s.get("strikes", 0) + 1
         self.log("t%d %s (%d) at actor %d, %.1f away, its body and shield %s; the unit's shield %.2f" % (
-            tick, what, s["strikes"], a[0], math.dist(a[3], pos), "%.2f" % a[5] if a[5] is not None else "-",
+            tick, what, s["strikes"], a.record, math.dist(a.place, pos), "%.2f" % a.left if a.left is not None else "-",
             (s.get("vitality") or (0.0,) * 4)[3]))
         self.send(["+0 press right-trigger %dt" % (24 if what == "shots" and not self.single() else 6)])
 
@@ -324,7 +324,7 @@ class Top:
             self.send(LET_GO)
         if tick - s["landing7"] >= 600:
             return False
-        self.pull_at(min(there, key=lambda a: math.dist(a[3], pos)), "shots", tick, pos, fw)
+        self.pull_at(min(there, key=lambda a: math.dist(a.place, pos)), "shots", tick, pos, fw)
         return True
 
     def take_blade(self, seconds, tick, pos, fw):

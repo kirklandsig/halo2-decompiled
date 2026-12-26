@@ -487,8 +487,8 @@ class Level3:
         Entering the volume brings eleven or twelve more enemies to the doorway. Stop waiting after 300 ticks without
         a fight or 2,500 ticks in all. Return True while holding the stair."""
         s, at = self.s, self.frame(pos)
-        foes = [a for a in s.get("actors") or () if self.enemy(a[2]) and a[1] in UNDYING_SQUADS and
-                math.dist(a[3], pos) <= 9.0 and abs(a[3][2] - pos[2]) <= 1.0]
+        foes = [a for a in s.get("actors") or () if self.enemy(a.team) and a.squad in UNDYING_SQUADS and
+                math.dist(a.place, pos) <= 9.0 and abs(a.place[2] - pos[2]) <= 1.0]
         if goal != 17 or not foes or not (15.0 <= at[0] <= 17.0 and -48.4 <= at[1] <= -46.4 and at[2] >= -4.4):
             return False
         h = s.get("head17")
@@ -501,6 +501,6 @@ class Level3:
         if tick - h[0] > 2500 or tick - since > 300:
             return False
         s.pop("pending", None)
-        if not self.look_at(min(foes, key=lambda a: math.dist(a[3], pos))[3], pos, fw, tick):
+        if not self.look_at(min(foes, key=lambda a: math.dist(a.place, pos)).place, pos, fw, tick):
             self.send(["+0 stick left 0 0"])
         return True

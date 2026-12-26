@@ -3,6 +3,7 @@ import math
 import struct
 
 from driver import geometry, levels, watches
+from driver.enemies import Actor
 from driver.levels import level3, level4, level5, level6, level7
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
 
@@ -101,14 +102,14 @@ def enemies_of_the_first_room():
     d = Waits("hall7", left_alone={}).d
     d.approach = lambda *a, **k: False
     for place, gone_to in (((3.0, 100.0, 52.0), True), ((0.0, 90.0, 52.0), False), ((3.0, 100.0, 57.0), False)):
-        d.s.update(hunted=None, actors=[(5, 0, 6, place, 2, 1.0)])
+        d.s.update(hunted=None, actors=[Actor(5, 0, 6, place, 2, 1.0)])
         assert bool(d.hunt(1.0, 700, ROOM, AHEAD, 16.0)) == gone_to, place
 
 
 @check
 def passage_is_held():
     """Its end, until nobody has been near for 240 ticks."""
-    w, foe = Waits("mouth7", since=700), [(5, 0, 6, (0.0, 82.0, 52.0), 2, 1.0)]
+    w, foe = Waits("mouth7", since=700), [Actor(5, 0, 6, (0.0, 82.0, 52.0), 2, 1.0)]
     for tick, who, done in ((710, foe, False), (1000, foe, False), (1100, [], False), (1230, [], False),
                             (1245, [], True)):
         w.d.s["actors"] = who
@@ -172,7 +173,7 @@ def nothing_left_to_fire():
         d, _, _ = a_driver()
         d.begin_level(1.0, 100, ORIGIN, goal, "a check")
         d.s.update(team=1, rounds=rounds, hit_at=995, actors_at=1000, weapon=0x30001, actors_read=1000,
-                   actors=[(5, 16, 5, (x + near, 83.0, 22.0), 3, 1.0)], plate7=goal == "lift7")
+                   actors=[Actor(5, 16, 5, (x + near, 83.0, 22.0), 3, 1.0)], plate7=goal == "lift7")
         assert bool(d.fight(1.0, 1000, (x, 83.0, 22.0), AHEAD)) == fights, (goal, x, rounds, near)
 
 
@@ -236,7 +237,7 @@ def room_between_two_doors():
 def core_is_won():
     """The unit waits at the core door until the script signals the end of the scene. After a spell without
     nearby enemies it presses A to skip the scene. The driver clears the trail because the scene moves the unit."""
-    w, foe = Waits("core7", left_alone={}, trail=[ORIGIN], trail_healed=[True]), [(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
+    w, foe = Waits("core7", left_alone={}, trail=[ORIGIN], trail_healed=[True]), [Actor(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
     for tick, who, runs, presses, done in ((2000, foe, "", 0, False), (2290, [], "", 0, False),
                                            (2310, [], "", 1, False), (2400, [], "", 1, False),
                                            (2470, [], "", 2, False), (2480, [], "f15,f21,f0", 2, True)):
@@ -250,7 +251,7 @@ def core_is_won():
 def enemies_of_the_core():
     """Visit the stand at the door before pursuing enemies inside the core. Go around the middle on the
     target's side and keep pursuing after leaving the stand."""
-    w = Waits("core7", left_alone={}, threads={236: "", 252: WAITING}, actors=[(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)])
+    w = Waits("core7", left_alone={}, threads={236: "", 252: WAITING}, actors=[Actor(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)])
     for x, side in ((8.3, 1), (-8.5, -1)):
         way = w.d.hunt_way((x, -0.5, 25.0), level7.CORE_DOOR)
         assert way and way[1][1] == -9.1 and all(q[0] * side >= 0 for q in way[2:]), way
@@ -289,7 +290,7 @@ def ramp_of_the_last_building():
                                           (5400, (110, 143), 1.0, 28.0, True), (5400, (143,), 1.0, 28.0, False),
                                           (5500, (110,), 1.0, 29.5, False), (6200, (110,), 1.0, 28.0, False),
                                           (4900, (), 1.0, 28.0, True)):
-        w.d.s.update(actors=[(i, squad, 4, (151.0, -2.0, 29.4), 0) for i, squad in enumerate(squads)],
+        w.d.s.update(actors=[Actor(i, squad, 4, (151.0, -2.0, 29.4), 0) for i, squad in enumerate(squads)],
                      vitality=(1, 1, 1.0, shield))
         assert bool(w.wait(4067, (155.5, -8.0, z), tick)) == held, (tick, squads)
         assert [place[:2] for _, place in w.stood] == [level7.RAMP_LEE[:2]] * held, (tick, squads, w.stood)

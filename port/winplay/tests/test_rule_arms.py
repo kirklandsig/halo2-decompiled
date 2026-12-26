@@ -8,7 +8,7 @@ from winplay.driver_rules import arms, with_rules
 from winplay.driver_rules.arms import Arms
 from winplay.tests.support import check
 from winplay.tests.arms_worlds import (
-    BLADE, CHARGE, HERE, MAGAZINE, Driver, Field, Fight)
+    BLADE, CHARGE, HERE, MAGAZINE, Actor, Driver, Field, Fight)
 
 
 @check
@@ -112,9 +112,9 @@ def arms_choice():
     deep = [(1, (2.0, 0.0, z), 50) for z in (-1.4, 1.4)]        # (up 1.4 is a way; out of a trench as deep there may be none)
     assert not arms.choice(deep[:1], HERE, {}, 10) and arms.choice(deep[1:], HERE, {}, 10)
     assert arms.choice(two, HERE, {}, 10, None, 38)[0] == 1 and arms.choice(two, HERE, {}, 10, None, 39) is None, "for the same again"
-    g = Field().unit(actors=[(1, 137, 4, (2.0, 0.0, 4.0), 3, 2.0), (2, 137, 4, (3.0, 0.0, 4.0), 3, 1.0)])
-    g.middle_of_actor = lambda reads, a: {1: (2.0, 0.0, 6.4), 2: (3.0, 0.0, 4.2)}[a[0]]
-    assert arms.carried(g, {}) == [(1, 137, 4, (2.0, 0.0, 6.4), 3, 2.0), g.s["actors"][1]], arms.carried(g, {})
+    g = Field().unit(actors=[Actor(1, 137, 4, (2.0, 0.0, 4.0), 3, 2.0), Actor(2, 137, 4, (3.0, 0.0, 4.0), 3, 1.0)])
+    g.middle_of_actor = lambda reads, a: {1: (2.0, 0.0, 6.4), 2: (3.0, 0.0, 4.2)}[a.record]
+    assert arms.carried(g, {}) == [Actor(1, 137, 4, (2.0, 0.0, 6.4), 3, 2.0), g.s["actors"][1]], arms.carried(g, {})
 
 
 @check

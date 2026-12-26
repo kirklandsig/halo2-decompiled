@@ -167,11 +167,11 @@ class LaterRides:
 
     def middle_of_actor(self, reads, a):
         """Where the middle of an actor's unit is: one that sits in something has its own place counted from there."""
-        unit, pool = reads.get(watches.actor_specs(a[0])[1]), reads.get(watches.POOL)
+        unit, pool = reads.get(watches.actor_specs(a.record)[1]), reads.get(watches.POOL)
         head = self.memory(pool + 12 * (unit & 0xffff), 12) if isinstance(unit, int) and isinstance(pool, int) else None
         raw = self.memory(struct.unpack("<HBBII", head)[4] + 0x30, 12) if head else None
         got = struct.unpack("<3f", raw) if raw else None
-        return got if got and all(math.isfinite(x) and abs(x) < 1e5 for x in got) else a[3]
+        return got if got and all(math.isfinite(x) and abs(x) < 1e5 for x in got) else a.place
 
     def later_board(self, seconds, tick, reads, pos, fw, squads):
         """Onto the car of one of these squads with the action button, beside it, and blows from there
@@ -186,7 +186,7 @@ class LaterRides:
             s["on_car_since"] = None
             s.pop("later_way", None)
             self.log("%.1f s t%d: off the car after %d ticks, at %s" % (seconds, tick, tick - on, self.where(pos)))
-        cars = [(a[0], self.middle_of_actor(reads, a)) for a in s.get("actors") or () if a[1] in squads]
+        cars = [(a.record, self.middle_of_actor(reads, a)) for a in s.get("actors") or () if a.squad in squads]
         if cars:
             self.to_car(seconds, tick, reads, pos, fw, cars)
         elif not self.later_hunt(seconds, tick, reads, pos, fw):
@@ -199,7 +199,7 @@ class LaterRides:
         if not on:
             on = s["on_car_since"] = tick
             self.log("%.1f s t%d: on the car, seat %d, at %s" % (seconds, tick, s["seat"]["seat"], self.where(pos)))
-        crew = any(a[1] in squads and math.dist(self.middle_of_actor(reads, a), pos) < 7.0
+        crew = any(a.squad in squads and math.dist(self.middle_of_actor(reads, a), pos) < 7.0
                    for a in s.get("actors") or ())
         if not crew and s.get("actors") and tick - on > 60:
             if not 0 <= tick - s.get("used_at", -1000) < 90:

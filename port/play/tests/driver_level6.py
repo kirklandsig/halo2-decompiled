@@ -4,6 +4,7 @@ import struct
 import types
 
 from driver import geometry, levels, objects, shared_campaign, watches
+from driver.enemies import Actor
 from driver.levels import level3, level4, level5, level6
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
 
@@ -166,7 +167,7 @@ def room_below_is_hunted_through():
     d = w.d
     went, d.approach = [], lambda *a, **k: went.append(a[0])
     for at, gone_to in (((136.0, 0.0, 54.7), False), ((140.0, 10.9, 40.0), False), ((140.0, 4.0, 42.0), True)):
-        d.s["actors"] = [(0, 44, 5, at, 0, 0, 0, 0)]
+        d.s["actors"] = [Actor(0, 44, 5, at, 0, 0)]
         assert d.hunt(1.0, 1900, AT_PANEL, AHEAD, 30.0) == gone_to == bool(went), at
     for foe, pos, end in (((136.8, 8.7, 42.3), (136.6, 6.5, 40.0), (138.9, 8.3)),
                           ((131.0, -7.0, 42.3), (140.0, 3.5, 40.0), (131.5, -6.1)),
@@ -305,7 +306,7 @@ def landing_is_run_over():
     at = level6.LANDING
     for goal, runs in (("board6", False), ("fly6", True), ("siege6", True), (3121, True)):
         d = Waits(goal, view=(0.0, 0.0), rounds=(60, 60), energy=False,
-                  actors=[(3, 125, 6, (at[0] + 2.5, at[1], at[2]), 3, 1.0)]).d
+                  actors=[Actor(3, 125, 6, (at[0] + 2.5, at[1], at[2]), 3, 1.0)]).d
         d.o["fight"] = 1
         assert d.fight(1.0, 200, at, AHEAD) != runs, goal
         assert (d.turn_back_at(200) == 0.0) == runs, goal

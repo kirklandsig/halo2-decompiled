@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from winplay.driver_rules import stretches
 from winplay.driver_rules.boarding import Boarding
 from winplay.driver_rules.stretches import Stretches
+from winplay.tests.arms_worlds import Actor
 from winplay.tests.rule_worlds import HALL, HERE, PLAIN, YARD, unit
 from winplay.tests.support import check
 
@@ -13,7 +14,7 @@ from winplay.tests.support import check
 def tried(d, tick, *foes, pos=HERE):
     """Place each foe at its (squad, position) and return four decisions for this tick.
     In order, they are retreat for shields, fight, take a weapon and wait after a checkpoint restore."""
-    d.s["actors"] = [(8 + i, squad, 3, place, 3, 1.0) for i, (squad, place) in enumerate(foes)]
+    d.s["actors"] = [Actor(8 + i, squad, 3, place, 3, 1.0) for i, (squad, place) in enumerate(foes)]
     return d.shield(0.0, tick, pos, HERE), d.fight(0.0, tick, pos, HERE), d.take(tick, pos, HERE), d.restored(0.0, tick, pos)
 
 
@@ -74,7 +75,7 @@ def stretches_blades():
 def stretches_cleared():
     """At the ramp foot and volume 6082, hunt nearby enemies until the area stays quiet or time runs out.
     Move on at 6082 when the script starts sending enemies endlessly. A unit already up the ramp skips its foot."""
-    foe = [9, 131, 3, (6.0, 0.0, 1.0), 3, 2.0]
+    foe = Actor(9, 131, 3, (6.0, 0.0, 1.0), 3, 2.0)
     d, seen = unit(Stretches, goal=HALL), []
     for tick, actors in ((1000, [foe]), (1050, []), (1050 + stretches.QUIET - 1, []), (1000 + stretches.QUIET, [])):
         d.s["actors"] = actors
@@ -94,7 +95,7 @@ def stretches_awaited():
     """At volume 9075, move back and wait for the enemies, but not for armoured ones, nor where one stands. After AWAIT_MOST
     ticks, hunt until CLEAR_MOST. A unit restored beyond the waiting area continues ahead."""
     x, y, z = back = stretches.AWAIT[9075]
-    foe = [9, 222, 3, (x + 9.0, y, z), 3, 1.0]
+    foe = Actor(9, 222, 3, (x + 9.0, y, z), 3, 1.0)
     d = unit(Stretches, goal=HALL, actors=[foe])
     late, away = 20000 + stretches.AWAIT_MOST, [(x + (stretches.NEAR + 1.0) * k / 3.0, y, z) for k in (1, 2, 3)]
     got = walked(d, (20000, (x + 3.0, y, z), 9075), (20010, back, 9075), (late, back, 9075),
@@ -102,11 +103,11 @@ def stretches_awaited():
     assert got == [("go", back), "stop", "hunt", "hunt", "hunt", "hunt", "walk"], got
     beyond = unit(Stretches, goal=HALL, actors=[foe])
     assert walked(beyond, (20000, away[2], 9075), (20010, away[1], 9075)) == ["walk", "walk"]
-    hard = unit(Stretches, goal=HALL, actors=[foe], armoured={foe[1]})
+    hard = unit(Stretches, goal=HALL, actors=[foe], armoured={foe.squad})
     assert walked(hard, (20000, back, 9075), (20000 + stretches.QUIET, back, 9075)) == ["stop", "walk"], hard.calls
-    other = [10, 230, 3, (x + 12.0, y, z), 3, 1.0]
-    for stands, did in ((foe[3], ("go", back)), ((x + 2.0, y, z), "hunt")):
-        held = unit(Stretches, goal=HALL, actors=[[*foe[:3], stands, 3, 1.0], other], armoured={foe[1]})
+    other = Actor(10, 230, 3, (x + 12.0, y, z), 3, 1.0)
+    for stands, did in ((foe.place, ("go", back)), ((x + 2.0, y, z), "hunt")):
+        held = unit(Stretches, goal=HALL, actors=[foe._replace(place=stands), other], armoured={foe.squad})
         assert walked(held, (20000, away[1], 9075)) == [did], (stands, held.calls)      # (not back to where an armoured one is)
     held.s["rush"] = 20000
     assert walked(held, (20001, away[1], 9075)) == ["walk"], "a run that stops"

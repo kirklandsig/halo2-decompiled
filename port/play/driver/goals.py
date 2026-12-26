@@ -146,13 +146,13 @@ class Goals:
 
     def in_danger(self, seconds, tick, pos, fw, goal, volume):
         """The runs, retreats and fights, in the order of who may break off whom."""
-        s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a[2])]
+        s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a.team)]
         hit = tick - s.get("hit_at", -10000) <= 100
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)
         # (a retreat strikes first at one at the unit's side after a recent hit. While the hit is recent
         # the fight has first turn with any within step_away)
         side = self.o["step_away"] if (s.get("fight") or {}).get("on") else 1.5
-        if not runs and s.get("retreat") is not None and hit and any(math.dist(a[3], pos) <= side for a in foes) and \
+        if not runs and s.get("retreat") is not None and hit and any(math.dist(a.place, pos) <= side for a in foes) and \
                 self.fight(seconds, tick, pos, fw, True):
             return True
         if not runs and not self.nearly_inside(pos, goal, volume, foes) and self.shield(seconds, tick, pos, fw):
@@ -170,7 +170,7 @@ class Goals:
         if volume is None or flat(pos, centre(volume)) >= 2.5 or \
                 not -1.0 <= local(pos, volume)[2] <= volume[4][2] + 1.0:
             return False
-        return goal != 17 or not any(self.sees(a) and math.dist(a[3], pos) <= 7.0 for a in foes)
+        return goal != 17 or not any(self.sees(a) and math.dist(a.place, pos) <= 7.0 for a in foes)
 
     def waits_for_others(self, seconds, tick, reads, pos, fw):
         """The stand in a volume until all players have stayed in it long enough or the wait runs out."""

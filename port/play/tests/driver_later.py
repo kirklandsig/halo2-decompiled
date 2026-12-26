@@ -3,6 +3,7 @@ import math
 import struct
 
 from driver import later_play, saves, watches
+from driver.enemies import Actor
 from driver.later_steps import NO_ANSWER
 from driver.levels import later, level3, level4, level5, level6, level7
 from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive
@@ -110,7 +111,7 @@ def people_in_the_plan():
     planner = NoPlanner(112)
     for held in range(6):
         d, _, _ = begun(112, 6031)
-        d.s.update(planner=planner, actors=[(1, 0, 2, (2.0, 0.0, 0.0))], later_blocks={6031: held})
+        d.s.update(planner=planner, actors=[Actor(1, 0, 2, (2.0, 0.0, 0.0))], later_blocks={6031: held})
         d.later_go(5.0, 200, {}, ORIGIN, AHEAD, 6031, {"point": (5.0, 0.0, 0.0), "near": 0.5, "most_drop": 1.5})
     for words in ("held", "most_drop"):
         assert [bool(q.get(words)) for q in planner.asked] == [True, True, False] * 2, (words, planner.asked)
@@ -124,7 +125,7 @@ def one_left_alone_is_gone_up_to():
                                      (9.0, False, True, False)):
         planner, there = NoPlanner(121), (far, 0.0, 0.0)
         d, _, _ = begun(121, "land8")
-        d.s.update(planner=planner, actors=[(8, 7, 3, there, 3, 1.0)], team=1, left_alone={8: there} if alone else {})
+        d.s.update(planner=planner, actors=[Actor(8, 7, 3, there, 3, 1.0)], team=1, left_alone={8: there} if alone else {})
         d.look_at = lambda *more: True
         assert d.later_hunt(5.0, 200, {}, ORIGIN, AHEAD), far
         assert bool(planner.asked) == (walks and not again), (far, alone, planner.asked)

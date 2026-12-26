@@ -3,6 +3,7 @@ import math
 import struct
 
 from driver import levels, saves, watches
+from driver.enemies import Actor
 from driver.levels import level3, level4, level5, level6, level7
 from tests.common import AHEAD, ORIGIN, a_driver, check, fighter, framed, in_world, load_drive
 
@@ -62,8 +63,8 @@ def nearest_enemy_is_gone_to():
     """In a wait the walk goes at the nearest enemy within reach, on the same floor before one above; at
     another once it is gone."""
     d, sent, _ = fighter([])
-    d.s.update({"team": 1, "actors": [(4, 60, 3, (6.0, 0.0, 5.0), 1, 2.0), (5, 61, 3, (9.0, 0.0, 0.0), 1, 2.0),
-                                       (6, 62, 1, (1.0, 0.0, 0.0), None, 2.0)], "moved_once": True})
+    d.s.update({"team": 1, "actors": [Actor(4, 60, 3, (6.0, 0.0, 5.0), 1, 2.0), Actor(5, 61, 3, (9.0, 0.0, 0.0), 1, 2.0),
+                                       Actor(6, 62, 1, (1.0, 0.0, 0.0), None, 2.0)], "moved_once": True})
     assert not d.hunt(1.0, 2000, ORIGIN, AHEAD, 4.0) and not sent
     d.s["faced"] = 3
     assert d.hunt(1.0, 2000, ORIGIN, AHEAD, 20.0) and d.s["hunted"]["who"] == 5, d.s["hunted"]
@@ -118,7 +119,7 @@ def stand_at_the_stair_head():
     for squad, at, holds in ((62, head, True), (63, head, False), (62, below, False)):
         d, _, log = fighter([])
         framed(d).s["goal"] = level3.GOALS.index(17)
-        d.s["actors"] = [(0, squad, 3, in_world(d, foe), 3, 2.0)]
+        d.s["actors"] = [Actor(0, squad, 3, in_world(d, foe), 3, 2.0)]
         unit = in_world(d, at)
         assert d.head_of_stair(1000, unit, AHEAD, 17) == holds, (squad, at, log)
         assert not holds or d.head_of_stair(1290, unit, AHEAD, 17) and not d.head_of_stair(1320, unit, AHEAD, 17)
@@ -133,7 +134,7 @@ def fire_from_the_doorway():
                                   (40, doorway, 6.0, False)):
         d, _, log = fighter([])
         framed(d).s["goal"] = level3.GOALS.index(goal)
-        d.s["actors"] = [(0, 63, 3, in_world(d, (at[0] + off, at[1] - 3.0, at[2])), 0, 1.0)]
+        d.s["actors"] = [Actor(0, 63, 3, in_world(d, (at[0] + off, at[1] - 3.0, at[2])), 0, 1.0)]
         assert bool(d.fight(1.0, 1000, in_world(d, at), AHEAD)) == fights, (goal, at, off, log)
 
 

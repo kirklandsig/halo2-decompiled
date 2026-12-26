@@ -185,7 +185,7 @@ class LastFight(Rule):
         """Choose whether to move along the ring, wait or face the opponent for a shot.
         Return False to resume the usual walk when the opponent is absent or the fight is over."""
         s = self.s
-        foes = [a[3] for a in s.get("actors") or () if a[1] == CHIEF]
+        foes = [a.place for a in s.get("actors") or () if a.squad == CHIEF]
         if not foes or (s.get("told") or {}).get(OVER):
             return False
         foe, is_open = min(foes, key=lambda p: math.dist(p, pos)), window(s)
@@ -272,11 +272,11 @@ class LastFight(Rule):
 
     def fight(self, seconds, tick, pos, fw, *more, **named):
         s, around = self.s, self.s.get("actors") or ()
-        chiefs, floor = [a for a in around if a[1] == CHIEF], on_floor(self, pos)
+        chiefs, floor = [a for a in around if a.squad == CHIEF], on_floor(self, pos)
         s["at_floor"] = pos if floor else None
         why = "nothing hurts it now" if floor and chiefs and not window(s) else \
             "no place for one" if on_ledge(self, pos) else \
-            "it is too near" if floor and window(s) and min((flat(a[3], pos) for a in chiefs), default=0.0) < TOUCH else None
+            "it is too near" if floor and window(s) and min((flat(a.place, pos) for a in chiefs), default=0.0) < TOUCH else None
         if why:
             self.fight_end(tick, why)
             return False
@@ -294,8 +294,8 @@ class LastFight(Rule):
             self.o, s["actors"] = usual, around
 
     def hidden(self, a, d, tick):
-        if a[1] == CHIEF and self.s.get("at_floor") is not None and window(self.s):
-            return not clear(self.s["at_floor"], a[3])  # (it looks at others mostly: its own sight says nothing of a wall)
+        if a.squad == CHIEF and self.s.get("at_floor") is not None and window(self.s):
+            return not clear(self.s["at_floor"], a.place)  # (it looks at others mostly: its own sight says nothing of a wall)
         return super().hidden(a, d, tick)
 
     def shield(self, seconds, tick, pos, fw):

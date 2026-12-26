@@ -85,7 +85,7 @@ KEYS = {
     "hit_at": ("enemies", "the tick of the last hit"),
     "hit_by": ("enemies", "the place of the enemy that the hit is taken for"),
     # ---- enemies
-    "actors": ("enemies", "[(record, squad, team, place, sight, what is left of body and shield)] of the actors read"),
+    "actors": ("enemies", "the actors read, a list of enemies.Actor"),
     "actors_at": ("enemies", "the tick the log was last told of them"),
     "team": ("enemies", "the unit's own team"),
     "seen_at": ("enemies", "the tick an enemy within 12 last saw the unit"),

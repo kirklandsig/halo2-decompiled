@@ -95,9 +95,9 @@ class Platform:
         and shield, place there)."""
         got = []
         for a in self.foes():
-            q = self.body_frame(a[3]) if len(a) < 6 or a[5] is None or a[5] > 0.0 else None
+            q = self.body_frame(a.place) if a.left is None or a.left > 0.0 else None
             if q and -6.5 <= q[0] <= 7.0 and abs(q[1]) <= 3.0 and low <= q[2] < high:
-                got.append((a[0], a[1], a[5] if len(a) > 5 else None, q))
+                got.append((a.record, a.squad, a.left, q))
         return got
 
     def deck(self, seconds, tick, pos):
@@ -181,9 +181,9 @@ class Platform:
         Return True while holding the rim."""
         s, up = self.s, []
         for a in self.foes():
-            q = self.body_frame(a[3])
+            q = self.body_frame(a.place)
             if abs(q[0]) <= 6.5 and abs(q[1]) <= 3.0 and 2.3 <= q[2] <= 4.6:
-                up.append(a[3])
+                up.append(a.place)
         rim = s.get("rim5")                 # [the stand's first tick, its last, and the last with somebody up there]
         if not rim or not 0 <= tick - rim[1] <= 300:
             rim = s["rim5"] = [tick, tick, None]
@@ -309,7 +309,7 @@ class Platform:
                     tick - s.get("hit_at", -10000) > 60 or \
                     tick - (s.get("roofed") or -10000) < 600:
                 return False
-            near = [q for q in (self.body_frame(a[3]) for a in self.foes()) if abs(q[0]) <= 7.0 and
+            near = [q for q in (self.body_frame(a.place) for a in self.foes()) if abs(q[0]) <= 7.0 and
                     0.8 <= abs(q[1]) <= 3.0 and q[2] >= 2.4]
             left = sum(1 for q in near if q[1] > 0)
             r = s["roof5"] = {"tick": tick, "side": 1 if left < len(near) - left or 2 * left == len(near) and

@@ -76,11 +76,11 @@ class Steps:
 
     def step_up(self, f, tick, pos, a):
         """A step toward the enemy a, for a blow."""
-        self.begin_step(f, tick, pos, heading(pos, a[3]), aside=f.get("aside", 1))
+        self.begin_step(f, tick, pos, heading(pos, a.place), aside=f.get("aside", 1))
         f["charges"] = f.get("charges", 0) + 1
         if f["charges"] == 1:
             self.log("t%d actor %d stands after %d full bursts%s: up to it for a blow" % (
-                tick, a[0], int(f.get("worked", 0)), ", both weapons dry" if self.dry() else ""))
+                tick, a.record, int(f.get("worked", 0)), ", both weapons dry" if self.dry() else ""))
 
     def step_past(self, f, tick, pos, yaw):
         """A step to one side, out of the line behind a friend; to the other where that one has no footing, and none
@@ -105,7 +105,7 @@ class Steps:
         f["moves"] = [m for m in f.get("moves", []) if m[0] <= self.now]
         if d <= self.o["step_away"] or tick - s.get("hit_at", -10000) > 100:
             return
-        way = heading(pos, a[3])
+        way = heading(pos, a.place)
         beside = math.sin(heading(pos, home) - way) * flat(home, pos)
         side = f["side"] = -f.get("side", 1) if abs(beside) < 0.35 else (1 if beside > 0 else -1)
         way += math.radians(90.0 * side)
