@@ -9,6 +9,7 @@ enum
 	_havok_list_remove_missing = 1
 };
 
+// Takes a report ID out of the list, so that its reports get through again.
 // Both removal routines search backwards and return zero on success or one if the entry is missing.
 // @retail 0x2d8410
 int s_havok_silenced_report_ids::remove(long const &id)
@@ -24,7 +25,8 @@ int s_havok_silenced_report_ids::remove(long const &id)
 	return _havok_list_remove_missing;
 }
 
-// The caller supplies the value when this lookup creates an entry.
+// Finds the ID's entry, or adds one, and returns the address of its value.
+// The caller sets the value of a new entry.
 // @retail 0x2d8460
 long *s_havok_silenced_report_ids::get(long const &id)
 {
@@ -42,6 +44,7 @@ long *s_havok_silenced_report_ids::get(long const &id)
 	return &entry.value;
 }
 
+// Finds a source location and returns the address of its silence count.
 // The result is null only when the location is absent. A count of zero still has an entry.
 // @retail 0x2d8280
 long *s_havok_silenced_locations::find(s_havok_source_location const &location)
@@ -56,6 +59,7 @@ long *s_havok_silenced_locations::find(s_havok_source_location const &location)
 	return 0;
 }
 
+// Finds the location's entry, or adds one, and returns the address of its silence count.
 // A new entry keeps the file name pointer. The caller initializes the count.
 // @retail 0x2d85a0
 long *s_havok_silenced_locations::get(s_havok_source_location const &location)
@@ -75,6 +79,7 @@ long *s_havok_silenced_locations::get(s_havok_source_location const &location)
 	return &entry.count;
 }
 
+// Takes a source location out of the list, whatever its silence count is.
 // @retail 0x2d8700
 int s_havok_silenced_locations::remove(s_havok_source_location const &location)
 {

@@ -1,16 +1,16 @@
 // @flags /O2 /GL- /GX
-// When an entity stops being fixed, reinsertion restores its constraints and queues pairs of entities whose
-// constraints or actions may require their simulation islands to merge.
+// Puts a body back into the physics world after its motion changed between fixed and movable.
+// havok_world_reinsert_entity puts it into a simulation island, a group of bodies that the physics solves
+// together, and into the broad phase, the search for overlapping bounding boxes. A body that becomes fixed
+// needs no more. havok_world_reinsert_constrained_entity is for a body that stops being fixed. It also restores
+// the body's constraints (joints and contacts with other bodies), takes its actions (objects that act on bodies
+// in every step) from the fixed island and queues pairs of entities whose islands may have to merge.
 
 #include "havok_growable_array.h"
 #include "havok_simulation_island.h"
 #include "havok_constraint_info.h"
+#include "havok_contact_constraints.h"
 #include "havok_stack_arrays.h"
-
-enum e_havok_constraint_kind
-{
-	_havok_constraint_kind_contact = 11
-};
 
 enum
 {
@@ -20,6 +20,8 @@ enum
 struct s_havok_world_entity;
 class c_havok_constraint_owner;
 
+// This view of c_havok_constraint in havok_constraint_types.h needs only kind and get_info, which is info there.
+// The empty slots stand for the methods before them and keep them in their places in the virtual table.
 class c_havok_entity_constraint
 {
 public:
@@ -31,8 +33,8 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual long type() { return 0; }
-	virtual void slot_9() {}
+	virtual long kind() { return 0; }
+	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) {}
 	virtual void get_info(s_havok_constraint_info *info) {}
 
 	char unknown4[8];
@@ -48,11 +50,12 @@ class c_havok_entity_action;
 HAVOK_GROWABLE_ARRAY(s_havok_owned_actions, c_havok_entity_action *);
 
 // The fixed island holds constraints and actions that the body can take to its new island.
+// This view of c_havok_simulation_island in havok_simulation_island.h has its lists of both.
 class c_havok_constraint_owner
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1() {}
+	virtual void remove_constraint(c_havok_entity_constraint *constraint) {}
 	virtual void add_constraint_usage(c_havok_entity_constraint *constraint, s_havok_constraint_info const *info) {}
 
 	char unknown4[0x4c - 4];
@@ -60,6 +63,7 @@ public:
 	s_havok_entity_constraints constraints;
 };
 
+// An action lists the entities that it acts on through its seventh virtual function.
 class c_havok_entity_action
 {
 public:
@@ -69,7 +73,7 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	virtual void slot_5() {}
-	virtual void members(action_member_array *out) {}
+	virtual void entities(action_member_array *out) {}
 
 	char unknown4[0x10 - 4];
 	c_havok_constraint_owner *owner;
@@ -139,6 +143,7 @@ void c_havok_entity_inserter::havok_world_reinsert_entity(s_havok_world_entity *
 	locked = was_locked;
 }
 
+// Reinserts a body that stops being fixed, together with its connections.
 // The new island takes the supplied constraints and any of the entity's actions held by the fixed island.
 // The merge queue skips contact constraints.
 // @retail 0x30f380
@@ -161,7 +166,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 	// Check all the entity's constraints for merges, including those already owned by other islands.
 	for (int j = 0; j < member->constraint_count; j++)
 	{
-		if (member->constraints[j]->type() != _havok_constraint_kind_contact)
+		if (member->constraints[j]->kind() != _havok_constraint_kind_contact)
 		{
 			c_havok_entity_constraint *constraint = member->constraints[j];
 			s_havok_world_entity *first = constraint->first;
@@ -197,7 +202,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 		}
 
 		// Every action can connect islands, even if it stayed with its previous owner.
-		member->actions[k]->members(&action_members);
+		member->actions[k]->entities(&action_members);
 		for (int n = 0; n < action_members.size; n++)
 		{
 			s_havok_world_entity *other = (s_havok_world_entity *)action_members.data[n];

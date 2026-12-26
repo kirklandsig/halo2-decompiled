@@ -8,12 +8,14 @@
 struct s_havok_hull_export_block;
 struct s_havok_convex_hull_description;
 
+/* This view of c_shape_arrays in allocated_hull_shape.h reads the hull's vertices and planes. */
 class c_havok_hull_description_source
 {
 public:
-	char unknown0[0x30];
+	char shape_fields[0x10]; /* End with the user value and the radius, which c_havok_shape_export_view copies. */
+	char bounding_box[0x20]; /* Half extents and center. */
 	s_havok_hull_export_block *blocks;
-	char unknown34[0xd0 - 0x34];
+	char block_storage[0xd0 - 0x34]; /* The number of blocks, the capacity and room for three blocks. */
 	int vertex_count;
 	__m128 *planes;
 	int plane_count;

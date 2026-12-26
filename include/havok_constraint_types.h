@@ -52,9 +52,9 @@ class hkEntity;
 struct s_havok_constraint_interface
 {
 	virtual ~s_havok_constraint_interface() {}
-	virtual void event_1(hkEntity *);
-	virtual void event_2(hkEntity *);
-	virtual void event_3(hkEntity *);
+	virtual void on_entity_destroyed(hkEntity *);
+	virtual void on_entity_removed(hkEntity *);
+	virtual void unknown_event(hkEntity *); /* No code here calls or overrides it. */
 };
 
 typedef c_havok_named_reference c_havok_constraint_reference;
@@ -104,7 +104,7 @@ public:
 	virtual long kind() const = 0;
 	/* When either body leaves the world, asks the owning island to remove this constraint.
 	   Does nothing without an owner. Contacts override this handler to ignore the event. */
-	virtual void event_2(hkEntity *entity);
+	virtual void on_entity_removed(hkEntity *entity);
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) = 0;
 	virtual void info(s_havok_constraint_info *output) const = 0;
 

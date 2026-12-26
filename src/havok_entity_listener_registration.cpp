@@ -11,23 +11,25 @@
 // @retail 0x30bdc0
 void c_havok_entity_listener_list::havok_entity_add_constraint_listener(long listener)
 {
-	words.append(listener);
+	constraints.append(listener);
 }
 
+// Registers a listener for the events of the body falling asleep and waking up.
 // @retail 0x30be00
 void s_havok_body_activation_listeners::havok_body_add_activation_listener(void *listener)
 {
 	pointers.append(listener);
 }
 
-// Contact observers receive additions, removals and updates.
+// Registers an observer of the body's contacts. It hears of contacts added, removed and updated.
 // @retail 0x30be40
 void s_havok_body_observer_list::havok_body_add_contact_listener(long listener)
 {
 	contact_listeners.append(listener);
 }
 
-// The entity applies the world object properties before copying the material kind and contact report delay.
+// Applies a description's settings to the entity. The world object's properties come first, then the material
+// kind and the number of contact processing calls to skip between reports.
 // @retail 0x30be80
 void c_havok_entity_configuration::havok_entity_apply_description(s_havok_entity_description const *description)
 {

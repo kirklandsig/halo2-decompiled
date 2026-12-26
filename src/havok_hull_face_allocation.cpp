@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
-// The penetration hull grows by joining a new vertex to each edge along the horizon.
+// To find how deep two shapes overlap, the physics grows a hull of the differences between their points.
+// The hull grows by joining a new vertex to each edge along the horizon, the loop of edges around the faces
+// being replaced.
 
 #include "havok_penetration_hull.h"
 #include "havok_referenced_objects.h"
@@ -22,20 +24,22 @@ struct s_havok_hull_face_batch
 	long size;
 };
 
+// This view of c_havok_penetration_hull_storage in havok_penetration_hull.h has the hull's faces.
 class c_havok_hull_face_pool
 {
 public:
-	long field_0;
-	long field_4;
+	float low;
+	float high;
 	s_havok_hull_face_slot **free_records;
 	long free_count;
 	char pad_10[0x1a0];
-	s_havok_hull_face_slot *records;
-	long used_count;
+	s_havok_hull_face_slot *faces;
+	long face_count; /* Includes discarded faces that wait in free_records. */
 
 	void havok_hull_allocate_faces(s_havok_hull_face_batch *out, long count);
 };
 
+// Appends count faces to the batch, whose array has room for them.
 // The pool reuses discarded faces before taking unused slots from the face array.
 // @retail 0x30a950
 void c_havok_hull_face_pool::havok_hull_allocate_faces(s_havok_hull_face_batch *out, long count)
@@ -55,9 +59,9 @@ void c_havok_hull_face_pool::havok_hull_allocate_faces(s_havok_hull_face_batch *
 	}
 	while (count > 0)
 	{
-		s_havok_hull_face_slot *block = records;
-		long index = used_count;
-		used_count = index + 1;
+		s_havok_hull_face_slot *block = faces;
+		long index = face_count;
+		face_count = index + 1;
 		out->data[out->size] = &block[index];
 		out->size++;
 		count--;

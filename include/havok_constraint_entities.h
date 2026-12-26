@@ -82,7 +82,7 @@ class c_havok_entity_listener_list
 {
 public:
 	char unknown0[0x88];
-	entity_listener_array words;
+	entity_listener_array constraints;
 	void havok_entity_add_constraint_listener(long listener);
 };
 

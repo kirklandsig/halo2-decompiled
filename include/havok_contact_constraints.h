@@ -68,7 +68,7 @@ public:
 	virtual ~c_havok_contact_constraint();
 	virtual void *get_type_descriptor() { return 0; }
 	/* Contacts ignore this body notification. */
-	virtual void event_2(hkEntity *entity) { s_havok_constraint_interface::event_2(entity); }
+	virtual void on_entity_removed(hkEntity *entity) { s_havok_constraint_interface::on_entity_removed(entity); }
 	virtual s_havok_solver_result *runtime() { return 0; }
 	virtual long result_count() const { return 0; }
 	virtual s_havok_bool_result valid() const { return true; }

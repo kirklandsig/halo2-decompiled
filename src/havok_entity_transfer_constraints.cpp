@@ -1,22 +1,28 @@
 // @flags /O2 /GL- /GX
-// The fixed island takes over eligible connections when a body becomes fixed.
-// A locked world queues the removal and keeps the entity alive until it can detach it.
+// Two steps of taking a body out of its simulation island, a group of bodies that the physics solves together.
+// havok_world_detach_entity takes out any entity, for a later reinsertion. In a locked world it queues the removal
+// and keeps the entity alive until then. havok_entity_transfer_fixed_connections is for a body that becomes fixed.
+// It first hands the constraints (joints) and actions (objects that act on bodies in every step) that connect
+// no other movable body to the fixed island, then detaches the body. Both functions stand below the views of
+// the objects that they touch.
 #include "havok_constraint_entities.h"
 #include "havok_growable_array.h"
 #include "havok_simulation_island.h"
 #include "havok_constraint_info.h"
+#include "havok_contact_constraints.h"
 #include "havok_stack_arrays.h"
 #include "havok_island_membership.h"
 
 enum
 {
-	_havok_constraint_kind_contact = 11,
 	k_havok_action_entity_stack_capacity = 0x10
 };
 
 // Both the body's current island and the fixed island track solver storage for their constraints.
 class c_havok_constraint_transfer_owner;
 
+// This view of c_havok_constraint in havok_constraint_types.h needs only kind and get_info, which is info there.
+// The empty slots stand for the methods before them and keep them in their places in the virtual table.
 class c_havok_transferable_constraint
 {
 public:
@@ -28,8 +34,8 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual long type() { return 0; }
-	virtual void slot_9() {}
+	virtual long kind() { return 0; }
+	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) {}
 	virtual void get_info(s_havok_constraint_info *info) {}
 
 	char unknown4[8];
@@ -45,11 +51,12 @@ public:
 
 HAVOK_GROWABLE_ARRAY(s_havok_transferable_constraints, c_havok_transferable_constraint *);
 
+// This view of c_havok_simulation_island in havok_simulation_island.h has its list of constraints.
 class c_havok_constraint_transfer_owner
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1() {}
+	virtual void remove_constraint(c_havok_transferable_constraint *constraint) {}
 	virtual void add_constraint_usage(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
 	virtual void subtract_constraint_usage(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
 
@@ -57,6 +64,7 @@ public:
 	s_havok_transferable_constraints constraints;
 };
 
+// An action lists the entities that it acts on through its seventh virtual function.
 class c_havok_transferable_action
 {
 public:
@@ -77,6 +85,7 @@ public:
 	}
 };
 
+// The entity as the transfer sees it: with its island and its actions.
 class c_havok_indexed_island_entity
 {
 public:
@@ -133,15 +142,16 @@ s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(
 	return s_havok_entity_removal_result(true);
 }
 
-// Before requesting removal, the fixed island takes constraints whose other body is fixed, except for contact constraints.
-// It also takes actions that involve no other movable body.
+// Detaches a body that becomes fixed and leaves its connections to the fixed island.
+// Before requesting removal, the fixed island takes constraints whose other body is fixed, except for contact
+// constraints. It also takes actions that involve no other movable body.
 // @retail 0x30f960
 void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity)
 {
 	c_havok_constraint_transfer_owner *island = entity->island;
 	for (int i = 0; i < island->constraints.size; i++)
 	{
-		if (island->constraints.data[i]->type() != _havok_constraint_kind_contact)
+		if (island->constraints.data[i]->kind() != _havok_constraint_kind_contact)
 		{
 			if ((island->constraints.data[i]->first == entity && island->constraints.data[i]->second->fixed) ||
 				(island->constraints.data[i]->second == entity && island->constraints.data[i]->first->fixed))

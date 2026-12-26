@@ -1,11 +1,14 @@
 // @flags /O2 /GL- /GX
-// The broad phase finds new overlaps when an entity enters the world.
+// Puts an entity into the broad phase, the coarse search that finds pairs of objects whose bounding boxes overlap.
+// The new pairs go to simulation islands, the groups of bodies that the physics solves together.
 // A movable entity sends all new pairs to its island. A fixed entity can overlap several islands,
 // so a temporary callback queues accepted body pairs on the other body's island. It skips fixed partners.
 
 #include "placed_query_shape.h"
 #include "pair_island_recorder.h"
 
+// This view of c_shape_query_base in shape_query_base.h needs only get_bounds. The empty slots
+// stand for the methods of the base class and keep the others in their places in the virtual table.
 class c_havok_broadphase_insertion_shape
 {
 public:
@@ -14,7 +17,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual long shape_kind() { return 0; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_query_volume_bounds *bounds) {}
 };
 
@@ -35,12 +38,13 @@ struct s_havok_island_pending_additions
 	long pending_count() const { return pending.size; }
 };
 
+// This view of s_havok_collidable_body in havok_collidable_body.h has the broad phase's handle behind it.
 struct s_havok_broadphase_insertion_body
 {
 	c_havok_broadphase_insertion_shape *shape;
-	long field_4;
+	long key;
 	s_havok_insertion_motion const *motion;
-	long field_c;
+	long parent;
 	s_havok_volume_broadphase_entry handle;
 
 	c_havok_broadphase_insertion_shape *get_shape() const { return shape; }
@@ -55,11 +59,11 @@ struct s_havok_collidable_entity_view
 	char unknown20[0x40 - 0x20];
 	bool fixed;
 	char unknown41[0x44 - 0x41];
-	c_havok_island_pair_collector *group;
+	c_havok_island_pair_collector *island;
 
 	s_havok_broadphase_insertion_body *get_collidable() { return &collidable; }
 	bool immovable() const { return fixed; }
-	c_havok_island_pair_collector *owner_collector() const { return group; }
+	c_havok_island_pair_collector *owner_collector() const { return island; }
 };
 #undef s_havok_collidable_entity_view
 
@@ -77,6 +81,8 @@ static inline void havok_broadphase_set_pair_callback(c_havok_overlap_dispatcher
 	dispatcher->handler = handler;
 }
 
+// Puts the entity's bounding box into the broad phase and sends the new overlaps to the islands they affect.
+// An entity without a shape has no box and stays out.
 // The shape expands its transformed bounds by half the world tolerance.
 // After callbacks run, the code reads the dispatcher again to restore its own handler.
 // @retail 0x30df80
@@ -105,16 +111,16 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 			// The recorder lists each affected island once, even if it received several pairs.
 			for (int i = 0; i < recorder.values.size; i++)
 			{
-				s_havok_island_pending_additions *group = (s_havok_island_pending_additions *)recorder.values.data[i];
-				((c_havok_island_pair_collector *)group)->havok_island_update_pairs(
-					(s_havok_overlap_pair *)group->pending.data, group->pending_count(), 0, 0);
-				group->pending.resize(0);
+				s_havok_island_pending_additions *island = (s_havok_island_pending_additions *)recorder.values.data[i];
+				((c_havok_island_pair_collector *)island)->havok_island_update_pairs(
+					(s_havok_overlap_pair *)island->pending.data, island->pending_count(), 0, 0);
+				island->pending.resize(0);
 			}
 		}
 		else
 		{
-			c_havok_island_pair_collector *group = member->owner_collector();
-			group->havok_island_update_pairs(added.data, added.size, 0, 0);
+			c_havok_island_pair_collector *island = member->owner_collector();
+			island->havok_island_update_pairs(added.data, added.size, 0, 0);
 		}
 	}
 }

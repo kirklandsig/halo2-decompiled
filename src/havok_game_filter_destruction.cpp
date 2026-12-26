@@ -8,11 +8,6 @@
 
 #define k_havok_destroy_free_storage_flag 1
 
-enum
-{
-	_havok_allocation_tag_collision = 0x22
-};
-
 class c_havok_game_filter_view;
 
 /* These views show only the destruction entries. The two secondary entries adjust
@@ -22,7 +17,7 @@ class c_havok_filter_storage
 public:
 	virtual c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags) { return 0; }
 	word allocation_size;
-	dword field_8;
+	dword object_filter_vtable; /* The filter's pair_object_filter interface, which has no destructor. */
 };
 
 class c_havok_collection_filter_view
@@ -43,13 +38,14 @@ public:
 	c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags);
 };
 
-// Bit zero requests release of the storage using the size saved in the filter.
+// Destroys the filter through its base class and returns its address.
+// Bit zero requests release of the storage using the size saved in the filter. The address is then no longer valid.
 c_havok_game_filter_view *c_havok_game_filter_view::havok_game_filter_destroy(dword delete_flags)
 {
 	((pair_filter_base *)this)->pair_filter_base::~pair_filter_base();
 	if (delete_flags & k_havok_destroy_free_storage_flag)
 	{
-		g_havok_memory_allocator->release_block((long)this, allocation_size, _havok_allocation_tag_collision);
+		g_havok_memory_allocator->release_block((long)this, allocation_size, k_havok_collision_allocation_tag);
 	}
 	return this;
 }

@@ -1,17 +1,17 @@
 // @flags /O2 /GL-
-// The default constraint callbacks ignore entity events. event_1 handles destruction and
-// event_2 handles removal from the world. Joints override event_2 to notify their owner.
+// The default constraint callbacks ignore entity events. Joints override on_entity_removed to ask the island
+// that owns them to remove them. Nothing here calls or overrides unknown_event, so its purpose is open.
 #include "havok_entity_listeners.h"
 
-void s_havok_constraint_interface::event_1(hkEntity *)
+void s_havok_constraint_interface::on_entity_destroyed(hkEntity *)
 {
 }
 
-void s_havok_constraint_interface::event_2(hkEntity *)
+void s_havok_constraint_interface::on_entity_removed(hkEntity *)
 {
 }
 
-void s_havok_constraint_interface::event_3(hkEntity *)
+void s_havok_constraint_interface::unknown_event(hkEntity *)
 {
 }
 
