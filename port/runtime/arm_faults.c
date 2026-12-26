@@ -1,6 +1,8 @@
-/* ARM Linux crash reports and interrupts. Run on an alternate stack,
-   write the signal, registers and potential callers, then pass the signal
-   to the previous handler. On x86 sse_fixup.c handles faults. */
+/* port/runtime/arm_faults.c: what sse_fixup.c does for faults on x86, for ARM
+   Linux: a crash's report, a signal stack for each thread, and the program's own
+   interrupt (host_faults.h). A report goes to the standard error: the signal,
+   the registers, and the words on the stack that may be callers. The signal
+   then goes to whoever had it before. */
 
 #define _GNU_SOURCE
 
@@ -9,8 +11,6 @@
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
 #include <sys/mman.h>
 #include <time.h>
 #include <ucontext.h>
@@ -19,9 +19,9 @@
 #include "host_faults.h"
 #include "host_settings.h"
 
-#define PORT_FAULT_STACK 65536u
+#define PORT_FAULT_STACK 65536u /* bytes of a thread's signal stack */
 
-/* the program's code, from the linker */
+/* the ends of the program's code, from the linker */
 extern const char __executable_start[] __attribute__((weak));
 extern const char etext[] __attribute__((weak));
 
@@ -29,6 +29,8 @@ static const int port_fault_signals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABR
 enum { PORT_FAULT_SIGNALS = sizeof(port_fault_signals) / sizeof(port_fault_signals[0]) };
 static struct sigaction port_fault_before[PORT_FAULT_SIGNALS];
 
+/* a line of the report, built without the C library's buffers: the program may
+   have crashed in them */
 struct port_fault_line
 {
 	char text[1024];
@@ -62,6 +64,9 @@ static void port_fault_end_line(struct port_fault_line *line)
 	line->length = 0;
 }
 
+/* Writes the report and gives the signal back to the handler from before. After a
+   return the instruction runs again and faults again, now for that one; an abort
+   goes on by itself */
 static void port_fault_handler(int signal, siginfo_t *info, void *context)
 {
 	const mcontext_t *at = &((const ucontext_t *)context)->uc_mcontext;
@@ -93,7 +98,8 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	port_fault_say(&line, signal == SIGSEGV ? "memory it has no access to" : signal == SIGBUS ? "an address the load cannot take" :
 		signal == SIGILL ? "an instruction the processor does not have" : signal == SIGFPE ? "an arithmetic fault" :
 		"its own abort");
-	port_fault_hex(&line, ", address ", (uintptr_t)info->si_addr);
+	if (signal != SIGABRT) /* there the sender's number is in its place */
+		port_fault_hex(&line, ", address ", (uintptr_t)info->si_addr);
 	port_fault_hex(&line, ", at ", pc);
 	port_fault_hex(&line, ", called from ", caller);
 	port_fault_end_line(&line);
@@ -101,16 +107,17 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	for (i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
 		port_fault_hex(&line, names[i], registers[i]);
 	port_fault_end_line(&line);
-	/* (a stack that cannot be read would fault again: the signal is blocked
-	   in here, so that ends the process as the first one would) */
+	/* The words from the stack pointer to the end of its page, since the next page
+	   may not be there. (A stack that cannot be read would fault again: the signal
+	   is blocked in here, so that ends the process as the first one would) */
 	port_fault_say(&line, "port runtime: on the stack:");
 	for (i = 0; i < 4096 && said < 40 && ((uintptr_t)(stack + i) & 0xfff || !i); i++)
 		if (etext && stack[i] >= (uintptr_t)__executable_start && stack[i] < (uintptr_t)etext)
 			port_fault_hex(&line, " ", stack[i]), said++;
 	port_fault_end_line(&line);
-	/* the instruction runs again and faults again, now without this handler;
-	   an abort goes on by itself */
 }
+
+/* ---- the x86 fix-up's calls (host_faults.h): there is none here ---- */
 
 int PORT_HOST_CALL port_sse_fixup_install(void)
 {
@@ -124,7 +131,8 @@ unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places)
 	return 0;
 }
 
-/* the calling thread's own stack for the handler, given back when it ends */
+/* ---- each thread's stack for the handler, given back when the thread ends ---- */
+
 static pthread_key_t port_fault_key;
 static pthread_once_t port_fault_once = PTHREAD_ONCE_INIT;
 
@@ -164,6 +172,8 @@ int PORT_HOST_CALL port_host_fault_stack(void)
 	pthread_setspecific(port_fault_key, stack.ss_sp);
 	return 1;
 }
+
+/* ---- the program's own interrupt ---- */
 
 /* files.c's; a weak name, null in a program without it */
 void port_files_finish(void) __attribute__((weak));

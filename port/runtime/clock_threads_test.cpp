@@ -1,8 +1,9 @@
 /* port/runtime/clock_threads_test.cpp: tests of the clock and thread calls
-   through the game's declarations: the tick count and the performance
-   counter only move forward at their rates, a thread runs, and async.cpp's
-   pattern (two mutexes, a semaphore counting queued tasks, a worker thread
-   waiting with INFINITE) finishes every task once. */
+   through the game's declarations. The tick count, the performance counter and
+   the time stamp counter go forward at their rates. A thread runs, and
+   async.cpp's pattern (two mutexes, a semaphore counting queued tasks, a worker
+   thread waiting with INFINITE) finishes every task once. Each thread has a last
+   error of its own. */
 
 #include "test.h"
 #include "test_root.h"
@@ -65,8 +66,7 @@ static unsigned long __stdcall error_thread(void *parameter)
 	return 0;
 }
 
-/* the processor's time stamp counter as the game reads it: in an assembly block, on another processor than an x86 by
-   the runtime's call */
+/* the processor's time stamp counter as the game reads it: on x86 in an assembly block, on others by the runtime's call */
 #ifndef __i386__
 extern "C" unsigned __int64 __cdecl port_time_stamp(void) PORT_C_LABEL("port_time_stamp");
 static __int64 time_stamp(void)
@@ -86,9 +86,9 @@ static __int64 time_stamp(void)
 	return (__int64)(((unsigned __int64)high << 32) | low);
 }
 
-/* what stands in the instruction's place (port_time_stamp_in_place) leaves all but edx and eax as it was: four registers, the
-   carry, a value on the x87 unit's stack and a vector. The block's words are no locals: the compiler may find those by a
-   register the block changes */
+/* The runtime puts a call in the instruction's place (port_time_stamp_in_place). That has to leave everything but edx and
+   eax as it was: checked are four registers, the carry, a value on the x87 unit's stack and a vector. The words the block
+   uses are no locals, since the compiler may find those by a register that the block changes */
 static unsigned long before[4] = { 0x11111111, 0x22222222, 0x33333333, 0x44444444 }, after[4], carry, one;
 static float vector[4] = { 1.5f, -2.25f, 1.0e10f, -0.0f }, kept[4];
 

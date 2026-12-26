@@ -382,16 +382,51 @@ static void check_program_first(void)
 }
 
 /* a program that keeps the real pad for itself: the third port's says nothing,
-   and nobody ever has in that port */
-static void check_kept(void)
+   and nobody ever has in that port. IN_PORT: whose each port is at the end */
+static void check_kept(stand_in *in_port[4])
 {
-	stand_in *others[2] = {make(0x045e, 0x02ea), make(0x045e, 0x02ea)}, *kept = make(0x045e, 0x02ea), *shown = make(0x28de, 0x11ff);
-	const bool ports = plug(others[0]) == 0 && plug(others[1]) == 1 && plug(kept) == 2 && plug(shown) == WAITS && told(7, 0, 3000);
+	stand_in *kept = make(0x045e, 0x02ea), *shown = make(0x28de, 0x11ff);
+	in_port[0] = make(0x045e, 0x02ea);
+	in_port[1] = make(0x045e, 0x02ea);
+	const bool ports = plug(in_port[0]) == 0 && plug(in_port[1]) == 1 && plug(kept) == 2 && plug(shown) == WAITS && told(7, 0, 3000);
 	send(shown, EV_KEY, BTN_A, 1, now() - 1000);
 	TEST_CHECK(g_call, "a real pad that has never said anything makes room for the program's, whose press nobody shares",
 		ports && told(4, 4, 3000) && a_in(2, true) && !plays(3));
 	send(kept, EV_KEY, BTN_A, 1, now() - 500);
 	TEST_CHECK(g_call, "and plays in the next port from its own first press on", told(8, 0, 3000) && a_in(3, true));
+	in_port[2] = shown;
+	in_port[3] = kept;
+}
+
+/* one more of a program's pads while four play. It has the second port at the end */
+static void check_full(stand_in *in_port[4])
+{
+	stand_in *fifth = make(0x28de, 0x11ff);
+	const bool waits = plug(fifth) == WAITS;
+	send(fifth, EV_KEY, BTN_A, 1, now() - 20000); /* (a time when no other pad had a press) */
+	send(fifth, EV_KEY, BTN_A, 0, now() - 19900);
+	TEST_CHECK(g_call, "a program's pad that is pressed while four play has no port", waits && told(0, 0, 500));
+	close(in_port[1]->end);
+	const bool gone = told(0, 2, 3000);
+	send(fifth, EV_KEY, BTN_A, 1, now() - 19000);
+	TEST_CHECK(g_call, "and plays with its next press once one of them is gone", gone && told(2, 0, 3000) && a_in(1, true));
+	in_port[1] = fifth;
+}
+
+/* a pad of another model in a port where one has played, and a program that keeps
+   it for itself */
+static void check_kept_after_another(stand_in *in_port[4])
+{
+	send(in_port[0], EV_KEY, BTN_A, 1, now());
+	const bool played = a_in(0, true);
+	for (int k = 0; k < 4; k++)
+		close(in_port[k]->end);
+	const bool empty = told(0, 15, 3000);
+	stand_in *kept = make(0x045e, 0x0b12), *shown = make(0x28de, 0x11ff);
+	const bool ports = plug(kept) == 0 && plug(shown) == WAITS && told(1, 0, 3000);
+	send(shown, EV_KEY, BTN_A, 1, now() - 20000);
+	TEST_CHECK(g_call, "what one pad said in a port does not count for the next one there: that one makes room too",
+		played && empty && ports && told(1, 1, 3000) && a_in(0, true) && !plays(1));
 }
 
 int main()
@@ -405,7 +440,10 @@ int main()
 	check_copy(pad, copy);
 	check_another_pad(pad, copy);
 	check_program_first();
-	check_kept();
+	stand_in *in_port[4];
+	check_kept(in_port);
+	check_full(in_port);
+	check_kept_after_another(in_port);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

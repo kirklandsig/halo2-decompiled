@@ -68,25 +68,26 @@ static void port_evdev_start_once(void)
 	for (i = 0; i < PORT_EVDEV_MAX; i++)
 		port_evdev_pads[i].fd = -1;
 	port_evdev_load_maps();
-	if (pipe2(port_evdev_wake, O_CLOEXEC | O_NONBLOCK) != 0)
-		return;
-	if (pthread_attr_init(&attributes) != 0)
-		goto failed;
-	if (pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) == 0 &&
-		pthread_create(&thread, &attributes, port_evdev_thread, NULL) == 0)
+	if (pipe2(port_evdev_wake, O_CLOEXEC | O_NONBLOCK) == 0)
 	{
-		port_evdev_running = 1;
-		/* the stop of every motor (port_gamepad_stop_rumble) sends through
-		   the backend, and the game's reads take what has come */
-		port_gamepad_backend_calls(port_evdev_before_read, port_evdev_send_rumble);
+		if (pthread_attr_init(&attributes) == 0)
+		{
+			port_evdev_running = pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) == 0 &&
+				pthread_create(&thread, &attributes, port_evdev_thread, NULL) == 0;
+			pthread_attr_destroy(&attributes);
+		}
+		if (port_evdev_running)
+		{
+			/* the stop of every motor (port_gamepad_stop_rumble) sends through
+			   the backend, and the game's reads take what has come */
+			port_gamepad_backend_calls(port_evdev_before_read, port_evdev_send_rumble);
+			return;
+		}
+		close(port_evdev_wake[0]);
+		close(port_evdev_wake[1]);
+		port_evdev_wake[0] = port_evdev_wake[1] = -1;
 	}
-	pthread_attr_destroy(&attributes);
-	if (port_evdev_running)
-		return;
-failed:
-	close(port_evdev_wake[0]);
-	close(port_evdev_wake[1]);
-	port_evdev_wake[0] = port_evdev_wake[1] = -1;
+	fprintf(stderr, "port runtime: gamepads: no thread for them; no gamepads\n");
 }
 
 void port_evdev_start(void)
@@ -94,7 +95,6 @@ void port_evdev_start(void)
 	pthread_once(&port_evdev_once, port_evdev_start_once);
 }
 
-/* notes whose a port is: WHO is NULL for a stream that is no device */
 void port_evdev_remember(int port, const struct port_evdev_identity *who)
 {
 	port_evdev_last[port].known = who != NULL;
@@ -102,10 +102,10 @@ void port_evdev_remember(int port, const struct port_evdev_identity *who)
 		port_evdev_last[port].who = *who;
 }
 
-/* a port for a gamepad: the one it last had when that is free, else the
-   lowest free one (-1 when none is); called with the lock. A pad with a
-   number that is in another socket now is looked for by the number alone,
-   after the ports whose last pad was in this one */
+/* The port the gamepad last had when that is free, else the lowest free one;
+   called with the lock. A pad with a number of its own that is in another socket
+   now is looked for by the number alone, after the ports whose last pad was in
+   this one */
 int port_evdev_claim(const struct port_evdev_identity *who)
 {
 	int port, moved, claimed = -1;
@@ -115,7 +115,11 @@ int port_evdev_claim(const struct port_evdev_identity *who)
 				moved ? offsetof(struct port_evdev_identity, where) : sizeof(*who)) == 0)
 				claimed = port_gamepad_claim_port(port);
 	if (claimed < 0)
+	{
 		claimed = port_gamepad_claim();
+		if (claimed >= 0 && claimed < PORT_EVDEV_PORTS)
+			port_evdev_last[claimed].spoke = 0; /* that was the pad before it */
+	}
 	if (claimed >= 0 && claimed < PORT_EVDEV_PORTS)
 		port_evdev_remember(claimed, who);
 	return claimed;
@@ -172,9 +176,9 @@ static void port_evdev_tell_added(const struct port_evdev_pad *pad, const char *
 	}
 }
 
-/* a free entry made the gamepad on the stream FD, with what it has down now:
-   half of one or whole, read by the line MAP (GIVEN: the player's) or by the
-   kernel's names. DESCRIPTION is NULL for a stream that is no device */
+/* Makes a free entry the gamepad on the stream FD, with what it has down now.
+   It is read by the line MAP (GIVEN: the player's), or by the kernel's names
+   where that is NULL. DESCRIPTION is NULL for a stream that is no device */
 static void port_evdev_set_up(struct port_evdev_pad *pad, int fd, enum port_evdev_half half,
 	const struct port_evdev_description *description, const char *map, int given)
 {
@@ -259,11 +263,11 @@ static void port_evdev_remove(struct port_evdev_pad *pad)
 	port_evdev_part(pad);
 }
 
-/* reads what a stream has, at most PORT_EVDEV_READS_PER_WAKE buffers
-   at a time: a stream that never runs dry (a pipe whose writer never
-   waits) must not keep the lock, which the search, port_evdev_attach and
-   the stop of the motors at the program's end all need; the thread's next
-   poll comes back to it at once. 0 when it ended or failed. */
+/* Reads what a stream has; 0 when it ended or failed. At most
+   PORT_EVDEV_READS_PER_WAKE buffers at a time: a stream that never runs dry (a
+   pipe whose writer never waits) must not keep the lock, which the search,
+   port_evdev_attach and the stop of the motors at the program's end all need.
+   The thread's next poll comes back to it at once. */
 #define PORT_EVDEV_READS_PER_WAKE 16
 static int port_evdev_read(struct port_evdev_pad *pad)
 {
@@ -293,7 +297,7 @@ static int port_evdev_read(struct port_evdev_pad *pad)
 	return 1;
 }
 
-/* the game's read of a port, just before it: what the pad's stream has now, or
+/* Just before the game reads a port: takes what the pad's stream has now, or
    those of its two halves. When the backend's thread has the lock it is at the
    same work, or sends the motors their speeds, which may take a while: the
    game does not wait */
@@ -313,10 +317,10 @@ static void PORT_HOST_CALL port_evdev_before_read(int port)
 
 /* ---- the thread ---- */
 
-/* word of the folder's new entries, and of a change of their rights (the
-   desktop gives its user the right to a pad a moment after the entry is
-   there): -1 where the kernel gives none, and the search each second is all
-   there is */
+/* A watch on the devices' folder: it tells of new entries and of a change of
+   their rights (the desktop gives its user the right to a pad a moment after the
+   entry is there). -1 where the kernel gives none: then the search each second
+   is all there is */
 static int port_evdev_watch(void)
 {
 	const char *folder = port_setting("HALO2_PORT_INPUT_DIR");
@@ -329,9 +333,10 @@ static int port_evdev_watch(void)
 	return watch;
 }
 
-/* the thread's step while a gamepad that takes rumble is plugged in, and
-   otherwise (only new devices and the stream's events to wait for) */
+/* The thread's longest wait for an event: while a gamepad takes rumble, while a
+   program's pad may turn out to be a copy, and with only new devices to look for */
 #define PORT_EVDEV_RUMBLE_TICK_MS 8
+#define PORT_EVDEV_COPY_TICK_MS 20
 #define PORT_EVDEV_IDLE_TICK_MS 250
 
 /* what a poll looks at: the wake pipe, the watch on the devices' folder (-1,

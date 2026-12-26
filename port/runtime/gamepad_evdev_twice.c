@@ -9,16 +9,20 @@
 #include "gamepad_evdev.h"
 #include "monotonic.h"
 
-/* a copy's press comes so long after the pad's at most, and so long before
-   it, in nanoseconds */
+/* A copy's press comes at most so long after the real pad's, or so long before
+   it (nanoseconds) */
 #define PORT_EVDEV_COPY_AFTER 150000000ull
 #define PORT_EVDEV_COPY_BEFORE 40000000ull
-#define PORT_EVDEV_COPY_SHARES 12 /* so many presses shared in a row, */
-#define PORT_EVDEV_COPY_SPREAD 40000000ll /* whose distances differ by no more: a copy */
+/* A program's pad that plays is found to be a copy after so many presses in a row
+   that a real pad shares, at distances that differ by no more than the spread
+   (nanoseconds) */
+#define PORT_EVDEV_COPY_SHARES 12
+#define PORT_EVDEV_COPY_SPREAD 40000000ll
 
-/* what is down, a bit each: the digital buttons, the analog ones past a
-   quarter, and the sticks past half way to each side */
-#define PORT_EVDEV_BUTTONS 0x00ffffffu
+/* The bits of what is down: sixteen for the digital buttons, eight for the analog
+   ones past a quarter, and for the sticks' four axes past half way four to the
+   one side and four to the other */
+#define PORT_EVDEV_BUTTONS 0x00ffffffu /* all but the sticks */
 unsigned port_evdev_down(const struct port_evdev_pad *pad)
 {
 	unsigned short buttons;
@@ -35,7 +39,7 @@ unsigned port_evdev_down(const struct port_evdev_pad *pad)
 	return down;
 }
 
-/* a port for a pad that has none; with the lock. A program's pad takes that
+/* Finds a port for a pad that has none; with the lock. A program's pad takes that
    of a real one which has never said anything there */
 static void port_evdev_play(struct port_evdev_pad *pad)
 {
@@ -61,6 +65,8 @@ static void port_evdev_play(struct port_evdev_pad *pad)
 		port_evdev_put(pad, port_evdev_claim(port_evdev_who(pad)));
 	if (pad->port < 0)
 		return;
+	if (!pad->is_virtual && pad->port < PORT_EVDEV_PORTS)
+		port_evdev_last[pad->port].spoke = 1; /* its press brought it here */
 	port_gamepad_device(pad->port);
 	port_evdev_publish(pad);
 	fprintf(stderr, "port runtime: gamepads: the gamepad %04x:%04x plays in port %d now%s\n", pad->who.id.vendor, pad->who.id.product,
@@ -73,8 +79,9 @@ static int port_evdev_shared(uint64_t when, uint64_t theirs)
 	return theirs && theirs <= when + PORT_EVDEV_COPY_BEFORE && theirs + PORT_EVDEV_COPY_AFTER >= when;
 }
 
-/* a press of a program's pad that the real PAD had too, so long before it;
-   with the lock */
+/* Counts a press of a program's pad, COPY, that the real PAD had too. It came
+   AFTER nanoseconds later than PAD's (below 0: earlier). With enough of them in
+   a row PAD has the port of COPY from then on; with the lock */
 static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad *pad, long long after)
 {
 	const int port = copy->port;
@@ -109,7 +116,7 @@ static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad 
 		"in port %d now\n", copy->who.id.vendor, copy->who.id.product, pad->who.id.vendor, pad->who.id.product, port + 1);
 }
 
-/* looks at what a report has pressed; with the lock */
+/* with the lock */
 void port_evdev_look(struct port_evdev_pad *pad)
 {
 	const unsigned down = port_evdev_down(pad), fresh = down & ~pad->down;
@@ -119,8 +126,15 @@ void port_evdev_look(struct port_evdev_pad *pad)
 	pad->down = down;
 	if (fresh && port_evdev_lone_half(pad))
 		port_evdev_half_pressed(pad);
-	if (!fresh || pad->apart || port_evdev_lone_half(pad))
+	if (!fresh || port_evdev_lone_half(pad))
 		return;
+	if (pad->apart)
+	{
+		/* no port was free when it was found to be no copy */
+		if (pad->port < 0 && (fresh & PORT_EVDEV_BUTTONS))
+			port_evdev_play(pad);
+		return;
+	}
 	if (!when)
 		when = port_monotonic_ns();
 	if (!pad->is_virtual)
@@ -151,8 +165,7 @@ void port_evdev_look(struct port_evdev_pad *pad)
 		pad->pressed = when;
 }
 
-/* the presses of programs' pads that no real pad has shared in time; whether
-   one is still looked at; with the lock */
+/* with the lock */
 int port_evdev_settle(void)
 {
 	uint64_t now = port_monotonic_ns();

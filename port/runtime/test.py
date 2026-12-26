@@ -149,6 +149,7 @@ LINUX_TEST_RUNS = {
     "gamepad_test.cpp": [
         (None, {}),
         ("a gamepad the user may not read", {"HALO2_PORT_TEST_MODE": "unreadable"}),
+        ("a start with no room for one more open file", {"HALO2_PORT_TEST_MODE": "no-files"}),
     ],
     "gamepad_twice_test.cpp": [
         (None, {}),

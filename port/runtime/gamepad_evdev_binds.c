@@ -1,6 +1,7 @@
 /* port/runtime/gamepad_evdev_binds.c: a gamepad on Linux that is read by a line
    (gamepad_evdev_maps.c). The line's elements are bound to the device's
-   codes, its events set the elements, and those make the game's state. */
+   codes, its events set the elements, and those make the game's state. The
+   lines are in the form of SDL's, which is "the library" in these comments. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -22,8 +23,7 @@ static const char *const port_map_axis_names[PORT_MAP_AXIS_COUNT] = {
 	"leftx", "lefty", "rightx", "righty", "lefttrigger", "righttrigger",
 };
 
-/* the device's key code of the library's button n, its axis code of
-   axis n and its hat number of hat n, or -1 */
+/* the device's key code for the library's button N, or -1 */
 static int port_map_button_code(const struct port_evdev_description *description, int n)
 {
 	int code;
@@ -36,6 +36,8 @@ static int port_map_button_code(const struct port_evdev_description *description
 	return -1;
 }
 
+/* its axis code for the library's axis N, or -1. A hat's two axes are none, but
+   for one that slides */
 static int port_map_axis_code(const struct port_evdev_description *description, int n)
 {
 	int code;
@@ -49,6 +51,7 @@ static int port_map_axis_code(const struct port_evdev_description *description, 
 	return -1;
 }
 
+/* its hat, 0 to 3, for the library's hat N, or -1 */
 static int port_map_hat_number(const struct port_evdev_description *description, int n)
 {
 	int hat;
@@ -59,7 +62,8 @@ static int port_map_hat_number(const struct port_evdev_description *description,
 	return -1;
 }
 
-/* a whole number at text; its end in *end, or NULL when there is none */
+/* A whole number at TEXT; its end in *END, or NULL when there is none. Six digits
+   at most: no device has so many parts */
 static int port_map_number(const char *text, const char *limit, const char **end)
 {
 	int number = 0;
@@ -70,6 +74,8 @@ static int port_map_number(const char *text, const char *limit, const char **end
 	return number;
 }
 
+/* what an element's name, KEY, says that the binding sets; 0 for a field that is
+   none of a gamepad's (platform, hint, crc and the rest) */
 static int port_map_parse_output(const char *key, size_t key_length, struct port_evdev_bind *bind)
 {
 	char half_output = 0;
@@ -94,7 +100,7 @@ static int port_map_parse_output(const char *key, size_t key_length, struct port
 			if (port_same_word(key, key_length, port_map_axis_names[i]))
 				break;
 		if (i == PORT_MAP_AXIS_COUNT)
-			return 0; /* platform, hint, crc and the rest */
+			return 0;
 		bind->output = PORT_BIND_AXIS;
 		bind->target = (unsigned char)i;
 		bind->output_minimum = PORT_MAP_AXIS_MIN;
@@ -110,6 +116,9 @@ static int port_map_parse_output(const char *key, size_t key_length, struct port
 	return 1;
 }
 
+/* what its VALUE says that the binding reads: bN a button, aN an axis (+aN and
+   -aN a half of it, aN~ reversed), hN.M a hat's directions. 0: the device has no
+   such part, or the library would not read the value */
 static int port_map_parse_input(const char *value, size_t value_length,
 	const struct port_evdev_description *description, struct port_evdev_bind *bind)
 {
@@ -161,9 +170,8 @@ static int port_map_parse_input(const char *value, size_t value_length,
 	return bind->code >= 0;
 }
 
-/* a line's elements bound to the device's codes: the count kept in binds
-   (an element the device lacks, or one the library would not read, is
-   left out) */
+/* Binds a line's elements to the device's codes: how many are in BINDS. One that
+   the device lacks, or that the library would not read, is left out */
 static int port_map_binds(const char *line, const struct port_evdev_description *description, struct port_evdev_bind *binds)
 {
 	const char *end = line + strlen(line), *field;
@@ -223,7 +231,7 @@ static void port_map_axis(struct port_evdev_pad *pad, int target, int value)
 	pad->map_axes[target] = (short)(value < PORT_MAP_AXIS_MIN ? PORT_MAP_AXIS_MIN : value > PORT_MAP_AXIS_MAX ? PORT_MAP_AXIS_MAX : value);
 }
 
-/* a binding's output back at rest: a button up, an axis at 0 */
+/* puts a binding's output back at rest: a button up, an axis at 0 */
 static void port_map_reset(struct port_evdev_pad *pad, const struct port_evdev_bind *bind)
 {
 	if (bind->output == PORT_BIND_AXIS)
@@ -232,7 +240,7 @@ static void port_map_reset(struct port_evdev_pad *pad, const struct port_evdev_b
 		port_map_button(pad, bind->target, 0);
 }
 
-/* a key's event on a mapped pad: its first binding */
+/* a key sets what its first binding says */
 void port_map_key(struct port_evdev_pad *pad, int code, int value)
 {
 	int i;
@@ -249,14 +257,14 @@ void port_map_key(struct port_evdev_pad *pad, int code, int value)
 	}
 }
 
-/* a hat's axis event on a mapped pad: the directions that changed */
+/* a hat sets the bindings of the directions that have changed */
 void port_map_hat(struct port_evdev_pad *pad, int hat, int axis, int value)
 {
 	unsigned char mask, changed;
 	int i;
 	pad->hat_axes[hat][axis] = (signed char)(value < 0 ? -1 : value > 0 ? 1 : 0);
-	mask = (unsigned char)((pad->hat_axes[hat][1] < 0 ? 1 : 0) | (pad->hat_axes[hat][0] > 0 ? 2 : 0) |
-		(pad->hat_axes[hat][1] > 0 ? 4 : 0) | (pad->hat_axes[hat][0] < 0 ? 8 : 0));
+	mask = (unsigned char)((pad->hat_axes[hat][1] < 0 ? PORT_HAT_UP : 0) | (pad->hat_axes[hat][0] > 0 ? PORT_HAT_RIGHT : 0) |
+		(pad->hat_axes[hat][1] > 0 ? PORT_HAT_DOWN : 0) | (pad->hat_axes[hat][0] < 0 ? PORT_HAT_LEFT : 0));
 	changed = (unsigned char)(mask ^ pad->hat_mask[hat]);
 	for (i = 0; i < pad->bind_count; i++)
 	{
@@ -273,9 +281,9 @@ void port_map_hat(struct port_evdev_pad *pad, int hat, int axis, int value)
 	pad->hat_mask[hat] = mask;
 }
 
-/* an axis event on a mapped pad: the first binding whose range holds the
-   value (scaled from the device's range); the last one's output put back
-   at rest when another output takes over */
+/* An axis sets what the first binding says whose range holds its value (scaled
+   from the device's range). Where another output takes over, the one before is
+   put back at rest */
 void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 {
 	const struct port_evdev_bind *match = NULL, *last;
@@ -285,6 +293,7 @@ void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 		return;
 	if (code >= ABS_HAT0X && code <= ABS_HAT3Y && !(pad->slides >> (code - ABS_HAT0X) / 2 & 1))
 	{
+		/* a hat's, that does not slide */
 		port_map_hat(pad, (code - ABS_HAT0X) / 2, (code - ABS_HAT0X) % 2, raw);
 		return;
 	}
@@ -324,8 +333,8 @@ void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 	pad->axis_match[code] = (signed char)found;
 }
 
-/* a mapped pad's elements as the game's state (the same places as the
-   kernel's layout: leftshoulder white, rightshoulder black) */
+/* The elements as the game's state, at the same places as by the kernel's names:
+   leftshoulder is white, rightshoulder black */
 void port_map_state(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT],
 	short sticks[4])
 {

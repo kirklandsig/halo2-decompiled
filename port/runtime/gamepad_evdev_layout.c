@@ -67,12 +67,12 @@ static unsigned char port_trigger(const struct port_evdev_pad *pad, int axis, in
 	return (unsigned char)(scaled < 0 ? 0 : scaled > 255 ? 255 : scaled);
 }
 
-/* whether a trigger has an axis (usual, one of ABS_Z and ABS_RZ, or other,
-   one of ABS_BRAKE and ABS_GAS, or one of the third hat, where that slides):
-   its key then says nothing more */
+/* Whether a trigger has an axis, beside which its key says nothing more. It is
+   USUAL (ABS_Z or ABS_RZ), OTHER (ABS_BRAKE or ABS_GAS), or one of the third
+   hat's where that slides */
 static int port_evdev_trigger_axis(const struct port_evdev_pad *pad, int usual, int other)
 {
-	return (port_bit(pad->axes, usual) && !pad->z_is_stick) || port_bit(pad->axes, other) || (pad->slides & 4);
+	return (port_bit(pad->axes, usual) && !pad->z_is_stick) || port_bit(pad->axes, other) || (pad->slides & PORT_EVDEV_HAT2_SLIDES);
 }
 
 static void port_evdev_key(struct port_evdev_pad *pad, int code, int value)
@@ -130,7 +130,7 @@ static void port_evdev_key(struct port_evdev_pad *pad, int code, int value)
 static int port_evdev_hat(const struct port_evdev_pad *pad, int axis, int value)
 {
 	const long long range = (long long)pad->maximum[axis] - pad->minimum[axis], from = 4 * ((long long)value - pad->minimum[axis]);
-	if ((pad->slides & 1) && pad->clicks)
+	if ((pad->slides & PORT_EVDEV_HAT0_SLIDES) && pad->clicks)
 		return 0;
 	return from < range ? -1 : from > 3 * range ? 1 : 0;
 }
@@ -160,11 +160,11 @@ static void port_evdev_abs(struct port_evdev_pad *pad, int code, int value)
 	case ABS_BRAKE: pad->analog[PORT_ANALOG_LEFT_TRIGGER] = port_trigger(pad, PORT_AXIS_LEFT_TRIGGER_ALT, value); break;
 	case ABS_GAS: pad->analog[PORT_ANALOG_RIGHT_TRIGGER] = port_trigger(pad, PORT_AXIS_RIGHT_TRIGGER_ALT, value); break;
 	case ABS_HAT2Y:
-		if (pad->slides & 4)
+		if (pad->slides & PORT_EVDEV_HAT2_SLIDES)
 			pad->analog[PORT_ANALOG_LEFT_TRIGGER] = port_trigger(pad, PORT_AXIS_LEFT_TRIGGER_HAT, value);
 		break;
 	case ABS_HAT2X:
-		if (pad->slides & 4)
+		if (pad->slides & PORT_EVDEV_HAT2_SLIDES)
 			pad->analog[PORT_ANALOG_RIGHT_TRIGGER] = port_trigger(pad, PORT_AXIS_RIGHT_TRIGGER_HAT, value);
 		break;
 	case ABS_HAT0X:
@@ -194,12 +194,14 @@ void port_evdev_init_axes(struct port_evdev_pad *pad, int fd,
 		pad->timed = ioctl(fd, EVIOCSCLOCKID, &steady) == 0;
 		pad->no_bumpers = !port_bit(keys, BTN_TL) && !port_bit(keys, BTN_TR);
 		memcpy(pad->axes, axes, sizeof(pad->axes));
+		/* no ABS_RX and ABS_RY, and the triggers are on two other axes or on keys */
 		pad->z_is_stick = port_bit(axes, ABS_Z) && port_bit(axes, ABS_RZ) && !port_bit(axes, ABS_RX) && !port_bit(axes, ABS_RY) &&
 			((port_bit(axes, ABS_BRAKE) && port_bit(axes, ABS_GAS)) || (port_bit(keys, BTN_TL2) && port_bit(keys, BTN_TR2)));
 		pad->slides = description->slides;
 		pad->clicks = port_bit(keys, BTN_DPAD_UP);
 	}
-	pad->swap_xy = description && (description->who.id.vendor == 0x054c || description->who.id.vendor == 0x057e);
+	/* the drivers for these makers' pads name the buttons by their place */
+	pad->swap_xy = description && (description->who.id.vendor == PORT_EVDEV_SONY || description->who.id.vendor == PORT_EVDEV_NINTENDO);
 	if (swap && (swap[0] == '0' || swap[0] == '1'))
 		pad->swap_xy = swap[0] == '1';
 	for (i = 0; i < PORT_AXIS_COUNT; i++)
@@ -215,7 +217,6 @@ void port_evdev_init_axes(struct port_evdev_pad *pad, int fd,
 	}
 }
 
-/* the pad's state in the game's terms */
 void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4])
 {
 	if (pad->binds)
@@ -242,11 +243,11 @@ static int port_evdev_stick(const struct port_evdev_pad *pad, int code)
 	return 0;
 }
 
-/* whether the device has not told of its sticks yet. Until it does the kernel
+/* Whether the device has not told of its sticks yet. Until it does the kernel
    says 0 for each axis. That is the middle for some, and for others the far
    left and up: a pad that is plugged in and that nobody has touched would walk
-   and scroll the menus by itself. So: they all read 0, and for one of them that
-   is no middle */
+   and scroll the menus by itself. It counts as silent while all of them read 0,
+   and for one of them that is no middle */
 static int port_evdev_is_silent(const struct port_evdev_pad *pad)
 {
 	int code, ends = 0;
@@ -269,6 +270,7 @@ static int port_evdev_is_silent(const struct port_evdev_pad *pad)
    1 when it has just been found to be such a pad */
 static int port_evdev_rest(struct port_evdev_pad *pad)
 {
+	enum { RX_AND_RY = 1 | 2, Z_AND_RZ = 4 | 8 }; /* a bit for each of the codes below */
 	static const int codes[4] = {ABS_RX, ABS_RY, ABS_Z, ABS_RZ};
 	static const int places[4] = {PORT_AXIS_RIGHT_X, PORT_AXIS_RIGHT_Y, PORT_AXIS_LEFT_TRIGGER, PORT_AXIS_RIGHT_TRIGGER};
 	int i, low = 0, middle = 0;
@@ -289,8 +291,9 @@ static int port_evdev_rest(struct port_evdev_pad *pad)
 		low |= (eighths < range) << i;
 		middle |= (eighths > 3 * range && eighths < 5 * range) << i;
 	}
-	pad->turned = low == 3 && middle == 12;
-	pad->settled = pad->turned || (low == 12 && middle == 3);
+	pad->turned = low == RX_AND_RY && middle == Z_AND_RZ;
+	pad->settled = pad->turned || (low == Z_AND_RZ && middle == RX_AND_RY);
+	/* the ranges go with the axes: port_evdev_abs exchanges the codes from now on */
 	for (i = 0; i < 2 && pad->turned; i++)
 	{
 		const int least = pad->minimum[places[i]], most = pad->maximum[places[i]];
@@ -358,7 +361,7 @@ void port_evdev_sync(struct port_evdev_pad *pad)
 	port_evdev_sync_axes(pad);
 }
 
-/* one event; a report hands the state built so far to the game */
+/* Builds the state up; a report hands what there is to the game */
 void port_evdev_event(struct port_evdev_pad *pad, const struct input_event *event)
 {
 	pad->when = pad->timed ? (uint64_t)event->input_event_sec * 1000000000u + (uint64_t)event->input_event_usec * 1000u : 0;

@@ -18,7 +18,6 @@
 #include "globals.h"
 #include "input_gamepads.h"
 
-extern "C" int __cdecl pipe(int fds[2]);
 extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
 extern "C" int __cdecl close(int fd);
 
@@ -44,8 +43,13 @@ s_player_slots_storage g_player_slots;
 static s_current_game g_options;
 static s_game_time_globals g_time;
 
-/* the kernel's input event and the codes used */
-#include "test_event.h"
+/* the kernel's numbers for the events used (linux/input-event-codes.h) */
+enum
+{
+	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3,
+	SYN_REPORT = 0, BTN_A = 0x130, BTN_START = 0x13b,
+	ABS_X = 0, ABS_Y = 1, ABS_Z = 2, ABS_HAT0Y = 0x11
+};
 
 static void send_event(int fd, unsigned short type, unsigned short code, long value)
 {
@@ -86,18 +90,16 @@ static int check_comes()
 	return fds[1];
 }
 
-/* A, start, the pad up, the left stick up and right, the left trigger (kernel
-   codes: BTN_A 0x130, BTN_START 0x13b, ABS_HAT0Y 0x11, ABS_X 0, ABS_Y 1, ABS_Z
-   2) */
+/* A, start, the pad up, the left stick up and right, the left trigger */
 static void check_presses(int stream)
 {
-	send_event(stream, 1, 0x130, 1);
-	send_event(stream, 1, 0x13b, 1);
-	send_event(stream, 3, 0x11, -1);
-	send_event(stream, 3, 0, 32767);
-	send_event(stream, 3, 1, -32768);
-	send_event(stream, 3, 2, 255);
-	send_event(stream, 0, 0, 0);
+	send_event(stream, EV_KEY, BTN_A, 1);
+	send_event(stream, EV_KEY, BTN_START, 1);
+	send_event(stream, EV_ABS, ABS_HAT0Y, -1);
+	send_event(stream, EV_ABS, ABS_X, 32767);
+	send_event(stream, EV_ABS, ABS_Y, -32768);
+	send_event(stream, EV_ABS, ABS_Z, 255);
+	send_event(stream, EV_SYN, SYN_REPORT, 0);
 	const s_input_controller_sample *state = input_current_buttons_and_sticks(0);
 	UPDATE_UNTIL(state->analog_buttons[0] == 0xff && state->button_frames_down[0] >= 2);
 	TEST_CHECK("input_gamepads.cpp", "input_read_gamepads reads A as analog button 0", state->analog_buttons[0] == 0xff);
@@ -109,13 +111,13 @@ static void check_presses(int stream)
 		state->thumbsticks[0] == 32767 && state->thumbsticks[1] == 32767 && state->thumbsticks[2] == 0 && state->thumbsticks[3] == 0);
 
 	/* release */
-	send_event(stream, 1, 0x130, 0);
-	send_event(stream, 1, 0x13b, 0);
-	send_event(stream, 3, 0x11, 0);
-	send_event(stream, 3, 0, 0);
-	send_event(stream, 3, 1, 0);
-	send_event(stream, 3, 2, 0);
-	send_event(stream, 0, 0, 0);
+	send_event(stream, EV_KEY, BTN_A, 0);
+	send_event(stream, EV_KEY, BTN_START, 0);
+	send_event(stream, EV_ABS, ABS_HAT0Y, 0);
+	send_event(stream, EV_ABS, ABS_X, 0);
+	send_event(stream, EV_ABS, ABS_Y, 0);
+	send_event(stream, EV_ABS, ABS_Z, 0);
+	send_event(stream, EV_SYN, SYN_REPORT, 0);
 	UPDATE_UNTIL(state->analog_buttons[0] == 0 && state->button_frames_down[0] == 0 && state->analog_button_frames_down[0] == 0);
 	TEST_CHECK("input_gamepads.cpp", "releases clear the frame counts",
 		state->analog_buttons[0] == 0 && state->analog_button_frames_down[0] == 0 && state->button_frames_down[0] == 0 &&

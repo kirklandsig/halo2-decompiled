@@ -16,7 +16,10 @@
    a plain user may not read (on ARM64, files with mode 000), and a
    list of their keys and axes as the kernel gives it: a gamepad's and a
    keyboard's that claims the gamepad's button too. test.py reads that the
-   first is named, once, and the second is not. */
+   first is named, once, and the second is not.
+
+   A third ("no-files") starts the backend while the program can open no more
+   files. test.py reads that the log says why no gamepad plays. */
 
 #include "test.h"
 #include "test_root.h"
@@ -191,6 +194,38 @@ static int run_unreadable()
 		TEST_CHECK("XGetDeviceChanges", "a gamepad that may not be read is in no port",
 			!XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals));
 	}
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	return test_failures != 0;
+}
+
+/* The system's own long, four bytes or eight */
+#ifdef PORT_ARM64_32
+typedef unsigned long long host_word;
+#else
+typedef unsigned long host_word;
+#endif
+extern "C" int __cdecl getrlimit(int resource, host_word limits[2]);
+extern "C" int __cdecl setrlimit(int resource, const host_word limits[2]);
+extern "C" int __cdecl dup(int fd);
+
+/* the backend's start with room for no more open files: its thread cannot be
+   woken, so there is none */
+static int run_no_files()
+{
+	enum { OPEN_FILES = 7 }; /* the system's number for the limit */
+	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
+	host_word usual[2], full[2];
+	int stream[2];
+	pipe(stream);
+	const int next = dup(0);
+	close(next);
+	getrlimit(OPEN_FILES, usual);
+	full[0] = (host_word)next;
+	full[1] = usual[1];
+	setrlimit(OPEN_FILES, full);
+	XInitDevices(1, device_types);
+	setrlimit(OPEN_FILES, usual);
+	TEST_CHECK("port_evdev_attach", "takes no gamepad when the backend could not start", port_evdev_attach(stream[0]) == -1);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }
@@ -544,6 +579,8 @@ int main()
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	if (mode && test_same(mode, "unreadable"))
 		return run_unreadable();
+	if (mode && test_same(mode, "no-files"))
+		return run_no_files();
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
 	DWORD insertions, removals;
 

@@ -12,12 +12,9 @@
 #include "gamepad_evdev.h"
 #include "monotonic.h"
 
-/* an effect's length on the device (its field's largest value), how
-   often a speed held that long is sent again, and the refusals in a row
-   after which a gamepad is left without rumble */
-#define PORT_EVDEV_EFFECT_LENGTH_MS 0xffff
-#define PORT_EVDEV_RUMBLE_REFRESH_MS 30000
-#define PORT_EVDEV_RUMBLE_REFUSALS 3
+#define PORT_EVDEV_EFFECT_LENGTH_MS 0xffff /* the longest that the effect's field takes */
+#define PORT_EVDEV_RUMBLE_REFRESH_MS 30000 /* a speed held so long is sent again, before the effect ends */
+#define PORT_EVDEV_RUMBLE_REFUSALS 3       /* so many in a row, and the gamepad is left without rumble */
 
 /* whether a stream takes rumble: open for writing (the start and stop of
    an effect are events written to the device) and a device that reports
@@ -31,11 +28,11 @@ int port_evdev_takes_rumble(int fd)
 	memset(effects, 0, sizeof(effects));
 	if (ioctl(fd, EVIOCGBIT(EV_FF, sizeof(effects)), effects) < 0)
 		return 0;
-	return (effects[FF_RUMBLE / 8] >> (FF_RUMBLE % 8)) & 1;
+	return port_bit(effects, FF_RUMBLE);
 }
 
-/* starts the gamepad's effect at the two speeds, or stops it when both
-   are 0; called with the lock. Whether the device took it. */
+/* Starts the gamepad's effect at the two speeds, or stops it when both are 0:
+   whether the device took it. Called with the lock */
 static int port_evdev_effect(struct port_evdev_pad *pad, unsigned short left, unsigned short right)
 {
 	struct input_event play;
@@ -50,9 +47,9 @@ static int port_evdev_effect(struct port_evdev_pad *pad, unsigned short left, un
 		effect.replay.length = PORT_EVDEV_EFFECT_LENGTH_MS;
 		if (ioctl(pad->fd, EVIOCSFF, &effect) < 0)
 		{
-			/* the kernel no longer has it: a new one */
 			if (pad->effect < 0)
 				return 0;
+			/* the kernel may no longer have that one: a new one */
 			effect.id = -1;
 			if (ioctl(pad->fd, EVIOCSFF, &effect) < 0)
 				return 0;
@@ -68,10 +65,8 @@ static int port_evdev_effect(struct port_evdev_pad *pad, unsigned short left, un
 	return write(pad->fd, &play, sizeof(play)) == (ssize_t)sizeof(play);
 }
 
-/* sends each gamepad that takes rumble the speeds the game last asked
-   for, when they are not the ones last sent (or a speed has been held
-   for PORT_EVDEV_RUMBLE_REFRESH_MS); the thread's call each step, and
-   input.c's for port_gamepad_stop_rumble */
+/* Called by the backend's thread at each step, and by input.c to stop every
+   motor (port_gamepad_stop_rumble) */
 void PORT_HOST_CALL port_evdev_send_rumble(void)
 {
 	long long now = port_monotonic_ms();

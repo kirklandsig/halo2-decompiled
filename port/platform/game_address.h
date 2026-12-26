@@ -1,5 +1,8 @@
-/* Shared storage alone has the game's pointer width. A pointer passed
-   by value, or kept privately by the host, has the host's own type. */
+/* A pointer in a record that the game and the port share. The game's addresses
+   have 4 bytes; in 64-bit code the host's have 8. So such a field is declared as
+   PORT_ADDRESS(type), written with PORT_STORE and read with PORT_LOAD. A pointer
+   that is passed by value, or that only the port keeps, has the host's own type.
+   Where both have 4 bytes the three change nothing. */
 #ifndef PORT_GAME_ADDRESS_H
 #define PORT_GAME_ADDRESS_H
 

@@ -490,7 +490,12 @@ LOW_MEMORY_LINE_RE = re.compile("^" + LOW_MEMORY_WORDS + r": it needs a 64-bit o
 
 def closed_gamepad_checks(output, errors, mode):
     """the Linux backend's line about a gamepad the user may not read: once,
-    none about a keyboard, and none beside a program's pad"""
+    none about a keyboard, and none beside a program's pad; and the one about
+    a backend that could not start"""
+    if mode == "no-files":
+        told = re.findall(r"^port runtime: gamepads: (.*)", errors, re.M)
+        return [("PASS" if len(told) == 1 and re.fullmatch(r"no thread .*; no gamepads", told[0]) else "FAIL", "port_evdev_attach",
+                 "says once why no gamepad plays (%s)" % (" / ".join(told) or "nothing"))]
     if mode not in ("unreadable", "taken") or "NOTE unreadable: not tried" in output:
         return []
     told = re.findall(r"^port runtime: gamepads: a gamepad is plugged in \((\w+)\) that your account may not read", errors, re.M)

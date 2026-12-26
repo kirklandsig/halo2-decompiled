@@ -1,8 +1,13 @@
 /* Install a handler before the port's fault handler. Signals sent
-   to this process with kill must still reach the earlier handler. */
+   to this process with kill must still reach the earlier handler.
+   Then a child process aborts, and its crash report must name no
+   address: the kernel gives none with that signal. */
 #include <assert.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static const int signals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE};
@@ -19,6 +24,31 @@ __attribute__((constructor(101))) static void install(void)
 		signal(signals[i], receive);
 }
 
+static void check_abort(void)
+{
+	static const char words[] = "port runtime: the game crashed: its own abort, at 0x";
+	char report[4096];
+	size_t length = 0;
+	ssize_t count;
+	int ends[2], status;
+	assert(!pipe(ends));
+	const pid_t child = fork();
+	assert(child >= 0);
+	if (!child)
+	{
+		dup2(ends[1], 2);
+		abort();
+	}
+	close(ends[1]);
+	while (length < sizeof(report) - 1 && (count = read(ends[0], report + length, sizeof(report) - 1 - length)) > 0)
+		length += (size_t)count;
+	report[length] = 0;
+	close(ends[0]);
+	assert(waitpid(child, &status, 0) == child && WIFSIGNALED(status) && WTERMSIG(status) == SIGABRT);
+	assert(!strncmp(report, words, sizeof(words) - 1));
+	puts("PASS an abort is reported without an address");
+}
+
 int main(void)
 {
 	for (unsigned i = 0; i < sizeof(signals) / sizeof(*signals); i++)
@@ -27,5 +57,6 @@ int main(void)
 		assert(caught == signals[i]);
 	}
 	puts("PASS external signals passed to the previous handler");
+	check_abort();
 	return 0;
 }
