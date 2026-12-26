@@ -125,7 +125,7 @@ public:
 	{
 		return false;
 	}
-	virtual bool can_create(long entity, long observers)
+	virtual bool can_create_for_view(long entity, long observers)
 	{
 		return true;
 	}
@@ -137,10 +137,10 @@ public:
 	virtual void estimate_update_bits(long entity, dword *flags, long *bits)
 	{
 	}
-	virtual void write_creation(long creation_size, void const *creation, long observers, s_bitstream *stream)
+	virtual void write_creation_data(long creation_size, void const *creation, long observers, s_bitstream *stream)
 	{
 	}
-	virtual bool read_creation(long creation_size, void *creation, s_bitstream *stream)
+	virtual bool read_creation_data(long creation_size, void *creation, s_bitstream *stream)
 	{
 		return true;
 	}
@@ -157,20 +157,20 @@ public:
 	{
 		return true;
 	}
-	virtual bool v17(long unused_first, long unused_second, long unused_third)
+	virtual bool always_succeeds(long unused_first, long unused_second, long unused_third)
 	{
 		return true;
 	}
-	virtual void build_creation_data(s_entity_slot *entity, long creation_size, void *creation)
+	virtual void capture_creation_data(s_entity_slot *entity, long creation_size, void *creation)
 	{
 	}
 	virtual bool initialize_state(long creation_size, long creation, long state_size, void *state);
-	virtual bool build_update(s_entity_slot *entity, long flags_address, long state_size, void *state);
+	virtual bool collect_state_changes(s_entity_slot *entity, long flags_address, long state_size, void *state);
 	virtual void on_identifier_changed(s_entity_slot *entity);
-	virtual bool apply_creation(s_entity_slot *entity, long creation_size, long creation,
+	virtual bool create_in_game(s_entity_slot *entity, long creation_size, long creation,
 		long flags, long state_size, long state);
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, void *state);
-	virtual bool remove_entity(s_entity_slot *entity);
+	virtual bool remove_from_game(s_entity_slot *entity);
 	virtual bool is_valid(s_entity_slot *entity);
 	virtual void describe_update(long request, dword *pending_update, long size, char *buffer)
 	{
@@ -321,12 +321,12 @@ public:
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
 	virtual bool initialize_state(long creation_size, long creation, long state_size, void *state);
-	virtual bool build_update(s_entity_slot *entity, long flags_address, long state_size, void *state);
+	virtual bool collect_state_changes(s_entity_slot *entity, long flags_address, long state_size, void *state);
 	virtual void on_identifier_changed(s_entity_slot *entity);
-	virtual bool apply_creation(s_entity_slot *entity, long creation_size, long creation,
+	virtual bool create_in_game(s_entity_slot *entity, long creation_size, long creation,
 		long flags, long state_size, long state);
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, void *state);
-	virtual bool remove_entity(s_entity_slot *entity);
+	virtual bool remove_from_game(s_entity_slot *entity);
 	virtual bool is_valid(s_entity_slot *entity)
 	{
 		return true;
@@ -1064,7 +1064,7 @@ bool c_game_engine_statborg_entity_definition::initialize_state(long creation_si
 
 // Copies the requested player and team score rows into the update and leaves only changed rows in the mask.
 // @retail 0x9bb70
-bool c_game_engine_statborg_entity_definition::build_update(s_entity_slot *entity, long flags_address,
+bool c_game_engine_statborg_entity_definition::collect_state_changes(s_entity_slot *entity, long flags_address,
 	long state_size, void *state)
 {
 	game_engine_build_statistics_update(game_engine_statborg_inline(), flags_address, state);
@@ -1084,7 +1084,7 @@ void c_game_engine_statborg_entity_definition::on_identifier_changed(s_entity_sl
 
 // Replace the previous score entity when a new one arrives.
 // @retail 0x9ba90
-bool c_game_engine_statborg_entity_definition::apply_creation(s_entity_slot *entity, long creation_size, long creation,
+bool c_game_engine_statborg_entity_definition::create_in_game(s_entity_slot *entity, long creation_size, long creation,
 	long flags, long state_size, long state)
 {
 	s_multiplayer_match_state *globals = g_multiplayer_match_state;
@@ -1110,7 +1110,7 @@ bool c_game_engine_statborg_entity_definition::apply_update(s_entity_slot *entit
 
 // Forgets the score entity if it is still the one registered for the match.
 // @retail 0x9bad0
-bool c_game_engine_statborg_entity_definition::remove_entity(s_entity_slot *entity)
+bool c_game_engine_statborg_entity_definition::remove_from_game(s_entity_slot *entity)
 {
 	long registered_id = NONE;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
@@ -1236,7 +1236,7 @@ bool c_game_engine_entity_definition::initialize_state(long creation_size, long 
 // Copies the requested fields of the match into the update. The engine replaces the request mask
 // with the flags of the fields that changed.
 // @retail 0xa4650
-bool c_game_engine_entity_definition::build_update(s_entity_slot *entity, long flags_address,
+bool c_game_engine_entity_definition::collect_state_changes(s_entity_slot *entity, long flags_address,
 	long state_size, void *state)
 {
 	bool result = false;
@@ -1320,7 +1320,7 @@ void c_game_engine_entity_definition::describe_creation(s_creation_request *requ
 // Registers the received entity for the match and applies any initial fields that came with it.
 // The type stored in the entity must be the one the active game mode uses.
 // @retail 0xa4880
-bool c_game_engine_entity_definition::apply_creation(s_entity_slot *entity, long creation_size, long creation,
+bool c_game_engine_entity_definition::create_in_game(s_entity_slot *entity, long creation_size, long creation,
 	long flags, long state_size, long state)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
@@ -1345,7 +1345,7 @@ bool c_game_engine_entity_definition::apply_creation(s_entity_slot *entity, long
 
 // Forgets the match entity if it is still the one registered for the match.
 // @retail 0xa4910
-bool c_game_engine_entity_definition::remove_entity(s_entity_slot *entity)
+bool c_game_engine_entity_definition::remove_from_game(s_entity_slot *entity)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 	long previous_id = NONE;

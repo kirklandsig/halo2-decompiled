@@ -26,7 +26,7 @@ static bool boards(long type)
 	unit->parent_index = VEHICLE;
 	unit->parent_seat_index = SEAT;
 	asked = NONE;
-	return ((c_unit_board_vehicle_event_definition *)definition)->c_unit_board_vehicle_event_definition::v11(
+	return ((c_unit_board_vehicle_event_definition *)definition)->c_unit_board_vehicle_event_definition::apply(
 		2, entities, sizeof(seat), &seat) && asked == SOMEBODY;
 }
 

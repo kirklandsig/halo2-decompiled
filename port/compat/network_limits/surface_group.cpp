@@ -16,7 +16,7 @@ static bool takes(long group)
 	*(short *)packet = (short)group;
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	bitstream_begin_reading(&stream);
-	return ((c_breakable_surface_group_entity_definition *)definition)->c_breakable_surface_group_entity_definition::v13(
+	return ((c_breakable_surface_group_entity_definition *)definition)->c_breakable_surface_group_entity_definition::read_creation_data(
 		sizeof(read), &read, &stream) && read == group;
 }
 

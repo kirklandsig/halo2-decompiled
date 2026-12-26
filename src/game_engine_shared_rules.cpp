@@ -6065,9 +6065,9 @@ void game_engine_start_game(void)
 					s_simulation_entity *entry = &table->entries[handle & k_entity_index_mask];
 					c_simulation_entity_definition *handler = table->handlers->handlers[entry->handler_index];
 					handler->capture_creation_data(entry, entry->creation_data_size, entry->creation_data);
-					handler->build_creation_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
+					handler->initialize_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
 					entry->has_game_entity = true;
-					entry->dirty_fields = (1 << handler->get_bit_count()) - 1;
+					entry->dirty_fields = (1 << handler->get_update_field_count()) - 1;
 				}
 			}
 		}

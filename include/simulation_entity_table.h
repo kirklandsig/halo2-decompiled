@@ -41,20 +41,20 @@ CHECK_SIZE(s_update_source, sizeof(s_update_block));
 CHECK_OFFSET(s_update_source, state, offsetof(s_update_block, block));
 
 /* The database calls one definition per entity type. The numbered slots keep the places of methods
-   it never calls. See c_object_type_definition in simulation_objects.h for the corresponding v0
-   through v25, and unit_player_and_surface_entities.h for the unit, player and surface definitions. */
+   it never calls. c_object_type_definition in simulation_objects.h has all 26 by name. The definitions
+   for units, players and surfaces are in unit_player_and_surface_entities.h. */
 class c_simulation_entity_definition
 {
 public:
 	virtual void slot0() {}
 	virtual void slot1() {}
 
-	/* Sizes in memory are in bytes. The bit count is the number of update flags, and the mask
+	/* Sizes in memory are in bytes. The field count is the number of update flags, and the mask
 	   selects which fields may accompany creation. */
 	virtual long get_state_size() { return 0; }
-	virtual long get_data_size() { return 0; }
-	virtual long get_bit_count() { return 0; }
-	virtual dword get_update_mask() { return 0; }
+	virtual long get_creation_data_size() { return 0; }
+	virtual long get_update_field_count() { return 0; }
+	virtual dword get_creation_update_mask() { return 0; }
 
 	/* A joining machine needs some entities before its view is synchronized. */
 	virtual bool required_for_join(s_simulation_entity *entry) { return false; }
@@ -82,7 +82,7 @@ public:
 
 	/* The host captures creation data once. Both machines use it to build the same starting state. */
 	virtual void capture_creation_data(s_simulation_entity *entry, long creation_size, void *creation_data) {}
-	virtual bool build_creation_state(long creation_size, long creation_address,
+	virtual bool initialize_state(long creation_size, long creation_address,
 		long state_size, void *state) { return false; }
 
 	/* Refresh the requested fields from the game. On success changed_flags selects the fields to send. */
@@ -90,7 +90,7 @@ public:
 		long state_size, void *state) { return false; }
 
 	/* Pass the new identifier to the game when the host changes. */
-	virtual void advance(void *entry) {}
+	virtual void on_identifier_changed(void *entry) {}
 
 	virtual bool create_in_game(s_simulation_entity *entry, long creation_size, void *creation_data,
 		long update_flags, long state_size, void *state) { return false; }

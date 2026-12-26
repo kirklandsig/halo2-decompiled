@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Network games use these methods of c_unit_type to create bipeds and keep their state in sync.
    Creation data carries appearance and team. Updates add control, seating, aim, equipment and camouflage
-   to the common object fields. c_unit_type::v27 in simulation_unit_events.cpp collects the changes. */
+   to the common object fields. c_unit_type::collect_object_changes in simulation_unit_events.cpp collects the changes. */
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -59,7 +59,7 @@ enum
 // for weapon battery use (1/126 in 7 bits) and camouflage strength and fade rate (1/62 in 6 bits).
 // Clears these fields in both states even on a mismatch. Other unit fields stay intact.
 // @retail 0x9eac0
-bool c_unit_type::v16(long first_state, long second_state, long unused)
+bool c_unit_type::compare_states(long first_state, long second_state, long unused)
 {
 	s_unit_entity_update *first_update = (s_unit_entity_update *)first_state;
 	s_unit_entity_update *second_update = (s_unit_entity_update *)second_state;
@@ -88,7 +88,7 @@ bool c_unit_type::v16(long first_state, long second_state, long unused)
 // Reads the object placement, player appearance and optional team.
 // Returns false if the stream ended early or the object or appearance check fails.
 // @retail 0x9de20
-bool c_unit_type::v13(long data_size, s_entity_info *info, s_bitstream *stream)
+bool c_unit_type::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
 	bool is_object_valid = simulation_object_read_creation(info, stream, this);
 	bool is_appearance_valid = player_appearance_decode(stream, &((s_unit_entity_state *)info)->appearance);
@@ -102,9 +102,9 @@ bool c_unit_type::v13(long data_size, s_entity_info *info, s_bitstream *stream)
 	return true;
 }
 
-// Writes the creation data that v13 reads. The team follows a bit that tells whether there is one.
+// Writes the creation data that read_creation_data reads. The team follows a bit that tells whether there is one.
 // @retail 0x9dd70
-void c_unit_type::v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
+void c_unit_type::write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
 	simulation_object_write_creation(info, stream, this);
 	player_appearance_encode(stream, &((s_unit_entity_state const *)info)->appearance);
@@ -120,7 +120,7 @@ void c_unit_type::v12(long data_size, s_entity_info *info, long observers, s_bit
 // Builds the initial state of a unit. It starts unarmed and on foot, aims forward and gets grenades
 // from its definition if the grenade type is valid and the count is nonnegative.
 // @retail 0x9d360
-bool c_unit_type::v19(long data_size, long info, long state_size, s_entity_data *state)
+bool c_unit_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
 {
 	bool result = false;
 	s_unit_entity_update *update = (s_unit_entity_update *)state;
@@ -160,7 +160,7 @@ bool c_unit_type::v19(long data_size, long info, long state_size, s_entity_data 
 // uses the player's colors when available. Strips the weapons so updates can supply them.
 // Clears the update flags used for placement. Returns the unit index or NONE.
 // @retail 0x9d890
-long c_unit_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
+long c_unit_type::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
 	s_object_placement_data placement;
 	color3f colors[k_appearance_colors];
@@ -207,10 +207,10 @@ static __forceinline long unit_update_read_weapon_definition(s_bitstream *stream
 inline bool vector3f_is_unit_length(vector3f const *vector);
 
 // Read the groups present and set their flags. Check the seat against the encoded range here.
-// v31 checks whether the vehicle actually has that seat. Both hands may be empty, but they
+// apply_fields_to_object checks whether the vehicle actually has that seat. Both hands may be empty, but they
 // cannot select the same weapon slot.
 // @retail 0x9e520
-bool c_unit_type::v15(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
+bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
 {
 	bool is_valid = simulation_object_read_update(read_flags, state, stream, this) != 0;
 	dword *flags = read_flags;
@@ -396,7 +396,7 @@ static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 // Writes the common object fields first. When observers are supplied, defers the seat assignment until
 // the receiver knows the vehicle entity. Can succeed without writing any requested group.
 // @retail 0x9dfc0
-bool c_unit_type::v14(long is_creation, long requested_flags, dword *written_flags, long state_size,
+bool c_unit_type::write_update(long is_creation, long requested_flags, dword *written_flags, long state_size,
 	long state, long observers, long output_stream, long reserved_bits)
 {
 	bool result = false;
@@ -506,7 +506,7 @@ bool c_unit_type::v14(long is_creation, long requested_flags, dword *written_fla
 
 // Applies the received groups. The client follows the new controller and seat after recording them.
 // @retail 0x9d950
-void c_unit_type::v31(long object_index, long flags, long state_size, long state)
+void c_unit_type::apply_fields_to_object(long object_index, long flags, long state_size, long state)
 {
 	dword update_flags = flags;
 	s_unit_entity_update *update = (s_unit_entity_update *)state;

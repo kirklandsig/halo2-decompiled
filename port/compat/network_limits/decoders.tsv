@@ -72,15 +72,15 @@ replication_event_channel.cpp	c_replication_event_channel::read_blocks	the kind 
 simulation_entity_table.cpp	c_link_connection_own_client::read_packet	a flag alone
 simulation_entity_table.cpp	c_simulation_entity_database::read_creation	the kind fits its 32 places, and an empty one is refused. Its update later: apply_update (entity_update.cpp)
 simulation_event_dispatch_and_controls.cpp	c_control_replicator::read_blocks	the control's number and the count of blocks: here
-simulation_item_events.cpp	c_game_engine_request_boot_player_event::v10	both players: v11, against the players there are
-simulation_item_events.cpp	c_weapon_effect_event::v10	the kind of effect: here
-simulation_item_events.cpp	c_weapon_pickup_event::v10	both slots and the kind of pickup: here
+simulation_item_events.cpp	c_game_engine_request_boot_player_event::decode	both players: apply, against the players there are
+simulation_item_events.cpp	c_weapon_effect_event::decode	the kind of effect: here
+simulation_item_events.cpp	c_weapon_pickup_event::decode	both slots and the kind of pickup: here
 simulation_item_events.cpp	read_event_definition_index	a definition: against the scenario's list
-simulation_item_events.cpp	c_weapon_object_event::v10	the hand and the slot: here
-simulation_item_events.cpp	c_projectile_attached_event::v10	the node: v11 (hit_node.cpp)
-simulation_item_events.cpp	c_game_engine_event::v10	the group: here (event_group.cpp). The players: v11. The teams: game_engine_team_is_active. The territory: c_territories_game_engine::get_event_token_text (territory_name.cpp)
-simulation_item_events.cpp	c_projectile_effect_event::v10	the material: global_material_at
-simulation_item_events.cpp	c_weapon_fire_event::v10	the slot and the barrel: here. The node, and the barrel against the weapon's: v11. The lock's marker: unit_get_lock_on_target and projectile_get_target_point (shot_target.cpp)
+simulation_item_events.cpp	c_weapon_object_event::decode	the hand and the slot: here
+simulation_item_events.cpp	c_projectile_attached_event::decode	the node: apply (hit_node.cpp)
+simulation_item_events.cpp	c_game_engine_event::decode	the group: here (event_group.cpp). The players: apply. The teams: game_engine_team_is_active. The territory: c_territories_game_engine::get_event_token_text (territory_name.cpp)
+simulation_item_events.cpp	c_projectile_effect_event::decode	the material: global_material_at
+simulation_item_events.cpp	c_weapon_fire_event::decode	the slot and the barrel: here. The node, and the barrel against the weapon's: apply. The lock's marker: unit_get_lock_on_target and projectile_get_target_point (shot_target.cpp)
 simulation_message_codecs.cpp	message_view_establishment_decode	the state: here
 simulation_message_codecs.cpp	message_player_acknowledge_decode	masks of 16 players
 simulation_message_codecs.cpp	message_synchronous_actions_decode	a mask of four players; each action: player_action_decode
@@ -88,17 +88,17 @@ simulation_message_codecs.cpp	message_synchronous_join_decode	numbers alone
 simulation_message_codecs.cpp	message_synchronous_gamestate_decode	the size against the message's: here. The place of the piece: world_buffer_append. The state's own size: world_buffer_complete (join_data.cpp)
 simulation_message_codecs.cpp	message_game_results_decode	game_results_update_decode
 simulation_message_codecs.cpp	message_test_decode	numbers alone
-simulation_object_entities.cpp	c_turret_entity_definition::v13	an entity's number: simulation_entity_get_object
+simulation_object_entities.cpp	c_turret_entity_definition::read_creation_data	an entity's number: simulation_entity_get_object
 simulation_object_entities.cpp	read_impact_scale	numbers alone
 simulation_object_entities.cpp	read_impact_definition	a definition: against the scenario's list
-simulation_object_entities.cpp	c_projectile_impact_effect_event::v10	the material: global_material_at
-simulation_object_entities.cpp	c_projectile_object_impact_effect_event::v10	the material: global_material_at. The node: v11 (hit_node.cpp)
+simulation_object_entities.cpp	c_projectile_impact_effect_event::decode	the material: global_material_at
+simulation_object_entities.cpp	c_projectile_object_impact_effect_event::decode	the material: global_material_at. The node: apply (hit_node.cpp)
 simulation_object_entities.cpp	item_type_read_update	flags alone
-simulation_object_entities.cpp	c_projectile_type::v15	flags alone
+simulation_object_entities.cpp	c_projectile_type::read_update	flags alone
 simulation_object_entities.cpp	read_object_fraction	numbers alone
-simulation_object_entities.cpp	c_device_type::v15	numbers alone
-simulation_object_entities.cpp	c_weapon_type::v15	the objective's slot: here
-simulation_object_entities.cpp	c_projectile_type::v13	the player: here. The target's marker: projectile_get_target_point (shot_target.cpp)
+simulation_object_entities.cpp	c_device_type::read_update	numbers alone
+simulation_object_entities.cpp	c_weapon_type::read_update	the objective's slot: here
+simulation_object_entities.cpp	c_projectile_type::read_creation_data	the player: here. The target's marker: projectile_get_target_point (shot_target.cpp)
 simulation_objects.cpp	read_object_scalar	numbers alone
 simulation_objects.cpp	simulation_object_read_update	the counts of regions and joints, and each region's state: here
 simulation_objects.cpp	simulation_object_read_creation	the definition and the map's item: here. The place in the scenario: simulation_object_create_from_scenario
@@ -110,26 +110,26 @@ simulation_player_control_encoding.cpp	simulation_read_player_control	the weapon
 simulation_position_encoding.cpp	simulation_read_position	numbers alone, and always inside the level
 simulation_position_encoding.cpp	simulation_read_relative_position	numbers alone
 simulation_position_encoding.cpp	simulation_read_machines	a mask of 16 machines
-simulation_unit_entity_update.cpp	c_unit_type::v13	player_appearance_decode
+simulation_unit_entity_update.cpp	c_unit_type::read_creation_data	player_appearance_decode
 simulation_unit_entity_update.cpp	unit_update_read_weapon_definition	a definition: against the scenario's list
-simulation_unit_entity_update.cpp	c_unit_type::v15	the weapon slots for both hands: here (weapon_slots.cpp). The player, the actor and the objective: here. The seat: v31, against the vehicle's
-simulation_unit_events.cpp	c_unit_melee_initiate_event_definition::v10	the kind of blow: here
-simulation_unit_events.cpp	c_vehicle_trick_event_definition::v10	the trick: v11
-simulation_unit_events.cpp	c_unit_grenade_initiate_event_definition::v10	the kind of grenade: here
-simulation_unit_events.cpp	c_unit_vehicle_event_definition::v10	the seat, and the types of both objects: v11 of each event (boarding.cpp)
-simulation_unit_events.cpp	c_damage_section_response_event_definition::v10	the section, the response and its kind: v11
-simulation_unit_events.cpp	c_game_engine_player_entity_definition::v13	the player: here
-simulation_unit_events.cpp	c_game_engine_player_entity_definition::v15	the betrayer: apply_player_update, against the players there are
-simulation_unit_events.cpp	c_breakable_surface_group_entity_definition::v13	the group: here (surface_group.cpp)
-simulation_unit_events.cpp	c_breakable_surface_group_entity_definition::v15	a mask as wide as a group
+simulation_unit_entity_update.cpp	c_unit_type::read_update	the weapon slots for both hands: here (weapon_slots.cpp). The player, the actor and the objective: here. The seat: apply_fields_to_object, against the vehicle's
+simulation_unit_events.cpp	c_unit_melee_initiate_event_definition::decode	the kind of blow: here
+simulation_unit_events.cpp	c_vehicle_trick_event_definition::decode	the trick: apply
+simulation_unit_events.cpp	c_unit_grenade_initiate_event_definition::decode	the kind of grenade: here
+simulation_unit_events.cpp	c_unit_vehicle_event_definition::decode	the seat, and the types of both objects: apply of each event (boarding.cpp)
+simulation_unit_events.cpp	c_damage_section_response_event_definition::decode	the section, the response and its kind: apply
+simulation_unit_events.cpp	c_game_engine_player_entity_definition::read_creation_data	the player: here
+simulation_unit_events.cpp	c_game_engine_player_entity_definition::read_update	the betrayer: apply_player_update, against the players there are
+simulation_unit_events.cpp	c_breakable_surface_group_entity_definition::read_creation_data	the group: here (surface_group.cpp)
+simulation_unit_events.cpp	c_breakable_surface_group_entity_definition::read_update	a mask as wide as a group
 simulation_unit_events.cpp	event_read_scenario_definition	a definition: against the scenario's list
-simulation_unit_events.cpp	c_unit_grenade_release_event_definition::v10	the kind of grenade: here
-simulation_unit_events.cpp	c_breakable_surface_damage_event_definition::v10	the surface: v11 (broken_surface.cpp)
-simulation_unit_events.cpp	c_damage_aftermath_event_definition::v10	the player: v11. The node: havok_component_find_node_body, which takes the nearest below it. The kinds of damage and reaction: compared, never looked up
-simulation_unit_events.cpp	c_unit_pickup_event_definition::v10	the kind: compared, never looked up
-simulation_unit_events.cpp	c_unit_melee_damage_event_definition::v10	the surface, the material and the kind of damage: v11
+simulation_unit_events.cpp	c_unit_grenade_release_event_definition::decode	the kind of grenade: here
+simulation_unit_events.cpp	c_breakable_surface_damage_event_definition::decode	the surface: apply (broken_surface.cpp)
+simulation_unit_events.cpp	c_damage_aftermath_event_definition::decode	the player: apply. The node: havok_component_find_node_body, which takes the nearest below it. The kinds of damage and reaction: compared, never looked up
+simulation_unit_events.cpp	c_unit_pickup_event_definition::decode	the kind: compared, never looked up
+simulation_unit_events.cpp	c_unit_melee_damage_event_definition::decode	the surface, the material and the kind of damage: apply
 simulation_update_encoding.cpp	simulation_player_update_decode	both players, the kind, the controller and the gamepad: here
 simulation_update_encoding.cpp	player_action_decode	the objects: here (action_objects.cpp). The weapon slots, the grenade and the zoom: player_action_input_has_valid_values
 simulation_update_encoding.cpp	simulation_update_decode	the count of the players' changes: here
-simulation_vehicle_entity.cpp	c_object_type_definition::v13	a name alone
+simulation_vehicle_entity.cpp	c_object_type_definition::read_creation_data	a name alone
 simulation_world_and_updates.cpp	simulation_update_read_from_buffer	numbers alone

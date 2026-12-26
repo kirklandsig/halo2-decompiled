@@ -19,7 +19,7 @@ static bool takes(long group)
 	stream_set_buffer(&stream, packet, sizeof(packet));
 	bitstream_begin_reading(&stream);
 	stream.error = false;
-	return ((c_game_engine_event *)definition)->c_game_engine_event::v10(sizeof(event), &event, &stream) && event.type == group;
+	return ((c_game_engine_event *)definition)->c_game_engine_event::decode(sizeof(event), &event, &stream) && event.type == group;
 }
 
 static void port_test(void)

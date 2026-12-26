@@ -18,7 +18,7 @@ static __forceinline s_simulation_entity *entity_try_get(c_simulation_entity_dat
 }
 
 /* Returns NONE if the identifier is NONE or differs from the one in the slot, if the entity has no
-   object, or if its definition says that it has no live object (v7). */
+   object, or if its definition says that it has no live object. */
 // @retail 0xa58d0 standard
 long simulation_entity_get_object(long entity_index)
 {

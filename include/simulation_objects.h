@@ -152,7 +152,7 @@ struct s_item_creation_data
 CHECK_SIZE(s_item_creation_data, 0x10);
 CHECK_OFFSET(s_item_creation_data, emblem_settings, 0xc);
 
-/* v26 fills this view of the creation data from the live object. */
+/* fill_creation_data fills this view of the creation data from the live object. */
 struct s_entity_state : s_item_creation_data
 {
 	union
@@ -169,7 +169,7 @@ CHECK_OFFSET(s_entity_info, variant_name, 0x10);
 /* A positive fixed creation weight skips the distance test. The report shows this value. */
 #define k_fixed_creation_relevance -1.0f
 
-/* v10 uses definition_index as the entity type number to look up the creation weight. */
+/* describe_creation uses definition_index as the entity type number to look up the creation weight. */
 struct s_creation_request
 {
 	long entity_index;
@@ -192,7 +192,7 @@ struct s_unit_entity_update_weapon
 CHECK_SIZE(s_unit_entity_update_weapon, 0x10);
 CHECK_OFFSET(s_unit_entity_update_weapon, battery_used_fraction, 0xc);
 
-/* v27 captures the weapon selection and both grenade counts as packed values. The codec
+/* collect_object_changes captures the weapon selection and both grenade counts as packed values. The codec
    reads their individual fields. The next byte records whether camouflage is active.
    The packed view starts at the loadout because a union around the grenade counts alone
    changes the code of the unit decoder. */
@@ -256,73 +256,83 @@ CHECK_OFFSET(s_unit_entity_update, camouflage_fade_rate, 0xf4);
 class c_object_type_definition
 {
 public:
-	/* The registry asks for a type number, a name, state and creation sizes, the number of update bits
-	   and the mask of fields that can accompany creation. */
-	virtual long v0() { return 0; }
-	virtual const char *v1() { return 0; }
-	virtual long v2();
-	virtual long v3();
-	virtual long v4();
-	virtual long v5();
+	/* The update field count is the number of update bits. The mask selects the fields that can accompany creation. */
+	virtual long get_entity_type() { return 0; }
+	virtual const char *get_name() { return 0; }
+	virtual long get_state_size();
+	virtual long get_creation_data_size();
+	virtual long get_update_field_count();
+	virtual long get_creation_update_mask();
 
-	/* v6 asks v28 whether a joining machine must receive the object before synchronization.
-	   v7 requires both an object index and successful creation in the game.
-	   The base v8 allows creation without waiting for other entities. */
-	virtual bool v6(s_simulation_entity *entity);
+	/* Asks object_required_for_join whether a joining machine must receive the object before synchronization. */
+	virtual bool required_for_join(s_simulation_entity *entity);
+
+	/* Requires both an object index and successful creation in the game. */
 	virtual bool has_live_object(s_simulation_entity *entity);
-	virtual bool v8(long entity, long observers);
 
-	/* Estimate creation bits, describe relevance in the supplied buffer, and estimate the smallest
-	   pending update in bits. The base leaves the buffer untouched. */
-	virtual void v9(long entity, long observers, long *bits);
-	virtual void v10(s_creation_request *request, long observers, long size, char *buffer) {}
-	virtual void v11(long entity, long pending_update, long bits);
+	/* The base allows creation without waiting for other entities. */
+	virtual bool can_create_for_view(long entity, long observers);
+	virtual void estimate_creation_bits(long entity, long observers, long *bits);
 
-	/* Write and read creation data, including the model variant or the mount for a turret. */
-	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
-	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
+	/* Describes the relevance of the creation in the supplied buffer. The base leaves the buffer untouched. */
+	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer) {}
+
+	/* Estimates the smallest pending update. bits is the address of the result. */
+	virtual void estimate_update_bits(long entity, long pending_update, long bits);
+
+	/* Creation data includes the model variant or the mount for a turret. */
+	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
+	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 
 	/* Write only fields that fit before reserved_bits. Success can leave requested fields unwritten.
 	   The reader adds present fields to read_flags and rejects invalid values and stream overflow. */
-	virtual bool v14(long is_creation, long requested_flags, dword *written_flags, long state_size,
+	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size,
 		long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
+	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 
-	/* Compare at network precision and clear the compared fields in both states. v17 always succeeds. */
-	virtual bool v16(long first_state, long second_state, long unused);
-	virtual bool v17(long unused_first, long unused_second, long unused_third);
+	/* Compares at network precision and clears the compared fields in both states. */
+	virtual bool compare_states(long first_state, long second_state, long unused);
+	virtual bool always_succeeds(long unused_first, long unused_second, long unused_third);
 
-	/* Capture creation data from the live object, build initial state, then collect changes.
-	   v20 replaces the requested flags with the fields to send if the entity has an object. */
-	virtual void v18(s_simulation_entity *entity, long data_size, s_entity_state *state);
-	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
-	virtual bool v20(s_simulation_entity *entity, long *flags, long state_size, long state);
+	/* The creation data comes from the live object, the first state from the creation data. */
+	virtual void capture_creation_data(s_simulation_entity *entity, long data_size, s_entity_state *state);
+	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
 
-	/* Copy the new identifier to the object when the database advances its salts. */
-	virtual void v21(s_simulation_entity *link);
+	/* Replaces the requested flags with the fields to send if the entity has an object. */
+	virtual bool collect_state_changes(s_simulation_entity *entity, long *flags, long state_size, long state);
 
-	/* v22 links the new object and applies the remaining fields as an update. It fails if creation
-	   fails or the object awaits deletion. v23 applies later updates only while the object exists. */
-	virtual bool v22(s_simulation_entity *entity, long data_size, s_entity_info *info,
+	/* Copies the new identifier to the object when the database advances its salts. */
+	virtual void on_identifier_changed(s_simulation_entity *link);
+
+	/* Links the new object and applies the remaining fields as an update. Fails if creation fails or the
+	   object awaits deletion. */
+	virtual bool create_in_game(s_simulation_entity *entity, long data_size, s_entity_info *info,
 		long flags, long state_size, long state);
-	virtual bool v23(s_simulation_entity *entity, long flags, long state_size, long state);
+	/* Applies an update only while the object exists. */
+	virtual bool apply_update(s_simulation_entity *entity, long flags, long state_size, long state);
 
-	/* v24 removes the link and deletes the object unless v30 keeps it. v25 checks an existing object via v32. */
-	virtual bool v24(s_simulation_entity *entity);
-	virtual bool v25(s_simulation_entity *entity);
+	/* Removes the link and deletes the object unless keeps_object says that it stays. */
+	virtual bool remove_from_game(s_simulation_entity *entity);
 
-	/* Fill creation data, collect the changed fields and decide whether a join must wait for the object.
-	   The base v28 lets a join finish without dead objects created during play. */
-	virtual void v26(long object_index, long data_size, s_entity_state *state);
-	virtual long v27(long object_index, long requested_flags, long state_size, long state);
-	virtual bool v28(long object_index);
+	/* Checks an existing object with accept_object. */
+	virtual bool is_valid(s_simulation_entity *entity);
 
-	/* v29 returns an object index or NONE and clears the flags consumed by placement. The base v30
-	   allows deletion. v31 applies the common fields and v32 accepts the object. */
-	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
-	virtual bool v30(long object_index);
-	virtual void v31(long object_index, long flags, long state_size, long state);
-	virtual bool v32(long object_index);
+	/* The methods from here on take the object itself. The entity's methods above call them. */
+	virtual void fill_creation_data(long object_index, long data_size, s_entity_state *state);
+	virtual long collect_object_changes(long object_index, long requested_flags, long state_size, long state);
+
+	/* The base lets a join finish without dead objects created during play. */
+	virtual bool object_required_for_join(long object_index);
+
+	/* Returns an object index or NONE and clears the flags consumed by placement. */
+	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+
+	/* Whether the object stays in the game when its entity goes. The base lets it be deleted. */
+	virtual bool keeps_object(long object_index);
+	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
+
+	/* Prepares an object that this machine takes over as the new host. */
+	virtual bool accept_object(long object_index);
 
 	/* Whether to try to keep rounded positions inside the world after creation. The default is false. */
 	virtual bool should_keep_position_inside_world();
@@ -337,26 +347,26 @@ public:
 class c_turret_entity_definition : public c_object_type_definition
 {
 public:
-	virtual long v0();
-	virtual const char *v1();
-	virtual void v9(long entity, long observers, long *bits);
-	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
-	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
-	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
-	virtual void v21(s_simulation_entity *entity);
-	virtual void v26(long object_index, long data_size, s_entity_state *state);
-	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
-	virtual bool v30(long object_index);
+	virtual long get_entity_type();
+	virtual const char *get_name();
+	virtual void estimate_creation_bits(long entity, long observers, long *bits);
+	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
+	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
+	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
+	virtual void on_identifier_changed(s_simulation_entity *entity);
+	virtual void fill_creation_data(long object_index, long data_size, s_entity_state *state);
+	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+	virtual bool keeps_object(long object_index);
 };
 
 /* Vehicles use the common object format and report their own creation relevance. */
 class c_vehicle_type : public c_object_type_definition
 {
 public:
-	virtual long v0();
-	virtual const char *v1();
-	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
-	virtual void v36(long unused_first, long unused_second, long unused_third, long unused_fourth) {}
+	virtual long get_entity_type();
+	virtual const char *get_name();
+	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
+	virtual void empty_method(long unused_first, long unused_second, long unused_third, long unused_fourth) {}
 };
 
 /* Each flag marks a pending field. object_minimum_update_bits estimates the smallest pending common

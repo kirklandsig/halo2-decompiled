@@ -60,7 +60,7 @@ CHECK_SIZE(s_bomb_globals_tag, 0x10);
 // Plays the Assault bomb's detonation or return effect at the event position.
 // The markers face up or down. The callback returns false even when it starts an effect.
 // @retail 0xa36a0
-bool c_weapon_effect_event::v11(
+bool c_weapon_effect_event::apply(
 	long entity_count, long const *entities, long data_size, void const *payload)
 {
 	long weapon_index = simulation_entity_get_object(entities[0]);

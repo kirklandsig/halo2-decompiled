@@ -30,7 +30,7 @@ static long shows(long instance, long number, long surface)
 	event.breakable_index = number;
 	event.collision_surface_index = surface;
 	shown = 0;
-	((c_breakable_surface_damage_event_definition *)definition)->c_breakable_surface_damage_event_definition::v11(
+	((c_breakable_surface_damage_event_definition *)definition)->c_breakable_surface_damage_event_definition::apply(
 		0, 0, sizeof(event), &event);
 	return shown;
 }

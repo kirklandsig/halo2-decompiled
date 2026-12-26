@@ -46,8 +46,8 @@ struct s_relevance_observers
 	s_relevance_observer entries[1];
 };
 
-/* Keep this lookup inline. The identifier must still match the slot and the definition's
-   v7 must say the entity has a live object. */
+/* Keep this lookup inline. The identifier must still match the slot and the definition
+   must say that the entity has a live object. */
 static inline long simulation_entity_get_object_index(long entity_index)
 {
 	long object_index = NONE;
