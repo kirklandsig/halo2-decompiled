@@ -338,10 +338,10 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
 		if (!context || !context->restricts_to_area ||
 			(block_index == context->required_zone_index && range_index == context->required_area_index))
 		{
-			s_candidate_block *block = &(g_scenario->candidate_zones)[block_index & k_firing_position_zone_index_mask];
+			s_scenario_firing_zone *block = &(g_scenario->candidate_zones)[block_index & k_firing_position_zone_index_mask];
 			if (block->structure_index == g_scenario_loaded_structure)
 			{
-				s_candidate_range *range = &block->ranges[range_index];
+				s_firing_area *range = &block->areas[range_index];
 				dword flags = range->flags;
 				if (in_vehicle == ((flags & k_area_vehicle_flag) != 0))
 				{
@@ -474,8 +474,8 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 		squad_begin_area_search(&iterator, (short)actor->squad_index, k_all_area_types_mask, actor->vehicle_index != NONE);
 		while (!result && squad_find_next_area(&iterator) != NONE)
 		{
-			s_candidate_block *block = &(g_scenario->candidate_zones)[(word)iterator.zone_index];
-			s_candidate_range *range = &block->ranges[iterator.current];
+			s_scenario_firing_zone *block = &(g_scenario->candidate_zones)[(word)iterator.zone_index];
+			s_firing_area *range = &block->areas[iterator.current];
 			for (short index = range->first; index < range->first + range->count; ++index)
 			{
 				if (index >= 0 && index < block->count)
@@ -582,7 +582,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
 		else
 		{
 			s_actor_view *actor = actor_get(*actor_reference);
-			s_candidate_range_list *list = squad->uses_alternate_areas ?
+			s_order_area_selection_list *list = squad->uses_alternate_areas ?
 				&definition->alternate_areas : &definition->areas;
 			result = true;
 			// Always include preferred areas (2). Include search areas (1) while the actor uses them.
@@ -597,7 +597,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
 				bool found = false;
 				for (short index = 0; index < list->count; ++index)
 				{
-					s_squad_selection *reference = !squad->uses_alternate_areas ?
+					s_order_area_selection *reference = !squad->uses_alternate_areas ?
 						&definition->areas.entries[index] :
 						&definition->alternate_areas.entries[index];
 					if (reference->unsigned_type == (int)_area_type_preferred)
@@ -612,7 +612,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
 				(*search_reference)->area_type_mask = area_type_mask;
 			for (short index = 0; index < list->count; ++index)
 			{
-				s_squad_selection *reference = !squad->uses_alternate_areas ?
+				s_order_area_selection *reference = !squad->uses_alternate_areas ?
 					&definition->areas.entries[index] :
 					&definition->alternate_areas.entries[index];
 				word type = reference->unsigned_type;
@@ -627,8 +627,8 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
 		short block_index = g_scenario->squads[*squad_reference & k_record_pool_index_mask].starting_zone;
 		if (block_index != NONE)
 		{
-			s_candidate_block *block = &(g_scenario->candidate_zones)[(word)block_index];
-			for (short index = 0; index < block->range_count; ++index)
+			s_scenario_firing_zone *block = &(g_scenario->candidate_zones)[(word)block_index];
+			for (short index = 0; index < block->area_count; ++index)
 				firing_position_add_area_candidates(*actor_reference, block_index, index, *entries_reference,
 					*count_reference, *maximum_reference, *search_reference, (int)_area_type_default);
 		}

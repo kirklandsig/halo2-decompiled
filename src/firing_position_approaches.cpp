@@ -93,8 +93,8 @@ void path_collect_area_flight_points(s_flight_point_list *list, short zone_index
 		s_loaded_scenario *scenario = g_scenario;
 		if (zone_index < 0 || zone_index >= scenario->zone_count)
 			return;
-		s_candidate_block *zone = &scenario->candidate_zones[zone_index];
-		if (area_index >= 0 && area_index < zone->range_count)
+		s_scenario_firing_zone *zone = &scenario->candidate_zones[zone_index];
+		if (area_index >= 0 && area_index < zone->area_count)
 		{
 			s_firing_position_flight_tables *pathfinding = (s_firing_position_flight_tables *)pathfinding_get_current_block();
 			if (pathfinding && pathfinding->flight_table_count > 0)
@@ -102,7 +102,7 @@ void path_collect_area_flight_points(s_flight_point_list *list, short zone_index
 				s_flight_group_directory *directory = pathfinding->flight_tables;
 				dword marked_groups[k_flight_group_mask_words];
 				memset(marked_groups, 0, sizeof(marked_groups));
-				s_candidate_range *area = &zone->ranges[area_index];
+				s_firing_area *area = &zone->areas[area_index];
 				for (short link_index = 0; link_index < area->link_count; link_index++)
 				{
 					s_area_flight_link *link = &area->links[link_index];

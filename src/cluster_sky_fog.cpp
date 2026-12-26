@@ -237,16 +237,16 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
 	// layer keeps its own. Even an absent base layer contributes to the divisor.
 	real remaining = first->remaining * second->remaining;
 	real third_remaining = third->remaining;
-	if (tag->first_count > 0)
-		fog_accumulate_layer(first, tag->first, remaining);
+	if (tag->first_distance_layer_count > 0)
+		fog_accumulate_layer(first, tag->first_distance_layer, remaining);
 	else
 		first->weight += remaining;
-	if (tag->second_count > 0)
-		fog_accumulate_layer(second, tag->second, remaining);
+	if (tag->second_distance_layer_count > 0)
+		fog_accumulate_layer(second, tag->second_distance_layer, remaining);
 	else
 		second->weight += remaining;
-	if (tag->third_count > 0)
-		fog_accumulate_colored(third, tag->third, third_remaining);
+	if (tag->color_layer_count > 0)
+		fog_accumulate_colored(third, tag->color_layer, third_remaining);
 	else
 		third->weight += third_remaining;
 }

@@ -571,7 +571,7 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 			bool found = false;
 			for (short index = 0; index < *count_slot; index++)
 			{
-				s_squad_selection *selection;
+				s_order_area_selection *selection;
 				if (!alternate)
 					selection = &definition->areas.entries[index];
 				else
@@ -596,8 +596,8 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 			iterator->next = NONE;
 		else
 		{
-			s_candidate_block *palette = &scenario->candidate_zones[(word)iterator->zone_index];
-			if (palette->range_count > 0)
+			s_scenario_firing_zone *palette = &scenario->candidate_zones[(word)iterator->zone_index];
+			if (palette->area_count > 0)
 				iterator->next = 0;
 			else
 				iterator->next = NONE;
@@ -839,8 +839,8 @@ short squad_find_next_area(s_squad_iterator *iterator)
 				{
 					short zone_index = squad->target_areas[iterator->next].entry_index;
 					short entry_index = squad->target_areas[iterator->next].block_or_type;
-					s_candidate_block *palette = &g_scenario->candidate_zones[(word)zone_index];
-					s_candidate_range *entry = &palette->ranges[entry_index];
+					s_scenario_firing_zone *palette = &g_scenario->candidate_zones[(word)zone_index];
+					s_firing_area *entry = &palette->areas[entry_index];
 					iterator->next++;
 					if (iterator->next >= squad->target_area_count)
 						iterator->next = NONE;
@@ -868,7 +868,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 				{
 					while (iterator->next != NONE)
 					{
-						s_squad_selection *selection;
+						s_order_area_selection *selection;
 						if (!squad->uses_alternate_areas)
 							selection = &definition->areas.entries[iterator->next];
 						else
@@ -882,11 +882,11 @@ short squad_find_next_area(s_squad_iterator *iterator)
 							s_loaded_scenario *scenario = g_scenario;
 							if (zone_index >= 0 && zone_index < scenario->zone_count)
 							{
-								s_candidate_block *palette = &scenario->candidate_zones[(word)zone_index];
+								s_scenario_firing_zone *palette = &scenario->candidate_zones[(word)zone_index];
 								short entry_index = selection->entry_index;
-								if (entry_index >= 0 && entry_index < palette->range_count)
+								if (entry_index >= 0 && entry_index < palette->area_count)
 								{
-									s_candidate_range *entry = &palette->ranges[entry_index];
+									s_firing_area *entry = &palette->areas[entry_index];
 									if (iterator->ignores_vehicle_filter || (entry->flags & k_vehicle_area_flag) == iterator->uses_vehicle_areas)
 									{
 										iterator->zone_index = zone_index;
@@ -904,18 +904,18 @@ short squad_find_next_area(s_squad_iterator *iterator)
 				// Without an order only the vehicle filter applies to areas in the starting zone.
 				while (iterator->next != NONE)
 				{
-					s_candidate_block *palette = &g_scenario->candidate_zones[(word)iterator->zone_index];
+					s_scenario_firing_zone *palette = &g_scenario->candidate_zones[(word)iterator->zone_index];
 					short entry_index = iterator->next;
-					if (entry_index < 0 || entry_index >= palette->range_count)
+					if (entry_index < 0 || entry_index >= palette->area_count)
 					{
 						iterator->next = NONE;
 						result = NONE;
 						break;
 					}
-					s_candidate_range *entry = &palette->ranges[entry_index];
+					s_firing_area *entry = &palette->areas[entry_index];
 					iterator->next++;
 					palette = &g_scenario->candidate_zones[(word)iterator->zone_index];
-					if (iterator->next >= palette->range_count)
+					if (iterator->next >= palette->area_count)
 						iterator->next = NONE;
 					if (iterator->ignores_vehicle_filter || (entry->flags & k_vehicle_area_flag) == iterator->uses_vehicle_areas)
 					{
@@ -1471,8 +1471,8 @@ real squad_get_nearest_area_distance(long squad_index, long actor_index, short m
 		squad_begin_area_search(&iterator, (short)squad_index, k_all_area_types, mode);
 		while (squad_find_next_area(&iterator) != NONE)
 		{
-			s_candidate_block *palette = (s_candidate_block *)(g_scenario->zones + (word)iterator.zone_index * sizeof(s_candidate_block));
-			s_candidate_range *entry = (s_candidate_range *)((byte *)palette->ranges + iterator.current * sizeof(s_candidate_range));
+			s_scenario_firing_zone *palette = (s_scenario_firing_zone *)(g_scenario->zones + (word)iterator.zone_index * sizeof(s_scenario_firing_zone));
+			s_firing_area *entry = (s_firing_area *)((byte *)palette->areas + iterator.current * sizeof(s_firing_area));
 			real distance = squad_area_distance_to_center(&entry->center, &actor->position) -
 				entry->radius;
 			real clamped = 0.0f;
@@ -1681,7 +1681,7 @@ void squad_select_target_areas(long order_index, long squad_index)
 		real nearest = k_area_distance_limit;
 		SQUAD_FIELD(squad, byte, target_area_count) = 0;
 		object_get_world_position(squad->target_object_index, &point);
-		s_candidate_range_list *entries = (s_candidate_range_list *)(SQUAD_FIELD(squad, byte, uses_alternate_areas) ?
+		s_order_area_selection_list *entries = (s_order_area_selection_list *)(SQUAD_FIELD(squad, byte, uses_alternate_areas) ?
 			(byte *)definition + offsetof(s_scenario_order, alternate_areas) : (byte *)definition + offsetof(s_scenario_order, areas));
 
 		// Explicit areas take precedence. Both indices must be in range.
@@ -1689,15 +1689,15 @@ void squad_select_target_areas(long order_index, long squad_index)
 		{
 			for (short i = 0; i < entries->count && (signed char)squad->target_area_count < k_maximum_squad_target_areas; i++)
 			{
-				s_squad_selection *entry = !squad->uses_alternate_areas ?
+				s_order_area_selection *entry = !squad->uses_alternate_areas ?
 					&definition->areas.entries[i] : &definition->alternate_areas.entries[i];
 				s_loaded_scenario *scenario = g_scenario;
 				if (entry->zone_index >= 0 && entry->zone_index < scenario->zone_count)
 				{
-					s_candidate_block *palette = &scenario->candidate_zones[(word)entry->zone_index];
-					if (entry->entry_index >= 0 && entry->entry_index < palette->range_count)
+					s_scenario_firing_zone *palette = &scenario->candidate_zones[(word)entry->zone_index];
+					if (entry->entry_index >= 0 && entry->entry_index < palette->area_count)
 					{
-						s_candidate_range *area = &palette->ranges[entry->entry_index];
+						s_firing_area *area = &palette->areas[entry->entry_index];
 						real distance = path_point_world_distance(&area->center, &point);
 						if (area->radius + definition->area_reach > distance)
 						{
@@ -1726,10 +1726,10 @@ void squad_select_target_areas(long order_index, long squad_index)
 			short zone_index = scenario_squad->starting_zone;
 			if (zone_index >= 0 && zone_index < scenario->zone_count)
 			{
-				s_candidate_block *palette = (s_candidate_block *)(scenario->zones + (word)zone_index * sizeof(s_candidate_block));
-				for (short i = 0; i < palette->range_count && (signed char)squad->target_area_count < k_maximum_squad_target_areas; i++)
+				s_scenario_firing_zone *palette = (s_scenario_firing_zone *)(scenario->zones + (word)zone_index * sizeof(s_scenario_firing_zone));
+				for (short i = 0; i < palette->area_count && (signed char)squad->target_area_count < k_maximum_squad_target_areas; i++)
 				{
-					s_candidate_range *area = &palette->ranges[i];
+					s_firing_area *area = &palette->areas[i];
 					real distance = path_point_world_distance(&area->center, &point);
 					if (area->radius + definition->area_reach > distance)
 					{
@@ -1764,7 +1764,7 @@ void squad_select_target_areas(long order_index, long squad_index)
 				!(reference.block_or_type & k_dynamic_firing_position_flag))
 			{
 				long entry_index = reference.entry_index;
-				s_candidate_block *palette = &g_scenario->candidate_zones[(word)reference.block_or_type];
+				s_scenario_firing_zone *palette = &g_scenario->candidate_zones[(word)reference.block_or_type];
 				if (entry_index >= 0 && entry_index < palette->count)
 				{
 					s_firing_position_definition_view *entry = &palette->positions[entry_index];
@@ -2049,13 +2049,13 @@ void squad_update_activation(void)
 				{
 					if (wake)
 						break;
-					s_candidate_block *palette = (s_candidate_block *)(g_scenario->zones + (word)areas.zone_index * sizeof(s_candidate_block));
-					s_candidate_range *area = (s_candidate_range *)((byte *)palette->ranges + areas.current * sizeof(s_candidate_range));
+					s_scenario_firing_zone *palette = (s_scenario_firing_zone *)(g_scenario->zones + (word)areas.zone_index * sizeof(s_scenario_firing_zone));
+					s_firing_area *area = (s_firing_area *)((byte *)palette->areas + areas.current * sizeof(s_firing_area));
 					long words = (structure->cluster_count + 31) >> 5;
 					bool overlap = false;
 					while (--words >= 0)
 					{
-						location.leaf_index = clusters[words] & ((dword *)((byte *)area + offsetof(s_candidate_range, clusters)))[words];
+						location.leaf_index = clusters[words] & ((dword *)((byte *)area + offsetof(s_firing_area, clusters)))[words];
 						if (location.leaf_index)
 							overlap = true;
 					}

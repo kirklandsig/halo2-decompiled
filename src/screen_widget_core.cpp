@@ -15,7 +15,7 @@
 #include "online_y_menu.h"
 #include "window_manager_events.h"
 
-/* Returns null if the interface has no definition tag for this screen ID. */
+/* Returns the definition of a screen from the interface tags, or null if there is none for its screen ID. */
 // @retail 0x22f871
 s_screen_definition *screen_get_definition(c_ui_screen *screen)
 {
@@ -24,12 +24,13 @@ s_screen_definition *screen_get_definition(c_ui_screen *screen)
 
 	if (tag_index != NONE)
 	{
-		definition = (s_screen_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		definition = (s_screen_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	}
 	return definition;
 }
 
-/* Returns null before the screen selects a pane or if its definition lacks that pane. */
+/* Returns the definition of the pane on display, or null before the screen selects a pane or if its definition
+   lacks that pane. */
 // @retail 0x22f899
 s_screen_pane *c_ui_screen::get_current_pane()
 {
@@ -48,7 +49,8 @@ s_screen_pane *c_ui_screen::get_current_pane()
 	return active_pane_ptr;
 }
 
-/* Buttons use the first pane's definitions even when another pane is visible. */
+/* Returns the definition of the first pane, or null without one. Buttons use it even when another pane is
+   visible. */
 // @retail 0x22f8c7
 s_screen_pane *c_ui_screen::get_first_pane()
 {
@@ -97,15 +99,16 @@ void c_ui_screen::on_loaded()
 	}
 }
 
+// Tells whether the background tint and blur ignore the windows behind this screen.
 // @retail 0x1473c9
 bool c_ui_screen::skips_underlying_windows()
 {
 	return ignores_underlying_windows;
 }
 
-// The title and subtitle use the first pane's animation number. Zero means no animation.
+// Returns the first pane's animation number, which the title and subtitle use. Zero means no animation.
 // @retail 0x2300cf
-short c_ui_screen::get_first_pane_value()
+short c_ui_screen::get_first_pane_animation_index()
 {
 	s_screen_definition *definition = screen_get_definition(this);
 	short animation_index = 0;
@@ -117,13 +120,15 @@ short c_ui_screen::get_first_pane_value()
 	return animation_index;
 }
 
+// Returns the window channel that the screen belongs to, an e_window_channel.
 // @retail 0x23012c
 long c_ui_screen::get_channel()
 {
 	return channel;
 }
 
-/* The screen can switch definitions only until on_loaded starts loading the bitmaps. */
+/* Changes the screen ID, and with it the definition. Returns false for an ID without a definition or once
+   on_loaded has started loading the bitmaps. */
 // @retail 0x230154
 bool c_ui_screen::set_screen_id(long id)
 {
@@ -137,7 +142,7 @@ bool c_ui_screen::set_screen_id(long id)
 	return result;
 }
 
-/* Screens use these blocks to look up values such as string handles. An out-of-range block or
+/* Returns a value such as a string handle from one of the definition's value blocks. An out-of-range block or
    entry index gives zero. */
 // @retail 0x230195
 long screen_definition_get_block_value(s_screen_definition *definition, long block_index, long index)
@@ -160,7 +165,8 @@ long screen_definition_get_block_value(s_screen_definition *definition, long blo
 	return result;
 }
 
-// An absent screen definition yields the same zero as a missing block entry.
+// Returns a value from the value blocks of the screen's own definition. An absent definition gives the same zero
+// as a missing entry.
 // @retail 0x230172
 long c_ui_screen::get_definition_value(long block_index, long index)
 {
@@ -201,8 +207,9 @@ void c_ui_screen::save_focus(s_screen_focus *focus)
 	focus->datum = focused_datum;
 }
 
-/* A list row can show a different record after a rebuild. On return, the screen selects the saved
-   record in the first list. It uses the widget ID only when there is no saved record. */
+/* Gives the focus back to the control that had it when the window left this screen. A saved list record is
+   selected in the first list, since a row can show a different record after a rebuild. The screen must then
+   have a list among its direct children. Without a saved record, the widget ID finds the control. */
 // @retail 0x23021e
 void c_ui_screen::restore_focus(s_screen_focus *focus)
 {
@@ -225,7 +232,8 @@ void c_ui_screen::restore_focus(s_screen_focus *focus)
 	}
 }
 
-// B and Back close a submenu or keyboard. A menu can return to its previous screen.
+// Goes back when the player presses B or Back: a submenu or keyboard closes, and a menu can return to its
+// previous screen. Other events go up to the parent.
 // @retail 0x2300ea
 bool c_ui_screen::handle_event(s_widget_event *event)
 {
@@ -325,7 +333,8 @@ bool screen_has_underlying_window(c_ui_screen *screen)
 	return result;
 }
 
-// Tint and blur follow the elapsed fraction when opening and the remaining fraction when closing.
+// Returns the strength of the background tint and blur, from 0 to 1. It follows the elapsed fraction of the
+// animation when opening and the remaining fraction when closing.
 // @retail 0x230374
 real screen_get_fade(c_ui_screen *screen)
 {
@@ -385,6 +394,7 @@ void c_ui_screen::select_pane(short *pane_offset)
 	screen_build_pane_widgets(this);
 }
 
+// A screen with a single menu list, which the derived screen supplies.
 // @retail 0x230451 abstract
 c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window_slot, word user_flags, void *list) :
 	c_ui_screen(screen_id, channel, window_slot, user_flags),

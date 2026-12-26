@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Fog sampling starts in the point's cluster and follows nearby portals in the loaded structure BSP.
-   Clusters appear in discovery order. */
+/* Finds the clusters whose fog can show at a point. The loaded section of the level (structure BSP) is
+   divided into clusters, joined by openings called portals. The search starts in the point's cluster and
+   follows the nearby portals. Clusters appear in discovery order. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -9,12 +10,14 @@
 #include "scenario_fog_clusters.h"
 #include "structure_cluster_portals.h"
 #include "structure_geometry.h"
+#include "ai_clumps.h"
 
 #define k_fog_cluster_maximum_distance 10.0f
 
-/* Treat each portal as a disk and follow those less than 10 world units from the point.
-   Each cluster keeps the shortest distance from the point to a portal leading into it.
-   The starting cluster keeps distance zero. */
+/* Lists the clusters near a point with their distances and returns their count. Each portal is treated
+   as a disk, and the search follows those less than 10 world units from the point. Each cluster keeps
+   the shortest distance from the point to a portal leading into it. The starting cluster keeps distance
+   zero. The pragma keeps the call to structure_portal_distance_to_point, as in the original. */
 #pragma inline_depth(0)
 // @retail 0x12e960
 long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_cluster_distance *clusters)
@@ -30,7 +33,7 @@ long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_
 	clusters[0].ramped_entry_index = NONE;
 	long count = 1;
 	cluster_result_indices[cluster_index] = (short)current_index;
-	visited[cluster_index >> 5] |= 1 << (cluster_index & 31);
+	visited[cluster_index >> (long)k_cluster_word_shift] |= 1 << (cluster_index & (long)k_cluster_bit_mask);
 
 	// The results double as a queue. Newly discovered clusters go at the end.
 	do
@@ -50,7 +53,8 @@ long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_
 			{
 				real distance = structure_portal_distance_to_point((s_structure_bsp_tag const *)level_section, portal, point);
 
-				if (visited[other_cluster_index >> 5] & (1 << (other_cluster_index & 31)))
+				if (visited[other_cluster_index >> (long)k_cluster_word_shift] &
+					(1 << (other_cluster_index & (long)k_cluster_bit_mask)))
 				{
 					s_fog_cluster_distance *existing_entry = &clusters[cluster_result_indices[other_cluster_index]];
 
@@ -65,7 +69,8 @@ long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_
 					clusters[count].distance = distance;
 					clusters[count].ramped_entry_index = NONE;
 					count++;
-					visited[other_cluster_index >> 5] |= 1 << (other_cluster_index & 31);
+					visited[other_cluster_index >> (long)k_cluster_word_shift] |=
+						1 << (other_cluster_index & (long)k_cluster_bit_mask);
 				}
 			}
 		}

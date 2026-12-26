@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Scenario flocks manage groups of creatures in the current BSP. Members steer away from volume
    boundaries and disturbances, and scripts can find a flock by name.
-   Start at flock_create_for_current_bsp for creation and flock_update_activity for the update. */
+   Start at flock_create_for_current_bsp for creation and flock_update_activity for the update.
+   flock_update.cpp calls the update for each flock. ai_update_wander_direction also serves swarms,
+   the small creatures that one actor controls together. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -40,7 +42,8 @@ enum
 	k_flock_horizontal_axis_count = 2
 };
 
-// Allocates an empty flock with spawning enabled. The definition can disable spawning afterward.
+// Allocates an empty flock with spawning enabled and returns its pool index, or NONE if the pool is full.
+// The definition can disable spawning afterward.
 // @retail 0x293070
 long flock_new(short definition_index)
 {
@@ -59,7 +62,7 @@ long flock_new(short definition_index)
 	return flock_index;
 }
 
-/* New members go at the head of the list. */
+/* Adds an object at the head of the flock's list of members. Returns false if it has no flock controller. */
 // @retail 0x2936b0
 bool flock_add_member(long flock_index, long object_index)
 {
@@ -78,6 +81,7 @@ bool flock_add_member(long flock_index, long object_index)
 	return result;
 }
 
+// Unlinks an object from the flock's list of members. Returns false if the list does not hold it.
 // @retail 0x293710
 bool flock_remove_member(long flock_index, long object_index)
 {
@@ -137,7 +141,8 @@ void flock_on_object_deleted(long object_index)
 		flock_remove_member(member->flock_index, object_index);
 }
 
-/* The iterator saves the next index before the caller can remove the current member. */
+/* Returns the next member of the walk and records its object index, or returns NULL at the end.
+   The walk saves the index after it first, so that the caller can remove the member. */
 // @retail 0x2955b0
 s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 {
@@ -156,7 +161,7 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 	return result;
 }
 
-/* Clear each member's link to the flock before requesting deletion of its object. */
+/* Deletes a flock and its members. Each member's link to the flock is cleared before its object is deleted. */
 // @retail 0x2937a0
 void flock_destroy_with_members(long flock_index)
 {
@@ -174,7 +179,8 @@ void flock_destroy_with_members(long flock_index)
 	record_pool_release(g_ai_flock_pool, flock_index);
 }
 
-// Only definitions with a creature tag can create a flock.
+// Creates a flock from a definition in the scenario. Returns false for a bad index, a definition without
+// a creature tag or a full pool.
 // @retail 0x2930c0
 bool flock_create_from_definition(long definition_index)
 {
@@ -198,6 +204,7 @@ bool flock_create_from_definition(long definition_index)
 	return result;
 }
 
+// Creates the flocks whose definitions name the loaded structure BSP, the current section of the level.
 // @retail 0x292f10
 void flock_create_for_current_bsp(void)
 {
@@ -209,7 +216,8 @@ void flock_create_for_current_bsp(void)
 	}
 }
 
-/* Test the point along the volume's axes, ignoring scale and allowing a margin of radius beyond each face. */
+/* Tests whether a point lies in the flock's trigger volume or within radius of its faces.
+   The test runs along the volume's axes and ignores their scale. */
 // @retail 0x295490
 bool flock_point_is_in_volume(long flock_index, point3f const *point, real radius)
 {
@@ -243,6 +251,7 @@ bool flock_point_is_in_volume(long flock_index, point3f const *point, real radiu
 	return result;
 }
 
+// Limits a distance to the range from zero to maximum.
 inline real flock_boundary_clip(real distance, real maximum)
 {
 	return distance < 0.0f ? 0.0f : distance > maximum ? maximum : distance;
@@ -262,7 +271,8 @@ inline void flock_move_point(point3f *point, vector3f const *axis, real distance
 	point->z += axis->k * distance;
 }
 
-// Steer away from nearby faces and optionally move a stray member back inside the volume.
+// Gives the direction and strength of the push away from nearby faces of the flock's volume.
+// If the definition asks for it, a point outside the volume is moved back inside.
 // @retail 0x293d30
 void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f *point, real *strength,
 	vector3f *direction, bool horizontal_only, bool *moved)
@@ -329,7 +339,7 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 	}
 }
 
-/* Return the scenario definition index or NONE if the name is absent. */
+/* Finds a flock definition in the scenario by name and returns its index, or NONE. */
 // @retail 0x295860
 short flock_definition_find(long name)
 {
@@ -382,12 +392,15 @@ void flock_update_nearby_players(long flock_index)
 	}
 }
 
+// A walk over the flock pool. flock_index is the pool index of the flock returned last.
 struct s_flock_datum_walk
 {
 	s_data_datum_iterator iterator;
 	long flock_index;
 };
 
+// Starts a walk over the live flocks. While the AI is inactive the walk stays unset, and
+// flock_datum_walk_next does not read it.
 static inline void flock_datum_walk_new(s_flock_datum_walk *walk)
 {
 	if (g_ai_shared_state->active)
@@ -398,7 +411,8 @@ static inline void flock_datum_walk_new(s_flock_datum_walk *walk)
 	}
 }
 
-/* The walk ends immediately when the AI is inactive. */
+/* Returns the next flock and saves its pool index in the walk, or returns NULL at the end.
+   The walk ends immediately when the AI is inactive. */
 PRIVATE __forceinline s_flock *flock_datum_walk_next(s_flock_datum_walk *walk, bool active)
 {
 	s_flock *flock = NULL;
@@ -442,8 +456,8 @@ void flock_on_nearby_event(point3f const *point)
 	}
 }
 
-/* Returns the live flock's pool index. Scripts get NONE if the AI is inactive or no live flock
-   has this name. The iterator is passed by pointer to match the original's code. */
+/* Finds a live flock by name and returns its pool index. Scripts get NONE if the AI is inactive or no live
+   flock has this name. The iterator is passed by pointer to match the original's code. */
 // @retail 0x2958a0
 long flock_find_by_name(long name)
 {
@@ -462,6 +476,7 @@ long flock_find_by_name(long name)
 	return result;
 }
 
+// Draws a number between lower and upper from the random seed that all machines in a game share.
 __forceinline real ai_wander_random_real(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -514,7 +529,9 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 // The spawn loop uses byte offsets for the mask and the definition's sources to match the original's code.
 #define FLOCK_FIELD(type, base, record, field) (*(type *)((byte *)(base) + (long)offsetof(record, field)))
 
-// An active member or an enabled spawn point in an active cluster keeps the flock active.
+// Updates each member's can_steer flag and the mask of spawn points in active clusters, the parts of the
+// level in a player's sight or with characters in them. Returns whether the flock is active: an active
+// member keeps it active, and so does a spawn point in an active cluster if the flock can spawn.
 // @retail 0x2938c0
 bool flock_update_activity(long flock_index)
 {

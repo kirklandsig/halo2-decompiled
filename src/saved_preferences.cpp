@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The console loads signed preferences from z:\preferences.dat at startup.
-   Changes to the current settings are written asynchronously from a separate copy. */
+   Changes to the current settings are written asynchronously from a separate copy.
+   Loading begins in global_preferences_initialize at the end of the file, saving in
+   global_preferences_write_if_changed. The other functions read or change one setting each. */
 
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
@@ -30,7 +32,7 @@ extern HANDLE g_content_signature_handle;
 
 enum
 {
-	k_preferences_write_priority = 2,       /* a flush waits for it */
+	k_preferences_write_priority = 2,       /* writes and resizes, which a flush waits for */
 	k_last_playlist_index = 15
 };
 
@@ -40,8 +42,8 @@ s_global_preferences_globals global_preferences_globals;
 
 void global_preferences_write_if_changed(void);
 
-// Returns the file index of the last variant. An empty name or a failed lookup gives default
-// Slayer settings and NONE. The lookup itself handles the empty name.
+// Loads the variant that was chosen last and returns its file index. An empty name or a failed lookup
+// gives default Slayer settings and NONE. The lookup itself handles the empty name.
 // @retail 0x120e70
 long __stdcall global_preferences_get_game_variant(s_game_variant *variant)
 {
@@ -63,7 +65,7 @@ long __stdcall global_preferences_get_game_variant(s_game_variant *variant)
 		if (g_globals_tag && g_globals_tag->index != NONE)
 		{
 			s_multiplayer_globals *table =
-				(s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+				(s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
 			if (table->universal->string_list_tag_index != NONE)
 				localized_text_copy(table->universal->string_list_tag_index, _variant_default_name_slayer, name);
 		}
@@ -109,7 +111,7 @@ long __stdcall global_preferences_get_game_variant(s_game_variant *variant)
 	return file_index;
 }
 
-// Waits for any pending write before saving newer changes and flushing the file.
+// Saves newer changes and flushes the file, after any write that is still under way.
 // @retail 0x120d80
 void global_preferences_flush(void)
 {
@@ -141,6 +143,7 @@ void global_preferences_get_profile_index(long *profile_index, long controller_i
 	player_profile_find_by_name(global_preferences_globals.current.names[controller_index], NULL, profile_index);
 }
 
+// Remembers the name of the game variant chosen last, to be saved with the preferences.
 // @retail 0x120e40
 void global_preferences_set_game_variant_name(wchar_t const *name)
 {
@@ -149,7 +152,7 @@ void global_preferences_set_game_variant_name(wchar_t const *name)
 	global_preferences_globals.dirty = true;
 }
 
-// Remembers the index of the playlist chosen last, unless it is -1.
+// Remembers the index of the playlist chosen last, unless it is NONE.
 // @retail 0x121040
 void global_preferences_set_playlist(long hopper_index)
 {
@@ -175,6 +178,7 @@ void global_preferences_set_solo_difficulty(long difficulty)
 	global_preferences_globals.dirty = true;
 }
 
+// Writes the difficulty of the solo campaign, kept between easy and legendary.
 // @retail 0x1210a0
 void global_preferences_get_solo_difficulty(long *difficulty)
 {
@@ -198,6 +202,7 @@ void global_preferences_set_lobby_difficulty(long difficulty)
 	global_preferences_globals.dirty = true;
 }
 
+// Writes the campaign difficulty of the lobby, kept between easy and legendary.
 // @retail 0x121100
 void global_preferences_get_lobby_difficulty(long *difficulty)
 {
@@ -247,6 +252,8 @@ void global_preferences_write_if_changed(void)
 	}
 }
 
+// Resets the current settings to their defaults and marks them for saving. The saved copy is cleared,
+// so that the next comparison finds a difference.
 // @retail 0x121220
 void global_preferences_set_defaults(void)
 {
@@ -261,8 +268,9 @@ void global_preferences_set_defaults(void)
 	global_preferences_globals.dirty = true;
 }
 
-// Checks languages, menu choices and sample bounds. The variant name is terminated in the
-// supplied record, but the four profile names are terminated in the current settings.
+// Brings the languages, menu choices and bandwidth samples of a loaded record back within their limits.
+// The variant name is terminated in the supplied record, but the four profile names are terminated
+// in the current settings.
 // @retail 0x121280
 void global_preferences_verify(s_global_preferences *preferences)
 {
@@ -294,8 +302,9 @@ void global_preferences_verify(s_global_preferences *preferences)
 	}
 }
 
-// A short read, a version mismatch or a bad signature restores defaults. If the file opened,
-// the game tries to save those defaults and queues a resize to one preferences record.
+// Loads the preferences once and keeps a copy of the checked settings to compare later changes with.
+// A file that does not open, a short read, a version mismatch or a bad signature restores defaults.
+// If the file opened, the game tries to save those defaults and queues a resize to one record.
 // @retail 0x121350
 void global_preferences_initialize(void)
 {
@@ -329,6 +338,7 @@ void global_preferences_initialize(void)
 			valid = true;
 			valid &= preferences.version == k_preferences_version;
 			valid &= signed_data && memcmp(&signature, &preferences.signature, sizeof(signature)) == 0;
+			// The last test reads valid through a reference to match the original's code.
 			bool const &version_and_signature_valid = valid;
 			valid = version_and_signature_valid & (bytes_read == sizeof(preferences));
 			if (valid)

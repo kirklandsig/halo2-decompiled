@@ -152,11 +152,11 @@ bool __stdcall actor_patrol_select_destination(long actor_index, s_patrol_area_c
 		if (!(choice->tried & (1 << area_ordinal)))
 		{
 			word zone_index = iterator.unsigned_zone_index;
-			s_candidate_block *zones = g_scenario->candidate_zones;
-			s_candidate_range *areas = zones[zone_index].ranges;
+			s_scenario_firing_zone *zones = g_scenario->candidate_zones;
+			s_firing_area *areas = zones[zone_index].areas;
 			// Score the area's center in world space. Byte addressing preserves the stack layout of the scoring loop.
 			s_path_node_position *target = (s_path_node_position *)((byte *)areas +
-				area_index * (long)sizeof(s_candidate_range) + (long)offsetof(s_candidate_range, center));
+				area_index * (long)sizeof(s_firing_area) + (long)offsetof(s_firing_area, center));
 			point3f point;
 			vector3f direction;
 			if (target->output_index == NONE)

@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The scenario supplies placements and palettes for some object types. Map loading creates persistent
-   objects, and BSP switches hide, restore or replace objects as sections change.
+/* The scenario supplies placements and palettes for some object types. A map can have several sections,
+   its structure BSPs, with one loaded at a time. Map loading creates persistent objects, and a BSP switch
+   hides, restores, deletes or creates the objects of a section. Trigger volumes can limit which objects
+   cross from one BSP to another.
    Start at object_placement_spawn_map_objects, object_placement_on_bsp_change and object_placement_on_bsp_load. */
 
 #include "saved_game_variant_types.h"
@@ -33,13 +35,15 @@
 #include "trigger_volumes.h"
 #include "value_limits.h"
 
-// Only source 0 includes the origin BSP when comparing placement identifiers.
+// The sources whose objects come from a scenario placement. Only source 0 includes the origin BSP when
+// comparing placement identifiers.
 enum
 {
 	k_scenario_placement_source_mask =
 		(1 << _placement_source_with_origin_bsp) | (1 << _placement_source_without_bsp_in_key)
 };
 
+/* Which BSPs a placement may spawn in, as the scenario numbers it (s_scenario_object_placement::bsp_policy). */
 enum e_scenario_bsp_policy
 {
 	_scenario_bsp_policy_default = 0,
@@ -47,6 +51,7 @@ enum e_scenario_bsp_policy
 	_scenario_bsp_policy_bsp_mask = 2
 };
 
+/* Which BSPs a live object may stay in, as the object numbers it (s_placement_object::bsp_policy). */
 enum e_object_bsp_policy
 {
 	_object_bsp_policy_allow_transitions = 0,
@@ -86,6 +91,7 @@ enum
 #define k_object_placement_hidden_flag 0x80
 #define k_object_hidden_by_bsp_flag 0x8000000
 
+/* The scenario's trigger volumes for crossing between BSPs, an array of s_bsp_transition_volume_reference. */
 struct s_scenario_transition_volumes_view
 {
 	byte unknown000[0x380];
@@ -93,7 +99,8 @@ struct s_scenario_transition_volumes_view
 };
 CHECK_OFFSET(s_scenario_transition_volumes_view, bsp_transition_volumes, 0x380);
 
-// Placement visibility is independent of the hidden bit used by object_or_parent_hidden.
+// The fields of a live object that placement uses. placement_hidden is independent of the hidden bit used by
+// object_or_parent_hidden.
 struct s_placement_object
 {
 	long tag_index;
@@ -139,7 +146,8 @@ struct s_placement_object_header
 };
 CHECK_SIZE(s_placement_object_header, sizeof(s_object_header_datum));
 
-#define PLACEMENT_OBJECT(index) (((s_placement_object_header *)g_object_headers->data)[(index) & 0xffff].object)
+#define PLACEMENT_OBJECT(index) \
+	(((s_placement_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
 
 // Maximum placements per map in object kind order. Their sum is k_scenario_placement_limit.
 long g_object_placement_limit_table[k_object_type_count] =
@@ -159,6 +167,7 @@ long g_object_placement_limit_table[k_object_type_count] =
 	128   // creatures
 };
 
+// Returns the scenario's block of placements for an object type and writes the size of one placement.
 PRIVATE inline s_scenario_block *scenario_get_placement_block(void *scenario, long type, long *datum_size)
 {
 	s_object_type_definition *definition = g_object_type_definition_table[type];
@@ -167,7 +176,7 @@ PRIVATE inline s_scenario_block *scenario_get_placement_block(void *scenario, lo
 	return (s_scenario_block *)((byte *)scenario + definition->scenario_datums_offset);
 }
 
-/* Return NULL if the placement index falls outside the block for this type. */
+/* Returns the placement with this index in the block for this object type, or NULL without one. */
 // @retail 0xd5260
 s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 {
@@ -187,6 +196,7 @@ s_scenario_object_placement *scenario_lookup_spawn_record(long type, long index)
 	return result;
 }
 
+// Tells whether an object without a name outlives a BSP switch, hidden while its section is unloaded.
 // Units, items, machines, controls, crates and creatures can persist by type alone.
 // Unnamed scenery persists only if its model has damage data.
 // @retail 0xd5990 standard
@@ -197,20 +207,22 @@ bool object_placement_can_persist(long type, long tag_index)
 
 	if (!result && (type_mask & k_object_scenery_flag))
 	{
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 
 		if (definition)
 		{
 			long model_index = definition->model_tag_index;
 
 			if (model_index != NONE)
-				result = ((s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes)->damage_info_count > 0;
+				result =
+					((s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes)->damage_info_count > 0;
 		}
 	}
 	return result;
 }
 
-/* The placement type selects the palette. Return NULL if the type, palette or entry is missing. */
+/* Returns the palette entry that names a placement's tag. The placement's type selects the palette.
+   Gives NULL if the type, palette or entry is missing. */
 // @retail 0xd58a0
 s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object_placement const *record, void *scenario)
 {
@@ -237,8 +249,8 @@ s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object
 	return result;
 }
 
-/* Translate the scenario BSP policy into the object's policy. The default policy depends on placement
-   source and object type. */
+/* Translates the scenario's BSP policy into the object's policy. The default policy depends on placement
+   source and object type. Returns NONE for a policy or source outside the known ones. */
 // @retail 0xd5a70
 long object_placement_get_bsp_policy(s_scenario_object_placement const *record)
 {
@@ -270,8 +282,8 @@ long object_placement_get_bsp_policy(s_scenario_object_placement const *record)
 	return result;
 }
 
-/* Map load includes named objects, persistent objects and any placement not restricted to its origin
-   BSP. Placements marked to skip automatic creation are excluded. */
+/* Tells whether the map load creates this placement. It includes named objects, persistent objects and
+   any placement not restricted to its origin BSP, but no placement marked to skip automatic creation. */
 // @retail 0xd59f0
 bool object_placement_is_map_spawn(s_scenario_object_placement const *record)
 {
@@ -322,7 +334,8 @@ bool object_placement_can_spawn_here(s_scenario_object_placement const *record, 
 	return result;
 }
 
-/* Two binary searches use the BSP pair as a key to select a range of trigger volume references. */
+/* A trigger volume in which objects can cross between two BSPs. key holds the higher BSP index in its upper
+   half and the lower index in its lower half. Two binary searches select the range with a pair's key. */
 struct s_bsp_transition_volume_reference
 {
 	long key;
@@ -334,19 +347,23 @@ CHECK_SIZE(s_bsp_transition_volume_reference, 8);
 typedef bool (__stdcall *t_transition_lower_compare)(s_bsp_transition_volume_reference const *, long);
 typedef bool (__stdcall *t_transition_upper_compare)(long, s_bsp_transition_volume_reference const *);
 
+// Tests whether the stored key is smaller than the requested key, for bsp_transition_lower_bound.
 // @retail 0xd5350
 bool __stdcall bsp_transition_reference_less_than_key(s_bsp_transition_volume_reference const *reference, long key)
 {
 	return reference->key < key;
 }
 
-/* Despite the reversed arguments, both comparisons test whether the stored key is smaller. */
+/* The comparison for bsp_transition_upper_bound. Despite the reversed arguments, it also tests whether the
+   stored key is smaller. */
 // @retail 0xd5370
 bool __stdcall bsp_transition_reference_less_than_key_reversed(long key, s_bsp_transition_volume_reference const *reference)
 {
 	return reference->key < key;
 }
 
+// Returns the first reference whose key is not smaller than the requested key, or last without one.
+// The references are sorted by key.
 // @retail 0xd5ac0
 s_bsp_transition_volume_reference *bsp_transition_lower_bound(s_bsp_transition_volume_reference *first,
 	s_bsp_transition_volume_reference *last, long const *key,
@@ -372,8 +389,10 @@ s_bsp_transition_volume_reference *bsp_transition_lower_bound(s_bsp_transition_v
 	return first;
 }
 
-/* This search advances past keys greater than or equal to the requested key. Its result can
-   include other BSP pairs in the range or leave the range empty. */
+/* Gives the end of the range of references to test. That should be the first larger key, but the reversed
+   comparison makes the search advance past keys greater than or equal to the requested key. In a sorted
+   table it returns last if the middle reference has such a key and first otherwise. The range can
+   therefore include other BSP pairs or be empty. */
 // @retail 0xd5b10
 s_bsp_transition_volume_reference *bsp_transition_upper_bound(s_bsp_transition_volume_reference *first,
 	s_bsp_transition_volume_reference *last, long const *key,
@@ -399,8 +418,9 @@ s_bsp_transition_volume_reference *bsp_transition_upper_bound(s_bsp_transition_v
 	return first;
 }
 
-/* The object's bounds center must lie in one of the trigger volumes in the selected range.
-   If the range has no volume index other than NONE, the object can cross anywhere. */
+/* Tests whether an object may cross between the two BSPs of a key. The center of its bounds must lie in one
+   of the trigger volumes in the selected range. If the range has no volume index other than NONE, the object
+   can cross anywhere. */
 // @retail 0xd5390
 bool object_can_use_bsp_transition(long object_index, long key)
 {
@@ -429,7 +449,8 @@ bool object_can_use_bsp_transition(long object_index, long key)
 
 				if (object_index != NONE &&
 					trigger_volume_contains_point(trigger_volume_index,
-						&((s_placement_object_header *)objects->data)[object_index & 0xffff].object->bounds_center))
+						&((s_placement_object_header *)objects->data)
+							[object_index & k_object_pool_index_mask].object->bounds_center))
 				{
 					result = true;
 				}
@@ -466,8 +487,8 @@ bool object_placement_can_cross_bsp(short previous_bsp_index, short bsp_index, l
 	return result;
 }
 
-/* The object's policy selects the transition test. Only the origin and mask tests use the
-   scenario placement, which can be absent for objects from other sources. */
+/* Tells whether an object may stay when the BSP changes. The object's policy selects the test. Only the
+   origin and mask tests use the scenario placement, which can be absent for objects from other sources. */
 // @retail 0xd54e0
 bool object_placement_can_stay(long object_index, s_scenario_object_placement const *record,
 	short bsp_index, short previous_bsp_index)
@@ -492,6 +513,7 @@ bool object_placement_can_stay(long object_index, s_scenario_object_placement co
 	return result;
 }
 
+// Shows an object again and puts it back into the clusters of the loaded structure.
 __forceinline void object_placement_unhide(long object_index)
 {
 	s_placement_object *object = PLACEMENT_OBJECT(object_index);
@@ -501,8 +523,8 @@ __forceinline void object_placement_unhide(long object_index)
 		object_add_to_clusters(object_index, 0);
 }
 
-/* Hide persistent objects for later reuse. Deletion includes children. On a distributed client,
-   objects attached to the simulation are exempt from deletion. */
+/* Hides a persistent object so that a later switch can restore it, or deletes any other object with its
+   children. On a distributed client, objects attached to the simulation are exempt from deletion. */
 // @retail 0xd52b0
 void object_placement_hide_or_delete(long object_index)
 {
@@ -512,7 +534,8 @@ void object_placement_hide_or_delete(long object_index)
 
 	if (persistent)
 	{
-		s_placement_object *current = ((s_placement_object_header *)objects->data)[object_index & 0xffff].object;
+		s_placement_object *current =
+			((s_placement_object_header *)objects->data)[object_index & k_object_pool_index_mask].object;
 
 		object_make_inactive(object_index);
 		if (TEST_FIELD_BIT(current->flags.is_in_clusters))
@@ -556,8 +579,9 @@ struct s_placement_object_iterator
 	s_object_table_cursor iterator;
 };
 
-/* Objects tied to players stay through a switch. Only objects hidden by a previous switch can become
-   visible again here. */
+/* Keeps, hides, deletes or restores each object when the BSP changes. Children and objects with no
+   placement source are skipped. Objects tied to players stay through a switch. Only objects hidden by a
+   previous switch can become visible again here. */
 // @retail 0xd4e60
 void __stdcall object_placement_on_bsp_change(short bsp_index)
 {
@@ -607,7 +631,9 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 	g_object_placement_globals->last_bsp_index = bsp_index;
 }
 
-// Resolve the palette tag and apply the scenario overrides before creating the object.
+// Builds the data for creating an object from its palette tag and the scenario's overrides.
+// Returns false if creation is turned off or the placement has no usable palette entry or tag.
+// An entry with a missing tag still supplies the identifier, placement index and physics-at-rest flag.
 // @retail 0xd5060
 bool object_placement_build_from_scenario(s_scenario_block *palette, long type, long placement_index,
 	s_scenario_object_placement const *record, bool start_at_rest, s_object_placement_data *placement)
@@ -682,7 +708,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 
 		// The last four bytes of the identifier hold the origin BSP, type and source.
 		placement->unique_id = record->unique_id;
-		placement->origin_bsp_type_source = *(long *)&record->origin_bsp_index;
+		placement->origin_bsp_type_source = record->origin_bsp_type_source;
 
 		// The scenario can put any object at rest. The caller can request it for selected types.
 		if (start_at_rest && ((1 << record->type) & k_object_units_machines_crates_creatures_mask))
@@ -696,7 +722,8 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 	return result;
 }
 
-// Spawn the map placements. Distributed clients leave replicated objects to the host.
+// Creates the objects that the map load places. Distributed clients leave replicated objects to the host.
+// With skip_existing set, a placement whose object already exists is skipped.
 // @retail 0xd5560
 void object_placement_spawn_map_objects(bool skip_existing)
 {
@@ -731,6 +758,7 @@ void object_placement_spawn_map_objects(bool skip_existing)
 	}
 }
 
+// One bit per scenario placement of the map, set if its object exists.
 struct s_scenario_object_bits
 {
 	dword bits[k_scenario_object_bit_word_count];
@@ -741,7 +769,8 @@ struct s_scenario_object_bits
 	}
 };
 
-// Under /Ob1 the BSP pass inlines this copy of object_placement_can_spawn_here to match the original's code.
+// Checks whether a placement can spawn in the loaded BSP. Under /Ob1 the BSP pass inlines this copy of
+// object_placement_can_spawn_here to match the original's code.
 PRIVATE __forceinline bool object_placement_is_bsp_eligible(s_scenario_object_placement const *record, bool force)
 {
 	bool creatable = !(record->flags & k_scenario_placement_skip_automatic_flag);
@@ -764,8 +793,8 @@ PRIVATE __forceinline bool object_placement_is_bsp_eligible(s_scenario_object_pl
 	return result;
 }
 
-/* Mark existing placements by type and index before spawning missing objects for the new BSP. Named and
-   persistent objects belong to the map load. */
+/* Creates the objects of the loaded BSP that are missing. It first marks the placements whose objects exist,
+   by type and index. Named and persistent objects belong to the map load. */
 // @retail 0xd5640
 void object_placement_spawn_missing_bsp_objects()
 {

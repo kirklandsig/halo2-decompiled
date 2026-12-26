@@ -1,5 +1,8 @@
 /* Menu screens build a tree of controls, labels and pictures from panes in the interface tags.
-   Input travels up from the focused widget. Animations run down the tree to its children. */
+   s_screen_definition describes a screen and its panes in the tags, c_ui_widget is the base of everything in the
+   live tree, and c_ui_screen::build puts the two together with the controls in an s_screen_layout.
+   Input travels up from the focused widget. Animations run down the tree to its children.
+   The settings screens edit a saved profile through the s_profile_edit in the window manager. */
 
 #ifndef SCREEN_WIDGETS_H
 #define SCREEN_WIDGETS_H
@@ -70,6 +73,7 @@ enum
 	k_button_blocks_left_and_right_flag = 1 << 1
 };
 
+/* The order in which the cells of a grid of widget groups are numbered. */
 enum e_widget_grid_order
 {
 	_widget_grid_by_rows = 0,
@@ -315,7 +319,7 @@ struct s_text_block
 	dword flags;
 	short animation_index; /* One-based, zero for no animation. */
 	short intro_delay; /* Milliseconds. */
-	short value08;
+	short unknown08;
 	short font;
 	color4f color;
 	s_widget_bounds bounds;
@@ -844,7 +848,7 @@ public:
 	c_user_interface_text_buffer_32 text;
 };
 
-/* A button (type 3) combines a 32-character label with an optional bitmap.
+/* A button (_ui_widget_button) combines a 32-character label with an optional bitmap.
    Its index in the first pane identifies it to the handlers. */
 class c_menu_push_button : public c_ui_widget
 {
@@ -934,12 +938,13 @@ public:
 	/* Return true if the screen definition tells the tint pass to ignore the windows behind this one. */
 	virtual bool skips_underlying_windows();
 
-	/* Return NULL without the requested pane, including before a current pane has been selected. */
+	/* The definition of the pane on display and of the first pane. Both give NULL without the pane, the first
+	   one also before a pane has been selected. */
 	s_screen_pane *get_current_pane();
 	s_screen_pane *get_first_pane();
 
 	/* The title and subtitle use the first pane's animation index, or 0 if there is no pane. */
-	short get_first_pane_value();
+	short get_first_pane_animation_index();
 
 	/* Accept a defined screen ID only before on_loaded. Return true if accepted. */
 	bool set_screen_id(long id);
@@ -1003,7 +1008,7 @@ struct s_screen_layout
 	} lists[k_screen_layout_pane_limit];
 };
 
-/* A menu list (type 1) reuses its row widgets as the player scrolls through the records.
+/* A menu list (_ui_widget_list) reuses its row widgets as the player scrolls through the records.
    In ui_widget_base.h, c_widget views a 24-slot list with the slots rotated by eight.
    Its slots 0 through 7 correspond to 16 through 23 here, and 8 through 23 to 0 through 15.
    Some signatures differ, and slot 22 serves different purposes in different lists. */
@@ -1048,7 +1053,8 @@ public:
 	/* A row counts as focused when any widget in it has focus. */
 	virtual bool focus_is_on_item(c_ui_widget *item);
 
-	/* Use the first list in the current pane. If missing, return NULL and use skin zero. */
+	/* The list's definition, which is the first list in the current pane, and the index of its skin. Without
+	   a definition these give NULL and skin zero. */
 	s_list_definition *get_list_definition();
 	long get_skin_index();
 
@@ -1059,7 +1065,7 @@ public:
 	c_ui_widget *find_item(long datum);
 	c_ui_widget *get_focused_item();
 
-	/* Return NONE if no row has focus. */
+	/* The record of the row with focus, or NONE. */
 	long get_focused_datum();
 
 	/* Keeps the focused row in place and fills its neighbors from the records on either
@@ -1067,14 +1073,16 @@ public:
 	void assign_items(long datum);
 
 	/* Select by full record index or by pool slot. Scroll to an offscreen record if needed.
-	   An absent record leaves focus alone. */
+	   A record that is not in the pool leaves focus alone. NONE makes select_datum choose the first
+	   empty row, if there is one. */
 	void select_datum(long datum);
 	void select_item(short pool_slot);
 
 	/* Count children other than empty rows. */
 	long count_filled_items();
 
-	/* Use the low half of the record index without checking the salt. NONE or no pool gives NULL. */
+	/* The record with this index in the list's pool. Only the low half of the index is used, without checking
+	   the salt. NONE or no pool gives NULL. */
 	void *list_widget_get_datum(long datum);
 
 	s_record_pool *data;
@@ -1273,7 +1281,7 @@ public:
 	s_widget_grid_block *definition;
 };
 
-/* A row widget (type 2) takes 0x80 bytes. Lists that share the same get_item_data
+/* A row widget (_ui_widget_list_row) takes 0x80 bytes. Lists that share the same get_item_data
    implementation keep their array of rows at offset 0x88. */
 class c_ui_list_entry : public c_container_widget
 {
@@ -1364,7 +1372,7 @@ struct s_list_item_datum
 	short item;
 };
 
-/* Both the 23-slot and 26-slot lists use slot 22 to return an array and its count.
+/* A list that also keeps an array of records of its own, which get_items returns with its count.
    For the friends and clan lists, this array holds the user's pending messages. */
 class c_list_widget_with_items : public c_ui_item_list
 {
@@ -1375,15 +1383,6 @@ public:
 	}
 
 	virtual void *get_items(long *count) = 0;
-};
-
-/* Lists with cached records can refresh them when the visible rows change. */
-class c_list_widget_26 : public c_list_widget_with_items
-{
-public:
-	virtual void v23() {}
-	virtual void refresh_cached_records() {}
-	virtual void v25() {}
 };
 
 /* A screen supplies one item per group, initially with no fields set. For text the group tries
@@ -1441,8 +1440,8 @@ void profile_edit_save();
    manager when the last window empties. */
 void window_manager_remove_screen(c_ui_screen *screen);
 
-/* Use the first match for the record's item value to set label text_index. Return false if the
-   row, label, record or table entry is missing. */
+/* Gives label text_index of a row the string that the table has for the row's record. The first match for the
+   record's item value counts. Returns false if the row, label, record or table entry is missing. */
 bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_item_text *table,
 	long text_index, long count);
 
