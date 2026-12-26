@@ -1,10 +1,8 @@
-/* The identifier of a simulation entity and how it is written to a bitstream, with two sizes that all channels of
-   the replication share. */
+/* A simulation entity has a slot and a salt that distinguishes successive occupants. Replication
+   channels group the data they receive into payloads. */
 
 #ifndef SIMULATION_ENTITY_IDENTIFIER_H
 #define SIMULATION_ENTITY_IDENTIFIER_H
-
-struct s_bitstream;
 
 enum
 {
@@ -19,8 +17,9 @@ enum
 /* What a channel reads from a packet comes in blocks of up to eight payloads. Each is an address and a size. */
 enum { k_replication_payload_capacity = 8 };
 
-/* Writes the index of an entity, the low 10 bits of its identifier, and then its salt, the top 4 bits. The
-   salt tells the entity from earlier ones with the same index. */
+struct s_bitstream;
+
+/* Writes the low 10 bits of the identifier (slot), then its high 4 bits (salt). */
 void __fastcall simulation_write_entity_identifier(long identifier, s_bitstream *stream);
 
 #endif

@@ -14,7 +14,7 @@ enum
 	k_light_projection_reals = 36,
 	k_unshifted_projection_reals = 8,
 	k_shader_reset_state_bytes = 0x1fc0,
-	k_shader_input_mask_words = 5,
+	k_changed_input_mask_words = 5,
 	k_stipple_pattern_count = 17,
 	k_stipple_pattern_rows = 32,
 };
@@ -86,7 +86,7 @@ struct s_reset_storage
 		struct
 		{
 			byte unknown_0[0x30];  /* material, shader pass and scale in s_render_reset_state */
-			dword input_masks[k_shader_input_mask_words];  /* changed scalars, vectors and switches */
+			dword input_masks[k_changed_input_mask_words];  /* changed scalars, vectors and switches */
 			byte unknown_44[0x1740 - 0x44];  /* inputs, textures, shader program and constants */
 			dword texture_masks[k_stipple_pattern_count][k_stipple_pattern_rows];  /* empty to fully opaque */
 		};

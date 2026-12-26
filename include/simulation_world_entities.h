@@ -1,5 +1,4 @@
-/* A distributed game uses the entity database to find the game object for an entity.
-   The database has 1024 slots. The registry supplies the definition for each entity type. */
+/* A distributed game uses the world's entity table to find a live object and the registry to check its type. */
 
 #ifndef SIMULATION_WORLD_ENTITIES_H
 #define SIMULATION_WORLD_ENTITIES_H
@@ -7,28 +6,30 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "simulation_objects.h"
+#include "simulation_view_records.h"
+#include "layout_checks.h"
 
-/* The registry starts with a count followed by one definition pointer per entity type. */
-extern long g_simulation_definition_registry;
-
+/* Prefix of s_simulation_definition_registry. The single entry stands for the start of the table. */
 struct s_entity_definitions
 {
 	long count;
 	c_object_type_definition *definitions[1];
 };
 
-#include "simulation_entity_table.h"
-
+/* The world keeps its replicated entries after the replication slot table and event queue. */
 struct s_simulation_distribution_view
 {
-	byte unknown00[0x2098];
+	byte entity_table_and_event_queue[offsetof(s_simulation_distribution, replicated_entries)];
 	c_simulation_entity_database table;
 };
 
+/* The first two addresses in c_simulation_world_state point to the watcher and distribution. */
 struct s_simulation_world_view
 {
-	byte unknown00[4];
+	byte owner_address[sizeof(void *)];
 	s_simulation_distribution_view *database;
 };
+
+extern long g_simulation_definition_registry;
 
 #endif

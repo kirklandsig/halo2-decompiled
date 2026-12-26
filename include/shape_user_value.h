@@ -1,16 +1,19 @@
-// A shape stores its user value at byte offset 8, just after the reference header.
-// The getter and setter copy this value between the shape and its description.
+/* Each collision shape copies a user value to and from the first word of its description. */
 
 #ifndef SHAPE_USER_VALUE_H
 #define SHAPE_USER_VALUE_H
 
+enum { k_shape_reference_header_size = 8 };
+
 struct s_havok_shape_base_type;
 
+/* Shape prefix used by the description readers and writers. */
 struct c_havok_shape_user_value
 {
-	char unknown0[8];
-	long field_8;
+	char reference_header[k_shape_reference_header_size];
+	long user_value;
 
+	/* Returns the shared descriptor for the base shape. */
 	s_havok_shape_base_type *havok_shape_get_base_type();
 	void havok_shape_set_user_value(long const *value);
 	void havok_shape_get_user_value(long *value) const;

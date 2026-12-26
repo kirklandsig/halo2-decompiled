@@ -281,7 +281,7 @@ bool simulation_object_states_match(long first_address, long second_address, c_o
 	result = result && fabs(second->shield_vitality - first->shield_vitality) < k_shield_vitality_step;
 	second->shield_vitality = 0.0f;
 	first->shield_vitality = 0.0f;
-	memset(first->block, 0, sizeof(first->block));
-	memset(second->block, 0, sizeof(second->block));
+	memset(first->smoothing, 0, sizeof(first->smoothing));
+	memset(second->smoothing, 0, sizeof(second->smoothing));
 	return result;
 }

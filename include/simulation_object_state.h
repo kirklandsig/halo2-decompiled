@@ -1,11 +1,15 @@
+/* A network update selects the parts of an object that changed. Items, devices and weapons extend
+   the common motion, vitality and damage fields. */
+
 #ifndef SIMULATION_OBJECT_STATE_H
 #define SIMULATION_OBJECT_STATE_H
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "layout_checks.h"
+#include "object_drawing_state.h"
 
-// The first ten fields belong to every object. Of these, only the first six can accompany creation.
+/* The first ten fields belong to every object. Of these, only the first six can accompany creation. */
 enum
 {
 	k_object_dead_field = 0,
@@ -54,7 +58,7 @@ enum
 	k_weapon_extra_fields_mask = 0x3800
 };
 
-// A carried weapon and a weapon on the ground use the same ammunition and battery encoding.
+/* A carried weapon and a weapon on the ground use the same ammunition and battery encoding. */
 enum
 {
 	k_seven_bit_fraction_bits = 7,
@@ -66,19 +70,21 @@ enum
 #define k_seven_bit_fraction_scale 126.0f
 #define k_battery_fraction_step 0.007936508394777775f
 
-// The common state travels with creation and later updates. Each presence bit selects a field above.
-// A vitality update includes its recharge switch. A constraint update carries both joint masks.
+enum { k_object_smoothing_words = 10 };
+
+/* The common state travels with creation and later updates. Each presence bit selects a field above.
+   A vitality update includes its recharge switch. A constraint update carries both joint masks. */
 struct s_simulation_object_state
 {
 	point3f position;
 	vector3f forward;
 	vector3f up;
-	real scale;
-	vector3f linear_velocity;
-	vector3f angular_velocity;
+	real scale; /* 0 to 10 */
+	vector3f linear_velocity; /* world units per second */
+	vector3f angular_velocity; /* radians per second */
 	union
 	{
-		real body_vitality;
+		real body_vitality; /* -1 to 1 */
 		long body_vitality_bits;
 	};
 	union
@@ -87,7 +93,7 @@ struct s_simulation_object_state
 		byte can_recharge_body;
 	};
 	byte unknown45[0x3];
-	real shield_vitality;
+	real shield_vitality; /* 0 to 3 */
 	union
 	{
 		bool shield_recharge_enabled;
@@ -100,8 +106,8 @@ struct s_simulation_object_state
 	};
 	byte unknown4e[0x2];
 	byte region_count;
-	byte region_states[16];
-	byte joint_count;
+	byte region_states[k_model_region_limit]; /* damage stage for each model region */
+	byte joint_count; /* one bit per joint in each mask */
 	word broken_constraint_mask;
 	word loosened_constraint_mask;
 	byte unknown66[0x2];
@@ -128,13 +134,15 @@ CHECK_OFFSET(s_simulation_object_state, joint_count, 0x61);
 CHECK_OFFSET(s_simulation_object_state, broken_constraint_mask, 0x62);
 CHECK_OFFSET(s_simulation_object_state, loosened_constraint_mask, 0x64);
 
+/* The entity keeps a local copy of s_object_smoothing_state after the transmitted fields. */
 struct s_entity_data : s_simulation_object_state
 {
-	long block[10];
+	long smoothing[k_object_smoothing_words];
 };
 CHECK_SIZE(s_entity_data, 0x90);
-CHECK_OFFSET(s_entity_data, block, 0x68);
+CHECK_OFFSET(s_entity_data, smoothing, 0x68);
 
+/* An item entity also records whether its physics is at rest. */
 struct s_simulation_item_state : s_entity_data
 {
 	union
@@ -148,6 +156,7 @@ CHECK_SIZE(s_simulation_item_state, 0x94);
 CHECK_OFFSET(s_simulation_item_state, at_rest, 0x90);
 CHECK_OFFSET(s_simulation_item_state, at_rest_byte, 0x90);
 
+/* A device entity tracks its own position and its group's position as fractions from 0 to 1. */
 struct s_simulation_device_state : s_entity_data
 {
 	real position_value;
@@ -157,13 +166,14 @@ CHECK_SIZE(s_simulation_device_state, 0x98);
 CHECK_OFFSET(s_simulation_device_state, position_value, 0x90);
 CHECK_OFFSET(s_simulation_device_state, group_position, 0x94);
 
+/* The weapon entity adds objective state, ammunition and battery use to the item state. */
 struct s_simulation_weapon_state : s_simulation_item_state
 {
-	byte weapon_flags;
+	byte weapon_flags; /* multiplayer state */
 	byte unknown95[0x1];
 	union
 	{
-		short objective_slot;
+		short objective_slot; /* NONE or 0 to 8 */
 		word unsigned_objective_slot;
 	};
 	union

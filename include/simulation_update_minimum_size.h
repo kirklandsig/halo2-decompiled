@@ -1,5 +1,5 @@
-/* The size of the smallest part of an update that waits to be sent, for the state of a multiplayer match
-   and for the state that all objects share. */
+/* The simulation estimates how many bits the smallest pending match update needs. Object updates
+   look up damage settings in the model. */
 
 #ifndef SIMULATION_UPDATE_MINIMUM_SIZE_H
 #define SIMULATION_UPDATE_MINIMUM_SIZE_H
@@ -8,11 +8,12 @@
 
 class c_game_engine_entity_definition;
 
-/* Estimates the smallest pending part of s_game_engine_globals_update, including five presence bits. */
+/* Returns zero for no pending common fields. Otherwise includes five presence bits in the smallest
+   estimate. The team estimate is fixed at 74 bits. Each game type budgets for its extra fields separately. */
 long __fastcall game_engine_globals_minimum_update_bits(
 	c_game_engine_entity_definition const *definition, dword *flags_pointer);
 
-/* Gets the address of the damage info in the model of an object, or 0 when it has none. */
+/* Returns the address of the model's damage information, or zero for NONE or a missing model or block. */
 long __fastcall object_get_damage_info(long object_index);
 
 #endif

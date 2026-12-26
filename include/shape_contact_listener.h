@@ -1,41 +1,53 @@
-// A phantom pairs a collision shape with a listener that reports when a rigid body enters or leaves.
-// The listener has no extent of its own and never registers a ray hit.
+/* A phantom pairs a collision shape with a listener that reports when a rigid body enters or leaves.
+   The listener has no extent of its own and never registers a ray hit. */
 
 #ifndef SHAPE_CONTACT_LISTENER_H
 #define SHAPE_CONTACT_LISTENER_H
 
 #include "havok_object_base.h"
+#include "counted_shape_collection.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
+
+enum { _havok_shape_kind_contact_listener = 0x16 };
 
 struct s_havok_bounds_transform;
 struct s_contact_body;
 
+/* The physics model stores the listener with the phantom shape. */
 struct c_shape_contact_fields : c_havok_object_base
 {
-	// The material at this index in the physics model selects the phantom's overlap rule.
+	/* The material at this index in the physics model selects the phantom's overlap rule. */
 	long material_index;
-	c_shape_contact_fields(long value) : material_index(value) { reference_count = 0x80; }
+	c_shape_contact_fields(long material) : material_index(material)
+	{
+		reference_count = c_count_interface::k_tag_shape_reference_count;
+	}
 };
 
+/* The listener reports overlaps and ignores rays. */
 struct c_shape_contact_listener : c_shape_contact_fields
 {
-	c_shape_contact_listener(long value) : c_shape_contact_fields(value) {}
+	c_shape_contact_listener(long material) : c_shape_contact_fields(material) {}
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_base *)block)->size_and_flags, 0x22);
+		g_havok_memory_allocator->release_block((long)block, ((c_havok_object_base *)block)->size_and_flags,
+			k_havok_shape_memory_tag);
 	}
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return 0x16; }
+	virtual long shape_kind() const { return _havok_shape_kind_contact_listener; }
+	/* Writes two zero vectors regardless of the transform and tolerance. */
 	virtual void get_bounds(s_havok_bounds_transform const &transform, float tolerance, __m128 *out) const;
 	virtual float reach(__m128 const &direction) const;
+	/* Clears only the answer byte. The ray and hit record are untouched. */
 	virtual void clear_hit(byte *answer, long ray, long hit);
+	/* Reports no hits to the collector. */
 	virtual void collect_hits(void const *ray, void const *body, void const *collector);
 
-	// The first body's physics component keeps track of overlaps with the second body.
-	virtual void added(s_contact_body const *a, s_contact_body const *b, void *contact);
-	virtual void removed(s_contact_body const *a, s_contact_body const *b);
+	/* Report entry and exit only for two rigid bodies and a phantom with a physics component. */
+	virtual void added(s_contact_body const *phantom_body, s_contact_body const *other_body, void *contact);
+	virtual void removed(s_contact_body const *phantom_body, s_contact_body const *other_body);
 };
 
 CHECK_OFFSET(c_shape_contact_listener, material_index, 8);

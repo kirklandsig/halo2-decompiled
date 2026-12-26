@@ -1,5 +1,4 @@
-/* How much a simulation entity or a position matters to the players of another machine, from their
-   distance and where they look, and from that how urgent the next update of an entity is. */
+/* Distance and aim determine how urgently another machine needs an update about an entity or a point. */
 
 #ifndef SIMULATION_RELEVANCE_H
 #define SIMULATION_RELEVANCE_H
@@ -9,12 +8,16 @@
 struct s_relevance_observers;
 union point3f;
 
-/* A matching observer entity scores 1 and sets exact. */
+/* An observer's own entity scores 1. Otherwise the nearest pair sets the distance score. If any
+   unit passes a zoom test, the last zoom level checked supplies the minimum score. If supplied,
+   exact reports only an entity match. */
 real __fastcall simulation_entities_get_relevance(
 	long count, long const *entity_indices, real maximum_distance, s_relevance_observers const *observers,
 	bool *exact);
 
-/* Rates from 0 to 1 how relevant a position is to the observers. */
+/* Returns the highest score across observers, or zero with none. A point close enough or straight
+   ahead scores 1 even beyond maximum_distance. Other points must be nearby or in view, and their
+   score falls to zero at maximum_distance. Distances are in world units. */
 real __fastcall simulation_position_get_relevance(
 	s_relevance_observers const *observers, point3f const *position, real maximum_distance);
 

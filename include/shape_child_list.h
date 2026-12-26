@@ -1,53 +1,71 @@
-// A list groups child shapes into one collision shape. Each child's index serves as its key
-// for ray tests and other queries on the list.
+/* A list groups child shapes into one collision shape. Each child's index serves as its key
+   for ray tests and other queries on the list. */
 
 #ifndef SHAPE_CHILD_LIST_H
 #define SHAPE_CHILD_LIST_H
 
-#include "havok_shape_collection.h"
+#include "counted_shape_collection.h"
 #include "impacts.h"
 #include "layout_checks.h"
 
-struct s_vehicle_sphere_set_child;
-
-// Loading a physics model replaces each child's shape key with a pointer to the shape.
-struct s_list_child
+enum
 {
-	union { s_physics_model_shape_key key; void *shape; };
-	long filter;
+	_havok_shape_kind_list = 10,
+	k_inline_shape_children = 4
 };
 
+struct s_vehicle_sphere_set_child;
+
+/* Loading a physics model replaces each child's shape key with a pointer to the shape. */
+struct s_list_child
+{
+	union
+	{
+		s_physics_model_shape_key key;
+		void *shape;
+	};
+	long filter; /* collision filter for this child */
+};
+
+/* The bounds query reads the resolved child as a shape that can supply its box. */
 struct s_havok_child_bounds_view
 {
 	c_havok_collection_child_shape const *shape;
-	long filter;
+	long filter; /* collision filter for this child */
 };
 
+/* Loading and bounding the list use two views of the same entries. */
 struct s_havok_child_bounds_array
 {
-	union { s_list_child *data; s_havok_child_bounds_view const *bounds_entries; };
+	union
+	{
+		s_list_child *data;
+		s_havok_child_bounds_view const *bounds_entries;
+	};
 	long count;
-	dword capacity;
+	dword capacity; /* includes the ownership flag in the high bit */
 
 	s_havok_child_bounds_view const &operator[](long index) const { return bounds_entries[index]; }
 };
 
 typedef s_havok_shape_collection_bounds s_havok_shape_list_bounds;
 
+/* List shapes start with a zero user value. */
 struct s_havok_list_shape_base : c_havok_shape_collection
 {
 	s_havok_list_shape_base() : user_value(0) {}
 	long user_value;
 };
 
+/* The list looks up both the shape address and its filter by child index. */
 struct s_havok_indexed_child_shape
 {
 	void const *value;
 	long collision_filter;
 };
 
-// The child array can use the four entries in the list or a separate block.
-// When the high bit of capacity_and_flags is set, the list does not own that memory.
+/* The child array can use the four entries in the list or a separate block.
+   When the high bit of capacity_and_flags is set, the list does not own that memory. */
 struct s_shape_child_storage
 {
 	union
@@ -56,8 +74,17 @@ struct s_shape_child_storage
 		s_list_child *initial_children;
 		struct
 		{
-			union { s_havok_indexed_child_shape *entries; s_vehicle_sphere_set_child *sphere_set_children; };
-			union { long child_count; long shape_count; long count; };
+			union
+			{
+				s_havok_indexed_child_shape *entries;
+				s_vehicle_sphere_set_child *sphere_set_children;
+			};
+			union
+			{
+				long child_count;
+				long shape_count;
+				long count;
+			};
 			dword capacity_and_flags;
 		};
 	};
@@ -65,41 +92,47 @@ struct s_shape_child_storage
 	s_shape_child_storage(s_list_child *list) : initial_children(list) {}
 };
 
+/* A list stored in a physics model or vehicle definition. Vehicle lists point to sets of friction spheres. */
 class c_havok_shape_list : public s_havok_list_shape_base, public s_shape_child_storage
 {
 public:
 	using s_shape_child_storage::child_count;
-	s_list_child inline_children[4];
+	s_list_child inline_children[k_inline_shape_children];
 
 	c_havok_shape_list() {}
 	c_havok_shape_list(s_list_child *list) : s_shape_child_storage(list) {}
 	c_havok_shape_list(s_vehicle_sphere_set_child *list, long count);
 
 	virtual void *get_type_descriptor();
-	virtual long slot_5() const { return 10; }
+	/* The shape kind distinguishes a list from the other collections. */
+	virtual long slot_5() const { return _havok_shape_kind_list; }
 
-	// The list must contain at least one child. The bounds start with that child's box
-	// and expand to include the others.
+	/* The list must contain at least one child. The bounds start with that child's box
+	   and expand to include the others. */
 	virtual void get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
 	virtual long first_key() const { return 0; }
 	virtual dword next_key(dword index) const { return next((int)index); }
 
-	// The list returns the existing child and leaves the caller's storage untouched.
+	/* The list returns the existing child and leaves the caller's storage untouched. */
 	virtual void const *make_shape(dword index, void *storage) const;
 
-	// The collision filter for a child uses the same key as the shape.
+	/* The collision filter for a child uses the same key as the shape. */
 	virtual long slot_14(long index) const;
 	virtual void const *havok_shape_list_get_child(long index) const;
-	virtual void slot_16(long) {}
+	virtual void slot_16(long unused) {}
 
-	// The key after the last child is -1.
+	/* The key after the last child is -1. */
 	int next(int index) const;
 };
 
+/* The tag owns this list. Deleting it separately triggers a breakpoint. */
 struct c_physics_model_shape_list : c_havok_shape_list
 {
-	c_physics_model_shape_list() { reference_count = 0x80; }
-	c_physics_model_shape_list(s_list_child *list) : c_havok_shape_list(list) { reference_count = 0x80; }
+	c_physics_model_shape_list() { reference_count = c_count_interface::k_tag_shape_reference_count; }
+	c_physics_model_shape_list(s_list_child *list) : c_havok_shape_list(list)
+	{
+		reference_count = c_count_interface::k_tag_shape_reference_count;
+	}
 	c_physics_model_shape_list(s_vehicle_sphere_set_child *list, long count);
 	virtual ~c_physics_model_shape_list();
 	virtual long child_count();

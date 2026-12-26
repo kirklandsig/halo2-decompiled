@@ -1,5 +1,4 @@
-/* How objects are created, updated and removed over the network: the methods of the common base of the
-   entity types and those of turrets, generic objects, items, projectiles, weapons and devices. */
+/* The simulation registers separate definitions for mounted turrets and generic objects such as crates. */
 
 #ifndef SIMULATION_OBJECT_ENTITIES_H
 #define SIMULATION_OBJECT_ENTITIES_H

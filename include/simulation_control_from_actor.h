@@ -5,9 +5,9 @@
 
 #include "simulation_control.h"
 
-/* The packet stores the target direction as yaw and pitch in radians. Yaw wraps into the range from 0 to 2
-   pi. Only the two horizontal components of the actor's throttle go into the packet. */
+/* Reads an s_unit_control_input. Yaw wraps to 0 through 2 pi radians and only horizontal throttle
+   travels with it. A stale weapon choice falls back to the unit's current slots. */
 void __fastcall simulation_control_from_actor_state(
-	const byte *input, s_simulation_control_packet *output, long object_index);
+	const byte *input_data, s_simulation_control_packet *output, long object_index);
 
 #endif

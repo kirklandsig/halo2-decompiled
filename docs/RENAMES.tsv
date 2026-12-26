@@ -31627,3 +31627,17 @@ field	s_prop_view_fields.unknown14	first_seen_time_bytes
 field	s_prop_view_fields.unknown02	priority_bytes
 field	s_prop_view_fields.unknown38	category_bytes
 field	s_slot_owner_entry.unknown80	next_actor_index_bytes
+field	s_shape_query_body.field_0	shape
+field	c_havok_shape_user_value.unknown0	reference_header
+field	c_havok_shape_user_value.field_8	user_value
+field	s_simulation_distribution_view.unknown00	entity_table_and_event_queue
+field	s_simulation_world_view.unknown00	owner_address
+field	s_entity_data.block	smoothing
+field	s_object_header.unknown00	identifier
+field	s_object_view.unknown18	parent_node_and_ai_flags
+field	s_object_view.unknown1c	garbage_link_and_time
+field	s_object_view.unknownac	name_and_bsp
+field	s_entity_info.field8	map_item_index_word
+field	s_entity_state.field8_long	map_item_index_word
+field	s_unit_entity_update.field_0	position
+field	s_unit_entity_update.field_18	remaining_object_state

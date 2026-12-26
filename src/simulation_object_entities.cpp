@@ -572,7 +572,7 @@ bool c_object_type_definition::v33()
 // @retail 0xa0410
 bool c_object_type_definition::v34(long state_size, s_entity_data *source, long *block)
 {
-	memcpy(block, source->block, sizeof(source->block));
+	memcpy(block, source->smoothing, sizeof(source->smoothing));
 	return true;
 }
 
@@ -580,7 +580,7 @@ bool c_object_type_definition::v34(long state_size, s_entity_data *source, long 
 // @retail 0x9dcd0
 void c_object_type_definition::v35(long state_size, s_entity_data *state, long *block)
 {
-	memcpy(state->block, block, sizeof(state->block));
+	memcpy(state->smoothing, block, sizeof(state->smoothing));
 }
 
 /* Objects without a type of their own: crates, and scenery whose model has damage regions or joints. The

@@ -3,13 +3,6 @@
 #ifndef SIMULATION_PLAYER_CONTROL_ENCODING_H
 #define SIMULATION_PLAYER_CONTROL_ENCODING_H
 
-struct s_bitstream;
-struct s_player_object_motion;
-struct s_aim_target_result;
-struct s_simulation_control_packet;
-union point3f;
-union vector3f;
-
 enum
 {
 	k_scenario_object_name_bits = 9,
@@ -21,6 +14,13 @@ enum
 #define k_motion_minimum_speed 0.03f
 #define k_motion_maximum_speed 350.0f
 #define k_motion_maximum_angular_speed 30.0f
+
+struct s_bitstream;
+struct s_player_object_motion;
+struct s_aim_target_result;
+struct s_simulation_control_packet;
+union point3f;
+union vector3f;
 
 /* The scenario's sorted list of the definitions that messages can name. */
 struct s_object_name_scenario_view
@@ -34,19 +34,20 @@ struct s_object_name_scenario_view
    definition is absent or missing from the list. */
 void __fastcall scenario_object_name_encode(long object_name, s_bitstream *stream);
 
-/* Reads the position, axes and velocities of a player's object from a bit stream; false if they are not
-   valid. The identifier is that of its simulation entity, 10 bits of index and 4 bits of salt. */
+/* Reads the entity identifier, world pose and velocities. Returns false for NONE, nonfinite position
+   or velocities, or axes that fail the unit length and perpendicularity checks. */
 bool __fastcall simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *state);
 
 /* An absent target leaves both strengths at zero and the entity and marker at NONE. For a present target
    the reader checks only for NONE. The 10 index bits and 4 salt bits cannot form that all-ones value. */
 bool __fastcall simulation_read_aim_target(s_bitstream *stream, s_aim_target_result *state);
 
-/* The console sends targets with positive strength. On PC two zero strengths mean tracking only. */
+/* An entity is required. The console sends any positive strength. The PC sends two zero strengths for
+   tracking alone and omits other targets unless a strength exceeds half a quantization step. */
 void __fastcall simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream);
 
-/* Writes the position, axes and velocities of a player's object to a bit stream. The velocities are
-   shortened to the longest that the encoding holds, 350 for the linear and 30 for the angular one. */
+/* Writes the entity and world pose. Caps linear speed at 350 world units per second and angular speed
+   at 30 radians per second. */
 void __fastcall simulation_write_player_motion(s_bitstream *stream, s_player_object_motion const *state);
 
 /* Reads the controls and optional aim target. The input check rejects invalid facing, movement, flags or
@@ -57,7 +58,8 @@ bool __fastcall simulation_read_player_control(s_bitstream *stream, s_simulation
    in which simulation_read_player_control reads them. */
 void __fastcall simulation_write_player_control(s_bitstream *stream, s_simulation_control_packet const *state);
 
-/* Adds velocity corrections from the transform that takes the current placement to the desired one. */
+/* Adds bounded corrections to the supplied velocities to steer toward the desired world pose. Writes
+   both results without moving the object. */
 void __fastcall object_steer_towards_placement(
 	long object_index, point3f const *position, vector3f const *forward, vector3f const *up,
 	vector3f const *linear_velocity, vector3f const *angular_velocity, vector3f *linear_result,
