@@ -393,7 +393,7 @@ plan_route:
 	route->path_destination = final_point;
 	route->path_start_output_index = NONE;
 	route->path_destination_sector_index = NONE;
-	route->path_index = false;
+	route->path_index = 0;
 	route->path_destination_gap = 0.0f;
 	bool is_found;
 

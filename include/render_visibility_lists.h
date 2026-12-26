@@ -29,7 +29,7 @@ struct s_geometry_visibility_list;
 struct s_light_shape;
 struct s_object_render_batch;
 
-extern void *g_placement_visible_node_count;  /* count of cells, stored as a pointer */
+extern long g_placement_visible_node_count;
 extern bool g_decal_color_pending;
 extern byte g_decal_current_color[sizeof(dword)];  /* packed vertex color */
 extern long g_render_world_view_count;

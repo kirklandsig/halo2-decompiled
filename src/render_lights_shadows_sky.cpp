@@ -2012,7 +2012,7 @@ void __stdcall placement_octree_find_visible(s_placement_table_view const *tree,
 	upper = center->z + radius;
 	if (original.z1 > upper)
 		bounds.z1 = upper;
-	g_placement_visible_node_count = NULL;
+	g_placement_visible_node_count = 0;
 	if (tree->node_count > 0)
 	{
 		// Half the width of the whole tree
@@ -2040,12 +2040,12 @@ void c_octree_radius_view_ab::octree_gather_visible_leaves(short index, plane3f 
 	{
 		if (cube_is_outside_planes(planes, center, radius))
 			return;
-		long count = (long)g_placement_visible_node_count;
+		long count = g_placement_visible_node_count;
 		if (count < k_placement_visible_cell_limit)
 		{
 			g_placement_visible_cells[count].node = index;
 			g_placement_visible_cells[count].center = *center;
-			g_placement_visible_node_count = (void *)(count + 1);
+			g_placement_visible_node_count = count + 1;
 		}
 		return;
 	}
@@ -2911,7 +2911,7 @@ void placement_submit_visible(void)
 		dword value;
 		struct { dword cell_index : 8; dword record : 22; dword distance : 2; } fields;
 	} handle;
-	for (long cell_index = 0; cell_index < (long)g_placement_visible_node_count; ++cell_index)
+	for (long cell_index = 0; cell_index < g_placement_visible_node_count; ++cell_index)
 	{
 		s_octree_output *node = &g_placement_visible_cells[cell_index];
 		s_placement_node const *range = TABLE_ENTRY(s_placement_node const, table->nodes, node->node);

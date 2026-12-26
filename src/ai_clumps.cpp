@@ -1301,8 +1301,8 @@ void clump_prop_initialize(s_ai_prop *prop, short type, long object_index, s_clu
 	prop->damage_dealt = 0.0f;
 	prop->damage_taken = 0.0f;
 	prop->is_body_claimed = false;
-	prop->history_count = false;
-	prop->history_index = false;
+	prop->history_count = 0;
+	prop->history_index = 0;
 	prop->is_allegiance_announcement_pending = false;
 	prop->was_enemy_seen = false;
 	prop->was_search_start_announced = false;

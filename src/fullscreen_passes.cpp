@@ -147,10 +147,10 @@ void render_context_initialize(s_shader_input_context *context)
 	s_lighting_record *light = &context->lighting;
 	context->object_index = NONE;
 	context->node_matrices_index = NONE;
-	context->tint_count = false;
+	context->tint_count = 0;
 	context->read_function_value = NULL;
-	context->overlay_opacity = false;
-	context->camouflage = false;
+	context->overlay_opacity = 0;
+	context->camouflage = 0;
 	light->ambient_color_vector.i = 0.09f;
 	light->primary_color_vector.i = 0.12f;
 	light->secondary_color_vector.i = 0.09f;

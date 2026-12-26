@@ -64,7 +64,7 @@
 #include "object_lighting_cache.h"
 #include "decal_render_state.h"
 
-void *g_placement_visible_node_count;
+long g_placement_visible_node_count;
 
 __declspec(noinline) void decal_vertex_cache_new_frame(void);
 
