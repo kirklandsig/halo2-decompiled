@@ -106,7 +106,7 @@ struct s_ctf_globals_update
 		s_long_triple triples[k_planter_triple_count];
 		long bomb_placers[k_objective_slot_count];
 	};
-	byte unknown80;
+	byte unknown80;  /* Cleared at startup, never sent or read. */
 	byte unknown81[3];
 };
 CHECK_OFFSET(s_ctf_globals_update, defensive_team, 0x24);

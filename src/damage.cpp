@@ -312,7 +312,7 @@ struct s_damage_region_accumulator
 	real base_damage;
 	real damage;
 	real shield_damage;
-	real unknown24;
+	real other_damage;  /* Counts alongside body damage but stays zero. */
 	real body_damage;
 	short constraints_to_break;
 	short constraints_to_loosen;
@@ -2429,6 +2429,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 		}
 		else
 		{
+			// Select all eligible joints or pick one by weight.
 			switch (permutation->constraint_action)
 			{
 			case _constraint_action_none:
@@ -3210,10 +3211,10 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 
 				// Record vitality on the first damaging step. Reaching the original target still replaces the material, and a zero-damage pass on its shield replaces both.
 				if (!recorded_vitality &&
-					(accumulator.shield_damage > k_real_epsilon || accumulator.unknown24 > k_real_epsilon ||
+					(accumulator.shield_damage > k_real_epsilon || accumulator.other_damage > k_real_epsilon ||
 						accumulator.body_damage > k_real_epsilon))
 				{
-					if (accumulator.shield_damage > MAX(accumulator.body_damage, accumulator.unknown24))
+					if (accumulator.shield_damage > MAX(accumulator.body_damage, accumulator.other_damage))
 					{
 						event->material_index = accumulator.vitality_settings->shield_material_index;
 						event->remaining_vitality = object->shield_vitality;
@@ -3551,12 +3552,14 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 				break;
 			}
 
+			// Stop at cover so the ray cannot start behind it.
 			collision_trace_line(k_collision_damage_mask, &event->origin, &offset, damage_object_root(object_index),
 				event->ignored_object_index,
 				&collision);
 
 			point3f start = collision.point;
 
+			// One clear path lets the blast reach the unit.
 			result = collision_test_points((k_collision_damage_mask | k_collision_any_hit_flag), &start, point,
 				damage_object_root(object_index),
 				event->ignored_object_index, &collision);
@@ -3875,6 +3878,7 @@ bool object_advance_timers(long object_index)
 
 						recharge = game_get_allegiance_modifier(_allegiance_recharge, team) * recharge;
 					}
+					// Play the recharge effect only when the shield starts recovering.
 					if (TEST_FIELD_BIT(object->damage_flags.shield_depleted))
 					{
 						word_flags_set(&object->damage_flags_word, _damage_object_flag_shield_depleted_bit, false);
@@ -3906,6 +3910,7 @@ bool object_advance_timers(long object_index)
 				}
 				else
 				{
+					// Clients wait for the host to end shield stun.
 					if (!game_is_distributed_client() && stun_ticks != k_permanent_shield_stun)
 					{
 						object->shield_stun_ticks = stun_ticks - 1;

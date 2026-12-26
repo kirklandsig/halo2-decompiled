@@ -620,6 +620,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 				{
 					break;
 				}
+				// The point type decides which movements the camera follows.
 				object_get_root_matrix(object_index, &command->object_matrix);
 				switch (camera->point.type)
 				{
@@ -656,6 +657,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 				}
 				command->flags |= k_camera_command_uses_object_matrix_flag;
 			}
+			// Slower game speeds stretch the trip to the camera point.
 			command->timer = time_scale != 0.0f ? game_ticks_to_seconds(camera->ticks) / time_scale : 0.0f;
 			command->forward = camera->forward;
 			command->up = camera->up;
@@ -696,6 +698,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 		break;
 	case _camera_scripting_mode_pan:
 		{
+			// The same fraction controls both travel and turn during a pan.
 			real t = camera_velocity_profile_evaluate(&camera->pan.profile, g_game_time_globals->game_time - camera->pan.start_time);
 			quaternionf rotation;
 
@@ -724,6 +727,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 		break;
 	case _camera_scripting_mode_animation:
 		{
+			// Follow the animated path even through walls.
 			transform4x3f matrix;
 			real seconds;
 
@@ -741,6 +745,7 @@ void __stdcall camera_scripting_on_director_update(long unused_camera_state, lon
 		break;
 	case _camera_scripting_mode_first_person:
 		{
+			// A vehicle seat can override the unit's view.
 			long object_index = camera_scripting_get_first_person_unit();
 
 			if (object_index != NONE)

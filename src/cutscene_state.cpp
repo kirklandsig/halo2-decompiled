@@ -120,6 +120,7 @@ void cutscene_update(void)
 	if (state)
 	{
 		s_scenario_titles_view *scenario = (s_scenario_titles_view *)g_scenario;
+		// The same fade controls bar height and opacity.
 		if (state->shows_letterbox || state->letterbox_fade > 0.0f)
 		{
 			real fade;
@@ -144,6 +145,7 @@ void cutscene_update(void)
 			state->letterbox_fade = fade;
 		}
 
+		// Delayed titles count up from negative ticks.
 		s_title_state *title = state->titles;
 		long count = k_cutscene_title_slot_count;
 		do
@@ -154,6 +156,7 @@ void cutscene_update(void)
 			{
 				s_cutscene_title_definition *definition = &scenario->titles[index];
 				title->ticks++;
+				// Free the slot when the title finishes fading out.
 				real duration = definition->fade_out_time + definition->fade_out_start_time;
 				if (title->ticks * game_time->seconds_per_tick >= duration)
 				{
