@@ -1,4 +1,4 @@
-/* How actors claim and remember firing positions, choose a landing or perch, and rank props for tracking. */
+/* How actors claim and remember firing positions, and choose a landing or perch. */
 
 #ifndef FIRING_POSITION_OWNERSHIP_H
 #define FIRING_POSITION_OWNERSHIP_H

@@ -1,4 +1,4 @@
-/* Weapon target locks, homing for charged shots and the lifetime of the map's device groups. */
+/* Weapon target locks and homing for charged shots. */
 
 #ifndef WEAPON_TARGET_LOCK_H
 #define WEAPON_TARGET_LOCK_H

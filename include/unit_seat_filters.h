@@ -1,5 +1,4 @@
-/* Squads choose seats by type. Scripts filter seats by controls and occupancy. Swarms supply
-   launch velocity and handle the end of a creature animation. */
+/* Squads choose seats by type. Scripts filter seats by controls and occupancy. */
 
 #ifndef UNIT_SEAT_FILTERS_H
 #define UNIT_SEAT_FILTERS_H

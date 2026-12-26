@@ -1,5 +1,4 @@
-/* Actors searching together share the latest sighting and a time limit. Retreat triggers can name a threat,
-   request a callout, prompt a rally or plan a grenade throw. */
+/* Actors searching together share the latest sighting and a time limit. */
 
 #ifndef ACTOR_BEHAVIOR_JOINT_SEARCH_H
 #define ACTOR_BEHAVIOR_JOINT_SEARCH_H

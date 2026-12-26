@@ -1,4 +1,4 @@
-/* Melee lunges, the motion and support of fallen bipeds, and the kill volumes that cause fatal falls. */
+/* Melee lunges, and the motion and support of fallen bipeds. */
 
 #ifndef BIPED_LUNGE_AND_RAGDOLL_H
 #define BIPED_LUNGE_AND_RAGDOLL_H

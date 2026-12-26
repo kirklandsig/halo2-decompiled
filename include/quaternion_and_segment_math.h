@@ -1,5 +1,4 @@
-/* Rotation blends and transforms, distances and intersections for lines, triangles and boxes.
-   The language code and console region also come from this part of the game. */
+/* Rotation blends and transforms, distances and intersections for lines, triangles and boxes. */
 
 #ifndef QUATERNION_AND_SEGMENT_MATH_H
 #define QUATERNION_AND_SEGMENT_MATH_H

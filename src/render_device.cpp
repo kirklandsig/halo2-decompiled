@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // The core of the renderer manages the graphics device, frame buffers, shaders, texture stages and render targets.
 // It builds the render queues and draws transparent items, lens flares, sprites, light beams, weather,
-// placed models and quads, screen effects, interface quads and text. It also has the active network session lookup.
+// placed models and quads, screen effects, interface quads and text.
 // Start at render_device_initialize at the end for setup and render_view_draw_scene just above it for drawing.
 
 #include "tag_groups.h"

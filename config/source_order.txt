@@ -1383,6 +1383,7 @@ havok_agent_table_register.cpp
 havok_dispatcher_alternate_types.cpp
 havok_collision_dispatcher_setup.cpp
 havok_dispatcher_type_hierarchy.cpp
+havok_dispatcher_destruction.cpp
 havok_shape_type_names.cpp
 havok_wrapped_child_agent.cpp
 havok_bounding_volume_agent.cpp

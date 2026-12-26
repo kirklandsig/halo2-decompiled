@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
 /* The mute lists that the online service keeps for each signed-in user: reading them, changing them and
-   looking a player up. The file also holds a few short queries on the state of a game session. */
+   looking a player up. */
 
 #include "base_definitions.h"
 #include <xtl.h>

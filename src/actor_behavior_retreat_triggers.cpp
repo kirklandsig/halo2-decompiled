@@ -17,6 +17,7 @@
 #include "vector_magnitudes.h"
 #include "random_fraction.h"
 #include "actor_grenade_preparation.h"
+#include "ai_clump_iterators.h"
 
 enum
 {
@@ -36,20 +37,6 @@ enum
 
 short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot *slot);
-
-// The current and next actor indices are passed separately to match the original's code.
-// clump_next_member takes an iterator record.
-static inline s_actor_view *actor_search_next_clump_member(long &next, long &current)
-{
-	s_actor_view *member = NULL;
-	if (next != NONE)
-	{
-		member = actor_get(next);
-		current = next;
-		next = member->next_index;
-	}
-	return member;
-}
 
 // Requests a retreat while the actor's weapon is overheated.
 // @retail 0x1b4f60

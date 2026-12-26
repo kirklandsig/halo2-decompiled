@@ -1,5 +1,4 @@
-/* Global materials select sounds and effects for surface contacts and supply damage materials. Scripts also
-   query the first local player's look angle here. */
+/* Global materials select sounds and effects for surface contacts and supply damage materials. */
 
 #ifndef MATERIAL_IMPACT_RESPONSE_H
 #define MATERIAL_IMPACT_RESPONSE_H

@@ -1,7 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
 // Actors in a joint search share the latest sighting and a time limit. Start at actor_behavior_joint_search_join.
-// Retreat triggers can pass a threat and a line of dialogue to the retreat group.
-// During a retreat, one trigger tries to plan a grenade throw and another requests a rally when retreat is blocked.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -18,6 +16,7 @@
 #include "actor_props.h"
 #include "actor_object_knowledge.h"
 #include "layout_checks.h"
+#include "ai_clump_iterators.h"
 
 enum
 {
@@ -335,20 +334,6 @@ short __stdcall actor_behavior_joint_search_choose(long actor_index, short level
 	return result;
 }
 #pragma inline_depth()
-
-// The current and next actor indices are passed separately to match the original's code.
-// clump_next_member takes an iterator record.
-static inline s_actor_view *actor_search_next_clump_member(long &next, long &current)
-{
-	s_actor_view *member = NULL;
-	if (next != NONE)
-	{
-		member = actor_get(next);
-		current = next;
-		next = member->next_index;
-	}
-	return member;
-}
 
 // Returns the number of other clump members added as candidates for a search invitation.
 // Even a failed addition can displace an existing invitation.

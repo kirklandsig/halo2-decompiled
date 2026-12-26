@@ -1,5 +1,4 @@
-/* The simulation estimates how many bits the smallest pending match update needs. Object updates
-   look up damage settings in the model. */
+/* The simulation estimates how many bits the smallest pending match update needs. */
 
 #ifndef SIMULATION_UPDATE_MINIMUM_SIZE_H
 #define SIMULATION_UPDATE_MINIMUM_SIZE_H

@@ -1,4 +1,4 @@
-/* Script object lists share a pool of links to objects. A separate helper fits a sphere around points. */
+/* Script object lists share a pool of links to objects. */
 
 #ifndef OBJECT_LIST_STORAGE_H
 #define OBJECT_LIST_STORAGE_H

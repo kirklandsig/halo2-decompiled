@@ -1,5 +1,4 @@
-/* Samples light at a surface or around an object and builds the lights used to draw it.
-   Also walks the riders of a unit and updates its aim, weapons and animation sound. */
+/* Samples light at a surface or around an object and builds the lights used to draw it. */
 
 #ifndef OBJECT_SURFACE_LIGHTING_H
 #define OBJECT_SURFACE_LIGHTING_H

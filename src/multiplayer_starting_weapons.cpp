@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scenario rules and game variants determine a player's starting weapons and grenade counts.
-   Map items and vehicles also use weighted choices from collections.
-   A scrolling band marks the edge of a hill or goal area. */
+   Map items and vehicles also use weighted choices from collections. */
 
 #include "base_definitions.h"
 #include "object_datum.h"

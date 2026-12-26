@@ -14,6 +14,7 @@
 #include "quaternion_and_segment_math.h"
 #include "vocalization_selection.h"
 #include "structure_geometry.h"
+#include "value_limits.h"
 
 enum
 {
@@ -104,11 +105,6 @@ bool level_wind_sample_location(byte const *location, real const *position, byte
 static inline real random_step(void)
 {
 	return random_index(&g_random_seeds->seed, 2) ? k_wind_random_step : -k_wind_random_step;
-}
-
-static inline real pin_real(real sample, real lower, real upper)
-{
-	return sample < lower ? lower : (sample > upper ? upper : sample);
 }
 
 // Advances the wind by one update: moves the noise on and lets the strength, yaw and pitch of each source

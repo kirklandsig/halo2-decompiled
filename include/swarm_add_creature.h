@@ -1,4 +1,4 @@
-/* Adding a creature to a swarm and sorting transparent materials for drawing. */
+/* Adding a creature to a swarm. */
 
 #ifndef SWARM_ADD_CREATURE_H
 #define SWARM_ADD_CREATURE_H

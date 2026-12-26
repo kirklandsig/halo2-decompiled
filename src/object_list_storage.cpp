@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Script object lists share a pool of links to objects. This file also computes a bounding sphere
-   for a set of points. */
+/* Script object lists share a pool of links to objects. */
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include "globals.h"

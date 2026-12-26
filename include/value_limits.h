@@ -10,4 +10,9 @@
 /* A value that is not a number passes through. */
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
+static inline real pin_real(real sample, real lower, real upper)
+{
+	return sample < lower ? lower : (sample > upper ? upper : sample);
+}
+
 #endif

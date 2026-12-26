@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Moves a character along with its animation instead of by its controls (the physics modes 4 and 5): the
-   velocity that keeps the body where the animation has it, and the checks on how far it strays. Also the
-   point that an actor aims from. */
+   velocity that keeps the body where the animation has it, and the checks on how far it strays. */
 
 #include "base_definitions.h"
 #include "globals.h"

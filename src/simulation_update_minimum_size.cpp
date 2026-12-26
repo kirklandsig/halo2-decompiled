@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The size of the smallest part of an update that waits to be sent, for the state of a multiplayer match and
    for the state that all objects share. The network code gets this size together with the relevance of the
-   update. Also finds the damage info of an object's model. */
+   update. */
 
 #include "base_definitions.h"
 #include "globals.h"

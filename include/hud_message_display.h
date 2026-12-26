@@ -1,5 +1,5 @@
 /* Each local player has a prompt, four message slots and a timed event line. All players share
-   the tutorial, timed map message and countdown. Widget delegates pass input to registered listeners. */
+   the tutorial, timed map message and countdown. */
 
 #ifndef HUD_MESSAGE_DISPLAY_H
 #define HUD_MESSAGE_DISPLAY_H

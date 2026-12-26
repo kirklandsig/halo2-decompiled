@@ -11906,8 +11906,8 @@ va,size,owner,style,evidence,name,object,calls,source,status
 002e5e70,294,third:havok,speed,a16 pad,,,002d91d0 002e5990 002e5ce0 002e5d50,src/havok_dispatcher_alternate_types.cpp,matched
 002e5fa0,37,third:havok,speed,a16 pad,,,,src/havok_registration_cleanup.cpp,matched
 002e5fd0,162,third:havok,speed,a16 pad,,,002e5990,src/havok_collision_dispatcher_setup.cpp,matched
-002e6080,209,third:havok,speed,a16 pad,,,,src/havok_dispatcher_type_hierarchy.cpp,matched
-002e6160,40,third:havok,speed,a16 pad,,,002e6080,src/havok_dispatcher_type_hierarchy.cpp,matched
+002e6080,209,third:havok,speed,a16 pad,,,,src/havok_dispatcher_destruction.cpp,matched
+002e6160,40,third:havok,speed,a16 pad,,,002e6080,src/havok_dispatcher_destruction.cpp,matched
 002e6190,139,third:havok,speed,a16 pad,,,002e5e70,src/havok_dispatcher_type_hierarchy.cpp,matched
 002e6220,348,third:havok,speed,a16 pad,,,,src/havok_shape_type_names.cpp,matched
 002e6380,7,third:havok,speed,a16 pad,,,,src/havok_wrapped_child_agent.cpp,matched
@@ -12926,7 +12926,7 @@ va,size,owner,style,evidence,name,object,calls,source,status
 0031ac20,94,third:havok,speed,a16 pad ebp,,,002da9a0,src/havok_diagonal_motion_inertia.cpp,matched
 0031ac80,18,third:havok,speed,a16 pad,,,,src/havok_diagonal_motion_inertia.cpp,matched
 0031aca0,35,third:havok,speed,a16 pad ebp,,,,src/havok_diagonal_motion_inertia.cpp,matched
-0031acd0,115,third:havok,speed,a16 pad ebp,,,,src/havok_diagonal_motion_sweep.cpp,matched
+0031acd0,115,third:havok,speed,a16 pad ebp,,,,src/havok_diagonal_motion_inertia.cpp,matched
 0031ad50,45,third:havok,speed,a16 pad ebp,,,,src/havok_diagonal_motion_inertia.cpp,matched
 0031ad80,109,third:havok,speed,a16 pad ebp,,,003114d0,src/havok_diagonal_motion_init.cpp,matched
 0031adf0,71,third:havok,speed,a16 pad,,,,src/havok_diagonal_motion_inertia.cpp,matched

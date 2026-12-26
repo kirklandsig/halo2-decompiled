@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Global materials determine which sounds and effects play when objects touch a surface.
    Materials can inherit responses from their parents. Start at material_effects_play, near the end.
-   This file also finds an object's damage material and reads the first local player's look inversion and pitch. */
+   This file also finds an object's damage material. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"

@@ -1,5 +1,4 @@
-/* How bipeds and creatures change physics modes, test their footing and turn controls into motion.
-   Players also keep a short history of action requests. */
+/* How bipeds and creatures change physics modes, test their footing and turn controls into motion. */
 
 #ifndef CHARACTER_MOTION_AND_CONTACTS_H
 #define CHARACTER_MOTION_AND_CONTACTS_H

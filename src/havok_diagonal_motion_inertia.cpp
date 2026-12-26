@@ -3,8 +3,10 @@
 // and accumulate force and torque separately for the next velocity update.
 // A body's diagonal stores the three inverse principal moments of inertia and the inverse mass.
 // Rotating a diagonal tensor D into world space gives R * D * R^T, where R is the body's rotation.
+// Forces and torques add up here until the next update. A force beside the center of mass also gives a torque.
 #include "havok_diagonal_motion.h"
 #include "havok_constraint_builders.h"
+#include "havok_motion_force_view.h"
 
 static inline __m128 havok_inertia_broadcast_diagonal(float value)
 {
@@ -137,4 +139,23 @@ void c_havok_diagonal_inertia_motion::inertia_in_world_space(__m128 *out) const
 void c_havok_diagonal_inertia_motion::inverse_inertia_world(__m128 *out) const
 {
 	((c_havok_world_inertia_view const *)this)->havok_motion_get_world_inverse_inertia((s_havok_rotation_matrix *)out);
+}
+
+// The fourth component tells the next velocity update to apply the accumulated torque.
+// @retail 0x31acd0
+void c_havok_motion_force_view::add_force_at(__m128 const &added_force, __m128 const &point)
+{
+	force = _mm_add_ps(force, added_force);
+	__m128 const arm = _mm_sub_ps(point, world_centre_and_fraction);
+	__m128 const applied = added_force;
+	__m128 const moment = _mm_sub_ps(
+		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xc9), _mm_shuffle_ps(applied, applied, 0xd2)),
+		_mm_mul_ps(_mm_shuffle_ps(arm, arm, 0xd2), _mm_shuffle_ps(applied, applied, 0xc9)));
+	torque = _mm_add_ps(torque, moment);
+	havok_motion_as_vector(torque)(3) = 1.0f;
+}
+
+void c_havok_diagonal_inertia_motion::push_at(__m128 const &added_force, __m128 const &point)
+{
+	((c_havok_motion_force_view *)this)->add_force_at(added_force, point);
 }

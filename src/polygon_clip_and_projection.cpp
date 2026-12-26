@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Geometry helpers in space: clipping a polygon against a plane, bending a chain of two bones to a target,
-   and turning points in space into two coordinates and back by leaving out one axis. */
+/* Geometry helpers in space: clipping a polygon against a plane, and turning points in space into two coordinates and back by leaving out one axis. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"

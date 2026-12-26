@@ -1,6 +1,5 @@
 /* One actor leads a joint behavior and invites others. Each keeps a place in the joint
-   and a behavior slot of its own. Groups choose a child behavior for each participant.
-   Deleting an object clears its name from the sets of dynamic firing points it owns. */
+   and a behavior slot of its own. Groups choose a child behavior for each participant. */
 
 #ifndef AI_JOINT_BEHAVIORS_H
 #define AI_JOINT_BEHAVIORS_H

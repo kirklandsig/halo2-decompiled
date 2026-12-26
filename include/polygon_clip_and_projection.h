@@ -1,4 +1,4 @@
-/* Clipping polygons and projecting points onto a plane, and the reach of a two-bone chain. */
+/* Clipping polygons and projecting points onto a plane. */
 
 #ifndef POLYGON_CLIP_AND_PROJECTION_H
 #define POLYGON_CLIP_AND_PROJECTION_H

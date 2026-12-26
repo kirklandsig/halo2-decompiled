@@ -1,5 +1,4 @@
-/* The walkable sectors of the current structure BSP, their edges and the surfaces that join them.
-   Also how flying characters steer, bank and recover after a fall. */
+/* The walkable sectors of the current structure BSP, their edges and the surfaces that join them. */
 
 #ifndef PATHFINDING_SURFACES_H
 #define PATHFINDING_SURFACES_H

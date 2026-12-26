@@ -38168,3 +38168,4 @@ file	src/biped_lunge_and_ragdoll.cpp	src/kill_volumes.cpp
 file	src/havok_convex_search_initialization.cpp	src/havok_tree_leaf_walks.cpp
 file	src/havok_sweep_origin_shift.cpp	src/havok_sweep_sorting.cpp
 file	include/havok_sweep_origin_shift.h	include/havok_sweep_sorting.h
+file	src/havok_dispatcher_type_hierarchy.cpp	src/havok_dispatcher_destruction.cpp

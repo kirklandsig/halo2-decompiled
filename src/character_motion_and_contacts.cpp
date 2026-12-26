@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The physics modes of bipeds and creatures. Start at character_physics_set_mode for mode changes,
    character_physics_update_contacts for support and character_physics_initialize_movement_input for the
-   next move. character_physics_move.cpp computes the move. Also records the history of player requests. */
+   next move. character_physics_move.cpp computes the move. */
 
 #include "havok_components.h"
 #include "character_physics_records.h"

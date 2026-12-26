@@ -1,5 +1,4 @@
-/* Scenario rules and game variants determine starting weapons, grenade counts and map pickups.
-   Hills and objective sites use the same drawing routine for their boundaries. */
+/* Scenario rules and game variants determine starting weapons, grenade counts and map pickups. */
 
 #ifndef MULTIPLAYER_STARTING_WEAPONS_H
 #define MULTIPLAYER_STARTING_WEAPONS_H

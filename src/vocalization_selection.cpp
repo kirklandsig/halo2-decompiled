@@ -52,6 +52,7 @@
 #include "ai_joint_behaviors.h"
 #include "command_scripts.h"
 #include "object_tag_definitions.h"
+#include "value_limits.h"
 #if GAME_BUILD
 #endif
 
@@ -526,11 +527,6 @@ bool vocalization_queue_insert(s_vocalization_queue *owner, long node_index)
 
 #if GAME_BUILD
 #endif
-
-static inline real pin_real(real sample, real lower, real upper)
-{
-	return sample < lower ? lower : (sample > upper ? upper : sample);
-}
 
 /* Returns the next player or NULL after the last. */
 static __forceinline s_player_datum *vocalization_next_player(s_data_datum_iterator *iterator)

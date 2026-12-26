@@ -59,21 +59,15 @@ enum
 #define k_behavior_state_passenger_shift 2
 #define k_behavior_state_movement_bit_shift 10
 
-struct s_aim_object
+struct s_behavior_object
 {
 	long definition_index;
-	dword visibility_flags;
-	byte unknown08[0x2b0 - 8];
-	real camouflage_strength;
 };
 
-struct s_aim_object_header
+struct s_behavior_object_header
 {
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	s_aim_object *object;
+	byte unknown00[8];
+	s_behavior_object *object;
 };
 
 struct s_definition_view
@@ -93,7 +87,7 @@ struct s_type_mask_definition
 	dword enabled_types[k_behavior_type_mask_words];
 };
 
-#define OBJECT_HEADER(index) (&((s_aim_object_header *)g_object_headers->data)[(index) & 0xffff])
+#define OBJECT_HEADER(index) (&((s_behavior_object_header *)g_object_headers->data)[(index) & 0xffff])
 
 /* The behaviors requested for each group in this decision step: up to three rows with one entry for each
    group, how many of them a group has, and one bit for each group that has any. */
@@ -627,7 +621,7 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 
 	if (owner->vehicle_index != NONE && !owner->is_in_boarding_seat)
 	{
-		s_aim_object *object = OBJECT_HEADER(owner->vehicle_index)->object;
+		s_behavior_object *object = OBJECT_HEADER(owner->vehicle_index)->object;
 		s_tag_element *element = actor_get_character_vehicle_entry(owner_index, object->definition_index);
 
 		if (element && element->tag_index != NONE)

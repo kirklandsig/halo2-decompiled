@@ -1,37 +1,9 @@
 // @flags /O2 /GL- /GX
 // The dispatcher groups shape types that can share collision handlers.
-// It also holds a reference to each response object in its table.
 
 #include "havok_shape_type_names.h"
 #include "havok_agent_table.h"
 #include "havok_dispatcher_type_hierarchy.h"
-
-enum
-{
-	k_havok_response_type_count = 8
-};
-
-// Each occupied slot releases one reference, even when several slots share an object.
-// @retail 0x2e6160 deleting
-// @retail 0x2e6080
-s_havok_collision_dispatcher::~s_havok_collision_dispatcher()
-{
-	for (int i = 0; i < k_havok_response_type_count; i++)
-	{
-		for (int j = 0; j < k_havok_response_type_count; j++)
-		{
-			c_sized_reference_base *object = response_objects[i][j];
-			if (object)
-			{
-				object->reference_count--;
-				if (object->reference_count == 0)
-				{
-					delete object;
-				}
-			}
-		}
-	}
-}
 
 // The default alternatives include convex shapes, collections, trees and height fields.
 // @retail 0x2e6190
