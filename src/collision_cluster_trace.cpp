@@ -77,7 +77,7 @@ struct s_havok_ray_body
 	long key;
 	s_havok_body_placement *placement;
 	long parent;
-	long field_10;
+	long sweep_box_index;
 	long broadphase_key;
 	long broadphase_type;
 	long collision_filter;
@@ -106,7 +106,7 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 		ray.filter = 0;
 		body.parent = 0;
 		body.key = NONE;
-		body.field_10 = 0;
+		body.sweep_box_index = 0;
 		body.broadphase_type = 0;
 		body.broadphase_key = 0;
 		body.collision_filter = 0;

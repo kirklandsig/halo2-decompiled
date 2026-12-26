@@ -128,12 +128,14 @@ color3f *hue_to_red_green_blue(const hsv3f *hsv, color3f *rgb)
 {
 	real scaled_hue = hsv->hue * k_hue_sector_count;
 
+	// With no saturation, every hue gives the same gray.
 	if (hsv->saturation == 0.0f)
 	{
 		rgb->red = rgb->green = rgb->blue = hsv->value;
 	}
 	else
 	{
+		// Each sixth of the color wheel changes just one channel.
 		long sector = (long)scaled_hue;
 		real sector_fraction;
 		if ((real)sector > scaled_hue)
@@ -141,6 +143,7 @@ color3f *hue_to_red_green_blue(const hsv3f *hsv, color3f *rgb)
 			sector--;
 		}
 		sector_fraction = scaled_hue - (real)sector;
+		// Saturation sets how far that channel can fall below the brightest.
 		real minimum_channel = (1.0f - hsv->saturation) * hsv->value;
 		real falling_channel = (1.0f - hsv->saturation * sector_fraction) * hsv->value;
 		real rising_channel = (1.0f - (1.0f - sector_fraction) * hsv->saturation) * hsv->value;
