@@ -225,17 +225,19 @@ the television to stretch them to 16:9. **These six places are all it changes:**
 | `cutscene_letterbox_get_rectangles` | cutscene_state.cpp | leaves out a cutscene's black bars (an eighth of the height each), but not in the menus' scenario |
 | `render_draw_game_views` | render_frame_views.cpp | two players side by side, not one above the other; never in the menus' scenario |
 | `new_hud_get_layout_size` | new_hud_state_and_layouts.cpp | the HUD of a small window takes the smallest of its three sizes where it would take the middle one (mode 3) |
-| `water_update_transform` | render_queue.cpp | the sheet of water reaches half as far again to the sides, where the level's own sheet is narrower than that; in the port to the picture's edges (below) |
+| `water_update_transform` | render_queue.cpp | the sheet of water reaches half as far again to the sides, where the level's own sheet is narrower than that (in the port, with either setting, to the view's edges: below) |
 
 What is left out of the drawing follows the projection (`view_compute_projection_matrices`, `planar_camera_from_view`,
 `frustum_build_from_camera`), so the wide setting covers it. **HUD, menus, text, screen effects and films are not
 covered**: they are placed in dots of the 640 by 480 picture and come out a third wider than they are high.
 
-**The sheet of water is the one place where the port asks for more than the console.** `water_update_transform` asks for
-1.5 times the shape of the picture, without the safe area's margins; with them the picture reaches 1.57 times. Where a
-level's own sheet lies between the two, the sea ended up to 7 of the 640 dots short of both sides. A television cut that
-off; a PC's display shows it. So with the wide setting the port takes the projection's own edges (`GAME_BUILD` in the
-source). The 4:3 picture is as it was: no level's sheet is too narrow for it.
+**The sheet of water is the one place where the port asks for more than the console.** `water_update_transform` widens
+a level's sheet by the shape of the view, without the safe area's margins, and the view shows them. Where the level's own
+sheet lies between the two, the sea ended short of the view's sides: with the wide setting up to 7 of the 640 dots, and 29 of
+the 320 in a quarter window; in the 4:3 picture 25 dots in a window as wide as the screen and half as high (two players,
+and the first of three). A television cut that off; a PC's display shows it. So the port takes the projection's own edges
+as well (`GAME_BUILD` in the source), whatever the setting. No level's sheet is too narrow for the 4:3 picture of one
+player or for a quarter of it, so these are as they were (`console_results/water_sheet.cpp`).
 
 A picture that is itself wide (more dots across, square dots) is another thing: `render_camera_get_projection_terms`
 takes the shape from the window already, so with the setting on the view would be 4/3 too wide. It needs the setting's
@@ -326,7 +328,7 @@ with the picture's own shape there, the view would lose height in place of gaini
 | `camera_build_first_person_command`, `camera_apply_player_look`, `camera_follow_update`, `camera_free_on_update`, `camera_orbit_on_update`, `camera_spectator_initialize`, `camera_spectator_on_update`, `camera_scripting_on_director_update` | unit_cameras.cpp, camera_free_and_orbit.cpp, camera_director_and_spectator.cpp, cutscene_camera_motion.cpp | the angles of the other cameras (free, following, dead, cutscene) | leave the cutscene's as it is: the scenes are made for it |
 | `view_camera_from_placement` | view_projection_and_weather.cpp | the angle where there is no camera, `g_view_default_horizontal_fov` with 3/4 as a number; the windows' factors | - |
 | `layered_fog_update`, `weather_fog_layers_update` | view_projection_and_weather.cpp, render_lights_shadows_sky.cpp | layers of weather and fog sized by the angle's tangent | - (they follow) |
-| `water_update_transform` | render_queue.cpp | the sheet of water; half the angle counts up to 0.78 (44.7 degrees) | above it the sheet ends inside the picture |
+| `water_update_transform` | render_queue.cpp | the sheet of water; half the angle counts up to 0.78 (44.7 degrees) | - (the port goes by the view's edges as well) |
 | `object_render_batch_setup`, `object_choose_detail_level` | object_render_setup.cpp, render_lights_shadows_sky.cpp | which model by distance times `g_render_view_storage.camera.scale`, the angle's scale | a wider angle takes coarser models nearer, as it should |
 
 The hand and weapon in the player's view go through the same projection, so a wider angle makes them smaller and shows
@@ -431,7 +433,7 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 |---|---|
 | `python3 port/compat/update_rate_test.py` | the second table. Without game data: that it finds a function of each kind in a small program of its own, and that each function the two tables name is in the game's source |
 | `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the game's start-up code matters in a linked program |
-| `python3 port/compat/console_results_test.py` | the game's own functions against the console's numbers: 68 places where this compiler, a PC or a slip in the source could give another result. Each is a file of `console_results/` that says what can go wrong; its name runs it alone |
+| `python3 port/compat/console_results_test.py` | the game's own functions against the console's numbers: 69 places where this compiler, a PC or a slip in the source could give another result. Each is a file of `console_results/` that says what can go wrong; its name runs it alone |
 | `python3 port/compat/two_forms_test.py` | the functions with a part of their own under `GAME_BUILD`, in `two_forms/`: with it they give the console's numbers, and each file says whether they would without it |
 | `python3 port/compat/evaluation_order_test.py` | every expression of the game's source whose parts C++ leaves unordered, each part followed through the functions it calls: that no part writes what another one reads. It builds nothing and takes about a minute. A place it names needs the console's order written out under `GAME_BUILD`, or a row in its `KNOWN` with the reason why the order does not matter |
 | `python3 port/compat/same_code.py COMMIT` | nothing by itself: it builds every game file from COMMIT's source and from this one, with the player's flags, and names each function whose code differs, with the new names carried over; files in which nothing but comments changed, and nothing in the headers they reach, are left out (`--all` takes them too) (`docs/RENAMES.tsv`; one that is not listed there is known by its code). For a clean-up that is to change no behaviour: the console's checker does not see the lines under `GAME_BUILD`. About two minutes; it checks itself first |

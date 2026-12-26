@@ -1121,10 +1121,9 @@ void water_update_transform(s_water_plane_view const *state)
 	real half_angle = MIN(g_frame_storage.camera.angle * 0.5f, 0.7806857824325562f);
 	real view_tangent = tanf(half_angle) * aspect;
 #if GAME_BUILD
-	/* The sum above leaves out the screen's margins, which a television hid and a PC's display shows. In the wide
-	   picture the mesh reaches the left and right edges of the view as well. */
-	if (render_is_widescreen())
-		view_tangent = MAX(view_tangent, MAX(0.0f - g_frame_storage.view_left_edge, g_frame_storage.view_right_edge));
+	/* The sum above leaves out the screen's margins, which a television hid and a PC's display shows. So the mesh
+	   reaches the left and right edges of the view as well, whatever the view's shape. */
+	view_tangent = MAX(view_tangent, MAX(0.0f - g_frame_storage.view_left_edge, g_frame_storage.view_right_edge));
 #endif
 	real width_scale = MAX(view_tangent / tangent, 1.0f);
 	if (1.0f < width_scale) width_scale *= 1.13f;
