@@ -345,7 +345,7 @@ void __stdcall unit_get_aim_origin(
 void __fastcall unit_cause_area_damage(long unit_index, short type);
 
 bool __stdcall vehicle_seat_can_take_unit(
-	long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *grouped);
+	long unit_index, long vehicle_index, short seat_index, long *blocker_index, bool *is_boarding_seat);
 
 /* Sets up a new unit: its fields, its three blocks of extra memory (out_of_memory if there is no room),
    its grenades, animation and eye nodes. */

@@ -6,10 +6,20 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+// The second barrel can start the overheat loop as its firing animation ends.
+enum
+{
+	_reload_style_second_barrel_overheat = 3,
+	_weapon_draw_delay_elapsed_bit = 5,
+	k_weapon_draw_delay_elapsed = 1 << _weapon_draw_delay_elapsed_bit
+};
+
 // The live weapon stores its lock separately from the wielder's aim target.
 // The magazine state is the first short of each s_weapon_magazine in weapons.cpp.
 enum
 {
+	_first_magazine = 0,
+	_second_magazine = 1,
 	k_weapon_magazine_slots = 2,
 	k_weapon_barrel_slots = 2,
 	k_weapon_trigger_slots = 2

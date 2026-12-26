@@ -16,6 +16,7 @@
 #include "unit_record.h"
 
 #include "base_definitions.h"
+#include "biped_platform_contact.h"
 #include "model_tag.h"
 #include "units.h"
 #include "globals.h"
@@ -219,15 +220,12 @@ enum
 
 enum
 {
-	_havok_was_carried_bit = 1,
-	_havok_carried_bit = 2,
 	k_havok_active = 1 << _unit_physics_active_bit,
 	_component_uses_physics_model_bit = 11,
 	_component_ignores_surface_velocity_bit = 18,
 	_object_outside_structure_bit = 18,
 	_object_supports_ground_query_bit = 22,
 	_unit_fall_immune_bit = 9,
-	_unit_suppress_idle_turn_bit = 11,
 	_unit_crouching_bit = 23,
 	_unit_lethal_region_bit = 27,
 	_unit_definition_airborne_dialogue_bit = 6,
@@ -808,8 +806,8 @@ void __stdcall biped_build_contact_input(long biped_object_index, s_biped_physic
 	// its own support history separately.
 	character_physics_initialize_contact_input(input, (s_character_physics_state_header *)&biped->physics_mode,
 		(long)&definition->biped.physics, biped->havok_component_index,
-		field_bit_test(biped->havok_state_flags, _havok_carried_bit) ||
-			field_bit_test(biped->havok_state_flags, _havok_was_carried_bit) ? biped->platform_index : NONE,
+		field_bit_test(biped->havok_state_flags, _carried_by_platform_bit) ||
+			field_bit_test(biped->havok_state_flags, _was_carried_by_platform_bit) ? biped->platform_index : NONE,
 		field_bit_test(biped->havok_state_flags, _object_physics_at_rest_bit), biped_is_airborne(biped_object_index),
 		field_bit_test(*animation_flags, _animation_control_motion_bit) &&
 			field_bit_test(*animation_flags, _animation_control_contact_bit),

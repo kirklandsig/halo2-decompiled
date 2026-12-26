@@ -18,14 +18,32 @@
 #include "player_configuration_checks.h"
 #include "saved_game_catalog.h"
 #include "saved_game_file_writes.h"
+#include "saved_game_file_reads.h"
 
-/* The table of player colors in the globals tag. */
+enum
+{
+	_profile_normal_look = 0,
+	_profile_inverted_look = 1,
+	k_default_profile_outer_color = 10, // First and last color slots.
+	k_default_profile_inner_color = 0,
+	k_default_profile_emblem = 0,
+	k_default_look_sensitivity = 3,
+	k_default_button_layout = 0,
+	k_default_thumbstick_layout = 0,
+	k_profile_subtitle_setting_count = 3,
+	k_default_profile_subtitles = 0
+};
+
+// The palette precedes the multiplayer globals reference in the globals tag.
 struct s_color_table_view
 {
 	byte unknown00[0x160];
 	long color_count;
 	color3f *colors;
 };
+
+CHECK_OFFSET(s_color_table_view, color_count, 0x160);
+CHECK_OFFSET(s_color_table_view, colors, 0x164);
 
 /* Copies at most count characters and ends the copy with a zero, so the destination needs one more. */
 static inline wchar_t *wide_string_copy(wchar_t *destination, wchar_t const *source, long count)
@@ -79,57 +97,52 @@ void player_profile_get_highest_key(s_player_profile *profile, long *best_map_id
 void player_profile_clear_to_defaults(s_player_profile *profile)
 {
 	memset(profile, 0, sizeof(s_player_profile));
-	*(volatile char *)&profile->appearance.colors[0] = 10;
-	*(volatile char *)&profile->appearance.colors[1] = 0;
-	*(volatile char *)&profile->appearance.colors[2] = 0;
-	*(volatile char *)&profile->appearance.colors[3] = 10;
-	profile->appearance.emblem_foreground = 0;
-	profile->appearance.emblem_background = 0;
-	bit_vector_set(&profile->flags, 0, true);
-	profile->look_sensitivity = 3;
+	*(volatile char *)&profile->appearance.colors[0] = k_default_profile_outer_color;
+	*(volatile char *)&profile->appearance.colors[1] = k_default_profile_inner_color;
+	*(volatile char *)&profile->appearance.colors[2] = k_default_profile_inner_color;
+	*(volatile char *)&profile->appearance.colors[3] = k_default_profile_outer_color;
+	profile->appearance.emblem_foreground = k_default_profile_emblem;
+	profile->appearance.emblem_background = k_default_profile_emblem;
+	bit_vector_set(&profile->flags, _profile_default_bit, true);
+	profile->look_sensitivity = k_default_look_sensitivity;
 	profile->type_flags = 0;
-	profile->button_layout = 0;
-	profile->thumbstick_layout = 0;
+	profile->button_layout = k_default_button_layout;
+	profile->thumbstick_layout = k_default_thumbstick_layout;
 }
 
-/* Clears a profile to the defaults and names it "Guest". Type 1 differs from type 0 in its inverted look. */
+// Both guest profiles use the same controls except for vertical look.
 // @retail 0x1a07b0
 void player_profile_initialize(s_player_profile *profile, long type)
 {
 	memset(profile, 0, sizeof(s_player_profile));
-	wide_string_copy(profile->name, L"Guest", 31);
-	profile->appearance.colors[0] = 10;
-	profile->appearance.colors[1] = 0;
-	profile->appearance.colors[2] = 0;
-	char *color3 = &profile->appearance.colors[3];
-	*color3 = 10;
-	profile->appearance.emblem_foreground = 0;
-	profile->appearance.emblem_background = 0;
+	wide_string_copy(profile->name, L"Guest", k_saved_profile_name_capacity - 1);
+	profile->appearance.colors[0] = k_default_profile_outer_color;
+	profile->appearance.colors[1] = k_default_profile_inner_color;
+	profile->appearance.colors[2] = k_default_profile_inner_color;
+	char *last_color = &profile->appearance.colors[3];
+	*last_color = k_default_profile_outer_color;
+	profile->appearance.emblem_foreground = k_default_profile_emblem;
+	profile->appearance.emblem_background = k_default_profile_emblem;
 	dword *flags = &profile->flags;
-	*flags |= 1;
-	profile->look_sensitivity = 3;
+	*flags |= k_profile_default_flag;
+	profile->look_sensitivity = k_default_look_sensitivity;
 	profile->type_flags = 0;
 	switch (type)
 	{
-	case 0:
-		profile->button_layout = 0;
-		profile->thumbstick_layout = 0;
+	case _profile_normal_look:
+		profile->button_layout = k_default_button_layout;
+		profile->thumbstick_layout = k_default_thumbstick_layout;
 		break;
-	case 1:
-		profile->button_layout = 0;
-		profile->thumbstick_layout = 0;
+	case _profile_inverted_look:
+		profile->button_layout = k_default_button_layout;
+		profile->thumbstick_layout = k_default_thumbstick_layout;
 		{
 			dword *type_flags = &profile->type_flags;
-			*type_flags |= 1;
+			*type_flags |= k_profile_invert_look_flag;
 		}
 		break;
 	}
 }
-
-bool saved_game_file_read_blocking(long file_index, void *buffer, long size);
-
-/* The type under which the sign-in screens know s_player_profile. */
-struct s_player_profile_settings;
 
 /* Reads a profile from its saved game file. Afterwards it ends the name, sets a wrong subtitle setting to 0
    and clears an invalid appearance, even if the read failed. */
@@ -142,10 +155,10 @@ bool player_profile_fetch(long file_index, s_player_profile *profile)
 	if (result)
 		*profile = file_profile;
 	wchar_t *name = profile->name;
-	name[31] = 0;
-	if (profile->subtitles >= 3)
-		profile->subtitles = 0;
-	if (!player_appearance_is_valid((s_player_appearance *)&profile->appearance))
+	name[k_saved_profile_name_capacity - 1] = 0;
+	if (profile->subtitles >= k_profile_subtitle_setting_count)
+		profile->subtitles = k_default_profile_subtitles;
+	if (!player_appearance_is_valid(&profile->appearance))
 		memset(&profile->appearance, 0, sizeof(profile->appearance));
 	return result;
 }
@@ -158,7 +171,7 @@ bool player_profile_load(long file_index, s_player_profile_settings *settings)
 
 	if (file_index == NONE)
 	{
-		player_profile_initialize(profile, 0);
+		player_profile_initialize(profile, _profile_normal_look);
 		return true;
 	}
 	return player_profile_fetch(file_index, profile);
@@ -183,15 +196,16 @@ bool player_profile_store(long file_index, s_player_profile *profile)
 // @retail 0x1a0560
 bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings *settings, long *file_index)
 {
-	long count = 4096;
-	wchar_t file_name_buffer[128];
-	long indices[4096];
+	long count = k_saved_game_location_count;
+	wchar_t file_name_buffer[k_saved_game_title_capacity];
+	long indices[k_saved_game_location_count];
 	bool result = false;
 	if (file_index)
 		*file_index = NONE;
 	if (*name)
 	{
-		saved_game_list_by_type(255, _saved_game_type_profile, (word *)&count, indices, true);
+		// The catalog writes the number of matches into the low word of the capacity.
+		saved_game_list_by_type(k_saved_game_no_controller, _saved_game_type_profile, (word *)&count, indices, true);
 		for (long index = 0; index < (word)count; index++)
 		{
 			wchar_t const *file_name = (wchar_t *)saved_game_copy_file_title(indices[index], (word *)file_name_buffer);
@@ -211,7 +225,7 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 	}
 	else if (settings)
 	{
-		player_profile_initialize((s_player_profile *)settings, 0);
+		player_profile_initialize((s_player_profile *)settings, _profile_normal_look);
 		result = true;
 	}
 	return result;
@@ -220,8 +234,8 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 /* Returns a random number from 0 to below the range and steps the seed in g_random_seeds. */
 PRIVATE inline long player_profile_random(long range)
 {
-	g_random_seeds->seed = g_random_seeds->seed * 1664525 + 1013904223;
-	return (long)(g_random_seeds->seed >> 16) % range;
+	g_random_seeds->seed = g_random_seeds->seed * k_random_multiplier + k_random_increment;
+	return (long)(g_random_seeds->seed >> (long)k_random_result_shift) % range;
 }
 
 /* Makes a profile file under a name, with the defaults and a random appearance. Returns its file index, or
@@ -233,15 +247,17 @@ long __stdcall player_profile_make(long controller_index, word *name)
 	long file_index = saved_game_file_allocate_disk_slot(_saved_game_type_profile, (wchar_t const *)name);
 	if (file_index != NONE)
 	{
-		player_profile_initialize(&profile, 0);
+		player_profile_initialize(&profile, _profile_normal_look);
+
+		// A saved profile starts with random colors and no campaign progress.
 		profile.flags = 0;
-		profile.appearance.colors[0] = (byte)player_profile_random(16);
-		profile.appearance.colors[1] = (byte)player_profile_random(16);
-		profile.appearance.colors[2] = (byte)player_profile_random(16);
-		profile.appearance.colors[3] = (byte)player_profile_random(16);
-		profile.appearance.emblem_foreground = (byte)player_profile_random(64);
-		profile.appearance.emblem_background = (byte)player_profile_random(32);
-		wide_string_copy(profile.name, (wchar_t const *)name, 31);
+		profile.appearance.colors[0] = (byte)player_profile_random(k_random_profile_color_count);
+		profile.appearance.colors[1] = (byte)player_profile_random(k_random_profile_color_count);
+		profile.appearance.colors[2] = (byte)player_profile_random(k_random_profile_color_count);
+		profile.appearance.colors[3] = (byte)player_profile_random(k_random_profile_color_count);
+		profile.appearance.emblem_foreground = (byte)player_profile_random(k_player_emblem_foreground_count);
+		profile.appearance.emblem_background = (byte)player_profile_random(k_player_emblem_background_count);
+		wide_string_copy(profile.name, (wchar_t const *)name, k_saved_profile_name_capacity - 1);
 		profile.furthest_levels[0] = NONE;
 		profile.furthest_levels[1] = NONE;
 		profile.furthest_levels[2] = NONE;

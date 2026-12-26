@@ -5,6 +5,18 @@
 #include "object_datum.h"
 #include "layout_checks.h"
 
+// Bits of state_flags shared by scripts, units and damage handling.
+enum
+{
+	_unit_extended_camouflage_bit = 4,
+	_unit_suppress_idle_turn_bit = 11,
+	_unit_block_player_entry_bit = 12,
+	_unit_delete_drops_bit = 16,
+	_unit_suppress_function_bit = 18,
+	_unit_motion_stopped_bit = 20,
+	_unit_require_team_one_damage_bit = 31
+};
+
 enum { k_unit_damage_source_count = 4 };
 
 struct s_unit_damage_source
@@ -33,7 +45,18 @@ struct s_unit_record : s_object_common_datum
 {
 	long actor_index;
 	union { long actor_slot_index; short actor_slot; };
-	dword state_flags;
+	union
+	{
+		dword state_flags;
+		struct
+		{
+			dword : 16;
+			dword delete_dropped_items : 1;
+			dword : 2;
+			dword hit_reactions_disabled : 1;
+			dword : 12;
+		};
+	};
 	short team;
 	short last_noise_priority;
 	union { long controlling_player; short controlling_player_index; };
@@ -266,9 +289,16 @@ enum
 	_ragdoll_frozen = 2
 };
 
+struct s_biped_motion_flags
+{
+	word is_airborne : 1;
+	word : 15;
+};
+CHECK_SIZE(s_biped_motion_flags, 2);
+
 struct s_biped_record : s_unit_record
 {
-	union { word biped_flags; byte biped_flags_low; };
+	union { word biped_flags; byte biped_flags_low; s_biped_motion_flags motion_flags; };
 	byte animation_movement_class;
 	byte ragdoll_mode;
 	short landing_kind;

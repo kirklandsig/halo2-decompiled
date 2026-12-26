@@ -6,18 +6,15 @@
 #include "base_definitions.h"
 #include <stddef.h>
 #include "layout_checks.h"
+#include "player_team_colors.h"
 
-/* The appearance of a player (0x10 bytes), which player_appearance_is_valid checks. */
-struct s_player_profile_appearance
+enum
 {
-	char colors[4];          /* indices for player_color_from_index, -1 to 17 */
-	char model;
-	byte emblem_foreground;  /* 0 to 63 */
-	byte emblem_background;  /* 0 to 31 */
-	byte emblem_flags;
-	byte unknown08[0x10 - 0x8];
+	k_saved_profile_name_capacity = 32,
+	_profile_default_bit = 0,
+	k_profile_default_flag = 1 << _profile_default_bit,
+	k_profile_invert_look_flag = 1
 };
-CHECK_SIZE(s_player_profile_appearance, 0x10);
 
 enum { k_hint_progress_word_count = 8 };
 
@@ -35,7 +32,7 @@ struct s_player_profile
 				dword flags;
 				struct { dword is_default : 1; dword has_saved_campaign : 1; };
 			};
-			union { wchar_t name[32]; word name_words[32]; };
+			union { wchar_t name[k_saved_profile_name_capacity]; word name_words[k_saved_profile_name_capacity]; };
 			char short_name[16];
 			byte unknown058[0x5c - 0x58];
 			long last_campaign_level;
@@ -48,7 +45,7 @@ struct s_player_profile
 			byte thumbstick_layout;
 			byte look_sensitivity;           /* 3 by default */
 			byte unknown103[0x118 - 0x103];
-			union { s_player_profile_appearance appearance; dword appearance_words[4]; };
+			union { s_player_appearance appearance; dword appearance_words[sizeof(s_player_appearance) / sizeof(dword)]; };
 			dword hint_progress[k_hint_progress_word_count];
 			byte unknown148[0x150 - 0x148];
 			bool appear_offline;

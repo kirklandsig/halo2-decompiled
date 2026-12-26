@@ -83,9 +83,6 @@ enum
 
 enum
 {
-	_weapon_timing_full_length = 0,
-	_weapon_timing_event_four_or_end = 1,
-	_weapon_timing_primary = 2,
 	k_weapon_timing_event_four = 4,
 	k_weapon_animation_flags = 0x82,
 	k_weapon_primary_channel_flags = k_channel_usual_flags | k_channel_plays_primary_weapon_entries_flag,
@@ -99,7 +96,6 @@ enum
 	k_minimum_weapon_animation_ticks = 1,
 	k_firing_pose_hold_ticks = 4,
 	_reload_style_blend_ammo_display = 2,
-	_reload_style_second_barrel_overheat = 3,
 	k_ammo_display_magazine = 0,
 	k_reload_display_start_tick = 0x2c,
 	k_sway_frame_count = 9,

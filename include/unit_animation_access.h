@@ -7,6 +7,7 @@
 #define UNIT_ANIMATION_ACCESS_H
 
 #include "base_definitions.h"
+#include "unit_animation_control.h"
 #include "animation_graph_lookups.h"
 #include "animation_playback_sampling.h"
 #include "layout_checks.h"
@@ -80,15 +81,25 @@ CHECK_SIZE(s_unit_animation_channel_blend, 0x20);
 
 struct s_unit_animation_control
 {
-	word : 7;
+	word : 5;
+	word aim_limits_on : 1;
+	word look_limits_on : 1;
 	word is_playing_hit_reaction : 1;
 	word : 8;
 	byte countdown; /* Values 6 through 1 mark the periodic frame's display window. */
 	char stance_request_delay; /* This counts requests that still return the current mode. */
-	byte unknown04[0x30 - 4];
+	real aim_angle_limits[k_aim_limit_count];
+	real look_angle_limits[k_aim_limit_count];
+	byte unknown24[4];
+	long attached_object_index;
+	long next_mode;
 	s_unit_animation_periodic_layer periodic_layer;
 	s_unit_animation_channel_blend channel_blend;
-	byte unknown7c[0x9c - 0x7c];
+	short first_eye_node_index;
+	short second_eye_node_index;
+	s_unit_animation_slot slots[k_unit_fade_count];
+	long weapon_class;
+	long weapon_type;
 	c_animation_channel channels[k_unit_overlay_channel_count];
 	c_animation_in_graph raised_aim_animation;
 	c_animation_in_graph lowered_aim_animation;
@@ -99,8 +110,14 @@ struct s_unit_animation_control
 	c_animation_in_graph look_animation;
 	c_animation_in_graph overlays[k_unit_ride_overlay_count];
 };
+CHECK_OFFSET(s_unit_animation_control, aim_angle_limits, 0x4);
+CHECK_OFFSET(s_unit_animation_control, look_angle_limits, 0x14);
+CHECK_OFFSET(s_unit_animation_control, attached_object_index, 0x28);
+CHECK_OFFSET(s_unit_animation_control, next_mode, 0x2c);
 CHECK_OFFSET(s_unit_animation_control, periodic_layer, 0x30);
 CHECK_OFFSET(s_unit_animation_control, channel_blend, 0x5c);
+CHECK_OFFSET(s_unit_animation_control, slots, 0x80);
+CHECK_OFFSET(s_unit_animation_control, weapon_class, 0x94);
 CHECK_OFFSET(s_unit_animation_control, channels, 0x9c);
 CHECK_OFFSET(s_unit_animation_control, raised_aim_animation, 0xfc);
 CHECK_OFFSET(s_unit_animation_control, overlays, 0x118);

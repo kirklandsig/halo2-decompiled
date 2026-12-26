@@ -113,12 +113,6 @@ enum
 // Each fade has its own counter. The playback flags below can veto individual layers.
 enum
 {
-	_fade_weapon_grip,
-	_fade_parent_hold,
-	_fade_weapon_lowering,
-	_fade_look,
-	_fade_aim,
-	k_unit_fade_count,
 	k_fade_in = 1,
 	k_fade_finished = 2,
 	_fade_curve_cubic = 1,
@@ -132,7 +126,6 @@ enum
 	_disable_aim_bit = 4,
 	_disable_look_bit = 5,
 	k_ride_overlay_count = 3,
-	k_aim_limit_count = 4,
 	k_animation_node_mask_words = 8,
 	k_mirrored_move_count = 4,
 	k_mirror_pair_size = 2,
@@ -164,8 +157,6 @@ enum
 	k_channel_overlay_playback = 0x803f,
 	k_channel_right_arm = 0x400,
 	k_channel_left_arm = 0x800,
-	_channel_scripted_bit = 14,
-	k_channel_scripted = 1 << _channel_scripted_bit,
 	k_channel_script_once = 0x4001,
 	k_channel_script_loop = 0x4003,
 	_action_use_offhand_weapon = 1,
@@ -235,15 +226,6 @@ struct s_unit_animation_object_header
 {
 	byte unknown00[8];
 	s_unit_animation_object *object;
-};
-
-// animation_blend_counter.cpp advances one counter for each layer.
-struct s_unit_animation_slot
-{
-	byte elapsed_ticks;
-	byte count;
-	byte curve_type;
-	byte flags;
 };
 
 /* The unit holds its final death pose with bit 2. Bits 5 and 6 mark valid aim and look limits.
@@ -1874,10 +1856,10 @@ PRIVATE __forceinline bool aim_pose_has_effect(real weight, bool centered)
 /* the angles that an aiming screen reaches to the right, to the left, down and up, in radians */
 PRIVATE __forceinline void aim_overlay_get_angle_limits(s_aiming_screen const *screen, real *bounds)
 {
-	bounds[0] = 0.0f - screen->right_frame_count * screen->right_yaw_per_frame;
-	bounds[1] = screen->left_frame_count * screen->left_yaw_per_frame;
-	bounds[2] = 0.0f - screen->down_frame_count * screen->down_pitch_per_frame;
-	bounds[3] = screen->up_frame_count * screen->up_pitch_per_frame;
+	bounds[_aim_limit_right] = 0.0f - screen->right_frame_count * screen->right_yaw_per_frame;
+	bounds[_aim_limit_left] = screen->left_frame_count * screen->left_yaw_per_frame;
+	bounds[_aim_limit_down] = 0.0f - screen->down_frame_count * screen->down_pitch_per_frame;
+	bounds[_aim_limit_up] = screen->up_frame_count * screen->up_pitch_per_frame;
 }
 
 /* turns a direction from the world into the frame of the unit */

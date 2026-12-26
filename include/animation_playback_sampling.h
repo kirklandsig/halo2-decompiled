@@ -51,6 +51,8 @@ enum
 	/* The entries of the graph for one of the two weapons (k_graph_entry_plays_for_*_weapon_flag) */
 	k_channel_plays_primary_weapon_entries_flag = 0x1000,
 	k_channel_plays_offhand_weapon_entries_flag = 0x2000,
+	_channel_scripted_bit = 14,
+	k_channel_scripted = 1 << _channel_scripted_bit,
 	k_channel_starts_late_flag = 0x8000,  /* after two ticks */
 
 	k_channel_without_events_mask = k_channel_without_frame_events_flag | k_channel_without_sounds_flag | k_channel_without_effects_flag,
@@ -65,7 +67,8 @@ enum
 	k_channel_is_paused_flag = 1,
 	k_channel_is_ending_flag = 2,  /* the next tick reaches the end */
 	k_channel_has_looped_flag = 4,  /* on the last advance */
-	k_channel_has_ended_flag = 8,
+	_channel_has_ended_bit = 3,
+	k_channel_has_ended_flag = 1 << _channel_has_ended_bit,
 	k_channel_stands_still_mask = k_channel_is_paused_flag | k_channel_has_ended_flag,
 	k_channel_is_at_end_mask = k_channel_is_ending_flag | k_channel_has_ended_flag,
 };

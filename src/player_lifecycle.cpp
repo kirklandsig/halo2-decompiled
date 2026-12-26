@@ -2524,9 +2524,6 @@ enum
 	k_world_check_interval_ticks = 16,
 	_object_outside_bsp_bit = 18,
 	k_bsp_switch_timeout_ticks = 12,
-	k_random_result_shift = 16,
-	k_random_multiplier = 1664525,
-	k_random_increment = 1013904223,
 	k_teleporter_attack_category = 0x29,
 	_event_teleporter_blocked = 0x2e
 };

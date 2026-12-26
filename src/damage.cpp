@@ -38,6 +38,7 @@
 #include "collision_test_points.h"
 #include "collision_result.h"
 #include "object_lifecycle.h"
+#include "object_memory_and_update.h"
 #include "object_function_lookup.h"
 #include "simulation_unit_events.h"
 #include "unit_object_type.h"
@@ -65,16 +66,13 @@ enum
 
 enum
 {
-	_object_hidden_bit = 0,
 	k_object_hidden_flag = 1 << _object_hidden_bit,
 	_region_shield_depleted_bit = 2,
 	_seat_reveal_occupant_bit = 19,
 	k_reveal_occupant_damage_state = 3,
-	_unit_require_team_one_damage_bit = 31,
 	_battery_drain_melee = 0x14,
 	k_damage_pair_count = 2,
 	k_bits_per_dword = 32,
-	k_remove_attached_lights = 1,
 	_damage_effect_object_marker = 2,
 	k_damage_effect_marker_count = 3,
 	_effect_mode_force_creation = 1,
@@ -2366,7 +2364,6 @@ void __stdcall object_set_physics_at_rest(long object_index, bool disable);
 void object_hide_or_show(long object_index, bool hide);
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force);
 bool object_root_is_in_clusters(long object_index);
-void __stdcall object_relink_attached_lights(long object_index, long remove, long add, long siblings, bool own_flags);
 bool weapon_barrel_disable(long weapon_index, long barrel_index);
 bool weapon_barrel_set_damaged(long weapon_index, long barrel_index);
 void item_start_detonation(long object_index);

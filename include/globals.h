@@ -782,7 +782,6 @@ struct s_damage_table;
 struct s_view_path_tag;
 struct s_player_control_settings;
 struct s_unit_player_settings;
-struct s_unit_action_grenade_throw;
 struct s_campaign_path_table;
 struct s_campaign_level_table;
 struct s_ai_globals_definition;
@@ -810,7 +809,7 @@ struct s_tag_header_globals
 	long render_globals_count;
 	byte *render_globals;
 	byte unknown110[0x134 - 0x110];
-	union { byte *player_information; s_unit_player_settings *zoom_settings; s_unit_action_grenade_throw *grenade_throw_settings; };
+	union { byte *player_information; s_unit_player_settings *zoom_settings; s_unit_player_settings *grenade_throw_settings; };
 	byte unknown138[0x144 - 0x138];
 	byte *falling_damage;
 	byte unknown148[0x150 - 0x148];
@@ -1049,7 +1048,9 @@ struct s_loaded_scenario
 	byte *object_names;
 	byte unknown50[0x7c - 0x50];
 	byte *vehicle_palette;
-	byte unknown80[0x98 - 0x80];
+	byte unknown80[0x90 - 0x80];
+	long weapon_placement_count;
+	byte *weapon_placements;
 	long weapon_palette_count;
 	byte *weapon_palette;
 	byte unknowna0[0xe8 - 0xa0];
@@ -1147,6 +1148,8 @@ CHECK_OFFSET(s_loaded_scenario, flags, 0x12);
 CHECK_OFFSET(s_loaded_scenario, north_angle, 0x1c);
 CHECK_OFFSET(s_loaded_scenario, object_names, 0x4c);
 CHECK_OFFSET(s_loaded_scenario, vehicle_palette, 0x7c);
+CHECK_OFFSET(s_loaded_scenario, weapon_placement_count, 0x90);
+CHECK_OFFSET(s_loaded_scenario, weapon_placements, 0x94);
 CHECK_OFFSET(s_loaded_scenario, weapon_palette_count, 0x98);
 CHECK_OFFSET(s_loaded_scenario, weapon_palette, 0x9c);
 CHECK_OFFSET(s_loaded_scenario, light_placement_count, 0xe8);
@@ -1533,6 +1536,14 @@ CHECK_SIZE(s_player_slots_storage, 0x3208);
    has to #undef the name first. */
 extern s_player_slots_storage g_player_slots;
 #define g_player_slots (g_player_slots.slots)
+
+// Both seeds advance by the same rule. The upper half of the result supplies the sample.
+enum
+{
+	k_random_result_shift = 16,
+	k_random_multiplier = 1664525,
+	k_random_increment = 1013904223
+};
 
 /* The seeds of the random numbers. The game, its scripts and the behaviors of actors draw from
    deterministic_seed, which must stay the same on every machine. seed starts from the time and mostly

@@ -6,6 +6,7 @@
 
 enum
 {
+	k_marker_activity_firing = 1,
 	k_marker_activity_lean_right = 4,
 	k_marker_activity_lean_left = 5
 };

@@ -36,15 +36,8 @@ enum e_squad_seat_type
 	_squad_seat_type_5 = 5
 };
 
-// Script filters test the seat's controls independently of its squad type.
 enum
 {
-	_seat_filter_no_steering = 0,
-	_seat_filter_weapon = 1,
-	_seat_filter_passenger = 2,
-	_seat_filter_steering = 3,
-	_seat_filter_occupied = 1,
-	_seat_filter_empty = 2,
 	_creature_controller_swarm = 0,
 	k_seat_filter_first_mask = 0xffff,
 	k_seat_filter_count_shift = 16,

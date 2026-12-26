@@ -2,53 +2,64 @@
 
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
+#include "model_tag.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "object_transforms.h"
 #include "object_model_transforms.h"
 
-/* An object's transforms and the tags of its model. owner_indices holds the object's index and that of its
-   physics component, model_references the indices of the model and physics model tags and the model tag's
-   data. node_indices points to the physics model tag's data. */
+// The physics model supplies the bodies. The live object supplies the pose and
+// which permutation of each region is visible.
 struct s_physics_node_matrices
 {
-	byte owner_indices[8];
+	long object_index;
+	long havok_component_index;
 	transform4x3f root_matrix;
-	byte model_references[0x48 - 0x3c];
-	short *node_indices;
-	byte region_permutations[4];
+	long model_index;
+	long physics_model_index;
+	s_model_tag_view *model;
+	byte *physics_model_data;
+	byte *region_permutations;
 	transform4x3f *bone_transforms;
 };
+CHECK_OFFSET(s_physics_node_matrices, root_matrix, 0x8);
+CHECK_OFFSET(s_physics_node_matrices, model_index, 0x3c);
+CHECK_OFFSET(s_physics_node_matrices, physics_model_index, 0x40);
+CHECK_OFFSET(s_physics_node_matrices, model, 0x44);
+CHECK_OFFSET(s_physics_node_matrices, physics_model_data, 0x48);
+CHECK_OFFSET(s_physics_node_matrices, region_permutations, 0x4c);
+CHECK_OFFSET(s_physics_node_matrices, bone_transforms, 0x50);
+CHECK_SIZE(s_physics_node_matrices, 0x54);
 
-// Gets the root transform, node matrices and model references of an object; false when it has no physics
-// model.
+// Leave the output untouched if either tag reference is missing.
 // @retail 0x20a9a0
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index)
 {
 	bool result = false;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	// Keep the definition addressable for the second model lookup after the transform call.
 	(void)&definition;
 	long model_index = definition->model_tag_index;
 	if (model_index != NONE)
 	{
-		byte *model = g_tag_instances[model_index & 0xffff].bytes;
-		long nodes_index = *(long *)(model + 0x24);
-		if (nodes_index != NONE)
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+		long physics_model_index = model->physics_model_index;
+		if (physics_model_index != NONE)
 		{
-			byte *nodes = g_tag_instances[nodes_index & 0xffff].bytes;
-			byte *indices = (byte *)object + object->region_permutations_offset;
-			byte *transforms = (byte *)object + object->node_matrices_offset;
-			*(long *)&matrices->owner_indices[0] = object_index;
-			*(long *)&matrices->owner_indices[4] = object->havok_component_index;
+			byte *physics_model_data = g_tag_instances[physics_model_index & 0xffff].bytes;
+			byte *region_permutations = (byte *)object + object->region_permutations_offset;
+			byte *node_matrices = (byte *)object + object->node_matrices_offset;
+			matrices->object_index = object_index;
+			matrices->havok_component_index = object->havok_component_index;
 			object_compute_world_transform(object_index, &matrices->root_matrix);
-			*(long *)&matrices->model_references[0] = definition->model_tag_index;
-			*(long *)&matrices->model_references[4] = *(long *)(model + 0x24);
-			*(byte **)&matrices->model_references[8] = model;
-			matrices->node_indices = (short *)nodes;
-			*(byte **)&matrices->region_permutations[0] = indices;
-			matrices->bone_transforms = (transform4x3f *)transforms;
+			matrices->model_index = definition->model_tag_index;
+			matrices->physics_model_index = model->physics_model_index;
+			matrices->model = model;
+			matrices->physics_model_data = physics_model_data;
+			matrices->region_permutations = region_permutations;
+			matrices->bone_transforms = (transform4x3f *)node_matrices;
 			result = true;
 		}
 	}

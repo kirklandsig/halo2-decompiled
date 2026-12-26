@@ -25,7 +25,6 @@ enum
 	k_first_alternate_style_model = 1,
 	k_second_alternate_style_model = 3,
 	k_no_marker_activity = 0,
-	k_marker_activity_firing = 1,
 	k_marker_activity_white = 2
 };
 

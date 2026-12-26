@@ -73,11 +73,7 @@ enum
 	k_object_hidden = 1,
 	k_object_removed_from_world = 0x80,
 	k_object_item_creation_flag = 0x1000,
-	_object_on_garbage_list_bit = 14,
-	_object_motion_at_rest_bit = 0,
-	k_motion_at_rest = 1 << _object_motion_at_rest_bit,
-	k_remove_attached_lights = 1,
-	k_add_attached_lights = 1,
+	_object_on_garbage_list_bit = 14
 };
 
 enum

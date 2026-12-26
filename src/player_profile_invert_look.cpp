@@ -8,17 +8,12 @@
 #include "local_players.h"
 #include "player_datum.h"
 #include "player_slots.h"
-
-enum
-{
-	k_profile_invert_look_flag = 1
-};
+#include "player_profile_storage.h"
 
 void __stdcall player_slot_change_profile(long index, s_player_profile *profile, long profile_index);
 
 #pragma inline_depth(0)
-// Turns inverted look on or off in the profile of the first local player and asks for the profile to be
-// saved. The slot's profile is used only if the slot is signed in; otherwise the settings start out as zeros.
+// Save the first local player's slot profile. A slot without a signed-in user starts with empty settings.
 // Reading the argument's address is there to match the original's code.
 // @retail 0x187df0 standard
 void __stdcall player_profile_set_invert_look(bool is_inverted)

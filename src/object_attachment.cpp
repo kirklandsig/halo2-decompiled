@@ -98,9 +98,7 @@ enum
 	k_melee_damage_object_count = 2,
 	_object_bsp_policy_allow_transitions = 0,
 	k_attachment_first_node = 0,
-	k_motion_first_rigid_body = 0,
-	k_remove_attached_lights = 1,
-	k_add_attached_lights = 1
+	k_motion_first_rigid_body = 0
 };
 
 #define k_cleanup_range_scale 1.2f

@@ -8,7 +8,8 @@
 enum
 {
 	k_definition_shadow_disabled = 1,
-	k_object_shadow_disabled = 0x10000
+	_object_shadow_disabled_bit = 16,
+	k_object_shadow_disabled = 1 << _object_shadow_disabled_bit
 };
 
 void object_set_shadow_disabled(long object_index, bool disabled);
@@ -86,6 +87,12 @@ void __fastcall object_request_late_update(long object_index);
 /* Checks the object and its descendants for a player-controlled biped or vehicle or an item held by a
    player. For ancestors, only player-controlled bipeds and vehicles count. */
 bool __stdcall object_is_tied_to_player(long object_index);
+
+enum
+{
+	k_remove_attached_lights = 1,
+	k_add_attached_lights = 1
+};
 
 /* Takes the lights attached to an object and its children out of the map, or puts them in, or both. */
 void __stdcall object_relink_attached_lights(

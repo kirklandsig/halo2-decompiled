@@ -7,6 +7,26 @@
 
 #include "base_definitions.h"
 
+// Each layer has its own fade. Raising a weapon runs its lowering counter backwards.
+enum
+{
+	_fade_weapon_grip,
+	_fade_parent_hold,
+	_fade_weapon_lowering,
+	_fade_look,
+	_fade_aim,
+	k_unit_fade_count
+};
+
+// animation_blend_counter.cpp advances one counter for each layer.
+struct s_unit_animation_slot
+{
+	byte elapsed_ticks;
+	byte count;
+	byte curve_type;
+	byte flags;
+};
+
 // Movement selects these sets. Animation control uses them to choose overlays and handle the final frame.
 enum
 {
@@ -28,6 +48,16 @@ enum
 	_unit_destroy_without_death_animation_bit = 1,
 	_unit_skip_aim_update_bit = 10,
 	_unit_skip_control_update_bit = 11
+};
+
+// aim_overlay_get_angle_limits writes yaw first, then pitch, in radians.
+enum
+{
+	_aim_limit_right,
+	_aim_limit_left,
+	_aim_limit_down,
+	_aim_limit_up,
+	k_aim_limit_count
 };
 
 // Bits in the animation control word.

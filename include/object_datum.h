@@ -8,6 +8,8 @@
 // Bits of object_flags. See object_lifecycle.h for the activation flags.
 enum
 {
+	_object_hidden_bit = 0,
+	_object_underwater_bit = 3,
 	_object_has_attached_light_bit = 4,
 	k_object_has_attached_light = 1 << _object_has_attached_light_bit,
 	_object_has_looping_sound_bit = 5,
@@ -21,6 +23,13 @@ enum
 	_object_keeps_node_orientations_bit = 29,  /* they are not animated */
 	k_object_keeps_node_orientations = 1 << _object_keeps_node_orientations_bit,
 	_object_has_deferred_nodes_bit = 30,  /* some were left out when it was last animated */
+};
+
+// motion_state_flags is the high byte of rigid_body_flags.
+enum
+{
+	_object_motion_at_rest_bit = 0,
+	k_motion_at_rest = 1 << _object_motion_at_rest_bit
 };
 
 /* the data that every object starts with */

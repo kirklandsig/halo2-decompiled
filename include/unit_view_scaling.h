@@ -5,13 +5,17 @@
 
 #include "tag_links.h"
 
-// The globals tag supplies the speed used to scale a melee hit, the stun limits
-// and the zoom settings for a unit without a usable weapon sight.
+// The globals tag supplies melee and stun settings, grenade release offsets
+// from the eyes and zoom settings for a unit without a weapon sight.
 struct s_unit_player_settings
 {
 	byte unknown00[0x2c];
 	real melee_reference_speed;
-	byte unknown30[0x84 - 0x30];
+	byte unknown30[0x60 - 0x30];
+	real grenade_forward_offset;
+	real grenade_left_offset;
+	real grenade_up_offset;
+	byte unknown6c[0x84 - 0x6c];
 	real minimum_stun_seconds;
 	real maximum_stun_seconds;
 	byte unknown8c[0xb8 - 0x8c];
@@ -26,6 +30,9 @@ struct s_unit_player_settings
 	s_tag_reference toggle_sounds[6];
 };
 CHECK_OFFSET(s_unit_player_settings, melee_reference_speed, 0x2c);
+CHECK_OFFSET(s_unit_player_settings, grenade_forward_offset, 0x60);
+CHECK_OFFSET(s_unit_player_settings, grenade_left_offset, 0x64);
+CHECK_OFFSET(s_unit_player_settings, grenade_up_offset, 0x68);
 CHECK_OFFSET(s_unit_player_settings, minimum_stun_seconds, 0x84);
 CHECK_OFFSET(s_unit_player_settings, maximum_stun_seconds, 0x88);
 CHECK_OFFSET(s_unit_player_settings, zoom_level_count, 0xb8);

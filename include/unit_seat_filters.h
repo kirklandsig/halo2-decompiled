@@ -19,9 +19,19 @@ long __fastcall squad_choose_vehicle_for_seat(
 // NONE allows every seat.
 bool __fastcall unit_seat_is_allowed(long filter_range, long object_index, long seat_index);
 
-/* Returns the number of allowed seats copied from up to 64 seats on the unit and its variant children.
-   seat_type 0 excludes steering seats, 1 requires weapon control, 2 excludes both and 3 requires
-   steering. occupancy 1 requires a rider and 2 requires an empty seat. */
+// Scripts filter by the controls available to the rider, then by occupancy.
+enum
+{
+	_seat_filter_no_steering = 0,
+	_seat_filter_weapon = 1,
+	_seat_filter_passenger = 2,
+	_seat_filter_steering = 3,
+	_seat_filter_any_controls = 4,
+	_seat_filter_occupied = 1,
+	_seat_filter_empty = 2
+};
+
+// Includes seats on variant children and stops when the result array fills.
 long __fastcall unit_collect_filtered_seats(
 	long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results,
 	long maximum_count);

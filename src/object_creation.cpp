@@ -1,11 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The creation of an object from its placement data: the header and the object's memory are allocated and
-   filled, the blocks for its nodes, regions, colors and animation are added, and the functions of its type
-   run. */
+// Create an object from its placement and add it to the map and the physics world.
 
 #include "object_kinds.h"
 #include "object_placement_data.h"
 #include "base_definitions.h"
+#include "biped_platform_contact.h"
 #include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "object_datum.h"
@@ -42,17 +41,18 @@ enum
 	_placement_source_unset = 0xff,
 	_placement_mirrored_bit = 0,
 	k_placement_keep_inactive = 2,
-	k_placement_allow_no_cluster = 4,
 	_placement_at_rest_bit = 3,
 	k_placement_skip_adjustment = 0x10,
 	_placement_was_carried_bit = 5,
 
 	_object_animation_initialized_bit = 11,
 	_object_has_lightmap_models_bit = 31,
-	_object_was_carried_bit = 1,
 
 	k_object_initial_awake_ticks = 6,
 	k_object_damage_timer_unset = 0xff,
+	k_empty_attachment_byte = 0xff, // Both the attachment kind and its index start at NONE.
+	k_minimum_node_count = 1,
+	k_minimum_region_count = 1,
 	k_object_byte_alignment_bits = 0,
 	k_object_orientation_alignment_bits = 4,
 	k_object_skip_orientations_mask = k_object_projectile_flag | k_object_scenery_flag |
@@ -111,10 +111,10 @@ long __stdcall object_new_from_placement(void *creation)
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[placement->tag_index & 0xffff].bytes;
 		short type = definition->object_type;
 		s_object_type_definition *object_type = g_object_type_definition_table[type];
-		s_model_tag_view *model = 0;
-		long model_tag = definition->model_tag_index;
-		if (model_tag != NONE)
-			model = (s_model_tag_view *)g_tag_instances[model_tag & 0xffff].bytes;
+		s_model_tag_view *model = NULL;
+		long model_index = definition->model_tag_index;
+		if (model_index != NONE)
+			model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
 
 		// Make room for types that can put pressure on the physics pools.
 		if ((1 << type) & k_object_units_machines_crates_creatures_mask)
@@ -124,14 +124,15 @@ long __stdcall object_new_from_placement(void *creation)
 		{
 			s_object_header_datum *header = OBJECT_HEADER_GET(result);
 			s_object_common_datum *object = OBJECT_DATUM_AT(result);
-			bool animated = false;
+			bool has_animation_state = false;
 
 			// Defer the first update until the end of the tick.
 			header->flags |= (long)k_object_header_deferred;
 			header->type = definition->object_type_low;
 			object->definition_index = placement->tag_index;
 			s_placement_identifier *identifier = (s_placement_identifier *)&object->identifier;
-			/* A placement without an identifier gets the next unique ID from the object globals. */
+
+			// Only a placement without a source needs a new identifier.
 			if (placement->source == _placement_source_unset)
 			{
 				/* The type is read before the counter changes to match the original's code. */
@@ -162,10 +163,10 @@ long __stdcall object_new_from_placement(void *creation)
 			flags_set_bit(&object->object_flags, _object_is_mirrored_bit, TEST_BIT(placement->flags, _placement_mirrored_bit));
 			flags_set_bit(&object->object_flags, _object_is_collidable_bit,
 				model && model->collision_model_index != NONE);
-			long render_index;
-			long animation_index;
+			long lightmap_render_index;
+			long lightmap_animation_index;
 			flags_set_bit(&object->object_flags, _object_has_lightmap_models_bit,
-				object_get_lightmap_models(result, &render_index, &animation_index));
+				object_get_lightmap_models(result, &lightmap_render_index, &lightmap_animation_index));
 
 			// Start outside the map and unattached to any other object.
 			header->cluster_index = NONE;
@@ -201,45 +202,46 @@ long __stdcall object_new_from_placement(void *creation)
 			object->broken_constraint_mask = placement->broken_constraint_mask;
 			object->loosened_constraint_mask = placement->loosened_constraint_mask;
 
-			// After map startup, animated objects other than machines get a few awake ticks.
-			// Clear the countdown below if no animation state is allocated.
+			// After map startup, keep animated objects awake briefly unless they are machines.
+			// Clear the countdown below if the object has no animation state.
 			if (!((1 << header->type) & k_object_machine_flag) && g_game_time_globals->game_time >= k_object_initial_awake_ticks)
 				object->awake_ticks = k_object_initial_awake_ticks;
 			else
 				object->awake_ticks = 0;
 
-			// Probe the animation graph before reserving space for a pose.
-			long node_count = 1;
-			long region_count = 1;
+			// Reserve at least one node and one permutation even when the model supplies neither.
+			long node_count = k_minimum_node_count;
+			long region_count = k_minimum_region_count;
 			long damage_region_count = 0;
-			bool orientations = false;
+			bool needs_orientations = false;
 			if (model)
 			{
-				if (model->node_count >= 1)
+				if (model->node_count >= k_minimum_node_count)
 					node_count = model->node_count;
-				if (model->region_count >= 1)
+				if (model->region_count >= k_minimum_region_count)
 					region_count = model->region_count;
 				if (model->damage_info_count > 0)
 					damage_region_count = model->damage_info->region_count;
 				if (model->animation_graph_index != NONE)
 				{
-					s_animation_state animation_test;
-					if (animation_test.initialize(model->animation_graph_index, definition->model_tag_index, true))
+					// Test the graph before allocating a pose. Some devices opt in to storing orientations.
+					s_animation_state trial_state;
+					if (trial_state.initialize(model->animation_graph_index, definition->model_tag_index, true))
 					{
-						animated = true;
-						orientations = !((1 << DEFINITION_TYPE_LOW(definition)) & k_object_skip_orientations_mask);
+						has_animation_state = true;
+						needs_orientations = !((1 << DEFINITION_TYPE_LOW(definition)) & k_object_skip_orientations_mask);
 						if (((1 << definition->object_type_low) & k_object_device_mask) &&
 							(((s_device_orientation_definition *)g_tag_instances[placement->tag_index & 0xffff].bytes)->flags_low &
 								k_device_keep_orientations))
-							orientations = true;
+							needs_orientations = true;
 					}
-					animation_test.channels_clear_partial();
+					trial_state.channels_clear_partial();
 				}
 			}
 
 			// The common datum records a size and offset for each block. The tag counts
 			// here are read as unsigned low words. Both orientation arrays need 16-byte alignment.
-			bool allocated = object_memory_append(result, (long)offsetof(s_object_common_datum, attachments_size),
+			bool blocks_allocated = object_memory_append(result, (long)offsetof(s_object_common_datum, attachments_size),
 				(word)(DEFINITION_COUNT_LOW(definition, attachments) * (long)sizeof(s_object_attachment_slot)),
 				k_object_byte_alignment_bits) &&
 				object_memory_append(result, (long)offsetof(s_object_common_datum, region_flags_size),
@@ -252,20 +254,20 @@ long __stdcall object_new_from_placement(void *creation)
 				object_memory_append(result, (long)offsetof(s_object_common_datum, region_permutations_size),
 					region_count * k_region_permutation_bytes, k_object_byte_alignment_bits) &&
 				object_memory_append(result, (long)offsetof(s_object_common_datum, orientations_size),
-					orientations ? node_count * (long)sizeof(s_animation_node_orientation) : 0, k_object_orientation_alignment_bits) &&
+					needs_orientations ? node_count * (long)sizeof(s_animation_node_orientation) : 0, k_object_orientation_alignment_bits) &&
 				object_memory_append(result, (long)offsetof(s_object_common_datum, root_node_size),
-					orientations ? node_count * (long)sizeof(s_animation_node_orientation) : 0, k_object_orientation_alignment_bits) &&
+					needs_orientations ? node_count * (long)sizeof(s_animation_node_orientation) : 0, k_object_orientation_alignment_bits) &&
 				object_memory_append(result, (long)offsetof(s_object_common_datum, animation_state_size),
-					animated ? (long)sizeof(s_animation_state) : 0, k_object_byte_alignment_bits) &&
+					has_animation_state ? (long)sizeof(s_animation_state) : 0, k_object_byte_alignment_bits) &&
 				havok_object_type_can_have_component(placement->tag_index);
-			if (!allocated)
+			if (!blocks_allocated)
 				failed = true;
 
 			// Appending blocks can move the object. Initialize the animation after the move.
 			object = OBJECT_DATUM_AT(result);
-			if (allocated)
+			if (blocks_allocated)
 			{
-				if (animated)
+				if (has_animation_state)
 				{
 					s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
 					state->reset();
@@ -275,13 +277,13 @@ long __stdcall object_new_from_placement(void *creation)
 				else
 					object->awake_ticks = 0;
 				if (definition->attachments.count > 0)
-					memset((byte *)object + object->attachments_offset, 0xff,
+					memset((byte *)object + object->attachments_offset, k_empty_attachment_byte,
 						(object->attachments_size / sizeof(s_object_attachment_slot)) * (long)sizeof(s_object_attachment_slot));
 
 				// Type callbacks may grow the object again.
-				bool created = object_dispatch_create(result, (long)placement, (long)&failed) != 0;
+				bool type_created = object_dispatch_create(result, (long)placement, (long)&failed) != 0;
 				object = OBJECT_DATUM_AT(result);
-				if (created)
+				if (type_created)
 				{
 					// Let the object enter the clusters before enforcing the placement's deletion policy.
 					bool delete_on_deactivation = TEST_BIT(object->object_flags, _object_delete_on_deactivation_bit);
@@ -292,7 +294,7 @@ long __stdcall object_new_from_placement(void *creation)
 					object_set_variant(result, (string_handle)placement->model_variant_override);
 					object_choose_permutations(result, placement->permutation_mask);
 					object_choose_tint_colors(result, placement->change_color_mask, placement->tint_colors);
-					object_set_vitality_limits(result, 0, 0);
+					object_set_vitality_limits(result, NULL, NULL);
 					object_update_tint_colors(result);
 					object->emblem_settings = placement->emblem_settings;
 					if (OBJECT_DATUM_AT(result)->animation_state_offset != NONE)
@@ -310,14 +312,14 @@ long __stdcall object_new_from_placement(void *creation)
 					// Add the finished pose to physics before starting widgets and effects.
 					object_adjust_node_matrices(result);
 					object_wake_with_parents(result);
-					word_flags_set(&object->rigid_body_flags, _object_was_carried_bit,
+					word_flags_set(&object->rigid_body_flags, _was_carried_by_platform_bit,
 						TEST_BIT(placement->flags, _placement_was_carried_bit));
 					object_physics_add_to_world(result);
 					object_widgets_and_attachments_new(result);
 					object_dispatch_finish_creation(result);
-					long effect = definition->creation_effect.tag_index;
-					if (effect != NONE)
-						effect_start_at_object_position(effect, &placement->owner, result, 0.0f, 0.0f, 0, 0);
+					long creation_effect_index = definition->creation_effect.tag_index;
+					if (creation_effect_index != NONE)
+						effect_start_at_object_position(creation_effect_index, &placement->owner, result, 0.0f, 0.0f, 0, 0);
 					visibility_slots_release_object(result);
 					flags_set_bit(&object->object_flags, _object_delete_on_deactivation_bit, delete_on_deactivation);
 					object_carrier_list_insert(result);

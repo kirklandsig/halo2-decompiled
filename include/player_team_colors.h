@@ -4,12 +4,21 @@
 #define PLAYER_TEAM_COLORS_H
 
 #include "base_definitions.h"
-#include <stddef.h>
+#include "layout_checks.h"
 #include "real_math_types.h"
 
-/* the appearance of a player (at +0x84 of a player record). colors are four indices for
-   player_color_from_index */
-enum { k_appearance_color_count = 4 };
+// The appearance has four palette indices. Random profiles use only the first
+// sixteen colors, but the validator accepts two more.
+enum
+{
+	k_appearance_color_count = 4,
+	k_player_palette_count = 18,
+	k_random_profile_color_count = 16,
+	k_player_model_count = 4,
+	k_player_emblem_foreground_count = 64,
+	k_player_emblem_background_count = 32,
+	k_invalid_emblem_flags = 0xf0
+};
 
 struct s_player_appearance
 {
@@ -26,6 +35,10 @@ struct s_player_appearance
 		};
 	};
 };
+
+CHECK_SIZE(s_player_appearance, 0x10);
+CHECK_OFFSET(s_player_appearance, model, 0x4);
+CHECK_OFFSET(s_player_appearance, emblem_flags, 0x7);
 
 color3f team_get_color(short team_index);
 void player_get_appearance_colors(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors);

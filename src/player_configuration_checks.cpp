@@ -6,19 +6,18 @@
 #include <stdio.h>
 #include <string.h>
 #include "player_configuration_checks.h"
+#include "player_team_colors.h"
 
-struct s_player_appearance
+enum
 {
-	char colors[4];
-	char model;
-	byte emblem_foreground;
-	byte emblem_background;
-	byte emblem_flags;
+	k_player_identity_bytes = 12,
+	k_identity_hex_stride = 3, // Two digits and a separator.
+	k_identity_text_capacity = 0x28
 };
 
 /* player_identity_to_string writes 35 visible characters. The last format call writes two null
    bytes, one for the final separator and one for the string terminator. */
-char g_player_identity_text[0x28];
+char g_player_identity_text[k_identity_text_capacity];
 
 // Tells whether the colors, the model and the emblem of an appearance are all in range. A color or a model
 // of -1 passes.
@@ -30,7 +29,7 @@ bool player_appearance_is_valid(s_player_appearance *appearance)
 
 	do
 	{
-		if (valid && appearance->colors[i] >= -1 && appearance->colors[i] < 18)
+		if (valid && appearance->colors[i] >= NONE && appearance->colors[i] < k_player_palette_count)
 		{
 			valid = true;
 		}
@@ -39,10 +38,10 @@ bool player_appearance_is_valid(s_player_appearance *appearance)
 			valid = false;
 		}
 		i++;
-	}
-	while (i < 4);
-	if (valid && appearance->model >= -1 && appearance->model < 4 &&
-		appearance->emblem_foreground < 0x40 && appearance->emblem_background < 0x20 && !(appearance->emblem_flags & 0xf0))
+	} while (i < k_appearance_color_count);
+	if (valid && appearance->model >= NONE && appearance->model < k_player_model_count &&
+		appearance->emblem_foreground < k_player_emblem_foreground_count &&
+		appearance->emblem_background < k_player_emblem_background_count && !(appearance->emblem_flags & k_invalid_emblem_flags))
 	{
 		return true;
 	}
@@ -54,25 +53,25 @@ bool player_appearance_is_valid(s_player_appearance *appearance)
 char *__stdcall player_identity_to_string(byte const *address)
 {
 	long i = 0;
-	long remaining = 12;
+	long remaining = k_player_identity_bytes;
 	do
 	{
-		sprintf(&g_player_identity_text[i * 3], "%02x%c", address[i], (char)(i == 11 ? 0 : ':'));
+		sprintf(&g_player_identity_text[i * (long)k_identity_hex_stride], "%02x%c", address[i],
+			(char)(i == k_player_identity_bytes - 1 ? 0 : ':'));
 		i++;
-	}
-	while (--remaining);
+	} while (--remaining);
 	return g_player_identity_text;
 }
 
-/* Each profile record occupies 0x90 bytes. */
+// Keep the two boolean stores used by reset. The session reads these bytes as team and handicap.
 struct s_profile_record
 {
-	byte unknown00[0x40];
-	dword appearance[4];
-	byte unknown50[0x70 - 0x50];
-	dword group_identity[3];
+	word name[0x20];
+	dword appearance[sizeof(s_player_appearance) / sizeof(dword)];
+	byte clan_data[0x20];
+	dword group_identity[k_player_identity_bytes / sizeof(dword)];
 	bool team_index;
-	bool strength_penalty;
+	bool handicap;
 	char lobby_level;
 	char highest_level;
 	byte unknown80[4];
@@ -81,6 +80,11 @@ struct s_profile_record
 	short matchmaking_level;
 	long matchmaking_rating;
 };
+
+CHECK_OFFSET(s_profile_record, appearance, 0x40);
+CHECK_OFFSET(s_profile_record, group_identity, 0x70);
+CHECK_OFFSET(s_profile_record, handicap, 0x7d);
+CHECK_SIZE(s_profile_record, 0x90);
 
 // Clears a profile record. The levels, the rating and the rated playlist become -1, for none.
 // The repeated clears match the original's code.
@@ -97,7 +101,7 @@ void player_configuration_reset(s_profile_record *record)
 	record->matchmaking_rating = NONE;
 	record->adjusted_level = NONE;
 	record->matchmaking_level = NONE;
-	record->strength_penalty = false;
+	record->handicap = false;
 }
 
 // Tells whether a player model is -1 or one of the four models.
@@ -106,5 +110,5 @@ bool player_model_is_valid(byte *model)
 {
 	char signed_model_code = (char)*model;
 
-	return signed_model_code >= -1 && signed_model_code < 4;
+	return signed_model_code >= NONE && signed_model_code < k_player_model_count;
 }
