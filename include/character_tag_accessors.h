@@ -114,7 +114,11 @@ enum { k_weapon_crouch_at_rest_flag = 2 };
 // Each entry in the weapons block is keyed by its weapon tag.
 struct s_character_weapon_settings
 {
-	byte flags_low;
+	union
+	{
+		byte flags_low;
+		struct { byte requires_stationary_fire : 1; };
+	};
 	byte unknown01[7];
 	long weapon_tag_index;
 	real maximum_firing_range;
@@ -136,7 +140,11 @@ struct s_character_weapon_settings
 	byte unknown48[0x58 - 0x48];
 	real death_fire_chance;
 	real death_fire_duration;
-	byte unknown60[0x8c - 0x60];
+	byte unknown60[0x7a - 0x60];
+	short special_type;
+	byte unknown7c[0x84 - 0x7c];
+	real special_damage_scale;
+	real special_projectile_error;
 	real minimum_ammunition_fraction;
 	real maximum_ammunition_fraction;
 	short minimum_rounds;
@@ -160,6 +168,9 @@ CHECK_OFFSET(s_character_weapon_settings, aim_minimum_fraction, 0x40);
 CHECK_OFFSET(s_character_weapon_settings, aim_maximum_fraction, 0x44);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_chance, 0x58);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_duration, 0x5c);
+CHECK_OFFSET(s_character_weapon_settings, special_type, 0x7a);
+CHECK_OFFSET(s_character_weapon_settings, special_damage_scale, 0x84);
+CHECK_OFFSET(s_character_weapon_settings, special_projectile_error, 0x88);
 CHECK_OFFSET(s_character_weapon_settings, minimum_ammunition_fraction, 0x8c);
 CHECK_OFFSET(s_character_weapon_settings, maximum_ammunition_fraction, 0x90);
 CHECK_OFFSET(s_character_weapon_settings, minimum_rounds, 0x94);

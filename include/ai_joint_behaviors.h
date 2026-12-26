@@ -80,7 +80,7 @@ struct s_joint_header;
 
 /* Takes an invitation that came as a message and puts it in a slot of the actor, if the joint lists the
    actor as a candidate. */
-void __fastcall joint_on_invitation_event(long actor_index, s_joint_header const *behavior);
+void __fastcall joint_on_invitation_event(long actor_index, s_joint_header const *invitation);
 
 /* Turns a participant away and drops its invitation if it has not answered yet. */
 void __fastcall joint_reject_participant(long joint_index, short participant_index);

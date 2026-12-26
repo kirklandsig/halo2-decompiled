@@ -9,6 +9,16 @@
 #include "actor_styles.h"
 #include "actor_path_settings.h"
 #include "character_tag_accessors.h"
+#include "ai_globals_definition.h"
+
+enum
+{
+	k_default_path_surface_mask = 0xff,
+	k_base_path_surface_flag = 1,
+	k_path_surface_mask_shift = 1,
+	k_driver_jump_mask = 1,
+	k_first_unrestricted_jump_class = 7
+};
 
 /* The first style mask selects the allowed path surface types. */
 struct s_path_mask_tag
@@ -37,8 +47,6 @@ struct s_path_movement_properties
 	long marker_flags;
 };
 
-/* A squad's order can supply path masks directly or through its style. */
-
 inline s_scenario_order *path_scenario_order_get(short order_index)
 {
 	s_scenario_order *result = NULL;
@@ -54,9 +62,6 @@ inline s_scenario_order *path_scenario_order_get(short order_index)
 	return result;
 }
 
-// The character style selects path surfaces (0xff without a style). A command script override
-// narrows the selection, otherwise the squad's order or its style can do so. Surface 0 is always allowed.
-// Drivers use jump mask 1 and only take the ignore priority from the vehicle entry.
 // @retail 0x1f9240
 bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 {
@@ -67,6 +72,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	s_command_script *script;
 	s_path_mask_tag *script_style;
 
+	// Start with the surfaces allowed by the character. Style masks omit surface zero.
 	if (character->style_tag_index != NONE)
 	{
 		style = (s_path_mask_tag *)g_tag_instances[character->style_tag_index & 0xffff].bytes;
@@ -75,7 +81,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	{
 		if (style->mask_count > 0)
 		{
-			settings->flags = style->masks[0] << 1;
+			settings->flags = style->masks[0] << k_path_surface_mask_shift;
 		}
 		else
 		{
@@ -84,13 +90,15 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	}
 	else
 	{
-		settings->flags = 0xff;
+		settings->flags = k_default_path_surface_mask;
 	}
 
-	if (actor->first_command_script_index != NONE && (script = command_script_get(actor->first_command_script_index))->has_style_override &&
+	// Narrow the selection with the script override, or with the squad order and its style.
+	if (actor->first_command_script_index != NONE &&
+		(script = command_script_get(actor->first_command_script_index))->has_style_override &&
 		(script_style = (s_path_mask_tag *)g_tag_instances[script->style_tag_index & 0xffff].bytes)->mask_count > 0)
 	{
-		settings->flags &= script_style->masks[0] << 1;
+		settings->flags &= script_style->masks[0] << k_path_surface_mask_shift;
 	}
 	else if (actor->squad_index != NONE)
 	{
@@ -118,13 +126,14 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 			}
 			if (masks)
 			{
-				settings->flags &= masks[0] << 1;
+				settings->flags &= masks[0] << k_path_surface_mask_shift;
 			}
 		}
 	}
 done:
-	settings->flags |= 1;
+	settings->flags |= k_base_path_surface_flag;
 
+	// Clear the obstacle limits before applying vehicle or character settings.
 	properties = (s_path_movement_properties *)character_movement_settings_get(actor->character_index);
 	settings->ignores_jump_mask = false;
 	settings->jump_type_mask = 0;
@@ -133,23 +142,26 @@ done:
 	settings->max_smash_priority = 0;
 	settings->min_jump_priority = 0;
 	settings->max_jump_priority = 0;
+
+	// Drivers use only the vehicle's ignore priority and the lowest jump class.
 	if (actor->is_driver)
 	{
-		s_tag_element *element = actor_get_character_vehicle_entry(actor_index, object_get(actor->vehicle_index)->tag_index);
+		s_tag_element *vehicle = actor_get_character_vehicle_entry(actor_index, object_get(actor->vehicle_index)->tag_index);
 
-		if (element)
+		if (vehicle)
 		{
-			settings->max_ignore_priority = element->obstacle_ignore_priority;
+			settings->max_ignore_priority = vehicle->obstacle_ignore_priority;
 		}
-		settings->jump_type_mask = 1;
+		settings->jump_type_mask = k_driver_jump_mask;
 	}
 	else if (properties)
 	{
 		/* Classes 1 through 6 allow jumps up to that class. Higher classes bypass the mask test. */
 		if (properties->jump_height_class > 0)
 		{
-			settings->jump_type_mask = (1 << (properties->jump_height_class > 6 ? 6 : properties->jump_height_class)) - 1;
-			if (properties->jump_height_class >= 7)
+			settings->jump_type_mask = (1 << (properties->jump_height_class > k_jump_height_count ?
+				k_jump_height_count : properties->jump_height_class)) - 1;
+			if (properties->jump_height_class >= k_first_unrestricted_jump_class)
 			{
 				settings->ignores_jump_mask = true;
 			}

@@ -143,6 +143,7 @@ inline void request_initialize(s_firing_position_request *request)
 short __stdcall firing_position_collect_candidates(long actor_index, s_firing_position_candidate_view *entries, long maximum_count, s_firing_position_request const *request);
 
 /* Picks the firing position the actor should go to, or g_firing_position_none. */
-s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request, s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *unknown3);
+s_reference actor_find_firing_position(long actor_index, s_firing_position_request const *request,
+	s_firing_position_candidate_view *reported_entry, long *reported_owner, byte *scratch, bool *path_found);
 
 #endif

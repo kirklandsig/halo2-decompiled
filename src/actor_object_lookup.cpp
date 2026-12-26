@@ -5,60 +5,36 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "actor_object_lookup.h"
+#include "unit_record.h"
+#include "creature_datum.h"
+#include "swarm.h"
 
-/* A unit stores its actor index directly. A creature (type 12) stores it in the block at
-   creature_offset. */
-struct s_actor_object
-{
-	byte unknown000[0xaa];
-	char type;
-	byte unknown0ab[0x12c - 0xab];
-	long actor_index;
-	byte unknown130[0x134 - 0x130];
-	long controller_type;
-	byte unknown138[0x13a - 0x138];
-	short creature_offset;
-};
-
-struct s_actor_object_header
-{
-	byte unknown0[8];
-	s_actor_object *object;
-};
-
-struct s_actor_creature
-{
-	byte unknown0[4];
-	long actor_index;
-};
-
-// Reads the actor index directly for bipeds and vehicles. Only creatures with controller type 0
-// use the creature block. Returns NONE if no actor is found.
+// Units store their actor directly. A swarm creature shares the actor in its AI block.
 // @retail 0x1e3480
 long actor_get_for_object(long object_index)
 {
 	long result = NONE;
-	s_actor_object *object = ((s_actor_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-	if ((1 << object->type) & k_object_unit_mask)
+	if ((1 << object->type_code) & k_object_unit_mask)
 	{
-		result = object->actor_index;
+		result = ((s_unit_record *)object)->actor_index;
 	}
-	else if (object->type == _object_kind_creature)
+	else if (object->type_code == _object_kind_creature)
 	{
-		s_actor_creature *creature;
-		if (!object->controller_type)
+		s_object_ai_data *swarm_data;
+		if (!((s_creature_datum *)object)->controller_type)
 		{
-			creature = (s_actor_creature *)((byte *)object + object->creature_offset);
+			swarm_data = (s_object_ai_data *)((byte *)object + ((s_creature_datum *)object)->ai_offset);
 		}
 		else
 		{
-			creature = NULL;
+			swarm_data = NULL;
 		}
 
-		if (creature)
+		if (swarm_data)
 		{
-			result = creature->actor_index;
+			result = swarm_data->actor_index;
 		}
 	}
 	return result;

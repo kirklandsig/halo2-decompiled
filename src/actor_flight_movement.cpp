@@ -33,23 +33,15 @@
 /* Forward flight limits the desired pitch to 30 degrees when the heading has a horizontal part. */
 real g_actor_flight_max_pitch_sine = 0.5f;
 
-/* The character supplies these flight settings for each vehicle. */
-struct s_actor_flight_settings
+enum
 {
-	byte field_0[0x14];
-	real clearance_radius;
-	byte field_18[4];
-	real approach_radius;
-	real turn_radius;
-	byte field_24[0x20];
-	real minimum_forward_distance;
-	byte field_48[8];
-	real base_speed_scale;
-	byte field_54[0x10];
-	real previous_throttle_weight;
-	real reference_speed;
-	real throttle_correction_gain;
+	_flight_steering_stationary = 1,
+	_flight_steering_forward = 2,
+	_flight_steering_hover = 3
 };
+
+#define k_resume_forward_cosine 0.99
+#define k_flight_boost_cosine 0.85f
 
 PRIVATE __forceinline real actor_flight_clamp(real value, real minimum, real maximum)
 {
@@ -57,10 +49,10 @@ PRIVATE __forceinline real actor_flight_clamp(real value, real minimum, real max
 }
 
 // Adds the square root of the error, with its sign and the gain of the settings, to the throttle.
-PRIVATE __forceinline real actor_flight_correct_throttle(real throttle, real throttle_error, s_actor_flight_settings const *settings)
+PRIVATE __forceinline real actor_flight_correct_throttle(real throttle, real throttle_error, s_tag_element const *settings)
 {
 	long sign = throttle_error < 0.0f ? -1 : 1;
-	return (real)(sqrt(fabs((double)throttle_error)) * sign * settings->throttle_correction_gain + throttle);
+	return (real)(sqrt(fabs((double)throttle_error)) * sign * settings->correction_gain + throttle);
 }
 
 // Tells whether two unit vectors are within about 32 degrees of each other. The order of the sum matches the
@@ -70,12 +62,11 @@ static bool vectors_closely_aligned(vector3f const *velocity, vector3f const *di
 	real alignment = velocity->k * direction->k;
 	alignment += velocity->j * direction->j;
 	alignment += velocity->i * direction->i;
-	return alignment > 0.85f;
+	return alignment > k_flight_boost_cosine;
 }
 
-// The actor flies forward in mode 2 and hovers in mode 3 when it cannot turn toward the waypoint.
-// Reaching a waypoint sets throttle to zero for this pass. The code tests mode 1 but never selects it.
-// Actor bytes 0x654 and 0x655 record whether the actor is hovering and stopped, respectively.
+// Fly forward when the actor can make the turn. Hover to aim or to approach a tight waypoint.
+// Reaching a waypoint leaves the throttle at zero for this pass.
 // @retail 0x29bab0
 void __stdcall actor_update_flight_movement(long actor_index, long object_index, vector3f const *path_offset,
 	vector3f *facing_out, short *movement_axis_out, vector3f *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)
@@ -83,7 +74,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
 	long tag_index = object->tag_index;
-	s_actor_flight_settings const *definition = (s_actor_flight_settings const *)actor_get_character_vehicle_entry(actor_index, tag_index);
+	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, tag_index);
 	bool is_last_waypoint = false;
 	actor->can_look_freely = false;
 	/* Pass 0 saves the last turn angles and throttle for smoothing across all passes this tick. */
@@ -103,7 +94,9 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	object_get_world_position(object_index, &position);
 	vector3f direction = *path_offset;
 	real distance = normalize3d(&direction);
-	if (!definition)
+
+	// At rest or on arrival only the facing can change.
+	if (!settings)
 		actor->is_hovering = false;
 	else if (!actor->is_moving || *reached_waypoint)
 	{
@@ -124,6 +117,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 		}
 		else
 		{
+			// Test the turn in the horizontal plane. Height is handled separately.
 			actor_update_path_location(actor_index);
 			vector3f target;
 			vector3f_add((vector3f const *)&position, path_offset, &target);
@@ -131,43 +125,43 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			real planar_distance = normalize2d((point2f *)&planar_direction);
 			vector2f planar_forward = *(vector2f const *)forward;
 			normalize2d((point2f *)&planar_forward);
-			real perpendicular = 0.0f - planar_forward.j;
-			real half_range = definition->approach_radius;
-			half_range *= 0.5;
-			real clearance = 0.0f >= definition->clearance_radius ? object->bounds_radius : definition->clearance_radius;
+			real left_x = 0.0f - planar_forward.j;
+			real half_slowdown_radius = settings->slowdown_radius;
+			half_slowdown_radius *= 0.5;
+			real clearance = 0.0f >= settings->clearance_radius ? object->bounds_radius : settings->clearance_radius;
 			real speed_limit = 1.0f;
 			bool can_turn;
 			/* A hovering actor must face within about 8 degrees of the waypoint to resume forward flight.
 			   Otherwise the point must be ahead or beyond the turn center. Inside the turning circle,
 			   only an actor already flying forward may continue, and only if it can pass through.
-			      For a waypoint that requires a stop, forward flight needs at least half the approach radius. */
+			   For a waypoint that requires a stop, forward flight needs at least half the slowdown radius. */
 			if (actor->is_hovering)
 			{
-				can_turn = !(planar_forward.i * planar_direction.i + planar_forward.j * planar_direction.j < 0.99) &&
-					(actor->can_pass_through || !(half_range > planar_distance));
+				can_turn = !(planar_forward.i * planar_direction.i + planar_forward.j * planar_direction.j < k_resume_forward_cosine) &&
+					(actor->can_pass_through || !(half_slowdown_radius > planar_distance));
 			}
 			else
 			{
-				bool on_left = path_offset->i * perpendicular + path_offset->j * planar_forward.i > 0.0f;
-				real radius = definition->turn_radius;
+				bool on_left = path_offset->i * left_x + path_offset->j * planar_forward.i > 0.0f;
+				real radius = settings->turn_radius;
 				point2f center;
 				if (on_left)
 				{
-					center.x = position.x + perpendicular * radius;
+					center.x = position.x + left_x * radius;
 					center.y = position.y + planar_forward.i * radius;
 				}
 				else
 				{
 					real negative_radius = -radius;
-					center.x = position.x + perpendicular * negative_radius;
+					center.x = position.x + left_x * negative_radius;
 					center.y = position.y + planar_forward.i * negative_radius;
 				}
 				vector2f to_target;
 				vector2d_from_points2d(&center, (point2f const *)&target, (point2f *)&to_target);
 				if (radius > sqrt(to_target.j * to_target.j + to_target.i * to_target.i))
-					can_turn = actor->flight_steering_mode == 2 && actor->can_pass_through;
+					can_turn = actor->flight_steering_mode == _flight_steering_forward && actor->can_pass_through;
 				else
-					can_turn = actor->can_pass_through || !(half_range > planar_distance);
+					can_turn = actor->can_pass_through || !(half_slowdown_radius > planar_distance);
 				if (can_turn)
 				{
 					can_turn = dot_product2d((vector2f const *)path_offset, &planar_forward) > 0.0f;
@@ -175,32 +169,35 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					{
 						vector2f delta;
 						vector2d_from_points2d(&center, (point2f const *)&target, (point2f *)&delta);
-						byte same_side = delta.j * planar_forward.i + delta.i * perpendicular > 0.0f;
+						byte same_side = delta.j * planar_forward.i + delta.i * left_x > 0.0f;
 						if (!on_left)
 							same_side = !same_side;
 						can_turn = same_side;
 					}
 				}
 			}
+
+			// Forward flight steers around obstacles. Hovering uses the push without turning away.
 			facing = *path_offset;
 			short steering_mode;
 			real turn_urgency;
-			if (!(definition->minimum_forward_distance > planar_distance) && can_turn && !actor->has_facing_override && !actor->movement_aiming_valid)
+			if (!(settings->goal_facing_distance > planar_distance) && can_turn &&
+				!actor->has_facing_override && !actor->movement_aiming_valid)
 			{
 				bool can_continue_forward = actor_flight_avoid_obstacles(actor_index, object_index, &facing, &avoidance, &speed_limit, &turn_urgency, true);
 				actor->is_stopped = false;
 				if (!can_continue_forward)
 				{
-					steering_mode = 3;
+					steering_mode = _flight_steering_hover;
 					actor->is_hovering = true;
 				}
 				else
 				{
-					steering_mode = 2;
-					if (!actor->can_pass_through && definition->approach_radius > planar_distance)
+					steering_mode = _flight_steering_forward;
+					if (!actor->can_pass_through && settings->slowdown_radius > planar_distance)
 					{
 						/* Level the heading as vertical throttle takes over. */
-						real pitch_scale = 1.0f - MIN(1.0f, (definition->approach_radius - planar_distance) / (definition->approach_radius - half_range));
+						real pitch_scale = 1.0f - MIN(1.0f, (settings->slowdown_radius - planar_distance) / (settings->slowdown_radius - half_slowdown_radius));
 						facing.k *= pitch_scale;
 					}
 					if (vector3f_normalize_get_length(&facing) > 0.0f && fabs((double)facing.k) > g_actor_flight_max_pitch_sine)
@@ -214,76 +211,88 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 						}
 					}
 				}
-				if (vector3f_normalize_get_length(&facing) == 0.0f) facing = *forward;
+				if (vector3f_normalize_get_length(&facing) == 0.0f)
+					facing = *forward;
 			}
 			else
 			{
-				steering_mode = 3;
+				steering_mode = _flight_steering_hover;
 				actor->is_stopped = false;
 				actor->is_hovering = true;
-				if (clearance > planar_distance) facing = *forward;
+				if (clearance > planar_distance)
+					facing = *forward;
 				actor_flight_avoid_obstacles(actor_index, object_index, &facing, &avoidance, &speed_limit, &turn_urgency, false);
 			}
+
 			/* In forward flight the turn scale ranges from 0.05 to 1. Unless the actor overrides it,
 			   the scale rises as the waypoint gets closer or farther off course. An obstacle ahead
 			   can raise it even with an override. */
 			real turn_scale = 0.0f;
-			if (steering_mode == 2)
+			if (steering_mode == _flight_steering_forward)
 			{
 				if (actor->turn_scale != 0.0f)
 					turn_scale = actor->turn_scale;
 				else
 				{
 					/* Weight the turn by inverse squared distance. */
-					real planar_distance_squared = MAX(planar_distance * planar_distance, 0.001f);
-					real turn_weight = definition->approach_radius * 0.5f;
+					real planar_distance_squared = MAX(planar_distance * planar_distance, k_minimum_flight_turn_distance_squared);
+					real turn_weight = settings->slowdown_radius * 0.5f;
 					turn_weight = (turn_weight * turn_weight) / planar_distance_squared * 0.5f;
-					real dot = dot_product2d_stepwise(&planar_forward, &planar_direction);
-					real speed_scale = dot > 0.0f ? dot : 0.0f;
-					turn_scale = (1.0f - speed_scale) * 0.5f;
+					real alignment = dot_product2d_stepwise(&planar_forward, &planar_direction);
+					real forward_alignment = alignment > 0.0f ? alignment : 0.0f;
+					turn_scale = (1.0f - forward_alignment) * 0.5f;
 					turn_scale *= turn_weight;
 					turn_scale *= 4.0f;
 				}
-				turn_scale = actor_flight_clamp(turn_scale, 0.05f, 1.0f);
-				if (!(turn_scale > turn_urgency)) turn_scale = turn_urgency;
+				turn_scale = actor_flight_clamp(turn_scale, k_minimum_flight_turn_scale, 1.0f);
+				if (!(turn_scale > turn_urgency))
+					turn_scale = turn_urgency;
 			}
-			else if (steering_mode == 1) turn_scale = 1.0f;
+			// This update checks the stationary mode but never selects it.
+			else if (steering_mode == _flight_steering_stationary)
+				turn_scale = 1.0f;
+
 			vector3f const *up = (vector3f const *)object->up;
 			/* Speed depends on the desired facing before the turn limit applies. */
 			vector3f desired_facing = facing;
-			if (steering_mode == 3)
+			if (steering_mode == _flight_steering_hover)
 				actor_flight_choose_facing(actor_index, object_index, forward, &facing, &facing);
 			else
 				actor_flight_turn_toward(actor_index, object_index, forward, &facing, turn_scale, &facing);
 			actor->flight_turn_scale = turn_scale;
-			if (steering_mode == 1)
+			if (steering_mode == _flight_steering_stationary)
 			{
 				*is_blocked_out = false;
 				actor->is_hovering = true;
 			}
 			else
 			{
-				real speed_scale = definition->base_speed_scale;
+				// Hovering can use all three axes. Forward flight adds lift near the waypoint.
+				real speed_scale = settings->maximum_throttle;
 				vector2f planar_heading = *(vector2f const *)&desired_facing;
 				normalize2d((point2f *)&planar_heading);
 				speed_scale *= actor_get_path_speed_scale(actor_index, object_index, (point2f const *)&position, &planar_direction, &planar_heading,
-					&planar_forward, NULL, distance, steering_mode != 2);
+					&planar_forward, NULL, distance, steering_mode != _flight_steering_forward);
 				actor_get_local_movement_direction(true, &direction, forward, &throttle);
-				if (steering_mode == 2)
+				if (steering_mode == _flight_steering_forward)
 				{
 					actor->is_hovering = false;
 					throttle.i = 1.0f;
 					throttle.j = 0.0f;
-					if (definition->approach_radius > planar_distance)
+					if (settings->slowdown_radius > planar_distance)
 					{
-						throttle.k *= MIN(1.0f, (definition->approach_radius - planar_distance) / (definition->approach_radius - half_range));
+						throttle.k *= MIN(1.0f, (settings->slowdown_radius - planar_distance) / (settings->slowdown_radius - half_slowdown_radius));
 					}
-					else throttle.k = 0.0f;
+					else
+						throttle.k = 0.0f;
 					*is_blocked_out = false;
 				}
-				if (speed_scale > speed_limit) speed_scale = speed_limit;
+				if (speed_scale > speed_limit)
+					speed_scale = speed_limit;
 				vector3f_scale(&throttle, speed_scale, &throttle);
-				if (definition->reference_speed > 0.0f)
+
+				// Correct each throttle axis for the difference between requested and actual speed.
+				if (settings->full_throttle_speed > 0.0f)
 				{
 					/* The cross product of up and forward is written out to match the original's code. */
 					real side_i = up->k * forward->j;
@@ -296,33 +305,38 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					side_k = up->i * forward->j - side_k;
 					vector3f side;
 					vector3f_assign(&side, side_i, side_j, side_k);
-					/* Velocity uses the forward, side and up axes. */
-					vector3f frame_velocity = {
+					vector3f frame_velocity =
+					{
 						dot3f(&object->velocity, forward),
 						dot3f(&object->velocity, &side),
 						dot3f(&object->velocity, up)
 					};
-					real inverse_time = 1.0f / definition->reference_speed;
-					real forward_delta = throttle.i - inverse_time * frame_velocity.i;
-					real side_delta = throttle.j - inverse_time * frame_velocity.j;
-					real up_delta = throttle.k - inverse_time * frame_velocity.k;
-					throttle.i = actor_flight_correct_throttle(throttle.i, forward_delta, definition);
-					throttle.j = actor_flight_correct_throttle(throttle.j, side_delta, definition);
-					throttle.k = actor_flight_correct_throttle(throttle.k, up_delta, definition);
+					real inverse_full_speed = 1.0f / settings->full_throttle_speed;
+					real forward_delta = throttle.i - inverse_full_speed * frame_velocity.i;
+					real side_delta = throttle.j - inverse_full_speed * frame_velocity.j;
+					real up_delta = throttle.k - inverse_full_speed * frame_velocity.k;
+					throttle.i = actor_flight_correct_throttle(throttle.i, forward_delta, settings);
+					throttle.j = actor_flight_correct_throttle(throttle.j, side_delta, settings);
+					throttle.k = actor_flight_correct_throttle(throttle.k, up_delta, settings);
 				}
+
+				// Apply the obstacle push and smooth the resulting controls across ticks.
 				throttle.i += avoidance.i;
 				throttle.j += avoidance.j;
 				throttle.k += avoidance.k;
 				actor_transform_movement_input(object_index, &facing, &throttle);
 				vector3f previous;
-				vector3f_scale(&throttle, 1.0f - definition->previous_throttle_weight, &throttle);
-				vector3f_scale((vector3f const *)((byte *)actor + 0x678), definition->previous_throttle_weight, &previous);
+				vector3f_scale(&throttle, 1.0f - settings->previous_throttle_weight, &throttle);
+				vector3f_scale(&actor->previous_flight_throttle, settings->previous_throttle_weight, &previous);
 				vector3f_add(&previous, &throttle, &throttle);
 				throttle.i = actor_flight_clamp(throttle.i, -1.0f, 1.0f);
 				throttle.j = actor_flight_clamp(throttle.j, -1.0f, 1.0f);
 				throttle.k = actor_flight_clamp(throttle.k, -1.0f, 1.0f);
 			}
-			if (actor->can_flight_boost && actor->is_moving && !unit_animation_blocks_new_action(object_index) && distance > 0.0f && (steering_mode == 2 || steering_mode == 3))
+
+			// Boost only when already moving along the path.
+			if (actor->can_flight_boost && actor->is_moving && !unit_animation_blocks_new_action(object_index) &&
+				distance > 0.0f && (steering_mode == _flight_steering_forward || steering_mode == _flight_steering_hover))
 			{
 				vector3f velocity;
 				object_root_read_velocities(actor->unit_index, &velocity, NULL);
@@ -336,7 +350,7 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	if (*reached_waypoint && !is_last_waypoint && actor->goal_type == _goal_perch)
 		actor->is_final_perch_approach = true;
 	actor->flight_throttle = throttle;
-	*movement_axis_out = 0;
+	*movement_axis_out = _movement_axis_forward;
 	*facing_out = facing;
 	*throttle_out = throttle;
 }

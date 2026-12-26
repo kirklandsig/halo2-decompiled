@@ -16,106 +16,96 @@
 #include "ai_joint_behaviors.h"
 #include "swarm.h"
 #include "ai.h"
+#include "unit_record.h"
+#include "props.h"
 
-// The object that is being deleted. Bit 1 of ai_flags is set once a clump has made a prop of the object.
-struct s_ai_cleanup_unit
-{
- byte field_0[0xaa];
- char object_type;
- byte field_ab[7];
- byte ai_flags;
- byte field_b3[0x12c - 0xb3];
- long actor_index;
- long mapping_index;
- byte field_134[0x3a0 - 0x134];
- long squad_index;
-};
+// A clump sets this when it creates a prop for the object.
+enum { k_object_has_prop_flag = 2 };
 
-// The unit list in g_ai_shared_state fills a vacated slot with its last entry.
+// The unit list in g_ai_shared_state.
 struct s_ai_unit_list
 {
- byte field_0[0x342];
- short unit_count;
- long unit_indices[1];
+	byte unknown000[0x342];
+	short unit_count;
+	long unit_indices[1]; // The count gives the length of this trailing list.
 };
 
-// Each record in g_prop_trackings keeps the tracked unit's vehicle and its role in that vehicle.
-struct s_ai_tracked_vehicle
-{
- byte field_0[0x40];
- long vehicle_index;
- byte field_44[0x69 - 0x44];
- bool is_gunner;
- bool drives_hazardous_vehicle;
-};
-
-// Bipeds (0), vehicles (1), creatures (12) and objects marked as props need clump and dialogue cleanup.
-// Only unmarked projectiles (5) skip actor and swarm notifications. Every deletion checks seat reservations.
+// Units, creatures and other objects known to a clump can leave prop and dialogue references.
 // @retail 0x1c9f30
 void __stdcall ai_on_object_deleted(long object_index)
 {
- if (g_ai_shared_state->active)
- {
-  s_ai_cleanup_unit *object = (s_ai_cleanup_unit *)object_get(object_index);
-  short type = object->object_type;
-  long type_bit = 1 << type;
-  if ((type_bit & (k_object_unit_mask | k_object_creature_flag)) || (object->ai_flags & 2))
-  {
-   clump_on_object_deleted(object_index);
-   if (type_bit & k_object_unit_mask)
-   {
-    s_ai_cleanup_unit *unit = (s_ai_cleanup_unit *)object_get(object_index);
-    if (unit->mapping_index != NONE)
-     simulation_unit_release_actor_slot(object_index);
-    if (unit->actor_index != NONE)
-     actor_release_and_unlink(unit->actor_index, 0);
-    if (unit->object_type == _object_kind_vehicle && unit->squad_index != NONE)
-     squad_unlink_vehicle_member(unit->squad_index, object_index);
-    s_data_datum_iterator trackings;
-    trackings.data = g_prop_trackings;
-    trackings.index = NONE;
-    trackings.datum_index = NONE;
-    while (data_datum_iterator_next(&trackings))
-    {
-     s_ai_tracked_vehicle *tracking = (s_ai_tracked_vehicle *)trackings.datum;
-     if (tracking->vehicle_index == object_index)
-     {
-      tracking->vehicle_index = NONE;
-      tracking->drives_hazardous_vehicle = false;
-      tracking->is_gunner = false;
-     }
-    }
-    s_ai_unit_list *unit_list = (s_ai_unit_list *)g_ai_shared_state;
-    for (short i = 0; i < unit_list->unit_count; ++i)
-    {
-     long *listed_unit = &unit_list->unit_indices[i];
-     if (*listed_unit == object_index)
-     {
-      --unit_list->unit_count;
-      if (unit_list->unit_count > 0)
-       *listed_unit = unit_list->unit_indices[unit_list->unit_count];
-     }
-    }
-    squad_on_object_deleted(object_index);
-   }
-   else if (type == _object_kind_creature)
-    creature_controller_on_object_deleted(object_index);
-   vocalization_on_object_deleted(object_index);
-  }
-  // Types 0, 1, 6, 7 and 11 can also have pathfinding or dynamic firing point references.
-  if (type_bit & k_object_units_scenery_machines_crates_mask)
-  {
-   path_on_machine_deleted(object_index);
-   dynamic_firing_points_on_object_deleted(object_index);
-  }
-  if (type != _object_kind_projectile || (object->ai_flags & 2))
-  {
-   s_actor_iterator actors;
-   actor_iterator_initialize(&actors, false);
-   while (actor_iterator_advance(&actors))
-    actor_on_object_deleted(actors.actor_index, object_index);
-   swarm_spawn_slots_clear_object(object_index);
-  }
-  ai_players_unit_deleted(object_index);
- }
+	if (g_ai_shared_state->active)
+	{
+		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
+		short type = object->type_code;
+		long type_bit = 1 << type;
+		if ((type_bit & (k_object_unit_mask | k_object_creature_flag)) || (object->ai_flags & k_object_has_prop_flag))
+		{
+			clump_on_object_deleted(object_index);
+			if (type_bit & k_object_unit_mask)
+			{
+				// Release the unit from the simulation and its squad.
+				s_unit_record *unit = (s_unit_record *)object_get(object_index);
+				if (unit->actor_slot_index != NONE)
+					simulation_unit_release_actor_slot(object_index);
+				if (unit->actor_index != NONE)
+					actor_release_and_unlink(unit->actor_index, false);
+				if (unit->type_code == _object_kind_vehicle && ((s_vehicle_record *)unit)->squad_index != NONE)
+					squad_unlink_vehicle_member(((s_vehicle_record *)unit)->squad_index, object_index);
+
+				// Clear the remembered role of anyone seen riding in this vehicle.
+				s_data_datum_iterator trackings;
+				trackings.data = g_prop_trackings;
+				trackings.index = NONE;
+				trackings.datum_index = NONE;
+				while (data_datum_iterator_next(&trackings))
+				{
+					s_prop_tracking *tracking = (s_prop_tracking *)trackings.datum;
+					if (tracking->state.vehicle_index == object_index)
+					{
+						tracking->state.vehicle_index = NONE;
+						tracking->state.drives_collision_hazard = false;
+						tracking->state.is_vehicle_gunner = false;
+					}
+				}
+
+				// Fill a gap with the last unit in the list.
+				s_ai_unit_list *unit_list = (s_ai_unit_list *)g_ai_shared_state;
+				for (short index = 0; index < unit_list->unit_count; ++index)
+				{
+					long *listed_unit = &unit_list->unit_indices[index];
+					if (*listed_unit == object_index)
+					{
+						--unit_list->unit_count;
+						if (unit_list->unit_count > 0)
+							*listed_unit = unit_list->unit_indices[unit_list->unit_count];
+					}
+				}
+				squad_on_object_deleted(object_index);
+			}
+			else if (type == _object_kind_creature)
+				creature_controller_on_object_deleted(object_index);
+			vocalization_on_object_deleted(object_index);
+		}
+
+		// Discard paths and firing points attached to the object.
+		if (type_bit & k_object_units_scenery_machines_crates_mask)
+		{
+			path_on_machine_deleted(object_index);
+			dynamic_firing_points_on_object_deleted(object_index);
+		}
+
+		// Only projectiles without a prop skip actor and swarm notifications.
+		if (type != _object_kind_projectile || (object->ai_flags & k_object_has_prop_flag))
+		{
+			s_actor_iterator actors;
+			actor_iterator_initialize(&actors, false);
+			while (actor_iterator_advance(&actors))
+				actor_on_object_deleted(actors.actor_index, object_index);
+			swarm_spawn_slots_clear_object(object_index);
+		}
+
+		// A player may have reserved a seat in this vehicle.
+		ai_players_unit_deleted(object_index);
+	}
 }

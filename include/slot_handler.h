@@ -167,17 +167,25 @@ struct s_tag_element
 	real yaw_scale;
 	byte unknown3c[0x44 - 0x3c];
 	real goal_facing_distance;
-	byte unknown48[0x50 - 0x48];
+	real lookahead_distance;
+	real minimum_flight_turn_scale;
 	real maximum_throttle;
 	real minimum_approach_scale;
 	real minimum_turn_scale;
 	real minimum_facing_scale;
 	real maximum_throttle_increase;
-	byte unknown64[0x68 - 0x64];
+	real previous_throttle_weight;
 	real full_throttle_speed;
 	real correction_gain;
 	real aiming_angle;
-	byte unknown74[0x94 - 0x74];
+	real alignment_range;
+	real alignment_range_override;
+	real charge_cooldown_time;
+	real closing_speed_scale;
+	real charge_start_range;
+	real charge_continuation_range;
+	real ram_time;
+	real ram_recovery_time;
 	real cover_damage_threshold;
 	real preferred_range;
 	real distance_grace_time;
@@ -199,14 +207,20 @@ CHECK_OFFSET(s_tag_element, maximum_yaw, 0x30);
 CHECK_OFFSET(s_tag_element, maximum_yaw_change, 0x34);
 CHECK_OFFSET(s_tag_element, yaw_scale, 0x38);
 CHECK_OFFSET(s_tag_element, goal_facing_distance, 0x44);
+CHECK_OFFSET(s_tag_element, lookahead_distance, 0x48);
+CHECK_OFFSET(s_tag_element, minimum_flight_turn_scale, 0x4c);
 CHECK_OFFSET(s_tag_element, maximum_throttle, 0x50);
 CHECK_OFFSET(s_tag_element, minimum_approach_scale, 0x54);
 CHECK_OFFSET(s_tag_element, minimum_turn_scale, 0x58);
 CHECK_OFFSET(s_tag_element, minimum_facing_scale, 0x5c);
 CHECK_OFFSET(s_tag_element, maximum_throttle_increase, 0x60);
+CHECK_OFFSET(s_tag_element, previous_throttle_weight, 0x64);
 CHECK_OFFSET(s_tag_element, full_throttle_speed, 0x68);
 CHECK_OFFSET(s_tag_element, correction_gain, 0x6c);
 CHECK_OFFSET(s_tag_element, aiming_angle, 0x70);
+CHECK_OFFSET(s_tag_element, alignment_range, 0x74);
+CHECK_OFFSET(s_tag_element, ram_time, 0x8c);
+CHECK_OFFSET(s_tag_element, ram_recovery_time, 0x90);
 CHECK_OFFSET(s_tag_element, preferred_range, 0x98);
 CHECK_OFFSET(s_tag_element, distance_grace_time, 0x9c);
 CHECK_OFFSET(s_tag_element, minimum_boost_distance, 0xa0);
@@ -239,7 +253,7 @@ struct s_slot_handler_1
 };
 
 /* A group that several actors run together, built on joint_initiate_b, joint_leave and joint_choose_behavior.
-   The added fields are those of s_joint_behavior_definition_b (ai_joint_behaviors.cpp): unknown5c and
+   The added fields are those of s_joint_group_definition (ai_joint_behaviors.cpp): unknown5c and
    unknown5e are the fewest and the most participants, unknown60 is how many seconds an invitation holds. */
 struct s_slot_handler_1x
 {

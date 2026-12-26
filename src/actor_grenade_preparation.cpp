@@ -14,41 +14,45 @@
 // The throw starts at the actor's head and the collision test covers the first 90 percent of flight.
 // On success the actor keeps the target, launch direction and speed for the attempt.
 // @retail 0x1ffa30
-bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_ref_index, long target_vehicle, bool tracks_target)
+bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_ref_index,
+	long target_vehicle_index, bool tracks_target)
 {
-    bool result = false;
-    s_actor_view *actor = actor_get(actor_index);
-    s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
-    point3f target_position;
-    if (target_point->output_index != NONE)
-    {
-        if (!path_node_point_to_world(target_point->output_index, &target_point->point, &target_position))
-            target_position = target_point->point;
-    }
-    else
-        target_position = target_point->point;
-    if (grenade_settings)
-    {
-        point3f origin = actor->head_position;
-        vector3f direction;
-        real speed;
-        real flight_time;
-        vector3f velocity;
-        real gravity;
-        if (actor_solve_grenade_trajectory(grenade_settings->grenade_type, &origin, grenade_settings->throw_speed,
-            &target_position, NULL, false, &direction, &speed, &flight_time, &velocity, &gravity) &&
-            ai_projectile_path_is_clear(actor_index, &origin, &velocity, flight_time, gravity, target_vehicle, actor->vehicle_index != NONE))
-        {
-            actor->grenade_attempt_ticks = g_game_time_globals->ticks_per_second;
-            actor->planned_destination = *target_point;
-            actor->grenade_target_prop_ref_index = prop_ref_index;
-            actor->grenade_target_vehicle_index = target_vehicle;
-            actor->throw_direction = direction;
-            actor->throw_speed = speed;
-            actor->uses_alternate_throw_arc = false;
-            actor->tracks_target = tracks_target;
-            result = true;
-        }
-    }
-    return result;
+	bool result = false;
+	s_actor_view *actor = actor_get(actor_index);
+	s_character_grenade_settings *grenade_settings =
+		(s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
+	point3f target_position;
+
+	if (target_point->output_index != NONE)
+	{
+		if (!path_node_point_to_world(target_point->output_index, &target_point->point, &target_position))
+			target_position = target_point->point;
+	}
+	else
+		target_position = target_point->point;
+
+	if (grenade_settings)
+	{
+		point3f origin = actor->head_position;
+		vector3f direction;
+		real speed;
+		real flight_time;
+		vector3f velocity;
+		real gravity;
+		if (actor_solve_grenade_trajectory(grenade_settings->grenade_type, &origin, grenade_settings->throw_speed,
+			&target_position, NULL, false, &direction, &speed, &flight_time, &velocity, &gravity) &&
+			ai_projectile_path_is_clear(actor_index, &origin, &velocity, flight_time, gravity, target_vehicle_index, actor->vehicle_index != NONE))
+		{
+			actor->grenade_attempt_ticks = g_game_time_globals->ticks_per_second;
+			actor->planned_destination = *target_point;
+			actor->grenade_target_prop_ref_index = prop_ref_index;
+			actor->grenade_target_vehicle_index = target_vehicle_index;
+			actor->throw_direction = direction;
+			actor->throw_speed = speed;
+			actor->uses_alternate_throw_arc = false;
+			actor->tracks_target = tracks_target;
+			result = true;
+		}
+	}
+	return result;
 }
