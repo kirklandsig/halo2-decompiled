@@ -757,13 +757,6 @@ void actor_refresh_sight_and_memory(long actor_index)
 	actor->sight_check_threshold = next_threshold;
 }
 
-// A prop reference competing for one of the actor's tracking slots.
-struct s_tracking_candidate
-{
-	long index;
-	short priority;
-};
-
 // Rebuild the candidate list from shared priorities. Existing trackings need positive priority
 // to stay on the list, while newly noticed props can enter with zero priority.
 // @retail 0x263210

@@ -21,14 +21,7 @@ enum
 	k_game_engine_event_bytes = 0x24
 };
 
-/* An event as c_unit_pickup_event_definition::v6 reads it. kind points to the event's data, which starts with
-   the kind of pickup. */
-struct s_event_section_data
-{
-	byte unknown00[0x18];
-	word *kind;
-};
-
+struct s_replication_event_node;
 struct s_bitstream;
 
 /* The dispatcher uses the same slots through c_simulation_event_definition.
@@ -442,7 +435,7 @@ public:
 	virtual long v2() { return k_game_engine_event_bytes; }
 	virtual long v3() { return 0; }
 	virtual bool v4() { return false; }
-	virtual bool v5(struct s_event_holder *queued_event, struct s_event_mask *recipient);
+	virtual bool v5(s_replication_event_node *queued_event, struct s_event_mask *recipient);
 	virtual void v6(void *queued_event, long context, long *bits);
 	virtual real v7(long queued_event, long context, long maximum_distance_bits);
 	virtual void v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer);

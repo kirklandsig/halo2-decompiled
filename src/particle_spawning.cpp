@@ -6,6 +6,7 @@
 #include "collision_flags.h"
 #include "base_definitions.h"
 #include "effects.h"
+#include "random_fraction.h"
 #include "vector_products.h"
 #include "particle_spawning.h"
 #include "particle_spawn_parameters.h"
@@ -20,7 +21,6 @@
 #include "collision_queries.h"
 #include "collision_result.h"
 
-#define k_random_word_maximum_real 65535.f
 #define k_particle_disc_probe_height 1.f
 #define k_particle_birth_material 0
 

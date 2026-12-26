@@ -35,7 +35,6 @@ enum
 	_route_flight = 1,
 	_route_direct_perch = 2,
 	_unit_variant_0 = 0,
-	k_firing_position_standing_flag = 0x40,
 	k_default_path_search_flags = 0,
 	k_no_biped_physics = 0
 };

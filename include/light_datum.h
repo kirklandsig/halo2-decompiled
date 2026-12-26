@@ -6,6 +6,7 @@
 
 #include "object_queries.h"
 #include "real_math_types.h"
+#include "vector_magnitudes.h"
 #include "layout_checks.h"
 
 /* The flags of a light. Those of its definition are in render_pass_states.h. */
@@ -33,7 +34,8 @@ enum { k_light_texture_offset_count = 2 };
 
 /* For attachments and effects, endpoint is position plus forward. A placed light aims toward its target
    or along its axis. When the map search succeeds, map_entry_point is the first sample inside a cluster
-   and clip_distance is its distance from the light. */
+   and clip_distance is its distance from the light. For rendering, s_light_frame_view starts here
+   and reaches through the containing s_light_datum to its texture_offsets. */
 struct s_light_frame
 {
 	point3f position;
@@ -109,8 +111,39 @@ struct s_light_cone
 	real far_distance;
 };
 
+struct s_render_cone
+{
+	real unused;
+	vector3f direction;  /* One step advances one unit along the light's forward axis. */
+	real distance;  /* Forward distance to the frame endpoint, or 1 when using the forward axis instead. */
+	union
+	{
+		vector2f slope;
+		struct { real slope_x, slope_y; };
+	};
+	real aspect;
+	union
+	{
+		point2f size;
+		struct { real width, height; };
+	};
+	real near_distance;
+	real far_distance;
+	union
+	{
+		point2f far_size;
+		struct { real far_width, far_height; };
+	};
+	point3f endpoint;
+};
+CHECK_SIZE(s_render_cone, 0x44);
+CHECK_OFFSET(s_render_cone, slope, 0x14);
+CHECK_OFFSET(s_render_cone, size, 0x20);
+CHECK_OFFSET(s_render_cone, far_size, 0x30);
+
 /* The light starts with the dimensions from its tag or placement. light_shape_compute_extents fills in the
-   render dimensions. For a widening cone, origin_offset measures how far the origin lies behind the light. */
+   render dimensions. For a widening cone, origin_offset measures how far the origin lies behind the light.
+   The renderer reads the prefix through far_distance as s_light_shape_view in render_pass_states.h. */
 struct s_light_shape
 {
 	long kind;  /* e_light_kind */
@@ -137,22 +170,7 @@ struct s_light_shape
 			real radius_b;
 			real radius;  /* Larger of the two scaled radii. */
 		} sphere_render;
-		struct
-		{
-			real unused;
-			vector3f direction;  /* One step advances one unit along the light's forward axis. */
-			real distance;  /* Forward distance to the frame endpoint, or 1 when using the forward axis instead. */
-			real slope_x;
-			real slope_y;
-			real aspect;
-			real width;
-			real height;
-			real near_distance;
-			real far_distance;
-			real far_width;
-			real far_height;
-			point3f endpoint;
-		} cone_render;
+		s_render_cone cone_render;
 	};
 };
 

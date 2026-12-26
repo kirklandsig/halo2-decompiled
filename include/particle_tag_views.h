@@ -52,7 +52,7 @@ struct s_interface_definition
 			unsigned long tinted : 1;
 			unsigned long dies_at_rest : 1;
 			unsigned long dies_on_surface : 1;
-			unsigned long dies_on_object : 1;  /* Tested on a fog plane hit. */
+			unsigned long dies_on_fog_plane : 1;
 			unsigned long flag12 : 1;
 			unsigned long : 1;
 			unsigned long uses_first_material_variant : 1;

@@ -76,7 +76,6 @@ enum
 	k_second_alternate_style_model = 3,
 	k_no_team_byte = 0xff,
 	_weapon_objective_flag_or_bomb = 1,
-	_effect_mode_force_creation = 1,
 	_bomb_effect_detonation = 0,
 	_bomb_effect_return = 1,
 	_damage_unannounced_without_attacker = 0x19,
@@ -1602,16 +1601,6 @@ struct s_damage_event
 CHECK_SIZE(s_damage_event, 0x88);
 CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 
-struct s_assault_bomb_effects
-{
-	byte field_0[0xe0];
-	long detonation_effect_index;
-	long field_e4;
-	long detonation_damage_index;
-	long field_ec;
-	long return_effect_index;
-};
-
 s_location *object_get_root_location(long object_index, s_location *location);
 
 // Resets the timer and charge and returns the item if it has a spawn marker. Before the game ends,
@@ -1625,7 +1614,7 @@ void ctf_return_objective_home(long object_index, bool skips_detonation)
 	if (ctf_options()->engine_type == _match_engine_assault && !ctf_options()->is_game_ending)
 	{
 		long slot = object->slot;
-		s_assault_bomb_effects const *constants = (s_assault_bomb_effects const *)mp_globals_block()->constants;
+		s_map_item_constants const *constants = mp_globals_block()->constants;
 		long damage_index = NONE;
 
 		if (slot != NONE)
@@ -1971,7 +1960,7 @@ PRIVATE __forceinline short ctf_get_objective_team(short slot)
 bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 {
 	bool result = false;
-	s_ctf_constants *constants = mp_globals_block()->constants;
+	s_map_item_constants *constants = mp_globals_block()->constants;
 	real radius_squared = constants->pickup_radius * constants->pickup_radius;
 	long slot = slot_object_get(object_index)->slot;
 	long team = ctf_get_objective_team((short)slot);
@@ -2709,9 +2698,9 @@ void __stdcall assault_on_site_ring_draw(void *submission)
 // @retail 0x244630
 void assault_queue_site_ring(long base_index, point3f const *position)
 {
-	s_mp_globals_tag *multiplayer_globals = (s_mp_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].data;
-	s_mp_globals_block *globals_block = multiplayer_globals->block;
-	s_ctf_constants *constants = globals_block->constants;
+	s_multiplayer_globals_tag *multiplayer_globals = (s_multiplayer_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].data;
+	s_multiplayer_globals_data *globals_block = multiplayer_globals->data;
+	s_map_item_constants *constants = globals_block->constants;
 	render_queue_add_surface(0, constants->ring_material_index, NONE, k_site_ring_screen_size,
 		(t_record_fill)render_queue_fill_surface_record, (dword)assault_draw_site_ring, assault_on_site_ring_draw, (void *)base_index, position);
 }

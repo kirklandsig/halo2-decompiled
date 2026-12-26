@@ -109,9 +109,6 @@ enum
 	k_order_any_trigger = 0,
 	k_order_trigger_inverted_flag = 1,
 	k_order_dialogue_base = 0x6e,
-	k_area_type_two = 2,
-	k_area_type_zero_flag = 1,
-	k_area_type_two_flag = 1 << k_area_type_two,
 	k_all_area_types = 15,
 	k_vehicle_area_flag = 1,
 	k_vehicle_areas = 1,
@@ -563,7 +560,7 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 	{
 		iterator->zone_index = NONE;
 		// If the order lists no preferred areas (type 2), include default areas (type 0).
-		if ((flags & k_area_type_two_flag) && !(flags & k_area_type_zero_flag))
+		if ((flags & k_area_type_preferred_flag) && !(flags & k_area_type_default_flag))
 		{
 			bool alternate = SQUAD_FIELD(squad, bool, uses_alternate_areas);
 			long *count_slot;
@@ -579,14 +576,14 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 					selection = &definition->areas.entries[index];
 				else
 					selection = &definition->alternate_areas.entries[index];
-				if (selection->type == k_area_type_two)
+				if (selection->type == _area_type_preferred)
 				{
 					found = true;
 					break;
 				}
 			}
 			if (!found)
-				flags |= k_area_type_zero_flag;
+				flags |= k_area_type_default_flag;
 		}
 	}
 	else
@@ -1786,7 +1783,7 @@ void squad_select_target_areas(long order_index, long squad_index)
 				s_candidate_block *palette = &g_scenario->candidate_zones[(word)reference.block_or_type];
 				if (entry_index >= 0 && entry_index < palette->count)
 				{
-					s_candidate_position *entry = &palette->positions[entry_index];
+					s_firing_position_definition_view *entry = &palette->positions[entry_index];
 					if (entry)
 					{
 						for (short i = 0; i < (signed char)squad->target_area_count; i++)
@@ -1794,7 +1791,7 @@ void squad_select_target_areas(long order_index, long squad_index)
 							if (squad->target_areas[i].entry_index == reference.block_or_type &&
 								*(short *)((byte *)squad + (offsetof(s_squad_datum, target_areas) +
 									offsetof(s_reference, block_or_type)) + i * sizeof(s_reference)) ==
-									*(short *)((byte *)entry + offsetof(s_candidate_position, area_index)))
+									*(short *)((byte *)entry + offsetof(s_firing_position_definition_view, area_index)))
 							{
 								valid = true;
 								break;

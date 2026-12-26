@@ -34,7 +34,7 @@ struct s_equipment_object_view
 	struct
 	{
 		word : 7;
-		word does_not_accelerate : 1;
+		word ignores_impulses : 1;
 	} item_flags;
 	byte unknown12e[0x184 - 0x12e];
 };
@@ -59,14 +59,8 @@ struct s_scenario_equipment_view
 	} flags;
 };
 
-struct s_equipment_definition_view
-{
-	byte unknown00[0x138];
-	long pickup_sound_index;
-};
-
 #define EQUIPMENT_GET(index) (((s_equipment_header_view *)g_object_headers->data)[(index) & 0xffff].object)
-#define EQUIPMENT_DEFINITION_GET(index) ((s_equipment_definition_view *)g_tag_instances[(index) & 0xffff].bytes)
+#define EQUIPMENT_DEFINITION_GET(index) ((s_pickup_equipment_tag *)g_tag_instances[(index) & 0xffff].bytes)
 
 // Placement exempts equipment from garbage collection and disables its shadow. Unless does_accelerate
 // is set, it ignores impulses until pickup. Equipment placed awake starts 0.05 world units higher.
@@ -79,11 +73,11 @@ void __stdcall equipment_apply_scenario_placement(long equipment_index, s_scenar
 	dword *flags = &equipment->object_flag_bits;
 	*flags |= k_object_cannot_be_garbage_flag;
 	equipment->object_flag_bits |= k_object_shadow_disabled;
-	bool does_not_accelerate = !placement->flags.does_accelerate;
-	if (does_not_accelerate)
-		equipment->item_flags.does_not_accelerate = true;
+	bool ignores_impulses = !placement->flags.does_accelerate;
+	if (ignores_impulses)
+		equipment->item_flags.ignores_impulses = true;
 	else
-		equipment->item_flags.does_not_accelerate = false;
+		equipment->item_flags.ignores_impulses = false;
 
 	if (!TEST_FIELD_BIT(placement->flags.created_at_rest))
 		equipment->height += k_equipment_placement_lift_height;
@@ -94,7 +88,7 @@ void __stdcall equipment_apply_scenario_placement(long equipment_index, s_scenar
 void equipment_play_object_pickup_sound(long equipment_index)
 {
 	s_equipment_object_view *equipment = EQUIPMENT_GET(equipment_index);
-	s_equipment_definition_view *definition = EQUIPMENT_DEFINITION_GET(equipment->definition_index);
+	s_pickup_equipment_tag *definition = EQUIPMENT_DEFINITION_GET(equipment->definition_index);
 
 	if (definition->pickup_sound_index != NONE)
 		sound_play_nonspatial(1.0f, definition->pickup_sound_index);
@@ -104,7 +98,7 @@ void equipment_play_object_pickup_sound(long equipment_index)
 // @retail 0xf8160
 void equipment_play_tag_pickup_sound(long equipment_definition_index)
 {
-	s_equipment_definition_view *definition = EQUIPMENT_DEFINITION_GET(equipment_definition_index);
+	s_pickup_equipment_tag *definition = EQUIPMENT_DEFINITION_GET(equipment_definition_index);
 
 	if (definition->pickup_sound_index != NONE)
 		sound_play_nonspatial(1.0f, definition->pickup_sound_index);

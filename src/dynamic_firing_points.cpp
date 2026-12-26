@@ -33,8 +33,6 @@
 
 enum
 {
-	_dynamic_firing_set_rings = 0,
-	_dynamic_firing_set_cover = 1,
 	_cover_pose_none = 0,
 	_cover_pose_1 = 1,
 	_cover_pose_2 = 2,
@@ -49,9 +47,6 @@ enum
 };
 
 #define k_object_ai_allows_cover_flag 4
-#define k_firing_position_standing_flag 0x40
-#define k_firing_position_cover_flag 0x10
-#define k_firing_position_faces_up_flag 0x80
 #define k_cover_up_alignment_minimum 0.9f
 #define k_cover_forward_alignment_minimum 0.99f
 #define k_cover_drift_distance_squared_limit 0.002500000176951289f
@@ -68,16 +63,8 @@ enum
 #define k_ring_attach_reassignment_delay_seconds 8
 #define k_dynamic_attach_failure_timeout_seconds 5.0f
 
-// Only the low byte of the first AI property's flags is tested for cover.
-struct s_cover_ai_property
-{
-	byte flags;
-	byte unknown01[0x10 - 1];
-};
-CHECK_SIZE(s_cover_ai_property, 0x10);
-
 #define DYNAMIC_FIRING_SET_GET(index) \
-	((s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data + ((index) & 0xffff) * sizeof(s_dynamic_firing_set)))
+	((s_dynamic_firing_set *)(g_ai_dynamic_firing_points->data + ((index) & k_record_pool_index_mask) * sizeof(s_dynamic_firing_set)))
 
 // Release the set but remember the owner for a later retry. The last user frees the set.
 // @retail 0x26dc20
@@ -147,7 +134,7 @@ long dynamic_firing_points_create_cover(long object_index)
 		(s_object_definition *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes;
 	long result = NONE;
 	if (tag->ai_properties.count > 0 &&
-		(((s_cover_ai_property *)tag->ai_properties.address)->flags & k_object_ai_allows_cover_flag))
+		(((s_object_ai_properties *)tag->ai_properties.address)->flags_low & k_object_ai_allows_cover_flag))
 	{
 		result = dynamic_firing_points_allocate(object_index, _dynamic_firing_set_cover);
 		if (result != NONE)
@@ -200,22 +187,15 @@ update_time:
 	return record->valid;
 }
 
-// The caller passes an object marker. Only its world transform is needed.
-struct s_record_motion_view
-{
-	byte unknown00[offsetof(s_object_marker, matrix)];
-	transform4x3f matrix;
-};
-CHECK_OFFSET(s_record_motion_view, matrix, offsetof(s_object_marker, matrix));
-CHECK_OFFSET(s_record_motion_view, matrix.left, 0x48);
-CHECK_OFFSET(s_record_motion_view, matrix.up, 0x54);
-CHECK_OFFSET(s_record_motion_view, matrix.position, 0x60);
+CHECK_OFFSET(s_object_marker, matrix.left, 0x48);
+CHECK_OFFSET(s_object_marker, matrix.up, 0x54);
+CHECK_OFFSET(s_object_marker, matrix.position, 0x60);
 
 // The firing position search calls poses 1, 2 and 3 right, left and center. Pose 1 steps along
 // the marker's horizontal left axis, pose 2 steps against it and pose 3 has no side offset.
 // All three step back along the marker's projected up axis and keep its height.
 // @retail 0x26e180
-bool dynamic_firing_points_project_marker(long record_index, s_record_motion_view const *marker, short pose,
+bool dynamic_firing_points_project_marker(long record_index, s_object_marker const *marker, short pose,
 	point3f *output_world_point, s_path_node_position *output, long *output_sector)
 {
 	bool result = false;
@@ -352,12 +332,13 @@ bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool 
 	return result;
 }
 
-// Flags occupy the last two bytes of the path point. Copy the point before setting them.
+// Copy the path point before setting the flags in its last two bytes. Using
+// s_firing_position_definition_view here changes the code for both markers and rings.
 struct s_dynamic_firing_position
 {
 	union
 	{
-		s_path_node_position location;
+		s_path_node_position point;
 		struct
 		{
 			byte unknown00[0xe];
@@ -411,7 +392,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 				goto done;
 			location_entry_activate(record->active, entry_index);
 			entry->sector_index = sector_index;
-			entry->location = *point;
+			entry->point = *point;
 			entry->flags = 0;
 			entry->area_index = NONE;
 			if (direction)
@@ -523,7 +504,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					if (structure->pathfinding_count > 0)
 						saved_pathfinding = structure->pathfinding;
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world,
-						(long *)&entry->location, &collision);
+						(long *)&entry->point, &collision);
 
 					// Look up the cluster just above the hit, or above the end of the probe on a miss.
 					point3f const &contact = collision.point;

@@ -235,8 +235,8 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 	{
 		byte *crouch_flags;
 		bool has_markers;
-		s_object_marker markers[k_cover_marker_capacity];
-		short marker_types[k_cover_marker_capacity];
+		s_object_marker markers[k_dynamic_firing_point_limit];
+		short marker_types[k_dynamic_firing_point_limit];
 		s_firing_position_request request;
 		real distance;
 

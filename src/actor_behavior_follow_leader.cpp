@@ -138,7 +138,7 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 				for (short i = 0; i < count; i++)
 				{
 					vector3f entry_offset;
-					vector3d_from_points3d(&position, &entries[i].point, &entry_offset);
+					vector3d_from_points3d(&position, &entries[i].position, &entry_offset);
 					if (maximum_distance_squared > length_sq3f(&entry_offset))
 					{
 						result = k_actor_priority_high;

@@ -4,12 +4,11 @@
 #define FIRING_POSITION_APPROACHES_H
 
 #include "layout_checks.h"
+#include "base_definitions.h"
 
 struct s_path_node_position;
 union point3f;
 union vector3f;
-
-enum { k_flight_group_mask_words = 2 };
 
 enum e_flight_point_access
 {
@@ -17,6 +16,41 @@ enum e_flight_point_access
 	_flight_point_access_clear = 1,
 	_flight_point_access_blocked = 2
 };
+
+enum { k_flight_group_mask_words = 2 };
+
+/* The structure holds ordered groups of points. Each firing area links to points in those groups. */
+struct s_flight_group_descriptor
+{
+	long point_count;
+	point3f *points;
+};
+
+struct s_flight_group_directory
+{
+	byte unknown00[0x40];
+	long group_count;
+	s_flight_group_descriptor *groups;
+};
+
+struct s_area_flight_link
+{
+	short group_index;
+	short point_index;
+};
+
+/* Each link contributes its entire group, regardless of the particular point it names. */
+struct s_firing_area_path_links
+{
+	byte unknown00[0x80];
+	long link_count;
+	s_area_flight_link *links;
+};
+
+CHECK_SIZE(s_flight_group_descriptor, 8);
+CHECK_OFFSET(s_flight_group_directory, groups, 0x44);
+CHECK_SIZE(s_area_flight_link, 4);
+CHECK_SIZE(s_firing_area_path_links, 0x88);
 
 /* One point in a firing position search, indexed within its flight group. */
 struct s_flight_point_candidate

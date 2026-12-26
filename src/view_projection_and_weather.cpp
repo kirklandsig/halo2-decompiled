@@ -4,6 +4,7 @@
    weather, and holds small math helpers that many other files use. */
 #include "bitmap_sequences.h"
 #include "view_projection_and_weather.h"
+#include "random_fraction.h"
 #include "visible_clusters.h"
 #include "structure_geometry.h"
 #include "filter_kernel_storage.h"
@@ -98,7 +99,6 @@ enum
 #define k_random_lcg_multiplier 1664525
 #define k_random_lcg_increment 1013904223
 #define k_random_word_shift 16
-#define k_random_word_maximum_real 65535.0f
 #define k_random_sign_bit 0x80000000
 
 #define k_layered_fog_sheet_count 4
@@ -831,18 +831,6 @@ void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 	wind_displacement->j = direction->y * g_layered_fog_view_states[view_index].speed * delta;
 	wind_displacement->k = 0.0f;
 }
-
-/* One row of g_filter_kernel_storage per fog sheet. bitmap selects the animation frame and fraction
-   gives the progress through it. The first three weights go to the shader as an RGB color.
-   The fourth gives the sheet's depth between the near and far bounds, from 0 to 1. */
-struct s_layered_fog_sheet
-{
-	long bitmap;
-	real fraction;
-	real weights[4];
-	real coordinates[8];
-};
-CHECK_SIZE(s_layered_fog_sheet, 0x38);
 
 s_filter_kernel_storage g_filter_kernel_storage;
 byte g_layered_fog_negative_frame_seen;

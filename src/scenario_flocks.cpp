@@ -36,86 +36,8 @@
 
 enum
 {
-	k_flock_horizontal_axis_count = 2,
-	k_flock_volume_axis_count = 3
+	k_flock_horizontal_axis_count = 2
 };
-
-// Spawn bits follow the definition's source order. Player bits follow iteration order, including
-// players without units. The spawning and avoidance code reads these masks as signed shorts.
-struct s_flock
-{
-	short salt;
-	short definition_index;
-	long first_member_index;
-	short member_count;
-	short spawn_delay_ticks;
-	bool has_activity;
-	byte unknown0d;
-	bool can_spawn;
-	byte unknown0f;
-	word active_spawn_mask;
-	word nearby_player_mask;
-	point3f disturbance_position;
-	real disturbance_scale;
-	short disturbance_ticks;
-	byte unknown26[0x28 - 0x26];
-};
-
-CHECK_SIZE(s_flock, 0x28);
-CHECK_OFFSET(s_flock, active_spawn_mask, 0x10);
-
-struct s_flock_spawn_point
-{
-	point3f position;
-	real yaw;
-	byte unknown10[4];
-	real axis_spread;
-	real weight;
-};
-
-CHECK_SIZE(s_flock_spawn_point, 0x1c);
-
-struct s_scenario_flock
-{
-	short bsp_index;
-	byte unknown02[2];
-	short trigger_volume_index;
-	byte flags;
-	byte unknown07;
-	real boundary_distance;
-	long source_count;
-	s_flock_spawn_point *sources;
-	byte unknown14[0x2c - 0x14];
-	long creature_tag_index;
-	byte unknown30[0x6c - 0x30];
-	real proximity_radius;
-	byte unknown70[0x80 - 0x70];
-	long name;
-};
-
-CHECK_SIZE(s_scenario_flock, 0x84);
-CHECK_OFFSET(s_scenario_flock, source_count, 0xc);
-CHECK_OFFSET(s_scenario_flock, sources, 0x10);
-
-struct s_flock_trigger_volume
-{
-	byte unknown00[0x30];
-	real extents[k_flock_volume_axis_count];
-	byte unknown3c[0x44 - 0x3c];
-};
-
-struct s_scenario_flocks_view
-{
-	byte unknown000[0x108];
-	long trigger_volume_count;
-	s_flock_trigger_volume *trigger_volumes;
-	byte unknown110[0x350 - 0x110];
-	long flock_count;
-	s_scenario_flock *flocks;
-};
-
-CHECK_SIZE(s_flock_trigger_volume, 0x44);
-CHECK_OFFSET(s_scenario_flocks_view, flocks, 0x354);
 
 // The definition can disable spawning after the flock is allocated.
 // @retail 0x293070
@@ -261,7 +183,7 @@ bool flock_create_from_definition(long definition_index)
 	if (definition_index >= 0 && definition_index < scenario->flock_count)
 	{
 		s_scenario_flock *definition = &scenario->flocks[definition_index];
-		if (definition->creature_tag_index != NONE)
+		if (definition->creature.tag_index != NONE)
 		{
 			long flock_index = flock_new((short)definition_index);
 			if (flock_index != NONE)
@@ -537,14 +459,6 @@ long flock_find_by_name(long name)
 	}
 	return result;
 }
-
-struct s_ai_wander_state
-{
-	short duration;
-	short elapsed;
-	vector3f current;
-	vector3f previous;
-};
 
 __forceinline real ai_wander_random_real(real lower, real upper)
 {

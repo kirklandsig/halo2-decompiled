@@ -102,6 +102,7 @@
 #include "matrix4x3.h"
 #include "vector_basis_and_quaternion.h"
 #include "game_time_and_random.h"
+#include "random_fraction.h"
 #include "hs_game_evaluators.h"
 #include "ai_vehicle_events.h"
 #include "havok_component_insertion.h"
@@ -286,7 +287,6 @@ enum
 #define k_legendary_camouflage_duration_scale 0.5f
 #define k_default_camouflage_recovery_rate 0.25f
 #define k_minimum_active_camouflage 0.05f
-#define k_random_word_maximum_real 65535.0f
 #define k_minimum_toss_speed 0.8f
 #define k_maximum_toss_speed 1.2f
 #define k_toss_speed_limit 4.0f

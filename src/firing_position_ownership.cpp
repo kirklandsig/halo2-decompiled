@@ -23,7 +23,6 @@ enum
 	_movement_goal_perch = 6
 };
 
-#define k_firing_position_standing_flag 0x40
 #define k_squad_area_default_flag 1
 #define k_squad_area_search_flag 2
 #define k_squad_area_preferred_flag 4
@@ -140,7 +139,7 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
 			long index = reference.entry_index;
 			s_candidate_block *zone = &g_scenario->candidate_zones[zone_index];
 			if (index >= 0 && index < zone->count)
-				result = (s_firing_position_definition_view *)&zone->positions[index];
+				result = &zone->positions[index];
 		}
 	}
 
@@ -266,15 +265,6 @@ void __stdcall actor_claim_firing_position(long actor_index, s_reference referen
 	actor->claimed_firing_position = reference;
 }
 #pragma function(_ReadWriteBarrier)
-
-// actor_select_tracked_props sorts these records when there are more props than tracking slots.
-struct s_tracking_candidate
-{
-	long index;
-	short priority;
-};
-CHECK_SIZE(s_tracking_candidate, 8);
-CHECK_OFFSET(s_tracking_candidate, priority, 4);
 
 // Higher priorities come first. Even a tie returns a nonzero result.
 // @retail 0x2631f0 standard

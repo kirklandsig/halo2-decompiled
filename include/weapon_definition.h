@@ -56,7 +56,16 @@ enum
 	k_weapon_blocks_unit_zoom_byte_mask = 1
 };
 
-struct s_weapon_player_animation;
+// A character can have its own model and graph for the same weapon.
+struct s_weapon_player_animation
+{
+	byte unknown00[4];
+	long render_model_index;
+	byte unknown08[4];
+	long animation_graph_index;
+};
+CHECK_SIZE(s_weapon_player_animation, 0x10);
+CHECK_OFFSET(s_weapon_player_animation, animation_graph_index, 0xc);
 
 enum { k_weapon_aim_offset_count = 3 };
 
@@ -267,7 +276,8 @@ struct s_unit_melee_box
 };
 CHECK_OFFSET(s_unit_melee_box, damage_reporting_type, 0x4c);
 
-/* All copies of a weapon share this tag. The weapon object keeps the current heat, charge and rounds. */
+/* All copies of a weapon share this tag. The weapon object keeps the current heat, charge and rounds.
+   s_first_person_weapon_definition in first_person_users.cpp continues through the view offset. */
 struct s_weapon_definition
 {
 	byte object_type;
@@ -375,7 +385,7 @@ struct s_weapon_definition
 	s_weapon_player_animation *player_animations;  /* indexed by the player's character representation */
 	byte unknown2b0[4];
 	long hud_layout_index;
-	byte unknown2b8[0x2c0 - 0x2b8];
+	s_tag_array preload_list;
 	long magazine_count;
 	s_weapon_magazine_definition *magazines;
 	long trigger_count;
@@ -384,7 +394,11 @@ struct s_weapon_definition
 	s_weapon_barrel_definition *barrels;
 	real switch_on_rate;  /* change in switch value per second */
 	real switch_off_rate;  /* change in switch value per second */
-	byte unknown2e0[0x2f4 - 0x2e0];
+	real movement_sway_acceleration;
+	real movement_sway_speed;
+	real look_sway_acceleration;
+	real look_sway_speed;
+	byte unknown2f0[4];
 	long deployed_definition_index;
 	byte unknown2f8[0x2fc - 0x2f8];
 	long depletion_effect;

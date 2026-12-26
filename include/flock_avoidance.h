@@ -6,8 +6,8 @@
 
 #include "base_definitions.h"
 
-struct s_flock_avoidance_state;
-struct s_flock_avoidance_settings;
+struct s_flock;
+struct s_scenario_flock;
 union point3f;
 union vector3f;
 
@@ -16,7 +16,7 @@ union vector3f;
    normalized direction by strength times avoidance_weight. Speed stops rising at strength 1.
    With no force, clears direction and leaves strength and speed unchanged. */
 void __fastcall flock_compute_avoidance(
-	s_flock_avoidance_state const *flock, s_flock_avoidance_settings const *definition,
+	s_flock const *flock, s_scenario_flock const *definition,
 	point3f const *member_position, vector3f *direction, real *strength, real *speed);
 
 #endif

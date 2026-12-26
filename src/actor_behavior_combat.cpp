@@ -37,7 +37,6 @@ enum
 	_vehicle_board_timer = 13,
 	_first_weapon_range_override = 1,
 	_second_weapon_range_override = 2,
-	_style_weapon_range_block = 9,
 	_aim_origin_near_ground = 0
 };
 

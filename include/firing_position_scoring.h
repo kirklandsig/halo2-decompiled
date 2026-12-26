@@ -9,7 +9,8 @@
 #include "layout_checks.h"
 #include "actor_firing_position_request.h"
 
-/* A firing position, which starts with its point. s_firing_position_definition_view explains the flags. */
+/* Scoring reads the part of s_firing_position_definition_view before the facing angles.
+   It tests the low byte of the flags separately and reads the pair as a signed short. */
 struct s_firing_position_source_record
 {
 	point3f position;
@@ -18,7 +19,7 @@ struct s_firing_position_source_record
 	{
 		struct
 		{
-			byte flags;
+			byte flags_low;
 			byte usage_flags_high;
 		};
 		short usage_flags;
@@ -27,6 +28,7 @@ struct s_firing_position_source_record
 	short cluster_index;
 	long sector_index;
 };
+CHECK_SIZE(s_firing_position_source_record, 0x18);
 CHECK_OFFSET(s_firing_position_source_record, position, 0);
 CHECK_OFFSET(s_firing_position_source_record, output_index, 0xc);
 
@@ -46,7 +48,8 @@ struct s_firing_position_geometry
 	vector3f direct_target_direction; /* Straight from the target to the position. */
 };
 
-/* One entry in the search list, also seen as s_firing_position_candidate_view. The search tries
+/* The search fills s_firing_position_candidate_view through a path point pointer. Scoring reads
+   the whole definition there and treats is_in_search_area as a byte. The search tries
    valid, unflagged positions first. A flag disqualifies a position unless the request allows it. */
 struct s_firing_position_candidate
 {
@@ -177,9 +180,15 @@ struct s_firing_position_search_context
 	real target_distance;
 	byte target_points[0x24]; /* point, target_aim_origin and visibility_point in the request */
 	bool allows_blocked_views;
-	byte unknown645[0x65c - 0x645];
+	byte unknown645[3];
+	long target_root_index;
+	long target_sector_index;
+	point3f target_path_point;
 	short target_output_index;
-	byte unknown65e[0x668 - 0x65e];
+	byte unknown65e[2];
+	short target_cluster_index;
+	byte unknown662[2];
+	long prop_ref_index;
 	bool has_preferred_direction;
 	byte unknown669[3];
 	vector3f preferred_direction;
@@ -209,6 +218,13 @@ struct s_firing_position_search_context
 CHECK_OFFSET(s_firing_position_search_context, has_weapon_aim_offset, 0x5fc);
 CHECK_OFFSET(s_firing_position_search_context, aim_offset, 0x600);
 CHECK_OFFSET(s_firing_position_search_context, flight_origin, 0x60c);
+CHECK_OFFSET(s_firing_position_search_context, target_root_index, 0x648);
+CHECK_OFFSET(s_firing_position_search_context, target_sector_index, 0x64c);
+CHECK_OFFSET(s_firing_position_search_context, target_path_point, 0x650);
+CHECK_OFFSET(s_firing_position_search_context, target_output_index, 0x65c);
+CHECK_OFFSET(s_firing_position_search_context, target_cluster_index, 0x660);
+CHECK_OFFSET(s_firing_position_search_context, prop_ref_index, 0x664);
+CHECK_OFFSET(s_firing_position_search_context, area_type_mask, 0x69e);
 
 /* With a candidate, a rule returns whether it remains valid. Without one, the rule adds
    its maximum bonus to remaining_score_bonus or returns false to prevent an early stop. */

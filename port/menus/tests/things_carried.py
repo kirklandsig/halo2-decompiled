@@ -353,8 +353,8 @@ def a_round_goes_on_while_somebody_has_a_flag():
     assert [FIELDS[n] for n in (0x33, 0x3c)] == [("bit", 0xf0, 1)] * 2
     assert ("->overtime_ticks = real_to_long((real)g_game_time_globals->ticks_per_second * %d.0f);" % EXTRA_SECONDS
             in source_in_numbers(CARRYING))
-    assert re.search(r"byte unknownc8\[0x%x - 0xc8\];\s*real pickup_radius;" % REACH,
-                     read_file(os.path.join(ROOT, "include", "engine_object_definition.h")))
+    assert ("CHECK_OFFSET(s_map_item_constants, pickup_radius, 0x%x);" % REACH
+            in read_file(os.path.join(ROOT, "include", "multiplayer_starting_weapons.h")))
 
 
 @check

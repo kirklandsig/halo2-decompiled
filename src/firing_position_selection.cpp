@@ -35,7 +35,7 @@ short g_firing_position_candidate_count;
 // nor a random fallback yields a winner, the result is g_firing_position_none.
 // On success reported_owner gets the other actor claiming the position, or NONE.
 // @retail 0x260670
-s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request const *request,
+s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_firing_position_request *request,
 	s_firing_position_candidate_view *entries_argument, short count, s_firing_position_candidate_view *reported_entry,
 	long *reported_owner, byte *scratch, bool *path_found)
 {
@@ -69,10 +69,10 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		if (request->uses_flight_paths)
 		{
 			for (short i = 0; i < count; i++)
-				firing_position_measure_target_offset((s_reference_candidate_view *)&entries[i],
+				firing_position_measure_target_offset((s_firing_position_candidate_view *)&entries[i],
 					(s_reference_direction_request const *)request);
 		}
-		else if (request->node_index != NONE)
+		else if (request->target_sector_index != NONE)
 		{
 			s_path_source source;
 			s_path_settings settings;
@@ -80,7 +80,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 			path_source_initialize(&source,
 				((s_path_radius_block *)character_movement_settings_get(actor->character_index))->radius,
 				actor->can_cross_broken_surfaces[0], NONE, 0.0f);
-			path_source_assign_origin(&source, (s_path_node_position const *)request->location, request->node_index);
+			path_source_assign_origin(&source, (s_path_node_position const *)request->target_path_point, request->target_sector_index);
 			source.distance_limit_valid = true;
 			source.distance_limit = k_target_path_distance_limit;
 			actor_build_path_settings(actor_index, &settings);
@@ -92,7 +92,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 				s_firing_position_candidate *entry = &entries[i];
 				if ((entry->is_perch && request->checks_perch_flight) ||
 					(entry->skips_landing && request->can_fly_without_landing))
-					firing_position_measure_target_offset((s_reference_candidate_view *)entry,
+					firing_position_measure_target_offset((s_firing_position_candidate_view *)entry,
 						(s_reference_direction_request const *)request);
 				else
 					path_estimate_distance((byte *)target_path, entry->definition->sector_index,

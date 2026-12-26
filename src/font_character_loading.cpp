@@ -20,31 +20,7 @@
 #include <string.h>
 #include "font_character_loading.h"
 #include "fixed_hash_table.h"
-
-// Each node stores a character index. Its key points into the character record.
-struct hash_node
-{
-	void *key;
-	dword hash;
-	hash_node *next;
-	byte data[1];
-};
-
-struct hash_table
-{
-	char name[0x20];
-	dword bucket_count;
-	long maximum_count;
-	long data_size;
-	dword (__stdcall *hash_proc)(const void *key);
-	bool (__stdcall *compare_proc)(const void *key_a, const void *key_b);
-	c_data_allocator *allocator;
-	hash_node *free_list;
-	hash_node *buckets[1];
-};
-
-CHECK_OFFSET(hash_node, data, 0xc);
-CHECK_OFFSET(hash_table, allocator, 0x34);
+#include "fixed_hash_table_layout.h"
 
 // Keep the allocation call out of line as in fixed_hash_table.cpp.
 __declspec(noinline) hash_table *fixed_hash_table_allocate(const char *name, long data_size, long bucket_count,

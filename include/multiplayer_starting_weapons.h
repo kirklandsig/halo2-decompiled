@@ -34,12 +34,42 @@ struct point2f;
 union point3f;
 
 struct s_multiplayer_equipment;
-struct s_map_item_constants;
+
+/* A nearby player keeps a vehicle from being replaced. Hills and assault sites share the ring
+   material. Flags and bombs share the pickup radius, even when the bomb is planted. */
+struct s_map_item_constants
+{
+	byte unknown00[0x28];
+	real vehicle_protection_radius;
+	byte unknown2c[0xc4 - 0x2c];
+	long ring_material_index;
+	byte unknownc8[0xd8 - 0xc8];
+	real pickup_radius;
+	byte unknowndc[4];
+	long detonation_effect_index;
+	long unknowne4;
+	long detonation_damage_index;
+	long unknownec;
+	long return_effect_index;
+};
+CHECK_OFFSET(s_map_item_constants, vehicle_protection_radius, 0x28);
+CHECK_OFFSET(s_map_item_constants, ring_material_index, 0xc4);
+CHECK_OFFSET(s_map_item_constants, pickup_radius, 0xd8);
+CHECK_OFFSET(s_map_item_constants, detonation_effect_index, 0xe0);
+CHECK_OFFSET(s_map_item_constants, detonation_damage_index, 0xe8);
+CHECK_OFFSET(s_map_item_constants, return_effect_index, 0xf0);
+CHECK_SIZE(s_map_item_constants, 0xf4);
 
 /* Starting weapons and the map's weapon set both index the same list of tag references. */
 struct s_multiplayer_globals_data
 {
-	byte unknown00[0x68];
+	byte unknown00[4];
+	long flag_definition_index;
+	byte unknown08[0x0c - 0x08];
+	long held_item_definition_index;
+	byte unknown10[0x3c - 0x10];
+	long bomb_definition_index;
+	byte unknown40[0x68 - 0x40];
 	long weapon_count;
 	s_tag_reference *weapons;
 	byte unknown70[4];
@@ -55,6 +85,9 @@ struct s_multiplayer_globals_data
 	s_map_item_constants *constants;
 };
 CHECK_SIZE(s_multiplayer_globals_data, 0x538);
+CHECK_OFFSET(s_multiplayer_globals_data, flag_definition_index, 4);
+CHECK_OFFSET(s_multiplayer_globals_data, held_item_definition_index, 0xc);
+CHECK_OFFSET(s_multiplayer_globals_data, bomb_definition_index, 0x3c);
 CHECK_OFFSET(s_multiplayer_globals_data, weapon_count, 0x68);
 CHECK_OFFSET(s_multiplayer_globals_data, weapons, 0x6c);
 CHECK_OFFSET(s_multiplayer_globals_data, radio_sound_count, 0x90);

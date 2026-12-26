@@ -16,6 +16,7 @@
 #include "globals.h"
 #include "data_array.h"
 #include "effects.h"
+#include "random_fraction.h"
 #include "vector_products.h"
 #include "normalize3d.h"
 #include "matrix_transform.h"
@@ -75,7 +76,6 @@ enum
 #define k_datum_salt_shift 16
 #define k_bits_per_dword_shift 5
 #define k_bits_per_dword_mask 31
-#define k_random_word_maximum_real 65535.0f
 #define k_fog_nearly_zero 0.0001f
 #define k_particle_sort_depth_unit 0.05f
 #define k_particle_tint_scale 0.5f

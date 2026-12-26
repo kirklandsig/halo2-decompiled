@@ -48,6 +48,7 @@ CHECK_SIZE(s_firing_position_search, 0x758);
 CHECK_OFFSET(s_firing_position_search, cover_markers, 0x64);
 CHECK_OFFSET(s_firing_position_search, uses_flag_bonus, 0x698);
 CHECK_OFFSET(s_firing_position_search, preferred_flags, 0x69a);
+CHECK_OFFSET(s_firing_position_search, restricts_default_areas, 0x69c);
 CHECK_OFFSET(s_firing_position_search, area_type_mask, 0x69e);
 
 /* The high half of reference selects the point set and the low half selects the point within it. */

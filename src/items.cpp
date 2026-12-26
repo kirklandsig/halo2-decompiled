@@ -230,7 +230,7 @@ struct s_item_data
 			word is_spinning : 1;
 			word rests_on_structure : 1;
 			word rests_on_object : 1;
-			word does_not_accelerate : 1;
+			word ignores_impulses : 1;
 			word : 8;
 		};
 	};
@@ -463,6 +463,7 @@ s_item_type_definition g_object_type_item =
 	{ &g_object_type_base, &g_object_type_item }
 };
 
+// Equipment extends this item tag with the pickup settings in s_pickup_equipment_tag.
 struct s_item_definition
 {
 	s_object_definition object;
@@ -771,7 +772,7 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect)
 {
 	s_item *item = ITEM_GET(item_index);
-	if (TEST_FIELD_BIT(item->item.does_not_accelerate) || item->object.parent_index != NONE ||
+	if (TEST_FIELD_BIT(item->item.ignores_impulses) || item->object.parent_index != NONE ||
 		(item->item.flags_low & k_item_carried))
 		return;
 
@@ -974,7 +975,7 @@ void item_set_owner_unit(long object_index, long owner_index)
 		object_garbage_update(object_index, false, NONE);
 		item->item.rests_on_structure = false;
 		item->item.rests_on_object = false;
-		item->item.does_not_accelerate = false;
+		item->item.ignores_impulses = false;
 		item->object.location.leaf_index = NONE;
 		item->object.location.cluster_index = NONE;
 		item->object.location.bsp_index = g_scenario_loaded_structure;

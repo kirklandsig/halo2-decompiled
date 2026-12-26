@@ -4,27 +4,60 @@
 #define FIRING_POSITION_OWNERSHIP_H
 
 #include "base_definitions.h"
+#include "path_point_positions.h"
+#include "vector_magnitudes.h"
 #include "layout_checks.h"
 
-enum { k_firing_position_perch_flag = 0x20 };
+#define k_firing_position_perch_bit 5
+#define k_firing_position_standing_bit 6
+#define k_firing_position_perch_flag (1 << k_firing_position_perch_bit)
+#define k_firing_position_standing_flag (1 << k_firing_position_standing_bit)
+#define k_firing_position_perch_or_standing_mask (k_firing_position_perch_flag | k_firing_position_standing_flag)
+#define k_firing_position_cover_flag 0x10
+#define k_firing_position_faces_up_flag 0x80
 
 struct s_reference;
 union point3f;
 union vector3f;
 
-/* A position in a scenario zone or a dynamic set. Flag 8 calls for a cluster lookup and
-   0x10 marks possible cover at an edge or an object marker. Flag 0x20 marks a perch and 0x40 allows standing.
+/* A position in a scenario zone or a dynamic set. Scoring uses its prefix as
+   s_firing_position_source_record. The writer uses s_dynamic_firing_position for the point copy.
+   Flag 8 calls for a cluster lookup. Flag 0x10 marks possible cover at an edge or object marker.
+   Flag 0x20 marks a perch and 0x40 allows standing.
    With neither, the position is in the air. Flag 0x80 makes it face straight up. */
 struct s_firing_position_definition_view
 {
-	byte position_and_output_index[0xe];
-	word flags;
-	short area_index;
+	/* The flags occupy the last two bytes of the path point. Copy the point first. */
+	union
+	{
+		s_path_node_position point;
+		struct
+		{
+			point3f position;
+			short output_index;
+			union
+			{
+				word flags;
+				byte flags_low;
+			};
+		};
+	};
+	short area_index; /* NONE for dynamic positions */
 	short cluster_index;
 	long sector_index; /* NONE outside the pathfinding sectors */
-	byte yaw_and_pitch[0x20 - 0x18];
+	union
+	{
+		vector2f facing_angles;
+		struct { real yaw, pitch; };
+	};
 };
 CHECK_SIZE(s_firing_position_definition_view, 0x20);
+CHECK_OFFSET(s_firing_position_definition_view, point, 0);
+CHECK_OFFSET(s_firing_position_definition_view, output_index, 0xc);
+CHECK_OFFSET(s_firing_position_definition_view, facing_angles, 0x18);
+CHECK_OFFSET(s_firing_position_definition_view, yaw, 0x18);
+CHECK_OFFSET(s_firing_position_definition_view, area_index, 0x10);
+CHECK_OFFSET(s_firing_position_definition_view, cluster_index, 0x12);
 CHECK_OFFSET(s_firing_position_definition_view, flags, 0xe);
 CHECK_OFFSET(s_firing_position_definition_view, sector_index, 0x14);
 
@@ -64,6 +97,15 @@ bool __fastcall squad_has_firing_position(long actor_index, s_reference referenc
 /* Releases the old position. Claiming a new one clears its previous owner's claim but leaves
    that actor's movement goal alone. */
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
+
+// actor_select_tracked_props sorts these records when there are more props than tracking slots.
+struct s_tracking_candidate
+{
+	long index;
+	short priority;
+};
+CHECK_SIZE(s_tracking_candidate, 8);
+CHECK_OFFSET(s_tracking_candidate, priority, 4);
 
 /* Sorts tracking candidates by descending priority. Returns -1 even for equal priorities. */
 int __cdecl prop_tracking_compare_priority(void const *first, void const *second);

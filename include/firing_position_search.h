@@ -7,7 +7,6 @@
 
 struct s_reference;
 struct s_firing_position_search;
-struct s_reference_candidate_view;
 struct s_reference_direction_request;
 struct s_firing_position_candidate_view;
 struct s_path_node_position;
@@ -21,7 +20,7 @@ bool __fastcall firing_position_is_suitable(long actor_index, s_reference refere
    it. It stands in for a path length where the actor flies. A candidate 20 units away or more is left
    as it is. */
 void __fastcall firing_position_measure_target_offset(
-	s_reference_candidate_view *entry, s_reference_direction_request const *request);
+	s_firing_position_candidate_view *entry, s_reference_direction_request const *request);
 
 /* Clears the scores and flags and tests the fallback afresh. Returns whether it survives the rules,
    even with a nonpositive score. A position outside the pathfinding sectors fails immediately unless

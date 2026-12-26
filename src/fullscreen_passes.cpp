@@ -1963,19 +1963,9 @@ void fog_layers_draw(void)
 
 byte g_fog_sheets_blend_requested, g_fog_sheets_draw_to_screen;
 
-/* A row of g_filter_kernel_storage: the index of the sheet's bitmap, a fraction and the four weights, the
-   first three of them as a color. */
-struct s_filter_row
-{
-	real index;
-	real unknown04;
-	color3f color;
-	real unknown14[9];
-};
-
 struct s_filter_rows
 {
-	s_filter_row header, first, second, third, fourth;
+	s_layered_fog_sheet header, first, second, third, fourth;
 };
 
 // Sets the states for blending the four moving fog bitmaps into the half size target.

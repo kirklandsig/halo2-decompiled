@@ -14,88 +14,10 @@
 #include "object_deletion.h"
 #include "object_tag_definitions.h"
 #include "tag_links.h"
-
-enum e_creature_controller_type
-{
-	_creature_controller_flock = 1
-};
+#include "random_fraction.h"
 
 #define k_datum_index_mask 0xffff
-#define k_random_maximum_value 65535.0f
 #define k_creature_physics_flying_bit 4
-
-/* A flock. active_spawn_mask has a bit for each spawn point that lies in an active cluster. */
-struct s_flock_spawn_state
-{
-	short salt;
-	short definition_index;
-	byte unknown04[0xc];
-	short active_spawn_mask;
-	byte unknown12[0x16];
-};
-
-// axis_spread is the maximum displacement either way along each randomized axis.
-struct s_flock_spawn_point
-{
-	point3f position;
-	real yaw;
-	byte unknown10[4];
-	real axis_spread;
-	real weight;
-};
-
-struct s_flock_spawn_definition
-{
-	byte unknown00[0xc];
-	long source_count;
-	s_flock_spawn_point *sources;
-	long destination_count;
-	byte unknown18[8];
-	real minimum_scale;
-	real maximum_scale;
-	s_tag_reference creature;
-	byte unknown30[0x54];
-};
-
-struct s_scenario_flock_spawn_view
-{
-	byte unknown00[0x350];
-	long flock_count;
-	s_flock_spawn_definition *flocks;
-};
-
-struct s_ai_wander_state
-{
-	short duration;
-	short elapsed;
-	vector3f current;
-	vector3f previous;
-};
-
-/* The flock data stored inside a creature placed with _creature_controller_flock. */
-struct s_flock_member_initial_state
-{
-	long flock_index;
-	short destination_index;
-	byte unknown06[2];
-	long next_object_index;
-	bool is_pending_deletion;
-	bool is_moving;
-	bool can_steer;
-	byte unknown0f;
-	short inactive_ticks;
-	short field_12;
-	long field_14;
-	s_ai_wander_state wander_state;
-};
-
-CHECK_SIZE(s_flock_spawn_state, 0x28);
-CHECK_SIZE(s_flock_spawn_point, 0x1c);
-CHECK_SIZE(s_flock_spawn_definition, 0x84);
-CHECK_OFFSET(s_flock_spawn_definition, creature.tag_index, 0x2c);
-CHECK_OFFSET(s_scenario_flock_spawn_view, flocks, 0x354);
-CHECK_OFFSET(s_flock_member_initial_state, wander_state, 0x18);
-CHECK_SIZE(s_flock_member_initial_state, 0x34);
 
 // Rotate around a unit axis. Keep the products in this order for the original compiler.
 __forceinline void vector3f_rotate_in_place(real angle, vector3f const *axis, vector3f *vector)
@@ -135,13 +57,13 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 {
 	s_object_placement_data placement;
 	long flock_absolute_index = flock_datum_index & k_datum_index_mask;
-	s_flock_spawn_state *flock = &((s_flock_spawn_state *)g_ai_flock_pool->data)[flock_absolute_index];
-	s_scenario_flock_spawn_view *scenario = (s_scenario_flock_spawn_view *)g_scenario;
+	s_flock *flock = &((s_flock *)g_ai_flock_pool->data)[flock_absolute_index];
+	s_scenario_flocks_view *scenario = (s_scenario_flocks_view *)g_scenario;
 	short flock_definition_index = flock->definition_index;
-	s_flock_spawn_definition *flock_definition = &scenario->flocks[flock_definition_index];
+	s_scenario_flock *flock_definition = &scenario->flocks[flock_definition_index];
 	long object_index = NONE;
 	if (flock_definition->creature.tag_index != NONE &&
-		flock_definition->source_count > 0 && flock->active_spawn_mask > 0)
+		flock_definition->source_count > 0 && flock->signed_active_spawn_mask > 0)
 	{
 		// Only spawn points in active clusters enter the draw. The signed test above excludes
 		// the whole flock when bit 15 is set, even if other points are active.
@@ -153,7 +75,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 		short chosen_point_index = NONE;
 		for (spawn_point_index = 0; spawn_point_index < flock_definition->source_count; spawn_point_index++)
 		{
-			if (flock->active_spawn_mask & (1 << spawn_point_index))
+			if (flock->signed_active_spawn_mask & (1 << spawn_point_index))
 			{
 				s_flock_spawn_point *spawn_source = &flock_definition->sources[spawn_point_index];
 				total_weight += spawn_source->weight;
@@ -164,11 +86,11 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 		// Choose the first point whose cumulative weight reaches the draw.
 		if (total_weight > 0.0f)
 		{
-			real random_fraction = _random(&g_random_seeds->deterministic_seed, NULL, 0) * (1.0f / k_random_maximum_value);
+			real random_fraction = _random(&g_random_seeds->deterministic_seed, NULL, 0) * (1.0f / k_random_word_maximum_real);
 			real selection_weight = total_weight * random_fraction;
 			for (spawn_point_index = 0; spawn_point_index < flock_definition->source_count; spawn_point_index++)
 			{
-				if (flock->active_spawn_mask & (1 << spawn_point_index))
+				if (flock->signed_active_spawn_mask & (1 << spawn_point_index))
 				{
 					s_flock_spawn_point *spawn_source = &flock_definition->sources[spawn_point_index];
 					accumulated_weight += spawn_source->weight;
@@ -187,7 +109,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 			short active_ordinal = 0;
 			for (candidate_point_index = 0; candidate_point_index < flock_definition->source_count; candidate_point_index++)
 			{
-				if (flock->active_spawn_mask & (1 << candidate_point_index))
+				if (flock->signed_active_spawn_mask & (1 << candidate_point_index))
 				{
 					if (chosen_ordinal == active_ordinal)
 					{
@@ -208,8 +130,8 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 			dword creature_physics_flags = creature_definition->physics_flags;
 			bool is_ground_creature = !((creature_physics_flags >> k_creature_physics_flying_bit) & 1);
 			object_placement_set_defaults(&placement, flock_definition->creature.tag_index, NONE, NULL);
-			placement.controller_type = _creature_controller_flock;
-			placement.controller_size = sizeof(s_flock_member_initial_state);
+			placement.controller_type = s_flock_object::_creature_controller_flock;
+			placement.controller_size = sizeof(s_flock_member);
 			if (flock_definition->minimum_scale > 0.0f && flock_definition->maximum_scale > 0.0f)
 			{
 				real scale = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0,
@@ -238,7 +160,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 				long object_absolute_index = object_index & k_datum_index_mask;
 				s_flock_object_header *header = &((s_flock_object_header *)g_object_headers->data)[object_absolute_index];
 				s_flock_object *object = header->object;
-				s_flock_member_initial_state *member = (s_flock_member_initial_state *)flock_object_get_member(object);
+				s_flock_member *member = flock_object_get_member(object);
 				if (member)
 				{
 					// Start with no destination and force a new wander direction on the first update.

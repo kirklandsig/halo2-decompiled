@@ -11,8 +11,6 @@
 #include "command_scripts.h"
 #include "tag_links.h"
 
-enum { _style_weapon_range_block = 9 };
-
 // Returns the style named by the order, or NULL.
 // @retail 0x2729b0
 void *scenario_order_get_style(s_scenario_order *order)

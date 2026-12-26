@@ -6,7 +6,8 @@
 #include "layout_checks.h"
 
 /* Effects take the player, object and team of s_damage_owner without its separate slot view.
-   Each missing index or team is NONE. */
+   Each missing index or team is NONE.
+   This is the credit in s_damage_owner without its separate access to the low player word. */
 struct s_effect_owner
 {
 	long player_index;

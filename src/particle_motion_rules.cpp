@@ -703,10 +703,9 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 						particle->flags |= k_particle_on_floor_flag;
 					else
 						particle->flags &= ~k_particle_on_floor_flag;
-					// Its death. The original asks dies_on_object for a fog plane, and never ends a particle on an object.
 					if ((collision.type == _collision_hit_level && tag_interface->dies_on_surface()) ||
 						(collision.type == _collision_hit_instance && tag_interface->dies_on_surface()) ||
-						(collision.type == _collision_hit_fog_plane && tag_interface->dies_on_object()))
+						(collision.type == _collision_hit_fog_plane && tag_interface->dies_on_fog_plane()))
 						particle->flags |= k_particle_dead_flag;
 				}
 				else

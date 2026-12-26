@@ -149,13 +149,6 @@ struct s_event_data
 CHECK_OFFSET(s_event_data, territory_index, 0x20);
 CHECK_SIZE(s_event_data, sizeof(s_event));
 
-/* A queued game engine event points to its payload at offset 0x18. */
-struct s_event_holder
-{
-	byte unknown00[0x18];
-	s_event_data *data;
-};
-
 /* The recipient mask has a bit for each player. */
 struct s_event_mask
 {
@@ -564,15 +557,15 @@ real c_game_engine_event::v7(long queued_event, long context, long maximum_dista
 // Sends the event only to a recipient that has all the players it names: the one to be told, the cause and
 // the one it happens to.
 // @retail 0xa50d0
-bool c_game_engine_event::v5(s_event_holder *queued_event, s_event_mask *recipient)
+bool c_game_engine_event::v5(s_replication_event_node *queued_event, s_event_mask *recipient)
 {
 	bool result = true;
-	if (queued_event->data->recipient_player_index != NONE)
-		result = (recipient->mask & (1 << queued_event->data->recipient_player_index)) != 0;
-	if (queued_event->data->cause_player_index != NONE)
-		result = result && (recipient->mask & (1 << queued_event->data->cause_player_index));
-	if (queued_event->data->effect_player_index != NONE)
-		result = result && (recipient->mask & (1 << queued_event->data->effect_player_index));
+	if (((s_event_data *)queued_event->data)->recipient_player_index != NONE)
+		result = (recipient->mask & (1 << ((s_event_data *)queued_event->data)->recipient_player_index)) != 0;
+	if (((s_event_data *)queued_event->data)->cause_player_index != NONE)
+		result = result && (recipient->mask & (1 << ((s_event_data *)queued_event->data)->cause_player_index));
+	if (((s_event_data *)queued_event->data)->effect_player_index != NONE)
+		result = result && (recipient->mask & (1 << ((s_event_data *)queued_event->data)->effect_player_index));
 	return result;
 }
 
@@ -581,7 +574,7 @@ bool c_game_engine_event::v5(s_event_holder *queued_event, s_event_mask *recipie
 // @retail 0xa5140
 void c_game_engine_event::v6(void *queued_event, long context, long *bits)
 {
-	s_event_data *event = ((s_event_holder *)queued_event)->data;
+	s_event_data *event = (s_event_data *)((s_replication_event_node *)queued_event)->data;
 	long count_bits;
 	if (event->display_count)
 		count_bits = (event->display_count != 1) ? k_explicit_display_count_bits : 1;

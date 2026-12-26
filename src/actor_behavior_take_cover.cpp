@@ -64,8 +64,7 @@ enum
 	k_cover_object_capacity = 20,
 	k_marker_word_shift = 5,
 	k_marker_bit_mask = 31,
-	k_object_has_cover_flag = 4,
-	_dynamic_firing_points_cover = 1
+	k_object_has_cover_flag = 4
 };
 
 #define k_peek_duration_scale_seconds 2.0f
@@ -754,7 +753,7 @@ bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *
 						if (alignment > k_roll_target_alignment)
 						{
 							vector3f destination_direction;
-							vector3d_from_points3d(&actor->position, &candidate.point, &destination_direction);
+							vector3d_from_points3d(&actor->position, &candidate.position, &destination_direction);
 							real destination_distance = vector3f_normalize_get_length(&destination_direction);
 							alignment = dot3f(&vehicle_forward, &destination_direction);
 							if (alignment > k_roll_destination_alignment)
@@ -855,7 +854,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 			if (closest_object_index != NONE)
 			{
 				short marker_count = dynamic_firing_points_collect_markers(closest_object_index,
-					markers, marker_types, k_cover_marker_capacity);
+					markers, marker_types, k_dynamic_firing_point_limit);
 				if (marker_count > 0 && ((s_cover_pathfinding_view *)g_loaded_level_section)->pathfinding_count > 0 &&
 					((s_cover_pathfinding_view *)g_loaded_level_section)->pathfinding)
 				{
@@ -881,7 +880,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 								// Attach the actor as soon as the first marker qualifies.
 								if (record_index == NONE)
 								{
-									record_index = dynamic_firing_points_find(closest_object_index, _dynamic_firing_points_cover);
+									record_index = dynamic_firing_points_find(closest_object_index, _dynamic_firing_set_cover);
 									if (record_index == NONE)
 										record_index = dynamic_firing_points_create_cover(closest_object_index);
 									if (record_index == NONE)
@@ -898,7 +897,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 								{
 									s_path_node_position path_point;
 									long sector_index;
-									if (dynamic_firing_points_project_marker(record_index, (s_record_motion_view const *)marker,
+									if (dynamic_firing_points_project_marker(record_index, marker,
 										marker_types[marker_index], NULL, &path_point, &sector_index) &&
 										sector_index != NONE && sector_index != k_invalid_sector_index)
 										dynamic_firing_points_add_marker(record_index, &path_point, marker_index,
@@ -1000,7 +999,7 @@ done:
 // The markers themselves are still needed for the pose.
 union s_cover_search_workspace
 {
-	short marker_types[k_cover_marker_capacity];
+	short marker_types[k_dynamic_firing_point_limit];
 	s_firing_position_candidate_view candidate;
 };
 
@@ -1025,7 +1024,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 		if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 			actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 	}
-	s_object_marker markers[k_cover_marker_capacity];
+	s_object_marker markers[k_dynamic_firing_point_limit];
 	s_cover_search_workspace workspace;
 	if (!actor->is_awaiting_squad)
 		has_object_markers = actor_collect_object_cover_positions(actor_index,

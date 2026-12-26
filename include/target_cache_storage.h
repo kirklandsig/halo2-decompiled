@@ -13,13 +13,14 @@ enum { k_first_person_model_limit = 4 };
 
 /* first_person_weapons_get_models reserves the first slot for the arms shared by both weapons,
    then adds the visible weapons and finally the body if visible. */
-struct s_render_model_cache_entry
+struct s_first_person_model
 {
-	long tag; /* render model tag index */
+	long render_model_index;
 	long object_index; /* object that supplies this model */
-	long flags; /* 1 for arms and weapons, 0 for the body */
-	transform4x3f transforms[MAXIMUM_FIRST_PERSON_NODES];
+	long render_flags; /* 1 for arms and weapons, 0 for the body */
+	transform4x3f nodes[MAXIMUM_FIRST_PERSON_NODES];
 };
+CHECK_SIZE(s_first_person_model, 0xd0c);
 
 /* first_person_render_models_update selects the camera unit, or NONE if there is none.
    The renderer can hide that unit even when model_count is zero. This is one record to match the original's code. */
@@ -27,7 +28,7 @@ struct s_target_cache_storage
 {
 	long object_index;
 	long model_count;
-	s_render_model_cache_entry models[k_first_person_model_limit];
+	s_first_person_model models[k_first_person_model_limit];
 };
 
 CHECK_OFFSET(s_target_cache_storage, models, 0x8);

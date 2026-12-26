@@ -9,6 +9,7 @@
 #include "slot_owner.h"
 #include "slot_handler.h"
 #include "ai_joint_behaviors.h"
+#include "dynamic_firing_points.h"
 #include "record_pool.h"
 #include "ai_dialogue_requests.h"
 
@@ -64,14 +65,6 @@ struct s_joint_group_definition
 #define JOINT_GROUP_DEFINITION(type) ((s_joint_group_definition *)g_actor_behavior_handler_table[(type)])
 
 CHECK_SIZE(s_joint_invitation_request, sizeof(s_ai_event_payload));
-
-/* Only the owner in the prefix of s_dynamic_firing_set is needed when an object is deleted. */
-struct s_dynamic_firing_point_owner
-{
-	short salt;
-	short type;
-	long owner;
-};
 
 s_record_pool *g_joint_states;
 s_record_pool *g_ai_dynamic_firing_points;
@@ -362,11 +355,11 @@ long joint_count_invited_participants(joint_state const *joint)
 void dynamic_firing_points_on_object_deleted(long object_index)
 {
 	s_record_pool_iterator iterator;
-	s_dynamic_firing_point_owner *reference;
+	s_dynamic_firing_set *reference;
 
 	iterator.data = g_ai_dynamic_firing_points;
 	iterator.index = NONE;
-	while ((reference = (s_dynamic_firing_point_owner *)data_iterator_next_inlined(&iterator)) != NULL)
+	while ((reference = (s_dynamic_firing_set *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
 		if (reference->owner == object_index)
 			reference->owner = NONE;

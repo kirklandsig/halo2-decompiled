@@ -10,6 +10,7 @@
 #include "string_handles.h"
 #include "orientations_storage.h"
 #include "first_person_storage.h"
+#include "target_cache_storage.h"
 #include "view_context_storage.h"
 #include "hud_messages.h"
 #include "base_definitions.h"
@@ -83,7 +84,7 @@ enum
 enum
 {
 	k_weapon_timing_event_four = 4,
-	k_weapon_animation_flags = 0x82,
+	k_weapon_animation_flags = 0x80 | k_animation_set_tries_default_set_flag,
 	k_weapon_primary_channel_flags = k_channel_usual_flags | k_channel_plays_primary_weapon_entries_flag,
 	k_weapon_offhand_channel_flags = k_channel_usual_flags | k_channel_plays_offhand_weapon_entries_flag,
 	k_weapon_delayed_overlay_flags = k_channel_usual_flags | k_channel_starts_late_flag,
@@ -155,15 +156,6 @@ static inline void first_person_indices_reset(s_first_person_indices *indices)
 	first_person_overlay_id_reset((c_animation_in_graph *)&indices->aiming_graph_index);
 }
 
-// The camera collects these models in drawing order.
-struct s_first_person_model
-{
-	long render_model_index;
-	long object_index;
-	long render_flags;
-	transform4x3f nodes[MAXIMUM_FIRST_PERSON_NODES];
-};
-
 // render_model_get_named_markers writes the same record for world and first-person markers.
 struct s_first_person_marker : s_object_marker
 {
@@ -183,15 +175,7 @@ CHECK_SIZE(s_first_person_event, 0x10);
 CHECK_OFFSET(s_first_person_event, flags_low, offsetof(s_animation_frame_event, flags));
 CHECK_OFFSET(s_first_person_event, tag_index, offsetof(s_animation_frame_event, tag_index));
 
-// A character can have its own model and graph for the same weapon.
-struct s_first_person_interface
-{
-	byte unknown00[4];
-	long render_model_index;
-	byte unknown08[4];
-	long animation_graph_index;
-};
-
+// This view of s_weapon_definition extends past the shared tag fields to the view offset.
 struct s_first_person_weapon_definition
 {
 	byte unknown000[0x12c];
@@ -201,8 +185,8 @@ struct s_first_person_weapon_definition
 	byte unknown130[0x292 - 0x130];
 	short reload_style;
 	byte unknown294[0x2a8 - 0x294];
-	long interface_count;
-	s_first_person_interface *interfaces;
+	long player_animation_count;
+	s_weapon_player_animation *player_animations;
 	byte unknown2b0[0x2b8 - 0x2b0];
 	s_tag_array preload_list;
 	long magazine_count;
@@ -216,8 +200,8 @@ struct s_first_person_weapon_definition
 	point3f first_person_offset;
 };
 CHECK_OFFSET(s_first_person_weapon_definition, reload_style, offsetof(s_weapon_definition, reload_style));
-CHECK_OFFSET(s_first_person_weapon_definition, interface_count, offsetof(s_weapon_definition, player_animation_count));
-CHECK_OFFSET(s_first_person_weapon_definition, interfaces, offsetof(s_weapon_definition, player_animations));
+CHECK_OFFSET(s_first_person_weapon_definition, player_animation_count, offsetof(s_weapon_definition, player_animation_count));
+CHECK_OFFSET(s_first_person_weapon_definition, player_animations, offsetof(s_weapon_definition, player_animations));
 CHECK_OFFSET(s_first_person_weapon_definition, preload_list, 0x2b8);
 CHECK_OFFSET(s_first_person_weapon_definition, magazines, offsetof(s_weapon_definition, magazines));
 CHECK_OFFSET(s_first_person_weapon_definition, movement_sway_acceleration, 0x2e0);
@@ -251,8 +235,6 @@ CHECK_OFFSET(s_animation, frame_count, 0x14);
 CHECK_OFFSET(s_animation, playback_flags, 0x18);
 CHECK_OFFSET(s_graph_entry, tag_index, 4);
 CHECK_SIZE(s_first_person_marker, 0x70);
-CHECK_SIZE(s_first_person_interface, 0x10);
-CHECK_SIZE(s_first_person_model, 0xd0c);
 CHECK_OFFSET(s_weapon_magazine_definition, rounds_loaded_maximum, 0xa);
 
 static inline s_object_common_datum *first_person_object_get(long object_index)
@@ -394,8 +376,8 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 
 				if (marker_name != _first_person_arms_marker)
 				{
-					s_first_person_interface *interface =
-						&first_person_object_definition_get((s_object_common_datum *)weapon)->interfaces[
+					s_weapon_player_animation *interface =
+						&first_person_object_definition_get((s_object_common_datum *)weapon)->player_animations[
 							first_person_character_to_interface(user->character_index)];
 					long render_model_index = interface->render_model_index;
 
@@ -710,9 +692,9 @@ s_animation const *first_person_weapon_animation_get(long weapon_index, long ani
 		{
 			long character = first_person_player_get(unit->controlling_player)->settings.representation_index;
 
-			if (character >= 0 && character < definition->interface_count)
+			if (character >= 0 && character < definition->player_animation_count)
 			{
-				s_first_person_interface *interface = &definition->interfaces[first_person_character_to_interface(character)];
+				s_weapon_player_animation *interface = &definition->player_animations[first_person_character_to_interface(character)];
 
 				if (interface->animation_graph_index != NONE)
 				{
@@ -1264,9 +1246,9 @@ void __stdcall first_person_weapon_rebuild(long user_index, long equipped_slot_i
 			s_first_person_weapon_definition *definition = first_person_object_definition_get(first_person_object_get(weapon_index));
 			long interface_index = first_person_character_to_interface(user->character_index);
 
-			if (interface_index >= 0 && interface_index < definition->interface_count)
+			if (interface_index >= 0 && interface_index < definition->player_animation_count)
 			{
-				s_first_person_interface *interface = &definition->interfaces[interface_index];
+				s_weapon_player_animation *interface = &definition->player_animations[interface_index];
 				if (interface->render_model_index != NONE && interface->animation_graph_index != NONE)
 				{
 					s_animation_state *state;
@@ -1742,7 +1724,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 			first_person_object_definition_get((s_object_common_datum *)weapon_object);
 		long interface_index = first_person_character_to_interface(user->character_index);
 		s_render_model_tag_view *weapon_model = (s_render_model_tag_view *)
-			g_tag_instances[definition->interfaces[interface_index].render_model_index & k_model_tag_index_mask].bytes;
+			g_tag_instances[definition->player_animations[interface_index].render_model_index & k_model_tag_index_mask].bytes;
 		s_render_model_tag_view *arms_model = (s_render_model_tag_view *)
 			g_tag_instances[((s_first_person_globals_view *)g_globals_tag)->representations[
 				user->character_index].arms_render_model_index & k_model_tag_index_mask].bytes;
@@ -1992,7 +1974,7 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 						long interface_index = first_person_character_to_interface(user->character_index);
 						long weapon_render_model_index =
 							first_person_object_definition_get(first_person_object_get(user->weapons[_unit_hand_primary].weapon_index))->
-								interfaces[interface_index].render_model_index;
+								player_animations[interface_index].render_model_index;
 
 						if (arms_render_model_index != NONE && weapon_render_model_index != NONE)
 						{
@@ -2132,7 +2114,7 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 					{
 						long interface_index = first_person_character_to_interface(user->character_index);
 						long render_model_index = first_person_object_definition_get(first_person_object_get(weapon->weapon_index))->
-							interfaces[interface_index].render_model_index;
+							player_animations[interface_index].render_model_index;
 
 						if (count < maximum_count && TEST_FLAG(weapon->flags, _first_person_weapon_has_node_map_bit) &&
 							render_model_index != NONE)
@@ -2170,7 +2152,7 @@ long __stdcall first_person_weapons_get_models(long user_index, long unit_index,
 					}
 				}
 
-				// The grip uses the first model after the arms.
+				// As in the original, the grip can read both slots even when maximum_count is less than two.
 				first_person_arms_attach_to_weapon(user_index, models, &models[k_first_person_arms_model_count]);
 			}
 		}

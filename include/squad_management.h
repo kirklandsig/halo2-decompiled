@@ -7,6 +7,16 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+enum
+{
+	_area_type_default = 0,
+	_area_type_search = 1,
+	_area_type_preferred = 2,
+	k_area_type_default_flag = 1 << _area_type_default,
+	k_area_type_search_flag = 1 << _area_type_search,
+	k_area_type_preferred_flag = 1 << _area_type_preferred
+};
+
 struct s_scenario_order;
 struct s_squad_order_view;
 

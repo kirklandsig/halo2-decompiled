@@ -166,8 +166,6 @@
 enum
 {
 	k_hs_yields_to_command_script_flag = 1,
-	_impact_effect_mode_with_fallback = 1,
-	_effect_mode_force_creation = 1,
 	k_no_required_object_header_flags = 0,
 	k_first_animation_frame = 0,
 	k_script_sound_default_label = 0,

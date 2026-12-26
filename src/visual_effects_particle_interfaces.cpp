@@ -74,7 +74,7 @@ public:
 	{
 		return false;
 	}
-	virtual bool dies_on_object()
+	virtual bool dies_on_fog_plane()
 	{
 		return false;
 	}
@@ -122,7 +122,7 @@ public:
 	virtual bool uses_first_material_variant();
 	virtual bool dies_at_rest();
 	virtual bool dies_on_surface();
-	virtual bool dies_on_object();
+	virtual bool dies_on_fog_plane();
 	virtual bool v16();
 	virtual bool multiplied();
 	virtual bool tinted();
@@ -154,7 +154,7 @@ public:
 	virtual bool uses_first_material_variant();
 	virtual bool dies_at_rest();
 	virtual bool dies_on_surface();
-	virtual bool dies_on_object();
+	virtual bool dies_on_fog_plane();
 	virtual bool v16();
 	virtual bool multiplied();
 	virtual bool tinted();
@@ -261,9 +261,9 @@ bool c_particle_model_interface::dies_on_surface()
 
 // particle_motion_rules tests this flag on a fog plane hit.
 // @retail 0x224310
-bool c_particle_model_interface::dies_on_object()
+bool c_particle_model_interface::dies_on_fog_plane()
 {
-	return TEST_FIELD_BIT(definition->dies_on_object);
+	return TEST_FIELD_BIT(definition->dies_on_fog_plane);
 }
 
 // @retail 0x224320
@@ -375,9 +375,9 @@ bool c_particle_interface::dies_on_surface()
 	return TEST_FIELD_BIT(definition->dies_on_surface);
 }
 
-bool c_particle_interface::dies_on_object()
+bool c_particle_interface::dies_on_fog_plane()
 {
-	return TEST_FIELD_BIT(definition->dies_on_object);
+	return TEST_FIELD_BIT(definition->dies_on_fog_plane);
 }
 
 bool c_particle_interface::v16()

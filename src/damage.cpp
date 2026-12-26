@@ -21,6 +21,7 @@
 #include "data_array.h"
 #include "real_math_types.h"
 #include "effects.h"
+#include "effect_instances.h"
 #include "object_tag_definitions.h"
 #include "units.h"
 #include "object_markers.h"
@@ -77,7 +78,6 @@ enum
 	k_bits_per_dword = 32,
 	_damage_effect_object_marker = 2,
 	k_damage_effect_marker_count = 3,
-	_effect_mode_force_creation = 1,
 	k_player_shield_limit = 2,
 	k_permanent_shield_stun = 0x7fff,
 	k_damage_timer_limit = 0x7f,
@@ -318,6 +318,7 @@ CHECK_OFFSET(s_damage_object, ai_combat_flags, 0x19);
    screen effects. Inside the bypass radius the body can take the full hit through a shield.
    remaining_vitality holds the shield or body fraction left.
    s_surface_shatter_event stops at scale. s_collision_damage_entry appends the surface to shatter. */
+// Effects supply this event in a larger s_effect_damage_data buffer and set the location as one s_location.
 struct s_damage_event
 {
 	long definition_index;

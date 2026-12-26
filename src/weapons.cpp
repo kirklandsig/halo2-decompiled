@@ -247,13 +247,6 @@ CHECK_OFFSET(s_weapon_firing_effect, effects, 4);
 CHECK_OFFSET(s_weapon_firing_effect, recoil_damage, 0x1c);
 CHECK_SIZE(s_weapon_firing_effect, 0x34);
 
-// Each player representation can have its own animation graph.
-struct s_weapon_player_animation
-{
-	byte unknown00[0xc];
-	long graph_index;
-};
-
 // The timer counts ticks between shot attempts. Recovery counts down separately in ticks.
 struct s_weapon_barrel
 {
@@ -1297,8 +1290,8 @@ void weapon_request_animations(long weapon_index, long unit_index)
 					{
 						s_weapon_player_animation *player_animation = &definition->player_animations[character_index];
 
-						if (player_animation->graph_index != NONE)
-							animation_graph_request_all_resources((s_graph_tag *)g_tag_instances[player_animation->graph_index & 0xffff].bytes);
+						if (player_animation->animation_graph_index != NONE)
+							animation_graph_request_all_resources((s_graph_tag *)g_tag_instances[player_animation->animation_graph_index & 0xffff].bytes);
 					}
 				}
 			}
@@ -1968,17 +1961,17 @@ bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_na
 			{
 				s_weapon_player_animation *player_animation = &definition->player_animations[character_index];
 
-				if (player_animation->graph_index != NONE)
+				if (player_animation->animation_graph_index != NONE)
 				{
 					s_animation_state state;
 
-					if (state.initialize(player_animation->graph_index, NONE, true))
+					if (state.initialize(player_animation->animation_graph_index, NONE, true))
 					{
 						c_animation_in_graph animation_id = state.overlay_or_animation_get(NONE, animation_name, NONE);
 
 						if (animation_id.index != NONE)
 						{
-							long graph_index = player_animation->graph_index;
+							long graph_index = player_animation->animation_graph_index;
 
 							weapon->animation_graph_index = graph_index;
 							weapon->current_animation = animation_id;

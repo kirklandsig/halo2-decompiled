@@ -1916,7 +1916,8 @@ struct s_decal_vertex_cache_view
 	c_data_allocator *allocator;
 };
 
-/* The AI restores the hash and comparison functions that find the actor claiming a firing position. */
+/* The AI restores the hash and comparison functions that find the actor claiming a firing position.
+   This prefix of hash_table in fixed_hash_table_layout.h takes firing references as longs. */
 struct s_firing_position_owner_table
 {
 	byte table_header[0x2c];  /* Name, bucket count, node limit and data size (fixed_hash_table_layout.h). */

@@ -9,6 +9,7 @@ struct s_scenario_order;
 
 enum
 {
+	_style_weapon_range_block = 9,
 	k_actor_style_choice_count = 11
 };
 
@@ -28,6 +29,7 @@ struct s_ai_style
 };
 CHECK_OFFSET(s_ai_style, minimum_alertness_index, 0x20);
 CHECK_OFFSET(s_ai_style, default_index, 0x24);
+CHECK_OFFSET(s_ai_style, block_indices, 0x28);
 
 /* Returns the order's style tag or NULL for a missing or out-of-range style. */
 void *scenario_order_get_style(s_scenario_order *order);

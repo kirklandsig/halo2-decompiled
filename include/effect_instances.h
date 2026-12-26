@@ -8,6 +8,9 @@
 
 enum { k_impact_marker_count = 6 };
 
+/* This creation mode sets k_force_effect_creation in s_effect_parameters.flags. */
+enum { _effect_mode_force_creation = 1 };
+
 union point3f;
 union vector3f;
 struct s_effect_marker;

@@ -44,7 +44,7 @@ enum e_file_open_error
 };
 
 /* A file reference: a path that names a file or a directory. handle and position are those of the file while
-   it is open. */
+   it is open. The save directory scan combines them in s_storage_file_reference for the original code. */
 struct s_file_location
 {
 	dword signature; /* FILE_REFERENCE_SIGNATURE */

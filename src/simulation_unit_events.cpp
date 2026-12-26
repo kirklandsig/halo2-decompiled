@@ -27,6 +27,7 @@
 #include <string.h>
 
 #include "simulation_unit_events.h"
+#include "simulation_event_dispatch_and_controls.h"
 #include "simulation_entity_object.h"
 #include "simulation_relevance.h"
 #include "string_format_and_virtual_memory.h"
@@ -735,7 +736,7 @@ void c_unit_pickup_event_definition::v6(void *queued_event, long context, long *
 {
 	long result = k_pickup_base_bits;
 
-	if (*((s_event_section_data *)queued_event)->kind == _unit_takes_ammunition)
+	if (*(word *)((s_replication_event_node *)queued_event)->data == _unit_takes_ammunition)
 		result = k_pickup_ammunition_bits;
 	*bits = result;
 }

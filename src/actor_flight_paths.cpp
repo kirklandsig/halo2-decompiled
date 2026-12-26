@@ -28,32 +28,16 @@ enum
 	k_walk_direction_count,
 	k_flight_point_mask_words = 1,
 	k_flight_point_word_shift = 5,
-	k_flight_point_bit_mask = 31,
-	k_firing_position_standing_flag = 0x40
+	k_flight_point_bit_mask = 31
 };
 
-#define k_maximum_real 3.402823466e38f
 #define k_perch_approach_distance 1.5f
-
-// The structure holds ordered groups of points. Each firing area links to points in those groups.
-struct s_flight_path_group
-{
-	long point_count;
-	point3f *points;
-};
-
-struct s_flight_path_group_table
-{
-	byte unknown00[0x40];
-	long group_count;
-	s_flight_path_group *groups;
-};
 
 struct s_pathfinding_flight_block
 {
 	byte unknown00[0x6c];
 	long flight_table_count;
-	s_flight_path_group_table *flight_tables;
+	s_flight_group_directory *flight_tables;
 };
 
 struct s_structure_flight_paths_view
@@ -63,26 +47,13 @@ struct s_structure_flight_paths_view
 	s_pathfinding_flight_block *pathfinding;
 };
 
-struct s_area_flight_point_link
-{
-	short group_index;
-	short point_index;
-};
-
-struct s_firing_area_flight_links
-{
-	byte unknown00[0x80];
-	long link_count;
-	s_area_flight_point_link *links;
-};
-
 struct s_flight_path_zone
 {
 	byte unknown00[0x24];
 	short structure_index;
 	byte unknown26[0xa];
 	long area_count;
-	s_firing_area_flight_links *areas;
+	s_firing_area_path_links *areas;
 };
 
 // Flight writes the start point and output index separately. s_path_result_view writes the whole node.
@@ -151,7 +122,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 	short best_group = NONE;
 	short best_entry_point = NONE;
 	short best_exit_point = NONE;
-	real best_distance = k_maximum_real;
+	real best_distance = k_real_max;
 	bool is_found = false;
 
 	// Only a fixed firing position in this structure can use the area links.
@@ -171,8 +142,8 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 				if (position_definition->area_index >= 0 && position_definition->area_index < zone->area_count &&
 				zone->structure_index == g_scenario_loaded_structure)
 				{
-					s_firing_area_flight_links *area_links = &zone->areas[position_definition->area_index];
-					s_flight_path_group_table *group_table = flight_block->flight_tables;
+					s_firing_area_path_links *area_links = &zone->areas[position_definition->area_index];
+					s_flight_group_directory *group_table = flight_block->flight_tables;
 					point3f marker_position;
 					path_point_get_world_position((s_path_node_position const *)position_definition, &marker_position);
 
@@ -195,8 +166,8 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 						short last_linked_point = first_linked_point;
 						short nearest_point = NONE;
 						short first_cached_index = NONE;
-						real nearest_distance_squared = k_maximum_real;
-						s_flight_path_group *flight_group = &group_table->groups[group];
+						real nearest_distance_squared = k_real_max;
+						s_flight_group_descriptor *flight_group = &group_table->groups[group];
 						for (short linked_index = area_link_index; linked_index < area_links->link_count &&
 							area_links->links[linked_index].group_index == group; ++linked_index)
 						{
@@ -287,7 +258,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 					// Write the winning segment in flight order, from the reachable entry to the exit.
 					if (best_group != NONE && best_entry_point != NONE && best_exit_point != NONE)
 					{
-						s_flight_path_group *chosen_group = &group_table->groups[best_group];
+						s_flight_group_descriptor *chosen_group = &group_table->groups[best_group];
 						short point_index = best_entry_point;
 						short step_count = 0;
 						do

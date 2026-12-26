@@ -79,33 +79,6 @@ done:
 	return result;
 }
 
-struct s_flight_group_descriptor
-{
-	long point_count;
-	point3f *points;
-};
-
-struct s_flight_group_directory
-{
-	byte unknown00[0x40];
-	long group_count;
-	s_flight_group_descriptor *groups;
-};
-
-struct s_area_flight_link
-{
-	short group_index;
-	short point_index;
-};
-
-// Each link contributes its entire group, regardless of the particular point it names.
-struct s_firing_area_path_links
-{
-	byte unknown00[0x80];
-	long link_count;
-	s_area_flight_link *links;
-};
-
 struct s_firing_zone_area_table
 {
 	byte unknown00[0x30];
@@ -120,10 +93,6 @@ struct s_firing_position_flight_tables
 	s_flight_group_directory *flight_tables;
 };
 
-CHECK_SIZE(s_flight_group_descriptor, 8);
-CHECK_OFFSET(s_flight_group_directory, groups, 0x44);
-CHECK_SIZE(s_area_flight_link, 4);
-CHECK_SIZE(s_firing_area_path_links, 0x88);
 CHECK_SIZE(s_firing_zone_area_table, 0x38);
 CHECK_OFFSET(s_firing_position_flight_tables, flight_tables, 0x70);
 

@@ -39,7 +39,6 @@ enum
 	_cover_pose_1 = 1,
 	_cover_pose_2 = 2,
 	_cover_pose_3 = 3,
-	_dynamic_firing_set_cover = 1,
 	_flight_steering_reset = 0
 };
 

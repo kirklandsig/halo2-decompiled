@@ -1923,9 +1923,9 @@ void __stdcall hill_on_ring_draw(void *submission)
 // @retail 0x2be670
 void hill_queue_ring(s_hill_polygon *hill)
 {
-	s_mp_globals_tag *definition = (s_mp_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
-	s_mp_globals_block *runtime = definition->block;
-	s_ctf_constants *constants = runtime->constants;
+	s_multiplayer_globals_tag *definition = (s_multiplayer_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+	s_multiplayer_globals_data *runtime = definition->data;
+	s_map_item_constants *constants = runtime->constants;
 
 	// The hill and Assault bomb sites share the ring material in the multiplayer globals.
 	render_queue_add_surface(_render_queue_view, constants->ring_material_index, NONE, k_hill_ring_screen_size,

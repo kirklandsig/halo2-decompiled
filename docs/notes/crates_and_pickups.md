@@ -12,7 +12,7 @@ is set and the crate has a Havok component. It refreshes `last_active_time` when
 
 `equipment_apply_scenario_placement` passes `created_at_rest` to the physics code. It raises
 the item by 0.05 units unless `created_at_rest` is set. The scenario flag `does_accelerate`
-and the item's `does_not_accelerate` have opposite senses.
+and the item's `ignores_impulses` have opposite senses.
 
 The pickup sound can start from an object or directly from its tag. Both paths check for a
 missing `pickup_sound_index` before playing anything.

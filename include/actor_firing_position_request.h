@@ -22,8 +22,9 @@ struct s_firing_position_exclusion_sphere
 	point3f center;
 };
 
-/* One entry in the search's list. The scorer reads the same bytes as s_firing_position_candidate
-   in firing_position_scoring.h. */
+/* One entry in the search's list. The search starts with a path point and sets the search-area flag
+   as a bool. The scorer reads the same bytes as s_firing_position_candidate in firing_position_scoring.h,
+   with the position definition, grouped geometry and a byte flag. */
 struct s_firing_position_candidate_view
 {
 	union
@@ -37,10 +38,23 @@ struct s_firing_position_candidate_view
 	};
 	short visibility_rating; /* Clear, partial or blocked as in ai_visibility_probes.h. */
 	byte unknown0a[2];
-	point3f point; /* World position of the path point. */
-	byte approach_measurements[0x30 - 0x18];
+	point3f position; /* World position of the path point. */
+	real approach_length;
+	vector3f initial_travel_direction;
+	real target_path_distance;
+	real path_clearance;
 	real target_distance_squared;
-	byte directions_and_scores[0x5c - 0x34];
+	vector3f target_path_direction;
+	vector3f direct_target_direction;
+	bool is_valid;
+	bool is_flagged;
+	byte unknown4e[2];
+	real score_before_finalization;
+	real score;
+	bool is_perch;
+	bool skips_landing;
+	bool has_on_foot_bonus;
+	bool is_in_search_area;
 	short cover_side; /* 0 for no cover, 1 for right, 2 for left, 3 for center. */
 	byte unknown5e[2];
 	point3f cover_point;
@@ -49,6 +63,9 @@ struct s_firing_position_candidate_view
 CHECK_SIZE(s_firing_position_candidate_view, 0x78);
 CHECK_OFFSET(s_firing_position_candidate_view, reference, 4);
 CHECK_OFFSET(s_firing_position_candidate_view, visibility_rating, 8);
+CHECK_OFFSET(s_firing_position_candidate_view, is_perch, 0x58);
+CHECK_OFFSET(s_firing_position_candidate_view, skips_landing, 0x59);
+CHECK_OFFSET(s_firing_position_candidate_view, has_on_foot_bonus, 0x5a);
 CHECK_OFFSET(s_firing_position_candidate_view, cover_side, 0x5c);
 CHECK_OFFSET(s_firing_position_candidate_view, cover_point, 0x60);
 CHECK_OFFSET(s_firing_position_candidate_view, cover_normal, 0x6c);
@@ -138,8 +155,8 @@ struct s_firing_position_request
 	point3f visibility_point; /* A cover search can test the last sighting of an unseen unit here. */
 	byte visibility_flags[0x648 - 0x644]; /* First byte allows blocked views. */
 	long target_root_index; /* NONE for an explicit point. */
-	long node_index; /* Target sector, or NONE if the ground route is unknown. */
-	byte location[sizeof(s_path_node_position)];
+	long target_sector_index; /* Target sector, or NONE if the ground route is unknown. */
+	byte target_path_point[sizeof(s_path_node_position)];
 	short target_cluster_index;
 	byte unknown662[2];
 	long prop_ref_index; /* NONE for an explicit point. */
@@ -184,6 +201,8 @@ CHECK_OFFSET(s_firing_position_request, forward_score_weight, 0x60);
 CHECK_OFFSET(s_firing_position_request, cover_markers, 0x64);
 CHECK_OFFSET(s_firing_position_request, visibility_point, 0x638);
 CHECK_OFFSET(s_firing_position_request, target_root_index, 0x648);
+CHECK_OFFSET(s_firing_position_request, target_sector_index, 0x64c);
+CHECK_OFFSET(s_firing_position_request, target_path_point, 0x650);
 CHECK_OFFSET(s_firing_position_request, target_cluster_index, 0x660);
 CHECK_OFFSET(s_firing_position_request, preferred_direction, 0x66c);
 CHECK_OFFSET(s_firing_position_request, minimum_inspection_distance, 0x684);
@@ -191,6 +210,7 @@ CHECK_OFFSET(s_firing_position_request, preferred_inspection_distance, 0x688);
 CHECK_OFFSET(s_firing_position_request, required_zone_index, 0x68e);
 CHECK_OFFSET(s_firing_position_request, required_area_index, 0x690);
 CHECK_OFFSET(s_firing_position_request, preferred_reference, 0x694);
+CHECK_OFFSET(s_firing_position_request, restricts_default_areas, 0x69c);
 CHECK_OFFSET(s_firing_position_request, area_type_mask, 0x69e);
 CHECK_OFFSET(s_firing_position_request, flight_point_cache.point_count, 0x754);
 

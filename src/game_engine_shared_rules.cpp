@@ -1411,15 +1411,6 @@ struct s_multiplayer_equipment
 	s_tag_reference references[k_vehicle_reference_count];
 };
 
-// A player inside this radius keeps a vehicle from being replaced.
-struct s_map_item_constants
-{
-	byte unknown00[0x28];
-	real vehicle_protection_radius;
-};
-CHECK_SIZE(s_map_item_constants, 0x2c);
-CHECK_OFFSET(s_map_item_constants, vehicle_protection_radius, 0x28);
-
 static inline s_multiplayer_globals_data *multiplayer_globals_data()
 {
 	return ((s_multiplayer_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->data;

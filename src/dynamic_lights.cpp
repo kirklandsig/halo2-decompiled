@@ -174,7 +174,11 @@ void __stdcall lights_on_object_deleted(long object_index)
 }
 
 /* A light of the scenario. cone replaces the sizes of the definition if the flag for it is set. */
-enum { k_light_placement_has_own_shape_flag = 1 };
+enum
+{
+	k_light_placement_has_own_shape_flag = 1,
+	k_light_placement_copied_flag = 4  /* becomes _light_datum_placement_flag_bit */
+};
 enum e_light_creation_mode { _light_creation_only_on_request = 3 };
 struct s_light_placement
 {
@@ -564,18 +568,6 @@ static inline void light_scale_sphere_radius(real value, s_light_frame const *fr
 // @retail 0xc1a80
 void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition)
 {
-	struct s_render_cone
-		{
-			real unused;
-			vector3f direction;
-			real distance;
-			vector2f slope;
-			real aspect;
-			point2f size;
-			real near_distance, far_distance;
-			point2f far_size;
-			point3f endpoint;
-		};
 	s_render_cone *cone = 0;
 
 	if ((short)shape->kind == _light_kind_sphere)
@@ -586,7 +578,7 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 	}
 	else
 	{
-		cone = (s_render_cone *)&shape->cone_render;
+		cone = &shape->cone_render;
 		vector3f *direction = &cone->direction;
 		vector3d_from_points3d(&frame->position, &frame->endpoint, &cone->direction);
 		cone->distance = light_direction_dot_product(&frame->forward, &cone->direction);
@@ -1235,7 +1227,7 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 			light->tag_index = tag_index;
 			light->fraction = 1.0f;
 			light->scale = 1.0f;
-			SET_FLAG(light->flags, _light_datum_placement_flag_bit, placement->flags_low & 4);
+			SET_FLAG(light->flags, _light_datum_placement_flag_bit, placement->flags_low & k_light_placement_copied_flag);
 			light->first_cluster_reference = NONE;
 			// Its place and its axes
 			s_light_shape shape;

@@ -254,12 +254,9 @@ struct s_sound_label_play
 struct s_effect_new_data
 {
 	long flags;
-	long definition_index;
+	long tag_index;
 	long object_index;
-	long instigator_player_index;
-	long owner_object_index;
-	short owner_team;
-	byte unknown16[2];
+	s_effect_owner owner;
 	short node_index;
 	byte unknown1a[2];
 	s_effect_marker const *markers;
@@ -279,6 +276,7 @@ struct s_effect_new_data
 };
 
 CHECK_SIZE(s_effect_new_data, sizeof(s_effect_parameters));
+CHECK_OFFSET(s_effect_new_data, owner, offsetof(s_effect_parameters, owner));
 CHECK_OFFSET(s_effect_new_data, markers, offsetof(s_effect_parameters, markers));
 CHECK_OFFSET(s_effect_new_data, source, offsetof(s_effect_parameters, source));
 
@@ -1628,15 +1626,15 @@ PRIVATE __forceinline real impact_level_get(s_impact const *impact, char type)
 PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *parameters)
 {
 	memset(parameters, 0, sizeof(*parameters));
-	parameters->definition_index = NONE;
+	parameters->tag_index = NONE;
 	parameters->node_index = NONE;
 	parameters->object_index = NONE;
 	parameters->scale_a_function = _string_id_none;
 	parameters->scale_b_function = _string_id_none;
 	parameters->tint_color_index = 0;
-	parameters->owner_object_index = NONE;
-	parameters->instigator_player_index = NONE;
-	parameters->owner_team = NONE;
+	parameters->owner.object_index = NONE;
+	parameters->owner.player_index = NONE;
+	parameters->owner.team = NONE;
 	parameters->scale_a = 1.0f;
 	parameters->scale_b = 1.0f;
 	parameters->marker_name = _string_id_none;
@@ -1740,7 +1738,7 @@ void impact_update_sounds_and_effects(
 			if (primary_effect != NONE)
 			{
 				impact_effect_data_initialize(&parameters);
-				parameters.definition_index = primary_effect;
+				parameters.tag_index = primary_effect;
 				parameters.marker_count = 1;
 				parameters.markers = &effect_marker;
 				parameters.scale_a = scale;
@@ -1750,7 +1748,7 @@ void impact_update_sounds_and_effects(
 			if (material_effect != NONE)
 			{
 				impact_effect_data_initialize(&parameters);
-				parameters.definition_index = material_effect;
+				parameters.tag_index = material_effect;
 				parameters.marker_count = 1;
 				parameters.markers = &effect_marker;
 				parameters.scale_a = scale;
@@ -1762,7 +1760,7 @@ void impact_update_sounds_and_effects(
 			if (secondary_effect != NONE)
 			{
 				impact_effect_data_initialize(&parameters);
-				parameters.definition_index = secondary_effect;
+				parameters.tag_index = secondary_effect;
 				parameters.marker_count = 1;
 				parameters.markers = &effect_marker;
 				parameters.scale_a = scale;
@@ -1873,7 +1871,7 @@ void impact_update_sounds_and_effects(
 						if (primary_effect != NONE)
 						{
 							impact_effect_data_initialize(&parameters);
-							parameters.definition_index = primary_effect;
+							parameters.tag_index = primary_effect;
 							parameters.marker_count = 1;
 							parameters.markers = &effect_marker;
 							parameters.scale_a = scale;
@@ -1883,7 +1881,7 @@ void impact_update_sounds_and_effects(
 						if (material_effect != NONE)
 						{
 							impact_effect_data_initialize(&parameters);
-							parameters.definition_index = material_effect;
+							parameters.tag_index = material_effect;
 							parameters.marker_count = 1;
 							parameters.markers = &effect_marker;
 							parameters.scale_a = scale;

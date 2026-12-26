@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "tag_links.h"
 
 /* Touching _equipment_none does nothing. A player can consume _equipment_no_effect and get the
    pickup message and sound without gaining a power. */
@@ -19,17 +20,28 @@ enum e_equipment_kind
 	_equipment_grenade = 6
 };
 
-/* The part of an equipment tag that says what picking it up gives. */
+/* Equipment starts with s_item_definition in items.cpp. This view includes the detonation
+   settings used by grenades and continues through the pickup sound. */
 struct s_pickup_equipment_tag
 {
 	byte unknown00[0x110];
 	long detonation_damage_index;
-	byte unknown114[0x128 - 0x114];
+	real delay_lower;
+	real delay_upper;
+	s_tag_reference countdown_effect;
+	byte unknown124[4];
 	long detonation_effect_index;
 	short kind;  /* e_equipment_kind */
 	short grenade_type;  /* Index into the grenade definitions and the unit's grenade counts. */
 	real duration_seconds;  /* Powerup activation requires a positive tick count after rounding and casting to short. */
+	byte unknown134[4];
+	long pickup_sound_index;
 };
+CHECK_SIZE(s_pickup_equipment_tag, 0x13c);
+CHECK_OFFSET(s_pickup_equipment_tag, pickup_sound_index, 0x138);
+CHECK_OFFSET(s_pickup_equipment_tag, delay_lower, 0x114);
+CHECK_OFFSET(s_pickup_equipment_tag, delay_upper, 0x118);
+CHECK_OFFSET(s_pickup_equipment_tag, countdown_effect.tag_index, 0x120);
 CHECK_OFFSET(s_pickup_equipment_tag, detonation_damage_index, 0x110);
 CHECK_OFFSET(s_pickup_equipment_tag, detonation_effect_index, 0x128);
 CHECK_OFFSET(s_pickup_equipment_tag, kind, 0x12c);

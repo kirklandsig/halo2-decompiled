@@ -53,23 +53,11 @@ bool path_is_flight_segment_clear(point3f const *origin, point3f const *target, 
 	return is_clear;
 }
 
-struct s_flight_waypoint_group
-{
-	long field_0;
-	point3f *points;
-};
-
-struct s_flight_group_lookup
-{
-	byte field_0[0x44];
-	s_flight_waypoint_group *waypoint_groups;
-};
-
 struct s_pathfinding_flight_routes
 {
 	byte field_0[0x6c];
 	long group_table_count;
-	s_flight_group_lookup *group_tables;
+	s_flight_group_directory *group_tables;
 };
 
 struct s_structure_flight_navigation
@@ -96,7 +84,7 @@ short path_get_flight_point_access(short cached_index, point3f const *origin, s_
 		if (flight_routes && flight_routes->group_table_count > 0)
 		{
 			point3f *waypoint_position =
-				&flight_routes->group_tables->waypoint_groups[cached_point->group_index].points[cached_point->point_index];
+				&flight_routes->group_tables->groups[cached_point->group_index].points[cached_point->point_index];
 			access = path_is_flight_segment_clear(origin, waypoint_position, ignored_object_index, NONE) ?
 				_flight_point_access_clear : _flight_point_access_blocked;
 		}
@@ -135,24 +123,11 @@ bool __stdcall path_group_has_reachable_point(long group, point3f const *origin,
 	return is_reachable;
 }
 
-struct s_flight_waypoint_link
-{
-	short group_index;
-	short field_2;
-};
-
-struct s_flight_access_area
-{
-	byte field_0[0x80];
-	long waypoint_link_count;
-	s_flight_waypoint_link *waypoint_links;
-};
-
 struct s_flight_access_zone
 {
 	byte field_0[0x30];
 	long area_count;
-	s_flight_access_area *areas;
+	s_firing_area_path_links *areas;
 };
 
 struct s_scenario_flight_access
@@ -183,12 +158,12 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, lon
 				short position_area = position_definition->area_index;
 				if (position_area >= 0 && position_area < zone->area_count)
 				{
-					s_flight_access_area *area = &zone->areas[position_area];
+					s_firing_area_path_links *area = &zone->areas[position_area];
 					dword tested_groups[k_flight_group_mask_words];
 					memset(tested_groups, 0, sizeof(tested_groups));
-					for (short link_index = 0; link_index < area->waypoint_link_count; ++link_index)
+					for (short link_index = 0; link_index < area->link_count; ++link_index)
 					{
-						s_flight_waypoint_link *link = &area->waypoint_links[link_index];
+						s_area_flight_link *link = &area->links[link_index];
 						if (!bit_vector_test(tested_groups, link->group_index))
 						{
 							bit_vector_set(tested_groups, link->group_index, true);
