@@ -253,12 +253,6 @@ normalize:
 	havok_timer_try_append("Et");
 }
 
-class c_havok_capsule_capsule_closest_view
-{
-public:
-	void havok_capsule_capsule_agent_closest(void const *first_body, void const *second_body, void const *input, void *collector);
-};
-
 // The closest points query of the agent for two capsules. The agent's own state is not used.
 // @retail 0x2f3920
 void c_havok_capsule_capsule_closest_view::havok_capsule_capsule_agent_closest(void const *first_body, void const *second_body, void const *input, void *collector)

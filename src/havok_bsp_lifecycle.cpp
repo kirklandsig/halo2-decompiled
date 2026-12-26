@@ -18,6 +18,7 @@
 #include "impacts.h"
 #include "havok_component_insertion.h"
 #include "havok_collision_listeners.h"
+#include "havok_component_listener.h"
 #include "havok_world_creation.h"
 #include "havok_object_teardown.h"
 #include "havok_island_recovery.h"
@@ -25,31 +26,14 @@
 #include "havok_constraint_entities.h"
 #include "record_pool.h"
 
-enum e_havok_memory_phase
-{
-	_havok_memory_phase_inactive = 0,
-	_havok_memory_phase_startup = 1,
-	_havok_memory_phase_runtime = 2
-};
-
-class c_havok_component_listener
+// Shutdown deletes c_havok_component_listener through its first virtual slot to match the original's code.
+class c_havok_component_listener_deletion_view
 {
 public:
-	c_havok_component_listener();
-	virtual ~c_havok_component_listener();
+	virtual ~c_havok_component_listener_deletion_view();
 	byte field_4[0x28 - 4];
 };
-struct s_havok_bsp_contact_event;
 
-// The listener of the level's body. It acts only when a contact is added.
-class c_havok_bsp_contact_listener
-{
-public:
-	virtual void havok_bsp_on_contact(s_havok_bsp_contact_event *event);
-	virtual void havok_bsp_on_contact_removed(void *event) {}
-	virtual void havok_bsp_on_contacts_updated(void *event) {}
-	virtual void unused_contact_callback(void *event) {}
-};
 int (__cdecl *g_havok_library_startup_callback)() = havok_library_start_up;
 int (__cdecl *g_havok_library_shutdown_callback)() = havok_library_shut_down;
 byte g_havok_memory_mode_locked;
@@ -125,7 +109,7 @@ void havok_stop_structure_simulation()
 	delete (c_havok_bsp_contact_listener *)g_havok_bsp_contact_listener;
 	g_havok_bsp_contact_listener = NULL;
 	if (g_havok_component_listener)
-		delete (c_havok_component_listener *)g_havok_component_listener;
+		delete (c_havok_component_listener_deletion_view *)g_havok_component_listener;
 	g_havok_component_listener = NULL;
 	g_havok_library_shutdown_callback();
 	havok_memory_pools_dispose();

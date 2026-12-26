@@ -25,12 +25,6 @@
 
 #define HAVOK_SCRATCH_MEMORY_SIZE 0x452e8
 
-enum e_havok_memory_phase
-{
-	_havok_memory_phase_inactive = 0,
-	_havok_memory_phase_startup = 1
-};
-
 enum e_havok_memory_pressure
 {
 	_havok_memory_pressure_none = 0,

@@ -1,7 +1,7 @@
 #ifndef HAVOK_BOX_PAIR_QUERY_H
 #define HAVOK_BOX_PAIR_QUERY_H
 
-#include "layout_checks.h"
+#include "havok_box_manifold_entry.h"
 #include <xmmintrin.h>
 
 class c_havok_box_contact_manifold;
@@ -25,6 +25,10 @@ public:
 
 	char value;
 };
+
+struct s_havok_box_contact_candidate;
+class c_havok_box_contact_owner;
+struct s_havok_box_contact_output;
 
 // The half extents already include each box's rounding radius. The overlap test compares
 // separation against contact_tolerance. The expanded bounds serve the corner tests.
@@ -140,6 +144,65 @@ public:
 	float edges[k_havok_box_pair_axis_count][k_havok_box_pair_axis_count];
 
 	c_havok_box_overlap_result havok_box_pair_is_overlapping();
+};
+
+// The second box's axes and centre are in the first box's frame.
+// Each cross product of a first and second axis gives a direction to test for separation.
+class c_havok_edge_axis_projection
+{
+public:
+	char unknown0[0x70];
+	__m128 axes[3];
+	__m128 position;
+	float first_frame_center_offset[4];
+
+	void havok_box_project_center_offset(__m128 *out, long other_axis_0, long other_axis_1) const;
+};
+
+// A corner stays in contact while it lies inside the other box's half extents plus the contact tolerance.
+class c_havok_box_contact_validator
+{
+public:
+	long first_body;
+	long second_body;
+	long field_8;
+	c_havok_box_contact_owner *owner;
+	s_havok_box_contact_output *results;
+	char unknown14[0x20 - 0x14];
+	__m128 first_extents;
+	__m128 second_extents;
+	__m128 first_bounds;
+	__m128 second_bounds;
+
+	void havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold);
+};
+
+// The point and normal are in world space. The point's fourth component holds the separation.
+struct s_havok_first_face_contact
+{
+	__m128 point;
+	__m128 normal;
+	unsigned short id;
+};
+
+// The caller says whether the contact is new, but this choice of normal is the same either way.
+struct s_havok_new_contact_flag
+{
+	s_havok_new_contact_flag(bool value_) : value(value_) {}
+	s_havok_new_contact_flag(s_havok_new_contact_flag const &other) : value(other.value) {}
+
+	bool value;
+};
+
+// The second box's axes in the first box's frame start at +0x70 in the query.
+// The first three slots span the expanded bounds and tolerances. Only indices 3 to 5 are axes.
+class c_havok_box_normal_builder
+{
+public:
+	char pad_0[0x40];
+	__m128 axes_by_face[k_havok_box_second_face_axis_last + 1];
+
+	void havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_contact_candidate const *feature, s_havok_new_contact_flag is_new_contact) const;
 };
 
 #endif

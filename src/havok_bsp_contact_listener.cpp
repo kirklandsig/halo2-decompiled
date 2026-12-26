@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
+#include "havok_collision_listeners.h"
 #include "havok_world_object_descriptions.h"
 
 #define k_havok_surface_moving_flag 0x20
@@ -57,12 +58,6 @@ struct s_havok_contact_velocity
 {
 	real field_0, field_4, field_8, field_c;
 	s_havok_contact_velocity() : field_0(0.0f), field_4(0.0f), field_8(0.0f), field_c(0.0f) {}
-};
-
-class c_havok_bsp_contact_listener
-{
-public:
-	virtual void havok_bsp_on_contact(s_havok_bsp_contact_event *event);
 };
 
 void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *velocity);

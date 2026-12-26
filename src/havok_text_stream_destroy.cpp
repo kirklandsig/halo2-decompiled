@@ -4,12 +4,6 @@
 #include "havok_text_stream.h"
 #include "havok_reference.h"
 
-class c_havok_stream_deletion_view
-{
-public:
-	virtual void destroy(unsigned int flags) = 0;
-};
-
 // A cached destination keeps one reference even after the last writer releases it.
 // @retail 0x2d8e70
 c_havok_text_stream::~c_havok_text_stream()

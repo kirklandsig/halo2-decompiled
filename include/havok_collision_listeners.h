@@ -52,6 +52,52 @@ CHECK_OFFSET(s_havok_island_entities, count, 0x40);
 CHECK_OFFSET(s_havok_world_islands, inactive_islands, 0x14);
 CHECK_SIZE(s_havok_island_entity_iterator, 0x14);
 
+struct s_havok_bsp_contact_event;
+
+/* The level's fixed body responds only to new contacts. */
+class c_havok_bsp_contact_listener
+{
+public:
+	virtual void havok_bsp_on_contact(s_havok_bsp_contact_event *event);
+	virtual void havok_bsp_on_contact_removed(void *event) {}
+	virtual void havok_bsp_on_contacts_updated(void *event) {}
+	virtual void unused_contact_callback(void *event) {}
+};
+
+struct s_havok_island_collision_view;
+
+/* The island's virtual table lists wake before sleep. The entity's table reverses that order. */
+class c_havok_island_listener
+{
+public:
+	virtual ~c_havok_island_listener();
+	virtual void on_island_activated(s_havok_island_collision_view *group);
+	virtual void on_island_deactivated(s_havok_island_collision_view *group);
+};
+
+/* A world destruction listener clears its slot before the world closes the gaps in the list. */
+class c_havok_world_listener_list
+{
+public:
+	char unknown0[0x6c];
+	void **entries;
+	int entry_count;
+
+	int find(void *entry) const
+	{
+		for (int i = 0; i < entry_count; i++)
+		{
+			if (entries[i] == entry)
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	void detach(void *callback);
+};
+
 extern bool g_havok_island_recovery_pending;
 
 /* Releases the remaining references to bodies that fell asleep during the step.

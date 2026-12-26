@@ -5,6 +5,12 @@
 
 #include "havok_stream_reader.h"
 
+enum e_havok_stream_result
+{
+	_havok_stream_result_ok = 0,
+	_havok_stream_result_failure = 1
+};
+
 /* The reader retains its source. All positions in the buffer and the mark limit count bytes. */
 class c_havok_buffered_reader : public c_havok_stream_reader
 {

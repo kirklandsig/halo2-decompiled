@@ -17,7 +17,8 @@
 #include <xmmintrin.h>
 #include <math.h>
 #include "havok_collision_listeners.h"
-#include "havok_growable_array.h"
+#include "havok_world_body_access.h"
+#include "havok_component_listener.h"
 #include "simulation_entity_create.h"
 #include "impacts.h"
 #include "havok_overflow_usage.h"
@@ -38,29 +39,6 @@ enum
 #define k_havok_face_on_min_normal_dot 0.577
 
 struct s_havok_overlap_removal_event;
-struct s_havok_island_collision_view;
-class c_havok_world_listener_list
-{
-public:
-	void detach(void *callback);
-};
-
-class c_havok_entity_activity_listener
-{
-public:
-	virtual ~c_havok_entity_activity_listener();
-	virtual void on_entity_deactivated(hkEntity *entity) = 0;
-	virtual void on_entity_activated(hkEntity *entity) = 0;
-};
-
-// Island listeners list wake before sleep and entity listeners reverse that order.
-class c_havok_island_listener
-{
-public:
-	virtual ~c_havok_island_listener();
-	virtual void on_island_activated(s_havok_island_collision_view *group);
-	virtual void on_island_deactivated(s_havok_island_collision_view *group);
-};
 
 // @retail 0x2777d0 deleting
 c_havok_entity_activity_listener::~c_havok_entity_activity_listener()
@@ -74,76 +52,6 @@ c_havok_entity_activity_listener::~c_havok_entity_activity_listener()
 c_havok_island_listener::~c_havok_island_listener()
 {
 }
-
-// The list holds a reference to each body that fell asleep during the step.
-struct s_havok_retained_entities
-{
-	long *data;
-	long count;
-	long capacity;
-
-	s_havok_retained_entities() : data(NULL), count(0), capacity(k_havok_array_unowned_flag) {}
-
-	__forceinline void append(long value)
-	{
-		if (count == (capacity & k_havok_array_capacity_mask))
-			havok_array_double_capacity(this, sizeof(long));
-		data[count++] = value;
-	}
-
-	~s_havok_retained_entities()
-	{
-		if (!(capacity & k_havok_array_unowned_flag))
-			g_havok_memory_allocator->release_block((long)data,
-				(capacity & k_havok_array_capacity_mask) * sizeof(long), k_havok_array_block_tag);
-	}
-};
-
-class c_havok_pair_test_target
-{
-public:
-	virtual void slot0() {}
-	virtual void slot1() {}
-	virtual void slot2() {}
-	virtual bool test(void *first, void *second) { return false; }
-};
-
-// The physics world asks this object which pairs of bodies get the search for the time within a step at which
-// they first touch (havok_narrow_phase_search_pairs). It hands the question to its target.
-class c_havok_pair_filter_callback : public c_sized_reference_base
-{
-public:
-	c_havok_pair_filter_callback() { target = NULL; }
-	virtual hkBool test(void *first, void *second);
-	c_havok_pair_test_target *target;
-};
-
-class c_havok_contact_listener
-{
-public:
-	virtual void on_contact_added(void *event) = 0;
-	virtual void on_contact_removed(void *event) = 0;
-	virtual void on_contacts_updated(void *event) {}
-};
-
-// The listener of all bodies of game objects (g_havok_component_listener). Its start is also read as an
-// s_havok_entity_release_queue: index is the last body of buffer that was released. While active is set,
-// which is during a step, the bodies that fall asleep are collected in buffer.
-class c_havok_component_listener : public c_havok_entity_activity_listener, public c_havok_contact_listener
-{
-public:
-	c_havok_component_listener();
-	s_havok_retained_entities buffer;
-	long index;
-	byte active;
-	c_havok_pair_filter_callback reference;
-	virtual bool test(s_havok_overlap_body *first, s_havok_overlap_body *second);
-	virtual void on_contact_added(void *event);
-	virtual void on_contact_removed(void *event);
-	virtual void on_contacts_updated(void *event);
-	virtual void on_entity_deactivated(hkEntity *entity);
-	virtual void on_entity_activated(hkEntity *entity);
-};
 
 // receiving_entity is the one of the two bodies whose listener is called.
 struct s_havok_contact_removal_event
@@ -394,7 +302,7 @@ struct s_havok_collision_pair_entry
 struct s_havok_island_collision_view
 {
 	byte unknown00[0x20];
-	class c_havok_collision_world_view *context;
+	c_havok_collision_world_view *context;
 	byte unknown24[0x3c - 0x24];
 	c_havok_entity_deactivator_view **items;
 	long item_count;
@@ -476,15 +384,6 @@ struct s_havok_collision_dispatch_table
 struct s_havok_agent_dispatcher
 {
 	s_havok_collision_dispatch_table *table;
-};
-
-class c_havok_collision_world_view
-{
-public:
-	c_havok_body_pair_filter *filter();
-	byte unknown00[0xcc];
-	s_havok_agent_dispatcher *dispatch;
-	s_havok_pair_filter_view *filter_object;
 };
 
 class c_havok_shape_type_query

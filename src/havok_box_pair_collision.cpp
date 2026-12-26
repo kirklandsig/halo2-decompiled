@@ -89,14 +89,6 @@ void __cdecl havok_vector_inverse_sqrt_xyz(float *vector);
 // Uses the first replacement value wherever a component of compare exceeds the first value of limit.
 void __cdecl havok_vector_replace_above_limit(__m128 *vector, const __m128 *replacement, const __m128 *compare, const __m128 *limit);
 
-// Projects the offset between the centres on the cross products of one axis of the first box with each axis
-// of the second, as absolute values. i and j are the other two axes of the first box.
-class c_havok_edge_axis_projection
-{
-public:
-	void havok_box_project_center_offset(__m128 *out, long i, long j) const;
-};
-
 __forceinline void havok_box_overlap_store_xyz(__m128 const *vector, float *out)
 {
 	out[0] = vector->m128_f32[0];
@@ -303,34 +295,6 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	}
 	return c_havok_box_overlap_result(true);
 }
-
-class c_havok_box_contact_validator
-{
-public:
-	void havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold);
-};
-
-// Whether a contact is new. havok_box_set_manifold_normal takes it and does not use it.
-struct s_havok_new_contact_flag
-{
-	s_havok_new_contact_flag(bool value_) : value(value_) {}
-	s_havok_new_contact_flag(s_havok_new_contact_flag const &other) : value(other.value) {}
-
-	bool value;
-};
-
-class c_havok_box_normal_builder
-{
-public:
-	void havok_box_set_manifold_normal(__m128 *out, unsigned short const *index, s_havok_box_contact_candidate const *feature, s_havok_new_contact_flag unused) const;
-};
-
-struct s_havok_first_face_contact
-{
-	__m128 point;
-	__m128 normal;
-	unsigned short id;
-};
 
 // Starts with an empty manifold and tries up to eight axes in order of decreasing separation.
 // For a face of the second box or a pair of edges, subtracts the signed separation times the normal

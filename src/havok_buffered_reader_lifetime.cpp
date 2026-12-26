@@ -11,13 +11,6 @@ enum
 	k_stream_skip_buffer_size = 0x200
 };
 
-// The first virtual slot destroys the source. Passing 1 also frees its memory.
-class c_havok_stream_deletion_view
-{
-public:
-	virtual void destroy(unsigned int flags) = 0;
-};
-
 // Drops the reference to the source and frees the buffer. A source that came with the cache file is never
 // deleted.
 // @retail 0x2d9b40

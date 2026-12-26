@@ -10,6 +10,8 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_contact_speed_limiter.h"
+#include "havok_world_body_access.h"
+#include "havok_collision_listeners.h"
 #include "havok_reference.h"
 #include "havok_contact_listener_free.h"
 #include "havok_contact_impact.h"
@@ -21,12 +23,6 @@ enum
 };
 
 class hkWorld;
-
-class c_havok_world_listener_list
-{
-public:
-	void detach(void *callback);
-};
 
 class c_havok_listener_deletion_view
 {
@@ -121,13 +117,6 @@ class c_havok_collision_pair_filter
 public:
 	virtual void slot_0() {}
 	virtual hkBool slot_1(void const *first, void const *second) { return hkBool(); }
-};
-
-class c_havok_body_pair_filter;
-class c_havok_collision_world_view
-{
-public:
-	c_havok_body_pair_filter *filter();
 };
 
 // Slot 5 identifies the shape kind.

@@ -4,6 +4,7 @@
 // keys and not the points, so its contacts are built again each time it is brought up to date.
 #include "havok_box_manifold.h"
 #include "havok_box_contact_candidate.h"
+#include "havok_box_pair_query.h"
 #include "havok_box_corners.h"
 #include <xmmintrin.h>
 
@@ -53,18 +54,6 @@ struct s_havok_box_vector
 	{
 		value = _mm_mul_ps(first, second);
 	}
-};
-
-// The second box axes and centre are expressed in the first box frame.
-class c_havok_edge_axis_projection
-{
-public:
-	char unknown0[0x70];
-	__m128 axes[3];
-	__m128 position;
-	float first_frame_center_offset[4];
-
-	void havok_box_project_center_offset(__m128 *out, long other_axis_0, long other_axis_1) const;
 };
 
 // Projects the centre offset onto the cross products of one first-box axis with all three second-box
@@ -148,13 +137,6 @@ struct s_havok_first_face_feature
 	char pad_20[0x10];
 	float face_sign;
 	long separation;
-};
-
-struct s_havok_first_face_contact
-{
-	__m128 point;
-	__m128 normal;
-	unsigned short id;
 };
 
 // Builds a world contact from a corner of the second box and a signed face normal of the first. The normal
@@ -301,25 +283,6 @@ public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void release_id(unsigned short id) {}
-};
-
-// The query of a pair of boxes: their half extents, and the bounds a corner must stay within to be kept (the
-// half extents with the contact distance added).
-class c_havok_box_contact_validator
-{
-public:
-	long first_body;
-	long second_body;
-	long field_8;
-	c_havok_box_contact_owner *owner;
-	s_havok_box_contact_output *results;
-	char unknown14[0x20 - 0x14];
-	__m128 first_extents;
-	__m128 second_extents;
-	__m128 first_bounds;
-	__m128 second_bounds;
-
-	void havok_box_refresh_saved_contacts(c_havok_box_contact_manifold *manifold);
 };
 
 // Builds each contact of the manifold again and adds it to the output while it is still in range. Otherwise

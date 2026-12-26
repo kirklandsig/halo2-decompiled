@@ -1,14 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // After each child the tree query checks whether the collector has enough hits.
-#include "base_definitions.h"
-
-struct c_havok_collector_stop_flag
-{
-	byte unknown00[4];
-	byte value;
-
-	byte *copy_value(byte *output) const;
-};
+#include "havok_query_flags.h"
 
 // Copies the flag to output and returns output.
 // @retail 0x1ce2e0

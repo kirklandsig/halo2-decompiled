@@ -15,4 +15,13 @@ struct s_flag_byte
 	s_flag_byte *set(byte new_value);
 };
 
+/* The collector returns a pointer to a copy of its stop flag. */
+struct c_havok_collector_stop_flag
+{
+	byte unknown00[4];
+	byte value;
+
+	byte *copy_value(byte *output) const;
+};
+
 #endif

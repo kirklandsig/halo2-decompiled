@@ -14,6 +14,7 @@
 #include "havok_component_insertion.h"
 #include "impacts.h"
 #include "havok_world_body_access.h"
+#include "havok_collision_listeners.h"
 #include "havok_growable_array.h"
 #include "havok_contact_speed_limiter.h"
 #define HAVOK_BOUNDARY_LISTENER_STORAGE
@@ -84,14 +85,6 @@ struct s_havok_axis_sweep_arrays
  byte field_0[0x40];
  s_havok_array boxes;
  s_havok_array axis_endpoints[3];
-};
-struct s_havok_island_collision_view;
-class c_havok_island_listener
-{
-public:
- virtual ~c_havok_island_listener();
- virtual void on_island_activated(s_havok_island_collision_view *group);
- virtual void on_island_deactivated(s_havok_island_collision_view *group);
 };
 extern hkWorld *g_physics_simulation_world;
 extern c_havok_reference_counted *g_havok_island_listener;

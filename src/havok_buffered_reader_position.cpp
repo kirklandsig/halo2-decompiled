@@ -2,12 +2,6 @@
 // Havok (third-party physics library): the state and the position of a buffered reader, and its mark.
 #include "havok_buffered_reader.h"
 
-enum e_havok_stream_result
-{
-	_havok_stream_result_ok = 0,
-	_havok_stream_result_failure = 1
-};
-
 // True while there are bytes in the buffer or the source can still be read.
 // @retail 0x2d9a20
 s_havok_stream_status c_havok_buffered_reader::status()

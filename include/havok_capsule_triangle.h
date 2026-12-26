@@ -28,6 +28,21 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 
 enum { k_capsule_triangle_contact_count = 3 };
 
+class c_havok_three_contact_owner;
+
+/* This view of the capsule pair and capsule-triangle agents deletes through slot zero to match the original's code. */
+class c_havok_three_contact_view
+{
+public:
+	virtual ~c_havok_three_contact_view() {}
+
+	long field_4;
+	c_havok_three_contact_owner *owner;
+	unsigned short ids[k_capsule_triangle_contact_count];
+
+	void havok_three_contact_agent_cleanup();
+};
+
 /* The capsule comes first. The overlap test reports a pair if either of two contacts has negative
    separation. The closest point query reports the smaller separation if it is below tolerance.
    Only the contact update can use all three slots. */
