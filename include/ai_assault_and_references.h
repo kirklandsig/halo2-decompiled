@@ -10,7 +10,8 @@ enum
 {
 	_assault_waiting = 0,
 	_assault_active = 1,
-	k_assault_speaker_count = 3
+	k_assault_speaker_count = 3,
+	_character_assault_bit = 3 // In the character's general settings.
 };
 
 // A current or just-lost target on any participating actor resets the shared unseen timer.
@@ -19,7 +20,7 @@ struct s_ai_assault_state
 	short phase;
 	short phase_ticks;
 	short unseen_ticks;
-	short eligible_actor_count;
+	short eligible_actor_count; // Actor creation counts characters with the assault bit set.
 	short casualty_count;
 	short unknown0a;
 	long last_casualty_time;

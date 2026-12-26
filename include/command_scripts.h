@@ -1,5 +1,5 @@
-/* The record of a command script, the script that gives one actor its orders, as the script commands write
-   it, and the index of the script that is being run. command_scripts.cpp runs the scripts. */
+/* A command script gives one actor its orders. Script commands fill this record
+   and command_scripts.cpp runs the orders. */
 
 #ifndef COMMAND_SCRIPTS_H
 #define COMMAND_SCRIPTS_H
@@ -7,15 +7,78 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-/* Each record in g_command_scripts holds the current order from type through second_reference.
-   See s_cs_order in command_scripts.cpp for the order types. The remaining fields track the queue,
-   joint script, settings and follow order. Target type 1 denotes an object and type 2 a script point.
+/* The script writes one order at a time. A point reference packs the point set in
+   the high word and the point in the low word. The order determines how to read
+   selector, primary_argument and secondary_argument. */
+enum
+{
+	_script_order_wait = 0,                    /* primary_argument holds the wait in ticks */
+	_script_order_move_to = 1,                 /* primary_argument gives the pass-through speed, zero to stop */
+	_script_order_move_to_and_pass = 2,        /* pass the destination toward second_reference */
+	_script_order_move_to_and_face = 3,        /* face second_reference on arrival */
+	_script_order_move_by_heading = 4,         /* distance first, heading in degrees second, facing axis in selector */
+	_script_order_throw_grenade = 5,           /* throw at point reference */
+	_script_order_enter_vehicle = 6,           /* enter vehicle reference */
+	_script_order_jump_by_angle = 7,           /* angle in degrees, then speed */
+	_script_order_jump_by_velocity = 8,        /* forward speed, then upward speed */
+	_script_order_play_recording = 9,          /* look up the recording by reference */
+	_script_order_play_animation = 10,         /* selector chooses an impulse animation */
+	_script_order_wait_for_dialogue = 11,      /* the update checks dialogue priority, but this order fails to start */
+	_script_order_wait_for_condition = 12,     /* selector chooses an alertness test or a signal */
+	_script_order_kill = 13,                   /* selector controls whether the kill is silent */
+	_script_order_run_behavior = 14,           /* selector names the behavior */
+	_script_order_fly_to_point = 15,           /* primary_argument gives the arrival radius */
+	_script_order_fly_through = 16,            /* pass within primary_argument of the point */
+	_script_order_fly_to_point_and_face = 17,  /* face second_reference on arrival */
+	_script_order_formation = 18,              /* form up between reference and second_reference */
+	_script_order_start_move = 19,             /* continue the script while the actor moves */
+	_script_order_follow = 20,                 /* approach an object or the nearest player */
+	_script_order_deploy_weapon = 21,          /* deploy at point reference */
+	_script_order_select_joint_role = 0x16,    /* resume immediately if the same actor still leads */
+	_script_order_end = 0x17                   /* finish the script */
+};
+
+/* Transfer modes accepted by command_script_transfer. */
+enum
+{
+	_script_transfer_overwrite = 0,
+	_script_transfer_push = 1,
+	_script_transfer_enqueue = 2
+};
+
+/* Outcomes returned by command_script_step_behavior. */
+enum
+{
+	_script_step_continue = 0,
+	_script_step_finished = 1,
+	_script_step_no_thread = 2
+};
+
+/* Look and aim target kinds on a command script. */
+enum
+{
+	_script_target_object = 1,
+	_script_target_point = 2
+};
+
+/* Facing axes relative to the reference direction (see unit_snap_facing_to_axis). In
+   actor_update_biped_movement, 2 faces left to walk right and 3 faces right to walk left. */
+enum
+{
+	_facing_axis_forward = 0,
+	_facing_axis_backward = 1,
+	_facing_axis_left = 2,
+	_facing_axis_right = 3
+};
+
+/* The current order runs from type through second_reference (s_cs_order in command_scripts.cpp).
+   The remaining fields track the queue, joint script, settings and follow order.
    The look target directs the gaze and the aim target directs the weapon. */
 struct s_command_script
 {
 	byte unknown00[4];
 	short type;
-	short value_short;
+	short selector;
 	real primary_argument;
 	real secondary_argument;
 	byte unknown10[0x28 - 0x10];
@@ -82,6 +145,12 @@ struct s_command_script
 };
 
 CHECK_SIZE(s_command_script, 0xd4);
+CHECK_OFFSET(s_command_script, type, 0x4);
+CHECK_OFFSET(s_command_script, selector, 0x6);
+CHECK_OFFSET(s_command_script, primary_argument, 0x8);
+CHECK_OFFSET(s_command_script, secondary_argument, 0xc);
+CHECK_OFFSET(s_command_script, reference, 0x28);
+CHECK_OFFSET(s_command_script, second_reference, 0x2c);
 CHECK_OFFSET(s_command_script, alertness_override, 0x84);
 
 /* This is the index of the script whose thread is running, or NONE. */
@@ -92,7 +161,7 @@ inline s_command_script *command_script_get(long index)
 	return &((s_command_script *)g_command_scripts->data)[index & 0xffff];
 }
 
-/* Creates the pools: 40 command scripts and 10 joint ones. */
+/* Allocate room for 40 command scripts and 10 joint scripts. */
 void __fastcall command_script_pools_initialize(void);
 
 /* Replaces the actor's queue by a new script. If one of the actor's own scripts asks for it, the old ones
@@ -109,8 +178,7 @@ long __fastcall command_script_enqueue(long actor_index, short script_index, lon
 bool __fastcall joint_command_script_start(
 	short scene_index, short script_index, long *actor_indices, short count);
 
-/* Moves the script to another actor, where it replaces the queue (mode 0) or goes to its front (1) or its
-   end (2). */
+/* Transfer the script to another actor, replacing the queue or adding to either end. */
 bool __fastcall command_script_transfer(long cs_index, short mode, long actor_index, long new_actor_index);
 
 /* Lets another participant run the shared thread. If its script is gone, the joint script ends and the
@@ -123,8 +191,8 @@ void __fastcall command_script_clear_queue(long actor_index);
 /* Removes finished scripts and runs the first queued script until it starts an order or waits. */
 void __fastcall command_script_update_queue(long actor_index);
 
-/* Updates orders until one needs more time (return 0), the script ends (1) or it has no thread (2). */
-short __fastcall command_script_step_behavior(long actor_index, long unknown, long cs_index, short *result);
+/* Updates orders until the actor must wait, the script ends or there is no thread. */
+short __fastcall command_script_step_behavior(long actor_index, long behavior_parameters, long cs_index, short *behavior_type_out);
 
 /* Stops the current order, which starts again when the script goes on. */
 void __fastcall command_script_suspend(long index, long actor_index);

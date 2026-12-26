@@ -23,6 +23,7 @@
 #include "object_memory_and_update.h"
 #include "object_script_values.h"
 #include "unit_animation_access.h"
+#include "actor_path_movement.h"
 #include "command_scripts.h"
 #include "command_script_targeting.h"
 #include "script_object_list.h"
@@ -168,6 +169,13 @@ struct s_object_header
 	s_object *object;
 };
 
+enum
+{
+	_unit_controlled_bit = 1,
+	_unit_alternate_camera_bit = 17,
+	_unit_exit_normal = 0
+};
+
 /* Unit and device fields follow the common object data. All offsets start at the beginning of the object. */
 struct s_unit
 {
@@ -180,9 +188,9 @@ struct s_unit
 		struct
 		{
 			dword : 12;
-			dword unit_flag12 : 1;
+			dword blocks_player_entry : 1;
 			dword : 14;
-			dword unit_flag27 : 1;
+			dword hit_on_lethal_region : 1;
 			dword : 4;
 		};
 	};
@@ -190,13 +198,16 @@ struct s_unit
 	byte unknown13a[0x1fc - 0x13a];
 	short parent_seat_index;
 	byte unknown1fe[0x23e - 0x1fe];
-	char throwable_count[2];
+	char grenade_counts[k_unit_grenade_type_count];
 	byte unknown240[0x248 - 0x240];
 	long driver_index;
 	long gunner_index;
 	byte unknown250[0x33e - 0x250];
 	short animation_control_block_offset;
 };
+
+CHECK_OFFSET(s_unit, grenade_counts, 0x23e);
+CHECK_OFFSET(s_unit, animation_control_block_offset, 0x33e);
 
 struct s_device
 {
@@ -370,16 +381,6 @@ struct s_hud_state_view
 	bool tutorial_highlight_enabled;
 	byte unknown1385[0x1398 - 0x1385];
 	s_hud_timer_view timer;
-};
-
-/* The movement query reads the path status in each 0x888-byte actor record in g_actors. */
-struct s_actor_path_status_view
-{
-	byte unknown000[0x504];
-	short state;
-	byte unknown506[6];
-	bool active;
-	byte unknown50d[0x888 - 0x50d];
 };
 
 /* Scripts can switch lights over time or disable their rendering separately. */
@@ -967,7 +968,7 @@ void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 		damage_event_initialize((s_damage_event *)&data, definition_index);
 		point3f *position = &flag->position;
 		data.origin = *position;
-  data.position = data.origin;
+		data.position = data.origin;
 		location_find_for_position(&data.location, position);
 		damage_apply_in_radius((s_damage_event *)&data, NONE);
 	}
@@ -3460,7 +3461,7 @@ void __stdcall hs_filter_sound_curves(short function_index, long thread_index, b
 
 extern s_hs_builtin_signature const g_hs_sound_curve_filter_signature = { _hs_type_void, 0, hs_filter_sound_curves, NULL, 1, { _hs_type_boolean } };
 
-/* [210] Setting bit 1 keeps the unit's controls from being reset each tick. */
+/* [210] Marking the unit as controlled keeps the unit's controls from being reset each tick. */
 // @retail 0x2a3890
 void __stdcall hs_unit_set_active(short function_index, long thread_index, bool initialize)
 {
@@ -3473,7 +3474,7 @@ void __stdcall hs_unit_set_active(short function_index, long thread_index, bool 
 		{
 			s_unit *unit = (s_unit *)object_get(unit_index);
 			dword *flags = &unit->unit_flags;
-			SET_FLAG(*flags, 1, *(bool *)&arguments[1]);
+			SET_FLAG(*flags, (long)_unit_controlled_bit, *(bool *)&arguments[1]);
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -3481,7 +3482,7 @@ void __stdcall hs_unit_set_active(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_unit_set_active_signature = { _hs_type_void, 0, hs_unit_set_active, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
-inline short unit_get_value_138(long unit_index)
+inline short unit_get_team_index(long unit_index)
 {
 	s_unit *unit = (s_unit *)object_try_get(unit_index, k_object_unit_mask);
 	short result = NONE;
@@ -3499,18 +3500,18 @@ void __stdcall hs_evaluate_unit_team(short function_index, long thread_index, bo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		*(short *)&result = unit_get_value_138(arguments[0]);
+		*(short *)&result = unit_get_team_index(arguments[0]);
 		hs_thread_return_value(thread_index, result);
 	}
 }
 
 extern s_hs_builtin_signature const g_hs_unit_team_signature = { _hs_type_short_integer, 0, hs_evaluate_unit_team, NULL, 1, { _hs_type_unit } };
 
-inline bool unit_test_flag12(long unit_index)
+inline bool unit_is_player_entry_blocked(long unit_index)
 {
 	bool result = true;
 	if (unit_index != NONE)
-		result = TEST_FIELD_BIT(((s_unit *)object_get(unit_index))->unit_flag12);
+		result = TEST_FIELD_BIT(((s_unit *)object_get(unit_index))->blocks_player_entry);
 	return result;
 }
 
@@ -3529,7 +3530,7 @@ void __stdcall hs_unit_disable_stationary_turn(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_unit_stationary_turn_signature = { _hs_type_void, 0, hs_unit_disable_stationary_turn, NULL, 2, { _hs_type_unit, _hs_type_boolean } };
 
-/* [213, 214] Bit 12 blocks player entry. The query also reports entry blocked for a missing vehicle. */
+/* [213, 214] The query also reports entry blocked for a missing vehicle. */
 // @retail 0x2a39c0
 void __stdcall hs_vehicle_allow_player_entry(short function_index, long thread_index, bool initialize)
 {
@@ -3552,14 +3553,14 @@ void __stdcall hs_vehicle_is_entry_blocked(short function_index, long thread_ind
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		*(bool *)&result = unit_test_flag12(arguments[0]);
+		*(bool *)&result = unit_is_player_entry_blocked(arguments[0]);
 		hs_thread_return_value(thread_index, result);
 	}
 }
 
 extern s_hs_builtin_signature const g_hs_vehicle_entry_blocked_signature = { _hs_type_boolean, 0, hs_vehicle_is_entry_blocked, NULL, 1, { _hs_type_unit } };
 
-inline bool unit_has_index_1fc(long unit_index)
+inline bool unit_has_parent_seat(long unit_index)
 {
 	bool result = false;
 	if (unit_index != NONE && ((s_unit *)object_get(unit_index))->parent_seat_index != NONE)
@@ -3684,7 +3685,7 @@ void __stdcall hs_unit_is_seated(short function_index, long thread_index, bool i
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		*(bool *)&result = unit_has_index_1fc(arguments[0]);
+		*(bool *)&result = unit_has_parent_seat(arguments[0]);
 		hs_thread_return_value(thread_index, result);
 	}
 }
@@ -3721,7 +3722,7 @@ void __stdcall hs_unit_is_in_seat(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_seat_has_unit_signature = { _hs_type_boolean, 0, hs_unit_is_in_seat, NULL, 3, { _hs_type_vehicle, _hs_type_string_id, _hs_type_unit } };
 
-/* [225] Bit 17 selects the unit's alternate camera. */
+/* [225] Select the alternate camera only if the object is a unit. */
 // @retail 0x2a3e10
 void __stdcall hs_unit_set_alternate_camera(short function_index, long thread_index, bool initialize)
 {
@@ -3731,7 +3732,7 @@ void __stdcall hs_unit_set_alternate_camera(short function_index, long thread_in
 	{
 		s_unit *unit = (s_unit *)object_try_get(arguments[0], k_object_unit_mask);
 		if (unit)
-			SET_FLAG(unit->unit_flags, 17, *(bool *)&arguments[1]);
+			SET_FLAG(unit->unit_flags, (long)_unit_alternate_camera_bit, *(bool *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -3757,7 +3758,7 @@ void __stdcall hs_unit_request_exit(short function_index, long thread_index, boo
 				unit_request_by_type(unit_index, _unit_request_vehicle_exit);
 		}
 #if GAME_BUILD
-		unit_leave_seat_by_mode(campaign_script_partner(unit_index), 0);
+		unit_leave_seat_by_mode(campaign_script_partner(unit_index), _unit_exit_normal);
 #endif
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -3896,7 +3897,7 @@ void __stdcall hs_unit_set_animation_mode(short function_index, long thread_inde
 		if (unit_index != NONE)
 		{
 			s_unit *unit = (s_unit *)object_get(unit_index);
-			*(long *)((byte *)unit + unit->animation_control_block_offset + 0x2c) = arguments[1];
+			((s_unit_animation_control *)((byte *)unit + unit->animation_control_block_offset))->next_mode = arguments[1];
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -3967,12 +3968,12 @@ void __stdcall hs_evaluate_vehicle_gunner(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_vehicle_gunner_signature = { _hs_type_unit, 0, hs_evaluate_vehicle_gunner, NULL, 1, { _hs_type_unit } };
 
-inline short unit_get_count_23e(long unit_index)
+inline short unit_count_all_grenades(long unit_index)
 {
 	s_unit *unit = (s_unit *)object_try_get(unit_index, k_object_unit_mask);
 	short result = 0;
 	if (unit)
-		result = unit->throwable_count[0] + unit->throwable_count[1];
+		result = unit->grenade_counts[0] + unit->grenade_counts[1];
 	return result;
 }
 
@@ -3985,7 +3986,7 @@ void __stdcall hs_evaluate_grenade_count(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		*(short *)&result = unit_get_count_23e(arguments[0]);
+		*(short *)&result = unit_count_all_grenades(arguments[0]);
 		hs_thread_return_value(thread_index, result);
 	}
 }
@@ -5245,58 +5246,65 @@ extern s_hs_builtin_signature const g_hs_command_722_signature = { _hs_type_bool
 
 long g_command_script_current_index;
 
+#define k_minimum_script_crouch_duration 0.0001f
+
+enum
+{
+	k_script_alertness_count = 5
+};
+
 /* These helpers write orders and persistent settings to the current command script.
-   Type 1 with zero speed gives the same order as command_script_move_to_point.
+   A move to a point with zero speed gives the same order as command_script_move_to_point.
    The high 16 bits of a point reference select the set and the low 16 select the point. */
-inline void command_script_set_point(short type, long index, real value)
+inline void command_script_set_point(short type, long point_reference, real speed_or_radius)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->reference = index;
-		script->primary_argument = value;
+		script->reference = point_reference;
+		script->primary_argument = speed_or_radius;
 	}
 }
 
-inline void command_script_set_points(short type, long index_a, long index_b, real value)
+inline void command_script_set_points(short type, long destination, long second_point, real speed_or_radius)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->reference = index_a;
-		script->second_reference = index_b;
-		script->primary_argument = value;
+		script->reference = destination;
+		script->second_reference = second_point;
+		script->primary_argument = speed_or_radius;
 	}
 }
 
-inline void command_script_set_index_pair(short type, long index_a, long index_b)
+inline void command_script_set_index_pair(short type, long destination, long facing_point)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->reference = index_a;
-		script->second_reference = index_b;
+		script->reference = destination;
+		script->second_reference = facing_point;
 	}
 }
 
-inline void command_script_set_index(short type, long index)
+inline void command_script_set_index(short type, long reference)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->reference = index;
+		script->reference = reference;
 	}
 }
 
-inline void command_script_set_look_target(short type, bool enable, long index)
+inline void command_script_set_look_target(short target_type, bool enable, long target_index)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
@@ -5305,22 +5313,22 @@ inline void command_script_set_look_target(short type, bool enable, long index)
 		script->has_look_target = enable;
 		if (enable)
 		{
-			script->look_target_type = type;
-			script->look_target_index = index;
+			script->look_target_type = target_type;
+			script->look_target_index = target_index;
 		}
 	}
 }
 
-inline void command_script_set_value_68(real value)
+inline void command_script_set_speed_override(real speed)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		if (value > 0.0f)
+		if (speed > 0.0f)
 		{
 			script->has_speed_override = true;
-			script->speed_override = value;
+			script->speed_override = speed;
 		}
 		else
 		{
@@ -5329,54 +5337,54 @@ inline void command_script_set_value_68(real value)
 	}
 }
 
-inline void command_script_set_index_short(short type, long index, short value)
+inline void command_script_set_index_short(short type, long point_reference, short selector)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->reference = index;
-		script->value_short = value;
+		script->reference = point_reference;
+		script->selector = selector;
 	}
 }
 
-inline void command_script_set_reals(short type, real value8, real valuec)
+inline void command_script_set_reals(short type, real primary_argument, real secondary_argument)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->primary_argument = value8;
-		script->secondary_argument = valuec;
+		script->primary_argument = primary_argument;
+		script->secondary_argument = secondary_argument;
 	}
 }
 
-inline void command_script_set_short(short type, short value)
+inline void command_script_set_short(short type, short selector)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->type = type;
-		script->value_short = value;
+		script->selector = selector;
 	}
 }
 
-inline void command_script_set_value_60(bool enable, real value)
+inline void command_script_set_crouch(bool enable, real duration)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
 		script->should_crouch = enable;
-		if (value > 0.0001f)
-			script->crouch_speed = 1.0f / value;
+		if (duration > k_minimum_script_crouch_duration)
+			script->crouch_speed = 1.0f / duration;
 	}
 }
 
-inline void command_script_set_value_70(bool enable, real value)
+inline void command_script_set_flight_turn(bool enable, real turn_scale)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
@@ -5384,19 +5392,19 @@ inline void command_script_set_value_70(bool enable, real value)
 		s_command_script *script = command_script_get(script_index);
 		script->has_flight_turn_override = enable;
 		if (enable)
-			script->flight_turn_scale = value;
+			script->flight_turn_scale = turn_scale;
 	}
 }
 
-inline void command_script_set_flag_7f(bool value)
+inline void command_script_set_targeting_allowed(bool allow)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->allows_targeting = value;
-		if (value)
-			script->allows_looking = value;
+		script->allows_targeting = allow;
+		if (allow)
+			script->allows_looking = allow;
 	}
 }
 
@@ -5411,11 +5419,11 @@ inline void command_script_set_style(long style)
 	}
 }
 
-inline void command_script_set_value_84(short value)
+inline void command_script_set_alertness_override(short alertness)
 {
 	long script_index = g_command_script_current_index;
-	if (script_index != NONE && value >= 0 && value < 5)
-		command_script_get(script_index)->alertness_override = value;
+	if (script_index != NONE && alertness >= 0 && alertness < k_script_alertness_count)
+		command_script_get(script_index)->alertness_override = alertness;
 }
 
 inline long ai_index_get_starting_location_vehicle(long ai_index)
@@ -6004,7 +6012,7 @@ void __stdcall hs_command_select_participant(short function_index, long thread_i
 		{
 			s_command_script *script = command_script_get(g_command_script_current_index);
 
-			script->type = 0x16;
+			script->type = _script_order_select_joint_role;
 			if (script->joint_index != NONE)
 				joint_command_script_set_leader(participant_index, script->joint_index);
 		}
@@ -6024,7 +6032,7 @@ void __stdcall hs_command_transfer_replace(short function_index, long thread_ind
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_transfer_to_actor(arguments[0], 0);
+		command_script_transfer_to_actor(arguments[0], _script_transfer_overwrite);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6039,7 +6047,7 @@ void __stdcall hs_command_transfer_push(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_transfer_to_actor(arguments[0], 1);
+		command_script_transfer_to_actor(arguments[0], _script_transfer_push);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6054,7 +6062,7 @@ void __stdcall hs_command_transfer_enqueue(short function_index, long thread_ind
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_transfer_to_actor(arguments[0], 2);
+		command_script_transfer_to_actor(arguments[0], _script_transfer_enqueue);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6062,8 +6070,8 @@ void __stdcall hs_command_transfer_enqueue(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_command_transfer_enqueue_signature = { _hs_type_void, 1, hs_command_transfer_enqueue, NULL, 1, { _hs_type_ai } };
 
-/* [378-383] These flight orders accept an optional arrival radius. Type 15 flies to a point,
-   type 17 also turns toward a second point and type 16 allows the actor to fly through the destination. */
+/* [378-383] Flight orders accept an optional arrival radius. The actor can stop, turn toward
+   a second point or fly through the destination. */
 // @retail 0x2a6b30
 void __stdcall hs_command_approach_point(short function_index, long thread_index, bool initialize)
 {
@@ -6071,7 +6079,7 @@ void __stdcall hs_command_approach_point(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_point(0xf, arguments[0], 0.0f);
+		command_script_set_point(_script_order_fly_to_point, arguments[0], 0.0f);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6086,7 +6094,7 @@ void __stdcall hs_command_approach_with_radius(short function_index, long thread
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_point(0xf, arguments[0], *(real *)&arguments[1]);
+		command_script_set_point(_script_order_fly_to_point, arguments[0], *(real *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6101,7 +6109,7 @@ void __stdcall hs_command_approach_and_turn(short function_index, long thread_in
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_points(0x11, arguments[0], arguments[1], 0.0f);
+		command_script_set_points(_script_order_fly_to_point_and_face, arguments[0], arguments[1], 0.0f);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6116,7 +6124,7 @@ void __stdcall hs_command_approach_turn_radius(short function_index, long thread
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_points(0x11, arguments[0], arguments[1], *(real *)&arguments[2]);
+		command_script_set_points(_script_order_fly_to_point_and_face, arguments[0], arguments[1], *(real *)&arguments[2]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6131,7 +6139,7 @@ void __stdcall hs_command_approach_exact(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_point(0x10, arguments[0], 0.0f);
+		command_script_set_point(_script_order_fly_through, arguments[0], 0.0f);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6146,7 +6154,7 @@ void __stdcall hs_command_approach_exact_radius(short function_index, long threa
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_point(0x10, arguments[0], *(real *)&arguments[1]);
+		command_script_set_point(_script_order_fly_through, arguments[0], *(real *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6163,7 +6171,7 @@ void __stdcall hs_command_move_to_point(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_point(1, arguments[0], 0.0f);
+		command_script_set_point(_script_order_move_to, arguments[0], 0.0f);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6178,7 +6186,7 @@ void __stdcall hs_command_move_at_speed(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_point(1, arguments[0], *(real *)&arguments[1]);
+		command_script_set_point(_script_order_move_to, arguments[0], *(real *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6193,7 +6201,7 @@ void __stdcall hs_command_move_facing_point(short function_index, long thread_in
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_points(2, arguments[0], arguments[1], 0.0f);
+		command_script_set_points(_script_order_move_to_and_pass, arguments[0], arguments[1], 0.0f);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6208,7 +6216,7 @@ void __stdcall hs_command_move_facing_speed(short function_index, long thread_in
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_points(2, arguments[0], arguments[1], *(real *)&arguments[2]);
+		command_script_set_points(_script_order_move_to_and_pass, arguments[0], arguments[1], *(real *)&arguments[2]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6216,8 +6224,8 @@ void __stdcall hs_command_move_facing_speed(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_move_facing_speed_signature = { _hs_type_void, 1, hs_command_move_facing_speed, NULL, 3, { _hs_type_point_reference, _hs_type_point_reference, _hs_type_real } };
 
-/* [388, 389] Order 3 turns toward the second point after arrival.
-   Order 19 lets the script continue while the actor moves. */
+/* [388, 389] Moving and facing waits for arrival before turning toward the second point.
+   Starting a move lets the script continue immediately. */
 // @retail 0x2a70d0
 void __stdcall hs_command_move_then_turn(short function_index, long thread_index, bool initialize)
 {
@@ -6225,7 +6233,7 @@ void __stdcall hs_command_move_then_turn(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_index_pair(3, arguments[0], arguments[1]);
+		command_script_set_index_pair(_script_order_move_to_and_face, arguments[0], arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6240,7 +6248,7 @@ void __stdcall hs_command_start_move(short function_index, long thread_index, bo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_index(0x13, arguments[0]);
+		command_script_set_index(_script_order_start_move, arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6264,7 +6272,7 @@ void __stdcall hs_command_move_to_nearest(short function_index, long thread_inde
 
 extern s_hs_builtin_signature const g_hs_command_move_nearest_signature = { _hs_type_void, 1, hs_command_move_to_nearest, NULL, 1, { _hs_type_point_reference } };
 
-/* [391] Movement here means the current actor has a valid path with route status 1. */
+/* [391] The actor counts as moving only while following a valid path. */
 // @retail 0x2a7240
 void __stdcall hs_command_is_moving(short function_index, long thread_index, bool initialize)
 {
@@ -6273,8 +6281,8 @@ void __stdcall hs_command_is_moving(short function_index, long thread_index, boo
 	bool active = false;
 	if (actor_index != NONE)
 	{
-		s_actor_path_status_view *actor = &((s_actor_path_status_view *)g_actors->data)[actor_index & 0xffff];
-		if (actor->active && actor->state == 1)
+		s_actor_moving *actor = actor_moving_get(actor_index);
+		if (actor->has_valid_path && actor->route_status == k_route_following)
 			active = true;
 	}
 	*(bool *)&result = active;
@@ -6283,8 +6291,7 @@ void __stdcall hs_command_is_moving(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_command_is_moving_signature = { _hs_type_boolean, 0, hs_command_is_moving, NULL, 0 };
 
-/* [392-394] Looking uses target type 2 for a script point and type 1 for an object.
-   The player form chooses a player to watch. */
+/* [392-394] The player form chooses a player to watch. */
 // @retail 0x2a72a0
 void __stdcall hs_command_look_at_point(short function_index, long thread_index, bool initialize)
 {
@@ -6292,7 +6299,7 @@ void __stdcall hs_command_look_at_point(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_look_target(2, *(bool *)&arguments[0], arguments[1]);
+		command_script_set_look_target(_script_target_point, *(bool *)&arguments[0], arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -6320,7 +6327,7 @@ void __stdcall hs_command_look_at_object(short function_index, long thread_index
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_look_target(1, *(bool *)&arguments[0], arguments[1]);
+		command_script_set_look_target(_script_target_object, *(bool *)&arguments[0], arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -6541,14 +6548,14 @@ void __stdcall hs_command_set_speed(short function_index, long thread_index, boo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_value_68(*(real *)&arguments[0]);
+		command_script_set_speed_override(*(real *)&arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
 
 extern s_hs_builtin_signature const g_hs_command_set_speed_signature = { _hs_type_void, 0, hs_command_set_speed, NULL, 1, { _hs_type_real } };
 
-/* [407] Order 5 sends a grenade toward the script point. */
+/* [407] The actor sends a grenade toward the script point. */
 // @retail 0x2a7850
 void __stdcall hs_command_throw_grenade(short function_index, long thread_index, bool initialize)
 {
@@ -6556,7 +6563,7 @@ void __stdcall hs_command_throw_grenade(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_index_short(5, arguments[0], *(short *)&arguments[1]);
+		command_script_set_index_short(_script_order_throw_grenade, arguments[0], *(short *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6572,7 +6579,7 @@ void __stdcall hs_command_jump_by_angle(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_reals(7, *(real *)&arguments[0], *(real *)&arguments[1]);
+		command_script_set_reals(_script_order_jump_by_angle, *(real *)&arguments[0], *(real *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6587,7 +6594,7 @@ void __stdcall hs_command_jump_velocity(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_reals(8, *(real *)&arguments[0], *(real *)&arguments[1]);
+		command_script_set_reals(_script_order_jump_by_velocity, *(real *)&arguments[0], *(real *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6595,7 +6602,7 @@ void __stdcall hs_command_jump_velocity(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_jump_velocity_signature = { _hs_type_void, 1, hs_command_jump_velocity, NULL, 2, { _hs_type_real, _hs_type_real } };
 
-/* [410] The thread yields, but command_script_start_order skips order 11.
+/* [410] The thread yields, but command_script_start_order skips the dialogue wait.
    Its update would wait while the unit's dialogue priority is 14. */
 // @retail 0x2a7a00
 void __stdcall hs_command_wait_for_dialogue(short function_index, long thread_index, bool initialize)
@@ -6604,7 +6611,7 @@ void __stdcall hs_command_wait_for_dialogue(short function_index, long thread_in
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_short(0xb, *(short *)&arguments[0]);
+		command_script_set_short(_script_order_wait_for_dialogue, *(short *)&arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6740,7 +6747,7 @@ void __stdcall hs_command_kill_actor(short function_index, long thread_index, bo
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_short(0xd, *(short *)&arguments[0]);
+		command_script_set_short(_script_order_kill, *(short *)&arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6803,7 +6810,7 @@ void __stdcall hs_command_timed_crouch(short function_index, long thread_index, 
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_value_60(*(bool *)&arguments[0], *(real *)&arguments[1]);
+		command_script_set_crouch(*(bool *)&arguments[0], *(real *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -6835,7 +6842,7 @@ void __stdcall hs_command_enter_vehicle(short function_index, long thread_index,
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_index(6, arguments[0]);
+		command_script_set_index(_script_order_enter_vehicle, arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6850,7 +6857,7 @@ void __stdcall hs_command_run_behavior(short function_index, long thread_index, 
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_short(0xe, *(short *)&arguments[0]);
+		command_script_set_short(_script_order_run_behavior, *(short *)&arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6875,7 +6882,7 @@ void __stdcall hs_command_set_formation(short function_index, long thread_index,
 
 extern s_hs_builtin_signature const g_hs_command_set_formation_signature = { _hs_type_void, 1, hs_command_set_formation, NULL, 4, { _hs_type_short_integer, _hs_type_ai, _hs_type_point_reference, _hs_type_point_reference } };
 
-/* [428] Order 21 deploys a weapon at a script point. */
+/* [428] The actor deploys a weapon at a script point. */
 // @retail 0x2a8130
 void __stdcall hs_command_deploy(short function_index, long thread_index, bool initialize)
 {
@@ -6883,7 +6890,7 @@ void __stdcall hs_command_deploy(short function_index, long thread_index, bool i
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_index(0x15, arguments[0]);
+		command_script_set_index(_script_order_deploy_weapon, arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 		hs_thread_set_sleep(thread_index, k_hs_sleep_command_script);
 	}
@@ -6990,7 +6997,7 @@ void __stdcall hs_command_override_flight_turn(short function_index, long thread
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_value_70(*(bool *)&arguments[0], *(real *)&arguments[1]);
+		command_script_set_flight_turn(*(bool *)&arguments[0], *(real *)&arguments[1]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7089,7 +7096,7 @@ void __stdcall hs_command_allow_targeting(short function_index, long thread_inde
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_flag_7f(*(bool *)&arguments[0]);
+		command_script_set_targeting_allowed(*(bool *)&arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -7186,7 +7193,7 @@ void __stdcall hs_command_override_alertness(short function_index, long thread_i
 	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		command_script_set_value_84(*(short *)&arguments[0]);
+		command_script_set_alertness_override(*(short *)&arguments[0]);
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -8672,7 +8679,7 @@ void __stdcall hs_biped_request_ragdoll_death(short function_index, long thread_
 			{
 				word *flags = &object->vitality_status;
 				*flags |= FLAG(6);
-				((s_unit *)object)->unit_flag27 = true;
+				((s_unit *)object)->hit_on_lethal_region = true;
 				object_wake_with_parents(unit_index);
 			}
 		}

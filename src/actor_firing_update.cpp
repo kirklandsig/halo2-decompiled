@@ -1,20 +1,21 @@
 // @flags /O2 /arch:SSE /Gr
-/* One tick of an actor's shooting: its target, the state of its burst, its aim, and the triggers that
-   actor_apply_unit_controls hands to the unit. The states are 0 idle, 1 the wait before the first burst, 2
-      a burst, 3 the wait between bursts, and 4 timed primary fire that needs no target. */
+// Each tick the actor decides whether to start or continue a burst, updates
+// the aim point and sends trigger commands for both hands.
 
+#include "actor_datum.h"
+#include "ai_team_sides.h"
+#include "game_loop.h"
+#include "projectile_datum.h"
+#include "weapon_definition.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "hud_messages.h"
-#include "data_array.h"
 #include "real_math_types.h"
-#include "actor_shared_records.h"
 #include "slot_handler.h"
 #include "props.h"
 #include "path_point_positions.h"
 #include "ai_dialogue_requests.h"
-#include "unit_weapon_views.h"
 #include "actor_path_movement.h"
 #include <math.h>
 #include "vector_products.h"
@@ -40,7 +41,6 @@
 #include "bipeds.h"
 #include "multiplayer_score_tracking.h"
 #include "actor_target_point.h"
-#include "collision_queries.h"
 #include "actor_targeting.h"
 #include "actor_props.h"
 #include "actor_unit_availability.h"
@@ -51,111 +51,50 @@
 #include "ai.h"
 #include "ai_visibility_probes.h"
 
-/* The actor as this update reads it. In target_type 0 is no target, 1 a prop and 2 a point. */
-struct s_actor_combat_view
+enum
 {
-	byte unknown000[0x18];
-	long unit_index;
-	byte unknown01c[0x24 - 0x1c];
-	short team;
-	byte unknown026[0x7c - 0x26];
-	long clump_index;
-	byte unknown080[0x86 - 0x80];
-	short alert_state;
-	byte unknown088[0x223 - 0x88];
-	bool is_close_approach_enabled;
-	byte unknown224[0x229 - 0x224];
-	bool is_flying;
-	byte unknown22a[0x22c - 0x22a];
-	point3f head_position;
-	byte unknown238[0x264 - 0x238];
-	bool is_airborne;
-	bool is_submerged;
-	byte unknown266;
-	bool is_passenger;
-	byte unknown268[0x26c - 0x268];
-	long vehicle_index;
-	byte unknown270[0x338 - 0x270];
-	long prop_ref_index;
-	byte unknown33c[0x488 - 0x33c];
-	bool wants_to_fire;
-	bool allows_scatter_fire;
-	byte unknown48a;
-	bool is_fire_forced;
-	bool has_point_target;
-	byte unknown48d[0x490 - 0x48d];
-	s_path_node_position requested_target_point;
-	bool ignores_visibility;
-	bool wants_weapon_lowered;
-	bool wants_weapon_raised;
-	byte unknown4a3[0x5d0 - 0x4a3];
-	bool is_moving;
-	byte unknown5d1[3];
-	bool is_crouching;
-	byte unknown5d5[0x620 - 0x5d5];
-	short fire_inhibit_ticks;
-	byte unknown622[0x6d0 - 0x622];
-	bool is_weapon_lowered;
-	byte unknown6d1[0x6f8 - 0x6d1];
-	bool aiming;
-	byte unknown6f9[0x6fc - 0x6f9];
-	word weapon_status_flags;
-	short state;
-	short timer;
-	short firing_delay_ticks;
-	short shot_delay;
-	short blocked_ticks;
-	short special_cooldown;
-	short remaining_charge_count;
-	bool special_pending;
-	bool second_barrel;
-	bool special_second_barrel;
-	byte unknown70f;
-	real blend;
-	bool has_moved_during_burst;
-	byte unknown715[3];
-	long burst_start_time;
-	byte unknown71c[4];
-	word short_impact_count;
-	short target_type;
-	union
-	{
-		long target_prop_ref_index;
-		s_path_node_position point;
-	} target;
-	long target_ticks;
-	bool is_target_visible;
-	bool is_target_submerged;
-	bool uses_high_arc;
-	bool uses_scatter_fire;
-	bool is_target_cluster_inactive;
-	byte unknown73d;
-	short visibility;
-	bool has_valid_fire_target;
-	byte unknown741[3];
-	s_path_node_position aim_position;
-	real target_distance;
-	vector3f aim_direction;
-	real aim_distance;
-	s_path_node_position aim_base;
-	point3f aim_point_base;
-	vector3f aim_offset;
-	vector3f aim_offset_step;
-	point3f aim_point;
-	bool uses_ballistic_arc;
-	byte unknown7a9[3];
-	real projectile_speed;
-	vector3f launch_direction;
-	byte unknown7bc[0x7c4 - 0x7bc];
-	short grenade_attempt_ticks;
-	byte unknown7c6[0x810 - 0x7c6];
-	dword unit_commands;
-	byte unknown814[0x820 - 0x814];
-	real first_scale;
-	real second_scale;
-	byte unknown828[0x888 - 0x828];
+	k_actor_target_point = 2,
+	_weapon_overheated_bit = 1,
+	_actor_weapon_overheated_bit = 0,
+	_seat_interrupt_fire_on_acceleration_bit = 12,
+	_unit_acceleration_above_limit_bit = 25,
+	k_raise_weapon_alertness = 6,
+	_dialogue_seat_acceleration = 0x38,
+	_dialogue_throw_grenade = 0x1c,
+	_special_trigger_none = 0,
+	_special_trigger_hold_primary = 1,
+	_special_trigger_second_barrel = 2,
+	k_gunner_charge_count = 3,
+	k_special_fire_row = 0x12,
+	k_hold_primary_row = 0x11,
+	k_tracking_row = 0xf,
+	k_double_fire_rate_modifier = 13,
+	k_first_weapon_barrel = 0,
+	k_second_weapon_barrel = 1,
+	k_blocked_fire_limit_seconds = 60,
+	k_minimum_shot_delay_ticks = 2,
+	k_bits_per_dword_shift = 5,
+	k_bits_per_dword_mask = 31
 };
-CHECK_SIZE(s_actor_combat_view, 0x888);
+
+enum
+{
+	_unit_input_main_primary_bit = 16,
+	_unit_input_main_secondary_bit = 17,
+	_unit_input_offhand_primary_bit = 21,
+	_unit_input_offhand_secondary_bit = 22
+};
+
+#define k_target_change_distance_squared 0.25f
+#define k_special_delay_variation_seconds 1.5f
+#define k_fire_sight_check_seconds 0.33f
+#define k_close_aim_distance 1.5f
+#define k_close_aim_cosine_slope 0.17526217f
+#define k_close_aim_cosine 0.70710677f
+#define k_burst_aim_cosine 0.97f
+#define k_projectile_safety_margin 1.0f
+#define k_enemy_fire_rate_scale 2.0f
+#define k_continuous_fire_rate_threshold 0.0001f
 
 static inline s_actor_combat_view *actor_combat_get(long actor_index)
 {
@@ -177,75 +116,23 @@ struct s_combat_unit_view
 	real crouch;
 };
 
-struct s_combat_weapon_object_view
-{
-	long tag_index;
-	byte unknown004[0x16c - 0x4];
-	word flags;
-};
+CHECK_OFFSET(s_combat_unit_view, flags, 0x134);
+CHECK_OFFSET(s_combat_unit_view, parent_seat_index, 0x1fc);
+CHECK_OFFSET(s_combat_unit_view, crouch, 0x2c4);
 
 static inline s_combat_unit_view *combat_unit_get(long object_index)
 {
 	return (s_combat_unit_view *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* How the blend between two firing patterns rises during an attack. */
-struct s_combat_ramp
-{
-	real start;
-	real end;
-	real seconds;
-};
-
-/* The character's settings for the weapon it holds (actor_get_character_weapon_settings). special_mode 1
-   holds the trigger until the next burst and 2 fires the second barrel; type is the special attack type.
-   The ramps are for the difficulties up to 1, 2 and 3. */
-struct s_combat_weapon_entry
-{
-	dword flags;
-	byte unknown04[0xc - 0x4];
-	real range;
-	real minimum_range;
-	byte unknown14[0x1c - 0x14];
-	real scatter_distance;
-	byte unknown20[0x78 - 0x20];
-	short special_mode;
-	short type;
-	real special_chance;
-	real special_delay;
-	byte unknown84[0x98 - 0x84];
-	s_combat_ramp difficulty[3];
-};
-
-/* The character's settings for its unit's grenade type (actor_get_current_grenade_settings). */
-struct s_combat_grenade_entry
-{
-	byte unknown00[4];
-	short grenade_type;
-};
-
+// The safety check uses the first barrel even for a secondary shot.
 struct s_combat_barrel
 {
 	byte unknown00[0x90];
 	long projectile_definition_index;
 };
 
-struct s_combat_weapon_data
-{
-	byte unknown000[0x2d0];
-	long barrel_count;
-	s_combat_barrel *barrels;
-};
-
-struct s_combat_projectile_definition
-{
-	byte unknown00[0xd0];
-	real hazard_radius;
-};
-
-struct s_equipped_weapon_tag;
-struct s_combat_delay;
-struct s_combat_wait_range;
+CHECK_OFFSET(s_combat_barrel, projectile_definition_index, 0x90);
 
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
@@ -262,18 +149,19 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	long weapon_index = actor_find_active_weapon(actor_index);
 	long secondary_weapon_index = actor_unit_offhand_weapon(actor_index);
 	s_combat_weapon_entry *settings = NULL;
-	s_combat_weapon_data *weapon_values = NULL;
-	s_combat_grenade_entry *grenade_settings = (s_combat_grenade_entry *)actor_get_current_grenade_settings(actor_index);
+	s_weapon_definition *weapon_definition = NULL;
+	s_character_grenade_settings *grenade_settings = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 	s_combat_unit_view *unit = NULL;
 	short next_state = NONE;
-	bool fire = false;
-	bool aim_blocked_or_linear = false;
+	bool allow_fire = false;
+	bool aim_off_target_or_linear = false;
 	bool target_changed = false;
-	bool tracked = false;
+	bool has_aim_position = false;
 	point3f origin;
 	point3f aim_position;
-	s_combat_blend_values values;
+	s_combat_blend_values pattern;
 
+	// Refresh the weapon status. Movement invalidates the count of short impacts.
 	if (actor->unit_index != NONE)
 		unit = combat_unit_get(actor->unit_index);
 	actor->weapon_status_flags = 0;
@@ -284,14 +172,15 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	}
 	if (weapon_index != NONE)
 	{
-		s_combat_weapon_object_view *weapon = (s_combat_weapon_object_view *)combat_unit_get(weapon_index);
+		s_weapon_firing_view *weapon = (s_weapon_firing_view *)combat_unit_get(weapon_index);
 
-		weapon_values = (s_combat_weapon_data *)actor_lookup_equipped_weapon_tag(actor_index);
-		settings = (s_combat_weapon_entry *)actor_get_character_weapon_settings(actor_index, weapon->tag_index);
-		if (field_bit_test(weapon->flags, 1))
-			SET_FLAG(actor->weapon_status_flags, 0, true);
+		weapon_definition = (s_weapon_definition *)actor_lookup_equipped_weapon_tag(actor_index);
+		settings = (s_combat_weapon_entry *)actor_get_character_weapon_settings(actor_index, weapon->definition_index);
+		if (field_bit_test(weapon->status_flags, _weapon_overheated_bit))
+			SET_FLAG(actor->weapon_status_flags, (long)_actor_weapon_overheated_bit, true);
 	}
 
+	// A request to shoot takes precedence over lowering the weapon.
 	if (actor->wants_to_fire)
 		actor_set_weapon_lowered(actor_index, false);
 	else if (actor->wants_weapon_lowered)
@@ -299,60 +188,65 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 	else if (actor->wants_weapon_raised)
 		actor_set_weapon_lowered(actor_index, false);
 	else
-		actor_set_weapon_lowered(actor_index, actor->alert_state < 6);
+		actor_set_weapon_lowered(actor_index, actor->alert_state < k_raise_weapon_alertness);
 
+	// Keep the first readiness result for the range test. Read it again after the timers advance.
 	bool can_fire = actor_can_fire(actor_index);
 
-	if (actor->timer > 0)
-		actor->timer--;
+	if (actor->firing_state_ticks > 0)
+		actor->firing_state_ticks--;
 	if (actor->firing_delay_ticks > 0)
 		actor->firing_delay_ticks--;
 	if (actor->shot_delay > 0)
 		actor->shot_delay--;
-	if (actor->special_cooldown > 0)
-		actor->special_cooldown--;
-	if (actor->target_type > 0)
+	if (actor->special_cooldown_ticks > 0)
+		actor->special_cooldown_ticks--;
+	if (actor->target_type > _actor_target_none)
 		actor->target_ticks++;
 	if (actor->fire_inhibit_ticks > 0)
 		actor->fire_inhibit_ticks--;
 
+	// A jolt in a sensitive seat can interrupt even a burst already in progress.
 	if (unit && unit->parent_index != NONE && unit->parent_seat_index != NONE &&
-		field_bit_test(*(dword const *)&((s_unit_seat_definition *)((s_unit_definition *)g_tag_instances[combat_unit_get(unit->parent_index)->tag_index & 0xffff].bytes)->unit.seats.address)
-			[unit->parent_seat_index].flags, 12) &&
-		field_bit_test(combat_unit_get(actor->unit_index)->flags, 25))
+		field_bit_test(*(dword const *)&((s_unit_seat_definition *)
+			((s_unit_definition *)g_tag_instances[combat_unit_get(unit->parent_index)->tag_index & 0xffff].bytes)->unit.seats.address)
+			[unit->parent_seat_index].flags, _seat_interrupt_fire_on_acceleration_bit) &&
+		field_bit_test(combat_unit_get(actor->unit_index)->flags, _unit_acceleration_above_limit_bit))
 	{
-		actor->target_type = 0;
-		ai_dialogue_request_actor_line(0x38, actor_index, NULL, NONE, NONE);
+		actor->target_type = _actor_target_none;
+		ai_dialogue_request_actor_line(_dialogue_seat_acceleration, actor_index, NULL, NONE, NONE);
 	}
-	else if (actor->state != 2)
+	else if (actor->firing_state != _actor_firing_burst)
 	{
-		short target_type = 0;
+		// Between bursts, restart the target clock if the prop or aim point changes.
+		short target_type = _actor_target_none;
 
 		if (actor->wants_to_fire)
 		{
 			if (actor->has_point_target)
-				target_type = 2;
+				target_type = k_actor_target_point;
 			else if (actor->prop_ref_index != NONE)
-				target_type = 1;
+				target_type = k_actor_target_prop;
 		}
 		if (target_type != actor->target_type)
 			target_changed = true;
-		else if (target_type == 1)
+		else if (target_type == k_actor_target_prop)
 			target_changed = actor->prop_ref_index != actor->target.target_prop_ref_index;
-		else if (target_type == 2)
-			target_changed = path_point_distance_squared(&actor->target.point, &actor->requested_target_point) > 0.25f;
+		else if (target_type == k_actor_target_point)
+			target_changed = path_point_distance_squared(&actor->target.point, &actor->requested_target_point) > k_target_change_distance_squared;
 		if (target_changed)
 			actor->target_ticks = 0;
 		actor->target_type = target_type;
-		if (target_type == 1)
+		if (target_type == k_actor_target_prop)
 			actor->target.target_prop_ref_index = actor->prop_ref_index;
-		else if (target_type == 2)
+		else if (target_type == k_actor_target_point)
 			actor->target.point = actor->requested_target_point;
 	}
 
 	actor->has_valid_fire_target = false;
 	actor_get_aim_origin(actor_index, &origin);
 
+	// A pending throw gets this tick even when the grenade request fails.
 	if (actor->grenade_attempt_ticks > 0)
 	{
 		if (actor_refresh_grenade_throw(actor_index))
@@ -361,10 +255,10 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				unit_give_grenades(actor->unit_index, grenade_settings->grenade_type, 1);
 			if (actor_request_grenade_throw(actor_index))
 			{
-				ai_dialogue_request_actor_line(0x1c, actor_index, NULL, NONE, NONE);
+				ai_dialogue_request_actor_line(_dialogue_throw_grenade, actor_index, NULL, NONE, NONE);
 				clump_record_grenade_throw(actor->clump_index);
 				actor->grenade_attempt_ticks = 0;
-				fire = false;
+				allow_fire = false;
 			}
 			else
 			{
@@ -380,45 +274,49 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		(byte)unit_animation_is_weapon_raised(actor->unit_index) && (actor->vehicle_index == NONE || !actor->is_crouching) &&
 		(!unit || unit->type != _object_kind_biped || !biped_is_stunned(actor->unit_index)))
 	{
-		if (actor->state == 4)
+		if (actor->firing_state == _actor_firing_primary_only)
 		{
-			fire = true;
+			allow_fire = true;
 		}
 		else if (!actor->is_close_approach_enabled && settings &&
-			(!unit || actor->is_passenger || !(settings->flags & 2) || !(1.0f > unit->crouch)))
+			(!unit || actor->is_passenger || !(settings->flags & k_weapon_crouch_at_rest_flag) || !(1.0f > unit->crouch)))
 		{
-			if (settings->special_mode > 0 && actor->state != 2 && actor->special_cooldown <= 0 && actor->remaining_charge_count <= 0)
+			// Check for a special attack between bursts. The cooldown starts even if the roll fails.
+			if (settings->special_mode > _special_trigger_none && actor->firing_state != _actor_firing_burst &&
+				actor->special_cooldown_ticks <= 0 && actor->remaining_charge_count <= 0)
 			{
-				bool allowed = true;
+				bool has_required_barrel = true;
 
-				game_get_allegiance_modifier(0x12, actor->team);
+				// Keep the difficulty lookups even though the actor discards their results.
+				game_get_allegiance_modifier(k_special_fire_row, actor->team);
 				switch (settings->special_mode)
 				{
-				case 1:
-					game_get_allegiance_modifier(0x11, actor->team);
-					if (weapon_values->barrel_count <= 0)
-						allowed = false;
+				case _special_trigger_hold_primary:
+					game_get_allegiance_modifier(k_hold_primary_row, actor->team);
+					if (weapon_definition->barrel_count <= 0)
+						has_required_barrel = false;
 					break;
-				case 2:
-					allowed = weapon_values->barrel_count > 1;
+				case _special_trigger_second_barrel:
+					has_required_barrel = weapon_definition->barrel_count > 1;
 					break;
 				}
-				if (allowed && actor_can_attempt_special_fire(actor_index, settings->type))
+				if (has_required_barrel && actor_can_attempt_special_fire(actor_index, settings->special_type))
 				{
-					real delay = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.0f, 1.5f) + settings->special_delay;
+					real delay = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__, 0.0f, k_special_delay_variation_seconds) +
+						settings->special_delay;
 					real roll = random_draw_fraction(&g_random_seeds->deterministic_seed);
 
-					actor->special_cooldown = (short)game_time_seconds_to_ticks(delay);
-					if (settings->special_chance > roll && actor_can_commit_special_fire(actor_index, settings->type))
+					actor->special_cooldown_ticks = (short)game_time_seconds_to_ticks(delay);
+					if (settings->special_chance > roll && actor_can_commit_special_fire(actor_index, settings->special_type))
 					{
-						if (settings->type == 3)
-							actor->remaining_charge_count = 3;
+						if (settings->special_type == _special_fire_gunner)
+							actor->remaining_charge_count = k_gunner_charge_count;
 						switch (settings->special_mode)
 						{
-						case 1:
+						case _special_trigger_hold_primary:
 							actor->special_pending = true;
 							break;
-						case 2:
+						case _special_trigger_second_barrel:
 							actor->special_second_barrel = true;
 							break;
 						}
@@ -426,12 +324,12 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 				}
 			}
 
-			if (actor->target_type > 0)
+			if (actor->target_type > _actor_target_none)
 			{
 				/* Without a tracking view, the actor checks sight about three times a second. */
-				long interval = real_to_long((real)g_game_time_globals->ticks_per_second * 0.33f);
+				long sight_check_ticks = real_to_long((real)g_game_time_globals->ticks_per_second * k_fire_sight_check_seconds);
 
-				if (actor->target_type == 1)
+				if (actor->target_type == k_actor_target_prop)
 				{
 					long prop_ref_index = actor->target.target_prop_ref_index;
 					s_prop_datum *prop = prop_ref_get(prop_ref_index);
@@ -440,16 +338,18 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 					actor->target_distance = prop->distance;
 					actor_get_prop_aim_point(actor_index, prop_ref_index, &aim_position, &actor->aim_position);
-					tracked = true;
+					has_aim_position = true;
 					if (target_view)
 						actor->visibility = target_view->visibility;
-					else if (actor->target_ticks % interval == 0)
-						actor->visibility = ai_rate_line_of_sight(NONE, &actor->head_position, &aim_position, NONE, NONE, 0, false,
+					else if (actor->target_ticks % sight_check_ticks == 0)
+						actor->visibility = ai_rate_line_of_sight(NONE, &actor->head_position, &aim_position, NONE, NONE, _sight_probe_center, false,
 							actor->vehicle_index != NONE, true, NULL);
 					actor->is_target_submerged = target_state->is_submerged;
 					actor->is_target_cluster_inactive = true;
 					if (target_state->location.cluster_index != NONE)
-						actor->is_target_cluster_inactive = !TEST_FIELD_BIT(g_current_game->active_clusters[target_state->location.cluster_index >> 5] & (1 << (target_state->location.cluster_index & 31)));
+						actor->is_target_cluster_inactive = !TEST_FIELD_BIT(
+							g_current_game->active_clusters[target_state->location.cluster_index >> k_bits_per_dword_shift] &
+							(1 << (target_state->location.cluster_index & k_bits_per_dword_mask)));
 				}
 				else
 				{
@@ -458,173 +358,184 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					actor->is_target_submerged = false;
 					actor->is_target_cluster_inactive = false;
 					path_point_get_world_position(&actor->aim_position, &aim_position);
-					tracked = true;
-					if (actor->target_ticks % interval == 0)
-						actor->visibility = ai_rate_line_of_sight(NONE, &actor->head_position, &aim_position, NONE, NONE, 0, false,
+					has_aim_position = true;
+					if (actor->target_ticks % sight_check_ticks == 0)
+						actor->visibility = ai_rate_line_of_sight(NONE, &actor->head_position, &aim_position, NONE, NONE, _sight_probe_center, false,
 							actor->vehicle_index != NONE, true, NULL);
 				}
+
+				// A failed shot solution invalidates the target for this tick.
 				actor->uses_high_arc = false;
 				actor->uses_scatter_fire = actor->allows_scatter_fire && settings->scatter_distance > 0.0f;
-				if (!actor_aim_weapon_barrel(actor_index, weapon_index, 0, &origin, &aim_position, false, &actor->aim_direction, NULL,
+				if (!actor_aim_weapon_barrel(actor_index, weapon_index, k_first_weapon_barrel, &origin, &aim_position, false, &actor->aim_direction, NULL,
 					&actor->aim_distance, NULL, NULL))
 				{
-					actor->target_type = 0;
+					actor->target_type = _actor_target_none;
 				}
 			}
-			if (actor->target_type != 0 && !actor->is_target_cluster_inactive && (actor->is_fire_forced || actor->firing_delay_ticks <= 0) &&
+
+			// An ongoing burst skips the visibility, range and aim tolerance tests.
+			if (actor->target_type != _actor_target_none && !actor->is_target_cluster_inactive && (actor->is_fire_forced || actor->firing_delay_ticks <= 0) &&
 				!actor_has_uninterruptible_animation(actor_index) && (actor->is_fire_forced || !actor->is_airborne || actor->is_flying) &&
 				!actor->is_target_submerged && !actor->is_submerged && actor->aiming &&
 				(actor->has_point_target || (actor_is_aiming_at_target(actor_index) && actor_is_looking_at_target(actor_index))))
 			{
-				if (actor->state == 2)
+				if (actor->firing_state == _actor_firing_burst)
 				{
-					fire = true;
+					allow_fire = true;
 				}
 				else
 				{
 					short visibility = actor->visibility;
 
-					actor->is_target_visible = visibility == 0 || visibility == 1;
+					actor->is_target_visible = visibility == _sight_clear || visibility == _sight_partial;
 					if ((actor->ignores_visibility || actor->is_target_visible || actor->uses_scatter_fire) &&
-						(actor->is_fire_forced || !can_fire || !(actor->target_distance >= settings->range)) &&
+						(actor->is_fire_forced || !can_fire || !(actor->target_distance >= settings->maximum_firing_range)) &&
 						(actor->is_fire_forced || !can_fire || !(settings->minimum_range >= actor->target_distance)))
 					{
 						real tolerance;
 						vector3f forward;
 
-						fire = true;
+						allow_fire = true;
 						actor->has_valid_fire_target = true;
 						/* To start a burst, aim must be within about 14 degrees of the target.
 						   The limit widens to 45 degrees as the distance falls from 1.5 to zero. */
-						if (1.5f > actor->target_distance)
-							tolerance = actor->target_distance * 0.17526217f + 0.70710677f;
+						if (k_close_aim_distance > actor->target_distance)
+							tolerance = actor->target_distance * k_close_aim_cosine_slope + k_close_aim_cosine;
 						else
-							tolerance = 0.97f;
+							tolerance = k_burst_aim_cosine;
 						actor_resolve_aim_direction(actor_index, &forward);
 						if (tolerance > dot3f(&forward, &actor->aim_direction))
-							aim_blocked_or_linear = true;
+							aim_off_target_or_linear = true;
 					}
 					else
 					{
-						fire = false;
+						allow_fire = false;
 					}
 				}
 			}
 			else
 			{
-				fire = false;
+				allow_fire = false;
 			}
 		}
 		else
 		{
-			fire = false;
+			allow_fire = false;
 		}
-		if (fire && actor->target_type > 0 && tracked && weapon_values->barrel_count > 0)
+
+		// Do not risk a blast near a friend.
+		if (allow_fire && actor->target_type > _actor_target_none && has_aim_position && weapon_definition->barrel_count > 0)
 		{
-			s_combat_barrel *barrel = weapon_values->barrels;
+			s_combat_barrel *barrel = (s_combat_barrel *)weapon_definition->barrels;
 
 			if (barrel->projectile_definition_index != NONE)
 			{
-				/* The safety check adds one unit to the first barrel's projectile hazard radius. */
-				real radius = ((s_combat_projectile_definition *)g_tag_instances[barrel->projectile_definition_index & 0xffff].bytes)->hazard_radius;
+				real radius = ((s_projectile_definition *)g_tag_instances[barrel->projectile_definition_index & 0xffff].bytes)->hazard_radius;
 
-				if (radius > 0.0f && actor_has_friend_near_point(actor_index, &aim_position, 0.0f, radius + 1.0f, NULL))
-					fire = false;
+				if (radius > 0.0f && actor_has_friend_near_point(actor_index, &aim_position, 0.0f, radius + k_projectile_safety_margin, NULL))
+					allow_fire = false;
 			}
 		}
 	}
 	else
 	{
-		fire = false;
+		allow_fire = false;
 	}
-	if (!fire)
-		actor->state = 0;
 
-	switch (actor->state)
+	// Losing permission to fire cancels the sequence. Otherwise advance when the timer expires.
+	if (!allow_fire)
+		actor->firing_state = _actor_firing_idle;
+
+	switch (actor->firing_state)
 	{
-	case 0:
-		if (fire)
-			next_state = 1;
+	case _actor_firing_idle:
+		if (allow_fire)
+			next_state = _actor_firing_initial_delay;
 		break;
-	case 1:
-	case 3:
-		if (!aim_blocked_or_linear && actor->timer == 0)
-			next_state = 2;
+	case _actor_firing_initial_delay:
+	case _actor_firing_burst_delay:
+		if (!aim_off_target_or_linear && actor->firing_state_ticks == 0)
+			next_state = _actor_firing_burst;
 		break;
-	case 2:
-		if (actor->timer == 0)
-			next_state = 3;
+	case _actor_firing_burst:
+		if (actor->firing_state_ticks == 0)
+			next_state = _actor_firing_burst_delay;
 		break;
-	case 4:
-		if (actor->timer == 0)
-			next_state = 0;
+	case _actor_firing_primary_only:
+		if (actor->firing_state_ticks == 0)
+			next_state = _actor_firing_idle;
 		break;
 	}
 
 	if (settings)
 	{
-		short difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : 1;
+		// Build up the blend across bursts and recovery periods against the same target.
+		short difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : _game_difficulty_normal;
 		s_combat_ramp *ramp;
 
 		switch (difficulty)
 		{
-		case 2:
-			ramp = &settings->difficulty[1];
+		case _game_difficulty_heroic:
+			ramp = &settings->difficulty[_firing_ramp_heroic];
 			break;
-		case 3:
-			ramp = &settings->difficulty[2];
+		case _game_difficulty_legendary:
+			ramp = &settings->difficulty[_firing_ramp_legendary];
 			break;
 		default:
-			ramp = &settings->difficulty[0];
+			ramp = &settings->difficulty[_firing_ramp_easy_or_normal];
 			break;
 		}
-		if (!target_changed && actor->state != 1 && actor->state != 4 && actor->state != 0)
-			actor->blend += (ramp->end - ramp->start) / ((real)g_game_time_globals->ticks_per_second * ramp->seconds);
+		if (!target_changed && actor->firing_state != _actor_firing_initial_delay &&
+			actor->firing_state != _actor_firing_primary_only && actor->firing_state != _actor_firing_idle)
+			actor->firing_pattern_blend_fraction += (ramp->end - ramp->start) / ((real)g_game_time_globals->ticks_per_second * ramp->seconds);
 		else
-			actor->blend = ramp->start;
-		actor->blend = PIN(actor->blend, 0.0f, ramp->end);
-		if (!actor_blend_firing_patterns(actor_index, actor->blend, &values))
+			actor->firing_pattern_blend_fraction = ramp->start;
+		actor->firing_pattern_blend_fraction = PIN(actor->firing_pattern_blend_fraction, 0.0f, ramp->end);
+		if (!actor_blend_firing_patterns(actor_index, actor->firing_pattern_blend_fraction, &pattern))
 		{
-			if (actor->state != 0)
-				next_state = 0;
+			if (actor->firing_state != _actor_firing_idle)
+				next_state = _actor_firing_idle;
 			else
 				next_state = NONE;
 		}
 	}
 
+	// A skipped initial delay can start the burst on the same tick.
 	if (next_state != NONE)
 	{
 		switch (next_state)
 		{
-		case 1:
-			if (!actor_start_initial_fire_delay(actor_index, (s_combat_delay const *)settings) && !aim_blocked_or_linear)
+		case _actor_firing_initial_delay:
+			if (!actor_start_initial_fire_delay(actor_index, (s_combat_delay const *)settings) && !aim_off_target_or_linear)
 			{
-				next_state = 2;
-				actor_prepare_burst_aim(actor_index, (byte const *)&values, (byte const *)settings);
+				next_state = _actor_firing_burst;
+				actor_prepare_burst_aim(actor_index, (byte const *)&pattern, (byte const *)settings);
 			}
 			break;
-		case 2:
-			actor_prepare_burst_aim(actor_index, (byte const *)&values, (byte const *)settings);
+		case _actor_firing_burst:
+			actor_prepare_burst_aim(actor_index, (byte const *)&pattern, (byte const *)settings);
 			break;
-		case 3:
-			actor_set_recovery_time(actor_index, (s_combat_wait_range const *)&values);
+		case _actor_firing_burst_delay:
+			actor_set_recovery_time(actor_index, (s_combat_wait_range const *)&pattern);
 			break;
 		}
-		actor->state = next_state;
+		actor->firing_state = next_state;
 	}
 
 	if (settings)
 	{
+		// Timed primary fire needs no target. A burst still needs a clear line of fire.
 		bool fire_primary = false;
 		bool fire_secondary = false;
 
 		actor->uses_ballistic_arc = false;
-		if (actor->state == 4)
+		if (actor->firing_state == _actor_firing_primary_only)
 		{
 			fire_primary = true;
 			actor->burst_start_time = NONE;
 		}
-		else if (actor->state == 2)
+		else if (actor->firing_state == _actor_firing_burst)
 		{
 			long excluded_object = NONE;
 			long blocking_index;
@@ -633,13 +544,14 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			real distance_squared;
 			real projectile_speed;
 
+			// Track movement since the burst began, then lead by the projected flight time.
 			path_point_get_world_position(&actor->aim_base, &actor->aim_point_base);
-			if (actor->target_type == 1)
+			if (actor->target_type == k_actor_target_prop)
 			{
 				s_actor_object_observation *target_state = prop_state_get_from_ref(prop_ref_get(actor->target.target_prop_ref_index));
 
 				excluded_object = target_state->excluded_object_index;
-				real tracking = game_get_campaign_modifier(0xf) + values.tracking_fraction;
+				real tracking = game_get_campaign_modifier(k_tracking_row) + pattern.tracking_fraction;
 
 				if (MIN(1.0f, tracking) > 0.0f && !actor->uses_scatter_fire)
 				{
@@ -647,20 +559,24 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					point3f position;
 					vector3f change;
 
+					// The modifier gates tracking. Only the pattern fraction scales movement.
 					path_point_get_world_position(&actor->aim_base, &base);
 					actor_get_prop_aim_point(actor_index, actor->target.target_prop_ref_index, &position, NULL);
 					vector3d_from_points3d(&base, &position, &change);
-					point_offset_along_vector(&actor->aim_point_base, &change, values.tracking_fraction, &actor->aim_point_base);
+					point_offset_along_vector(&actor->aim_point_base, &change, pattern.tracking_fraction, &actor->aim_point_base);
 				}
-				if (MIN(1.0f, values.lead_fraction) > 0.0f)
+				if (MIN(1.0f, pattern.lead_fraction) > 0.0f)
 				{
 					vector3f lead;
 
 					vector3f_scale(&target_state->velocity,
-						weapon_barrel_estimate_time_to_target(weapon_index, actor->second_barrel ? 1 : 0, actor->aim_distance), &lead);
-					point_offset_along_vector(&actor->aim_point_base, &lead, values.lead_fraction, &actor->aim_point_base);
+						weapon_barrel_estimate_time_to_target(weapon_index,
+							actor->second_barrel ? k_second_weapon_barrel : k_first_weapon_barrel, actor->aim_distance), &lead);
+					point_offset_along_vector(&actor->aim_point_base, &lead, pattern.lead_fraction, &actor->aim_point_base);
 				}
 			}
+
+			// Apply the burst sweep before checking minimum range.
 			vector3f_add(&actor->aim_offset_step, &actor->aim_offset, &actor->aim_offset);
 			vector3f_add((vector3f *)&actor->aim_point_base, &actor->aim_offset, (vector3f *)&actor->aim_point);
 			if (actor->second_barrel)
@@ -683,10 +599,13 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					aim_point->z += push.k * amount;
 				}
 			}
-			actor_aim_weapon_barrel(actor_index, weapon_index, actor->second_barrel ? 1 : 0, &origin, &actor->aim_point, actor->uses_high_arc,
-				&actor->launch_direction, NULL, NULL, &projectile_speed, &aim_blocked_or_linear);
-			/* The barrel query reuses the earlier obstruction flag for linear flight. */
-			actor->uses_ballistic_arc = !aim_blocked_or_linear;
+
+			// Solve for the selected barrel and test the segment to the adjusted point.
+			actor_aim_weapon_barrel(actor_index, weapon_index, actor->second_barrel ? k_second_weapon_barrel : k_first_weapon_barrel,
+				&origin, &actor->aim_point, actor->uses_high_arc,
+				&actor->launch_direction, NULL, NULL, &projectile_speed, &aim_off_target_or_linear);
+			// The barrel query reuses the aim tolerance flag for linear flight.
+			actor->uses_ballistic_arc = !aim_off_target_or_linear;
 			if (actor->uses_ballistic_arc)
 				actor->projectile_speed = projectile_speed;
 			vector3d_from_points3d(&origin, &actor->aim_point, &direction);
@@ -700,40 +619,43 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			}
 			else
 			{
-				if (actor->blocked_ticks < g_game_time_globals->ticks_per_second * 60)
+				// Give the burst back the tick lost to a friendly blocker.
+				if (actor->blocked_ticks < g_game_time_globals->ticks_per_second * k_blocked_fire_limit_seconds)
 					actor->blocked_ticks++;
-				actor->timer++;
+				actor->firing_state_ticks++;
 			}
 		}
 
-		bool triggered = false;
-		bool secondary = false;
-		real primary = 0.0f;
+		// Release a held trigger on the firing tick. Otherwise space primary shots by rate.
+		bool primary_pressed = false;
+		bool secondary_pressed = false;
+		real trigger_pressure = 0.0f;
 
 		if (fire_primary)
 		{
-			real rate = values.firing_rate;
+			real rate = pattern.firing_rate;
 
-			/* Campaign modifier 13 doubles the primary fire rate for enemies of team 1. */
-			if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
-				rate = values.firing_rate * 2.0f;
+			// The campaign bonus applies only to enemies of the player team.
+			if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[k_double_fire_rate_modifier] &&
+				team_is_enemy(k_ai_player_team, actor->team))
+				rate = pattern.firing_rate * k_enemy_fire_rate_scale;
 			if (actor->special_pending)
 			{
 				actor->special_pending = false;
 			}
-			else if (0.0001f > rate)
+			else if (k_continuous_fire_rate_threshold > rate)
 			{
-				triggered = true;
-				primary = 1.0f;
+				primary_pressed = true;
+				trigger_pressure = 1.0f;
 			}
 			else if (actor->shot_delay == 0)
 			{
 				short ticks;
 
-				triggered = true;
-				primary = 1.0f;
+				primary_pressed = true;
+				trigger_pressure = 1.0f;
 				ticks = (short)game_time_seconds_to_ticks(1.0f / rate);
-				actor->shot_delay = MAX(2, ticks);
+				actor->shot_delay = MAX((long)k_minimum_shot_delay_ticks, ticks);
 			}
 		}
 		else if (fire_secondary)
@@ -741,22 +663,23 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			if (actor->special_pending)
 				actor->special_pending = false;
 			else
-				secondary = true;
+				secondary_pressed = true;
 		}
 		else if (actor->special_pending)
 		{
-			triggered = true;
-			primary = 1.0f;
+			primary_pressed = true;
+			trigger_pressure = 1.0f;
 		}
-		/* Bits 16 and 17 control the weapon's triggers. Bits 21 and 22 mirror them for the off-hand weapon. */
-		SET_FLAG(actor->unit_commands, 16, triggered);
-		actor->first_scale = primary;
-		SET_FLAG(actor->unit_commands, 17, secondary);
+
+		// Mirror the main hand on the offhand weapon when present.
+		SET_FLAG(actor->unit_commands, _unit_input_main_primary_bit, primary_pressed);
+		actor->primary_weapon_trigger = trigger_pressure;
+		SET_FLAG(actor->unit_commands, _unit_input_main_secondary_bit, secondary_pressed);
 		if (secondary_weapon_index != NONE)
 		{
-			SET_FLAG(actor->unit_commands, 21, triggered);
-			actor->second_scale = primary;
-			SET_FLAG(actor->unit_commands, 22, secondary);
+			SET_FLAG(actor->unit_commands, _unit_input_offhand_primary_bit, primary_pressed);
+			actor->offhand_weapon_trigger = trigger_pressure;
+			SET_FLAG(actor->unit_commands, _unit_input_offhand_secondary_bit, secondary_pressed);
 		}
 	}
 }

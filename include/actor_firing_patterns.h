@@ -9,6 +9,13 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+enum
+{
+	_special_fire_at_prop = 1,
+	_special_fire_delayed = 2,
+	_special_fire_gunner = 3
+};
+
 struct s_equipped_weapon_tag;
 struct s_combat_delay;
 struct s_combat_wait_range;
@@ -41,7 +48,7 @@ struct s_combat_blend_values
 CHECK_SIZE(s_combat_blend_values, 0x40);
 
 // Direct and gunner attacks require a perceived threat. Delayed fire needs an empty target slot.
-bool __fastcall actor_can_attempt_special_fire(long actor_index, short type);
+bool __fastcall actor_can_attempt_special_fire(long actor_index, short special_type);
 
 // Tests for both a target and an active burst.
 bool __fastcall actor_is_firing_at_target(long actor_index);
@@ -62,10 +69,10 @@ void __fastcall actor_resolve_aim_direction(long actor_index, vector3f *directio
 
 /* Gives the firing pattern for the current weapon. With two or more patterns the first two are blended,
    from the first at blend 0 to the second at 1. False when the character has no pattern for the weapon. */
-bool __fastcall actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *out);
+bool __fastcall actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *pattern_out);
 
 // Gunners check the target again after the chance roll.
-bool __fastcall actor_can_commit_special_fire(long actor_index, short type);
+bool __fastcall actor_can_commit_special_fire(long actor_index, short special_type);
 
 /* Moves the target of the pending grenade throw, unless the actor has no grenade settings or an ally would
    be in the blast. */

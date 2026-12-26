@@ -1,14 +1,41 @@
-/* The ai's shared state, its start and end for a map, its records of the players and the creation of
-   actors. */
+/* AI map state, player records and actor creation. */
 
 #ifndef AI_H
 #define AI_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+enum e_ai_importance_kind
+{
+	_ai_importance_kind_squad = 0,
+	_ai_importance_kind_actor = 1
+};
+
+// Importance is the time the actor fell asleep or the squad last woke up.
+struct s_ai_importance_entry
+{
+	byte kind;
+	long index;
+	long importance;
+};
+CHECK_SIZE(s_ai_importance_entry, 0xc);
+CHECK_OFFSET(s_ai_importance_entry, index, 4);
+CHECK_OFFSET(s_ai_importance_entry, importance, 8);
+
+enum { k_maximum_ai_importance_entries = 0x100 };
+
+struct s_ai_importance_list
+{
+	short count;
+	short next_entry_index;
+	s_ai_importance_entry entries[k_maximum_ai_importance_entries];
+};
+CHECK_SIZE(s_ai_importance_list, 0xc04);
+CHECK_OFFSET(s_ai_importance_list, entries, 4);
 
 struct s_ai_player;
 union vector3f;
-struct s_ai_importance_list;
 union point3f;
 struct transform4x3f;
 struct s_ai_capsule_view;
@@ -16,7 +43,7 @@ struct s_record_pool;
 
 void __fastcall ai_players_reset(void);
 
-/* Gives a player a free record in the ai. It does so only in the campaign (state 1). */
+/* Gives a player a free record in the AI. It does so only in the campaign. */
 void __fastcall ai_player_add(long player_index);
 
 short __fastcall ai_player_index_get(long player_index);
@@ -41,7 +68,7 @@ bool __fastcall ai_build_actor_cluster_mask(dword *mask, short count);
 
 /* Returns the threat that a line of dialogue with this threat level needs, from the globals tag, or 0 when
    there is none. */
-real __fastcall ai_get_threat_threshold(short index);
+real __fastcall ai_get_threat_threshold(short threat_level);
 
 /* Converts the probability that something happens within a second to the one for a game tick. */
 real __fastcall ai_probability_per_tick(real fraction);
@@ -49,18 +76,17 @@ real __fastcall ai_probability_per_tick(real fraction);
 /* Returns the controlling parent if it is a vehicle, otherwise the original object. */
 long __fastcall ai_resolve_vehicle_parent(long object_index);
 
-/* Allocates everything the ai keeps in the game state. */
+/* Allocates everything the AI keeps in the game state. */
 void ai_allocate_game_state(void);
 
-/* Switches the ai off at the end of a map: all its pools become invalid and the swarms let go of their
+/* Switches the AI off at the end of a map: all its pools become invalid and the swarms let go of their
    creatures. */
 void ai_dispose_from_old_map(void);
 
-/* If the player is seated on a vehicle or biped, requests that riders whose actors belong to a BSP other
-   than the one specified by value dismount (request 0x1e). */
-void __fastcall ai_dismount_other_bsp_riders(long player_index, short value);
+// Make riders from other BSPs dismount from the player's mount.
+void __fastcall ai_dismount_other_bsp_riders(long player_index, short bsp_index);
 
-/* Deletes the flocks when a structure bsp is left. */
+/* Deletes the flocks when a structure BSP is left. */
 void ai_clear_structure_flocks(void);
 
 /* Hands out one of the two scratch buffers, or null when both are in use. */
@@ -71,15 +97,15 @@ void __fastcall ai_scratch_buffer_release(byte *address);
 
 /* Lists up to 256 sleeping unassigned actors and inactive squads with units for
    garbage_remove_next_ai_entry. */
-void __stdcall ai_importance_list_build(long unused, s_ai_importance_list *list, long unused2);
+void __stdcall ai_importance_list_build(long level, s_ai_importance_list *list, long size);
 
-/* The point where the ai looks at an object: the body marker of a biped, vehicle or creature (types 0, 1
-   and 12), the center of mass of a loose physics object, otherwise the center. */
+/* The point where the AI looks at an object: the body marker of a biped, vehicle or creature,
+   the center of mass of a loose physics object, otherwise the center. */
 void __fastcall ai_object_get_position(long object_index, point3f *position);
 
-/* Forwards an effect's request to spawn creatures if the AI is active and tag_index defines a swarm. */
+/* Forwards an effect's request to spawn creatures if the AI is active and character_index defines a swarm. */
 void __fastcall ai_spawn_swarm_from_effect(
-	long tag_index, long ticks, long object_index, long node_index, real lower, real upper,
+	long character_index, long delay_ticks, long source_object_index, long node_index, real minimum_speed, real maximum_speed,
 	transform4x3f const *matrix);
 
 /* If an enemy blocks a checkpoint, writes its unit index and returns true. */
@@ -90,19 +116,16 @@ bool __fastcall ai_has_checkpoint_threat(long *unit_index);
 bool __fastcall ai_is_respawn_blocked(void);
 
 /* Lets the firing actor track shots that fall short of its target. */
-void __stdcall ai_on_projectile_impact(long object_index, long target_index);
+void __stdcall ai_on_projectile_impact(long projectile_index, long target_index);
 
-/* Starts the ai for a map with everything empty and the scenario's squads loaded. In multiplayer (state 2)
-   it stays off. */
+/* Starts the AI for a map with everything empty and the scenario's squads loaded. In multiplayer it stays off. */
 void ai_reset_map_state(void);
 
-/* Counts and records other bipeds on foot in the actor's clump and nonhostile state 1 props on foot that
-   are bipeds with body vitality left. */
+// Collect clump members and perceived friends up to maximum_count. Friendly players can exceed that limit.
 short __stdcall ai_collect_friendly_fire_capsules(
 	long actor_index, short maximum_count, s_ai_capsule_view *capsules);
 
-/* Creates an actor of a character with all its fields at their start values and its first behavior running
-   (0x72 for a swarm, 1 for others). */
+// Start the character's root behavior, or the swarm root for a swarm controller.
 long __stdcall actor_create(long definition_index);
 
 /* Tells whether a shot from origin along direction (its full length) would pass all friends.

@@ -3,6 +3,7 @@
 
 #include "actor_behavior_combat.h"
 #include "actor_behavior.h"
+#include "actor_behavior_hold_position.h"
 #include "actor_behavior_command_script.h"
 #include "actor_firing_position_selection.h"
 #include "actor_firing_position_update.h"
@@ -32,11 +33,8 @@ enum
 {
 	k_combat_priority = 3,
 	k_combat_child_count = 27,
-	k_weapon_crouch_at_rest_flag = 2,
 	_dialogue_ranged_attack = 0x96,
 	_vehicle_board_timer = 13,
-	_hold_position_default_mode = 3,
-	k_hold_position_alert_flags = 2,
 	_first_weapon_range_override = 1,
 	_second_weapon_range_override = 2,
 	_style_weapon_range_block = 9,
@@ -74,19 +72,6 @@ struct s_ranged_attack_slot
 };
 CHECK_SIZE(s_ranged_attack_slot, sizeof(s_slot));
 CHECK_OFFSET(s_ranged_attack_slot, attack, 0xc);
-
-// The fallback supplies these settings before hold position starts.
-struct s_hold_position_request
-{
-	s_slot_header header;
-	bool needs_new_position;
-	bool has_custom_settings;
-	short preferred_position_flags;
-	short position_mode;
-	bool ends_on_arrival;
-};
-CHECK_OFFSET(s_hold_position_request, preferred_position_flags, 0xe);
-CHECK_OFFSET(s_hold_position_request, ends_on_arrival, 0x12);
 
 // @retail 0x1aeb60
 short __stdcall actor_behavior_combat_priority(long actor_index)
@@ -278,7 +263,7 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_ranged_attack_slot *state = (s_ranged_attack_slot *)slot;
-	s_hold_position_request *hold = (s_hold_position_request *)next_slot;
+	s_hold_position_slot *next = (s_hold_position_slot *)next_slot;
 	short finished = g_actor_behavior_result_none;
 	short result;
 
@@ -288,11 +273,11 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 		result = g_actor_behavior_result_continue;
 		if (state->attack.has_failed_search)
 		{
-			hold->position_mode = _hold_position_default_mode;
-			hold->preferred_position_flags = k_hold_position_alert_flags;
-			hold->has_custom_settings = true;
-			hold->ends_on_arrival = true;
-			hold->needs_new_position = true;
+			next->hold.position_mode = _hold_position_default_mode;
+			next->hold.preferred_position_flags = k_hold_position_alert_flags;
+			next->hold.has_custom_settings = true;
+			next->hold.ends_on_arrival = true;
+			next->hold.needs_new_position = true;
 			result = _behavior_hold_position;
 		}
 		else if (prop->visibility < _detection_clear &&

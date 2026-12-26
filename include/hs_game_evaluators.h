@@ -80,10 +80,10 @@ void command_script_transfer_to_actor(long ai_index, short mode);
 void command_script_look_at_player(bool enable);
 void command_script_wait_seconds(real seconds);
 
-/* The value scales how long the script waits for the animation. The flag enables blending
-   from the unit's current pose. If the animation fails to start, the script continues at once. */
-void __stdcall command_script_play_animation(long animation_graph_index, long name, real value, bool flag);
-void __stdcall command_script_set_vehicle_speed(real value);
+/* Scale the wait by the time left in the animation. Interpolation blends from the
+   current pose. If the animation fails to start, the script continues at once. */
+void __stdcall command_script_play_animation(long animation_graph_index, long animation_name, real scale, bool interpolate);
+void __stdcall command_script_set_vehicle_speed(real forward_speed);
 
 /* The angle is in degrees. Each tick of the transition lasts 1/30 of a second.
    An out-of-range angle restores the default field of view. */

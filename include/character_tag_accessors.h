@@ -109,7 +109,9 @@ struct s_player_stare_delays
 };
 CHECK_SIZE(s_player_stare_delays, 8);
 
-/* an element of the weapons block, keyed by the weapon's tag */
+enum { k_weapon_crouch_at_rest_flag = 2 };
+
+// Each entry in the weapons block is keyed by its weapon tag.
 struct s_character_weapon_settings
 {
 	byte flags_low;

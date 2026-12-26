@@ -10,6 +10,16 @@
 #include "slot_handler.h"
 #include "actor_behavior.h"
 #include "command_scripts.h"
+#include "props.h"
+
+enum
+{
+	_slot_state_running = 0,
+	_behavior_priority_none = 0,
+	_behavior_priority_high = 3,
+	_swarm_order_command_script = 7,
+	_swarm_target_type_none = 0
+};
 
 /* The level of the actor's behavior stack that runs the given type, or NONE. Kept out of line to match the
    original's code. */
@@ -35,26 +45,24 @@ short actor_behavior_find_level(long actor_index, short type)
 	return result;
 }
 
-void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot);
-short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot);
-
-/* Goes on with the behavior that the script started one level down, as long as that one runs. After that the
-   script takes its next step, which may give a new behavior; 2, the idle one, means that the script waits or
-   has ended. The volatile read of result matches the original's code. */
+/* Keep the behavior the script started until it stops running. The script can then
+   choose another behavior or leave the actor at rest while it waits or ends.
+   The volatile read of result matches the original's code. */
 // @retail 0x1b2e80
 short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 2;
-	s_command_script_behavior_state *state = level < 4 ? (s_command_script_behavior_state *)&actor->slots[level] : NULL;
+	short result = _behavior_at_rest;
+	s_command_script_behavior_state *state = level < k_actor_behavior_depth ? (s_command_script_behavior_state *)&actor->slots[level] : NULL;
 	if (state->child_active)
 	{
-		s_slot *child = level + 1 < 4 ? &actor->slots[level + 1] : NULL;
+		s_slot *child = level + 1 < k_actor_behavior_depth ? &actor->slots[level + 1] : NULL;
 		short type = child->type;
+		/* Check the child here so its evaluator receives the original slot argument. */
 		if (type >= 0 && type < k_slot_type_count &&
 			g_actor_behavior_handler_table[type]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 			(g_actor_behavior_handler_table[type]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
-			(g_actor_behavior_allowed_types[type >> 5] & (1 << (type & 31))) && child->state == 0 &&
+			(g_actor_behavior_allowed_types[type >> 5] & (1 << (type & 31))) && child->state == _slot_state_running &&
 #if GAME_BUILD
 			/* Some evaluators take the address of a slot to fill in here. The PC version passes the argument
 			   whole, because as a bool it could be cut to one byte. */
@@ -71,19 +79,19 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	if (!state->child_active)
 	{
 		short status = command_script_step_behavior(actor_index, candidate_slot, actor->active_command_script_index, &result);
-		if (status == 1 || status == 2)
+		if (status == _script_step_finished || status == _script_step_no_thread)
 		{
 			state->finished = true;
-			result = 2;
+			result = _behavior_at_rest;
 		}
-		else if (*(short const volatile *)&result != 2)
+		else if (*(short const volatile *)&result != _behavior_at_rest)
 			state->child_active = true;
 	}
 	if (result != 0 && actor->swarm_index != NONE)
 	{
-		actor->swarm_order_type = 7;
+		actor->swarm_order_type = _swarm_order_command_script;
 		actor->swarm_target_index = NONE;
-		actor->swarm_target_type = 0;
+		actor->swarm_target_type = _swarm_target_type_none;
 	}
 	return result;
 }
@@ -91,10 +99,10 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 // @retail 0x1b2da0
 short __stdcall actor_behavior_command_script_priority(long actor_index)
 {
-	short result = 0;
+	short result = _behavior_priority_none;
 
 	if (actor_get(actor_index)->active_command_script_index != NONE)
-		result = 3;
+		result = _behavior_priority_high;
 	return result;
 }
 
@@ -139,7 +147,7 @@ short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot 
 s_slot_handler_1 g_actor_behavior_command_script =
 {
 	{
-		4, 1, NONE, -2, 0,
+		_behavior_command_script, _slot_group, NONE, k_initial_decision_stamp, 0,
 		actor_behavior_command_script_priority, actor_behavior_command_script_evaluate,
 		actor_behavior_command_script_start, actor_behavior_command_script_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
@@ -147,8 +155,7 @@ s_slot_handler_1 g_actor_behavior_command_script =
 	(t_slot_choose)actor_behavior_command_script_choose, 0, 0
 };
 
-/* The control update of the path recovery (0x81, handler in actor_behavior_path_recovery.cpp): the actor aims
-   at its target and may fire when the actor perceives it (prop state 1 or 2). */
+/* While recovering a path, keep firing at a perceived target or one just lost. */
 // @retail 0x1c22c0
 void __stdcall actor_behavior_path_recovery_update_controls(long actor_index, long unused)
 {
@@ -158,11 +165,11 @@ void __stdcall actor_behavior_path_recovery_update_controls(long actor_index, lo
 	{
 		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 
-		if (prop->state >= 1 && prop->state <= 2)
+		if (prop->state >= _prop_perceived && prop->state <= _prop_just_lost)
 		{
-			actor->aiming_mode = 4;
-			actor->aiming_direction_type = 2;
-			actor->wants_to_fire = 1;
+			actor->aiming_mode = _actor_aim_to_fire;
+			actor->aiming_direction_type = _actor_direction_target;
+			actor->wants_to_fire = true;
 		}
 	}
 }

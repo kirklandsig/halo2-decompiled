@@ -69,19 +69,6 @@ CHECK_SIZE(s_actor_cover_marker, 0x70);
 CHECK_OFFSET(s_actor_cover_marker, direction, 0x54);
 CHECK_OFFSET(s_actor_cover_marker, point, 0x60);
 
-struct s_dynamic_firing_points_view
-{
-	short salt;
-	short type;
-	byte unknown04[8];
-	s_path_node_position point;
-	byte unknown1c[0x34 - 0x1c];
-	long sector;
-	byte unknown38[0x484 - 0x38];
-};
-CHECK_SIZE(s_dynamic_firing_points_view, 0x484);
-CHECK_OFFSET(s_dynamic_firing_points_view, point, 0xc);
-CHECK_OFFSET(s_dynamic_firing_points_view, sector, 0x34);
 CHECK_OFFSET(s_path_search_state, location, 0x70);
 CHECK_SIZE(s_path_location, 0x1c);
 

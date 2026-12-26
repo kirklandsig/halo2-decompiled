@@ -29992,6 +29992,7 @@ field	s_damage_event.in_unknown_radius	in_shield_bypass_radius
 field	s_model_variant_child.name	parent_marker_name
 field	s_attachment_definition.unknown08	marker_name
 field	s_character_grenade_settings.unknown06	throw_setting
+field	s_command_script.value_short	selector
 field	s_combat_blend_values.field_c	origin_radius
 field	s_combat_blend_values.field_10	origin_angle
 field	s_combat_blend_values.field_14	minimum_return_length
@@ -30102,3 +30103,19 @@ field	s_profile_record.value7e	displayed_level
 field	s_profile_record.value84	matchmaking_list_index
 field	s_profile_record.value8a	hopper_level
 field	s_profile_record.value8c	hopper_rating
+field	s_ai_globals.unknown3c	projectile_history
+field	s_actor_view.unknown1c4	behavior_requests
+identifier	_actor_firing_state_idle	_actor_firing_idle
+field	s_actor_view.unknown6fa	weave_ticks
+field	s_actor_view.unknown7f8	last_jump_attempt_time
+field	s_actor_combat_view.state	firing_state
+field	s_actor_combat_view.timer	firing_state_ticks
+field	s_actor_combat_view.blend	firing_pattern_blend_fraction
+field	s_actor_combat_view.first_scale	primary_weapon_trigger
+field	s_actor_combat_view.second_scale	offhand_weapon_trigger
+field	s_actor_combat_view.special_cooldown	special_cooldown_ticks
+field	s_combat_weapon_entry.type	special_type
+field	s_combat_weapon_entry.range	maximum_firing_range
+identifier	s_slot_05	s_hold_position_slot
+identifier	s_slot_05_data	s_hold_position_state
+field	s_hold_position_state.needs_new_position	needs_new_position_flag

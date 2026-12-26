@@ -63,7 +63,9 @@
 #include "object_deletion.h"
 #include "object_memory_and_update.h"
 
-/* the actor whose command script is running, or NONE */
+#define k_maximum_real 3.4028235e38f
+
+/* The actor whose command script is running, or NONE. */
 extern long g_command_script_current_actor_index;
 
 /* the vitality fields of an object */
@@ -1432,8 +1434,8 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 					{
 						memset(&walk.slot, 0, sizeof(walk.slot));
 						walk.slot.seat_index = seat->seat_index;
-						walk.slot.near_radius = 3.4028235e38f;
-						walk.slot.far_radius = 3.4028235e38f;
+						walk.slot.near_radius = k_maximum_real;
+						walk.slot.far_radius = k_maximum_real;
 						walk.slot.vehicle_index = seat->object_index;
 						walk.slot.requires_reach_check = false;
 						walk.slot.can_change_seats = false;
@@ -1813,7 +1815,7 @@ real ai_play_sound_and_wait(long actor_index, long script_index, long name, long
 	{
 		s_command_script *script = command_script_get(script_index);
 		real wait_ticks = (real)*(long *)&duration;
-		script->type = 0;
+		script->type = _script_order_wait;
 		script->primary_argument = wait_ticks;
 	}
 	else
@@ -2024,7 +2026,7 @@ static inline byte *player_iterator_next(s_record_pool_iterator *iterator)
 // @retail 0x276dd0
 long actor_find_player_to_watch(long actor_index)
 {
-	real best_distance = 3.4028235e38f;
+	real best_distance = k_maximum_real;
 	long result = NONE;
 	s_ai_actor_gaze_view *actor = &((s_ai_actor_gaze_view *)g_actors->data)[actor_index & 0xffff];
 	s_ai_actor_prop_iterator iterator;
@@ -2046,7 +2048,7 @@ long actor_find_player_to_watch(long actor_index)
 
 	if (result == NONE)
 	{
-		real best_distance_squared = 3.4028235e38f;
+		real best_distance_squared = k_maximum_real;
 		s_record_pool_iterator player_cursor;
 		s_ai_player_unit_view *player;
 
@@ -2284,16 +2286,15 @@ struct s_ai_script_scenes_view
 	s_ai_script_scene *scenes;
 };
 
-/* Hands the current command script over to the first actor of an ai index, unless that actor already runs it.
-   The script replaces the scripts of the new actor (mode 0) or goes to the front (1) or the end (2) of its
-   queue. */
+/* End the current order even if the selection is empty or starts with this actor.
+   Otherwise pass the script to the first selected actor. */
 // @retail 0x276860
 void command_script_transfer_to_actor(long ai_index, short mode)
 {
 	long script_index = g_command_script_current_index;
 	if (script_index != NONE)
 	{
-		command_script_get(script_index)->type = 0x17;
+		command_script_get(script_index)->type = _script_order_end;
 
 		s_ai_actor_iterator iterator;
 		ai_actor_iterator_new(ai_index, &iterator);
@@ -2311,7 +2312,7 @@ void joint_command_script_select_role(long role_name)
 		s_command_script *script = command_script_get(g_command_script_current_index);
 		long joint_index = script->joint_index;
 
-		script->type = 0x16;
+		script->type = _script_order_select_joint_role;
 		if (joint_index != NONE)
 		{
 			s_ai_script_joint *joint = (s_ai_script_joint *)(g_joint_command_scripts->data + (joint_index & 0xffff) * sizeof(s_ai_script_joint));
@@ -2414,7 +2415,7 @@ short ai_command_script_count(long ai_index)
 	return count;
 }
 
-/* Sends the actor of the current command script to a script point (command type 1). A point reference has the
+/* Sends the actor of the current command script to a script point. A point reference has the
    point set in its high word and the point in its low word. */
 // @retail 0x276990
 void command_script_move_to_point(long point_reference)
@@ -2423,7 +2424,7 @@ void command_script_move_to_point(long point_reference)
 	if (script_index != NONE)
 	{
 		s_command_script *script = command_script_get(script_index);
-		script->type = 1;
+		script->type = _script_order_move_to;
 		script->reference = point_reference;
 		script->primary_argument = 0.0f;
 	}
@@ -2443,16 +2444,16 @@ void command_script_move_to_nearest(long point_reference)
 			short point_set_index = (short)(point_reference >> 16);
 			if (point_set_index >= 0 && point_set_index < scenario->scripting_data->point_set_count)
 			{
-				real best_distance = 3.4028235e38f;
+				real best_distance_squared = k_maximum_real;
 				short best_index = NONE;
 				s_scenario_point_set *point_set = &((s_scenario_scripting_view *)g_scenario)->scripting_data->point_sets[point_set_index];
 				for (short point_index = 0; point_index < point_set->point_count; point_index++)
 				{
 					s_path_node_position *point = &point_set->points[point_index].position;
-					real distance = path_point_world_distance_squared(point, &actor->position);
-					if (best_distance > distance)
+					real distance_squared = path_point_world_distance_squared(point, &actor->position);
+					if (best_distance_squared > distance_squared)
 					{
-						best_distance = distance;
+						best_distance_squared = distance_squared;
 						best_index = point_index;
 					}
 				}
@@ -2472,17 +2473,17 @@ void __stdcall command_script_play_animation(long animation_graph_index, long an
 	{
 		s_command_script *script = command_script_get(g_command_script_current_index);
 		s_actor_datum *actor = actor_datum_get(g_command_script_current_actor_index);
-		real duration = 0.0f;
+		real wait_ticks = 0.0f;
 
 		long unit_index = actor->unit_index;
 		if (unit_start_scripted_animation(unit_index, animation_graph_index, animation_name, interpolate, NONE, false))
 		{
-			real animation_ticks = unit_scripted_animation_get_time_left(actor->unit_index);
-			real scaled_ticks = animation_ticks * scale;
-			duration = (real)real_to_long((real)g_game_time_globals->ticks_per_second * scaled_ticks);
+			real seconds_left = unit_scripted_animation_get_time_left(actor->unit_index);
+			real scaled_seconds = seconds_left * scale;
+			wait_ticks = (real)real_to_long((real)g_game_time_globals->ticks_per_second * scaled_seconds);
 		}
-		script->type = 0;
-		script->primary_argument = duration;
+		script->type = _script_order_wait;
+		script->primary_argument = wait_ticks;
 	}
 }
 
@@ -2576,11 +2577,11 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 	}
 }
 
-/* Command 0x14 looks and aims at the object and approaches to distance a. The target must be within
-   radius b of the starting position. On arrival the follow radius becomes c around the actor's arrival
-   position. NONE selects the nearest player. The volatile writes match the original's code. */
+/* Look and aim at the object while closing to stop_distance. Measure the acquisition radius
+   from the start and the follow radius from the arrival position. NONE selects the nearest player.
+   The volatile writes match the original's code. */
 // @retail 0x276b40
-void command_script_approach_object(long object_index, real a, real b, real c)
+void command_script_approach_object(long object_index, real stop_distance, real acquisition_radius, real follow_radius)
 {
 	if (g_command_script_current_index != NONE)
 	{
@@ -2588,13 +2589,13 @@ void command_script_approach_object(long object_index, real a, real b, real c)
 		s_command_script *script = command_script_get(script_index);
 
 		command_script_clear_follow_target(script_index);
-		script->stop_distance_squared = a * a;
-		script->acquisition_radius_squared = b * b;
-		script->type = 0x14;
+		script->stop_distance_squared = stop_distance * stop_distance;
+		script->acquisition_radius_squared = acquisition_radius * acquisition_radius;
+		script->type = _script_order_follow;
 		script->is_follow_pending = true;
 		script->waits_for_arrival = true;
 		script->follow_target_index = object_index;
-		script->follow_radius_squared = c * c;
+		script->follow_radius_squared = follow_radius * follow_radius;
 
 		if (object_index != NONE)
 		{
@@ -2603,35 +2604,34 @@ void command_script_approach_object(long object_index, real a, real b, real c)
 			((s_command_script volatile *)target)->has_aim_target = true;
 			((s_command_script volatile *)target)->has_look_target = false;
 			((s_command_script volatile *)target)->lowers_weapon = false;
-			target->aim_target_type = 1;
+			target->aim_target_type = _script_target_object;
 			target->aim_target_index = object_index;
-			s_command_script *aim_script = command_script_get(script_index);
-			aim_script->has_look_target = true;
-			aim_script->look_target_type = 1;
-			aim_script->look_target_index = object_index;
+			s_command_script *look_script = command_script_get(script_index);
+			look_script->has_look_target = true;
+			look_script->look_target_type = _script_target_object;
+			look_script->look_target_index = object_index;
 			target->should_face_target = true;
 			target->lowers_weapon = true;
 		}
 	}
 }
 
-/* Makes the current command script follow the nearest player within b. The distances are those of
-   command_script_approach_object. */
+/* Wait for the actor to reach the nearest player in the acquisition radius. */
 // @retail 0x276cc0
-void command_script_approach_nearest_player(real a, real b, real c)
+void command_script_approach_nearest_player(real stop_distance, real acquisition_radius, real follow_radius)
 {
 	if (g_command_script_current_index != NONE)
 	{
 		s_command_script *script = command_script_get(g_command_script_current_index);
 
 		command_script_clear_follow_target(g_command_script_current_index);
-		script->stop_distance_squared = a * a;
-		script->acquisition_radius_squared = b * b;
-		script->type = 0x14;
+		script->stop_distance_squared = stop_distance * stop_distance;
+		script->acquisition_radius_squared = acquisition_radius * acquisition_radius;
+		script->type = _script_order_follow;
 		script->is_follow_pending = true;
 		script->waits_for_arrival = true;
 		script->follow_target_index = NONE;
-		script->follow_radius_squared = c * c;
+		script->follow_radius_squared = follow_radius * follow_radius;
 	}
 }
 

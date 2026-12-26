@@ -32,7 +32,10 @@ enum
 
 enum
 {
+	_actor_firing_idle = 0,
+	_actor_firing_initial_delay = 1,
 	_actor_firing_burst = 2,
+	_actor_firing_burst_delay = 3,
 	_actor_firing_primary_only = 4
 };
 
@@ -205,7 +208,7 @@ struct s_actor_view
 	short current;
 	byte unknown192[0x194 - 0x192];
 	s_slot_memory_entry memory[4];
-	byte unknown1c4[0x1e8 - 0x1c4];
+	s_slot_entry behavior_requests[3];
 	/* Child cooldowns include melee [3], leap melee [4], cover pressure [9] and sideways evasion [10]. */
 	long times[14];
 	union { bool is_searching; byte searching_flag; };
@@ -561,7 +564,7 @@ struct s_actor_view
 	vector3f looking_direction;
 	byte aiming;
 	byte unknown6f9;
-	short unknown6fa;
+	short weave_ticks;
 	union
 	{
 		dword weapon_status_flags;
@@ -606,7 +609,7 @@ struct s_actor_view
 	long grenade_target_vehicle_index;
 	vector3f throw_direction;
 	real throw_speed;
-	long unknown7f8;
+	long last_jump_attempt_time;
 	long animation_mode;
 	long unknown800;
 	byte unknown804[8];
@@ -890,7 +893,7 @@ CHECK_OFFSET(s_actor_view, reference_facing, 0x6d4);
 CHECK_OFFSET(s_actor_view, aiming_direction, 0x6e0);
 CHECK_OFFSET(s_actor_view, looking_direction, 0x6ec);
 CHECK_OFFSET(s_actor_view, aiming, 0x6f8);
-CHECK_OFFSET(s_actor_view, unknown6fa, 0x6fa);
+CHECK_OFFSET(s_actor_view, weave_ticks, 0x6fa);
 CHECK_OFFSET(s_actor_view, weapon_flags, 0x6fc);
 CHECK_OFFSET(s_actor_view, firing_state, 0x6fe);
 CHECK_OFFSET(s_actor_view, firing_state_ticks, 0x700);
@@ -923,7 +926,7 @@ CHECK_OFFSET(s_actor_view, grenade_target_prop_ref_index, 0x7e0);
 CHECK_OFFSET(s_actor_view, grenade_target_vehicle_index, 0x7e4);
 CHECK_OFFSET(s_actor_view, throw_direction, 0x7e8);
 CHECK_OFFSET(s_actor_view, throw_speed, 0x7f4);
-CHECK_OFFSET(s_actor_view, unknown7f8, 0x7f8);
+CHECK_OFFSET(s_actor_view, last_jump_attempt_time, 0x7f8);
 CHECK_OFFSET(s_actor_view, can_run_sight_check, 0x48);
 CHECK_OFFSET(s_actor_view, has_pending_impulse, 0x3b8);
 CHECK_OFFSET(s_actor_view, aiming_mode, 0x41c);
@@ -947,5 +950,9 @@ CHECK_OFFSET(s_actor_view, active_command_script_index, 0x85c);
 CHECK_OFFSET(s_actor_view, script_result, 0x868);
 CHECK_OFFSET(s_actor_view, look_left, 0x2b4);
 CHECK_OFFSET(s_actor_view, slots, 0x90);
+CHECK_OFFSET(s_actor_view, memory, 0x194);
+CHECK_OFFSET(s_actor_view, behavior_requests, 0x1c4);
+CHECK_OFFSET(s_actor_view, times, 0x1e8);
+CHECK_OFFSET(s_actor_view, can_reuse_firing_position, 0x3f0);
 
 #endif

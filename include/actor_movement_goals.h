@@ -8,6 +8,21 @@
 #include "path_point_positions.h"
 #include "layout_checks.h"
 
+// One record in g_ai_dynamic_firing_points.
+struct s_dynamic_firing_points_view
+{
+	short salt;
+	short type;
+	byte unknown04[8];
+	s_path_node_position point;
+	byte unknown1c[0x34 - 0x1c];
+	long sector;
+	byte unknown38[0x484 - 0x38];
+};
+CHECK_SIZE(s_dynamic_firing_points_view, 0x484);
+CHECK_OFFSET(s_dynamic_firing_points_view, point, 0xc);
+CHECK_OFFSET(s_dynamic_firing_points_view, sector, 0x34);
+
 /* This view starts at goal_type in s_actor_view. */
 struct s_actor_movement_goal
 {

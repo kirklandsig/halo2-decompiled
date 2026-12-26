@@ -129,8 +129,8 @@ void joint_command_script_select_role(long role_name);
 bool ai_is_command_script_running(long ai_index, long name_index);
 bool ai_has_command_script_queued(long ai_index, long name_index);
 short ai_command_script_count(long ai_index);
-void command_script_approach_object(long object_index, real a, real b, real c);
-void command_script_approach_nearest_player(real a, real b, real c);
+void command_script_approach_object(long object_index, real stop_distance, real acquisition_radius, real follow_radius);
+void command_script_approach_nearest_player(real stop_distance, real acquisition_radius, real follow_radius);
 
 /* Kills the units and swarms of the selected actors, silently if flag is set. Their actors are released,
    except the one that is being updated. */

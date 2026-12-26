@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The parts of an actor's shooting that depend on its weapon: when a special attack is allowed, how long
-   the actor waits before and between bursts, the firing pattern blended for the moment, and the direction
-   of a shot. Also the check of a grenade's target. actor_firing_update.cpp runs the states of a burst. */
+// The firing update uses these checks and timing rules to start a burst,
+// recover between bursts and turn a firing pattern into a shot.
 
 #include <math.h>
 #include "angles.h"
@@ -37,9 +36,6 @@
 
 enum
 {
-	_special_fire_at_prop = 1,
-	_special_fire_delayed = 2,
-	_special_fire_gunner = 3,
 	k_initial_fire_delay_row = 13,
 	k_burst_recovery_row = 14,
 	k_vehicle_aim_along_facing_bit = 8,
@@ -67,13 +63,13 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 
 // Check the tracked threat before rolling for a special attack.
 // @retail 0x1fdbf0
-bool actor_can_attempt_special_fire(long actor_index, short type)
+bool actor_can_attempt_special_fire(long actor_index, short special_type)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	bool result = false;
 	s_prop_tracking_view *view;
 
-	switch (type)
+	switch (special_type)
 	{
 	case _special_fire_at_prop:
 		result = actor->target_type == k_actor_target_prop && actor->prop_ref_index != NONE &&
@@ -125,6 +121,8 @@ struct s_combat_delay
 	real delay_lower;
 	real delay_upper;
 };
+CHECK_OFFSET(s_combat_delay, delay_lower, 0x48);
+CHECK_OFFSET(s_combat_delay, delay_upper, 0x4c);
 
 // Forced fire and prop states at or above the remembered threshold skip the delay.
 // Missing settings give zero ticks but still count as starting the delay.
@@ -209,11 +207,12 @@ struct s_combat_blend_block
 	long count;
 	s_combat_blend_values *values;
 };
+CHECK_SIZE(s_combat_blend_block, 0x10);
 
 // Gives the firing pattern for the current weapon. With two or more patterns the first two are blended,
 // from the first at blend 0 to the second at 1. False when the character has no pattern for the weapon.
 // @retail 0x1fe1e0
-bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *out)
+bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *pattern_out)
 {
 	bool result = false;
 	long weapon_index = actor_find_active_weapon(actor_index);
@@ -222,10 +221,11 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 		s_combat_blend_block *block = (s_combat_blend_block *)actor_get_character_firing_pattern_settings(actor_index, moving_object_get(weapon_index)->tag_index);
 		if (block && block->count > 0)
 		{
+			// A lone pattern supplies all values without interpolation.
 			s_combat_blend_values const *lower = &block->values[0];
 			result = true;
 			if (block->count < 2)
-				*out = *lower;
+				*pattern_out = *lower;
 			else
 			{
 				s_combat_blend_values const *upper = &block->values[1];
@@ -233,22 +233,22 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 				real blended_rate = *(real const volatile *)&upper->firing_rate;
 				blended_rate *= blend;
 				blended_rate += lower->firing_rate * (1.0f - blend);
-				out->firing_rate = blended_rate;
-				out->tracking_fraction = lower->tracking_fraction * (1.0f - blend) + upper->tracking_fraction * blend;
-				out->lead_fraction = lower->lead_fraction * (1.0f - blend) + upper->lead_fraction * blend;
-				out->origin_radius = lower->origin_radius * (1.0f - blend) + upper->origin_radius * blend;
-				out->origin_angle = lower->origin_angle * (1.0f - blend) + upper->origin_angle * blend;
-				out->minimum_return_length = lower->minimum_return_length * (1.0f - blend) + upper->minimum_return_length * blend;
-				out->maximum_return_length = lower->maximum_return_length * (1.0f - blend) + upper->maximum_return_length * blend;
-				out->return_angle = lower->return_angle * (1.0f - blend) + upper->return_angle * blend;
-				out->minimum_burst_time = lower->minimum_burst_time * (1.0f - blend) + upper->minimum_burst_time * blend;
-				out->maximum_burst_time = lower->maximum_burst_time * (1.0f - blend) + upper->maximum_burst_time * blend;
-				out->minimum_separation_time = lower->minimum_separation_time * (1.0f - blend) + upper->minimum_separation_time * blend;
-				out->maximum_separation_time = lower->maximum_separation_time * (1.0f - blend) + upper->maximum_separation_time * blend;
-				out->damage_scale = lower->damage_scale * (1.0f - blend) + upper->damage_scale * blend;
-				out->projectile_error = lower->projectile_error * (1.0f - blend) + upper->projectile_error * blend;
-				out->angular_velocity = lower->angular_velocity * (1.0f - blend) + upper->angular_velocity * blend;
-				out->maximum_error_angle = lower->maximum_error_angle * (1.0f - blend) + upper->maximum_error_angle * blend;
+				pattern_out->firing_rate = blended_rate;
+				pattern_out->tracking_fraction = lower->tracking_fraction * (1.0f - blend) + upper->tracking_fraction * blend;
+				pattern_out->lead_fraction = lower->lead_fraction * (1.0f - blend) + upper->lead_fraction * blend;
+				pattern_out->origin_radius = lower->origin_radius * (1.0f - blend) + upper->origin_radius * blend;
+				pattern_out->origin_angle = lower->origin_angle * (1.0f - blend) + upper->origin_angle * blend;
+				pattern_out->minimum_return_length = lower->minimum_return_length * (1.0f - blend) + upper->minimum_return_length * blend;
+				pattern_out->maximum_return_length = lower->maximum_return_length * (1.0f - blend) + upper->maximum_return_length * blend;
+				pattern_out->return_angle = lower->return_angle * (1.0f - blend) + upper->return_angle * blend;
+				pattern_out->minimum_burst_time = lower->minimum_burst_time * (1.0f - blend) + upper->minimum_burst_time * blend;
+				pattern_out->maximum_burst_time = lower->maximum_burst_time * (1.0f - blend) + upper->maximum_burst_time * blend;
+				pattern_out->minimum_separation_time = lower->minimum_separation_time * (1.0f - blend) + upper->minimum_separation_time * blend;
+				pattern_out->maximum_separation_time = lower->maximum_separation_time * (1.0f - blend) + upper->maximum_separation_time * blend;
+				pattern_out->damage_scale = lower->damage_scale * (1.0f - blend) + upper->damage_scale * blend;
+				pattern_out->projectile_error = lower->projectile_error * (1.0f - blend) + upper->projectile_error * blend;
+				pattern_out->angular_velocity = lower->angular_velocity * (1.0f - blend) + upper->angular_velocity * blend;
+				pattern_out->maximum_error_angle = lower->maximum_error_angle * (1.0f - blend) + upper->maximum_error_angle * blend;
 			}
 		}
 	}
@@ -275,10 +275,10 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 
 // Recheck the gunner target after the chance roll.
 // @retail 0x1fdce0
-bool actor_can_commit_special_fire(long actor_index, short type)
+bool actor_can_commit_special_fire(long actor_index, short special_type)
 {
 	bool result = true;
-	if (type == _special_fire_gunner)
+	if (special_type == _special_fire_gunner)
 	{
 		result = actor_has_special_fire_target(actor_index);
 	}
@@ -320,11 +320,12 @@ bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direc
 	s_actor_view *actor = (s_actor_view *)actor_moving_get(actor_index);
 	long object_index = NONE;
 	bool result = false;
-	short state = actor->firing_state;
-	if (state == _actor_firing_primary_only)
+	short firing_state = actor->firing_state;
+	if (firing_state == _actor_firing_primary_only)
 		result = true;
-	else if (state == _actor_firing_burst)
+	else if (firing_state == _actor_firing_burst)
 	{
+		// A point target supplies aim but no object for the shot.
 		result = true;
 		if (actor->target_type == k_actor_target_prop && actor->target_prop_ref_index != NONE)
 		{
@@ -369,7 +370,7 @@ bool actor_get_shot_aim(long actor_index, point3f const *origin, vector3f *direc
 			*direction = forward;
 			if (valid)
 			{
-				/* the forward vector turned 30 degrees about the axis, toward the wanted direction */
+				// Rotate the weapon direction toward the shot around their common perpendicular.
 				real axis_i = axis.i;
 				real along_axis = (direction->k * axis.k + direction->j * axis.j + direction->i * axis_i) * k_one_minus_cosine_30_degrees;
 				real cross_i = direction->j * axis.k - direction->k * axis.j;

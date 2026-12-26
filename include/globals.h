@@ -1615,6 +1615,31 @@ struct s_ai_index_pair
 	}
 };
 
+// The dispatcher reads this as an s_ai_unit_event. Repeated impacts share a position.
+struct s_ai_projectile_event
+{
+	short stimulus_kind;
+	short sound_type;
+	short sample_count;
+	byte unknown06[2];
+	point3f position;
+	long creation_time;
+};
+CHECK_SIZE(s_ai_projectile_event, 0x18);
+CHECK_OFFSET(s_ai_projectile_event, position, 0x8);
+CHECK_OFFSET(s_ai_projectile_event, creation_time, 0x14);
+
+// The oldest event is at head_index. The next insertion goes at tail_index.
+enum { k_ai_projectile_event_count = 32 };
+
+struct s_ai_projectile_event_history
+{
+	short head_index;
+	short tail_index;
+	s_ai_projectile_event events[k_ai_projectile_event_count];
+};
+CHECK_SIZE(s_ai_projectile_event_history, 0x304);
+
 /* The state of the AI, 0x374 bytes in the game state (ai.cpp). Scripts set some of its flags. */
 struct s_ai_globals
 {
@@ -1648,7 +1673,7 @@ struct s_ai_globals
 	s_ai_index_pair unknown24;
 	s_ai_index_pair unknown2c;
 	s_ai_index_pair unknown34;
-	byte unknown3c[0x340 - 0x3c];
+	s_ai_projectile_event_history projectile_history;
 	bool grenades_enabled;
 	byte unknown341[0x364 - 0x341];
 	long last_spawned_index;
@@ -1658,6 +1683,10 @@ struct s_ai_globals
 	long next_prop_reclaim_time;
 };
 
+CHECK_SIZE(s_ai_globals, 0x374);
+CHECK_OFFSET(s_ai_globals, projectile_history.head_index, 0x3c);
+CHECK_OFFSET(s_ai_globals, projectile_history.tail_index, 0x3e);
+CHECK_OFFSET(s_ai_globals, projectile_history.events, 0x40);
 CHECK_OFFSET(s_ai_globals, searched_firing_positions, 0x3);
 CHECK_OFFSET(s_ai_globals, path_wait_threshold, 0x6);
 CHECK_OFFSET(s_ai_globals, longest_path_wait, 0x8);
