@@ -1,6 +1,7 @@
 /* port: a stand-in for the client library of a desktop's sound server, for
    headset_server_test.c: the server is not there at first, comes, goes away
-   and comes back. The microphone hears a room that hums and nobody who
+   and comes back, each when both of the headset's threads have done with what was
+   before, so a busy PC changes nothing. The microphone hears a room that hums and nobody who
    speaks, so nothing is ever to be sent. It gives what it hears in pieces that are
    no multiple of the headset's blocks, now and then with a hole between them. */
 #define _GNU_SOURCE
@@ -18,15 +19,20 @@ static double now(void)
 	return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
 }
 
-/* the server's times in seconds, from the first time it was asked for; and
-   how long it takes over an answer until it has come. The microphone's and the
-   earpiece's threads may ask at the same moment */
-static const double comes = 1, goes = 4, comes_back = 5;
-enum { first_answer_us = 600000 };
-static double begun;
-static pthread_once_t asked_first = PTHREAD_ONCE_INIT;
+/* Where the server is. It comes once both threads have asked for it in vain, goes once
+   both streams have handled a second, and is back once both have found it gone. The
+   microphone's and the earpiece's threads ask and count at the same moments */
+enum { not_there, there, went, back };
+static pthread_mutex_t server_lock = PTHREAD_MUTEX_INITIALIZER;
+static int server;
+static int in_vain, found_gone;      /* of the two threads */
+enum { long_enough = 1000 };         /* milliseconds */
 int stand_in_milliseconds[2][2];     /* [play, record][before it went, after it came back] */
 int stand_in_open, stand_in_asked;
+/* The server takes over its first answers until the game goes on (headset_server_test.c
+   sets the first), or for so long that a game which waits for one is found out */
+int stand_in_game_goes_on, stand_in_answers;
+static const double answers_after = 20;
 
 /* eight samples a millisecond, of two bytes; the device holds 60 ms to play, and
    records in pieces of 30, every tenth of which is a hole */
@@ -42,6 +48,7 @@ struct stand_in
 	int connection, stream;      /* how far each is, in the library's numbers */
 	int record;
 	double opened;
+	int found;                   /* where the server was when it opened */
 	long handled;                /* milliseconds played or recorded so far */
 	int pieces;
 	int given;                   /* a piece is at hand and not dropped yet */
@@ -51,19 +58,32 @@ struct stand_in
 enum { connecting = 1, connected = 4, connection_failed = 5 };
 enum { stream_ready = 2 };
 
-static void begin(void)
+static int server_is(void)
 {
-	begun = now();
+	return __atomic_load_n(&server, __ATOMIC_ACQUIRE);
+}
+
+/* one more of the two threads has come so far: with both the server is where NEXT says */
+static void one_of_two(int *threads, int next)
+{
+	pthread_mutex_lock(&server_lock);
+	if (++*threads == 2)
+		__atomic_store_n(&server, next, __ATOMIC_RELEASE);
+	pthread_mutex_unlock(&server_lock);
 }
 
 static int gone(const struct stand_in *s)
 {
-	return now() - begun > goes && s->opened - begun < comes_back;
+	return s->found == there && server_is() != there;
 }
 
 static void count(const struct stand_in *s, long milliseconds)
 {
-	__sync_fetch_and_add(&stand_in_milliseconds[s->record][now() - begun > goes], (int)milliseconds);
+	pthread_mutex_lock(&server_lock);
+	stand_in_milliseconds[s->record][s->found == back] += (int)milliseconds;
+	if (server == there && stand_in_milliseconds[0][0] >= long_enough && stand_in_milliseconds[1][0] >= long_enough)
+		__atomic_store_n(&server, went, __ATOMIC_RELEASE);
+	pthread_mutex_unlock(&server_lock);
 }
 
 struct stand_in *pa_mainloop_new(void) { return calloc(1, sizeof(struct stand_in)); }
@@ -78,7 +98,6 @@ int pa_context_connect(struct stand_in *s, const char *server, int flags, const 
 {
 	(void)server; (void)flags; (void)spawn;
 	__sync_fetch_and_add(&stand_in_asked, 1);
-	pthread_once(&asked_first, begin);
 	s->connection = connecting;
 	return 0;
 }
@@ -90,18 +109,25 @@ int pa_mainloop_iterate(struct stand_in *s, int wait, int *result)
 	(void)result;
 	if (s->connection == connecting)
 	{
-		if (now() - begun < comes)
+		if (server_is() == not_there)
 		{
-			usleep(first_answer_us);
+			double asked = now();
+			while (!__atomic_load_n(&stand_in_game_goes_on, __ATOMIC_ACQUIRE) && now() - asked < answers_after)
+				usleep(2000);
+			__sync_fetch_and_add(&stand_in_answers, 1);
 			s->connection = connection_failed;
+			one_of_two(&in_vain, there);
 			return 1;
 		}
 		s->opened = now();
-		s->connection = gone(s) ? connection_failed : connected;
+		s->found = server_is();
+		s->connection = s->found == went ? connection_failed : connected;
 		return 1;
 	}
 	if (gone(s))
 	{
+		if (s->connection != connection_failed)
+			one_of_two(&found_gone, back);
 		s->connection = connection_failed;
 		return 1;
 	}
