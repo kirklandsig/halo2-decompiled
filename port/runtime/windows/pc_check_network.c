@@ -31,8 +31,9 @@ void port_net_card_broadcast(struct port_net_card *card, int broadcasts)
 		card->broadcast[k] = broadcasts ? (unsigned char)(card->address[k] | ~card->mask[k]) : 0;
 }
 
-/* the address of the best card, by the game's own rule (port_net_interface_worth) */
-int port_net_best_address(unsigned char *address)
+/* asks Windows for the network cards and gives the best one's address, by the game's own rule
+   (port_net_interface_worth): 0, or -1 with no card */
+static int best_card_address(unsigned char *address)
 {
 	static const unsigned char zeros[4];
 	struct port_net_card cards[PORT_NET_CARDS_MAX];
@@ -339,7 +340,7 @@ static void look_at_networks(void)
 {
 	unsigned char own[4];
 	int count, tunnel;
-	if (port_net_best_address(own) != 0)
+	if (best_card_address(own) != 0)
 	{
 		result(FAILED, "This PC is on no network now, so no system link game can be found. Plug in the cable or switch the wireless "
 			"on. The rest of the game does not need it.");
