@@ -1,6 +1,10 @@
 // @flags /O2 /GL-
 // Box and sphere queries append candidate child keys from a tree of spatial cells.
-// The tree stores commands that test the query in a fixed-point grid and skip branches it misses.
+// havok_tree_query_bounds takes an axis-aligned box and havok_tree_query_transformed_box
+// takes a box in another frame. Both call havok_tree_walk_bounds_cells.
+// havok_tree_query_sphere calls havok_tree_walk_sphere_cells. Both walks interpret commands
+// on a fixed-point grid and skip branches the query misses. Each key identifies a child shape.
+// havok_tree_add_reference at the end lets shapes share the tree.
 
 #include "havok_tree_commands.h"
 #include <xmmintrin.h>
@@ -9,6 +13,9 @@
 #include "havok_output_streams.h"
 #include "havok_query_transform.h"
 #include "havok_tree_shape_key_queries.h"
+#include "havok_counted_tree.h"
+
+enum { k_havok_grid_fraction_bits = 16 };
 
 // The masks clear or isolate the sign bit in each component.
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
@@ -30,7 +37,7 @@ __forceinline int havok_tree_round_bounds_coordinate(float value)
 // reference count to reach the nodes.
 struct s_havok_surface_tree
 {
-	float origin[3];
+	float origin[k_havok_grid_axis_count];
 	float scale;
 	char unknown10[0x24 - 0x10];
 	long reference_count;
@@ -42,11 +49,11 @@ struct s_havok_surface_tree
 // of precision since the root. The walk adds each leaf offset to the current key base.
 struct s_havok_bounds_walk
 {
-	long upper[3];
+	long upper[k_havok_grid_axis_count];
 	long unknownc;
-	long lower[3];
+	long lower[k_havok_grid_axis_count];
 	long unknown1c;
-	long corner[3];
+	long corner[k_havok_grid_axis_count];
 	long key_base;
 	long depth;
 #if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
@@ -65,9 +72,9 @@ class c_havok_tree_bounds_query
 public:
 	s_surface_key_array *keys;
 	long unknown4[3];
-	long upper[3];
+	long upper[k_havok_grid_axis_count];
 	long unknown1c;
-	long lower[3];
+	long lower[k_havok_grid_axis_count];
 	long unknown2c;
 	s_havok_surface_tree const *tree;
 
@@ -82,6 +89,8 @@ public:
 	void havok_tree_query_transformed_box(void const *tree, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
 };
 
+// The caller supplies a capacity word after the pointer and count in s_surface_key_array.
+// Both walks use this longer view to append keys at the found label.
 HAVOK_GROWABLE_ARRAY(s_havok_surface_key_list, long);
 
 // The command stream stores multibyte operands in big-endian order.
@@ -99,6 +108,7 @@ inline c_havok_output_stream_source *havok_tree_get_output_streams()
 // @retail 0x2ff8b0
 void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range const *range, unsigned char const *node)
 {
+	// The local copy holds the same fields as the aligned range passed to child calls.
 	s_havok_bounds_walk copy;
 	long offset;
 	long value;
@@ -265,15 +275,15 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 		case _havok_tree_command_split_y_16:
 		case _havok_tree_command_split_z_16:
 		{
-			long const low_2 = node[1];
-			long const high_2 = node[2];
+			long const first_end = node[1];
+			long const second_start = node[2];
 			long const axis_lower = range->lower[op - _havok_tree_command_split_x_16];
 			long const first_skip = havok_surface_tree_read_be16(node + 3);
 			long const axis_upper = range->upper[op - _havok_tree_command_split_x_16];
 			node += 7;
-			if (axis_upper <= high_2)
+			if (axis_upper <= second_start)
 			{
-				if (axis_lower >= low_2)
+				if (axis_lower >= first_end)
 				{
 					return;
 				}
@@ -282,7 +292,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			}
 			long const second_skip = havok_surface_tree_read_be16(node - 2);
 			node += second_skip;
-			if (axis_lower >= low_2)
+			if (axis_lower >= first_end)
 			{
 				continue;
 			}
@@ -337,7 +347,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			copy.corner[1] = (node[2] + range->corner[1]) << step;
 			copy.corner[2] = (node[3] + range->corner[2]) << step;
 			copy.depth = range->depth + step;
-			long const shift = 0x10 - copy.depth;
+			long const shift = k_havok_grid_fraction_bits - copy.depth;
 			copy.lower[0] = (lower[0] >> shift) - copy.corner[0];
 			copy.lower[1] = (lower[1] >> shift) - copy.corner[1];
 			copy.lower[2] = (lower[2] >> shift) - copy.corner[2];
@@ -391,8 +401,9 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			continue;
 		}
 
-		// Commands select one of four slots, but the walk saves only the first.
-		// As in the original, selecting any other slot writes past the array.
+		// On the console, slots 1 through 3 write past the one-element array.
+		// GAME_BUILD has room for all four. If the walk copies the parent's state
+		// after this write, only slot zero is explicitly saved and restored.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:
@@ -418,6 +429,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			node += 5;
 			break;
 		default:
+			// An unknown command stops the game with a null write after the diagnostic.
 			havok_tree_get_output_streams()->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
 			((c_havok_text_stream_flush_view *)havok_tree_get_output_streams()->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
@@ -472,7 +484,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			offset = op - _havok_tree_command_leaf_0;
 			goto found;
 		}
-		// The new value survives the copy of the parent's state.
+		// A parent copy would overwrite slot zero along with the rest of the state.
 		value = copy.values[0];
 		if (range != &copy)
 		{
@@ -485,8 +497,8 @@ found:
 	((s_havok_surface_key_list *)keys)->append(range->key_base + offset);
 }
 
-// Project the half extents onto the tree's axes and expand the resulting box by the tolerance
-// on each side. Search from the root using these bounds in grid coordinates.
+// Appends candidate keys for a box in another frame. Projecting its half extents onto
+// the tree's axes gives an axis-aligned box, expanded by the tolerance on each side.
 // @retail 0x2fff90
 void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_, const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys_)
 {
@@ -494,15 +506,16 @@ void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_,
 	tree = (s_havok_surface_tree const *)tree_;
 	__m128 const e = *extent;
 	__m128 const magnitude_mask = *(__m128 const *)g_havok_vector_absolute_value_mask;
-	__m128 const x = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, 0x00), matrix->axes[0]), magnitude_mask);
-	__m128 const y = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, 0x55), matrix->axes[1]), magnitude_mask);
-	__m128 const z = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, 0xaa), matrix->axes[2]), magnitude_mask);
+	__m128 const x = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, _MM_SHUFFLE(0, 0, 0, 0)), matrix->axes[0]), magnitude_mask);
+	__m128 const y = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, _MM_SHUFFLE(1, 1, 1, 1)), matrix->axes[1]), magnitude_mask);
+	__m128 const z = _mm_and_ps(_mm_mul_ps(_mm_shuffle_ps(e, e, _MM_SHUFFLE(2, 2, 2, 2)), matrix->axes[2]), magnitude_mask);
 	__m128 const tolerances = _mm_set1_ps(tolerance);
 	s_query_bounds bounds;
 	bounds.maximum = _mm_add_ps(_mm_add_ps(_mm_add_ps(x, y), z), tolerances);
 	bounds.minimum = _mm_xor_ps(bounds.maximum, *(__m128 const *)g_havok_vector_sign_mask);
 	bounds.maximum = _mm_add_ps(bounds.maximum, matrix->position);
 	bounds.minimum = _mm_add_ps(bounds.minimum, matrix->position);
+	// Each vector is rounded one coordinate at a time in the full grid.
 	float const *minimum = (float const *)&bounds.minimum;
 	float const *maximum = (float const *)&bounds.maximum;
 	lower[0] = havok_tree_round_bounds_coordinate((minimum[0] - tree->origin[0]) * tree->scale) - 1;
@@ -512,12 +525,12 @@ void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_,
 	lower[2] = havok_tree_round_bounds_coordinate((minimum[2] - tree->origin[2]) * tree->scale) - 1;
 	upper[2] = havok_tree_round_bounds_coordinate((maximum[2] - tree->origin[2]) * tree->scale) - 1;
 	s_havok_cell_range range;
-	range.lower[0] = lower[0] >> 16;
-	range.upper[0] = (upper[0] >> 16) + 1;
-	range.lower[1] = lower[1] >> 16;
-	range.upper[1] = (upper[1] >> 16) + 1;
-	range.lower[2] = lower[2] >> 16;
-	range.upper[2] = (upper[2] >> 16) + 1;
+	range.lower[0] = lower[0] >> k_havok_grid_fraction_bits;
+	range.upper[0] = (upper[0] >> k_havok_grid_fraction_bits) + 1;
+	range.lower[1] = lower[1] >> k_havok_grid_fraction_bits;
+	range.upper[1] = (upper[1] >> k_havok_grid_fraction_bits) + 1;
+	range.lower[2] = lower[2] >> k_havok_grid_fraction_bits;
+	range.upper[2] = (upper[2] >> k_havok_grid_fraction_bits) + 1;
 	range.corner[0] = 0;
 	range.corner[1] = 0;
 	range.corner[2] = 0;
@@ -527,13 +540,14 @@ void c_havok_tree_box_query::havok_tree_query_transformed_box(void const *tree_,
 	havok_tree_walk_bounds_cells(&range, ((s_havok_surface_tree const *)tree_)->nodes);
 }
 
-// Convert both corners to grid coordinates. The root range drops 16 fractional bits
-// and extends the upper limit by one cell on each axis.
+// Appends candidate keys for an axis-aligned box. Both corners become grid coordinates.
+// The root range drops 16 fractional bits and extends the upper limit by one cell on each axis.
 // @retail 0x300150
 void c_havok_tree_bounds_query::havok_tree_query_bounds(void const *tree_, const s_query_bounds *bounds, s_surface_key_array *keys_)
 {
 	keys = keys_;
 	tree = (s_havok_surface_tree const *)tree_;
+	// Each vector is rounded one coordinate at a time in the full grid.
 	float const *minimum = (float const *)&bounds->minimum;
 	float const *maximum = (float const *)&bounds->maximum;
 	lower[0] = havok_tree_round_bounds_coordinate((minimum[0] - tree->origin[0]) * tree->scale) - 1;
@@ -543,12 +557,12 @@ void c_havok_tree_bounds_query::havok_tree_query_bounds(void const *tree_, const
 	lower[2] = havok_tree_round_bounds_coordinate((minimum[2] - tree->origin[2]) * tree->scale) - 1;
 	upper[2] = havok_tree_round_bounds_coordinate((maximum[2] - tree->origin[2]) * tree->scale) - 1;
 	s_havok_cell_range range;
-	range.lower[0] = lower[0] >> 16;
-	range.upper[0] = (upper[0] >> 16) + 1;
-	range.lower[1] = lower[1] >> 16;
-	range.upper[1] = (upper[1] >> 16) + 1;
-	range.lower[2] = lower[2] >> 16;
-	range.upper[2] = (upper[2] >> 16) + 1;
+	range.lower[0] = lower[0] >> k_havok_grid_fraction_bits;
+	range.upper[0] = (upper[0] >> k_havok_grid_fraction_bits) + 1;
+	range.lower[1] = lower[1] >> k_havok_grid_fraction_bits;
+	range.upper[1] = (upper[1] >> k_havok_grid_fraction_bits) + 1;
+	range.lower[2] = lower[2] >> k_havok_grid_fraction_bits;
+	range.upper[2] = (upper[2] >> k_havok_grid_fraction_bits) + 1;
 	range.corner[0] = 0;
 	range.corner[1] = 0;
 	range.corner[2] = 0;
@@ -562,9 +576,9 @@ void c_havok_tree_bounds_query::havok_tree_query_bounds(void const *tree_, const
 // discarded at this level. Leaf offsets are relative to the current key base.
 struct s_havok_sphere_walk
 {
-	long centre[3];
+	long centre[k_havok_grid_axis_count];
 	long radius;
-	long corner[3];
+	long corner[k_havok_grid_axis_count];
 	long key_base;
 	long shift;
 #if GAME_BUILD /* A command can name each of four slots. The console has room for the first alone. */
@@ -592,7 +606,7 @@ public:
 	s_surface_key_array *keys;
 	long unknown4[3];
 	// These coordinates and the radius retain the full precision of the fixed-point grid.
-	long centre[3];
+	long centre[k_havok_grid_axis_count];
 	long radius;
 
 	void havok_tree_query_sphere(void const *tree, const __m128 *sphere, s_surface_key_array *keys);
@@ -858,8 +872,9 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			continue;
 		}
 
-		// Commands select one of four slots, but the walk saves only the first.
-		// As in the original, selecting any other slot writes past the array.
+		// On the console, slots 1 through 3 write past the one-element array.
+		// GAME_BUILD has room for all four. If the walk copies the parent's state
+		// after this write, only slot zero is explicitly saved and restored.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:
@@ -885,6 +900,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			node += 5;
 			break;
 		default:
+			// An unknown command stops the game with a null write after the diagnostic.
 			havok_tree_get_output_streams()->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
 			((c_havok_text_stream_flush_view *)havok_tree_get_output_streams()->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
@@ -939,7 +955,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			offset = op - _havok_tree_command_leaf_0;
 			goto found;
 		}
-		// The new value survives the copy of the parent's state.
+		// A parent copy would overwrite slot zero along with the rest of the state.
 		value = copy.values[0];
 		if (sphere_state != &copy)
 		{
@@ -952,38 +968,37 @@ found:
 	((s_havok_surface_key_list *)keys)->append(sphere_state->key_base + offset);
 }
 
-// The fourth component gives the radius. Convert the sphere to grid coordinates and
-// allow one extra cell for the radius when starting at the root.
+// Appends candidate keys for a sphere. The first three components give the centre
+// and the fourth gives the radius. The root search allows one extra cell for the radius.
 // @retail 0x3008d0
 void c_havok_tree_sphere_query::havok_tree_query_sphere(void const *tree_, const __m128 *sphere, s_surface_key_array *keys_)
 {
 	s_havok_surface_tree const *tree = (s_havok_surface_tree const *)tree_;
 	unsigned char const *const &nodes = tree->nodes;
 	keys = keys_;
+	// The centre and radius share a vector but only the centre needs the origin offset.
 	float const *sphere_centre = (float const *)sphere;
 	centre[0] = havok_tree_round_sphere_value((sphere_centre[0] - tree->origin[0]) * tree->scale) - 1;
 	centre[1] = havok_tree_round_sphere_value((sphere_centre[1] - tree->origin[1]) * tree->scale) - 1;
 	centre[2] = havok_tree_round_sphere_value((sphere_centre[2] - tree->origin[2]) * tree->scale) - 1;
 	radius = havok_tree_round_sphere_value(sphere_centre[3] * tree->scale);
 	s_havok_sphere_walk sphere_state;
-	sphere_state.centre[0] = centre[0] >> 16;
-	sphere_state.centre[1] = centre[1] >> 16;
-	sphere_state.centre[2] = centre[2] >> 16;
-	sphere_state.radius = (radius >> 16) + 1;
+	sphere_state.centre[0] = centre[0] >> k_havok_grid_fraction_bits;
+	sphere_state.centre[1] = centre[1] >> k_havok_grid_fraction_bits;
+	sphere_state.centre[2] = centre[2] >> k_havok_grid_fraction_bits;
+	sphere_state.radius = (radius >> k_havok_grid_fraction_bits) + 1;
 	sphere_state.corner[0] = 0;
 	sphere_state.corner[1] = 0;
 	sphere_state.corner[2] = 0;
 	sphere_state.key_base = 0;
 	sphere_state.values[0] = 0;
-	sphere_state.shift = 0x10;
+	sphere_state.shift = k_havok_grid_fraction_bits;
 	havok_tree_walk_sphere_cells(&sphere_state, nodes);
 }
-
-#include "havok_counted_tree.h"
 
 // A shape takes a reference when it acquires the shared tree.
 // @retail 0x3009b0
 void c_havok_counted_tree::havok_tree_add_reference()
 {
-    reference_count++;
+	reference_count++;
 }

@@ -85,7 +85,7 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 		terms.scaled_delta = description_->delta_time * terms.iteration_time_fraction;
 		terms.inverse_substep_time = description_->inverse_delta_time * terms.solver_iteration_count;
 		s_havok_solver_step_times &products = terms.products;
-		products.scaled_delta = terms.scaled_delta;
+		products.substep_time = terms.scaled_delta;
 		products.inverse_substep_time = terms.inverse_substep_time;
 		products.full_step_time = terms.scaled_delta * terms.solver_iteration_count;
 		products.inverse_full_step_time = terms.inverse_substep_time * terms.iteration_time_fraction;

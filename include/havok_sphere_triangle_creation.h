@@ -1,4 +1,6 @@
-/* The sphere and triangle agents cache the triangle's barycentric terms in either body order. */
+/* Factories create collision agents for a sphere and triangle in either order.
+   Each agent caches the barycentric terms used to project the sphere centre onto the triangle.
+   The contact test also works on its own with the same terms. */
 
 #ifndef HAVOK_SPHERE_TRIANGLE_CREATION_H
 #define HAVOK_SPHERE_TRIANGLE_CREATION_H
@@ -17,23 +19,25 @@ struct s_havok_sphere_triangle_test_contact;
    The new agent starts without a contact. */
 c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(
 	s_havok_transform_agent_side const *sphere_body, s_havok_sphere_query_triangle const **triangle_body,
-	s_havok_transform_factory_table **dispatcher, long contact_owner);
+	s_havok_transform_factory_table **collision_input, long contact_owner);
 c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(
 	s_havok_sphere_query_triangle const **triangle_body, c_havok_transform_type_view **sphere_body,
-	s_havok_transform_factory_table **dispatcher, long contact_owner);
+	s_havok_transform_factory_table **collision_input, long contact_owner);
 
-/* What havok_sphere_triangle_get_contact returns. */
-enum
+enum e_havok_sphere_triangle_contact
 {
 	_havok_sphere_triangle_miss = 0,
 	_havok_sphere_triangle_face = 1,
 	_havok_sphere_triangle_edge_or_corner = 2
 };
 
-/* Use the terms computed from the triangle's local corners in the same order. Return 0 without writing
-   contact if the gap reaches or exceeds tolerance. Return 1 for a face projection, allowing a margin
-   of 0.001 on each barycentric weight, or 2 for an edge or corner. The world point on the rounded
-   triangle holds the signed gap in w. At zero face distance the corner order determines the normal. */
+/* Finds a contact on the rounded triangle and distinguishes face hits from edge or corner hits.
+   The triangle must have nonzero area. The terms come from havok_triangle_prepare_barycentric_terms
+   with the same local corners in the same order.
+   A gap at or above tolerance returns 0 and leaves contact untouched. A face projection returns 1
+   if all three barycentric weights (one per corner) exceed -0.001. An edge or corner hit returns 2.
+   The world point holds the signed gap in w. The normal points toward the sphere centre.
+   At zero face distance the corner order determines the normal. */
 int __cdecl havok_sphere_triangle_get_contact(
 	s_havok_sphere_triangle_test_body const *sphere_body, s_havok_sphere_triangle_test_body const *triangle_body,
 	s_havok_contact_query_input const *input, float const *terms,

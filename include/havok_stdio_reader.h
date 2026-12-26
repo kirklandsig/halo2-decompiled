@@ -25,7 +25,9 @@ public:
 	c_havok_stdio_reader(const char *name);
 	virtual ~c_havok_stdio_reader();
 
-	/* Opening the file sets the status. A read of zero bytes clears it, even when count is zero.
+	/* Reports whether the file opened and no read has returned zero bytes.
+	   A failed open still returns a reader. Callers must check its status before using the file.
+	   A read of zero bytes clears the status, even when count is zero.
 	   Later successful reads and seeks leave it false. */
 	virtual s_havok_stream_status status();
 
