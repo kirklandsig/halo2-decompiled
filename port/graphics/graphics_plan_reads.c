@@ -440,10 +440,21 @@ static inline __attribute__((always_inline)) port_vec port_plan_bytes_turn(port_
 	return __builtin_shufflevector(v, v, 2, 1, 0, 3);
 }
 
-static inline __attribute__((always_inline)) port_vec port_plan_fetch(struct port_plan_level const *l, int read,
-	int kind, DWORD x, DWORD y, struct port_plan_band *b, DWORD stage)
+/* The reader fixes the layout and format. The band keeps the palettes
+   for the stage being sampled. */
+struct port_plan_source
 {
-	switch (read)
+	struct port_plan_band *band;
+	DWORD stage;
+	int read, kind;
+};
+
+/* Read one texel whose coordinates are already inside the level. */
+static inline __attribute__((always_inline)) port_vec port_plan_fetch(struct port_plan_level const *l,
+	struct port_plan_source source, DWORD x, DWORD y)
+{
+	int kind = source.kind;
+	switch (source.read)
 	{
 	case PORT_PLAN_READ_ROWS:
 		return port_plan_texel_bytes(&l->s, kind < 0 ? l->s.kind : kind, l->s.bits + (y * l->s.pitch + x * l->s.bytes));
@@ -457,7 +468,7 @@ static inline __attribute__((always_inline)) port_vec port_plan_fetch(struct por
 		return port_plan_texel_bytes(&l->s, kind < 0 ? l->s.kind : kind, l->s.bits + offset * l->s.bytes);
 	}
 	case PORT_PLAN_READ_BLOCKS:
-		return port_plan_block_texel(&l->s, kind < 0 ? l->s.kind : kind, x, y, b, stage, l->slots);
+		return port_plan_block_texel(&l->s, kind < 0 ? l->s.kind : kind, x, y, source.band, source.stage, l->slots);
 	default:
 	{
 		float out[4];
@@ -468,68 +479,293 @@ static inline __attribute__((always_inline)) port_vec port_plan_fetch(struct por
 }
 
 /* Apply the address modes to whole texel coordinates. Return the border
-   colour if either coordinate lands on the border. port_plan_fetch below
-   the address modes takes coordinates already inside the level. */
-static inline __attribute__((always_inline)) port_vec port_plan_texel_at(struct port_plan_level const *l, int read,
-	int kind, long i, long j, struct port_plan_band *b, DWORD stage)
+   colour if either coordinate lands on the border. */
+static inline __attribute__((always_inline)) port_vec port_plan_texel_at(struct port_plan_level const *l,
+	struct port_plan_source source, long i, long j)
 {
 	DWORD x, y;
 	if (!port_address(l->s.address_u, i, l->s.width, &x) || !port_address(l->s.address_v, j, l->s.height, &y))
 		return l->border;
-	return port_plan_fetch(l, read, kind, x, y, b, stage);
+	return port_plan_fetch(l, source, x, y);
 }
 
-/* port_sample's nearest texel */
+/* Read the nearest texel as port_sample does for point filtering. */
 static inline __attribute__((always_inline)) port_vec port_plan_point_of(struct port_plan_level const *l, float u,
-	float v, struct port_plan_band *b, DWORD stage, int read, int kind)
+	float v, struct port_plan_source source)
 {
-	/* as in port_plan_bilinear_of, above 0 the truncation is the floor */
+	/* As in port_plan_split_coordinate, above 0 truncation gives the floor. */
 	long i = u > 0.0f && u < 8388608.0f ? (long)u : port_texel_whole(port_floorf(u));
 	long j = v > 0.0f && v < 8388608.0f ? (long)v : port_texel_whole(port_floorf(v));
-	return port_plan_texel_at(l, read, kind, i, j, b, stage);
+	return port_plan_texel_at(l, source, i, j);
 }
 
-/* port_sample's four texels weighed. Where all four lie inside the level
-   (i and i + 1 below the width, j and j + 1 below the height) the address
-   modes give each coordinate back as it is (port_address' first step), so
-   they are read without them */
-static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(struct port_plan_level const *l, float u,
-	float v, struct port_plan_band *bb, DWORD stage, int read, int kind)
+struct port_plan_weights
 {
-	float fu = u - 0.5f, fv = v - 0.5f, iu, iv, a, b;
-	long i, j;
-	port_vec t00, t10, t01, t11, top, bottom;
-	/* above 0 and below 2^23 port_floorf gives the truncation, so the whole
-	   number comes from the one conversion (the same number port_floorf's
-	   float converts back to), and the texel's place need not wait for the
-	   float */
-	if (fu > 0.0f && fu < 8388608.0f)
+	float a, b;   /* across, then down */
+};
+
+/* Find the whole texel coordinate and its floating-point floor.
+   Between 0 and 2^23 truncation gives the floor in one conversion, so
+   the texel address need not wait for the conversion back to float. */
+static inline __attribute__((always_inline)) long port_plan_split_coordinate(float f, float *whole)
+{
+	if (f > 0.0f && f < 8388608.0f)
 	{
-		i = (long)fu;
-		iu = (float)i;
+		long i = (long)f;
+		*whole = (float)i;
+		return i;
+	}
+	*whole = port_floorf(f);
+	return port_texel_whole(*whole);
+}
+
+/* Weigh each row across, then weigh the two rows down as port_sample does. */
+static inline __attribute__((always_inline)) port_vec port_plan_weigh_four(struct port_plan_weights w,
+	port_vec t00, port_vec t10, port_vec t01, port_vec t11)
+{
+	port_vec top = t00 + (t10 - t00) * port_vsplat(w.a);
+	port_vec bottom = t01 + (t11 - t01) * port_vsplat(w.a);
+	return top + (bottom - top) * port_vsplat(w.b);
+}
+
+/* Read and weigh four neighbouring texels from a single block. */
+static inline __attribute__((always_inline)) port_vec port_plan_sample_one_block(struct port_plan_level const *l,
+	struct port_plan_source source, DWORD x, DWORD y, struct port_plan_weights w)
+{
+	port_vec quad[4], t00;
+	port_plan_block_quad(&l->s, source.kind, x, y, source.band, source.stage, l->slots, quad);
+	t00 = quad[0];
+	if (w.a == 0.0f || w.b == 0.0f)
+	{
+		if (w.a == 0.0f)
+		{
+			if (w.b == 0.0f)
+				return t00;
+			return t00 + (quad[2] - t00) * port_vsplat(w.b);
+		}
+		return t00 + (quad[1] - t00) * port_vsplat(w.a);
+	}
+	return port_plan_weigh_four(w, t00, quad[1], quad[2], quad[3]);
+}
+
+/* Read a pair from each side of a block boundary and weigh the texels.
+   Skip the second pair if its weight is zero. */
+static inline __attribute__((always_inline)) port_vec port_plan_sample_two_blocks(struct port_plan_level const *l,
+	struct port_plan_source source, DWORD x, DWORD y, struct port_plan_weights w)
+{
+	port_vec t00, t10, t01, t11;
+	port_vec pair[2];
+	if ((x & 3) != 3)
+	{
+		/* The last row of a block and the first row of the next. */
+		port_plan_block_pair(&l->s, source.kind, x, y, 0, source.band, source.stage, l->slots, pair);
+		t00 = pair[0];
+		t10 = pair[1];
+		if (w.b == 0.0f)
+			return w.a == 0.0f ? t00 : t00 + (t10 - t00) * port_vsplat(w.a);
+		port_plan_block_pair(&l->s, source.kind, x, y + 1, 0, source.band, source.stage, l->slots, pair);
+		t01 = pair[0];
+		t11 = pair[1];
+		if (w.a == 0.0f)
+			return t00 + (t01 - t00) * port_vsplat(w.b);
 	}
 	else
 	{
-		iu = port_floorf(fu);
-		i = port_texel_whole(iu);
+		/* The last column of a block and the first column of the next. */
+		port_plan_block_pair(&l->s, source.kind, x, y, 1, source.band, source.stage, l->slots, pair);
+		t00 = pair[0];
+		t01 = pair[1];
+		if (w.a == 0.0f)
+			return w.b == 0.0f ? t00 : t00 + (t01 - t00) * port_vsplat(w.b);
+		port_plan_block_pair(&l->s, source.kind, x + 1, y, 1, source.band, source.stage, l->slots, pair);
+		t10 = pair[0];
+		t11 = pair[1];
+		if (w.b == 0.0f)
+			return t00 + (t10 - t00) * port_vsplat(w.a);
 	}
-	if (fv > 0.0f && fv < 8388608.0f)
+	return port_plan_weigh_four(w, t00, t10, t01, t11);
+}
+
+/* Read adjacent 8888 texels in pairs and weigh them in memory order.
+   Swap red and blue only once, after filtering. */
+static inline __attribute__((always_inline)) port_vec port_plan_sample_rows_8888(struct port_plan_level const *l,
+	int kind, DWORD x, DWORD y, struct port_plan_weights w)
+{
+	port_vec t00, t10, t01, t11;
+	BYTE const *row = l->s.bits + (y * l->s.pitch + x * l->s.bytes);
+	if (w.a == 0.0f || w.b == 0.0f)
 	{
-		j = (long)fv;
-		iv = (float)j;
+		if (w.a == 0.0f)
+		{
+			t00 = port_plan_bytes_four(row, kind);
+			if (w.b == 0.0f)
+				return port_plan_bytes_turn(t00);
+			t01 = port_plan_bytes_four(row + l->s.pitch, kind);
+			return port_plan_bytes_turn(t00 + (t01 - t00) * port_vsplat(w.b));
+		}
+		port_plan_bytes_pair(row, kind, &t00, &t10);
+		return port_plan_bytes_turn(t00 + (t10 - t00) * port_vsplat(w.a));
+	}
+	port_plan_bytes_pair(row, kind, &t00, &t10);
+	port_plan_bytes_pair(row + l->s.pitch, kind, &t01, &t11);
+	return port_plan_bytes_turn(port_plan_weigh_four(w, t00, t10, t01, t11));
+}
+
+struct port_plan_swizzle
+{
+	DWORD x0, x1, y0, y1, bytes;
+	BYTE const *bits;
+};
+
+/* Spread the bits once per column and row for the four swizzled offsets.
+   Calling port_plan_fetch for each texel would repeat both spreads. */
+static inline __attribute__((always_inline)) struct port_plan_swizzle port_plan_spread_offsets(
+	struct port_plan_level const *l, DWORD x, DWORD y)
+{
+	DWORD mask = l->swizzle_mask, bytes = l->s.bytes;
+	DWORD sx0 = port_plan_spread(x & mask), sx1 = port_plan_spread((x + 1) & mask);
+	DWORD sy0 = port_plan_spread(y & mask) << 1, sy1 = port_plan_spread((y + 1) & mask) << 1;
+	BYTE const *bits = l->s.bits;
+	if (l->swizzle_extra == 1)
+	{
+		sx0 |= (x >> l->swizzle_common) << l->swizzle_out;
+		sx1 |= ((x + 1) >> l->swizzle_common) << l->swizzle_out;
+	}
+	else if (l->swizzle_extra == 2)
+	{
+		sy0 |= (y >> l->swizzle_common) << l->swizzle_out;
+		sy1 |= ((y + 1) >> l->swizzle_common) << l->swizzle_out;
+	}
+	return (struct port_plan_swizzle){ sx0, sx1, sy0, sy1, bytes, bits };
+}
+
+/* Weigh swizzled 8888 texels in memory order and then swap red and blue. */
+static inline __attribute__((always_inline)) port_vec port_plan_sample_swizzled_8888(struct port_plan_level const *l,
+	int kind, DWORD x, DWORD y, struct port_plan_weights w)
+{
+	port_vec t00, t10, t01, t11;
+	struct port_plan_swizzle s = port_plan_spread_offsets(l, x, y);
+	t00 = port_plan_bytes_four(s.bits + (s.x0 | s.y0) * s.bytes, kind);
+	if (w.a == 0.0f || w.b == 0.0f)
+	{
+		if (w.a == 0.0f)
+		{
+			if (w.b == 0.0f)
+				return port_plan_bytes_turn(t00);
+			t01 = port_plan_bytes_four(s.bits + (s.x0 | s.y1) * s.bytes, kind);
+			return port_plan_bytes_turn(t00 + (t01 - t00) * port_vsplat(w.b));
+		}
+		t10 = port_plan_bytes_four(s.bits + (s.x1 | s.y0) * s.bytes, kind);
+		return port_plan_bytes_turn(t00 + (t10 - t00) * port_vsplat(w.a));
+	}
+	t10 = port_plan_bytes_four(s.bits + (s.x1 | s.y0) * s.bytes, kind);
+	t01 = port_plan_bytes_four(s.bits + (s.x0 | s.y1) * s.bytes, kind);
+	t11 = port_plan_bytes_four(s.bits + (s.x1 | s.y1) * s.bytes, kind);
+	return port_plan_bytes_turn(port_plan_weigh_four(w, t00, t10, t01, t11));
+}
+
+/* Decode each swizzled texel with a nonzero weight and blend the colours. */
+static inline __attribute__((always_inline)) port_vec port_plan_sample_swizzled(struct port_plan_level const *l,
+	int kind, DWORD x, DWORD y, struct port_plan_weights w)
+{
+	port_vec t00, t10, t01, t11;
+	struct port_plan_swizzle s = port_plan_spread_offsets(l, x, y);
+	t00 = port_plan_texel_bytes(&l->s, kind, s.bits + (s.x0 | s.y0) * s.bytes);
+	if (w.a == 0.0f || w.b == 0.0f)
+	{
+		if (w.a == 0.0f)
+		{
+			if (w.b == 0.0f)
+				return t00;
+			t01 = port_plan_texel_bytes(&l->s, kind, s.bits + (s.x0 | s.y1) * s.bytes);
+			return t00 + (t01 - t00) * port_vsplat(w.b);
+		}
+		t10 = port_plan_texel_bytes(&l->s, kind, s.bits + (s.x1 | s.y0) * s.bytes);
+		return t00 + (t10 - t00) * port_vsplat(w.a);
+	}
+	t10 = port_plan_texel_bytes(&l->s, kind, s.bits + (s.x1 | s.y0) * s.bytes);
+	t01 = port_plan_texel_bytes(&l->s, kind, s.bits + (s.x0 | s.y1) * s.bytes);
+	t11 = port_plan_texel_bytes(&l->s, kind, s.bits + (s.x1 | s.y1) * s.bytes);
+	return port_plan_weigh_four(w, t00, t10, t01, t11);
+}
+
+/* Fetch and weigh individual texels inside the level. */
+static inline __attribute__((always_inline)) port_vec port_plan_sample_inside(struct port_plan_level const *l,
+	struct port_plan_source source, DWORD x, DWORD y, struct port_plan_weights w)
+{
+	port_vec t00, t10, t01, t11;
+	t00 = port_plan_fetch(l, source, x, y);
+	/* The byte and block readers give finite values and never -0.
+	   With a zero weight, (t10 - t00) * 0 adds zero to t00, so we
+	   can skip the texel that contributes nothing. */
+	if (source.read != PORT_PLAN_READ_TEXEL && source.kind >= 0 && (w.a == 0.0f || w.b == 0.0f))
+	{
+		if (w.a == 0.0f)
+		{
+			if (w.b == 0.0f)
+				return t00;
+			t01 = port_plan_fetch(l, source, x, y + 1);
+			return t00 + (t01 - t00) * port_vsplat(w.b);
+		}
+		t10 = port_plan_fetch(l, source, x + 1, y);
+		return t00 + (t10 - t00) * port_vsplat(w.a);
+	}
+	t10 = port_plan_fetch(l, source, x + 1, y);
+	t01 = port_plan_fetch(l, source, x, y + 1);
+	t11 = port_plan_fetch(l, source, x + 1, y + 1);
+	return port_plan_weigh_four(w, t00, t10, t01, t11);
+}
+
+/* Apply the address modes once per column and row and weigh the four colours.
+   Use the border colour for any texel outside either address range. Read
+   the texels together if the address modes bring them into one block. */
+static inline __attribute__((always_inline)) port_vec port_plan_sample_edge(struct port_plan_level const *l,
+	struct port_plan_source source, long i, long j, struct port_plan_weights w)
+{
+	port_vec t00, t10, t01, t11;
+	DWORD x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+	int in_x0 = port_address(l->s.address_u, i, l->s.width, &x0);
+	int in_x1 = port_address(l->s.address_u, i + 1, l->s.width, &x1);
+	int in_y0 = port_address(l->s.address_v, j, l->s.height, &y0);
+	int in_y1 = port_address(l->s.address_v, j + 1, l->s.height, &y1);
+	if (source.read == PORT_PLAN_READ_BLOCKS && source.kind >= 0 && in_x0 && in_x1 && in_y0 && in_y1 &&
+		(x0 >> 2) == (x1 >> 2) && (y0 >> 2) == (y1 >> 2))
+	{
+		port_vec four[4];
+		port_plan_block_four(&l->s, source.kind, x0, x1, y0, y1, source.band, source.stage, l->slots, four);
+		t00 = four[0];
+		t10 = four[1];
+		t01 = four[2];
+		t11 = four[3];
 	}
 	else
 	{
-		iv = port_floorf(fv);
-		j = port_texel_whole(iv);
+		t00 = in_x0 && in_y0 ? port_plan_fetch(l, source, x0, y0) : l->border;
+		t10 = in_x1 && in_y0 ? port_plan_fetch(l, source, x1, y0) : l->border;
+		t01 = in_x0 && in_y1 ? port_plan_fetch(l, source, x0, y1) : l->border;
+		t11 = in_x1 && in_y1 ? port_plan_fetch(l, source, x1, y1) : l->border;
 	}
-	a = fu - iu;
-	b = fv - iv;
+	return port_plan_weigh_four(w, t00, t10, t01, t11);
+}
+
+/* Choose how to read and weigh the four texels around (u, v).
+   Inside the level port_address leaves all four coordinates unchanged,
+   so only a pair that crosses an edge needs the address modes. */
+static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(struct port_plan_level const *l, float u,
+	float v, struct port_plan_source source)
+{
+	float fu = u - 0.5f, fv = v - 0.5f, iu, iv;
+	long i = port_plan_split_coordinate(fu, &iu);
+	long j = port_plan_split_coordinate(fv, &iv);
+	struct port_plan_weights w;
+	int read = source.read, kind = source.kind;
+	w.a = fu - iu;
+	w.b = fv - iv;
 	/* For a power-of-two size, wrapping keeps the low bits (port_address).
 	   Wrap the first texel here so an adjacent pair can use the inside
 	   path. A pair that crosses the edge still needs both addresses.
 	   Leave NaN weights to the original path to preserve its arithmetic. */
-	if (a == a && b == b)
+	if (w.a == w.a && w.b == w.b)
 	{
 		if (l->s.address_u == 1 && !(l->s.width & (l->s.width - 1)))
 			i = (long)((DWORD)i & (l->s.width - 1));
@@ -539,233 +775,33 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 	if ((unsigned long)i < l->s.width - 1 && (unsigned long)j < l->s.height - 1)
 	{
 		DWORD x = (DWORD)i, y = (DWORD)j;
-		/* four texels of one block read together */
 		if (read == PORT_PLAN_READ_BLOCKS && kind >= 0 && (x & 3) != 3 && (y & 3) != 3)
-		{
-			port_vec quad[4];
-			port_plan_block_quad(&l->s, kind, x, y, bb, stage, l->slots, quad);
-			t00 = quad[0];
-			if (a == 0.0f || b == 0.0f)
-			{
-				if (a == 0.0f)
-				{
-					if (b == 0.0f)
-						return t00;
-					return t00 + (quad[2] - t00) * port_vsplat(b);
-				}
-				return t00 + (quad[1] - t00) * port_vsplat(a);
-			}
-			top = t00 + (quad[1] - t00) * port_vsplat(a);
-			bottom = quad[2] + (quad[3] - quad[2]) * port_vsplat(a);
-			return top + (bottom - top) * port_vsplat(b);
-		}
-		/* The four texels cross one block boundary. Read a pair from
-		   each block, skipping the second pair if its weight is zero. */
+			return port_plan_sample_one_block(l, source, x, y, w);
 		if (read == PORT_PLAN_READ_BLOCKS && kind >= 0 && ((x & 3) != 3 || (y & 3) != 3))
-		{
-			port_vec pair[2];
-			if ((x & 3) != 3)
-			{
-				/* y the last of its four: each row's two texels in one block */
-				port_plan_block_pair(&l->s, kind, x, y, 0, bb, stage, l->slots, pair);
-				t00 = pair[0];
-				t10 = pair[1];
-				if (b == 0.0f)
-					return a == 0.0f ? t00 : t00 + (t10 - t00) * port_vsplat(a);
-				port_plan_block_pair(&l->s, kind, x, y + 1, 0, bb, stage, l->slots, pair);
-				t01 = pair[0];
-				t11 = pair[1];
-				if (a == 0.0f)
-					return t00 + (t01 - t00) * port_vsplat(b);
-			}
-			else
-			{
-				/* x the last of its four: each column's two texels in one block */
-				port_plan_block_pair(&l->s, kind, x, y, 1, bb, stage, l->slots, pair);
-				t00 = pair[0];
-				t01 = pair[1];
-				if (a == 0.0f)
-					return b == 0.0f ? t00 : t00 + (t01 - t00) * port_vsplat(b);
-				port_plan_block_pair(&l->s, kind, x + 1, y, 1, bb, stage, l->slots, pair);
-				t10 = pair[0];
-				t11 = pair[1];
-				if (b == 0.0f)
-					return t00 + (t10 - t00) * port_vsplat(a);
-			}
-			top = t00 + (t10 - t00) * port_vsplat(a);
-			bottom = t01 + (t11 - t01) * port_vsplat(a);
-			return top + (bottom - top) * port_vsplat(b);
-		}
-		/* an 8888 level in rows: a row's two texels in one read and each
-		   texel's parts at once (above port_plan_bytes_four), weighed in
-		   the word's order with the lines below' steps, then turned */
+			return port_plan_sample_two_blocks(l, source, x, y, w);
 		if (read == PORT_PLAN_READ_ROWS && (kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888) &&
 			l->bytes_four)
-		{
-			BYTE const *row = l->s.bits + (y * l->s.pitch + x * l->s.bytes);
-			if (a == 0.0f || b == 0.0f)
-			{
-				if (a == 0.0f)
-				{
-					t00 = port_plan_bytes_four(row, kind);
-					if (b == 0.0f)
-						return port_plan_bytes_turn(t00);
-					t01 = port_plan_bytes_four(row + l->s.pitch, kind);
-					return port_plan_bytes_turn(t00 + (t01 - t00) * port_vsplat(b));
-				}
-				port_plan_bytes_pair(row, kind, &t00, &t10);
-				return port_plan_bytes_turn(t00 + (t10 - t00) * port_vsplat(a));
-			}
-			port_plan_bytes_pair(row, kind, &t00, &t10);
-			port_plan_bytes_pair(row + l->s.pitch, kind, &t01, &t11);
-			top = t00 + (t10 - t00) * port_vsplat(a);
-			bottom = t01 + (t11 - t01) * port_vsplat(a);
-			return port_plan_bytes_turn(top + (bottom - top) * port_vsplat(b));
-		}
-		/* a swizzled level's four offsets from each column's and each row's
-		   spread bits, made once (port_plan_fetch makes both for each
-		   texel); an 8888 level's texels each read with its parts at once
-		   (above port_plan_bytes_four), weighed in the word's order, then
-		   turned */
+			return port_plan_sample_rows_8888(l, kind, x, y, w);
 		if (read == PORT_PLAN_READ_SWIZZLED && kind >= 0 &&
 			(kind == PORT_TEXEL_ARGB8888 || kind == PORT_TEXEL_XRGB8888) && l->bytes_four)
-		{
-			DWORD mask = l->swizzle_mask, bytes = l->s.bytes;
-			DWORD sx0 = port_plan_spread(x & mask), sx1 = port_plan_spread((x + 1) & mask);
-			DWORD sy0 = port_plan_spread(y & mask) << 1, sy1 = port_plan_spread((y + 1) & mask) << 1;
-			BYTE const *bits = l->s.bits;
-			if (l->swizzle_extra == 1)
-			{
-				sx0 |= (x >> l->swizzle_common) << l->swizzle_out;
-				sx1 |= ((x + 1) >> l->swizzle_common) << l->swizzle_out;
-			}
-			else if (l->swizzle_extra == 2)
-			{
-				sy0 |= (y >> l->swizzle_common) << l->swizzle_out;
-				sy1 |= ((y + 1) >> l->swizzle_common) << l->swizzle_out;
-			}
-			t00 = port_plan_bytes_four(bits + (sx0 | sy0) * bytes, kind);
-			if (a == 0.0f || b == 0.0f)
-			{
-				if (a == 0.0f)
-				{
-					if (b == 0.0f)
-						return port_plan_bytes_turn(t00);
-					t01 = port_plan_bytes_four(bits + (sx0 | sy1) * bytes, kind);
-					return port_plan_bytes_turn(t00 + (t01 - t00) * port_vsplat(b));
-				}
-				t10 = port_plan_bytes_four(bits + (sx1 | sy0) * bytes, kind);
-				return port_plan_bytes_turn(t00 + (t10 - t00) * port_vsplat(a));
-			}
-			t10 = port_plan_bytes_four(bits + (sx1 | sy0) * bytes, kind);
-			t01 = port_plan_bytes_four(bits + (sx0 | sy1) * bytes, kind);
-			t11 = port_plan_bytes_four(bits + (sx1 | sy1) * bytes, kind);
-			top = t00 + (t10 - t00) * port_vsplat(a);
-			bottom = t01 + (t11 - t01) * port_vsplat(a);
-			return port_plan_bytes_turn(top + (bottom - top) * port_vsplat(b));
-		}
+			return port_plan_sample_swizzled_8888(l, kind, x, y, w);
 		if (read == PORT_PLAN_READ_SWIZZLED && kind >= 0)
-		{
-			DWORD mask = l->swizzle_mask, bytes = l->s.bytes;
-			DWORD sx0 = port_plan_spread(x & mask), sx1 = port_plan_spread((x + 1) & mask);
-			DWORD sy0 = port_plan_spread(y & mask) << 1, sy1 = port_plan_spread((y + 1) & mask) << 1;
-			BYTE const *bits = l->s.bits;
-			if (l->swizzle_extra == 1)
-			{
-				sx0 |= (x >> l->swizzle_common) << l->swizzle_out;
-				sx1 |= ((x + 1) >> l->swizzle_common) << l->swizzle_out;
-			}
-			else if (l->swizzle_extra == 2)
-			{
-				sy0 |= (y >> l->swizzle_common) << l->swizzle_out;
-				sy1 |= ((y + 1) >> l->swizzle_common) << l->swizzle_out;
-			}
-			t00 = port_plan_texel_bytes(&l->s, kind, bits + (sx0 | sy0) * bytes);
-			if (a == 0.0f || b == 0.0f)
-			{
-				if (a == 0.0f)
-				{
-					if (b == 0.0f)
-						return t00;
-					t01 = port_plan_texel_bytes(&l->s, kind, bits + (sx0 | sy1) * bytes);
-					return t00 + (t01 - t00) * port_vsplat(b);
-				}
-				t10 = port_plan_texel_bytes(&l->s, kind, bits + (sx1 | sy0) * bytes);
-				return t00 + (t10 - t00) * port_vsplat(a);
-			}
-			t10 = port_plan_texel_bytes(&l->s, kind, bits + (sx1 | sy0) * bytes);
-			t01 = port_plan_texel_bytes(&l->s, kind, bits + (sx0 | sy1) * bytes);
-			t11 = port_plan_texel_bytes(&l->s, kind, bits + (sx1 | sy1) * bytes);
-			top = t00 + (t10 - t00) * port_vsplat(a);
-			bottom = t01 + (t11 - t01) * port_vsplat(a);
-			return top + (bottom - top) * port_vsplat(b);
-		}
-		t00 = port_plan_fetch(l, read, kind, x, y, bb, stage);
-		/* a weight of 0 on a coordinate that falls on a texel. The byte and
-		   block readers give finite values, so (t10 - t00) * 0 is a zero and
-		   t00 plus a zero is t00 (t00 is never -0): the texels the weight
-		   leaves out change nothing */
-		if (read != PORT_PLAN_READ_TEXEL && kind >= 0 && (a == 0.0f || b == 0.0f))
-		{
-			if (a == 0.0f)
-			{
-				if (b == 0.0f)
-					return t00;
-				t01 = port_plan_fetch(l, read, kind, x, y + 1, bb, stage);
-				return t00 + (t01 - t00) * port_vsplat(b);
-			}
-			t10 = port_plan_fetch(l, read, kind, x + 1, y, bb, stage);
-			return t00 + (t10 - t00) * port_vsplat(a);
-		}
-		t10 = port_plan_fetch(l, read, kind, x + 1, y, bb, stage);
-		t01 = port_plan_fetch(l, read, kind, x, y + 1, bb, stage);
-		t11 = port_plan_fetch(l, read, kind, x + 1, y + 1, bb, stage);
+			return port_plan_sample_swizzled(l, kind, x, y, w);
+		return port_plan_sample_inside(l, source, x, y, w);
 	}
-	else
-	{
-		/* at a level's edge each column's and each row's address taken once
-		   (port_plan_texel_at takes both for each texel), a texel whose
-		   column or row the border mode leaves out being the border colour as
-		   there; four texels the modes bring into one block read together.
-		   The same texels, weighed below */
-		DWORD x0 = 0, x1 = 0, y0 = 0, y1 = 0;
-		int in_x0 = port_address(l->s.address_u, i, l->s.width, &x0);
-		int in_x1 = port_address(l->s.address_u, i + 1, l->s.width, &x1);
-		int in_y0 = port_address(l->s.address_v, j, l->s.height, &y0);
-		int in_y1 = port_address(l->s.address_v, j + 1, l->s.height, &y1);
-		if (read == PORT_PLAN_READ_BLOCKS && kind >= 0 && in_x0 && in_x1 && in_y0 && in_y1 &&
-			(x0 >> 2) == (x1 >> 2) && (y0 >> 2) == (y1 >> 2))
-		{
-			port_vec four[4];
-			port_plan_block_four(&l->s, kind, x0, x1, y0, y1, bb, stage, l->slots, four);
-			t00 = four[0];
-			t10 = four[1];
-			t01 = four[2];
-			t11 = four[3];
-		}
-		else
-		{
-			t00 = in_x0 && in_y0 ? port_plan_fetch(l, read, kind, x0, y0, bb, stage) : l->border;
-			t10 = in_x1 && in_y0 ? port_plan_fetch(l, read, kind, x1, y0, bb, stage) : l->border;
-			t01 = in_x0 && in_y1 ? port_plan_fetch(l, read, kind, x0, y1, bb, stage) : l->border;
-			t11 = in_x1 && in_y1 ? port_plan_fetch(l, read, kind, x1, y1, bb, stage) : l->border;
-		}
-	}
-	top = t00 + (t10 - t00) * port_vsplat(a);
-	bottom = t01 + (t11 - t01) * port_vsplat(a);
-	return top + (bottom - top) * port_vsplat(b);
+	return port_plan_sample_edge(l, source, i, j, w);
 }
 
 #define PORT_PLAN_READERS(name, read, kind) \
 	static port_vec port_plan_point_##name(struct port_plan_level const *l, float u, float v, struct port_plan_band *b, \
 		DWORD stage) \
 	{ \
-		return port_plan_point_of(l, u, v, b, stage, read, kind); \
+		return port_plan_point_of(l, u, v, (struct port_plan_source){ b, stage, read, kind }); \
 	} \
 	static port_vec port_plan_bilinear_##name(struct port_plan_level const *l, float u, float v, \
 		struct port_plan_band *b, DWORD stage) \
 	{ \
-		return port_plan_bilinear_of(l, u, v, b, stage, read, kind); \
+		return port_plan_bilinear_of(l, u, v, (struct port_plan_source){ b, stage, read, kind }); \
 	}
 
 PORT_PLAN_READERS(rows_argb8888, PORT_PLAN_READ_ROWS, PORT_TEXEL_ARGB8888)
