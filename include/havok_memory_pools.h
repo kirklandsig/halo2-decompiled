@@ -194,6 +194,7 @@ struct s_fixed_memory_entry
 	long offset; /* Bytes from the start of the buffer. */
 	long size; /* Bytes requested. */
 };
+
 class c_havok_block_release_view;
 
 /* The startup and overflow pools reuse gaps between live blocks without moving the blocks. */

@@ -11,6 +11,7 @@
 #include "havok_relative_bounds.h"
 #include "havok_tree_overlap.h"
 #include "havok_tree_commands.h"
+#include "render_visibility_lists.h"
 #include "havok_memory_pools.h"
 #include "havok_default_construction.h"
 

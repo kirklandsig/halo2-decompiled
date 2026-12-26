@@ -3,7 +3,7 @@
    the logon status, reports the user's state and receives notifications. The wait screen gets its titles and
    descriptions here. Start at online_tasks_update, at the end. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>

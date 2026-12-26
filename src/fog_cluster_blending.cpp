@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Blends the fogs of the clusters (regions of the level) around a viewer into one, so that the fog changes
    smoothly from cluster to cluster. A cluster has the fog of its fog entry in the scenario, or else that of
-   its sky. Also adds the settings of a fog sheet to
-   the weighted sum that several sheets give together. */
+   its sky. Also adds the settings of a fog sheet to the weighted sum that several sheets give together. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"

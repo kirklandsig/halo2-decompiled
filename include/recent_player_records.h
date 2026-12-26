@@ -129,6 +129,35 @@ struct s_cache_property_record
 };
 CHECK_SIZE(s_cache_property_record, 0x18);
 
+/* The player cache saves this record as a single file. The entries stay sorted by player identifier.
+   One list orders entries by last use for eviction. The other orders the recent-player menu.
+   Both include players without the met flag. NONE marks the ends of an empty list. */
+struct s_recent_players_file
+{
+	/* s_player_configuration_cache_entry records */
+	enum
+	{
+		k_recent_player_limit = 350,
+		k_recent_player_entry_bytes = 104
+	};
+
+	long format_version;
+	/* Holds the checksum of the cache from its entry count on */
+	long checksum;
+	long entry_count;
+	long newest_used_index;
+	long oldest_used_index; /* a full cache evicts this entry first */
+	long newest_met_index;
+	long oldest_met_index;
+	byte entries[k_recent_player_limit * k_recent_player_entry_bytes];
+};
+
+CHECK_LAYOUT(offsetof(s_recent_players_file, entry_count) == 0x8 &&
+	offsetof(s_recent_players_file, entries) == 0x1c &&
+	sizeof(s_recent_players_file) == 0x8e4c);
+
+extern s_recent_players_file g_recent_players_file;
+
 /* Entries in account order, with the most recent at the head of each linked list. */
 #define RECENT_PLAYER_ENTRIES \
 	(*(s_player_configuration_cache_entry (*)[k_recent_player_limit])g_recent_players_file.entries)

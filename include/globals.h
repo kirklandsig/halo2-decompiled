@@ -11,7 +11,7 @@
 
 #include "saved_game_variant_types.h"
 #include "object_kinds.h"
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "screen_flash.h"
@@ -78,7 +78,7 @@ enum
 };
 enum { k_random_unit_vector_count = 1026 };
 
-/* One bit per behavior type, as in s_flag_bits (aim_assist.h). */
+/* One bit per behavior type, as in s_flag_bits (actor_behavior_choice.h). */
 enum { k_actor_behavior_mask_words = 5 };
 
 /* The four edges of the HUD light up to show where damage came from. */

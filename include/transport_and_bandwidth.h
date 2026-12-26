@@ -1,9 +1,7 @@
-/* The transport layer stores its addresses, quality of service probes and bandwidth estimate here.
-   A separate cache keeps names, appearances and levels for local players, recent players and players
-   looked up by the menus. */
+/* The transport layer stores its addresses, quality of service probes and bandwidth estimate here. */
 
-#ifndef TRANSPORT_AND_PLAYER_CACHE_H
-#define TRANSPORT_AND_PLAYER_CACHE_H
+#ifndef TRANSPORT_AND_BANDWIDTH_H
+#define TRANSPORT_AND_BANDWIDTH_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
@@ -106,34 +104,6 @@ CHECK_LAYOUT(offsetof(s_transport_and_bandwidth_globals, key_registry) == 0x44 &
 	offsetof(s_transport_and_bandwidth_globals, estimated_bandwidth) == 0x1d8 &&
 	sizeof(s_transport_and_bandwidth_globals) == 0x1e0);
 
-/* The player cache saves this record as a single file. The entries stay sorted by player identifier.
-   One list orders entries by last use for eviction. The other orders the recent-player menu.
-   Both include players without the met flag. NONE marks the ends of an empty list. */
-struct s_recent_players_file
-{
-	/* The file stores s_player_configuration_cache_entry records from recent_player_records.h. */
-	enum
-	{
-		k_recent_player_limit = 350,
-		k_recent_player_entry_bytes = 104
-	};
-
-	long format_version;
-	/* Holds the checksum of the cache from its entry count on */
-	long checksum;
-	long entry_count;
-	long newest_used_index;
-	long oldest_used_index; /* a full cache evicts this entry first */
-	long newest_met_index;
-	long oldest_met_index;
-	byte entries[k_recent_player_limit * k_recent_player_entry_bytes];
-};
-
-CHECK_LAYOUT(offsetof(s_recent_players_file, entry_count) == 0x8 &&
-	offsetof(s_recent_players_file, entries) == 0x1c &&
-	sizeof(s_recent_players_file) == 0x8e4c);
-
 extern s_transport_and_bandwidth_globals g_transport_and_bandwidth_globals;
-extern s_recent_players_file g_recent_players_file;
 
 #endif

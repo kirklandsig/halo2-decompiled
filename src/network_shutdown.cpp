@@ -2,7 +2,7 @@
 /* Network shutdown cancels online work and closes sessions before releasing their channels.
    The message handlers and the packet link stay in place until the sessions are closed. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include "session_channel_observer.h"
 #include <string.h>

@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /GL-
 // Shutdown and reset invalidate the console's own address. transport_title_address_update clears
 // the old address bytes when it next attempts a lookup.
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "transport_title_address_forget.h"
 
 // @retail 0x7a9a0

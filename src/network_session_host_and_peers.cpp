@@ -5,7 +5,7 @@
    Start at network_session_run_state, at the end. */
 
 #include "session_parameters_update.h"
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>

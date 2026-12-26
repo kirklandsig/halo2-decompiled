@@ -2,7 +2,7 @@
 /* The session interface reports how far this machine has loaded the selected map.
    The active session's playlist selects the level displayed for each local player. */
 
-#include "transport_and_player_cache.h"
+#include "transport_and_bandwidth.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
