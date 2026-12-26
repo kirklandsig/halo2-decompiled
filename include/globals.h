@@ -1775,7 +1775,7 @@ struct s_player_control_flags
 	dword bit17 : 1;
 	dword has_pressed_start : 1;
 	dword has_pressed_back : 1;
-	dword has_toggled_flashlight : 1;
+	dword has_requested_flashlight : 1;
 	dword forces_upward_look : 1;
 	dword forces_downward_look : 1;
 	dword was_stick_pushed_up : 1;

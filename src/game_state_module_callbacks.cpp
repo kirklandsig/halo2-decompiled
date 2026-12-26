@@ -295,7 +295,7 @@ void __stdcall game_state_memory_make_writable(dword flags)
 	game_state_memory_set_protection(game_state_globals.base_address);
 }
 
-// hs_checkpoint_is_current stays true until the clock advances past the loaded tick. Resume play unpaused.
+// hs_game_is_at_loaded_tick stays true until the clock advances past the loaded tick. Resume play unpaused.
 // @retail 0x124620
 void __stdcall game_state_time_after_load(dword flags)
 {

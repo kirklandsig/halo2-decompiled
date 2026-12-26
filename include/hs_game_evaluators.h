@@ -214,7 +214,7 @@ extern s_hs_builtin_signature const g_hs_animation_hold_end_signature;
 extern s_hs_builtin_signature const g_hs_sound_curve_filter_signature;
 
 /* [210 to 227] Units, seats and vehicles */
-extern s_hs_builtin_signature const g_hs_unit_set_active_signature;
+extern s_hs_builtin_signature const g_hs_unit_set_controlled_signature;
 extern s_hs_builtin_signature const g_hs_unit_team_signature;
 extern s_hs_builtin_signature const g_hs_unit_stationary_turn_signature;
 extern s_hs_builtin_signature const g_hs_vehicle_player_entry_signature;
@@ -384,14 +384,14 @@ extern s_hs_builtin_signature const g_hs_command_approach_radius_signature;
 extern s_hs_builtin_signature const g_hs_command_approach_turn_signature;
 extern s_hs_builtin_signature const g_hs_approach_turn_radius_signature;
 /* Both approach_exact commands fly through the point with the default or supplied arrival radius. */
-extern s_hs_builtin_signature const g_hs_command_approach_exact_signature;
-extern s_hs_builtin_signature const g_hs_approach_exact_radius_signature;
+extern s_hs_builtin_signature const g_hs_command_fly_through_signature;
+extern s_hs_builtin_signature const g_hs_command_fly_through_radius_signature;
 extern s_hs_builtin_signature const g_hs_command_move_point_signature;
 extern s_hs_builtin_signature const g_hs_command_move_speed_signature;
 /* Both move_facing commands pass through the first point in the direction of the second. */
-extern s_hs_builtin_signature const g_hs_command_move_facing_signature;
-extern s_hs_builtin_signature const g_hs_move_facing_speed_signature;
-extern s_hs_builtin_signature const g_hs_command_move_turn_signature;
+extern s_hs_builtin_signature const g_hs_command_move_to_and_pass_signature;
+extern s_hs_builtin_signature const g_hs_command_move_to_and_pass_at_speed_signature;
+extern s_hs_builtin_signature const g_hs_command_move_and_face_signature;
 extern s_hs_builtin_signature const g_hs_command_start_move_signature;
 extern s_hs_builtin_signature const g_hs_command_move_nearest_signature;
 extern s_hs_builtin_signature const g_hs_command_is_moving_signature;
@@ -500,21 +500,21 @@ extern s_hs_builtin_signature const g_hs_player_cancel_query_signature;
 /* [491 to 505] The yaw queries test looking up and down, the pitch queries turning left and right.
    Left and right trigger test Start and Back. The forced yaw commands force the pitch direction
    and lock turning. Unlock pitch releases turning. The zoom pair tests stick up and down before inversion. */
-extern s_hs_builtin_signature const g_hs_player_positive_yaw_signature;
-extern s_hs_builtin_signature const g_hs_player_negative_yaw_signature;
-extern s_hs_builtin_signature const g_hs_player_positive_pitch_signature;
-extern s_hs_builtin_signature const g_hs_player_negative_pitch_signature;
+extern s_hs_builtin_signature const g_hs_player_has_looked_up_signature;
+extern s_hs_builtin_signature const g_hs_player_has_looked_down_signature;
+extern s_hs_builtin_signature const g_hs_player_has_turned_left_signature;
+extern s_hs_builtin_signature const g_hs_player_has_turned_right_signature;
 extern s_hs_builtin_signature const g_hs_player_look_query_signature;
 extern s_hs_builtin_signature const g_hs_player_movement_query_signature;
-extern s_hs_builtin_signature const g_hs_player_left_trigger_signature;
-extern s_hs_builtin_signature const g_hs_player_right_trigger_signature;
+extern s_hs_builtin_signature const g_hs_player_has_pressed_start_signature;
+extern s_hs_builtin_signature const g_hs_player_has_pressed_back_signature;
 extern s_hs_builtin_signature const g_hs_player_looking_up_signature;
 extern s_hs_builtin_signature const g_hs_player_looking_down_signature;
-extern s_hs_builtin_signature const g_hs_force_positive_yaw_signature;
-extern s_hs_builtin_signature const g_hs_force_negative_yaw_signature;
-extern s_hs_builtin_signature const g_hs_player_unlock_pitch_signature;
-extern s_hs_builtin_signature const g_hs_player_positive_zoom_signature;
-extern s_hs_builtin_signature const g_hs_player_negative_zoom_signature;
+extern s_hs_builtin_signature const g_hs_player_force_look_up_signature;
+extern s_hs_builtin_signature const g_hs_player_force_look_down_signature;
+extern s_hs_builtin_signature const g_hs_player_unlock_turning_signature;
+extern s_hs_builtin_signature const g_hs_player_has_pushed_stick_up_signature;
+extern s_hs_builtin_signature const g_hs_player_has_pushed_stick_down_signature;
 
 /* [508 to 530] Structure changes and game speed */
 extern s_hs_builtin_signature const g_hs_bsp_switch_index_signature;
@@ -554,7 +554,7 @@ extern s_hs_builtin_signature const g_hs_checkpoint_cancel_signature;
 extern s_hs_builtin_signature const g_hs_checkpoint_wait_signature;
 extern s_hs_builtin_signature const g_hs_checkpoint_force_signature;
 extern s_hs_builtin_signature const g_hs_checkpoint_is_pending_signature;
-extern s_hs_builtin_signature const g_hs_checkpoint_is_current_signature;
+extern s_hs_builtin_signature const g_hs_game_is_at_loaded_tick_signature;
 
 /* [595 to 620] Sounds and sound effects */
 extern s_hs_builtin_signature const g_hs_sound_preload_signature;
@@ -665,8 +665,8 @@ extern s_hs_builtin_signature const g_hs_interpolator_start_eased_signature;
 extern s_hs_builtin_signature const g_hs_interpolator_stop_signature;
 extern s_hs_builtin_signature const g_hs_interpolator_resume_signature;
 /* Both queries always return false. A successful lookup selects the interpolator for the next toggle. */
-extern s_hs_builtin_signature const g_hs_interpolator_is_defined_signature;
-extern s_hs_builtin_signature const g_hs_interpolator_is_defined_alias;
+extern s_hs_builtin_signature const g_hs_interpolator_select_for_toggle_signature;
+extern s_hs_builtin_signature const g_hs_interpolator_select_for_toggle_alias;
 extern s_hs_builtin_signature const g_hs_interpolator_set_value_signature;
 extern s_hs_builtin_signature const g_hs_interpolator_current_value_signature;
 extern s_hs_builtin_signature const g_hs_interpolator_start_value_signature;
@@ -691,12 +691,12 @@ extern s_hs_builtin_signature const g_hs_attach_player_weapon_signature;
 extern s_hs_builtin_signature const g_hs_object_reattach_children_signature;
 extern s_hs_builtin_signature const g_hs_vehicle_enable_spray_signature;
 extern s_hs_builtin_signature const g_hs_hud_message_once_signature;
-extern s_hs_builtin_signature const g_hs_hud_message_shown_signature;
+extern s_hs_builtin_signature const g_hs_campaign_modifier_is_active_signature;
 extern s_hs_builtin_signature const g_hs_sound_set_volumes_signature;
 extern s_hs_builtin_signature const g_hs_sound_reload_effects_signature;
 extern s_hs_builtin_signature const g_hs_cutscene_checkpoint_request_signature;
 extern s_hs_builtin_signature const g_hs_cutscene_revert_check_signature;
-extern s_hs_builtin_signature const g_hs_sound_cutscene_loops_signature;
+extern s_hs_builtin_signature const g_hs_sound_cutscene_loop_details_signature;
 extern s_hs_builtin_signature const g_hs_screen_set_gamma_signature;
 extern s_hs_builtin_signature const g_hs_model_request_resources_signature;
 extern s_hs_builtin_signature const g_hs_structure_request_resources_signature;

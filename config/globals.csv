@@ -400,7 +400,7 @@ address,name,description
 0044c094,g_hs_unit_animation_playing_signature,Defines the boolean query for whether a unit is playing a scripted animation.
 0044c0a8,g_hs_animation_hold_end_signature,Defines the switch that holds the final pose of a scripted base animation on a unit.
 0044c0bc,g_hs_sound_curve_filter_signature,Defines the switch that skips three sound curve channels during scripted unit animations.
-0044c0d0,g_hs_unit_set_active_signature,Defines the script call that sets or clears the activity flag on a unit.
+0044c0d0,g_hs_unit_set_controlled_signature,Defines the script call that marks a unit as controlled or clears the mark.
 0044c0e4,g_hs_unit_team_signature,Defines the call that returns the team of a unit as a short integer.
 0044c0f8,g_hs_unit_stationary_turn_signature,Defines the switch that prevents a stationary biped from playing its turning animation.
 0044c10c,g_hs_vehicle_player_entry_signature,Defines the script call that permits or forbids players to enter a vehicle.
@@ -572,13 +572,13 @@ address,name,description
 0044ce34,g_hs_command_approach_radius_signature,Defines the approach command that takes a destination and an explicit arrival radius.
 0044ce48,g_hs_command_approach_turn_signature,Defines the approach that uses the default arrival radius and turns the actor toward a second point.
 0044ce5c,g_hs_approach_turn_radius_signature,"Defines the approach command with a destination, a final facing point and an arrival radius."
-0044ce74,g_hs_command_approach_exact_signature,Defines the command to approach an exact point with the default arrival radius.
-0044ce88,g_hs_approach_exact_radius_signature,Defines the exact approach command that takes a point and an explicit arrival radius.
+0044ce74,g_hs_command_fly_through_signature,Defines the command to fly through a point with the default arrival radius.
+0044ce88,g_hs_command_fly_through_radius_signature,Defines the command to fly through a point within an explicit arrival radius.
 0044ce9c,g_hs_command_move_point_signature,Defines the command that moves the actor to a script point and waits for arrival.
 0044ceb0,g_hs_command_move_speed_signature,Defines the move command that takes a destination and a minimum approach speed.
-0044cec4,g_hs_command_move_facing_signature,Defines the command to move to one point while facing the direction given by a second point.
-0044ced8,g_hs_move_facing_speed_signature,"Defines the move command with a destination, a facing point and a minimum approach speed."
-0044cef0,g_hs_command_move_turn_signature,Defines the command to move to one point and then turn toward a second point.
+0044cec4,g_hs_command_move_to_and_pass_signature,Defines the command to move to one point and pass through it toward a second point.
+0044ced8,g_hs_command_move_to_and_pass_at_speed_signature,"Defines the command to pass through a point, with the point that gives the direction and a minimum approach speed."
+0044cef0,g_hs_command_move_and_face_signature,Defines the command to move to one point and face a second point there.
 0044cf04,g_hs_command_start_move_signature,Defines the command that starts a move to a point without waiting for arrival.
 0044cf18,g_hs_command_move_nearest_signature,Defines the command that sends the actor to the nearest point in a set.
 0044cf2c,g_hs_command_is_moving_signature,Defines the query that checks whether the current actor is moving along an active path.
@@ -681,21 +681,21 @@ address,name,description
 0044d6a4,g_hs_player_primary_interaction_signature,Defines the query that checks for primary interaction input and suppresses further use of that input.
 0044d6b4,g_hs_player_confirm_query_signature,Defines the query that checks for a recorded confirm action and suppresses further confirm input.
 0044d6c4,g_hs_player_cancel_query_signature,Defines the query that checks for a recorded cancel action and suppresses further cancel input.
-0044d6d4,g_hs_player_positive_yaw_signature,Defines the boolean query for input recorded as positive yaw.
-0044d6e4,g_hs_player_negative_yaw_signature,Defines the boolean query for input recorded as negative yaw.
-0044d6f4,g_hs_player_positive_pitch_signature,Defines the boolean query for input recorded as positive pitch.
-0044d704,g_hs_player_negative_pitch_signature,Defines the boolean query for input recorded as negative pitch.
+0044d6d4,g_hs_player_has_looked_up_signature,Defines the query that checks whether the player has looked up since the last action reset.
+0044d6e4,g_hs_player_has_looked_down_signature,Defines the query that checks whether the player has looked down since the last action reset.
+0044d6f4,g_hs_player_has_turned_left_signature,Defines the query that checks whether the player has turned left since the last action reset.
+0044d704,g_hs_player_has_turned_right_signature,Defines the query that checks whether the player has turned right since the last action reset.
 0044d714,g_hs_player_look_query_signature,Defines the query that checks for any recorded yaw or pitch input.
 0044d724,g_hs_player_movement_query_signature,Defines the query that checks for input on either movement axis since the last action reset.
-0044d734,g_hs_player_left_trigger_signature,Defines the query that checks for a left trigger press since the last action reset.
-0044d744,g_hs_player_right_trigger_signature,Defines the query that checks for a right trigger press since the last action reset.
+0044d734,g_hs_player_has_pressed_start_signature,Defines the query that checks for a press of Start since the last action reset.
+0044d744,g_hs_player_has_pressed_back_signature,Defines the query that checks for a press of Back since the last action reset.
 0044d754,g_hs_player_looking_up_signature,Defines the query that checks whether the current view pitch reaches the upward threshold.
 0044d764,g_hs_player_looking_down_signature,Defines the query that checks whether the current view pitch reaches the downward threshold.
-0044d774,g_hs_force_positive_yaw_signature,Defines the command that locks pitch and forces yaw input in the positive direction.
-0044d784,g_hs_force_negative_yaw_signature,Defines the command that locks pitch and forces yaw input in the negative direction.
-0044d794,g_hs_player_unlock_pitch_signature,Defines the command that removes both restrictions on pitch input.
-0044d7a4,g_hs_player_positive_zoom_signature,Defines the boolean query for positive zoom input since the last action reset.
-0044d7b4,g_hs_player_negative_zoom_signature,Defines the boolean query for negative zoom input since the last action reset.
+0044d774,g_hs_player_force_look_up_signature,Defines the command that locks turning and turns the view upward.
+0044d784,g_hs_player_force_look_down_signature,Defines the command that locks turning and turns the view downward.
+0044d794,g_hs_player_unlock_turning_signature,Defines the command that lets the player turn left and right again.
+0044d7a4,g_hs_player_has_pushed_stick_up_signature,Defines the query that checks whether the look stick was pushed up since the last action reset.
+0044d7b4,g_hs_player_has_pushed_stick_down_signature,Defines the query that checks whether the look stick was pushed down since the last action reset.
 0044d7c4,g_hs_no_operation_506_signature,"Holds the types of script command 506, which does nothing in this version of the game."
 0044d7d8,g_hs_no_operation_507_signature,"Holds the types of script command 507, which does nothing in this version of the game."
 0044d7e8,g_hs_bsp_switch_index_signature,Defines the script command that requests a structure BSP switch by short integer index.
@@ -783,7 +783,7 @@ address,name,description
 0044ddd0,g_hs_checkpoint_wait_signature,Defines the command that requests a checkpoint with no timeout on safety checks.
 0044dde0,g_hs_checkpoint_force_signature,Defines the command that requests a checkpoint without waiting for the usual safety checks.
 0044ddf0,g_hs_checkpoint_is_pending_signature,Defines the query that tests whether a map save or checkpoint request is pending.
-0044de00,g_hs_checkpoint_is_current_signature,Defines the query that compares the saved game time with the current tick.
+0044de00,g_hs_game_is_at_loaded_tick_signature,Defines the query that compares the tick restored by the last load with the current tick.
 0044de10,g_hs_no_operation_594_signature,"Holds the types of script command 594, which does nothing in this version of the game."
 0044de30,g_hs_sound_preload_signature,Defines the command that requests the first chunk of a sound.
 0044de44,g_hs_sound_play_multiple_signature,Defines the command that starts a given number of sound instances at the requested scale.
@@ -1041,8 +1041,8 @@ address,name,description
 0044f1d8,g_hs_interpolator_start_eased_signature,Defines the script call that starts a named interpolator with cosine easing.
 0044f1f0,g_hs_interpolator_stop_signature,Defines the script call that stops a named interpolator and returns its index.
 0044f204,g_hs_interpolator_resume_signature,Defines the script call that resumes a stopped interpolator and returns its index.
-0044f218,g_hs_interpolator_is_defined_signature,Defines the script call that records an interpolator name if found and always returns false.
-0044f22c,g_hs_interpolator_is_defined_alias,Provides a second script signature for the same boolean interpolator lookup.
+0044f218,g_hs_interpolator_select_for_toggle_signature,Defines the script call that records an interpolator name if found and always returns false.
+0044f22c,g_hs_interpolator_select_for_toggle_alias,Provides a second script signature for the same boolean interpolator lookup.
 0044f240,g_hs_interpolator_set_value_signature,Defines the script call that assigns a value to a named interpolator and marks it active.
 0044f254,g_hs_interpolator_current_value_signature,Defines the script call that reads the current interpolator value with optional curve evaluation.
 0044f268,g_hs_interpolator_start_value_signature,Defines the script call that reads the initial interpolator value with optional curve evaluation.
@@ -1067,12 +1067,12 @@ address,name,description
 0044f3e8,g_hs_object_reattach_children_signature,Defines the script command that moves child objects between attachment markers.
 0044f400,g_hs_vehicle_enable_spray_signature,Defines the script command that enables or disables vehicle ground spray.
 0044f414,g_hs_hud_message_once_signature,Defines the script command that shows an indexed HUD message once.
-0044f428,g_hs_hud_message_shown_signature,Defines the boolean script call that checks whether a HUD message has already appeared.
+0044f428,g_hs_campaign_modifier_is_active_signature,Defines the query that checks whether a campaign modifier is active.
 0044f43c,g_hs_sound_set_volumes_signature,Defines the script command that passes six global sound settings to the mixer.
 0044f458,g_hs_sound_reload_effects_signature,Defines the script command that reloads the sound effects image.
 0044f468,g_hs_cutscene_checkpoint_request_signature,Defines the script command that requests a checkpoint even during a cutscene.
 0044f478,g_hs_cutscene_revert_check_signature,Defines the script command that requires a readiness check before a cutscene revert.
-0044f488,g_hs_sound_cutscene_loops_signature,Defines the script command that permits or suppresses ambient sound loops during cutscenes.
+0044f488,g_hs_sound_cutscene_loop_details_signature,"Defines the script command that permits or suppresses the detail sounds of ambient loops during cutscenes."
 0044f49c,g_hs_screen_set_gamma_signature,Defines the script command that sets screen gamma to a value between zero and five.
 0044f4b0,g_hs_model_request_resources_signature,Defines the script command that requests resources for one or all sections of a render model.
 0044f4c4,g_hs_structure_request_resources_signature,Defines the script command that requests resources for a structure cluster or instance.
