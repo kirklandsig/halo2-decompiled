@@ -40,61 +40,80 @@ void port_shader_few_parts(int few)
 	port_shader_few = few;
 }
 
-uint32_t *port_shader_vertex(size_t *count)
+/* the output rows, their numbers in OUTPUTS and INTERFACE: how many. With port_shader_few the flat rows are left out (0),
+   and *record_vector is the output that has the index of the record's first vector in their place */
+static uint32_t port_vertex_outputs(struct port_spirv *s, uint32_t outputs[PORT_CORNER_VECTORS], uint32_t interface[],
+	uint32_t *record_vector)
 {
-	struct port_spirv s;
-	uint32_t outputs[PORT_CORNER_VECTORS], interface[PORT_CORNER_VECTORS + 2], function, i, n = 0, record_vector = 0;
-	uint32_t t_floats, t_block, p_block, p_float, p_in_int, corners, vertex_index;
-	uint32_t index, triangle, which, start, corner, record;
-	port_spirv_start(&s);
-
-	/* Declare the output rows, replacing the flat rows with the record's vector index when needed. */
+	uint32_t i, n = 0, p_out_int;
+	*record_vector = 0;
 	for (i = 0; i < PORT_CORNER_VECTORS; i++)
 	{
 		outputs[i] = 0;
 		if (port_shader_few && PORT_FLAT_ROW(i))
 			continue;
-		outputs[i] = port_declare(&s, s.p_out_vec4, STORAGE_OUTPUT);
+		outputs[i] = port_declare(s, s->p_out_vec4, STORAGE_OUTPUT);
 		interface[n++] = outputs[i];
 		if (i == 0)
-			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_BUILT_IN, BUILT_IN_POSITION);
+			PORT_OP(s, &s->notes, OP_DECORATE, outputs[i], DECORATION_BUILT_IN, BUILT_IN_POSITION);
 		else
-			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_LOCATION, i - 1);
+			PORT_OP(s, &s->notes, OP_DECORATE, outputs[i], DECORATION_LOCATION, i - 1);
 		if (PORT_FLAT_ROW(i))
-			PORT_OP(&s, &s.notes, OP_DECORATE, outputs[i], DECORATION_FLAT);
+			PORT_OP(s, &s->notes, OP_DECORATE, outputs[i], DECORATION_FLAT);
 	}
-	if (port_shader_few)
-	{
-		uint32_t p_out_int = port_new_id(&s);
-		PORT_OP(&s, &s.globals, OP_POINTER, p_out_int, STORAGE_OUTPUT, s.t_int);
-		record_vector = port_declare(&s, p_out_int, STORAGE_OUTPUT);
-		PORT_OP(&s, &s.notes, OP_DECORATE, record_vector, DECORATION_LOCATION, PORT_FEW_LOCATION);
-		PORT_OP(&s, &s.notes, OP_DECORATE, record_vector, DECORATION_FLAT);
-		interface[n++] = record_vector;
-	}
+	if (!port_shader_few)
+		return n;
+	p_out_int = port_new_id(s);
+	PORT_OP(s, &s->globals, OP_POINTER, p_out_int, STORAGE_OUTPUT, s->t_int);
+	*record_vector = port_declare(s, p_out_int, STORAGE_OUTPUT);
+	PORT_OP(s, &s->notes, OP_DECORATE, *record_vector, DECORATION_LOCATION, PORT_FEW_LOCATION);
+	PORT_OP(s, &s->notes, OP_DECORATE, *record_vector, DECORATION_FLAT);
+	interface[n++] = *record_vector;
+	return n;
+}
 
-	/* VertexIndex includes the draw's first vertex, so it indexes the buffer directly. */
-	p_in_int = port_new_id(&s);
-	PORT_OP(&s, &s.globals, OP_POINTER, p_in_int, STORAGE_INPUT, s.t_int);
-	vertex_index = port_declare(&s, p_in_int, STORAGE_INPUT);
-	PORT_OP(&s, &s.notes, OP_DECORATE, vertex_index, DECORATION_BUILT_IN, BUILT_IN_VERTEX_INDEX);
+/* VertexIndex: it includes the draw's first vertex, so it indexes the corners' buffer directly */
+static uint32_t port_vertex_index(struct port_spirv *s)
+{
+	uint32_t const p_in_int = port_new_id(s);
+	uint32_t vertex_index;
+	PORT_OP(s, &s->globals, OP_POINTER, p_in_int, STORAGE_INPUT, s->t_int);
+	vertex_index = port_declare(s, p_in_int, STORAGE_INPUT);
+	PORT_OP(s, &s->notes, OP_DECORATE, vertex_index, DECORATION_BUILT_IN, BUILT_IN_VERTEX_INDEX);
+	return vertex_index;
+}
+
+/* the corners' buffer: a block of floats, read only, set 0, binding 5. *p_float: a pointer to one of them */
+static uint32_t port_vertex_corners(struct port_spirv *s, uint32_t *p_float)
+{
+	uint32_t const t_floats = port_new_id(s), t_block = port_new_id(s), p_block = port_new_id(s);
+	uint32_t corners;
+	*p_float = port_new_id(s);
+	PORT_OP(s, &s->globals, OP_RUNTIME_ARRAY, t_floats, s->t_float);
+	PORT_OP(s, &s->notes, OP_DECORATE, t_floats, DECORATION_ARRAY_STRIDE, 4);
+	PORT_OP(s, &s->globals, OP_STRUCT, t_block, t_floats);
+	PORT_OP(s, &s->notes, OP_DECORATE, t_block, DECORATION_BUFFER_BLOCK);
+	PORT_OP(s, &s->notes, OP_MEMBER_DECORATE, t_block, 0, DECORATION_OFFSET, 0);
+	PORT_OP(s, &s->notes, OP_MEMBER_DECORATE, t_block, 0, DECORATION_NON_WRITABLE);
+	PORT_OP(s, &s->globals, OP_POINTER, p_block, STORAGE_UNIFORM, t_block);
+	PORT_OP(s, &s->globals, OP_POINTER, *p_float, STORAGE_UNIFORM, s->t_float);
+	corners = port_declare(s, p_block, STORAGE_UNIFORM);
+	PORT_OP(s, &s->notes, OP_DECORATE, corners, DECORATION_SET, 0);
+	PORT_OP(s, &s->notes, OP_DECORATE, corners, DECORATION_BINDING, 5);
+	return corners;
+}
+
+uint32_t *port_shader_vertex(size_t *count)
+{
+	struct port_spirv s;
+	uint32_t outputs[PORT_CORNER_VECTORS], interface[PORT_CORNER_VECTORS + 2], record_vector, n, i;
+	uint32_t vertex_index, corners, p_float, function;
+	uint32_t index, triangle, which, start, corner, record;
+	port_spirv_start(&s);
+	n = port_vertex_outputs(&s, outputs, interface, &record_vector);
+	vertex_index = port_vertex_index(&s);
 	interface[n++] = vertex_index;
-	/* the corners' buffer: a block of floats, read only, set 0, binding 5 */
-	t_floats = port_new_id(&s);
-	t_block = port_new_id(&s);
-	p_block = port_new_id(&s);
-	p_float = port_new_id(&s);
-	PORT_OP(&s, &s.globals, OP_RUNTIME_ARRAY, t_floats, s.t_float);
-	PORT_OP(&s, &s.notes, OP_DECORATE, t_floats, DECORATION_ARRAY_STRIDE, 4);
-	PORT_OP(&s, &s.globals, OP_STRUCT, t_block, t_floats);
-	PORT_OP(&s, &s.notes, OP_DECORATE, t_block, DECORATION_BUFFER_BLOCK);
-	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, t_block, 0, DECORATION_OFFSET, 0);
-	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, t_block, 0, DECORATION_NON_WRITABLE);
-	PORT_OP(&s, &s.globals, OP_POINTER, p_block, STORAGE_UNIFORM, t_block);
-	PORT_OP(&s, &s.globals, OP_POINTER, p_float, STORAGE_UNIFORM, s.t_float);
-	corners = port_declare(&s, p_block, STORAGE_UNIFORM);
-	PORT_OP(&s, &s.notes, OP_DECORATE, corners, DECORATION_SET, 0);
-	PORT_OP(&s, &s.notes, OP_DECORATE, corners, DECORATION_BINDING, 5);
+	corners = port_vertex_corners(&s, &p_float);
 	function = port_new_id(&s);
 	port_spirv_head(&s, SHADER_VERTEX, function, interface, (int)n);
 	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);

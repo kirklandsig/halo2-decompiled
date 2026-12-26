@@ -43,32 +43,11 @@ void port_level_trail_keep(DWORD data)
 	}
 }
 
-/* the device's states as contrail_set_shader sets them */
-void port_level_trail_states(struct port_level_trail const *one, struct D3DBaseTexture *headers)
+/* a trail's pixel program: its colour and alpha, a bright core where it is drawn twice, and its fade along its length */
+static void port_level_trail_program(struct port_level_trail const *one, D3DPIXELSHADERDEF *p)
 {
-	/* Source factor, destination factor and operation for the first ten
-	   modes of render_state_set_blend_mode. */
-	static DWORD const blends[10][3] = {
-		{0x302, 0x303, 0x8006}, {0x306, 0, 0x8006}, {0x306, 0x300, 0x8006},
-		{1, 1, 0x8006}, {1, 1, 0x800b}, {1, 1, 0x8007}, {1, 1, 0x8008},
-		{1, 0x303, 0x8006}, {0x8001, 0x8002, 0x8006}, {0x8002, 0x8001, 0x8006}};
-	D3DPIXELSHADERDEF *p = &port_graphics.pixel_shader_program;
-	struct D3DPixelContainer *header = (struct D3DPixelContainer *)&headers[0];
 	/* The bright core takes three colour stages. A plain trail takes one. */
-	int fade_stage = one->twice ? 3 : 1, i;
-	DWORD *s = D3D__TextureState[0];
-	D3D__RenderState[D3DRS_ZENABLE] = 2;
-	D3D__RenderState[D3DRS_ZFUNC] = 0x203;
-	D3D__RenderState[D3DRS_ZWRITEENABLE] = 0;
-	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
-	D3D__RenderState[D3DRS_ALPHABLENDENABLE] = 1;
-	D3D__RenderState[D3DRS_SRCBLEND] = blends[one->blend][0];
-	D3D__RenderState[D3DRS_DESTBLEND] = blends[one->blend][1];
-	D3D__RenderState[D3DRS_BLENDOP] = blends[one->blend][2];
-	D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x10101u;
-	D3D__RenderState[D3DRS_FOGENABLE] = 0;
-	D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 0;
-	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
+	int const fade_stage = one->twice ? 3 : 1;
 	memset(p, 0, sizeof(*p));
 	p->PSTextureModes = 1;
 	p->PSAlphaInputs[0] = 0x18202015;
@@ -111,10 +90,14 @@ void port_level_trail_states(struct port_level_trail const *one, struct D3DBaseT
 	p->PSCombinerCount = (DWORD)fade_stage + 1;
 	p->PSFinalCombinerInputsABCD = 0xc;
 	p->PSFinalCombinerInputsEFG = 0x1c00;
-	port_graphics.has_pixel_shader_program = 1;
+}
 
-	/* Clear the previous pass's textures and bind the trail's header
-	   at stage 0. Building the shape requires no bitmap pixels. */
+/* the trail's bitmap alone on stage 0, and how it is filtered. A shape needs its header alone, no texels */
+static void port_level_trail_texture(struct port_level_trail const *one, struct D3DBaseTexture *headers)
+{
+	struct D3DPixelContainer *header = (struct D3DPixelContainer *)&headers[0];
+	DWORD *s = D3D__TextureState[0];
+	int i;
 	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
 	{
 		memset(&headers[i], 0, sizeof(headers[i]));
@@ -133,4 +116,30 @@ void port_level_trail_states(struct port_level_trail const *one, struct D3DBaseT
 	s[D3DTSS_MAXMIPLEVEL] = 0;
 	s[D3DTSS_MAXANISOTROPY] = 0;
 	s[D3DTSS_COLORSIGN] = 0;
+}
+
+/* the device's states as contrail_set_shader sets them */
+void port_level_trail_states(struct port_level_trail const *one, struct D3DBaseTexture *headers)
+{
+	/* Source factor, destination factor and operation for the first ten
+	   modes of render_state_set_blend_mode. */
+	static DWORD const blends[10][3] = {
+		{0x302, 0x303, 0x8006}, {0x306, 0, 0x8006}, {0x306, 0x300, 0x8006},
+		{1, 1, 0x8006}, {1, 1, 0x800b}, {1, 1, 0x8007}, {1, 1, 0x8008},
+		{1, 0x303, 0x8006}, {0x8001, 0x8002, 0x8006}, {0x8002, 0x8001, 0x8006}};
+	D3D__RenderState[D3DRS_ZENABLE] = 2;
+	D3D__RenderState[D3DRS_ZFUNC] = 0x203;
+	D3D__RenderState[D3DRS_ZWRITEENABLE] = 0;
+	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
+	D3D__RenderState[D3DRS_ALPHABLENDENABLE] = 1;
+	D3D__RenderState[D3DRS_SRCBLEND] = blends[one->blend][0];
+	D3D__RenderState[D3DRS_DESTBLEND] = blends[one->blend][1];
+	D3D__RenderState[D3DRS_BLENDOP] = blends[one->blend][2];
+	D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x10101u;
+	D3D__RenderState[D3DRS_FOGENABLE] = 0;
+	D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 0;
+	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
+	port_level_trail_program(one, &port_graphics.pixel_shader_program);
+	port_graphics.has_pixel_shader_program = 1;
+	port_level_trail_texture(one, headers);
 }

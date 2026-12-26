@@ -2,6 +2,45 @@
    to the memory.
    Part of graphics_vulkan.c. */
 
+/* a target's image under a view of its own for reads in the format of S (FORMAT: its linear twin); the image stays the
+   target's. Format 0x1e reads its alpha as 1. NULL without room for it */
+static struct port_vulkan_texture *port_vk_target_view(struct port_sampler const *s, struct port_vulkan_image *held,
+	uint64_t draw, DWORD format)
+{
+	struct port_vulkan_texture *texture = port_vk_texture_room(0, draw);
+	VkImageViewCreateInfo view_info;
+	if (!texture)
+		return NULL;
+	memset(texture, 0, sizeof(*texture));
+	memset(&view_info, 0, sizeof(view_info));
+	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	view_info.image = held->image;
+	view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	view_info.format = VK_FORMAT_B8G8R8A8_UNORM;
+	if (format == 0x1e)
+		view_info.components.a = VK_COMPONENT_SWIZZLE_ONE;
+	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	view_info.subresourceRange.levelCount = 1;
+	view_info.subresourceRange.layerCount = 1;
+	if (port_vk_create_view(&view_info, &texture->view) != VK_SUCCESS)
+	{
+		texture->view = VK_NULL_HANDLE;
+		return NULL;
+	}
+	texture->used = 1;
+	texture->filled = 1;
+	texture->target = held;
+	texture->image = held->image;
+	texture->bits = s->bits;
+	texture->format = s->format;
+	texture->width = s->width;
+	texture->height = s->height;
+	texture->pitch = s->pitch;
+	texture->size = s->size;
+	texture->levels = 1;
+	return texture;
+}
+
 /* The texture for a target that the game reads, or NULL where S is no target's texture or the card cannot read it so. It
    has to be the target's whole surface, read as raw depths for a shadow map or as colors:
 
@@ -16,7 +55,6 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 {
 	struct port_vulkan_image *held = port_vk_image_at(s->physical);
 	struct port_vulkan_texture *texture = NULL;
-	VkImageViewCreateInfo view_info;
 	DWORD format = port_format_linear_of(s->format);
 	int i;
 	/* a shadow map: a depth target read through the shadow compare, whose depths port_vk_texture_of asks
@@ -57,44 +95,12 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 	if (held->physical == drawing)
 		return port_vk_target_snapshot(s, held, draw, format);
 
-	/* the view of the image that an earlier read in this format made, or a new one; the image stays the
-	   target's. Format 0x1e reads its alpha as 1 */
+	/* the view that an earlier read in this format made, or a new one */
 	for (i = 0; i < port_vk_texture_top && !texture; i++)
 		if (port_vk_textures[i].used && port_vk_textures[i].target == held && port_vk_textures[i].format == s->format)
 			texture = &port_vk_textures[i];
-	if (!texture)
-	{
-		texture = port_vk_texture_room(0, draw);
-		if (!texture)
-			return NULL;
-		memset(texture, 0, sizeof(*texture));
-		memset(&view_info, 0, sizeof(view_info));
-		view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-		view_info.image = held->image;
-		view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-		view_info.format = VK_FORMAT_B8G8R8A8_UNORM;
-		if (format == 0x1e)
-			view_info.components.a = VK_COMPONENT_SWIZZLE_ONE;
-		view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		view_info.subresourceRange.levelCount = 1;
-		view_info.subresourceRange.layerCount = 1;
-		if (port_vk_create_view(&view_info, &texture->view) != VK_SUCCESS)
-		{
-			texture->view = VK_NULL_HANDLE;
-			return NULL;
-		}
-		texture->used = 1;
-		texture->filled = 1;
-		texture->target = held;
-		texture->image = held->image;
-		texture->bits = s->bits;
-		texture->format = s->format;
-		texture->width = s->width;
-		texture->height = s->height;
-		texture->pitch = s->pitch;
-		texture->size = s->size;
-		texture->levels = 1;
-	}
+	if (!texture && !(texture = port_vk_target_view(s, held, draw, format)))
+		return NULL;
 	/* what the game wrote into its memory goes to the image first */
 	if (!port_vk_bring_memory(held) || !port_vk_begin())
 		return NULL;

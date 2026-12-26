@@ -224,6 +224,77 @@ static void port_vk_draw_set(struct port_vk_draw const *draw, VkRect2D const *sc
 	}
 }
 
+/* the images the draw writes and reads, each in the layout that needs */
+static void port_vk_draw_layouts(struct port_vk_draw const *draw)
+{
+	int stage;
+	if (draw->image)
+		port_vk_layout(draw->image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+	if (draw->depth)
+		port_vk_layout(draw->depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+	/* (a copy of a target read as a texture may have moved it since) */
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		if (draw->textures[stage] && draw->textures[stage]->target)
+			port_vk_layout(draw->textures[stage]->target, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+}
+
+/* the draw's constants, beside those of the draw before, for port_vk_held_takes to compare */
+static void port_vk_draw_uniforms(struct port_vk_draw const *draw)
+{
+	float *uniforms;
+	port_vk_uniforms_now ^= 1;
+	uniforms = port_vk_uniforms[port_vk_uniforms_now];
+	port_vk_pixel_uniforms(draw->pixel, draw->textures, uniforms);
+	if (port_vk_light)
+		port_vk_light_numbers(draw->pixel, &draw->shape, draw->textures, uniforms);
+	if (draw->shape.stipple)
+		memcpy(uniforms + 4 * PORT_U_STIPPLE, draw->stipple, sizeof(draw->stipple));
+}
+
+/* SOME of the draw's triangles from number FIRST on, their corners written AT these bytes of the part. How many
+   triangles that made: the lighter way may make two of one */
+static unsigned port_vk_draw_corners(struct port_vk_draw const *draw, struct port_vk_recording *recording, unsigned first,
+	unsigned some, size_t at)
+{
+	float *corners = port_vk_vertex_floats + (PORT_VK_PART * PORT_VULKAN_VERTEX_BYTES + at) / sizeof(float);
+	struct port_triangle const *triangles = draw->triangles ? draw->triangles + first : NULL;
+	unsigned const (*places)[3] = draw->places ? draw->places + first : NULL;
+	if (port_vk_light)
+		return port_vk_record_lights(draw->pixel, triangles, draw->vertices, places, some, corners);
+	if (triangles)
+		port_vk_record_triangles(recording, triangles, some, corners, at / sizeof(float));
+	else
+		port_vk_record_places(recording, draw->vertices, places, some, corners, at / sizeof(float));
+	return some;
+}
+
+/* a command of its own begun for the draw, of COUNT corners from number FIRST_VERTEX on. It is held back for the draws
+   like it that may follow; one that a visibility test counts goes at once, between its query's two ends */
+static void port_vk_draw_command(struct port_vk_draw const *draw, VkRect2D const *scissor, VkDescriptorSet const *set,
+	uint32_t first_vertex, uint32_t count)
+{
+	int const query = port_vk_query_reserve(draw->serial);
+	int stage;
+	port_vk_pass_on(draw->image, draw->depth);
+	port_vk_held_give();
+	port_vk_draw_set(draw, scissor);
+	vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pixel_layout, 0, 1, set, 0, NULL);
+	if (query >= 0)
+		vkCmdBeginQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query,
+			port_vk_query_precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
+	port_vk_held.first = first_vertex;
+	port_vk_held.count = count;
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+	{
+		port_vk_held.views[stage] = draw->textures[stage] ? draw->textures[stage]->view : VK_NULL_HANDLE;
+		port_vk_held.samplers[stage] = draw->samplers[stage];
+	}
+	if (query >= 0 || !port_vk_merging)
+		port_vk_held_give();
+	if (query >= 0)
+		vkCmdEndQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query);
+}
+
 /* the draw's triangles from number FIRST on, as many as the corners' buffer
    has room for: their corners written and the command recorded, or added to
    the one held back (like_draws.h). Returns how many. 0 where the rings or
@@ -240,37 +311,19 @@ static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_rec
 	/* (the lighter way may make two triangles of one) */
 	size_t const room = at < limit ? (limit - at) / triangle_bytes / (port_vk_light ? 2 : 1) : 0;
 	unsigned const some = draw->count - first > room ? (unsigned)room : draw->count - first;
-	unsigned written = some;
 	uint32_t const first_vertex = (uint32_t)(3 * (at / triangle_bytes));
-	VkRect2D scissor;
+	VkRect2D const scissor = { { (int32_t)draw->x0, (int32_t)draw->y0 }, { draw->x1 - draw->x0, draw->y1 - draw->y0 } };
 	VkDescriptorSet set;
-	float *corners;
-	int stage, query, merged;
+	unsigned written;
+	int merged;
 	if (draw->serial && port_vk_queries_full())
 		return port_vk_flush(PORT_DRAIN_QUERIES) && port_vk_begin() ? 0 : -1;
 	if (room == 0 || port_vk_uniform_used >= PORT_VULKAN_UNIFORM_SLOTS)
 		return port_vk_ring_turn() && port_vk_begin() ? 0 : -1;
 	/* the layouts first: a change of one closes the pass and gives the
 	   command held back */
-	if (draw->image)
-		port_vk_layout(draw->image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
-	if (draw->depth)
-		port_vk_layout(draw->depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-	/* (a copy of a target read as a texture may have moved it since) */
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-		if (draw->textures[stage] && draw->textures[stage]->target)
-			port_vk_layout(draw->textures[stage]->target, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-	scissor.offset.x = (int32_t)draw->x0;
-	scissor.offset.y = (int32_t)draw->y0;
-	scissor.extent.width = draw->x1 - draw->x0;
-	scissor.extent.height = draw->y1 - draw->y0;
-	/* its constants, and whether it goes into the command held back */
-	port_vk_uniforms_now ^= 1;
-	port_vk_pixel_uniforms(draw->pixel, draw->textures, port_vk_uniforms[port_vk_uniforms_now]);
-	if (port_vk_light)
-		port_vk_light_numbers(draw->pixel, &draw->shape, draw->textures, port_vk_uniforms[port_vk_uniforms_now]);
-	if (draw->shape.stipple)
-		memcpy(port_vk_uniforms[port_vk_uniforms_now] + 4 * PORT_U_STIPPLE, draw->stipple, sizeof(draw->stipple));
+	port_vk_draw_layouts(draw);
+	port_vk_draw_uniforms(draw);
 	merged = !draw->serial && port_vk_held_takes(draw->pipeline, &scissor, draw->blend_color, draw->stencil, draw->image,
 		draw->depth, draw->textures, draw->samplers, first_vertex);
 	if (!merged && !port_vk_pixel_set(draw->textures, draw->samplers, draw->image ? draw->image->view : VK_NULL_HANDLE,
@@ -280,43 +333,16 @@ static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_rec
 		port_vk_uniforms_now ^= 1;
 		return -1;
 	}
-	corners = port_vk_vertex_floats + (PORT_VK_PART * PORT_VULKAN_VERTEX_BYTES + at) / sizeof(float);
-	if (port_vk_light)
-		written = port_vk_record_lights(draw->pixel, draw->triangles ? draw->triangles + first : NULL, draw->vertices,
-			draw->places ? draw->places + first : NULL, some, corners);
-	else if (draw->triangles)
-		port_vk_record_triangles(recording, draw->triangles + first, some, corners, at / sizeof(float));
-	else
-		port_vk_record_places(recording, draw->vertices, draw->places + first, some, corners, at / sizeof(float));
+	written = port_vk_draw_corners(draw, recording, first, some, at);
 	port_vk_vertex_used = at + (size_t)written * triangle_bytes;
 	if (merged)
 	{
 		port_vk_held.count += written * 3;
 		port_vk_merge_counts[1]++;
 		port_vk_merge_counts[2] += written;
-		return (int)some;
 	}
-	query = port_vk_query_reserve(draw->serial);
-	port_vk_pass_on(draw->image, draw->depth);
-	port_vk_held_give();
-	port_vk_draw_set(draw, &scissor);
-	vkCmdBindDescriptorSets(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pixel_layout, 0, 1, &set, 0, NULL);
-	if (query >= 0)
-		vkCmdBeginQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query,
-			port_vk_query_precise ? VK_QUERY_CONTROL_PRECISE_BIT : 0);
-	/* the draw command is held back for the draws like it that may follow;
-	   one with a query goes at once */
-	port_vk_held.first = first_vertex;
-	port_vk_held.count = written * 3;
-	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
-	{
-		port_vk_held.views[stage] = draw->textures[stage] ? draw->textures[stage]->view : VK_NULL_HANDLE;
-		port_vk_held.samplers[stage] = draw->samplers[stage];
-	}
-	if (query >= 0 || !port_vk_merging)
-		port_vk_held_give();
-	if (query >= 0)
-		vkCmdEndQuery(port_vk_commands, port_vk_query_pool, (uint32_t)query);
+	else
+		port_vk_draw_command(draw, &scissor, &set, first_vertex, written * 3);
 	return (int)some;
 }
 
