@@ -1491,6 +1491,7 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 
 	if (weapon_index != NONE)
 	{
+		// Each hand has its own toss marker when dual wielding.
 		if (!primary)
 		{
 			drop_mode = _drop_offhand;
@@ -1507,6 +1508,7 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 			select_next = !request->drop_weapon.leave_hand_empty;
 		}
 
+		// The matching weapon in the other hand keeps the better battery.
 		long other_weapon_index = unit_action_pool_hand_weapon_get(other_hand_pool, unit_index, primary != false);
 
 		if (other_weapon_index != NONE &&
@@ -1514,6 +1516,7 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 		{
 			weapon_merge_ammunition(other_weapon_index, weapon_index);
 		}
+		// Dropping one weapon can interrupt actions in both hands.
 		unit_action_interrupt(unit_index, _unit_request_weapon_switch);
 		unit_action_interrupt(unit_index, _unit_request_offhand_weapon_switch);
 		unit_action_interrupt(unit_index, _unit_request_reload_0);
@@ -1524,6 +1527,7 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 		unit_remove_weapon_from_slot(unit_index, slot, drop_mode, select_next);
 		unit_action_draw_weapon(unit_index, _string_id_current, false, false, primary);
 
+		// The next pickup of this weapon starts a fresh HUD count.
 		if (unit_get_player_index(unit_index) != NONE)
 		{
 			long user_index = player_get_user_index(unit_get_player_index(unit_index));
@@ -1845,6 +1849,7 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 			long animation_name = NONE;
 			bool airborne = false;
 
+			// The rising attack takes priority even in midair.
 			if (unit->object_type == _object_kind_biped)
 				airborne = biped_is_airborne(unit_index);
 			if (state_name == _animation_rising)
@@ -1874,6 +1879,7 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
 				}
 			}
 
+			// Without a heading, an unattached attacker can turn toward its aim.
 			if (unit_action_play_facing_animation(unit_index, animation_name, true, request->melee_animation.has_melee_facing ? &request->melee_animation.facing : NULL, NULL))
 			{
 				if (TEST_FIELD_BIT((definition->unit.flags >> _unit_melee_grounded_death_bit) & 1))
@@ -2007,6 +2013,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 		}
 		else if (mode == _melee_strike)
 		{
+			// A random weapon strike takes priority over starting a combo.
 			if (weapon_index != NONE)
 			{
 				s_unit_action_melee_animation const *animation = unit_action_choose_melee_animation(weapon_index);
@@ -2715,6 +2722,7 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_
 		for (occupant = (s_unit_record *)attached_unit_iterator_next(&iterator); occupant;
 			occupant = (s_unit_record *)attached_unit_iterator_next(&iterator))
 		{
+			// The actor can only displace a hostile rider.
 			if (iterator.seat_index == seat_index)
 			{
 				s_unit_record *target_rider = (s_unit_record *)object_try_get(iterator.unit_index, k_object_unit_mask);
@@ -2731,6 +2739,7 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short seat_
 			}
 			else if (iterator.seat_index != NONE)
 			{
+				// A player can block boarding even before starting to board.
 				s_unit_seat_definition *seat = VEHICLE_SEAT_AT(parent_unit_tag, iterator.seat_index);
 
 				if (TEST_FIELD_BIT((seat->flag_bits >> _seat_boarding_bit) & 1) && seat->boarding_target_seat == seat_index &&
@@ -3153,6 +3162,7 @@ bool __stdcall unit_action_take_cover(long unit_index, s_unit_request *request)
 
 		if (variant != _cover_from_pose && UNIT_ACTIONS_GET(unit)->pose_mode != _unit_pose_peek)
 		{
+			// A new cover pose uses the requested position and facing.
 			point = cover_request->point;
 			facing = cover_request->facing;
 			entry_animation = _animation_enter;
@@ -3173,6 +3183,7 @@ bool __stdcall unit_action_take_cover(long unit_index, s_unit_request *request)
 		}
 		else
 		{
+			// The current peek selects the matching idle cover pose.
 			object_get_world_position(unit_index, &point);
 			unit_action_seat_facing_get(unit, &facing);
 			entry_animation = _animation_idle;
@@ -3222,6 +3233,7 @@ bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *requ
 
 		if (variant != _cover_from_pose && UNIT_ACTIONS_GET(unit)->pose_mode != _unit_pose_cover)
 		{
+			// A new peek uses the requested position and facing.
 			point = cover_request->point;
 			facing = cover_request->facing;
 			entry_animation = _animation_enter;
@@ -3242,6 +3254,7 @@ bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *requ
 		}
 		else
 		{
+			// The current cover pose selects the matching idle peek.
 			object_get_world_position(unit_index, &point);
 			unit_action_seat_facing_get(unit, &facing);
 			entry_animation = _animation_idle;

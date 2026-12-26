@@ -591,6 +591,7 @@ void __stdcall unit_animation_pull_limbs_to_object(long object_index, long targe
 			for (;;)
 			{
 				bool found;
+				// Only weapon grips take the weapon class into account.
 				if (alternate)
 					found = state->pairs_iterate(iterator);
 				else
@@ -602,6 +603,7 @@ void __stdcall unit_animation_pull_limbs_to_object(long object_index, long targe
 				}
 				if (!found)
 					break;
+				// A missing target leaves the node available for another pair.
 				long target_name = iterator->target_marker_name;
 				if (target_name != NONE && target_name && iterator->marker_name != NONE && iterator->marker_name)
 				{
@@ -878,6 +880,7 @@ void unit_animation_find_overlays(long unit_index)
 			raised_set = _animation_aim_raised;
 			lowered_set = _animation_aim_lowered;
 			break;
+		// Attached units skip both aiming poses during entry and exit.
 		case _animation_exit:
 		case _animation_enter:
 			if (unit->parent_index == NONE)
@@ -1276,6 +1279,7 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 
 		if (graph)
 		{
+			// A missing clip leaves the current scripted animation alone.
 			c_animation_in_graph first_id = graph->animation_by_name(animation_name);
 			if (first_id.index == NONE)
 				goto return_play_result;
@@ -1285,6 +1289,7 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 			s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 			s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 
+			// The previous script releases the unit before the graph changes.
 			unit_end_scripted_animation(unit_index, _string_id_current);
 			if (state->graph_tag_index != animation_graph_index &&
 				!state->initialize(animation_graph_index, definition->model_tag_index, true))
@@ -1292,6 +1297,7 @@ bool unit_animation_play_from_graph(long animation_graph_index, long unit_index,
 				goto return_play_result;
 			}
 
+			// Playback uses the clip from the unit's active graph.
 			c_animation_in_graph animation_id = GRAPH_GET(state->graph_tag_index)->animation_by_name(animation_name);
 			unit_animation_reset(unit_index);
 
@@ -1423,6 +1429,7 @@ bool unit_animation_can_hold_weapon(long unit_index)
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
+	// Only these actions let the unit keep its grip.
 	switch (control->action_channel.set_id)
 	{
 	case NONE:
@@ -1457,6 +1464,7 @@ bool unit_animation_can_hold_weapon(long unit_index)
 		result = false;
 		break;
 	}
+	// The base animation can still prevent a grip.
 	if (unit_animation_is_seat_entry(unit_index))
 		result = false;
 	else
@@ -1564,6 +1572,7 @@ bool __stdcall unit_animation_blocks_new_action(long unit_index)
 		case _animation_on_live_biped:
 			result = !interruptible;
 			break;
+		// Weapon timers decide when players can interrupt these actions.
 		case _animation_melee:
 		case _animation_draw:
 		case _animation_melee_rising:
@@ -1631,6 +1640,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 	byte cleared = false;
 	bool weapons_ready = cleared;
 	bool interruptible = cleared;
+	// A busy offhand weapon can delay a player's next action.
 	if (unit->player_index != NONE)
 	{
 		long first = unit_action_pool_hand_weapon_get(first_objects, unit_index, _unit_hand_primary);
@@ -1677,6 +1687,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 			if (requested != _animation_hard_flinch)
 				result = interruptible;
 			break;
+		// Melee and draw animations yield when the player's weapons are ready.
 		case _animation_melee:
 		case _animation_draw:
 		case _animation_melee_rising:
@@ -1699,6 +1710,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 			result = interruptible;
 			break;
 		case _animation_hard_flinch:
+			// A hard flinch gives way immediately to death or landing.
 			switch (requested)
 			{
 			case _animation_indexed_death:
@@ -1733,6 +1745,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 		case _animation_evade_right:
 			result = interruptible;
 			break;
+		// The caller decides whether these poses can return to idle.
 		case _animation_open:
 		case _animation_close:
 		case _animation_squad_spawn:
@@ -1780,6 +1793,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 			break;
 		}
 		break;
+	// Melee and grenade overlays still allow movement and landings.
 	case _animation_melee:
 	case _animation_melee_rising:
 	case _animation_melee_variant_1:
