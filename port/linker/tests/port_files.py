@@ -430,11 +430,11 @@ def windows_commands_of(link, mode, out):
 
 def check_hostfp_windows(link, out):
     """The same for the Windows program's three commands: the compiler layer's, the runtime's and the other port files'. Those
-    of the files that call the C library end with WINDOWS_C_LIBRARY_FLAGS."""
+    of the files that call the C library end with WINDOWS_C_FLAGS."""
     folder, faults, flags = fresh(out / "hostfp-windows"), [], list(link.HOST_FP_FLAGS)
     (sse, owners), (plain, _) = (windows_commands_of(link, mode, folder) for mode in ("sse", "folder"))
     for kind, own in owners.items():
-        library = [] if kind == "layer" else list(link.WINDOWS_C_LIBRARY_FLAGS)
+        library = [] if kind == "layer" else list(link.WINDOWS_C_FLAGS)
         named = any(f.startswith(("-mfpmath=", "-mno-sse")) for f in own)
         for mode, got, want in (("sse", sse, own if named else own + [f for f in flags if f not in own]), ("folder", plain, own)):
             if got.get(kind) != want + library:

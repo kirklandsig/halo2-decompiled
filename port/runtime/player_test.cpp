@@ -17,8 +17,8 @@
    - say, note: a line for the player, with and without a message;
    - window: the game's window cannot be opened;
    - hold: the game's begin, and the end once the standard input ends;
-   - crash, crash-library, crash-nowhere, crash-thread, divide, abort: the
-     ends by a fault; with PORT_TEST_HANDLER the program has its own handler
+   - crash, crash-library, crash-driver, crash-nowhere, crash-thread, divide,
+     abort: the ends by a fault; with PORT_TEST_HANDLER the program has its own handler
      of a bad address, put in before the runtime's. */
 
 #include "test.h"
@@ -197,6 +197,19 @@ static __declspec(noinline) void call_library()
 	g_never = length(no_text);
 }
 
+/* the same with the register of the frame pointer in use for something else, as in a graphics driver, and with as many
+   frames above it as CALLS */
+static __declspec(noinline) void call_driver(int calls)
+{
+	unsigned int (__cdecl *volatile length)(const char *) = strlen;
+	g_frame = __builtin_frame_address(0);
+	if (calls > 1)
+		call_driver(calls - 1);
+	else
+		__asm__ volatile("pushl $0\n\tmovl $16, %%ebp\n\tcall *%0" : : "a"(length) : "memory");
+	g_frame = NULL; /* so that the call is no jump */
+}
+
 static void ends()
 {
 	volatile int zero = 0;
@@ -212,6 +225,12 @@ static void ends()
 		printf("library at 0x%08lx\ncalled in 0x%08lx\n", (unsigned long)library[1], (unsigned long)call_library);
 		fflush(NULL);
 		call_library();
+	}
+	if (mode_is("crash-driver"))
+	{
+		printf("called in 0x%08lx\n", (unsigned long)call_driver);
+		fflush(NULL);
+		call_driver(4);
 	}
 	if (mode_is("crash-nowhere"))
 	{

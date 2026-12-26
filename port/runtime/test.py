@@ -129,6 +129,7 @@ FAMILIES = [
     ("the names Windows's system libraries also export", "namesakes_test.cpp"),
     ("the fix-up of SSE instructions at unaligned addresses", "sse_fixup_test.cpp"),
     ("the fix-up where Linux refuses its calls", "linux/sse_refused_test.c"),
+    ("who called the place of a crash", "crash_frames_test.cpp"),
     ("a start with no terminal", "player_test.cpp"),
     ("the log's length", "log_test.cpp"),
     ("the player's settings file", "settings_file_test.cpp"),

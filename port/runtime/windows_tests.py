@@ -49,6 +49,7 @@ FAMILIES = [
     ("the game's task queue and file tasks", "game_async_test.cpp"),
     ("gamepads (the system's gamepad library)", "gamepad_windows_test.cpp"),
     ("the fix-up of SSE instructions at unaligned addresses", "sse_fixup_test.cpp"),
+    ("who called the place of a crash", "crash_frames_test.cpp"),
 ]
 
 

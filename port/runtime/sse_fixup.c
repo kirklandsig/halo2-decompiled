@@ -152,12 +152,12 @@
 #include <unistd.h>
 #endif
 
+#include "crash_frames.h"
 #include "host_faults.h"
 #include "host_settings.h"
 
 #define PORT_SSE_PLACES 64       /* the places kept and reported */
 #define PORT_SSE_CALLERS 8       /* callers a place's report names at most */
-#define PORT_SSE_FRAME_SPAN 0x100000 /* how far above a frame the next one may lie */
 
 /* ---- the instructions ---- */
 
@@ -618,70 +618,60 @@ static int port_sse_new_place(uint32_t at)
 	return 0;
 }
 
-/* The program's own image: on Linux its code (from the start of the
-   executable to the end of its text, which the linker defines when asked);
+/* The program's own code, for the callers: on Linux from the start of the
+   executable to the end of its text, which the linker defines when asked;
    on Windows the whole image (its base and the size its header gives).
-   Both ends left untouched when the image bounds are unknown. */
+   Its end stays 0 when it is not known. */
 #ifdef _WIN32
 extern char __ImageBase[] __attribute__((weak));
 
-static void port_sse_image(uint32_t *start, uint32_t *end)
+static struct port_program_code port_sse_program(void)
 {
+	struct port_program_code program = {0, 0, port_sse_read};
 	const unsigned char *base = (const unsigned char *)__ImageBase;
 	uint32_t header;
 	if (!base || base[0] != 'M' || base[1] != 'Z')
-		return;
+		return program;
 	header = port_sse_word(base + 0x3c);
 	if (base[header] != 'P' || base[header + 1] != 'E')
-		return;
-	*start = (uint32_t)(uintptr_t)base;
-	*end = *start + port_sse_word(base + header + 0x50);
+		return program;
+	program.start = (uint32_t)(uintptr_t)base;
+	program.end = program.start + port_sse_word(base + header + 0x50);
+	return program;
 }
 #else
 extern char __executable_start[] __attribute__((weak));
 extern char etext[] __attribute__((weak));
 
-static void port_sse_image(uint32_t *start, uint32_t *end)
+static struct port_program_code port_sse_program(void)
 {
-	if (!__executable_start || !etext)
-		return;
-	*start = (uint32_t)(uintptr_t)__executable_start;
-	*end = (uint32_t)(uintptr_t)etext;
+	struct port_program_code program = {0, 0, port_sse_read};
+	if (__executable_start && etext)
+	{
+		program.start = (uint32_t)(uintptr_t)__executable_start;
+		program.end = (uint32_t)(uintptr_t)etext;
+	}
+	return program;
 }
 #endif
 
-/* "; callers" and the callers found from the frame pointer frame: the
-   frame pointer chain, where each frame holds the one above it and the
-   return address; a link must be 4-byte aligned and lie above the one
-   before it, within PORT_SSE_FRAME_SPAN. A return address outside the
-   program's image (the host's libraries, or a word of a function that
-   keeps no frame pointer) is left out when the image bounds are known. Every word is read through
-   port_sse_read, so a chain into memory that is not there ends the walk
-   and faults nowhere (the stack overflow's report, below, walks a stack
-   whose last page is gone) */
-static void port_sse_put_callers(struct port_sse_line *line, uint32_t frame)
+/* "; callers" and the callers along the frames (crash_frames.h: stack 0 for a
+   line that is no crash's). Every word is read through port_sse_read, so
+   frames that lead to memory that is not there end the walk and fault nowhere
+   (the stack overflow's report, below, walks a stack whose last page is gone) */
+static void port_sse_put_callers(struct port_sse_line *line, uint32_t stack, uint32_t frame)
 {
-	uint32_t image_start = 0, image_end = 0;
-	int callers = 0, links = 0;
+	const struct port_program_code program = port_sse_program();
+	uint32_t callers[PORT_SSE_CALLERS];
+	const int found = port_crash_callers(&program, stack, frame, callers, PORT_SSE_CALLERS);
+	int i;
 	port_sse_put(line, "; callers");
-	port_sse_image(&image_start, &image_end);
-	while (callers < PORT_SSE_CALLERS && links < 2 * PORT_SSE_CALLERS && frame && (frame & 3) == 0)
+	for (i = 0; i < found; i++)
 	{
-		uint32_t words[2];
-		if (!port_sse_read(frame, words, sizeof(words)))
-			break;
-		links++;
-		if (image_end == 0 || (words[1] >= image_start && words[1] < image_end))
-		{
-			port_sse_put(line, " ");
-			port_sse_put_hex(line, words[1]);
-			callers++;
-		}
-		if (words[0] <= frame || words[0] - frame > PORT_SSE_FRAME_SPAN)
-			break;
-		frame = words[0];
+		port_sse_put(line, " ");
+		port_sse_put_hex(line, callers[i]);
 	}
-	if (callers == 0)
+	if (found == 0)
 		port_sse_put(line, " (none found)");
 }
 
@@ -703,7 +693,7 @@ static void port_sse_made(uint32_t at, const struct port_sse_move *move, uint32_
 		port_sse_put_number(&line, move->xmm);
 		port_sse_put(&line, "), made unaligned; move ");
 		port_sse_put_number(&line, total);
-		port_sse_put_callers(&line, frame);
+		port_sse_put_callers(&line, 0, frame);
 		port_sse_say(&line);
 	}
 	if (total >= 1000)
@@ -893,7 +883,6 @@ static int port_sse_fix(ucontext_t *state)
 
 #define PORT_FAULT_STACK_LEAST 0x10000u   /* an alternate stack's bytes, at least */
 #define PORT_FAULT_THREADS 256            /* the threads whose stacks are kept in the table */
-#define PORT_FAULT_LIBRARY_STACK 0x4000u  /* the bytes of a stack looked through for who called a library */
 #define PORT_FAULT_REACH 0x10000u         /* how far beyond a stack's bottom (or a stack
                                              pointer) a fault is still its overflow */
 #define PORT_FAULT_REPORTS 4              /* the overflow lines a process writes at most */
@@ -1142,7 +1131,7 @@ static int port_fault_overflow(siginfo_t *information, ucontext_t *state)
 	}
 	else
 		port_sse_put(&line, "; the thread's stack not kept (no port_host_fault_stack on it)");
-	port_sse_put_callers(&line, (uint32_t)r[REG_EBP]);
+	port_sse_put_callers(&line, 0, (uint32_t)r[REG_EBP]);
 	port_fault_put_help(&line);
 	port_sse_say(&line);
 	return 1;
@@ -1226,9 +1215,8 @@ static int port_fault_file(uint32_t at, char *name, size_t size, uint32_t *start
 /* whether an address is in the program's own code */
 static int port_fault_own(uint32_t at)
 {
-	uint32_t image_start = 0, image_end = 0;
-	port_sse_image(&image_start, &image_end);
-	return at >= image_start && at < image_end;
+	const struct port_program_code program = port_sse_program();
+	return at >= program.start && at < program.end;
 }
 
 /* an address in code: outside the program's own with its library's name
@@ -1251,58 +1239,6 @@ static void port_fault_put_place(struct port_sse_line *line, uint32_t at)
 	port_sse_put_hex(line, at - start);
 }
 
-/* whether a call in the program's own code ends at the address at, and in
-   *target where it goes: 0 for one through a register or memory */
-static int port_fault_call_before(uint32_t at, uint32_t *target)
-{
-	enum { LONGEST = 7 };
-	unsigned char code[LONGEST + 1] = {0};
-	unsigned int length;
-	if (!port_fault_own(at) || !port_sse_read(at - LONGEST, code, LONGEST))
-		return 0;
-	if (code[LONGEST - 5] == 0xe8)
-	{
-		memcpy(target, code + LONGEST - 4, sizeof(*target));
-		*target += at;
-		if (port_fault_own(*target))
-			return 1;
-	}
-	*target = 0;
-	for (length = 2; length <= LONGEST; length++)
-	{
-		/* ff /2: the operand's kind says how long the instruction is */
-		const unsigned char *call = code + LONGEST - length;
-		const unsigned int mode = call[1] >> 6, base = call[1] & 7, indexed = mode != 3 && base == 4;
-		const int wide = mode == 2 || (mode == 0 && (indexed ? call[2] & 7 : base) == 5);
-		if (call[0] == 0xff && (call[1] >> 3 & 7) == 2 && length == 2 + indexed + (wide ? 4 : mode == 1))
-			return 1;
-	}
-	return 0;
-}
-
-/* the place in the program that called the library a crash is in, or 0. A
-   library's functions mostly keep no frame pointer. Then the frame is still
-   their caller's, and the callers' list begins one too far out: the call's
-   return address lies between the stack pointer and that frame, among those of
-   calls that are over. The list's first call names the function it went to, and
-   the address wanted is in that function: the nearest behind its start */
-static uint32_t port_fault_library_caller(uint32_t stack, uint32_t frame)
-{
-	uint32_t word, next, function, unused, nearest = 0;
-	unsigned char stub[2];
-	if (frame <= stack || frame - stack > PORT_FAULT_LIBRARY_STACK ||
-			!port_sse_read(frame + sizeof(word), &next, sizeof(next)) || !port_fault_call_before(next, &function))
-		return 0;
-	/* a jump through the table of the libraries' functions: the frame is the
-	   library's own, and the list begins with its caller */
-	if (function && port_sse_read(function, stub, sizeof(stub)) && stub[0] == 0xff && stub[1] == 0x25)
-		return 0;
-	for (; stack < frame && port_sse_read(stack, &word, sizeof(word)); stack += sizeof(word))
-		if (word > function && (!nearest || (function && word < nearest)) && port_fault_call_before(word, &unused))
-			nearest = word;
-	return nearest;
-}
-
 /* log_limit.c's: the log left alone, and player.c's: the message window;
    weak names, null in a program without them */
 void port_log_settle(void) __attribute__((weak));
@@ -1317,10 +1253,12 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 	/* a page fault's access, from the processor's error code */
 	const int page_fault = r[REG_TRAPNO] == 14 && information->si_code > 0;
 	const int ran = page_fault && (r[REG_ERR] & 16 || address == at);
+	const struct port_program_code program = port_sse_program();
+	const uint32_t stack = (uint32_t)r[REG_ESP], frame = (uint32_t)r[REG_EBP];
 	/* a call to a place that holds no code: what called it is on top of the
 	   stack, and in no frame yet */
 	uint32_t caller = 0;
-	const int called = ran && port_sse_read((uint32_t)r[REG_ESP], &caller, sizeof(caller));
+	const int called = ran && port_sse_read(stack, &caller, sizeof(caller));
 	struct port_sse_line line;
 	line.length = 0;
 	port_sse_put(&line, "port runtime: the game crashed: ");
@@ -1339,15 +1277,13 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 	{
 		port_sse_put(&line, called ? ", where there is no code, called from " : ", at ");
 		port_fault_put_place(&line, called ? caller : at);
-		if (!called && !port_fault_own(at))
-			caller = port_fault_library_caller((uint32_t)r[REG_ESP], (uint32_t)r[REG_EBP]);
-		if (!called && caller)
-		{
-			port_sse_put(&line, ", called from ");
-			port_sse_put_hex(&line, caller);
-		}
 	}
-	port_sse_put_callers(&line, (uint32_t)r[REG_EBP]);
+	if (!called && !port_fault_own(at) && (caller = port_library_caller(&program, stack, frame)) != 0)
+	{
+		port_sse_put(&line, ", called from ");
+		port_sse_put_hex(&line, caller);
+	}
+	port_sse_put_callers(&line, stack, frame);
 	port_fault_put_help(&line);
 	port_sse_say(&line);
 }

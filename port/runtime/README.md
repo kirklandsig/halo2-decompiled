@@ -40,6 +40,7 @@ written against ([Windows](docs/windows.md)).
 | `map_packs.c` | the player's own [map packs](../docs/map_packs.md) |
 | `memory.c`, `memory_*.h`, `code_memory.c`, `places_*.c` | the console's memory, pages for written code, the fixed places |
 | `sse_fixup.c`, `arm_faults.c` | unaligned moves done for the game; the report of a crash on Linux |
+| `crash_frames.h` | who called the place of a crash, from the thread's stack, for both systems' reports |
 | `input.c`, `input_presses.h`, `gamepad_*.c`, `gamepad_script_*.h` | the four ports; which presses a read of the game's sees; the gamepads of each system; the scripted one, its file and the screens it waits for |
 | `console.c` | language, video standard, region, launch |
 | `settings_table.h`, `settings.c`, `settings.py` | [every setting](../docs/settings.md), read by the game and by Python programs |
@@ -100,6 +101,7 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | `gamepad_range_test.cpp` | Linux: five kinds of pad at every place of their sticks and triggers, through the game's own dead zone and stick shaping, held against the console's pad |
 | `gamepad_script_test.cpp` | the scripted gamepad, on a clock that the test moves on (`test_clock.h`) |
 | `sse_fixup_test.cpp`, `linux/sse_refused_test.c` | every form of an aligned move, every packed instruction against the processor's own; a stack overflow; the interrupt, and an end that never finishes; a system that refuses the calls the fix-up reads memory with |
+| `crash_frames_test.cpp` | who called the place of a crash, on made-up stacks: a frame pointer that holds something else, frames that lead nowhere, a crash in a library |
 | `namesakes_test.cpp` | the calls Windows exports under the same names |
 | `host_edges_test.cpp` | edges: a handle closed during a call on it, an empty path |
 | `windows/host_layer_test.c` | the POSIX and C calls for host code, on both systems, and over a Windows as strict as its documents (`windows/strict_system.c`) |
