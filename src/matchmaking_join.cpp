@@ -10,11 +10,13 @@
 #include "matchmaking_join.h"
 #include "network_session_host_and_peers.h"
 #include "online_session_search.h"
+#include "network_session_codecs.h"
 
 long network_clock_elapsed(long start_time);
-struct s_session_user_identity
+
+enum
 {
-	dword user_id_and_flags[3];
+	k_unused_reservation_timeout = 0
 };
 
 PRIVATE inline bool network_session_has_join_target(c_network_game_session *session)
@@ -35,54 +37,65 @@ void matchmaking_follow_leader(c_session_state *context)
 	c_network_game_session *party = context->owner->party_session;
 	c_network_game_session *match = context->owner->match_session;
 	s_session_join_destination destination;
+
+	// Keep both live tests. The destination check also tests the party state in the original.
 	if (session_state_is_live(party) && network_session_has_join_target(party))
 	{
 		long match_state = match->state;
 		memcpy(&destination, &party->join_destination, sizeof(party->join_destination));
-		if (match_state)
+
+		// An open match must finish closing before this machine can switch destinations.
+		if (match_state != _network_session_state_none)
 		{
 			const s_session_id *match_id = NULL;
 			if (match->has_session_key)
 				match_id = (const s_session_id *)&match->session_id_low;
 			if (memcmp(match_id, destination.session_id, sizeof(s_session_id)) != 0)
 				network_session_close(match);
-			if (match->state)
+			if (match->state != _network_session_state_none)
 				goto skip_join;
 		}
+
+		// Only players on this machine travel in the join request.
 		{
 			long local_count = 0;
-			s_session_user_identity identities[4];
-			long ratings[4];
-			long levels[4];
+			s_message_identity identities[MAXIMUM_PLAYERS_PER_MACHINE];
+			long ratings[MAXIMUM_PLAYERS_PER_MACHINE];
+			long levels[MAXIMUM_PLAYERS_PER_MACHINE];
 			long player_index = 0;
 			do
 			{
 				if (party->player_mask & (1 << player_index))
 				{
+					// The volatile read keeps a separate lookup for each occupied slot.
 					long local_member = *(const volatile long *)&party->local_member_index;
 					if (party->players[player_index].member_index == local_member)
 					{
-						identities[local_count] = *(const s_session_user_identity *)&party->players[player_index].user_id;
+						identities[local_count] = *(const s_message_identity *)&party->players[player_index].user_id;
 						levels[local_count] = NONE;
 						ratings[local_count] = NONE;
 						local_count++;
 					}
 				}
 				player_index++;
-			} while (player_index < 16);
+			} while (player_index < MAXIMUM_PLAYERS_PER_SESSION);
+
+			// Identify the party so the host can use the places reserved by the leader.
 			if (local_count > 0)
 			{
 				const s_session_id *party_id = NULL;
-				if (party->state && party->has_session_key)
+				if (party->state != _network_session_state_none && party->has_session_key)
 					party_id = (const s_session_id *)&party->session_id_low;
 				s_session_id party_id_copy = *party_id;
 				network_session_join(match, _network_session_type_online, destination.uses_local_key,
 					(const XNKID *)destination.session_id, (const XNKEY *)destination.session_key,
 					(const s_session_member_identity *)destination.host_address, local_count,
-					(const XUID *)identities, levels, ratings, false, 0, &party_id_copy, NULL);
+					(const XUID *)identities, levels, ratings, false, k_unused_reservation_timeout,
+					&party_id_copy, NULL);
 			}
 		}
-	skip_join:;
+	skip_join:
+		;
 	}
 }
 
@@ -92,6 +105,7 @@ void matchmaking_follow_leader(c_session_state *context)
 // @retail 0x71d70
 bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state)
 {
+	// Taking the address keeps the state argument on the stack in the original compiler.
 	c_session_state_matchmaking *const *state_reference = &state;
 	s_session_owner *session_owner = (*state_reference)->owner;
 	c_network_game_session *party = session_owner->party_session;
@@ -132,7 +146,7 @@ bool matchmaking_update_party_transfer(c_session_state_matchmaking *state)
 	{
 		if (party->is_session_host())
 		{
-			if (!match->state)
+			if (match->state == _network_session_state_none)
 			{
 				if (state->is_search_active)
 					session_search_mark_session((s_session_search *)&state->is_search_active,
@@ -174,8 +188,9 @@ bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state
 		advanced = matchmaking_enter_started_match(state);
 		if (!advanced && !session_owner->state_change_pending)
 		{
-			if (!session->state)
+			if (session->state == _network_session_state_none)
 			{
+				// With the match gone, only the party host can restart the search.
 				session = party;
 				if (session->is_session_host())
 				{

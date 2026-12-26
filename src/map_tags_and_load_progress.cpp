@@ -15,9 +15,21 @@
 #include "cache_copy_requests.h"
 #include "version_compatibility.h"
 #include "geometry_cache_blocks.h"
-#include "cache_tag_instances.h"
 #include "map_transfer_status.h"
 #include "loading.h"
+#include "cache_file_record.h"
+#include "saved_preferences.h"
+
+#define k_physical_address_high_bit 0x80000000
+#define k_tag_index_mask 0xffff
+
+enum
+{
+	k_cache_parent_group_count = 2,
+	k_invalid_map_cache_version = 0,
+	k_physical_page_size = 0x1000,
+	k_milliseconds_per_second = 1000
+};
 
 struct s_cache_tag_instance
 {
@@ -30,7 +42,7 @@ struct s_cache_tag_instance
 struct s_cache_tag_group
 {
 	long group_tag;
-	long parent_group_tags[2];
+	long parent_group_tags[k_cache_parent_group_count];
 };
 
 struct s_tag_iterator
@@ -42,7 +54,8 @@ struct s_tag_iterator
 	long group_tag;
 };
 
-long binary_search_elements(const void *key, const void *base, long count, long element_size, long (__stdcall *compare)(const void *, const void *, const void *), const void *context);
+long binary_search_elements(const void *key, const void *base, long count, long element_size,
+	long (__stdcall *compare)(const void *, const void *, const void *), const void *context);
 
 s_cache_file_globals cache_file_globals;
 
@@ -70,17 +83,7 @@ bool cache_header_verify(s_cache_header const *header)
 	return result;
 }
 
-#include "cache_file_record.h"
-#include "cache_file_table.h"
-
-#include "saved_preferences.h"
-
 extern long g_loaded_scenario_datum;
-
-enum
-{
-	k_physical_page_size = 0x1000
-};
 
 /* Allocations grow from the bottom of the current memory stage in pages.
    The allocation fails with NULL if the rounded size would cross the top of the stage. */
@@ -99,7 +102,7 @@ static __forceinline void *physical_memory_malloc_low(long size, dword protect)
 		result = (void *)address;
 		if (address)
 		{
-			result = (void *)(address | 0x80000000);
+			result = (void *)(address | k_physical_address_high_bit);
 			if (result)
 				XPhysicalProtect(result, aligned_size, protect);
 		}
@@ -123,6 +126,7 @@ bool cache_files_load_map(char const *map_name)
 	long scenario_index = NONE;
 	bool result = false;
 
+	// Check the cached header and build before reserving the map memory.
 	g_cache_file_table.current = cache_file_find(map_name);
 	s_cache_file *file = &g_cache_file_table.files[g_cache_file_table.current];
 	cache_file_globals.header = *(s_cache_header *)file->header;
@@ -132,26 +136,29 @@ bool cache_files_load_map(char const *map_name)
 		result = cache_file_globals.tag_memory != NULL;
 		if (result)
 		{
+			// Read the tag index first. A failed read invalidates the cache for the next startup.
 			result = cache_file_read_and_wait(cache_file_location_make(NONE, cache_file_globals.header.tag_data_offset),
 				cache_file_sector_align(cache_file_globals.header.tag_data_size), cache_file_globals.tag_memory);
 			if (!result)
 			{
-				global_preferences_globals.current.map_cache_version = 0;
+				global_preferences_globals.current.map_cache_version = k_invalid_map_cache_version;
 				global_preferences_globals.dirty = true;
 			}
 			else
 			{
 				/* Adjacent blocks on disk go to opposite ends of tag memory. */
-				result = cache_file_read_and_wait(cache_file_location_make(NONE, cache_file_globals.header.tag_data_offset + cache_file_globals.header.tag_data_size),
+				result = cache_file_read_and_wait(cache_file_location_make(NONE,
+					cache_file_globals.header.tag_data_offset + cache_file_globals.header.tag_data_size),
 					cache_file_sector_align(cache_file_globals.header.trailing_tag_size),
 					(byte *)cache_file_globals.tag_memory - cache_file_globals.header.trailing_tag_size + cache_file_globals.header.tag_memory_size);
 				if (!result)
 				{
-					global_preferences_globals.current.map_cache_version = 0;
+					global_preferences_globals.current.map_cache_version = k_invalid_map_cache_version;
 					global_preferences_globals.dirty = true;
 				}
 				else
 				{
+					// Publish the tag table only after both blocks have arrived and its header checks out.
 					s_cache_tags_header *tags = (s_cache_tags_header *)cache_file_globals.tag_memory;
 
 					if (!tags->instances || tags->instance_count <= 0 || tags->signature != 'tags')
@@ -166,13 +173,15 @@ bool cache_files_load_map(char const *map_name)
 					}
 					else
 					{
-						global_preferences_globals.current.map_cache_version = 0;
+						global_preferences_globals.current.map_cache_version = k_invalid_map_cache_version;
 						global_preferences_globals.dirty = true;
 					}
 				}
 			}
 		}
 	}
+
+	// Release the cache slot on failure. The caller releases the memory stage.
 	if (!result)
 	{
 		if (cache_file_globals.tag_memory)
@@ -183,14 +192,17 @@ bool cache_files_load_map(char const *map_name)
 			g_cache_file_table.current = NONE;
 		}
 		/* The empty loop matches the original code. */
-		do {} while (false);
+		do
+		{
+		} while (false);
 	}
+
 	/* A valid tag index can lack a scenario. The load then succeeds without setting either pointer. */
 	g_loaded_scenario_datum = scenario_index;
 	if (scenario_index != NONE)
 	{
-		g_scenario = (s_loaded_scenario *)CACHE_TAG_INSTANCES[scenario_index & 0xffff].address;
-		g_globals_tag = (s_tag_header_globals *)CACHE_TAG_INSTANCES[cache_file_globals.tags->globals_index & 0xffff].address;
+		g_scenario = (s_loaded_scenario *)CACHE_TAG_INSTANCES[scenario_index & k_tag_index_mask].address;
+		g_globals_tag = (s_tag_header_globals *)CACHE_TAG_INSTANCES[cache_file_globals.tags->globals_index & k_tag_index_mask].address;
 		return true;
 	}
 	return result;
@@ -221,9 +233,11 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 	bool result = false;
 	long size = bsp->size;
 
+	// Keep the sector rounding inline here for the original compiler.
 	if (size & (k_cache_file_sector_size - 1))
 		size = (size | (k_cache_file_sector_size - 1)) + 1;
-	if (cache_file_read_and_wait(cache_file_location_make(NONE, bsp->offset), size, bsp->address) && bsp->address->signature == 'sbsp')
+	if (cache_file_read_and_wait(cache_file_location_make(NONE, bsp->offset), size, bsp->address) &&
+		bsp->address->signature == 'sbsp')
 	{
 		cache_file_globals.bsp = bsp->address;
 		CACHE_TAG_INSTANCES[(short)bsp->bsp_tag_index].address = cache_file_globals.bsp->bsp_address;
@@ -237,6 +251,7 @@ bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 
 static inline void cache_files_unload_tag(long const &tag_index)
 {
+	// Keep the slot calculation separate from the tag reference passed to the cache.
 	long index = tag_index;
 	s_cache_tag_instance *instance = &CACHE_TAG_INSTANCES[(short)index];
 
@@ -262,8 +277,6 @@ static inline bool cache_tag_group_is(s_cache_tag_group const *group, long group
 {
 	return group->group_tag == group_tag || group->parent_group_tags[0] == group_tag || group->parent_group_tags[1] == group_tag;
 }
-
-__declspec(noinline) void *cache_tag_get_in_group(long group_tag, long tag_index);
 
 // The full tag index must match the entry in the slot selected by its low 16 bits.
 // The tag's own group and either parent group qualify. A failed lookup returns NULL.
@@ -302,7 +315,10 @@ long cache_list_find_next(s_tag_iterator *iterator)
 			if (iterator->group_tag != NONE)
 			{
 				s_cache_tag_group *group = cache_tag_group_get(instance->group_tag);
-				if (iterator->group_tag != group->group_tag && iterator->group_tag != group->parent_group_tags[0] && iterator->group_tag != group->parent_group_tags[1])
+				// Keep the three comparisons here so the loop can skip straight to the next slot.
+				if (iterator->group_tag != group->group_tag &&
+					iterator->group_tag != group->parent_group_tags[0] &&
+					iterator->group_tag != group->parent_group_tags[1])
 					continue;
 			}
 			iterator->datum_index = instance->datum_index;
@@ -314,9 +330,9 @@ long cache_list_find_next(s_tag_iterator *iterator)
 }
 
 // @retail 0x122cf0
-long __stdcall cache_tag_group_compare(void const *a, void const *b, void const *context)
+long __stdcall cache_tag_group_compare(void const *key, void const *entry, void const *context)
 {
-	return *(long const *)a - *(long const *)b;
+	return ((s_cache_tag_group const *)key)->group_tag - ((s_cache_tag_group const *)entry)->group_tag;
 }
 
 // The cache stores groups in order by group tag so lookups can use a binary search.
@@ -328,7 +344,8 @@ s_cache_tag_group *cache_tag_group_get(long group_tag)
 	if (cache_file_globals.tags)
 	{
 		s_cache_tag_group key = { group_tag, NONE, NONE };
-		long index = binary_search_elements(&key, cache_file_globals.tags->groups, cache_file_globals.tags->group_count, sizeof(s_cache_tag_group), cache_tag_group_compare, NULL);
+		long index = binary_search_elements(&key, cache_file_globals.tags->groups,
+			cache_file_globals.tags->group_count, sizeof(s_cache_tag_group), cache_tag_group_compare, NULL);
 		if (index != NONE)
 			result = &cache_file_globals.tags->groups[index];
 	}
@@ -353,22 +370,22 @@ bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer
 }
 
 // A cached map counts as complete. Only the current copy can contribute partial progress.
-static __forceinline void cache_map_progress(char const *name, real *output)
+static __forceinline void cache_map_progress(char const *name, real *fraction)
 {
-	*output = 0.0f;
+	*fraction = 0.0f;
 	long location = map_location_get(name);
 	if (location == _map_location_cached)
 	{
-		*output = 1.0f;
+		*fraction = 1.0f;
 	}
 	else if (location == _map_location_copying)
 	{
 		if (map_names_equal(g_cache_copy_globals.path, name))
-			cache_copy_is_pending(output);
+			cache_copy_is_pending(fraction);
 	}
 	else
 	{
-		*output = 0.0f;
+		*fraction = 0.0f;
 	}
 }
 
@@ -380,16 +397,20 @@ static __forceinline void cache_map_progress(char const *name, real *output)
 #define k_shared_map_weight 200.0f
 #define k_main_menu_map_weight 80.0f
 
-enum { k_map_load_weight_per_second = 4 };
+enum
+{
+	k_map_load_weight_per_second = 4
+};
 
 // mode is an e_map_load_progress_mode and type an e_map_type. A dependency that fails three times counts as
 // complete. If the requested map fails three times, the result is zero.
 // @retail 0x122dd0
 real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 {
+	// Sample the level and its dependencies separately. Only one copy can be in progress.
 	real map_weight = k_multiplayer_map_weight;
 	real progress = 0.0f;
-	long location = map_location_get((char const *)map_name);
+	long map_location = map_location_get((char const *)map_name);
 	real map_progress;
 	cache_map_progress((char const *)map_name, &map_progress);
 	real menu_query;
@@ -398,34 +419,39 @@ real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 	real shared_query;
 	cache_map_progress(g_map_shared_path, &shared_query);
 	real shared_progress = shared_query;
-	real campaign_query;
-	cache_map_progress(g_map_campaign_shared_path, &campaign_query);
-	real campaign_progress = campaign_query;
+	real campaign_shared_query;
+	cache_map_progress(g_map_campaign_shared_path, &campaign_shared_query);
+	real campaign_shared_progress = campaign_shared_query;
+
+	// The estimate gives the introduction less weight than a full campaign level.
 	if (!strcmp((char const *)map_name, g_map_introduction_path))
 		map_weight = k_introduction_map_weight;
 	else if (type == _map_type_campaign)
 		map_weight = k_campaign_map_weight;
 	else if (type == _map_type_multiplayer)
 		map_weight = k_multiplayer_map_weight;
+
+	// A failed dependency cannot make any more progress, so give it its full share.
 	long menu_state = map_location_get(g_map_main_menu_path);
 	long shared_state = map_location_get(g_map_shared_path);
-	long campaign_state = map_location_get(g_map_campaign_shared_path);
+	long campaign_shared_state = map_location_get(g_map_campaign_shared_path);
 	if (menu_state == _map_location_failed)
 		menu_progress = 1.0f;
 	if (shared_state == _map_location_failed)
 		shared_progress = 1.0f;
-	if (campaign_state == _map_location_failed)
-		campaign_progress = 1.0f;
+	if (campaign_shared_state == _map_location_failed)
+		campaign_shared_progress = 1.0f;
 	// For the introduction, the campaign shared map always counts as complete.
 	if (!strcmp((char const *)map_name, g_map_introduction_path))
-		campaign_progress = 1.0f;
-	real weight = 0.0f;
+		campaign_shared_progress = 1.0f;
+
 	// The cases fall through to include each dependency once. Campaign levels count all three.
+	real weight = 0.0f;
 	switch (type)
 	{
 	case _map_type_campaign:
 		weight = k_campaign_shared_map_weight;
-		progress = campaign_progress * weight;
+		progress = campaign_shared_progress * weight;
 	case _map_type_multiplayer:
 	case _map_type_campaign_shared:
 		progress = shared_progress * k_shared_map_weight + progress;
@@ -437,6 +463,8 @@ real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 		progress = map_progress * map_weight + progress;
 		weight += map_weight;
 	}
+
+	// The loading bar needs a fraction. The music timer needs the amount left to copy.
 	if (weight >= 0.0f)
 	{
 		switch (mode)
@@ -459,7 +487,7 @@ real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 	{
 		progress = 1.0f;
 	}
-	if (location == _map_location_failed)
+	if (map_location == _map_location_failed)
 		progress = 0.0f;
 	return progress;
 }
@@ -469,5 +497,5 @@ real __stdcall map_load_get_progress(byte *map_name, long mode, long type)
 long map_load_get_remaining_time(long type, char const *map_name)
 {
 	return ((long)map_load_get_progress((byte *)map_name, _map_load_progress_work_left,
-		type) / k_map_load_weight_per_second) * 1000;
+		type) / k_map_load_weight_per_second) * k_milliseconds_per_second;
 }

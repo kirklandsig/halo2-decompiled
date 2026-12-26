@@ -31,7 +31,7 @@ void __stdcall main_menu_request(long reason);
 void __fastcall main_request_map_change(s_game_options const *options);
 
 /* Map failure recovery uses these options to enter the main menu with one local player. */
-void __fastcall main_menu_build_game_options(s_game_options *options, long value);
+void __fastcall main_menu_build_game_options(s_game_options *options, long reason);
 
 /* A fresh map needs its own caches and the strings for the current language. A reused map only needs its
    active state and path restored. */

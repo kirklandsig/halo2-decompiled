@@ -12,8 +12,16 @@
 #include "object_looping_sound_playback.h"
 #include "loading.h"
 #include "map_tags_and_load_progress.h"
-#include "record_pool.h"
 #include "screen_ids.h"
+
+enum
+{
+	_menu_music_off = 0,
+	_menu_music_on = 1,
+	k_music_change_milliseconds = 6000
+};
+
+#define k_minimum_silence_for_progress_ms 1.0f
 
 /* The idle timer clears this flag one silence interval before the attract movie is due. */
 extern bool g_attract_mode_music_allowed;
@@ -72,9 +80,6 @@ void main_menu_music_stop(s_main_menu_music *music)
 	}
 }
 
-/* The least time between two changes of the music. */
-enum { k_music_change_milliseconds = 6000 };
-
 /* Once a change has a nonzero timestamp, the menu waits a while before the next change. Brief visits to other screens
    can leave music playing. */
 // @retail 0x235b9c
@@ -82,11 +87,11 @@ void main_menu_music_update_playing(s_main_menu_music *music)
 {
 	if (music->playing != music->wanted)
 	{
-		dword time = g_window_manager_time_ms;
+		dword change_time = g_window_manager_time_ms;
 
 		if (!music->time || (long)(g_window_manager_time_ms - music->time) > k_music_change_milliseconds)
 		{
-			if (music->wanted == 1)
+			if (music->wanted == _menu_music_on)
 			{
 				main_menu_music_start(music);
 			}
@@ -95,7 +100,7 @@ void main_menu_music_update_playing(s_main_menu_music *music)
 				main_menu_music_stop(music);
 			}
 			music->playing = music->wanted;
-			music->time = time;
+			music->time = change_time;
 		}
 	}
 }
@@ -109,41 +114,39 @@ extern "C" void _ReadWriteBarrier(void);
 void main_menu_music_check_campaign(s_main_menu_music *music)
 {
 	s_campaign_path_entry *campaign_map = window_manager_get_campaign_map();
-	char const *map_name = 0;
-	long progress = _map_copy_failed;
+	char const *map_name = NULL;
+	long copy_state = _map_copy_failed;
 
 	if (campaign_map)
 	{
 		map_name = campaign_map->map_path;
 		if (map_name)
 		{
-			progress = map_location_progress_get(map_name);
+			copy_state = map_location_progress_get(map_name);
 		}
 	}
-	switch (progress)
+	switch (copy_state)
 	{
 	/* Music stays available before a copy starts, after three failures or with no map selected. */
 	case _map_copy_missing:
 	case _map_copy_failed:
-		music->enabled = 1;
+		music->enabled = _menu_music_on;
 		break;
-	/* A queued or active copy reports its remaining time in milliseconds. */
 	case _map_copy_pending:
 	{
 		long volatile silence_time = main_menu_music_silence_time();
-		long remaining_time = map_load_get_remaining_time(0, map_name);
-		long threshold = silence_time;
+		long remaining_time = map_load_get_remaining_time(_map_type_campaign, map_name);
+		long silence_threshold = silence_time;
 		/* The barrier preserves the order of the reads to match the original's code. */
 		_ReadWriteBarrier();
-		if (remaining_time <= threshold)
+		if (remaining_time <= silence_threshold)
 		{
-			music->enabled = 0;
+			music->enabled = _menu_music_off;
 		}
 		break;
 	}
-	/* The map is already in the cache. */
 	case _map_copy_ready:
-		music->enabled = 0;
+		music->enabled = _menu_music_off;
 		break;
 	}
 }
@@ -162,7 +165,7 @@ void main_menu_music_check_screen(s_main_menu_music *music)
 		{
 		case _screen_top_menu:
 		case _screen_title:
-			music->enabled = 1;
+			music->enabled = _menu_music_on;
 			return;
 		case _screen_find_party:
 		case _screen_lobby:
@@ -175,7 +178,7 @@ void main_menu_music_check_screen(s_main_menu_music *music)
 			return;
 		}
 	}
-	music->enabled = 0;
+	music->enabled = _menu_music_off;
 }
 
 /* Each frame the attract timer can override the screen's request without changing it. */
@@ -187,7 +190,7 @@ void main_menu_music_update(s_main_menu_music *music)
 
 	if (!g_attract_mode_music_allowed)
 	{
-		wanted = 0;
+		wanted = _menu_music_off;
 	}
 	music->wanted = wanted;
 	main_menu_music_update_playing(music);
@@ -219,7 +222,7 @@ real main_menu_music_silence_fraction(s_main_menu_music const *music)
 		real silence_time = (real)(long)main_menu_music_silence_time();
 		real elapsed = (real)(GetTickCount() - music->stop_tick);
 
-		if (silence_time > 1.0f)
+		if (silence_time > k_minimum_silence_for_progress_ms)
 		{
 			result = elapsed / silence_time;
 			if (result < 0.0f)
