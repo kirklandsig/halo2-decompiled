@@ -161,6 +161,7 @@ KEYS = {
     # ---- the search over floor cells
     "search": ("search", "the search under way, a dictionary (search.py)"),
     "search_kept": ("walk", "one put aside while the known way is walked again"),
+    # (winplay's driver_rules/last_fight.py keeps something else under this one: since when its opponent stands, and where)
     "no_way_said": ("search", "True once the log was told that every way is shut"),
     # ---- the retreat and the way forward again
     "trail": ("levels.level7, retreat", "the places walked, 0.5 apart"),

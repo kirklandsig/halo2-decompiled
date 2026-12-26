@@ -27,13 +27,14 @@ WINDOW, ENOUGH, OVER = "g3", "g15", "g20"
 MIDDLE = (-29.0, 198.0)
 RING = 10.1                     # how far from the middle the unit walks, on the ring
 INNER = 8.3                     # and where the ring begins: nearer the middle the unit is inside the wall
-WALL = (7.7, 8.7)               # the inner and the outer side of the wall between the ring and the floor within
+WALL_IN, WALL_OUT = 7.7, 8.7    # the inner and the outer side of the wall between the ring and the floor within
 OPENINGS = (31.0, 121.0, 211.0, 301.0)      # the middles of the openings in that wall,
 OPEN = 11.0                     # each so far to either side
 # what stands there once for each opening: (degrees past the opening, inner side, outer side, half its width)
 PILLARS = (14.0, 3.6, 7.6, 1.1)
-BLOCKS = (9.0, 9.0, 10.5, 0.6)
-JUMPED = (3.0, 13.0)            # so many degrees before a block's middle the unit jumps, for it is 0.7 high
+BLOCK_PAST = 9.0
+BLOCKS = (BLOCK_PAST, 9.0, 10.5, 0.6)
+JUMP_LAST, JUMP_FIRST = 3.0, 13.0       # so many degrees before a block's middle the unit jumps, for it is 0.7 high
 
 # The fight on it
 SHOT = 14.0                     # the opponent is fired at from no farther off
@@ -77,14 +78,14 @@ def round_to(pos, foe, away=True, way=0.0):
     if away:
         side = way if way and not 12.0 < off * way < 150.0 else -side
     for a in OPENINGS:
-        block = a + BLOCKS[0]
+        block = a + BLOCK_PAST
         ahead = turn((block - mine) * side)     # (degrees to the block on that way)
-        if JUMPED[0] < ahead < JUMPED[1]:
-            return ring_place(block + side * JUMPED[1]), side, True
-        if ahead >= JUMPED[1] and ahead - TURN < JUMPED[1]:
-            return ring_place(block - side * (JUMPED[1] - 1.5)), side, False
+        if JUMP_LAST < ahead < JUMP_FIRST:
+            return ring_place(block + side * JUMP_FIRST), side, True
+        if ahead >= JUMP_FIRST and ahead - TURN < JUMP_FIRST:
+            return ring_place(block - side * (JUMP_FIRST - 1.5)), side, False
     # (at the wall's foot it is out from it first: the unit gets nowhere along it)
-    return ring_place(mine + side * (TURN if out_of(pos) > WALL[1] + 0.4 else 5.0)), side, False
+    return ring_place(mine + side * (TURN if out_of(pos) > WALL_OUT + 0.4 else 5.0)), side, False
 
 
 def clear(pos, foe):
@@ -93,7 +94,7 @@ def clear(pos, foe):
     for k in range(n + 1):
         x, y = (p + (q - p) * k / n - m for p, q, m in zip(pos, foe, MIDDLE))
         at = math.degrees(math.atan2(y, x))
-        if WALL[0] < math.hypot(x, y) < WALL[1] and min(abs(turn(at - a)) for a in OPENINGS) > OPEN:
+        if WALL_IN < math.hypot(x, y) < WALL_OUT and min(abs(turn(at - a)) for a in OPENINGS) > OPEN:
             return False
         for past, first, last, half in (PILLARS, BLOCKS):
             for a in OPENINGS:
@@ -145,7 +146,7 @@ class LastFight(Rule):
         if goal in (GUARDS, DOOR) and self.climb(tick, pos, fw):
             return
         if goal == HALL and on_floor(self, pos) and (
-                0 < self.s.get("leaping", 0) - tick < 200 or self.keep_away(seconds, tick, reads, pos, fw)):
+                0 < self.s.get("leap_until", 0) - tick < 200 or self.keep_away(seconds, tick, reads, pos, fw)):
             return
         super().later_walk(seconds, tick, reads, pos, fw, goal)
 
@@ -164,15 +165,15 @@ class LastFight(Rule):
             s.pop("climbing", None)
             return False
         c = s.get("climbing")
-        if not c or c[0] != places:
-            c = s["climbing"] = [places, min(range(len(places)), key=lambda k: flat(pos, places[k]))]
+        if not c or c["places"] != places:
+            c = s["climbing"] = {"places": places, "at": min(range(len(places)), key=lambda k: flat(pos, places[k]))}
             self.log("t%d under the walkway at %s: to its opening" % (tick, self.where(pos)))
-        at = places[c[1]]
+        at = places[c["at"]]
         if flat(pos, at) > 0.3:
             self.push(pos, fw, at + (pos[2],), max(4, min(12, int(flat(pos, at) / 0.046))), tick, "later", pace=0.7)
             s.pop("pending", None)
-        elif c[1] + 1 < len(places):
-            c[1] += 1
+        elif c["at"] + 1 < len(places):
+            c["at"] += 1
         else:
             self.push(pos, fw, to + (pos[2],), 36, tick, "later", jump="crouched")
             s["climb_until"] = tick + 55
@@ -202,7 +203,7 @@ class LastFight(Rule):
         if TOUCH + (1.0 if soon else 0.0) < d < CLOSE and (is_open or soon) and clear(pos, foe):
             to = None
         elif d < CLOSE and not is_open or d < TOUCH:
-            to, s["round"], over = round_to(pos, foe, True, s.get("round", 0.0) if s.get("later_moves") else 0.0)
+            to, s["way_round"], over = round_to(pos, foe, True, s.get("way_round", 0.0) if s.get("later_moves") else 0.0)
         else:
             to, over = self.wait_place(tick, pos, foe)
         if to is None:
@@ -215,12 +216,12 @@ class LastFight(Rule):
     def tell_floor(self, seconds, tick, pos, foe, is_open):
         """The window's change, and where both are, to the log."""
         s, d = self.s, flat(foe, pos)
-        if is_open != s.get("window"):
-            s["window"] = is_open
+        if is_open != s.get("window_open"):
+            s["window_open"] = is_open
             self.log("%.1f s t%d: the last opponent, %.1f away, can %s, at %s" % (
                 seconds, tick, d, "be hurt" if is_open else "not be hurt: the unit keeps away", self.where(pos)))
-        if not 0 <= tick - s.get("kept", -1000) < 60:
-            s["kept"] = tick
+        if not 0 <= tick - s.get("floor_told_at", -1000) < 60:
+            s["floor_told_at"] = tick
             self.log("t%d on the round floor at %s, the last opponent %.1f away at %s" % (
                 tick, self.where(pos), d, self.where(foe)))
 
@@ -228,10 +229,12 @@ class LastFight(Rule):
         """Chooses the next point on the ring toward an opening where the unit can wait, and whether to jump.
         If the opponent stays put for more than STILL ticks, the unit approaches it to draw it out.
         Returns (None, False) when the unit is close enough to its destination."""
-        still = self.s.get("no_way_said")
-        if not still or still[0] > tick or math.dist(still[1], foe) > 1.0:
-            still = self.s["no_way_said"] = (tick, foe)
-        to = foe if tick - still[0] > STILL else post(pos, foe)
+        # (the key is the driver's, for a search without a way, and so goes with its walk)
+        since, place = self.s.get("no_way_said") or (tick, foe)
+        if since > tick or math.dist(place, foe) > 1.0:
+            since, place = tick, foe
+        self.s["no_way_said"] = (since, place)
+        to = foe if tick - since > STILL else post(pos, foe)
         if flat(pos, to) < 0.6:
             return None, False
         step, _, over = round_to(pos, to, False)
@@ -242,19 +245,20 @@ class LastFight(Rule):
         mesh does not show. Two jumps over what holds it, and where that does nothing the other way round, past the opponent
         if need be."""
         s = self.s
-        was = s.get("ring_at")
-        if not was or not 0 <= tick - was[0] < 90 or flat(pos, was[1]) > 0.3:
+        since, place, jumps = s.get("ring_at") or (None, None, 0)
+        if since is None or not 0 <= tick - since < 90 or flat(pos, place) > 0.3:
             s["ring_at"] = (tick, pos, 0)
-        elif tick - was[0] >= 18 and not over:
-            s["ring_at"] = (tick, pos, was[2] + 1)
-            self.log("t%d held at %s on the ring: %s" % (tick, self.where(pos), "a jump" if was[2] < 2 else "the other way round"))
-            if was[2] < 2:
-                over, to = True, round_to(pos, to, False)[0]
+        elif tick - since >= 18 and not over:
+            s["ring_at"] = (tick, pos, jumps + 1)
+            self.log("t%d held at %s on the ring: %s" % (tick, self.where(pos), "a jump" if jumps < 2 else "the other way round"))
+            if jumps < 2:
+                (to, _, _), over = round_to(pos, to, False), True
             else:
-                s["ring_at"], s["turned"] = None, (tick + 90, -(s.get("round") or 1.0))
-        if 0 < (s.get("turned") or (0, 0.0))[0] - tick <= 90:
-            s["round"] = s["turned"][1]
-            to, _, over = round_to(pos, ring_place(angle_of(pos) + s["round"] * 60.0), False)
+                s["ring_at"], s["other_way"] = None, (tick + 90, -(s.get("way_round") or 1.0))
+        until, way = s.get("other_way") or (0, 0.0)
+        if 0 < until - tick <= 90:
+            s["way_round"] = way
+            to, _, over = round_to(pos, ring_place(angle_of(pos) + way * 60.0), False)
         return to, over
 
     def walk_ring(self, tick, pos, fw, to, over):
@@ -262,7 +266,7 @@ class LastFight(Rule):
         self.send(["+0 drop"])                  # (what the last push still has to come, its stop above all)
         if over:
             self.push(pos, fw, to, 40, tick, "later", jump=True)
-            s["leaping"] = tick + 42
+            s["leap_until"] = tick + 42
         else:
             self.push(pos, fw, to, max(10, min(24, int(flat(pos, to) / 0.066))), tick, "later")
             s.pop("pending", None)

@@ -83,7 +83,7 @@ def runs(driver, tick, pos):
 def held_up(driver, tick):
     """Whether a unit that runs has got no farther for a while."""
     best = (driver.s.get("later_way") or {}).get("best")
-    return bool(best) and tick - best[2] >= HELD
+    return bool(best) and tick - best.tick >= HELD
 
 
 def cleared(driver, tick, pos, goal):

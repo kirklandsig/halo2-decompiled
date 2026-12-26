@@ -30,7 +30,8 @@ BLOW_EVERY = 14                 # ticks between two presses for a blow on the ca
 def step_now(driver):
     """The step of the last fight's boarding, when the driver is at it, or None."""
     step = step_at(driver, GOAL) if driver.s.get("later") and goal_now(driver) == GOAL else None
-    return step if step and step[0] == STEP else None
+    what, *_ = step or (None,)
+    return step if what == STEP else None
 
 
 def chief(driver, pos):
@@ -38,8 +39,9 @@ def chief(driver, pos):
     step, reads = step_now(driver), driver.s.get("reads_now")
     if step is None or reads is None or pos is None:
         return None
+    _, squads, *_ = step
     return min(((driver.middle_of_actor(reads, a), a.left)
-                for a in driver.s.get("actors") or () if a.squad in step[1]), key=lambda c: math.dist(c[0], pos), default=None)
+                for a in driver.s.get("actors") or () if a.squad in squads), key=lambda c: math.dist(c[0], pos), default=None)
 
 
 def in_reach(pos, place):
@@ -50,8 +52,8 @@ def in_reach(pos, place):
 def car_first(driver, tick, pos):
     """Whether the car is in reach, and has not been for so long without a boarding that something holds the unit.
     Then the car comes first unless a guard is at arm's length."""
-    s, one = driver.s, chief(driver, pos)
-    if s.get("seat") or one is None or not in_reach(pos, one[0]):
+    s, (place, _) = driver.s, chief(driver, pos) or (None, None)
+    if s.get("seat") or place is None or not in_reach(pos, place):
         s.pop("car_since", None)
         return False
     since = s.get("car_since")
@@ -89,9 +91,9 @@ class Boarding(Rule):
     def tell_chief(self, tick, pos, one):
         """The opponent's strength to the log, as it changes."""
         s, (place, left) = self.s, one
-        was = s.get("chief_said")
-        if left is not None and (was is None or was[0] > tick or tick - was[0] >= 300 or
-                                 tick - was[0] >= 15 and abs(left - was[1]) >= 0.05):
+        last, said = s.get("chief_said") or (None, None)
+        if left is not None and (last is None or last > tick or tick - last >= 300 or
+                                 tick - last >= 15 and abs(left - said) >= 0.05):
             s["chief_said"] = (tick, left)
             self.log("t%d the one on the car: %.2f of body and shield, %.1f away and %+.1f high%s" % (
                 tick, left, math.dist(place[:2], pos[:2]), place[2] - pos[2], ", the unit on it" if s.get("seat") else ""))
@@ -116,10 +118,10 @@ class Boarding(Rule):
             stand_still(self, "+0 press b-button 4t")
 
     def fight(self, seconds, tick, pos, fw, *more, **named):
-        s, step = self.s, step_now(self)
+        s, (step, squads, *_) = self.s, step_now(self) or (None, ())
         if step and s.get("seat"):
             return leave_fight(self, tick, "on the car")    # (nothing but the blows, whoever fires at it: it has five seconds)
-        if car_first(self, tick, pos) and not at_arm(self, pos, step[1]):
+        if car_first(self, tick, pos) and not at_arm(self, pos, squads):
             return leave_fight(self, tick, "the car comes first")
         return super().fight(seconds, tick, pos, fw, *more, **named)
 

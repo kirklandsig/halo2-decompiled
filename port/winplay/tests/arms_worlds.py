@@ -17,6 +17,7 @@ MAGAZINE, CHARGE, ONCE, UNREAD, BLADE = 7, 8, 10, 12, 33        # the numbers of
 load_script("arms_worlds_driver", os.path.join(PLAY, "drive.py"))
 objects, watches = sys.modules["driver"].objects, sys.modules["driver"].watches       # (port/play's own readers of the game's list)
 Actor, Vitality = sys.modules["driver"].enemies.Actor, sys.modules["driver"].watches.Vitality
+Nearest = sys.modules["driver"].planned_walk.Nearest
 
 
 class Driver(objects.Objects):

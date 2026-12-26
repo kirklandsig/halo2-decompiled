@@ -3,6 +3,7 @@
 They come in pairs. The unit does not go up to one again: it steps back farther than from others, fires, and throws its
 grenades at it, which it fetches where they lie. With nobody else to fight, or with nothing in hand, it runs on past."""
 
+import collections
 import math
 
 from winplay.driver_rules import Rule, goal_now
@@ -36,13 +37,16 @@ RUN_PAUSE = 300                 # ticks from the end of one run to the next
 
 
 def held_up(s, handle, far, tick):
-    """Whether the straight walk to a grenade comes no nearer (no_nearer). It starts anew for another grenade, and after a
+    """Whether the straight walk to a grenade comes no nearer (no_nearer). It starts again for another grenade, and after a
     fight on the way."""
     walk = s.get("bomb_walk")
     if not walk or walk["to"] != handle or not 0 <= tick - walk["last"] <= LOOK_EVERY:
         walk = s["bomb_walk"] = {"to": handle}
     walk["last"] = tick
     return no_nearer(walk, far, tick)
+
+
+Grenade = collections.namedtuple("Grenade", "handle place")      # loose equipment taken for one
 
 
 class Armoured(Rule):
@@ -69,28 +73,28 @@ class Armoured(Rule):
             s["bomb"] = None
         elif self.looks_again("bombs_looked", tick):
             went, was = s.setdefault("bombs_went", {}), s.get("bomb")
-            near = [g[:2] for g in loose(self, reads, EQUIPMENT_KIND, PLACE_AT + 12)
-                    if beside(g[1], pos) and not lately(went, g[0], tick)]
-            g = s["bomb"] = min(near, key=lambda g: math.dist(g[1], pos), default=None)
-            if g and (not was or was[0] != g[0]):
+            near = [Grenade(handle, place) for handle, place, _ in loose(self, reads, EQUIPMENT_KIND, PLACE_AT + 12)
+                    if beside(place, pos) and not lately(went, handle, tick)]
+            g = s["bomb"] = min(near, key=lambda g: math.dist(g.place, pos), default=None)
+            if g and (not was or was.handle != g.handle):
                 self.log("t%d %d grenades in hand, %d lie near: one %.1f away at %s" % (
-                    tick, sum(have), len(near), math.dist(g[1], pos), self.where(g[1])))
+                    tick, sum(have), len(near), math.dist(g.place, pos), self.where(g.place)))
 
     def later_walk(self, seconds, tick, reads, pos, fw, goal):
         s, g = self.s, self.s.get("bomb")
         if not g or step_of(self, goal) not in WALK_STEPS:
             super().later_walk(seconds, tick, reads, pos, fw, goal)
             return
-        far, plain = math.dist(g[1][:2], pos[:2]), straight(self, pos, g[1])
-        if far < 0.4 or tick - since_when(s, "bomb_way", g[0], tick) > WAY_TICKS or plain and held_up(s, g[0], far, tick):
-            s["bombs_went"][g[0]], s["bomb"] = tick, None       # (come to, or out of reach)
+        far, plain = math.dist(g.place[:2], pos[:2]), straight(self, pos, g.place)
+        if far < 0.4 or tick - since_when(s, "bomb_way", g.handle, tick) > WAY_TICKS or plain and held_up(s, g.handle, far, tick):
+            s["bombs_went"][g.handle], s["bomb"] = tick, None       # (come to, or out of reach)
             super().later_walk(seconds, tick, reads, pos, fw, goal)
         elif plain:
-            self.push(pos, fw, g[1], 8, tick, "later")
+            self.push(pos, fw, g.place, 8, tick, "later")
             s.pop("pending", None)
             s["later_moves"] = True
         else:
-            self.later_go(seconds, tick, reads, pos, fw, ("foe", g[0]), {"point": tuple(g[1]), "near": 0.3})
+            self.later_go(seconds, tick, reads, pos, fw, ("foe", g.handle), {"point": tuple(g.place), "near": 0.3})
 
     def throw(self, f, tick, pos, d, a):
         # (the driver itself keeps them for two enemies together or one with more strength than these have)
@@ -113,7 +117,7 @@ class Armoured(Rule):
         if not s.get("later"):
             return super().fight(seconds, tick, pos, fw, *more, **named)
         bomb = s.get("bomb")
-        if bomb and math.dist(bomb[1], pos) <= GRENADE_FIRST and not any(
+        if bomb and math.dist(bomb.place, pos) <= GRENADE_FIRST and not any(
                 self.enemy(a.team) and math.dist(a.place, pos) <= ENEMY_BESIDE for a in around or ()):
             return False                        # (that first: shots win nothing)
         hard = self.note_armoured(tick, around or ())

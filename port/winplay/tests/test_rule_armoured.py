@@ -25,7 +25,7 @@ def armoured_grenades():
     hard, reads = Actor(5, 62, 3, (0.0, 6.0, 0.0), 3, 0.8), field.reads
     m = field.unit(armoured={62}, grenades=(1, 0), actors=[hard], rounds=(90, 90), bombs_looked=-100)
     m.later_sample(0.0, 100, reads, None, HERE, HERE)
-    assert m.s["bomb"][1] == (3.0, 0.0, 0.0) and "1 lie near" in m.said[-1] and m.fight(0.0, 101, HERE, HERE) is False, (m.s, m.said)
+    assert m.s["bomb"].place == (3.0, 0.0, 0.0) and "1 lie near" in m.said[-1] and m.fight(0.0, 101, HERE, HERE) is False, (m.s, m.said)
     m.calls[:] = []
     m.later_walk(0.0, 102, reads, HERE, HERE, 9001)
     m.s["actors"] = [hard._replace(place=(0.0, 2.0, 0.0))]
@@ -47,7 +47,7 @@ def armoured_grenade_given_up():
             ("behind a rim", ((100, 0.0), (130, 0.5), (160, 0.6), (190, 0.6), (222, 0.6)), 222),
             ("nearer and nearer", ((100, 0.0), (140, 0.5), (180, 1.0), (220, 1.5), (260, 2.0)), None),
             ("a fight on the way", ((100, 0.0), (130, 0.5), (300, 0.5), (340, 0.5), (380, 0.5)), None)):
-        g = field.unit(bomb=(20, (3.0, 0.0, 0.0)), bombs_went={}, rounds=(90, 90))
+        g = field.unit(bomb=armoured.Grenade(20, (3.0, 0.0, 0.0)), bombs_went={}, rounds=(90, 90))
         for tick, x in steps:
             g.later_walk(0.0, tick, field.reads, (x, 0.0, 0.0), HERE, 9001)
         assert (g.s["bomb"] is None, g.s["bombs_went"]) == (bool(given_up), {20: given_up} if given_up else {}), (name, g.s)

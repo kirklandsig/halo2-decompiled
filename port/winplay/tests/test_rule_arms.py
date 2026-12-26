@@ -52,7 +52,7 @@ def arms_loose():
         d.s["take"] = None
         d.later_sample(0.0, tick, reads, None, HERE, HERE)
         d.calls[:] = []
-        got.append((d.s["loose"] and round(d.s["loose"][1][0], 1), bool(d.s["weapons_lying"]), d.fight(0.0, tick + 1, HERE, HERE)))
+        got.append((d.s["loose"] and round(d.s["loose"].place[0], 1), bool(d.s["weapons_lying"]), d.fight(0.0, tick + 1, HERE, HERE)))
         d.calls[:] = []
         # (a volume; a wait; a car that is away; and one in reach, and a step that says stand still)
         for goal, step, car in ((9001, 0, None), ("there", 0, None), ("car", 0, None), ("car", 0, 5), ("there", 1, None)):
@@ -106,12 +106,12 @@ def arms_given_up():
 def arms_choice():
     """Between two the unit stays with the one it chose, until the other is nearer by more than a step; it goes up to one and
     not down to it, and not for as much again as it has. An enemy that a car carries is where its body is."""
-    two = [(1, (2.0, 0.0, 0.0), 50), (2, (-2.5, 0.0, 0.0), 50)]
-    assert [arms.choice(two, (x, 0.0, 0.0), {}, 10, last)[0] for x, last in (
+    two = [arms.Weapon(1, (2.0, 0.0, 0.0), 50), arms.Weapon(2, (-2.5, 0.0, 0.0), 50)]
+    assert [arms.choice(two, (x, 0.0, 0.0), {}, 10, last).handle for x, last in (
         (0.0, None), (-0.5, 1), (-1.5, 1), (0.2, 2), (1.0, 2))] == [1, 1, 2, 2, 1]
-    deep = [(1, (2.0, 0.0, z), 50) for z in (-1.4, 1.4)]        # (up 1.4 is a way; out of a trench as deep there may be none)
+    deep = [arms.Weapon(1, (2.0, 0.0, z), 50) for z in (-1.4, 1.4)]     # (up 1.4 is a way; out of a trench as deep there may be none)
     assert not arms.choice(deep[:1], HERE, {}, 10) and arms.choice(deep[1:], HERE, {}, 10)
-    assert arms.choice(two, HERE, {}, 10, None, 38)[0] == 1 and arms.choice(two, HERE, {}, 10, None, 39) is None, "for the same again"
+    assert arms.choice(two, HERE, {}, 10, None, 38).handle == 1 and arms.choice(two, HERE, {}, 10, None, 39) is None, "for the same again"
     g = Field().unit(actors=[Actor(1, 137, 4, (2.0, 0.0, 4.0), 3, 2.0), Actor(2, 137, 4, (3.0, 0.0, 4.0), 3, 1.0)])
     g.middle_of_actor = lambda reads, a: {1: (2.0, 0.0, 6.4), 2: (3.0, 0.0, 4.2)}[a.record]
     assert arms.carried(g, {}) == [Actor(1, 137, 4, (2.0, 0.0, 6.4), 3, 2.0), g.s["actors"][1]], arms.carried(g, {})
@@ -125,7 +125,7 @@ def arms_few_rounds():
     field = Field()
     for rounds, hit, x, spare in (((7, 4), False, 1.0, True), ((4, 7), False, 1.0, False), ((7, 4), True, 1.0, True),
                                   ((7, 4), True, 4.2, None), ((7, 4), False, 4.2, True), ((40, 4), False, 1.0, None)):
-        c = field.unit(rounds=rounds, hit=hit, loose=(9, (x, 0.0, 0.0), 85), weapons_lying=[], loose_went={})
+        c = field.unit(rounds=rounds, hit=hit, loose=arms.Weapon(9, (x, 0.0, 0.0), 85), weapons_lying=[], loose_went={})
         fights = [bool(c.fight(0.0, 99, HERE, HERE))]
         c.take(100, HERE, HERE)
         c.s["take"] = begun = c.s.get("took")

@@ -127,7 +127,7 @@ def driven_checkpoint_not():
     checkpoint, a stop or a retreat, nor in a lift as long as that carries it; and it does not turn its back on an enemy at
     arm's length, but uses the time that is left once that one is beaten."""
     for state in ({"goal": 1, "later_step": {"there": (1, 0)}}, {"seat": {"seat": 0}}, {"vitality": Vitality(30.0, 70.0, 1.0, 0.2)},
-                  {"later": None}, {"checkpoint": 950}, {"kept_at": 900}, {"retreat": 990}):
+                  {"later": None}, {"checkpoint": 950}, {"gave_up_at": 900}, {"retreat": 990}):
         unit = WithRule()
         unit.s.update(state)
         unit.play(20)
@@ -191,7 +191,7 @@ def driven_checkpoint_from_whom():
     held = WithRule()
     held.s["trail"] = [(1.0, 0.0, 0.0)]
     held.play(8)
-    assert held.made is None and "keeping" not in held.s and len(held.said) == 2 and held.s["kept_at"] == 1000, held.said
+    assert held.made is None and "keeping" not in held.s and len(held.said) == 2 and held.s["gave_up_at"] == 1000, held.said
 
 
 @check
@@ -202,7 +202,7 @@ def driven_checkpoint_without_end():
     barred = WithRule()
     barred.stage, barred.s["actors"] = 2, foes(8.0)
     stops = [barred.asked_at(tick, here) for tick in range(1000, 1000 + checkpoint.REQUEST_LASTS, 4)]
-    assert stops[0] and not stops[-1] and barred.s["kept_at"] > 1000, stops
+    assert stops[0] and not stops[-1] and barred.s["gave_up_at"] > 1000, stops
     unit, later = WithRule(), 1044 + checkpoint.NEXT_STOP
     unit.stage = 2
     for request, tick, away, back in ((1000, 1000, 8.0, True), (1000, 1040, 1.0, False), (1000, 1044, 3.0, False),

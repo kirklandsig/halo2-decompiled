@@ -5,12 +5,64 @@ makes a class of the driver's with those that fit it.
 
 They are for the driver's later levels. s is the driver's own state there: "goal" the number of the goal it is at,
 "later_step" how far it has come in that goal's list of steps, "actors" the units it reads, each an Actor of
-driver/enemies.py, and "rounds" what is left in the weapon in hand and in the other one."""
+driver/enemies.py, and "rounds" what is left in the weapon in hand and in the other one. driver/state.py lists the
+driver's own keys, and KEYS those that the rules add."""
 
 import functools
 import math
 
 ARM = 1.6                       # an enemy so near is struck at before the way goes on
+
+# what the rules keep in s besides the driver's own keys: the modules that write each, and what it holds; _at is a tick, as in
+# driver/state.py (port/play/tests/driver_state.py compares the list with the code)
+KEYS = {
+    # ---- armoured enemies
+    "armoured": ("armoured", "the squads found armoured, for the level"),
+    "armoured_at": ("armoured", "{(goal, squad)}: what was put into the driver's own table of them for that"),
+    "hard_left": ("armoured", "{an enemy's record: what was left of it at the last look}, of those squads"),
+    "unhurt": ("armoured", "{an enemy's record: {n, left, t}}: the blows in a row that took nothing from it"),
+    "at_armour": ("armoured", "True while the driver's fight is with one, by the rule's own numbers"),
+    "ran_past": ("armoured", "the tick the last run past one began"),
+    "bomb": ("armoured", "the Grenade to go to, None for none"),
+    "bomb_walk": ("armoured", "{to, last, least}: the straight walk to it, and how near that came"),
+    "bomb_way": ("armoured", "(its handle, the tick the way to it began)"),
+    "bombs_went": ("armoured", "{a grenade's handle: the tick it was come to or given up}"),
+    "bombs_looked": ("armoured", "the tick grenades were last looked for"),
+    # ---- weapons that lie about
+    "loose": ("arms", "the Weapon to go to, None for none"),
+    "loose_way": ("arms", "(its handle, the tick the way to it began)"),
+    "loose_went": ("arms", "{a weapon's handle: the tick it was gone to or given up}"),
+    "loose_tried": ("arms", "{a weapon's handle: the tick it was chosen}, with nothing left in hand"),
+    "loose_said": ("arms", "the weapon that the log was last told of"),
+    "looked_round": ("arms", "the tick weapons were last looked for"),
+    # ---- the car of the ninth level's last fight
+    "reads_now": ("boarding", "what the last look read"),
+    "car_since": ("boarding", "the tick since when the car is in reach, not there while it is not"),
+    "chief_said": ("boarding", "(tick, body and shield) of the one on it, as last told"),
+    # ---- the game's request for a checkpoint
+    "request": ("checkpoint", "the Request as last read"),
+    "keeping": ("checkpoint", "{since, free, back, went}: the stop for it, the last tick with nobody in the way or on the "
+                              "way back, the places forward again, and whether it has gone back"),
+    "gave_up_at": ("checkpoint", "the tick the unit went on though the game still waited"),
+    "went_for": ("checkpoint", "(the request's tick, the tick) of the last way back for one"),
+    "keeps_asked_at": ("checkpoint", "the tick the rule was last asked by shield(), so that fight() does not ask again"),
+    "saw_unit_at": ("checkpoint", "{an enemy's record: the tick it last saw the unit}"),
+    "carried_at": ("checkpoint", "the tick something last carried the unit"),
+    "height": ("checkpoint", "(tick, height) of the unit at the last look"),
+    "ride_mark": ("checkpoint", "(tick, place) that its way since then is measured from"),
+    # ---- the runs through a level
+    "clearing": ("stretches", "{goal, since, last, beyond}: the wait before a goal until nobody is near"),
+    # ---- the twelfth level's last fight
+    "climbing": ("last_fight", "{places, at}: the way out from under the walkway, and the place gone to now"),
+    "climb_until": ("last_fight", "the tick its jump ends"),
+    "leap_until": ("last_fight", "the tick a jump over a block ends"),
+    "way_round": ("last_fight", "the way round the ring, 1 or -1"),
+    "other_way": ("last_fight", "(tick, way): until then it goes that way round, past what held it"),
+    "ring_at": ("last_fight", "(tick, place, jumps): where it stands on the ring since then, None while it stands to look"),
+    "at_floor": ("last_fight", "the unit's place on the round floor, None off it"),
+    "window_open": ("last_fight", "whether the opponent could be hurt, as last told"),
+    "floor_told_at": ("last_fight", "the tick the log was last told of both places"),
+}
 
 
 class Rule:
