@@ -23,11 +23,11 @@ static void port_test(void)
 
 	limit_seconds(3);
 	/* The object, its definition (tag 0), the definition's model (tag 1) and that one's physics model (tag 2). */
-	header.object = (s_component_object_transform_view *)memory_before_a_wall(4096);
+	header.object = (s_component_object_transform_view *)memory_before_a_wall(sizeof(s_component_object_transform_view));
 	objects.data = (byte *)&header;
 	g_object_headers = &objects;
-	for (long i = 0; i < 2; i++)
-		tags[i].bytes = memory_before_a_wall(4096);
+	tags[0].bytes = memory_before_a_wall(sizeof(s_component_transform_definition));
+	tags[1].bytes = memory_before_a_wall(sizeof(s_component_collision_model_link));
 	((s_component_transform_definition *)tags[0].bytes)->model_index = 1;
 	((s_component_collision_model_link *)tags[1].bytes)->physics_model_index = 2;
 	tags[2].bytes = (byte *)&physics;

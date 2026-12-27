@@ -1,10 +1,10 @@
-// The shapes of one body that moves. The game makes a new list of them that looks ahead along the way of the body, and
-// it has places for 32. A physics model can put more into one body.
+// Tests that a moving body keeps at most 32 shapes for collision checks along its path.
+// The builder should take the first 32 children and report the limit once.
 
 #include "../../../src/havok_component_shape_sweeps.cpp"
 #include "../network_limits/limits.h"
 
-enum { PLACES = 32 };
+enum { PLACES = k_maximum_swept_list_children };
 
 /* A shape that the body is made of, and one that the game makes for it. The key of a list's shape is its number. */
 class c_test_shape : public c_extent_shape
@@ -16,12 +16,17 @@ public:
 class c_test_list : public c_extent_shape
 {
 public:
-	long references, count;
+	long references, count, next_child_key;
 	c_test_shape shape;
 	virtual long shape_kind() { return _havok_shape_type_list; }
 	virtual long first_key() { return 0; }
 	virtual long next_key(long key) { return key + 1 < count ? key + 1 : NONE; }
-	virtual c_extent_shape *child(long, void *) { return &shape; }
+	virtual c_extent_shape *child(long key, void *)
+	{
+		if (key == next_child_key)
+			next_child_key++;
+		return &shape;
+	}
 };
 class c_test_memory : public c_havok_allocator
 {
@@ -29,7 +34,11 @@ class c_test_memory : public c_havok_allocator
 	virtual void deallocate(void *) {}
 	virtual void *allocate_aligned(long, long, long) { return NULL; }
 	virtual void deallocate_aligned(void *) {}
-	virtual void *allocate_block(long, long) { static __m128 block[8]; return block; }
+	virtual void *allocate_block(long, long)
+	{
+		static __declspec(align(16)) byte block[k_physics_shape_list_size];
+		return block;
+	}
 	virtual void release(void *, long, long) {}
 };
 
@@ -48,7 +57,6 @@ bool __fastcall havok_shape_is_convex(hkShape const *) { return true; }
 c_havok_swept_shape *__fastcall havok_shape_create_swept_child(long, void *, real)
 {
 	made_count++;
-	((c_havok_reference_counted *)&made)->reference_count = 100;
 	return (c_havok_swept_shape *)&made;
 }
 c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, long count)
@@ -59,15 +67,19 @@ c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, l
 }
 
 /* Returns the number of shapes in the new list for a body with count shapes.
-   Returns NONE if the number of shapes in the list differs from the number the game makes. */
+   Returns NONE if the number of shapes in the list differs from the number the game makes
+   or if the builder skips a key or visits children out of order. */
 static long shapes_of(long count)
 {
 	static c_test_list list;
 
 	list.count = count;
-	made_count = notes = 0;
+	list.next_child_key = 0;
+	made_count = listed = notes = 0;
+	/* All children share one shape. The builder drops one reference per child. */
+	((c_havok_reference_counted *)&made)->reference_count = (short)(count + 1);
 	((s_havok_sweep_builder *)&list)->havok_shape_build_swept_tree(&list, NULL, 1.0f);
-	return listed == made_count ? listed : NONE;
+	return listed == made_count && list.next_child_key == made_count ? listed : NONE;
 }
 
 static void port_test(void)

@@ -1,10 +1,10 @@
-// The search tree of a level's surfaces: a stream of commands that comes with the level. Some of them set one of four
-// values, and a walk down the tree has to have room for all. This walk follows a box on its way.
+// Tests that a moving box reaches the same surfaces when the level's search tree
+// sets any of the four values carried along the box's path.
 
 #include "../../../src/havok_grid_sweep_traversal.cpp"
 #include "tree_values.h"
 
-/* Every surface is left out before the box is held against it. */
+/* Record each surface the sweep reaches, then reject it before collision testing. */
 class c_test_filter : public c_havok_sweep_leaf_filter
 {
 public:
@@ -12,8 +12,7 @@ public:
 		c_havok_sweep_collection *, long key)
 	{
 		s_havok_sweep_filter_result result;
-		if (leaf_count < (long)NUMBEROF(leaves))
-			leaves[leaf_count++] = key;
+		record_leaf(key);
 		result.value = false;
 		return result;
 	}
@@ -26,18 +25,19 @@ static void walk_along_sweep(void)
 	static c_test_filter filter;
 	static s_havok_sweep_dispatch dispatch;
 	static s_havok_tree_cast_input input;
-	static long body[8], holder[8];
+	static s_havok_sweep_target_body body;
+	static s_havok_sweep_tree_shape holder;
 	static s_havok_grid_sweep_state start;
-	s_havok_segment segment = { _mm_set_ps1(0.0f), _mm_set_ps1(255.0f) };
+	s_havok_segment segment = { _mm_set_ps1(0.0f), _mm_set_ps1(k_havok_grid_cell_span) };
 
 	dispatch.filter = &filter;
 	input.cast = &dispatch;
-	body[0] = (long)holder;
-	input.tree_body = (s_havok_sweep_target_body const *)body;
+	body.holder = &holder;
+	input.tree_body = &body;
 	sweep.input = &input;
 	sweep.hit_fraction = sweep.last_applied_fraction = 1.0f;
 	start.scale = 1.0f;
-	sweep.havok_grid_walk_sweep_cells(&start, (char const *)tree + 0x30, &segment);
+	sweep.havok_grid_walk_sweep_cells(&start, (char const *)tree + TREE_HEADER_SIZE, &segment);
 }
 
 static void port_test(void)
