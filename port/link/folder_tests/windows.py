@@ -69,16 +69,19 @@ class WindowsPlayer:
     def starts(self):
         w, whole = first.windows_path, first.windows_path(self.whole)
         chosen, own_place, temp = {"PORT_TEST_SETTINGS": "|".join(CHOSEN)}, {"HALO2_PORT_ROOT": ""}, {"TEMP": w(self.base)}
+        copied = dict(own_place, **first.COPIED)
         return [
-            WindowsStart("first", answers=[w(self.iso)]),
+            WindowsStart("first", answers=[w(self.iso), "copy"]),
             WindowsStart("next", again="first"),
+            WindowsStart("in place", answers=[w(self.iso), "no copy"]),
+            WindowsStart("next in place", again="in place"),
             WindowsStart("typed", whole),
             WindowsStart("none"),
             WindowsStart("wrong", w(self.cut), [w(self.whole / "default.xbe")]),
             WindowsStart("setting", settings={"HALO2_PORT_DRIVE_D": whole}),
             WindowsStart("beside"),
-            WindowsStart("drives", w(self.iso), settings=own_place),
-            WindowsStart("own place", w(self.iso), settings=own_place),
+            WindowsStart("drives", w(self.iso), settings=copied),
+            WindowsStart("own place", w(self.iso), settings=copied),
             WindowsStart("update", whole, settings=own_place),
             WindowsStart("dropped", w(self.iso), how="drop"),
             WindowsStart("dropped signs", w(self.signs), how="drop"),
@@ -86,14 +89,14 @@ class WindowsPlayer:
             WindowsStart("the player's", whole, settings=dict(chosen, HALO2_PORT_GRAPHICS="software", HALO2_PORT_VULKAN_DEVICE="mine")),
             # (their settings.txt, or what else lies among their saves: make_folder)
             WindowsStart("another in the settings", whole),
-            WindowsStart("not written down", answers=[w(self.iso)]),
+            WindowsStart("not written down", answers=[w(self.iso), "copy"]),
             WindowsStart("no card's loader", whole, settings={"WINEDLLOVERRIDES": "vulkan-1="}),
             WindowsStart("the processor by the settings", whole, settings={"WINEDLLOVERRIDES": "vulkan-1="}),
             WindowsStart("another build", whole),
             WindowsStart("faulty", w(self.faulty)),
             WindowsStart("launcher", settings={"HALO2_PORT_DRIVE_D": w(self.faulty), "RECOMPLAUNCHER": "1"}),
             WindowsStart("itself zipped", settings=dict(own_place, HALO2_PORT_START_FILE="port build: " + WINDOWS_BUILD, **temp), how="itself"),
-            WindowsStart("itself first", answers=[w(self.iso)], settings=own_place, how="itself"),
+            WindowsStart("itself first", answers=[w(self.iso), "copy"], settings=own_place, how="itself"),
             WindowsStart("itself next", settings=own_place, how="itself", again="itself first"),
             WindowsStart("itself signs", w(self.signs), settings=dict(own_place, **temp), how="itself"),
             WindowsStart("itself nearby", "my game (1)", settings=own_place, how="itself"),
@@ -174,6 +177,10 @@ def check_start_file(player, check):
     said("the first start, with an image", "first", went("first", top / "saves" / "d", ["small window asks for it"]) and
          first.listing(top / "saves" / "d") == first.taken(player.files) and left["first"].asked.count("MESSAGE|") == 1)
     said("the next start", "next", went("next", top / "saves" / "d") and not left["next"].asked)
+    said("an image that is not copied", "in place", went("in place", player.iso, ["small window asks for it"]) and
+         player.remembers(left["in place"].top / "saves", player.iso) and left["in place"].asked.count("COPY|") == 1 and
+         not (left["in place"].top / "saves" / "d").exists())
+    said("the next start from it", "next in place", went("next in place", player.iso) and not left["next in place"].asked)
     said("a folder behind it", "typed", went("typed", whole) and player.remembers(left["typed"].top / "saves", whole) and
          not left["typed"].asked)
     none = left["none"]
@@ -189,7 +196,7 @@ def check_start_file(player, check):
     saves = first.listing(left["update"].top / "local" / "halo2-port")
     said("a newer version finds the saves of the first one", "update", went("update", whole) and
          saves.get("u/a profile/name") == b"mine" and "z/x" not in saves, sorted(saves))
-    said("an image dropped on it", "dropped", went("dropped", left["dropped"].top / "saves" / "d"))
+    said("an image dropped on it", "dropped", went("dropped", player.iso) and not left["dropped"].asked)
     said("a name with the interpreter's signs", "dropped signs", went("dropped signs", player.signs))
     said("a folder behind it, and another one in the settings file", "another in the settings", went("another in the settings", whole))
     said("a copy whose place cannot be written down", "not written down",

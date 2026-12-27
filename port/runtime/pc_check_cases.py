@@ -52,7 +52,7 @@ ONLY_WHEN_ASKED = ("This folder is in a synced one", "The settings file", "There
                    "Windows's firewall ", "Windows's privacy settings", "The microphone is switched off",
                    "This is test build", "The battery saver is on", "The battery is low", "A keyboard layout of this PC", "This is a remote desktop",
                    "The way out of this PC is a tunnel", "Windows keeps programs from writing here", "In 10 of the 10 ",
-                   "If you play from the image of your disc", "The game cannot write in \"halo2-port\"",
+                   "If you want the files of your disc's image copied", "The game cannot write in \"halo2-port\"",
                    "Windows does not let a program write into the game's own folder")
 # what depends on the host the test runs on, not on the check: how evenly it
 # waits under load, how fast it writes files and the kind of network it is on
@@ -207,15 +207,16 @@ CASES = [
      ["Windows keeps programs from writing here", "not checked:Two copies on one folder were not tried"],
      ["drives", "replaced", "files", "room", "lock"]),
     ("a missing folder of the game's files", {"data": "gone", "log": "port link: game data: there is no folder\n"},
-     ["The folder given for the game's files is not there", "not checked:No game was played from this folder yet."],
+     ["The folder or the image given for the game's files is not there", "not checked:No game was played from this folder yet."],
      ["data", "executable", "films"]),
     ("a folder without a maps folder", {"data": "maps itself"},
      ["The folder given for the game's files holds no maps folder."], ["data", "executable", "films"]),
-    ("a file given for the folder, and a lock that keeps nobody out", {"data": "a file", "PORT_PC_CHECK_PC": "no-lock"},
-     ["What was given as the folder with the game's files is a file.", "Two copies held the saves at once."], ["data", "executable", "films", "lock"]),
-    ("the disc's image dropped on the check of a player's folder", {"layout": "player", "data": "a file"},
-     ["What was given as the folder with the game's files is a file. The image of your disc is for halo2-port.exe: drop it there"],
-     ["data", "executable", "films", "left"]),
+    ("a file given for the folder, and a lock that keeps nobody out", {
+        "data": "a file", "PORT_PC_CHECK_PC": "no-lock", "aloud": ["is no image of an Xbox disc."]},
+     ["What was given as the game's files is a file, and none that the game can play from.", "Two copies held the saves at once."],
+     ["data", "executable", "films", "lock"]),
+    ("the disc's image dropped on the check of a player's folder", {"layout": "player", "data": "an image"},
+     ["passed:The image of your disc and the maps folder in it are there, and every file can be opened"], ["data", "left"]),
     ("default.xbe given for the folder it is in", {"data": "default.xbe"}, [], []),
     ("the folder around the right one, on a PC with much to do", {"data": "one further out", "PORT_PC_CHECK_PC": "busy"},
      ["holds no maps folder, but a folder in it does. Give that one.", "not checked:Whether two copies on one folder take turns was not seen"],
@@ -256,7 +257,7 @@ CASES = [
     # user's, and after a start the program has written down where the copy of the game is
     ("a player's folder before its first start", {"layout": "player", "data": None, "PORT_PC_CHECK_PC": "half-disk"},
      ["not checked:No folder with the game's files was given. The game asks for your copy at its first start",
-      "to know:If you play from the image of your disc, its files are copied there too, once"],
+      "to know:If you want the files of your disc's image copied, they go there too"],
      ["data", "executable", "films", "left"]),
     ("a player's folder after a good game", {
         "layout": "player", "data": None, "last copy": "whole", "log": LOG_START + LOG_CARD, "window": "open: 640 x 480\n",
@@ -266,7 +267,7 @@ CASES = [
     ("a player's folder, its copy of the game gone and its disk full", {
         "layout": "player", "data": None, "last copy": "gone", "PORT_PC_CHECK_PC": "small-disk", "copies": 1, "window": "open: 640 x 480\n",
         "log": LOG_START + LOG_CARD + "port runtime: drives: the disk of C:\\@USER@\\n is full: the game could not write\n"},
-     ["The folder with your copy of the game's files, which the last start used, is not there now.",
+     ["The folder or the image with your copy of the game's files, which the last start used, is not there now.",
       "Only 900 MB are free there. The game keeps up to about 1,500 MB of copies.",
       "The disk ran full in the last game.", "passed:The last game opened its window.",
       "passed:The last game was drawn through the graphics driver."],

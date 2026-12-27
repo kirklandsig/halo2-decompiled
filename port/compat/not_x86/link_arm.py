@@ -259,7 +259,7 @@ class ArmLink:
             own.update({name: HERE + "/" + name + ".c" for name in ("app_image", "app_threads")})
             # Process hooks, relaunch and the desktop chooser belong to the executables.
             omit = {"port__link__thread_start", "port__link__time_limit", "port__runtime__arm_faults",
-                    "port__runtime__start_beside", "port__link__first_start"}
+                    "port__runtime__start_beside", "port__link__first_start", "port__link__ask_player"}
         if self.args.android:
             own.update(android_window="port/android/host/window.c", aaudio="port/sound/android/aaudio.c",
                        pads="port/android/host/pads.c", tilt="port/android/host/tilt.c")

@@ -4,6 +4,7 @@
    pc_check.h declares the shared functions. */
 
 #include "pc_check.h"
+#include "../disc_files.h"
 
 #define UTF_8 65001u
 
@@ -197,16 +198,17 @@ const char *__cdecl port_settings_place(void)
 		snprintf(path, sizeof(path), "%s\\settings.txt", folder) < (int)sizeof(path) ? path : NULL;
 }
 
+/* (the player's copy can be the image of the disc: port/runtime/disc_files.h) */
 int is_folder(const char *path)
 {
-	struct stat status;
-	return stat(path, &status) == 0 && S_ISDIR(status.st_mode);
+	struct port_disc_status status;
+	return port_disc_look(path, &status) == 0 && status.is_folder;
 }
 
 int is_file(const char *path)
 {
-	struct stat status;
-	return stat(path, &status) == 0 && S_ISREG(status.st_mode);
+	struct port_disc_status status;
+	return port_disc_look(path, &status) == 0 && status.is_file;
 }
 
 int port_root_folder(char *folder, size_t size); /* port/runtime/paths.c */

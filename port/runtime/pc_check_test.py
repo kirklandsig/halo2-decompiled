@@ -45,6 +45,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parent), str(pathlib.Path(__file__).resolve().parents[1])]
 import pc_check
 import report_cases
+import test_discs
 import test_settings
 from pc_check import FLAGS, LIBRARIES, MAKE_REPORT, OUT, PROGRAM, REPORT, REPORT_WHOLE, ROOT, SOURCES
 from pc_check_cases import CASES, DECODER, GOOD, HOST_LINES, ONLY_WHEN_ASKED, PAD_LIBRARY
@@ -135,6 +136,13 @@ class MadeFolders:
     def map(self, letter):
         return self.data / "maps" / (FILE_WORD + letter + ".map")
 
+    def image(self):
+        """the player's files as the image of a disc, in place of their folder. A folder is on a disc by the files in it"""
+        image = self.folder / (FILE_WORD + ".iso")
+        files = {path.relative_to(self.data).as_posix(): path.read_bytes() for path in self.data.rglob("*") if path.is_file()}
+        test_discs.make_image(image, dict(files, **{"maps/fonts/font_table.txt": b"\r\n"}), test_discs.WHOLE_DISC)
+        return image
+
     def make(self, images, changes):
         """Makes the folders and files for one run, removing the old run's folder first.
         Returns the path given to the check for the player's files, or None."""
@@ -160,8 +168,8 @@ class MadeFolders:
         if change == "read only":
             self.shut(0o555)
         return {"whole": self.data, "gone": self.folder / (FOLDER_WORD + " gone"), "maps itself": self.data / "maps",
-                "a file": self.map("a"), "default.xbe": self.data / "default.xbe", "one further out": self.folder,
-                None: None}[changes.get("data", "whole")]
+                "a file": self.map("a"), "an image": self.image() if changes.get("data") == "an image" else None,
+                "default.xbe": self.data / "default.xbe", "one further out": self.folder, None: None}[changes.get("data", "whole")]
 
     def shut(self, rights):
         """what may be done in the folder with the game, and with the saves in it"""

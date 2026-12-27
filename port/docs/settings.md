@@ -42,7 +42,8 @@ put your value behind the `=` and start the game again:
 | Setting | Values, and what they do | By itself |
 | --- | --- | --- |
 | **Your files (`runtime/`, `library/`, `link/`)** | | |
-| `HALO2_PORT_DRIVE_D` | the folder that holds your copy's `maps` folder, and beside that `bink`, the films' folder; it is only read. Or the image of your disc, whose files are copied once. The start files find it themselves: they ask you and remember it |  |
+| `HALO2_PORT_DRIVE_D` | the folder that holds your copy's `maps` folder, and beside that `bink`, the films' folder; it is only read. Or the image of your disc, which has to stay where it is. The start files find it themselves: they ask you and remember it |  |
+| `HALO2_PORT_COPY_IMAGE` | where your copy is the image of your disc, `1`: its files are copied once, 4 to 5 GB, into the folder `d` with the saves, and the game plays from those; `0`: it plays straight from the image; unset: the same, and the question after you chose an image has the choice. A copy is better for an image on a slow drive or on one that you unplug |  |
 | `HALO2_PORT_CONTENT` | the folder with your map packs, where the game plays straight from an image; unset: `d/content` with the saves |  |
 | `HALO2_PORT_XBE` | your copy's executable, where it is not `default.xbe` in that folder |  |
 | `HALO2_PORT_ROOT` | the folder for saves and the copies of the maps. In the settings file it moves those and not the file itself |  |

@@ -255,12 +255,14 @@ def windows_cc(probe):
 
 
 def copy_demo(tree):
-    """the demo modules in a made-up tree, leaving out the tests"""
+    """the demo modules in a made-up tree, leaving out the tests, and the tool that knows a disc image"""
     folder = tree / "port" / "window"
     folder.mkdir(parents=True, exist_ok=True)
     for file in WINDOW.glob("demo*.py"):
         if "_test" not in file.name:
             shutil.copy(file, folder / file.name)
+    (tree / "tools").mkdir(exist_ok=True)
+    shutil.copy(ROOT / "tools" / "xiso_extract.py", tree / "tools")
 
 
 def environment(mode, extra):

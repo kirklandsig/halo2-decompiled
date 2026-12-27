@@ -82,9 +82,9 @@ def demo_refusals(demo, path, ddir, env):
     (ddir / "disc" / "a.map").write_text("")
     (ddir / "file").write_text("")
     (ddir / "shut").chmod(0)
-    must = "must name the folder that holds the game's maps folder"
+    must = "must name your disc image, or the folder that holds the game's maps folder"
     cases = [(None, must), ("", must), (ddir / "data", None), (ddir / "capitals", None),
-             (ddir / "nowhere", "there is no folder"), (ddir / "file", "To unpack a disc image"),
+             (ddir / "nowhere", "there is no folder"), (ddir / "file", "is not an image of a console's disc"),
              (ddir / "bare", "there is no maps folder in"), (ddir / "data" / "maps", "is the maps folder itself"),
              (ddir / "disc", "is the maps folder itself"),
              ('"%s"' % (ddir / "data"), "has a quotation mark or a space")]

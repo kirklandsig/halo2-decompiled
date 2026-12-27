@@ -608,8 +608,8 @@ static int look(void)
 	unsigned long status = 0;
 	int copying;
 	say("Looking at your copy of the game's files; this takes a few seconds. The first\n"
-		"time a small window asks for it. The files of a disc's image are then copied,\n"
-		"once, which takes some minutes: this window says how far it is.\n");
+		"time a small window asks for it. When you have the files of a disc's image\n"
+		"copied, which takes some minutes, this window says how far it is.\n");
 	log_empty();
 	write(log_file, look_line, sizeof(look_line) - 1);
 	set("HALO2_PORT_DATA_CHECK", "1");

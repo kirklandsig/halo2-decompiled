@@ -237,7 +237,7 @@ static uint64_t bytes_of_copies(const char *root)
 }
 
 /* the room the game's copies of its maps want, and the files of a disc's
-   image when the player gives one, in MB */
+   image when the player has them copied, in MB */
 #define COPIES_MB 1600
 #define IMAGE_MB 5000
 
@@ -299,8 +299,9 @@ static void look_at_drive(const char *folder, const char *root, int place)
 			result(PASSED, "There is room for the game's copies and saves (about 1,500 MB; %lu GB are free).", free_mb >> 10);
 		if (place == SAVES_USERS && free_mb >= COPIES_MB && free_mb < COPIES_MB + IMAGE_MB &&
 			!(getenv("HALO2_PORT_DRIVE_D") && *getenv("HALO2_PORT_DRIVE_D")) && !remembered_copy(copy, sizeof(copy)))
-			result(TO_KNOW, "If you play from the image of your disc, its files are copied there too, once: that takes about "
-				"5 GB more, and %lu MB are free. A folder with the disc's files is used where it is.", free_mb);
+			result(TO_KNOW, "If you want the files of your disc's image copied, they go there too: that takes about 5 GB more, and "
+				"%lu MB are free. The game can also play from the image where it lies, or from a folder with the disc's files.",
+				free_mb);
 	}
 }
 
