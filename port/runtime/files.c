@@ -3,6 +3,10 @@
    It allocates a handle before it creates or truncates the file. port_file_close finishes the writes
    and releases the file. Start with port_files_finish for the wait at shutdown.
 
+   The player's copy of the game, d:, can be the image of the disc. A file there is a place in it
+   (disc_files.h): port_open_in_image opens one, and port_read_on and port_move read and move in it.
+   Calls that would change something there are refused, as on a disc.
+
    saves.c handles save replacement and recovery. map_copies.c handles the special rules for map
    copies. file_search.c handles searches. */
 
@@ -168,6 +172,8 @@ void port_file_close(void *object)
 		port_writing_end(1);
 	if (file->gathered_size)
 		pthread_mutex_destroy(&file->gathered_lock);
+	if (file->disc.in_image)
+		pthread_mutex_destroy(&file->disc_lock);
 	free(file->gathered);
 	free(file->save_target);
 	free(file->delete_path);
@@ -308,6 +314,28 @@ static int port_open_host(const struct port_file *file, const char *host_path, i
 	return descriptor;
 }
 
+/* Opens a file in the disc's image. A disc is only read: EROFS for an open
+   that would write, empty the file or make a new one. */
+static int port_open_in_image(struct port_file *file, const char *host_path, int open_flags)
+{
+	const int there = (open_flags & (O_WRONLY | O_RDWR | O_TRUNC)) ? -1 : port_disc_open(host_path, &file->disc);
+	if (there != 0)
+	{
+		if ((open_flags & (O_WRONLY | O_RDWR | O_TRUNC)) || (errno == ENOENT && (open_flags & O_CREAT)))
+			errno = EROFS;
+		return -1;
+	}
+	pthread_mutex_init(&file->disc_lock, NULL);
+	if (open_flags & O_EXCL)
+	{
+		port_disc_close(&file->disc);
+		errno = EEXIST;
+		return -1;
+	}
+	file->descriptor = file->disc.descriptor;
+	return 0;
+}
+
 /* Opens the host file and records its descriptor in the game's file object.
    Recovery may redirect a read to a completed side file. A write-only open
    tries a side file when replacing a save. */
@@ -319,6 +347,8 @@ static int port_open_descriptor(struct port_file *file, const char *host_path, i
 	/* the game's lists on z: and n: (the players it met, what it downloaded)
 	   may stay open until the program ends: no end waits for those */
 	const int write_only = (open_flags & (O_RDONLY | O_WRONLY | O_RDWR)) == O_WRONLY;
+	if (port_disc_in_image(host_path))
+		return port_open_in_image(file, host_path, open_flags);
 	if (write_only && file->drive != 'z' && file->drive != 'n')
 	{
 		port_writing_begin(1);
@@ -430,6 +460,37 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	return handle;
 }
 
+/* Reads on from where the file stands, as read does. */
+static ssize_t port_read_on(struct port_file *file, void *buffer, size_t size)
+{
+	long got;
+	if (!file->disc.in_image)
+		return read(file->descriptor, buffer, size);
+	pthread_mutex_lock(&file->disc_lock);
+	got = port_disc_read(&file->disc, file->disc_position, buffer, size);
+	if (got > 0)
+		file->disc_position += got;
+	pthread_mutex_unlock(&file->disc_lock);
+	return got;
+}
+
+/* Moves the place from which the next read goes on, as lseek does. */
+static off_t port_move(struct port_file *file, off_t offset, int whence)
+{
+	off_t position;
+	if (!file->disc.in_image)
+		return lseek(file->descriptor, offset, whence);
+	pthread_mutex_lock(&file->disc_lock);
+	position = offset + (whence == SEEK_CUR ? file->disc_position : whence == SEEK_END ? file->disc.size : 0);
+	if (position >= 0)
+		file->disc_position = position;
+	pthread_mutex_unlock(&file->disc_lock);
+	if (position >= 0)
+		return position;
+	errno = EINVAL;
+	return -1;
+}
+
 PORT_EXPORT(ReadFile, "_ReadFile@20");
 BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_read, void *overlapped)
 {
@@ -444,7 +505,7 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 	port_work_begin(file->work);
 	while (total < size)
 	{
-		ssize_t n = read(file->descriptor, (char *)buffer + total, size - total);
+		ssize_t n = port_read_on(file, (char *)buffer + total, size - total);
 		if (n < 0)
 		{
 			if (errno == EINTR)
@@ -571,7 +632,7 @@ DWORD WINAPI port_SetFilePointer(HANDLE handle, LONG distance, LONG *distance_hi
 	file = port_position_hold(handle);
 	if (!file)
 		return INVALID_SET_FILE_POINTER;
-	position = lseek(file->descriptor, (off_t)offset, whence);
+	position = port_move(file, (off_t)offset, whence);
 	if (position < 0)
 		port_set_error(port_error_from_errno(errno, 1));
 	port_position_drop(handle, file);
@@ -659,6 +720,8 @@ DWORD WINAPI port_GetFileSize(HANDLE handle, DWORD *size_high)
 	failed = fstat(file->descriptor, &status) != 0;
 	if (failed)
 		port_set_error(port_error_from_errno(errno, 1));
+	else if (file->disc.in_image)
+		status.st_size = file->disc.size;
 	else if (file->promised > status.st_size)
 		status.st_size = file->promised;
 	port_handle_drop(handle);
@@ -695,12 +758,26 @@ void WINAPI port_FlushFileBuffers(HANDLE handle)
 
 /* ---- names ---- */
 
+/* The host path of a name that the game wants to change. Returns 0, or -1 with
+   the last error set. Nothing on the disc's image can be changed: a name that
+   is there is denied, and one that is not is not found. */
+static int port_path_to_change(const char *path, char *host_path)
+{
+	struct port_disc_status status;
+	if (port_host_path(path, host_path, PORT_PATH_SIZE) != 0)
+		return -1;
+	if (!port_disc_in_image(host_path))
+		return 0;
+	port_path_error(host_path, port_disc_look(host_path, &status) == 0 ? EROFS : errno);
+	return -1;
+}
+
 /* Remove waiting replacements first, even if deleting the save fails. */
 PORT_EXPORT(DeleteFileA, "_DeleteFileA@4");
 BOOL WINAPI port_DeleteFileA(const char *path)
 {
 	char host_path[PORT_PATH_SIZE];
-	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
+	if (port_path_to_change(path, host_path) != 0)
 		return FALSE;
 	port_save_remove_waiting(host_path);
 	if (unlink(host_path) != 0)
@@ -716,13 +793,13 @@ DWORD port_attributes_of(int is_folder)
 	return is_folder ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
 }
 
-/* Fill status for a console path. Return FALSE with the last error set if translation or stat fails. */
-static BOOL port_stat_path(const char *path, struct stat *status)
+/* Says what a console path names. Return FALSE with the last error set if translation or the look fails. */
+static BOOL port_look_at_path(const char *path, struct port_disc_status *status)
 {
 	char host_path[PORT_PATH_SIZE];
 	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
 		return FALSE;
-	if (stat(host_path, status) != 0)
+	if (port_disc_look(host_path, status) != 0)
 	{
 		port_path_error(host_path, errno);
 		return FALSE;
@@ -733,10 +810,10 @@ static BOOL port_stat_path(const char *path, struct stat *status)
 PORT_EXPORT(GetFileAttributesA, "_GetFileAttributesA@4");
 DWORD WINAPI port_GetFileAttributesA(const char *path)
 {
-	struct stat status;
-	if (!port_stat_path(path, &status))
+	struct port_disc_status status;
+	if (!port_look_at_path(path, &status))
 		return 0xFFFFFFFF;
-	return port_attributes_of(S_ISDIR(status.st_mode));
+	return port_attributes_of(status.is_folder);
 }
 
 /* Returns TRUE if the name exists and leaves the host's permissions
@@ -744,38 +821,54 @@ DWORD WINAPI port_GetFileAttributesA(const char *path)
 PORT_EXPORT(SetFileAttributesA, "_SetFileAttributesA@8");
 BOOL WINAPI port_SetFileAttributesA(const char *path, DWORD attributes)
 {
-	struct stat status;
+	struct port_disc_status status;
 	(void)attributes;
-	return port_stat_path(path, &status);
+	return port_look_at_path(path, &status);
 }
 
 PORT_EXPORT(GetFileAttributesExA, "_GetFileAttributesExA@12");
 BOOL WINAPI port_GetFileAttributesExA(const char *path, enum port_file_info_level level, void *information)
 {
-	struct stat status;
+	struct port_disc_status status;
 	WIN32_FILE_ATTRIBUTE_DATA *data = (WIN32_FILE_ATTRIBUTE_DATA *)information;
 	if (level != GetFileExInfoStandard || !data)
 	{
 		port_set_error(PORT_ERROR_INVALID_PARAMETER);
 		return FALSE;
 	}
-	if (!port_stat_path(path, &status))
+	if (!port_look_at_path(path, &status))
 		return FALSE;
 	memset(data, 0, sizeof(*data));
-	data->dwFileAttributes = port_attributes_of(S_ISDIR(status.st_mode));
-	port_file_time_store(&data->ftLastWriteTime, port_file_time_from_unix(status.st_mtim.tv_sec, status.st_mtim.tv_nsec));
-	data->nFileSizeLow = S_ISDIR(status.st_mode) ? 0 : (DWORD)(uint64_t)status.st_size;
+	data->dwFileAttributes = port_attributes_of(status.is_folder);
+	port_file_time_store(&data->ftLastWriteTime, port_file_time_from_unix(status.seconds, status.nanoseconds));
+	data->nFileSizeLow = status.is_folder ? 0 : (DWORD)(uint64_t)status.size;
 	return TRUE;
 }
 
 /* ---- directories and drives ---- */
+
+/* The host path of a folder that the game wants to make. Returns 0, or -1 with the last error set: the disc's image takes
+   no new one. */
+static int port_path_to_make(const char *path, char *host_path)
+{
+	struct port_disc_status status;
+	if (port_host_path(path, host_path, PORT_PATH_SIZE) != 0)
+		return -1;
+	if (!port_disc_in_image(host_path))
+		return 0;
+	if (port_disc_look(host_path, &status) == 0)
+		port_set_error(PORT_ERROR_ALREADY_EXISTS);
+	else
+		port_path_error(host_path, port_parent_exists(host_path) ? EROFS : errno);
+	return -1;
+}
 
 PORT_EXPORT(CreateDirectoryA, "_CreateDirectoryA@8");
 BOOL WINAPI port_CreateDirectoryA(const char *path, void *security)
 {
 	char host_path[PORT_PATH_SIZE];
 	(void)security;
-	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
+	if (port_path_to_make(path, host_path) != 0)
 		return FALSE;
 	if (mkdir(host_path, 0777) != 0)
 	{
@@ -795,7 +888,7 @@ PORT_EXPORT(RemoveDirectoryA, "_RemoveDirectoryA@4");
 BOOL WINAPI port_RemoveDirectoryA(const char *path)
 {
 	char host_path[PORT_PATH_SIZE];
-	if (port_host_path(path, host_path, sizeof(host_path)) != 0)
+	if (port_path_to_change(path, host_path) != 0)
 		return FALSE;
 	if (rmdir(host_path) != 0)
 	{
@@ -815,7 +908,8 @@ BOOL WINAPI port_GetDiskFreeSpaceExA(const char *root, ULARGE_INTEGER *available
 	port_save_not_made_forget();
 	if (port_host_path(root, host_path, sizeof(host_path)) != 0)
 		return FALSE;
-	if (statvfs(host_path, &status) != 0)
+	memset(&status, 0, sizeof(status)); /* (the disc's image has no room) */
+	if (!port_disc_in_image(host_path) && statvfs(host_path, &status) != 0)
 	{
 		port_path_error(host_path, errno);
 		return FALSE;

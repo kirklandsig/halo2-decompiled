@@ -107,9 +107,11 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
   to the previous pixel's coordinates would change the rounding.
 - *Light through fog and glass.* Draws that read several slanted textures cost
   80 to 170 ns a pixel, and the slowest places of the levels lay many of them
-  over each other. Groups that add exactly nothing are left out; those that
-  are only too faint to change a byte (an eighth of the pass that lights
-  walls) are still worked out.
+  over each other. Groups that add exactly nothing are left out, but a mesh
+  still reads and weighs the texture that says so: 120 to 160 ns for eight
+  pixels, where a pass over the screen takes 6 to 30. Groups that are only too
+  faint to change a byte (an eighth of the pass that lights walls) are still
+  worked out.
 - *Draws that still go a pixel at a time.* `port_plan_begin_in` in
   `graphics_plan.c` and `port_plan_wide_of` in `graphics_wide.c` list the cases.
   One is a final color calculation that reads `V1 + R0` without limiting the
@@ -130,9 +132,10 @@ Every setting of the drawing is in [Settings](../docs/settings.md).
 
 **Tried, with no gain, and left out:** meshes that follow the bands of the draw
 before them; the processor's own instruction for eight reads at once (gather),
-slower than eight plain loads; the form by halves in AVX's steps. A pass that
-draws the scene's depth alone first is not worth building either: the pixels
-still hidden behind others are 4 to 6% of the bands' walk.
+slower than eight plain loads; the font's 16-bit texels read eight side by side,
+as most letters' groups of pixels lie on several rows; the form by halves in AVX's
+steps. A pass that draws the scene's depth alone first is not worth building either:
+the pixels still hidden behind others are 4 to 6% of the bands' walk.
 
 **Never tried:** a processor with exactly eight free threads and nothing else
 to do; a real processor without AVX2 (its form was drawn and timed on this

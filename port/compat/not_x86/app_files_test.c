@@ -25,6 +25,7 @@ void port_save_say(const char *folder, const char *what) { abort(); }
 void port_save_not_made_forget(void) {}
 void port_drive_fault(char drive, int e, enum port_drive_use use) { abort(); }
 char port_path_drive(const char *path) { return 'u'; }
+const char *port_setting(const char *name) { return NULL; }
 int port_host_path(const char *path, char *out, size_t size)
 {
 	return snprintf(out, size, "./" TEST_SAVE_FOLDER "/%s", path) >= size;

@@ -14,6 +14,7 @@ import subprocess
 import time
 from typing import NamedTuple
 
+import disc_checks
 import map_pack_checks
 import test_tools as tools
 
@@ -39,6 +40,8 @@ STACK_OVERFLOW_LINE_RE = re.compile(
     r"\((\d+) KB\), the address (\d+) bytes below its bottom; callers((?: 0x[0-9a-f]{8})+| \(none found\))$")
 STACK_OVERFLOW_REACH = 0x10000
 CALLER_LIMIT_BYTES = 0x100  # distance from the start of the calling function
+# what a handler with a long report of its own has the runtime write behind it
+STACK_OVERFLOW_LAST_LINE = 'port runtime: the game has ended at a fault. The line further up that begins "port runtime: stack overflow" says at which'
 
 
 def stack_overflow_checks(output, errors):
@@ -61,7 +64,20 @@ def stack_overflow_checks(output, errors):
              "port_host_fault_stack", "on the main thread and on the others as made (%d and %d; %s and %s made)"
              % (main, len(whole) - main, counted.group(2), counted.group(3))),
             ("PASS" if whole and callers == len(whole) else "FAIL", "port_host_fault_stack",
-             "each names callers from the frame pointer chain (%d of %d)" % (callers, len(whole)))]
+             "each names callers from the frame pointer chain (%d of %d)" % (callers, len(whole))),
+            ("PASS" if STACK_OVERFLOW_LAST_LINE in errors.splitlines() else "FAIL", "port_fault_last_words",
+             "the last line after such a report says which line tells of it")]
+
+
+def thread_place_checks(output, errors):
+    """On Linux: a thread that is asked where it is says so in one line, the function that called the library it is in
+    first (its place is the test's NOTE line)."""
+    asked = re.search(r"^NOTE the place is asked for in 0x([0-9a-f]{8})$", output, re.M)
+    lines = [line for line in errors.splitlines() if line.startswith("port runtime: at the standstill ")]
+    said = re.match(r"port runtime: at the standstill thread \d+ \(the main thread\) was at 0x[0-9a-f]{8} in .*?"
+                    r"(?:, called from|; callers) 0x([0-9a-f]{8}).* 0x[0-9a-f]{8}$", lines[0]) if len(lines) == 1 else None
+    return [("PASS" if said and asked and 0 < int(said.group(1), 16) - int(asked.group(1), 16) < 0x200 else "FAIL",
+             "port_fault_thread_place", "one line with the thread's place, who called the library, and the callers (%d lines)" % len(lines))]
 
 
 def call_to_nowhere_checks(output, errors):
@@ -118,7 +134,7 @@ def fixup_report_checks(output, errors, mode):
     if mode == "nowhere":
         checks += call_to_nowhere_checks(output, errors.replace("\r", ""))
     if "NOTE stack overflow reports: " in output or "port runtime: stack overflow on thread " in errors:
-        checks += stack_overflow_checks(output, errors.replace("\r", ""))
+        checks += stack_overflow_checks(output, errors.replace("\r", "")) + thread_place_checks(output, errors)
     return checks
 
 
@@ -368,10 +384,16 @@ def overflow_report_checks(output, errors, mode):
              "the stack overflow's report is one line, the exception's with its callers (%d lines)" % len(lines))]
 
 
-# the crash report's own line for a crash inside code written at run time
-# (windows/start_crash.h; memory_test.cpp's crash way: byte 0x1230 of its block)
+# the crash report's words for a crash inside code written at run time (memory_test.cpp's crash way: byte 0x1230 of its
+# block): a line of its own on Windows and in the last line there (windows/start_crash.h), within the crash's line on Linux
+# (sse_fixup.c)
 WRITTEN_CODE_LINE_RE = re.compile(r"^port windows: the crash is in written code: (0x[0-9a-f]{8}) is byte 0x00001230 of "
                                   r"the block \"port test code\"$")
+WRITTEN_CODE_LAST_RE = re.compile(r"^port windows: the program crashed: .*; in the written code \"port test code\" \+ 0x00001230, "
+                                  r"exception 0xc0000005 at 0x[0-9a-f]{8} \(.*$", re.M)
+WRITTEN_CODE_LINUX_RE = re.compile(r"^port runtime: the game crashed: a bad address \(signal 11\), a read of 0x00000010, at "
+                                   r"0x[0-9a-f]{8} in the written code \"port test code\" \+ 0x00001230, called from "
+                                   r"0x[0-9a-f]{8}; callers.*$")
 # the runtime's line where the fixed memory cannot be had for want of
 # addresses above 2 GB (memory.c; memory_test.cpp's "low" way)
 LOW_MEMORY_WORDS = "port runtime: the game cannot run on this Windows"
@@ -537,8 +559,8 @@ def gamepad_line_checks(output, errors, mode):
 
 def written_code_report_checks(output, errors, mode):
     """In the memory test's crash way: the crash report's line (a read of
-    address 0x10), and right after it the line that names the block, with
-    the same address. In its way without addresses above 2 GB: the line
+    address 0x10) and the block's name, in the same line on Linux, on Windows in
+    the next one, which repeats the address. In its way without addresses above 2 GB: the line
     that says what the game needs, once; in every other way, no such
     line."""
     if mode == "low":
@@ -555,12 +577,18 @@ def written_code_report_checks(output, errors, mode):
                 ("PASS" if "port runtime: the graphics memory's" not in errors else "FAIL",
                  "port_host_map_twin", "says nothing of its own block at the second address")]
     lines = errors.replace("\r", "").splitlines()
+    linux = [line for line in lines if line.startswith("port runtime: the game crashed: ")]
+    if linux:
+        return [("PASS" if len(linux) == 1 and WRITTEN_CODE_LINUX_RE.match(linux[0]) else "FAIL", "port_host_code_memory_name",
+                 "a crash in written code is reported with the block's name and the address's place in it")]
     at = [i for i, line in enumerate(lines) if CRASH_AT.match(line)]
     named = [WRITTEN_CODE_LINE_RE.match(line) for line in lines[at[0] + 1:at[0] + 2]] if at else []
     return [("PASS" if len(at) == 1 and named and named[0] and "; reading 0x00000010" in lines[at[0]] and
              named[0].group(1) == CRASH_AT.match(lines[at[0]]).group(1) else "FAIL",
              "port_host_code_memory_name", "a crash in written code is reported with the block's name and the "
-             "address's place in it, right after the crash's line")]
+             "address's place in it, right after the crash's line"),
+            ("PASS" if WRITTEN_CODE_LAST_RE.search("\n".join(lines)) else "FAIL", "port_host_code_memory_name",
+             "and so it is in the last line, which a player sees")]
 
 
 # ---------------------------------------------------------------------------
@@ -929,12 +957,12 @@ def run_settings(extra, root, small, prefix=""):
 
 
 # after a run: from its folder, its output and its mode
-FILE_CHECKS = {"time_stamp_test.cpp": counter_reading_checks,
+FILE_CHECKS = {"time_stamp_test.cpp": counter_reading_checks, "disc_files_test.cpp": disc_checks.image_file_checks,
                "finish_test.cpp": finish_file_checks, "log_test.cpp": log_file_checks}
 # from its output, its standard error and its mode
 ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp": places_line_checks,
                 "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": console_line_checks,
-                "map_packs_test.cpp": map_pack_checks.pack_line_checks,
+                "map_packs_test.cpp": map_pack_checks.pack_line_checks, "disc_files_test.cpp": disc_checks.image_line_checks,
                 "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
                 "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks,
                 "gamepad_twice_test.cpp": closed_gamepad_checks, "gamepad_map_test.cpp": map_line_checks}

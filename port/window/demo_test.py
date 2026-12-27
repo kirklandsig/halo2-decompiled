@@ -22,6 +22,9 @@ from demo_run_test import (demo_end, demo_kept_drives, demo_ways_out, demo_windo
                            demo_windows_run, made_up_elf, said_line, WINDOW_LIBRARY_NAME, WINDOW_LIBRARY_SETTING)
 from test_tools import CLEARED, copy_demo, literal, OUT, ROOT, run, WINDOW
 
+sys.path.insert(0, str(ROOT / "port"))
+import test_discs  # noqa: E402  (port/test_discs.py)
+
 # a stand-in for the host's Vulkan loader, for demo.py's word on
 # what will draw the game (demo_cards)
 TEST_VULKAN = "window_test_vulkan.c"
@@ -84,9 +87,12 @@ def demo_checks(log):
     checks.append(("PASS" if p.returncode == 2 and "maps folder" in p.stderr else "FAIL", "demo",
                    "demo.py refuses a data folder with no maps folder in it (exit %d)" % p.returncode))
     refused = demo.data_refused(__file__)
-    checks.append(("PASS" if all(part in refused for part in ("tools/xiso_extract.py", os.path.basename(__file__),
-                                                              "--data copy")) else "FAIL",
-                   "demo", "demo.py tells how to unpack a disc image and use the folder"))
+    checks.append(("PASS" if refused and "is not an image of a console's disc" in refused else "FAIL", "demo",
+                   "demo.py says of a file that is no disc image what it is"))
+    image = OUT / "demo-disc.iso"
+    test_discs.make_image(image, test_discs.game_files())
+    checks.append(("PASS" if demo.data_refused(str(image)) is None else "FAIL", "demo", "demo.py takes a disc image"))
+    image.unlink()
     checks += demo_sound_runs(log, env) + demo_logs(log) + demo_ways_out(log)
     shutil.rmtree(OUT / "demo-library", ignore_errors=True)
     return checks

@@ -108,12 +108,16 @@ used above.
 | software drawing | 2 | 6 to 17 | 8 | 6 to 8 |
 | the same | 4 | 11 to 34 | 8 to 15 | 12 to 15 |
 
-Even with the stand-in, two processors fell short of 30 frames a second
-in the standing scene. In the opening scenes the vertex programs alone
-took 10 to 12 ms a frame on the main thread. With software drawing,
-four processors fell short of 30 in both scenes. Walking by the sea in a late
-level, they gave 16 and 21 frames a second in two runs, at 155 ms of work a
-frame. The load matters too.
+**In play**, a scripted player walking and firing for 45 s, two processors with
+the stand-in nearly kept the game's 30 frames a second: 29 in the first level,
+29.5 by the sea in a late level and 28 with four players. The main thread
+worked 19, 9 and 16 ms a frame there. In the opening scenes the vertex programs alone
+took 10 to 12 ms a frame on that thread.
+
+With software drawing, four processors fell short of 30 in both scenes of the
+table. Walking by the sea, they gave 16 and 21 frames a second in two runs, at
+155 ms of work a frame. The load matters too. While few other programs ran, the
+first level in play ran at 26 frames a second on four processors and at 15 on two.
 Drawing the same steady frame on one thread took 107 ms undisturbed
 and 142 to 153 ms under load.
 

@@ -36,6 +36,7 @@ written against ([Windows](docs/windows.md)).
 | `runtime.h`, `handles.c`, `errors.c` | the names the game asks for; the one table of handles; the last error |
 | `clock_threads.c`, `times.c`, `game_waits.c` | clock, threads, waits; file times; how long the game waited in its own loops |
 | `files.c`, `file_search.c`, `paths.c`, `drives.c`, `map_copies.c` | files and searches; console paths; what is wrong with a drive; the copies of the maps |
+| `disc_files.c`, `disc_image.c` | the disc drive `d:`, whether it is a folder or [an image of the disc](docs/files.md#the-disc-drive-as-a-folder-or-an-image); the one reader of an image |
 | `saves.c`, `save_*.c` | saves: written, renamed, searched, signed |
 | `map_packs.c`, `map_pack_records.c` | the player's own [map packs](../docs/map_packs.md): the search for them, and what one of them holds |
 | `memory.c`, `memory_*.h`, `code_memory.c`, `places_*.c` | the console's memory, pages for written code, the fixed places |
@@ -83,6 +84,7 @@ could not use Wine. For `pc_check_test.py` check for `0 not checked`.
 | Test | What it tries |
 | --- | --- |
 | `clock_threads_test.cpp`, `times_test.cpp`, `time_stamp_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times; the processor's counter as the game reads it |
+| `disc_files_test.cpp`, `disc_checks.py` | drive `d:` as a folder and as an image of the same made-up disc: every file call gives the same answer; writing is refused; six threads read at once; an image that goes, comes back or is another one; map packs beside an image |
 | `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, files of the start that another program holds, a mark against writing, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `map_copies_test.cpp` | a map's copy: its length and its flushes on a quick disk, a slow one, one that is held up, that fails or that writes empty room out; the game's waits by their file |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |

@@ -26,15 +26,6 @@
 #include "film_file.h"
 #include "movie_decoder.h"
 
-/* ELF tests can link the player without the device and runtime.
-   Windows requires all these calls at link time. */
-#ifdef __ELF__
-#define FILM_OPTIONAL __attribute__((weak))
-#define film_has(call) ((call) != NULL)
-#else
-#define FILM_OPTIONAL
-#define film_has(call) 1
-#endif
 #define FILM_DEVICE_CALL(name, bytes) extern __typeof__(name) name PORT_SYMBOL(name, "_" #name "@" #bytes) FILM_OPTIONAL
 FILM_DEVICE_CALL(IDirectSound_CreateSoundStream, 16);
 FILM_DEVICE_CALL(IDirectSoundStream_Pause, 8);

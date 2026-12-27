@@ -290,12 +290,24 @@ void port_pixel_plan_span_wait(unsigned band, unsigned lane, float const diffuse
 void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state *state, struct port_lod_planes const *planes, long const columns[], long row);
 
+/* what can tell that a pass leaves pixels as they are (port_pixel_plan_dark_by): the parts of the
+   first color that must be 0, those of the second from bit 4 on, and whether a stage's texels can */
+#define PORT_DARK_SECOND 4
+#define PORT_DARK_TEXELS 256u
+unsigned port_pixel_plan_dark_by(struct port_pixel_plan const *plan);
+
+/* how a pass's shading of eight pixels ended: not at all, so they go the longer way; with their colors; or
+   with every one to stay as it is, and no colors */
+enum port_even_end { PORT_EVEN_REFUSED, PORT_EVEN_SHADED, PORT_EVEN_UNCHANGED };
+
+/* _shade and _span return 1 where every pixel of the span stays as it is (port_pixel_plan_dark):
+   the colors are all 0 then, for a draw that still writes a depth or a stencil */
 #define PORT_PIXEL_FORM(form) \
 	int port_wide##form##_levels(struct port_pixel_plan const *plan, struct port_pixel_state const *state, \
 		struct port_lod_planes const *planes, int const *columns, int const *rows, void *levels); \
-	void port_wide##form##_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes, \
+	int port_wide##form##_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes, \
 		struct port_pixel_state *state, void const *inputs, void const *levels, void *colours); \
-	void port_wide##form##_span(struct port_pixel_plan *plan, unsigned band, unsigned lanes, \
+	int port_wide##form##_span(struct port_pixel_plan *plan, unsigned band, unsigned lanes, \
 		struct port_pixel_state *state, struct port_lod_planes const *planes, int const *columns, int const *rows, \
 		void const *inputs, void *colours);
 #define PORT_PIXEL_FORM_OF_EIGHT(form) \
@@ -303,8 +315,9 @@ void port_pixel_plan_span_lods(struct port_pixel_plan *plan, unsigned band, unsi
 		struct port_pixel_state const *state, struct port_lod_planes const *planes, float const (*corner)[4], \
 		float const (*across)[4], float const (*down)[4], float fx, float fy, long left, long right, long *least, \
 		long *most, void (*places)(void const *of, long column, long row, void *inputs), void const *of); \
-	int port_wide##form##_even_shade(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state, \
-		long column, long row, void const *inputs, void *colours);
+	unsigned port_wide##form##_even_unchanged(unsigned band, long column, long row, unsigned count); \
+	enum port_even_end port_wide##form##_even_shade(struct port_pixel_plan *plan, unsigned band, \
+		struct port_pixel_state *state, long column, long row, int texels_tell, void const *inputs, void *colours);
 PORT_EACH_FORM(PORT_PIXEL_FORM)
 PORT_EACH_FORM_OF_EIGHT(PORT_PIXEL_FORM_OF_EIGHT)
 #undef PORT_PIXEL_FORM

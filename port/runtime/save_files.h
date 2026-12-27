@@ -3,6 +3,8 @@
 #ifndef PORT_RUNTIME_SAVE_FILES_H
 #define PORT_RUNTIME_SAVE_FILES_H
 
+#include "disc_files.h"
+
 #define PORT_PATH_SIZE 1024
 #define PORT_SAVE_PATH_SIZE (PORT_PATH_SIZE + 32)
 
@@ -30,6 +32,9 @@ struct port_file
 {
 	int write_counted; /* shutdown waits for this handle to close */
 	int descriptor; /* -1 until CreateFileA has the host's file */
+	struct port_disc_file disc; /* in_image: a file in the disc's image, by the same descriptor, which is only read, */
+	long long disc_position;    /* and the game's place in it, */
+	pthread_mutex_t disc_lock;  /* under this lock */
 	char drive; /* the console drive it is on, a small letter */
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
 	int is_save_write; /* flush this file before closing it */

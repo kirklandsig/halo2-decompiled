@@ -57,6 +57,7 @@
 #endif
 
 #include "runtime.h"
+#include "disc_files.h"
 #include "host_settings.h"
 #include "host_player.h"
 #include "host_paths.h"
@@ -113,7 +114,7 @@ int port_drive_make(char drive, const char *folder)
 {
 	const uint32_t number = port_folder_number(folder);
 	const char *named = drive == 'd' ? port_setting("HALO2_PORT_DRIVE_D") : NULL;
-	struct stat status;
+	struct port_disc_status status;
 	int e;
 	if (__atomic_load_n(&port_drive_found[drive - 'a'], __ATOMIC_RELAXED) == number)
 		return 0;
@@ -121,9 +122,9 @@ int port_drive_make(char drive, const char *folder)
 	if (!named && !port_setting("HALO2_PORT_DATA_CHECK"))
 		port_make_folders(folder);
 	e = errno;
-	if (stat(folder, &status) != 0)
+	if (port_disc_look(folder, &status) != 0)
 		return e && e != EEXIST ? e : ENOENT;
-	if (!S_ISDIR(status.st_mode))
+	if (!status.is_folder) /* (the disc's image counts as one) */
 		return ENOTDIR;
 	__atomic_store_n(&port_drive_found[drive - 'a'], number, __ATOMIC_RELAXED);
 	return 0;
@@ -194,8 +195,10 @@ static int port_folder_trial(const char *folder)
    of the disk's (a file that is not there, a name that exists) */
 static enum port_drive_kind port_kind_of(char drive, const char *folder, int e, enum port_drive_use use)
 {
-	struct stat status;
-	if (stat(folder, &status) != 0 || !S_ISDIR(status.st_mode))
+	struct port_disc_status status;
+	if ((use == PORT_DRIVE_WRITE || e == EROFS) && port_disc_in_image(folder))
+		return PORT_KIND_NONE; /* nobody writes on a disc: that is no fault of the image's */
+	if (port_disc_look(folder, &status) != 0 || !status.is_folder)
 		return port_drive_was_there(drive, folder) ? PORT_KIND_GONE : PORT_KIND_NONE;
 	switch (e)
 	{
@@ -269,9 +272,9 @@ static void port_say_fault(enum port_drive_group group, enum port_drive_kind kin
 		break;
 	case PORT_KIND_GONE:
 		if (group == PORT_GROUP_DATA)
-			snprintf(line, sizeof(line), "the folder of your copy of the game, %s, is no longer there: its "
-				"drive was unplugged, or its network is down. Plug it in again, and start the game again if it does "
-				"not go on.", shown);
+			snprintf(line, sizeof(line), "the %s, %s, is no longer there: its drive was unplugged, or its network is down. "
+				"Plug it in again, and start the game again if it does not go on.", port_disc_in_image(folder) ?
+				"image of your disc" : "folder of your copy of the game", shown);
 		else
 			snprintf(line, sizeof(line), "the folder %s is no longer there: its drive was unplugged, or its "
 				"network is down. The game cannot save anything until it is back: plug it in again, then save "
@@ -708,5 +711,6 @@ static void __attribute__((constructor(205))) port_drives_check(void)
 void port_app_drives_close(void)
 {
 	port_drives_let_go();
+	port_app_disc_close();
 }
 #endif

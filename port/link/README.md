@@ -53,7 +53,11 @@ Each command has `--help`.
 | `start.cpp` | the program's `main`: it calls the game's own, has the maps looked at that the game gives up, and ends the process so that the port's exit functions run and the game's static destructors do not |
 | `time_limit.c` | the end from outside: a time limit, Ctrl+C, a termination request or a hang-up ends the program through `exit`, which ends the graphics backend first where there is one |
 | `thread_start.c` | gives Linux threads, including those started by host libraries, a separate stack for reporting faults |
-| `first_start.c` | finds the player's copy of the game, remembers the choice and arranges the copy from a disc image |
+| `standstill.c` | writes into the log where the game's threads are when no new picture has come for 10 seconds |
+| `first_start.c` | finds the player's copy of the game, a folder or a disc image, and remembers the choice |
+| `ask_player.c` | what the first start asks the player, in windows or a terminal, and shows while files are copied |
+| `disc_copy.c` | the look at a disc image before the game plays from it, and the copy of its files for a player who wants one |
+| `map_file.c` | what the head of a map file says: its kind, its build and the sum of its contents |
 | `version_resource.py` | makes the build and program details shown in the Windows file's properties |
 | `data_folder.c` | the look at the game's data at the start, and at each map the game gives up |
 | `game_runtime.c` | the C library calls of the game's code |
@@ -63,8 +67,9 @@ Each command has `--help`.
 | `player_folder.py` | the folder for a player |
 | `same_objects_test.py` | whether a change of the source or of the port's headers leaves every game object as it was |
 | `saved_state.py`, `saved_known.tsv` | the program's addresses in a saved campaign, and why each does no harm in another build |
-| `name_report.py` | the functions a player's game was in when it crashed, from the report the player sends |
+| `name_report.py` | the functions a player's game was in when it crashed or stopped showing pictures, from the report the player sends |
 | `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py`, `saved_state_test.py`, `name_report_test.py`, `loops_test.py`, `check_results_test.py`, `object_readers_test.py` | the tests |
+| `folder_tests/` | the checks of `player_folder_test.py`, a file for each part it can be asked for |
 
 ## What is surprising here
 
@@ -104,7 +109,7 @@ image and every game file in the others is made up by the test itself.
 
 | Test | What it holds | Time |
 | --- | --- | --- |
-| `python3 port/link/start_test.py` | the program's start and end: every way a run ends, two ends at once, threads' stacks | seconds |
+| `python3 port/link/start_test.py` | the program's start and end: every way a run ends, two ends at once, threads' stacks, a game whose pictures stop | seconds |
 | `python3 port/link/first_start_test.py` | the search for the player's copy: whole, wrong and damaged images, every way to answer, on Linux and under Wine, there at the system's own windows too | under a minute |
 | `python3 port/link/player_folder_test.py` | the folder a player gets, by parts that can also be named and run side by side: `folders`, what is in it and what must not be; `linux` and `windows`, both start files from the double click to the game (Windows's under Wine; `--no-wine`); `shells`, `play.sh` in each shell with its settings and its log; `pc`, the check on 50 made-up PCs that each lack something; `other`, a click on the menu's entry on a system of another family. The last two need `bwrap`, and `other` flatpak's GNOME or KDE platform with its 32-bit part; without them they are left out and say so | 1 minute |
 | `python3 port/link/player_folder_test.py game --program FILE --data COPY` | the game itself on such PCs, each library missing in its turn, and from the menu on the other system. The one test here that needs the game's files; `--xbe FILE` where the executable is not in COPY, `--only NAME,NAME` for some | 1 minute each |

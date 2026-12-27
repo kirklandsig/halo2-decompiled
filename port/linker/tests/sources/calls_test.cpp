@@ -62,6 +62,13 @@ static void __attribute__((noinline)) port_test_refuse(void *block)
 	abort();
 }
 
+/* the runtime's last line of a crash (port/runtime/sse_fixup.c), which the report of a fault asks for at its end */
+extern "C" void __cdecl port_fault_last_words(void) __asm__("port_fault_last_words");
+extern "C" void __cdecl port_fault_last_words(void)
+{
+	write(2, "port test: last words\n", 22);
+}
+
 extern "C" int __cdecl port_test_main(int argc, char **argv) __asm__("main");
 
 /* ---- what port/link.py reads from a running program (--sample, --script-body, --watch) ----

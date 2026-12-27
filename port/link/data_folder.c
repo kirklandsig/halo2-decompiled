@@ -4,7 +4,9 @@
    The game reads its data from its disc drive, d:, which the runtime maps
    to the folder HALO2_PORT_DRIVE_D names (port/runtime/paths.c; without
    the setting, the folder d under the drives' root): the maps folder, the
-   executable beside it, and the folder bink beside it with the films. On the
+   executable beside it, and the folder bink beside it with the films. The
+   setting can name the image of the disc too: every look here goes through
+   port/runtime/disc_files.h, which reads both alike. On the
    console the disc is always there and whole, so the game has no words for
    a file that is not: it goes on without it, and a player who gave the wrong
    folder, or whose copy stopped half way, sees a black picture and no reason.
@@ -61,20 +63,19 @@
 #define _GNU_SOURCE
 #define _FILE_OFFSET_BITS 64
 #define _TIME_BITS 64 /* a file may have a date after 2038 */
-#include <dirent.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 #endif
 
+#include "../runtime/disc_files.h"
 #include "../runtime/host_paths.h"
+#include "map_file.h"
 #if __has_include("../runtime/host_player.h")
 #include "../runtime/host_player.h"
 #define SAID_TO_THE_PLAYER 1
@@ -85,14 +86,6 @@
    program without it */
 int port_startup_values_missing(void) __attribute__((weak));
 
-/* disc_image.c's: whether a map's contents agree with the checksum in its
-   header (disc_image.h); null in a program without it */
-int port_link_map_sum(const char *path, unsigned seconds) __attribute__((weak));
-
-#ifndef O_CLOEXEC
-#define O_CLOEXEC 0
-#endif
-
 #define DATA_SETTING "HALO2_PORT_DRIVE_D"
 #define CHECK_SETTING "HALO2_PORT_DATA_CHECK"
 #define XBE_SETTING "HALO2_PORT_XBE"
@@ -101,25 +94,13 @@ int port_link_map_sum(const char *path, unsigned seconds) __attribute__((weak));
 
 enum
 {
-	/* the map header: its bytes and the places of its words, the version
-	   the game takes (cache_header_verify, src/map_tags_and_load_progress.cpp) */
-	HEADER_BYTES = 0x800,
-	BUILD_PLACE = 0x120,
-	BUILD_BYTES = 0x20,
-	TYPE_PLACE = 0x140,
-	/* which of the three shared files (needed, below) the map goes with, a
-	   byte each; the time it was made; the times those were made */
+	/* places in a map's header (map_file.c has the rest of it): which of the
+	   three shared files (needed, below) the map goes with, a byte each; the
+	   time it was made; the times those were made */
 	NEEDS_PLACE = 0x174,
 	MADE_PLACE = 0x178,
 	NEEDED_PLACE = 0x180,
 	TIME_BYTES = 8,
-	NAME_PLACE = 0x198,
-	NAME_BYTES = 0x20,
-	FOOTER_PLACE = 0x7fc,
-	MAP_VERSION = 8,
-	/* the end of a map file that is looked at: in a whole one the tags are
-	   there, and no more than a few bytes at its very end are 0 */
-	END_BYTES = 0x1000,
 	/* a font file's version: its place and its value (font_loading.cpp) */
 	FONT_VERSION_PLACE = 0x200,
 	/* a font table: the bytes the game reads of it and the most fonts it
@@ -142,15 +123,6 @@ enum
 	GIVEN_UP_PATH = 256
 };
 #define FONT_VERSION 0xf0000001ul
-
-/* the build of the game these sources are: the game loads a map of no
-   other (g_game_state_build_version and version_is_compatible, src/version_compatibility.cpp) */
-static const char game_build[] = "02.09.27.09809";
-
-/* the largest file of each type of map (cache_file_get_maximum_size,
-   src/cache_file_size_limits.cpp), by the header's type */
-static const unsigned long largest[] = {0x11800000, 0x5000000, 0x5000000, 0xb400000, 0x20800000};
-#define TYPES (sizeof(largest) / sizeof(largest[0]))
 
 /* the files the menus and every level take, and the reason said for each; in
    the order of a header's bytes for them (cache_file_slot_from_type,
@@ -226,11 +198,6 @@ static void put_line(char *said)
 			SAY(__VA_ARGS__); \
 	} while (0)
 
-static unsigned long word_at(const unsigned char *p)
-{
-	return p[0] | (unsigned long)p[1] << 8 | (unsigned long)p[2] << 16 | (unsigned long)p[3] << 24;
-}
-
 /* a folder's name and a file's in it, as one name to be freed; NULL when
    there is no memory */
 static char *joined(const char *folder, const char *name)
@@ -245,19 +212,19 @@ static char *joined(const char *folder, const char *name)
 /* whether there is something of this name that is no folder */
 static int is_other(const char *path)
 {
-	struct stat status;
-	return stat(path, &status) == 0 && !S_ISDIR(status.st_mode);
+	struct port_disc_status status;
+	return port_disc_look(path, &status) == 0 && !status.is_folder;
 }
 
 /* 0 when a folder opens, else why not (errno's number) */
 static int why_closed(const char *path)
 {
-	DIR *directory;
+	struct port_disc_folder *directory;
 	errno = 0;
-	directory = opendir(path);
+	directory = port_disc_folder_open(path);
 	if (!directory)
 		return errno ? errno : ENOENT;
-	closedir(directory);
+	port_disc_folder_close(directory);
 	return 0;
 }
 
@@ -267,8 +234,8 @@ static int why_closed(const char *path)
    where it has no other word: such a folder is there if it has a status. */
 static int is_missing(const char *path, int error)
 {
-	struct stat status;
-	return error == ENOENT || error == ENOTDIR || (error == EINVAL && stat(path, &status) != 0);
+	struct port_disc_status status;
+	return error == ENOENT || error == ENOTDIR || (error == EINVAL && port_disc_look(path, &status) != 0);
 }
 
 /* the line for a folder that is there and does not open */
@@ -299,78 +266,34 @@ static int is_map_name(const char *name)
    holds a map file */
 static int holds(const char *folder, const char *name, char *match)
 {
-	DIR *directory = opendir(folder);
-	struct dirent *entry;
+	struct port_disc_folder *directory = port_disc_folder_open(folder);
+	const char *entry;
 	int found = 0;
 	if (!directory)
 		return 0;
-	while (!found && (entry = readdir(directory)) != NULL)
+	while (!found && (entry = port_disc_folder_next(directory)) != NULL)
 	{
-		found = name ? strcasecmp(entry->d_name, name) == 0 : is_map_name(entry->d_name);
+		found = name ? strcasecmp(entry, name) == 0 : is_map_name(entry);
 		if (found && match)
-			snprintf(match, FONT_NAME, "%.63s", entry->d_name);
+			snprintf(match, FONT_NAME, "%.63s", entry);
 	}
-	closedir(directory);
+	port_disc_folder_close(directory);
 	return found;
 }
 
-/* reads up to size bytes at a place in a file; how many, -1 on an error */
-static long read_at(int fd, unsigned long place, unsigned char *bytes, size_t size)
+/* reads up to size bytes from a file's place on: how many, -1 when it does not open or read */
+static long read_part(const char *path, long long place, void *bytes, size_t size)
 {
-	size_t used = 0;
-	while (used < size)
-	{
-		long got = (long)pread(fd, bytes + used, size - used, (off_t)(place + used));
-		if (got < 0 && errno == EINTR)
-			continue;
-		if (got < 0)
-			return -1;
-		if (got == 0)
-			break;
-		used += (size_t)got;
-	}
-	return (long)used;
-}
-
-/* whether the header names a build as every build of the game does, digits
-   and points first, and one that is not this one */
-static int is_other_build(const unsigned char *header)
-{
-	const char *build = (const char *)header + BUILD_PLACE;
-	size_t i;
-	if (build[0] < '0' || build[0] > '9')
-		return 0;
-	for (i = 0; i < BUILD_BYTES && build[i]; i++)
-		if (build[i] < ' ' || build[i] > '~')
-			return 0;
-	return i < BUILD_BYTES && strcmp(build, game_build) != 0;
-}
-
-/* what the game asks of a header beyond its two marks (cache_header_verify),
-   and this build's name */
-static int header_reads(const unsigned char *header)
-{
-	unsigned long type = header[TYPE_PLACE] | (unsigned long)header[TYPE_PLACE + 1] << 8;
-	unsigned long length = word_at(header + 8);
-	return word_at(header + 4) == MAP_VERSION && type < TYPES && length >= HEADER_BYTES && length <= largest[type] &&
-		memchr(header + NAME_PLACE, 0, NAME_BYTES) != NULL &&
-		memcmp(header + BUILD_PLACE, game_build, sizeof(game_build)) == 0;
-}
-
-/* the same for disc_image.c, which looks at the maps inside a disc's image
-   (disc_image.h says what the answers mean) */
-int port_link_map_header(const unsigned char *header, unsigned long *length, char *build);
-int port_link_map_header(const unsigned char *header, unsigned long *length, char *build)
-{
-	if (memcmp(header, "daeh", 4) != 0 || memcmp(header + FOOTER_PLACE, "toof", 4) != 0)
+	struct port_disc_file file;
+	long got;
+	int error;
+	if (port_disc_open(path, &file) != 0)
 		return -1;
-	if (is_other_build(header))
-	{
-		snprintf(build, BUILD_BYTES, "%.31s", (const char *)header + BUILD_PLACE);
-		return 1;
-	}
-	*length = word_at(header + 8);
-	return header_reads(header) ? 0 : -1;
+	got = port_disc_read(&file, place, bytes, size);
+	error = errno;
+	port_disc_close(&file);
+	errno = error;
+	return got;
 }
 
 enum map_state
@@ -380,74 +303,82 @@ enum map_state
 	MAP_OTHER_BUILD
 };
 
-/* the header of a map file: whether it is one of this game */
-static enum map_state look_at_header(const unsigned char *header, const char *name, int say, char *build)
+/* what a player does about a file that is not whole: one in the disc's image cannot be copied alone */
+static const char *copy_again(const char *path)
 {
-	if (memcmp(header, "daeh", 4) != 0 || memcmp(header + FOOTER_PLACE, "toof", 4) != 0)
+	return port_disc_in_image(path) ?
+		"Copy the image of your disc again, or make it again from your disc." : "Copy it again.";
+}
+
+/* the header of a map file: whether it is one of this game. mend: what to do about one that is not whole */
+static enum map_state look_at_header(const unsigned char *header, const char *name, const char *mend, int say, char *build)
+{
+	unsigned long length;
+	switch (port_map_file_kind(header, &length, build))
 	{
-		SAY_IF(say, "%s is no map file of this game (its header does not read). Copy it again.\n", name);
-		return MAP_FAULTY;
-	}
-	if (is_other_build(header))
-	{
-		snprintf(build, BUILD_BYTES, "%.31s", (const char *)header + BUILD_PLACE);
-		return MAP_OTHER_BUILD;
-	}
-	if (header_reads(header))
+	case PORT_MAP_LOADS:
 		return MAP_WHOLE;
-	SAY_IF(say, "%s is no map file of this game, or a damaged one (its header does not read). Copy it again.\n", name);
+	case PORT_MAP_OF_OTHER_BUILD:
+		return MAP_OTHER_BUILD;
+	case PORT_MAP_DAMAGED:
+		SAY_IF(say, "%s is no map file of this game, or a damaged one (its header does not read). %s\n", name, mend);
+		return MAP_FAULTY;
+	case PORT_MAP_NONE:
+		break;
+	}
+	SAY_IF(say, "%s is no map file of this game (its header does not read). %s\n", name, mend);
 	return MAP_FAULTY;
 }
 
 /* the end of a map file, by the length its header names: a copy that broke
    off is short, or empty there */
-static enum map_state look_at_end(int fd, unsigned long long bytes, unsigned long length, const char *name, int say)
+static enum map_state look_at_end(const struct port_disc_file *file, unsigned long length, const char *name, const char *mend,
+	int say)
 {
-	unsigned char end[END_BYTES];
-	unsigned long wanted = length - HEADER_BYTES < END_BYTES ? length - HEADER_BYTES : END_BYTES, i;
+	unsigned char end[PORT_MAP_END];
+	unsigned long wanted = length - PORT_MAP_HEADER < PORT_MAP_END ? length - PORT_MAP_HEADER : PORT_MAP_END, i;
 	long got;
-	if (bytes < length)
+	if (file->size < (long long)length)
 	{
-		SAY_IF(say, "%s is cut short: %lu of its %lu bytes are there. Copy it again.\n", name, (unsigned long)bytes, length);
+		SAY_IF(say, "%s is cut short: %lu of its %lu bytes are there. %s\n", name, (unsigned long)file->size, length, mend);
 		return MAP_FAULTY;
 	}
-	got = read_at(fd, length - wanted, end, wanted);
+	got = port_disc_read(file, length - wanted, end, wanted);
 	for (i = 0; got > 0 && i < (unsigned long)got && end[i] == 0; i++)
 		;
 	if (got == (long)wanted && (i < wanted || wanted == 0))
 		return MAP_WHOLE;
 	if (got < 0)
-		SAY_IF(say, "%s cannot be read to its end: %s. Copy it again.\n", name, strerror(errno));
+		SAY_IF(say, "%s cannot be read to its end: %s. %s\n", name, strerror(errno), mend);
 	else
-		SAY_IF(say, "%s is not whole: it has its length, but its end is empty, as when a copy breaks off. Copy it again.\n",
-			name);
+		SAY_IF(say, "%s is not whole: it has its length, but its end is empty, as when a copy breaks off. %s\n", name, mend);
 	return MAP_FAULTY;
 }
 
 /* One map file, which the lines call SHOWN: a faulty one gets a line (say 0:
-   none); of one of another build the build is kept (BUILD_BYTES), and the
-   caller has the line. */
+   none); of one of another build the build is kept (PORT_MAP_BUILD bytes),
+   and the caller has the line. */
 static enum map_state look_at_map(const char *folder, const char *name, const char *shown, int say, char *build)
 {
-	unsigned char header[HEADER_BYTES];
-	struct stat status;
+	unsigned char header[PORT_MAP_HEADER];
+	struct port_disc_status status;
+	struct port_disc_file file = {.descriptor = -1};
 	enum map_state state = MAP_FAULTY;
 	char *path = joined(folder, name);
 	long used = -1;
-	int fd = -1, there;
+	int there;
 	if (!path)
 		return MAP_WHOLE;
-	there = stat(path, &status) == 0;
-	if (there && !S_ISREG(status.st_mode))
+	there = port_disc_look(path, &status) == 0;
+	if (there && !status.is_file)
 		SAY_IF(say, "%s is no file. Copy it again.\n", shown);
-	else if (!there || (fd = open(path, O_RDONLY | O_CLOEXEC)) < 0 || (used = read_at(fd, 0, header, sizeof(header))) < 0)
+	else if (!there || port_disc_open(path, &file) != 0 || (used = port_disc_read(&file, 0, header, sizeof(header))) < 0)
 		SAY_IF(say, "%s cannot be read: %s. Copy it again, or give your account the right to read it.\n", shown, strerror(errno));
-	else if (used < HEADER_BYTES)
-		SAY_IF(say, "%s is cut short: it has only %ld bytes. Copy it again.\n", shown, used);
-	else if ((state = look_at_header(header, shown, say, build)) == MAP_WHOLE)
-		state = look_at_end(fd, (unsigned long long)status.st_size, word_at(header + 8), shown, say);
-	if (fd >= 0)
-		close(fd);
+	else if (used < PORT_MAP_HEADER)
+		SAY_IF(say, "%s is cut short: it has only %ld bytes. %s\n", shown, used, copy_again(path));
+	else if ((state = look_at_header(header, shown, copy_again(path), say, build)) == MAP_WHOLE)
+		state = look_at_end(&file, port_map_word(header + 8), shown, copy_again(path), say);
+	port_disc_close(&file);
 	free(path);
 	return state;
 }
@@ -458,8 +389,8 @@ static int look_at_font(const char *fonts, const char *name, const char *table, 
 {
 	unsigned char version[4];
 	char match[FONT_NAME];
-	long got = -1;
-	int fd, error = 0;
+	long got;
+	int error;
 	char *path = holds(fonts, name, match) ? joined(fonts, match) : NULL;
 	if (!path)
 	{
@@ -468,19 +399,16 @@ static int look_at_font(const char *fonts, const char *name, const char *table, 
 				"folder again.\n", name, table, fonts);
 		return 1;
 	}
-	fd = open(path, O_RDONLY | O_CLOEXEC);
-	if (fd < 0 || (got = read_at(fd, FONT_VERSION_PLACE, version, sizeof(version))) < 0)
-		error = errno;
-	if (fd >= 0)
-		close(fd);
+	got = read_part(path, FONT_VERSION_PLACE, version, sizeof(version));
+	error = got < 0 ? errno : 0;
 	free(path);
-	if (!error && got == (long)sizeof(version) && word_at(version) == FONT_VERSION)
+	if (got == (long)sizeof(version) && port_map_word(version) == FONT_VERSION)
 		return 0;
 	if (say && error)
 		SAY("the font %s in %s cannot be read: %s. Copy it again, or give your account the right to read it.\n",
 			name, fonts, strerror(error));
 	else if (say)
-		SAY("the font %s in %s is not whole: the game's text needs it. Copy it again.\n", name, fonts);
+		SAY("the font %s in %s is not whole: the game's text needs it. %s\n", name, fonts, copy_again(fonts));
 	return 1;
 }
 
@@ -514,10 +442,8 @@ static int next_font(char **place, char *font)
 static int look_at_table(const char *fonts, const char *table, struct fonts_seen *seen)
 {
 	char text[TABLE_BYTES], font[FONT_NAME], *place = text, *path = joined(fonts, table);
-	int fd = path ? open(path, O_RDONLY | O_CLOEXEC) : -1, count, i;
-	long used = fd >= 0 ? read_at(fd, 0, (unsigned char *)text, sizeof(text) - 1) : 0;
-	if (fd >= 0)
-		close(fd);
+	long used = path ? read_part(path, 0, text, sizeof(text) - 1) : 0;
+	int count, i;
 	free(path);
 	text[used > 0 ? used : 0] = 0;
 	for (count = 0; count < TABLE_FONTS && next_font(&place, font); count++)
@@ -538,22 +464,22 @@ static int look_into_fonts(const char *fonts)
 {
 	struct fonts_seen seen = {.count = 0};
 	int files = 0, main_table = 0;
-	DIR *directory = opendir(fonts);
-	struct dirent *entry;
-	while (directory && (entry = readdir(directory)) != NULL)
+	struct port_disc_folder *directory = port_disc_folder_open(fonts);
+	const char *entry;
+	while (directory && (entry = port_disc_folder_next(directory)) != NULL)
 	{
 		int named;
-		if (entry->d_name[0] == '.')
+		if (entry[0] == '.')
 			continue;
 		files++;
-		if (!is_table_name(entry->d_name))
+		if (!is_table_name(entry))
 			continue;
-		named = look_at_table(fonts, entry->d_name, &seen);
-		if (strcasecmp(entry->d_name, "font_table.txt") == 0)
+		named = look_at_table(fonts, entry, &seen);
+		if (strcasecmp(entry, "font_table.txt") == 0)
 			main_table = named > 0 ? 1 : -1;
 	}
 	if (directory)
-		closedir(directory);
+		port_disc_folder_close(directory);
 	if (seen.wrong > NAMED_FILES)
 		SAY("and %d more fonts like these.\n", seen.wrong - NAMED_FILES);
 	if (main_table > 0)
@@ -598,7 +524,7 @@ struct maps_seen
 	unsigned char have[NEEDED];   /* which of the files that the menus need */
 	char fonts[FONT_NAME];        /* the fonts folder's name as it is written there, or "" */
 	int looked, faulty, others;   /* the files looked at; faulty ones; ones of another build, and the first of those: */
-	char other_name[256], other_build[BUILD_BYTES];
+	char other_name[256], other_build[PORT_MAP_BUILD];
 	unsigned long began, took;    /* the look's seconds */
 	int slow;                     /* it ended before the last file */
 };
@@ -615,16 +541,16 @@ static size_t needed_place(const char *name)
 /* what is there, by the names alone; -1 when the folder does not open */
 static int list_maps(const char *maps, struct maps_seen *seen)
 {
-	DIR *directory = opendir(maps);
-	struct dirent *entry;
+	struct port_disc_folder *directory = port_disc_folder_open(maps);
+	const char *entry;
 	if (!directory)
 		return -1;
-	while ((entry = readdir(directory)) != NULL)
+	while ((entry = port_disc_folder_next(directory)) != NULL)
 	{
-		size_t place = needed_place(entry->d_name);
-		if (strcasecmp(entry->d_name, "fonts") == 0)
-			snprintf(seen->fonts, sizeof(seen->fonts), "%.63s", entry->d_name);
-		if (!is_map_name(entry->d_name))
+		size_t place = needed_place(entry);
+		if (strcasecmp(entry, "fonts") == 0)
+			snprintf(seen->fonts, sizeof(seen->fonts), "%.63s", entry);
+		if (!is_map_name(entry))
 			continue;
 		seen->files++;
 		if (place < NEEDED)
@@ -632,7 +558,7 @@ static int list_maps(const char *maps, struct maps_seen *seen)
 		else
 			seen->levels++;
 	}
-	closedir(directory);
+	port_disc_folder_close(directory);
 	return 0;
 }
 
@@ -640,28 +566,28 @@ static int list_maps(const char *maps, struct maps_seen *seen)
    long; -1 when the folder does not open */
 static int look_through(const char *maps, int menus, struct maps_seen *seen)
 {
-	DIR *directory = opendir(maps);
-	struct dirent *entry;
+	struct port_disc_folder *directory = port_disc_folder_open(maps);
+	const char *entry;
 	if (!directory)
 		return -1;
-	while (!seen->slow && (entry = readdir(directory)) != NULL)
+	while (!seen->slow && (entry = port_disc_folder_next(directory)) != NULL)
 	{
 		enum map_state state;
-		char build[BUILD_BYTES];
-		if (!is_map_name(entry->d_name) || menus != (needed_place(entry->d_name) < NEEDED))
+		char build[PORT_MAP_BUILD];
+		if (!is_map_name(entry) || menus != (needed_place(entry) < NEEDED))
 			continue;
-		state = look_at_map(maps, entry->d_name, entry->d_name, seen->faulty < NAMED_FILES, build);
+		state = look_at_map(maps, entry, entry, seen->faulty < NAMED_FILES, build);
 		seen->looked++;
 		seen->faulty += state == MAP_FAULTY;
 		if (state == MAP_OTHER_BUILD && seen->others++ == 0)
 		{
-			snprintf(seen->other_name, sizeof(seen->other_name), "%.255s", entry->d_name);
+			snprintf(seen->other_name, sizeof(seen->other_name), "%.255s", entry);
 			strcpy(seen->other_build, build);
 		}
 		seen->took = seconds_now() - seen->began;
 		seen->slow = seen->took > LOOK_SECONDS && seen->looked < seen->files;
 	}
-	closedir(directory);
+	port_disc_folder_close(directory);
 	return 0;
 }
 
@@ -672,11 +598,11 @@ static void say_looked(const struct maps_seen *seen)
 		SAY("and %d more map files like these.\n", seen->faulty - NAMED_FILES);
 	if (seen->others == 1)
 		SAY("%s is of another build of the game (%s): this program loads only the maps of build %s, the Xbox "
-			"disc's. Use the one of your own copy of that disc.\n", seen->other_name, seen->other_build, game_build);
+			"disc's. Use the one of your own copy of that disc.\n", seen->other_name, seen->other_build, port_map_game_build);
 	else if (seen->others)
 		SAY("%d of the %d map files (%s and others) are of another build of the game (%s): this program loads only "
 			"the maps of build %s, the Xbox disc's. Use the maps folder of your own copy of that disc.\n", seen->others,
-			seen->files, seen->other_name, seen->other_build, game_build);
+			seen->files, seen->other_name, seen->other_build, port_map_game_build);
 	if (seen->slow)
 		SAY("only %d of the %d map files were looked at: they come slowly (%lu s so far). The game reads them all "
 			"the time, so have the whole folder kept on this PC (a synced folder may fetch a file only as it is "
@@ -857,21 +783,18 @@ static int look_at_data_folder(void)
    the line; the shared file's name is then in OTHER_NAME. */
 static int look_at_company(const char *folder, const char *name, const char *maps, const char **other_name)
 {
-	unsigned char header[HEADER_BYTES], other[HEADER_BYTES];
+	unsigned char header[PORT_MAP_HEADER], other[PORT_MAP_HEADER];
 	unsigned i;
 	for (i = 0; i <= NEEDED; i++)
 	{
 		unsigned char *bytes = i ? other : header;
 		const char *file = i ? needed[i - 1].name : name;
 		char *path = !i || header[NEEDS_PLACE + i - 1] ? joined(i ? maps : folder, file) : NULL;
-		int fd = path ? open(path, O_RDONLY | O_CLOEXEC) : -1;
-		long got = fd >= 0 ? read_at(fd, 0, bytes, HEADER_BYTES) : -1;
-		if (fd >= 0)
-			close(fd);
+		long got = path ? read_part(path, 0, bytes, PORT_MAP_HEADER) : -1;
 		free(path);
-		if (got != HEADER_BYTES && !i)
+		if (got != PORT_MAP_HEADER && !i)
 			return 0;
-		if (got == HEADER_BYTES && i && memcmp(header + NEEDED_PLACE + (i - 1) * TIME_BYTES, other + MADE_PLACE, TIME_BYTES) != 0)
+		if (got == PORT_MAP_HEADER && i && memcmp(header + NEEDED_PLACE + (i - 1) * TIME_BYTES, other + MADE_PLACE, TIME_BYTES) != 0)
 		{
 			*other_name = file;
 			return 1;
@@ -894,12 +817,12 @@ static int is_of_pack(const char *path)
 /* what is wrong with a map file the game gave up, in a line */
 static void look_at_given_up(const char *path)
 {
-	char folder[4096], maps[4096], build[BUILD_BYTES];
+	char folder[4096], maps[4096], build[PORT_MAP_BUILD];
 	char *whole, *name = NULL, *at;
 	const char *shown, *other;
-	struct stat status;
+	struct port_disc_status status;
 	const int pack = is_of_pack(path);
-	int sum = 1;
+	int sum;
 	if (port_host_path(path, folder, sizeof(folder)) != 0)
 		return;
 	for (at = folder; *at; at++)
@@ -912,10 +835,10 @@ static void look_at_given_up(const char *path)
 	whole = joined(folder, name);
 	if (!whole)
 		return;
-	if (stat(whole, &status) != 0 && errno == ENOENT && pack)
+	if (port_disc_look(whole, &status) != 0 && errno == ENOENT && pack)
 		SAY(PACK_MAP " is missing, and the game wanted to play it. " DISC_WORDS "Everybody in a system link match needs "
 			"the same pack, in the folder content beside the maps folder.\n");
-	else if (stat(whole, &status) != 0 && errno == ENOENT)
+	else if (port_disc_look(whole, &status) != 0 && errno == ENOENT)
 		SAY("there is no %s in %s, and the game wanted to play it. " DISC_WORDS "Copy the file there.\n", name, folder);
 	else
 		/* one that is cut short, or none at all, gets its line from the look */
@@ -923,23 +846,22 @@ static void look_at_given_up(const char *path)
 		{
 		case MAP_OTHER_BUILD:
 			if (pack)
-				SAY(PACK_MAP " is of another build of the game, and this program loads only the maps of build %s.\n", game_build);
+				SAY(PACK_MAP " is of another build of the game, and this program loads only the maps of build %s.\n", port_map_game_build);
 			else
 				SAY("%s is of build %s of the game, and this program loads %s alone. " DISC_WORDS "Copy the file of that "
-				"build there.\n", name, build, game_build);
+				"build there.\n", name, build, port_map_game_build);
 			break;
 		case MAP_WHOLE:
-			if (port_link_map_sum)
-				sum = port_link_map_sum(whole, SUM_SECONDS);
+			sum = port_map_file_agrees(whole, SUM_SECONDS);
 			if (sum == 0)
 				SAY("%s is damaged: its contents do not agree with the checksum in it, so the game could not play it. "
-					DISC_WORDS "Copy the file again.\n", shown);
+					DISC_WORDS "%s\n", shown, copy_again(whole));
 			else if (sum == 2)
 				SAY("the game could not use %s, and the file is read too slowly to say why. " DISC_WORDS "Copy the file "
 					"again, to a disk of this PC.\n", shown);
 			else if (sum < 0)
-				SAY("%s cannot be read to its end: %s. " DISC_WORDS "Copy the file again.\n", shown,
-					errno ? strerror(errno) : "it ends early");
+				SAY("%s cannot be read to its end: %s. " DISC_WORDS "%s\n", shown, errno ? strerror(errno) : "it ends early",
+					copy_again(whole));
 			else if (port_host_path("d:\\maps", maps, sizeof(maps)) != 0 || !look_at_company(folder, name, maps, &other))
 				;
 			else if (pack)

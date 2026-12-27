@@ -213,13 +213,13 @@ def make_pack_folder(program, root, mode, prefix=""):
     return beside
 
 
-def make_look_pack(folder):
-    """the pack of such a run: a patch.lvl with one record, and its map"""
+def make_look_pack(folder, number=0):
+    """the pack of such a run: a patch.lvl with one record, and its map, whose number is this much above the usual one"""
     record = bytearray(RECORD)
     struct.pack_into("<I", record, 0, 2)  # file type
     struct.pack_into("<I", record, PATCH_KIND, 1)
     struct.pack_into("5s", record, PATCH_MAP_PATH, b"a_map")
-    struct.pack_into("<I", record, PATCH_MAP_ID, 70001)
+    struct.pack_into("<I", record, PATCH_MAP_ID, 70001 + number)
     struct.pack_into("<I", record, PATCH_SUM, binascii.crc32(record) ^ 0xffffffff)
     made = bytearray(4096)
     struct.pack_into("4s", made, 0, b"daeh")

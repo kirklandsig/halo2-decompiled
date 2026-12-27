@@ -4,7 +4,10 @@
 #include <string.h>
 #include <stdio.h>
 #include <inttypes.h>
+#include <fcntl.h>
+#include <stdlib.h>
 #include "app.h"
+#include "../../link/disc_copy.h"
 #include "../../runtime/host_waits.h"
 #ifdef __ANDROID__
 #include <android/native_window_jni.h>
@@ -108,6 +111,48 @@ METHOD(jbyteArray, last)(CLASS)
 		ms(p.files[PORT_WORK_CHECKPOINT]), ms(p.files[PORT_WORK_LEVEL]), ms(p.files[PORT_WORK_COPY]), ms(p.files[PORT_WORK_SAVE]),
 		ms(p.files[PORT_WORK_FILE]), ms(p.files[PORT_WORK_NONE]), ms(p.still), p.held, first, p.programs);
 	return utf8(env, text);
+}
+
+/* The answer about an image of the disc, for Bridge.image: the places of the
+   game's files in it, or what is wrong. The caller frees it. */
+static char *image_answer(int descriptor, const char *name)
+{
+	struct port_disc_image image;
+	char why[PORT_DISC_WHY];
+	size_t room = PORT_DISC_WHY + PORT_DISC_NAME + 64, used;
+	char *text;
+	/* The image closes the descriptor it gets. Java's own stays open. */
+	enum port_disc_kind kind = port_disc_image_read(&image, fcntl(descriptor, F_DUPFD_CLOEXEC, 0), name, why, sizeof(why));
+	int whole = kind == PORT_DISC_IS && port_disc_image_check(&image, why, sizeof(why)) == 0;
+	if (whole)
+		room += image.count * (PORT_DISC_NAME + 48);
+	text = malloc(room);
+	if (text && whole)
+	{
+		used = (size_t)snprintf(text, room, "whole\n");
+		for (size_t i = 0; i < image.count; i++)
+			used += (size_t)snprintf(text + used, room - used, "%lld %lu %s\n",
+				port_disc_image_place(&image, &image.files[i]), image.files[i].size, image.files[i].name);
+	}
+	else if (text)
+		snprintf(text, room, kind == PORT_DISC_IS ? "unusable\n%.255s cannot be used: %s\n" : "unusable\n%.0s%s\n", name, why);
+	if (kind == PORT_DISC_IS)
+		port_disc_image_close(&image);
+	return text;
+}
+
+METHOD(jbyteArray, image)(CLASS, jint descriptor, jbyteArray name)
+{
+	char known[256];
+	jsize size = (*env)->GetArrayLength(env, name);
+	if (size > (jsize)sizeof(known) - 1)
+		size = sizeof(known) - 1;
+	(*env)->GetByteArrayRegion(env, name, 0, size, (jbyte *)known);
+	known[size] = 0;
+	char *text = image_answer(descriptor, known);
+	jbyteArray answer = utf8(env, text ? text : "unusable\nThe phone has no memory left.\n");
+	free(text);
+	return answer;
 }
 
 #ifdef __ANDROID__

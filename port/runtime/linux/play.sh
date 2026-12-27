@@ -322,7 +322,14 @@ case $status in
 	# (the message in a group of its own, which nobody asks to end)
 	group="systemd-run --user --scope --quiet --collect"
 	$group true 2> /dev/null && apart=$group
-	say "The system ended the game at once, as it does when the PC has no memory left. Close other programs, a web browser first, and start the game again."
+	log="$saves/log.txt"
+	# (a player ends a game so whose pictures have stopped: port/link/standstill.c has a line for that)
+	if [ -r "$log" ] && [ "$(grep -a -c '^port link: no new picture for ' "$log")" -gt "$(grep -a -c '^port link: a new picture again, after ' "$log")" ]
+	then
+		say "The game had shown no new picture for a while when it was ended. To ask for help, start make-report.sh and send the file it makes, report.txt: it says where the game was."
+	else
+		say "The system ended the game at once, as it does when the PC has no memory left. Close other programs, a web browser first, and start the game again."
+	fi
 	;;
 esac
 exit $status

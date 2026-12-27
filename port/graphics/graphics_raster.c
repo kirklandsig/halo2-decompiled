@@ -561,6 +561,39 @@ static inline __attribute__((always_inline)) long port_raster_first_row(long top
 	return apart ? (long)((block + apart) * PORT_RASTER_BAND_ROWS) : top;
 }
 
+#if PORT_WIDE_EIGHT
+/* Tells whether the triangle, one of a pass that writes nothing but color, leaves groups of pixels as
+   they are. That holds only where every number the program takes from the corners is one: a zero times
+   an infinite value would be NaN. The coordinates of a pass are (port_wide8_even_begin). */
+static enum port_raster_dark port_raster_even_dark(struct port_raster_wide const *w)
+{
+	unsigned const by = w->color_alone ? port_pixel_plan_dark_by(w->plan) : 0;
+	float const *first = w->triangle->color[0], *second = port_part(w->triangle, 0, 0);
+	float size = 0.0f;
+	unsigned lit = 0, parts;
+	int c;
+	if (!by)
+		return PORT_DARK_NONE;
+	for (c = 0; c < 4; c++)
+	{
+		if (w->reads & PORT_WIDE_READS_V0)
+			size += fabsf(first[c]) + fabsf(w->color_dx[c]) + fabsf(w->color_dy[c]);
+		if (w->reads & PORT_WIDE_READS_V1)
+			size += fabsf(second[c]) + fabsf(w->part_dx[c]) + fabsf(w->part_dy[c]);
+		lit |= (first[c] != 0.0f || w->color_dx[c] != 0.0f || w->color_dy[c] != 0.0f ? 1u : 0) << c;
+		lit |= (second[c] != 0.0f || w->part_dx[c] != 0.0f || w->part_dy[c] != 0.0f ? 1u : 0) << (PORT_DARK_SECOND + c);
+	}
+	if (w->fog_used)
+		size += fabsf(w->triangle->fog[0]) + fabsf(w->part_dx[PORT_PIXEL_FOG_PART]) + fabsf(w->part_dy[PORT_PIXEL_FOG_PART]);
+	if (!(size < 1e30f))
+		return PORT_DARK_NONE;
+	for (parts = by & 0xff; parts; parts >>= PORT_DARK_SECOND, lit >>= PORT_DARK_SECOND)
+		if ((parts & 15) && !(parts & lit & 15))
+			return PORT_DARK_ALL;
+	return by & PORT_DARK_TEXELS ? PORT_DARK_SOME : PORT_DARK_NONE;
+}
+#endif
+
 /* Prepares the triangle's colors, texture coordinates and levels of detail
    for drawing several pixels at a time. Normally this runs when the first
    pixel passes the depth and stencil tests. It also checks whether pixels
@@ -643,6 +676,8 @@ static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide
 		w->even = PORT_FORM_OF_EIGHT(even_begin)(w->plan, band, pixel, w->planes, triangle->texture[0],
 			(float const (*)[4])&w->part_dx[4], (float const (*)[4])&w->part_dy[4], w->fx, w->fy, w->left, w->right,
 			&w->even_least, &w->even_most, PORT_FORM_OF_EIGHT(even_places), w);
+	if (w->even)
+		w->even_dark = port_raster_even_dark(w);
 #endif
 }
 
@@ -673,6 +708,7 @@ static void port_raster_walk_begin(struct port_raster_walk *k, struct port_targe
 	struct port_pixel_state *pixel, struct port_pixel_plan *plan, unsigned band, unsigned bands, unsigned wide)
 {
 	struct port_raster_wide *w = &k->w;
+	int c;
 	w->target = target;
 	w->pixel = pixel;
 	w->plan = plan;
@@ -698,12 +734,16 @@ static void port_raster_walk_begin(struct port_raster_walk *k, struct port_targe
 		w->test_bits = port_raster_compare_bits(pixel->depth_function) |
 			(port_raster_compare_bits(pixel->stencil_function) << 3);
 		w->group_count = port_pixel_groups_used(pixel, k->groups, &w->fog_used);
+		for (c = 0; c < 4; c++)
+			w->blend_constant[c] = (float)((pixel->blend_color >> (c == 3 ? 24 : 16 - 8 * c)) & 0xff) / 255.0f;
 	}
 	w->spreads = pixel ? port_pixel_spreads(pixel) : 0;
 	/* the stipple pattern's rows, or none (a draw with no pixel stage goes
 	   through the pattern too) */
 	w->holes = port_raster_holes_held;
 	w->half = k->mode != 2 && port_pixel_wide_mode() != 2 ? port_raster_half_of(target, pixel) : 0;
+	w->color_alone = pixel && !w->half && !(pixel->depth && pixel->writes_depth) &&
+		(!pixel->stencil || pixel->stencil_pass == D3DSTENCILOP_KEEP);
 	w->alike = wide && plan ? port_pixel_plan_alike(plan) : 0;
 	w->skip = w->alike << 1;
 	w->points = wide && plan ? port_pixel_plan_points(plan) : 1;

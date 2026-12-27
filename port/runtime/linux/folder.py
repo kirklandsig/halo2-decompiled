@@ -31,8 +31,9 @@ ELF_CLASS_32, ELF_MACHINE_386 = b"\x01", b"\x03\x00"
 WORDS = """\
 Halo 2 (native port) for Linux
 
-You need your own copy of the game: a folder that has a folder named maps
-in it. The films' folder, named bink, lies beside maps, as on the disc: the
+You need your own copy of the game: the image of your disc, one file whose
+name mostly ends in .iso, or a folder that has a folder named maps in it. The
+films' folder, named bink, lies beside maps, as on the disc: the
 game plays without it, and leaves the films out. None of the game's own files
 are in this folder.
 
@@ -44,7 +45,8 @@ To play
    choose "Run as a Program" (other desktops say "Run" or "Execute").
 3. The first time, a window asks for your copy of the game: choose the image
    of your disc, or the file default.xbe in the folder that has the maps
-   folder in it. It is remembered.
+   folder in it. It is remembered. The game plays straight from an image,
+   which then has to stay where it is, or copies its files if you say so.
 
 If it does not start
 

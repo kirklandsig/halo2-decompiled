@@ -61,8 +61,12 @@
    line, with nothing but plain texts in it. */
 
 GROUP("Your files", "runtime, library, link")
-ROW("the folder that holds your copy's `maps` folder, and beside that `bink`, the films' folder; it is only read. Or the image of your disc, whose files are copied once. The start files find it themselves: they ask you and remember it")
+ROW("the folder that holds your copy's `maps` folder, and beside that `bink`, the films' folder; it is only read. Or the image of your disc, which has to stay where it is. The start files find it themselves: they ask you and remember it")
 SETTING("HALO2_PORT_DRIVE_D", "folder", "")
+ROW("where your copy is the image of your disc, `1`: its files are copied once, 4 to 5 GB, into the folder `d` with the saves, and the game plays from those; `0`: it plays straight from the image; unset: the same, and the question after you chose an image has the choice. A copy is better for an image on a slow drive or on one that you unplug")
+SETTING("HALO2_PORT_COPY_IMAGE", "0|1", "")
+ROW("the folder with your map packs, where the game plays straight from an image; unset: `d/content` with the saves")
+SETTING("HALO2_PORT_CONTENT", "folder", "")
 ROW("your copy's executable, where it is not `default.xbe` in that folder")
 SETTING("HALO2_PORT_XBE", "file", "")
 ROW("the folder for saves and the copies of the maps. In the settings file it moves those and not the file itself")

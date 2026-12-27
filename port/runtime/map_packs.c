@@ -36,6 +36,7 @@
 #endif
 
 #include "runtime.h"
+#include "disc_files.h"
 #include "host_settings.h"
 #include "map_packs.h"
 
@@ -373,13 +374,29 @@ static int port_has_content(const char *folder)
 	return has;
 }
 
+/* The folder "content" that belongs to the player's copy: beside its maps folder. An image takes none in, so with one it
+   is the folder HALO2_PORT_CONTENT names, or d/content with the saves, where a copy of the image would have it. Returns 1,
+   or 0 when the name does not fit. */
+static int port_content_of_copy(char *content)
+{
+	const char *const named = port_setting("HALO2_PORT_CONTENT");
+	char root[PORT_PATH_SIZE];
+	if (port_host_path("d:\\content", content, PORT_PATH_SIZE) != 0)
+		return 0;
+	if (!port_disc_in_image(content))
+		return 1;
+	if (named)
+		return snprintf(content, PORT_PATH_SIZE, "%s", named) < PORT_PATH_SIZE;
+	return port_root_folder(root, sizeof(root)) == 0 && port_join(content, root, "d/content");
+}
+
 /* Looks for a misplaced "content" folder and logs where it belongs
    if it contains a pack or an archive. The caller has found no "content"
    folder in either place the game searches. */
 static void port_packs_elsewhere(struct port_packs *found)
 {
 	const char *where;
-	char folder[PORT_PATH_SIZE], shown[PORT_PATH_SIZE];
+	char folder[PORT_PATH_SIZE], shown[PORT_PATH_SIZE], root[PORT_PATH_SIZE];
 	struct port_line line = {"", 0};
 	if (port_host_program_folder(folder, sizeof(folder)) == 0 && port_has_content(folder))
 		where = "beside its program";
@@ -389,11 +406,12 @@ static void port_packs_elsewhere(struct port_packs *found)
 		where = "inside the maps folder";
 	else
 		return;
-	if (port_host_path("d:\\content", folder, sizeof(folder)) != 0)
+	if (!port_content_of_copy(folder))
 		return;
 	port_shown(folder, shown, sizeof(shown));
-	LINE_ADD(&line, "fault: the game does not read the folder content %s. Its place is beside the maps folder of your copy of the "
-		"game: move it there. The folder: %s", where, shown);
+	LINE_ADD(&line, "fault: the game does not read the folder content %s. Its place is %s: move it there. The folder: %s", where,
+		port_host_path("d:", root, sizeof(root)) == 0 && port_disc_in_image(root) ? "in the folder d with your saves, as you play "
+		"from the image of your disc" : "beside the maps folder of your copy of the game", shown);
 	port_line_end(&found->faults, &line);
 }
 
@@ -401,16 +419,15 @@ static void port_packs_elsewhere(struct port_packs *found)
    Without a folder for packs in either the log hears nothing, but for one in a wrong place */
 static void port_packs_search(enum port_packs_asker asker)
 {
-	static const char *const places[] = {"d:\\content", "t:\\content"};
 	struct port_packs *found = (struct port_packs *)calloc(1, sizeof(*found)), *before;
 	char content[PORT_PATH_SIZE];
-	size_t i;
-	int there = 0;
+	int place, there = 0;
 	if (!found)
 		return;
 	found->asker = asker;
-	for (i = 0; i < sizeof(places) / sizeof(places[0]); i++)
-		if (port_host_path(places[i], content, sizeof(content)) == 0 && port_is_folder(content))
+	for (place = 0; place < 2; place++)
+		if ((place ? port_host_path("t:\\content", content, sizeof(content)) == 0 : port_content_of_copy(content)) &&
+			port_is_folder(content))
 		{
 			there = 1;
 			port_packs_in(found, content);

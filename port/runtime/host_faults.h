@@ -97,6 +97,26 @@ void PORT_HOST_CALL port_host_interrupt(void);
    limit itself (windows/start_exit.h). */
 #ifdef __ELF__ /* Linux: a test for the game's msvc-elf target has no __linux__ */
 void PORT_HOST_CALL port_host_end_limit(int status);
+
+/* On x86 Linux, write a crash's last line. A signal handler that reports
+   a fault in many lines of its own calls this after them, since a player
+   in a terminal and a reader of the log see the end first. The line says
+   where the crash stands in words and names the file to send for help.
+   Nothing is written if the runtime has reported no crash.
+
+   sse_fixup.c supplies this call. port/linker/missing_code.s makes it. */
+void PORT_HOST_CALL port_fault_last_words(void);
+
+/* On x86 Linux, write the calling thread's place and its callers for a
+   game that shows no new picture (port/link/standstill.c). Call it from a
+   signal handler with the interrupted context, the handler's third
+   argument. sse_fixup.c supplies it. */
+void PORT_HOST_CALL port_fault_thread_place(const void *context);
+#else
+/* On Windows, write the same for every thread that is in a function of the
+   program. Each is held still while its registers and stack are read, and
+   then goes on. windows/start_watch.h supplies this call. */
+void PORT_HOST_CALL port_windows_threads_places(void);
 #endif
 
 #ifdef __cplusplus

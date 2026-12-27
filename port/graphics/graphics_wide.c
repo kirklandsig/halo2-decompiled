@@ -1146,6 +1146,7 @@ static struct __attribute__((aligned(64))) port_wide_even
 	struct
 	{
 		int slot, weighed, own, grey;
+		uint32_t dark;                         /* port_even_dark_bits */
 		int from[4];                           /* its four texels (the first alone when it weighs none) */
 		float a, b;
 	} stage[PORT_TEXTURE_STAGES];
@@ -1164,6 +1165,7 @@ static struct __attribute__((aligned(64))) port_wide_even
    Matching both across and down lets it reuse the rows too
    (PORT_W(even_stage_of)). */
 #define PORT_EVEN_UNITS (PORT_EVEN_COLUMNS / 8 + 1)
+enum { PORT_EVEN_LIT = 1, PORT_EVEN_DARK };    /* eight columns worked out: some texel counts, or all leave a pixel as it is */
 struct port_even_rows
 {
 	struct port_even_stage
@@ -1182,9 +1184,10 @@ struct port_even_rows
 			size_t pitch;
 			float y, step, corner, scale;
 			int last, wrap, own, given;
+			uint32_t dark;                     /* port_even_dark_bits */
 		} down;
 		long of[2];                            /* the texture's rows held (-1: none) */
-		unsigned char have[2][PORT_EVEN_UNITS];   /* which eight columns of each are worked out */
+		unsigned char have[2][PORT_EVEN_UNITS];   /* which eight columns of each are worked out (0: not yet) */
 		unsigned char how[PORT_EVEN_UNITS];    /* how eight columns' texels are read (PORT_W(even_fill)) */
 		int __attribute__((aligned(32))) at[2][8 * PORT_EVEN_UNITS];
 		float __attribute__((aligned(32))) a[8 * PORT_EVEN_UNITS];
@@ -1224,6 +1227,14 @@ static struct port_even_rows *port_even_rows_ready(void)
 			port_even_rows_own = (struct port_even_rows *)(void *)(room + (64 - ((size_t)room & 63)));
 	}
 	return port_even_rows_own;
+}
+
+/* The bits of a texel's word of STAGE that are all 0 where the draw leaves the pixel as it was
+   (port_pixel_plan_dark); 0 where the stage's texels alone do not say so. */
+static uint32_t port_even_dark_bits(struct port_pixel_plan const *plan, DWORD stage)
+{
+	unsigned const parts = plan->dark ? plan->dark_parts[stage] : 0;
+	return (parts & 1 ? 0xff0000u : 0) | (parts & 2 ? 0xff00u : 0) | (parts & 4 ? 0xffu : 0) | (parts & 8 ? 0xff000000u : 0);
 }
 
 /* where a stage's texels lie as words in rows: in the texture itself, or in its level

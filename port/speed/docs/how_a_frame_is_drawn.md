@@ -194,7 +194,14 @@ texels and the corners' colours.
 
 Those inputs are read first. If every pixel in a group passes a zero
 test and the numbers are valid, the group skips the other texture reads
-and the colour program. The usual blend, depth and stencil steps still run.
+and the color program. If the draw writes nothing but color, the group is
+only counted. Otherwise the usual blend, depth and stencil steps still run.
+
+A [pass over the whole screen](#passes-over-the-whole-screen) looks at its
+texels as they lie in memory, before it weighs any, and passes over whole
+runs of such groups (`port_wide8_even_unchanged`). If a corner color that
+must be 0 is 0 over the whole triangle, as in a panel that has faded out,
+the pass looks at no texel at all (`port_raster_even_dark`).
 
 *Texels that leave a pixel out.* Some draws drop a pixel if a texture's
 alpha counts as zero. For an unsigned alpha this means below half a byte

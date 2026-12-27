@@ -15,7 +15,7 @@ def link_path(monkeypatch):
 
 def test_section_stride_in_player_folder():
     """Leave padding between section headers, including those for the build ID and library list."""
-    import player_folder_test as folders
+    from folder_tests import common as folders
     import whole
 
     def padded_image(turn):
@@ -33,7 +33,7 @@ def test_section_stride_in_player_folder():
 
 def test_comparisons_require_a_symbol_table(tmp_path):
     """The link can skip a stripped object, but an object comparison would silently miss differences."""
-    import player_folder_test as folders
+    from folder_tests import common as folders
     import same_objects_test
     import two_programs_test
     import whole

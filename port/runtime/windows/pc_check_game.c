@@ -2,6 +2,8 @@
    the last game went by the words of its log, and the player's copy of its files with the map packs beside it. */
 
 #include "pc_check.h"
+#include "../disc_files.h"
+#include "../disc_image.h"
 #include "log_words.h"
 #include "new_process.h"
 #include "report.h"
@@ -162,7 +164,8 @@ static long start_image(const char *image, unsigned long *status, long *took, ch
 /* The settings with which a player's start (launch_windows.c) has the program
    look at a copy of the game's files and end. The folder for the saves is the
    same, since the program looks at it too (drives.c); with no copy named it
-   looks in a folder d of its own there */
+   looks in a folder d of its own there. An image is looked at where it lies,
+   whatever the player wants of it for the game */
 struct look
 {
 	char folder[PATH_ROOM], inner[PATH_ROOM + 8];
@@ -188,6 +191,7 @@ static void look_begins(struct look *look, const char *copy)
 		snprintf(setting, sizeof(setting), "HALO2_PORT_DRIVE_D=%s", copy);
 		_putenv(setting);
 	}
+	_putenv("HALO2_PORT_COPY_IMAGE=0");
 	_putenv("HALO2_PORT_DATA_CHECK=1");
 	_putenv("HALO2_PORT_WINDOW=0");
 	_putenv("HALO2_PORT_WINDOWS_SECONDS=20");
@@ -290,14 +294,14 @@ static int count_lines(const char *own, const char *name, const char *const *wor
    which has the same log (launch_windows.c) */
 enum { BEGAN, FAULT, BY_CARD, BY_PROCESSOR, LOST_SOUND, SOUND_BACK, PORT_TAKEN, DISK_FULL, NOT_WRITABLE,
 	FOLDER_GONE, DISK_FAILS, STARTED_AGAIN, NO_PLACE, OTHER_PORTS, NO_MUSIC, FRAMES, BY_SOFTWARE,
-	SILENT, SILENT_BY_ITSELF, KEYS, KEYS_FILE, OTHER_BUILD, LOG_KINDS };
+	SILENT, SILENT_BY_ITSELF, KEYS, KEYS_FILE, OTHER_BUILD, STANDSTILL, WENT_ON, LOG_KINDS };
 static const char *const log_words[] = {LOG_BEGAN, LOG_CRASH, LOG_VULKAN_ON, LOG_BY_PROCESSOR, LOG_LOST_SOUND, LOG_SOUND_BACK,
 	LOG_PORT_NOT_BOUND, LOG_DISK_FULL, LOG_NOT_WRITABLE, LOG_FOLDER_GONE, LOG_DISK_FAILS, LOG_STARTED_AGAIN, LOG_NO_PLACE,
 	LOG_OTHER_PORTS, LOG_NO_MUSIC, LOG_FRAMES, LOG_BY_SOFTWARE, LOG_SILENT, LOG_SILENT_BY_ITSELF, LOG_KEYS, LOG_KEYS_FILE,
-	LOG_OTHER_BUILD};
+	LOG_OTHER_BUILD, LOG_STANDSTILL, LOG_WENT_ON};
 
-/* whether its window opened, and whether it stopped at a fault or for want of
-   a place in memory */
+/* whether its window opened, and whether it stopped at a fault, stood still at
+   its end or had no place in memory */
 static void tell_start(const char *own, const unsigned long *log)
 {
 	enum { OPENED, NOT_OPENED, WINDOW_KINDS };
@@ -316,6 +320,9 @@ static void tell_start(const char *own, const unsigned long *log)
 	if (log[FAULT])
 		result(FAILED, "The last game stopped at a fault. When you ask for help, send report.txt, which make-report.cmd makes: it "
 			"says where.");
+	else if (log[STANDSTILL] > log[WENT_ON])
+		result(FAILED, "The last game showed no new picture for 10 seconds or more, and none came until it ended. When you ask for "
+			"help, send report.txt, which make-report.cmd makes: it says where the game was.");
 	if (log[NO_PLACE])
 		result(FAILED, "The last game could not have a place in memory it needs, in any of its starts: see above, \"The game's "
 			"fixed memory\", and log.txt, which "
@@ -443,20 +450,20 @@ static int maps_one_further_in(const char *folder)
    so; its name */
 static int has_file(const char *folder, const char *begins, const char *ends, char *name, size_t size)
 {
-	struct dirent *entry;
-	DIR *list = opendir(folder);
+	const char *entry;
+	struct port_disc_folder *list = port_disc_folder_open(folder);
 	int found = 0;
-	while (list && !found && (entry = readdir(list)) != NULL)
+	while (list && !found && (entry = port_disc_folder_next(list)) != NULL)
 	{
-		size_t length = strlen(entry->d_name), end = strlen(ends), i;
-		found = length > end && strcasecmp(entry->d_name + length - end, ends) == 0;
+		size_t length = strlen(entry), end = strlen(ends), i;
+		found = length > end && strcasecmp(entry + length - end, ends) == 0;
 		for (i = 0; found && begins[i]; i++)
-			found = lower(entry->d_name[i]) == begins[i];
+			found = lower(entry[i]) == begins[i];
 		if (found)
-			snprintf(name, size, "%s", entry->d_name);
+			snprintf(name, size, "%s", entry);
 	}
 	if (list)
-		closedir(list);
+		port_disc_folder_close(list);
 	return found;
 }
 
@@ -577,6 +584,29 @@ static int look_at_copy(const char *folder)
 	return executable;
 }
 
+/* Whether a file that was given is the image of a disc that the game can play from. It is drive d: from here on, for this
+   program's own look too (disc_files.c). What is wrong with another one is told in the window alone, since the words name it. */
+static int take_image(const char *path)
+{
+	static char why[PORT_DISC_WHY], setting[PATH_ROOM + 32];
+	struct port_disc_image image;
+	const enum port_disc_kind kind = port_disc_image_open(&image, path, why, sizeof(why));
+	if (kind == PORT_DISC_IS)
+	{
+		port_disc_image_close(&image);
+		snprintf(setting, sizeof(setting), "HALO2_PORT_DRIVE_D=%s", path);
+		_putenv(setting);
+		if (on_the_net(attributes(path)))
+			result(FAILED, "The image of your disc is on the net until it is read (a synced folder): the game would stand still while "
+				"it is fetched. Copy it to a place that is not synced.");
+		return 1;
+	}
+	result(FAILED, "What was given as the game's files is a file, and none that the game can play from. Give the image of your disc, "
+		"or the folder that holds the maps folder. What this file is stands at the end of this window.");
+	result(ALOUD, "%s", why);
+	return 0;
+}
+
 /* the folder that was given for the game's files, the one beside this program,
    or the last start's. The answer: whether there is one to look at; if not, the
    result says why */
@@ -613,9 +643,9 @@ static int choose_copy(char *folder, size_t size)
 	length = strlen(folder);
 	while (length > 3 && (folder[length - 1] == '\\' || folder[length - 1] == '/'))
 		folder[--length] = 0;
-	if (remembered && !is_folder(folder))
+	if (remembered && !is_folder(folder) && !is_file(folder))
 	{
-		result(FAILED, "The folder with your copy of the game's files, which the last start used, is not there now. Is it on a "
+		result(FAILED, "The folder or the image with your copy of the game's files, which the last start used, is not there now. Is it on a "
 			"stick or a drive that is unplugged? If you moved it, start the game: it asks for your copy again.");
 		return 0;
 	}
@@ -623,14 +653,12 @@ static int choose_copy(char *folder, size_t size)
 	if (is_file(folder) && length > 12 && strcasecmp(folder + length - 11, "default.xbe") == 0 &&
 		(folder[length - 12] == '\\' || folder[length - 12] == '/'))
 		folder[length > 14 ? length - 12 : 3] = 0; /* (C:\ keeps its mark) */
+	if (is_file(folder))
+		return take_image(folder);
 	if (!is_folder(folder))
 	{
-		result(FAILED, !is_file(folder) ? "The folder given for the game's files is not there, or may not be opened." :
-			saves_folder(path, sizeof(path)) == SAVES_BESIDE ? "What was given as the folder with the game's files is a file. "
-			"Give the folder that holds the maps folder; a disc image has to be unpacked into a folder first." :
-			"What was given as the folder with the game's files is a file. The image of your disc is for halo2-port.exe: drop it "
-			"there, and the game takes its files out of it once. This program looks at them after that, when you start it "
-			"again.");
+		result(FAILED, "The folder or the image given for the game's files is not there, or may not be opened. Give the one that "
+			"has them now: drop it on this program, or on halo2-port.exe, which remembers it.");
 		return 0;
 	}
 	return 1;
@@ -643,11 +671,11 @@ static int look_at_maps(const char *folder)
 {
 	unsigned long away = 0, shut = 0, files = 0, map_files = 0, empty = 0;
 	char path[PATH_ROOM + 800];
-	struct dirent *entry;
-	DIR *maps;
+	const char *entry;
+	struct port_disc_folder *maps;
 	size_t length;
 	snprintf(path, sizeof(path), "%s\\maps", folder);
-	maps = opendir(path);
+	maps = port_disc_folder_open(path);
 	if (!maps)
 	{
 		result(FAILED, is_folder(path) ? "The maps folder may not be opened by this user." : maps_one_further_in(folder) ?
@@ -656,34 +684,30 @@ static int look_at_maps(const char *folder)
 			"itself.");
 		return -1;
 	}
-	while ((entry = readdir(maps)) != NULL)
+	while ((entry = port_disc_folder_next(maps)) != NULL)
 	{
-		int file;
-		if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
-			continue;
-		snprintf(path, sizeof(path), "%s\\maps\\%s", folder, entry->d_name);
-		if (!is_file(path))
+		struct port_disc_status status;
+		struct port_disc_file file;
+		snprintf(path, sizeof(path), "%s\\maps\\%s", folder, entry);
+		if (port_disc_look(path, &status) != 0 || !status.is_file)
 			continue;
 		files++;
-		length = strlen(entry->d_name);
-		if (length > 4 && strcasecmp(entry->d_name + length - 4, ".map") == 0)
+		length = strlen(entry);
+		if (length > 4 && strcasecmp(entry + length - 4, ".map") == 0)
 		{
-			struct stat status;
 			map_files++;
-			empty += stat(path, &status) == 0 && status.st_size == 0;
+			empty += status.size == 0;
 		}
 		if (on_the_net(attributes(path)))
 		{
 			away++;
 			continue;
 		}
-		file = open(path, O_RDONLY);
-		if (file < 0)
+		if (port_disc_open(path, &file) != 0)
 			shut++;
-		else
-			close(file);
+		port_disc_close(&file);
 	}
-	closedir(maps);
+	port_disc_folder_close(maps);
 	if (!files)
 		result(FAILED, "The maps folder is empty. "
 			"Copy the maps folder of your own copy of the game there, whole.");
@@ -697,7 +721,8 @@ static int look_at_maps(const char *folder)
 			"Copy the game's files to a folder of your own, such as one in Documents.",
 			shut);
 	else
-		result(PASSED, "The game's folder and its maps folder are there%s.", away ? "" : ", and every file can be opened");
+		result(PASSED, "%s there%s.", port_disc_in_image(path) ? "The image of your disc and the maps folder in it are" :
+			"The game's folder and its maps folder are", away ? "" : ", and every file can be opened");
 	if (away)
 		result(FAILED, "%lu of the files in the maps folder are on the net until they are opened (a synced folder): the game "
 			"would stand still while each is fetched. Copy the game's folder to a place that is not synced.", away);

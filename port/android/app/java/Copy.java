@@ -196,9 +196,10 @@ final class Copy {
         remove(incoming);
     }
 
-    // Map packs beside the maps that are there. A same-named folder in content is replaced in full.
+    // Map packs beside the maps that are there, or alone, for a game that plays from a disc image.
+    // A same-named folder in content is replaced in full.
     void add(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
-        if (source.packs().isEmpty() || !game.exists())
+        if (source.packs().isEmpty())
             throw new IOException();
         fetch(source, location, space, bar);
         Files.createDirectories(packs.toPath());

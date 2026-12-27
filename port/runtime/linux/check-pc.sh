@@ -728,7 +728,10 @@ place()
 	printf '%s\n' "$named"
 }
 
-# the file is where the saves are when nothing in it says otherwise
+# Find settings.txt under HALO2_PORT_ROOT from the environment or in
+# the default saves folder. HALO2_PORT_SETTINGS_FILE names another file
+# or disables it with 0. A root set inside the file moves the saves
+# and leaves the settings file where it is.
 find_settings()
 {
 	settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
@@ -764,7 +767,7 @@ find_saves()
 	# the player's copy of the game: as a setting names it, or as the program
 	# wrote it down
 	[ "$data" ] || data=$(place HALO2_PORT_DRIVE_D)
-	[ -z "$data" ] && [ -r "$folder/data-folder.txt" ] && data=$(cat "$folder/data-folder.txt")
+	[ -z "$data" ] && [ -r "$folder/data-folder.txt" ] && data=$(sed -n 1p "$folder/data-folder.txt")
 	nearest=$folder
 	while [ ! -d "$nearest" ] && [ "$nearest" != / ] && [ "$nearest" != . ]
 	do
@@ -799,7 +802,7 @@ look_at_saves()
 	else
 		passed "The folder's disk has room for the game's copies of its maps ($room MB free)."
 		[ -z "$data" ] && [ "$room" -lt 6700 ] &&
-			to_know "If you play from the image of your disc, its files are copied there too, once: that takes about 5 GB more. A folder with the disc's files is used where it is."
+			to_know "If you want the files of your disc's image copied, they go there too: that takes about 5 GB more. The game can also play from the image where it lies, or from a folder with the disc's files."
 	fi
 	for name in log.txt log-before.txt
 	do
@@ -816,6 +819,14 @@ look_at_saves()
 # kinds are told
 told() { grep -a -q "$1" "$log"; }
 
+# whether its pictures had stopped when it ended (the log has a line for each
+# time they stop, and one when they come again)
+stood_still()
+{
+	! told "^port runtime: the game crashed: " &&
+		[ "$(grep -a -c '^port link: no new picture for ' "$log")" -gt "$(grep -a -c '^port link: a new picture again, after ' "$log")" ]
+}
+
 # whether its window opened, what drew it and how fast
 tell_last_picture()
 {
@@ -825,7 +836,7 @@ tell_last_picture()
 		# (each end of the game's own leaves one of these lines; a game that
 		# runs now has the log locked)
 		told " moves made unaligned in the run" || told "^port runtime: the game crashed: " || told "the program's end did not finish" ||
-			! flock -n "$log" true 2> /dev/null ||
+			stood_still || ! flock -n "$log" true 2> /dev/null ||
 			to_know "The last game was gone all at once, without a word of its own. The system ends a program like that when the PC has no memory left: close other programs, a web browser first. (It looks the same when somebody ended it in a list of programs, or when the PC lost its power.)"
 	elif told "the game's window could not be opened"
 	then
@@ -833,6 +844,8 @@ tell_last_picture()
 	else
 		failed "The last game ended before its window opened. Look in log.txt in the folder for saves."
 	fi
+	stood_still &&
+		failed "The last game showed no new picture for 10 seconds or more, and none came until it ended. When you ask for help, send report.txt, which make-report.sh makes: it says where the game was."
 	if told "graphics: Vulkan backend off" || told "graphics: Vulkan backend on (llvmpipe"
 	then
 		failed "The processor drew the last game, many times slower than a graphics card. Look above, under \"The graphics card\". If nothing is missing there, the card may be too old for Vulkan, or this PC has none."
@@ -934,6 +947,9 @@ tell_look()
 	if [ -z "$data" ]
 	then
 		:
+	elif [ $status = 0 ] && [ -f "$data" ]
+	then
+		passed "The image of your disc is in order, and the game can play from it."
 	elif [ $status = 0 ]
 	then
 		passed "The folder of your copy of the game's files is in order."
@@ -952,15 +968,23 @@ tell_look()
 # its look at the player's data, which ends before the game begins,
 # and for the file to send the settings that are not its own too.
 # With no folder named the program becomes play.sh, which asks the
-# player for one: so it gets one, though no copy of the game is there
+# player for one: so it gets one, though no copy of the game is there.
+# An image is looked at where it lies, whatever the player wants of it for
+# the game. One that is of no use ends the program with status 6, and its
+# line says why
 start_program()
 {
 	look=1
 	[ "$whole" ] && look=settings
-	words=$(HALO2_PORT_DATA_CHECK=$look HALO2_PORT_DRIVE_D="${data:-$folder}" timeout 60 "$program" 2>&1 < /dev/null)
+	words=$(HALO2_PORT_DATA_CHECK=$look HALO2_PORT_COPY_IMAGE=0 HALO2_PORT_DRIVE_D="${data:-$folder}" timeout 60 "$program" 2>&1 < /dev/null)
 	status=$?
 	case $status in
 	0 | 1) tell_look ;;
+	6)
+		passed "The game's program starts here."
+		said=$(printf '%s\n' "$words" | sed -n 's/^port link: //p' | grep -v '^disc image: ')
+		failed "The game cannot play from the file that was given as your copy of the game: it is no image of the disc, or not a whole one. Start the game: it says at once what is wrong, and asks for another one."
+		;;
 	2) failed "The game's program starts and cannot have the memory it needs at its fixed places. A program that adds itself to every other one takes them (an overlay, LD_PRELOAD): start the game without it." ;;
 	*)
 		lacks=$(printf '%s\n' "$words" | sed -n 's/.*error while loading shared libraries: \([A-Za-z0-9_.+-]*\):.*/\1/p' | head -n 1)
@@ -997,12 +1021,21 @@ look_at_program()
 	fi
 }
 
-# what the player's copy has: its maps folder, its executable, its films
+# what the player's copy has: its maps folder, its executable, its films. Of an image the program tells it: one that lacks
+# anything but the films is of no use to it
 find_copy()
 {
 	maps=
 	executable=
 	films=
+	if [ -f "$data" ]
+	then
+		[ "${status:-}" = 6 ] && return
+		maps=$data
+		executable=$data
+		case ${words:-} in *"the image of your disc has no films"*) ;; *) films=1 ;; esac
+		return
+	fi
 	for name in "$data"/[Mm][Aa][Pp][Ss] "$data"/[Dd][Ee][Ff][Aa][Uu][Ll][Tt].[Xx][Bb][Ee] "$data"/[Bb][Ii][Nn][Kk]/*.[Bb][Ii][Kk]
 	do
 		[ -d "$name" ] && maps=$name

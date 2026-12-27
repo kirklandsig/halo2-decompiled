@@ -42,6 +42,20 @@ static void __stdcall put_memory(void *)
 	++callbacks;
 }
 
+// The runtime's path for a film's name: the name itself, which no file has.
+extern "C" int __cdecl port_host_path(const char *console_path, char *host_path, size_t size)
+{
+	size_t length = 0;
+	while (console_path[length])
+		length++;
+	if (length >= size)
+		return -1;
+	do
+		host_path[length] = console_path[length];
+	while (length--);
+	return 0;
+}
+
 // The flags the game passes in movie_player.cpp.
 static const unsigned long open_during_map_copy = 0x08002000;
 static const unsigned long copy_32bit_high_bit = 0x80000000ul | 3;

@@ -238,9 +238,12 @@ To play
 3. The first time, a window asks for your copy. Choose the disc's image, or the
    file default.xbe in the folder of the disc's files. The game looks at it and
    says in plain words when something is missing, cut short or of another game.
-   From an image it copies its files once, 4 to 5 GB, in some minutes. (You can
-   delete the image after that.) A folder is used where it is, and only read. The
-   game's own copies and your saves take 2 GB beside that.
+   With an image it asks once more: play straight from the image, or copy its
+   files. Playing from it is the usual way: nothing is copied, and the image has
+   to stay where it is. Copy when the image is on a slow disk or on one that you
+   take out: that is 4 to 5 GB and some minutes, and you can delete the image after
+   it. A folder is used where it is. The game only reads your copy. Its own files
+   and your saves take 2 GB beside that.
 4. The next time the game starts at once.
 
 The game begins with a film of about 19 seconds. A key that is a button of the
@@ -296,10 +299,11 @@ knows the settings can give HALO2_PORT_ROOT another folder instead.)
 Map packs
 
 The game's downloaded map packs work here too, from your own console. Make a folder
-named content beside the maps folder of your copy; if you gave the game an image,
-make it in the folder d of your saves instead. Put each pack into it as a folder of
-its own, with all its files as they are. Then start the game: the maps are in the
-list of a custom game. In a system link game everybody needs the same pack.
+named content beside the maps folder of your copy. If you gave the game an image,
+make it in the folder d of your saves instead (make d too where there is none). Put
+each pack into it as a folder of its own, with all its files as they are. Then start
+the game: the maps are in the list of a custom game. In a system link game everybody
+needs the same pack.
 
 Playing with others at home
 
@@ -420,19 +424,20 @@ not have: add the Media Feature Pack, one of Windows's optional features.
 @FILMS@
 """,
     "PLACES": """\
-Your profiles, your saved games, the files copied from an image and the game's
-cache are in the folder
+Your profiles, your saved games, the game's cache and the files copied from an
+image, if you had them copied, are in the folder
 
     %LOCALAPPDATA%\\halo2-port
 
 (type that into the address line of the file manager). In it, u has the profiles
 and saved games: the folder to keep a copy of. d has the files copied from your
-disc's image. When you need room: the files cache000 to cache005 in z and n, 1.5 GB
+disc's image, if any. When you need room: the files cache000 to cache005 in z and n, 1.5 GB
 together, are made again when you delete them. To remove everything, delete that
 folder and this one.
 
-To play from another copy of the game, drop its image or its folder on
-halo2-port.exe, or delete data-folder.txt in that folder, and you are asked again.
+To play from another copy of the game, or from an image that you moved, drop the
+image or the folder on halo2-port.exe, or delete data-folder.txt in that folder, and
+you are asked again.
 """,
     "OLD_SAVES": """\
 
@@ -480,22 +485,22 @@ The music and the films need the system's decoder for them, libavcodec, in its
 films over.
 """,
     "PLACES": """\
-Your profiles, your saved games, the files copied from an image, the game's cache
-and log.txt, what the game said the last time, are in a hidden folder of your home
-folder. Beside play.sh is a link to log.txt, and one to log-before.txt, the game
+Your profiles, your saved games, the game's cache, the files copied from an image,
+if you had them copied, and log.txt, what the game said the last time, are in a
+hidden folder of your home folder. Beside play.sh is a link to log.txt, and one to log-before.txt, the game
 before that.
 
     .local/share/halo2-port
 
 (in the file manager press Ctrl+H to see hidden folders). In it, u has the
 profiles and saved games: the folder to keep a copy of. d has the files copied
-from your disc's image. When you need room: the files cache000 to cache005 in z and
+from your disc's image, if any. When you need room: the files cache000 to cache005 in z and
 n, 1.5 GB together, are made again when you delete them. To remove everything,
 delete that folder and this one, and the entry in the desktop's menu, if you made
 one: .local/share/applications/halo2-port.desktop
 
-To play from another copy of the game, delete data-folder.txt in that folder, and
-you are asked again.
+To play from another copy of the game, or from an image that you moved, delete
+data-folder.txt in that folder, and you are asked again.
 
 To put the game into the desktop's menu, type sh play.sh --menu in a terminal in
 this folder. If you move the folder later, start the game once from its new place,

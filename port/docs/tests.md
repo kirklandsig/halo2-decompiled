@@ -66,6 +66,8 @@ A check may take longer on a busy PC. It may not give another answer. For a new 
   the processor time used, and say so in the check's words.
 - Take free ports from the system, and a folder of its own for each run. Wine's programs in one folder share what they know
   of the display: a test that looks at windows makes one of its own with `port/test_wine_folder.py`.
+- Make a disc image, a folder of the game's files or a map with `port/test_discs.py`: they are made up and small. No
+  test needs a real disc.
 - Write a stand-in program with `port/test_programs.py` when the test has several threads. The system refuses to start a
   file that somebody has open to write to, and a start on another thread can hold it so for a moment.
 

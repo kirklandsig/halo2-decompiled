@@ -1,23 +1,16 @@
 /* The port loads the physics library's start-up values from the player's own executable. */
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
-#define _FILE_OFFSET_BITS 64
-#define _TIME_BITS 64 /* a file may have a date after 2038 */
-#include <dirent.h>
 #include <strings.h>
 #endif
 #include <errno.h>
-#include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include "../runtime/disc_files.h"
 
-/* A Windows build reads these headers as the runtime's host layer (port/runtime/windows), which has
-   open, pread and fstat over the C library, O_NONBLOCK and S_ISREG, and memchr. It has no open
-   relative to a folder, so open_in_folder below has a Windows form of its own. */
+/* A Windows build reads the C headers as the runtime's host layer (port/runtime/windows). */
 
 #define g_415440 __identifier("?g_415440@@3JA")
 #define g_415444 __identifier("?g_415444@@3PADA")
@@ -49,88 +42,63 @@ static uint32_t word(const unsigned char *p)
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-#ifdef _WIN32
-/* The name joined to the folder's: a folder that is missing, or is a file, opens nothing either way. */
-static int open_in_folder(const char *folder, const char *name)
+/* Opens a file of the player's copy, which is a folder or the image of the disc. The letters' case does not matter in the
+   name, as in the runtime's mapping of the game's own names (port/runtime/paths.c): a copy on a file system that tells them
+   apart may have DEFAULT.XBE. Returns 0, or -1 with errno set. */
+static int open_in_copy(const char *copy, const char *name, struct port_disc_file *file)
 {
-    size_t length = strlen(folder), size = strlen(name) + 1;
-    char *path = malloc(length + 1 + size);
-    int fd;
+    size_t length = strlen(copy);
+    char *path = malloc(length + strlen(name) + 2);
+    struct port_disc_folder *folder;
+    const char *entry;
+    int answer, error;
     if (!path)
         return -1;
-    memcpy(path, folder, length);
+    memcpy(path, copy, length);
     path[length] = '/';
-    memcpy(path + length + 1, name, size);
-    fd = open(path, O_RDONLY | O_CLOEXEC);
-    free(path);
-    return fd;
-}
-#else
-/* The letters' case does not matter in a name, as in the runtime's mapping of the game's own names
-   (port/runtime/paths.c): a copy on a file system that tells them apart may have DEFAULT.XBE. */
-static int open_in_folder(const char *folder, const char *name)
-{
-    int fd, error, dir = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    DIR *list;
-    if (dir < 0)
-        return -1;
-    fd = openat(dir, name, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    strcpy(path + length + 1, name);
+    answer = port_disc_open(path, file);
     error = errno;
-    list = fd < 0 && error == ENOENT ? fdopendir(dir) : NULL;
-    if (!list) {
-        close(dir);
-        errno = error;
-        return fd;
-    }
-    for (struct dirent *entry; fd < 0 && (entry = readdir(list)) != NULL;)
-        if (strcasecmp(entry->d_name, name) == 0) {
-            fd = openat(dir, entry->d_name, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    folder = answer != 0 && error == ENOENT ? port_disc_folder_open(copy) : NULL;
+    while (folder && answer != 0 && (entry = port_disc_folder_next(folder)) != NULL)
+        if (strcasecmp(entry, name) == 0) {
+            strcpy(path + length + 1, entry); /* as long as the name */
+            answer = port_disc_open(path, file);
             error = errno;
         }
-    closedir(list);
+    if (folder)
+        port_disc_folder_close(folder);
+    free(path);
     errno = error;
-    return fd;
+    return answer;
 }
-#endif
 
-static int open_executable(void)
+static int open_executable(struct port_disc_file *file)
 {
     const char *path = getenv("HALO2_PORT_XBE");
-    const char *drive;
+    const char *copy;
     if (path)
-        return open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-    drive = getenv("HALO2_PORT_DRIVE_D");
-    if (!drive || !*drive) {
+        return port_disc_open(path, file);
+    copy = getenv("HALO2_PORT_DRIVE_D");
+    if (!copy || !*copy) {
         errno = ENOENT;
         return -1;
     }
-    return open_in_folder(drive, "default.xbe");
+    return open_in_copy(copy, "default.xbe", file);
 }
 
-static int read_at(int fd, uint32_t offset, void *out, size_t size)
+static int read_at(const struct port_disc_file *file, uint32_t offset, void *out, size_t size)
 {
-    unsigned char *p = out;
     if (offset > executable_size || size > executable_size - offset)
         return 0;
-    while (size) {
-        ssize_t n = pread(fd, p, size, (off_t)offset);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n <= 0)
-            return 0;
-        offset += (uint32_t)n;
-        p += n;
-        size -= (size_t)n;
-    }
-    return 1;
+    return port_disc_read(file, offset, out, size) == (long)size;
 }
 
-static int read_table(int fd, struct section_table *table)
+static int read_table(const struct port_disc_file *file, struct section_table *table)
 {
-    struct stat info;
     unsigned char header[0x124];
-    if (fstat(fd, &info) || !S_ISREG(info.st_mode) || info.st_size != executable_size ||
-        !read_at(fd, 0, header, sizeof header) || memcmp(header, "XBEH", 4))
+    if (file->size != executable_size ||
+        !read_at(file, 0, header, sizeof header) || memcmp(header, "XBEH", 4))
         return 0;
 
     uint32_t base = word(header + 0x104), headers = word(header + 0x108);
@@ -145,7 +113,7 @@ static int read_table(int fd, struct section_table *table)
 
     size_t bytes = count * section_size;
     table->rows = malloc(bytes);
-    if (!table->rows || !read_at(fd, offset, table->rows, bytes))
+    if (!table->rows || !read_at(file, offset, table->rows, bytes))
         return 0;
     table->count = count;
     for (uint32_t i = 0; i < count; ++i) {
@@ -188,13 +156,13 @@ static int file_span(const struct section_table *table, uint32_t address, struct
     return span->size != 0;
 }
 
-static int read_value(int fd, const struct section_table *table, uint32_t address, void *out, size_t size)
+static int read_value(const struct port_disc_file *file, const struct section_table *table, uint32_t address, void *out, size_t size)
 {
     struct file_span span;
-    return file_span(table, address, &span) && size <= span.size && read_at(fd, span.offset, out, size);
+    return file_span(table, address, &span) && size <= span.size && read_at(file, span.offset, out, size);
 }
 
-static char *read_text(int fd, const struct section_table *table, uint32_t address)
+static char *read_text(const struct port_disc_file *file, const struct section_table *table, uint32_t address)
 {
     struct file_span span;
     unsigned char block[256];
@@ -204,13 +172,13 @@ static char *read_text(int fd, const struct section_table *table, uint32_t addre
         size_t n = span.size - pos;
         if (n > sizeof block)
             n = sizeof block;
-        if (!read_at(fd, span.offset + pos, block, n))
+        if (!read_at(file, span.offset + pos, block, n))
             return NULL;
         const unsigned char *end = memchr(block, 0, n);
         if (end) {
             size_t length = pos + (size_t)(end - block) + 1;
             char *text = malloc(length);
-            if (text && read_at(fd, span.offset, text, length) && memchr(text, 0, length) == text + length - 1)
+            if (text && read_at(file, span.offset, text, length) && memchr(text, 0, length) == text + length - 1)
                 return text;
             free(text);
             return NULL;
@@ -251,21 +219,20 @@ static void __attribute__((constructor(200))) load_startup_values(void)
     struct section_table table = {0};
     size_t used = 0;
     char *text = NULL;
-    int fd = open_executable(), error = errno;
-    int ok = fd >= 0 && read_table(fd, &table);
+    struct port_disc_file file;
+    int opened = open_executable(&file) == 0, error = errno;
+    int ok = opened && read_table(&file, &table);
     for (size_t i = 0; ok && i < sizeof fields / sizeof fields[0]; ++i) {
-        ok = read_value(fd, &table, fields[i].address, fixed + used, fields[i].size);
+        ok = read_value(&file, &table, fields[i].address, fixed + used, fields[i].size);
         used += fields[i].size;
     }
-    if (ok && read_value(fd, &table, 0x46fbf0, pointer, sizeof pointer))
-        text = read_text(fd, &table, word(pointer));
+    if (ok && read_value(&file, &table, 0x46fbf0, pointer, sizeof pointer))
+        text = read_text(&file, &table, word(pointer));
     free(table.rows);
-    if (fd >= 0 && close(fd) != 0) {
-        free(text);
-        text = NULL;
-    }
+    if (opened)
+        port_disc_close(&file);
     if (!text) {
-        values_missing = fd >= 0 ? 3 : error == ENOENT || error == ENOTDIR ? 1 : 2;
+        values_missing = opened ? 3 : error == ENOENT || error == ENOTDIR ? 1 : 2;
         fputs("Physics library start-up values were not found. Set HALO2_PORT_XBE.\n", stderr);
         return;
     }

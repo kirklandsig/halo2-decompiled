@@ -58,12 +58,12 @@ static double worked(void)
     return (double)used.tv_sec + (double)used.tv_nsec * 1e-9;
 }
 
-/* The player opens a film by the game's name for it through this call of
-   the compiler layer's; here the name is the host's own. */
-FILE *port_fopen(const char *name, const char *mode);
-FILE *port_fopen(const char *name, const char *mode)
+/* The player asks the runtime for the host's path of a film. Here the game's
+   name for it is the host's own. */
+int port_host_path(const char *console_path, char *host_path, size_t size);
+int port_host_path(const char *console_path, char *host_path, size_t size)
 {
-    return fopen(name, mode);
+    return snprintf(host_path, size, "%s", console_path) < (int)size ? 0 : -1;
 }
 
 /* The runtime's side of the buttons that end a film: what it is told is
