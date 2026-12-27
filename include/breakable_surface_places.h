@@ -11,18 +11,20 @@
 #include "globals.h"
 #include "structure_geometry.h"
 
-/* Tells whether the instance tables have a place for a surface. The structure itself (NONE) always passes. A surface
-   without a place counts as whole and never breaks.
+/* Tells whether the tables have a place for a surface: one of 256 for the structure itself (NONE), or one of 8 for each of
+   1,024 instances. A surface without a place counts as whole and never breaks.
 
-   The tables hold 8 bits for each of 1,024 instances, one instance after the other, and only the combined index is
-   checked. So a number above 7 can pass and then names a bit of a later instance, as 255 does for each surface that
-   cannot break. The game goes on with that bit. */
+   The places of the instances lie one instance after the other, and a number above 7 is good as long as it does not go
+   past the last of them. It then names a bit of a later instance, as 255 does for each surface that cannot break. The
+   game goes on with that bit. */
 inline bool breakable_surface_has_place(long instance_index, long breakable_index)
 {
-	long const surface_limit = s_breakable_surface_slot_tables::k_instance_breakable_surface_limit;
-
-	return instance_index == NONE ||
-		instance_index >= 0 && instance_index * surface_limit + breakable_index < k_structure_instance_limit * surface_limit;
+	if (breakable_index < 0)
+		return false;
+	if (instance_index == NONE)
+		return breakable_index < s_breakable_surface_slot_tables::k_surface_slot_count;
+	return instance_index >= 0 && instance_index < k_structure_instance_limit && breakable_index <
+		(k_structure_instance_limit - instance_index) * s_breakable_surface_slot_tables::k_instance_breakable_surface_limit;
 }
 
 /* Tells whether a breakable surface can have the next slot of the ones that a match keeps in step. There are slot_limit,
