@@ -129,13 +129,13 @@ __forceinline __m128 search_inverse_direction(c_query_transform const *transform
 	__m128 c1 = transform->axes[1];
 	__m128 c2 = transform->axes[2];
 	{
-		__m128 const leading_xy = _mm_shuffle_ps(c0, c1, k_shuffle_xy_pair);
-		__m128 const leading_zw = _mm_shuffle_ps(c0, c1, k_shuffle_zw_pair);
-		__m128 const last_xy = _mm_shuffle_ps(c2, c2, k_shuffle_xy_pair);
-		__m128 const last_zw = _mm_shuffle_ps(c2, c2, k_shuffle_zw_pair);
-		c0 = _mm_shuffle_ps(leading_xy, last_xy, k_shuffle_even_lanes);
-		c1 = _mm_shuffle_ps(leading_xy, last_xy, k_shuffle_odd_lanes);
-		c2 = _mm_shuffle_ps(leading_zw, last_zw, k_shuffle_even_lanes);
+		__m128 const leading_xy = _mm_shuffle_ps(c0, c1, k_pair_shuffle_xy_pair);
+		__m128 const leading_zw = _mm_shuffle_ps(c0, c1, k_pair_shuffle_zw_pair);
+		__m128 const last_xy = _mm_shuffle_ps(c2, c2, k_pair_shuffle_xy_pair);
+		__m128 const last_zw = _mm_shuffle_ps(c2, c2, k_pair_shuffle_zw_pair);
+		c0 = _mm_shuffle_ps(leading_xy, last_xy, k_pair_shuffle_even_lanes);
+		c1 = _mm_shuffle_ps(leading_xy, last_xy, k_pair_shuffle_odd_lanes);
+		c2 = _mm_shuffle_ps(leading_zw, last_zw, k_pair_shuffle_even_lanes);
 	}
 	__m128 const b0 = _mm_shuffle_ps(direction, direction, k_shuffle_splat_x);
 	__m128 const b1 = _mm_shuffle_ps(direction, direction, k_shuffle_splat_y);

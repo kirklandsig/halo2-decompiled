@@ -25,19 +25,19 @@ class c_havok_constraint_owner;
 class c_havok_entity_constraint
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void runtime_slot() {}
+	virtual void result_count_slot() {}
+	virtual void valid_slot() {}
 	virtual long kind() { return 0; }
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) {}
 	virtual void get_info(s_havok_constraint_info *info) {}
 
-	char unknown4[8];
+	char reference_and_listener_table[8]; // Allocation size, flags, reference count and entity callback table pointer.
 	s_havok_world_entity *first;
 	s_havok_world_entity *second;
 	c_havok_constraint_owner *owner;
@@ -54,12 +54,12 @@ HAVOK_GROWABLE_ARRAY(s_havok_owned_actions, c_havok_entity_action *);
 class c_havok_constraint_owner
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void remove_constraint(c_havok_entity_constraint *constraint) {}
 	virtual void add_constraint_usage(c_havok_entity_constraint *constraint, s_havok_constraint_info const *info) {}
 
 	char unknown4[0x4c - 4];
-	s_havok_owned_actions owned;
+	s_havok_owned_actions actions;
 	s_havok_entity_constraints constraints;
 };
 
@@ -67,15 +67,18 @@ public:
 class c_havok_entity_action
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void apply_action_slot() {}
 	virtual void entities(action_member_array *out) {}
 
-	char unknown4[0x10 - 4];
+	unsigned short size_and_flags;
+	unsigned short reference_count;
+	long unknown8;
+	void *world;
 	c_havok_constraint_owner *owner;
 };
 
@@ -120,6 +123,7 @@ public:
 	void havok_world_reinsert_entity(s_havok_world_entity *member);
 	void havok_world_reinsert_constrained_entity(s_havok_world_entity *member, s_havok_entity_constraints const *added);
 
+	// Queues two bodies whose islands may need to merge.
 	__forceinline void append_pair(s_havok_world_entity *first, s_havok_world_entity *second)
 	{
 		pairs.resize(pairs.size + 1);
@@ -183,8 +187,11 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 			}
 		}
 	}
+
+	// An action on the fixed island moves with this body. The add and remove operations
+	// each see the action through a view of its owner field.
 	s_havok_stack_word_array action_members(k_havok_action_member_initial_capacity);
-	s_havok_owned_actions *fixed_island_actions = &fixed_island->owned;
+	s_havok_owned_actions *fixed_island_actions = &fixed_island->actions;
 	for (int k = 0; k < member->action_count; k++)
 	{
 		for (int m = 0; m < fixed_island_actions->size; m++)
@@ -202,6 +209,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 		}
 
 		// Every action can connect islands, even if it stayed with its previous owner.
+		// The temporary array holds the addresses of all bodies in the action as words.
 		member->actions[k]->entities(&action_members);
 		for (int n = 0; n < action_members.size; n++)
 		{

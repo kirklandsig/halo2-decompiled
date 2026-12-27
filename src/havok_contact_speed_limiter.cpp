@@ -1,10 +1,11 @@
 // @flags /O2 /GL- /GX
 // A swept shape extends a body's shape along its motion over one time step. When a contact with a swept shape
 // records an impact, the speed limiter slows the body to the shape's speed limit minus its margin and clears the
-// restitution of the contact. havok_contact_slow_swept_bodies does this for each new contact. The limiter also
-// listens for world destruction so it can remove both subscriptions before the world disappears.
+// contact's restitution, the amount of bounce. havok_contact_slow_swept_bodies checks each new contact.
+// The limiter also listens for world destruction so it can remove both subscriptions before the world disappears.
 
 #include "havok_referenced_objects.h"
+#include "havok_shuffle_orders.h"
 #include "havok_shape_type_names.h"
 #include "havok_body_motion_control.h"
 #include "boundary_overlap_listener.h"
@@ -96,6 +97,7 @@ c_havok_contact_speed_limiter::c_havok_contact_speed_limiter(void *world_)
 
 // @retail 0x2dad80 deleting c_havok_contact_speed_limiter
 
+// Registers a speed limiter for this world.
 // @retail 0x2dadb0
 void __cdecl havok_contact_speed_limiter_create(hkWorld *world)
 {
@@ -116,11 +118,11 @@ c_havok_contact_speed_limiter::~c_havok_contact_speed_limiter()
 	}
 }
 
-// Slot 1 tests whether the world's pair filter allows a search for the time of first contact.
+// The world's c_havok_pair_filter_callback tests the pair after the destructor slot.
 class c_havok_collision_pair_filter
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual hkBool allows_contact_time_search(void const *first, void const *second) { return hkBool(); }
 };
 
@@ -128,11 +130,11 @@ public:
 class c_havok_sweep_distance_shape
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual int shape_kind() { return 0; }
 
 	char unknown4[0x24 - 4];
@@ -140,12 +142,13 @@ public:
 	float speed_margin;
 };
 
+// Returns squared speed using only the three spatial components.
 static __forceinline float havok_velocity_length_squared(hkVector4 const &vector)
 {
 	__m128 const squares = _mm_mul_ps(vector.m_quad, vector.m_quad);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, _MM_SHUFFLE(2, 2, 2, 2)),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, _MM_SHUFFLE(1, 1, 1, 1)), squares)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_y), squares)));
 	return result;
 }
 
@@ -177,6 +180,8 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	{
 		return;
 	}
+
+	// The root entity supplies the rigid body velocity. The swept child supplies the limit.
 	if (((c_havok_sweep_distance_shape *)contact->first->shape)->shape_kind() == _havok_shape_type_convex_sweep)
 	{
 		hkEntity *entity = (hkEntity *)first_root->entity;
@@ -190,7 +195,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 			float const scale = inverse_speed * (shape->speed_limit - shape->speed_margin);
 			__m128 const scale_scalar = _mm_set_ss(scale);
 			hkVector4 velocity;
-			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, 0),
+			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, k_shuffle_splat_x),
 				((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
 			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
 			// The zero is stored as a word to match the original's code.
@@ -212,7 +217,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 			float const scale = inverse_speed * (shape->speed_limit - shape->speed_margin);
 			__m128 const scale_scalar = _mm_set_ss(scale);
 			hkVector4 velocity;
-			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, 0),
+			velocity.m_quad = _mm_mul_ps(_mm_shuffle_ps(scale_scalar, scale_scalar, k_shuffle_splat_x),
 				((hkRigidBody *)entity)->m_motion->m_linear_velocity.m_quad);
 			((s_havok_body_motion_control *)entity)->havok_body_set_linear_velocity(velocity);
 			// The zero is stored as a word to match the original's code.

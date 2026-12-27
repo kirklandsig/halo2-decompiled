@@ -1,5 +1,7 @@
 // @flags /O2 /GL-
 // During a sweep, the body uses its saved velocities to reconstruct the pose at a requested fraction of the step.
+// The quaternion operations read the same four rotation components through different types.
+// The local centre shares a vector with inverse mass. Only its first three lanes give the position.
 #include "havok_diagonal_motion.h"
 #include "havok_motion_force_view.h"
 #include "havok_motion_integration.h"
@@ -12,13 +14,13 @@
 void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_time)
 {
 	{
-		double step = MOTION_UNROUNDED -delta_time * havok_motion_as_vector(world_centre_and_fraction)(3);
+		double step = MOTION_UNROUNDED -delta_time * sweep_fraction;
 		previous_centre_and_sweep = world_centre_and_fraction;
 		havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step), saved_linear);
-		havok_motion_as_vector(previous_centre_and_sweep)(3) = havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * step;
+		angular_sweep_distance = havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * step;
 		{
 			c_havok_rotation_quaternion spin;
-			havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), saved_angular);
+			havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(k_havok_motion_half_step), saved_angular);
 			spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask);
 			c_havok_rotation_quaternion change;
 			change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
@@ -33,17 +35,17 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 			transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v);
 		}
 	}
-	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
+	sweep_fraction = 1.0f;
 
 	// Advance from the rewound pose using the same saved velocities.
 	{
 		double step = MOTION_UNROUNDED fraction * delta_time;
 		previous_centre_and_sweep = world_centre_and_fraction;
 		havok_motion_as_vector(world_centre_and_fraction).add_mul(havok_motion_broadcast_scalar(step), saved_linear);
-		havok_motion_as_vector(previous_centre_and_sweep)(3) = havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * step;
+		angular_sweep_distance = havok_motion_as_vector(saved_angular).xyz_length() * sweep_radius * step;
 		{
 			c_havok_rotation_quaternion spin;
-			havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(0.5f), saved_angular);
+			havok_motion_as_vector(spin.vector).set_mul(havok_motion_broadcast_scalar(k_havok_motion_half_step), saved_angular);
 			spin.vector = _mm_and_ps(spin.vector, *(__m128 const *)g_havok_motion_xyz_mask);
 			c_havok_rotation_quaternion change;
 			change.havok_quaternion_multiply(spin, *(c_havok_rotation_quaternion const *)&rotation);
@@ -58,9 +60,10 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 			transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v);
 		}
 	}
-	havok_motion_as_vector(world_centre_and_fraction)(3) = fraction;
+	sweep_fraction = fraction;
 }
 
+// Places the body along its sweep. The force view shares the pose and both saved velocities.
 void c_havok_diagonal_inertia_motion::interpolate(float fraction, float step_length)
 {
 	((c_havok_motion_force_view *)this)->interpolate_sweep(fraction, step_length);

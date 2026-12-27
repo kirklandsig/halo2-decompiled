@@ -26,6 +26,10 @@
 #include "structure_surface_velocity.h"
 #include "vehicle_ray.h"
 #include "havok_query_transform.h"
+#include "boundary_overlap_listener.h"
+#include "havok_dispatcher_views.h"
+#include "havok_world.h"
+#include "layout_checks.h"
 
 #define k_distance_query_inline_contact_count 8
 #define k_sse_exception_status_mask 0x3f
@@ -34,12 +38,8 @@
 
 enum
 {
-	_havok_world_object_kind_rigid_body = 1,
-	k_havok_shape_kind_count = 32,
 	_havok_level_surface_kind_structure = 1,
-	_havok_level_surface_kind_instance_surface = 5,
-	k_shape_user_data_minimum_number = 1,
-	k_shape_user_data_maximum_number = 16
+	_havok_level_surface_kind_instance_surface = 5
 };
 
 // @retail 0x1827d0 deleting c_query_collector
@@ -50,11 +50,14 @@ c_query_array_collector::~c_query_array_collector()
 {
 }
 
+// Only the root has the fields that the broad phase uses to find overlapping boxes.
+// The entity follows them, as in s_contact_body_view.
 struct s_query_node : s_node
 {
-	byte unknown10[8];
+	long sweep_box_index;
+	long object_id;
 	long type;
-	long unknown1c;
+	long filter_key;
 	hkEntity *entity;
 };
 
@@ -80,7 +83,7 @@ public:
 static __forceinline hkEntity *query_node_entity(s_node *node)
 {
 	s_query_node *last = (s_query_node *)node->get_last();
-	if (last->type == _havok_world_object_kind_rigid_body)
+	if (last->type == _havok_collidable_kind_rigid_body)
 	{
 		return last->entity;
 	}
@@ -137,17 +140,17 @@ public:
 class c_query_shape
 {
 public:
-	virtual void slot0() {}
-	virtual void slot1() {}
-	virtual void slot2() {}
-	virtual void slot3() {}
-	virtual void slot4() {}
-	virtual void slot5() {}
-	virtual void slot6() {}
-	virtual void slot7() {}
-	virtual void slot8() {}
-	virtual void slot9() {}
-	virtual void slot10() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void kind_slot() {}
+	virtual void get_bounds_slot() {}
+	virtual void add_body_slot() {}
+	virtual void remove_body_slot() {}
+	virtual void empty_overlap_callback_slot() {}
+	virtual void cast_bodies_slot() {}
 	virtual void query_closest_points(c_query_collector *collector) {}
 };
 
@@ -187,6 +190,7 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 	}
 }
 
+// Returns one endpoint coordinate clipped to the query volume.
 __forceinline real havok_clamp_ray_coordinate(real coordinate, real const *lower, real const *upper)
 {
 	return *lower > coordinate ? *lower : (coordinate > *upper ? *upper : coordinate);
@@ -195,7 +199,7 @@ __forceinline real havok_clamp_ray_coordinate(real coordinate, real const *lower
 /* Returns true if the ray hits a surface outside the excluded component before the far endpoint
    and the surface normal opposes the original ray direction. Writes the nearest such hit's fraction
    and normal to ray_data. The fraction measures progress along the segment with both endpoints
-   clamped to the volume's bounds. */
+   clamped to the volume's bounds. On a miss, t stays at FLT_MAX and the normal is untouched. */
 // @retail 0x182800
 bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_ray *ray_data, long excluded_component)
 {
@@ -219,7 +223,7 @@ bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_r
 	ray.from.m128_f32[3] = 0.0f;
 	ray.to.m128_f32[3] = 0.0f;
 	collector.found = false;
-	for (long i = 0; i < 3; i++)
+	for (long i = 0; i < k_havok_query_axis_count; i++)
 	{
 		ray.from.m128_f32[i] = havok_clamp_ray_coordinate(origin.n[i], &lower.m128_f32[i], &upper.m128_f32[i]);
 		ray.to.m128_f32[i] = havok_clamp_ray_coordinate(end.n[i], &lower.m128_f32[i], &upper.m128_f32[i]);
@@ -233,14 +237,15 @@ bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_r
 	return collector.found;
 }
 
+// The distance query only calls shape_kind after the five inherited reference object methods.
 class c_distance_query_shape
 {
 public:
-	virtual void slot0() {}
-	virtual void slot1() {}
-	virtual void slot2() {}
-	virtual void slot3() {}
-	virtual void slot4() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
 	virtual long shape_kind() { return 0; }
 };
 
@@ -269,23 +274,19 @@ typedef void (__cdecl *t_distance_query)(void const *, void const *, s_distance_
 // of two shapes, one for each pair of shape kinds.
 struct s_distance_query_dispatch
 {
-	byte unknown0000[0x218c];
-	t_distance_query closest_point_queries[k_havok_shape_kind_count][k_havok_shape_kind_count];
+	byte before_closest_queries[offsetof(s_havok_agent_reset_view, closest)];
+	t_distance_query closest_point_queries
+		[k_dispatch_shape_count][k_dispatch_shape_count];
 };
 
-// The same record as s_havok_collision_input_fields in havok_world.h.
+// The local copy of s_havok_collision_input_fields gives the dispatcher its closest point
+// callback signature and keeps the original's 16-byte alignment.
 struct __declspec(align(16)) s_distance_query_context
 {
 	s_distance_query_dispatch *dispatcher;
 	void *filter;
 	real contact_margin;
 	void *values;
-};
-
-struct s_distance_query_world
-{
-	byte unknown00[0xcc];
-	s_distance_query_context *collision_input;
 };
 
 /* The collector and its eight inline contacts share one record to match the original's code.
@@ -299,6 +300,7 @@ struct s_distance_query_collector
 
 void voice_fpu_enter();
 
+// Projects the point on B along the contact normal to recover the point on A.
 __forceinline void havok_get_opposite_contact_point(point3f *opposite_point, point3f const *contact_point, __m128 const *contact_normal, real distance)
 {
 	vector3f normal;
@@ -325,7 +327,8 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 		s_distance_query_component *second_component = &((s_distance_query_component *)g_havok_components->data)[component_b & k_record_pool_index_mask];
 		if (TEST_FIELD_BIT(first_component->flags.is_in_world) && TEST_FIELD_BIT(second_component->flags.is_in_world))
 		{
-			s_distance_query_context context = *((s_distance_query_world *)g_physics_simulation_world)->collision_input;
+			s_distance_query_context context =
+				*(s_distance_query_context *)((c_havok_world *)g_physics_simulation_world)->collision_input;
 			// Masks x87 and SSE floating-point exceptions for the distance queries.
 			voice_fpu_enter();
 			*distance = FLT_MAX;
@@ -382,11 +385,12 @@ struct s_batch_contact
 	point3f position;
 	real distance;
 	vector3f normal;
-	real field_1c; // Fourth component of the normal. Nothing reads it.
+	real normal_w; // Fourth component of the normal. Nothing reads it.
 	s_contact_body_view const *first;
 	s_contact_body_view const *second;
 };
 
+// Follows child shapes back to the body that owns them.
 PRIVATE __forceinline s_contact_body_view const *batch_contact_root(s_contact_body_view const *body)
 {
 	while (body->parent)
@@ -431,10 +435,10 @@ PRIVATE __forceinline c_contact_shape_view *contact_body_shape_get(s_contact_bod
 /* Returns true if the shape's user data holds a shape number from 1 through 16. */
 PRIVATE __forceinline bool contact_shape_is_numbered(c_contact_shape_view const *shape)
 {
-	return (contact_shape_word_get(shape).value < k_shape_user_data_minimum_number ?
-		k_shape_user_data_minimum_number :
-		contact_shape_word_get(shape).value > k_shape_user_data_maximum_number ?
-		k_shape_user_data_maximum_number : contact_shape_word_get(shape).value) ==
+	return (contact_shape_word_get(shape).value < c_contact_shape_view::k_shape_user_data_minimum_number ?
+		c_contact_shape_view::k_shape_user_data_minimum_number :
+		contact_shape_word_get(shape).value > c_contact_shape_view::k_shape_user_data_maximum_number ?
+		c_contact_shape_view::k_shape_user_data_maximum_number : contact_shape_word_get(shape).value) ==
 		contact_shape_word_get(shape).value;
 }
 
@@ -453,7 +457,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	s_contact_body_view const *query_body = contact->first;
 	s_contact_body_view const *hit_body = contact->second;
 	s_contact_body_view const *hit_root = batch_contact_root(hit_body);
-	if (contact_body_type_get(hit_root).value != _havok_world_object_kind_rigid_body || !hit_root->entity)
+	if (contact_body_type_get(hit_root).value != _havok_collidable_kind_rigid_body || !hit_root->entity)
 	{
 		return;
 	}
@@ -492,6 +496,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 	}
 
 	// Measure the distance from the sphere center and skip hits no closer than the current best.
+	// The sphere center occupies the first three lanes of the placement translation.
 	point3f const *position = (point3f const *)&((s_havok_query_placement const *)query_body->transform)->transform.position;
 	point3f origin;
 	real_point3d_set(&origin, position->x, position->y, position->z);

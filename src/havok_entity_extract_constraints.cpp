@@ -17,19 +17,19 @@ struct s_havok_solver_output;
 class c_havok_removable_constraint
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void runtime_slot() {}
+	virtual void result_count_slot() {}
+	virtual void valid_slot() {}
 	virtual long kind() { return 0; }
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) {}
 	virtual void get_info(s_havok_constraint_info *info) {}
 
-	char unknown4[8];
+	char reference_and_listener_table[8]; // Allocation size, flags, reference count and entity callback table pointer.
 	c_havok_indexed_island_entity *first;
 	c_havok_indexed_island_entity *second;
 };
@@ -41,7 +41,7 @@ HAVOK_GROWABLE_ARRAY(s_havok_removable_constraint_list, c_havok_removable_constr
 class c_havok_world_constraint_list
 {
 public:
-	virtual void slot_0() {}
+	virtual void destructor_slot() {}
 	virtual void remove_constraint(c_havok_removable_constraint *constraint) {}
 	virtual void add_constraint_usage(c_havok_removable_constraint *constraint, s_havok_constraint_info const *info) {}
 	virtual void subtract_constraint_usage(c_havok_removable_constraint *constraint, s_havok_constraint_info const *info) {}
@@ -81,12 +81,14 @@ void c_havok_entity_remover::havok_entity_extract_world_constraints(c_havok_inde
 			constraints->data[i]->get_info(&info);
 			// This subtracts the solver storage totals. The constraint still occupies its array slot.
 			fixed_island->subtract_constraint_usage(constraints->data[i], &info);
-			s_havok_removable_constraint_list *owned = &fixed_island->constraints;
-			owned->size--;
-			for (int j = i; j < owned->size; j++)
+			// The second pointer reads the same island list to match the original's code.
+			s_havok_removable_constraint_list *fixed_constraints = &fixed_island->constraints;
+			fixed_constraints->size--;
+			for (int j = i; j < fixed_constraints->size; j++)
 			{
-				owned->data[j] = owned->data[j + 1];
+				fixed_constraints->data[j] = fixed_constraints->data[j + 1];
 			}
+			// The next constraint has just moved into the slot at i.
 			i--;
 		}
 	}

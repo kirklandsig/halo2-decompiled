@@ -2,10 +2,13 @@
 // Point impulses and angular impulses change a body's velocity immediately. The other two operations
 // apply accumulated force, gravity, torque and damping, either alone or while writing a solver record.
 // The body stores angular velocity in world coordinates. Its inverse moments act along the body axes.
+// havok_diagonal_motion_write_solver_record shows how the solver gets the updated velocities.
 #include "havok_matrix_transpose.h"
 #include "havok_diagonal_motion.h"
+#include "havok_shuffle_orders.h"
 #include <xmmintrin.h>
 
+// Copies a scale factor to all four lanes.
 inline __m128 havok_diagonal_motion_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
@@ -37,7 +40,7 @@ struct s_havok_diagonal_solver_state
 	char kind;
 	char metadata[0xb];
 	char axes_already_local;
-	char unknownd[3];
+	char padding_before_velocities[3];
 	__m128 linear_velocity;
 	__m128 angular_velocity;
 	__m128 inverse_inertia;
@@ -51,17 +54,17 @@ CHECK_OFFSET(s_havok_diagonal_solver_state, axes, offsetof(s_havok_motion_output
 class c_havok_diagonal_body_dynamics
 {
 public:
-	char unknown0[0x14];
+	char header_through_scalar_inverse_inertia[0x14];
 	float linear_damping;
 	float angular_damping;
-	char unknown1c[0x10];
+	char padding_and_local_centre_xyz[0x10];
 	float inverse_mass;
 	char rotation[0x10];
 	s_havok_body_velocity_vector linear_velocity;
 	s_havok_body_velocity_vector angular_velocity;
 	char previous_centre_and_sweep[0x10];
 	__m128 centre;
-	__m128 axes[3];
+	__m128 axes[k_havok_motion_axis_count];
 	char translation_and_saved_velocities[0x30];
 	__m128 inverse_inertia;
 	__m128 force;
@@ -85,10 +88,11 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_apply_point_impulse(_
 	__m128 const arm = _mm_sub_ps(*point, centre);
 	__m128 const impulse_vector = *impulse;
 	__m128 const angular_impulse = _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(arm, arm, _MM_SHUFFLE(3, 0, 2, 1)),
-			_mm_shuffle_ps(impulse_vector, impulse_vector, _MM_SHUFFLE(3, 1, 0, 2))),
-		_mm_mul_ps(_mm_shuffle_ps(arm, arm, _MM_SHUFFLE(3, 1, 0, 2)),
-			_mm_shuffle_ps(impulse_vector, impulse_vector, _MM_SHUFFLE(3, 0, 2, 1))));
+		_mm_mul_ps(_mm_shuffle_ps(arm, arm, k_shuffle_yzx),
+			_mm_shuffle_ps(impulse_vector, impulse_vector, k_shuffle_zxy)),
+		_mm_mul_ps(_mm_shuffle_ps(arm, arm, k_shuffle_zxy),
+			_mm_shuffle_ps(impulse_vector, impulse_vector, k_shuffle_yzx)));
+	// Transposing the body axes gives the rows that turn the impulse into body coordinates.
 	__m128 row0 = axes[0];
 	__m128 row1 = axes[1];
 	__m128 row2 = axes[2];
@@ -147,7 +151,7 @@ void c_havok_diagonal_body_dynamics::havok_diagonal_motion_integrate_forces(s_ha
 	linear_velocity.scale(havok_diagonal_motion_splat(linear_scale));
 	__m128 const zero = _mm_setzero_ps();
 	force = zero;
-	if (torque.m128_f32[3] != 0.0f)
+	if (torque.m128_f32[k_havok_pending_torque_lane] != 0.0f)
 	{
 		__m128 const impulse = _mm_mul_ps(havok_diagonal_motion_splat(step->delta_time), torque);
 		havok_diagonal_motion_apply_angular_impulse(&impulse);
@@ -177,7 +181,7 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 	linear_velocity.scale(havok_diagonal_motion_splat(linear_scale));
 	__m128 const zero = _mm_setzero_ps();
 	force = zero;
-	if (torque.m128_f32[3] != 0.0f)
+	if (torque.m128_f32[k_havok_pending_torque_lane] != 0.0f)
 	{
 		__m128 const impulse = _mm_mul_ps(havok_diagonal_motion_splat(step->delta_time), torque);
 		havok_diagonal_motion_apply_angular_impulse(&impulse);
@@ -197,6 +201,7 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 	out->linear_velocity = linear_velocity.value;
 	out->centre = centre;
 	__m128 const world_angular_velocity = angular_velocity.value;
+	// Each transposed column occupies one four-lane vector.
 	__m128 const *columns = (__m128 const *)out->axes.columns;
 	out->angular_velocity = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(columns[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, k_havok_splat_x)),
@@ -206,22 +211,26 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 	return out + 1;
 }
 
+// Applies the accumulated forces. The step record consists of the duration in seconds.
 void c_havok_diagonal_inertia_motion::apply_accumulated(float const *step, __m128 const *gravity)
 {
 	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_integrate_forces((s_havok_motion_step const *)step, gravity);
 }
 
+// Writes the solver velocities and transposed axes and returns the next free record.
 void *c_havok_diagonal_inertia_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
 	return ((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_write_solver_record(
 		step, gravity, (s_havok_diagonal_solver_state *)out);
 }
 
+// Applies the impulse at a world point through the velocity view of this motion.
 void c_havok_diagonal_inertia_motion::apply_impulse_at(__m128 const &impulse, __m128 const &point)
 {
 	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_apply_point_impulse(&impulse, &point);
 }
 
+// Applies an angular impulse without changing linear velocity.
 void c_havok_diagonal_inertia_motion::push_angular_change(__m128 const &impulse)
 {
 	((c_havok_diagonal_body_dynamics *)this)->havok_diagonal_motion_apply_angular_impulse(&impulse);

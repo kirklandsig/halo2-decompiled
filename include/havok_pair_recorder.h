@@ -33,7 +33,7 @@ CHECK_OFFSET(c_havok_island_pair_removals, pairs, 0x8c);
 HAVOK_GROWABLE_ARRAY(island_pair_additions, s_havok_broadphase_collision_pair);
 
 /* The recorder keeps this island pointer for both queues. Insertion drains the additions at
-   0x80 through s_havok_island_pending_additions and removal uses s_havok_island_pending_removals at 0x8c. */
+   0x80 through pairs and removal uses s_havok_island_pending_removals at 0x8c. */
 struct s_havok_island_pair_queue
 {
 	char unknown0[0x80];

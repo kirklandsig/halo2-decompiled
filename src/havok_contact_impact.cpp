@@ -78,7 +78,8 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 		other_component_index = lookup.opposing_component_index;
 	}
 	s_havok_component *moving_component = havok_component_get(component_index);
-	s_object_common_datum *entity = (s_object_common_datum *)havok_object_get(moving_component->object_index);
+	// The component links the physics entity to its game object, whose type selects the biped checks.
+	s_object_common_datum *moving_object = (s_object_common_datum *)havok_object_get(moving_component->object_index);
 	// The original looks up the moving component again if the opposing index differs from NONE.
 	// A missing property gives zero, which also passes. The biped test checks the same object twice.
 	s_havok_component *moving_component_again = other_component_index != NONE ? havok_component_get(component_index) : NULL;
@@ -100,13 +101,13 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 		}
 	}
 
-	s_biped_record *current = NULL;
+	s_biped_record *moving_biped = NULL;
 	// A lunge resets the countdown to 0.3 seconds in ticks.
 	// While it runs, the biped skips impacts if the opposing component index differs from NONE.
-	if (entity->object_type == _object_kind_biped)
+	if (moving_object->object_type == _object_kind_biped)
 	{
-		current = (s_biped_record *)havok_object_get(moving_component->object_index);
-		if (current->lunge_countdown && moving_object_again && moving_object_again->object_type == _object_kind_biped)
+		moving_biped = (s_biped_record *)havok_object_get(moving_component->object_index);
+		if (moving_biped->lunge_countdown && moving_object_again && moving_object_again->object_type == _object_kind_biped)
 		{
 			return false;
 		}
@@ -114,7 +115,7 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 	bool result;
 	// A biped outside ragdoll mode also needs enough closing speed unless the contact
 	// fails the surface normal alignment test. Pairs without a surface pass the face-on test.
-	if (current && !current->ragdoll_mode)
+	if (moving_biped && !moving_biped->ragdoll_mode)
 	{
 		real clamped_closing_speed = closing_speed;
 		if (clamped_closing_speed > speed)

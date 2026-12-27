@@ -6,20 +6,23 @@
 // a shape and a triangle.
 
 #include <xmmintrin.h>
+#include "havok_dot_products.h"
+#include "havok_collection_queries.h"
 #include "havok_query_transform.h"
 #include "havok_convex_search.h"
 #include "havok_shuffle_orders.h"
+#include "havok_shape_type_names.h"
 #include "havok_text_stream.h"
 
 enum
 {
-	k_triangle_corner_count = 3,
 	k_havok_unused_vertex_id = 0xffff
 };
 
 // The mask flips the sign in all four lanes.
 __declspec(align(16)) static const unsigned long direction_sign_mask[4] = {
-	0x80000000, 0x80000000, 0x80000000, 0x80000000
+	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask,
+	k_havok_float_sign_bit_mask, k_havok_float_sign_bit_mask
 };
 
 // The low 16 bits of the fourth lane hold the vertex ID.
@@ -66,7 +69,7 @@ public:
 struct s_havok_pair_search_triangle
 {
 	char unknown0[0x10];
-	__m128 corners[k_triangle_corner_count];
+	__m128 corners[k_havok_triangle_corner_count];
 };
 
 // A corner of the triangle in the frame of the first shape.
@@ -132,10 +135,10 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	second_id = 0;
 	third_id = sizeof(__m128);
 	fourth_id = 2 * sizeof(__m128);
-	s_havok_transformed_triangle_corner corners[k_triangle_corner_count];
+	s_havok_transformed_triangle_corner corners[k_havok_triangle_corner_count];
 	__m128 const *corner = triangle->corners;
 	s_havok_transformed_triangle_corner *placed = corners;
-	for (int count = k_triangle_corner_count; count != 0; count--)
+	for (int count = k_havok_triangle_corner_count; count != 0; count--)
 	{
 		placed->set_transformed(transform, corner);
 		placed++;
@@ -149,8 +152,9 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	first->get_first_vertex(&first_reference_vertex);
 	__m128 const product = _mm_mul_ps(_mm_sub_ps(first_reference_vertex, corners[0].value), normal);
 	// A negative dot product means that the normal points away from the first shape.
+	// The sign test also reverses the normal for negative zero.
 	if (_mm_movemask_ps(_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_z),
-		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_y), product))) & 1)
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_y), product))) & k_first_lane_sign_mask)
 	{
 		normal = _mm_xor_ps(normal, *(__m128 const *)direction_sign_mask);
 	}
@@ -158,7 +162,7 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	first->support(&normal, &vertex);
 	first_id = vertex.vertex.id;
 	first_count = 1;
-	second_count = k_triangle_corner_count;
+	second_count = k_havok_triangle_corner_count;
 	first_vertex_limit = first->vertex_limit();
-	second_vertex_limit = k_triangle_corner_count;
+	second_vertex_limit = k_havok_triangle_corner_count;
 }
