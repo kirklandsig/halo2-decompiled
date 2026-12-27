@@ -72,6 +72,9 @@ typedef struct port_system_rect rect_t;
 
 /* ---- the made-up PC ---- */
 
+/* The simulated PC puts a minimised window off screen. */
+static const rect_t minimised_rect = {-32000, -32000, -31840, -31972};
+
 static struct display
 {
 	rect_t whole, work; /* its place on the desktop, and that without its task bar */
@@ -113,6 +116,8 @@ static intptr_t handle(uint32_t message, uintptr_t wparam, intptr_t lparam)
 	return pc.procedure(THE_WINDOW, message, wparam, lparam);
 }
 
+/* Handle each waiting message outside the queue lock. The walk has no
+   session shutdown to coordinate with a sender. */
 static void run_sent(void)
 {
 	while (queue.sent)
@@ -169,11 +174,10 @@ static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr
 
 /* Send a player or system message and wait for the window to handle it
    or for the wait to expire. */
-static intptr_t tell(uint32_t message, uintptr_t wparam, intptr_t lparam)
+static void tell(uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
-	uintptr_t answer = 0;
+	uintptr_t answer;
 	my_send(THE_WINDOW, message, wparam, lparam, 0, 2000, &answer);
-	return (intptr_t)answer;
 }
 
 /* Return the index of the connected display that contains the most of the rectangle.
@@ -417,8 +421,8 @@ static int PORT_SYSTEM_CALL my_to_screen(void *window, struct port_system_point 
 	int side, top;
 	hold();
 	frame_of(pc.density, &side, &top);
-	point->x += pc.minimised ? -32000 : pc.at.left + (titled() ? side : 0);
-	point->y += pc.minimised ? -32000 : pc.at.top + (titled() ? top : 0);
+	point->x += pc.minimised ? minimised_rect.left : pc.at.left + (titled() ? side : 0);
+	point->y += pc.minimised ? minimised_rect.top : pc.at.top + (titled() ? top : 0);
 	let();
 	return 1;
 }
@@ -450,9 +454,8 @@ static int32_t PORT_SYSTEM_CALL my_set_long(void *window, int index, int32_t val
 }
 static int PORT_SYSTEM_CALL my_window_rect(void *window, rect_t *rect)
 {
-	static const rect_t away = {-32000, -32000, -31840, -31972}; /* where a minimised window is said to be */
 	hold();
-	*rect = window != THE_WINDOW ? displays[0].whole : pc.minimised ? away : pc.at;
+	*rect = window != THE_WINDOW ? displays[0].whole : pc.minimised ? minimised_rect : pc.at;
 	let();
 	return 1;
 }
@@ -475,7 +478,9 @@ static int PORT_SYSTEM_CALL my_monitor_info(void *monitor, struct port_system_mo
 }
 static int PORT_SYSTEM_CALL my_metric(int index)
 {
-	return index == 0 ? displays[0].whole.right : index == 1 ? displays[0].whole.bottom : 0;
+	enum { METRIC_DISPLAY_WIDTH = 0, METRIC_DISPLAY_HEIGHT = 1 };
+	return index == METRIC_DISPLAY_WIDTH ? displays[0].whole.right :
+		index == METRIC_DISPLAY_HEIGHT ? displays[0].whole.bottom : 0;
 }
 /* the main display less its task bar, and the three helps for the keyboard: a help is its size,
    then its flags (the odd numbers set it) */
@@ -605,6 +610,7 @@ static struct
 	int left_y;
 	unsigned buttons;
 } pad;
+#define MIN_RUNNING_STICK 32000 /* allow a little less than the full travel of 32767 */
 #define PAD_A 0             /* of the eight analog buttons */
 #define PAD_RIGHT_TRIGGER 7
 #define PAD_START 0x10      /* bits of the others */
@@ -722,6 +728,13 @@ static void go(int back)
 	tell(back ? PORT_SYSTEM_SET_FOCUS : PORT_SYSTEM_KILL_FOCUS, 0, 0);
 }
 
+/* Pack one press or release into the second parameter of a Windows key message. */
+static intptr_t key_message_parameter(unsigned scan, int pressed)
+{
+	const unsigned repeat_count = 1, previously_down = 1u << 30, release = 1u << 31;
+	return (intptr_t)((scan << 16) | repeat_count | (pressed ? 0 : previously_down | release));
+}
+
 /* A key pressed or let go, as the system hands it on: to its own shortcut (control with escape),
    or to the window with the focus. That one hears nothing of the first of two shift keys that is
    let go. */
@@ -741,8 +754,7 @@ static void press(int which, int on)
 	want[which] = on && pc.focus && !pc.looping;
 	if (!pc.focus || (!on && other >= 0 && down[other]))
 		return;
-	tell(on ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, key[which].key,
-		(intptr_t)((key[which].scan << 16) | 1u | (on ? 0u : 0xc0000000u)));
+	tell(on ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, key[which].key, key_message_parameter(key[which].scan, on));
 }
 
 /* Present eleven frames and simulate a gamepad read after each one.
@@ -792,7 +804,7 @@ static int input_rules(void)
 {
 	if ((pad.left_y > 0) != want[WALK_ON])
 		return broken(want[WALK_ON] ? "W is held and the game does not walk" : "W is up and the game walks on");
-	if (want[WALK_ON] && (pad.left_y < 32000) != want[SLOW])
+	if (want[WALK_ON] && (pad.left_y < MIN_RUNNING_STICK) != want[SLOW])
 		return broken(want[SLOW] ? "the walk key is held and the game runs" : "the walk key is up and the game walks slowly");
 	if ((pad.analog[PAD_A] == 255) != want[JUMP])
 		return broken("space and the game's A differ");
@@ -938,10 +950,13 @@ static void size_by_border(void)
    pointer's room to the desktop there is. */
 static void unplug(void)
 {
+	/* A maximised frame on the second display can extend onto the first.
+	   This cutoff lies between the two maximised windows' left edges. */
+	enum { MAXIMISED_LEFT_CUTOFF = 1000 };
 	int moved;
 	hold();
 	displays[1].there = 0;
-	moved = display_of(&pc.at, 0) < 0 || (pc.style & MAXIMISED && pc.at.left > 1000);
+	moved = display_of(&pc.at, 0) < 0 || (pc.style & MAXIMISED && pc.at.left > MAXIMISED_LEFT_CUTOFF);
 	if (moved && titled() && pc.style & MAXIMISED)
 	{
 		pc.normal.right = pc.normal.left + (pc.normal.right - pc.normal.left) * (int)USUAL / (int)pc.density;
@@ -1008,8 +1023,8 @@ static void press_fullscreen_key(void)
 	did("the full-screen key");
 	if (!pc.focus || pc.minimised)
 		return;
-	tell(PORT_SYSTEM_KEY_DOWN, F11, F11_SCAN << 16 | 1);
-	tell(PORT_SYSTEM_KEY_UP, F11, (intptr_t)(0xc0000001u | F11_SCAN << 16));
+	tell(PORT_SYSTEM_KEY_DOWN, F11, key_message_parameter(F11_SCAN, 1));
+	tell(PORT_SYSTEM_KEY_UP, F11, key_message_parameter(F11_SCAN, 0));
 }
 
 /* Maximise or restore the window when its title bar is available. */

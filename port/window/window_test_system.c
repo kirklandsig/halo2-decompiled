@@ -86,6 +86,18 @@ static void check(const char *part, const char *what, int passed)
 /* the pixels to the inch of the two displays */
 #define USUAL_DENSITY 96
 #define SECOND_DENSITY 144
+/* Keep these Windows values independent of the backend's definitions. */
+enum
+{
+	MINIMISED_ORIGIN = -32000,
+	MONITOR_NEAREST = 2, METRIC_DISPLAY_WIDTH = 0, METRIC_DISPLAY_HEIGHT = 1,
+	FILTER_KEYS_SIZE = 24, OTHER_KEYS_SIZE = 8
+};
+/* Indices in made_up.helps. */
+enum { STICKY_KEYS, TOGGLE_KEYS, FILTER_KEYS };
+#define KEY_REPEAT_COUNT 1u
+#define KEY_PREVIOUSLY_DOWN (1u << 30)
+#define KEY_RELEASE_BIT (1u << 31)
 
 static const struct port_system_rect display_place = {0, 0, 1280, 1024}, second_place = {1280, 0, 3840, 1440};
 
@@ -133,7 +145,8 @@ static pthread_mutex_t made_up_lock = PTHREAD_MUTEX_INITIALIZER;
 static int thread_stuck;
 static uint32_t timer_asked;
 
-/* Handles messages sent by other threads, releasing the queue's lock while it handles each one. */
+/* Handles messages sent by other threads, releasing the queue's lock while it handles each one.
+   At shutdown the session must stay open until the window answers the hide request. */
 static void run_sent(void)
 {
 	while (queue.sent)
@@ -181,9 +194,9 @@ static intptr_t PORT_SYSTEM_CALL my_send(void *window, uint32_t message, uintptr
 	pthread_cond_broadcast(&queue.told);
 	while (!one->done && !late)
 		late = pthread_cond_timedwait(&queue.told, &queue.lock, &until) != 0;
-	queue.late += (unsigned long)(!one->done);
-	*result = (uintptr_t)one->answer;
 	late = !one->done;
+	queue.late += (unsigned long)late;
+	*result = (uintptr_t)one->answer;
 	pthread_mutex_unlock(&queue.lock);
 	if (!late)
 		free(one);
@@ -332,8 +345,8 @@ static int PORT_SYSTEM_CALL my_client(void *window, struct port_system_rect *rec
 static int PORT_SYSTEM_CALL my_to_screen(void *window, struct port_system_point *point)
 {
 	pthread_mutex_lock(&made_up_lock);
-	point->x += made_up.minimised ? -32000 : made_up.at.left + (framed() ? FRAME : 0);
-	point->y += made_up.minimised ? -32000 : made_up.at.top + (framed() ? FRAME_TOP : 0);
+	point->x += made_up.minimised ? MINIMISED_ORIGIN : made_up.at.left + (framed() ? FRAME : 0);
+	point->y += made_up.minimised ? MINIMISED_ORIGIN : made_up.at.top + (framed() ? FRAME_TOP : 0);
 	pthread_mutex_unlock(&made_up_lock);
 	return 1;
 }
@@ -415,11 +428,12 @@ static int PORT_SYSTEM_CALL my_monitor_info(void *monitor, struct port_system_mo
 }
 static uint32_t PORT_SYSTEM_CALL my_density(void *window)
 {
-	return my_monitor_of(window, 2) == THE_SECOND_DISPLAY ? SECOND_DENSITY : USUAL_DENSITY;
+	return my_monitor_of(window, MONITOR_NEAREST) == THE_SECOND_DISPLAY ? SECOND_DENSITY : USUAL_DENSITY;
 }
 static int PORT_SYSTEM_CALL my_metric(int index)
 {
-	return index == 0 ? display_place.right : index == 1 ? display_place.bottom : 0;
+	return index == METRIC_DISPLAY_WIDTH ? display_place.right :
+		index == METRIC_DISPLAY_HEIGHT ? display_place.bottom : 0;
 }
 /* The work area, and the three helps for the keyboard. Each help is its size, then its flags
    (1: the player uses it; 4: its shortcut works; 8: that asks first); the filter keys' has four
@@ -427,13 +441,13 @@ static int PORT_SYSTEM_CALL my_metric(int index)
    numbers) in the player's profile too. */
 static int PORT_SYSTEM_CALL my_parameter(uint32_t what, uint32_t number, void *value, uint32_t update)
 {
-	const int help = what == GET_STICKY_KEYS || what == SET_STICKY_KEYS ? 0 :
-		what == GET_TOGGLE_KEYS || what == SET_TOGGLE_KEYS ? 1 :
-		what == GET_FILTER_KEYS || what == SET_FILTER_KEYS ? 2 : -1;
+	const int help = what == GET_STICKY_KEYS || what == SET_STICKY_KEYS ? STICKY_KEYS :
+		what == GET_TOGGLE_KEYS || what == SET_TOGGLE_KEYS ? TOGGLE_KEYS :
+		what == GET_FILTER_KEYS || what == SET_FILTER_KEYS ? FILTER_KEYS : -1;
 	uint32_t *words = (uint32_t *)value;
 	if (what == WORK_AREA)
 		*(struct port_system_rect *)value = work_of(0);
-	else if (help < 0 || words[0] != (help == 2 ? 24u : 8u) || ((what & 1) && update))
+	else if (help < 0 || words[0] != (help == FILTER_KEYS ? FILTER_KEYS_SIZE : OTHER_KEYS_SIZE) || ((what & 1) && update))
 		return 0;
 	else
 	{
@@ -675,11 +689,6 @@ void port_window_draw(unsigned char *area, size_t area_pitch, const unsigned cha
 
 /* ---- the checks ---- */
 
-static int same(const struct port_system_rect *a, const struct port_system_rect *b)
-{
-	return port_system_same(a, b);
-}
-
 /* Processes the events of a later frame. If the window has its own thread, this
    sends it a timer message and waits until it has handled all sent and posted
    messages and is waiting for another. */
@@ -701,11 +710,11 @@ static void later(void)
 static int is_held(void)
 {
 	struct port_system_rect inside;
-	return port_system_inside(&inside) && same(&made_up.room, &inside) && made_up.cursor == -1;
+	return port_system_inside(&inside) && port_system_same(&made_up.room, &inside) && made_up.cursor == -1;
 }
 static int is_free(void)
 {
-	return same(&made_up.room, &display_place) && !made_up.clipped_to_nothing;
+	return port_system_same(&made_up.room, &display_place) && !made_up.clipped_to_nothing;
 }
 
 /* what the player does to the window */
@@ -750,7 +759,7 @@ static void key(uint32_t virtual_key, unsigned scan, int down)
 	if (down && made_up.shift_presses == 5)
 	{
 		made_up.shift_presses = 0;
-		if ((made_up.helps[0] & HELP_SHORTCUT) && !(made_up.helps[0] & HELP_ON))
+		if ((made_up.helps[STICKY_KEYS] & HELP_SHORTCUT) && !(made_up.helps[STICKY_KEYS] & HELP_ON))
 		{
 			made_up.questions++;
 			if (window_has_it)
@@ -760,8 +769,11 @@ static void key(uint32_t virtual_key, unsigned scan, int down)
 	}
 	/* (it says nothing of the first of two shift keys that is let go) */
 	if (window_has_it && !(virtual_key == SHIFT && !down && made_up.shifts[!right]))
-		tell(down ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, virtual_key, (intptr_t)(((uint32_t)scan << 16) | 1u |
-			(down ? 0u : 0xc0000000u)));
+	{
+		const uint32_t release = down ? 0 : KEY_PREVIOUSLY_DOWN | KEY_RELEASE_BIT;
+		tell(down ? PORT_SYSTEM_KEY_DOWN : PORT_SYSTEM_KEY_UP, virtual_key,
+			(intptr_t)((scan << 16) | KEY_REPEAT_COUNT | release));
+	}
 }
 
 /* The keys of the default map with which the system would take the player out of the game:
@@ -892,11 +904,11 @@ static void display_checks(int bar_on_top)
 			at = made_up.at;
 			made_up.style |= maximised ? MAXIMISED : 0;
 			check("displays", "full screen on the second display covers it", window->fullscreen(1) &&
-				same(&made_up.at, &second_place));
+				port_system_same(&made_up.at, &second_place));
 			window->fullscreen(0);
 			made_up.style &= ~MAXIMISED;
 			check("displays", "and back with the display still there: the size and place from before",
-				same(maximised ? &made_up.normal : &made_up.at, &at));
+				port_system_same(maximised ? &made_up.normal : &made_up.at, &at));
 
 			/* again, and now the display is unplugged: the system brings the window over */
 			made_up.style |= maximised ? MAXIMISED : 0;
@@ -1002,22 +1014,33 @@ static void *player(void *unused)
 	int i;
 	for (i = 0; i < 400; i++)
 	{
-		if (i % 8 == 0)
+		switch (i % 8)
+		{
+		case 0:
 			maximise();
-		if (i % 8 == 1)
+			break;
+		case 1:
 			tell(PORT_SYSTEM_KILL_FOCUS, 0, 0);
-		if (i % 8 == 2)
+			break;
+		case 2:
 			tell(PORT_SYSTEM_SET_FOCUS, 0, 0);
-		if (i % 8 == 3)
+			break;
+		case 3:
 			minimise(1);
-		if (i % 8 == 4)
+			break;
+		case 4:
 			minimise(0);
-		if (i % 8 == 5)
+			break;
+		case 5:
 			tell(PORT_SYSTEM_MOVE_BEGINS, 0, 0);
-		if (i % 8 == 6)
+			break;
+		case 6:
 			my_place(THE_WINDOW, NULL, small.left, small.top, small.right - small.left, small.bottom - small.top, 0);
-		if (i % 8 == 7)
+			break;
+		case 7:
 			tell(PORT_SYSTEM_MOVE_ENDS, 0, 0);
+			break;
+		}
 		tell(PORT_SYSTEM_PAINT, 0, 0);
 		my_post(THE_WINDOW, PORT_SYSTEM_TIMER, 1, 0);
 	}
@@ -1070,44 +1093,50 @@ static void full_screen_checks(const struct port_system_rect *first, int all, in
 	const struct port_window_backend *window = &port_window_system_backend;
 	struct port_system_rect largest;
 	check("system", "a window not maximised: full screen covers the display", window->fullscreen(1) &&
-		same(&made_up.at, &display_place));
-	check("system", "and back: its size and place, not maximised", window->fullscreen(0) && same(&made_up.at, first) &&
-		!(made_up.style & MAXIMISED) && framed());
+		port_system_same(&made_up.at, &display_place));
+	check("system", "and back: its size and place, not maximised", window->fullscreen(0) &&
+		port_system_same(&made_up.at, first) && !(made_up.style & MAXIMISED) && framed());
 
 	/* maximised by the player, then full screen and back */
 	maximise();
 	largest = made_up.at;
 	check("system", "a maximised window: full screen covers the display", window->fullscreen(1) &&
-		same(&made_up.at, &display_place));
+		port_system_same(&made_up.at, &display_place));
 	made_up.refuse_placement = refused;
 	window->fullscreen(0);
-	check("system", "and back: its size and place", same(&made_up.at, &largest) && framed());
+	check("system", "and back: its size and place", port_system_same(&made_up.at, &largest) && framed());
 	later();
-	check("system", "and still at a later frame", same(&made_up.at, &largest) && framed());
+	check("system", "and still at a later frame", port_system_same(&made_up.at, &largest) && framed());
 	if (all)
 	{
 		check("system", "it is maximised again, as the player had it", (made_up.style & MAXIMISED) != 0);
 		restore();
 		check("system", "and its restore button gives the size and place from before it was maximised",
-			same(&made_up.at, first));
+			port_system_same(&made_up.at, first));
 		check("system", "a second full screen from there comes back not maximised", window->fullscreen(1) &&
-			window->fullscreen(0) && same(&made_up.at, first) && !(made_up.style & MAXIMISED));
+			window->fullscreen(0) && port_system_same(&made_up.at, first) && !(made_up.style & MAXIMISED));
 	}
 	else
 		restore();
+}
+
+/* Move the window to the missing second display without changing its size. */
+static void move_to_removed_display(const struct port_system_rect *first)
+{
+	my_place(THE_WINDOW, NULL, 2000, 100, first->right - first->left, first->bottom - first->top, 0);
 }
 
 /* the window lies where no display is any more, as its display was unplugged */
 static void gone_display_checks(const struct port_system_rect *first, int all)
 {
 	const struct port_window_backend *window = &port_window_system_backend;
-	my_place(THE_WINDOW, NULL, 2000, 100, first->right - first->left, first->bottom - first->top, 0);
+	move_to_removed_display(first);
 	check("system", "from a display that has gone: full screen goes to the one left", window->fullscreen(1) &&
-		same(&made_up.at, &display_place));
+		port_system_same(&made_up.at, &display_place));
 	check("system", "and back: the window has its size, on the display that is left", window->fullscreen(0) &&
 		on_display(&made_up.at) && made_up.at.right - made_up.at.left == first->right - first->left &&
 		made_up.at.bottom - made_up.at.top == first->bottom - first->top);
-	my_place(THE_WINDOW, NULL, 2000, 100, first->right - first->left, first->bottom - first->top, 0);
+	move_to_removed_display(first);
 	made_up.style |= MAXIMISED;
 	check("system", "a maximised window from a display that has gone: full screen and back leaves it on the one left",
 		window->fullscreen(1) && window->fullscreen(0) && on_display(&made_up.at));
@@ -1153,11 +1182,13 @@ static void wheel_checks(void)
 	tell(PORT_SYSTEM_WHEEL, 60u << 16, 0);
 	check("system", "nor is the half notch turned meanwhile a part of the next one", wheel_notches == 1);
 	tell(PORT_SYSTEM_WHEEL, 60u << 16, 0);
-	check("system", "and afterwards the wheel is the game's again", wheel_notches == 2);
+	check("system", "and afterwards the wheel is the game's again",
+		wheel_notches == 2 && loops_begun == 1 && loops_ended == 1);
 }
 
 static void hold_checks(void)
 {
+	const unsigned long begun = loops_begun, ended = loops_ended;
 	unsigned long clips;
 	/* dragged to the display's top, which maximises it */
 	made_up.left_held = 1;
@@ -1203,8 +1234,8 @@ static void hold_checks(void)
 	later();
 	later();
 	check("system", "and a hold that stands is not asked for again", made_up.clips == clips);
-	check("system", "each hold by the title bar and each menu is told once, its beginning and its end", loops_begun == 4 &&
-		loops_ended == 4);
+	check("system", "each hold by the title bar and each menu is told once, its beginning and its end",
+		loops_begun == begun + 3 && loops_ended == ended + 3);
 }
 
 int main(int count, char **words)
@@ -1238,7 +1269,7 @@ int main(int count, char **words)
 	wheel_checks();
 	hold_checks();
 	tell(PORT_SYSTEM_KILL_FOCUS, 0, 0);
-	check("system", "the focus gone: the pointer free and shown", same(&made_up.room, &display_place) &&
+	check("system", "the focus gone: the pointer free and shown", port_system_same(&made_up.room, &display_place) &&
 		made_up.cursor == 0);
 	shortcut_checks();
 	shift_checks();

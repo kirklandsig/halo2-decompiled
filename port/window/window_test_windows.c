@@ -131,6 +131,14 @@ static void *test_watchdog(void *unused)
 
 /* ---- the runtime's gamepad slots, as stand-ins ---- */
 
+/* Indices in the analog button array and masks for the digital buttons. */
+enum { PAD_B = 1, PAD_Y = 3, PAD_LEFT_TRIGGER = 6, PAD_RIGHT_TRIGGER = 7 };
+enum
+{
+	PAD_UP = 0x01, PAD_DOWN = 0x02, PAD_LEFT = 0x04, PAD_RIGHT = 0x08,
+	PAD_START = 0x10, PAD_BACK = 0x20, PAD_LEFT_STICK = 0x40, PAD_RIGHT_STICK = 0x80
+};
+
 static struct
 {
 	int port, claims;
@@ -141,7 +149,7 @@ static struct
 	short left_x, left_y, right_x, right_y;
 	void (PORT_HOST_CALL *before_read)(int port);
 	int unread; /* a state was given since the last read */
-} test_pad = {-1, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, NULL, 0};
+} test_pad = {.port = -1};
 
 void PORT_HOST_CALL port_gamepad_connect(int port)
 {
@@ -244,6 +252,8 @@ static int nothing_held(void)
 }
 
 /* ---- the system's calls the test makes itself ---- */
+
+enum { TEST_MONITOR_NEAREST = 2, TEST_DISPLAY_WIDTH = 0, TEST_DISPLAY_HEIGHT = 1 };
 
 struct test_rect
 {
@@ -349,6 +359,7 @@ static void *find_test_window(void)
    until that thread has handled all that the queue holds, so that no check
    hangs on which of the two threads was quicker. PORT_WINDOW_TEST_SETTLE=1
    asks for it (wine_test.py). */
+#define MESSAGE_TIMER 0x113
 #define MESSAGE_SETTLE 0x7ffd
 static int settles;
 static unsigned long settles_asked, settles_done;
@@ -394,7 +405,7 @@ static void settle(void)
 		return;
 	clock_gettime(CLOCK_REALTIME, &until);
 	until.tv_sec += 60;
-	system_post(test_window, 0x113, 1, 0); /* the window's timer, at which its thread looks after it */
+	system_post(test_window, MESSAGE_TIMER, 1, 0); /* the window's timer, at which its thread looks after it */
 	system_post(test_window, MESSAGE_SETTLE, ++settles_asked, 0);
 	pthread_mutex_lock(&settle_lock);
 	while (settles_done < settles_asked && !late)
@@ -416,7 +427,7 @@ static int display_rect(struct test_rect *rect)
 		struct test_rect whole, work;
 		uint32_t flags;
 	} monitor;
-	void *display = test_window ? system_monitor_of(test_window, 2) : NULL;
+	void *display = test_window ? system_monitor_of(test_window, TEST_MONITOR_NEAREST) : NULL;
 	memset(&monitor, 0, sizeof(monitor));
 	monitor.size = sizeof(monitor);
 	if (display && system_monitor_info(display, &monitor) && monitor.whole.right > monitor.whole.left &&
@@ -429,8 +440,8 @@ static int display_rect(struct test_rect *rect)
 	if (system_window_rect(system_desktop(), rect) && rect->right > rect->left && rect->bottom > rect->top)
 		return 1;
 	rect->left = rect->top = 0;
-	rect->right = system_metric(0);
-	rect->bottom = system_metric(1);
+	rect->right = system_metric(TEST_DISPLAY_WIDTH);
+	rect->bottom = system_metric(TEST_DISPLAY_HEIGHT);
 	return rect->right > 0 && rect->bottom > 0;
 }
 
@@ -442,7 +453,9 @@ static int same_rect(const struct test_rect *a, const struct test_rect *b)
 /* the messages the backend reads (window_system.h names them the same way) */
 enum
 {
-	MESSAGE_CLOSE = 0x10, MESSAGE_KEY_DOWN = 0x100, MESSAGE_KEY_UP = 0x101, MESSAGE_LEFT_DOWN = 0x201,
+	MESSAGE_CLOSE = 0x10, MESSAGE_CANCEL_MODE = 0x1f, MESSAGE_DISPLAY_CHANGE = 0x7e, MESSAGE_RAW_INPUT = 0xff,
+	MESSAGE_COMMAND = 0x112, MESSAGE_MOVE_BEGINS = 0x231, MESSAGE_MOVE_ENDS = 0x232, MESSAGE_DENSITY_CHANGE = 0x2e0,
+	MESSAGE_APPLICATION = 0x400, MESSAGE_KEY_DOWN = 0x100, MESSAGE_KEY_UP = 0x101, MESSAGE_LEFT_DOWN = 0x201,
 	MESSAGE_LEFT_UP = 0x202, MESSAGE_RIGHT_DOWN = 0x204, MESSAGE_RIGHT_UP = 0x205, MESSAGE_MIDDLE_DOWN = 0x207,
 	MESSAGE_MIDDLE_UP = 0x208, MESSAGE_WHEEL = 0x20a, MESSAGE_ALT_KEY_DOWN = 0x104, MESSAGE_ALT_KEY_UP = 0x105
 };
@@ -466,6 +479,13 @@ static void post_key(int scan, int down, int repeat)
 	if (!down)
 		lparam |= (intptr_t)(3u << 30);
 	system_post(test_window, down ? MESSAGE_KEY_DOWN : MESSAGE_KEY_UP, 0, lparam);
+}
+
+/* Post a complete key press without an intervening frame or gamepad read. */
+static void post_key_tap(int scan)
+{
+	post_key(scan, 1, 0);
+	post_key(scan, 0, 0);
 }
 
 /* a key with Alt held, as the system sends it (its own messages, the
@@ -504,7 +524,7 @@ static void *test_moments(void *unused)
 		struct test_rect rect = {0, 0, 0, 0};
 		char text[100];
 		int now = system_window_rect(system_desktop(), &rect) && rect.right > rect.left && rect.bottom > rect.top &&
-			system_metric(0) > 0 && system_metric(1) > 0;
+			system_metric(TEST_DISPLAY_WIDTH) > 0 && system_metric(TEST_DISPLAY_HEIGHT) > 0;
 		if ((had && reads && !now) || (!had && now && !first) || (first && !now))
 		{
 			snprintf(text, sizeof(text), "%lu ms: the display read no size%s", (unsigned long)(system_ticks() - began),
@@ -587,7 +607,8 @@ int main(int argc, char **argv)
 	if (test_failures)
 	{
 		int waited;
-		for (waited = 0; waited < 1000 && !(system_metric(0) > 0 && system_metric(1) > 0); waited += 5)
+		for (waited = 0; waited < 1000 &&
+			!(system_metric(TEST_DISPLAY_WIDTH) > 0 && system_metric(TEST_DISPLAY_HEIGHT) > 0); waited += 5)
 			test_sleep(5);
 		test_sleep(50);
 	}

@@ -43,11 +43,7 @@ static int answer_begins(void)
 		test_check("answer", "the window is open", 0);
 		return 0;
 	}
-	if (system_get_focus() != test_window)
-	{
-		system_set_focus(test_window);
-		present_test_frame();
-	}
+	focus_test_window(NULL);
 	read_pad();
 	return 1;
 }
@@ -73,7 +69,7 @@ static void answer_when_due(void)
 		status.answers == 1);
 	read_pad();
 	test_check("answer", "the game's next read: W and the left button held", test_pad.left_y == 32767 &&
-		test_pad.analog[7] == 255);
+		test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
 	for (i = 0; i < 100; i++)
 		quick += port_window_answer();
 	snprintf(text, sizeof(text), "of 100 calls back to back, %d took the events", quick);
@@ -128,10 +124,8 @@ static void answer_long_frame(void)
 static void answer_early_taps(void)
 {
 	int wheel[6], i;
-	post_key(SCAN_W, 1, 0);
-	post_key(SCAN_W, 0, 0);
-	post_key(SCAN_Q, 1, 0);
-	post_key(SCAN_Q, 0, 0);
+	post_key_tap(SCAN_W);
+	post_key_tap(SCAN_Q);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
 	system_post(test_window, MESSAGE_LEFT_UP, 0, 0);
 	system_post(test_window, MESSAGE_WHEEL, (uintptr_t)240 << 16, 0);
@@ -139,14 +133,14 @@ static void answer_early_taps(void)
 	for (i = 0; i < 6; i++)
 	{
 		read_pad();
-		wheel[i] = test_pad.analog[3] == 255;
+		wheel[i] = test_pad.analog[PAD_Y] == 255;
 		if (i == 0)
 			test_check("answer", "a key of a stick, a key of a button and a mouse button tapped early in a frame of 1.2 s: "
-				"all three at the game's next read", test_pad.left_y == 32767 && test_pad.analog[1] == 255 &&
-				test_pad.analog[7] == 255);
+				"all three at the game's next read", test_pad.left_y == 32767 && test_pad.analog[PAD_B] == 255 &&
+				test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
 		else if (i == 1)
 			test_check("answer", "the read after that has the three let go", test_pad.left_y == 0 &&
-				test_pad.analog[1] == 0 && test_pad.analog[7] == 0);
+				test_pad.analog[PAD_B] == 0 && test_pad.analog[PAD_RIGHT_TRIGGER] == 0);
 	}
 	test_check("answer", "two notches of the wheel in the frame are two presses of two reads each",
 		wheel[0] && wheel[1] && !wheel[2] && wheel[3] && wheel[4] && !wheel[5]);
@@ -204,6 +198,9 @@ static int title_rate(const char *title, double *rate)
 	return 1;
 }
 
+/* ShowWindow commands for the title test. */
+enum { TEST_MINIMIZE = 6, TEST_RESTORE = 9 };
+
 /* Check that the system shows the title the window reports and that
    each displayed rate agrees with the frame count and elapsed time.
    wine_test.py enables HALO2_PORT_WINDOW_TITLE_RATE for this mode.
@@ -215,14 +212,14 @@ static void mode_title(void)
 	enum { FRAMES = 160, MINIMISE_AT = 110 };
 	struct port_window_status status;
 	unsigned long seen = 0;
-	int last = -1, updates = 0, minimised_updates = 0, minimised = 0, i;
+	int last = -1, updates = 0, minimised = 0, i;
 	int forms = 1, same = 1, counted = 1;
 	char read[128], text[400];
 	for (i = 0; i < FRAMES; i++)
 	{
 		if (i == MINIMISE_AT && test_window)
 		{
-			system_show_window(test_window, 6);
+			system_show_window(test_window, TEST_MINIMIZE);
 			minimised = system_iconic(test_window) != 0;
 		}
 		present_sized(320, 240, 40 + (unsigned)i);
@@ -246,15 +243,13 @@ static void mode_title(void)
 			same = same && strcmp(read, status.title) == 0;
 			counted = counted && status.title_frames == expected;
 			updates++;
-			if (i >= MINIMISE_AT && minimised)
-				minimised_updates++;
 			last = i;
 			seen = status.title_updates;
 		}
 		test_sleep(10);
 	}
 	if (minimised)
-		system_show_window(test_window, 9);
+		system_show_window(test_window, TEST_RESTORE);
 	port_window_read_status(&status);
 	test_check("title", "the window opens, and the status says the title shows the frame rate",
 		test_window != NULL && status.title_rate == 1);
@@ -265,8 +260,7 @@ static void mode_title(void)
 		"window's frames over its seconds", updates >= 1 && forms);
 	test_check("title", "the system reads the title the window set", updates >= 1 && same);
 	test_check("title", "each rate counts the frames handed over since the one before (the first since the window "
-		"opened), the minimised window's too", updates >= 1 && counted && (!minimised || minimised_updates >= 1 ||
-		FRAMES - MINIMISE_AT < 100));
+		"opened), the minimised window's too", updates >= 1 && counted);
 }
 
 /* The events mode checks message counts and timings, first with an empty
@@ -317,6 +311,16 @@ static unsigned long events_kind(const struct port_window_status *a, const struc
 	return b->messages[source][kind] - a->messages[source][kind];
 }
 
+/* Count all messages handled at this source between the two snapshots. */
+static unsigned long events_total(const struct port_window_status *a, const struct port_window_status *b, int source)
+{
+	unsigned long total = 0;
+	int kind;
+	for (kind = 0; kind < PORT_WINDOW_MESSAGE_KINDS; kind++)
+		total += events_kind(a, b, source, kind);
+	return total;
+}
+
 /* Counts messages of this kind between snapshots. In +own modes the
    window thread handles them independently, so source does not apply. */
 static unsigned long events_taken(const struct port_window_status *a, const struct port_window_status *b, int source,
@@ -336,6 +340,12 @@ static int TEST_SYSTEM_CALL counted_title(void *window, const char *text)
 {
 	test_titles_asked++;
 	return test_real_title(window, text);
+}
+
+/* Count changed rates plus one switch to or from the loading message. */
+static unsigned long expected_title_changes(const struct port_window_status *a, const struct port_window_status *b)
+{
+	return (b->title_updates - a->title_updates) - (b->title_same - a->title_same) + 1;
 }
 
 static void events_title(void)
@@ -372,7 +382,7 @@ static void events_title(void)
 	test_check("events", "in a pause of over two seconds the title says that the game loads, by one call of the "
 		"system's beside those for the rates before it, and the system reads that title",
 		said && strstr(b.title, "): loading, please wait") != NULL && strcmp(read, b.title) == 0 &&
-		test_titles_asked - asked == (b.title_updates - a.title_updates) - (b.title_same - a.title_same) + 1);
+		test_titles_asked - asked == expected_title_changes(&a, &b));
 	/* frames again, 10 ms apart for 2.5 s: the rates differ from 0.0 */
 	port_window_read_status(&a);
 	asked = test_titles_asked;
@@ -387,7 +397,7 @@ static void events_title(void)
 	system_get_text(test_window, read, (int)sizeof(read));
 	test_check("events", "frames again: the window's own title and then the rates came, each one the title's text already "
 		"or one call of the system's, and the system reads the title the window set", b.title_updates > a.title_updates &&
-		test_titles_asked - asked == (b.title_updates - a.title_updates) - (b.title_same - a.title_same) + 1 &&
+		test_titles_asked - asked == expected_title_changes(&a, &b) &&
 		strcmp(read, b.title) == 0);
 	port_window_system_stand_in("SetWindowTextA", NULL);
 }
@@ -409,6 +419,7 @@ static int events_begin(void)
 		test_check("events", "the window and its call before a read", 0);
 		return 0;
 	}
+	/* This mode needs the extra frame even if the window already has focus. */
 	if (system_get_focus() != test_window)
 		system_set_focus(test_window);
 	present_test_frame();
@@ -459,13 +470,14 @@ static void events_in_rhythm(void)
 		"the window kept %.1f, the gamepad state %.1f, the title %.1f; the title set %lu times); the reads' %.1f us a "
 		"read (asked %.1f, empty %.1f, handled %.1f, kept %.1f, state %.1f); messages %lu at the frames, %lu at the "
 		"reads", (int)FRAMES, b.left_to_read - a.left_to_read,
-		events / FRAMES * 1e6, frame_parts[0] / FRAMES * 1e6, frame_parts[1] / FRAMES * 1e6,
-		frame_parts[2] / FRAMES * 1e6, frame_parts[3] / FRAMES * 1e6, frame_parts[4] / FRAMES * 1e6,
-		frame_parts[5] / FRAMES * 1e6, b.title_updates - a.title_updates, reads / FRAMES * 1e6,
-		read_parts[0] / FRAMES * 1e6, read_parts[1] / FRAMES * 1e6, read_parts[2] / FRAMES * 1e6,
-		read_parts[3] / FRAMES * 1e6, read_parts[4] / FRAMES * 1e6,
-		events_kind(&a, &b, 0, 0) + events_kind(&a, &b, 0, 1) + events_kind(&a, &b, 0, 2),
-		events_kind(&a, &b, 1, 0) + events_kind(&a, &b, 1, 1) + events_kind(&a, &b, 1, 2));
+		events / FRAMES * 1e6, frame_parts[PORT_WINDOW_EVENT_ASK] / FRAMES * 1e6,
+		frame_parts[PORT_WINDOW_EVENT_EMPTY] / FRAMES * 1e6, frame_parts[PORT_WINDOW_EVENT_HANDLE] / FRAMES * 1e6,
+		frame_parts[PORT_WINDOW_EVENT_KEEP] / FRAMES * 1e6, frame_parts[PORT_WINDOW_EVENT_STATE] / FRAMES * 1e6,
+		frame_parts[PORT_WINDOW_EVENT_TITLE] / FRAMES * 1e6, b.title_updates - a.title_updates, reads / FRAMES * 1e6,
+		read_parts[PORT_WINDOW_EVENT_ASK] / FRAMES * 1e6, read_parts[PORT_WINDOW_EVENT_EMPTY] / FRAMES * 1e6,
+		read_parts[PORT_WINDOW_EVENT_HANDLE] / FRAMES * 1e6, read_parts[PORT_WINDOW_EVENT_KEEP] / FRAMES * 1e6,
+		read_parts[PORT_WINDOW_EVENT_STATE] / FRAMES * 1e6,
+		events_total(&a, &b, PORT_WINDOW_AT_FRAME), events_total(&a, &b, PORT_WINDOW_AT_READ));
 	test_line("NOTE", "events", text);
 }
 
@@ -483,7 +495,7 @@ static void events_at_a_read(void)
 	post_key(SCAN_D, 1, 0);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
 	system_invalidate(test_window, NULL, 0);
-	system_post(test_window, 0x400 /* the first message number for a program's own */, 0, 0);
+	system_post(test_window, MESSAGE_APPLICATION, 0, 0);
 	read_pad();
 	port_window_read_status(&b);
 	events_parts(&a, &b, PORT_WINDOW_AT_READ, read_parts);
@@ -501,7 +513,8 @@ static void events_at_a_read(void)
 		settles ? b.thread_microseconds > a.thread_microseconds :
 			read_parts[PORT_WINDOW_EVENT_ASK] > 0 && read_parts[PORT_WINDOW_EVENT_HANDLE] > 0);
 	test_check("events", "the read gives W, D and the left button as the input mode does: the left stick up and "
-		"right, the right trigger", test_pad.left_x == 32767 && test_pad.left_y == 32767 && test_pad.analog[7] == 255);
+		"right, the right trigger",
+		test_pad.left_x == 32767 && test_pad.left_y == 32767 && test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
 }
 
 /* let go, handled by the next frame this time, then a read gives nothing held */
@@ -528,14 +541,13 @@ static void events_after_a_frame(void)
 	struct port_window_status a, b;
 	port_window_read_status(&a);
 	present_test_frame();
-	post_key(SCAN_Q, 1, 0);
-	post_key(SCAN_Q, 0, 0);
+	post_key_tap(SCAN_Q);
 	system_post(test_window, MESSAGE_RIGHT_DOWN, 0, 0);
 	read_pad();
 	port_window_read_status(&b);
 	test_check("events", "a frame with nothing waiting after a read leaves its taking to the read; the read takes a "
 		"tap of Q and the right button that came after the frame: B and the left trigger held",
-		b.left_to_read - a.left_to_read == 1 && test_pad.analog[1] == 255 && test_pad.analog[6] == 255);
+		b.left_to_read - a.left_to_read == 1 && test_pad.analog[PAD_B] == 255 && test_pad.analog[PAD_LEFT_TRIGGER] == 255);
 	system_post(test_window, MESSAGE_RIGHT_UP, 0, 0);
 	read_pad();
 	test_check("events", "and let go at the read after it", nothing_held());
