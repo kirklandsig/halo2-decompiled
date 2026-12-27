@@ -1,5 +1,5 @@
 """Choose what the driver does at each sample and when it advances to the next goal.
-Start with Goals.play for the order of actions. Goals.passed records a completed goal and starts the next one."""
+Start with Goals.play and Goals.act for the order of actions. Goals.passed records a completed goal and starts the next."""
 import math
 
 from driver import levels, look
@@ -18,8 +18,7 @@ class Goals:
     in their order, each by its own sign: a stand in a volume, or a state of a script or a device."""
 
     def play(self, seconds, tick, reads, scripts, pos, fw):
-        """One sample of the play. The first thing on the list below that has a use for it takes it; the walk to the
-        goal gets what is left."""
+        """One sample of the play: what is seen and felt is taken note of, then act decides."""
         s = self.s
         if pos is None or fw is None or not self.has_frame(seconds, tick, pos, fw):
             return
@@ -43,7 +42,14 @@ class Goals:
         if passive:
             self.count_goal(seconds, tick, reads, pos, goal, volume)
             return
+        self.act(seconds, tick, reads, pos, fw, goal, volume)
+        # (last, whatever took the sample: this short press of the action button would end a long one at a control)
         self.load_in_a_lull(tick, reads, pos)
+
+    def act(self, seconds, tick, reads, pos, fw, goal, volume):
+        """What the sample is used for: the first thing on this list that has a use for it takes it, and the walk to the
+        goal gets what is left."""
+        s = self.s
         if (self.passed_by_script(seconds, tick, pos, goal)
                 or self.save_asked_for(seconds, tick, pos, goal)
                 or self.shut_in(seconds, tick, pos, goal)

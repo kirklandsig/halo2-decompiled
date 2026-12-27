@@ -162,13 +162,16 @@ def blade_by_need():
 @check
 def loaded_in_a_lull():
     """The weapon in hand, of 36 rounds a magazine, is loaded once it has fewer than 18 in it, rounds left and nobody near;
-    once in 150 ticks. Not a full one or one with nothing left, after a hit, in a run, on a trip to another weapon, at a
-    vehicle, or on the later levels."""
+    once in 150 ticks. Not a full one or one with nothing left, in a fight with one farther off or after a hit, in a run, on
+    a trip to another weapon, at a vehicle, while the button is held at a control, or on the later levels."""
     there, near = LyingAbout(), Actor(3, 60, 3, (6.0, 0.0, 0.0), 0, 2.0)
     for left, loaded, more, presses in (
             (90, 17, {}, 1), (90, 0, {}, 1), (90, 18, {}, 0), (0, 5, {}, 0), (90, 5, {"actors": [near]}, 0),
             (90, 5, {"hit_at": 950}, 0), (90, 5, {"rush": 990}, 0), (90, 5, {"take": {"t0": 990}}, 0),
-            (90, 5, {"board": {}}, 0), (90, 5, {"later": 112}, 0), (90, 5, {"loads_at": 900}, 0), (90, 5, {"loads_at": 5000}, 1)):
+            (90, 5, {"board": {}}, 0), (90, 5, {"fight": {"on": True}}, 0), (90, 5, {"fight": {"ended": 0}}, 1),
+            (90, 5, {"later": 112}, 0), (90, 5, {"loads_at": 900}, 0), (90, 5, {"loads_at": 5000}, 1),
+            (90, 5, {"pressed6": 970}, 0), (90, 5, {"pressed7": 970}, 0), (90, 5, {"grab7": 970}, 0),
+            (90, 5, {"grab7": 950}, 1)):
         d, sent, _ = fighter([])
         d.s.update(more)
         d.memory, reads = there.memory, dict(there.reads, **{watches.HELD: RIGHT_SLOT_1})
@@ -177,11 +180,20 @@ def loaded_in_a_lull():
         for tick in (1000, 1007):
             d.load_in_a_lull(tick, reads, ORIGIN)
         assert sent == ["+0 " + weapons.LOAD] * presses, (left, loaded, more, sent)
-    d, asked = fighter([])[0], []
-    d.s.update(play=0.0, passed=[], max_tick=1000, moved_once=True, start_facing_settled=True, fixed=None)
-    d.load_in_a_lull = lambda tick, *_: asked.append(tick)
-    d.play(9.0, 1004, {}, None, ORIGIN, AHEAD)
-    assert asked == [1004], "asked at every sample of the play"
+
+
+@check
+def loaded_after_all_else():
+    """The weapon is loaded at the end of every sample of the play, whatever took that: its short press ends a long one of
+    the same button that is sent before or after it, and a sample that sends one has said so by then."""
+    for danger in (False, True):
+        d, done = fighter([])[0], []
+        d.s.update(play=0.0, passed=[], max_tick=1000, moved_once=True, start_facing_settled=True, fixed=None)
+        d.in_danger = lambda *_: done.append("danger") or danger
+        d.level_goal = lambda *_: done.append("a control") or True
+        d.load_in_a_lull = lambda *_: done.append("loads")
+        d.play(9.0, 1004, {}, None, ORIGIN, AHEAD)
+        assert done == (["danger", "loads"] if danger else ["danger", "a control", "loads"]), done
 
 
 @check
@@ -197,6 +209,22 @@ def blade_strikes_by_the_button():
         assert d.passing_target(1000, ORIGIN, {}) is None
         d.s.update(rounds=(40, 0), weapon=6)
         assert d.passing_target(1000, ORIGIN, {}) == foe
+
+
+@check
+def blade_kept_in_hand():
+    """With a blade in the hand and two rounds in the gun the unit goes up to an enemy and does not step back from one, and
+    a calm moment does not change the weapons. With three rounds the gun is the better one."""
+    for left, stays in ((0, True), (2, True), (3, False)):
+        d, _, _ = fighter([])
+        d.s.update(CALM, rounds=(0, left), weapon=5, blades=[5])
+        for away, up_to in ((4.0, 0.8 * d.o["melee"]), (2.0, 0.9)):
+            foe = Actor(3, 60, 3, (away, 0.0, 0.0), 2, 2.0)
+            assert d.for_a_blow({"harm": 0.8}, away, foe, ORIGIN, 3) == (up_to if stays else 0.0), (left, away)
+        changed = []
+        d.change_weapon = changed.append
+        d.begin_take(1000, ORIGIN)
+        assert changed == ([] if stays else [1000]), (left, changed)
 
 
 @check

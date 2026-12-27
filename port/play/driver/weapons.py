@@ -15,6 +15,8 @@ from driver.watches import number
 OTHER_WEAPON = "press y-button 4t"          # the button that changes the weapon in hand
 LOAD = "press x-button 4t"  # and the one that loads the weapon in hand
 LOAD_UNDER, LOAD_AGAIN = 0.5, 150           # done under this share of a full magazine; ticks to the next try
+# when the action button, which loads too, was last held at a control or over a blade, and the ticks it is let be after
+ACTIONS, ACTION_FOR = ("pressed6", "pressed7", "grab7"), 45
 BLADE_FOR = 2               # a blade stays in hand beside a gun with so few rounds
 # rounds in both weapons at which the unit goes to those the level keeps, where the goal says no more
 ARMS_UNDER = 200
@@ -94,11 +96,16 @@ class Weapons:
         """Whether a blade is in the hand. Its trigger is let be: that blow is a leap, over any edge."""
         return self.s.get("weapon") in (self.s.get("blades") or ())
 
+    def other_is_better(self):
+        """Whether the other weapon has rounds, and beside a blade in the hand more than BLADE_FOR."""
+        _, other = self.s.get("rounds") or (None, None)
+        return (other or 0) > (BLADE_FOR if self.blade_in_hand() else 0)
+
     def blade_by_need(self, tick):
         """A blade goes out of the hand wherever the other weapon has more than BLADE_FOR rounds, and into it once there is
         nothing left to fire; the latter not on the later levels, where port/winplay's rules see to the weapons."""
-        s, (_, other) = self.s, self.s["rounds"]
-        change = (other or 0) > BLADE_FOR if self.blade_in_hand() else s["blades"] and self.dry() and not s.get("later")
+        s = self.s
+        change = self.other_is_better() if self.blade_in_hand() else s["blades"] and self.dry() and not s.get("later")
         if change and not s.get("take") and not s.get("seat") and \
                 not 0 <= tick - s.get("cutting", -1000) < 60 and not 0 <= tick - s.get("swapped", -1000) < 150:
             self.change_weapon(tick)
@@ -110,12 +117,15 @@ class Weapons:
         self.send(["+0 " + OTHER_WEAPON])
 
     def load_in_a_lull(self, tick, reads, pos):
-        """Loads the weapon in hand while no enemy is near and the magazine is less than half full: by itself the game
-        loads an empty one only, in the middle of a fight. Not on the later levels, where port/winplay's rules do it."""
+        """Loads the weapon in hand while no enemy is near or fought and the magazine is less than half full: by itself the
+        game loads an empty one only, in the middle of a fight. Not on the later levels, where port/winplay's rules do
+        it, nor while the same button is held for something else."""
         s, held = self.s, reads.get(watches.HELD)
         slot = held >> watches.RIGHT & 0xff if isinstance(held, int) else None
         if slot not in range(4) or s.get("later") or any(k in s for k in ("rush", "board", "unseat")) or \
-                s.get("take") or s.get("seat") or 0 <= tick - s.get("hit_at", -10000) < 60:
+                s.get("take") or s.get("seat") or (s.get("fight") or {}).get("on") or \
+                0 <= tick - s.get("hit_at", -10000) < 60 or \
+                any(0 <= tick - s.get(k, -1000) < ACTION_FOR for k in ACTIONS):
             return
         both, most = reads.get(watches.weapon_specs(slot).rounds), reads.get(watches.magazine_specs(slot)[2])
         if not isinstance(both, int) or not isinstance(most, int):
@@ -260,7 +270,7 @@ class Weapons:
         now, other = s.get("rounds") or (None, None)
         if not self.o["take"] or self.goal in levels.NO_PASSING_SHOTS:
             return None
-        if now == 0 and other and calm and tick - s.get("swapped", -1000) >= 60:
+        if now == 0 and self.other_is_better() and calm and tick - s.get("swapped", -1000) >= 60:
             # (a dry weapon in hand and the shield up after a quiet spell: the other one, before the next fight begins)
             self.change_weapon(tick)
         # (with a weapon in each hand only once both are empty: the button for the second one would put the left one down)

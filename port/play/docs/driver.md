@@ -154,9 +154,10 @@ the unit. It looks on the same floor within 7 and checks how much ammunition is
 left (`WORTH`). `ARMS` gives routes to weapons the level keeps; after two trips in vain
 to one the driver leaves it alone unless both weapons are dry. The driver holds fire
 with a weapon that bursts until the view is on the target and the target is at least 2
-away. With nothing left the unit runs on or goes in for blows. While nobody is near it
-loads a magazine that is less than half full, for the game itself loads an empty one only,
-in the middle of a fight.
+away. With nothing left, or a blade kept in the hand, the unit runs on or goes in for blows.
+While nobody is near or fought it loads a magazine that is less than half full, for the
+game itself loads an empty one only, in the middle of a fight. The button that loads is the
+action button, so it is let be while that is held at a control.
 
 **A weapon in each hand.** From the third to the seventh level an unhurt unit whose left
 hand is free takes a second weapon that lies within 3 in such a lull, if the game lets both be held

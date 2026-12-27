@@ -12,7 +12,7 @@ from driver.levels import level3
 from driver.look import move_stick
 from driver.steps import FRIEND_WAIT
 from driver.view import look_lines
-from driver.weapons import BLADE_FOR, OTHER_WEAPON
+from driver.weapons import OTHER_WEAPON
 
 PULL_UP = 3                 # ticks that the trigger is up between two pulls
 # ticks the trigger is held on after a sample, and at a stretch: a weapon that charges fires as it is let go
@@ -175,7 +175,7 @@ class Shooting:
         s, (now, other) = self.s, self.s.get("rounds") or (None, None)
         if self.burster(tick):
             s["swapped"] = tick
-        elif now == 0 and (other or 0) > (BLADE_FOR if self.blade_in_hand() else 0) and due(s, "swapped", tick, 60):
+        elif now == 0 and self.other_is_better() and due(s, "swapped", tick, 60):
             s["swapped"], f["at_it"] = tick, 0
             self.log("t%d the weapon in hand is dry, another has %d rounds: that one" % (tick, other))
         # (nor back to one whose rounds burst)
@@ -225,12 +225,13 @@ class Shooting:
             self.step_past(f, tick, pos, yaw)
 
     def for_a_blow(self, f, d, a, pos, crowd):
-        """How near the unit goes up to the enemy for a blow; 0 where it does not: with both weapons dry, or with one
-        nearly beaten that the last bursts did little to. Into a crowd only with dry weapons, and with a low shield
-        only then and at arm's length. Never up to a small creature, nor with a weapon in the left hand, which a blow
-        lets fall, while there are rounds."""
-        left, dry = self.left_of(a), self.dry()
-        empty = dry and (not f.get("harm") or f.get("dry", 0) >= 2)
+        """How near the unit goes up to the enemy for a blow; 0 where it does not: with both weapons dry or a blade kept in
+        the hand, or with one nearly beaten that the last bursts did little to. Into a crowd only with dry weapons or the
+        blade, and with a low shield only then and at arm's length. Never up to a small creature, nor with a weapon in
+        the left hand, which a blow lets fall, while there are rounds."""
+        blade = self.blade_in_hand() and not self.other_is_better()
+        left, dry = self.left_of(a), self.dry() or blade
+        empty = blade or dry and (not f.get("harm") or f.get("dry", 0) >= 2)
         if not self.o["charge"] or abs(a.place[2] - pos[2]) > 1.0 or a.squad in levels.ARMOURED.get(self.goal, ()) or \
                 a.squad == SWARM or self.s.get("left") and not dry:
             return 0.0
