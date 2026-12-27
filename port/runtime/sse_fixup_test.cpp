@@ -201,7 +201,8 @@ static int __cdecl test_deeper(int depth)
 /* Check the stack and fault address when the fix-up passes a stack
    overflow to this handler. Unlike the program's crash reporter, this
    handler does not request an alternate stack with SA_ONSTACK. It relies
-   on the fix-up to call it on that stack.
+   on the fix-up to call it on that stack. As the crash reporter does, it
+   asks the runtime for the last line.
 
    The child exits with 6 if the handler cannot confirm that it runs on
    an alternate stack. Otherwise it exits with 3 if the fault address is
@@ -213,6 +214,7 @@ static void __cdecl test_overflow_heard(int signal_number, void *information, vo
 	unsigned long pointer = *(unsigned long *)((char *)context + TEST_CONTEXT_ESP);
 	if (sigaltstack(NULL, &now) != 0 || !(now.flags & TEST_SS_ONSTACK))
 		_exit(6);
+	port_fault_last_words();
 	_exit(address + 0x10000 >= pointer && address < pointer + 0x10000 ? OVERFLOW_HANDLED : 7);
 }
 

@@ -40,6 +40,7 @@ CALL_ORDER = ["port_test_c", "port_test_std", "port_test_fast", "port_test_cpp_s
               "port_test_make", "port_test_cpp_make", "port_test_reg_make"]
 SAME_STATUS = 16            # the program's exit status when two classes' functions of one name were linked as one
 STACK_LINE_RE = re.compile(r"port link: stack 0x([0-9a-f]{8})")
+LAST_WORDS = "port test: last words\n"      # what calls_test.cpp writes in the runtime's place at a report's end
 
 
 class Calls:
@@ -183,14 +184,15 @@ def check_fault(calls):
         report = calls.fault(text)
         note = link.fault_note(*report, len(calls.data) if mode == "stop" else 0) if report else ""
         if status != link.STOP_EXIT or not report or report[0] != signal.SIGSEGV or report[2] not in address or said not in note or \
-                link.fault_access(report[0], *report[3:]) != access:
+                link.fault_access(report[0], *report[3:]) != access or \
+                not text.endswith(LAST_WORDS) or text.count(LAST_WORDS) != 1:
             faults.append("%s: exit %s, %r read as %r" % (" ".join(words), status, text[:200], note))
     # The test program discards the sum. A clean exit only tells us the read succeeded without a fault.
     status, text = calls.run("globals", "fault")
     if status or "port link: signal" in text:
         faults.append("a read of a global with a stand-in: exit %s, %r" % (status, text[:200]))
-    return verdict("fault", faults, "a read of a missing global and a write past a null pointer named; a global with a "
-                   "zero-filled stand-in reads as zero")
+    return verdict("fault", faults, "a read of a missing global and a write past a null pointer named, the runtime's words "
+                   "last; a global with a zero-filled stand-in reads as zero")
 
 
 def check_traps(calls):
@@ -287,7 +289,7 @@ def check_time_limit(calls, out):
     run = link.Run(calls.program("stop"), out, 2, ["fault", "spin"]).go()
     report = calls.fault(run.err)
     main = next((t for t in run.threads if t[1]), (None,) * 6)
-    if run.status is not None or not report or report[0] != link.TIME_SIGNAL or \
+    if run.status is not None or not report or report[0] != link.TIME_SIGNAL or LAST_WORDS in run.err or \
             "port_test_calls" not in calls.function_at("stop", report[1]):
         faults.append("running: exit %s, %r" % (run.status, run.err[:300]))
     if main[2] != -1 or "port_test_calls" not in calls.function_at("stop", main[4]):

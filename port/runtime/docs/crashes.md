@@ -36,8 +36,15 @@ Calls that are over leave frames there too, so the first few callers can, rarely
 the library started itself has no callers in the program.
 
 For a crash in a library `called from` is the place in the program that called it, left out where the stack does not
-show it. For a call to where there is no code the line names the address and what called it. The fault then goes on to the
-handler that was there, or to the system's own end. A signal that another program sent is no crash.
+show it. For a crash in code that the port wrote as the game ran, as it does to draw without a graphics card, the line
+gives the block's name in the place of the library's. For a call to where there is no code it names the address and
+what called it. The fault then goes on to the handler that was there, or to the system's own end. A signal that another
+program sent is no crash.
+
+In the game the handler that was there is the link's (`port/linker/missing_code.s`). It writes the signal, the
+registers, the stack and the frames, some 70 lines of numbers. A player in a terminal sees only the end of that, so
+after them it calls `port_fault_last_words`, and the last line has words again: where the line above stands, and the
+file to send.
 
 At a **stack overflow** the kernel has no room for a handler, unless the thread has a signal stack of its own.
 `port_host_fault_stack()` gives the calling thread a signal stack if it has none. On x86 a page below the new stack

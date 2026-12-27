@@ -121,7 +121,9 @@
    in front of any other handler's report too: a player's program has
    port/link's, which gives the signal, addresses and registers, and the PC check knows a crash by
    this line. Then the message window where nobody reads the lines
-   (port_player_crashed, player.c), and the fault goes on as above. A signal
+   (port_player_crashed, player.c), and the fault goes on as above. A report
+   that writes many lines after it calls port_fault_last_words, so that the
+   end of the log has words too. A signal
    another program sent is no crash: it goes on without a word.
 
    Where it is put in place. A constructor (below) calls
@@ -1099,6 +1101,9 @@ static void port_fault_put_help(struct port_sse_line *line)
 		port_sse_put(line, ". For help send report.txt, which make-report.sh beside the program makes");
 }
 
+/* How the line in words of this run's crash begins, after "port runtime: ". NULL if there is none. */
+static const char *port_fault_said;
+
 /* Return 1 if the fault looks like a stack overflow, even when the
    process has reached its limit of PORT_FAULT_REPORTS reports.
    Return 0 otherwise.
@@ -1139,6 +1144,7 @@ static int port_fault_overflow(siginfo_t *information, ucontext_t *state)
 	if (!overflow || __sync_add_and_fetch(&port_fault_reports, 1) > PORT_FAULT_REPORTS)
 		return overflow;
 	line.length = 0;
+	port_fault_said = "stack overflow";
 	port_sse_put(&line, "port runtime: stack overflow on thread ");
 	port_sse_put_number(&line, (unsigned long)thread);
 	port_sse_put(&line, thread == (int)getpid() ? " (the main thread): at " : " (not the main thread): at ");
@@ -1249,15 +1255,30 @@ static int port_fault_own(uint32_t at)
 	return at >= program.start && at < program.end;
 }
 
-/* an address in code: outside the program's own with its library's name
-   and the distance from that one's start */
+/* code_memory.c's (host_memory.h); a weak name, null in a program without it */
+const char *PORT_HOST_CALL port_host_code_memory_name(const void *address, size_t *offset) __attribute__((weak));
+
+/* an address in code: outside the program's own with the name of its
+   library, or of the block that the port wrote it into, and the distance
+   from that one's start */
 static void port_fault_put_place(struct port_sse_line *line, uint32_t at)
 {
 	char name[64];
+	const char *block;
 	uint32_t start;
+	size_t offset = 0;
 	port_sse_put_hex(line, at);
 	if (port_fault_own(at))
 		return;
+	block = port_host_code_memory_name ? port_host_code_memory_name((const void *)at, &offset) : NULL;
+	if (block)
+	{
+		port_sse_put(line, " in the written code \"");
+		port_sse_put(line, block);
+		port_sse_put(line, "\" + ");
+		port_sse_put_hex(line, (uint32_t)offset);
+		return;
+	}
 	if (!port_fault_file(at, name, sizeof(name), &start))
 	{
 		port_sse_put(line, " in no file");
@@ -1291,6 +1312,7 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 	const int called = ran && port_sse_read(stack, &caller, sizeof(caller));
 	struct port_sse_line line;
 	line.length = 0;
+	port_fault_said = "the game crashed";
 	port_sse_put(&line, "port runtime: the game crashed: ");
 	port_sse_put(&line, port_fault_signals[which].words);
 	port_sse_put(&line, " (signal ");
@@ -1314,6 +1336,20 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 		port_sse_put_hex(&line, caller);
 	}
 	port_sse_put_callers(&line, stack, frame);
+	port_fault_put_help(&line);
+	port_sse_say(&line);
+}
+
+/* Write a crash's last line, which says in words where the report of it stands and which file to send. */
+void PORT_HOST_CALL port_fault_last_words(void)
+{
+	struct port_sse_line line;
+	if (!port_fault_said)
+		return;
+	line.length = 0;
+	port_sse_put(&line, "port runtime: the game has ended at a fault. The line further up that begins \"port runtime: ");
+	port_sse_put(&line, port_fault_said);
+	port_sse_put(&line, "\" says at which");
 	port_fault_put_help(&line);
 	port_sse_say(&line);
 }

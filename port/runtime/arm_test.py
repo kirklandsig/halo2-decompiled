@@ -185,6 +185,7 @@ def main():
     import test_settings
     test_settings.own(ROOT / "build" / "port" / "runtime-root", rootless=())
     tests, log = load("runtime_test", "port/runtime/test.py"), []
+    del tests.LINUX_TEST_RUNS["memory_test.cpp"]        # its other run writes x86 code and crashes in it
     tools.OUT = ROOT / "build" / "port" / ("runtime-arm64" if args.arm64 else "runtime-arm")
     tools.OUT.mkdir(parents=True, exist_ok=True)
     if args.no_small_disk:
