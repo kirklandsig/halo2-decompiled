@@ -87,6 +87,11 @@ def finding_the_game():
             p.wait()
 
 
+def observation_row(**values):
+    """Write one observation in the column order of a live run."""
+    return "\t".join("%g" % values[name] for name in small_pc.Watch.COLUMNS)
+
+
 def write_looks(folder, rows):
     """Write the observation rows with the same column names as a live run."""
     header = "\t".join(small_pc.Watch.COLUMNS)
@@ -96,7 +101,8 @@ def write_looks(folder, rows):
 def frames_in_memory():
     """--plain: the frames counted in the program's memory, and the table that a run without times has."""
     folder = scratch("plain")
-    looks = ["%g\t%g\t%g\t0\t%g\t%g\t100\t200\t7" % (t, 30 * t, 0.6 * t, 1.5 * t, 0.3 * t) for t in range(1, 21)]
+    looks = [observation_row(seconds=t, frames=30 * t, ran=0.6 * t, waited=0, busy=1.5 * t, main=0.3 * t,
+                             memory=100, addresses=200, load=7) for t in range(1, 21)]
     write_looks(folder, looks)
     text = frame_times.frame_table(folder, [scenes.parse_window("the end:15-20")], 10)
     try:
@@ -166,8 +172,8 @@ def frames_by_their_times():
     looks = []
     for t in range(13):         # (the first look comes three seconds after the start)
         done = min(t * 30 if t <= 10 else 300 + (t - 10) * 20, 340)
-        looks.append("%d\t%d\t%d\t0\t%g\t%d\t100\t400\t%d" %
-                     (t + 3, done, 2 * t, 2 * t + max(0, min(t - 5, 2)), t, 43 + t))
+        looks.append(observation_row(seconds=t + 3, frames=done, ran=2 * t, waited=0,
+                                     busy=2 * t + max(0, min(t - 5, 2)), main=t, memory=100, addresses=400, load=43 + t))
     write_looks(folder, looks)
     parts, rows = frame_times.read_times(os.path.join(folder, frame_times.TIMES))
     frame_times.set_times(rows, [])

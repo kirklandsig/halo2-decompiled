@@ -255,10 +255,10 @@ static void mode_fullscreen()
 	check_fullscreen_focus();
 }
 
-/* Read the leading decimal digits of a frame dimension supplied by test.py. */
-static unsigned int frame_dimension(const char *text)
+/* Read the leading decimal digits of a size, key count or walk argument from test.py. */
+static unsigned long decimal_argument(const char *text)
 {
-	unsigned int value = 0;
+	unsigned long value = 0;
 	while (*text >= '0' && *text <= '9')
 		value = value * 10 + (unsigned int)(*text++ - '0');
 	return value;
@@ -273,7 +273,8 @@ static void mode_scale_auto(const char *width_text, const char *height_text)
 	enum { FRAME_WIDTH_ALLOWANCE = 16, FRAME_HEIGHT_ALLOWANCE = 64, MAX_AUTO_SCALE = 16 };
 	struct port_window_status status;
 	library_rect usable = { 0, 0, 0, 0 };
-	unsigned int frame_width = frame_dimension(width_text), frame_height = frame_dimension(height_text);
+	unsigned int frame_width = (unsigned int)decimal_argument(width_text);
+	unsigned int frame_height = (unsigned int)decimal_argument(height_text);
 	unsigned int expect = 1, width = 0, height = 0, room_width = 0, room_height = 0;
 	start_input();
 	TEST_CHECK("scale", "HALO2_PORT_WINDOW_SCALE=auto: the first frame is shown",

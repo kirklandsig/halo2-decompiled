@@ -202,7 +202,7 @@ static int port_system_is_down(int key)
 static int port_system_made_up_control(void)
 {
 	struct port_system_message next;
-	return port_system.peek(&next, NULL, PORT_SYSTEM_KEYS_FIRST, PORT_SYSTEM_KEYS_LAST, 0) &&
+	return port_system.peek(&next, NULL, PORT_SYSTEM_KEYS_FIRST, PORT_SYSTEM_KEYS_LAST, PORT_SYSTEM_LEAVE) &&
 		(next.message == PORT_SYSTEM_KEY_DOWN || next.message == PORT_SYSTEM_KEY_UP ||
 			next.message == PORT_SYSTEM_ALT_KEY_DOWN || next.message == PORT_SYSTEM_ALT_KEY_UP) &&
 		next.wparam == PORT_SYSTEM_ALT && (next.lparam & PORT_SYSTEM_EXTENDED) && next.time == port_system_input.message_time;
@@ -284,14 +284,19 @@ static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 static const struct
 {
 	uint32_t get, set, size;
-} port_system_help_kinds[3] = {{0x3a, 0x3b, 8}, {0x34, 0x35, 8}, {0x32, 0x33, 24}};
-static struct port_system_help port_system_help_before[3];
-static int port_system_help_changed[3];
+} port_system_help_kinds[] = {
+	{0x3a, 0x3b, offsetof(struct port_system_help, times)}, /* sticky keys */
+	{0x34, 0x35, offsetof(struct port_system_help, times)}, /* toggle keys */
+	{0x32, 0x33, sizeof(struct port_system_help)}           /* filter keys */
+};
+enum { PORT_SYSTEM_HELP_COUNT = sizeof(port_system_help_kinds) / sizeof(port_system_help_kinds[0]) };
+static struct port_system_help port_system_help_before[PORT_SYSTEM_HELP_COUNT];
+static int port_system_help_changed[PORT_SYSTEM_HELP_COUNT];
 
 static void port_system_put_helps_back(void)
 {
 	int i;
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < PORT_SYSTEM_HELP_COUNT; i++)
 		if (__atomic_exchange_n(&port_system_help_changed[i], 0, __ATOMIC_ACQ_REL))
 			port_system.parameter(port_system_help_kinds[i].set, port_system_help_kinds[i].size,
 				&port_system_help_before[i], 0);
@@ -301,7 +306,7 @@ static void port_system_put_helps_away(void)
 {
 	static int at_exit;
 	int i;
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < PORT_SYSTEM_HELP_COUNT; i++)
 	{
 		struct port_system_help help;
 		memset(&help, 0, sizeof(help));

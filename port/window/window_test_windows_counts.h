@@ -182,23 +182,7 @@ static void mode_answer(void)
 	answer_none_for_long();
 }
 
-/* a title of the form "Halo 2 (native port), R frames a second", R with
-   one decimal: 1, with R in rate; 0 for any other text */
-static int title_rate(const char *title, double *rate)
-{
-	static const char head[] = "Halo 2 (native port), ";
-	const char *at;
-	double value = 0;
-	int digits = 0;
-	if (strncmp(title, head, sizeof(head) - 1) != 0)
-		return 0;
-	for (at = title + sizeof(head) - 1; *at >= '0' && *at <= '9'; at++, digits++)
-		value = value * 10 + (*at - '0');
-	if (!digits || at[0] != '.' || at[1] < '0' || at[1] > '9' || strcmp(at + 2, " frames a second") != 0)
-		return 0;
-	*rate = value + (at[1] - '0') / 10.0;
-	return 1;
-}
+#include "window_test_rate.h"
 
 /* Check that the system shows the title the window reports and that
    each displayed rate agrees with the frame count and elapsed time.

@@ -202,7 +202,7 @@ ONLY = []
 ONLY_USED = set()
 PARTS = ("demo", "made-up", "windows-room", "windows-map", "screen")
 # a run another run is held against
-ONLY_NEEDS = {"keys+own": "keys-dummy", "keys": "keys-dummy"}
+ONLY_NEEDS = {"keys+own": "keys-dummy"}
 
 
 def asked_for(name, whole=False):

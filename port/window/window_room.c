@@ -458,9 +458,14 @@ void port_window_room_step(double now)
 		   that triggers the release of the reserve on this frame.
 		   Otherwise let play continue while the smaller block still
 		   fits. Check once a second. */
-		if (refused || (now - port_room.asked_at >= 1.0 &&
-			(port_room.asked_at = now, !port_room_fits(port_room.fits / 4 + 1))))
+		if (refused)
 			port_room_end(now);
+		else if (now - port_room.asked_at >= 1.0)
+		{
+			port_room.asked_at = now;
+			if (!port_room_fits(port_room.fits / 4 + 1))
+				port_room_end(now);
+		}
 	}
 	else if (!port_room.campaign)
 		port_room_end(now);

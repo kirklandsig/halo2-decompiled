@@ -328,9 +328,16 @@ static void port_window_script_press(const struct port_window_step *step, int do
 		port_window_button(step->input.code, down, 1);
 }
 
+/* Read the script clock in the step's units, gamepad reads or seconds. */
+static inline __attribute__((always_inline)) double port_window_script_clock(const struct port_window_moment *now,
+	int in_reads)
+{
+	return in_reads ? (double)now->reads : now->seconds;
+}
+
 static int port_window_script_reached(const struct port_window_when *when, const struct port_window_moment *now)
 {
-	return (when->in_reads ? (double)now->reads : now->seconds) >= when->value;
+	return port_window_script_clock(now, when->in_reads) >= when->value;
 }
 
 /* Fill the gap with the last press so the caller can check the same slot again. */
@@ -364,7 +371,7 @@ static int port_window_script_due(const struct port_window_step *step, const str
 {
 	struct port_window_when at = step->at;
 	if (step->relative)
-		at.value += at.in_reads ? (double)port_window_script.made_at.reads : port_window_script.made_at.seconds;
+		at.value += port_window_script_clock(&port_window_script.made_at, at.in_reads);
 	if (!port_window_script_reached(&at, now))
 		return 0;
 	if (step->action == PORT_WINDOW_STEP_TAP) /* Leave at least two reads between taps. The game can hold a tap longer. */
@@ -378,7 +385,7 @@ static void port_window_script_hold(const struct port_window_step *step, const s
 	struct port_window_step *held = &port_window_script.held[port_window_script.held_count++];
 	*held = *step;
 	held->at = step->hold;
-	held->at.value += step->hold.in_reads ? (double)now->reads : now->seconds;
+	held->at.value += port_window_script_clock(now, step->hold.in_reads);
 }
 
 /* a key let go by a step of its own has no end to come */
@@ -412,6 +419,7 @@ static void port_window_script_make(const struct port_window_step *step, const s
 		port_window_script_say(step, "up", now);
 		break;
 	case PORT_WINDOW_STEP_TAP:
+		/* Send both events now. The player code keeps the press for at least one read. */
 		port_window_script_press(step, 1);
 		port_window_script_press(step, 0);
 		port_window_script.tapped = 1;

@@ -73,18 +73,8 @@ static void part_follow(void)
 	unlink(name);
 }
 
-/* Stand in for the game globals used by window_room.c. play() writes
-   the game state at offset 8 (1 campaign, 2 multiplayer, 3 menus).
-   The window sets QUIT at offset 0x49 to ask the game to leave a level. */
-static unsigned char options[0x200];
+#include "window_test_game.h"
 unsigned char *volatile test_options __asm__("?g_current_game@@3PAUs_current_game@@A") = options;
-unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
-#define QUIT test_requests[0x49]
-
-static void play(int state)
-{
-	memcpy(options + 8, &state, sizeof(state));
-}
 
 /* Checks that closing during a campaign level lets the game leave the level
    and save before the program ends. The window close and program quit events
@@ -93,7 +83,7 @@ static void part_close_level(void)
 {
 	struct port_window_status status;
 	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
-	play(1);
+	play(CAMPAIGN);
 	play_on(2);
 	push_cross();
 	present();
@@ -105,7 +95,7 @@ static void part_close_level(void)
 		strstr(library.title, "saving your campaign") != NULL);
 	port_window_read_status(&status);
 	check("close", "and the status gives the title as it reads", strcmp(status.title, library.title) == 0);
-	play(3);
+	play(MENUS);
 	play_on(4);
 	check("close", "the menus stand while the save is written", !interrupts);
 	play_on(4);
@@ -115,7 +105,7 @@ static void part_close_level(void)
 
 static void part_close_twice(void)
 {
-	play(1);
+	play(CAMPAIGN);
 	play_on(1);
 	push_cross();
 	play_on(1);
@@ -129,7 +119,7 @@ static void part_close_elsewhere(void)
 {
 	/* In the menus the game can close immediately. The split screen
 	   and opening cases run in separate processes. */
-	play(3);
+	play(MENUS);
 	play_on(1);
 	push_cross();
 	present();
@@ -138,7 +128,7 @@ static void part_close_elsewhere(void)
 
 static void part_close_shared(void)
 {
-	play(2);
+	play(MULTIPLAYER);
 	play_on(1);
 	push_cross();
 	present();
@@ -149,7 +139,7 @@ static void part_close_shared(void)
    the game presents no new frame. */
 static void part_close_loading(void)
 {
-	play(3);
+	play(MENUS);
 	play_on(1);
 	push_cross();
 	pass(0.1);
@@ -177,7 +167,7 @@ static void part_sleep(void)
 	int i, turned = 0;
 	setenv("HALO2_PORT_WINDOW_TITLE_RATE", "1", 1);
 	setenv("HALO2_PORT_WINDOW_KEY_SCRIPT", name, 1);
-	play(1);
+	play(CAMPAIGN);
 	play_on(3);
 	port_window_read_status(&before);
 	pass(8 * 3600.0); /* (the clock of Windows goes on while the PC sleeps) */
@@ -203,7 +193,7 @@ static void part_sleep(void)
 	pass(8 * 3600.0);
 	play_on(3);
 	check("sleep", "asleep while a closed level is left: it goes on being left", !interrupts && QUIT == 1);
-	play(3);
+	play(MENUS);
 	play_on(1);
 	pass(8 * 3600.0);
 	play_on(3);

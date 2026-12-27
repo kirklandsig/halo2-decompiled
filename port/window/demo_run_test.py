@@ -338,14 +338,22 @@ def demo_state_words(base):
     """the window's state file, and what a player is told for each reason a window did not open"""
     checks = []
     state = base / "state.txt"
-    read = []
-    for text in ("none: %s\n" % DEMO_STATE_NONE, "open: %s\n" % DEMO_STATE_OPEN, "none: half a line", "maybe: x\n"):
+    cases = [
+        ("none: %s\n" % DEMO_STATE_NONE, {"kind": "none", "words": DEMO_STATE_NONE}),
+        ("open: %s\n" % DEMO_STATE_OPEN, {"kind": "open", "words": DEMO_STATE_OPEN}),
+        ("none: half a line", None),
+        ("maybe: x\n", None),
+        ("", None),
+        ("\n", None),
+        ("open: first\nnone: second\n", {"kind": "open", "words": "first"}),
+    ]
+    matches = []
+    for text, expected in cases:
         state.write_text(text)
-        read.append(demo_run.window_state(state))
+        matches.append(demo_run.window_state(state) == expected)
     state.unlink()
-    read.append(demo_run.window_state(state))
-    checks.append(("PASS" if read == [{"kind": "none", "words": DEMO_STATE_NONE},
-                                      {"kind": "open", "words": DEMO_STATE_OPEN}, None, None, None] else "FAIL",
+    matches.append(demo_run.window_state(state) is None)
+    checks.append(("PASS" if all(matches) else "FAIL",
                    "demo", "demo.py reads the window's state file: \"none: \" or \"open: \" and the words, only once "
                    "the line is whole; another word, or no file, is nothing yet"))
     advice = [demo_run.no_window_advice(words) for words in (

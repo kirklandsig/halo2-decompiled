@@ -49,6 +49,7 @@ extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 /* the game's own dead zone of a thumbstick, on each axis (input_gamepads.cpp,
    input_thumbstick_dead_zone) */
 #define PORT_WINDOW_DEAD_ZONE 9000
+#define PORT_WINDOW_MIN_STICK 1e-6 /* smallest fraction of travel accepted for walking or mouse motion */
 /* the mouse's speed, in pixels a second, that takes the stick to its end at
    sensitivity 1, and the shortest time a speed is taken over (seconds) */
 #define PORT_WINDOW_FULL_SPEED 1000.0
@@ -71,8 +72,8 @@ extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 #define PORT_WINDOW_ALL_PORTS ((1u << (PORT_WINDOW_FOURTH + 1)) - 1u)
 static const char port_window_shares[] = "four gamepads are plugged in: the last one and the keyboard are one player's";
 
-/* what the game's reads had last, kept until an update has seen it
-   (port_window_kept) */
+/* A hand-over gives the runtime a gamepad state for the game to read.
+   Keep the last state the game read until an update sees it (port_window_kept). */
 struct port_window_keep
 {
 	unsigned char shown; /* down or up; the wheel's direction */
@@ -91,7 +92,7 @@ struct port_window_press
 	unsigned char waiting; /* presses the game has not had yet, two at most */
 	unsigned char given;   /* as the game's last read had it */
 	unsigned char shown;   /* as the last hand-over has it */
-	unsigned char paid;    /* that hand-over shows a waiting press */
+	unsigned char consumes_waiting_press;
 };
 
 static pthread_mutex_t port_window_player_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -180,7 +181,7 @@ void port_window_player_ask(void)
 	port_window_player.sensitivity = port_window_ask_number("HALO2_PORT_WINDOW_MOUSE", 0.0, 100.0, 1.0,
 		"HALO2_PORT_WINDOW_MOUSE is not a number from 0 to 100; the mouse's sensitivity is 1");
 	port_window_player.mouse_aims = port_window_setting_is_on("HALO2_PORT_WINDOW_MOUSE_AIM", "the mouse is the right stick");
-	port_window_player.walk = port_window_ask_number("HALO2_PORT_WINDOW_WALK", 1e-6, 1.0, 0.5,
+	port_window_player.walk = port_window_ask_number("HALO2_PORT_WINDOW_WALK", PORT_WINDOW_MIN_STICK, 1.0, 0.5,
 		"HALO2_PORT_WINDOW_WALK is not a number above 0 and up to 1; the walk key pushes the left stick half way");
 }
 
@@ -191,8 +192,8 @@ void port_window_player_ask(void)
 static void port_window_press_read(struct port_window_press *press)
 {
 	press->given = press->shown;
-	press->waiting -= press->paid;
-	press->paid = 0;
+	press->waiting -= press->consumes_waiting_press;
+	press->consumes_waiting_press = 0;
 }
 
 /* Record a key or mouse button going down or coming up. A tap that ends
@@ -266,7 +267,7 @@ static void port_window_keep_note(struct port_window_keep *keep, int shown, cons
 	}
 }
 
-/* Set shown to the key or button state for this hand-over. Set paid if
+/* Set shown to the key or button state for this hand-over. Mark whether
    reading that state consumes a waiting press. If seen is true, the game
    has read the previous state. If away is true, more than a second has
    passed without a known read, as during loading. Keep at most one waiting
@@ -284,13 +285,13 @@ static void port_window_show(struct port_window_press *press, int seen, int away
 		press->waiting = 1;
 	if (ticks && port_window_kept(&press->keep, ticks))
 	{
-		press->paid = 0;
+		press->consumes_waiting_press = 0;
 		press->shown = press->keep.shown;
 	}
 	else
 	{
-		press->paid = press->waiting && !press->given;
-		press->shown = press->waiting ? press->paid : press->held;
+		press->consumes_waiting_press = press->waiting && !press->given;
+		press->shown = press->waiting ? press->consumes_waiting_press : press->held;
 	}
 	if (ticks)
 		port_window_keep_note(&press->keep, press->shown, ticks);
@@ -339,7 +340,7 @@ static void port_window_forget(void)
 	for (i = 0; i < PORT_WINDOW_PRESSES; i++)
 	{
 		struct port_window_press *press = &port_window_player.presses[i];
-		press->waiting = press->paid = 0;
+		press->waiting = press->consumes_waiting_press = 0;
 		press->keep.reads = 0;
 	}
 	port_window_player.wheel_waiting = port_window_player.wheel_down_left = port_window_player.wheel_up_left = 0;
@@ -354,7 +355,7 @@ static void port_window_let_go(void)
 	for (i = 0; i < PORT_WINDOW_PRESSES; i++)
 	{
 		struct port_window_press *press = &port_window_player.presses[i];
-		press->held = press->waiting = press->paid = 0;
+		press->held = press->waiting = press->consumes_waiting_press = 0;
 		press->keep.reads = 0;
 	}
 	memset(port_window_player.key_taken, 0, sizeof(port_window_player.key_taken));
@@ -423,7 +424,7 @@ static short port_window_stick(int plus, int minus, double mouse, double part)
 	if (mouse < -1.0)
 		mouse = -1.0;
 	magnitude = mouse < 0 ? -mouse : mouse;
-	if (magnitude < 1e-6)
+	if (magnitude < PORT_WINDOW_MIN_STICK)
 		return 0;
 	magnitude = PORT_WINDOW_DEAD_ZONE + magnitude * (32767 - PORT_WINDOW_DEAD_ZONE);
 	return (short)(mouse < 0 ? -magnitude : magnitude);

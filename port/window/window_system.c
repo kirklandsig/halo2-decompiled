@@ -35,9 +35,6 @@
 /* the state asked for with execution_state: from now on the display stays on, or nothing is asked */
 #define PORT_SYSTEM_KEEP_DISPLAY_ON 0x80000002u
 #define PORT_SYSTEM_DISPLAY_MAY_REST 0x80000000u
-/* a look at the queue that leaves the message there, and one that takes it */
-#define PORT_SYSTEM_LEAVE 0
-#define PORT_SYSTEM_REMOVE 1
 #define PORT_SYSTEM_TAKE_MOST 4096     /* so many messages at one look, so that a flood of them holds no frame */
 #define PORT_SYSTEM_HIDE 0             /* for show_window */
 #define PORT_SYSTEM_INSIDE 1           /* where a press was: in the window's inside, and not on its frame */
@@ -255,13 +252,22 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 	return port_system.default_answer(window, message, wparam, lparam);
 }
 
+/* Count the whole keyboard and mouse message ranges. The keyboard look-ahead
+   in window_system_input.c stops earlier, at PORT_SYSTEM_KEYS_LAST. */
+enum
+{
+	PORT_SYSTEM_COUNT_KEYS_FIRST = PORT_SYSTEM_KEYS_FIRST, PORT_SYSTEM_COUNT_KEYS_LAST = 0x10f,
+	PORT_SYSTEM_COUNT_MOUSE_FIRST = 0x200, PORT_SYSTEM_COUNT_MOUSE_LAST = 0x20f
+};
+
 /* a message's kind for the events' parts (window.h): input (the keys'
    messages, the mouse's, the raw input), the window's own (its size,
    place, focus, a repaint, the close, the display's change) or other */
 static int port_system_kind(uint32_t message)
 {
-	if (message == PORT_SYSTEM_INPUT || (message >= 0x100 && message <= 0x10f) ||
-		(message >= 0x200 && message <= 0x20f))
+	if (message == PORT_SYSTEM_INPUT ||
+		(message >= PORT_SYSTEM_COUNT_KEYS_FIRST && message <= PORT_SYSTEM_COUNT_KEYS_LAST) ||
+		(message >= PORT_SYSTEM_COUNT_MOUSE_FIRST && message <= PORT_SYSTEM_COUNT_MOUSE_LAST))
 		return PORT_WINDOW_MESSAGE_INPUT;
 	switch (message)
 	{

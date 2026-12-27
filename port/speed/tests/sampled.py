@@ -1,14 +1,10 @@
-"""Test the sampler, the names it finds for addresses and the stand-in Vulkan libraries.
-Start with sampler for the sampling tests and quiet_card for the Vulkan tests.
-The C programs below give the sampler known work and exercise the stand-in card.
-quiet_card_windows checks the Windows library's exports without running it."""
+"""Test the sampler and the names it finds for code addresses.
+Start with sampler, which samples a program with known loops on two threads."""
 import os
-import re
-import shutil
 import subprocess
 
 from measure import builds, folders, launch, run_files, stages, symbols
-from tests.common import check, compiled, read, scratch
+from tests.common import check, compiled, scratch
 
 # Restart once, then run two main-thread loops with a 3:1 iteration ratio.
 # The worker inherits a mask blocking every signal, like the host Vulkan device's threads.
@@ -167,71 +163,6 @@ int main(void)
 	return left < 0;
 }
 """
-# What the Vulkan path asks a card before it opens it, in the backend's words
-# (port_vk_ordered_ask in port/graphics/vulkan/device.h), and one texture, one
-# depth and one stencil given to it. The log has the bytes at the end.
-CARD_PROGRAM = r"""
-#include <dlfcn.h>
-#include <stdio.h>
-#include <string.h>
-#include "graphics/vulkan_api.h"
-static VkImage image_of(void *card, uint32_t format)
-{
-	VkResult (*make)(VkDevice, const VkImageCreateInfo *, const void *, VkImage *) =
-		(VkResult (*)(VkDevice, const VkImageCreateInfo *, const void *, VkImage *))dlsym(card, "vkCreateImage");
-	VkImageCreateInfo info;
-	VkImage image = 0;
-	memset(&info, 0, sizeof(info));
-	info.format = format;
-	info.extent.width = 64;
-	info.extent.height = 32;
-	info.extent.depth = info.mipLevels = info.arrayLayers = 1;
-	make(NULL, &info, NULL, &image);
-	return image;
-}
-static void give(void *card, VkImage image, VkFlags part)
-{
-	void (*copy)(VkCommandBuffer, VkBuffer, VkImage, uint32_t, uint32_t, const VkBufferImageCopy *) =
-		(void (*)(VkCommandBuffer, VkBuffer, VkImage, uint32_t, uint32_t, const VkBufferImageCopy *))dlsym(card,
-			"vkCmdCopyBufferToImage");
-	VkBufferImageCopy region;
-	memset(&region, 0, sizeof(region));
-	region.imageSubresource.aspectMask = part;
-	region.imageSubresource.layerCount = 1;
-	region.imageExtent.width = 64;
-	region.imageExtent.height = 32;
-	region.imageExtent.depth = 1;
-	copy(NULL, 0, image, 0, 1, &region);
-}
-int main(int argc, char **argv)
-{
-	void *card = dlopen(argv[argc - 1], RTLD_NOW);
-	VkResult (*version_of)(uint32_t *);
-	void (*features_of)(VkPhysicalDevice, port_vk_physical_device_features2 *);
-	VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT reads;
-	port_vk_physical_device_features2 features;
-	VkImage depth;
-	uint32_t version = 0;
-	if (!card)
-		return 2;
-	version_of = (VkResult (*)(uint32_t *))dlsym(card, "vkEnumerateInstanceVersion");
-	features_of = (void (*)(VkPhysicalDevice, port_vk_physical_device_features2 *))dlsym(card, "vkGetPhysicalDeviceFeatures2");
-	memset(&features, 0, sizeof(features));
-	memset(&reads, 0, sizeof(reads));
-	features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-	features.pNext = &reads;
-	reads.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT;
-	if (version_of && features_of && version_of(&version) == VK_SUCCESS && version >= VK_API_VERSION_1_1)
-		features_of(NULL, &features);
-	printf("ordered %u %u\n", (unsigned)reads.rasterizationOrderColorAttachmentAccess,
-		(unsigned)reads.rasterizationOrderDepthAttachmentAccess);
-	give(card, image_of(card, VK_FORMAT_R32G32B32A32_SINT), VK_IMAGE_ASPECT_COLOR_BIT);
-	depth = image_of(card, VK_FORMAT_D24_UNORM_S8_UINT);
-	give(card, depth, VK_IMAGE_ASPECT_DEPTH_BIT);
-	give(card, depth, VK_IMAGE_ASPECT_STENCIL_BIT);
-	return 0;
-}
-"""
 FIXED_32 = ["--target=i686-linux-gnu", "-O1", "-g", "-no-pie", "-fno-pie"]     # Fixed addresses for symbol lookup.
 KNOWN = {}                      # known_program's answer, made once
 
@@ -243,6 +174,16 @@ def known_program():
         found = symbols.Symbols(program) if program else None
         KNOWN["it"] = (program, dict(zip(found.names, found.addresses))) if program else None
     return KNOWN["it"]
+
+
+def sample_sites():
+    """Give the table tests the program, its symbols, two sample addresses and its executable mapping."""
+    known = known_program()
+    if not known:
+        return None
+    program, at = known
+    mapping = "08048000-08100000 r-xp 00000000 00:00 0 %s\n" % program
+    return program, at, at["speed_test_three"] + 4, at["speed_test_one"] + 4, mapping
 
 
 def sampled(program, name, *arguments, only=None):
@@ -278,9 +219,10 @@ def sampler():
     p = subprocess.run(["/bin/true"], env=dict(os.environ, LD_PRELOAD=preload), capture_output=True, text=True)
     check("a 64-bit program under the run's LD_PRELOAD: no loader message", p.returncode == 0 and not p.stderr,
           p.stderr.strip()[:200])
-    if not known_program():
+    known = known_program()
+    if not known:
         return
-    program, _ = known_program()
+    program, _ = known
     p, samples = sampled(program, "sampled")
     check("the program runs itself again under the sampler and ends well", p.returncode == 0,
           "exit %d %s" % (p.returncode, p.stdout.strip()[:200]))
@@ -363,54 +305,3 @@ def code_without_a_file():
         check("a library's code without a name is not given the name before it",
               given.function(at["speed_named"] + 1)[1] == "speed_named" and
               given.function(at["speed_unnamed"] + 1)[1] == "(no name in names.so)", at)
-
-
-def vulkan_calls():
-    """Every call the Vulkan path requires of its loader, by the path's own list."""
-    return set(re.findall(r"^\s*X\((vk\w+),", read(os.path.join(folders.ROOT, "port", "graphics", "vulkan_api.h")), re.M))
-
-
-def quiet_card():
-    """The card that takes no time and draws nothing builds, and has every call the Vulkan path needs."""
-    try:
-        folder = builds.build_quiet_card(scratch("quiet-card"))
-    except SystemExit as e:
-        check("the quiet card builds", False, str(e)[-300:])
-        return
-    said = subprocess.run(["nm", "-D", "--defined-only", os.path.join(folder, "libvulkan.so.1")], capture_output=True,
-                          text=True).stdout
-    calls = vulkan_calls()
-    missing = sorted(calls - set(line.split()[-1] for line in said.splitlines() if line.strip()))
-    check("the quiet card builds, and has every call the Vulkan path asks its loader for", len(calls) > 80 and not missing,
-          "%d calls; not there: %s" % (len(calls), missing[:8]))
-    program = compiled("speed_card", CARD_PROGRAM, *FIXED_32, "-I" + os.path.join(folders.ROOT, "port"), "-ldl")
-    if not program:
-        return
-    log = os.path.join(folder, "calls.tsv")
-    said = [subprocess.run([program, os.path.join(folder, "libvulkan.so.1")], env=dict(os.environ, QUIET_LOG=log, **more),
-                           capture_output=True, text=True).stdout.strip() for more in ({}, {"QUIET_ORDER": "1"})]
-    check("the quiet card: no ordered reads, and with QUIET_ORDER the way the Vulkan path asks for them",
-          said == ["ordered 0 0", "ordered 1 1"], said)
-    # a texel of the texture has 16 bytes, a depth 4 and a stencil 1
-    given = re.search(r"^bytes copied to images\t(\d+)$", read(log), re.M)
-    check("the quiet card's log: the bytes of a texture, a depth and a stencil",
-          given and int(given.group(1)) == 64 * 32 * (16 + 4 + 1), given and given.group(1))
-
-
-def quiet_card_windows():
-    """The same card for the Windows program, made with LLVM's tools alone; nothing runs it here."""
-    if not all(shutil.which(builds.llvm_tool(name)) for name in ("lld-link", "llvm-dlltool", "llvm-readobj")):
-        print("speed test: no lld-link or llvm-dlltool here: the quiet card for Windows is not built")
-        return
-    folder = scratch("quiet-card-windows")
-    try:
-        builds.build_quiet_card_windows(folder)
-    except SystemExit as e:
-        check("the quiet card builds for Windows", False, str(e)[-300:])
-        return
-    said = subprocess.run([builds.llvm_tool("llvm-readobj"), "--coff-exports", os.path.join(folder, "vulkan-1.dll")],
-                          capture_output=True, text=True).stdout
-    calls = vulkan_calls()
-    missing = sorted(calls - set(re.findall(r"^\s*Name: (vk\w+)$", said, re.M)))
-    check("the quiet card builds for Windows, with every call under its plain name", len(calls) > 80 and not missing,
-          "%d calls; not there: %s" % (len(calls), missing[:8]))

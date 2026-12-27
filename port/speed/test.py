@@ -21,7 +21,7 @@ sys.path.insert(0, HERE)
 sys.path.append(os.path.dirname(HERE))
 sys.dont_write_bytecode = True
 import test_settings  # noqa: E402  (port/test_settings.py)
-from tests import common, forms, other_tables, programs, run_table, sampled, small_pcs  # noqa: E402
+from tests import common, forms, other_tables, programs, quiet_card, run_table, sampled, small_pcs  # noqa: E402
 from tests import drawing_order, drawing_pixels, drawing_reads  # noqa: E402
 
 # the C tests of the drawing, which share nothing, so several go side by side
@@ -34,7 +34,7 @@ DRAWING = [drawing_order.named_corners, drawing_pixels.alpha_kill, drawing_pixel
 PC_ALONE = [drawing_reads.level_as_bytes, drawing_reads.wide_reads, drawing_pixels.vector_steps]
 SIDE_BY_SIDE = 4
 # the sampler first: its program is sampled while nothing else runs
-SAMPLED = [sampled.sampler, sampled.last_samples, sampled.full_disk, sampled.quiet_card, sampled.quiet_card_windows]
+SAMPLED = [sampled.sampler, sampled.last_samples, sampled.full_disk, quiet_card.quiet_card, quiet_card.quiet_card_windows]
 TOOLS = [run_table.harness_command, run_table.main_table, run_table.stages_and_owners, run_table.by_time,
          run_table.threads_busy, run_table.drawing_checks, run_table.kept_log, run_table.queue_notes, run_table.census,
          sampled.code_without_a_file, other_tables.compared, other_tables.compared_parts, other_tables.scene,

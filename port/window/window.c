@@ -370,9 +370,10 @@ static void port_window_ask_scale(void)
 /* the settings, read once */
 static void port_window_ask(void)
 {
-	const char *wanted = port_window_setting("HALO2_PORT_WINDOW"), *fullscreen;
+	const char *wanted, *fullscreen;
 	if (port_window.asked)
 		return;
+	wanted = port_window_setting("HALO2_PORT_WINDOW");
 	port_window.asked = 1;
 #ifdef __ANDROID__ /* on unless it is told off (README.md) */
 	port_window.wanted = !wanted || strcmp(wanted, "0") != 0;

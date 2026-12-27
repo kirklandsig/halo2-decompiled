@@ -224,14 +224,17 @@ static void port_window_taps(unsigned size, unsigned factor, unsigned count, str
 	}
 }
 
-/* the blended drawing's tables, kept from one frame to the next */
+/* Keep the taps for one axis until the frame size, repetition factor or picture size changes. */
+struct port_window_tap_table
+{
+	struct port_window_tap *taps;
+	unsigned room;
+	unsigned size, factor, count;
+};
+
 static struct
 {
-	/* the columns' and the rows' taps, the room for each, and the size, factor and count
-	   they were made for */
-	struct port_window_tap *columns, *rows;
-	unsigned column_room, row_room;
-	unsigned column_made[3], row_made[3];
+	struct port_window_tap_table columns, rows;
 	/* two of the frame's rows, blended across to the picture's width, and which rows they are
 	   (within one drawing). Each has two words a picture pixel: blue and red in the low and
 	   the high half of the first, green in the second, all at 256 times their value (0 to
@@ -242,24 +245,24 @@ static struct
 
 /* an axis's taps, made again where the sizes are not those of the last frame; NULL when there
    is no memory for them */
-static const struct port_window_tap *port_window_smooth_taps(struct port_window_tap **taps, unsigned *room,
-	unsigned made[3], unsigned size, unsigned factor, unsigned count)
+static const struct port_window_tap *port_window_smooth_taps(struct port_window_tap_table *table,
+	unsigned size, unsigned factor, unsigned count)
 {
-	if (*taps && made[0] == size && made[1] == factor && made[2] == count)
-		return *taps;
-	if (count > *room)
+	if (table->taps && table->size == size && table->factor == factor && table->count == count)
+		return table->taps;
+	if (count > table->room)
 	{
-		struct port_window_tap *more = realloc(*taps, count * sizeof(**taps));
+		struct port_window_tap *more = realloc(table->taps, count * sizeof(*more));
 		if (!more)
 			return NULL;
-		*taps = more;
-		*room = count;
+		table->taps = more;
+		table->room = count;
 	}
-	port_window_taps(size, factor, count, *taps);
-	made[0] = size;
-	made[1] = factor;
-	made[2] = count;
-	return *taps;
+	port_window_taps(size, factor, count, table->taps);
+	table->size = size;
+	table->factor = factor;
+	table->count = count;
+	return table->taps;
 }
 
 /* the frame's row blended across: the line that holds it already, or one of the two filled
@@ -267,7 +270,7 @@ static const struct port_window_tap *port_window_smooth_taps(struct port_window_
 static const unsigned *port_window_smooth_line(const unsigned char *pixels, unsigned pitch, unsigned row,
 	unsigned keep, unsigned across)
 {
-	const struct port_window_tap *columns = port_window_smooth.columns;
+	const struct port_window_tap *columns = port_window_smooth.columns.taps;
 	const unsigned char *from = pixels + (size_t)row * pitch;
 	unsigned *line;
 	unsigned slot, x;
@@ -352,10 +355,8 @@ static int port_window_draw_smooth(unsigned char *area, size_t area_pitch, const
 	const unsigned left = picture->x, top = picture->y, across = picture->width, down = picture->height;
 	const struct port_window_tap *columns, *rows;
 	unsigned y;
-	columns = port_window_smooth_taps(&port_window_smooth.columns, &port_window_smooth.column_room,
-		port_window_smooth.column_made, width, factor_x, across);
-	rows = port_window_smooth_taps(&port_window_smooth.rows, &port_window_smooth.row_room,
-		port_window_smooth.row_made, height, factor_y, down);
+	columns = port_window_smooth_taps(&port_window_smooth.columns, width, factor_x, across);
+	rows = port_window_smooth_taps(&port_window_smooth.rows, height, factor_y, down);
 	if (!columns || !rows || !port_window_smooth_room(across))
 		return 0;
 	/* a new frame: no line holds a row of it yet */

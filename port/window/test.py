@@ -653,7 +653,7 @@ def host_library_link():
     return link
 
 
-def screen_checks(window_objs, win_objs, checks):
+def screen_checks(window_objs, win_objs, checks, probe):
     """what the sources and the objects show with nothing run: nothing of the library imported, only four
     newer system calls looked up, every defined name the window's own"""
     imported = sorted({s for obj in window_objs + win_objs if os.path.exists(obj) for s in symbols(obj, True)
@@ -661,8 +661,13 @@ def screen_checks(window_objs, win_objs, checks):
     checks.append(("PASS" if not imported else "FAIL", "screen",
                    "no object imports a window library's call (%s)" % (", ".join(imported) or "none")))
     texts = {src.name: src.read_text() for src in window_sources()}
-    looked_up = set(re.findall(r'dlsym\((?:port_system_user|dlopen\([^()]*\)), "(\w+)"\)', "".join(texts.values())))
-    checks.append(("PASS" if looked_up == LOOKED_UP else "FAIL", "screen", "the system's calls looked up by name are the four "
+    # Expand the optional call list to check the names actually passed to dlsym.
+    expand = windows_cc(probe) + ["-E", "-P", "port/window/window_system_calls.c"]
+    expanded = subprocess.run(expand, cwd=ROOT, text=True, capture_output=True)
+    sources = "".join(texts.values()) + expanded.stdout
+    looked_up = set(re.findall(r'dlsym\((?:port_system_user|dlopen\([^()]*\)), "(\w+)"\)', sources))
+    checks.append(("PASS" if expanded.returncode == 0 and looked_up == LOOKED_UP else "FAIL", "screen",
+                   "the system's calls looked up by name are the four "
                    "of a newer Windows (others: %s)" % (", ".join(sorted(looked_up ^ LOOKED_UP)) or "none")))
     heard = sorted({"%s in %s" % (m, name) for name, text in texts.items() for m in OTHERS_KEYS_RE.findall(text)})
     checks.append(("PASS" if not heard else "FAIL", "screen",
@@ -1236,7 +1241,7 @@ def main():
     if not win_problems:
         checks.append(("PASS", "build", "the window's C files compile for Windows (%d objects)" % len(win_objs)))
     if not ONLY or asked_for("screen"):
-        screen_checks(window_objs, win_objs, checks)
+        screen_checks(window_objs, win_objs, checks, probe)
     if asked_for("demo"):
         checks.take(demo_checks(log))
     # the modes under Wine run beside the Linux ones (which share neither their folder nor their display), still one

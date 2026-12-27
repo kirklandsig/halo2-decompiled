@@ -127,21 +127,13 @@ static int broken(const char *rule)
 	return 0;
 }
 
+#include "window_test_walk_pad.h"
+
+/* The library walk also keeps the mouse still throughout. */
 static int input_rules(void)
 {
-	if ((pad.left_y > 0) != want[WALK_ON])
-		return broken(want[WALK_ON] ? "W is held and the game does not walk" : "W is up and the game walks on");
-	if (want[WALK_ON] && (pad.left_y < 32000) != want[SLOW])
-		return broken("the walk key and the stick differ");
-	if ((pad.analog[0] == 255) != want[JUMP])
-		return broken("space and the game's A differ");
-	if (((pad.buttons & LEFT_STICK_IN) != 0) != want[CROUCH])
-		return broken("control and the left stick's press differ");
-	if (((pad.buttons & 0x10) != 0) != want[START])
-		return broken("escape and the game's start differ");
-	if ((pad.analog[7] == 255) != left_is_pressed)
-		return broken(left_is_pressed ? "the left button is held and nothing shoots" :
-			"the left button is up and the game shoots on");
+	if (!check_walk_pad(want, left_is_pressed, "the walk key and the stick differ"))
+		return 0;
 	if (pad.right_x || pad.right_y)
 		return broken("the mouse rests and the view turns on");
 	return 1;

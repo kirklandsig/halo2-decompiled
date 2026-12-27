@@ -123,6 +123,9 @@ const unsigned char *port_window_library_drawn(unsigned *width, unsigned *height
 /* ---- Windows's own backend (window_system.c) ---- */
 
 #ifdef _WIN32
+/* a look at the queue that leaves the message there, and one that takes it */
+#define PORT_SYSTEM_LEAVE 0
+#define PORT_SYSTEM_REMOVE 1
 extern const struct port_window_backend port_window_system_backend;
 struct port_system_rect;
 /* Return 1 if the two Windows rectangles have the same four edges. */

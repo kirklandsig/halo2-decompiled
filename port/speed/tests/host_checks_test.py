@@ -26,6 +26,15 @@ class HostChecks(unittest.TestCase):
         self.assertEqual(str(error.exception),
                          "speed test: --arm: missing: qemu-aarch64 (port/compat/not_x86/README.md names the packages)")
 
+    def test_missing_sample_program(self):
+        """Both tables stop after the compiler reports failure, even when the failure is cached."""
+        runner = runpy.run_path(str(SPEED / "test.py"))
+        sampled = runner["sampled"]
+        with patch.object(sampled, "KNOWN", {}), patch.object(sampled, "compiled", return_value=None) as build:
+            runner["run_table"].main_table()
+            runner["other_tables"].lines()
+        build.assert_called_once()
+
     def run_card(self, body):
         """Build and run a native check against the quiet card in the same translation unit."""
         source = r"""
@@ -56,7 +65,7 @@ int main(void)
 	assert(vkCreateComputePipelines(NULL, 0, 2, NULL, NULL, handles) == VK_SUCCESS);
 	assert(vkCreateGraphicsPipelines(NULL, 0, 2, NULL, NULL, handles + 2) == VK_SUCCESS);
 	for (unsigned i = 0; i < 4; i++)
-		assert(handles[i] == 0x1000 + 16 * (i + 1));
+		assert(handles[i] == HANDLE_BASE + HANDLE_STEP * (i + 1));
 	assert(!handles[4]);
 	assert(made[AT_vkCreateGraphicsPipelines] == 2);
 	assert(made[AT_vkCreateComputePipelines] == 1);

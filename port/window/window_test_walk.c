@@ -613,11 +613,6 @@ static struct
 	int left_y;
 	unsigned buttons;
 } pad;
-#define MIN_RUNNING_STICK 32000 /* allow a little less than the full travel of 32767 */
-#define PAD_A 0             /* of the eight analog buttons */
-#define PAD_RIGHT_TRIGGER 7
-#define PAD_START 0x10      /* bits of the others */
-#define PAD_LEFT_STICK 0x40 /* the left stick pressed */
 static int pad_read = 1; /* since the last state was given */
 static void (PORT_HOST_CALL *before_read)(int port);
 static pthread_mutex_t pad_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -801,25 +796,16 @@ static int broken(const char *rule)
 	return 0;
 }
 
+#include "window_test_walk_pad.h"
+
 /* Return 1 if the gamepad matches the input the game should see.
    Losing focus or starting a move or resize clears the expected input,
    even for keys still down. The stick goes to 32767. The walk key
    pushes it only part of the way. */
 static int input_rules(void)
 {
-	if ((pad.left_y > 0) != want[WALK_ON])
-		return broken(want[WALK_ON] ? "W is held and the game does not walk" : "W is up and the game walks on");
-	if (want[WALK_ON] && (pad.left_y < MIN_RUNNING_STICK) != want[SLOW])
-		return broken(want[SLOW] ? "the walk key is held and the game runs" : "the walk key is up and the game walks slowly");
-	if ((pad.analog[PAD_A] == 255) != want[JUMP])
-		return broken("space and the game's A differ");
-	if (((pad.buttons & PAD_LEFT_STICK) != 0) != want[CROUCH])
-		return broken("control and the left stick's press differ");
-	if (((pad.buttons & PAD_START) != 0) != want[START])
-		return broken("escape and the game's start differ");
-	if ((pad.analog[PAD_RIGHT_TRIGGER] == 255) != want_shot)
-		return broken(want_shot ? "the left button is held and nothing shoots" : "the left button is up and the game shoots on");
-	return 1;
+	return check_walk_pad(want, want_shot, want[SLOW] ?
+		"the walk key is held and the game runs" : "the walk key is up and the game walks slowly");
 }
 
 /* With the focus the pointer is hidden and held in the window's inside (not looked at while the

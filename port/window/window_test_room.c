@@ -19,6 +19,7 @@
 #include "../platform/game_address.h"
 #include "../compat/symbol_names.h"
 #include "window_backend.h"
+#include "window_test_game.h"
 
 #ifdef _WIN32
 enum { MEM_RESERVE = 0x2000, PAGE_NOACCESS = 1, MEM_RELEASE = 0x8000 };
@@ -31,23 +32,19 @@ __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, 
 /* Offsets in the simulated game records read by window_room.c. */
 enum
 {
-	GAME_MODE_OFFSET = 8, COOPERATIVE_OFFSET = 0x134, QUIT_OFFSET = 0x49,
+	COOPERATIVE_OFFSET = 0x134,
 	SESSION_A_OFFSET = 0x34, SESSION_B_OFFSET = 0x3c, SESSION_STATE_OFFSET = 0x741c
 };
-enum { BEFORE_PLAY, CAMPAIGN, MULTIPLAYER, MENUS };
 
 /* window_room.c treats every nonzero session state as active.
    Exercise both a peer and the host (e_network_session_state). */
 enum { SESSION_NONE = 0, SESSION_ESTABLISHED = 3, SESSION_HOSTING = 5 };
 
-static unsigned char options[0x200];
 volatile port_game_address test_options __asm__("?g_current_game@@3PAUs_current_game@@A");
-unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
 /* In time_record, byte 0 says a map is loaded, byte 1 says the game
    is paused, and the update count starts at offset 8. */
 static unsigned char time_record[16];
 volatile port_game_address test_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
-#define QUIT test_requests[QUIT_OFFSET]
 
 /* The session manager holds two session addresses. join() sets up
    session_a. test_leave() records the request, and frames() clears
@@ -125,11 +122,6 @@ static int eat(unsigned megabytes)
 	while (take(megabytes))
 		n++;
 	return n;
-}
-
-static void play(int mode)
-{
-	memcpy(options + GAME_MODE_OFFSET, &mode, sizeof(mode));
 }
 
 /* so many seconds of frames, ten a second */

@@ -53,6 +53,7 @@ def joined_draws():
     check(what + " joined in the queue, half of them given by their corners: the same colours, depths and copies as apart and "
           "written out, in nine forms",
           *right(runs, "60 scenes, 24000 draws, "))
+    # The first seven forms join over half the draws. Only the first six must agree on the count.
     joined = [r.numbers[2] if len(r.numbers) > 2 else -1 for r in runs]
     check(what + ": over half of them joined, the same ones each time; none without the queue or under its check",
           min(joined[:7]) > 12000 and len(set(joined[:6])) == 1 and joined[7:] == [0, 0], joined)
@@ -82,6 +83,8 @@ def waiting_bands():
           ok and [r.numbers[0] for r in runs] == [scenes for scenes, _ in forms], bad)
     # scenes, draws, behind an earlier one, behind some rows, opened, sleeps, called, the second thread's waits, wrong
     numbers = [r.numbers for r in runs]
+    # All forms must open bands and record waits by the second thread. The first eleven
+    # wait for individual rows too. The last two must report no row waits.
     check(what + ": draws behind an earlier one and behind some rows in every form, and bands opened after",
           ok and all(n[2] > 10 * n[0] and n[4] > 50 * n[0] and n[7] > n[0] for n in numbers) and
           [n[3] == 0 for n in numbers] == [False] * 11 + [True] * 2, numbers)
