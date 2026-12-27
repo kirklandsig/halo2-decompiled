@@ -45,7 +45,7 @@ static inline s_player_datum *simulation_player_at_index(s_record_pool *pool, lo
 	return result;
 }
 
-// Frees the slot of the player of an update, if the key matches and the player has left the game.
+// Frees the slot of a departed player. Returns true if the key matched and the slot was freed.
 // @retail 0x850c0
 bool simulation_player_remove_if_left(const s_simulation_player_identity *identity)
 {
@@ -255,7 +255,7 @@ dword simulation_player_collection_get_active_mask(const s_simulation_player_col
 	return mask;
 }
 
-// Marks the player of an update as having left the game, if the key matches and the player is still in it.
+// Marks a player as having left the game. Returns true if the key matched a player still in the game.
 // @retail 0x84f30
 bool simulation_player_leave_if_present(const s_simulation_player_identity *identity)
 {
@@ -307,8 +307,9 @@ bool simulation_player_swap_slots(const s_simulation_player_update *update)
 	return result;
 }
 
-// Applies new settings to a player, if the slot still holds the player named by the key. The update is read through a pointer
-// to the parameter to match the original's code.
+// Applies new settings and returns true if the slot still holds the player named by the key.
+// The update carries the settings as 32-bit words. The update is read through a pointer to the
+// parameter to match the original's code.
 // @retail 0x854c0
 bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update)
 {
@@ -339,13 +340,18 @@ struct s_player_creation_record
 	s_machine_address machine;
 	t_player_key id; /* the player's key */
 	byte unknown1a[2];
-	dword configuration[sizeof(s_player_settings_block) / sizeof(dword)];
+	union
+	{
+		dword configuration[k_player_configuration_words];
+		s_player_settings_block settings;
+	};
 	byte loadouts[k_loadout_representation_count * sizeof(s_player_loadout)];
 };
 #pragma pack(pop)
 
 CHECK_SIZE(s_player_creation_record, sizeof(s_session_player));
 CHECK_OFFSET(s_player_creation_record, configuration, 0x1c);
+CHECK_OFFSET(s_player_creation_record, settings, 0x1c);
 
 // Sets the team of a player who is added or readmitted. NONE, for a player without a team, stays. In a team game the team is
 // clamped to the valid range. Otherwise the player's slot is the team, so that each player has a separate one.
@@ -455,7 +461,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 	}
 	memcpy(record.id, update->key, sizeof(record.id));
 	memcpy(record.configuration, update->configuration, sizeof(record.configuration));
-	creation_record_set_team(&((s_player_settings_block *)record.configuration)->team_index, update);
+	creation_record_set_team(&record.settings.team_index, update);
 
 	// Reuse an occupied slot only for its returning player.
 	if (!existing)

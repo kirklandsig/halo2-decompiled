@@ -27,7 +27,7 @@ struct s_simulation_distribution_view
 struct s_simulation_world_view
 {
 	byte owner_address[sizeof(void *)];
-	s_simulation_distribution_view *database;
+	s_simulation_distribution_view *distribution;
 };
 
 /* Address of the network's s_simulation_definition_registry, or zero after simulation disposal. */

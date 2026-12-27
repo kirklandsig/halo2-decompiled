@@ -25,7 +25,7 @@
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
 
-/* What a sound asks of its channel: gain, routing and pitch, in cents. This is the start of
+/* A sound specifies gain in decibels, routing and pitch in cents. This is the start of
    s_looping_channel_properties in looping_sounds.cpp, with the gains as s_decibels. The effect playback that
    follows it there comes to the driver as a parameter of its own. */
 struct s_looping_channel_properties
@@ -68,7 +68,8 @@ enum
 	_channel_is_source_mixed_flag = 0x20
 };
 
-/* a channel's stream (s_sound_stream), with the pitch and levels that it was last given */
+/* The channel reads s_sound_stream through this layout to see the last pitch and levels as
+   device steps and decibels. */
 struct s_sound_channel
 {
 	byte voice_index;
@@ -106,7 +107,9 @@ CHECK_OFFSET(s_sound_channel, flags, 3);
 CHECK_OFFSET(s_sound_channel, pitch, 8);
 CHECK_LAYOUT(sizeof(s_sound_channel) == sizeof(s_sound_stream));
 
-/* the effect sends (c_sound_effects in sound_stream_codecs.cpp), with the methods that a channel uses */
+/* A send routes sound to a mix bin, a speaker or effect input. These are the methods of
+   c_sound_effects in sound_stream_codecs.cpp that a channel uses. add_sends always uses all four
+   corner speaker gains, regardless of the surround setting passed in its second argument. */
 class c_channel_effects_view
 {
 public:
@@ -116,7 +119,7 @@ public:
 	virtual void add_effect_sends(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
 	virtual void add_send(long mixbin, long channel_type, s_decibels gain, s_mixbin_settings *mixbins) = 0;
 	virtual void add_source_mixbins(s_looping_channel_properties const *source, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
-	virtual void add_sends(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins) = 0;
+	virtual void add_sends(s_sound_send_parameters *parameters, bool unused, long channel_type, s_mixbin_settings *mixbins) = 0;
 };
 
 /* Silence for a gain below the floor; a second constant beside g_sound_silence_db, to match the original's code. */
@@ -124,7 +127,8 @@ extern s_decibel_constant const g_sound_driver_channel_silence = { k_sound_silen
 
 #define CHANNEL_EFFECTS() ((c_channel_effects_view *)SOUND_DRIVER_GLOBALS->effects)
 
-/* how far apart two levels are */
+/* Returns the absolute change in decibels. Unlike decibels_change below, this form takes the
+   previous level first and passes the difference straight to fabs. */
 PRIVATE inline real decibels_distance(real previous, real requested)
 {
 	return (real)fabs(requested - previous);
@@ -383,7 +387,8 @@ void sound_driver_channel_update(long channel_index, s_looping_channel_propertie
 		}
 	}
 
-	// Filter and effect changes can arrive even when pitch and gain stay fixed.
+	// Filter and effect changes can arrive even when pitch and gain stay fixed. The driver reads
+	// s_looping_effect_playback as s_sound_channel_parameters.
 	sound_driver_apply_channel_effects(channel_index, (s_sound_channel_parameters const *)effects, false);
 }
 

@@ -6,7 +6,8 @@
 // the ticks since. In a distributed game the machines exchange entities, events and controls.
 // Start at simulation_view_open_channel for the connection, handle_establishment for the handshake,
 // simulation_view_start_sending_state for the saved game and simulation_view_send_update for ticks. Game results
-// leave the host in simulation_view_baseline_send and reach the client in baseline_update.
+// leave the host in simulation_view_baseline_send and reach the client in baseline_update. Each end keeps
+// a snapshot of the last results (the baseline) so the host can send just the changes.
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -352,7 +353,7 @@ void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, b
 }
 
 /* Tells whether the view has a connection and is established, as c_simulation_view::established does.
-   Global optimization is off for this copy to match the original's code. */
+   The view stores the bool as a byte. Global optimization is off for this copy to match the original's code. */
 #pragma optimize("g", off)
 static __forceinline bool simulation_view_is_established(const c_simulation_view *view)
 {
@@ -939,7 +940,7 @@ static inline void view_buffer_read(c_simulation_view *view, long count, void *d
 }
 
 // Compresses the saved game into destination and returns true if all chunks fit in the client's join queue.
-// The final empty chunk tells the client the total compressed size.
+// The final empty chunk must fit too. Its offset tells the client the total compressed size.
 // Returns false if the save cannot be compressed into capacity bytes or the queue is full.
 // @retail 0x86800
 bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, dword source_size, byte *destination)
@@ -1064,7 +1065,7 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
 
 // Returns true if both the header and the encoded tick enter the queue behind the saved game.
 // The client uses these ticks to catch up after loading the save.
-// Returns false if encoding fails or the queue fills up. A full queue can leave a header without its tick.
+// The encoder always reports success, even on overflow. A full queue can leave a header without its tick.
 // @retail 0x869a0
 bool simulation_view_queue_update(c_simulation_view *view, void *block)
 {

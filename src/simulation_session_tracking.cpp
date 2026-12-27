@@ -1,9 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* The simulation watcher (g_simulation_session_tracker), which follows the machines and players of the
-   network session for the simulation world. It turns changes in the session into player updates, makes and
-   releases the views of the other machines, and lets the world take the role of host or client that the
-   session gives it. It also tells the joining screen how far this machine has got, and finds the machines and
-   players again after a game state is loaded. Start at simulation_watcher_update, at the end. */
+/* The simulation watcher (g_simulation_session_tracker) follows the machines and players of the network session
+   for the simulation world. It turns changes in the session into player updates, makes and releases views
+   of remote machines and lets the world take the role of host or client that the session gives it.
+   Each view tracks one connection. The watcher also tells the joining screen how far this machine has got,
+   and finds the machines and players again after a game state is loaded.
+   Start at simulation_watcher_update, at the end. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -42,7 +43,8 @@ CHECK_OFFSET(XNADDR, abEnet, 0xa);
 CHECK_OFFSET(s_network_observer, owners, 0x14);
 CHECK_SIZE(s_network_observer_owner, 0x24);
 
-/* Returns the session's list of machines and players, or null while the session is unused or has no list yet. */
+/* Returns the session's list of machines and players, or null while the session is unused or has no list yet.
+   The session stores the list inline starting at membership_version. */
 static inline s_network_session_membership *watcher_session_membership(c_network_game_session *session)
 {
 	s_network_session_membership *result = 0;
@@ -59,7 +61,8 @@ static inline void simulation_world_set_local_address(c_simulation_world_state *
 }
 
 // Sets up the watcher's machine list and identifies the local machine from the session or the game options.
-// Session machine addresses come from the Ethernet field of XNADDR.
+// Session machine addresses come from the Ethernet field of XNADDR. The watcher stores the array of
+// six-byte addresses as 32-bit words for copying the whole list.
 // @retail 0x83000
 void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 {
@@ -339,7 +342,7 @@ void simulation_player_collection_find_slot(const s_simulation_player_collection
 	for (; slot_index < k_player_control_count; slot_index++)
 	{
 		const s_simulation_owner_player *player = &collection->players[slot_index];
-		if ((player_mask & (1 << slot_index)) && player->has_left_game && !memcmp(player, key, sizeof(t_player_key)))
+		if ((player_mask & (1 << slot_index)) && player->has_left_game && !memcmp(player->key, key, sizeof(t_player_key)))
 			returning_player_slot = slot_index;
 	}
 	if (returning_player_slot == player_index)

@@ -81,31 +81,21 @@ struct s_object_view
 	byte map_item_index; /* 0xff for no scenario equipment */
 	byte unknownb0[0xd4 - 0xb0];
 	long network_entity_index;
-	byte smoothing_flags; /* bit 0 enables the saved pose */
+	byte smoothing_flags; /* bit 0 lets the displayed pose catch up gradually after a correction */
 	byte unknownd9[0x10a - 0xd9];
 	/* Of the vitality flags, only body_depleted is tested through this view. */
-	word flag0 : 1;
-	word flag1 : 1;
+	word : 2;
 	word body_depleted : 1;
-	word flag3 : 1;
-	word flag4 : 1;
-	word flag5 : 1;
-	word flag6 : 1;
-	word flag7 : 1;
-	word flag8 : 1;
-	word flag9 : 1;
-	word flag10 : 1;
-	word flag11 : 1;
-	word flag12 : 1;
-	word flag13 : 1;
-	word flag14 : 1;
-	word flag15 : 1;
+	word : 13;
 };
+
+CHECK_OFFSET(s_object_view, network_entity_index, 0xd4);
+CHECK_SIZE(s_object_view, 0x10c);
 
 /* An entry of g_object_headers, as the simulation reads it. The first byte of type_and_cluster gives the object type. */
 struct s_simulation_object_header
 {
-	byte identifier[sizeof(short)]; /* salt of the object datum */
+	byte identifier[sizeof(short)]; /* salt distinguishes successive objects in this slot */
 	byte flags;
 	byte type_and_cluster[k_object_header_type_and_cluster_bytes];
 	s_object_view *object;
@@ -113,9 +103,10 @@ struct s_simulation_object_header
 
 /* The creation data of an object in full length. The entity stores the scenario placement (NONE for a new object),
    definition, map item and emblem.
-   The remaining bytes depend on the type. Vehicles and generic objects carry a model variant name,
-   turrets the mount's entity identifier, and projectiles the firing player, target, marker and flags.
-   Three records have only the bytes that a type needs: s_item_creation_data and s_object_creation_data below, and
+   The remaining bytes depend on the type. Units carry appearance and team (s_unit_entity_state),
+   vehicles and generic objects a model variant name, turrets the mount's entity identifier,
+   and projectiles the firing player, target, marker and flags.
+   Shorter records include s_item_creation_data and s_object_creation_data below, and
    s_projectile_creation_data in item_and_device_entities.h. */
 struct s_entity_info
 {
@@ -274,8 +265,10 @@ CHECK_OFFSET(s_unit_entity_update, camouflage_fade_rate, 0xf4);
 class c_object_type_definition
 {
 public:
-	/* The base type returns zero for the type number and a null name. Concrete object types supply their own.
-	   The update field count gives the number of presence bits. The mask selects the fields that can accompany creation. */
+	/* The base returns zero and a null name. Zero is a placeholder here, although it names Slayer globals
+	   in the entity table. Concrete object types supply their own number and name.
+	   The update field count gives the number of presence bits, one per field that can follow.
+	   The mask selects the fields that can accompany creation. */
 	virtual long get_entity_type() { return 0; }
 	virtual const char *get_name() { return 0; }
 	virtual long get_state_size();
@@ -505,9 +498,9 @@ void __fastcall simulation_weapon_mark_ammunition_changed(long weapon_index);
    player_out was supplied. */
 bool __fastcall simulation_unit_get_controlling_player(long unit_index, long fallback_seat, long *player_out);
 
-/* Returns true on a client if a local player controls the unit. The lookup replaces the unit index
-   with the player index and uses the same fallback seat as simulation_unit_get_controlling_player. */
-bool __fastcall simulation_unit_is_local_on_client(long unit_or_player_index, long fallback_seat);
+/* Returns true on a distributed client if the object is a unit under local player control. The lookup
+   replaces the unit index with the player index. The fallback seat works as in simulation_unit_get_controlling_player. */
+bool __fastcall simulation_unit_is_local_on_client(long object_index, long fallback_seat);
 
 /* Returns true for a biped that a network correction must not steer: one that plays a death animation, that was hit in a
    lethal region (_unit_hit_lethal_region_bit) or whose body is depleted while biped_is_airborne returns false. An immediate position

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Network games use these methods of c_unit_type to create bipeds and keep their state in sync.
-   Creation data carries appearance and team. Updates add control, seating, aim, equipment and camouflage
-   to the common object fields. c_unit_type::collect_object_changes in simulation_unit_events.cpp collects the changes.
+   The creation methods receive an s_entity_info whose type-specific bytes hold the appearance and team
+   of an s_unit_entity_state. Updates add control, seating, aim, equipment and camouflage to the common
+   object fields. c_unit_type::collect_object_changes in simulation_unit_events.cpp collects the changes.
    Start with write_update on the machine that owns the unit, then read_update and apply_fields_to_object on the
    others. place_object creates the unit from the data that write_creation_data sent. */
 
@@ -248,7 +249,7 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 	{
 		if (bitstream_read_flag(stream))
 		{
-			// Reassemble the parent identifier from its index and salt.
+			// The parent identifier combines a slot index with a salt that distinguishes successive uses of the slot.
 			long entity_index = bitstream_read_number(stream, k_entity_index_bits);
 			update->vehicle_entity_index =
 				((byte)bitstream_read_number(stream, k_entity_salt_bits) << k_entity_salt_shift) | entity_index;
@@ -476,7 +477,8 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 			slot_index = 0;
 			do
 			{
-				// The loaded_round_count and the reserve_round_count right after it.
+				// The loaded count immediately precedes the reserve count. This pointer into the record
+				// keeps the original address calculation for the loaded rounds.
 				short const *round_counts = &update->weapons[slot_index].loaded_round_count;
 				if (flags_writer_begin(&writer, slot_index + k_unit_first_weapon_type_field, "weapon-type-exists"))
 				{
@@ -487,6 +489,7 @@ bool c_unit_type::write_update(long is_creation, long requested_flags, dword *wr
 				if (flags_writer_begin(&writer, slot_index + k_unit_first_weapon_state_field, "weapon-state-exists"))
 				{
 					unit_update_write_checked(stream, round_counts[0], k_loaded_round_bits);
+					// This form stands to match the original's code.
 					unit_update_write_checked(stream, round_counts[1], k_reserve_round_bits);
 					stream_write_scaled_real(stream, update->weapons[slot_index].battery_used_fraction,
 						k_seven_bit_fraction_scale, k_seven_bit_fraction_bits);
@@ -574,7 +577,7 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 		armed_unit->weapon_set_version = armed_unit->weapon_selection_version;
 	}
 
-	// Accept an empty slot or a valid weapon definition.
+	// Accept an empty slot or a valid weapon definition. The replacement takes the packed loadout as a dword.
 	long slot_index = 0;
 	dword definition_flag;
 	do
@@ -596,7 +599,7 @@ void c_unit_type::apply_fields_to_object(long object_index, long flags, long sta
 		++slot_index;
 	} while ((dword)slot_index < k_unit_weapon_slot_count);
 
-	// Restore the inventory for both grenade types.
+	// The two grenade counts arrive as unsigned bytes. The unit stores them in a char array.
 	if (update_flags & k_unit_update_grenades)
 	{
 		s_unit_record *grenade_carrier = (s_unit_record *)OBJECT_DATUM_AT(object_index);

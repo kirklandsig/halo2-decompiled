@@ -61,7 +61,7 @@ static inline long simulation_entity_get_object_index(long entity_index)
 	if (entity_index != NONE)
 	{
 		s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-		s_simulation_entity *entity = simulation_entity_try_get(&world->database->table, entity_index);
+		s_simulation_entity *entity = simulation_entity_try_get(&world->distribution->table, entity_index);
 		if (entity)
 		{
 			if (((s_entity_definitions *)g_simulation_definition_registry)->definitions[entity->handler_index]->has_live_object(

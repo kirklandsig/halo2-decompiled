@@ -765,7 +765,7 @@ void simulation_event_send_surface_damage(long instance_index, long breakable_in
 		else
 			message.no_direction = true;
 		message.origin.xyz = damage_event->origin;
-		memcpy(message.payload, &damage_event->location, sizeof(message.payload));
+		memcpy(message.location_bytes, &damage_event->location, sizeof(message.location_bytes));
 		simulation_event_send_excluding_player(NONE, _simulation_event_surface_damage, 0, 0, sizeof(message), &message,
 			g_network_configuration.simulation_event_settings[_simulation_event_surface_damage].send_timeout);
 	}

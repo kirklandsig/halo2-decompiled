@@ -1622,7 +1622,7 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 		if (target_entity != NONE)
 		{
 			s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-			s_simulation_entity *entity = simulation_entity_try_get(&world->database->table, target_entity);
+			s_simulation_entity *entity = simulation_entity_try_get(&world->distribution->table, target_entity);
 			if (entity && entity->object_index != NONE)
 			{
 				s_projectile_target request;
