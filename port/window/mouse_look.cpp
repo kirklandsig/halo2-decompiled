@@ -1,8 +1,9 @@
-/* port/window/mouse_look.cpp: aiming with the mouse itself, the half that
-   knows the game (HALO2_PORT_WINDOW_MOUSE_AIM=1; docs/mouse_aim.md, "Aiming with
-   the mouse itself"). window_player.c adds up the mouse's motion between two of
-   the game's reads. Here that motion becomes a part of the turn of the picture
-   that the read was for, under the game's own rules for when a player may turn.
+/* port/window/mouse_look.cpp: turning the view by an angle, with the mouse
+   itself (HALO2_PORT_WINDOW_MOUSE_AIM=1; docs/mouse_aim.md) or by tilting a phone
+   (HALO2_PORT_TILT_AIM; port/android/host/tilt.c), the half that knows the game.
+   window_player.c adds up the mouse's motion between two of the game's reads, and
+   tilt.c the phone's. Here that becomes a part of the turn of the picture that
+   the read was for, under the game's own rules for when a player may turn.
 
    The game's source calls the two functions at the end (include/mouse_aim.h).
    The file is built as a game file is, so it uses the game's own records. */
@@ -17,6 +18,7 @@
 #include "unit_record.h"
 #include "unit_view_scaling.h"
 #include "window.h"
+#include "../runtime/host_input.h"
 #include <string.h>
 
 /* the players' rules in the globals tag, as far as they are read here */
@@ -61,6 +63,12 @@ static bool mouse_look_is_inverted(long gamepad_index)
 		(preferences.is_flight_look_inverted && input_is_using_flight_controls(gamepad_index));
 }
 
+/* the player's zoom level, or NONE */
+static short mouse_look_zoom_level(s_player_datum const *player)
+{
+	return player->unit_index == NONE ? NONE : g_player_control_globals->entries[player->user_index].desired_zoom_level;
+}
+
 /* What part of the turn is left, as for the sticks: zoomed, the turn is as much
    smaller as the picture is magnified, and being stunned slows it. */
 static real mouse_look_turn_scale(s_player_datum const *player)
@@ -69,7 +77,7 @@ static real mouse_look_turn_scale(s_player_datum const *player)
 		return 1.0f;
 
 	real scale = 1.0f;
-	short zoom_level = g_player_control_globals->entries[player->user_index].desired_zoom_level;
+	short zoom_level = mouse_look_zoom_level(player);
 	if (zoom_level != NONE)
 		scale /= unit_zoom_level_scale(player->unit_index, zoom_level);
 
@@ -79,35 +87,18 @@ static real mouse_look_turn_scale(s_player_datum const *player)
 	return scale * (1.0f - stun_slowing);
 }
 
-bool port_mouse_aims(long player_index)
+/* Adds a turn of the player's hand to the turn of a picture, all in radians.
+   A script may block it or wait for it. inverted turns the view up as the hand
+   goes down. */
+static void mouse_look_add_turn(s_player_datum const *player, real right, real down, bool inverted,
+	real *yaw_delta, real *pitch_delta)
 {
-	/* (a player of another PC has no user here) */
-	return player_index != NONE && mouse_look_player(player_index)->user_index != NONE &&
-		port_window_mouse_aims(mouse_look_player(player_index)->controller_index);
-}
-
-void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
-{
-	if (!port_mouse_aims(player_index))
-		return;
-
-	s_player_datum const *player = mouse_look_player(player_index);
-	real right, down;
-	port_window_mouse_turn(&right, &down);
-
-	/* a script holds the view still, or the game stands in a pause: the
-	   sticks turn nothing then either (player_control_read_gamepad).
-	   The mouse's turn is spent even then. */
-	if ((g_player_control_globals->look_restrictions & k_restrict_look) ||
-		(g_game_time_globals->active && g_game_time_globals->is_paused))
-		return;
-
 	real scale = mouse_look_turn_scale(player);
 	s_player_input_sample_view look;
 	memset(&look, 0, sizeof(look));
 	look.yaw_delta = -right * scale;
 	look.uninverted_pitch = -down * scale;
-	look.pitch_delta = mouse_look_is_inverted(player->controller_index) ? -look.uninverted_pitch : look.uninverted_pitch;
+	look.pitch_delta = inverted ? -look.uninverted_pitch : look.uninverted_pitch;
 
 	/* The scripts' part: a lesson waits until the player has looked up, and a
 	   scene may allow one direction alone. The game's function also lets go of
@@ -120,4 +111,40 @@ void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 
 	*yaw_delta += look.yaw_delta;
 	*pitch_delta += look.pitch_delta;
+}
+
+/* whether this is a player of this machine: one of another PC has no user here */
+static bool mouse_look_is_local(long player_index)
+{
+	return player_index != NONE && mouse_look_player(player_index)->user_index != NONE;
+}
+
+bool port_mouse_aims(long player_index)
+{
+	return mouse_look_is_local(player_index) && port_window_mouse_aims(mouse_look_player(player_index)->controller_index);
+}
+
+void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
+{
+	if (!mouse_look_is_local(player_index))
+		return;
+
+	/* a script holds the view still, or the game stands in a pause: the
+	   sticks turn nothing then either (player_control_read_gamepad).
+	   The mouse's turn and the phone's are spent even then. */
+	bool may_turn = !(g_player_control_globals->look_restrictions & k_restrict_look) &&
+		!(g_game_time_globals->active && g_game_time_globals->is_paused);
+	s_player_datum const *player = mouse_look_player(player_index);
+	real right, down;
+	if (port_mouse_aims(player_index))
+	{
+		port_window_mouse_turn(&right, &down);
+		if (may_turn)
+			mouse_look_add_turn(player, right, down, mouse_look_is_inverted(player->controller_index), yaw_delta, pitch_delta);
+	}
+
+	/* The phone's own settings say which way it turns the view. The look
+	   inversion of the game's menu is the stick's and does not count. */
+	if (port_gamepad_tilt(player->controller_index, may_turn, mouse_look_zoom_level(player) != NONE, &right, &down))
+		mouse_look_add_turn(player, right, down, false, yaw_delta, pitch_delta);
 }

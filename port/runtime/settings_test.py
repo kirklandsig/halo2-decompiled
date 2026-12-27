@@ -49,12 +49,14 @@ NAME = re.compile(BEGINNINGS + r"[A-Z0-9_]*[A-Z0-9]")
 # names for one test program each, explained where they are used
 TESTS_OWN = ("HALO2_PORT_TEST_",)
 # all a player's settings file may have: the player's files, a window or the full screen, the wide picture (a setting of
-# the console's own), full detail in split screen, which card, sound device, gamepad and network, the keys, how many play
-# a campaign on one screen, the log. Whatever else changes the picture, the sound or the play is not among them
+# the console's own), full detail in split screen, which card, sound device, gamepad and network, the keys, aiming by
+# tilting a phone, how many play a campaign on one screen, the log. Whatever else changes the picture, the sound or the
+# play is not among them
 PLAYERS = {"HALO2_PORT_" + name for name in (
     "DRIVE_D XBE ROOT DRIVE_U DRIVE_Z WINDOW_FULLSCREEN WIDESCREEN SPLIT_SCREEN_DETAIL GRAPHICS VULKAN_DEVICE "
     "SOUND_OUTPUT SOUND_ALSA_DEVICE WINDOW_MOUSE WINDOW_MOUSE_AIM WINDOW_FULLSCREEN_KEY WINDOW_MAP WINDOW_MAP_FILE "
-    "WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_MAP GAMEPAD_MAP_FILE CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
+    "WINDOW_PLAYER GAMEPADS GAMEPAD_SWAP_XY GAMEPAD_MAP GAMEPAD_MAP_FILE TILT_AIM TILT_AIM_SPEED "
+    "TILT_AIM_INVERT_HORIZONTAL TILT_AIM_INVERT_VERTICAL CAMPAIGN_PLAYERS LOG LOG_MB").split()} | {
         "PORT_ONLINE_HEADSET", "PORT_ONLINE_HEADSET_MICROPHONE", "PORT_ONLINE_HEADSET_EARPIECE", "PORT_ONLINE_ADDRESS",
         "PORT_ONLINE_BROADCAST"}
 # the page with every setting, below port/, and its parts with a table made from settings_table.h: whether those are the player's

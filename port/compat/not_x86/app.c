@@ -5,6 +5,7 @@
    The Android calls at the end handle gamepads, taps during films and controller vibration. */
 #define _GNU_SOURCE
 #include "app_internal.h"
+#include <math.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -154,6 +155,17 @@ struct port_progress port_status(void)
 	return progress;
 }
 
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+/* Forgets the phone's turn, so that none from before a pause or in it moves the view afterwards.
+   The game asks for the next one itself. */
+static void forget_tilt(void)
+{
+	pthread_mutex_lock(&app.input);
+	app.tilt = (struct port_tilt_turn){0};
+	pthread_mutex_unlock(&app.input);
+}
+#endif
+
 /* Requests a pause or a resume and waits for the game to acknowledge it,
    a stop request or the end of the game.
    The game acknowledges a pause at a frame boundary. The host serializes control calls. */
@@ -171,6 +183,9 @@ static int set_paused(int pause)
 		pthread_cond_wait(&app.changed, &app.lock);
 	int result = app.stop || app.progress.state == PORT_ENDED ? -1 : 0;
 	pthread_mutex_unlock(&app.lock);
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	forget_tilt();
+#endif
 	return result;
 }
 
@@ -204,6 +219,7 @@ int port_stop(void)
 			return -1;
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 		port_window(NULL);
+		forget_tilt();
 		pthread_mutex_lock(&app.input);
 		memset(app.pads, 0, sizeof(app.pads));
 		app.film = app.tap = 0;
@@ -260,6 +276,27 @@ int port_film(int tap)
 		app.tap = 1;
 	pthread_mutex_unlock(&app.input);
 	return film;
+}
+
+/* The game stopped asking for the phone's turn when it has not done so for this long: it shows a menu or a film,
+   or loads a level. */
+#define TILT_WANTED_NS 500000000u
+
+int port_tilt(float right, float down)
+{
+	uint64_t now = port_monotonic_ns();
+	pthread_mutex_lock(&app.input);
+	if (app.tilt.asked)
+		app.tilt.asked_at = now;
+	app.tilt.asked = 0;
+	int wanted = app.tilt.asked_at && now - app.tilt.asked_at <= TILT_WANTED_NS;
+	if (wanted && isfinite(right) && isfinite(down))
+	{
+		app.tilt.right += right;
+		app.tilt.down += down;
+	}
+	pthread_mutex_unlock(&app.input);
+	return wanted;
 }
 
 struct port_motors port_rumble(unsigned slot)

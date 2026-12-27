@@ -63,7 +63,7 @@ def run_device_tests(out, common, answers):
                    "port/sound/host_output.c", "port/sound/clock_follow.c"]),
         ("preparation", [HOST + "preparation_test.c", "port/graphics/graphics_slow.c", "port/graphics/graphics_code.c",
                          "port/graphics/graphics_files.c"]),
-        ("devices", [HOST + "devices_test.c", HOST + "screen.c", HOST + "window.c", HOST + "pads.c",
+        ("devices", [HOST + "devices_test.c", HOST + "screen.c", HOST + "window.c", HOST + "pads.c", HOST + "tilt.c",
                      HERE + "/app.c", "port/runtime/input.c", "port/runtime/handles.c",
                      "port/window/window.c", *WINDOW_PARTS, "port/window/window_draw.c"])
     ):
@@ -90,10 +90,10 @@ def run_surface_test(out, common):
 def check_exports(tools, base):
     """Require exactly the ten calls the Android app expects from the game library."""
     exports = subprocess.check_output([tools / "bin/llvm-nm", "-D", "--defined-only", base / "libgame.so"], text=True)
-    calls = ("start", "status", "pause", "resume", "stop", "last", "window", "pad", "rumble", "film")
+    calls = ("start", "status", "pause", "resume", "stop", "last", "window", "pad", "rumble", "film", "tilt")
     if {line.split()[-1] for line in exports.splitlines()} != {"port_" + name for name in calls}:
         sys.exit("unexpected exports\n" + exports)
-    print("PASS ten app exports")
+    print("PASS eleven app exports")
 
 
 def compare_bionic_pictures(tools, base, out, answers):

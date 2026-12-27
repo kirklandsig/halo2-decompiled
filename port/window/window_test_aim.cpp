@@ -2,8 +2,10 @@
    mode: the made-up records of one player, and mouse_look.cpp at work on
    them. The rules for the scripts are the game's own
    (player_control_update_action_flags, linked from
-   src/player_control_view.cpp). */
+   src/player_control_view.cpp). A phone's tilt is made up too, since the
+   runtime of a PC has none. */
 
+#define port_gamepad_tilt aim_test_tilt
 #include "mouse_look.cpp"
 
 static s_player_datum g_test_player;
@@ -72,6 +74,35 @@ void aim_test_zoom(real magnification)
 {
 	g_test_control.entries[0].desired_zoom_level = 0;
 	g_test_magnification = magnification;
+}
+
+/* The turn of a phone that comes with the next picture, in radians, and whether the last picture was asked for while the
+   player was zoomed in. */
+static real g_test_tilt_right, g_test_tilt_down;
+static bool g_test_tilt_zoomed;
+
+/* Turns the phone by these angles before the next picture. */
+void aim_test_phone(real right, real down)
+{
+	g_test_tilt_right = right;
+	g_test_tilt_down = down;
+}
+
+/* Whether the game asked for the last picture's turn as that of a player who is zoomed in. */
+bool aim_test_phone_zoomed()
+{
+	return g_test_tilt_zoomed;
+}
+
+/* Stands in for port_gamepad_tilt: gives the phone's turn to the first gamepad's player, once. */
+int aim_test_tilt(int port, int may_turn, int zoomed, float *right, float *down)
+{
+	bool turns = port == 0 && may_turn && (g_test_tilt_right != 0 || g_test_tilt_down != 0);
+	*right = turns ? g_test_tilt_right : 0;
+	*down = turns ? g_test_tilt_down : 0;
+	g_test_tilt_right = g_test_tilt_down = 0;
+	g_test_tilt_zoomed = zoomed != 0;
+	return turns;
 }
 
 /* Marks the test player as a player on another PC by setting the local user index to NONE. */

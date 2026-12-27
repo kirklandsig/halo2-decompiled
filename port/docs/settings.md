@@ -68,6 +68,10 @@ put your value behind the `=` and start the game again:
 | `HALO2_PORT_GAMEPADS` | `0`: no gamepad of the PC is looked for | `1` |
 | `HALO2_PORT_GAMEPAD_SWAP_XY` | `1`: X and Y the other way round; `0`: never; unset: as each kind of pad needs it |  |
 | `HALO2_PORT_GAMEPAD_MAP`, `HALO2_PORT_GAMEPAD_MAP_FILE` | lines for a pad of another layout, in the form of SDL's list of game controllers; the same in a file |  |
+| **Aiming by tilting a phone (`android/`)** | | |
+| `HALO2_PORT_TILT_AIM` | on a phone with a gyroscope, `always`: turning the phone turns the view by the same angle, beside touch or a gamepad; `zoomed`: only while the player is zoomed in; `off`: never, and the gyroscope stays off. The app's own page, Settings, goes before these four | `off` |
+| `HALO2_PORT_TILT_AIM_SPEED` | its speed, 0.1 to 10: at `1` the view turns as far as the phone, at `2` twice as far. Zoomed in, that is as much smaller as the picture is magnified | `1` |
+| `HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL`, `HALO2_PORT_TILT_AIM_INVERT_VERTICAL` | `1`: left and right are swapped; the same for up and down. The look inversion in the game's menu does not count here | `0` |
 | **The campaign on one screen (`runtime/`)** | | |
 | `HALO2_PORT_CAMPAIGN_PLAYERS` | Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, and the computer's friends know all of them. Where a level has machines for two alone, as in the seventh level's flight, three and four wait until one of the two gets out. No later level was played to its end by more than two | `2` |
 | **The log (`runtime/`)** | | |
@@ -279,6 +283,10 @@ source alone, and its one lock keeps the threads that make shapes from working s
 | `HALO2_PORT_GAMEPADS` | `0` disables physical pads. A gamepad script takes precedence. |
 | `HALO2_PORT_GAMEPAD_SWAP_XY` | `1` exchanges X and Y. |
 | `PORT_ONLINE_ADDRESS` | Defaults to `off`. |
+
+`settings.txt` lies in the app's private folder there, which a phone does not open to its owner. The app's page
+**Settings** has the four for [aiming by tilting](../android/docs/playing.md#aim-by-tilting-the-phone). Once you have
+saved that page it goes before the file.
 
 **Which setting of the software drawing for which PC** is in
 [How fast it is today](../speed/docs/numbers.md), and

@@ -616,6 +616,18 @@ int PORT_HOST_CALL port_gamepad_seat(int port)
 	return seat;
 }
 
+int PORT_HOST_CALL port_gamepad_tilt(int port, int may_turn, int zoomed, float *right, float *down)
+{
+	*right = *down = 0;
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	extern int port_android_tilt(int may_turn, int zoomed, float *right, float *down);
+	return port == port_gamepad_seat(0) && port_android_tilt(may_turn, zoomed, right, down);
+#else
+	(void)port, (void)may_turn, (void)zoomed;
+	return 0;
+#endif
+}
+
 /* the ports of a mask as the game knows them; lock held */
 static DWORD port_input_seats_of(DWORD ports)
 {
