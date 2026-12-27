@@ -14,10 +14,7 @@
 #include "test_event.h"
 
 /* the host's own calls (Linux values) */
-extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
 extern "C" long __cdecl recv(int fd, void *data, unsigned long size, int flags);
-#define HOST_AF_UNIX 1
-#define HOST_SOCK_STREAM 1
 #define HOST_MSG_DONTWAIT 0x40
 
 /* the kernel's force-feedback effect on a 32-bit host, as far as a rumble
@@ -60,6 +57,12 @@ static struct
 	int other_uploads;       /* EVIOCSFF on any other stream (none may take rumble) */
 	host_ff_effect last;     /* the last effect uploaded, as the backend gave it */
 } g_device = {-1, -1, -1, 0, false, false, 0, 3, 0, 0, 0};
+
+/* Connects the backend and the test to opposite ends of the rumble device. */
+static void open_rumble_device()
+{
+	g_device.fd = open_event_stream(&g_device.other);
+}
 
 #ifdef HOST_IOCTL
 #define TEST_PASTE2(a, b) a##b

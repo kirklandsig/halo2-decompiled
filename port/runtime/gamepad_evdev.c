@@ -349,6 +349,7 @@ static int port_evdev_watch(void)
 #define PORT_EVDEV_RUMBLE_TICK_MS 8
 #define PORT_EVDEV_COPY_TICK_MS 20
 #define PORT_EVDEV_IDLE_TICK_MS 250
+#define PORT_EVDEV_SEARCH_MS 1000 /* interval between scans without a folder event */
 
 /* what a poll looks at: the wake pipe, the watch on the devices' folder (-1,
    which it leaves out, without one), and each gamepad with its place */
@@ -432,7 +433,7 @@ static void *port_evdev_thread(void *unused)
 	for (;;)
 	{
 		const long long now = port_monotonic_ms();
-		if (now - searched >= 1000)
+		if (now - searched >= PORT_EVDEV_SEARCH_MS)
 		{
 			port_evdev_search();
 			searched = now;
@@ -457,7 +458,7 @@ static void *port_evdev_thread(void *unused)
 		if (list.fds[1].revents)
 		{
 			port_evdev_drain(watch);
-			searched = now - 1000; /* a search at once */
+			searched = now - PORT_EVDEV_SEARCH_MS; /* a search at once */
 		}
 		port_evdev_read_all(&list);
 	}

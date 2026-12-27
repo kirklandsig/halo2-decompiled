@@ -41,6 +41,12 @@ static int port_map_button_code(const struct port_evdev_description *description
 	return -1;
 }
 
+/* A hat code is a direction switch unless its pair of axes slides. */
+static int port_map_is_hat(int code, unsigned char slides)
+{
+	return code >= ABS_HAT0X && code <= ABS_HAT3Y && !(slides >> (code - ABS_HAT0X) / 2 & 1);
+}
+
 /* Returns the device code for SDL axis N, or -1 if the device has no such
    axis. SDL axis numbers skip both axes of a direction switch. They include
    hat codes that the device uses for a sliding control. */
@@ -49,7 +55,7 @@ static int port_map_axis_code(const struct port_evdev_description *description, 
 	int code;
 	for (code = 0; code < ABS_MAX; code++)
 	{
-		if (code >= ABS_HAT0X && code <= ABS_HAT3Y && !(description->slides >> (code - ABS_HAT0X) / 2 & 1))
+		if (port_map_is_hat(code, description->slides))
 			continue;
 		if (port_bit(description->axes, code) && n-- == 0)
 			return code;
@@ -234,9 +240,15 @@ static void port_map_button(struct port_evdev_pad *pad, int target, int down)
 		pad->map_buttons &= ~(1u << target);
 }
 
+/* Clamp before narrowing because a device can report values far outside its range. */
+static int port_map_clamp(long long value)
+{
+	return value < PORT_MAP_AXIS_MIN ? PORT_MAP_AXIS_MIN : value > PORT_MAP_AXIS_MAX ? PORT_MAP_AXIS_MAX : (int)value;
+}
+
 static void port_map_axis(struct port_evdev_pad *pad, int target, int value)
 {
-	pad->map_axes[target] = (short)(value < PORT_MAP_AXIS_MIN ? PORT_MAP_AXIS_MIN : value > PORT_MAP_AXIS_MAX ? PORT_MAP_AXIS_MAX : value);
+	pad->map_axes[target] = (short)port_map_clamp(value);
 }
 
 /* puts a binding's output back at rest: a button up, an axis at 0 */
@@ -299,17 +311,16 @@ void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 	int i, value, found = -1;
 	if (code < 0 || code >= ABS_CNT)
 		return;
-	if (code >= ABS_HAT0X && code <= ABS_HAT3Y && !(pad->slides >> (code - ABS_HAT0X) / 2 & 1))
+	if (port_map_is_hat(code, pad->slides))
 	{
-		/* a hat's, that does not slide */
 		port_map_hat(pad, (code - ABS_HAT0X) / 2, (code - ABS_HAT0X) % 2, raw);
 		return;
 	}
 	range = (long long)pad->abs_maximum[code] - pad->abs_minimum[code];
 	if (range <= 0)
 		return;
-	scaled = ((long long)raw - pad->abs_minimum[code]) * 65535 / range + PORT_MAP_AXIS_MIN;
-	value = (int)(scaled < PORT_MAP_AXIS_MIN ? PORT_MAP_AXIS_MIN : scaled > PORT_MAP_AXIS_MAX ? PORT_MAP_AXIS_MAX : scaled);
+	scaled = ((long long)raw - pad->abs_minimum[code]) * (PORT_MAP_AXIS_MAX - PORT_MAP_AXIS_MIN) / range + PORT_MAP_AXIS_MIN;
+	value = port_map_clamp(scaled);
 	for (i = 0; i < pad->bind_count; i++)
 	{
 		const struct port_evdev_bind *bind = &pad->binds[i];
@@ -339,6 +350,20 @@ void port_map_abs(struct port_evdev_pad *pad, int code, int raw)
 			match->input_end < match->input_start ? value <= threshold : value >= threshold);
 	}
 	pad->axis_match[code] = (signed char)found;
+}
+
+/* Round to the nearest trigger byte. Earlier scaling may already have
+   truncated twice, so truncating again can lose a step. */
+static unsigned char port_map_trigger(short value)
+{
+	return (unsigned char)(value <= 0 ? 0 : (value * 255 + PORT_MAP_AXIS_MAX / 2) / PORT_MAP_AXIS_MAX);
+}
+
+/* Reverse SDL's positive-down Y axis for the game. Keep zero at rest
+   because a stick can be bound to buttons. */
+static short port_map_stick_y(short value)
+{
+	return (short)(value ? -1 - value : 0);
 }
 
 /* The elements as the game's state, at the same places as by the kernel's names:
@@ -376,16 +401,10 @@ void port_map_state(const struct port_evdev_pad *pad, unsigned short *buttons, u
 		analog[PORT_ANALOG_X] = analog[PORT_ANALOG_Y];
 		analog[PORT_ANALOG_Y] = x;
 	}
-	/* rounded: the axis may have been cut twice on its way here, and cutting
-	   once more can give a trigger one step too few */
-	analog[PORT_ANALOG_LEFT_TRIGGER] = (unsigned char)(pad->map_axes[PORT_MAP_LEFT_TRIGGER] <= 0 ? 0 :
-		(pad->map_axes[PORT_MAP_LEFT_TRIGGER] * 255 + PORT_MAP_AXIS_MAX / 2) / PORT_MAP_AXIS_MAX);
-	analog[PORT_ANALOG_RIGHT_TRIGGER] = (unsigned char)(pad->map_axes[PORT_MAP_RIGHT_TRIGGER] <= 0 ? 0 :
-		(pad->map_axes[PORT_MAP_RIGHT_TRIGGER] * 255 + PORT_MAP_AXIS_MAX / 2) / PORT_MAP_AXIS_MAX);
-	/* the library's y is positive down, as the kernel's; the game's up. A
-	   stick at rest stays at rest: its elements may be buttons */
+	analog[PORT_ANALOG_LEFT_TRIGGER] = port_map_trigger(pad->map_axes[PORT_MAP_LEFT_TRIGGER]);
+	analog[PORT_ANALOG_RIGHT_TRIGGER] = port_map_trigger(pad->map_axes[PORT_MAP_RIGHT_TRIGGER]);
 	sticks[0] = pad->map_axes[PORT_MAP_LEFT_X];
-	sticks[1] = (short)(pad->map_axes[PORT_MAP_LEFT_Y] ? -1 - pad->map_axes[PORT_MAP_LEFT_Y] : 0);
+	sticks[1] = port_map_stick_y(pad->map_axes[PORT_MAP_LEFT_Y]);
 	sticks[2] = pad->map_axes[PORT_MAP_RIGHT_X];
-	sticks[3] = (short)(pad->map_axes[PORT_MAP_RIGHT_Y] ? -1 - pad->map_axes[PORT_MAP_RIGHT_Y] : 0);
+	sticks[3] = port_map_stick_y(pad->map_axes[PORT_MAP_RIGHT_Y]);
 }

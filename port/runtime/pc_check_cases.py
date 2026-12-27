@@ -81,6 +81,8 @@ LOG_KEYS = "port window: map: \"lefttriger:f\" is left out: the part before the 
 LOG_KEYS_FILE = "port window: map: the file C:\\Users\\@USER@\\keys.txt cannot be read, so its keys do not count.\n"
 LOG_FAULT = "port windows: crash: exception 0xc0000005 at 0x00401000 in C:\\Users\\@USER@\n"
 
+CARD_NAME_OMITTED = "to know:Vulkan offers a graphics card: (its name is left out)."
+
 # Each case gives a name, changes to the test setup, expected messages and
 # the keys of GOOD whose passing messages must be absent.
 # The setup includes settings, changes to the test folders ("folder") and
@@ -324,13 +326,13 @@ CASES = [
     ("a graphics driver that does not come back", {"PORT_PC_CHECK_CARD": "hang", "PORT_PC_CHECK_SECONDS": "25"},
      ["This part did not come back in 25 s"], ["card"]),
     ("a card named after the user", {"PORT_PC_CHECK_CARD": "Card of @USER@"},
-     ["to know:Vulkan offers a graphics card: (its name is left out)."], []),
+     [CARD_NAME_OMITTED], []),
     ("a card named after the computer", {"PORT_PC_CHECK_CARD": "@COMPUTER@ card"},
-     ["to know:Vulkan offers a graphics card: (its name is left out)."], []),
+     [CARD_NAME_OMITTED], []),
     ("a card with an address in its name", {"PORT_PC_CHECK_CARD": "Card at 192.0.2.7"},
-     ["to know:Vulkan offers a graphics card: (its name is left out)."], []),
+     [CARD_NAME_OMITTED], []),
     ("a card with a folder in its name", {"PORT_PC_CHECK_CARD": "Card C:\\Players\\somebody"},
-     ["to know:Vulkan offers a graphics card: (its name is left out)."], []),
+     [CARD_NAME_OMITTED], []),
     ("no gamepad library", {"HALO2_PORT_GAMEPAD_LIBRARY": "port_no_such_library.dll"},
      ["Windows's gamepad library is not here"], ["pad"]),
     ("no gamepad", {"PORT_PC_CHECK_PC": "pad-none"}, ["not checked:No gamepad is plugged in or switched on."], ["pad"]),

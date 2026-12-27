@@ -558,13 +558,6 @@ static struct port_setting_value *port_value_new(const char *name, size_t length
 	return entry;
 }
 
-/* the environment's word for a setting, or NULL */
-static const char *port_given(const char *name)
-{
-	const char *value = getenv(name);
-	return value && *value ? value : NULL;
-}
-
 #define PORT_FILE_FIRST "HALO2_PORT_FILE_FIRST"
 
 /* Checks for a whole name in a list, a table entry or the settings file.
@@ -600,7 +593,7 @@ static void port_give(const char *name, const char *value)
 
 void port_settings_say(void)
 {
-	const char *before = getenv(PORT_FILE_FIRST);
+	const char *before = port_setting(PORT_FILE_FIRST);
 	const int again = port_names_have(before, PORT_SAID), beside = port_settings_beside();
 	struct port_text names = {NULL, 0, 0, 0};
 	unsigned i;
@@ -621,14 +614,15 @@ void port_settings_say(void)
 	{
 		fflush(stderr);
 		port_text_put(&names, before ? before : "");
-		port_text_put(&names, before && *before ? " " PORT_SAID : PORT_SAID);
+		port_text_put(&names, before ? " " PORT_SAID : PORT_SAID);
 		if (!names.failed)
 			port_give(PORT_FILE_FIRST, names.data);
 		free(names.data);
 	}
 	port_complaint_count = 0;
 	/* HALO2_PORT_DATA_CHECK=settings asks for the settings too */
-	if (port_given("HALO2_PORT_DATA_CHECK") && strcmp(port_given("HALO2_PORT_DATA_CHECK"), "settings") == 0)
+	const char *check = port_setting("HALO2_PORT_DATA_CHECK");
+	if (check && strcmp(check, "settings") == 0)
 		port_settings_tell();
 }
 
@@ -636,12 +630,13 @@ void port_settings_say(void)
 enum port_setting_from port_settings_from(const char *name)
 {
 	const struct port_setting_value *entry;
-	if (port_given(name) && !port_names_have(getenv(PORT_FILE_FIRST), name))
+	const int given = port_setting(name) != NULL;
+	if (given && !port_names_have(port_setting(PORT_FILE_FIRST), name))
 		return PORT_SETTING_ENVIRONMENT;
 	for (entry = port_file_values; entry; entry = entry->next)
 		if (strcmp(entry->name, name) == 0 && entry->value)
 			return PORT_SETTING_FILE;
-	return port_given(name) ? PORT_SETTING_START_FILE : PORT_SETTING_USUAL;
+	return given ? PORT_SETTING_START_FILE : PORT_SETTING_USUAL;
 }
 
 const char *port_settings_file(void)
@@ -871,7 +866,8 @@ static void port_settings_give(void)
 {
 	struct port_text names = {NULL, 0, 0, 0};
 	const struct port_setting_value *entry, *newer;
-	port_text_put(&names, getenv(PORT_FILE_FIRST) ? getenv(PORT_FILE_FIRST) : "");
+	const char *first = port_setting(PORT_FILE_FIRST);
+	port_text_put(&names, first ? first : "");
 	for (entry = port_file_values; entry; entry = entry->next)
 	{
 		for (newer = port_file_values; newer != entry && strcmp(newer->name, entry->name) != 0; newer = newer->next)
@@ -880,7 +876,7 @@ static void port_settings_give(void)
 			continue;
 		if (!port_names_have(names.data, entry->name))
 		{
-			const char *given = port_given(entry->name);
+			const char *given = port_setting(entry->name);
 			if (given && !(strcmp(entry->name, "HALO2_PORT_DRIVE_D") == 0 && strcmp(given, "ask") == 0))
 				continue;
 			if (names.length)
@@ -897,7 +893,7 @@ static void port_settings_give(void)
 void PORT_HOST_CALL port_settings_load(void)
 {
 	static int loaded;
-	const char *named = port_given("HALO2_PORT_SETTINGS_FILE");
+	const char *named = port_setting("HALO2_PORT_SETTINGS_FILE");
 	struct port_text text = {NULL, 0, 0, 0};
 	char *bytes;
 	size_t length;

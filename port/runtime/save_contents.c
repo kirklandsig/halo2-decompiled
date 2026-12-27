@@ -164,10 +164,10 @@ int port_save_state(const char *folder)
 {
 	DIR *directory = opendir(folder);
 	struct dirent *entry;
-	int state = 0, unread = 0;
+	int state = PORT_SAVE_MAIN_UNRECOGNIZED, unread = 0;
 	if (!directory)
-		return errno == ENOENT || errno == ENOTDIR ? 0 : -1;
-	while (errno = 0, state != 2 && (entry = readdir(directory)) != NULL)
+		return errno == ENOENT || errno == ENOTDIR ? PORT_SAVE_MAIN_UNRECOGNIZED : PORT_SAVE_MAIN_UNREAD;
+	while (errno = 0, state != PORT_SAVE_MAIN_SIGNED && (entry = readdir(directory)) != NULL)
 	{
 		char path[PORT_PATH_SIZE + 320];
 		struct stat status;
@@ -177,18 +177,18 @@ int port_save_state(const char *folder)
 		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
 		is_signed = port_save_file_signed(path);
 		if (is_signed > 0)
-			state = 2;
+			state = PORT_SAVE_MAIN_SIGNED;
 		else if (stat(path, &status) != 0 || !S_ISREG(status.st_mode))
 			continue;
 		else if (is_signed < 0)
 			unread = 1;
 		else if (status.st_size > 0 && !port_file_may_have_nonzero_bytes(path))
-			state = 1;
+			state = PORT_SAVE_MAIN_ZERO_FILLED;
 	}
 	if (errno)
 		unread = 1; /* the list may have ended early */
 	closedir(directory);
-	return state != 2 && unread ? -1 : state;
+	return state != PORT_SAVE_MAIN_SIGNED && unread ? PORT_SAVE_MAIN_UNREAD : state;
 }
 
 /* Return 0 if this entry alone rules out cleanup. Keep the folder for

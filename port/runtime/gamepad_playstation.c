@@ -56,6 +56,7 @@
 #include "gamepad_reports.h"
 
 #define PORT_PSPAD_CABLE 64         /* maximum wired input report length in bytes */
+#define PORT_PSPAD_WIRED_MOTOR_MIN 32 /* minimum wired motor report length in bytes */
 #define PORT_PSPAD_WIRELESS 78      /* wireless motor report bytes including the checksum, before padding */
 #define PORT_PSPAD_ADAPTER 0x054c0ba0ul
 
@@ -157,7 +158,7 @@ static unsigned long port_pspad_sum(const unsigned char *report, int length)
 static unsigned long port_pspad_motors(struct port_report_pad *pad, unsigned speeds, unsigned char *report)
 {
 	const int five = port_pspad_is_five(pad), wireless = pad->length > PORT_PSPAD_CABLE;
-	const unsigned long least = wireless ? PORT_PSPAD_WIRELESS : 32;
+	const unsigned long least = wireless ? PORT_PSPAD_WIRELESS : PORT_PSPAD_WIRED_MOTOR_MIN;
 	const unsigned long length = pad->out_length;
 	unsigned long sum;
 	unsigned char *at;

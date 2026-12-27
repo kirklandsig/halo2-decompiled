@@ -7,11 +7,13 @@ standard error, FILE_CHECKS the one that looks at the files it left. Each gives 
 
 import binascii
 import concurrent.futures
+from itertools import zip_longest
 import os
 import re
 import struct
 import subprocess
 import time
+from typing import NamedTuple
 
 import report_cases
 import test_tools as tools
@@ -37,6 +39,7 @@ STACK_OVERFLOW_LINE_RE = re.compile(
     r"address 0x[0-9a-f]{8}, stack pointer 0x[0-9a-f]{8}; the thread's stack 0x[0-9a-f]{8} to 0x[0-9a-f]{8} "
     r"\((\d+) KB\), the address (\d+) bytes below its bottom; callers((?: 0x[0-9a-f]{8})+| \(none found\))$")
 STACK_OVERFLOW_REACH = 0x10000
+CALLER_LIMIT_BYTES = 0x100  # distance from the start of the calling function
 
 
 def stack_overflow_checks(output, errors):
@@ -72,7 +75,7 @@ def call_to_nowhere_checks(output, errors):
                      r"0x([0-9a-f]{8}) in the program itself; in no library, exception 0xc0000005 at 0x00000000 ", errors, re.M)
 
     def named(found):
-        return found and caller and 0 < int(found.group(1), 16) - int(caller.group(1), 16) < 0x100
+        return found and caller and 0 < int(found.group(1), 16) - int(caller.group(1), 16) < CALLER_LIMIT_BYTES
     return [("PASS" if named(first) else "FAIL", "port_sse_fixup_install",
              "a call to address 0 is the crash report's: that address, and the caller first"),
             ("PASS" if named(last) else "FAIL", "port_sse_fixup_install", "and its line in words names both")]
@@ -165,7 +168,7 @@ LISTED, NO_MATCH = " The menu lists it.", " The menu lists it. No match on it ca
 HIDDEN = " The menu hides it until the player has reached the campaign's last level."
 
 
-def later(size):
+def patch_v3_file_summary(size):
     return FILES["later"] % (size, size // RECORD, size % RECORD)
 
 
@@ -228,19 +231,20 @@ SAME_PACK = [
     ("t/content/again, whole", FILES["alone"], 1, [
         record_line(70011, FACTS + " It takes the place of pack 4, which has the same map without its file." + LISTED)], None)]
 LATER_PACKS = [
-    ("d/content/z1 five maps", later(5 * RECORD), 5, [letters_line(letter, i * RECORD) for i, letter in enumerate("abcde")], None),
-    ("d/content/z2 one bad record", later(3 * RECORD), 3, [
+    ("d/content/z1 five maps", patch_v3_file_summary(5 * RECORD), 5,
+     [letters_line(letter, i * RECORD) for i, letter in enumerate("abcde")], None),
+    ("d/content/z2 one bad record", patch_v3_file_summary(3 * RECORD), 3, [
         letters_line("f", 0), "pack {n}, byte 185340: 185340 bytes are no record: type 2, kind 1, sum wrong.",
         letters_line("h", 2 * RECORD), "pack {n}: no record names 1 of its map files."], "bad list"),
-    ("d/content/z3 bytes in front", later(18 + 2 * RECORD), 2, [
+    ("d/content/z3 bytes in front", patch_v3_file_summary(18 + 2 * RECORD), 2, [
         "pack {n}, byte 0: 18 bytes are no record: type 2, kind %d, too short." % int.from_bytes(b"e a ", "little"),
         letters_line("i", 18), letters_line("j", 18 + RECORD)], None),
-    ("d/content/z4 cut short", later(RECORD + 100000), 2, [
+    ("d/content/z4 cut short", patch_v3_file_summary(RECORD + 100000), 2, [
         letters_line("k", 0), "pack {n}, byte 185340: 100000 bytes are no record: type 2, kind 1, too short.",
         "pack {n}: no record names 1 of its map files."], "bad list"),
-    ("d/content/z5 a map missing", later(2 * RECORD), 1, [
+    ("d/content/z5 a map missing", patch_v3_file_summary(2 * RECORD), 1, [
         letters_line("m", 0), letters_line("n", RECORD, "Its file is not in the folder. Left out.")], "no map"),
-    ("d/content/z6 longer records", later(2 * (RECORD + 320)), 2, [
+    ("d/content/z6 longer records", patch_v3_file_summary(2 * (RECORD + 320)), 2, [
         "pack {n}, byte 0: 371320 bytes are no record: type 2, kind 1, sum right for 185660 bytes."], "bad list"),
     ("d/content/z7 alone", FILES["later alone"], 3, [
         letters_line("a", 0, FACTS + " Left out: pack 13 has the same map."), letters_line("q", RECORD),
@@ -316,8 +320,8 @@ def many_pack_lines(lines):
     from its beginning as far as it goes, and in the first line how many are missing"""
     first = MANY_FIRST.fullmatch(lines[0]) if lines else None
     faults, facts = pack_lines(FIRST_PACKS + LATER_PACKS + SAME_PACK + MANY_PACKS)
-    there = sum(line.startswith("fault: ") for line in lines)
-    return bool(first) and lines[1:] == faults[:there] + facts[:len(lines) - 1 - there] and \
+    fault_count = sum(line.startswith("fault: ") for line in lines)
+    return bool(first) and lines[1:] == faults[:fault_count] + facts[:len(lines) - 1 - fault_count] and \
         len(faults) + len(facts) - len(lines) + 1 == int(first[1])
 
 
@@ -335,7 +339,7 @@ def pack_line_checks(output, errors, mode):
         return [("PASS" if said == wanted else "FAIL", "XFindFirstContent", "the look at the player's files says it too")]
     wanted = [line for lines in PACK_LINES for line in lines]
     known, many = said[:len(wanted)], said[len(wanted):]
-    for one, other in zip(known + [""] * len(wanted), wanted):
+    for one, other in zip_longest(known, wanted, fillvalue=""):
         if one != other:
             print("  the log has:    %s\n  instead of:     %s" % (one, other))
             break
@@ -472,6 +476,12 @@ def make_drives_folders(root, stem):
         os.utime(folder, (long_ago, long_ago))
 
 
+SAVE_BLOCK_BYTES = 0x4000
+REQUEST_TOLERANCE_MB = 0.11
+TOTAL_TOLERANCE_MB = 0.01
+MIN_SHORTFALL_MB = 1.5
+
+
 def room_line_checks(output, lines, mode):
     """the last line says which folder it is, and the sizes in it agree with
     each other and with the blocks the test asked for"""
@@ -483,8 +493,8 @@ def room_line_checks(output, lines, mode):
     if good and mode == "room":
         wants, free, missing = (float(m.group(i)) for i in (2, 3, 4))
         blocks = re.search(r"^BLOCKS (\d+)", output, re.M)
-        good = bool(blocks) and abs(wants - int(blocks.group(1)) * 0x4000 / 1e6) < 0.11 and \
-            abs(free + missing - wants) < 0.01 and missing > 1.5
+        good = bool(blocks) and abs(wants - int(blocks.group(1)) * SAVE_BLOCK_BYTES / 1e6) < REQUEST_TOLERANCE_MB and \
+            abs(free + missing - wants) < TOTAL_TOLERANCE_MB and missing > MIN_SHORTFALL_MB
     return [("PASS" if good else "FAIL", "XLaunchNewImage", "tells the player why the page for making room ended the game%s"
              % ("" if good else " (it says: %s)" % (line or "nothing")))]
 
@@ -612,6 +622,35 @@ def joypad_line_checks(errors):
     return [("PASS" if good else "FAIL", "XGetDeviceChanges", "says once why a player's lines do nothing (%s)" % " / ".join(lines))]
 
 
+class SwitchCounts(NamedTuple):
+    playing: int
+    silent: int = 0
+    motors_held: int = 0
+    total: int = 0
+
+
+class HalvesCounts(NamedTuple):
+    waiting: int
+    paired: int
+    silent_grip: int = 0
+    silent_half: int = 0
+    beside_xbox: int = 0
+    also_xbox: int = 0
+    disconnected: int = 0
+    total: int = 0
+
+
+class PlayStationCounts(NamedTuple):
+    playing: int
+    beside_xbox: int = 0
+    also_xbox: int = 0
+    unknown_format: int = 0
+    unknown_pad: int = 0
+    motors_held: int = 0
+    motors_refused: int = 0
+    disconnected: int = 0
+
+
 def gamepad_line_checks(output, errors, mode):
     """Check the Windows gamepad test's messages for the selected mode.
     The controller tests count reports about connections, button mappings and motors.
@@ -623,24 +662,34 @@ def gamepad_line_checks(output, errors, mode):
         return [("PASS" if len(plays) == 8 and plays[-1] == "1234:0006" and guessed == ["341200000600"] else "FAIL", "XGetDeviceChanges",
                  "says of the pad that nobody knows, and of no other, that its order is guessed (%d play, guessed: %s)" % (len(plays), guessed))]
     if (mode or "").startswith("switch"):
-        said = [len(re.findall(r"port runtime: gamepads: (?:a|the) Switch Pro Controller \(057e:2009\) " + words, errors)) for words in (
-            r"plays in port \d", "is plugged in and does not answer", "takes nothing for its motors", "")]
-        wanted = {"switch": [4, 0, 0, 4], "switch-open": [1, 0, 0, 2], "switch-silent": [6, 1, 1, 8], "switch-end": [2, 0, 0, 2], "switch-crash": [2, 0, 0, 2]}[mode]
+        said = tuple(len(re.findall(r"port runtime: gamepads: (?:a|the) Switch Pro Controller \(057e:2009\) " + words, errors)) for words in (
+            r"plays in port \d", "is plugged in and does not answer", "takes nothing for its motors", ""))
+        wanted = {
+            "switch": SwitchCounts(playing=4, total=4),
+            "switch-open": SwitchCounts(playing=1, total=2),
+            "switch-silent": SwitchCounts(playing=6, silent=1, motors_held=1, total=8),
+            "switch-end": SwitchCounts(playing=2, total=2),
+            "switch-crash": SwitchCounts(playing=2, total=2),
+        }[mode]
         return [("PASS" if said == wanted else "FAIL", "port_report_pads_search",
-                 "what is said of the pads (it plays: %d, it does not answer: %d, its motors are kept: %d, all lines: %d)" % tuple(said))]
+                 "what is said of the pads (it plays: %d, it does not answer: %d, its motors are kept: %d, all lines: %d)" % said)]
     if (mode or "").startswith("halves"):
-        said = [len(re.findall("port runtime: gamepads: " + words, errors)) for words in (
+        said = tuple(len(re.findall("port runtime: gamepads: " + words, errors)) for words in (
             r"the (?:left|right) half of a gamepad is there \(057e:20\w\w\)\. It plays once the (?:left|right) one is there too",
             r"the two halves of a gamepad \(057e:20\w\w and 057e:20\w\w\) play in port \d",
             r"a side of a charging grip \(057e:200e\) does not answer",
             r"a Joy-Con \(057e:2007\) is plugged in and does not answer\. Switch it off",
             r"a Joy-Con \(057e:2006\) is there beside an Xbox pad",
             r"the Joy-Con \(057e:2006\) in port 2 is shown to Windows as an Xbox pad too",
-            r"nothing comes from the Joy-Con \(057e:20\w\w\) any more", "")]
-        wanted = {"halves": [16, 11, 0, 0, 0, 0, 3, 30], "halves-grip": [2, 2, 1, 1, 0, 0, 0, 6], "halves-beside": [1, 1, 0, 0, 1, 1, 0, 4]}[mode]
+            r"nothing comes from the Joy-Con \(057e:20\w\w\) any more", ""))
+        wanted = {
+            "halves": HalvesCounts(waiting=16, paired=11, disconnected=3, total=30),
+            "halves-grip": HalvesCounts(waiting=2, paired=2, silent_grip=1, silent_half=1, total=6),
+            "halves-beside": HalvesCounts(waiting=1, paired=1, beside_xbox=1, also_xbox=1, total=4),
+        }[mode]
         return [("PASS" if said == wanted else "FAIL", "port_report_pads_search", "what is said of the halves (one waits: %d, two "
                  "play: %d, a side of the grip is silent: %d, a half is: %d, they may be an Xbox pad: %d, they are one: %d, one fell silent: %d, all lines: %d)"
-                 % tuple(said))]
+                 % said)]
     if (mode or "").startswith("playstation"):
         said = [(name, len(re.findall(words, errors.replace("\r", "")))) for name, words in (
             ("it plays", r"a PlayStation gamepad \(054c:0(?:ce6|9cc|ba0)\) plays in port \d"),
@@ -651,11 +700,17 @@ def gamepad_line_checks(output, errors, mode):
             ("its motors are kept", r"the PlayStation gamepad \(054c:09cc\) takes nothing for its motors"),
             ("it refuses them", r"the PlayStation gamepad \(054c:(?:09cc|0ce6)\) refuses what its motors are sent"),
             ("it fell silent", r"nothing comes from the PlayStation gamepad \(054c:0ce6\) any more"))]
-        wanted = {"playstation": [6, 0, 0, 0, 0, 1, 1, 0], "playstation-beside": [5, 3, 1, 0, 0, 0, 0, 0],
-                  "playstation-form": [1, 0, 0, 1, 0, 0, 0, 0], "playstation-wireless": [6, 0, 0, 0, 0, 0, 0, 2],
-                  "playstation-crash": [1, 0, 0, 0, 0, 0, 0, 0], "playstation-kept": [1, 0, 0, 0, 0, 0, 0, 0],
-                  "playstation-adapter": [3, 0, 0, 0, 0, 0, 0, 0], "playstation-busy": [4, 0, 0, 0, 0, 0, 1, 1]}[mode]
-        return [("PASS" if [n for _, n in said] == wanted else "FAIL", "port_report_pads_search",
+        wanted = {
+            "playstation": PlayStationCounts(playing=6, motors_held=1, motors_refused=1),
+            "playstation-beside": PlayStationCounts(playing=5, beside_xbox=3, also_xbox=1),
+            "playstation-form": PlayStationCounts(playing=1, unknown_format=1),
+            "playstation-wireless": PlayStationCounts(playing=6, disconnected=2),
+            "playstation-crash": PlayStationCounts(playing=1),
+            "playstation-kept": PlayStationCounts(playing=1),
+            "playstation-adapter": PlayStationCounts(playing=3),
+            "playstation-busy": PlayStationCounts(playing=4, motors_refused=1, disconnected=1),
+        }[mode]
+        return [("PASS" if tuple(n for _, n in said) == wanted else "FAIL", "port_report_pads_search",
                  "what is said of the pads (%s)" % ", ".join("%s: %d" % one for one in said))]
     if mode == "others":
         lines = re.findall(r"\((\w+:\w+)\) that its .* the one with (\w+) in its first word\.", errors.replace("\r", ""))
@@ -961,8 +1016,9 @@ def log_file_checks(root, output, mode):
         checks += [(not cuts and last["a"] == 20000 and numbers[0][0] == ("a", 1), "the whole log is there")]
         return [("PASS" if good else "FAIL", "port_log_watch", what) for good, what in checks]
     want = {"long": 60010, "memory": 60010, "crash": 60000, "two": 30000}[mode]
-    written = 100 * (last["a"] + last["b"]) * (whole.count(b"\r\n") > 0 and 1.01 or 1)
-    kept = sum(100 * len(part) for part in numbers) * (whole.count(b"\r\n") > 0 and 1.01 or 1)
+    bytes_per_line = 101 if b"\r\n" in whole else 100
+    written = bytes_per_line * (last["a"] + last["b"])
+    kept = bytes_per_line * sum(map(len, numbers))
     said = int(cuts[0].group(1)) * 1024 if cuts else 0
     checks += [
         # (and the ten lines after the last look)

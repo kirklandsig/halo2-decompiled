@@ -158,18 +158,9 @@ static struct port_evdev_pad *port_evdev_match(const struct port_evdev_pad *pad,
 	return best;
 }
 
-int port_evdev_join(struct port_evdev_pad *pad)
+/* Join two matched halves and return their port, or PORT_EVDEV_WAITS if all ports are taken. */
+static int port_evdev_join_pair(struct port_evdev_pad *pad, struct port_evdev_pad *other)
 {
-	const int is_left = pad->half == PORT_EVDEV_LEFT_HALF;
-	int not_its;
-	struct port_evdev_pad *other = port_evdev_match(pad, &not_its);
-	if (!other)
-	{
-		fprintf(stderr, "port runtime: gamepads: the %s half of a gamepad is there (%04x:%04x). It plays once the %s one is there too.%s\n",
-			is_left ? "left" : "right", pad->who.id.vendor, pad->who.id.product, is_left ? "right" : "left",
-			not_its ? " (The one that waits played with another. To make one gamepad of the two, hold L and R on them at once.)" : "");
-		return PORT_EVDEV_WAITS;
-	}
 	pad->other_half = other;
 	other->other_half = pad;
 	port_evdev_remember_couple(pad);
@@ -183,11 +174,30 @@ int port_evdev_join(struct port_evdev_pad *pad)
 	return pad->port;
 }
 
+int port_evdev_join(struct port_evdev_pad *pad)
+{
+	const int is_left = pad->half == PORT_EVDEV_LEFT_HALF;
+	int not_its;
+	struct port_evdev_pad *other = port_evdev_match(pad, &not_its);
+	if (!other)
+	{
+		fprintf(stderr, "port runtime: gamepads: the %s half of a gamepad is there (%04x:%04x). It plays once the %s one is there too.%s\n",
+			is_left ? "left" : "right", pad->who.id.vendor, pad->who.id.product, is_left ? "right" : "left",
+			not_its ? " (The one that waits played with another. To make one gamepad of the two, hold L and R on them at once.)" : "");
+		return PORT_EVDEV_WAITS;
+	}
+	return port_evdev_join_pair(pad, other);
+}
+
 void port_evdev_half_pressed(struct port_evdev_pad *pad)
 {
 	int not_its;
-	if (port_evdev_bumper(pad) && port_evdev_match(pad, &not_its))
-		port_evdev_join(pad);
+	struct port_evdev_pad *other;
+	if (!port_evdev_bumper(pad))
+		return;
+	other = port_evdev_match(pad, &not_its);
+	if (other)
+		port_evdev_join_pair(pad, other);
 }
 
 void port_evdev_part(struct port_evdev_pad *pad)

@@ -278,10 +278,13 @@ static void port_sse_compute(unsigned int key, unsigned int number, unsigned cha
 		break;
 	case PORT_SSE_KEY(0xf3, 0x70): /* the operand, four of its 16-bit parts in another order */
 	case PORT_SSE_KEY(0xf2, 0x70):
+	{
 		memcpy(to, from, 16);
+		const unsigned int offset = (key >> 8) == 0xf3 ? 8 : 0;
 		for (i = 0; i < 4; i++)
-			memcpy(to + (key >> 8 == 0xf3 ? 8 : 0) + 2 * i, from + (key >> 8 == 0xf3 ? 8 : 0) + 2 * (number >> (2 * i) & 3), 2);
+			memcpy(to + offset + 2 * i, from + offset + 2 * (number >> (2 * i) & 3), 2);
 		break;
+	}
 	}
 	__asm__ __volatile__("stmxcsr %0" : "=m"(word));
 	__asm__ __volatile__("ldmxcsr %0" : : "m"(own));
@@ -462,7 +465,7 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
 
 #else
 
-/* Copy length bytes from from to to through a pipe. Return 1 only if
+/* Copy length bytes through a pipe. Return 1 only if
    both the write and the read transfer all the bytes. An invalid address
    makes the transfer fail without raising a fault in the handler.
    This works in a signal handler when the kernel lacks process_vm_readv
@@ -533,7 +536,7 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
    the saved rounding mode and exception flags in MXCSR. Return 1 if
    the thread can resume after the instruction. Return 0 if the memory
    access fails. */
-static int port_sse_make(const struct port_sse_move *move, unsigned char *xmm, void *mxcsr)
+static int port_sse_execute(const struct port_sse_move *move, unsigned char *xmm, void *mxcsr)
 {
 	unsigned char operand[16];
 	uint32_t word;
@@ -637,6 +640,9 @@ static int port_sse_new_place(uint32_t at)
    on Windows the whole image (its base and the size its header gives).
    Its end stays 0 when it is not known. */
 #ifdef _WIN32
+#define PORT_PE_HEADER_OFFSET 0x3c     /* e_lfanew in the DOS header */
+#define PORT_PE_IMAGE_SIZE_OFFSET 0x50 /* SizeOfImage relative to the PE signature */
+
 extern char __ImageBase[] __attribute__((weak));
 
 static struct port_program_code port_sse_program(void)
@@ -646,11 +652,11 @@ static struct port_program_code port_sse_program(void)
 	uint32_t header;
 	if (!base || base[0] != 'M' || base[1] != 'Z')
 		return program;
-	header = port_sse_word(base + 0x3c);
+	header = port_sse_word(base + PORT_PE_HEADER_OFFSET);
 	if (base[header] != 'P' || base[header + 1] != 'E')
 		return program;
 	program.start = (uint32_t)(uintptr_t)base;
-	program.end = program.start + port_sse_word(base + header + 0x50);
+	program.end = program.start + port_sse_word(base + header + PORT_PE_IMAGE_SIZE_OFFSET);
 	return program;
 }
 #else
@@ -822,7 +828,7 @@ static long __stdcall port_sse_vectored(void *pointers)
 	registers[6] = state->esi;
 	registers[7] = state->edi;
 	if (!port_sse_decode((const unsigned char *)(uintptr_t)state->eip, registers, &move) ||
-			!port_sse_make(&move, state->extended + PORT_SSE_XMM + move.xmm * 16, state->extended + PORT_SSE_MXCSR))
+			!port_sse_execute(&move, state->extended + PORT_SSE_XMM + move.xmm * 16, state->extended + PORT_SSE_MXCSR))
 		return PORT_SSE_SEARCH;
 	port_sse_made(state->eip, &move, state->ebp);
 	state->eip += move.length;
@@ -842,9 +848,9 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 	return port_sse_handle != NULL;
 }
 
-/* port_host_fault_stack on Windows is host_windows_threads.c's, beside its weak
-   name for the start-up's room (a second weak name for it here made a
-   duplicate symbol for the Windows linker) */
+/* host_windows_threads.c defines port_host_fault_stack beside the weak
+   declaration of the startup stack reservation. Keep that declaration in
+   one object to avoid a duplicate symbol at link time. */
 
 #else
 
@@ -885,7 +891,7 @@ static int port_sse_fix(ucontext_t *state)
 	registers[6] = (uint32_t)r[REG_ESI];
 	registers[7] = (uint32_t)r[REG_EDI];
 	if (!port_sse_decode((const unsigned char *)(uintptr_t)(uint32_t)r[REG_EIP], registers, &move) ||
-			!port_sse_make(&move, fp + PORT_SSE_FPSTATE_XMM + move.xmm * 16, fp + PORT_SSE_FPSTATE_MXCSR))
+			!port_sse_execute(&move, fp + PORT_SSE_FPSTATE_XMM + move.xmm * 16, fp + PORT_SSE_FPSTATE_MXCSR))
 		return 0;
 	port_sse_made((uint32_t)r[REG_EIP], &move, (uint32_t)r[REG_EBP]);
 	r[REG_EIP] = (greg_t)((uint32_t)r[REG_EIP] + move.length);

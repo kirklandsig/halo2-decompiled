@@ -116,7 +116,7 @@ static void port_sha1_end(struct port_sha1 *sha, unsigned char digest[20])
 /* the prefix every signature starts from (the port's own) */
 static const char port_signature_prefix[] = "port save signature";
 
-/* Begins a signature: with the prefix, then the non-roamable flag. */
+/* Starts a signature with the prefix, including its terminating zero, and the non-roamable flag. */
 static void port_signature_start(struct port_sha1 *sha, unsigned char flag)
 {
 	port_sha1_start(sha);

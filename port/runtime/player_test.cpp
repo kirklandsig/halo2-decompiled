@@ -79,9 +79,20 @@ static bool root_is(const char *want)
 	return port_root_folder(folder, sizeof(folder)) == 0 && test_same(folder, want);
 }
 
+/* Check the default save path under the home or program folder. */
+static bool root_under(const char *folder)
+{
+	static const char suffix[] = "/.local/share/halo2-port";
+	char want[600];
+	if (test_length(folder) + sizeof(suffix) > sizeof(want))
+		return false;
+	test_copy(want, folder);
+	test_copy(want + test_length(want), suffix);
+	return root_is(want);
+}
+
 static void roots()
 {
-	char want[600];
 	const char *home = getenv("PORT_TEST_HOME");
 	setenv("HALO2_PORT_ROOT", "/a/b", 1);
 	setenv("XDG_DATA_HOME", "/data", 1);
@@ -94,24 +105,19 @@ static void roots()
 	setenv("XDG_DATA_HOME", "", 1);
 	TEST_CHECK("port_root_folder", "then the home", root_is("/srv/player/.local/share/halo2-port"));
 	setenv("HOME", "", 1);
-	test_copy(want, home ? home : "");
-	test_copy(want + test_length(want), "/.local/share/halo2-port");
-	TEST_CHECK("port_root_folder", "with no HOME the home of the system's list of users", home && root_is(want));
+	TEST_CHECK("port_root_folder", "with no HOME the home of the system's list of users", home && root_under(home));
 	char small[8];
 	TEST_CHECK("port_root_folder", "one that does not fit is refused", port_root_folder(small, sizeof(small)) == -1);
 }
 
 static void homeless()
 {
-	char want[600];
 	const char *program = getenv("PORT_TEST_HOME");
 	setenv("HALO2_PORT_ROOT", "", 1);
 	setenv("XDG_DATA_HOME", "", 1);
 	setenv("HOME", "", 1);
-	test_copy(want, program ? program : "");
-	test_copy(want + test_length(want), "/.local/share/halo2-port");
-	TEST_CHECK("port_root_folder", "with no home at all the folder the program is in", program && root_is(want));
-	TEST_CHECK("port_root_folder", "the same when it is asked again", root_is(want));
+	TEST_CHECK("port_root_folder", "with no home at all the folder the program is in", program && root_under(program));
+	TEST_CHECK("port_root_folder", "the same when it is asked again", root_under(program ? program : ""));
 }
 
 static void line(const char *text)

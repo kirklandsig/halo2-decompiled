@@ -18,7 +18,6 @@
 #include "test_event.h"
 #include "host_input.h"
 
-extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
 extern "C" int __cdecl close(int fd);
 extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
@@ -26,15 +25,12 @@ extern "C" int __cdecl symlink(const char *target, const char *path);
 extern "C" long __cdecl readlink(const char *path, char *buffer, unsigned long size);
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl snprintf(char *buffer, unsigned long size, const char *format, ...);
-extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
 extern "C" int __cdecl unlockpt(int fd);
 extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
 
 enum
 {
-	HOST_AF_UNIX = 1, HOST_SOCK_STREAM = 1,
 	HOST_O_RDWR = 02, HOST_O_NOCTTY = 0400,
-	HOST_BUS_USB = 3,
 	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, EV_FF = 0x15, FF_RUMBLE = 0x50,
 	KEY_ENTER = 28, KEY_A = 30, KEY_UP = 103, KEY_DOWN = 108, KEY_BACK = 158, KEY_HOMEPAGE = 172,
 	BTN_LEFT = 0x110, BTN_TRIGGER = 0x120, BTN_THUMB, BTN_THUMB2, BTN_BASE6 = 0x12b,
@@ -151,12 +147,6 @@ enum
 	HOST_IOCTL_GET_ABS_BITS = HOST_IOCTL_GET_BITS + EV_ABS,
 	HOST_IOCTL_GET_FF_BITS = HOST_IOCTL_GET_BITS + EV_FF,
 	HOST_IOCTL_GET_ABS = 0x4540, HOST_IOCTL_SET_FF = 0x4580
-};
-
-/* The six words of Linux's input_absinfo, as in gamepad_map_test.cpp. */
-struct host_absinfo
-{
-	long value, minimum, maximum, fuzz, flat, resolution;
 };
 
 /* Give the current position and range of an axis, or zeros for an absent axis. */

@@ -24,8 +24,10 @@ WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_unlink", "p
 
 KILLS = 12              # default number of random interruptions
 SERIES = 3              # divide the seeds among this many parallel runs
+FEWEST_CALLS = 8        # reject a save that stops before enough host calls were seen
 MOST_CALLS = 60         # limit for a save, which normally takes about 20 host calls
 MOST_RENAME_CALLS = 120 # limit for a rename, which normally takes about 60
+FEWEST_DISKS = 51       # distinct disks before sampling under Wine
 ROWS = 3                # divide the rename call numbers among this many parallel runs
 HOSTS = {"plain": "at each host call of a save",
          "first": "at each host call of a campaign's first save",
@@ -44,6 +46,15 @@ NAMES_ENDED = {"plain": "the program ended at", "power": "the PC's power gone at
                "power names": "the PC's power gone, the names not flushed lost too, at", "filled": "the disk full from"}
 LISTED = re.compile(r"^LISTED (\d+) of (\d+) folders$", re.M)
 LOOK = re.compile(r"^LOOK (\w+) (\d+), begun (\d+), done (\d+): (\w+)$", re.M)
+
+
+def combined_tally(parts):
+    """Collect the save states for each kind of file in the order of the parts."""
+    tally = {}
+    for part in parts:
+        for what, states in part.tally.items():
+            tally.setdefault(what, []).extend(states)
+    return tally
 
 
 def said(tally, kinds=("campaign", "profile")):
@@ -121,7 +132,8 @@ def cut(host):
             ends += [part.start("cut", each)[0] for each in ("in the save", host)]
         part.start("cut")                   # what the last one left
         calls, tally = int(last.group(1)) if last else 0, part.tally
-        good = calls >= 8 and tries > calls    # (a slow machine's run may take a call twice that the next one does not)
+        # A slow machine's run may take a call twice that the next one does not.
+        good = calls >= FEWEST_CALLS and tries > calls
         if host == "no room":
             # With no spare room, close writes the save in place in one go. Only a cut during that write
             # can spoil a whole save. A spoiled save stays spoiled until a write finishes.
@@ -151,13 +163,15 @@ def new_name(host, row):
     save in a folder that Windows named as a copy), simulates a power cut ("power") or simulates a full disk ("filled")."""
     def run(part):
         part.start("rename", "end")         # the save itself
-        step, part.calls, part.listed, part.answers = row + 1, None, [], []
+        step, part.calls, part.listed = row + 1, None, []
         while part.calls is None and step < MOST_RENAME_CALLS:
             output, _ = part.start("rename", host, step)
             part.listed += LISTED.findall(output)
-            last = re.search(r"^CALLS (\d+), (\w+)$", output, re.M)
-            part.answers += [last.group(2)] if last else []
-            part.calls = int(last.group(1)) if last and int(last.group(1)) < step else None
+            last = re.search(r"^CALLS (\d+), \w+$", output, re.M)
+            if last:
+                calls = int(last.group(1))
+                if calls < step:
+                    part.calls = calls
             step += ROWS
         # Age the folders past the one-day wait before startup removes unfinished saves.
         for folder in (part.root / "u").iterdir():
@@ -194,10 +208,8 @@ def new_name_checks(made):
                         ("copied", "a save in a folder that Windows named as a copy given a new name, ended in the same way"),
                         ("power", "a save given a new name, the PC's power gone at each host call of it"),
                         ("filled", "a save given a new name, the disk full from each host call of it on")):
-        rows, tally = [part for part in made if getattr(part, "renames", None) == host], {}
-        for part in rows:
-            for what, states in part.tally.items():
-                tally.setdefault(what, []).extend(states)
+        rows = [part for part in made if getattr(part, "renames", None) == host]
+        tally = combined_tally(rows)
         good = bool(rows) and whole(tally) and all(part.calls for part in rows)
         good = good and all(listed == "1" for part in rows for listed, _ in part.listed) and all(
             part.listed[-1] == ("1", "1") for part in rows)
@@ -247,7 +259,7 @@ def power(host, kind, one_in=1, first=0):
                                              "HALO2_PORT_ROOT": part.prefix + str(root)}))
             faults += ["%s (cut after call %s)" % (fault, after) for fault in power_cut.faults(output, told)]
             shutil.rmtree(root, ignore_errors=True)
-        part.note(len(disks) > 50 and not faults, "WriteFile",
+        part.note(len(disks) >= FEWEST_DISKS and not faults, "WriteFile",
                   "%s, the power cut after each call, on a %s disk: of %d disks %s has the "
                   "save before or the new one, and none that was done is missing%s" % (
                       CUTS[host], kind, len(disks),
@@ -275,17 +287,15 @@ def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
     made = [Part(name, command, env, folder, prefix, mark) for name, _ in parts]
     try:
         with concurrent.futures.ThreadPoolExecutor(4 if prefix else 6) as pool:
-            list(pool.map(lambda one: one[1][1](one[0]), zip(made, parts)))
+            list(pool.map(lambda part, check: check(part), made, (check for _, check in parts)))
     finally:
         for part in made:
             shutil.rmtree(part.root, ignore_errors=True)
-    found, tally = [check for part in made for check in part.found], {}
+    found = [check for part in made for check in part.found]
     series = [part for part in made if hasattr(part, "kills")]
-    for part in series:
-        for what, states in part.tally.items():
-            tally.setdefault(what, []).extend(states)
     found += new_name_checks(made)
     if series:
+        tally = combined_tally(series)
         good = whole(tally) and len(tally["campaign"]) == kills
         found.append(("PASS" if good else "FAIL", "WriteFile", "ended %d times at any moment of one save after another: the save "
                       "before or the new one is there (%s)" % (kills, said(tally))))

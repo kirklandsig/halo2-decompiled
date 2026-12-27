@@ -216,7 +216,6 @@ static int port_place_in_use[PORT_PLACES];
 
 /* the times the program started again before this start, and what sat in
    the way the first time */
-#define PORT_PLACE_LINE 700
 static int port_again_count;
 static char port_again_holder[PORT_PLACE_HOLDER];
 
@@ -255,6 +254,8 @@ static void port_place_say(const char *line)
 	else
 		fprintf(stderr, "port runtime: %s\n", line);
 }
+
+#define PORT_PLACE_MESSAGE_SIZE 700
 
 /* what a player can do where something else has one of those places */
 #ifdef _WIN32
@@ -385,7 +386,7 @@ __attribute__((constructor(101))) static void port_app_start(void)
 		port_settings_say();
 	if (port_places_hold(0))
 	{
-		char holder[PORT_PLACE_HOLDER], line[PORT_PLACE_LINE];
+		char holder[PORT_PLACE_HOLDER], line[PORT_PLACE_MESSAGE_SIZE];
 		while (port_places[i].held)
 			i++;
 		port_host_place_holder(port_places[i].start, port_places[i].length, holder, sizeof(holder));
@@ -460,11 +461,15 @@ static int port_reservation_commit(uintptr_t address, size_t length, int protect
 		pthread_mutex_lock(&port_twin_lock);
 		if (!port_tail_in_twin)
 			result = port_pages_in_reservation((void *)split, end - split, protection) == (void *)split;
-		else if ((result = port_pages_protect((void *)split, end - split, PORT_HOST_READ_WRITE) == 0) != 0)
+		else
 		{
-			memset((void *)split, 0, end - split);
-			if (protection != PORT_HOST_READ_WRITE)
-				result = port_pages_protect((void *)split, end - split, protection) == 0;
+			result = port_pages_protect((void *)split, end - split, PORT_HOST_READ_WRITE) == 0;
+			if (result)
+			{
+				memset((void *)split, 0, end - split);
+				if (protection != PORT_HOST_READ_WRITE)
+					result = port_pages_protect((void *)split, end - split, protection) == 0;
+			}
 		}
 		pthread_mutex_unlock(&port_twin_lock);
 		if (!result && split > address)
@@ -511,7 +516,7 @@ static int port_physical_protect(uintptr_t address, size_t length, int protectio
 static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, size_t length)
 {
 	unsigned long low = (unsigned long)start, high = (unsigned long)(start + length);
-	char line[PORT_PLACE_LINE], holder[PORT_PLACE_HOLDER];
+	char line[PORT_PLACE_MESSAGE_SIZE], holder[PORT_PLACE_HOLDER];
 	port_host_place_holder((const void *)start, length, holder, sizeof(holder));
 	snprintf(line, sizeof(line), "the game's memory (0x%08lx to 0x%08lx) could not be had: %s; the game "
 		"cannot run without it. " PORT_PLACE_HELP, low, high, holder);
@@ -675,7 +680,7 @@ static void port_twin_place_close(int place)
    then ends the program */
 static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 {
-	char line[PORT_PLACE_LINE], holder[PORT_PLACE_HOLDER], starts[60] = "";
+	char line[PORT_PLACE_MESSAGE_SIZE], holder[PORT_PLACE_HOLDER], starts[60] = "";
 	if (__atomic_exchange_n(&port_twin_lacking, 1, __ATOMIC_ACQ_REL))
 		return;
 #ifdef _WIN32
@@ -701,7 +706,7 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 /* the same where the places are free and the system gives no memory for them */
 static void port_twin_say_refused(int error)
 {
-	char line[PORT_PLACE_LINE];
+	char line[PORT_PLACE_MESSAGE_SIZE];
 	if (__atomic_exchange_n(&port_twin_lacking, 1, __ATOMIC_ACQ_REL))
 		return;
 	snprintf(line, sizeof(line), "the system gave no memory for the graphics (%s); the game cannot run without it. "

@@ -75,6 +75,8 @@ PORT_IMPORT long __stdcall NtClose(void *handle);
 
 /* the most new processes made; one is the rule */
 #define PORT_AGAIN_MOST 20
+/* Capacity of the program name and command line, including the terminator. */
+#define PORT_AGAIN_WCHARS 32768
 /* a process ended while still stopped (nobody asks for its status) */
 #define PORT_NOT_BEGUN 1
 
@@ -260,14 +262,14 @@ static void port_again_stand_by(const struct port_process *made)
    starts made */
 static int port_start_again(const struct port_host_place *places, int count, const char *holder)
 {
-	static port_wide program[32768], line[32768];
+	static port_wide program[PORT_AGAIN_WCHARS], line[PORT_AGAIN_WCHARS];
 	const port_wide *given = GetCommandLineW();
 	struct port_start_up start;
 	struct port_process made;
-	unsigned long length = GetModuleFileNameW(NULL, program, 32768), i;
+	unsigned long length = GetModuleFileNameW(NULL, program, PORT_AGAIN_WCHARS), i;
 	char setting[200];
 	int tries;
-	if (!length || length >= 32768 || !given)
+	if (!length || length >= PORT_AGAIN_WCHARS || !given)
 		return 0;
 	port_again_job();
 	for (tries = 1; tries <= PORT_AGAIN_MOST; tries++)
@@ -275,7 +277,7 @@ static int port_start_again(const struct port_host_place *places, int count, con
 		snprintf(setting, sizeof(setting), PORT_AGAIN_SETTING "=%d %s", tries, holder);
 		_putenv(setting);
 		/* the call may write in the line it is given */
-		for (i = 0; i < 32767 && given[i]; i++)
+		for (i = 0; i < PORT_AGAIN_WCHARS - 1 && given[i]; i++)
 			line[i] = given[i];
 		line[i] = 0;
 		port_again_start_up(&start);

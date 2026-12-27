@@ -32,7 +32,7 @@
 #include "host_paths.h"
 #include "runtime.h"
 #include "monotonic.h"
-#include "save_files.h"
+#include "save_folders.h"
 
 /* another program may be in the way of a rename, or have a file open: so long
    a call is tried again */
@@ -115,17 +115,16 @@ static void port_name_flush(const char *host_path)
 #ifndef _WIN32
 	char folder[PORT_PATH_SIZE];
 	const char *name = strrchr(host_path, '/');
-	int file;
 	snprintf(folder, sizeof(folder), "%.*s", (int)(name - host_path), host_path);
-	file = open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	port_save_folder_flush(folder);
 #else
 	const int file = open(host_path, O_WRONLY | O_CLOEXEC);
-#endif
 	if (file >= 0)
 	{
 		fsync(file);
 		close(file);
 	}
+#endif
 }
 
 /* Renames a file, and tries again until the given time while another program may be in the way.

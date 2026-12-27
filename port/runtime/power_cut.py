@@ -12,6 +12,7 @@ changes. In "strict", each folder has its own order and flush. A rename
 counts as a change to the source folder.
 """
 
+from collections import defaultdict
 import itertools
 import os
 import re
@@ -51,6 +52,15 @@ def left(file):
                                live]))
 
 
+def apply_changes(entries, changes):
+    """Apply folder entries in order, removing a name when its file is None."""
+    for folder, name, file in changes:
+        if file is None:
+            entries[folder].pop(name, None)
+        else:
+            entries[folder][name] = file
+
+
 class Disk:
     """Replay calls against the live directory entries. names records groups
     of changes that survive together, including both halves of a rename.
@@ -76,11 +86,7 @@ class Disk:
     def name(self, changes):
         """changes that a disk makes at once: all of them or none"""
         self.names.append(changes)
-        for folder, name, file in changes:
-            if file is None:
-                self.entries[folder].pop(name, None)
-            else:
-                self.entries[folder][name] = file
+        apply_changes(self.entries, changes)
 
     def take(self, call, number, first, second, path, to, data):
         """Apply one record. For a campaign or profile, first and second are
@@ -141,12 +147,9 @@ class Disk:
     def disks(self, kind):
         """the disks tried for a cut now, as {path: bytes, or None for a folder}"""
         for changes in self.tables(kind):
-            entries = {}
-            for folder, name, file in itertools.chain(*changes):
-                if file is None:
-                    entries.setdefault(folder, {}).pop(name, None)
-                else:
-                    entries.setdefault(folder, {})[name] = file
+            # The replay can first encounter a folder through a removal.
+            entries = defaultdict(dict)
+            apply_changes(entries, itertools.chain.from_iterable(changes))
             files, folders = [], [("", self.root)]
             for path, folder in folders:
                 for name, file in entries.get(folder, {}).items():

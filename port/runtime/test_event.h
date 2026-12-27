@@ -1,8 +1,28 @@
-/* What the Linux backend reads and writes. The kernel's two time words
-   follow the host, even when the test itself has four-byte longs. */
+/* Linux input records and the stream that carries them in gamepad tests. */
 #ifndef PORT_TEST_EVENT_H
 #define PORT_TEST_EVENT_H
 
+#include "test.h"
+
+extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
+extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
+#define HOST_AF_UNIX 1
+#define HOST_SOCK_STREAM 1
+
+/* Device identity and axis information from linux/input.h. */
+enum { HOST_BUS_USB = 3 };
+
+struct host_input_id
+{
+	unsigned short bustype, vendor, product, version;
+};
+
+struct host_absinfo
+{
+	long value, minimum, maximum, fuzz, flat, resolution;
+};
+
+/* The kernel's two time words follow the host, even when the test itself has four-byte longs. */
 struct host_input_event
 {
 #ifdef PORT_ARM64_32
@@ -13,5 +33,30 @@ struct host_input_event
 	unsigned short type, code;
 	long value;
 };
+
+/* Return the backend's end of a stream and give the test the other end.
+   On failure both descriptors are -1. */
+static inline int open_event_stream(int *other)
+{
+	int pair[2];
+	if (socketpair(HOST_AF_UNIX, HOST_SOCK_STREAM, 0, pair) < 0)
+	{
+		*other = -1;
+		return -1;
+	}
+	*other = pair[1];
+	return pair[0];
+}
+
+/* Write one event. The caller sends SYN_REPORT when the report is complete. */
+static inline void send_event(int fd, unsigned short type, unsigned short code, long value)
+{
+	host_input_event event;
+	test_fill(&event, 0, sizeof(event));
+	event.type = type;
+	event.code = code;
+	event.value = value;
+	write(fd, &event, sizeof(event));
+}
 
 #endif

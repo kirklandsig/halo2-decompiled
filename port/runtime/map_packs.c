@@ -473,7 +473,8 @@ static uint64_t port_time_at(const unsigned char *bytes)
    header names the time each was made (cache_copy_advance, step 4) */
 static int port_say_shared(struct port_line *line, const unsigned char *header)
 {
-	const uint64_t day = 864000000000ull;
+	const uint64_t units_per_second = 10000000; /* file times count 100 ns units */
+	const uint64_t day = 86400ull * units_per_second;
 	unsigned char shared[MAP_HEADER_BYTES];
 	char console_path[64], path[PORT_PATH_SIZE];
 	int fits = 1;

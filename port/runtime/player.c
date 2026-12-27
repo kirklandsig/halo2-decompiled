@@ -34,6 +34,13 @@
 #include "host_player.h"
 #include "log_limit.h"
 
+/* Capitalize an initial ASCII letter in the window text, leaving the log unchanged. */
+static void port_player_capitalize(char *message)
+{
+	if (message[0] >= 'a' && message[0] <= 'z')
+		message[0] = (char)(message[0] - 'a' + 'A');
+}
+
 #ifndef _WIN32
 
 #define PORT_PLAYER_PATH 1024
@@ -401,8 +408,7 @@ static void port_player_message(char *message, size_t size, const char *text)
 			message[length++] = *part++;
 	}
 	message[length] = 0;
-	if (message[0] >= 'a' && message[0] <= 'z')
-		message[0] = (char)(message[0] - 'a' + 'A');
+	port_player_capitalize(message);
 }
 
 /* what the player is to send, by the script START that makes it. The log itself has names of the player's folders */
@@ -413,7 +419,7 @@ void port_player_crashed(void)
 {
 	static char message[PORT_PLAYER_PATH + 384];
 	static int said;
-	if (__atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) == PORT_LINES_READ || __atomic_exchange_n(&said, 1, __ATOMIC_ACQ_REL))
+	if (!port_log_own() || __atomic_exchange_n(&said, 1, __ATOMIC_ACQ_REL))
 		return;
 	port_player_keep();
 	port_player_message(message, sizeof(message), port_player_report ?
@@ -500,7 +506,7 @@ static int port_player_message_on(void)
 #endif
 
 /* how long a program that ends waits for its message window to be closed */
-#define PORT_PLAYER_WAIT 600
+#define PORT_PLAYER_WAIT_SECONDS 600
 
 /* the line, and the window for it; the program ends after it, or goes on */
 static void port_player_say(const char *prefix, const char *text, int ends)
@@ -512,15 +518,14 @@ static void port_player_say(const char *prefix, const char *text, int ends)
 		char *message = strdup(text);
 		if (message)
 		{
-			if (message[0] >= 'a' && message[0] <= 'z')
-				message[0] = (char)(message[0] - 'a' + 'A');
-			port_host_message(message, ends ? PORT_PLAYER_WAIT : 0);
+			port_player_capitalize(message);
+			port_host_message(message, ends ? PORT_PLAYER_WAIT_SECONDS : 0);
 			free(message);
 		}
 	}
 #else
 	(void)ends; /* the desktop's program stays when this one ends */
-	if (__atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) != PORT_LINES_READ)
+	if (port_log_own())
 	{
 		const size_t most = strlen(text) + PORT_PLAYER_PATH + 64;
 		char *message = (char *)malloc(most);
@@ -571,7 +576,7 @@ int PORT_HOST_CALL port_host_player_unread(void)
 #ifdef _WIN32
 	return 0;
 #else
-	return __atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) != PORT_LINES_READ;
+	return port_log_own();
 #endif
 }
 

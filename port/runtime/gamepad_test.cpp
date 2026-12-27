@@ -20,71 +20,34 @@
 #include "test.h"
 #include "test_root.h"
 #include "test_rumble.h"
+#include "test_gamepad_state.h"
 #include "host_input.h"
 
 /* the host's own calls */
 extern "C" int __cdecl pipe(int fds[2]);
-extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
 extern "C" int __cdecl close(int fd);
-extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
+extern "C" int __cdecl dup(int fd);
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 extern "C" int __cdecl symlink(const char *target, const char *path);
 extern "C" int __cdecl creat(const char *path, unsigned int mode);
 extern "C" int __cdecl access(const char *path, int mode);
 
-/* the kernel's input event and the codes the
-   backend reads (the host's linux/input-event-codes.h) */
-#include "test_event.h"
-
+/* The event codes used here come from linux/input-event-codes.h. */
 enum
 {
 	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3,
 	SYN_REPORT = 0, SYN_DROPPED = 3,
 	BTN_A = 0x130, BTN_B = 0x131, BTN_X = 0x133, BTN_Y = 0x134, BTN_TL = 0x136, BTN_TR = 0x137,
-	BTN_TL2 = 0x138, BTN_TR2 = 0x139, BTN_SELECT = 0x13a, BTN_START = 0x13b, BTN_THUMBL = 0x13d, BTN_THUMBR = 0x13e,
+	BTN_TL2 = 0x138, BTN_SELECT = 0x13a, BTN_START = 0x13b, BTN_THUMBL = 0x13d, BTN_THUMBR = 0x13e,
 	BTN_DPAD_UP = 0x220, BTN_DPAD_DOWN = 0x221, BTN_DPAD_LEFT = 0x222, BTN_DPAD_RIGHT = 0x223,
 	ABS_X = 0, ABS_Y = 1, ABS_Z = 2, ABS_RX = 3, ABS_RY = 4, ABS_RZ = 5, ABS_GAS = 9, ABS_BRAKE = 10,
 	ABS_HAT0X = 0x10, ABS_HAT0Y = 0x11
 };
 
-static void send_event(int fd, unsigned short type, unsigned short code, long value)
-{
-	host_input_event event;
-	test_fill(&event, 0, sizeof(event));
-	event.type = type;
-	event.code = code;
-	event.value = value;
-	write(fd, &event, sizeof(event));
-}
-
 static void report(int fd)
 {
 	send_event(fd, EV_SYN, SYN_REPORT, 0);
-}
-
-static XINPUT_STATE g_state;
-
-/* reads the gamepad until the change counter moves past what it was (the
-   backend hands each report over), at most 2,000 tries a millisecond apart */
-static bool next_state(HANDLE pad, DWORD *counter)
-{
-	for (long i = 0; i < 2000; i++)
-	{
-		if (SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.port_change_count != *counter)
-		{
-			*counter = g_state.port_change_count;
-			return true;
-		}
-		Sleep(1);
-	}
-	return false;
-}
-
-static bool analog_only(BYTE a0, BYTE a1, BYTE a2, BYTE a3, BYTE a4, BYTE a5, BYTE a6, BYTE a7)
-{
-	const BYTE *b = g_state.Gamepad.bAnalogButtons;
-	return b[0] == a0 && b[1] == a1 && b[2] == a2 && b[3] == a3 && b[4] == a4 && b[5] == a5 && b[6] == a6 && b[7] == a7;
 }
 
 /* ---- a gamepad the user may not read ---- */
@@ -188,29 +151,19 @@ static int run_unreadable()
 	return test_failures != 0;
 }
 
-/* The system's own long, four bytes or eight */
-#ifdef PORT_ARM64_32
-typedef unsigned long long host_word;
-#else
-typedef unsigned long host_word;
-#endif
-extern "C" int __cdecl getrlimit(int resource, host_word limits[2]);
-extern "C" int __cdecl setrlimit(int resource, const host_word limits[2]);
-extern "C" int __cdecl dup(int fd);
-
 /* the backend's start with room for no more open files: its thread cannot be
    woken, so there is none */
 static int run_no_files()
 {
 	enum { OPEN_FILES = 7 }; /* the system's number for the limit */
 	XDEVICE_PREALLOC_TYPE device_types[] = { { XDEVICE_TYPE_GAMEPAD, 4 } };
-	host_word usual[2], full[2];
+	host_limit usual[2], full[2];
 	int stream[2];
 	pipe(stream);
 	const int next = dup(0);
 	close(next);
 	getrlimit(OPEN_FILES, usual);
-	full[0] = (host_word)next;
+	full[0] = (host_limit)next;
 	full[1] = usual[1];
 	setrlimit(OPEN_FILES, full);
 	XInitDevices(1, device_types);
@@ -381,14 +334,13 @@ static void check_broken_streams()
 	TEST_CHECK("port_evdev_attach", "and the following ones count", g_state.Gamepad.bAnalogButtons[0] == 0xff);
 
 	/* an event split across two writes */
-	host_input_event split[2];
-	test_fill(split, 0, sizeof(split));
-	split[0].type = EV_KEY;
-	split[0].code = BTN_A;
-	split[0].value = 0;
-	write(g_stream, split, 10);
+	host_input_event split = {0};
+	split.type = EV_KEY;
+	split.code = BTN_A;
+	const unsigned first_bytes = 10;
+	write(g_stream, &split, first_bytes);
 	Sleep(50);
-	write(g_stream, (char *)split + 10, sizeof(split[0]) - 10);
+	write(g_stream, (char *)&split + first_bytes, sizeof(split) - first_bytes);
 	report(g_stream);
 	next_state(g_pad, &g_counter);
 	TEST_CHECK("port_evdev_attach", "an event that comes in two parts counts once whole", g_state.Gamepad.bAnalogButtons[0] == 0);
@@ -468,9 +420,11 @@ static void check_read_only()
 }
 
 /* the speeds the game asks for, as the stand-in device in port 3 gets them.
-   *FEEDBACK is the game's own record of them, which it hands over again */
-static void check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
+   *FEEDBACK is the game's own record of them, which it hands over again.
+   Returns the expected ID of the replacement effect. */
+static int check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 {
+	const int first_id = g_device.next_id, replacement_id = first_id + 1;
 	unsigned short code = 0;
 	long value = -1;
 	test_fill(feedback, 0, sizeof(*feedback));
@@ -480,7 +434,7 @@ static void check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 	bool sent = device_event(true, &code, &value);
 	TEST_CHECK("XInputSetState", "the speeds reach the device: a new rumble effect (EVIOCSFF, id -1), then played (EV_FF, 1)",
 		sent && g_device.uploads == 1 && g_device.last.type == HOST_FF_RUMBLE && g_device.last.id == -1 &&
-		code == 3 && value == 1);
+		code == first_id && value == 1);
 	TEST_CHECK("XInputSetState", "the left motor is the strong magnitude, the right the weak one",
 		g_device.last.strong_magnitude == 0x8000 && g_device.last.weak_magnitude == 0x1000);
 	TEST_CHECK("XInputSetState", "the effect lasts the length field's largest value (65,535 ms), with no delay",
@@ -491,8 +445,8 @@ static void check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 	XInputSetState(rumbler, feedback);
 	sent = device_event(true, &code, &value);
 	TEST_CHECK("XInputSetState", "new speeds change the same effect (its id) and play it again",
-		sent && g_device.uploads == 2 && g_device.last.id == 3 && g_device.last.strong_magnitude == 0 &&
-		g_device.last.weak_magnitude == 0x2000 && code == 3 && value == 1);
+		sent && g_device.uploads == 2 && g_device.last.id == first_id && g_device.last.strong_magnitude == 0 &&
+		g_device.last.weak_magnitude == 0x2000 && code == first_id && value == 1);
 
 	XInputSetState(rumbler, feedback);
 	Sleep(100);
@@ -502,7 +456,7 @@ static void check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 	XInputSetState(rumbler, feedback);
 	sent = device_event(true, &code, &value);
 	TEST_CHECK("XInputSetState", "both speeds 0 stop the effect (EV_FF, 0) with no upload",
-		sent && code == 3 && value == 0 && g_device.uploads == 2);
+		sent && code == first_id && value == 0 && g_device.uploads == 2);
 
 	/* the kernel erases an effect when a copy of its stream is closed:
 	   the next change uploads a new one */
@@ -511,19 +465,20 @@ static void check_effects(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 	XInputSetState(rumbler, feedback);
 	sent = device_event(true, &code, &value);
 	TEST_CHECK("XInputSetState", "an effect the device no longer has is uploaded anew and played",
-		sent && g_device.refused == 1 && g_device.uploads == 3 && g_device.last.id == -1 && code == 4 && value == 1);
+		sent && g_device.refused == 1 && g_device.uploads == 3 && g_device.last.id == -1 && code == replacement_id && value == 1);
+	return replacement_id;
 }
 
 /* every motor off, before the call returns; then a device that refuses every
    upload: three sends (each tries the known effect, then a new one), then no
    more */
-static void check_stop_and_refusals(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
+static void check_stop_and_refusals(HANDLE rumbler, XINPUT_FEEDBACK *feedback, int replacement_id)
 {
 	unsigned short code = 0;
 	long value = -1;
 	port_gamepad_stop_rumble();
 	bool sent = device_event(false, &code, &value);
-	TEST_CHECK("port_gamepad_stop_rumble", "the device has the stop when the call returns", sent && code == 4 && value == 0);
+	TEST_CHECK("port_gamepad_stop_rumble", "the device has the stop when the call returns", sent && code == replacement_id && value == 0);
 	Sleep(100);
 	TEST_CHECK("port_gamepad_stop_rumble", "and nothing more follows", !device_event(false, &code, &value) && g_device.uploads == 3);
 
@@ -550,22 +505,19 @@ static void check_rumble(int fourth)
 {
 	DWORD insertions, removals;
 	XINPUT_FEEDBACK feedback;
-	int pair[2];
 	TEST_CHECK("XInputSetState", "no effect was uploaded to a stream that does not take rumble", g_device.other_uploads == 0);
 	close(fourth);
 	TEST_CHECK("XInputSetState", "the fourth port is free", wait_for_removal(3));
 	check_read_only();
-	socketpair(HOST_AF_UNIX, HOST_SOCK_STREAM, 0, pair);
-	g_device.fd = pair[0];
-	g_device.other = pair[1];
+	open_rumble_device();
 #ifndef HOST_IOCTL
 	TEST_CHECK("XInputSetState", "test.py names the backend's ioctl (HOST_IOCTL), so the stand-in device answers", false);
 #endif
-	TEST_CHECK("XInputSetState", "the stand-in device plugs into the freed port 3", port_evdev_attach(pair[0]) == 3);
+	TEST_CHECK("XInputSetState", "the stand-in device plugs into the freed port 3", port_evdev_attach(g_device.fd) == 3);
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals);
 	HANDLE rumbler = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
-	check_effects(rumbler, &feedback);
-	check_stop_and_refusals(rumbler, &feedback);
+	const int replacement_id = check_effects(rumbler, &feedback);
+	check_stop_and_refusals(rumbler, &feedback, replacement_id);
 	XInputClose(rumbler);
 }
 

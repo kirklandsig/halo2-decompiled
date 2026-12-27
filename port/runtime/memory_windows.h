@@ -50,7 +50,7 @@ static int port_pages_reserve(void *address, size_t length)
 	void *result = port_host_virtual_alloc(address, length, PORT_HOST_MEM_RESERVE, 0x01 /* PAGE_NOACCESS */);
 	if (!result)
 		return 0;
-	if ((uintptr_t)result <= (uintptr_t)address && (uintptr_t)address - (uintptr_t)result < 0x10000)
+	if ((uintptr_t)result <= (uintptr_t)address && (uintptr_t)address - (uintptr_t)result < PORT_HOST_SHARED_UNIT)
 		return 1;
 	port_host_virtual_free(result, 0, PORT_HOST_MEM_RELEASE);
 	return 0;

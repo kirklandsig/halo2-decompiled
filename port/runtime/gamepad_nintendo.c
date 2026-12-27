@@ -96,6 +96,20 @@ enum
 #define PORT_SWITCH_TRIES 3       /* attempts before skipping a step or slowing down */
 #define PORT_SWITCH_SILENT_MS 1000 /* retry interval for a required step after those attempts */
 
+/* Each reply identifies the command it answers. Cable commands include
+   the 0x80 report byte to distinguish them from ordinary commands. */
+static const unsigned short port_switch_commands[PORT_SWITCH_OVER] = {
+	[PORT_SWITCH_GREET] = 0x8002,
+	[PORT_SWITCH_LINE] = 0x8003,
+	[PORT_SWITCH_GREET_AGAIN] = 0x8002,
+	[PORT_SWITCH_STAY] = 0x8004,
+	[PORT_SWITCH_WHICH] = 0x02,
+	[PORT_SWITCH_MAKERS] = 0x10,
+	[PORT_SWITCH_PLAYERS] = 0x10,
+	[PORT_SWITCH_MOTORS] = 0x48,
+	[PORT_SWITCH_FULL] = 0x03,
+};
+
 /* where the sticks' measures are in the pad, and how long each is */
 static const struct { unsigned short at; unsigned char size; } port_switch_measures[2] = {{0x603d, 18}, {0x8010, 22}};
 
@@ -154,34 +168,30 @@ static void port_switch_front(struct port_report_pad *pad, unsigned char number,
 	port_switch_side(speeds & 0xff, report + 6);
 }
 
-/* the report of a step */
+/* Write the command and arguments for one startup step into a zeroed report. */
 static void port_switch_step(struct port_report_pad *pad, int step, unsigned char *report)
 {
+	const unsigned short command = port_switch_commands[step];
 	if (step < PORT_SWITCH_WHICH)
 	{
-		report[0] = 0x80;
-		report[1] = step == PORT_SWITCH_LINE ? 0x03 : step == PORT_SWITCH_STAY ? 0x04 : 0x02;
+		report[0] = (unsigned char)(command >> 8);
+		report[1] = (unsigned char)command;
 		return;
 	}
 	port_switch_front(pad, 0x01, 0, report);
+	report[10] = (unsigned char)command;
 	switch (step)
 	{
-	case PORT_SWITCH_WHICH:
-		report[10] = 0x02;
-		break;
 	case PORT_SWITCH_MAKERS:
 	case PORT_SWITCH_PLAYERS:
-		report[10] = 0x10;
 		report[11] = (unsigned char)port_switch_measures[step - PORT_SWITCH_MAKERS].at;
 		report[12] = (unsigned char)(port_switch_measures[step - PORT_SWITCH_MAKERS].at >> 8);
 		report[15] = port_switch_measures[step - PORT_SWITCH_MAKERS].size;
 		break;
 	case PORT_SWITCH_MOTORS:
-		report[10] = 0x48;
 		report[11] = 1;
 		break;
-	default:
-		report[10] = 0x03;
+	case PORT_SWITCH_FULL:
 		report[11] = 0x30;
 		break;
 	}
@@ -275,22 +285,21 @@ static long port_switch_begin(struct port_report_pad *pad, int port, long long n
    0x8000 and a word for the cable) */
 static void port_switch_answer(struct port_report_pad *pad, unsigned what, const unsigned char *more, unsigned long size)
 {
-	static const unsigned short wanted[PORT_SWITCH_OVER] = {0x8002, 0x8003, 0x8002, 0x8004, 0x02, 0x10, 0x10, 0x48, 0x03};
 	struct port_switch_pad *begun = &pad->begun;
 	const int step = __atomic_load_n(&begun->step, __ATOMIC_ACQUIRE);
 	int i;
 	if (step >= PORT_SWITCH_OVER && what == 0x30)
 		__atomic_store_n(&begun->lamps_shown, __atomic_load_n(&begun->lamps, __ATOMIC_ACQUIRE), __ATOMIC_RELEASE);
-	if (step >= PORT_SWITCH_OVER || wanted[step] != what)
+	if (step >= PORT_SWITCH_OVER || port_switch_commands[step] != what)
 		return;
-	if (what == 0x02)
+	if (step == PORT_SWITCH_WHICH)
 	{
 		/* (two bytes with its program's version, and what it is) */
 		if (size < 3)
 			return;
 		begun->sits = more[2];
 	}
-	if (what == 0x10)
+	if (step == PORT_SWITCH_MAKERS || step == PORT_SWITCH_PLAYERS)
 	{
 		/* (the pad says again what was asked for: where and how much) */
 		i = step - PORT_SWITCH_MAKERS;
@@ -487,35 +496,30 @@ static unsigned long port_switch_leave(struct port_report_pad *pad, unsigned cha
 	if (port_switch_cable(pad) || pad->begun.full || pad->begun.step < PORT_SWITCH_FULL || pad->out_length < PORT_SWITCH_ORDER)
 		return 0;
 	port_switch_front(pad, 0x01, 0, report);
-	report[10] = 0x03;
+	report[10] = (unsigned char)port_switch_commands[PORT_SWITCH_FULL];
 	report[11] = 0x3f;
 	return pad->out_length;
 }
 
+#define PORT_SWITCH_COMMON \
+	.read = port_switch_read, \
+	.motors = port_switch_motors, \
+	.held_ms = 50, \
+	.stops = 5, \
+	.begin = port_switch_begin, \
+	.leave = port_switch_leave, \
+	.steady = {0x30, 0x31}, \
+	.short_report = 0x3f, \
+	.restart = port_switch_restart
+
 const struct port_report_kind port_switch_kind = {
 	.name = "Switch Pro Controller",
-	.read = port_switch_read,
-	.motors = port_switch_motors,
-	.held_ms = 50,
-	.stops = 5,
-	.begin = port_switch_begin,
-	.leave = port_switch_leave,
-	.steady = {0x30, 0x31},
-	.short_report = 0x3f,
-	.restart = port_switch_restart,
+	PORT_SWITCH_COMMON,
 };
 
 const struct port_report_kind port_joy_con_kind = {
 	.name = "Joy-Con",
-	.read = port_switch_read,
-	.motors = port_switch_motors,
-	.held_ms = 50,
-	.stops = 5,
-	.begin = port_switch_begin,
-	.leave = port_switch_leave,
-	.steady = {0x30, 0x31},
-	.short_report = 0x3f,
-	.restart = port_switch_restart,
+	PORT_SWITCH_COMMON,
 	.half = port_joy_con_half,
 };
 

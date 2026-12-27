@@ -8,11 +8,15 @@
    power_goes() simulates the loss of unflushed data and, when requested,
    name changes. The record mode logs disk operations for power_cut.py. */
 
+enum { DESCRIPTOR_LIMIT = 4096, LAST_STANDARD_DESCRIPTOR = 2 };
+/* The campaign reserve and the size of a full write to it in save_full_disk.c. */
+enum { RESERVE_BYTES = 0x3ff000, RESERVE_WRITE_BYTES = 0x10000 };
+
 /* what is watched: the calls on the save's folder and its files */
 static bool g_watch;
 static int g_calls, g_last_call;          /* counted, and the one the program ends at (0: none) */
 static bool g_end_in_the_save;            /* it ends in the first write into the save itself, whatever its number */
-static int g_renames, g_flushes, g_writes_not_flushed, g_renamed_not_flushed;
+static int g_renames, g_writes_not_flushed, g_renamed_not_flushed;
 static int g_refuse_name, g_refuse_whole; /* refusals left for the final name and .port-whole, or -1 for all */
 static bool g_refused, g_refuse_open;     /* a rename has been refused, and whether to block writes to the old file */
 static const char *g_held;                /* another program holds the files whose paths end so against every open */
@@ -25,11 +29,11 @@ static long g_room;                       /* bytes the disk still has for second
 static int g_fill_at;                     /* the call from which on the disk is full (0: none) */
 static bool g_filled;
 static long g_filled_room;                /* bytes freed since the disk filled, less any reused */
-static long g_has[4096];                  /* bytes already allocated to each save file open for writing, by descriptor */
+static long g_has[DESCRIPTOR_LIMIT];      /* bytes already allocated to each save file open for writing, by descriptor */
 static int g_reserved;                    /* fallocate64 calls that pass the space check */
 static bool g_empty_write;                /* one write makes no progress */
 static int g_fail_write;                  /* the write to a second file that fails (0: none) */
-static bool g_saves_file[4096], g_second_file[4096];
+static bool g_saves_file[DESCRIPTOR_LIMIT], g_second_file[DESCRIPTOR_LIMIT];
 static bool g_disk_named;                 /* override the free space reported by statvfs */
 static unsigned long g_disk_room;         /* free bytes to report */
 
@@ -60,7 +64,7 @@ static void unwatch()
 static void watch()
 {
 	unwatch();
-	g_calls = g_renames = g_flushes = g_writes_not_flushed = g_renamed_not_flushed = 0;
+	g_calls = g_renames = g_writes_not_flushed = g_renamed_not_flushed = 0;
 	g_watch = true;
 }
 
@@ -89,10 +93,14 @@ static bool counted(const char *call)
 	return true;
 }
 
-static bool in_save(const char *path) { return strstr(path, "/0000000") != NULL; }
+/* Find the slash before a numbered test save folder, if any. */
+static const char *save_path_start(const char *path) { return strstr(path, "/0000000"); }
 static bool is_kept_room(const char *path) { return strstr(path, "/port~saves.room") != NULL; }
 
-static bool is_of_a_save(int file) { return file >= 0 && file < 4096 && g_saves_file[file]; }
+/* Only descriptors in this range have slots in the per-file tables. */
+static bool tracks_descriptor(int file) { return file >= 0 && file < DESCRIPTOR_LIMIT; }
+
+static bool is_of_a_save(int file) { return tracks_descriptor(file) && g_saves_file[file]; }
 
 /* a file is to have room up to END: false on a full disk */
 static bool takes_room(int file, long end)
@@ -119,16 +127,22 @@ static void gives_room(const char *path);
    Paths are relative to u: and unused fields may be empty. A write's bytes follow its line. */
 static int g_record = -1;
 static char g_record_root[1100];
-static bool g_recorded[4096];
+static bool g_recorded[DESCRIPTOR_LIMIT];
 
-static bool is_recorded(int file) { return file >= 0 && file < 4096 && g_recorded[file]; }
+static bool is_recorded(int file) { return tracks_descriptor(file) && g_recorded[file]; }
 
+/* Return a relative path, empty for the recording root itself.
+   Return NULL when recording is off or the path lies outside that root. */
 static const char *below_root(const char *path)
 {
+	if (g_record < 0)
+		return NULL;
 	unsigned long i = 0;
 	while (g_record_root[i] && path[i] == g_record_root[i])
 		i++;
-	return g_record < 0 || g_record_root[i] || (path[i] && path[i] != '/') ? NULL : path[i] ? path + i + 1 : path + i;
+	if (g_record_root[i] || (path[i] && path[i] != '/'))
+		return NULL;
+	return path + i + (path[i] == '/');
 }
 
 static void recorded(const char *call, int file, long long first, long long second, const char *path = "", const char *to = "");
@@ -177,7 +191,8 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 			host_error(HOST_FAILS);
 			return -1;
 		}
-		const long more = (long)HOST_PLACE(file, 0, 1) + (long)size - g_has[file];
+		const long end = (long)HOST_PLACE(file, 0, 1) + (long)size;
+		const long more = end - g_has[file];
 		if (g_second_file[file] && ((g_fail_write && !--g_fail_write) || (g_room >= 0 && more > g_room)))
 		{
 			host_error(HOST_NO_ROOM);
@@ -185,10 +200,10 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 		}
 		if (g_second_file[file] && g_room >= 0 && more > 0)
 			g_room -= more;
-		if (!takes_room(file, (long)HOST_PLACE(file, 0, 1) + (long)size))
+		if (!takes_room(file, end))
 			return -1;
 	}
-	else if (g_filled && file > 2 && size >= 0x10000)
+	else if (g_filled && file > LAST_STANDARD_DESCRIPTOR && size >= RESERVE_WRITE_BYTES)
 	{
 		host_error(HOST_NO_ROOM); /* (the room kept for a full disk, made again) */
 		return -1;
@@ -224,7 +239,6 @@ int __cdecl HOST_FLUSH(__wrap_)(int file)
 			host_error(g_server ? HOST_NO_CALL : HOST_FAILS);
 			return -1;
 		}
-		g_flushes++;
 		g_writes_not_flushed = 0;
 		if (g_power && path_of(file))
 			behind(path_of(file), false);
@@ -240,12 +254,12 @@ int __cdecl HOST_FLUSH(__wrap_)(int file)
 int __cdecl HOST_RENAME(__real_)(const char *from, const char *to);
 int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)
 {
-	if (is_scanned(from) || (g_hold_names && ends_so(to, "savename.port")) || (in_save(to) && !g_let_renames))
+	if (is_scanned(from) || (g_hold_names && ends_so(to, "savename.port")) || (save_path_start(to) && !g_let_renames))
 	{
 		host_error(HOST_REFUSED);
 		return -1;
 	}
-	if (in_save(to))
+	if (save_path_start(to))
 	{
 		int *refuse = ends_so(to, ".port-whole") ? &g_refuse_whole : &g_refuse_name;
 		if (!*refuse || !g_refused)
@@ -279,7 +293,7 @@ int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)
 int __cdecl HOST_UNLINK(__real_)(const char *path);
 int __cdecl HOST_UNLINK(__wrap_)(const char *path)
 {
-	if (in_save(path))
+	if (save_path_start(path))
 	{
 		counted("unlink");
 		gives_room(path);
@@ -293,7 +307,7 @@ int __cdecl HOST_UNLINK(__wrap_)(const char *path)
 	{
 		gives_room(path);
 		if (g_room >= 0)
-			g_room += 0x3ff000;
+			g_room += RESERVE_BYTES;
 	}
 	const int result = HOST_UNLINK(__real_)(path);
 	if (result == 0)
@@ -304,7 +318,7 @@ int __cdecl HOST_UNLINK(__wrap_)(const char *path)
 int __cdecl HOST_MAKE_FOLDER(__real_)(const char *path, unsigned int mode);
 int __cdecl HOST_MAKE_FOLDER(__wrap_)(const char *path, unsigned int mode)
 {
-	if (in_save(path) && !host_there(path))
+	if (save_path_start(path) && !host_there(path))
 	{
 		counted("make folder");
 		if (g_filled)
@@ -322,7 +336,7 @@ int __cdecl HOST_MAKE_FOLDER(__wrap_)(const char *path, unsigned int mode)
 int __cdecl HOST_REMOVE_FOLDER(__real_)(const char *path);
 int __cdecl HOST_REMOVE_FOLDER(__wrap_)(const char *path)
 {
-	if (in_save(path))
+	if (save_path_start(path))
 		counted("remove folder");
 	const int result = HOST_REMOVE_FOLDER(__real_)(path);
 	if (result == 0)
@@ -343,14 +357,16 @@ int __cdecl HOST_DISK(__wrap_)(const char *path, s_host_disk *disk)
 int __cdecl HOST_OPEN(__real_)(const char *path, int flags, int mode);
 int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 {
-	const bool save = in_save(path), second = save && (strstr(path, ".port-new") || strstr(path, "/savename.new"));
+	const bool read_only = (flags & HOST_ACCESS_MASK) == HOST_READ_ONLY;
+	const char *save = save_path_start(path);
+	const bool second = save && (strstr(path, ".port-new") || strstr(path, "/savename.new"));
 	int file;
-	if (((flags & 3) == HOST_READ_ONLY && is_scanned(path)) || (g_held && ends_so(path, g_held)))
+	if ((read_only && is_scanned(path)) || (g_held && ends_so(path, g_held)))
 	{
 		host_error(HOST_REFUSED);
 		return -1;
 	}
-	if (save && (flags & 3) != HOST_READ_ONLY)
+	if (save && !read_only)
 	{
 		counted("open");
 		if (g_refuse_open && !second)
@@ -368,10 +384,9 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 	}
 	file = HOST_OPEN(__real_)(path, flags, mode);
 	/* A flush of the save folder makes its name changes permanent. Track its descriptor separately. */
-	if (g_power && file >= 0 && in_save(path) && (flags & 3) == HOST_READ_ONLY &&
-		!strstr(strstr(path, "/0000000") + 1, "/"))
+	if (g_power && file >= 0 && save && read_only && !strstr(save + 1, "/"))
 		g_folder_file = file + 1;
-	else if (g_power && file >= 0 && save && (flags & 3) != HOST_READ_ONLY)
+	else if (g_power && file >= 0 && save && !read_only)
 		for (int i = 0; i < MOST_PATHS; i++)
 			if (!g_open_file[i])
 			{
@@ -379,9 +394,9 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 				test_copy(g_open_path[i], path);
 				break;
 			}
-	if (file >= 0 && file < 4096)
+	if (tracks_descriptor(file))
 	{
-		g_saves_file[file] = save && (flags & 3) != HOST_READ_ONLY;
+		g_saves_file[file] = save && !read_only;
 		g_second_file[file] = second;
 		if (g_saves_file[file])
 		{
@@ -457,9 +472,10 @@ int __cdecl __wrap_fallocate64(int file, int mode, long long offset, long long s
 static void recorded(const char *call, int file, long long first, long long second, const char *path, const char *to)
 {
 	static char line[2600];
-	if (g_record < 0 || (*path && !below_root(path)))
+	const char *relative = *path ? below_root(path) : "";
+	if (g_record < 0 || !relative)
 		return;
-	const int length = sprintf(line, "%s|%d|%lld|%lld|%s|%s\n", call, file, first, second, *path ? below_root(path) : "",
+	const int length = sprintf(line, "%s|%d|%lld|%lld|%s|%s\n", call, file, first, second, relative,
 		*to ? below_root(to) : "");
 	HOST_WRITE(__real_)(g_record, line, (unsigned int)length);
 }

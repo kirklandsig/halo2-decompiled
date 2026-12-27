@@ -82,7 +82,9 @@ static void lists_a_folder()
 	for (long i = 0; i < count; i++)
 		named = named || test_same(g_list[i].path, "z:\\saves\\data.bin");
 	TEST_CHECK("file_search.cpp", "file_search_list_files lists the folder's two files", count == 2 && named);
-	count = file_search_list_files(4 | 2, &g_directory, 8, g_list);
+	/* Files still count when the directories-only flag is also set. */
+	const dword flags = _file_search_files_and_directories_flag | _file_search_directories_flag;
+	count = file_search_list_files(flags, &g_directory, 8, g_list);
 	TEST_CHECK("file_search.cpp", "file_search_list_files lists files and folders with flags 6", count == 3);
 }
 

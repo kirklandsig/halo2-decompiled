@@ -36,10 +36,13 @@ def table(text=None):
         words = ast.literal_eval("(%s,)" % words)
         if kind.startswith("GROUP"):
             groups.append((words[0], words[1], kind == "GROUP", []))
-        elif kind == "ROW":
-            groups[-1][3].append((words[0], []))
+            continue
+        _, _, in_file, rows = groups[-1]
+        if kind == "ROW":
+            rows.append((words[0], []))
         else:
-            groups[-1][3][-1][1].append(Setting(*words, groups[-1][2]))
+            _, settings = rows[-1]
+            settings.append(Setting(*words, in_file))
     return groups
 
 

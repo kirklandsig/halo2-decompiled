@@ -364,6 +364,8 @@ int port_evdev_first_button(const struct port_evdev_description *description)
 #define PORT_EVDEV_OWN_PLAYSTATION PORT_EVDEV_OWN "pads with the order of PlayStation's," PORT_EVDEV_OWN_PLACES \
 	"a:b1,b:b2,x:b0,y:b3,back:b8,start:b9,leftstick:b10,rightstick:b11,rightx:a2,"
 
+#define PORT_EVDEV_ALL_STICK_AXES 0x3f /* all six codes from ABS_X through ABS_RZ */
+
 /* the axes from ABS_X to ABS_RZ, a bit each */
 static int port_evdev_stick_axes(const struct port_evdev_description *description)
 {
@@ -381,7 +383,7 @@ static const char *port_evdev_maker_map(const struct port_evdev_description *des
 	if (vendor == PORT_EVDEV_NINTENDO && (last == BTN_MODE || last == BTN_THUMBL))
 		return PORT_EVDEV_OWN "a Switch Pro Controller," PORT_EVDEV_OWN_PLACES "a:b0,b:b1,x:b2,y:b3,back:b8,start:b9,"
 			"leftstick:b10,rightstick:b11,rightx:a2,righty:a3,lefttrigger:b6,righttrigger:b7,";
-	if (vendor == 0x045e && (last == BTN_TR2 || last == BTN_SELECT) && port_evdev_stick_axes(description) == 0x3f)
+	if (vendor == 0x045e && (last == BTN_TR2 || last == BTN_SELECT) && port_evdev_stick_axes(description) == PORT_EVDEV_ALL_STICK_AXES)
 		return PORT_EVDEV_OWN "an Xbox One pad's first program," PORT_EVDEV_OWN_PLACES "a:b0,b:b1,x:b2,y:b3,back:b6,start:b7,"
 			"leftstick:b8,rightstick:b9,rightx:a3,righty:a4,lefttrigger:a2,righttrigger:a5,";
 	return NULL;
@@ -398,7 +400,7 @@ static const char *port_evdev_likely_map(const struct port_evdev_description *de
 	const int axes = port_evdev_stick_axes(description);
 	if (last != BTN_MODE && last != BTN_THUMBL)
 		return NULL;
-	if (axes == 0x3f)
+	if (axes == PORT_EVDEV_ALL_STICK_AXES)
 		return PORT_EVDEV_OWN_PLAYSTATION "righty:a5,lefttrigger:a3,righttrigger:a4,";
 	if (axes == (1 << ABS_X | 1 << ABS_Y | 1 << ABS_Z | 1 << ABS_RZ))
 		return PORT_EVDEV_OWN_PLAYSTATION "righty:a3,lefttrigger:b6,righttrigger:b7,";

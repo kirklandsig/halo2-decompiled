@@ -176,7 +176,8 @@ class MadeFolders:
             (self.saves / "u" / "port~saves.room").write_bytes(BYTES_WORD)       # (room the game keeps for a save: save_full_disk.c)
         # (the game's copies of its maps, long and with nothing written in them)
         for i, size in enumerate((0xb400000, 0x20800000, 0x5000000, 0x5000000, 0x11800000, 0x11800000)[:changes.get("copies", 0)]):
-            copy = self.saves / "zn"[i > 1] / ("cache%03d.map" % i)
+            drive = "z" if i < 2 else "n"
+            copy = self.saves / drive / ("cache%03d.map" % i)
             copy.parent.mkdir(exist_ok=True)
             copy.touch()
             os.truncate(copy, size)
@@ -198,8 +199,12 @@ class MadeFolders:
             (self.folder / changes["sits"].replace("@USER@", getpass.getuser()).rstrip("*+")).write_bytes(BYTES_WORD * 100)
         with open(self.program, "ab") as f:
             if name:
-                # (across the end of a block of the reader's, after a name that is none and right after a word like its beginning)
-                f.write(b"port build: ?\0" + bytes(-(f.tell() + 24) % 65536) + b"port port build: %s\n" % name.encode())
+                # Split the real marker just after "port " at a block boundary in port_build_named.
+                block_bytes = 65536
+                invalid = b"port build: ?\0"
+                before_split = b"port port "  # a false start, then the beginning of the marker
+                padding = -(f.tell() + len(invalid) + len(before_split)) % block_bytes
+                f.write(invalid + bytes(padding) + before_split + b"build: %s\n" % name.encode())
             f.write(BYTES_WORD)
 
     def put_copy(self):

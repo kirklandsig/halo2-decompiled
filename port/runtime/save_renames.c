@@ -106,16 +106,25 @@ void port_save_remove(const char *folder, const char *last)
 
 /* ---- the new save and the old one ---- */
 
+/* Restore the display name from its marker. Return 1 after a successful rename
+   and an attempt to flush the folder, or 0 if the rename fails. */
+static int port_save_restore_name(const char *folder, const char *next_name)
+{
+	char from[PORT_PATH_SIZE + 320], to[PORT_PATH_SIZE + 288];
+	snprintf(from, sizeof(from), "%s/" PORT_SAVE_OLD "%s", folder, next_name);
+	snprintf(to, sizeof(to), "%s/%s", folder, PORT_SAVE_NAME_FILE);
+	if (rename(from, to) != 0)
+		return 0;
+	port_save_folder_flush(folder);
+	return 1;
+}
+
 /* Tries to restore the old save's name and drops the old save from the pair even on failure. */
 static void port_save_give_back(struct port_save_pair *pair)
 {
-	char from[PORT_PATH_SIZE + 96], to[PORT_PATH_SIZE + 96];
 	if (!*pair->old)
 		return;
-	snprintf(from, sizeof(from), "%s/%s%s", pair->old, PORT_SAVE_OLD, strrchr(pair->next, '/') + 1);
-	snprintf(to, sizeof(to), "%s/%s", pair->old, PORT_SAVE_NAME_FILE);
-	if (rename(from, to) == 0)
-		port_save_folder_flush(pair->old);
+	port_save_restore_name(pair->old, strrchr(pair->next, '/') + 1);
 	*pair->old = 0;
 }
 
@@ -156,7 +165,7 @@ static struct port_save_pair *port_save_pair_for(const char *folder)
 		else if (*pair->next && !*pair->old && strncmp(pair->next, folder, root) == 0)
 		{
 			const int state = port_save_state(pair->next);
-			if (state == 1 || state < 0)
+			if (state == PORT_SAVE_MAIN_ZERO_FILLED || state == PORT_SAVE_MAIN_UNREAD)
 				found = pair;
 		}
 	}
@@ -202,7 +211,7 @@ void port_save_file_done(const char *host_path)
 		struct port_save_pair *pair = &port_save_pairs[i];
 		/* Closing a campaign file alone does not complete a rename. */
 		if (!*pair->next || strncmp(pair->next, host_path, (size_t)(end - host_path)) != 0 ||
-			pair->next[end - host_path] || port_save_state(pair->next) != 2)
+			pair->next[end - host_path] || port_save_state(pair->next) != PORT_SAVE_MAIN_SIGNED)
 			continue;
 		if (*pair->old)
 		{
@@ -245,12 +254,12 @@ static int port_save_find_mark(const char *folder, char mark[32])
 /* Recovers an interrupted delete or rename recorded in mark.
    Returns 0 if the caller should try again: restoring the old name fails, or another program holds the replacement, which
    may be complete. Returns 1 otherwise. */
-static int port_save_put_right_one(const char *host_root, const char *folder, const char *mark)
+static int port_save_recover_marker(const char *host_root, const char *folder, const char *mark)
 {
 	const char *next_name = mark + sizeof(PORT_SAVE_OLD) - 1;
-	char next[PORT_PATH_SIZE + 64], from[PORT_PATH_SIZE + 320], to[PORT_PATH_SIZE + 288];
+	char next[PORT_PATH_SIZE + 64];
 	const int deleted = strcmp(next_name, PORT_SAVE_NO_NEXT) == 0;
-	int state = 0;
+	int state = PORT_SAVE_MAIN_UNRECOGNIZED;
 	snprintf(next, sizeof(next), "%s/%.8s", host_root, next_name);
 	if (!deleted)
 	{
@@ -258,21 +267,18 @@ static int port_save_put_right_one(const char *host_root, const char *folder, co
 		/* (its file may still have the name it was written under) */
 		const int waits = port_save_settle(next) != 0 && stat(next, &status) == 0;
 		state = port_save_state(next);
-		if (state < 0 || (waits && state != 2))
+		if (state == PORT_SAVE_MAIN_UNREAD || (waits && state != PORT_SAVE_MAIN_SIGNED))
 			return 0;
 	}
 	/* Remove only the old folder here. There is nothing to restore if
 	   it has no player data, even when the replacement is incomplete. */
-	if (deleted || state == 2 || !port_save_has_files(folder))
+	if (deleted || state == PORT_SAVE_MAIN_SIGNED || !port_save_has_files(folder))
 	{
 		port_save_remove(folder, mark);
 		return 1;
 	}
-	snprintf(from, sizeof(from), "%s/%s", folder, mark);
-	snprintf(to, sizeof(to), "%s/%s", folder, PORT_SAVE_NAME_FILE);
-	if (rename(from, to) != 0)
+	if (!port_save_restore_name(folder, next_name))
 		return 0;
-	port_save_folder_flush(folder);
 	port_save_remove(next, PORT_SAVE_NAME_FILE);
 	return 1;
 }
@@ -305,7 +311,7 @@ void port_save_put_right(const char *host_root, int locked)
 			continue;
 		if (!locked && (stat(folder, &status) != 0 || port_save_change_apart(&status) < PORT_SAVE_PAIR_MS))
 			all = 0;
-		else if (!port_save_put_right_one(host_root, folder, mark))
+		else if (!port_save_recover_marker(host_root, folder, mark))
 			all = 0;
 	}
 	closedir(directory);

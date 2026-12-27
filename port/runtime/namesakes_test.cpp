@@ -254,17 +254,25 @@ static void test_host_file()
 		under_root && host_count == 3 && test_same(host_data, "con"));
 }
 
+/* Return the 100 ns count stored in the two halves of a file time. */
+static unsigned __int64 file_time_units(const FILETIME &time)
+{
+	return ((unsigned __int64)time.dwHighDateTime << 32) | time.dwLowDateTime;
+}
+
+static const __int64 units_per_minute = 60 * 10000000ll;
+
 static void test_attributes()
 {
 	WIN32_FILE_ATTRIBUTE_DATA attributes;
 	test_fill(&attributes, 0, sizeof(attributes));
 	FILETIME now;
 	GetSystemTimeAsFileTime(&now);
-	unsigned __int64 now_units = ((unsigned __int64)now.dwHighDateTime << 32) | now.dwLowDateTime;
+	unsigned __int64 now_units = file_time_units(now);
 	bool read_attributes = GetFileAttributesExA("y:\\names\\file.bin", GetFileExInfoStandard, &attributes) != FALSE;
-	unsigned __int64 written = ((unsigned __int64)attributes.ftLastWriteTime.dwHighDateTime << 32) | attributes.ftLastWriteTime.dwLowDateTime;
+	unsigned __int64 written = file_time_units(attributes.ftLastWriteTime);
 	TEST_CHECK("GetFileAttributesExA", "the size and a write time within a minute of now",
-		read_attributes && attributes.nFileSizeLow == 3 && written <= now_units + 600000000ull && written + 600000000ull >= now_units);
+		read_attributes && attributes.nFileSizeLow == 3 && written <= now_units + units_per_minute && written + units_per_minute >= now_units);
 	TEST_CHECK("SetFileAttributesA", "takes NORMAL", SetFileAttributesA("y:\\names\\file.bin", FILE_ATTRIBUTE_NORMAL) != FALSE);
 	TEST_CHECK("GetFileAttributesA", "a file is FILE_ATTRIBUTE_NORMAL", GetFileAttributesA("y:\\names\\file.bin") == FILE_ATTRIBUTE_NORMAL);
 }
@@ -323,7 +331,7 @@ static void test_times()
 {
 	FILETIME now;
 	GetSystemTimeAsFileTime(&now);
-	unsigned __int64 now_units = ((unsigned __int64)now.dwHighDateTime << 32) | now.dwLowDateTime;
+	unsigned __int64 now_units = file_time_units(now);
 	TEST_CHECK("GetSystemTimeAsFileTime", "100 ns units since 1601: now is between 2020 and 2100",
 		now_units > 132223104000000000ull && now_units < 157469184000000000ull);
 	SYSTEMTIME local;
@@ -350,11 +358,11 @@ static void test_known_time()
 	TEST_CHECK("FileTimeToSystemTime", "2000-01-01 12:34:56",
 		FileTimeToSystemTime(&known_time, &parts) && parts.wYear == 2000 && parts.wMonth == 1 && parts.wDay == 1 &&
 		parts.wHour == 12 && parts.wMinute == 34 && parts.wSecond == 56);
-	FILETIME shifted;
+	FILETIME shifted = {};
 	bool converted = FileTimeToLocalFileTime(&known_time, &shifted) != FALSE;
-	__int64 offset = (__int64)((((unsigned __int64)shifted.dwHighDateTime << 32) | shifted.dwLowDateTime) - known);
+	__int64 offset = (__int64)(file_time_units(shifted) - known);
 	TEST_CHECK("FileTimeToLocalFileTime", "moves by the host's offset from UTC (whole minutes, at most 14 hours)",
-		converted && offset % 600000000 == 0 && offset <= 504000000000ll && offset >= -504000000000ll);
+		converted && offset % units_per_minute == 0 && offset <= 14 * 60 * units_per_minute && offset >= -14 * 60 * units_per_minute);
 }
 
 static void test_memory()

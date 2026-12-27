@@ -185,11 +185,14 @@ struct library
 	unsigned short count;
 };
 
+/* ELF program header values for a loadable segment and its permissions. */
+enum { PT_LOAD = 1, PF_W = 2, PF_R = 4 };
+
 static library_part part_of(const char *text, unsigned length, unsigned flags)
 {
 	library_part part;
 	test_fill(&part, 0, sizeof(part));
-	part.kind = 1; /* one that is loaded */
+	part.kind = PT_LOAD;
 	part.flags = flags;
 	part.place = (unsigned)text;
 	part.length = part.room = length;
@@ -206,8 +209,9 @@ extern "C" void *__cdecl __wrap_dlopen(const char *name, int)
 
 extern "C" int __cdecl __wrap_dl_iterate_phdr(int (__cdecl *tell)(library *, unsigned long, void *), void *data)
 {
-	const library_part parts[2] = {part_of(g_other_text, sizeof(g_other_text), 6), part_of(g_library_text, sizeof(g_library_text), 4)};
-	const library_part other = part_of(g_other_text, sizeof(g_other_text), 4);
+	const library_part parts[2] = {part_of(g_other_text, sizeof(g_other_text), PF_R | PF_W),
+		part_of(g_library_text, sizeof(g_library_text), PF_R)};
+	const library_part other = part_of(g_other_text, sizeof(g_other_text), PF_R);
 	library one = {0, (unsigned)"/usr/lib/libother.so.1", (unsigned)&other, 1};
 	library two = {0, (unsigned)"/usr/lib/libSDL3.so.0", (unsigned)parts, 2};
 	return tell(&one, sizeof(one), data) || tell(&two, sizeof(two), data);
@@ -242,7 +246,7 @@ static void end(HANDLE pad)
    but for one that may be held to its first end */
 static void first_axis_report(const kind *k, int held)
 {
-	for (int i = 0; i < 9; i++)
+	for (unsigned i = 0; i < sizeof(k->axes) / sizeof(k->axes[0]); i++)
 		if (k->axes[i].most > k->axes[i].least)
 			event(g_pad, EV_ABS, k->axes[i].code, k->axes[i].code == held ? k->axes[i].least : k->axes[i].rest);
 	event(g_pad, EV_SYN, 0, 0);
