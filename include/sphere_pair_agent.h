@@ -68,7 +68,7 @@ public:
 class c_havok_sphere_pair_agent : public c_havok_sphere_agent_base
 {
 public:
-	HAVOK_REFERENCED_NEW(block_category)
+	HAVOK_REFERENCED_NEW(k_havok_pair_agent_memory_class)
 
 	union /* one field, read as two types to match the original's code */
 	{

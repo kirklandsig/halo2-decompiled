@@ -13,7 +13,7 @@ struct s_havok_paired_shape_info;
 class c_havok_pair_ray_target;
 
 /* Frees the shape's block through the physics allocator using the size stored in its header.
-   The shape's operator delete calls this function if construction fails. */
+   In the original this is the operator delete of the shapes, which also runs if construction fails. */
 void __cdecl havok_shape_block_free(void *block);
 
 /* The pair releases one reference to each shape on destruction. The description constructor adds
@@ -46,7 +46,7 @@ struct c_pair_shape : c_shape_query_base
 	   the parent body, its placement and its shape key. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
-	REFERENCED_NEW_WITH_RELEASE(k_havok_shape_memory_tag, void, havok_shape_block_free)
+	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 	static void *operator new(unsigned int, void *storage) { return storage; }
 };
 

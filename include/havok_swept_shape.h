@@ -12,6 +12,8 @@
 #include "counted_reference_objects.h"
 #include "havok_shape_hit_report.h"
 #include "havok_referenced_objects.h"
+#include "havok_rounded_shape_types.h"
+#include "havok_shape_user_value.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
@@ -93,6 +95,8 @@ public:
 
 	c_havok_sweep_shape_base() { user_value = 0; }
 	c_havok_sweep_shape_base(s_havok_swept_shape_description const &info) { user_value = info.user_value; }
+
+	virtual void *get_type_descriptor() { return &g_havok_shape_base_type; }
 };
 
 /* The rounded base holds the radius used in reach queries. */
@@ -109,6 +113,8 @@ public:
 	{
 		radius = radius_;
 	}
+
+	virtual void *get_type_descriptor() { return &g_havok_rounded_shape_type; }
 };
 
 /* The wrapper retains the child. Only contact queries set the local displacement. */

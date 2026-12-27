@@ -3,8 +3,8 @@
    Start at search_reduce_features at the end of this file. It discards vertices until the features give
    a separating direction or show an overlap. Its caller in havok_convex_feature_search.cpp looks for
    a farther vertex on the first shape along that direction and on the second in the opposite direction.
-   It repeats the reduction when it adds a vertex. That file also supplies the shuffle masks and
-   triangle corner cycle. Its restricted_side values name the shape that cannot add a vertex next. */
+   It repeats the reduction when it adds a vertex. That file also supplies the shuffle masks,
+   search_corner and the triangle corner cycle. Its restricted_side values name the shape that cannot add a vertex next. */
 
 #ifndef CONVEX_SEARCH_INTERNAL_H
 #define CONVEX_SEARCH_INTERNAL_H
@@ -22,7 +22,6 @@ enum
 {
 	k_search_vector_lanes = 4,
 	k_search_dot_lane_mask = 1, /* search_sum puts the dot product in the first of four vector components. */
-	k_triangle_edge_mask_count = 8,
 	k_triangle_all_edges_mask = k_triangle_edge_mask_count - 1
 };
 
@@ -42,24 +41,6 @@ enum e_search_feature_pair
 };
 
 extern __m128 g_havok_zero_vector;
-
-static __declspec(align(16)) const unsigned long search_sign[k_search_vector_lanes] =
-{
-	k_float_sign_mask, k_float_sign_mask, k_float_sign_mask, k_float_sign_mask
-};
-static __declspec(align(16)) const unsigned long search_magnitude[k_search_vector_lanes] =
-{
-	k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask
-};
-
-/* What to do with a triangle, by the mask of the edges that the point lies inside of. Bit i stands for the edge
-   opposite corner i.
-   One bit: the point is outside the two edges that meet at corner i. The entry is that corner, and further tests
-   choose between it and the two edges.
-   Two bits: the point is outside one edge only. The entry plus eight is the corner opposite, which is dropped.
-   No bit: the entry plus eight is no corner, and the search drops corner 1.
-   All three bits: the search keeps the triangle without consulting this table. */
-static const signed char search_corner[k_triangle_edge_mask_count] = { -1, 0, 1, -6, 2, -7, -8, -1 };
 
 /* Returns the corner opposite a face that separates the point from the tetrahedron, or -1 if none qualifies.
    Only faces containing the newest vertex compete. orientation is 1 for a tetrahedron on the first shape
@@ -98,16 +79,24 @@ inline __m128 search_cross(__m128 first, __m128 second)
 /* Returns a mask with only the sign bit set in each of the four components. */
 inline __m128 search_sign_mask()
 {
+	static __declspec(align(16)) const unsigned long sign_bits[k_search_vector_lanes] =
+	{
+		k_float_sign_mask, k_float_sign_mask, k_float_sign_mask, k_float_sign_mask
+	};
 	__m128 mask;
-	memcpy(&mask, search_sign, sizeof(mask));
+	memcpy(&mask, sign_bits, sizeof(mask));
 	return mask;
 }
 
 /* Returns a mask that clears the sign of each component. */
 inline __m128 search_magnitude_mask()
 {
+	static __declspec(align(16)) const unsigned long magnitude_bits[k_search_vector_lanes] =
+	{
+		k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask
+	};
 	__m128 mask;
-	memcpy(&mask, search_magnitude, sizeof(mask));
+	memcpy(&mask, magnitude_bits, sizeof(mask));
 	return mask;
 }
 

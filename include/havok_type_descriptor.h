@@ -60,8 +60,7 @@ void __cdecl havok_type_descriptor_free_block(s_havok_block_header *object);
 class c_havok_type_descriptor : public c_havok_typed_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_type_descriptor_tag, s_havok_block_header,
-		havok_type_descriptor_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_type_descriptor_tag)
 
 	/* Copies the type name and returns its full length in bytes. The descriptor must have a name.
 	   The copy includes a terminator only if size exceeds that length. */

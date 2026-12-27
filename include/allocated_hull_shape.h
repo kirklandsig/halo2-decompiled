@@ -157,7 +157,7 @@ public:
 struct c_shape_arrays : c_allocated_convex_shape
 {
 	typedef c_allocated_convex_shape c_havok_rounded_shape_base;
-	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_shape, void, havok_shape_block_free)
+	HAVOK_REFERENCED_NEW(_havok_memory_tag_shape)
 	s_havok_hull_bounds_vector half_extents;
 	s_havok_hull_bounds_vector centre;
 	s_havok_hull_vertex_array blocks;

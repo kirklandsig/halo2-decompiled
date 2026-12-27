@@ -31,18 +31,14 @@ public:
 	void *slots[k_havok_broadphase_kind_count][k_havok_broadphase_kind_count];
 	s_havok_null_pair_listener empty;
 
-	enum allocation_category { block_category = 0x22 };
-	static void *operator new(unsigned int size, allocation_category category = block_category)
+	enum { block_category = 0x22 };
+	static void *operator new(unsigned int size)
 	{
-		return g_havok_block_allocator->allocate_block(size, category);
+		return g_havok_block_allocator->allocate_block(size, block_category);
 	}
-	static void operator delete(void *block, unsigned int size)
+	static void __cdecl operator delete(void *block)
 	{
-		g_havok_block_allocator->release_block(block, size, block_category);
-	}
-	static void __cdecl operator delete(void *block, allocation_category)
-	{
-		havok_pair_dispatch_table_free(block);
+		g_havok_block_allocator->release_block(block, sizeof(c_havok_pair_dispatch_table), block_category);
 	}
 
 	c_havok_pair_dispatch_table();
