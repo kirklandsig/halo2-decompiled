@@ -9,6 +9,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import map_pack_checks
 import output_checks as checks
 import power_cut
 
@@ -21,10 +22,10 @@ class OutputChecks(unittest.TestCase):
         self.root = Path(folder.name)
 
     def test_missing_pack_line(self):
-        first, second = checks.PACK_LINES[0][:2]
+        first, second = map_pack_checks.PACK_LINES[0][:2]
         report = StringIO()
         with redirect_stdout(report):
-            result = checks.pack_line_checks("", "port runtime: map packs: " + first, "")
+            result = map_pack_checks.pack_line_checks("", "port runtime: map packs: " + first, "")
         self.assertEqual(result[0][0], "FAIL")
         self.assertEqual(report.getvalue(), "  the log has:    \n  instead of:     %s\n" % second)
 
