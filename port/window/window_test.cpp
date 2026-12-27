@@ -29,6 +29,8 @@ extern "C" void *__cdecl host_fopen(const char *path, const char *mode) __asm__(
 extern "C" unsigned int __cdecl host_fread(void *data, unsigned int size, unsigned int count, void *file)
 	__asm__("fread");
 extern "C" int __cdecl host_fclose(void *file) __asm__("fclose");
+/* window_backend.h has a helper that calls it, and the game's own stdlib.h does not declare it */
+extern "C" void *__cdecl realloc(void *block, size_t size);
 extern "C" int __cdecl host_pipe(int fds[2]) __asm__("pipe");
 extern "C" int __cdecl host_write(int fd, const void *data, unsigned int size) __asm__("write");
 extern "C" int __cdecl host_close(int fd) __asm__("close");

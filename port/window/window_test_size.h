@@ -243,6 +243,18 @@ static void check_fullscreen_focus()
 	push_key(KEY_ENTER, false);
 }
 
+/* Check the full-screen keys and what happens when the focus changes. */
+static void mode_fullscreen()
+{
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	check_fullscreen_f11();
+	check_alt_enter();
+	check_double_f11();
+	check_fullscreen_focus();
+}
+
 /* Read the leading decimal digits of a frame dimension supplied by test.py. */
 static unsigned int frame_dimension(const char *text)
 {
