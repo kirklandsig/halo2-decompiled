@@ -195,7 +195,7 @@ inline void unit_flags_set(dword *flags, long bit, bool enabled)
 void __stdcall unit_set_active(long unit_index, bool active)
 {
 	s_unit_object *unit = UNIT_OBJECT(unit_index);
-	long weapon_index;
+	long slot_index;
 
 	if (unit->actor_index != NONE || unit->actor_slot_index != NONE || unit->player_index != NONE)
 		active = true;
@@ -205,10 +205,10 @@ void __stdcall unit_set_active(long unit_index, bool active)
 	unit_flags_set(&unit->flags, _unit_controlled_bit, active);
 	unit_flags_set(&unit->flags, _unit_active_bit, active);
 
-	for (weapon_index = 0; weapon_index < k_unit_weapon_slot_count; weapon_index++)
+	for (slot_index = 0; slot_index < k_unit_weapon_slot_count; slot_index++)
 	{
-		if (unit->weapon_object_indices[weapon_index] != NONE)
-			item_update_held_by_player(unit->weapon_object_indices[weapon_index]);
+		if (unit->weapon_object_indices[slot_index] != NONE)
+			item_update_held_by_player(unit->weapon_object_indices[slot_index]);
 	}
 
 	vehicle_update_driver_and_gunner(unit_index);

@@ -62,9 +62,7 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 		unit->zoom_transition = 0.0f;
 		if (user_index != NONE)
 		{
-			// The globals declare each user's controls as s_player_control_view.
-			s_player_control_action_state *controls =
-				(s_player_control_action_state *)&g_player_control_globals->entries[user_index];
+			s_player_control_view *controls = &g_player_control_globals->entries[user_index];
 
 			controls->desired_zoom_level = NONE;
 			controls->is_zoom_held = false;

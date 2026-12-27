@@ -638,7 +638,7 @@ public:
 	dword settings[sizeof(s_player_profile_settings) / sizeof(dword)];
 };
 
-/* The player color screen. index says which of the four colors it edits. */
+/* The player color screen. color_slot_index says which of the four colors it edits. */
 class c_player_color_screen : public c_profile_setting_screen
 {
 public:
@@ -651,7 +651,7 @@ public:
 	virtual screen_load_proc get_load_proc();
 
 	c_choose_player_color_list list;
-	long index;
+	long color_slot_index;
 };
 
 /* The available images for the foreground or background of the profile's emblem. */

@@ -19,6 +19,8 @@
 #include "game_loop.h"
 #include "screen_ids.h"
 
+enum { k_disc_movie_suffix = 60 };
+
 /* The movies on the disc. Any other number means the credits. */
 enum e_disc_movie
 {
@@ -71,7 +73,7 @@ bool attract_mode_movie_path(char *path, char const *name)
 {
 	s_file_location file;
 
-	csprintf_256(path, "d:\\bink\\%s_%d.bik", name, 60);
+	csprintf_256(path, "d:\\bink\\%s_%d.bik", name, k_disc_movie_suffix);
 	file_ref_exists(file_ref_create(&file, false, path));
 	return true;
 }

@@ -2028,7 +2028,7 @@ c_ui_screen *player_color_screen_create(s_screen_parameters *parameters, long in
 		parameters->user_flags);
 
 	screen->is_heap_allocated = true;
-	screen->index = index;
+	screen->color_slot_index = index;
 	screen->list.color_slot_index = index;
 	screen->screen_queue_in_window(parameters);
 	return screen;
@@ -2074,7 +2074,7 @@ c_player_color_screen::c_player_color_screen(long channel, long window_slot, wor
 // @retail 0x2c8a6f
 screen_load_proc c_player_color_screen::get_load_proc()
 {
-	return player_color_screen_get_loader(index);
+	return player_color_screen_get_loader(color_slot_index);
 }
 
 // Focuses the profile's current color for this screen. The range check always looks at the first color.
@@ -2085,7 +2085,7 @@ void c_player_color_screen::on_loaded()
 
 	if (color >= NONE && color < k_player_palette_count)
 	{
-		list.select_item((char)g_window_manager.profile_edit.settings.colors[index]);
+		list.select_item((char)g_window_manager.profile_edit.settings.colors[color_slot_index]);
 	}
 	c_ui_screen::on_loaded();
 }

@@ -75,7 +75,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 		vector3f_normalize_get_length(vehicle_vector_to_local(world_matrix, &linear_velocity, &state->local_motion_direction));
 		state->steering = 0.0f;
 		state->movement_input = vehicle->throttle;
-		memset(state->points, 0, definition->point_count * sizeof(s_hover_point));
+		memset(state->points, 0, definition->hover_point_count * sizeof(s_hover_point));
 		memset(state->contacts, 0, definition->contact_count * sizeof(s_friction_point));
 		long region_count;
 		long region_records_address;
@@ -85,9 +85,9 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 
 		// Both marker loops use the first node's transform when a marker is missing.
 		// That fallback also passes the root-node test for lift. Banking uses the local position.
-		for (long hover_index = 0; hover_index < definition->point_count; hover_index++)
+		for (long hover_index = 0; hover_index < definition->hover_point_count; hover_index++)
 		{
-			s_hover_point_definition *hover_definition = &definition->points[hover_index];
+			s_hover_point_definition *hover_definition = &definition->hover_points[hover_index];
 			object_find_markers(vehicle_index, hover_definition->marker_name, &marker, 1, false);
 			state->points[hover_index].base.matrix = *world_matrix;
 			state->points[hover_index].base.position = marker.matrix.position;

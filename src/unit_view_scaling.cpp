@@ -32,9 +32,8 @@ real unit_zoom_level_scale(long unit_index, short zoom_level)
 				goto done;
 			}
 
-			bool blocks_unit_zoom = (((s_weapon_definition *)g_tag_instances[
-				OBJECT_DATUM_AT(weapon_index)->definition_index & 0xffff].bytes)->flag_bytes[k_weapon_blocks_unit_zoom_byte] &
-				k_weapon_blocks_unit_zoom_byte_mask) != 0;
+			bool blocks_unit_zoom = ((s_weapon_definition *)g_tag_instances[
+				OBJECT_DATUM_AT(weapon_index)->definition_index & k_tag_index_mask].bytes)->blocks_unit_zoom != 0;
 			/* Written this way to match the original's code. */
 			bool const *block_reference = &blocks_unit_zoom;
 

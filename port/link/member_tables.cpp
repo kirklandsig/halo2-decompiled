@@ -30,13 +30,13 @@
 
 /* The game's table, declared as src/virtual_memory.cpp declares
    it: two pairs of functions, each in the order of c_data_allocator's (allocate,
-   deallocate, include/data_array.h). The first pair, function0 and function1, gives
+   deallocate, include/data_array.h). The first pair, null_allocate and null_free, gives
    no memory and is g_null_memory_allocator's; the second gives whole pages and is
    g_virtual_memory_allocator's. */
 struct s_memory_callbacks
 {
-	long (__stdcall *function0)(long);
-	void (__stdcall *function1)(dword);
+	long (__stdcall *null_allocate)(long);
+	void (__stdcall *null_free)(dword);
 	void *(__stdcall *allocate)(void *);
 	void (__stdcall *free)(void *);
 };
@@ -76,13 +76,13 @@ const void *g_virtual_memory_allocator = (const void *)port_link_pages_table;
 static void * __cdecl port_link_null_allocate(c_data_allocator *object, long size)
 {
 	(void)object;
-	return (void *)g_virtual_memory_callback_table.function0(size);
+	return (void *)g_virtual_memory_callback_table.null_allocate(size);
 }
 
 static void __cdecl port_link_null_deallocate(c_data_allocator *object, void *block)
 {
 	(void)object;
-	g_virtual_memory_callback_table.function1((dword)block);
+	g_virtual_memory_callback_table.null_free((dword)block);
 }
 
 static const void *const port_link_null_table[2] =

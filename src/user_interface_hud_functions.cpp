@@ -1,5 +1,5 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-// HUD widgets and shaders request values by name as each player's view is drawn.
+// Widgets and shaders on the heads-up display (HUD) request values by name as each player's view is drawn.
 
 #include "string_handles.h"
 #include "view_context_storage.h"
@@ -53,7 +53,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 		break;
 	// Before it draws, the emblem widget puts the index of the range that contains the player's level in the HUD quantity.
 	case _hud_function_quantity_fraction:
-		result = ((s_new_hud_globals *)g_new_hud_state)->quantity * (1.0f / k_hud_quantity_divisor);
+		result = g_new_hud_state->quantity * (1.0f / k_hud_quantity_divisor);
 		break;
 	case _hud_function_appearance_one:
 	case _hud_function_emblem_foreground:
@@ -62,7 +62,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	case _hud_function_appearance_bit_1_sign:
 	case _hud_function_appearance_bit_2_sign:
 		{
-			s_new_hud_globals *hud_globals = (s_new_hud_globals *)g_new_hud_state;
+			s_new_hud_globals *hud_globals = g_new_hud_state;
 			if (hud_globals->player_index != NONE)
 				player_get_function_value(hud_globals->player_index, name, &result);
 			else
