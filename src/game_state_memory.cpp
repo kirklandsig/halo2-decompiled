@@ -403,7 +403,7 @@ void game_state_restore_from_core_file(char const *name)
 		if (structure_change(core_header.loaded_level_part, true) &&
 			game_state_headers_match(&core_header, g_game_state_globals.arena))
 		{
-			PORT_LEAVE_IF(!port_read_core_file(name));
+			PORT_LEAVE_IF(!core_file_read_or_leave(name));
 			game_state_modules_call_before_load(k_load_local_game_flags);
 			PORT_OR_CONSOLE(game_state_take_read_back(),
 				game_state_core_read(name, g_game_state_globals.base_address, k_game_state_size));
