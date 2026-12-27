@@ -93,6 +93,21 @@ def view_pace():
 
 
 @check
+def stale_view_samples():
+    """A set back cancels an unfinished tilt. A slow view older than a minute needs a fresh measurement."""
+    d, sent, logs = fighter([])
+    assert d.tilt(-60.0, AHEAD, 500)
+    assert not d.tilt(0.0, AHEAD, 400) and "tilt" not in d.s and not logs
+    assert len(sent) == 2
+    d.pid = 1
+    d.thread_times = lambda: {"game": (4.0, 1.0)}
+    for second in (10.0, 71.0):
+        assert not d.slow_view(second, 500, 1.0, ORIGIN, AHEAD)
+        assert d.s["slow"]["at"] == second and "a slow view" in logs[-1]
+    assert d.slow_view(91.0, 520, 1.0, ORIGIN, AHEAD) and "slow" not in d.s
+
+
+@check
 def slow_view_is_told():
     """Log the slow view's direction and read the thread times. After 20 seconds, log how long the threads
     ran and waited, then turn the view away."""

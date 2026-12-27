@@ -7,9 +7,15 @@ import struct
 from driver import levels, watches
 from driver.geometry import flat
 from driver.levels import level4
+from driver.pace import TICKS_PER_SECOND
 from driver.watches import triple
 
-NONE = 0xffff               # the low half of a handle to nothing
+# Each pool entry holds the handle's high half, flags, object type, four bytes the driver skips and the object pointer.
+POOL_HEADER = struct.Struct("<HBBII")
+POSITION_SIZE = struct.calcsize("<3f")
+WORLD_MIDDLE = 0x30         # offset of the object's center in world coordinates, even when seated
+INDEX_MASK = 0xffff         # a handle's low half selects a pool entry
+NONE = INDEX_MASK           # all ones in that half means no object
 UNIT, VEHICLE, WEAPON = 0, 1, 2             # sorts of an object
 STANDING = (0, 1, 6, 7, 11)                 # units, vehicles, scenery, machines and crates
 PLACE, PARENT, CHILD, NEXT, SEAT = 0x64, 0x14, 0x10, 0xc, 0x1fc             # fields of an object's record
@@ -22,6 +28,9 @@ CHARGE_SPENT, ROUNDS = 0x184, 0x22a
 FLAGS, PAIRS = 0x12c, 1 << 22
 PARTS, LOADED = 0x2c0, 0xa
 BEHAVIOR, ONE_SHOT, BARREL, RECOVERY = 6, (1, 2, 4, 5), 0xec, 0x20
+RECOVERY_CAP = 60.0         # ticks of barrel recovery at most
+ROUNDING_ALLOWANCE = 0.01   # tolerate a small fraction of a tick before rounding up
+EXTRA_TICKS = 2             # wait this long after recovery before pulling again
 PULL_LEAST = 6              # ticks from pull to pull of the trigger at the least
 
 # (up: how much of its upward axis is up, 1 as it stands)
@@ -38,10 +47,10 @@ class Objects:
         """The pool's places as (handle, whether the object is active, sort, address);
         () while it is not read."""
         at = reads.get(watches.POOL)
-        raw = self.memory(at, 12 * watches.POOL_SIZE) if isinstance(at, int) else None
+        raw = self.memory(at, POOL_HEADER.size * watches.POOL_SIZE) if isinstance(at, int) else None
         if raw is None:
             return ()
-        rows = (struct.unpack_from("<HBBII", raw, 12 * i) for i in range(watches.POOL_SIZE))
+        rows = (POOL_HEADER.unpack_from(raw, POOL_HEADER.size * i) for i in range(watches.POOL_SIZE))
         return [(salt << 16 | i, flags & 1, sort, address) for i, (salt, flags, sort, _, address) in enumerate(rows)]
 
     def vehicles(self, reads, every=False):
@@ -57,7 +66,7 @@ class Objects:
         for handle, object_active, sort, at in pool:
             raw = self.memory(at, 0x138) if object_active and sort == VEHICLE and at else None
             if raw is None or struct.unpack_from("<I", raw)[0] not in kinds or \
-                    struct.unpack_from("<I", raw, PARENT)[0] & NONE != NONE:
+                    struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK != NONE:
                 continue
             kind, place = kinds[struct.unpack_from("<I", raw)[0]], struct.unpack_from("<3f", raw, PLACE)
             ahead, up, speed = (struct.unpack_from("<3f", raw, o) for o in (0x70, 0x7c, 0x88))
@@ -80,7 +89,7 @@ class Objects:
         got, table = [], reads.get(watches.DEFINITIONS)
         for _, object_active, sort, at in self.pool(reads) if isinstance(table, int) else ():
             raw = self.memory(at, ROUNDS + 4) if object_active and sort == WEAPON and at else None
-            if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & NONE != NONE:
+            if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK != NONE:
                 continue
             place, left = struct.unpack_from("<3f", raw, PLACE), self.left_in(raw, table)
             if left is not None and all(abs(x) < 1e5 for x in place):
@@ -102,7 +111,7 @@ class Objects:
         Keep each successful result for the rest of the level. A failed read can be tried again."""
         makes = self.s.setdefault("makes", {})
         if kind not in makes:
-            entry = self.memory(table + 16 * (kind & NONE) + 8, 4)
+            entry = self.memory(table + 16 * (kind & INDEX_MASK) + 8, 4)
             at = struct.unpack("<I", entry)[0] if entry else 0
             parts = self.memory(at + PARTS, 24) if at else None
             if parts is None:
@@ -120,7 +129,11 @@ class Objects:
         raw = self.memory(trigger + BEHAVIOR, 4)
         behavior, n = struct.unpack("<2h", raw) if raw else (0, 0)
         time = self.memory(barrel + BARREL * n + RECOVERY, 4) if behavior in ONE_SHOT and 0 <= n < barrels else None
-        return max(PULL_LEAST, math.ceil(min(30.0 * struct.unpack("<f", time)[0], 60.0) - 0.01) + 2) if time else None
+        if not time:
+            return None
+        seconds, = struct.unpack("<f", time)
+        recovery_ticks = math.ceil(min(TICKS_PER_SECOND * seconds, RECOVERY_CAP) - ROUNDING_ALLOWANCE)
+        return max(PULL_LEAST, recovery_ticks + EXTRA_TICKS)
 
     def vehicle_kinds(self, types, every):
         """{an object's own type: the level's number for that kind of vehicle}."""
@@ -130,8 +143,8 @@ class Objects:
     def seats_taken(self, pool, child):
         """The seats of those who sit in a vehicle, from the first of the objects it carries on."""
         seats, n = [], 0
-        while child & NONE < len(pool) and n < 16:
-            _, _, sort, at = pool[child & NONE]
+        while child & INDEX_MASK < len(pool) and n < 16:
+            _, _, sort, at = pool[child & INDEX_MASK]
             raw = self.memory(at, 0x200) if at else None
             if raw is None:
                 break
@@ -152,7 +165,7 @@ class Objects:
         got = []
         for handle, object_active, sort, at in self.pool(reads):
             raw = self.memory(at, 0x100) if object_active and at and sort in STANDING and handle != own else None
-            if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & NONE != NONE:
+            if raw is None or struct.unpack_from("<I", raw, PARENT)[0] & INDEX_MASK != NONE:
                 continue
             place = struct.unpack_from("<3f", raw, PLACE)
             if all(x == x for x in place) and flat(place, pos) <= within and abs(place[2] - pos[2]) <= 4.0:
@@ -162,9 +175,11 @@ class Objects:
     def seated(self, reads):
         """What the unit sits in, as {handle, seat, place, forward, up, speed}, or None on foot."""
         handle, seat = reads.get(watches.RIDE), reads.get(watches.RIDE_SEAT)
-        if not isinstance(handle, int) or not isinstance(seat, int) or handle & NONE == NONE or seat & 0xffff == 0xffff:
+        if not isinstance(handle, int) or not isinstance(seat, int):
+            return None
+        if handle & INDEX_MASK == NONE or seat & INDEX_MASK == NONE:
             return None
         got = [triple(reads.get(w)) for w in watches.RIDE_READS[2:]]
         if any(v is None or any(abs(x) > 1e5 for x in v) for v in got):
             return None
-        return dict(zip(("place", "forward", "up", "speed"), got), handle=handle & 0xffffffff, seat=seat & 0xffff)
+        return dict(zip(("place", "forward", "up", "speed"), got), handle=handle & 0xffffffff, seat=seat & INDEX_MASK)

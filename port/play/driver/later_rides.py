@@ -1,22 +1,20 @@
 """Off the ground on the later levels: jumps with a run-up, the seats of flying vehicles, and the cars of enemies."""
 import math
-import struct
 
 from driver import watches
 from driver.flying import LEAD
 from driver.geometry import flat, half_turn, heading
+from driver.later_steps import SLOW, SLOW_SPEED
 from driver.look import LET_GO, move_stick
+from driver.objects import INDEX_MASK, NONE, POOL_HEADER, POSITION_SIZE, WORLD_MIDDLE
+from driver.other_player import OWN_APPROACH_TICKS, OWN_SIDES, SEAT_BEHIND, offered_seat
 from driver.planned_walk import RUN
 from driver.watches import parked_specs, triple
 
 RUN_UP, IN_AIR = 130, 100   # ticks a run-up and the jump after it may take
-SIDES = (180, 140, -140, 110, -110)         # the sides a parked flying vehicle is taken from, in degrees from its front
-SEAT_BEHIND = 0.34          # where its seat's marker is, behind its middle
 # ticks of the way round it to a side, and of the stand there, before the next side
 ROUND_FOR, BESIDE_FOR = 400, 120
-# what the game offers the first player to use (other_specs in watches.py has the others'), and its kinds
-# that are a seat in a vehicle
-OFFER, OFFERED = "g_player_control_globals->0x80", (4, 5, 6)
+OFFER = watches.other_specs(1).offer
 ON_CAR = 3.4                # how near the middle of a car the action button takes the unit onto it
 
 
@@ -30,11 +28,12 @@ class LaterRides:
         if r and not 0 <= tick - r["t"] <= (IN_AIR if r["up"] else RUN_UP):
             r = s["later_spring"] = None
         if r is None:
-            if flat(pos, front) > 1.5 or abs(pos[2] - front[2]) > 1.0:
+            distance = flat(pos, front)
+            if distance > 1.5 or abs(pos[2] - front[2]) > 1.0:
                 self.later_go(seconds, tick, reads, pos, fw, goal, {"point": front, "near": 0.4})
                 return
-            if flat(pos, front) > 0.45:
-                self.step_to(pos, fw, front, max(4, min(12, int(flat(pos, front) / 0.046))), tick, pace=0.7)
+            if distance > 0.45:
+                self.step_to(pos, fw, front, max(4, min(12, int(distance / SLOW_SPEED))), tick, pace=SLOW)
                 return
             if self.look_at(place, pos, fw, tick, 10.0):
                 return
@@ -89,7 +88,7 @@ class LaterRides:
         offer, at = reads.get(OFFER), cars[-1]["place"]
         if tick - t["held"] < 60:
             return
-        if isinstance(offer, int) and offer & 0xffff in OFFERED and not offer >> 16 & 0xff:
+        if offered_seat(offer) == 0:
             t["held"] = tick
             self.log("t%d %s: the seat is offered, the action button from %s" % (tick, goal, self.where(pos)))
             self.press_out()
@@ -106,7 +105,7 @@ class LaterRides:
         for n in objects:
             handle, place, ahead = (reads.get(w) for w in parked_specs(n))
             place, ahead = triple(place), triple(ahead)
-            if isinstance(handle, int) and handle & 0xffff != 0xffff and place and ahead:
+            if isinstance(handle, int) and handle & INDEX_MASK != NONE and place and ahead:
                 got.append({"handle": handle & 0xffffffff, "place": place, "forward": ahead, "seats": 2,
                             "own": True, "object": n})
         return got
@@ -114,7 +113,8 @@ class LaterRides:
     def round_parked(self, tick, pos, fw, t, at, head):
         """Round a parked vehicle to one of its sides, from behind first, and in to its seat from there: a unit that
         stands upon it is offered nothing."""
-        side, here = head + math.radians(SIDES[t["side"] % len(SIDES)]), heading(at, pos)
+        side = head + math.radians(OWN_SIDES[t["side"] % len(OWN_SIDES)])
+        here = heading(at, pos)
         by = half_turn(math.degrees(side - here))
         if not t["beside"]:
             way = here + math.radians(max(-40.0, min(40.0, by)))
@@ -130,7 +130,7 @@ class LaterRides:
                 0.9 * math.sin(side), pos[2])
         if tick - t["at"] > BESIDE_FOR:
             t.update(side=t["side"] + 1, at=tick, beside=False)
-        elif flat(pos, spot) > 0.25 and tick - t["at"] < 60:
+        elif flat(pos, spot) > 0.25 and tick - t["at"] < OWN_APPROACH_TICKS:
             self.step_to(pos, fw, spot, max(3, min(12, int(flat(pos, spot) / 0.05))), tick, pace=0.7)
         else:
             self.look_to(at, pos, fw, tick, 8.0)
@@ -169,11 +169,14 @@ class LaterRides:
         """Return the world position of the center of the actor's unit, or a.place if the read fails.
         A seated unit's own position is relative to its vehicle."""
         unit, pool = reads.get(watches.actor_specs(a.record).unit), reads.get(watches.POOL)
-        head = self.memory(pool + 12 * (unit & 0xffff), 12) if isinstance(unit, int) and isinstance(pool, int) else None
-        *_, at = struct.unpack("<HBBII", head) if head else (None,)
-        raw = self.memory(at + 0x30, 12) if head else None
-        got = struct.unpack("<3f", raw) if raw else None
-        return got if got and all(math.isfinite(x) and abs(x) < 1e5 for x in got) else a.place
+        if not isinstance(unit, int) or not isinstance(pool, int):
+            return a.place
+        head = self.memory(pool + POOL_HEADER.size * (unit & INDEX_MASK), POOL_HEADER.size)
+        if not head:
+            return a.place
+        *_, at = POOL_HEADER.unpack_from(head)
+        got = triple(self.memory(at + WORLD_MIDDLE, POSITION_SIZE))
+        return got if got and all(abs(x) < 1e5 for x in got) else a.place
 
     def later_board(self, seconds, tick, reads, pos, fw, squads):
         """Onto the car of one of these squads with the action button, beside it, and blows from there

@@ -20,6 +20,8 @@ MOST, REST = 450, 200
 NO_USE = 150                # ticks without harm, the shield at least 0.8, after which a fight may be left
 # ticks a target counts as seeing the unit after it last did, and ticks a new one is kept
 KEEP_SIGHT, KEEP_TARGET = 40, 60
+# On level three, fight the undying squads at range once either door opens this far.
+UNDYING_DOORS, DOOR_OPENING = (445, 446), 0.3
 # what one fight leaves for the next
 KEPT = ("target", "picked", "target_at", "on_it", "worked", "sight_at", "burst", "aside", "slow", "left_at",
         "rest_until", "ended")
@@ -102,7 +104,7 @@ class Fight:
         ambush = self.ambush(pos)
         hidden = [x for x in foes if not (ambush and x.away <= AMBUSH_REACH) and self.hidden(x.actor, x.away, tick)]
         no_use = tuple(levels.ARMOURED.get(goal, ()))
-        if goal in level3.UNDYING and not any((self.device(n) or 0.0) >= 0.3 for n in (445, 446)):
+        if goal in level3.UNDYING and not any((self.device(n) or 0.0) >= DOOR_OPENING for n in UNDYING_DOORS):
             no_use += tuple(level3.UNDYING_SQUADS)
         foes = [x for x in foes if x not in hidden and (x.away <= arm or x.actor.squad not in no_use)]
         if goal in levels.DASH:

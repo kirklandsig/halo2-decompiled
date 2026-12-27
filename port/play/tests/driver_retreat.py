@@ -203,6 +203,20 @@ def cover_above_the_unit():
 
 
 @check
+def blocked_trail_in_both_directions():
+    """Skip a point after two failed pushes either way. Only a retreat reports the skipped point."""
+    for key in ("retreat_path", "return"):
+        d, _, logs = fighter([])
+        path = d.s[key] = [(1.0, 0.0, 0.0), ORIGIN, (8.0, 0.0, 0.0)]
+        move = d.retreat_step if key == "retreat_path" else d.returning
+        for tick, ticks in ((100, 18), (200, 18), (300, 60)):
+            assert move(tick, ORIGIN, AHEAD)
+            assert d.s["pending"]["target"] == path[0] and d.s["pending"]["n"] == ticks
+        assert path == [(8.0, 0.0, 0.0)]
+        assert sum("skipped" in line for line in logs) == (key == "retreat_path")
+
+
+@check
 def retreat_place_not_reached():
     """Check that the driver skips a retreat point it cannot reach.
     When the point is 0.5 above the unit, it also skips later points at that height.

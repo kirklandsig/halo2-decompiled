@@ -293,6 +293,28 @@ def way_after_the_search():
 
 
 @check
+def walk_push_durations():
+    """Check the climb, both detours and the lower and upper limits for search pushes."""
+    way = [(1.0, 0.0)]
+    d, _, _ = on_way(way, known_point=0, climb=(1.0, 0.0))
+    d.approach(9, FAR_BOX, ORIGIN, AHEAD, 100, 1.0)
+    assert d.s["pending"]["n"] == 21 and d.s["pending"]["why"] == "climb"
+    for ticks in (24, 47):
+        assert d.round_block(9, way, [way], ORIGIN, AHEAD, 200, False)
+        assert d.s["pending"]["n"] == ticks and d.s["pending"]["why"] == "detour"
+    assert not d.round_block(9, way, [way], ORIGIN, AHEAD, 300, False)
+    for jump, distance, ticks in ((False, 0.1, 6), (True, 0.1, 12), (False, 5.0, 60), (True, 5.0, 60)):
+        d.s.pop("pending", None)
+        d.o["cell"] = distance
+        search = d.s["search"] = d.new_search(ORIGIN)
+        d.plan = lambda *args, **kwargs: (1, 0)
+        if jump:
+            search["jump_next"] = (0, 0), (1, 0), 0
+        d.search_step(9, FAR_BOX, ORIGIN, AHEAD, 400, 4.0)
+        assert d.s["pending"]["n"] == ticks and bool(d.s["pending"].get("jump")) == jump
+
+
+@check
 def search_jumps_when_blocked():
     """A search's blocked step is made once more with a jump from goal 43 on, then its edge is shut; before that goal it
     is shut at once."""
@@ -330,15 +352,15 @@ def search_keeps_out_of_volumes_that_kill():
         for field, v in zip(watches.BOX_FIELDS, ((1, 0, 0), (0, 0, 1), corner, (2, 2, 3))):
             rk[watches.box_spec(n, field)] = struct.pack("<3f", *v)
         rk[watches.kill_spec(n)] = k
-    d.kills(100, rk, ORIGIN)
+    d.kills(100, rk)
     assert [n for n, _ in d.s["kill"]] == [5] and "on now: 5" in logs[-1] and "6 (middle" in logs[-1], logs
-    d.kills(110, rk, ORIGIN)
+    d.kills(110, rk)
     assert len(logs) == 1
     got7 = d.new_search(ORIGIN)["avoid"]
     assert (4, 0) in got7 and (3, 1) in got7 and (0, 0) not in got7 and (-4, 0) not in got7 and (1, 5) not in got7, got7
     assert (4, 0) not in d.new_search((0.0, 0.0, 6.0))["avoid"]
     rk[watches.KILL_BITS[0]] = 1 << 3
-    d.kills(120, rk, ORIGIN)
+    d.kills(120, rk)
     assert d.s["kill"] == [] and "on now: none" in logs[-1]
     assert all(w in drive.WATCHES for w in watches.KILL_BITS)
 

@@ -62,7 +62,7 @@ class PlannedWalk:
         if w["end"] == "no floor":
             self.no_floor(seconds, tick, reads, pos, w)
         elif w.get("until") is None or not w["until"] - 80 < tick < w["until"]:         # (a jump goes on to its end)
-            self.later_follow(seconds, tick, reads, pos, fw, key, w)
+            self.later_follow(seconds, tick, pos, fw, key, w)
 
     def ask_way(self, seconds, tick, reads, pos, key, to, structure):
         """Asks the planner for a route from the unit to its goal. Passing near people normally costs more.
@@ -152,7 +152,7 @@ class PlannedWalk:
 
     # ---- along it
 
-    def later_follow(self, seconds, tick, reads, pos, fw, key, w):
+    def later_follow(self, seconds, tick, pos, fw, key, w):
         """One sample of the walk along the way."""
         s, way = self.s, w["way"]
         self.pass_places(pos, w)
@@ -310,6 +310,7 @@ class PlannedWalk:
         if w["end"] == "near" and not foe and w["aim"] and times > 1 and not w.get("hop") and tick - w["shut"] >= 20:
             w["hop"] = True
             self.hop_off(tick, pos, fw, w["aim"], times)
+        # The log says ten, but no_way_out can also trigger after six nearby or eight recent failures.
         if not foe and tick == w["shut"] and self.no_way_out(tick, pos, key, w) and \
                 self.sent_back(seconds, tick, pos, key, "ten times without a way on"):
             s["later_blocks"][key] = 0

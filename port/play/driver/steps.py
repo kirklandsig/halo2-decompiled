@@ -6,8 +6,12 @@ import math
 from driver import levels
 from driver.geometry import SPEED, flat, heading
 from driver.look import move_stick
+from driver.pace import TICKS_PER_SECOND
 
 STEP, DODGE = 10, 16        # the ticks of a step, and of one to the side under fire
+# After a dodge the stick stays down a little longer. Aim predicts the return step before release.
+DODGE_EXTRA_TICKS, REVERSAL_DELAY = 6, 3
+FRIEND_WAIT = 30            # ticks before stepping past a friend in the line of fire
 STEP_WIDE, DODGE_WIDE = 0.6, 1.15           # and how far each goes
 STUCK = 0.2                 # a step that moved the unit less than this met a wall
 Move = collections.namedtuple("Move", "second vx vy")       # what the feet do from a second on, for the aim
@@ -45,8 +49,9 @@ class Steps:
         if not st:
             return [(0, "stick left 0 0")] if moved else []
         off = st["way"] - math.radians(yaw)
+        duration = DODGE + DODGE_EXTRA_TICKS if st.get("dodge") else STEP
         return [(0, "stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off))),
-                (max(1, st["t0"] + (DODGE + 6 if st.get("dodge") else STEP) - tick), "stick left 0 0")]
+                (max(1, st["t0"] + duration - tick), "stick left 0 0")]
 
     def footing(self, pos, way, reach=STEP_WIDE):
         """Whether a step from pos along way (radians, in the world) has footing where an edge is near. The level's
@@ -87,7 +92,9 @@ class Steps:
     def step_past(self, f, tick, pos, yaw):
         """A step to one side, out of the line behind a friend; to the other where that one has no footing, and none
         where neither has."""
-        f["held"], side = tick - 15, f.get("aside", 1)
+        # If the friend still blocks the shot, wait only half as long before trying again.
+        f["held"] = tick - FRIEND_WAIT // 2
+        side = f.get("aside", 1)
         for aside in (side, -side):
             way = math.radians(yaw - 90.0 * aside)
             if self.footing(pos, way):
@@ -117,7 +124,8 @@ class Steps:
         self.begin_step(f, tick, pos, way, dodge=True)
         f["dodges"] += 1
         pace = self.running_pace()
-        begins, fast = self.now + self.felt_after(pace), SPEED * 30.0 * min(1.0, pace / 30.0)
+        begins = self.now + self.felt_after(pace)
+        fast = SPEED * TICKS_PER_SECOND * min(1.0, pace / TICKS_PER_SECOND)
         vx, vy = fast * math.cos(way), fast * math.sin(way)
         f["moves"] = [move for move in f["moves"] if move.second < begins][-3:] + [
-            Move(begins, vx, vy), Move(begins + (DODGE + 3) / pace, -vx, -vy)]          # (and then most likely back)
+            Move(begins, vx, vy), Move(begins + (DODGE + REVERSAL_DELAY) / pace, -vx, -vy)]

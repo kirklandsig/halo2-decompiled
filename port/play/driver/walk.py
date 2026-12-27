@@ -18,6 +18,9 @@ NEAR, NEAR_JUMP = 0.45, 0.15                # how near a place counts as come to
 SEARCH_FOR = 1200                           # ticks of a search before the known way is tried once more
 # ticks of a push at most, and toward a place with a height, which a long one would drift off
 PUSH, PUSH_LEVEL = 60, 14
+# A blocked waypoint allows two detours on ordinary ground and six over the shaft.
+FAILURE_LIMIT, DETOUR_LIMIT, SHAFT_DETOUR_LIMIT = 3, 2, 6
+STRAIGHT_FAILURE_LIMIT = 2
 WALK_STATE = ("pending", "search", "inside_since", "straight_fail", "no_way_said", "climb", "known_point", "known_fails",
               "known_over", "detours")
 # and what else reset_walk forgets
@@ -119,7 +122,7 @@ class Walk:
             s.pop("pending", None)
         if s.get("climb"):
             cx, cy = s["climb"]
-            if self.push(pos, fw, (pos[0] + cx * 1.3, pos[1] + cy * 1.3), int(1.3 / SPEED) + 2, tick, "climb"):
+            if self.push(pos, fw, (pos[0] + cx * 1.3, pos[1] + cy * 1.3), push_ticks(1.3), tick, "climb"):
                 return False
         # Try the known route, a straight walk and a later waypoint on the route before starting a grid search.
         lines = self.lines_to(goal, pos, tick, ways)
@@ -181,8 +184,8 @@ class Walk:
         s, c = self.s, centre(b)
         away = flat(pos, c)
         if away < 0.5:
-            s["straight_fail"] = 2          # (at the box's middle and not inside: above or below it)
-        if s.get("straight_fail", 0) >= 2:
+            s["straight_fail"] = STRAIGHT_FAILURE_LIMIT  # (at the box's middle and not inside: above or below it)
+        if s.get("straight_fail", 0) >= STRAIGHT_FAILURE_LIMIT:
             return False
         if not self.face(c, pos, fw, tick):
             ticks = push_ticks(min(away, 6.0), most=90)
@@ -272,10 +275,11 @@ class Walk:
         self.off_the_way(way, pos, tick)
         if own and s["known_point"] < len(way) and self.gains_nothing(goal, way, lines, pos, tick, last):
             return True
-        if s["known_point"] < len(way) and s["known_fails"] >= 3 and self.round_block(goal, way, lines, pos, fw, tick, own):
-            return True
-        if s["known_point"] >= len(way) or s["known_fails"] >= 3:
-            s["known_over"], ended = True, s["known_point"] >= len(way)
+        ended = s["known_point"] >= len(way)
+        if ended or s["known_fails"] >= FAILURE_LIMIT:
+            if not ended and self.round_block(goal, way, lines, pos, fw, tick, own):
+                return True
+            s["known_over"] = True
             s["known_shut"] = None if ended else s["known_point"]
             self.log("t%d the known way to volume %s %s at %s" % (
                 tick, goal, "is walked to its end" if ended else "is blocked before its point %d" % (s["known_point"] + 1),
@@ -325,7 +329,8 @@ class Walk:
             s["ups"] = s.get("ups", 0) + 1
             s["known_point"], s["known_fails"] = s["known_point"] - 1, 0
             if s["ups"] >= 12:
-                s["ups"], s["known_fails"], s["detours"] = 0, 3, 2
+                s["ups"] = 0
+                s["known_fails"], s["detours"] = FAILURE_LIMIT, DETOUR_LIMIT
 
     def over_drop(self, way, pos, fw, tick):
         """Over the foot of a drop that is part of the way: on to the edge by short, slow pushes, for a full one flies
@@ -356,7 +361,7 @@ class Walk:
                 self.log("t%d under or over the known way's point at %s: the way again from its point %d" % (
                     tick, self.where(pos), s["known_point"] + 1))
             else:
-                s["known_fails"], s["detours"] = 3, 2
+                s["known_fails"], s["detours"] = FAILURE_LIMIT, DETOUR_LIMIT
         if 0 < s["known_point"] < len(way) and s["known_fails"] and s.get("foot", 0) < 4 and \
                 self.off_side(way, s["known_point"], pos):
             at, s["foot"] = s["known_point"] + 1, s.get("foot", 0) + 1
@@ -387,7 +392,7 @@ class Walk:
                              "%s): on from its point %d" % (
                         tick, at, gain["nearest"], self.where(pos), s["known_point"] + 1))
                 else:
-                    s["known_fails"] = 3
+                    s["known_fails"] = FAILURE_LIMIT
         return False
 
     def round_block(self, goal, way, lines, pos, fw, tick, own):
@@ -399,7 +404,7 @@ class Walk:
         s["needs_room"] = tick              # (it may be another player)
         if own and self.rejoin(lines, pos, tick, goal, away):
             return True
-        if self.in_shaft(pos) and done < 6:
+        if self.in_shaft(pos) and done < SHAFT_DETOUR_LIMIT:
             s["detours"], s["known_fails"] = done + 1, 0
             on = math.atan2(spot[1] - pos[1], spot[0] - pos[0])
             for turn in ((90, -90, 180), (-90, 90, 180))[s["detours"] % 2]:
@@ -412,14 +417,14 @@ class Walk:
                               tick, "detour")
                     break
             return True
-        if done >= 2:
+        if done >= DETOUR_LIMIT:
             return False
         s["detours"], s["known_fails"] = done + 1, 0
         ux, uy = (spot[0] - pos[0]) / (away or 1.0), (spot[1] - pos[1]) / (away or 1.0)
         side = 1.5 if s["detours"] == 1 else -3.0
         self.log("t%d the known way to volume %s blocked before its point %d at %s: a side step %s" % (
             tick, goal, s["known_point"] + 1, self.where(pos), "right" if side > 0 else "left"))
-        self.push(pos, fw, (pos[0] + uy * side, pos[1] - ux * side), max(6, int(abs(side) / SPEED) + 2), tick, "detour")
+        self.push(pos, fw, (pos[0] + uy * side, pos[1] - ux * side), push_ticks(abs(side)), tick, "detour")
         return True
 
     def rejoin(self, lines, pos, tick, goal, away):

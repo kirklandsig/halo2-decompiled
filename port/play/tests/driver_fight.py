@@ -121,6 +121,31 @@ def fight_step_ends():
 
 
 @check
+def friend_interrupts_dodge():
+    """Cancel a dodge when a friend blocks the shot and retry a side step after half the original wait."""
+    foe = Actor(0, 60, 3, (6.0, 0.0, 0.25))
+    d, _, _ = fighter([foe])
+    f = {"steps": 0, "step": {"dodge": True}}
+    for tick, moves in ((100, 0), (129, 0), (130, 1), (144, 1), (145, 2)):
+        if tick > 100:
+            d.step_over(f, ORIGIN, tick)
+        d.feet(f, tick, ORIGIN, 0.0, 6.0, foe, False, 1)
+        assert f["steps"] == moves and ("step" in f) == (tick in (130, 145)), (tick, f)
+
+
+@check
+def burst_fractions():
+    """A sample can count at most one burst, and a repeated or earlier tick counts nothing."""
+    d, _, _ = fighter([])
+    d.s["fresh"] = 5
+    f = {"bursts": 0}
+    for tick, total in ((100, 1), (106, 1.4), (106, 1.4), (103, 1.4), (150, 2.4)):
+        d.count_burst(f, tick)
+        assert all(f[k] == total for k in ("at_it", "on_it", "worked", "dry"))
+        assert d.s["fresh_bursts"] == total
+
+
+@check
 def fight_steps_on_known_floor():
     """Before a goal with an edge near a step back goes only where the unit has walked: straight back, else to a side of
     it, else none; and so one past a friend. Before any other goal straight back, whatever the trail."""
@@ -260,8 +285,8 @@ def samples_come_quicker():
     assert d.fight(1.0, 1000, ORIGIN, AHEAD) and every(1000) == 0.12
     row = watches.actor_specs(0)
     d.s["fight"] = {}
-    d.actors(2.0, 1100, {watches.TEAM: 1, row.used: 1, row.squad: 13, row.place: struct.pack("<3f", 11.0, 0.0, 0.0),
-                         row.team: 3}, ORIGIN, AHEAD)
+    d.actors(1100, {watches.TEAM: 1, row.used: 1, row.squad: 13, row.place: struct.pack("<3f", 11.0, 0.0, 0.0),
+                    row.team: 3}, ORIGIN, AHEAD)
     assert "seen_at" not in d.s, d.s
     d.s["seen_at"] = 1090
     assert [every(tick) for tick in (1100, 1300)] == [0.12, 1.0]

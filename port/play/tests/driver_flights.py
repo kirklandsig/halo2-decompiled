@@ -193,6 +193,18 @@ def flown_well(w):
 
 
 @check
+def flight_requires_driver_seat():
+    """The first player accepts any seat offer kind, but only for seat zero."""
+    for offer in (None, 3, 4, 5, 6, 7, 0x10004, 0xff000005):
+        sent = []
+        d = load_drive().Driver(sent.extend, lambda: "", lambda text: None)
+        at, fw = (0.0, 0.0, 0.0), (1.0, 0.0, 0.0)
+        d.parked = lambda reads, objects: [{"place": at, "forward": fw}]
+        d.later_take(1.0, 100, {later_rides.OFFER: offer}, at, fw, "air", (5,))
+        assert any("x-button" in line for line in sent) == (offer in (4, 5, 6, 0xff000005)), (offer, sent)
+
+
+@check
 def flight_for_one():
     """Into the seat of a parked vehicle once the game offers it, and the flight."""
     with made_up_level(LEVEL):
@@ -215,7 +227,7 @@ def flight_for_two():
 @check
 def flight_from_every_side():
     """A seat that is offered from one side only, whichever: round the vehicle to it, never over it."""
-    for door in later_rides.SIDES:
+    for door in later_rides.OWN_SIDES:
         with made_up_level(LEVEL):
             w = Air(door=door).fly()
         assert not w.one.climbed, (door, w.one.climbed, w.logs[-6:])

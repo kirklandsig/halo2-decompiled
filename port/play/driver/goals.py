@@ -25,7 +25,7 @@ class Goals:
             return
         self.look_round(seconds, tick, reads, scripts, pos)
         self.on_moving_ground(seconds, tick, reads, pos)
-        self.kills(tick, reads, pos)
+        self.kills(tick, reads)
         self.pace(seconds, tick, pos, fw)
         self.read_view(seconds, reads)
         if self.look is None:
@@ -39,7 +39,7 @@ class Goals:
         passive = self.only_counts(seconds, tick, pos)
         goal = self.goal
         volume = box(reads, goal % 1000) if isinstance(goal, int) else None
-        self.actors(seconds, tick, reads, pos, fw)
+        self.actors(tick, reads, pos, fw)
         if passive:
             self.count_goal(seconds, tick, reads, pos, goal, volume)
             return
@@ -63,7 +63,7 @@ class Goals:
                   or self.fetch(tick, reads, pos)
                   or self.head_of_stair(tick, pos, fw, goal)
                   or self.waits_for_door(seconds, tick, pos, fw, goal)):
-            self.walk_to_volume(seconds, tick, reads, pos, fw, goal, volume)
+            self.walk_to_volume(seconds, tick, pos, fw, goal, volume)
 
     # ---- before the goal
 
@@ -148,7 +148,7 @@ class Goals:
     def in_danger(self, seconds, tick, pos, fw, goal, volume):
         """Decide whether danger interrupts the walk to the goal. Return True if another action takes
         this sample. A run suppresses fighting and retreat but lets the caller continue toward the goal."""
-        s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a.team)]
+        s, foes = self.s, self.foes()
         hit = tick - s.get("hit_at", -10000) <= 100
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)
         # (a retreat strikes first at one at the unit's side after a recent hit. While the hit is recent
@@ -241,7 +241,7 @@ class Goals:
         # (to the foot of the ramp before it)
         return s.get("search", {}).get("goal") != goal and self.frame(pos)[2] > -5.7
 
-    def walk_to_volume(self, seconds, tick, reads, pos, fw, goal, volume):
+    def walk_to_volume(self, seconds, tick, pos, fw, goal, volume):
         """The walk into a volume, and the stand in it until its wait counts as passed."""
         s = self.s
         if "search" in s and s["search"].get("goal") != goal:
@@ -280,7 +280,9 @@ class Goals:
         with a sign of their own."""
         since = tick - self.s["inside_since"]
         passed = self.wait_is_over(goal, tick, since)
-        if since >= levels.DWELL.get(goal, 100) if passed is None else passed:
+        if passed is None:
+            passed = since >= levels.DWELL.get(goal, 100)
+        if passed:
             self.passed(seconds, tick, pos, "inside %d ticks" % since)
 
     def passed_at(self, none=None):

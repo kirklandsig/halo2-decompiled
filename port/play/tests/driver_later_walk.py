@@ -159,7 +159,7 @@ class OneWay:
         del self.sent[:]
         self.d.s["view"] = view, 0.0
         ahead = math.cos(math.radians(view)), math.sin(math.radians(view)), 0.0
-        self.d.later_follow(tick / 30.0, tick, {}, pos, ahead, 1, w)
+        self.d.later_follow(tick / 30.0, tick, pos, ahead, 1, w)
         return next((walk for walk in self.sent if walk != STILL), STILL)
 
 

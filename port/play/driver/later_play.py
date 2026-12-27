@@ -2,6 +2,7 @@
 Start with LaterPlay.later_sample for each reading of the game. LaterPlay.later_walk handles numbered
 trigger volumes and sends named waits to LaterPlay.one_step."""
 import math
+from itertools import chain
 
 from driver import watches
 from driver.conditions import At, StepKey, device_value, global_place
@@ -67,15 +68,15 @@ class LaterPlay:
         """Sets up the extra reads the driver needs for the level's waits, including the globals, devices,
         moving objects and parked vehicles."""
         want, devices = [], set()
-        for step in (step for steps in level["waits"].values() for step in steps):
-            what, about, *_ = step_parts(step)
+        for step in chain.from_iterable(level["waits"].values()):
+            what, about, _, _, conditions = step_parts(step)
             if what == "use" and isinstance(about[0], int):
                 want += [x for n in about for x in watches.middle_specs(n)]
             elif what == "aboard":
                 want += watches.middle_specs(about[0])
             elif what == "take":
                 want += [x for n in about for x in watches.parked_specs(n)] + [OFFER]
-            for name, *numbers in step_parts(step)[-1]:
+            for name, *numbers in conditions:
                 if name in ("global", "clear"):
                     want.append(global_place(numbers[0]))
                 elif name == "device":
@@ -260,8 +261,12 @@ class LaterPlay:
         """Whether one of the step's conditions holds: on to the next step, to the first one again, or past the goal."""
         s, steps = self.s, self.later_level()["waits"][goal]
         n, _ = s["later_step"][goal]
-        name, why = next(((c[0], why) for c, why in ((c, self.holds(c, at)) for c in conditions) if why), (None, None))
-        if why is None:
+        for condition in conditions:
+            why = self.holds(condition, at)
+            if why:
+                name = condition[0]
+                break
+        else:
             return False
         self.log("%.1f s t%d: %s, step %d: %s" % (seconds, tick, goal, n + 1, why))
         self.later_stop()

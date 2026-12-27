@@ -167,7 +167,7 @@ class LevelState:
                 got[watches.box_spec(n, field)] = raw[record + field:record + field + 12]
         return got
 
-    def kills(self, tick, reads, pos):
+    def kills(self, tick, reads):
         """The volumes that kill, in s["kill"] as (volume, box) while their bits are clear; a search keeps out of them.
         To the log those the level has and those that are on."""
         s, have, on = self.s, [], []

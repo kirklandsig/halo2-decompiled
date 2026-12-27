@@ -2,6 +2,7 @@
 import collections
 import os
 
+TICKS_PER_SECOND = 30.0     # game time, independent of how fast the run advances
 # between two samples of a fight: the game's ticks, and the seconds at most
 FIGHT_TICKS, FIGHT_MOST = 4.0, 0.4
 # and of a walk with no enemy near: a sample stops the game, and a walk needs few
@@ -86,7 +87,8 @@ class Pace:
         Return False while collecting the readings, True when done or when measurement is unavailable."""
         s, was = self.s, self.s.get("slow")
         if was and seconds - was["at"] > 60.0:
-            was = s.pop("slow") and None
+            s.pop("slow")
+            was = None
         if was is None:
             now = self.thread_times() if self.pid else None
             if not now or pos is None:

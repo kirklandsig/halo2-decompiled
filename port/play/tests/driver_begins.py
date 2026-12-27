@@ -586,6 +586,17 @@ def set_back_turns_the_view():
 
 
 @check
+def volume_wait_takes_precedence():
+    """A script can end a wait early or extend it. Other goals rely on the time spent inside."""
+    for goal, elapsed, script, passed in ((15, 1, "f1", True), (15, 10, "f33,f21,f0", False),
+                                          (27, 119, None, False), (27, 120, None, True)):
+        d, _, _ = fighter([])
+        d.s.update(goal=level3.GOALS.index(goal), inside_since=100, passed=[], threads={341: script})
+        d.stands_inside(10.0, 100 + elapsed, ORIGIN, goal)
+        assert bool(d.s["passed"]) == passed, (goal, elapsed, script)
+
+
+@check
 def actors_are_read():
     """Checks which actors the driver reads, how it logs the nearest ones and how it detects a hit.
     The driver records each actor's squad and team and counts a drop in shield or body beyond the hit threshold."""
@@ -597,7 +608,7 @@ def actors_are_read():
                                                     (0x8003, 61, 2, (0.0, -2.0, 0.0)))):
         sp = watches.actor_specs(i)
         ra[sp.used], ra[sp.squad], ra[sp.team], ra[sp.place] = salt, 0x40000 | squad, team, struct.pack("<3f", *place)
-    d.actors(1.0, 300, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    d.actors(300, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
     got = d.s["actors"]
     assert [(a.record, a.squad, a.team) for a in got] == [(0, 60, 3), (2, 61, 2)] and d.s["team"] == 1, got
     assert "2 read (own team 1; by team 2: 1, 3: 1)" in logs[-1] and "squad 61 team 2 2.0 away at -90 degrees" in \
@@ -608,7 +619,7 @@ def actors_are_read():
             (1.0, 0.25, False), (1.0, 0.24, True), (1.0, 0.0, True), (0.99, 0.0, True),
                                                 (0.99, 0.0, False), (1.0, 0.3, False))):
         d.s["vitality"] = Vitality(30.0, 70.0, body, shield)
-        d.actors(1.1, 400 + 10 * k, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        d.actors(400 + 10 * k, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
         assert (d.s.get("hit_at") == 400 + 10 * k) == hit, k
 
 

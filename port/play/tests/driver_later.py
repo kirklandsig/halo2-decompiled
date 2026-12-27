@@ -6,12 +6,12 @@ The remaining checks cover planning around other players, entering volumes and c
 import math
 import struct
 
-from driver import later_play, saves, watches
+from driver import conditions, later_play, saves, watches
 from driver.enemies import Actor, SWARM
 from driver.later_steps import NO_ANSWER
 from driver.levels import later, level3, level4, level5, level6, level7
 from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive
-from tests.worlds import NoPlanner, made_up_level
+from tests.worlds import MADE_UP, NoPlanner, made_up_level, one_wait
 
 # A 1 means the step takes a place before any other arguments or conditions.
 STEPS = {"wait": 0, "hold": 0, "use": 1, "stand": 1, "fall": 1, "leap": 1, "board": 1, "aboard": 1, "take": 1,
@@ -33,6 +33,39 @@ def begun(count, goal, pos=ORIGIN, tick=100, opts=()):
 
 def goal_of(d):
     return d.goals[d.s["goal"]]
+
+
+@check
+def later_conditions_in_order():
+    """Watch every condition in order, but stop testing at the first match, even before a stateful check."""
+    step = ("wait", ("device", 11, 0.5), ("clear", 8), ("ended", 3))
+    with made_up_level(one_wait(door=(step,))):
+        d, _, logs = begun(MADE_UP, "door")
+        extra = conditions.global_place(8)
+        assert d.s["watch_more"] == (*watches.device_specs(11), extra)
+        d.s["later_threads"] = {3: 1}
+        d.one_step(2.0, 200, {}, ORIGIN, AHEAD, "door")
+        assert d.s["ran"] == {3: 200} and goal_of(d) == "door"
+        d.one_step(2.1, 203, {extra: 0}, ORIGIN, AHEAD, "door")
+        assert d.s["ran"] == {3: 200} and goal_of(d) == "over"
+        assert "global 8 clear" in logs[-1], logs
+
+
+@check
+def seated_actor_position():
+    """Follow the unit handle to its world center. Fall back to the actor position on either failed read."""
+    d = load_drive().Driver(lambda lines: None, lambda: "", lambda text: None)
+    actor = Actor(2, 3, 4, ORIGIN)
+    reads = {watches.actor_specs(2).unit: 0xabcd0003, watches.POOL: 1000}
+    parts = {}
+    d.memory = lambda at, size: parts.get((at, size))
+    assert d.middle_of_actor(reads, actor) == ORIGIN
+    parts[1036, 12] = struct.pack("<HBBII", 0xabcd, 1, 0, 0, 2000)
+    assert d.middle_of_actor(reads, actor) == ORIGIN
+    parts[2048, 12] = struct.pack("<3f", 3, 4, 5)
+    assert d.middle_of_actor(reads, actor) == (3, 4, 5)
+    parts[2048, 12] = struct.pack("<3f", 3, math.nan, 5)
+    assert d.middle_of_actor(reads, actor) == ORIGIN
 
 
 @check

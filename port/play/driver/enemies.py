@@ -7,7 +7,7 @@ import math
 import struct
 
 from driver import levels, watches
-from driver.geometry import box_at
+from driver.geometry import box_at, half_turn, heading
 from driver.levels import later, level3, level4, level6, level7
 from driver.watches import triple
 
@@ -24,7 +24,7 @@ NONE, KNOWN_MOST = 0xffff, 4096             # the low half of an index to nothin
 class Enemies:
     """The actors as the driver sees them."""
 
-    def actors(self, seconds, tick, reads, pos, fw):
+    def actors(self, tick, reads, pos, fw):
         """The game's actors, in s["actors"], a swarm's creatures one by one, and whether the unit has been hit. Every
         150 ticks and at a loss of more than 0.02 of the shield the log tells who is near."""
         s, own, sights = self.s, reads.get(watches.TEAM), self.sights(reads)
@@ -96,9 +96,9 @@ class Enemies:
             teams[a.team] = teams.get(a.team, 0) + 1
         for d, a in sorted((math.dist(a.place, pos), a) for a in s["actors"])[:6]:
             if d <= 30:
-                bearing = math.degrees(math.atan2(a.place[1] - pos[1], a.place[0] - pos[0]) - math.atan2(fw[1], fw[0]))
+                bearing = math.degrees(heading(pos, a.place) - heading((0.0, 0.0), fw))
                 words.append("squad %s team %d %.1f away at %+.0f degrees, %+.1f high, sight %s, at %s" % (
-                    a.squad, a.team, d, (bearing + 180.0) % 360.0 - 180.0, a.place[2] - pos[2], "-" if a.sight is None else a.sight,
+                    a.squad, a.team, d, half_turn(bearing), a.place[2] - pos[2], "-" if a.sight is None else a.sight,
                     self.where(a.place)))
         self.log("t%d actors%s: %d read (own team %s; by team %s)%s" % (
             tick, " as the shield falls" if much else "", len(s["actors"]), s["team"],
@@ -236,7 +236,7 @@ class Enemies:
     def hunt_way(self, p, pos):
         """Of the level's planned ways to where enemies stand (HUNTS) the one with a place nearest the unit that comes
         within 4 of p (a height counting four times), up to that place; None where that is its last."""
-        s, hunts = self.s, level4.HUNTS if self.level == 4 else ()
+        hunts = level4.HUNTS if self.level == 4 else ()
         if self.level == 7 and self.goal == "core7":
             hunts = level7.HUNTS
         elif self.level == 6 and p[2] >= 41.9 and pos[2] <= 41.9:

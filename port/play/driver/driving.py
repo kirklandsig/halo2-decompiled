@@ -3,7 +3,7 @@ Start at ride, which handles one sample at the wheel. way_on chooses the heading
 wheel controls forward and reverse motion. tips and gets_out decide when to release the stick or leave the vehicle."""
 import math
 
-from driver.boarding import ON_FOOT, WALKED
+from driver.boarding import ON_FOOT, WALKED, nearest_road_point, nearest_segment
 from driver.geometry import bearing, box, flat, half_turn, heading, inside, off_line, road_ahead
 from driver.levels import level4, level5
 from driver.look import LET_GO
@@ -17,6 +17,7 @@ STANDS, STANDS_FOR = 0.02, 45
 ROADS = {4: level4.ROAD, 5: level5.ROAD}    # the levels whose road a vehicle is driven along
 HELD_MOST = 7               # so often held in one place it is left
 SIGHT, SHOT = 25.0, 22.0    # how near an enemy the view goes up or down to, and how near one is fired at
+MAX_STEER = 60.0           # degrees of yaw or pitch to correct in one sample before scaling by the gain
 SHOT_EVERY = 40             # ticks from shot to shot of the fifth level's vehicle, whose gun fires once a pull
 
 
@@ -87,10 +88,11 @@ class Driving:
         if stick is None:
             return True
         up, fire = self.gun(pos, yaw, pitch)
-        r["push"] = yaw, max(-60.0, min(60.0, err))
+        yaw_push, pitch_push = (max(-MAX_STEER, min(MAX_STEER, e)) for e in (err, up))
+        r["push"] = yaw, yaw_push
         lines = [(0, "stick left 0 %.3f" % stick), (50, "stick left 0 0")]
-        lines += self.steer_view(*(max(-60.0, min(60.0, e)) * r["gain"] for e in (err, up)), ticks,
-                                 3.0) + self.gun_lines(tick, r, fire)
+        lines += self.steer_view(yaw_push * r["gain"], pitch_push * r["gain"], ticks, 3.0)
+        lines += self.gun_lines(tick, r, fire)
         self.send_timed(lines, self.running_pace(), {})
         if tick - r.get("said", -1000) >= 100:
             r["said"] = tick
@@ -147,7 +149,8 @@ class Driving:
         """Where on the road the vehicle is: the stretch, in r["i"], and as (how far beside it, how far along the
         stretch, 0 to 1 and past 1)."""
         if r["i"] is None:
-            r["i"] = max(1, min(range(len(road)), key=lambda k: flat(road[k], at) + 4.0 * abs(road[k][2] - at[2])))
+            r["i"] = max(1, nearest_road_point(road, at))
+        # Account for height here so the vehicle follows the right stretch where the road crosses itself.
         line, r["i"] = min(((off_line(road[k - 1], road[k], at), k)
                             for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 4))),
                            key=lambda found: found[0].beside + max(0.0, abs(found[0].height - at[2]) - 1.5))
@@ -170,9 +173,9 @@ class Driving:
             if v.handle == r["handle"] or flat(q, at) > 16.0 or abs(q[2] - at[2]) > 4.0:
                 continue
             clear = 1.1 + 0.55 * self.rides(True)[v.kind]               # (no wider, or it is a pillar that is hit)
-            a, b = min(((road[k - 1], road[k]) for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 5))),
-                       key=lambda line: off_line(*line, q).beside)
-            if v.speed < 0.05 and off_line(a, b, q).beside >= clear - 0.2:
+            ends = range(max(1, r["i"] - 1), min(len(road), r["i"] + 5))
+            a, b, line = nearest_segment(road, q, ends)
+            if v.speed < 0.05 and line.beside >= clear - 0.2:
                 continue                    # (it stands beside the road)
             # (how far left of it the road is)
             left = ((b[0] - a[0]) * (a[1] - q[1]) - (b[1] - a[1]) * (a[0] - q[0])) / max(1e-6, flat(a, b))
@@ -205,7 +208,10 @@ class Driving:
         stands = moved < STANDS * ticks
         stick = 1.0 if abs(turn) < 50.0 else 0.6 if abs(turn) < 100.0 else 0.0
         # (one on wheels does not turn while it stands)
-        r["idle"] = 0 if stick else r["idle"] if r["idle"] >= STANDS_FOR else r["idle"] + ticks if stands else 0
+        if stick:
+            r["idle"] = 0
+        elif r["idle"] < STANDS_FOR:
+            r["idle"] = r["idle"] + ticks if stands else 0
         if r["idle"] >= STANDS_FOR:
             stick = 0.6
         if r["back"] > tick:
@@ -238,9 +244,9 @@ class Driving:
             if old["n"] % 2:
                 old["side"] = -old["side"]
             return
-        a, b = min(((road[k - 1], road[k]) for k in range(max(1, r["i"] - 1), min(len(road), r["i"] + 2))),
-                   key=lambda line: off_line(*line, q).beside)
-        k = max(0.0, min(1.0, off_line(a, b, q).along))
+        ends = range(max(1, r["i"] - 1), min(len(road), r["i"] + 2))
+        a, b, line = nearest_segment(road, q, ends)
+        k = max(0.0, min(1.0, line.along))
         to = a[0] + k * (b[0] - a[0]) - q[0], a[1] + k * (b[1] - a[1]) - q[1]
         r["bumps"].append({"at": q, "n": 1, "side": 1 if to[1] * math.cos(way) - to[0] * math.sin(way) >= 0.0 else -1})
 

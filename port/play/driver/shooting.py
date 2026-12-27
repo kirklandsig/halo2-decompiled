@@ -10,6 +10,8 @@ from driver.fight import AMBUSH_REACH, FAR
 from driver.geometry import bearing, flat, half_turn, heading
 from driver.levels import level3
 from driver.look import move_stick
+from driver.steps import FRIEND_WAIT
+from driver.view import look_lines
 from driver.weapons import OTHER_WEAPON
 
 PULL_UP = 3                 # ticks that the trigger is up between two pulls
@@ -38,11 +40,11 @@ class Shooting:
             return
         self.step_over(f, pos, tick)
         self.dodge(f, tick, pos, d, a)
-        x, y, long, err = self.aim(f, a, pos, yaw, pitch)
+        x, y, push_seconds, err = self.aim(f, a, pos, yaw, pitch)
         f["pushes"] += 1
         on, clear = self.on_target(f, a, pos, err), not self.in_line(a, d, pos)
-        lines = self.hands(f, tick, pos, d, a, on, clear, int(math.ceil(long * pace)))
-        lines += [(0, "stick right %.3f %.3f" % (x, y)), (long * pace, "stick right 0 0")]
+        lines = self.hands(f, tick, pos, d, a, on, clear, int(math.ceil(push_seconds * pace)))
+        lines += look_lines((x, y), push_seconds * pace)
         self.feet(f, tick, pos, yaw, d, a, clear, len(seeing))
         self.send_timed(lines + self.step_lines(f, tick, yaw), pace, f)
         self.tell_fight(f, tick, d, a, err)
@@ -122,7 +124,7 @@ class Shooting:
         """A burst holds the trigger HOLD ticks, and samples come closer than that: each counts for the
         ticks since the last one."""
         s = self.s
-        full = min(HOLD, max(0, tick - f.get("burst", -1000))) / 15.0
+        full = min(HOLD, max(0, tick - f.get("burst", -1000))) / HOLD
         for k in ("at_it", "on_it", "worked", "dry"):
             f[k] = f.get(k, 0) + full
         f["burst"], f["bursts"] = tick, f["bursts"] + 1
@@ -213,12 +215,13 @@ class Shooting:
             f.setdefault("held", tick)
         st, blow = f.get("step"), self.for_a_blow(f, d, a, pos, crowd)
         if st and st.get("dodge") and not clear:
-            st = f.pop("step") and None
+            f.pop("step")
+            st = None
         if blow and (st is None or st.get("dodge")) and d > blow and self.footing(pos, heading(pos, a.place)):
             self.step_up(f, tick, pos, a)
         elif st is None and not blow and d <= self.o["step_away"]:
             self.step_back(f, a.place, pos, tick)
-        elif st is None and not clear and tick - f["held"] >= 30:
+        elif st is None and not clear and tick - f["held"] >= FRIEND_WAIT:
             self.step_past(f, tick, pos, yaw)
 
     def for_a_blow(self, f, d, a, pos, crowd):
@@ -269,8 +272,8 @@ class Shooting:
         if self.stood(g, tick):
             return True
         pace = self.ticks_a_second()
-        x, y, long, err = self.aim(g, a, pos, yaw, pitch)
-        lines = [(0, "stick right %.3f %.3f" % (x, y)), (long * pace, "stick right 0 0")]
+        x, y, push_seconds, err = self.aim(g, a, pos, yaw, pitch)
+        lines = look_lines((x, y), push_seconds * pace)
         on, clear = self.on_target(g, a, pos, err), not self.in_line(a, math.dist(a.place, pos), pos)
         if on and clear and (not s.get("trigger") or tick - g["down"] < HOLD_MOST or self.single()):
             if not s.get("trigger"):

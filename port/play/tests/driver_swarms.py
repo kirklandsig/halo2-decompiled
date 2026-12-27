@@ -47,7 +47,7 @@ def swarm_is_read():
     assert d.swarmers({watches.POOL: there.POOL}, {7: 3}) == [
         (0xe1000000, SWARM, 4, (4.0, 0.0, 0.0), 3, 1.0), (0xe1000001, SWARM, 4, (1.0, 2.0, 0.5), None, 1.0)]
     assert not d.swarmers({}, {})
-    d.actors(0.0, 100, {watches.POOL: there.POOL, watches.TEAM: 1}, ORIGIN, (1.0, 0.0, 0.0))
+    d.actors(100, {watches.POOL: there.POOL, watches.TEAM: 1}, ORIGIN, (1.0, 0.0, 0.0))
     assert [a.squad for a in d.s["actors"]] == [SWARM, SWARM], d.s["actors"]
 
 

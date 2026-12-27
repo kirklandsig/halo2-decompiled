@@ -12,7 +12,7 @@ from driver.look import move_stick
 from driver.watches import other_specs, triple
 
 NAMES = {2: "second", 3: "third", 4: "fourth"}          # by the gamepad
-# the kinds of what the game offers that are a seat in a vehicle (the offer's low half; the high one says which seat)
+# Interaction kinds that offer a vehicle seat
 OFFERED = 4, 5, 6
 NOBODY = 0xffffffff
 
@@ -36,6 +36,8 @@ CAR_SIDES, CAR_OFF, CAR_NEAR = (-90, 90, 180, -45, 45, -135, 135), 2.4, 1.0
 # so near the first one it leaves the trail for a seat; how far off that one it still goes on with it, and how far off
 # a vehicle of its own; ticks for the walk, and for the button and its answer
 BESIDE_FIRST, CAR_FAR, OWN_FAR, CAR_WALK, CAR_HOLD = 6.0, 30.0, 12.0, 240, 60
+OWN_APPROACH_TICKS, CAR_STUCK_TICKS = 60, 24
+SEAT_BEHIND = 0.34          # distance from the middle of a flying vehicle back to its seat marker
 # degrees beside the middle that it looks at from each side, and the ticks the game has to offer a seat
 CAR_LOOKS, CAR_WAIT = (0, 50, -50), 5
 OWN_SIDES = (180, 140, -140, 110, -110)     # the sides of a flying vehicle of its own, from behind first
@@ -49,6 +51,13 @@ ACTION = "press x-button 35t"
 
 # what it sits in: the vehicle, the number of the seat there, and what that vehicle is mounted on
 Seat = collections.namedtuple("Seat", "vehicle number on")
+
+
+def offered_seat(offer):
+    """Return the seat number in the third byte if the low two bytes offer a seat, otherwise None."""
+    if isinstance(offer, int) and offer & 0xffff in OFFERED:
+        return offer >> 16 & 0xff
+    return None
 
 
 class OtherPlayer:
@@ -131,8 +140,7 @@ class OtherPlayer:
         if not plays or faces is None:
             self.stop()
         elif car and self.goes_for(car, at, first, flight):
-            offer = reads.get(self.specs.offer)
-            self.board(seconds, tick, at, faces, car, turn, offer if isinstance(offer, int) else 0)
+            self.board(seconds, tick, at, faces, car, turn, reads.get(self.specs.offer))
         elif self.stays_behind(seconds, tick, at, first, flight):
             self.stop()
         else:
@@ -344,17 +352,18 @@ class OtherPlayer:
             c = self.car = {"handle": car["handle"], "sides": list(OWN_SIDES if car.get("own") else CAR_SIDES),
                             "since": tick, "step": "to", "best": (1e9, tick), "turns": 0, "n": 0}
             self.tell(seconds, tick, "goes to %s vehicle, %.1f away" % (whose, math.dist(at, car["place"])))
+        seat = offered_seat(offer)
         if not c["sides"]:
             self.tell(seconds, tick, "found no seat in %s vehicle, from %d sides" % (
                 whose, len(OWN_SIDES if car.get("own") else CAR_SIDES)))
             self.refused, self.car = self.refused + [c["handle"]], None
             self.push(0.0, 0.0)
-        elif offer & 0xffff in OFFERED and c["step"] != "held":
+        elif seat is not None and c["step"] != "held":
             self.push(0.0, 0.0)
             self.send("stick right 0 0", ACTION)
             c.update(step="held", since=tick)
             self.tell(seconds, tick, "is offered seat %d and holds the action button, %.1f from the middle of it" % (
-                offer >> 16 & 0xff, math.dist(at[:2], car["place"][:2])))
+                seat, math.dist(at[:2], car["place"][:2])))
         elif c["step"] in ("to", "at"):
             walk = self.round_car(tick, at, c, car) if c["step"] == "to" else None
             walk = walk or self.up_to_car(tick, at, c, car)
@@ -406,14 +415,14 @@ class OtherPlayer:
         off = math.hypot(dx, dy)
         if car.get("own"):
             way, long = math.radians(bearing((0.0, 0.0), ahead) + c["sides"][0]), math.hypot(ahead[0], ahead[1]) or 1.0
-            dx, dy = dx - 0.34 * ahead[0] / long + 0.9 * math.cos(way), \
-                    dy - 0.34 * ahead[1] / long + 0.9 * math.sin(way)
-            goes_on = math.hypot(dx, dy) > 0.25 and tick - c["since"] < 60
+            dx, dy = dx - SEAT_BEHIND * ahead[0] / long + 0.9 * math.cos(way), \
+                    dy - SEAT_BEHIND * ahead[1] / long + 0.9 * math.sin(way)
+            goes_on = math.hypot(dx, dy) > 0.25 and tick - c["since"] < OWN_APPROACH_TICKS
         else:
             nearest, since = c["best"]
             if off < nearest - 0.05:
                 nearest, since = c["best"] = off, tick
-            goes_on = off > CAR_NEAR and tick - since < 24 and tick - c["since"] < CAR_WALK
+            goes_on = off > CAR_NEAR and tick - since < CAR_STUCK_TICKS and tick - c["since"] < CAR_WALK
         if goes_on:
             return dx, dy
         c.update(step="turn", since=tick, turns=0, n=0)

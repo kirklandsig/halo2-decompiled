@@ -75,6 +75,58 @@ def roads_without_a_gap():
 
 
 @check
+def vehicle_reconsiders_after_set_back():
+    """A boarding attempt from a later tick must not prevent a new choice."""
+    w = ride()
+    d = w.driver
+    d.s.update(board={"t0": 5100, "handle": 7}, free_look=5000)
+    assert d.board(5000, w.reads(), w.pos, (1.0, 0.0, 0.0))
+    assert d.s["board"]["t0"] == 5000 and d.s["board"]["handle"] != 7
+
+
+@check
+def vehicle_idle_at_a_sharp_turn():
+    """Keep creeping after a long stop until the vehicle faces along the road again."""
+    d = ride().driver
+    r = dict(i=1, idle=0, slow=0, held=0, back=-1)
+    road = ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    for tick, turn, moved, idle, stick in ((15, 110, 0, 15, 0), (30, 110, 1, 0, 0),
+                                          (45, 110, 0, 15, 0), (60, 110, 0, 30, 0), (75, 110, 0, 45, 0.6),
+                                          (90, 110, 1, 45, 0.6), (105, 80, 1, 0, 0.6)):
+        assert d.wheel(tick, {}, road[0], r, {}, road, road[0], turn, 0, 0, 15, moved) == stick
+        assert r["idle"] == idle, (tick, r)
+
+
+@check
+def vehicle_chooses_the_right_height():
+    """When roads cross, start on the stretch closest in height even if the other is closer from above."""
+    road = ((0, 0, 5), (5, 0, 5), (10, 0, 5), (10, 5, 5), (5, 5, 2), (5, 1, 0), (5, -1, 0))
+    r = {"i": None}
+    assert driving.Driving.on_the_road(r, (5, 0, 0), road) == (0.0, 0.5)
+    assert r["i"] == 6
+    r["i"] = None
+    assert driving.Driving.on_the_road(r, (5, 0, 5), road) == (0.0, 1.0)
+    assert r["i"] == 1
+
+
+@check
+def vehicle_turn_limits():
+    """Clamp both axes before scaling, keep the requested yaw for the next sample and log the full error."""
+    w = ride()
+    d, pos = w.driver, w.at
+    seat = dict(seat=0, handle=7, forward=(1, 0, 0), up=(0, 0, 1), speed=(0, 0, 0))
+    d.s.update(seat=seat, view=(0.0, 80.0))
+    r = d.ride_so_far(10.0, 5000, pos, seat)
+    r["gain"] = 1.5
+    d.way_on = lambda *args: 120.0
+    turns = []
+    d.steer_view = lambda *args: turns.append(args) or []
+    assert d.ride(10.5, 5015, {}, pos)
+    assert r["push"] == (0.0, 60.0) and turns == [(90.0, -90.0, 15, 3.0)]
+    assert "the view +120" in w.logs[-1], w.logs[-1]
+
+
+@check
 def vehicle_taken_and_driven():
     """A vehicle that nobody drives is found, gone to, entered from beside it, and driven along the road to its end,
     the goals on the way passed; set back in its seat it goes on from there, and it fires at an enemy ahead."""

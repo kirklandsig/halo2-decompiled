@@ -5,23 +5,20 @@ during a planned wait. returning follows the way forward after a retreat or a tr
 It also guides the unit back to a vehicle."""
 import math
 
-from driver import levels
+from driver import levels, walk
 from driver.geometry import SPEED, flat
 from driver.levels import level3
 from driver.look import LET_GO
 
 SHIELD_LOW = 0.45           # under this the unit goes back, where the goal says no other
 BACK, FAR_BACK = 4.0, 9.0   # how far back to look first, and on the later levels
+MAX_TRAIL_RISE = 1.0        # a higher trail point may be on a ledge the unit fell from
 TRAIL = 120                 # so many of the places the unit walked are kept
 OFF_TRAIL = 1.5             # so far above or below the newest of them, and steeper than a stair, it was lifted or fell
 # ticks a retreat may last, and those of a run with no way back after one that failed
 RETREAT_FOR, RUN_ON_FOR = 900, 500
 HURTS = 0.15                # the loss of body and shield at a retreat's end that sends the unit farther back
 FORGOTTEN = ("return", "return_last", "return_stuck", "return_from")
-
-
-def push_ticks(far, most=60):
-    return max(4, min(most, int(far / SPEED) + 3))
 
 
 class Retreat:
@@ -76,7 +73,7 @@ class Retreat:
         if c["n"] == 1:
             self.log("t%d to the cover at (%.1f, %.1f) for the wait before volume %s, from %s" % (
                 tick, *way[-1][:2], goal, self.where(pos)))
-        self.push(pos, fw, self.world(to), max(4, min(40, int(flat(at, to) / SPEED) + 2)), tick, "away")
+        self.push(pos, fw, self.world(to), walk.push_ticks(flat(at, to), least=4, most=40), tick, "away")
         return True
 
     # ---- back
@@ -239,33 +236,47 @@ class Retreat:
             return True
         return False
 
-    def retreat_step(self, tick, pos, fw):
-        """The next push of a retreat along its path: True while places are left. A place is skipped after two pushes
-        that hardly moved the unit. So is one more than 1.0 above the unit, which fell off a ledge since, but for a
-        known cover's, whose way may lead up a ramp."""
-        s = self.s
-        path, last = s.get("retreat_path") or [], s.get("retreat_last")
-        s["retreat_stuck"] = s.get("retreat_stuck", 0) + 1 if last is not None and flat(pos, last) < 0.2 else 0
-        s["retreat_last"] = pos
-        if path and s["retreat_stuck"] >= 2:
-            self.log("t%d the retreat's place %s not reached from %s: skipped" % (
-                tick, self.where(path[0]), self.where(pos)))
-            self.skip_place(path, pos)
-            s["retreat_stuck"] = 0
-        while path and (flat(pos, path[0]) < 0.45 or path[0][2] - pos[2] > 1.0 and not s.get("retreat_cover")):
-            path.pop(0)
-        if not path:
-            s.pop("retreat_last", None)
-            return False
-        self.push(pos, fw, path[0], push_ticks(flat(pos, path[0])), tick, "away")
-        return True
-
     @staticmethod
     def skip_place(path, pos):
         """A place not reached is taken off the path; where it is up a stair or a walk that the unit has come off, so
         are the path's others up there."""
         if path.pop(0)[2] - pos[2] > 0.3:
             path[:] = [q for q in path if q[2] - pos[2] <= 0.3]
+
+    def advance_path(self, path, pos, last, stuck, max_rise=MAX_TRAIL_RISE):
+        """Advance past nearby points and those above max_rise, skipping a blocked point after two short pushes.
+        Return the count of consecutive pushes that barely moved the unit and the blocked point, if any."""
+        stuck = stuck + 1 if last is not None and flat(pos, last) < 0.2 else 0
+        skipped = None
+        if path and stuck >= 2:
+            skipped = path[0]
+            self.skip_place(path, pos)
+            stuck = 0
+        while path and (flat(pos, path[0]) < 0.45 or path[0][2] - pos[2] > max_rise):
+            path.pop(0)
+        return stuck, skipped
+
+    def push_along_trail(self, tick, pos, fw, target):
+        """Push toward the next point, allowing three extra ticks on the trail instead of the usual two."""
+        ticks = max(4, min(walk.PUSH, int(flat(pos, target) / SPEED) + 3))
+        self.push(pos, fw, target, ticks, tick, "away")
+
+    def retreat_step(self, tick, pos, fw):
+        """Push toward cover and return True while points remain. A known route to cover may climb a ramp."""
+        s = self.s
+        path = s.get("retreat_path") or []
+        max_rise = math.inf if s.get("retreat_cover") else MAX_TRAIL_RISE
+        s["retreat_stuck"], skipped = self.advance_path(
+            path, pos, s.get("retreat_last"), s.get("retreat_stuck", 0), max_rise)
+        s["retreat_last"] = pos
+        if skipped is not None:
+            self.log("t%d the retreat's place %s not reached from %s: skipped" % (
+                tick, self.where(skipped), self.where(pos)))
+        if not path:
+            s.pop("retreat_last", None)
+            return False
+        self.push_along_trail(tick, pos, fw, path[0])
+        return True
 
     # ---- forward again
 
@@ -279,17 +290,12 @@ class Retreat:
         if pend and tick < pend["t0"] + pend["n"] + 5:
             return True
         s.pop("pending", None)
-        last, s["return_last"] = s.get("return_last"), pos
-        s["return_stuck"] = s.get("return_stuck", 0) + 1 if last is not None and flat(pos, last) < 0.2 else 0
-        if path and s["return_stuck"] >= 2:
-            self.skip_place(path, pos)
-            s["return_stuck"] = 0
-        while path and (flat(pos, path[0]) < 0.45 or path[0][2] - pos[2] > 1.0):
-            path.pop(0)
+        s["return_stuck"], _ = self.advance_path(path, pos, s.get("return_last"), s.get("return_stuck", 0))
+        s["return_last"] = pos
         if not path or tick - s.get("return_from", tick) > 900:
             for k in FORGOTTEN + ("known_point", "fetching"):
                 s.pop(k, None)
             self.log("t%d forward again to %s: the walk goes on" % (tick, self.where(pos)))
             return False
-        self.push(pos, fw, path[0], push_ticks(flat(pos, path[0])), tick, "away")
+        self.push_along_trail(tick, pos, fw, path[0])
         return True
