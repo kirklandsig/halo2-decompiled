@@ -157,14 +157,18 @@ esac
 licence=$(sed -n 's/^License: //p' "$work/build/configure.out")
 [ "$licence" = "LGPL version 2.1 or later" ] || stop "the configure step names the licence '$licence'"
 
-make -C "$work/build" -j"$jobs" > "$work/build/make.out" 2>&1 || {
-    tail -n 20 "$work/build/make.out" >&2
-    stop "the build failed (its output: $work/build/make.out)"
+# Run one make step and show the end of its log on failure.
+run_make() {
+    step=$1
+    log=$2
+    shift 2
+    make -C "$work/build" "$@" > "$log" 2>&1 || {
+        tail -n 20 "$log" >&2
+        stop "the $step failed (its output: $log)"
+    }
 }
-make -C "$work/build" install DESTDIR="$work/install" > "$work/build/install.out" 2>&1 || {
-    tail -n 20 "$work/build/install.out" >&2
-    stop "the install step failed (its output: $work/build/install.out)"
-}
+run_make build "$work/build/make.out" -j"$jobs"
+run_make "install step" "$work/build/install.out" install DESTDIR="$work/install"
 
 # On the desktop the file names include each library's major version.
 major_version() {

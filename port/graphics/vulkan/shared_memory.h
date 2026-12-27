@@ -98,13 +98,18 @@ static int port_vk_carry_ready(void)
 	return port_vk_carry_state > 0;
 }
 
-/* whether an image's pixels can be carried directly: a color image whose rows lie
-   in the memory with no bytes between them, within the buffer */
-static int port_vk_carriable(struct port_vulkan_image const *image)
+/* Can the carry buffer hold the tightly packed image? In check mode the shadow tracks game memory instead. */
+PORT_VK_INLINE int port_vk_carry_fits(struct port_vulkan_image const *image)
 {
-	return !image->depth && !image->swizzled && !image->shadow && image->pitch == image->width * 4 &&
+	return !image->shadow && image->pitch == image->width * 4 &&
 		image->physical < PORT_VULKAN_CARRY_BYTES &&
 		(uint64_t)image->pitch * image->height <= PORT_VULKAN_CARRY_BYTES - image->physical;
+}
+
+/* Only linear color images can go straight to the buffer without conversion. */
+static int port_vk_carriable(struct port_vulkan_image const *image)
+{
+	return !image->depth && !image->swizzled && port_vk_carry_fits(image);
 }
 
 /* Selects overlapping ranges for a memory access, disjoint ones to free space before a split. */
@@ -156,12 +161,16 @@ static int port_vk_carry_access(DWORD physical, DWORD bytes)
 	return !port_vk_carried.count || port_vk_carry_settle(physical, end, 0);
 }
 
-/* what is carried from START to END is dropped, not written there. The other ranges go to their memory first where the
-   table has no place for one that is cut in two */
+/* Make room for a possible split by writing disjoint ranges back to memory. Return 0 if the wait fails. */
+PORT_VK_INLINE int port_vk_carry_split_room(DWORD start, DWORD end)
+{
+	return port_vk_carried.count < PORT_VULKAN_RANGES - 1 || port_vk_carry_settle(start, end, 1);
+}
+
+/* Discard the superseded bytes even if the wait failed. */
 static void port_vk_carry_drop(DWORD start, DWORD end)
 {
-	if (port_vk_carried.count >= PORT_VULKAN_RANGES - 1)
-		port_vk_carry_settle(start, end, 1);
+	port_vk_carry_split_room(start, end);
 	port_vk_ranges_remove(&port_vk_carried, start, end);
 }
 
@@ -170,8 +179,7 @@ static void port_vk_carry_drop(DWORD start, DWORD end)
 static int port_vk_copy_back(struct port_vulkan_image *image, int why)
 {
 	DWORD end = image->physical + image->pitch * image->height;
-	/* room for a range cut in two: the other ranges go to the memory first */
-	if (port_vk_carried.count >= PORT_VULKAN_RANGES - 1 && !port_vk_carry_settle(image->physical, end, 1))
+	if (!port_vk_carry_split_room(image->physical, end))
 		return 0;
 	if (!port_vk_download_memory(image))
 		return 0;

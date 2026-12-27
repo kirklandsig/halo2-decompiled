@@ -16,7 +16,17 @@
    target's alpha, which is a part of the depth, nor the blend color's own blue */
 static int port_vk_factor_of_blue(DWORD factor)
 {
-	return factor != 0x304 && factor != 0x305 && factor != 0x308 && factor != 0x8001 && factor != 0x8002;
+	switch (port_vk_blend_factor(factor))
+	{
+	case VK_BLEND_FACTOR_DST_ALPHA:
+	case VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA:
+	case VK_BLEND_FACTOR_SRC_ALPHA_SATURATE:
+	case VK_BLEND_FACTOR_CONSTANT_COLOR:
+	case VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR:
+		return 0;
+	default:
+		return 1;
+	}
 }
 
 /* Can a draw with these states go to the stencil bytes? It writes blue alone and neither writes depths nor tests

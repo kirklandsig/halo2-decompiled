@@ -18,12 +18,10 @@ static int port_vk_order_state;          /* 0 not made yet, 1 ready, -1 none */
 static int port_vk_swizzled_carriable(struct port_vulkan_image const *image)
 {
 	DWORD const pixels = image->width * image->height;
-	return image->swizzled && !image->depth && !image->shadow && image->pitch == image->width * 4 &&
+	return image->swizzled && !image->depth && port_vk_carry_fits(image) &&
 		!(image->width & (image->width - 1)) && !(image->height & (image->height - 1)) &&
 		image->width <= 1u << PORT_SHADER_SIDE_BITS && image->height <= 1u << PORT_SHADER_SIDE_BITS &&
-		!(pixels % PORT_SHADER_WORDS_GROUP) && pixels / PORT_SHADER_WORDS_GROUP <= PORT_VK_WORDS_GROUPS_MOST &&
-		image->physical < PORT_VULKAN_CARRY_BYTES &&
-		(uint64_t)image->pitch * image->height <= PORT_VULKAN_CARRY_BYTES - image->physical;
+		!(pixels % PORT_SHADER_WORDS_GROUP) && pixels / PORT_SHADER_WORDS_GROUP <= PORT_VK_WORDS_GROUPS_MOST;
 }
 
 /* the shader's pipeline, made the first time, and room in the buffer for the

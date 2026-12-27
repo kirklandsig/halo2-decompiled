@@ -274,7 +274,7 @@ static int port_vk_level_known(struct port_vk_shape_record const *record, int pa
 	for (i = 0; i < port_vk_shapes_filed; i++)
 	{
 		struct port_vk_shape_record open;
-		if (port_vk_shapes[i].open != hash)
+		if (port_vk_shapes[i].open_shape_hash != hash)
 			continue;
 		open = *port_vk_shapes[i].record;
 		port_vk_open_shape(&open.shape);
@@ -452,7 +452,7 @@ static int port_vk_open_first(void)
 static int port_vk_level_form_of(int i, struct port_vk_shape_record const *record, uint32_t hash)
 {
 	struct port_vk_shape_record open;
-	if (port_vk_shapes[i].open != hash || port_vk_shapes[i].hash == hash)
+	if (port_vk_shapes[i].open_shape_hash != hash || port_vk_shapes[i].record_hash == hash)
 		return 0;
 	open = *port_vk_shapes[i].record;
 	port_vk_open_shape(&open.shape);
@@ -530,7 +530,7 @@ static void port_vk_level_list(void)
 	for (i = 0; i < port_vk_drawn_count; i++)
 		if ((port_vk_drawn[i].levels >> port_vk_level_seen & 1) && !port_vk_pass_there(&port_vk_drawn[i].record))
 		{
-			for (k = 0; k < port_vk_level_told_count && port_vk_level_told[k].hash != port_vk_drawn[i].open; k++)
+			for (k = 0; k < port_vk_level_told_count && port_vk_level_told[k].hash != port_vk_drawn[i].open_shape_hash; k++)
 			{
 			}
 			port_vk_level_put(&port_vk_drawn[i].record, 1,
@@ -602,7 +602,7 @@ static int port_vk_level_begin(uint64_t from)
 	{
 		struct port_vk_shape_record open = *port_vk_shapes[i].record;
 		port_vk_open_shape(&open.shape);
-		port_vk_shapes[i].open = port_vk_key_hash(&open, sizeof(open));
+		port_vk_shapes[i].open_shape_hash = port_vk_key_hash(&open, sizeof(open));
 	}
 	if (port_vk_own_done && port_vk_own_rank >= 0)
 		port_own_passes(PORT_OWN_LEVELS, port_vk_own_rank, port_vk_own_again, NULL);

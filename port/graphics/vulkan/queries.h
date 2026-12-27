@@ -37,7 +37,8 @@ static int port_vk_wait_number(uint64_t number);
    everything the card was given */
 enum { PORT_VK_WAITED_NONE, PORT_VK_WAITED_ONE, PORT_VK_WAITED_ALL };
 static unsigned long port_vk_query_settles[PORT_VULKAN_SETTLES];
-/* and, last, the textures a draw might still have read: always 0 (port_vk_texture_read_yet) */
+/* The last slot counts textures released while a draw might still read them.
+   port_vk_texture_may_still_be_read should always return 0 at release. */
 static unsigned long port_vk_texture_lets[PORT_VULKAN_SETTLES + 1];
 
 /* ---- the queries ---- */

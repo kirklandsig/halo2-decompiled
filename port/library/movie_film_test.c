@@ -143,11 +143,15 @@ static void finish(LPDIRECTSOUNDSTREAM s, DWORD status)
 static void step(LPDIRECTSOUNDSTREAM s)
 {
     double now = seconds();
-    if (!s->paused && device.speed != 0) {
+    if (!s->paused && device.speed < 0) {
+        while (s->count)
+            finish(s, 0);
+        s->position = 0;
+    } else if (!s->paused && device.speed != 0) {
         double past = now - s->stepped;
         if (sound_output_active() && past > 2)
             past = 0;
-        s->position += device.speed < 0 ? 1e12 : past * device.speed * s->rate;
+        s->position += past * device.speed * s->rate;
         while (s->count) {
             double frames = s->queue[s->first].dwMaxSize / (2 * s->channels);
             if (s->position < frames)
@@ -161,11 +165,17 @@ static void step(LPDIRECTSOUNDSTREAM s)
     s->stepped = now;
 }
 
+/* With the device locked, return every queued packet to the caller as unplayed. */
+static void discard_packets(LPDIRECTSOUNDSTREAM s)
+{
+    while (s->count)
+        finish(s, (DWORD)E_FAIL);
+}
+
 static void METHOD stream_release(LPDIRECTSOUNDSTREAM s)
 {
     pthread_mutex_lock(&device.lock);
-    while (s->count)
-        finish(s, (DWORD)E_FAIL);
+    discard_packets(s);
     ++device.releases;
     --device.open_streams;
     pthread_mutex_unlock(&device.lock);
@@ -210,8 +220,7 @@ static void METHOD stream_discontinuity(LPDIRECTSOUNDSTREAM s)
 static void METHOD stream_flush(LPDIRECTSOUNDSTREAM s)
 {
     pthread_mutex_lock(&device.lock);
-    while (s->count)
-        finish(s, (DWORD)E_FAIL);
+    discard_packets(s);
     s->position = 0;
     pthread_mutex_unlock(&device.lock);
 }
@@ -400,7 +409,7 @@ static struct {
     const char *path, *played;
     double speed, pass_ms, close_after;
     int with_device, game_memory, surround, samples, loop, quiet;
-    unsigned refuse_at, skip_at, repeat, fade_at, away_at, away_ms, asleep_at, asleep_ms;
+    unsigned refuse_at, skip_at, repeat, fade_at, delay_change_at, new_delay_ms, asleep_at, asleep_ms;
     long pitch, x, y, surface_rows;
 } options = {.speed = 1.0, .with_device = 1, .repeat = 1, .close_after = -1};
 
@@ -445,13 +454,13 @@ static uint32_t picture_sum(const struct record *r, long x, long y)
     return sum;
 }
 
-static void show(const struct record *r, unsigned shown, unsigned number, int passed, double began, int copied)
+static void show(const struct record *r, unsigned shown, unsigned number, int skipped_any, double began, int copied)
 {
     long cx, cy;
     if (options.quiet)
         return;
     pthread_mutex_lock(&device.lock);
-    printf("picture %u number=%u passed=%d copied=%d at=%.4f sound=%.4f kept=%d", shown, number, passed, copied,
+    printf("picture %u number=%u passed=%d copied=%d at=%.4f sound=%.4f kept=%d", shown, number, skipped_any, copied,
            seconds() - began, device.rate ? (double)device.played_frames / device.rate : -1.0,
            surface_kept(r, options.x, options.y));
     pthread_mutex_unlock(&device.lock);
@@ -502,30 +511,30 @@ static uint8_t *allocate_surface(const struct record *r)
 
 struct play_times {
     double decode_seconds, copy_seconds;
-    unsigned passed_total;
+    unsigned steps_with_skips;
 };
 
 /* Decode, advance, copy and show one picture. The first picture has no timing sample. */
 static void play_picture(struct record *movie, unsigned shown, double began, struct play_times *times)
 {
     double before = times ? worked() : 0;
-    int passed = film_decode(movie);
+    int skipped_any = film_decode(movie);
     double between = times ? worked() : 0;
     film_next(movie);
     int copied = film_copy(movie, surface, surface_pitch, surface_rows, options.x, options.y, copy_32bit_high_bit);
     if (times) {
         times->decode_seconds += between - before;
         times->copy_seconds += worked() - between;
-        times->passed_total += (unsigned)passed;
+        times->steps_with_skips += (unsigned)skipped_any;
     }
-    show(movie, shown, movie->last_number, passed, began, copied);
+    show(movie, shown, movie->last_number, skipped_any, began, copied);
 }
 
 /* Change output delay, simulate sleep or step the fade after the requested picture. */
 static void apply_playback_events(void *movie, unsigned shown)
 {
-    if (options.away_at && shown == options.away_at)
-        device.behind = options.away_ms * frames_per_ms;
+    if (options.delay_change_at && shown == options.delay_change_at)
+        device.behind = options.new_delay_ms * frames_per_ms;
     if (options.asleep_at && shown == options.asleep_at)
         film_clock_ahead(options.asleep_ms);
     if (options.fade_at && shown >= options.fade_at && shown < options.fade_at + fade_steps) {
@@ -542,7 +551,7 @@ static void report_play(const struct record *r, unsigned shown, int finished, do
     printf("end shown=%u number=%u last=%u finished=%d seconds=%.4f decode_ms=%.4f copy_ms=%.4f passed=%u\n", shown,
            r->number, r->last_number, finished, seconds() - began,
            shown > 1 ? times->decode_seconds * 1e3 / (shown - 1) : 0,
-           shown > 1 ? times->copy_seconds * 1e3 / (shown - 1) : 0, times->passed_total);
+           shown > 1 ? times->copy_seconds * 1e3 / (shown - 1) : 0, times->steps_with_skips);
 }
 
 /* Play one film and show the first picture immediately. Wait before each later picture.
@@ -640,7 +649,7 @@ static int parse_options(int argc, char **argv)
             options.fade_at = (unsigned)atoi(v + 1);
         else if (!strncmp(a, "behind=", 7)) {
             /* behind=100:20:300 changes the delay from 100 to 300 ms after picture 20 */
-            sscanf(v + 1, "%u:%u:%u", &device.behind, &options.away_at, &options.away_ms);
+            sscanf(v + 1, "%u:%u:%u", &device.behind, &options.delay_change_at, &options.new_delay_ms);
             device.behind *= frames_per_ms;
         } else if (!strncmp(a, "asleep=", 7)) /* asleep=20:600000 advances the clock ten minutes after picture 20 */
             sscanf(v + 1, "%u:%u", &options.asleep_at, &options.asleep_ms);

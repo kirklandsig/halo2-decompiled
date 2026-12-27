@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "checks.h"
+#include "../sound/output.h"
 
 typedef void *(__stdcall *movie_allocate)(unsigned long);
 typedef void (__stdcall *movie_release)(void *);
@@ -66,13 +67,14 @@ int main()
 	byte pixels[] = { 15, 31, 47 };
 	CHECK("no frame copy", bink_copy_decoded_frame(0, pixels + 1, 1, 1, 0, 0, copy_32bit_high_bit) == 0);
 	CHECK("destination intact", pixels[0] == 15 && pixels[1] == 31 && pixels[2] == 47);
-	unsigned long bins[] = { 0, 1, 4, 5 };
+	unsigned long bins[] = { speaker_front_left, speaker_front_right, speaker_rear_left, speaker_rear_right };
 	long volumes[] = { 12, 13, 14, 15 };
 	for (unsigned n = 2; n <= 4; n += 2) {
 		CHECK("select bins", bink_track_set_mix_bins(0, 0, bins, n) == 0);
 		CHECK("set levels", bink_track_set_bin_volumes(0, 0, bins, volumes, n) == 0);
 	}
-	CHECK("routing arrays intact", bins[0] == 0 && bins[3] == 5 && volumes[0] == 12 && volumes[3] == 15);
+	CHECK("routing arrays intact", bins[0] == speaker_front_left && bins[3] == speaker_rear_right &&
+		volumes[0] == 12 && volumes[3] == 15);
 	bink_close_decoder(0);
 
 	/* the game's clean-up after a film that did not open, and before a level */

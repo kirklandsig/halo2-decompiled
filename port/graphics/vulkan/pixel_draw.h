@@ -176,9 +176,12 @@ static int port_vk_draw_stencils(struct port_vk_draw *draw)
 static int port_vk_draw_pipeline(struct port_vk_draw *draw)
 {
 	struct port_vulkan_pipeline_key key;
+	/* Pass numbers in the pipeline key, as read by port_vk_states_of and port_vk_make_key_pipeline. */
+	enum { color_only, color_and_depth, depth_only, stencil_bytes };
+	int const pass = draw->stencils ? stencil_bytes : draw->depth_only ? depth_only :
+		draw->depth ? color_and_depth : color_only;
 	int shader;
-	port_vk_states_of(draw->pixel, draw->stencils ? 3 : draw->depth_only ? 2 : draw->depth != NULL, draw->write,
-		draw->depth && draw->depth->over_w, &key);
+	port_vk_states_of(draw->pixel, pass, draw->write, draw->depth && draw->depth->over_w, &key);
 	/* most draws have the pipeline of the draw before: both its keys are
 	   compared before either is hashed (its place in the table may have
 	   changed hands, and an entry using an open pipeline owns its shader too) */
@@ -414,8 +417,15 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
 	draw->stencil[2] = draw->pixel->stencil_reference;
 	port_vk_recording_begin(&recording, draw->pixel, draw->shape.depth, 1);
 	if (draw->x0 < draw->x1 && draw->y0 < draw->y1)
-		for (; first < draw->count && some >= 0 && port_vulkan_state > 0; first += some > 0 ? (unsigned)some : 0)
+	{
+		while (first < draw->count && port_vulkan_state > 0)
+		{
 			some = port_vk_draw_some(draw, &recording, first);
+			if (some < 0)
+				break;
+			first += (unsigned)some;
+		}
+	}
 	port_vk_pipeline_used(port_vk_pipeline_last);
 	/* (with the check the software path counts them) */
 	if (!port_vk_draw_checked(draw))

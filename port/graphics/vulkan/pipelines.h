@@ -74,7 +74,7 @@ static int port_vk_open_shape(struct port_shader_key *shape);
 static struct port_vk_drawn
 {
 	struct port_vk_shape_record record;
-	uint32_t hash, open;                 /* its own, and with its levels' numbers open, as a level's passes are told of */
+	uint32_t record_hash, open_shape_hash;
 	uint64_t levels;                     /* a bit for each place of port_vk_levels_seen */
 } *port_vk_drawn;
 static int port_vk_drawn_count, port_vk_drawn_room;
@@ -87,7 +87,7 @@ static int port_vk_drawn_of(struct port_vk_shape_record const *record)
 	struct port_vk_shape_record open;
 	int i;
 	for (i = 0; i < port_vk_drawn_count; i++)
-		if (port_vk_drawn[i].hash == hash && !memcmp(&port_vk_drawn[i].record, record, sizeof(*record)))
+		if (port_vk_drawn[i].record_hash == hash && !memcmp(&port_vk_drawn[i].record, record, sizeof(*record)))
 			return i;
 	if (i == port_vk_drawn_room)
 	{
@@ -101,19 +101,19 @@ static int port_vk_drawn_of(struct port_vk_shape_record const *record)
 	open = *record;
 	port_vk_open_shape(&open.shape);
 	port_vk_drawn[i].record = *record;
-	port_vk_drawn[i].hash = hash;
-	port_vk_drawn[i].open = port_vk_key_hash(&open, sizeof(open));
+	port_vk_drawn[i].record_hash = hash;
+	port_vk_drawn[i].open_shape_hash = port_vk_key_hash(&open, sizeof(open));
 	port_vk_drawn[i].levels = 0;
 	port_vk_drawn_count++;
 	return i;
 }
 
-/* whether any level drew a pass (its hash as told of: open) */
-static int port_vk_drawn_before(uint32_t open)
+/* Has any level drawn this pass with any texture level settings? */
+static int port_vk_drawn_before(uint32_t open_shape_hash)
 {
 	int i;
 	for (i = 0; i < port_vk_drawn_count; i++)
-		if (port_vk_drawn[i].open == open)
+		if (port_vk_drawn[i].open_shape_hash == open_shape_hash)
 			return 1;
 	return 0;
 }
@@ -130,18 +130,23 @@ static void port_vk_pipeline_used(int index)
 		port_vk_drawn[entry->drawn - 1].levels |= (uint64_t)1 << port_vk_level_seen;
 }
 
-/* a shader loses a pipeline; the last one takes it along */
-static void port_vk_shader_leave(int index)
+/* Destroy an unreferenced shader and make its slot available without moving other entries. */
+static void port_vk_shader_destroy(int index)
 {
 	struct port_vulkan_shader *shader = &port_vk_shaders[index];
-	if (--shader->pipelines > 0)
-		return;
 	if (shader->module)
 		vkDestroyShaderModule(port_vk_device, shader->module, NULL);
 	memset(shader, 0, sizeof(*shader));
 	shader->gone = 1;
 	port_vk_shader_hashes[index] = 0;
 	port_vk_shaders_gone++;
+}
+
+/* Drop one pipeline's reference and release the shader with the last one. */
+static void port_vk_shader_leave(int index)
+{
+	if (--port_vk_shaders[index].pipelines <= 0)
+		port_vk_shader_destroy(index);
 }
 
 /* Fills a gap with the last entry and its hash. The caller handles the pipeline and shader. */
@@ -167,10 +172,7 @@ static void port_vk_refusals_forget(void)
 		port_vk_pipeline_remove(i);
 		/* (a shader of this one alone goes too) */
 		if (!port_vk_shaders[shader].gone && !port_vk_shaders[shader].pipelines)
-		{
-			port_vk_shaders[shader].pipelines = 1;
-			port_vk_shader_leave(shader);
-		}
+			port_vk_shader_destroy(shader);
 	}
 }
 
@@ -395,8 +397,7 @@ void port_vulkan_pipeline_counts(unsigned long counts[5])
 {
 	int i;
 	pthread_mutex_lock(&port_vulkan_lock);
-	for (i = 0; i < 3; i++)
-		counts[i] = port_vk_given_back[i];
+	memcpy(counts, port_vk_given_back, sizeof(port_vk_given_back));
 	counts[3] = counts[4] = 0;
 	for (i = 0; i < port_vk_pipeline_count; i++)
 		counts[3] += port_vk_pipeline_table[i].made != 0;
@@ -495,8 +496,9 @@ static int port_vk_pipeline_open(struct port_vk_shape_record const *record)
 	int i, state;
 	if (!(port_vk_level_now.levels || port_vk_own_done) || !port_vk_open_shape(&open.shape))
 		return -1;
+	/* Probe without allocating a slot or counting a hashed lookup in port_vk_shader_of. */
 	for (i = 0; i < port_vk_shader_count; i++)
-		if (!port_vk_shaders[i].gone && !memcmp(&port_vk_shaders[i].key, &open.shape, sizeof(open.shape)))
+		if (port_vk_shader_matches(i, &open.shape))
 		{
 			key.shader = i;
 			i = port_vk_pipeline_find(&key, port_vk_key_hash(&key, sizeof(key)));
@@ -629,9 +631,9 @@ static void port_vk_why_compiled(struct port_vk_shape_record const *record, int 
 	{
 		struct port_vk_shape_record open = *record;
 		int at = port_vk_open_shape(&open.shape) ? port_vk_shapes_find(&open) : -1;
-		int const its = port_vk_shapes_state(at);
-		fprintf(stderr, "open form %s, ", at < 0 ? "not listed" : its == PORT_VK_SHAPE_WAITS ? "not begun" :
-			its == PORT_VK_SHAPE_IN_HAND ? "in a thread's hand" : its == PORT_VK_SHAPE_MADE ? "made" : "gone");
+		int const open_state = port_vk_shapes_state(at);
+		fprintf(stderr, "open form %s, ", at < 0 ? "not listed" : open_state == PORT_VK_SHAPE_WAITS ? "not begun" :
+			open_state == PORT_VK_SHAPE_IN_HAND ? "in a thread's hand" : open_state == PORT_VK_SHAPE_MADE ? "made" : "gone");
 	}
 	/* the first twelve of those words, each by the last field that begins at or before it */
 	fprintf(stderr, "not on the list of %d; the nearest differs in %d words:", port_vk_shapes_count, fewest);

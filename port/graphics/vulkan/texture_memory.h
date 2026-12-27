@@ -320,9 +320,10 @@ static int port_vk_textures_release(int all)
    only a texture unread for ten seconds with presents can go */
 static int port_vk_texture_over(size_t bytes, struct port_vulkan_texture const *oldest)
 {
-	size_t const unread = port_vk_texture_megabytes ? port_vk_texture_megabytes << 20 :
+	size_t const soft_limit_bytes = port_vk_texture_megabytes ? port_vk_texture_megabytes << 20 :
 		port_vk_processor ? PORT_VULKAN_TEXTURE_BYTES_PROCESSOR : PORT_VULKAN_TEXTURE_BYTES;
-	return bytes > PORT_VULKAN_TEXTURE_BYTES || (bytes > unread && oldest && oldest->used_at <= port_vk_draws_shown[0] &&
+	return bytes > PORT_VULKAN_TEXTURE_BYTES || (bytes > soft_limit_bytes && oldest &&
+		oldest->used_at <= port_vk_draws_shown[0] &&
 		oldest->used_at <= port_vk_draws_second[PORT_VK_TEXTURE_SECONDS]);
 }
 

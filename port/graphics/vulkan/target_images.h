@@ -226,7 +226,7 @@ DWORD port_vulkan_depth_word(float fraction)
 		return 0;
 	if (fraction >= 1.0f)
 		return PORT_DEPTH_MAX;
-	steps = (double)fraction * 16777216.0 + 0.5;
+	steps = (double)fraction / PORT_DEPTH_STEP + 0.5;
 	return steps >= (double)PORT_DEPTH_MAX ? PORT_DEPTH_MAX : (DWORD)steps;
 }
 
@@ -364,6 +364,19 @@ static int port_vk_order_ready(struct port_vulkan_image const *image);
 static int port_vk_swizzled_fill(struct port_vulkan_image *image);
 static int port_vk_carry_settle(DWORD start, DWORD end, int outside);
 
+/* Record the staging buffer copies and keep the buffer busy until the card finishes reading it. */
+PORT_VK_INLINE void port_vk_upload_regions(struct port_vulkan_image *image, uint32_t count,
+	VkBufferImageCopy const *regions)
+{
+	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	port_time_count(PORT_COUNT_COPIES);
+	port_vk_close_pass();
+	vkCmdCopyBufferToImage(port_vk_commands, image->staging, image->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		count, regions);
+	image->staging_busy = 1;
+	port_target_counts.uploads++;
+}
+
 /* the memory's pixels to the image */
 static int port_vk_upload(struct port_vulkan_image *image)
 {
@@ -395,16 +408,10 @@ static int port_vk_upload(struct port_vulkan_image *image)
 		memcpy(image->shadow, memory, (size_t)image->pitch * image->height);
 	if (!port_vk_begin())
 		return 0;
-	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	regions = port_vk_copy_regions(image, region);
-	port_time_count(PORT_COUNT_COPIES);
-	port_vk_close_pass();
-	vkCmdCopyBufferToImage(port_vk_commands, image->staging, image->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		regions, region);
-	image->staging_busy = 1;
+	port_vk_upload_regions(image, regions, region);
 	image->memory_newer = 0;
 	image->stencils_apart = 0;
-	port_target_counts.uploads++;
 	return 1;
 }
 
@@ -479,7 +486,6 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	port_vk_written(image->staging_memory);
 	if (!port_vk_begin())
 		return 0;
-	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	port_vk_copy_region(image, &region);
 	region.bufferOffset = (VkDeviceSize)top * image->pitch + (VkDeviceSize)left * 4;
 	region.bufferImageHeight = 0;
@@ -487,12 +493,7 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	region.imageOffset.y = (int32_t)top;
 	region.imageExtent.width = right - left + 1;
 	region.imageExtent.height = bottom - top + 1;
-	port_time_count(PORT_COUNT_COPIES);
-	port_vk_close_pass();
-	vkCmdCopyBufferToImage(port_vk_commands, image->staging, image->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-		&region);
-	image->staging_busy = 1;
-	port_target_counts.uploads++;
+	port_vk_upload_regions(image, 1, &region);
 	return 1;
 }
 

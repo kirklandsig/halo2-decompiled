@@ -73,7 +73,9 @@ struct reader {
 	struct tree literals, distances, width_codes;
 };
 
-typedef char check_table_space[sizeof(struct reader) <= 8 * 1440 ? 1 : -1];
+/* zlib_block_decoder_create in zlib_inflate_streams.cpp allocates this table. */
+enum { inflate_table_entry_size = 8, inflate_table_capacity = 1440 };
+typedef char check_table_space[sizeof(struct reader) <= inflate_table_entry_size * inflate_table_capacity ? 1 : -1];
 
 /* Fills the bit buffer with just enough bytes for the current field.
    What follows the last block is the game's to read. */
@@ -159,19 +161,30 @@ static void fixed_trees(struct reader *reader)
 	make_tree(&reader->distances, reader->widths, 32, 0);
 }
 
+/* Account for bytes just written to the output and window, at most up to the window's end. */
+static inline void advance_output(struct s_block_state *block, struct s_inflate_stream *stream,
+	struct reader *reader, unsigned count)
+{
+	unsigned window = block->window_end - block->window;
+	stream->output += count;
+	stream->output_size -= count;
+	stream->total_output += count;
+	block->write += count;
+	if (block->write == block->window_end)
+		block->write = block->window;
+	block->read = block->write;
+	reader->history += count;
+	if (reader->history > window)
+		reader->history = window;
+}
+
 /* One byte, to the output and to the window. */
 static void emit(struct s_block_state *block, struct s_inflate_stream *stream,
 	struct reader *reader, byte value)
 {
-	*stream->output++ = value;
-	--stream->output_size;
-	++stream->total_output;
-	*block->write++ = value;
-	if (block->write == block->window_end)
-		block->write = block->window;
-	block->read = block->write;
-	if (reader->history < (unsigned)(block->window_end - block->window))
-		++reader->history;
+	*stream->output = value;
+	*block->write = value;
+	advance_output(block, stream, reader, 1);
 }
 
 /* Discard any padding bits after the last block. Between blocks, keep
@@ -207,7 +220,6 @@ static int read_stored(struct reader *reader, struct s_block_state *block, struc
 		if (!stream->input_left || !stream->output_size)
 			return 0;
 		/* as far as the input, the output and the window's end allow */
-		unsigned window = block->window_end - block->window;
 		unsigned count = block->window_end - block->write;
 		if (count > reader->length)
 			count = reader->length;
@@ -226,14 +238,7 @@ static int read_stored(struct reader *reader, struct s_block_state *block, struc
 		stream->input += count;
 		stream->input_left -= count;
 		stream->total_input += count;
-		stream->output += count;
-		stream->output_size -= count;
-		stream->total_output += count;
-		block->write += count;
-		if (block->write == block->window_end)
-			block->write = block->window;
-		block->read = block->write;
-		reader->history += count < window - reader->history ? count : window - reader->history;
+		advance_output(block, stream, reader, count);
 		reader->length -= count;
 	}
 	end_block(reader, block);

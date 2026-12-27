@@ -66,14 +66,14 @@ static unsigned long port_vk_own_counts[3];
 static int port_vk_shapes_hurry;         /* the game waits for a level: all threads work, else port_vk_shapes_stay */
 static struct
 {
-	uint32_t hash;                       /* the whole record's */
+	uint32_t record_hash;
 	unsigned turn;                       /* the lowest is made first */
 	int state;
 	int level;                           /* one of the level's (a file's that the level's materials have too, as well) */
 	VkPipeline pipeline;
 	uint64_t second, shown;              /* when it came on the list (port_vk_pipelines_give_back) */
 	int asked;                           /* a draw asked for it and has not had it: its time counts from when it is made */
-	uint32_t open;                       /* the file's: its open shape's hash (port_vk_level_known) */
+	uint32_t open_shape_hash;            /* file entries only (port_vk_level_known) */
 	struct port_vk_shape_record const *record;
 } port_vk_shapes[PORT_VK_SHAPES_ROOM + PORT_VK_OWN_ROOM + PORT_VK_LEVEL_ROOM + PORT_VK_ASKED_ROOM];
 static struct port_vk_shape_record *port_vk_level_records;
@@ -150,15 +150,29 @@ static int port_vk_addresses_few(void)
 	return !port_vk_processor && wanted > 0 && !port_addresses_left((unsigned)wanted);
 }
 
-/* a shape's pipeline made, on a thread of the list's; 0 when the driver refused
-   it. (Not with port_vk_shader, which counts its time as the drawing thread's) */
+/* Build one pipeline with a temporary module. Workers keep this time out of the drawing thread's totals. */
+static VkPipeline port_vk_make_shape_pipeline(struct port_vk_shape_record const *record,
+	VkShaderModuleCreateInfo const *info)
+{
+	VkShaderModule module;
+	VkPipeline pipeline = VK_NULL_HANDLE;
+	if (vkCreateShaderModule(port_vk_device, info, NULL, &module) != VK_SUCCESS)
+		return VK_NULL_HANDLE;
+	if (!port_vk_make_key_pipeline(module, record->shape.depth_read != 0, &record->pipeline, &pipeline))
+		pipeline = VK_NULL_HANDLE;
+	vkDestroyShaderModule(port_vk_device, module, NULL);
+	return pipeline;
+}
+
+/* Make the worker's pipeline for this shape, or return VK_NULL_HANDLE if compilation fails. */
 static VkPipeline port_vk_shapes_make(struct port_vk_shape_record const *record)
 {
-	VkPipeline pipeline = VK_NULL_HANDLE;
-	VkShaderModule module = VK_NULL_HANDLE;
+	VkPipeline pipeline;
 	VkShaderModuleCreateInfo info;
 	size_t count = 0;
 	uint32_t *words = port_shader_fragment(&record->shape, &count);
+	if (!words)
+		return VK_NULL_HANDLE;
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
 	info.codeSize = count * sizeof(uint32_t);
@@ -166,24 +180,17 @@ static VkPipeline port_vk_shapes_make(struct port_vk_shape_record const *record)
 #ifdef __APPLE__
 	/* Warm Metal's cache with a separate module before compiling with
 	   the shared Vulkan cache locked (driver_code.h). */
-	if (words && port_vk_mac_warm() && port_vk_code &&
-		vkCreateShaderModule(port_vk_device, &info, NULL, &module) == VK_SUCCESS)
+	if (port_vk_mac_warm() && port_vk_code)
 	{
-		VkPipeline warm = VK_NULL_HANDLE;
+		VkPipeline warm;
 		port_vk_code_none = 1;
-		if (port_vk_make_key_pipeline(module, record->shape.depth_read != 0, &record->pipeline, &warm))
+		warm = port_vk_make_shape_pipeline(record, &info);
+		if (warm)
 			vkDestroyPipeline(port_vk_device, warm, NULL);
 		port_vk_code_none = 0;
-		vkDestroyShaderModule(port_vk_device, module, NULL);
-		module = VK_NULL_HANDLE;
 	}
 #endif
-	if (words && vkCreateShaderModule(port_vk_device, &info, NULL, &module) == VK_SUCCESS)
-	{
-		if (!port_vk_make_key_pipeline(module, record->shape.depth_read != 0, &record->pipeline, &pipeline))
-			pipeline = VK_NULL_HANDLE;
-		vkDestroyShaderModule(port_vk_device, module, NULL);
-	}
+	pipeline = port_vk_make_shape_pipeline(record, &info);
 	free(words);
 	return pipeline;
 }
@@ -332,7 +339,7 @@ static void port_vk_shapes_set(int i, struct port_vk_shape_record const *record,
 {
 	memset(&port_vk_shapes[i], 0, sizeof(port_vk_shapes[i]));
 	port_vk_shapes[i].record = record;
-	port_vk_shapes[i].hash = hash;
+	port_vk_shapes[i].record_hash = hash;
 	port_vk_shapes[i].turn = turn;
 	port_vk_shapes[i].state = state;
 	port_vk_shapes[i].pipeline = pipeline;
@@ -394,7 +401,7 @@ static int port_vk_shapes_find(struct port_vk_shape_record const *record)
 		return -1;
 	hash = port_vk_key_hash(record, sizeof(*record));
 	for (i = 0; i < port_vk_shapes_count; i++)
-		if (port_vk_shapes[i].hash == hash && !memcmp(port_vk_shapes[i].record, record, sizeof(*record)))
+		if (port_vk_shapes[i].record_hash == hash && !memcmp(port_vk_shapes[i].record, record, sizeof(*record)))
 			return i;
 	return -1;
 }
@@ -551,7 +558,7 @@ static void port_vk_shapes_level_off(int aside)
 		{
 			struct port_vk_aside *kept = &port_vk_aside[port_vk_aside_count++];
 			kept->record = *port_vk_shapes[i].record;
-			kept->hash = port_vk_shapes[i].hash;
+			kept->hash = port_vk_shapes[i].record_hash;
 			kept->turn = port_vk_shapes[i].turn;
 			kept->pipeline = port_vk_shapes[i].pipeline;
 			kept->second = port_vk_shapes[i].second;
@@ -684,10 +691,8 @@ static void port_vk_shapes_stop(void)
 
 void port_vulkan_shapes_counts(unsigned long counts[5])
 {
-	int i;
 	pthread_mutex_lock(&port_vk_shapes_lock);
-	for (i = 0; i < 5; i++)
-		counts[i] = port_vk_shapes_counts[i];
+	memcpy(counts, port_vk_shapes_counts, sizeof(port_vk_shapes_counts));
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
 

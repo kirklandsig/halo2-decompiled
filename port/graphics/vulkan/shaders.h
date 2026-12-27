@@ -5,6 +5,8 @@
    On first use, port_vk_pixel_start makes the shared vertex shader and the layouts for the pixel stage.
    Part of graphics_vulkan.c. */
 
+#include "../graphics_shader_internal.h"  /* PORT_LOD_ fields shared with the fragment shader */
+
 /* ---- the pixel stage's shaders (graphics_shader_*.c) ----
 
    Each shape of pixel stage the game draws with (struct port_shader_key)
@@ -240,7 +242,7 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 {
 	int const cube = port_vk_cube_mode(mode), volume = mode == 2 && !shadow;
 	DWORD const linear_filters = PORT_FIXED_MAG_LINEAR | PORT_FIXED_MIN_LINEAR;
-	float numbers[8];
+	float numbers[PORT_LOD_FIELDS];
 	DWORD fixed = (port_vk_spread_of(s, mode) - 1u) << PORT_FIXED_SPREAD;
 	/* in the lighter way the card's sampler has all of it, but for the one
 	   read by hand */
@@ -276,15 +278,15 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 	}
 	if (volume)
 		fixed |= port_vk_fixed_address(s->address_w) << PORT_FIXED_ADDRESS_W;
-	if (numbers[3] == 0.0f && numbers[4] == 0.0f)
+	if (numbers[PORT_LOD_LAST] == 0.0f && numbers[PORT_LOD_FIRST] == 0.0f)
 		fixed |= PORT_FIXED_ONE_LEVEL;
-	if (numbers[2] == 0.0f)
+	if (numbers[PORT_LOD_BIAS] == 0.0f)
 		fixed |= PORT_FIXED_NO_BIAS;
-	if (numbers[5] > 0.5f)
+	if (numbers[PORT_LOD_MIP_READS] > 0.5f)
 		fixed |= PORT_FIXED_MIP_READS;
-	if (numbers[6] > 0.5f)
+	if (numbers[PORT_LOD_HELD] > 0.5f)
 		fixed |= PORT_FIXED_HELD;
-	if (numbers[7] > 0.5f)
+	if (numbers[PORT_LOD_MIP_LINEAR] > 0.5f)
 		fixed |= PORT_FIXED_MIP_LINEAR;
 	/* one level and one filter: the level of detail is not looked at
 	   (port_shader_sample_lod), nor is anything it is made of */
@@ -300,6 +302,13 @@ static unsigned long port_vk_stipple_draws;
 unsigned long port_vulkan_stipple_draws(void)
 {
 	return port_vk_stipple_draws;
+}
+
+/* Returns 1 if this slot still holds the requested shader. A released slot can have a matching zero key. */
+PORT_VK_INLINE int port_vk_shader_matches(int index, struct port_shader_key const *key)
+{
+	struct port_vulkan_shader const *shader = &port_vk_shaders[index];
+	return !shader->gone && !memcmp(&shader->key, key, sizeof(*key));
 }
 
 /* the shape's entry in the table, made the first time (the lock held); -1 when the table cannot be started or is
@@ -322,7 +331,7 @@ static int port_vk_shader_of(struct port_shader_key const *wanted)
 			continue;
 		}
 		port_vk_lookups[2]++;
-		if (!port_vk_shaders[i].gone && !memcmp(&port_vk_shaders[i].key, &key, sizeof(key)))
+		if (port_vk_shader_matches(i, &key))
 			return i;
 	}
 	/* (an entry given back first: the pipelines' keys hold the numbers of
