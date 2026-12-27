@@ -166,7 +166,8 @@ class FamilyTests:
         return made
 
     def library_program(self, test):
-        made = Program([self.build("port/library/%s_test.cpp" % test)] + self.runtime(), ["pthread_create"])
+        fixture = self.build("port/library/%s_test.cpp" % test, ["-DMOVIE_TEST_WITH_RUNTIME"])
+        made = Program([fixture] + self.runtime(), ["pthread_create"])
         made.objects += [self.own("port__library__" + name)[0] for name in self.library.SOURCES[test]]
         sources = list(self.library.CALLERS[test])
         if test == "compression":

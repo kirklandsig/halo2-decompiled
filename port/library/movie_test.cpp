@@ -42,6 +42,7 @@ static void __stdcall put_memory(void *)
 	++callbacks;
 }
 
+#ifndef MOVIE_TEST_WITH_RUNTIME // the ARM test links the port's runtime, which has the real one
 // The runtime's path for a film's name: the name itself, which no file has.
 extern "C" int __cdecl port_host_path(const char *console_path, char *host_path, size_t size)
 {
@@ -55,6 +56,7 @@ extern "C" int __cdecl port_host_path(const char *console_path, char *host_path,
 	while (length--);
 	return 0;
 }
+#endif
 
 // The flags the game passes in movie_player.cpp.
 static const unsigned long open_during_map_copy = 0x08002000;

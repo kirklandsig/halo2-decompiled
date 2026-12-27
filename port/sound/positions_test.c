@@ -41,7 +41,7 @@
    and the delay in frames), POSITION (its number and place), MOVING (the work
    calls and the frames of each), PACING (the work calls, their milliseconds
    and the moves) and DONE. It builds for Linux. */
-#include "checks.h"
+#include "placed_voice_test.h"
 #include "routing.h"
 #include <float.h>
 #include <math.h>

@@ -22,7 +22,7 @@
    the device's frame at the seek or the packet, the silent frames after it),
    SPEAKERS (the device's answer for its speakers), ROOM (for rooms: the effect
    and its delay in frames) and DONE. It builds for Linux. */
-#include "checks.h"
+#include "placed_voice_test.h"
 #include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
