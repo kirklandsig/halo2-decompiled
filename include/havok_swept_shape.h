@@ -152,7 +152,7 @@ public:
 		{
 			__m128 const local_normal = hit.normal;
 			hit.shape_key = body->key;
-			__m128 const *rotation = body->placement->rotation;
+			__m128 const *rotation = body->placement->transform.axes;
 			hit.normal = _mm_add_ps(_mm_add_ps(
 				_mm_mul_ps(rotation[0],
 					_mm_shuffle_ps(local_normal, local_normal, k_havok_swept_repeat_x)),

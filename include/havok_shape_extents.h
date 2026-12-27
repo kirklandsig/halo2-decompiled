@@ -20,32 +20,33 @@ struct s_extent_transform
 	void compose(s_extent_transform const *parent, s_extent_transform const *child);
 };
 
-static __forceinline bool shape_kind_is_list(long kind)
+/* True for shapes whose children the query visits by key, from first_key to NONE. */
+static __forceinline bool shape_kind_has_collection_keys(long kind)
 {
 	return kind == _havok_shape_type_collection ||
 		(kind > _havok_shape_type_list - 1 && kind <= _havok_shape_type_triangle_collection);
 }
 
-/* The dimension query calls only the named methods. The numbered methods reserve
-   the unused slots so each call reaches the right entry in the shape's virtual table. */
+/* The first ten methods belong to all shapes. Collections use slots 10 through 14 for child queries.
+   Triangles supply vertex_count at slot 15. The unused entries omit the original signatures. */
 class c_extent_shape
 {
 public:
-	virtual void slot0() {}
-	virtual void slot1() {}
-	virtual void slot2() {}
-	virtual void slot3() {}
-	virtual void slot4() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
 	virtual long shape_kind() { return 0; }
 	virtual void bounds(s_extent_transform const *transform, real tolerance, s_havok_bounds *result) {}
-	virtual void slot7() {}
-	virtual void slot8() {}
-	virtual void slot9() {}
-	virtual void slot10() {}
+	virtual void unused_reach_slot() {}
+	virtual void unused_cast_ray_slot() {}
+	virtual void unused_collect_hit_slot() {}
+	virtual void unused_child_count_slot() {}
 	virtual long first_key() { return NONE; }
 	virtual long next_key(long key) { return NONE; }
 	virtual c_extent_shape *child(long key, void *buffer) { return 0; }
-	virtual void slot14() {}
+	virtual void unused_get_child_collision_filter_slot() {}
 	virtual long vertex_count() { return 0; }
 };
 

@@ -21,7 +21,7 @@ typedef c_havok_flip_cast_collector c_havok_shape_list_cast_flipper;
 // scales it by the contact's signed separation instead of a cast fraction.
 // @retail 0x2ee0a0
 void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast_swapped(
-	long other, s_havok_shape_list_side const *description, s_havok_shape_list_cast_query const *query,
+	long other, s_havok_shape_list_side const *list_body, s_havok_shape_list_cast_query const *query,
 	long collector, long start_collector)
 {
 	s_havok_shape_list_cast_query flipped;
@@ -35,10 +35,10 @@ void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast_swapped(
 	if (start_collector)
 	{
 		c_havok_shape_list_cast_flipper flipped_start_collector(query->direction, start_collector);
-		havok_shape_list_agent_linear_cast(description, other, (long)&flipped, (long)&cast_collector, (long)&flipped_start_collector);
+		havok_shape_list_agent_linear_cast(list_body, other, (long)&flipped, (long)&cast_collector, (long)&flipped_start_collector);
 	}
 	else
 	{
-		havok_shape_list_agent_linear_cast(description, other, (long)&flipped, (long)&cast_collector, 0);
+		havok_shape_list_agent_linear_cast(list_body, other, (long)&flipped, (long)&cast_collector, 0);
 	}
 }

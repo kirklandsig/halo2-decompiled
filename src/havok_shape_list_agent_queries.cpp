@@ -102,12 +102,12 @@ struct s_havok_shape_list_query_input
 // Collects contacts between the list's children and the other body in one hit array.
 // The empty agent adds no contacts.
 // @retail 0x2eda30
-void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *description, long other_body, long input, long hits)
+void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *list_body, long other_body, long input, long hits)
 {
 	s_havok_shape_list_child_side child;
-	s_havok_shape_list_view const *shape = description->shape;
-	child.parent = description;
-	child.placement = description->placement;
+	s_havok_shape_list_view const *shape = list_body->shape;
+	child.parent = list_body;
+	child.placement = list_body->placement;
 	long n = children.size;
 	c_havok_list_child_agent **list = children.data;
 	for (long i = 0; i < n; i++)
@@ -122,12 +122,12 @@ void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts(s_havok_s
 // Finds the closest points between each child and the other body.
 // All child agents send their results to the same collector.
 // @retail 0x2eda90
-void c_havok_shape_list_agent::havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long other_body, long input, long output_collector)
+void c_havok_shape_list_agent::havok_shape_list_agent_closest_points(s_havok_shape_list_side const *list_body, long other_body, long input, long output_collector)
 {
 	s_havok_shape_list_child_side child;
-	s_havok_shape_list_view const *shape = description->shape;
-	child.parent = description;
-	child.placement = description->placement;
+	s_havok_shape_list_view const *shape = list_body->shape;
+	child.parent = list_body;
+	child.placement = list_body->placement;
 	long n = children.size;
 	c_havok_list_child_agent **list = children.data;
 	for (long i = 0; i < n; i++)
@@ -142,12 +142,12 @@ void c_havok_shape_list_agent::havok_shape_list_agent_closest_points(s_havok_sha
 // Sweeps each child against the other body and sends all hits along the path to one collector.
 // The optional second collector receives hits at the start of the cast.
 // @retail 0x2edaf0
-void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *description, long other, long query, long collector, long start_collector)
+void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *list_body, long other, long query, long collector, long start_collector)
 {
 	s_havok_shape_list_child_side child;
-	s_havok_shape_list_view const *shape = description->shape;
-	child.parent = description;
-	child.placement = description->placement;
+	s_havok_shape_list_view const *shape = list_body->shape;
+	child.parent = list_body;
+	child.placement = list_body->placement;
 	long n = children.size;
 	c_havok_list_child_agent **list = children.data;
 	for (long i = 0; i < n; i++)
@@ -161,12 +161,12 @@ void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast(s_havok_shape_
 
 // Tests a shape list for overlap through its child agents until the collector has enough.
 // @retail 0x2edb60
-void c_havok_shape_list_agent::havok_shape_list_agent_penetrations(s_havok_shape_list_side const *description, long other_body, long input, c_havok_shape_list_stop_collector *collector)
+void c_havok_shape_list_agent::havok_shape_list_agent_penetrations(s_havok_shape_list_side const *list_body, long other_body, long input, c_havok_shape_list_stop_collector *collector)
 {
 	s_havok_shape_list_child_side child;
-	s_havok_shape_list_view const *shape = description->shape;
-	child.parent = description;
-	child.placement = description->placement;
+	s_havok_shape_list_view const *shape = list_body->shape;
+	child.parent = list_body;
+	child.placement = list_body->placement;
 	for (long i = 0; i < children.size; i++)
 	{
 		child.shape = shape->entries[i].shape;
@@ -184,17 +184,17 @@ void c_havok_shape_list_agent::havok_shape_list_agent_penetrations(s_havok_shape
 // Newly rejected children release their agents and take the shared empty agent.
 // Children that remain accepted update their agents in place.
 // @retail 0x2edbd0
-void c_havok_shape_list_agent::havok_shape_list_agent_update_filter(s_havok_shape_list_side const *description, s_havok_shape_list_other_shape **other, s_havok_shape_list_query_input const *context)
+void c_havok_shape_list_agent::havok_shape_list_agent_update_filter(s_havok_shape_list_side const *list_body, s_havok_shape_list_other_shape **other, s_havok_shape_list_query_input const *context)
 {
 	s_havok_shape_list_child_side child;
-	s_havok_shape_list_view const *shape = description->shape;
-	child.parent = description;
-	child.placement = description->placement;
+	s_havok_shape_list_view const *shape = list_body->shape;
+	child.parent = list_body;
+	child.placement = list_body->placement;
 	for (long i = 0; i < children.size; i++)
 	{
 		child.shape = shape->entries[i].shape;
 		child.key = i;
-		if (context->filter->accept(context, other, description, shape, i).value)
+		if (context->filter->accept(context, other, list_body, shape, i).value)
 		{
 			c_havok_list_child_agent *agent = children.data[i];
 			// The empty agent's address marks a slot that needs a new agent.

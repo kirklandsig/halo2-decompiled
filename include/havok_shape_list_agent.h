@@ -11,6 +11,7 @@
 #include "pair_agent_allocation.h"
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
+#include "havok_reference.h"
 
 /* Each list entry holds a shape pointer and its collision filter key. A missing filter gives key zero. */
 struct s_havok_list_child_entry
@@ -20,20 +21,20 @@ struct s_havok_list_child_entry
 };
 
 /* The agent reads children directly from the list using child indices as keys.
-   Numbered methods in these views reserve the virtual slots the agent skips. */
+   Methods named unused in these views reserve the virtual slots the agent skips. */
 class c_havok_indexed_shape_list
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
+	virtual void unused_shape_kind_slot() {}
+	virtual void unused_get_bounds_slot() {}
+	virtual void unused_reach_slot() {}
+	virtual void unused_cast_ray_slot() {}
+	virtual void unused_collect_hit_slot() {}
 	virtual long child_count() const { return 0; }
 
 	long size_and_reference_count;
@@ -41,7 +42,7 @@ public:
 	s_havok_list_child_entry *entries;
 };
 
-/* The list side supplies the placement shared by its children. */
+/* The list body supplies the placement shared by its children, the address of their world pose. */
 struct s_havok_list_parent_body
 {
 	c_havok_indexed_shape_list const *shape;
@@ -61,11 +62,11 @@ struct s_havok_list_child_body
 /* The dispatcher calls type on both shapes to select a factory. */
 struct c_havok_child_dispatch_shape
 {
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void unused_destructor_slot() {}
+	virtual void unused_copy_name_slot() {}
+	virtual void unused_set_name_slot() {}
+	virtual void unused_get_type_descriptor_slot() {}
+	virtual void unused_add_referenced_object_slot() {}
 	virtual long type() { return 0; }
 };
 
@@ -79,7 +80,7 @@ typedef c_havok_list_child_agent *(__cdecl *s_havok_list_agent_factory)(s_havok_
    The query callbacks in havok_shape_list_agent_queries.cpp use their own child body types. */
 struct s_havok_list_dispatcher_header
 {
-	char dispatcher_base[0xc];
+	char dispatcher_base[sizeof(c_havok_dispatcher_base)];
 	c_havok_referenced_object *shared[s_havok_collision_dispatcher::k_havok_response_type_count]
 		[s_havok_collision_dispatcher::k_havok_response_type_count];
 	unsigned long type_mask[s_havok_collision_dispatcher::k_havok_shape_type_count];
@@ -161,8 +162,9 @@ struct s_havok_shape_list_cast_query;
 struct s_havok_shape_list_other_shape;
 struct s_havok_shape_list_query_input;
 
-/* The list agent owns a slot per child. In the base methods description is the list body and other is
-   its partner. The virtual signatures also serve the derived agent, which receives the list second. */
+/* The list agent owns a slot per child. The base methods receive the list first and the derived agent
+   receives it second. Both use the same virtual signatures, so update_filter casts the arguments
+   back to the body types for that order. */
 class c_havok_shape_list_agent : public c_havok_collection_agent_base
 {
 public:
@@ -171,20 +173,20 @@ public:
 	/* Test the children for overlap with the other body and report overlapping pairs in order.
 	   Check the collector's stop flag after each child. When the list comes second, the agent
 	   forwards the pairs without copying the caller's stop flag back to the child query. */
-	virtual void get_penetrations(void const *description, s_havok_shape_list_side const *other,
+	virtual void get_penetrations(void const *list_body, s_havok_shape_list_side const *other,
 		void const *input, void *collector);
 
 	/* Forward all child hits to the same collector. */
-	virtual void get_closest_points(void const *description, s_havok_shape_list_side const *other,
+	virtual void get_closest_points(void const *list_body, s_havok_shape_list_side const *other,
 		void const *input, void *collector);
 
 	/* Sweeps the children against the other body and sends hits along the path to collector.
 	   Send initial hits to start_collector if supplied. */
-	virtual void cast_pair(void const *description, s_havok_shape_list_side const *other,
+	virtual void cast_pair(void const *list_body, s_havok_shape_list_side const *other,
 		s_havok_shape_list_cast_query const *query, void *collector, void *start_collector);
 
 	/* Append contacts from all children to hits. */
-	virtual void process_contacts(void const *description, s_havok_shape_list_side const *other,
+	virtual void process_contacts(void const *list_body, s_havok_shape_list_side const *other,
 		void const *input, s_havok_shape_list_contact_array **hits);
 
 	/* Release the child agents and destroy this agent. */
@@ -196,45 +198,42 @@ public:
 
 	/* Create agents for newly accepted children and refresh continuing agents in place.
 	   Release newly rejected agents and put the shared empty agent in their slots. */
-	virtual void update_filter(s_havok_shape_list_other_shape **description, s_havok_shape_list_side const *other,
+	virtual void update_filter(s_havok_shape_list_other_shape **list_body, s_havok_shape_list_side const *other,
 		s_havok_shape_list_query_input const *context);
 
-	/* List-first implementations used by both orders. The description supplies the list and placement. */
-	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *description, long other_body,
+	/* List-first implementations used by both orders. The list body supplies the shape and placement. */
+	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *list_body, long other_body,
 		long input, c_havok_shape_list_stop_collector *collector);
-	void havok_shape_list_agent_closest_points(s_havok_shape_list_side const *description, long other_body,
+	void havok_shape_list_agent_closest_points(s_havok_shape_list_side const *list_body, long other_body,
 		long input, long output_collector);
-	void havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *description, long other, long query,
+	void havok_shape_list_agent_linear_cast(s_havok_shape_list_side const *list_body, long other, long query,
 		long collector, long start_collector);
-	void havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *description, long other_body,
+	void havok_shape_list_agent_collect_contacts(s_havok_shape_list_side const *list_body, long other_body,
 		long input, long hits);
-	void havok_shape_list_agent_update_filter(s_havok_shape_list_side const *description,
+	void havok_shape_list_agent_update_filter(s_havok_shape_list_side const *list_body,
 		s_havok_shape_list_other_shape **other, s_havok_shape_list_query_input const *context);
 
-	c_havok_shape_list_agent(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other,
+	c_havok_shape_list_agent(s_havok_list_parent_body const *list_body, c_havok_child_dispatch_shape **other,
 		s_havok_list_agent_context const *context, long pair_contact_manager);
 
 	/* With the list second, swap the pair for the child query and return hits in the original order.
 	   A cast reverses the displacement and converts both moving and initial hits back. */
-	void havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *description,
+	void havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *list_body,
 		long input, long output_collector);
 	void havok_shape_list_agent_closest_points_swapped(long other_body,
-		s_havok_shape_list_side const *description, long input, long output_collector);
-	void havok_shape_list_agent_linear_cast_swapped(long other, s_havok_shape_list_side const *description,
+		s_havok_shape_list_side const *list_body, long input, long output_collector);
+	void havok_shape_list_agent_linear_cast_swapped(long other, s_havok_shape_list_side const *list_body,
 		s_havok_shape_list_cast_query const *query, long collector, long start_collector);
 
 	/* Append contacts between the list's children and the other body.
 	   Reverse only the normals appended by this call. */
 	void havok_shape_list_agent_collect_contacts_swapped(long other_body,
-		s_havok_shape_list_side const *description, long input, s_havok_shape_list_contact_array **hits);
+		s_havok_shape_list_side const *list_body, long input, s_havok_shape_list_contact_array **hits);
 
 	/* Put the list first before checking its children against the other body. */
 	void havok_shape_list_agent_update_filter_swapped(s_havok_shape_list_other_shape **other,
-		s_havok_shape_list_side const *description, s_havok_shape_list_query_input const *context);
+		s_havok_shape_list_side const *list_body, s_havok_shape_list_query_input const *context);
 };
-
-/* The low bit tells the deleting destructor to free the storage after destruction. */
-enum { k_havok_list_free_storage_flag = 1 };
 
 /* Cleanup uses only the start of children and calls the deleting destructor through slot zero.
    The full agent above owns the array and its inline storage. */

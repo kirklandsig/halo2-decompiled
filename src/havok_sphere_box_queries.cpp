@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // Sphere and box queries report either a contact point or an overlapping pair.
+// The box radius rounds its edges and corners. A collector receives each result as the query finds it.
 // Timing marks surround each query, including the call to the collector.
+#include "havok_shuffle_orders.h"
 #include "havok_timer_marks.h"
 #include "sphere_box_contact.h"
 #include "havok_sphere_box_queries.h"
@@ -15,9 +17,9 @@ struct s_havok_sphere_box_point
 	void set_transformed(c_query_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
-		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
-		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, 0x55));
-		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, 0x00));
+		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, k_shuffle_splat_z)), transform->position);
+		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, k_shuffle_splat_y));
+		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, k_shuffle_splat_x));
 		value = _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
@@ -47,13 +49,13 @@ public:
 // Outside the box they accept separation up to and including the tolerance.
 // When the sphere centre is inside or on the box, the nearest face supplies the normal
 // and the queries skip the tolerance test.
-__forceinline void havok_sphere_box_report_contact(void const *a, void const *b, void const *input, void *collector)
+__forceinline void havok_sphere_box_report_contact(void const *sphere_body, void const *box_body, void const *input, void *collector)
 {
 	havok_timer_try_append("TtSphereBox");
 	s_havok_sphere_box_hit contact;
-	contact.a = (s_havok_sphere_box_body const *)a;
-	contact.b = (s_havok_sphere_box_body const *)b;
-	if (havok_sphere_box_compute_contact(a, b, input, contact.where))
+	contact.a = (s_havok_sphere_box_body const *)sphere_body;
+	contact.b = (s_havok_sphere_box_body const *)box_body;
+	if (havok_sphere_box_compute_contact(sphere_body, box_body, input, contact.where))
 	{
 		((c_havok_sphere_box_collector *)collector)->add_contact(&contact);
 	}
@@ -88,6 +90,7 @@ void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *sphere
 	__m128 const *centre = &sphere_body->motion->transform.position;
 	c_query_point local;
 	local.inverse_transform(&box_body->motion->transform, centre);
+	// The masks separate signs from magnitudes so each coordinate can be clamped to the box.
 	__m128 const sign = _mm_and_ps(local.value, *(__m128 const *)g_havok_sign_mask);
 	__m128 const magnitude = _mm_and_ps(local.value, *(__m128 const *)g_havok_magnitude_mask);
 	s_havok_sphere_box_point nearest_local;
@@ -97,8 +100,8 @@ void __cdecl havok_sphere_box_penetrations(s_havok_sphere_box_body const *sphere
 	__m128 const offset = _mm_sub_ps(nearest_world.value, *centre);
 	__m128 const squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_splat_y), squares)));
 	float const radius = box->radius + sphere->radius;
 	if (distance_squared < radius * radius)
 	{

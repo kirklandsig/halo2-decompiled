@@ -23,5 +23,5 @@ void c_havok_shape_list_cleanup_view::havok_shape_list_agent_cleanup()
 	{
 		children[i]->cleanup();
 	}
-	deleting_destructor(k_havok_list_free_storage_flag);
+	deleting_destructor(k_havok_destroy_free_storage_flag);
 }

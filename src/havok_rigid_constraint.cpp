@@ -4,11 +4,13 @@
 #include "havok_contact_constraint_sizes.h"
 #include "havok_constraint_entities.h"
 #include "havok_reference.h"
+#include "havok_components.h"
 
 // Releases one reference to a body and deletes the body with its last one.
 // A body in the loaded map's data stays and keeps that reference.
 inline void havok_release_entity(void *entity)
 {
+	// This view supplies the virtual destructor for the last release.
 	c_havok_referenced_object *reference = (c_havok_referenced_object *)entity;
 	if (--reference->reference_count == 0)
 	{
@@ -23,12 +25,13 @@ inline void havok_release_entity(void *entity)
 // @retail 0x319290
 void *c_havok_constraint::get_type_descriptor() { return &g_havok_constraint_type; }
 
+// Attaches the first body or detaches it on null. The listener views expose the two registration methods.
 // @retail 0x31bac0
 void c_havok_constraint::set_entity_a(hkEntity *entity)
 {
 	if (entity)
 	{
-		((c_havok_referenced_object *)entity)->reference_count++;
+		entity->reference_count++;
 		((c_havok_entity_listener_list *)entity)->havok_entity_add_constraint_listener((long)this);
 	}
 	if (body_a)
@@ -39,12 +42,13 @@ void c_havok_constraint::set_entity_a(hkEntity *entity)
 	body_a = entity;
 }
 
+// Attaches the second body or detaches it on null.
 // @retail 0x31bb30
 void c_havok_constraint::set_entity_b(hkEntity *entity)
 {
 	if (entity)
 	{
-		((c_havok_referenced_object *)entity)->reference_count++;
+		entity->reference_count++;
 		((c_havok_entity_listener_list *)entity)->havok_entity_add_constraint_listener((long)this);
 	}
 	if (body_b)
