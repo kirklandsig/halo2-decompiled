@@ -5,8 +5,9 @@
     python3 port/compat/network_limits_test.py join_data             # these alone
 
 A machine in a network game cannot trust what another one sends: a count, a size or an index in a message may lie
-past the end of what it stands for. The console's program relies on it in a few places. The port checks there, under
-GAME_BUILD, and refuses the message as the game refuses a damaged one. limits.py says how the tests run.
+past the end of what it stands for, and a message may speak for a machine that did not send it. The console's program
+relies on it in a few places. The port checks there, under GAME_BUILD, and refuses the message as the game refuses a
+damaged one. limits.py says how the tests run.
 
 network_limits/decoders.tsv names every function that reads from a message, with what bounds each number in it. The
 test fails when the source has one that the list lacks."""

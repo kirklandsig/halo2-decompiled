@@ -88,7 +88,7 @@ talker's place.
 | `system_link_test_network.h`, `_streams.h` | The game's network part without a map; a look at the message streams. |
 | `system_link_test.py`, `.cpp` | Copies find each other and join. |
 | `online_service_test.py`, `.cpp`, `online_service_calls.h` | The online service past start-up. |
-| `stranger_test.py` | Searches without end, noise and damaged datagrams, in the lobby and in a match. |
+| `stranger_test.py` | Searches without end, noise, damaged datagrams and messages in another's name, in the lobby and in a match. |
 | `home_network_test.py` | The networks people have at home. |
 | `system_link_game_test.py`, `.cpp` | A system link game from the lobby to its end and back. |
 | `system_link_game_test_run.h`, `_map.h`, `_end.h` | Its parts: a copy's start and frames; the frames in the map and what is checked after them; the game's end, and who leaves or comes late. |
@@ -139,7 +139,7 @@ the machine. Output goes to `build/port/TAG/`.
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy. | nothing |
 | `online_service_test.py` | The online service past start-up. | the link |
 | `system_link_test.py` | Five copies: find, stay alone, join. `--no-join` finds only. | the link |
-| `stranger_test.py` | Searches without end, noise, damaged datagrams from outside and in the members' names. 35 seconds. With `--drive-d` the same in a whole match, and damaged datagrams that the game reads in the place of a member's next one. 6 minutes. | the link; a match: the maps; Linux with user namespaces |
+| `stranger_test.py` | Searches without end, noise, damaged datagrams from outside and in the members' names, and whole messages about the session from a machine outside it. 45 seconds. With `--drive-d` the same in a whole match, and damaged datagrams that the game reads in the place of a member's next one. 8 minutes. | the link; a match: the maps; Linux with user namespaces |
 | `home_network_test.py` | 21 layouts of two PCs' networks, 10 seconds each. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with user namespaces and `nft` |
 | `system_link_game_test.py` | [A game](docs/tests.md#the-game-test). | the link, the maps |
 | `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--how`, `--away`, `--every`, `--map-seconds` and `--expect` set how: `--how sleep` has the PC sleep, `--second-card` leaves it another card. | the link, the maps; Linux with user namespaces |

@@ -12,7 +12,8 @@ datagrams, but the key alone cannot tell it who sent one.
 | What could be sent | What stops it |
 | --- | --- |
 | Datagrams under the session's key with made-up senders, to fill the peers' table | a sender the game never asked for gives its place to the next one |
-| A datagram with a member's address, from another machine | dropped, unless the member has been silent for 2 seconds or its own address is the one it came from |
+| A datagram with a member's address or name, from another machine | dropped, unless the member has been silent for 2 seconds or its own address is the one it came from |
+| A request that does not come from the machine it names, or a vote from one that is no member | refused |
 | A search or a hello in a member's name | the sender is one more way to that member, beside its own, and none at all while the member is heard |
 | A datagram with the number of one that a member is about to send, so that the member's own is dropped as a double | the numbers are random |
 | A member's datagram under another registered key | the member stays while any key it was used under is registered |
@@ -28,11 +29,8 @@ datagrams, but the key alone cannot tell it who sent one.
 Nothing in a datagram is signed or encrypted. So:
 
 - A stranger can use the announced key to interfere with a join.
-- A stranger that repeats a member's request to join puts that member out. The
-  host takes the request for the member's own, as from a PC that comes back
-  after its program ended, and closes the old connection.
 - A machine that can send from a member's own host address can speak for that
-  member, and so end the session.
+  member.
 - Whoever can read the network's traffic can read the game's.
 
 Play with people on a network you trust.
