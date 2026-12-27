@@ -123,7 +123,7 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 	{
 		long result = NONE;
 		if (index != NONE)
-			result = g_game_results.counters.groups[index][k_longest_streak_counter].value;
+			result = g_game_results.counters.player_counters[index][k_longest_streak_counter].value;
 		previous_best = result;
 	}
 	++statistics->players[index].kill_streak;
@@ -139,7 +139,7 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 			long maximum = g_game_results_statistic_table[k_longest_streak_counter].maximum;
 			if (index != NONE)
 			{
-				s_game_results_counter *counter = &g_game_results.counters.groups[index][k_longest_streak_counter];
+				s_game_results_counter *counter = &g_game_results.counters.player_counters[index][k_longest_streak_counter];
 				counter->value = streak_length < minimum ? minimum : (streak_length > maximum ? maximum : streak_length);
 			}
 		}
@@ -154,7 +154,7 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 		{
 			long result = NONE;
 			if (team != NONE)
-				result = g_game_results.counters.counters[team][k_longest_streak_counter].value;
+				result = g_game_results.counters.team_counters[team][k_longest_streak_counter].value;
 			team_maximum = result;
 		}
 		if ((short)team_maximum < row->player.kill_streak)

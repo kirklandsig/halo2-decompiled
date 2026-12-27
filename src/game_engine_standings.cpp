@@ -160,6 +160,7 @@ PRIVATE inline s_player_datum *score_player_at(long identifier)
 // @retail 0x23f760
 long __stdcall game_engine_compare_player_criterion(long first, long second, char criterion, bool break_ties_by_team_index)
 {
+	// As in the team comparison, the byte offset reaches &game_engine_multiplayer_state()->statborg.
 	s_statborg *table = 0;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 		table = (s_statborg *)((byte *)g_multiplayer_match_state + offsetof(s_game_engine_globals, statborg));

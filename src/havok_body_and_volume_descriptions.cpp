@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Applies entity and motion settings to an existing rigid body. The body keeps its shape, broad phase
 // type, position and rotation. havok_body_apply_motion.cpp handles the motion settings.
+// The broad phase finds bodies whose bounding boxes overlap.
 // havok_query_volume_bounds_update.cpp applies box volume descriptions.
 // Havok is a third-party physics library.
 #include "havok_motion_description.h"

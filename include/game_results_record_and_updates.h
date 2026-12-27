@@ -39,7 +39,7 @@ long __fastcall game_results_find_machine(s_address_table *table, byte const *ad
 long __fastcall game_results_get_statistic(long player_index, long team_index, long statistic_index);
 
 /* Finds the machine in the results that is marked as the host of the game, or -1. */
-long __fastcall game_results_find_host_machine(byte *results);
+long __fastcall game_results_find_host_machine(byte *results_from_valid);
 
 /* Refreshes teams, players and machine connections each tick while recording is enabled and
    the results are still open. A score change also refreshes standings. */

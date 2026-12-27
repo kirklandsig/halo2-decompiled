@@ -4,7 +4,8 @@
    agents, each with only the queries and fields that its callers need: trees of child shapes first, then
    transformed children and pairs of particular shapes.
    A query collector receives callbacks for hits. A collision update appends points to a shared list.
-   Each body supplies a shape, key, placement and parent. Reversed queries return hits in the caller's order. */
+   Each body supplies a shape, a key identifying it in its parent, a placement and the parent itself.
+   Reversed queries return hits in the caller's order. */
 
 #ifndef HAVOK_AGENT_QUERIES_H
 #define HAVOK_AGENT_QUERIES_H
@@ -139,15 +140,16 @@ struct s_havok_transform_contact_array;
 struct s_havok_swapped_cast_query;
 class c_havok_typed_shape_view;
 
-/* The child agent handles both body orders. Reversing the pair flips only new contact normals. */
+/* The child agent handles both body orders. Reversing the pair flips only new contact normals.
+   transform_body supplies the wrapper shape and its placement. The long arguments carry addresses. */
 class c_havok_transform_agent_view : public c_havok_transform_child_view
 {
 public:
-	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description,
+	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *transform_body,
 		long other_body, long input, long hits);
-	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *description,
+	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *transform_body,
 		long other_body, long input, long cast_collector, long start_collector);
-	void havok_transform_agent_collect_contacts_swapped(long other, s_havok_transform_query_side const *description,
+	void havok_transform_agent_collect_contacts_swapped(long other, s_havok_transform_query_side const *transform_body,
 		long input, s_havok_transform_contact_array **hits);
 };
 
@@ -159,7 +161,7 @@ class c_havok_transform_agent_swapped_view : public c_havok_transform_agent_view
 {
 public:
 	void havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other,
-		s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query,
+		s_havok_transform_query_side const *transform_body, s_havok_swapped_cast_query const *query,
 		void *collector, void *start_collector);
 };
 
@@ -248,7 +250,7 @@ enum { k_havok_inline_ray_contacts = 4 };
 struct s_havok_multiray_contact_entry
 {
 	s_havok_ray_contact_validity valid;
-	char unknown1;
+	char unused_byte;
 	unsigned short id;
 };
 

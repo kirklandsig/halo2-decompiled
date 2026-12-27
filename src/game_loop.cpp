@@ -485,6 +485,7 @@ bool game_can_start_ragdoll(long lacks_ragdoll_priority)
 	iterator.data = g_player_records;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
+	// player_iterator_next takes the address of the iterator as a pointer to long.
 	while (player_iterator_next((long *)&iterator))
 	{
 		player_count++;

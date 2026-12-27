@@ -2,11 +2,14 @@
 // Havok finds where two boxes touch for the closest-point query and the update of the pair's contact manifold.
 // It tries faces and edge pairs in order of decreasing separation and can add contacts on the facing sides.
 // The manifold stores which faces, corners or edges remain in contact from one step to the next.
+// A feature pairs a corner with a face, or one edge with another. The face and edge routines
+// read the same candidate through the fields for their kind of contact.
 // The manifold update calls havok_box_select_contact_feature and havok_box_expand_contact_manifold separately.
 #include "havok_matrix_compare.h"
 #include "sphere_box_contact.h"
 #include "havok_box_manifold_entry.h"
 #include "havok_box_contact_candidate.h"
+#include "havok_convex_pair.h"
 #include <xmmintrin.h>
 
 enum
@@ -29,6 +32,7 @@ enum
 #define k_havok_box_expand_distance_cap 1.0f
 #define k_havok_box_rejected_axis_separation -3.40282347e+38f
 
+// The vector operations use the bits of these four words as a mask for four floats.
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
 {
 	k_havok_float_sign_mask, k_havok_float_sign_mask,
@@ -45,15 +49,21 @@ static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 static const long g_havok_first_box_axis_table[k_havok_box_edge_pair_count] = {0, 1, 2, 0, 1, 2, 0, 1, 2};
 static const long g_havok_second_box_axis_table[k_havok_box_edge_pair_count] = {0, 0, 0, 1, 1, 1, 2, 2, 2};
 
+// A scalar view of s_havok_box_contact_record in havok_box_contact_insertion.cpp.
+// Reading the distance as a separate float keeps the original order of loads.
 // Expansion reads the distance from the fourth component of each world point and the normal that follows it.
 struct s_havok_box_contact_separation
 {
-	char unknown0[0xc];
+	float position[3];
 	float distance;
 	__m128 normal;
-	char unknown20[0x10];
+	char id_and_padding[0x10];
 };
 
+CHECK_SIZE(s_havok_box_contact_separation, 0x30);
+CHECK_OFFSET(s_havok_box_contact_separation, distance, 0xc);
+
+// Only the data and size at the start of s_havok_box_contact_array are needed here.
 struct s_havok_box_separation_list
 {
 	s_havok_box_contact_separation *data;
@@ -68,6 +78,7 @@ bool g_havok_box_neighbor_edges_enabled;
 // @retail 0x3076a0
 void c_havok_box_contact_generator::havok_box_try_edge_contact(c_havok_box_feature_table *table, s_havok_box_feature_key *key, float distance)
 {
+	// The feature set compares only the two feature words of each key, ignoring the contact ID.
 	if (((c_havok_box_feature_set *)table)->contains((s_havok_box_feature_pair const *)key).value)
 	{
 		return;
@@ -142,30 +153,30 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	// The shuffles gather rows of each rotation so the products apply its inverse.
 	__m128 const first_x_axis = first_frame->rotation[0];
 	__m128 const first_z_axis = first_frame->rotation[2];
-	__m128 const first_xy_low = _mm_shuffle_ps(first_x_axis, first_frame->rotation[1], _MM_SHUFFLE(1, 0, 1, 0));
-	__m128 const first_z_low = _mm_shuffle_ps(first_z_axis, first_z_axis, _MM_SHUFFLE(1, 0, 1, 0));
+	__m128 const first_xy_low = _mm_shuffle_ps(first_x_axis, first_frame->rotation[1], k_pair_shuffle_xy_pair);
+	__m128 const first_z_low = _mm_shuffle_ps(first_z_axis, first_z_axis, k_pair_shuffle_xy_pair);
 	__m128 const second_x_axis = second_frame->rotation[0];
 	__m128 const second_z_axis = second_frame->rotation[2];
-	__m128 const second_xy_low = _mm_shuffle_ps(second_x_axis, second_frame->rotation[1], _MM_SHUFFLE(1, 0, 1, 0));
-	__m128 const second_z_low = _mm_shuffle_ps(second_z_axis, second_z_axis, _MM_SHUFFLE(1, 0, 1, 0));
+	__m128 const second_xy_low = _mm_shuffle_ps(second_x_axis, second_frame->rotation[1], k_pair_shuffle_xy_pair);
+	__m128 const second_z_low = _mm_shuffle_ps(second_z_axis, second_z_axis, k_pair_shuffle_xy_pair);
 	__m128 const normal = contacts->data[first_index].normal;
 	__m128 const normal_z = _mm_shuffle_ps(normal, normal, k_havok_splat_z);
 	__m128 const normal_y = _mm_shuffle_ps(normal, normal, k_havok_splat_y);
 	__m128 const normal_x = _mm_shuffle_ps(normal, normal, k_havok_splat_x);
 	__m128 second_local_normal = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(_mm_shuffle_ps(second_xy_low, second_z_low, _MM_SHUFFLE(2, 0, 2, 0)), normal_x),
-		_mm_mul_ps(_mm_shuffle_ps(second_xy_low, second_z_low, _MM_SHUFFLE(3, 1, 3, 1)), normal_y)),
+		_mm_mul_ps(_mm_shuffle_ps(second_xy_low, second_z_low, k_pair_shuffle_even_lanes), normal_x),
+		_mm_mul_ps(_mm_shuffle_ps(second_xy_low, second_z_low, k_pair_shuffle_odd_lanes), normal_y)),
 		_mm_mul_ps(_mm_shuffle_ps(
-			_mm_shuffle_ps(second_x_axis, second_frame->rotation[1], _MM_SHUFFLE(3, 2, 3, 2)),
-			_mm_shuffle_ps(second_z_axis, second_z_axis, _MM_SHUFFLE(3, 2, 3, 2)),
-			_MM_SHUFFLE(2, 0, 2, 0)), normal_z));
+			_mm_shuffle_ps(second_x_axis, second_frame->rotation[1], k_pair_shuffle_zw_pair),
+			_mm_shuffle_ps(second_z_axis, second_z_axis, k_pair_shuffle_zw_pair),
+			k_pair_shuffle_even_lanes), normal_z));
 	__m128 first_local_normal = _mm_xor_ps(_mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(_mm_shuffle_ps(first_xy_low, first_z_low, _MM_SHUFFLE(2, 0, 2, 0)), normal_x),
-		_mm_mul_ps(_mm_shuffle_ps(first_xy_low, first_z_low, _MM_SHUFFLE(3, 1, 3, 1)), normal_y)),
+		_mm_mul_ps(_mm_shuffle_ps(first_xy_low, first_z_low, k_pair_shuffle_even_lanes), normal_x),
+		_mm_mul_ps(_mm_shuffle_ps(first_xy_low, first_z_low, k_pair_shuffle_odd_lanes), normal_y)),
 		_mm_mul_ps(_mm_shuffle_ps(
-			_mm_shuffle_ps(first_x_axis, first_frame->rotation[1], _MM_SHUFFLE(3, 2, 3, 2)),
-			_mm_shuffle_ps(first_z_axis, first_z_axis, _MM_SHUFFLE(3, 2, 3, 2)),
-			_MM_SHUFFLE(2, 0, 2, 0)), normal_z)), *(__m128 const *)g_havok_vector_sign_mask);
+			_mm_shuffle_ps(first_x_axis, first_frame->rotation[1], k_pair_shuffle_zw_pair),
+			_mm_shuffle_ps(first_z_axis, first_z_axis, k_pair_shuffle_zw_pair),
+			k_pair_shuffle_even_lanes), normal_z)), *(__m128 const *)g_havok_vector_sign_mask);
 	// Pick the face axis of each box most aligned with the normal and stop if either is too tilted.
 	__m128 first_size = _mm_and_ps(first_local_normal, *(__m128 const *)g_havok_vector_absolute_value_mask);
 	__m128 second_size = _mm_and_ps(second_local_normal, *(__m128 const *)g_havok_vector_absolute_value_mask);
