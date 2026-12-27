@@ -2,6 +2,7 @@
    on the Mac. This file is built without that header: here the names are the system's own. */
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <mach/mach_time.h>
 #include <stdio.h>
@@ -9,6 +10,8 @@
 #include <pthread.h>
 #include <string.h>
 #include <sys/event.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -101,6 +104,58 @@ int port_mac_fallocate(int file, int mode, long long at, long long size)
     errno = EOPNOTSUPP;
     return -1;
 }
+
+/* ---- sockets (port/online/online_host_posix.c) ---- */
+
+#ifdef __APPLE__ /* test/on_linux_test.py builds this file too */
+/* compat.h's SOCK_CLOEXEC */
+#define CLOEXEC_KIND 0x10000000
+
+int port_mac_socket(int family, int kind, int protocol)
+{
+    int s = socket(family, kind & ~CLOEXEC_KIND, protocol), on = 1;
+    if (s >= 0) {
+        if (kind & CLOEXEC_KIND)
+            fcntl(s, F_SETFD, FD_CLOEXEC);
+        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+    }
+    return s;
+}
+
+/* A message's parts, each moved into the window when its address is the game's. The pass moves an address that is
+   handed to a system call, not one that lies in memory the call reads, and the system refuses a low one (EFAULT). */
+#define PARTS_MOST 2
+
+static struct msghdr moved(const struct msghdr *message, struct iovec *parts)
+{
+    struct msghdr copy = *message;
+    for (int i = 0; i < copy.msg_iovlen && i < PARTS_MOST; ++i) {
+        parts[i] = message->msg_iov[i];
+        uint64_t at = (uint64_t)parts[i].iov_base;
+        if (at && at < 0x100000000ULL)
+            parts[i].iov_base = (void *)(GUEST_BIAS | at);
+    }
+    copy.msg_iov = parts;
+    return copy;
+}
+
+ssize_t port_mac_sendmsg(int s, const struct msghdr *message, int flags)
+{
+    struct iovec parts[PARTS_MOST];
+    struct msghdr copy = moved(message, parts);
+    return sendmsg(s, &copy, flags);
+}
+
+ssize_t port_mac_recvmsg(int s, struct msghdr *message, int flags)
+{
+    struct iovec parts[PARTS_MOST];
+    struct msghdr copy = moved(message, parts);
+    ssize_t read = recvmsg(s, &copy, flags);
+    message->msg_namelen = copy.msg_namelen;
+    message->msg_flags = copy.msg_flags;
+    return read;
+}
+#endif
 
 /* ---- threads, whose stacks lie in the window ---- */
 

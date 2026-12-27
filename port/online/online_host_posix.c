@@ -17,8 +17,13 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
+#ifdef __APPLE__
+#include <net/if_dl.h> /* a card's hardware address */
+#else
 #include <netpacket/packet.h>
+#endif
 #include <poll.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -419,7 +424,17 @@ int port_net_host_cards(struct port_net_card *cards, int room)
 		memset(&cards[count], 0, sizeof(cards[count]));
 		memcpy(cards[count].address, own, 4);
 		if (entry->ifa_netmask && entry->ifa_netmask->sa_family == AF_INET)
+		{
+#ifdef __APPLE__
+			/* the Mac cuts a mask off after its last byte that is not 0 */
+			const struct sockaddr_in *mask = (const struct sockaddr_in *)entry->ifa_netmask;
+			int held = mask->sin_len - (int)offsetof(struct sockaddr_in, sin_addr);
+			if (held > 0)
+				memcpy(cards[count].mask, &mask->sin_addr, held < 4 ? (size_t)held : 4);
+#else
 			memcpy(cards[count].mask, &((const struct sockaddr_in *)entry->ifa_netmask)->sin_addr, 4);
+#endif
+		}
 		port_net_card_broadcast(&cards[count++], (entry->ifa_flags & IFF_BROADCAST) != 0);
 	}
 	freeifaddrs(list);
@@ -435,16 +450,26 @@ int port_net_host_hardware(unsigned char *addresses, int room)
 	/* the hardware address is in an entry of its own, with the card's name */
 	for (entry = list; entry && count < room; entry = entry->ifa_next)
 	{
+#ifdef __APPLE__
+		const struct sockaddr_dl *hardware = (const struct sockaddr_dl *)entry->ifa_addr;
+		if (!hardware || hardware->sdl_family != AF_LINK || hardware->sdl_alen != 6)
+			continue;
+#else
 		const struct sockaddr_ll *hardware = (const struct sockaddr_ll *)entry->ifa_addr;
 		if (!hardware || hardware->sll_family != AF_PACKET || hardware->sll_halen != 6)
 			continue;
+#endif
 		for (other = list; other; other = other->ifa_next)
 		{
 			if (port_net_interface(other) && !strcmp(other->ifa_name, entry->ifa_name))
 				break;
 		}
 		if (other)
+#ifdef __APPLE__
+			memcpy(addresses + 6 * count++, LLADDR(hardware), 6);
+#else
 			memcpy(addresses + 6 * count++, hardware->sll_addr, 6);
+#endif
 	}
 	freeifaddrs(list);
 	return count;

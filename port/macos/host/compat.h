@@ -8,6 +8,7 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <time.h>
@@ -35,6 +36,17 @@ int port_mac_cond_clockwait(pthread_cond_t *, pthread_mutex_t *, clockid_t, cons
 int port_mac_mutex_clocklock(pthread_mutex_t *, clockid_t, const struct timespec *);
 int port_mac_fallocate(int, int, long long, long long);
 void *port_mac_dlopen(const char *, int);
+#ifdef __APPLE__ /* test/on_linux_test.py builds with this header too */
+/* a socket closed on exec, which Linux takes as a bit of the kind, and that no write ends the program by a signal */
+#define SOCK_CLOEXEC 0x10000000
+int port_mac_socket(int, int, int);
+#define socket port_mac_socket
+/* the header and the game's bytes are named inside a structure, where the compiler pass does not see them */
+ssize_t port_mac_sendmsg(int, const struct msghdr *, int);
+ssize_t port_mac_recvmsg(int, struct msghdr *, int);
+#define sendmsg port_mac_sendmsg
+#define recvmsg port_mac_recvmsg
+#endif
 #define clock_nanosleep port_mac_clock_nanosleep
 #define pthread_getcpuclockid port_mac_getcpuclockid
 #define pthread_cond_clockwait port_mac_cond_clockwait
