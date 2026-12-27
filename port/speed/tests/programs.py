@@ -142,11 +142,21 @@ def host_test(what, source, forms, name=None, words=(), host=None, without=()):
     return runs
 
 
+def compared_wrong(run):
+    """What the drawing said of its own comparison, which the test's last line does not count: the line that tells of a
+    difference, or that a form that draws each band both ways compared none. Empty when all is right."""
+    compared = [line for line in run.text.splitlines() if re.match(r"graphics: .* \d+ different\b", line)]
+    differ = [line for line in compared if not re.search(r" 0 different\b", line)]
+    if not differ and "each band both ways" in run.form and not any("bands drawn both ways" in line for line in compared):
+        return "no band was compared"
+    return "".join(differ[-1:])
+
+
 def right(runs, begins, size=None):
     """(whether every run drew all right, those that did not): its exit, a line that BEGINS so after the test's name,
-    with SIZE numbers in it when given, and none wrong."""
-    bad = ["%s: %s" % (r.form, r.line) for r in runs if r.code != 0 or " 0 wrong" not in r.line or
-           not r.line.partition(": ")[2].startswith(begins) or (size and len(r.numbers) != size)]
+    with SIZE numbers in it when given, none wrong, and no difference in the drawing's own comparison."""
+    bad = ["%s: %s" % (r.form, compared_wrong(r) or r.line) for r in runs if r.code != 0 or " 0 wrong" not in r.line or
+           not r.line.partition(": ")[2].startswith(begins) or (size and len(r.numbers) != size) or compared_wrong(r)]
     return not bad, "; ".join(bad)
 
 

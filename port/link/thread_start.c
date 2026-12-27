@@ -126,6 +126,22 @@ void port_link_thread_main(void)
 	port_link_thread_write(PORT_LINK_THREAD_MAIN | (given ? PORT_LINK_THREAD_GIVEN : 0));
 }
 
+/* Sends a signal to the main thread and to every thread that the program's own code started, except the caller.
+   A library's threads are left alone, since one may take the interrupted system call for a failure. */
+void port_link_threads_signal(int signal_number);
+void port_link_threads_signal(int signal_number)
+{
+	const int process = (int)getpid(), self = (int)syscall(SYS_gettid);
+	unsigned long row;
+	for (row = 0; row < PORT_LINK_THREAD_ROWS && row < port_link_thread_rows_taken; row++)
+	{
+		const int thread = port_link_thread_rows[row].thread;
+		/* (one that has ended is not there to take it) */
+		if (thread && thread != self && !(port_link_thread_rows[row].flags & PORT_LINK_THREAD_LIBRARY))
+			syscall(SYS_tgkill, process, thread, signal_number);
+	}
+}
+
 /* The C library's own pthread_create: the next one after the program's, or NULL. The
    linker's name for it, __real_pthread_create, would be the one at the end of this
    file. */

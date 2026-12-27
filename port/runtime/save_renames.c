@@ -105,7 +105,7 @@ static int port_remove_tree(const char *folder, const char *last)
 static void port_save_remove(const char *folder, const char *last)
 {
 	port_remove_tree(folder, last);
-	port_save_made_forget(strrchr(folder, '/') + 1);
+	port_save_known_forget(strrchr(folder, '/') + 1);
 }
 
 /* Renames the display name of a save that is to go to MARK, which tells the folder NEXT_NAME of the save that takes its

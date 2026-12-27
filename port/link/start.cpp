@@ -12,6 +12,7 @@
 
    On Linux time_limit.c has the ways to end a run from outside, and an exit of its
    own that lets one thread alone end the program. thread_start.c lists the threads.
+   standstill.c looks whether the game still shows pictures.
    Their functions are weak names here, as the runtime's and the map watcher's are: a
    test's program links without those files, and the part is left out.
 
@@ -36,6 +37,11 @@ struct s_cache_file
 extern __typeof__(g_cache_file_table) g_cache_file_table __attribute__((weak));
 extern "C" void __cdecl port_link_map_given_up(char const *path, int ends) __attribute__((weak));
 extern "C" void __cdecl port_link_maps_watch(void (__cdecl *look)(void)) __attribute__((weak));
+
+/* standstill.c: is told once a second how many pictures the game has finished */
+#include "shader_pass_parameters.h"
+extern __typeof__(g_render_frame_count) g_render_frame_count __attribute__((weak));
+extern "C" void __cdecl port_link_pictures(unsigned long drawn) __attribute__((weak));
 
 #include "program_lifecycle.h"
 
@@ -103,10 +109,12 @@ static void look_at_maps(int ends)
 	}
 }
 
-/* called by the map watcher while the program runs */
+/* called by the map watcher once a second while the program runs */
 static void __cdecl look_while_it_runs(void)
 {
 	look_at_maps(0);
+	if (&g_render_frame_count && port_link_pictures)
+		port_link_pictures((unsigned long)g_render_frame_count);
 }
 
 /* the end of the run, after what the port registered for it (the head of this file) */

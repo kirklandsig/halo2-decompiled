@@ -82,6 +82,9 @@ PAD_MAP = "03000000341200007956000000000000,Pad,a:b1,b:b2,platform:Windows,"
 PAD_MAP_PLAYSTATION = "030000004c050000e60c000000000000,Pad,a:b1,b:b2,platform:Windows,"
 # and one for the right half of a gamepad in two
 PAD_MAP_HALF = "030000007e0500000720000000000000,Pad,a:b1,b:b2,platform:Windows,"
+# its pictures stop, and come again
+STOPPED = "port link: no new picture for 10 s. Where the game's threads are:\n"
+GOES_ON = "port link: a new picture again, after 12 s\n"
 LOG_KEYS = "port window: map: \"lefttriger:f\" is left out: the part before the colon is no button of the gamepad.\n"
 LOG_KEYS_FILE = "port window: map: the file C:\\Users\\@USER@\\keys.txt cannot be read, so its keys do not count.\n"
 LOG_FAULT = "port windows: crash: exception 0xc0000005 at 0x00401000 in C:\\Users\\@USER@\n"
@@ -160,6 +163,12 @@ CASES = [
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "sound: Windows wave output unavailable, using silence. Restart the PC\n"
         "sound: music: a decoder does not take the game's music, the music is silent. Let Windows Update bring it up to date\n"},
      ["The last game had no sound: no way to the speakers opened.", "The last game had no music"], []),
+    ("a last game whose pictures had stopped", {
+        "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + STOPPED + GOES_ON + STOPPED},
+     ["The last game showed no new picture for 10 seconds or more, and none came until it ended."], []),
+    ("a last game whose pictures stopped for a while", {
+        "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + STOPPED + GOES_ON},
+     ["passed:The last game opened its window."], ["no new picture"]),
     ("a last game that the processor drew", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_KEYS + LOG_KEYS_FILE +
         LOG_CARD.replace("a card of @USER@", "llvmpipe (LLVM 20.1.2, 256 bits)") +

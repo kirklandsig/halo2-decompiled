@@ -157,9 +157,10 @@ static const struct { unsigned long code; const char *words; } port_crash_words[
 	{0x80000003ul, "a library stopped it at a check of its own"},
 };
 
-/* the file an address lies in: the program's own, a library's (its name
-   without its folder; a letter outside ASCII is a "?") or none. The
-   system's query takes no lock: the crash may have come under any */
+/* Write whose code an address lies in: the program's own, a block that the
+   port wrote while it ran, a library's (its name without its folder; a letter
+   outside ASCII is a "?") or none. Neither query takes a lock: the crash may
+   have come under any */
 static char *port_text_whose(char *at, unsigned long address)
 {
 	/* a UNICODE_STRING with its text behind it */
@@ -167,8 +168,18 @@ static char *port_text_whose(char *at, unsigned long address)
 	enum { PE_HEADER_OFFSET = 0x3c, PE_IMAGE_SIZE_OFFSET = 0x50 };
 	const unsigned char *pe = (const unsigned char *)__ImageBase + *(const unsigned long *)(__ImageBase + PE_HEADER_OFFSET);
 	unsigned long i, first = 0, letters, size = *(const unsigned long *)(pe + PE_IMAGE_SIZE_OFFSET);
+	unsigned int offset = 0;
+	const char *block;
 	if (address - (unsigned long)__ImageBase < size)
 		return port_text(at, "in the program itself");
+	block = port_host_code_memory_name ? port_host_code_memory_name((const void *)address, &offset) : 0;
+	if (block)
+	{
+		at = port_text(at, "in the written code \"");
+		at = port_text(at, block);
+		at = port_text(at, "\" + ");
+		return port_hex(at, offset);
+	}
 	if (NtQueryVirtualMemory((void *)-1, (const void *)address, 2, &file, sizeof(file), 0) < 0 || !file.text)
 		return port_text(at, "in no library");
 	letters = file.length / 2u;
@@ -188,22 +199,20 @@ static char *port_text_whose(char *at, unsigned long address)
    the report of a crash asks the system for as little as it can */
 static int port_report_there;
 
-/* Writes up to PORT_REPORT_FRAMES return addresses on a separate line.
-   crash_frames.h follows the faulting thread's stack frames. For a crash
-   in a library, port_library_caller looks for the return address of the
-   call from the program into the library. If found, that address comes
-   first. With no callers there is no line.
-   REGISTERS belong to the faulting thread. STACK_LIMIT and STACK_UPPER
-   have the same meaning as in port_crash_line. */
+/* Store up to PORT_REPORT_FRAMES return addresses of a thread that is held
+   still in CALLERS and return how many there are. crash_frames.h follows
+   the thread's stack frames. In a library, port_library_caller looks for
+   the return address of the call from the program into the library. If
+   found, that address comes first.
+   REGISTERS belong to that thread. STACK_LIMIT and STACK_UPPER have the
+   same meaning as in port_crash_line. */
 #define PORT_REPORT_FRAMES 32
-static void port_crash_frames(const struct port_registers *registers, unsigned long stack_limit,
-	unsigned long stack_upper)
+static int port_thread_callers(const struct port_registers *registers, unsigned long stack_limit,
+	unsigned long stack_upper, uint32_t callers[PORT_REPORT_FRAMES])
 {
 	const struct port_program_code *program = port_program();
 	const uint32_t stack = registers->esp, frame = registers->ebp;
-	char text[64 + PORT_REPORT_FRAMES * 11], *at = port_text(text, "port windows: the frames at the crash:");
-	uint32_t callers[PORT_REPORT_FRAMES];
-	int found = 0, i;
+	int found = 0;
 	port_walked_low = stack_limit;
 	port_walked_high = stack_upper;
 	if (registers->eip < program->start || registers->eip >= program->end)
@@ -211,12 +220,30 @@ static void port_crash_frames(const struct port_registers *registers, unsigned l
 		callers[0] = port_library_caller(program, stack, frame);
 		found = callers[0] != 0;
 	}
-	found += port_crash_callers(program, stack, frame, callers + found, PORT_REPORT_FRAMES - found);
-	for (i = 0; i < found; i++)
+	return found + port_crash_callers(program, stack, frame, callers + found, PORT_REPORT_FRAMES - found);
+}
+
+/* Write COUNT addresses, each after a space. Return the end of the text. */
+static char *port_text_addresses(char *at, const uint32_t *addresses, int count)
+{
+	int i;
+	for (i = 0; i < count; i++)
 	{
 		*at++ = ' ';
-		at = port_hex(at, callers[i]);
+		at = port_hex(at, addresses[i]);
 	}
+	return at;
+}
+
+/* Write the callers of the thread that crashed on a line of their own.
+   Without any caller there is no line. */
+static void port_crash_frames(const struct port_registers *registers, unsigned long stack_limit,
+	unsigned long stack_upper)
+{
+	char text[64 + PORT_REPORT_FRAMES * 11], *at = port_text(text, "port windows: the frames at the crash:");
+	uint32_t callers[PORT_REPORT_FRAMES];
+	const int found = port_thread_callers(registers, stack_limit, stack_upper, callers);
+	at = port_text_addresses(at, callers, found);
 	at = port_text(at, "\n");
 	*at = 0;
 	if (found)

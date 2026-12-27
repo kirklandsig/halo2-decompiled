@@ -96,6 +96,10 @@ stands before a caller that cannot be told from what older calls left on the sta
 When the crash was in a library ("outside the program"), the first caller is the function that gave the library something
 bad. The other threads of a Windows report come last, and those that stood in the same place share a line.
 
+A game whose pictures stopped has its threads in the report too, on both systems
+([more](../../runtime/docs/crashes.md#a-game-that-shows-no-new-picture)). They come behind the crashes, the main thread
+first. Where a line says "and then a new picture again" the game went on by itself.
+
 ## Running under Wine
 
 `--windows-run SECONDS` and tests with `--wine` want a prefix of their own. On Debian or Ubuntu with i386 enabled:

@@ -57,6 +57,9 @@ THREADS_END = re.compile(r"^port windows: the threads' places end \(lines writte
 PLACES_LATE_LINE = "port windows: the threads' places were not done in 10 s; the process ends at once"
 # the callers of a crash along its frames (start_crash.h), innermost first: group 1
 FRAMES_LINE = re.compile(r"^port windows: the frames at the crash: (0x[0-9a-f]{8})(?: 0x[0-9a-f]{8}){3,}$")
+# a thread of a game that shows no new picture (start_watch.h): group 1 is there for the main thread, group 2 where it is
+STANDSTILL_LINE = re.compile(r"^port windows: at the standstill thread 0x[0-9a-f]{8}( \(the main thread\))? was at 0x[0-9a-f]{8} "
+                             r"(in .+) \(image base 0x[0-9a-f]{8}\); callers(?: 0x[0-9a-f]{8})+$")
 # the word that the test's waiting thread keeps on its stack
 THREAD_MARK = "0x7e57c0de"
 # a thread as it starts, with its stack, and as it ends (HALO2_PORT_WINDOWS_NEW_THREADS=1); and the test's own lines then: a
@@ -167,6 +170,9 @@ RUNS = [
       "ok request 1: the file was made and the start-up removed it",
       "ok request 2: the file was made and the start-up removed it"], [],
      ["port windows: the threads at request 1: ", "port windows: the threads at request 2: "]),
+    # where the threads of a game are that shows no new picture, asked for twice
+    # (the lines checked below, standstill_problems)
+    ("standstill", {}, 0, ["ok the marked thread waits", "ok the program goes on after its threads' places"], [], [STANDSTILL_LINE]),
     ("timed-return", {"HALO2_PORT_WINDOWS_SECONDS": "30"}, 3, [], [], None),
     # the threads as they start:
     # the lines themselves checked below, new_thread_problems
@@ -431,6 +437,16 @@ def request_places_problems(lines, requests):
     return problems
 
 
+def standstill_problems(lines):
+    """What is wrong with the places of the threads that the program was asked for twice: each time a line for the main thread and
+    one for the marked thread, which both wait in a library, and none for the thread that asks."""
+    said = [line for line in lines if line.startswith("port windows: at the standstill ")]
+    whole = [m for m in map(STANDSTILL_LINE.match, said) if m and m.group(2).endswith(".dll")]
+    if len(said) == len(whole) == 4 and sum(1 for m in whole if m.group(1)) == 2:
+        return []
+    return ["the threads' places at a standstill: not twice the main thread's and the marked one's: %s" % said]
+
+
 def output_problems(lines, wanted, unwanted):
     """what is wrong with a run's own lines"""
     problems, at = ["failed: " + line[len("FAIL "):] for line in lines if line.startswith("FAIL ")], 0
@@ -483,6 +499,8 @@ def error_problems(mode, errors, wanted, library):
         problems += crash_words_problems(errors, mode, library)
     if mode == "request":
         problems += request_places_problems(lines, 2)
+    if mode == "standstill":
+        problems += standstill_problems(lines)
     return problems
 
 
@@ -692,6 +710,8 @@ PLAY_RUNS = [
      [PLAY_HELP, "no key is left", "2 found with 3 maps"], False, False),
     ("a game that closed itself", "play-addresses", 0, 0, ["The game closed itself"], ["ended by its window's close", PLAY_HELP],
      False, False),
+    ("a game whose pictures stopped", "play-standstill", 0, 1, ["The game had shown no new picture for a while", PLAY_HELP],
+     ["may say why"], False, False),
     ("a second crash", "play-crash", 0, 1, ["port windows: the program crashed: "], [], True, False),
     ("a start that was " + PLAY_CLOSED, "play-fine", 0, 0, ["The game ended by itself."], [], False, True),
     ("a third crash", "play-crash", 0, 1, ["port windows: the program crashed: "], [], True, False),

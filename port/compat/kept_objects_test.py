@@ -68,57 +68,78 @@ class Trial:
                    len(self.objects()) - before == expected_new_objects)
 
 
+def check_finding(trial):
+    """The same compile takes the kept object, and makes it again once that is gone."""
+    trial.after("the first compile is kept", 1)
+    trial.after("the second is found", 0)
+    kept = trial.objects()[0]
+    kept.write_bytes(b"from the kept ones")
+    trial.check("and comes from there", trial.compile() == b"from the kept ones")
+    kept.unlink()
+    trial.after("one that is gone is made again", 1)
+
+
+def check_changes(trial):
+    """Another text in any file that is read, or another command, needs an object of its own."""
+    trial.write("second/inner.h", "#define NUMBER 5.0f\n", ago=7200)
+    trial.after("a header's header with another text, though an older time", 1)
+    trial.write("second/inner.h", FILES["second/inner.h"])
+    trial.after("and with the first text again", 0)
+    trial.write("first/inner.h", "#define NUMBER 7.0f\n")
+    trial.after("a new header ahead of it in the search", 1)
+    (trial.tree / "first/inner.h").unlink()
+    trial.after("and without it again", 0)
+    trial.after("another word in the command", 1, "-DNUMBERS=2")
+    trial.write("src/thing.cpp", FILES["src/thing.cpp"].replace("a *", "a +"))
+    trial.after("another source", 1)
+    trial.write("src/thing.cpp", FILES["src/thing.cpp"])
+
+
+def check_another_tree(trial):
+    beside = trial.tree.with_name("another tree")
+    trial.tree.rename(beside)
+    trial.after("the same files in another place", 0, tree=beside)
+    beside.rename(trial.tree)
+
+
+def check_what_is_not_kept(trial):
+    trial.write("second/inner.h", "#define NUMBER 9.0f\n", ago=-1)
+    trial.after("a header that may have changed during the compile is not kept", 0)
+    trial.write("second/inner.h", "#define NUMBER nothing\n")
+    trial.check("a file that does not compile is refused each time",
+                trial.compile() is None and trial.compile() is None)
+    trial.write("second/inner.h", FILES["second/inner.h"])
+
+
+def check_folders(trial):
+    """Several folders for the kept objects, and one that cannot be used."""
+    second = trial.kept.with_name("a second")
+    both = "%s%s%s" % (second, os.pathsep, trial.kept)
+    trial.compile("-DNUMBERS=4")
+    trial.check("two folders: found in the second",
+                trial.compile("-DNUMBERS=4", kept=both) is not None and not second.exists())
+    trial.check("and a new one goes into the first",
+                trial.compile("-DNUMBERS=5", kept=both) is not None and len(list(second.rglob("*.o"))) == 1)
+    no_folder = trial.kept.with_name("a file")
+    no_folder.write_text("")
+    trial.check("without a folder it can use it compiles all the same",
+                trial.compile(kept=no_folder) == trial.compile(kept=False))
+
+
+def check_trim(trial):
+    left = kept_objects.trim(trial.kept, 3000)
+    trial.check("a trim keeps to its size and leaves an object", left <= 3000 and trial.objects() != [])
+    trial.check("and a compile after it gives the same object", trial.compile() == trial.compile(kept=False))
+    trial.check("nothing is left beside an object", sorted(p.name for p in trial.tree.iterdir()) ==
+                ["first", "second", "src", "thing.o"])
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="kept-objects-") as folder:
         trial = Trial(folder)
-        trial.after("the first compile is kept", 1)
-        trial.after("the second is found", 0)
-        kept = trial.objects()[0]
-        kept.write_bytes(b"from the kept ones")
-        trial.check("and comes from there", trial.compile() == b"from the kept ones")
-        kept.unlink()
-        trial.after("one that is gone is made again", 1)
-        trial.write("second/inner.h", "#define NUMBER 5.0f\n", ago=7200)
-        trial.after("a header's header with another text, though an older time", 1)
-        trial.write("second/inner.h", FILES["second/inner.h"])
-        trial.after("and with the first text again", 0)
-        # Adding a header in an earlier -I directory changes the cache key.
-        # The quoted include in second/outer.h still finds second/inner.h beside it.
-        trial.write("first/inner.h", "#define NUMBER 7.0f\n")
-        trial.after("a new header ahead of it in the search", 1)
-        (trial.tree / "first/inner.h").unlink()
-        trial.after("and without it again", 0)
-        trial.after("another word in the command", 1, "-DNUMBERS=2")
-        trial.write("src/thing.cpp", FILES["src/thing.cpp"].replace("a *", "a +"))
-        trial.after("another source", 1)
-        trial.write("src/thing.cpp", FILES["src/thing.cpp"])
-        beside = Path(folder) / "another tree"
-        trial.tree.rename(beside)
-        trial.after("the same files in another place", 0, tree=beside)
-        beside.rename(trial.tree)
-        trial.write("second/inner.h", "#define NUMBER 9.0f\n", ago=-1)
-        trial.after("a header that may have changed during the compile is not kept", 0)
-        trial.write("second/inner.h", "#define NUMBER nothing\n")
-        trial.check("a file that does not compile is refused each time",
-                    trial.compile() is None and trial.compile() is None)
-        trial.write("second/inner.h", FILES["second/inner.h"])
-        second = Path(folder) / "a second"
-        trial.compile("-DNUMBERS=4")
-        trial.check("two folders: found in the second",
-                    trial.compile("-DNUMBERS=4", kept="%s%s%s" % (second, os.pathsep, trial.kept))
-                    is not None and not second.exists())
-        trial.check("and a new one goes into the first",
-                    trial.compile("-DNUMBERS=5", kept="%s%s%s" % (second, os.pathsep, trial.kept))
-                    is not None and len(list(second.rglob("*.o"))) == 1)
-        no_folder = Path(folder) / "a file"
-        no_folder.write_text("")
-        trial.check("without a folder it can use it compiles all the same",
-                    trial.compile(kept=no_folder) == trial.compile(kept=False))
-        left = kept_objects.trim(trial.kept, 3000)
-        trial.check("a trim keeps to its size and leaves an object", left <= 3000 and trial.objects() != [])
-        trial.check("and a compile after it gives the same object", trial.compile() == trial.compile(kept=False))
-        trial.check("nothing is left beside an object", sorted(p.name for p in trial.tree.iterdir()) ==
-                    ["first", "second", "src", "thing.o"])
+        # each goes on with the objects that those before it kept, and leaves the tree as it found it
+        for check in (check_finding, check_changes, check_another_tree, check_what_is_not_kept, check_folders, check_trim):
+            check(trial)
     print("kept objects: %s" % ("everything passes" if not trial.bad else "%d FAIL" % trial.bad))
     return 1 if trial.bad else 0
 

@@ -728,7 +728,10 @@ place()
 	printf '%s\n' "$named"
 }
 
-# the file is where the saves are when nothing in it says otherwise
+# Find settings.txt under HALO2_PORT_ROOT from the environment or in
+# the default saves folder. HALO2_PORT_SETTINGS_FILE names another file
+# or disables it with 0. A root set inside the file moves the saves
+# and leaves the settings file where it is.
 find_settings()
 {
 	settings=${HALO2_PORT_SETTINGS_FILE:-${HALO2_PORT_ROOT:-$drives}/settings.txt}
@@ -816,6 +819,14 @@ look_at_saves()
 # kinds are told
 told() { grep -a -q "$1" "$log"; }
 
+# whether its pictures had stopped when it ended (the log has a line for each
+# time they stop, and one when they come again)
+stood_still()
+{
+	! told "^port runtime: the game crashed: " &&
+		[ "$(grep -a -c '^port link: no new picture for ' "$log")" -gt "$(grep -a -c '^port link: a new picture again, after ' "$log")" ]
+}
+
 # whether its window opened, what drew it and how fast
 tell_last_picture()
 {
@@ -825,7 +836,7 @@ tell_last_picture()
 		# (each end of the game's own leaves one of these lines; a game that
 		# runs now has the log locked)
 		told " moves made unaligned in the run" || told "^port runtime: the game crashed: " || told "the program's end did not finish" ||
-			! flock -n "$log" true 2> /dev/null ||
+			stood_still || ! flock -n "$log" true 2> /dev/null ||
 			to_know "The last game was gone all at once, without a word of its own. The system ends a program like that when the PC has no memory left: close other programs, a web browser first. (It looks the same when somebody ended it in a list of programs, or when the PC lost its power.)"
 	elif told "the game's window could not be opened"
 	then
@@ -833,6 +844,8 @@ tell_last_picture()
 	else
 		failed "The last game ended before its window opened. Look in log.txt in the folder for saves."
 	fi
+	stood_still &&
+		failed "The last game showed no new picture for 10 seconds or more, and none came until it ended. When you ask for help, send report.txt, which make-report.sh makes: it says where the game was."
 	if told "graphics: Vulkan backend off" || told "graphics: Vulkan backend on (llvmpipe"
 	then
 		failed "The processor drew the last game, many times slower than a graphics card. Look above, under \"The graphics card\". If nothing is missing there, the card may be too old for Vulkan, or this PC has none."

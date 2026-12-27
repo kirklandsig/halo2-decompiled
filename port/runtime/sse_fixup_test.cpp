@@ -60,6 +60,7 @@ extern "C" int __cdecl prctl(int option, ...);
 #define TEST_SIG_BLOCK 0
 extern "C" int __cdecl sigprocmask(int how, const unsigned long *set, unsigned long *before);
 #define TEST_SA_SIGINFO 4
+#define TEST_SIGURG 23
 /* the thread's state: ucontext's 20 bytes, then the registers, EIP the
    15th; the signal's information: number, error, code */
 #define TEST_CONTEXT_EIP 76
@@ -201,7 +202,8 @@ static int __cdecl test_deeper(int depth)
 /* Check the stack and fault address when the fix-up passes a stack
    overflow to this handler. Unlike the program's crash reporter, this
    handler does not request an alternate stack with SA_ONSTACK. It relies
-   on the fix-up to call it on that stack.
+   on the fix-up to call it on that stack. As the crash reporter does, it
+   asks the runtime for the last line.
 
    The child exits with 6 if the handler cannot confirm that it runs on
    an alternate stack. Otherwise it exits with 3 if the fault address is
@@ -213,6 +215,7 @@ static void __cdecl test_overflow_heard(int signal_number, void *information, vo
 	unsigned long pointer = *(unsigned long *)((char *)context + TEST_CONTEXT_ESP);
 	if (sigaltstack(NULL, &now) != 0 || !(now.flags & TEST_SS_ONSTACK))
 		_exit(6);
+	port_fault_last_words();
 	_exit(address + 0x10000 >= pointer && address < pointer + 0x10000 ? OVERFLOW_HANDLED : 7);
 }
 
@@ -1446,6 +1449,39 @@ static void test_ends_that_never_finish(int interrupt_child_pid, int exit_child_
 		exit_status == test_exit_status(FIRST_EXIT_CODE));
 }
 
+extern "C" int __cdecl raise(int signal_number);
+
+/* a handler that has the runtime write where its thread was (port/link/standstill.c has one) */
+static void __cdecl test_asked_for_place(int signal_number, void *information, void *context)
+{
+	(void)signal_number;
+	(void)information;
+	port_fault_thread_place(context);
+}
+
+/* asks while the system sends the signal, so the thread is in a library. (The frames' addresses are taken in both functions, so
+   that they have frame pointers as the game's have.) */
+static __declspec(noinline) int test_asks_for_place()
+{
+	g_frame_pointer = __builtin_frame_address(0);
+	const int sent = raise(TEST_SIGURG);
+	g_frame_pointer = NULL; /* so that the call is no jump */
+	return sent;
+}
+
+static __declspec(noinline) void test_thread_place()
+{
+	test_action action, before;
+	g_frame_pointer = __builtin_frame_address(0);
+	test_fill(&action, 0, sizeof(action));
+	action.call = test_asked_for_place;
+	action.flags = TEST_SA_SIGINFO;
+	printf("NOTE the place is asked for in 0x%08lx\n", (unsigned long)test_asks_for_place);
+	fflush(NULL);
+	TEST_CHECK("port_fault_thread_place", "the thread goes on after its line", sigaction(TEST_SIGURG, &action, &before) == 0 &&
+		test_asks_for_place() == 0 && sigaction(TEST_SIGURG, &before, NULL) == 0);
+}
+
 #endif
 
 /* the packed instructions */
@@ -1492,6 +1528,7 @@ int main()
 	test_refusing_pages();
 	test_switch();
 #ifdef __ELF__
+	test_thread_place();
 	test_plain_handler();
 	test_default_action();
 	test_alternate_stacks();

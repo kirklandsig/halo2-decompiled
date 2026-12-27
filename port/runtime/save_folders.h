@@ -49,15 +49,20 @@ size_t port_save_name_length(const WCHAR *name);
    the game has its own files: else a power cut could leave the save's data
    without its name. 0, or -1 with errno set and no such file */
 int port_save_file_make(const char *folder, const char *file_name, const void *bytes, size_t size);
-/* Each of these saves gets a name of its own, the same beside its file and
-   inside, on the disk; under the lock. Only at the start, before the game
-   knows any of the names. ALL_KNOWN: these are all saves, with none whose name
-   cannot be read now. Else two of one name keep it until the next start. */
-void port_save_names_start(XGAME_FIND_DATA *saves, size_t count, int all_known, const char *host_root);
+/* Of two saves with one name, whether the name stands for the one in FOLDER_A:
+   the one that the game has had longer, else the first by folder name; under
+   the lock. */
+int port_save_comes_first(const char *folder_a, const char *folder_b);
+/* Each of these saves that the game does not have yet gets a name of its own,
+   the same beside its file and inside, on the disk; under the lock. The others
+   keep theirs, which the game remembers. ALL_READ: these are all saves, with
+   none whose name cannot be read now. Else two of one name keep it until the
+   next start. */
+void port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, int all_read, const char *host_root);
 
 /* ---- save_search.c ---- */
 
-/* Has port_save_names_start look at all saves of u:, whose folder on the PC is HOST_ROOT. */
+/* Has port_save_names_apart look at all saves of u:, whose folder on the PC is HOST_ROOT. The game has them from then on. */
 void port_save_search_start(const char *host_root);
 
 /* ---- save_contents.c; all under the lock ---- */
@@ -81,9 +86,14 @@ enum port_save_main { PORT_SAVE_MAIN_UNREAD = -1, PORT_SAVE_MAIN_UNRECOGNIZED, P
 int port_save_state(const char *folder);
 /* how far a folder's last change is from now, in milliseconds */
 int64_t port_save_change_apart(const struct stat *status);
-/* the folder names this program remembers making and has not forgotten */
-void port_save_made_note(const char *folder_name);
-void port_save_made_forget(const char *folder_name);
+/* The saves that the game has, by the names of their folders: those that the
+   program's start found, and since then each that a search gave it or that it
+   made. The game keeps their display names in its memory. */
+int port_save_known(const char *folder_name);
+size_t port_save_known_place(const char *folder_name);
+void port_save_known_note(const char *folder_name);
+void port_save_known_forget(const char *folder_name);
+void port_save_known_forget_all(void);
 
 /* ---- save_renames.c; all under the lock ---- */
 

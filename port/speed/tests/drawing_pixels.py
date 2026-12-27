@@ -32,22 +32,24 @@ def alpha_kill():
 def unchanged_pixels():
     """Compare draws that skip unchanged pixels with draws that shade every span.
     A zero colour at a corner or in one or two texels can leave a pixel unchanged.
-    Check the single-pixel paths too, and verify that the test catches four deliberate faults."""
+    Check the single-pixel paths too, and verify that the test catches five deliberate faults."""
     what = "the pixels a draw leaves as they were"
     forms = draw_forms(3000, [("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}),
                               ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"})])
-    faults = ("the alpha forgotten", "another blend", "any program", "one of two")
+    faults = ("the alpha forgotten", "another blend", "any program", "one of two", "a corner's red alone")
     runs = host_test(what, "unchanged_pixels_test.c",
-                     forms + [(3000, 0, n, (fault, {})) for n, fault in enumerate(faults, 1)])
+                     forms + [(3000, 1, n, (fault, {})) for n, fault in enumerate(faults, 1)])
     if not runs:
         return
-    # draws, with such a texel or corner color, pixels shaded, left as they were, wrong
+    # draws, with such a texel or corner color, passes by rows of that kind, pixels shaded, left as they were, wrong
     numbers = [r.numbers for r in runs]
     check(what + ": colour, depth and counts as with every span worked out, in nine forms",
-          *right(runs[:9], "3000 draws, ", 5))
-    check(what + ": hundreds of such draws, none with the setting off", all(len(n) == 5 for n in numbers) and
-          all(n[1] > 500 and n[3] > 500000 for n in numbers[:8]) and numbers[8][1] == 0, numbers)
-    check(what + ": each fault put in on purpose is told", *told(runs[9:], 5, 2))
+          *right(runs[:9], "3000 draws, ", 6))
+    check(what + ": hundreds of such draws, none with the setting off", all(len(n) == 6 for n in numbers) and
+          all(n[1] > 500 and n[4] > 500000 for n in numbers[:8]) and numbers[8][1:3] == [0, 0], numbers)
+    check(what + ": many of them passes that go by rows, where eight pixels go together",
+          all(n[2] > 300 for n in numbers[:2]) and numbers[2][2] == 0, numbers)
+    check(what + ": each fault put in on purpose is told", *told(runs[9:], 6, 2))
 
 
 def colour_programs():

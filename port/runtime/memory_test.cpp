@@ -7,10 +7,10 @@
    game and graphics device share the address space. test_code_memory and
    test_code_pages check the two ways to write and run instructions.
 
-   As a Windows program it runs twice more, by HALO2_PORT_TEST_MODE:
-   - crash: a function written at run time reads address 0x10, and the start-up's
-     report of that names the block it is in (output_checks.py);
-   - low: the system gives no address above 2 GB, as a 32-bit Windows
+   On a PC it runs again, by HALO2_PORT_TEST_MODE:
+   - crash: a function written at run time reads address 0x10, and the crash
+     report names the block it is in (output_checks.py);
+   - low, as a Windows program: the system gives no address above 2 GB, as a 32-bit Windows
      (windows/strict_system.c). The runtime says that the game cannot run there,
      and ends the program with status 2. */
 
@@ -295,23 +295,6 @@ static int host_page_rights(DWORD address)
 	if (!VirtualQueryEx(GetCurrentProcess(), (const void *)address, place, sizeof(place)))
 		return -1;
 	return (place[5] & WRITABLE_PROTECTIONS ? HOST_PAGE_WRITES : 0) | (place[5] & EXECUTABLE_PROTECTIONS ? HOST_PAGE_RUNS : 0);
-}
-
-extern "C" char *__cdecl getenv(const char *name);
-
-/* the crash way: a function written at byte 0x1230 of a block, whose first
-   instruction reads address 0x10 (nothing is mapped there) */
-static int crash_in_written_code()
-{
-	BYTE *code = (BYTE *)port_host_code_memory(0x2800, "port test code");
-	TEST_CHECK("port_host_code_memory", "gives the block the crash is in", code != NULL);
-	printf("done %s\n", test_failures ? "with failures" : "ok");
-	if (!code)
-		return 1;
-	write_number(code + 0x1230, 0x10);
-	code[0x1230] = 0xa1; /* mov eax, [0x10] */
-	((written_number)(code + 0x1230))();
-	return 1;
 }
 
 /* the highest address the system gives the program (host_windows.c) */
@@ -869,6 +852,26 @@ static void test_code_pages()
 	}
 }
 
+/* the crash way: a function written at byte 0x1230 of a block, whose first
+   instruction reads address 0x10 (nothing is mapped there). Asking for its frame's
+   address gives the caller a frame pointer, as every function of the game has */
+static void *volatile g_frame;
+static __declspec(noinline) int crash_in_written_code()
+{
+	g_frame = __builtin_frame_address(0);
+	BYTE *code = (BYTE *)port_host_code_memory(0x2800, "port test code");
+	TEST_CHECK("port_host_code_memory", "gives the block the crash is in", code != NULL);
+	printf("done %s\n", test_failures ? "with failures" : "ok");
+	if (!code)
+		return 1;
+	write_number(code + 0x1230, 0x10);
+	code[0x1230] = 0xa1; /* mov eax, [0x10] */
+	fflush(NULL);
+	((written_number)(code + 0x1230))();
+	g_frame = NULL; /* so that the call is no jump */
+	return 1;
+}
+
 #endif
 
 /* bink_update_memory_available reads dwAvailPhys to track free memory for movie playback. */
@@ -899,10 +902,13 @@ static void test_default_heap()
 int main()
 {
 	test_own_root();
-#ifndef __ELF__
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
+	(void)mode; /* (on ARM Linux there is no other way) */
+#ifndef __arm__
 	if (mode && test_same(mode, "crash"))
 		return crash_in_written_code();
+#endif
+#ifndef __ELF__
 	if (mode && test_same(mode, "low"))
 		return below_two_gigabytes();
 #endif

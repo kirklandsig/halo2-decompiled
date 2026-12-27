@@ -197,6 +197,10 @@ def status_checks(shell):
           play.said.startswith(words) and not report.exists(), play)
     check("and with no terminal it is a message window", play.start(errors=subprocess.DEVNULL).status == 137 and
           "--text=" + words in play.window_text, play)
+    log.write_text("port link: no new picture for 10 s. Where the game's threads are:\n")
+    check("and when its pictures had stopped, that and not the memory", play.start().status == 137 and
+          play.said.startswith("The game had shown no new picture for a while when it was ended."), play)
+    log.unlink()
     # the desktop asks the start file to end too, as systemd does with all of a start when one of its programs lacked memory
     script(play.folder / "halo2-port", "kill -TERM $PPID\nkill -KILL $$\n")
     apart = play.base / "apart.txt"

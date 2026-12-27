@@ -25,6 +25,7 @@
 #include "test_root.h"
 #include "host_memory.h"
 #include "host_player.h"
+#include "host_faults.h"
 
 extern "C" int __cdecl fflush(void *stream);
 extern "C" char *__cdecl getenv(const char *name);
@@ -156,10 +157,11 @@ static void play()
 }
 
 /* what a test host or the whole game's own report of a fault does: it says
-   so and ends the program */
+   so, has the runtime write the last line and ends the program */
 static void __cdecl handler(int)
 {
 	line("the program's own report");
+	port_fault_last_words();
 	_exit(99);
 }
 

@@ -235,24 +235,107 @@ static void saves_of_two_players()
 	RemoveDirectoryA(too_long.folder);
 }
 
-/* A copy that comes while the game runs. The game has the names in its memory, and would ask for a save by the old one. */
+/* ---- a copy that comes while the game runs ---- */
+
+/* whether both saves lie there as they came, without a search, which could change them */
+static bool both_untouched()
+{
+	return file_agrees(g_first, 1, g_first.copied) && file_agrees(g_second, 2, g_second.copied) &&
+		is_there(file_in(g_first, "savename.port")) && is_there(file_in(g_second, "savename.port"));
+}
+
+/* The copy's folder comes after the save that the game has. */
 static void a_copy_that_comes_late()
 {
 	copied_save(g_first, 1);
 	port_saves_start();
 	list();
 	copied_save(g_second, 2);
-	TEST_CHECK("XFindFirstSaveGame", "a copy that comes while the game runs keeps its name until the next start", still_alike(2));
 	XDeleteSaveGame("u:\\", g_first.listed);
-	TEST_CHECK("XDeleteSaveGame", "a delete that may mean either of two saves takes none", still_alike(2));
+	TEST_CHECK("XDeleteSaveGame", "a delete that may mean either of two saves takes none", both_untouched());
 	g_held = "/00000001 - Copy/savename.port";
 	XDeleteSaveGame("u:\\", g_first.listed);
 	unwatch();
-	TEST_CHECK("XDeleteSaveGame", "nor where the name of the other cannot be read", still_alike(2));
+	TEST_CHECK("XDeleteSaveGame", "nor where the name of the other cannot be read", both_untouched());
+	g_hold_names = true;
+	list();
+	unwatch();
+	TEST_CHECK("XFindFirstSaveGame", "a copy that comes while the game runs, and whose name is held then, keeps that until the next start",
+		still_alike(2));
 	port_saves_start();
 	TEST_CHECK("XFindFirstSaveGame", "the next start tells them apart", told_apart(2));
 	XDeleteSaveGame("u:\\", g_second.listed);
 	TEST_CHECK("XDeleteSaveGame", "and then a delete takes the one it means", list() == 1 && file_agrees(g_first, 1, g_first.listed));
+	empty_u();
+}
+
+/* the copy, in a folder before the save that the game has, and that save */
+static const s_namesake g_late_and_own[2] = {
+	{"u:\\00000001", L"Profile: Halo0001", L"Profile: Halo0001 2"},
+	{"u:\\00000002", L"Profile: Halo0001", L"Profile: Halo0001"}};
+static const s_namesake &g_late = g_late_and_own[0], &g_own = g_late_and_own[1];
+
+/* whether the name that both came with stands for the save that the game has */
+static bool own_is_meant()
+{
+	char path[256];
+	return XCreateSaveGame("u:\\", g_own.listed, OPEN_EXISTING, 0, path, sizeof(path)) == ERROR_SUCCESS && test_same(path, "u:\\00000002\\");
+}
+
+/* The game knows a player by the name alone. If the name stood for the copy, the player's next setting would go there. */
+static void a_copy_before_a_listed_save()
+{
+	copied_save(g_own, 1);
+	port_saves_start();
+	list();
+	copied_save(g_late, 2);
+	TEST_CHECK("XCreateSaveGame", "until the next search the name stands for the save that the game has", own_is_meant());
+	g_hold_names = true;
+	list();
+	unwatch();
+	TEST_CHECK("XCreateSaveGame", "and so it does where the copy could get no other name", own_is_meant());
+	empty_u();
+
+	copied_save(g_own, 1);
+	port_saves_start();
+	list();
+	copied_save(g_late, 2);
+	TEST_CHECK("XFindFirstSaveGame", "the search gives the number to the copy that came while the game ran, whichever folder is first",
+		namesakes_listed(g_late_and_own, 2) && file_agrees(g_late, 2, g_late.listed) && file_agrees(g_own, 1, g_own.listed));
+	TEST_CHECK("CreateFileA", "a change of the save that the game has is kept, and touches no other",
+		changed_by_the_game(g_own, g_own.listed, 101) && file_agrees(g_own, 101, g_own.listed) && file_agrees(g_late, 2, g_late.listed));
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "and at the next start each still has its name", namesakes_listed(g_late_and_own, 2));
+	empty_u();
+}
+
+/* A save that could not be read at the start is no newcomer, whenever it turns up. */
+static void a_save_that_was_out_of_reach()
+{
+	copied_save(g_first, 1);
+	copied_save(g_second, 2);
+	g_held = "/00000001/savename.port";
+	port_saves_start();
+	list();
+	unwatch();
+	TEST_CHECK("XFindFirstSaveGame", "a save whose name was held at the start gets no number when it is listed again", still_alike(2));
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "and at the next start the copy gets it", told_apart(2));
+	empty_u();
+}
+
+static void a_copy_before_a_new_save()
+{
+	const wchar_t *const deleted = L"Profile: Other";
+	char path[256];
+	port_saves_start();
+	XCreateSaveGame("u:\\", deleted, CREATE_NEW, 0, path, sizeof(path)); /* (it takes the first folder) */
+	XCreateSaveGame("u:\\", g_own.listed, CREATE_NEW, 0, path, sizeof(path));
+	copied_save(g_own, 1);
+	XDeleteSaveGame("u:\\", deleted);
+	copied_save(g_late, 2);
+	TEST_CHECK("XFindFirstSaveGame", "a save that the game has just made keeps its name, and a copy in a deleted save's folder does not",
+		test_same(path, "u:\\00000002\\") && namesakes_listed(g_late_and_own, 2));
 	empty_u();
 }
 
@@ -504,6 +587,9 @@ static void names()
 {
 	saves_of_two_players();
 	a_copy_that_comes_late();
+	a_copy_before_a_listed_save();
+	a_copy_before_a_new_save();
+	a_save_that_was_out_of_reach();
 	names_that_cannot_change();
 	a_name_that_may_be_taken();
 	names_changed_halfway();

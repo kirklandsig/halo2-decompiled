@@ -160,6 +160,11 @@ LINUX_TEST_RUNS = {
         ("a gamepad the user may not read", {"HALO2_PORT_TEST_MODE": "unreadable"}),
         ("a start with no room for one more open file", {"HALO2_PORT_TEST_MODE": "no-files"}),
     ],
+    # (the crash is in x86 code written at run time)
+    "memory_test.cpp": [
+        (None, {}),
+        ("a crash in written code", {"HALO2_PORT_TEST_MODE": "crash"}),
+    ],
     "gamepad_twice_test.cpp": [
         (None, {}),
         ("a gamepad that a program has closed", {"HALO2_PORT_TEST_MODE": "taken"}),

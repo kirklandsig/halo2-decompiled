@@ -152,6 +152,10 @@ struct port_raster_carry
 	long left, right, top, bottom;
 };
 
+/* whether a pass's triangle leaves groups of pixels as they are: none, some, by its texels
+   (port_wide8_even_unchanged), or all, by its corners' colors */
+enum port_raster_dark { PORT_DARK_NONE, PORT_DARK_SOME, PORT_DARK_ALL };
+
 /* a triangle's numbers for its rows, as port_raster_band set them up */
 struct port_raster_wide
 {
@@ -162,6 +166,7 @@ struct port_raster_wide
 	struct port_lod_planes *planes;   /* its levels worked out at each pixel, or none */
 	unsigned band, bands, reads, test_bits;
 	DWORD mask;
+	float blend_constant[4];   /* the blend's own color, 0 to 1 */
 	long left, right, top, bottom;
 	long const *x, *y;
 	int const *order;
@@ -185,6 +190,7 @@ struct port_raster_wide
 	int points;
 	struct port_raster_carry *carry;
 	DWORD const *holes;   /* the stipple pattern's rows, or none */
+	int color_alone;     /* a pixel past its tests has nothing written but its color, to its own place */
 	int half;             /* 1, every second row worked out, and written to two (port_raster_half_of);
 	                         2, every second column of those too, each pixel written to four */
 	/* the groups of coordinates no pixel needs (a bit each: a stage of one
@@ -194,6 +200,7 @@ struct port_raster_wide
 	unsigned skip;
 	int even;
 	long even_least, even_most;
+	enum port_raster_dark even_dark;           /* whether groups of it may stay as they are */
 	/* every pixel of the triangle has one colour before its blend
 	   (port_raster_still_of): 1, not worked out yet; 2, STILL_OUT is it; 3,
 	   and the blend is a number and a share of the pixel's own byte
