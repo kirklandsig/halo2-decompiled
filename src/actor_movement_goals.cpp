@@ -426,7 +426,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real g
 		else
 		{
 			actor->destination = state->path_position;
-			if (actor->path_destination.binding_index == state->output_index &&
+			if (actor->path_destination.binding_index == state->binding_index &&
 				actor->path_destination_sector_index == state->sector_index)
 			{
 				separation = path_point_distance(&actor->path_destination, &state->path_position);

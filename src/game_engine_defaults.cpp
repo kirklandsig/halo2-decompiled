@@ -521,11 +521,11 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 			else
 				g_multiplayer_match_state->players[slot].has_death_marker = 1;
 		}
-		if (mask & k_player_update_speed_flag)
+		if (mask & k_player_update_speed_multiplier_flag)
 			*(long *)&player->speed_scale = update->speed_scale_bits;
-		if (mask & k_player_update_waypoint_flag)
+		if (mask & k_player_update_waypoint_action_flag)
 			g_multiplayer_match_state->players[slot].waypoint_action = update->waypoint_action;
-		if (mask & k_player_update_teleporter_flag)
+		if (mask & k_player_update_teleporter_warning_flag)
 		{
 			if (update->has_teleporter_warning)
 				player->flags_word |= (long)k_player_blocking_teleporter_flag;

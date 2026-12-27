@@ -39,7 +39,7 @@ bool actor_get_prop_aim_point(long actor_index, long prop_ref_index, point3f *wo
 	if (*path_point_reference)
 	{
 		prop_update_path_location(prop_ref_index);
-		path_binding_index = observation->output_index;
+		path_binding_index = observation->binding_index;
 	}
 
 	point3f aim_point;

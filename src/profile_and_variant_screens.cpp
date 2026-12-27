@@ -99,16 +99,87 @@ c_ui_screen *__stdcall player_model_screen_load(s_screen_parameters *parameters)
 
 /* ---- opening screens ---- */
 
-/* What the two functions below set in the list of the screen that they open: list.setting_index in a
-   c_variant_parameter_setting_screen, list.category_id in a c_variant_category_options_screen. Both classes
-   follow further down, with a check that these offsets are theirs. */
-struct s_variant_screen_ids_view
+/* the settings of one category, for the variant of the session or the one being edited */
+class c_variant_category_options_list : public c_ui_item_list
 {
-	byte unknown00[0x9b4];
-	long setting_index;
-	byte unknown9b8[0xc9c - 0x9b8];
+public:
+	c_variant_category_options_list(word user_flags);
+
+	virtual void attach_items();
+	/* Returns the row widgets for the settings in this category.
+	   The original shares this code with c_legalese_acceptance_list's. */
+	virtual void *get_item_data();
+	virtual long get_item_count();
+	/* shows the setting's name and its current value */
+	virtual void bind_item_row(c_ui_widget *item, long unused);
+
+	void handle_item(s_controller_reference **controller, long *item);
+
+	enum { k_visible_row_count = 12 };
+
+	c_ui_list_entry items[k_visible_row_count];
 	long category_id;
+	s_game_variant_setting_category *category;
+	c_list_item_handler handler;
+	bool uses_session_variant;
 };
+
+/* The loader sets the screen ID for the local editor or the lobby. */
+class c_variant_category_options_screen : public c_screen_with_menu
+{
+public:
+	c_variant_category_options_screen(long channel, long window_slot, word user_flags);
+
+	virtual bool handle_event(s_widget_event *event);
+	virtual screen_load_proc get_load_proc();
+
+	c_variant_category_options_list list;
+};
+CHECK_OFFSET(c_variant_category_options_screen, list.category_id, 0xc9c);
+
+enum { k_visible_setting_value_count = 6, _variant_setting_description_label = 2 };
+
+/* the values of one setting, for the variant of the session or the one being edited */
+class c_variant_parameter_setting_list : public c_ui_item_list
+{
+public:
+	c_variant_parameter_setting_list(word user_flags);
+
+	/* builds the items from the setting's values */
+	virtual void attach_items();
+	/* Returns the row widgets for the setting's possible values.
+	   The original shares this code with c_legalese_acceptance_list's. */
+	virtual void *get_item_data();
+	/* Returns the number of available row widgets, including unused rows.
+	   The original shares this code with c_profile_select_list's. */
+	virtual long get_item_count();
+	virtual void bind_item_row(c_ui_widget *item, long unused);
+
+	void handle_item(s_controller_reference **controller, long *item);
+	/* focuses the item of the setting's current value */
+	void select_current_value();
+
+	c_ui_list_entry items[k_visible_setting_value_count];
+	c_list_item_handler handler;
+	long setting_index;
+	s_game_variant_setting_definition *definition;
+	bool uses_session_variant;
+};
+
+/* The deleting destructor of c_variant_parameter_setting_screen shares code with that of
+   c_variant_editing_screen in the original. */
+class c_variant_parameter_setting_screen : public c_screen_with_menu
+{
+public:
+	c_variant_parameter_setting_screen(long channel, long window_slot, word user_flags);
+
+	/* shows the setting's title and description */
+	virtual void on_loaded();
+	virtual screen_load_proc get_load_proc();
+
+	c_variant_parameter_setting_list list;
+};
+CHECK_OFFSET(c_variant_parameter_setting_screen, list.setting_index, 0x9b4);
 
 // The lobby includes two page numbers that no named game type uses.
 enum { _variant_page_type_skipped_4 = 4, _variant_page_type_skipped_5 = 5 };
@@ -133,7 +204,7 @@ void __stdcall variant_category_screen_open(long category_id, long channel, long
 	};
 	s_screen_parameters parameters;
 	screen_load_proc load;
-	s_variant_screen_ids_view *screen;
+	c_variant_category_options_screen *screen;
 	long const *category_reference = &category_id;
 
 	parameters.unused0c = 0;
@@ -148,8 +219,8 @@ void __stdcall variant_category_screen_open(long category_id, long channel, long
 	}
 	screen_parameters_initialize(&parameters, 0, 0, user_flags, channel, window_slot,
 		(long)load);
-	screen = (s_variant_screen_ids_view *)parameters.load(&parameters);
-	screen->category_id = *category_reference;
+	screen = (c_variant_category_options_screen *)parameters.load(&parameters);
+	screen->list.category_id = *category_reference;
 }
 
 // Opens the screen with the values of one setting, of the variant being edited or that of the session.
@@ -158,14 +229,14 @@ void variant_setting_screen_open(long setting_index, long channel, long window_s
 	bool uses_session_variant)
 {
 	s_screen_parameters parameters;
-	s_variant_screen_ids_view *screen;
+	c_variant_parameter_setting_screen *screen;
 	screen_load_proc load = uses_session_variant ? variant_setting_screen_load_session : variant_setting_screen_load;
 
 	parameters.unused0c = 0;
 	screen_parameters_initialize(&parameters, 0, 0, user_flags, channel, window_slot,
 		(long)load);
-	screen = (s_variant_screen_ids_view *)parameters.load(&parameters);
-	screen->setting_index = setting_index;
+	screen = (c_variant_parameter_setting_screen *)parameters.load(&parameters);
+	screen->list.setting_index = setting_index;
 }
 
 /* ---- bit vectors ---- */
@@ -214,12 +285,14 @@ long c_campaign_level_handles_list::get_item_count()
 	return NUMBEROF(items);
 }
 
+// Returns the number of row widgets available for game types.
 // @retail 0x2c55f4
 long c_game_engine_variant_category_list::get_item_count()
 {
 	return NUMBEROF(items);
 }
 
+// Returns the number of row widgets available for message actions.
 // @retail 0x2c6a7d
 long c_xbox_live_message_list::get_item_count()
 {
@@ -228,30 +301,7 @@ long c_xbox_live_message_list::get_item_count()
 
 /* ---- the settings of a variant's category ---- */
 
-/* the settings of one category, for the variant of the session or the one being edited */
-class c_variant_category_options_list : public c_ui_item_list
-{
-public:
-	c_variant_category_options_list(word user_flags);
-
-	virtual void attach_items();
-	/* Returns the row widgets for the settings in this category.
-	   The original shares this code with c_legalese_acceptance_list's. */
-	virtual void *get_item_data() { return items; }
-	virtual long get_item_count();
-	/* shows the setting's name and its current value */
-	virtual void bind_item_row(c_ui_widget *item, long unused);
-
-	void handle_item(s_controller_reference **controller, long *item);
-
-	enum { k_visible_row_count = 12 };
-
-	c_ui_list_entry items[k_visible_row_count];
-	long category_id;
-	s_game_variant_setting_category *category;
-	c_list_item_handler handler;
-	bool uses_session_variant;
-};
+inline void *c_variant_category_options_list::get_item_data() { return items; }
 
 // Lists the settings of one category of a game variant with their current values.
 // @retail 0x2c7ac7
@@ -717,7 +767,7 @@ c_xbox_live_message_display_screen::c_xbox_live_message_display_screen(long chan
 	voice_format = 0;
 	voice_mail_duration = 0;
 	session_id = 0;
-	voice_port_mode = 0;
+	voice_port_mode = _voice_port_off;
 	is_return_pending = false;
 	message_text[0] = 0;
 	message_count = k_maximum_messages;
@@ -1379,20 +1429,6 @@ void c_xbox_live_message_list::handle_item(s_controller_reference **controller, 
 	}
 }
 
-/* the screen of c_variant_category_options_list; the load procedures set its screen id */
-class c_variant_category_options_screen : public c_screen_with_menu
-{
-public:
-	c_variant_category_options_screen(long channel, long window_slot, word user_flags);
-
-	virtual bool handle_event(s_widget_event *event);
-	virtual screen_load_proc get_load_proc();
-
-	c_variant_category_options_list list;
-};
-CHECK_LAYOUT(offsetof(c_variant_category_options_screen, list.category_id) ==
-	offsetof(s_variant_screen_ids_view, category_id));
-
 // Creates the screen that lists the settings of a category of the variant being edited.
 // @retail 0x2c7dc3
 c_ui_screen *__stdcall variant_category_screen_load(s_screen_parameters *parameters)
@@ -1495,50 +1531,9 @@ static __forceinline s_game_variant *variant_settings_get_variant(bool uses_sess
 	return variant;
 }
 
-enum { k_visible_setting_value_count = 6, _variant_setting_description_label = 2 };
+inline void *c_variant_parameter_setting_list::get_item_data() { return items; }
 
-/* the values of one setting, for the variant of the session or the one being edited */
-class c_variant_parameter_setting_list : public c_ui_item_list
-{
-public:
-	c_variant_parameter_setting_list(word user_flags);
-
-	/* builds the items from the setting's values */
-	virtual void attach_items();
-	/* Returns the row widgets for the setting's possible values.
-	   The original shares this code with c_legalese_acceptance_list's. */
-	virtual void *get_item_data() { return items; }
-	/* Returns the number of available row widgets, including unused rows.
-	   The original shares this code with c_profile_select_list's. */
-	virtual long get_item_count() { return NUMBEROF(items); }
-	virtual void bind_item_row(c_ui_widget *item, long unused);
-
-	void handle_item(s_controller_reference **controller, long *item);
-	/* focuses the item of the setting's current value */
-	void select_current_value();
-
-	c_ui_list_entry items[k_visible_setting_value_count];
-	c_list_item_handler handler;
-	long setting_index;
-	s_game_variant_setting_definition *definition;
-	bool uses_session_variant;
-};
-
-/* The deleting destructor of c_variant_parameter_setting_screen shares code with that of
-   c_variant_editing_screen in the original. */
-class c_variant_parameter_setting_screen : public c_screen_with_menu
-{
-public:
-	c_variant_parameter_setting_screen(long channel, long window_slot, word user_flags);
-
-	/* shows the setting's title and description */
-	virtual void on_loaded();
-	virtual screen_load_proc get_load_proc();
-
-	c_variant_parameter_setting_list list;
-};
-CHECK_LAYOUT(offsetof(c_variant_parameter_setting_screen, list.setting_index) ==
-	offsetof(s_variant_screen_ids_view, setting_index));
+inline long c_variant_parameter_setting_list::get_item_count() { return NUMBEROF(items); }
 
 // Shows the setting's name and the name of its present value.
 // @retail 0x2c7c56

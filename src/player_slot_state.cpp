@@ -52,6 +52,9 @@
 #include "player_profile_storage.h"
 #include "value_limits.h"
 
+// This file also uses the storage that follows the four slots.
+#undef g_player_slots
+
 enum
 {
 	/* A stick counts as pushed for the menus from about 90 percent of the way on. */
@@ -84,10 +87,10 @@ CHECK_OFFSET(s_controller_settings, button_layout, sizeof(dword));
 CHECK_LAYOUT(offsetof(s_player_profile, type_flags) + offsetof(s_controller_settings, sensitivity) ==
 	offsetof(s_player_profile, look_sensitivity));
 
-// Gives the slot of a controller from 0 to 3.
+// Gives the slot of a controller from 0 to 3, including its profile and online account.
 inline s_player_slot_view *controller_get(long index)
 {
-	return (s_player_slot_view *)&g_player_slots[index];
+	return (s_player_slot_view *)&g_player_slots.slots[index];
 }
 
 // Goes on to the next controller, or gives NONE after the last one.
@@ -1240,6 +1243,7 @@ void player_slots_start_saving_profiles(long request_group)
 		if ((controller->flags & _player_slot_flag_signed_in) &&
 			(controller->flags & _player_slot_flag_profile_unsaved))
 		{
+			// The save request takes the menu view of the same profile bytes.
 			player_game_store_profile(index, controller->profile_index,
 				(s_player_profile_settings *)&controller->profile, request_group);
 		}
@@ -1355,9 +1359,9 @@ void controller_flag_for_reconnect(long index)
 			required = false;
 	}
 	if (required)
-		((s_player_slots_storage *)g_player_slots)->reconnect[index] = true;
+		g_player_slots.reconnect[index] = true;
 	else
-		((s_player_slots_storage *)g_player_slots)->reconnect[index] = false;
+		g_player_slots.reconnect[index] = false;
 }
 
 /* Returns true to close the dialog on confirmation if every controller that a signed-in slot or
@@ -1439,7 +1443,7 @@ void controller_reconnect_dialog_update(void)
 
 	for (index = 0; index < k_player_slot_count; index++)
 	{
-		if (((s_player_slots_storage *)g_player_slots)->reconnect[index])
+		if (g_player_slots.reconnect[index])
 		{
 			if (!controller_reconnect_dialog_is_shown() && controller_reconnect_dialog_allowed())
 			{

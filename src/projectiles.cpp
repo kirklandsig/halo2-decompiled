@@ -148,7 +148,6 @@ enum
 	k_material_effect_layers = 3,
 	k_maximum_hits_per_tick = 10,
 	k_flyby_listener_count = 4,
-	k_projectile_wander_curve = 10,
 	k_pitch_phase_ticks = 3,
 	k_yaw_phase_ticks = 7
 };
@@ -165,7 +164,8 @@ enum
 #define k_no_wander_distance 2.0f
 #define k_maximum_wander 0.8f
 #define k_wander_per_unit 0.1f
-#define k_wander_period 3.0f
+// The smooth noise table repeats after 28 curve units.
+#define k_wander_seconds_per_curve_unit 3.0f
 #define k_floor_normal_threshold 0.3f
 #define k_stop_speed_squared 0.09f
 #define k_fog_plane_clearance 0.001f
@@ -1632,12 +1632,12 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 		long ticks = g_game_time_globals->game_time;
 		real pitch_time = (real)((ticks + (projectile_index >> (long)k_record_pool_salt_shift) * k_pitch_phase_ticks) &
 			k_wander_tick_mask) * g_game_time_globals->seconds_per_tick;
-		real yaw = curve_evaluate_periodic(k_projectile_wander_curve,
+		real yaw = curve_evaluate_periodic(_periodic_curve_noise_smooth,
 			(real)((ticks + (projectile_index >> (long)k_record_pool_salt_shift) * k_yaw_phase_ticks) &
-			k_wander_tick_mask) * g_game_time_globals->seconds_per_tick * (1.0f / k_wander_period)) * k_unit_full_turn;
+			k_wander_tick_mask) * g_game_time_globals->seconds_per_tick * (1.0f / k_wander_seconds_per_curve_unit)) * k_unit_full_turn;
 		s_projectile_aim_angles angles;
-		angles.pitch = k_unit_half_turn - curve_evaluate_periodic(k_projectile_wander_curve,
-			pitch_time * (1.0f / k_wander_period)) * k_half_pi;
+		angles.pitch = k_unit_half_turn - curve_evaluate_periodic(_periodic_curve_noise_smooth,
+			pitch_time * (1.0f / k_wander_seconds_per_curve_unit)) * k_half_pi;
 		angles.yaw = yaw;
 		vector3f wander;
 		projectile_aim_direction_from_angles(&wander, &angles);
@@ -2820,6 +2820,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		projectile_request_end_action(projectile_index, _projectile_go_off);
 		break;
 	case _response_attach:
+		// The attachment event uses the same leaf, cluster and level section as the collision.
 		if (!projectile_is_replicated_on_client(projectile_index))
 			projectile_attach_at_impact(projectile_index, collision->type == _collision_hit_object ? collision->struck_object_index :
 				NONE, collision->node_index, end_point,

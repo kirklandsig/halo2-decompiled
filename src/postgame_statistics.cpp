@@ -1260,7 +1260,7 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	c_ui_widget *name;
 	c_ui_widget *killed;
 	c_ui_widget *killed_by;
-	long column;
+	long selected_player_row;
 
 	text[0] = 0;
 	header = item->find_child(_ui_widget_group, 0, false);
@@ -1269,11 +1269,11 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	killed_by = header->find_child(_ui_widget_label, 2, false);
 	if (get_focused_datum() != NONE)
 	{
-		column = get_focused_datum() & k_record_pool_index_mask;
+		selected_player_row = get_focused_datum() & k_record_pool_index_mask;
 	}
 	else
 	{
-		column = 0;
+		selected_player_row = 0;
 	}
 	show_row(row, item);
 	if (name)
@@ -1282,12 +1282,12 @@ void c_postgame_versus_list::fill_row(c_ui_widget *item, long row)
 	}
 	if (killed)
 	{
-		unicode_string_format(text, (const word *)L"%d", g_postgame_players[column].kills_against_player[row]);
+		unicode_string_format(text, (const word *)L"%d", g_postgame_players[selected_player_row].kills_against_player[row]);
 		killed->widget_get_text_buffer()->set_text(text);
 	}
 	if (killed_by)
 	{
-		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].kills_against_player[column]);
+		unicode_string_format(text, (const word *)L"%d", g_postgame_players[row].kills_against_player[selected_player_row]);
 		killed_by->widget_get_text_buffer()->set_text(text);
 	}
 }

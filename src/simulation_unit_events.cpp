@@ -1430,15 +1430,15 @@ bool c_game_engine_player_entity_definition::write_update(long is_creation, long
 			bitstream_write_buffer(stream, update->death_position, k_death_position_bits);
 		}
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, k_player_speed_field, "speed-multiplier-exists"))
+		if (flags_writer_begin(&writer, k_player_speed_multiplier_field, "speed-multiplier-exists"))
 		{
 			bitstream_write_number(stream, real_to_long(update->speed_scale * k_speed_multiplier_scale), k_speed_multiplier_bits);
 		}
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, k_player_waypoint_field, "waypoint-action-exists"))
+		if (flags_writer_begin(&writer, k_player_waypoint_action_field, "waypoint-action-exists"))
 			stream_write_checked(stream, (char)update->waypoint_action, k_waypoint_action_bits);
 		flags_writer_end(&writer);
-		if (flags_writer_begin(&writer, k_player_teleporter_field, "blocking-teleporter-exists"))
+		if (flags_writer_begin(&writer, k_player_teleporter_warning_field, "blocking-teleporter-exists"))
 			bitstream_write_flag(stream, update->has_teleporter_warning);
 		flags_writer_end(&writer);
 
@@ -1502,17 +1502,17 @@ bool c_game_engine_player_entity_definition::read_update(long is_creation, dword
 	{
 		update->speed_scale = event_dequantize_real(bitstream_read_number(stream, k_speed_multiplier_bits),
 			k_speed_multiplier_maximum, 0.0f, k_maximum_speed_multiplier);
-		update_flags |= 1 << k_player_speed_field;
+		update_flags |= 1 << k_player_speed_multiplier_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
 		update->waypoint_action = (byte)bitstream_read_number(stream, k_waypoint_action_bits);
-		update_flags |= 1 << k_player_waypoint_field;
+		update_flags |= 1 << k_player_waypoint_action_field;
 	}
 	if (bitstream_read_flag(stream))
 	{
 		update->has_teleporter_warning = bitstream_read_flag(stream);
-		update_flags |= 1 << k_player_teleporter_field;
+		update_flags |= 1 << k_player_teleporter_warning_field;
 	}
 	// Omitted samples stay zero in the connection report.
 	if (bitstream_read_flag(stream))

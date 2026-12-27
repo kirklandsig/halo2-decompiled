@@ -50,6 +50,7 @@ enum
 
 	/* How many file indices refresh_cached_records sets aside. The two lists show four and six rows. */
 	k_profile_row_limit = 16,
+	_profile_hidden_label = 3,
 	_profile_stick_layout_label = 4,
 	_profile_button_layout_label = 5,
 	_profile_map_label = 6,
@@ -545,7 +546,7 @@ void c_profile_select_screen::update_tree()
 		layout.flags = k_widget_item_has_text_flag | k_widget_item_has_appearance_flag;
 	}
 	widget_populate_item_groups(&layout, this, 1);
-	set_child_visible(_ui_widget_label, 3, false);
+	set_child_visible(_ui_widget_label, _profile_hidden_label, false);
 
 	/* the thumbstick layout */
 	c_label_widget_base *text = (c_label_widget_base *)find_child(_ui_widget_label, _profile_stick_layout_label, false);

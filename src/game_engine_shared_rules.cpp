@@ -3284,7 +3284,7 @@ static __forceinline void engine_player_scale_mark_dirty(short index)
 				if (pool->slot_table->slots[identifier & k_entity_index_mask].is_locally_owned)
 				{
 					s_simulation_entity *entry = &pool->entries[identifier & k_entity_index_mask];
-					entry->dirty_fields |= (dword)k_player_update_speed_flag;
+					entry->dirty_fields |= (dword)k_player_update_speed_multiplier_flag;
 				}
 			}
 		}

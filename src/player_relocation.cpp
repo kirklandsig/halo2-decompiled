@@ -117,6 +117,7 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long target_inde
 		{
 			if (!player_teleport_near_target(player_index, target_index, position, true))
 			{
+				// The respawn request follows the local assignments in the full player record.
 				s_players_globals *state = (s_players_globals *)g_local_player_assignments;
 				state->is_respawn_pending = true;
 				state->bypass_respawn_checks = true;
@@ -183,7 +184,7 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
 		if (target_index != NONE)
 			player->previous_unit_index = target_index;
 		// A hidden unit must not start the countdown to revert the game.
-		s_game_players_view *state = (s_game_players_view *)g_local_player_assignments;
+		s_local_player_assignments *state = g_local_player_assignments;
 		state->every_player_is_dead = false;
 		state->any_player_dead = false;
 		if (unit->parent_index != NONE)
@@ -200,6 +201,7 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
 			return;
 		}
 #endif
+		// The full record also holds the unit reserved for the next spawn.
 		((s_players_globals *)g_local_player_assignments)->reserved_unit_index = unit_index;
 	}
 }

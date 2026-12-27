@@ -535,7 +535,7 @@ void prop_state_initialize(s_actor_object_observation *state)
 	state->vehicle_index = NONE;
 	state->has_target_priority_bonus = false;
 	state->path_point = *g_real_math_origin3d;
-	state->output_index = NONE;
+	state->binding_index = NONE;
 	state->sector_index = NONE;
 	state->is_path_location_valid = false;
 }

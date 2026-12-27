@@ -2711,7 +2711,7 @@ void players_late_update(void)
 			{
 				long slot = game_engine_multiplayer_state()->slots[(short)index];
 				if (slot != NONE)
-					simulation_entity_mark_changed(slot, k_player_update_teleporter_flag);
+					simulation_entity_mark_changed(slot, k_player_update_teleporter_warning_flag);
 			}
 			long user = player_get(index)->user_index;
 			if (user != NONE)

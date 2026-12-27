@@ -178,7 +178,7 @@ struct s_actor_object_observation
 		struct
 		{
 			point3f path_point;
-			short output_index; /* Path node binding, or NONE for world coordinates. */
+			short binding_index; /* Selects the object node the point follows, or NONE for world coordinates. */
 			byte unknown56[2];
 		};
 	};
@@ -210,7 +210,7 @@ CHECK_OFFSET(s_actor_object_observation, sight_point, 0x30);
 CHECK_OFFSET(s_actor_object_observation, vehicle_index, 0x3c);
 CHECK_OFFSET(s_actor_object_observation, sector_index, 0x44);
 CHECK_OFFSET(s_actor_object_observation, path_position, 0x48);
-CHECK_OFFSET(s_actor_object_observation, output_index, 0x54);
+CHECK_OFFSET(s_actor_object_observation, binding_index, 0x54);
 CHECK_OFFSET(s_actor_object_observation, is_path_location_valid, 0x58);
 CHECK_OFFSET(s_actor_object_observation, has_target_priority_bonus, 0x67);
 CHECK_OFFSET(s_actor_object_observation, depleted_body_ticks, 0x5c);
@@ -232,7 +232,7 @@ struct s_prop_tracking_view
 	long last_detection_time;
 	long last_seen_time;
 	long first_seen_time;
-	byte last_seen_position[sizeof(s_path_node_position)]; /* Ground point of the root at last sight. */
+	s_path_node_position last_seen_position; /* Ground point of the root at last sight. */
 	short attacker_age_ticks; /* NONE after the recent attack expires. */
 	bool is_recent_attacker;
 	byte unknown2b;
@@ -286,6 +286,7 @@ CHECK_OFFSET(s_prop_tracking_view, auditory_detection_level, 0x2);
 CHECK_OFFSET(s_prop_tracking_view, event_detection_level, 0x4);
 CHECK_OFFSET(s_prop_tracking_view, visible_ticks, 0x8);
 CHECK_OFFSET(s_prop_tracking_view, last_detection_time, 0xc);
+CHECK_OFFSET(s_prop_tracking_view, last_seen_position, 0x18);
 CHECK_OFFSET(s_prop_tracking_view, attacker_age_ticks, 0x28);
 CHECK_OFFSET(s_prop_tracking_view, direction_to_object, 0x2c);
 CHECK_OFFSET(s_prop_tracking_view, distance_category, 0x38);

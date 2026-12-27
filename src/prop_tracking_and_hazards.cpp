@@ -338,15 +338,15 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 		}
 		else
 		{
-			s_unit_record *owner = UNIT_RECORD_AT(reference->object_index);
-			if (owner->controlling_player != NONE)
+			s_unit_record *player_unit = UNIT_RECORD_AT(reference->object_index);
+			if (player_unit->controlling_player != NONE)
 			{
 				// Only a direct stare keeps the timer running for later remarks.
 				if (category <= _facing_directly)
 				{
 					actor[offsetof(s_actor_view, watched_by_player)] = true;
 					*(short *)(actor + (long)offsetof(s_actor_view, watching_player_index)) =
-						ai_player_index_get(owner->controlling_player);
+						ai_player_index_get(player_unit->controlling_player);
 				}
 				else
 				{
@@ -873,6 +873,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 					sampled = swarm_sample_nearest_creature(actor_record->swarm_index, &motion.position,
 						&sample);
 				else
+					// The observer sample runs from head_position through velocity.
 					memcpy(&sample, &actor_record->head_position, sizeof(sample));
 				if (sampled)
 				{
@@ -1064,7 +1065,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		{
 			// The ground lookup writes only the path point. The sector has a separate output,
 			// so last_seen_position needs no room for the rest of s_location_view.
-			path_find_root_ground_point(reference->object_index, NULL, (s_location_view *)view->last_seen_position);
+			path_find_root_ground_point(reference->object_index, NULL, (s_location_view *)&view->last_seen_position);
 			view->last_seen_time = now;
 		}
 		view->target_score = actor_score_target(actor_index, prop_ref_index);

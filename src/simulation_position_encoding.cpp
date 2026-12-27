@@ -80,7 +80,7 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 	if (keep_inside)
 	{
 		real dequantized[k_position_axis_count];
-		real3_dequantize_in_bounds((real const *)world->bounds, bits, dequantized, quantized);
+		real3_dequantize_in_bounds(world->bounds, bits, dequantized, quantized);
 		if (world_leaf(dequantized) == NONE && world_leaf(position) != NONE)
 		{
 			for (long step = 0;
@@ -89,7 +89,7 @@ void simulation_write_position(s_bitstream *stream, real const *position, long b
 				long candidate[k_position_axis_count];
 				if (quantized_step(candidate, quantized, g_simulation_position_nudge_table[step], bits))
 				{
-					real3_dequantize_in_bounds((real const *)world->bounds, bits, dequantized, candidate);
+					real3_dequantize_in_bounds(world->bounds, bits, dequantized, candidate);
 					if (world_leaf(dequantized) != NONE)
 					{
 						quantized[0] = candidate[0];
@@ -113,7 +113,7 @@ void simulation_read_position(s_bitstream *stream, real *position, long bits)
 	long quantized[k_position_axis_count];
 	for (long i = 0; i < k_position_axis_count; i++)
 		quantized[i] = bitstream_read_number(stream, bits);
-	real3_dequantize_in_bounds((real const *)world->bounds, bits, position, quantized);
+	real3_dequantize_in_bounds(world->bounds, bits, position, quantized);
 }
 
 /* Tells whether two quantized world positions differ by at most one step on each axis.
@@ -151,7 +151,7 @@ void simulation_read_relative_position(s_bitstream *stream, long bits, real *pos
 	long quantized[k_position_axis_count];
 	for (long i = 0; i < k_position_axis_count; i++)
 		quantized[i] = bitstream_read_number(stream, bits);
-	real3_dequantize_in_bounds((real const *)g_simulation_relative_position_bounds_table, bits, position, quantized);
+	real3_dequantize_in_bounds(g_simulation_relative_position_bounds_table, bits, position, quantized);
 }
 
 // Writes the game's machine mask followed by the addresses of the machines it selects.

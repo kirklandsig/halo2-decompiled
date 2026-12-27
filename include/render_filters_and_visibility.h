@@ -182,7 +182,7 @@ void __stdcall render_filter_fade_saved_frame(real strength, real exponent);
    Copies the result (source for zero passes) to output unless NONE. Returns the target holding the result. */
 long __fastcall render_filter_radial_blur(
 	long count, long source, real radius, real low, real high, long target, long alternate, long output,
-	bool configure, bool full_surface, real scale);
+	bool configure, bool full_surface, real brightness_weight);
 
 /* Blurs the image by combining four samples around each pixel. Distortion sets their spread, which grows
    by a factor of 1 + falloff each pass. A fractional last pass narrows it.
@@ -192,7 +192,7 @@ long __fastcall render_filter_radial_blur(
    Both values are clamped to [0, 1]. Radial blur uses an alpha boost of zero. */
 long __fastcall render_filter_blur(
 	long source, real passes, real distortion, real falloff, long target, long alternate, long output,
-	long configure, long full_surface, real scale, real offset);
+	long configure, long full_surface, real brightness_weight, real alpha_boost);
 
 /* Blurs the shadow of an object with two passes to give it soft edges. */
 void __fastcall shadow_map_blur(void);
@@ -206,7 +206,7 @@ void __stdcall render_filter_depth_of_field(real near_passes, real far_passes, r
    Blend reduces glow over bright colors. Discarding the destination leaves just the glow.
    Cutscene settings can override the arguments. */
 void __stdcall render_filter_bloom(
-	real passes, real brightness_threshold, real strength, real falloff, real scale,
+	real passes, real brightness_threshold, real strength, real falloff, real brightness_weight,
 	bool blend, bool discard_destination);
 
 #endif
