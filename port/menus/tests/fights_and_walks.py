@@ -2,6 +2,7 @@
 Start at a_player_is_held_to_its_speed_and_rounds for speed and ammunition.
 See a_strikes_points_go_by_the_settings for scoring and a_walker_takes_the_way_another_found for shared routes."""
 import math
+import random
 import re
 import types
 from typing import NamedTuple
@@ -17,7 +18,7 @@ from measures.layout import (
 from measures.level_things import level_census
 from measures.probe import Probe
 from measures.variant import FIELDS, VARIANT_AT
-from measures.walking import Ground, Walker, explore, ground_of
+from measures.walking import Ground, Walker, explore, ground_of, random_turn
 from measures.words import measurement_faults
 from runner.gamepads import BUTTONS
 from runner.source_numbers import source_in_numbers
@@ -49,8 +50,9 @@ def the_census_and_ammunition_include_the_last_weapon_slot():
     game = PlayedGame(SLAYER, {})
     unit, weapon = arm_player(game)
     probe = Probe(None, game.names.get, None)
-    probe.mem, probe.control = game, lambda: (0x10,)
+    probe.mem, probe.control = game, lambda: (0x70010,)
     level = Level(probe)
+    assert level.object(0x70010) == unit and level.object(-1) is None
     game.put(0x120 + POOL_MAXIMUM, "<I", 20)
     game.put(unit + UNIT_LIFE, "<2f", 0.75, 0.25)
     game.put(unit + UNIT_GRENADES, "<BB", 2, 1)
@@ -553,6 +555,11 @@ def a_walker_replans_only_past_two_units_and_centers_its_own_sticks():
 @check
 def a_walker_finds_its_way_round_a_wall():
     """A Walker brings a made-up player, whose view and feet follow the sticks, to a place behind a wall."""
+    # The same pad must draw the same detours, including the side used at an edge.
+    chance, expected = random.Random(1), random.Random(1)
+    for _ in range(6):
+        side = expected.choice((-1, 1))
+        assert random_turn(chance) == (side * expected.uniform(40, 140), side)
     with replaced(feet=walking_sticks):
         for wide in (0.0, 3.0, 6.0):
             sticks, at, yaw = {"left": (0.0, 0.0), "right": (0.0, 0.0)}, [0.0, 0.0], [0.0]

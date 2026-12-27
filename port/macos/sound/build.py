@@ -11,7 +11,6 @@ music checks the FFmpeg record layouts and compares decoded samples.
 Output goes to build/port/macos-sound. The tests need no game image or game data.
 They run one at a time with stand-in audio devices. silent_program checks each test executable before it runs.
 Failures are printed and need not give a nonzero exit status."""
-from concurrent.futures import ThreadPoolExecutor
 import functools
 import os
 from pathlib import Path
@@ -27,7 +26,10 @@ SOUND = ROOT / "port" / "sound"
 OUT = ROOT / "build" / "port" / "macos-sound"
 LLVM = Path("/opt/homebrew/opt/llvm@22/bin")
 FFMPEG = Path("/opt/homebrew/opt/ffmpeg")
-JOBS = 1
+OUTPUT_RATE = 48000             # frames per second in outputs_test.c
+# Match the gap test's two 100 ms writes in the burst and six-channel tests.
+BURST_FRAMES = 2 * 4800
+RESUME_WRITE_MS = 6000
 # Allow the optional callback from waits_game.cpp to remain undefined in builds without the game.
 NO_GAME = "-Wl,-U,_sound_game_update_waiting"
 SDK = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
@@ -122,6 +124,17 @@ class MacBench(Bench):
         return Finished(super().start(name, arguments, **settings))
 
 
+def compile_source(source, destination, extra=()):
+    """Compile one sound source with its Mac headers and return the object path."""
+    flags = [*HOST, *extra]
+    if source.name == "music_linux.c":
+        flags += ["-include", HERE / "music_names.h"]
+    if source.name == "coreaudio.c":
+        flags[flags.index("-std=c99")] = "-std=gnu11"  # Apple's headers
+    run(flags + ["-c", source, "-o", destination])
+    return destination
+
+
 def compile_device(folder, extra=(), per_file=None, linux_outputs=False):
     """Return the device object paths. Apply EXTRA flags to all sources and PER_FILE flags by source stem.
     Select ALSA and PulseAudio for the Linux test fixtures, or CoreAudio for the Mac build."""
@@ -133,19 +146,13 @@ def compile_device(folder, extra=(), per_file=None, linux_outputs=False):
         sources["coreaudio"] = HERE / "coreaudio.c"
     sources["host_faults_darwin"] = HERE / "host_faults_darwin.c"
 
-    def one(item):
-        name, source = item
-        flags = list(HOST) + list(extra) + list((per_file or {}).get(name, ()))
+    objects = []
+    for name, source in sources.items():
+        flags = [*extra, *(per_file or {}).get(name, ())]
         if linux_outputs:
             flags.append("-DPORT_SOUND_LINUX_OUTPUTS")
-        if name == "music_linux":
-            flags += ["-include", HERE / "music_names.h"]
-        if name == "coreaudio":
-            flags[flags.index("-std=c99")] = "-std=gnu11"  # Apple's headers
-        run(flags + ["-c", source, "-o", folder / (name + ".o")])
-        return folder / (name + ".o")
-    with ThreadPoolExecutor(JOBS) as pool:
-        return list(pool.map(one, sources.items()))
+        objects.append(compile_source(source, folder / (name + ".o"), flags))
+    return objects
 
 
 def build():
@@ -190,7 +197,7 @@ def outputs():
     for source in ([SOUND / n for n in ("output.c", "wave_file.c", "host_output.c", "clock_follow.c", "pulse.c", "alsa.c",
                                         "outputs_test.c", "follow_test.c")] + [HERE / "host_faults_darwin.c"]):
         objects[source.stem] = out / (source.stem + ".o")
-        run(HOST + ["-DPORT_SOUND_LINUX_OUTPUTS", "-c", source, "-o", objects[source.stem]])
+        compile_source(source, objects[source.stem], ["-DPORT_SOUND_LINUX_OUTPUTS"])
     driver, follow = out / "outputs_test", out / "follow_test"
     run(BASE + ["-o", driver] + [o for n, o in objects.items() if n != "follow_test"])
     run(BASE + ["-o", follow, objects["follow_test"], objects["clock_follow"], objects["host_faults_darwin"]])
@@ -202,12 +209,14 @@ def outputs():
         library = build_output_stand_in(out, kind, run)
         env = dict(clean, HALO2_PORT_SOUND_OUTPUT=kind)
         env[LIBRARY_SETTING[kind]] = str(library)
-        for label, arguments in (("burst 9600", ["burst", "9600"]), ("gap", ["gap"])):
+        for label, arguments in ((f"burst {BURST_FRAMES}", ["burst", str(BURST_FRAMES)]), ("gap", ["gap"])):
             p, samples = run_recording(driver, arguments, env, "SOUND_STAND_IN_RECORD", 30)
             got = frame_numbers(samples)
-            good = not p.returncode and got == list(range(9600))
+            good = not p.returncode and got == list(range(BURST_FRAMES))
             failed += not good
-            print(f"  {'PASS' if good else 'FAIL'} {kind} stand-in, {label}: {len(got)} of 9600 frames in order")
+            # The count includes every recorded frame. Only a pass guarantees the complete sequence.
+            print(f"  {'PASS' if good else 'FAIL'} {kind} stand-in, {label}: "
+                  f"{len(got)} of {BURST_FRAMES} frames in order")
 
     # Use the sound suite's clock tests for drift, sleep and changes in device latency.
     for case in FOLLOW_CASES:
@@ -229,12 +238,8 @@ def build_coreaudio_driver(out):
     objects = []
     for source in (SOUND / "output.c", SOUND / "wave_file.c", SOUND / "host_output.c", SOUND / "clock_follow.c",
                    SOUND / "outputs_test.c", HERE / "coreaudio.c", HERE / "host_faults_darwin.c"):
-        flags = list(HOST)
-        if source.name == "coreaudio.c":
-            flags[flags.index("-std=c99")] = "-std=gnu11"
-            flags.append(f'-DPORT_COREAUDIO_STAND_IN="{stand_in}"')
-        objects.append(out / (source.stem + ".o"))
-        run(flags + ["-c", source, "-o", objects[-1]])
+        extra = [f'-DPORT_COREAUDIO_STAND_IN="{stand_in}"'] if source.name == "coreaudio.c" else []
+        objects.append(compile_source(source, out / (source.stem + ".o"), extra))
     program = out / "outputs_test"
     run(BASE + ["-o", program] + objects)
     silent_program(program, stand_in)
@@ -246,15 +251,16 @@ def check_stereo(p, samples):
     got = frame_numbers(samples)
     if p.returncode or "DONE" not in p.stdout:
         return f"exit {p.returncode}"
-    if got != list(range(9600)):
-        return f"{len(got)} frames of 9600, or out of order"
+    if got != list(range(BURST_FRAMES)):
+        return f"{len(got)} frames of {BURST_FRAMES}, or out of order"
 
 
 def check_six(p, samples):
-    """Check the length and the first four channels at selected frames of outputs_test.c's six-channel pattern."""
-    if p.returncode or len(samples) != 6 * 9600:
+    """Check the length and the first four channels at selected frames of outputs_test.c's six-channel pattern.
+    The stand-in also requires the requested 5.1 layout before accepting buffers."""
+    if p.returncode or len(samples) != 6 * BURST_FRAMES:
         return f"exit {p.returncode}, {len(samples)} samples"
-    for i in (0, 1, 101, 9599):
+    for i in (0, 1, 101, BURST_FRAMES - 1):
         want = (i % 7000 if i % 100 else 20000, -(i % 5000), 3 * i % 4000, 12345)
         if samples[6 * i:6 * i + 4] != want:
             return f"frame {i}: {samples[6 * i:6 * i + 6]}"
@@ -262,7 +268,7 @@ def check_six(p, samples):
 
 def check_auto_channels(p, samples):
     """Check the announced channel count and recording length on a 5.1 device."""
-    if "using 6 channels" not in p.stderr or len(samples) != 6 * 9600:
+    if "using 6 channels" not in p.stderr or len(samples) != 6 * BURST_FRAMES:
         return f"{len(samples)} samples"
 
 
@@ -273,7 +279,8 @@ def check_resumed(p, samples):
         return f"exit {p.returncode}"
     if "no sound device now" not in p.stderr or "a sound device opened" not in p.stderr:
         return "the loss or the return was not said"
-    if not got or got != sorted(set(got)) or got[-1] != 288000 - 1:
+    expected_frames = RESUME_WRITE_MS * OUTPUT_RATE // 1000
+    if not got or got != sorted(set(got)) or got[-1] != expected_frames - 1:
         return f"{len(got)} frames, last {got[-1:]}"
 
 
@@ -284,7 +291,7 @@ def check_late_device(p, samples):
 
 
 def check_silence(p, samples):
-    """Check that the driver reported the missing library and continued in silence."""
+    """Require a successful exit and at least one message about falling back to silence."""
     if p.returncode or "unavailable, using silence" not in p.stderr:
         return f"exit {p.returncode}"
 
@@ -308,14 +315,15 @@ def coreaudio():
         failed += bool(problem)
 
     print("coreaudio, stand-in:")
-    attempt("9,600 frames at once, each once and in order (stereo)", ["burst", "9600"], check_stereo)
+    attempt(f"{BURST_FRAMES:,} frames at once, each once and in order (stereo)",
+            ["burst", str(BURST_FRAMES)], check_stereo)
     attempt("a 300 ms pause of the mixer: nothing lost", ["gap"], check_stereo)
-    attempt("six channels, in order, layout tag asked for", ["six", "9600"], check_six,
+    attempt("six channels, in order, layout tag asked for", ["six", str(BURST_FRAMES)], check_six,
             HALO2_PORT_SOUND_CHANNELS="6", CA_STAND_IN_NEED_LAYOUT="1")
-    attempt("a 5.1 default device is asked and gets six", ["six", "9600"], check_auto_channels,
+    attempt("a 5.1 default device is asked and gets six", ["six", str(BURST_FRAMES)], check_auto_channels,
             CA_STAND_IN_SPEAKERS="6", HALO2_PORT_SOUND_CHANNELS="auto")
-    attempt("the device stops answering after 0.5 s: reopened, plays on", ["steps", "open", "write:6000", "close"],
-            check_resumed, CA_STAND_IN_DIE_AFTER="50")
+    attempt("the device stops answering after 0.5 s: reopened, plays on",
+            ["steps", "open", f"write:{RESUME_WRITE_MS}", "close"], check_resumed, CA_STAND_IN_DIE_AFTER="50")
     attempt("no device at the start, one a second later", ["steps", "open", "write:3000", "close"],
             check_late_device, CA_STAND_IN_ABSENT="2")
     attempt("no library: said once, silence", ["burst", "480"], check_silence,
@@ -397,11 +405,8 @@ _Static_assert(format_s16 == AV_SAMPLE_FMT_S16 && format_float == AV_SAMPLE_FMT_
                                ("TEST-ONLY host-width build, container and decoder", HOSTWIDTH, "file")):
         folder = out / mode
         folder.mkdir(exist_ok=True)
-        objects = []
-        for source in (SOUND / "music.c", SOUND / "music_linux.c", HERE / "music_probe.c"):
-            flags = HOST + extra + (["-include", HERE / "music_names.h"] if source.name == "music_linux.c" else [])
-            objects.append(folder / (source.stem + ".o"))
-            run(flags + ["-c", source, "-o", objects[-1]])
+        sources = (SOUND / "music.c", SOUND / "music_linux.c", HERE / "music_probe.c")
+        objects = [compile_source(source, folder / (source.stem + ".o"), extra) for source in sources]
         run(BASE + ["-o", folder / "probe"] + objects)
         silent_program(folder / "probe")
         env = {k: v for k, v in os.environ.items() if k != "HALO2_PORT_SOUND_MUSIC_LIBRARY"}

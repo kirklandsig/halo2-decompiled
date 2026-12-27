@@ -165,7 +165,9 @@ def pairs_by_screen(first, second, most=PAIRS_A_SCREEN):
                     paths.add(key[0])
                     picked.append(key)
         chosen[screen] = [("%s line %d" % key[:2], a[key], b[key]) for key in sorted(picked)]
-    alone = [sorted(set(k[2] for k in x) - set(k[2] for k in y)) for x, y in ((a, b), (b, a))]
+    first_screens = {screen for _, _, screen in a}
+    second_screens = {screen for _, _, screen in b}
+    alone = [sorted(first_screens - second_screens), sorted(second_screens - first_screens)]
     return chosen, alone
 
 

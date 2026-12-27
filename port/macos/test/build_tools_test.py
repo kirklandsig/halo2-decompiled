@@ -130,7 +130,8 @@ class BuildTools(unittest.TestCase):
         with ThreadPoolExecutor(1) as pool:
             missing, data, places = game.find_missing_symbols(pool, [a], [])
         self.assertEqual((missing, data), (["x"], []))
-        self.assertEqual(places["D3D__RenderState"] - places["D3D__pDevice"], 4096)
+        expected_shared_spacing_bytes = 4096
+        self.assertEqual(places["D3D__RenderState"] - places["D3D__pDevice"], expected_shared_spacing_bytes)
 
     def test_bundle_libraries(self):
         """Visit roots in stack order and copy a shared dependency just once."""

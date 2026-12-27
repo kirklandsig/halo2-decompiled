@@ -37,7 +37,7 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         DenseMap<Value *, Value *> done{};
 
         /* pointer, with the base added when it is the game's: from least up to 4 GB */
-        static Value *test(IRBuilder<NoFolder> &b, Value *pointer, uint64_t least) {
+        static Value *translate_if_in_range(IRBuilder<NoFolder> &b, Value *pointer, uint64_t least) {
             Value *value = b.CreatePtrToInt(pointer, b.getInt64Ty());
             Value *low = b.CreateICmpULT(b.CreateSub(value, b.getInt64(least)), b.getInt64(0x100000000ULL - least));
             Value *moved = b.CreateIntToPtr(b.CreateOr(value, b.getInt64(GUEST_BIAS)), pointer->getType());
@@ -82,7 +82,7 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
             } else {
                 b.SetInsertPoint(f.getEntryBlock().getFirstNonPHIOrDbgOrAlloca());
             }
-            return done[pointer] = test(b, pointer, 0);
+            return done[pointer] = translate_if_in_range(b, pointer, 0);
         }
     };
 
@@ -109,7 +109,7 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         if (isa<AllocaInst>(base) || isa<GlobalValue>(base))
             return;
         IRBuilder<NoFolder> b(&at);
-        use.set(Moved::test(b, pointer, least));
+        use.set(Moved::translate_if_in_range(b, pointer, least));
     }
 
     /* shared.h: the variable becomes the window's fixed place; the loader copies its nonzero initializer there

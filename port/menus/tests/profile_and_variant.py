@@ -22,12 +22,13 @@ from measures.layout import (
     MAP_LANGUAGE, OBJECTS, POOL_MAXIMUM, PROFILE_SIZE, RULES_DATA, RULES_OBJECTS, RULES_TAG, SCENARIO, TICKS)
 from measures.places import (
     ANY, CHOICES, NOTHING, PLACES, PLACE_GROUP, PLACE_KIND, PLACE_SECONDS, PLACE_SIZE, RESPAWN_AT, STATES_AT,
-    STATE_SIZE, respawn_seconds, wait_right)
+    STATE_SIZE, named_things, respawn_seconds, wait_right, watch_map_places)
 from measures.probe import Probe, probe_name
 from measures.profile import (
     BUTTONS_AT, FLAGS_AT, KEPT_FILE, LAYOUTS, MASK_AT, OFFLINE_AT, OUTPUT_AT, SPEEDS_ACROSS, SPEEDS_UP, SPEED_AT,
     STICKS_AT, SUBTITLES_AT, keep_profiles)
 from measures.variant import EVERY, FIELDS, NOT_OFFERED, OFFERED, SHARED, VARIANT_AT, VARIANT_SIZE, variant_values
+from measures.walking import walking_controls
 from measures.words import is_finished, measurement_faults, measurement_lines
 from runner import ROOT
 from runner.facts import EDITED_VARIANT, TAGS, TAG_DATA, TAG_SIZE, VARIANT_ENGINE
@@ -153,6 +154,14 @@ def each_gamepad_at_one_screen_is_measured_alone():
         wrong = measurement_faults(PlayedLevel(("others",), pad=pad, **asked).measure())
         assert len(wrong) == 1 and wrong[0].startswith("the others, ") and "view" in wrong[0], (pad, wrong)
         assert any(w.startswith("looks, ") for w in measurement_faults(PlayedLevel(("looks",), pad=pad).measure())), pad
+    # A walker can control a different pad from the one that issued the step.
+    level = PlayedLevel(pad=2, **asked)
+    probe = Probe(None, level.names.get, None, pad=2)
+    probe.mem = level
+    axes, jump, up = walking_controls(probe)
+    assert (axes["ahead"][0], jump, up) == ("right", "a-button", -1)
+    axes, jump, up = walking_controls(probe, 0)
+    assert (axes["ahead"][0], jump, up) == ("left", "a-button", 1)
     # each gamepad's player is held to the profile that gamepad had before
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         path = os.path.join(d, KEPT_FILE)
@@ -432,6 +441,12 @@ def the_rules_lists_keep_only_the_tag_numbers():
     game.put(level.rules + EXTRAS[0], "<I", at)
     game.put(level.rules + EXTRAS[1], "<I", at + 8)
     assert level.listed() == [0x1234, 0xffff, 0]
+    collection, entries = probe.tag(6), game.room(32)
+    game.put(collection, "<II", 2, entries)
+    game.put(entries, "<8xI12xI4x", 0xe0011234, 0xffffffff)
+    assert named_things(probe, b"chev", 6) == [0x1234, 0xffff]
+    game.put(collection, "<I", 0)
+    assert named_things(probe, b"chev", 6) == []
     assert level.extras() == [[0x1234, 0xffff], [0xffff, 0]]
     game.put(game.names[MAP_GLOBALS], "<I", 0)
     missing = Level(probe)
@@ -536,6 +551,17 @@ def every_place_holds_what_its_setting_asks():
     the_requested_objects_and_waits_are_accepted()
     a_wrong_vehicle_is_reported()
     nothing = [7] * 2 + [4] * 3 + [6] * 2
+    # A long countdown uses only the real clock, even when the level runs far ahead.
+    game = make_level_with_places(nothing, 0, ())
+    probe = Probe(None, game.names.get, None)
+    probe.mem, probe.tick = game, 0
+    places = [(0, 1, 200, None, 199)]
+    with replaced(map_places=lambda probe: places):
+        waiting = next(watch_map_places(probe))
+        probe.tick, probe.now = 300 * TICKS, 149
+        assert not waiting()
+        probe.now = 150
+        assert waiting()
     a_vehicle_in_an_empty_place_is_reported(nothing)
     the_extra_place_counts_only_when_this_game_uses_it()
     a_doubled_wait_is_reported(nothing)

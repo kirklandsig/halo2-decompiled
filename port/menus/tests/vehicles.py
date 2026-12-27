@@ -47,7 +47,8 @@ class MadeUpRoad:
         self.game = PlayedGame(engine, variant, players=1)
         self.probe = probe = Probe(None, self.game.names.get, lambda mem: None)
         self.mem, self.at, self.rules = self.game, self.game.names.get, 0x200
-        self.goes, self.left, self.missed, self.index = True, left, int(left > 0), 3
+        self.remove_old_vehicle, self.abandonment_seconds = True, left
+        self.respawn_on_destruction, self.index = int(left > 0), 3
         self.game.put(0x200 + NEAR_RULES, "<I", 0xa00)
         self.game.put(0xa00 + NEAR_BY, "<f", self.near)
         probe.mem, probe.pad_line, probe.control = self.game, self.line, lambda pad=None: (1, 0.0, 0.0)
@@ -80,7 +81,7 @@ class MadeUpRoad:
         if tick % TICKS:
             return
         off = abs(self.car[0]) if self.objects.get(self.vehicle_now) is self.car else 0
-        if self.missed:
+        if self.respawn_on_destruction:
             near = self.sits or abs(self.me[0] - self.car[0]) < self.near or off <= 10
             self.alone = 0 if near else self.alone + 1
             if self.wait >= 0 and self.alone > self.goes_after:
@@ -123,7 +124,8 @@ class MadeUpRoad:
             """The vehicle as it stood when the step first looked."""
             def __init__(this, level, index):
                 this.first, this.home = self.vehicle_now, self.home
-                for name in ("goes", "left", "missed", "index", "is_vehicle", "now"):
+                for name in ("remove_old_vehicle", "abandonment_seconds", "respawn_on_destruction",
+                             "index", "is_vehicle", "now"):
                     setattr(this, name, getattr(self, name))
         with replaced(Level=lambda probe: self, Vehicle=Stood, is_there=lambda level, index: index in self.objects,
                       sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,

@@ -442,9 +442,13 @@ def image(path, sectors, partition=0):
 
 def disc_images():
     xiso = build("xiso", (), ["app/xiso.c"], ["-Wall", "-Werror"])
-    first, second = entry(0, 7, 34, 5, b"DEFAULT.XBE"), entry(0, 0, 36, SECTOR, b"MAPS", folder=True)
+    first_file = 34, 5, b"DEFAULT.XBE"
+    second_link = len(entry(0, 0, *first_file)) // 4
+    first = entry(0, second_link, *first_file)
+    second = entry(0, 0, 36, SECTOR, b"MAPS", folder=True)
     good = {33: first + second, 34: b"hello", 35: b"abc", 36: entry(0, 0, 35, 3, b"one.map")}
-    loops = {"left": entry(7, 0, 36, SECTOR, b"MAPS", folder=True), "right": entry(0, 7, 36, SECTOR, b"MAPS", folder=True)}
+    loops = {"left": entry(second_link, 0, 36, SECTOR, b"MAPS", folder=True),
+             "right": entry(0, second_link, 36, SECTOR, b"MAPS", folder=True)}
     folder, bad = OUT / "disc", 0
 
     def copy(name):
@@ -544,20 +548,21 @@ void *__wrap_mmap(void *at, size_t size, int prot, int flags, int fd, off_t offs
 /* Refused mappings must leave the address free. Overlapping requests must leave the first user's bytes alone. */
 static void pages(void)
 {
-    unsigned physical = 0x80000001;
+    const unsigned PHYSICAL = 0x80000000u, PAGE = 0x4000, FIRST = 0x30000000u;
+    const unsigned unaligned = PHYSICAL + 1, last = PAGE - 1;
     assert(!window_pages(0, 0));
     fail_mapping = 1;
     assert(!window_pages(1, 0));
-    unsigned char *p = window_pages(16384, physical);
-    assert(p && (uint32_t)(uintptr_t)p == physical);
-    p[0] = p[16383] = 42;
-    assert(!window_pages(1, physical + 16383) && p[16383] == 42);
+    unsigned char *p = window_pages(PAGE, unaligned);
+    assert(p && (uint32_t)(uintptr_t)p == unaligned);
+    p[0] = p[last] = 42;
+    assert(!window_pages(1, unaligned + last) && p[last] == 42);
     assert(window_release(p));
-    assert(window_pages(16384, physical) == p && !p[0] && !p[16383]);
+    assert(window_pages(PAGE, unaligned) == p && !p[0] && !p[last]);
     assert(window_release(p));
     fail_mapping = 0;
     p = window_pages(1, 0);
-    assert(p && (uint32_t)(uintptr_t)p == 0x30000000 && !*p);
+    assert(p && (uint32_t)(uintptr_t)p == FIRST && !*p);
     assert(window_release(p) && !window_release(p));
 }
 
@@ -664,11 +669,12 @@ def language():
     program = build("language", (LANGUAGE,), ["host/language.c", "../runtime/console.c"],
                     ["-D__APPLE__", "-ffunction-sections", "-Wl,--gc-sections", "-I%s" % (port / "platform"), "-I%s" % (port / "runtime"),
                      "-I%s" % (port / "compat" / "not_x86"), "-include", str(port / "compat" / "not_x86" / "x86_names.h")])
-    cases = (("from the Finder the game speaks the Mac's language", {}, ("de-DE", "en-DE"), "3"),
-             ("the first of the Mac's languages that the game has", {}, ("nl-NL", "zh-Hans-NL", "de-NL"), "8"),
-             ("English when the game has none of them", {}, ("nl-NL", "sv-NL"), "1"),
-             ("English when the Mac names none", {}, (), "1"),
-             ("a terminal's locale goes before the Mac's language", {"LANG": "fr_FR.UTF-8"}, ("de-DE",), "4"))
+    german, chinese, english, french = "3", "8", "1", "4"
+    cases = (("from the Finder the game speaks the Mac's language", {}, ("de-DE", "en-DE"), german),
+             ("the first of the Mac's languages that the game has", {}, ("nl-NL", "zh-Hans-NL", "de-NL"), chinese),
+             ("English when the game has none of them", {}, ("nl-NL", "sv-NL"), english),
+             ("English when the Mac names none", {}, (), english),
+             ("a terminal's locale goes before the Mac's language", {"LANG": "fr_FR.UTF-8"}, ("de-DE",), french))
     bad = 0
     for what, settings, languages, want in cases:
         done = run(program, *languages, env=settings)

@@ -160,7 +160,8 @@ static HANDLE check_port_one_opens(void)
 static void check_device_reports_gamepad_subtype(HANDLE device)
 {
     XINPUT_CAPABILITIES capabilities;
-    expect(port_XInputGetCapabilities(device, &capabilities) == ERROR_SUCCESS && capabilities.SubType == 1, "capabilities");
+    expect(port_XInputGetCapabilities(device, &capabilities) == ERROR_SUCCESS &&
+           capabilities.SubType == XINPUT_DEVSUBTYPE_GC_GAMEPAD, "capabilities");
 }
 
 /* Check every button and stick before moving any control. */

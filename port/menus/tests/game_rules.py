@@ -363,7 +363,8 @@ def a_vehicle_driven_away_is_replaced_by_the_games_rule():
     mem.put(0x3000 + 5 * HEADER_SIZE + 8, 0x3800)
     mem.put(0x3800 + OBJECT_CARRIER, 0x90006)
     one = Vehicle(level, 2)
-    assert (one.goes, one.left, one.missed, one.home, one.first, one.now()) == (
+    assert (one.remove_old_vehicle, one.abandonment_seconds, one.respawn_on_destruction,
+            one.home, one.first, one.now()) == (
             True, 40, 1, (1.0, 2.0, 3.0), 0x70005, (0x70005, 29, 4))
     assert is_there(level, 0x70005) and not is_there(level, 0x80005) and not is_there(level, -1)
     assert sits_in(level, 0x70005) == 0x90006 and sits_in(level, -1) == -1 and seat_of(level, -1) is None
@@ -422,6 +423,11 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
     dead[5] = 1
     assert standings([even, dead], 0) == [0, 0] and standings([even, dead], 1) == [0, 1]
     assert standings([dead, even, even], 1) == [2, 0, 0]
+    for column in (2, 3, 4, 8, 9):
+        ahead = even.copy()
+        ahead[column] = 1
+        assert standings([even, ahead], 1) == [1, 0]
+        assert standings([even, ahead], 0) == ([0, 0] if column in (4, 8) else [1, 0])
     for settled, shown, right in ((0, [0, 0], True), (0, [0, 1], False), (1, [1, 0], True), (1, [0, 0], False)):
         game = PlayedGame(SLAYER, {TIME_LIMIT: 50, 0xc: settled})
         for n in (5, 6):        # (a life lost, by the player's own doing: what the game counts there)
@@ -471,6 +477,13 @@ def a_game_of_two_copies_ends_the_same_on_both():
     other = {"rounds": [{"scores": [(0, 0, 3, 1), (1, 1, 1, 0)]}]}
     assert [v[3] for v in same_end_as_others(probes[0], other)] == [False]
     assert same_end_as_others(probes[0], None) == []
+    # A later update to a score must leave the first copy's recorded rows intact.
+    shared.clear()
+    scores = [[0, 1, 8, 2]]
+    game = {"rounds": [{"scores": scores}]}
+    assert same_end_as_others(probes[0], game) == []
+    scores[0][2] += 1
+    assert [v[3] for v in same_end_as_others(probes[1], game)] == [False]
     for asked, members, hosts, comes, right in (("1 host", 1, True, 25.0, True), ("1 host", 1, False, 25.0, False),
                                                 ("2 guest", 2, False, 0.0, True), ("2", 1, True, 0.0, False),
                                                 ("1", 1, False, 60.0, True)):

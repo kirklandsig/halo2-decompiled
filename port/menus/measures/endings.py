@@ -10,6 +10,10 @@ ROUNDS = {0: 1, 1: 2, 2: 4, 3: 6}
 WINS_NEEDED = {4: 2, 5: 3, 6: 4}
 TEAM_SCORING = {0: "the sum", 1: "the least", 2: "the most"}        # game_engine_add_team_score, by setting 0x17
 
+# read_game starts each score row two words before the player's round score in s_statborg.
+ROUND_POINTS, TOTAL_POINTS, KILLS, DEATHS, ASSISTS, ROUNDS_WON = 2, 3, 4, 5, 8, 9
+END_MATCH_SECONDS = 90
+
 
 class EndedGame:
     """One of GamesSeen's games, once it is over: its variant's values, its rounds, and why each of them ended."""
@@ -180,7 +184,12 @@ def standings(table, settled):
     score TABLE: rounds won, total points plus the current round's points, and with setting 0xc (SETTLED) the lives
     taken, the fewer lives lost and the assists (game_engine_compare_player_criterion's criteria 4, 6, 7, 8 and 9).
     Players who are equal in all of them share a place."""
-    keys = [(-v[9], -(v[3] + v[2])) + ((-v[4], v[5], -v[8]) if settled else ()) for v in table]
+    keys = []
+    for row in table:
+        key = -row[ROUNDS_WON], -(row[TOTAL_POINTS] + row[ROUND_POINTS])
+        if settled:
+            key += -row[KILLS], row[DEATHS], -row[ASSISTS]
+        keys.append(key)
     return [sum(other < key for other in keys) for key in keys]
 
 
@@ -188,7 +197,7 @@ def judge_standings(game, shown):
     """{game places NAME}: the verdict on the places SHOWN, regardless of which player has each."""
     values, _ = values_of_game(game)
     want = sorted(standings(game["table"], values[0xc]))
-    deaths = ", ".join("%d taken and %d lost" % (v[4], v[5]) for v in game["table"])
+    deaths = ", ".join("%d taken and %d lost" % (row[KILLS], row[DEATHS]) for row in game["table"])
     return ("the places", "setting 0xc at %d, %s: %s" % (
         values[0xc], "ties are settled" if values[0xc] else "ties stay", " ".join(str(n + 1) for n in want)),
             "%s, with lives %s" % (" ".join(str(n + 1) for n in sorted(shown)), deaths), sorted(shown) == want)
@@ -206,9 +215,9 @@ def same_end_as_others(probe, game):
     copy asked in the past 90 seconds."""
     if not game or not game["rounds"]:
         return []
-    mine = [[i, team, score, wins] for i, team, score, wins in game["rounds"][-1].get("scores") or []]
+    mine = [list(row) for row in game["rounds"][-1].get("scores") or []]
     said = probe.shared.setdefault("ends", [])
-    others = [e for e in said if e[0] is not probe and time.time() - e[1] < 90]
+    others = [e for e in said if e[0] is not probe and time.time() - e[1] < END_MATCH_SECONDS]
     said.append((probe, time.time(), mine))
     if not others:
         return []

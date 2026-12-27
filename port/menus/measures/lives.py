@@ -97,11 +97,13 @@ def judge_active(game, deaths, values, teams):
     died before it goes first."""
     out, looks = [], [(tick, players, places_of(players, values, teams)) for tick, _, players in game["alive"]]
 
-    def play(players, side):
-        return sum(on for of, _, on in players if side in (None, of))
+    def active_count(players, side):
+        """Count occupied places on this side, or across all players without teams."""
+        return sum(active for player_side, _, active in players if side in (None, player_side))
+
     for side, most in sorted(looks[-1][2].items(), key=str):
-        grew = [play(b, side) for (_, a, _), (_, b, caps) in zip(looks, looks[1:])
-                if side in caps and play(b, side) > play(a, side)]
+        grew = [active_count(b, side) for (_, a, _), (_, b, caps) in zip(looks, looks[1:])
+                if side in caps and active_count(b, side) > active_count(a, side)]
         side_deaths = [d for d in deaths if side in (None, d["team"])]
         delayed_count, wrong = 0, []
         for d in side_deaths:
@@ -109,10 +111,10 @@ def judge_active(game, deaths, values, teams):
             ticks_with_room = 0
             for (tick, players, caps), after in zip(looks, [look[0] for look in looks[1:]] + [end]):
                 died = dict((o["player"], o["tick"]) for o in deaths if o["tick"] <= tick)
-                players_ahead = [i for of, i, on in players
-                                 if not on and i != d["player"] and side in (None, of)
+                players_ahead = [i for player_side, i, active in players
+                                 if not active and i != d["player"] and side in (None, player_side)
                                  and (died.get(i, -1), i) < (d["tick"], d["player"])]
-                if side not in caps or play(players, side) + len(players_ahead) < caps[side]:
+                if side not in caps or active_count(players, side) + len(players_ahead) < caps[side]:
                     ticks_with_room += max(0, min(after, end) - max(tick, d["tick"]))
             if end - d["tick"] > d["asked"] + BACK_SLACK:
                 delayed_count += 1
