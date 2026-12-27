@@ -338,7 +338,7 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 }
 
  // Return true if the turn counts as clear, even when one side is blocked.
- // Without a known sector the turn counts as clear. Each blocked side reduces the score.
+ // Without a known sector (a patch of drivable ground) the turn counts as clear. Each blocked side reduces the score.
  // A blocked center or two blocked sides return false and limit the arc to the blocked step
  // without changing its exit direction. An obstacle overlap can also reduce the score and return false.
 // @retail 0x299460
@@ -392,15 +392,14 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	if (middle_sector != NONE)
 	{
 		// Trace sideways first to find the starting sector and available clearance on each side.
-		// Both trace records have the same sector_index field. The casts below read
-		// the sector where each trace ends so the next step can start there.
+		// Each step starts in the sector where the preceding trace ended.
 		s_path_trace_result left_trace, right_trace, middle_trace;
 		path_trace_sectors(pathfinding_get_active_table(), path_position, middle_sector, NONE,
 			&trace_direction, clearance, NULL, &left_trace);
-		long left_sector = ((s_sector_trace_result *)&left_trace)->sector_index;
+		long left_sector = left_trace.sector_index;
 		path_trace_sectors(pathfinding_get_active_table(), path_position, middle_sector, NONE,
 			&right, clearance, NULL, &right_trace);
-		long right_sector = ((s_sector_trace_result *)&right_trace)->sector_index;
+		long right_sector = right_trace.sector_index;
 		point2f left_offset, right_offset, middle_offset;
 		if (turn->uses_left_circle)
 		{
@@ -431,7 +430,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 			&trace_direction.xy, (point2f *)&right_point);
 		right_point.z = path_position->z;
 
-		// Advance all three points together, shortening the final step to end on the exit.
+		// All three points advance by up to 45 degrees per step. The last step ends at the exit.
 		short step_count = (short)ceil(fabs(turn->arc_angle) * k_turn_steps_per_radian);
 		real angle_cosine;
 		point2f rotated;
@@ -462,21 +461,21 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 				left_blocked = path_trace_sectors(pathfinding_get_active_table(), &left_point, left_sector, NONE,
 					&trace_direction, left_distance, NULL, &left_trace);
 				if (!left_blocked)
-					left_sector = ((s_sector_trace_result *)&left_trace)->sector_index;
+					left_sector = left_trace.sector_index;
 				else
 					turn->score *= k_turn_blocked_side_multiplier;
 			}
 			bool middle_blocked = path_trace_sectors(pathfinding_get_active_table(), &middle_point, middle_sector, NONE,
 				&trace_direction, middle_distance, NULL, &middle_trace);
 			if (!middle_blocked)
-				middle_sector = ((s_sector_trace_result *)&middle_trace)->sector_index;
+				middle_sector = middle_trace.sector_index;
 			if (!right_blocked)
 			{
 				real right_distance = point3d_distance(&right_point, &next_right_point);
 				right_blocked = path_trace_sectors(pathfinding_get_active_table(), &right_point, right_sector, NONE,
 					&trace_direction, right_distance, NULL, &right_trace);
 				if (!right_blocked)
-					right_sector = ((s_sector_trace_result *)&right_trace)->sector_index;
+					right_sector = right_trace.sector_index;
 				else
 					turn->score *= k_turn_blocked_side_multiplier;
 			}

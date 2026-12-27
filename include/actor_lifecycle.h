@@ -1,5 +1,6 @@
 /* Create actors, update them each tick and remove them on death.
    Actors start at squad placements or take over existing units.
+   Nearby actors on the same team form a clump and share sightings.
    Search for nearby actors and handle damage, impulses, weapon trades and attached projectiles.
    A death can leave equipment or spawn another actor. */
 
@@ -30,7 +31,7 @@ struct s_actor_spawn_placement
 	s_actor_spawn_placement();
 	volatile long location_name;
 	point3f position;
-	short output_index; /* Path node, or NONE for world coordinates. */
+	short binding_index; /* Identifies the object node for this position, or NONE for world coordinates. */
 	byte unknown12[2];
 	union
 	{

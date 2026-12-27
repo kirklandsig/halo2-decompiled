@@ -639,6 +639,7 @@ PRIVATE __forceinline s_actor_view *clump_next_actor(s_iterator *iterator)
 	return actor;
 }
 
+// Adds one member's position to the sum used to find the clump center.
 PRIVATE __forceinline void clump_add_position(point3f const *position, point3f const *sum, point3f *result)
 {
 	result->x = position->x + sum->x;
@@ -982,6 +983,7 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 				}
 			case _object_kind_biped:
 				{
+					// The slot view omits the flags. Scoring reads the low byte of the word containing body_depleted.
 					bool body_depleted = (bool)((((s_object_common_datum *)object)->vitality_flags >> _prop_body_depleted_bit) & 1);
 					bool player_controlled = false;
 					short team;
@@ -1045,7 +1047,7 @@ short clump_score_prop_candidate(long object_index, s_clump const *clump, long p
 						(s_projectile_definition const *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 					if (definition->hazard_radius > 0.0f &&
 						(object->parent_index == NONE ||
-						(bool)((((s_projectile *)object)->projectile.flags >> _projectile_timer_started_bit) & 1)))
+						(bool)((s_projectile *)object)->flags.timer_started))
 					{
 						priority = k_prop_high_priority;
 						type = _prop_projectile;
@@ -1584,7 +1586,7 @@ long clump_classify_side_losses(long clump_index)
 		if ((short)other_side == (short)side)
 		{
 			state.members += other->member_count;
-			state.casualties += (short)other->casualty_count;
+			state.casualties += other->signed_casualty_count;
 		}
 	}
 	if (state.members * k_light_loss_fraction > state.casualties)
@@ -1810,18 +1812,18 @@ void clump_merge_knowledge(long destination_index, long source_index)
 			long index = *cursor;
 			if (index != NONE && (index & k_record_pool_index_mask) < g_props->high_water_index)
 			{
-				s_prop_copy_view *copy = (s_prop_copy_view *)(g_props->data +
+				s_prop_copy_view *source_prop = (s_prop_copy_view *)(g_props->data +
 					g_props->size * (index & k_record_pool_index_mask));
-				if (copy->salt && copy->salt == (index >> k_record_pool_salt_shift))
+				if (source_prop->salt && source_prop->salt == (index >> k_record_pool_salt_shift))
 				{
-					long object_index = copy->object_index;
+					long object_index = source_prop->object_index;
 					if (object_try_get(object_index, (dword)NONE))
 					{
 						long object_slot = object_index & k_record_pool_index_mask;
 						if (g_object_search_marks.marks[object_slot] != g_object_search_marks.stamp)
 						{
 							g_object_search_marks.marks[object_slot] = g_object_search_marks.stamp;
-							long added = clump_prop_clone(destination, copy);
+							long added = clump_prop_clone(destination, source_prop);
 							if (added != NONE)
 								clump_share_object_with_members(destination, added);
 						}
@@ -2152,12 +2154,12 @@ void clump_refresh_prop_states(long clump_index)
 	while ((prop = clump_next_prop(&iterator)) != NULL)
 	{
 		long object_index = prop->object_index;
-		s_object *object = object_try_get(object_index, k_object_unit_mask);
+		s_unit_record *object = (s_unit_record *)object_try_get(object_index, k_object_unit_mask);
 		if (object)
 		{
-			prop->ignored_flag = (bool)((((s_unit_record *)object)->state_flags >> _unit_ignored_by_ai_bit) & 1);
+			prop->ignored_flag = (bool)((object->state_flags >> _unit_ignored_by_ai_bit) & 1);
 			if (prop->is_hostile)
-				prop->state.has_target_priority_bonus = (bool)((((s_unit_record *)object)->state_flags >> _unit_target_priority_bonus_bit) & 1);
+				prop->state.has_target_priority_bonus = (bool)((object->state_flags >> _unit_target_priority_bonus_bit) & 1);
 		}
 		if (g_ai_prop_types_table[prop->type].observation_mode == _prop_shared_observation && prop->awareness_state == _prop_perceived)
 			prop_state_update_from_object(&prop->state, object_index, NONE, NULL);
@@ -2258,10 +2260,10 @@ void clump_update_prop_list(long clump_index)
 	iterator.flags = 0;
 	iterator.index = 0;
 	iterator.object_index = NONE;
-	s_slot_object_view *object;
-	while ((object = (s_slot_object_view *)object_advance_walk(&iterator)) != NULL)
+	s_object_common_datum *object;
+	while ((object = (s_object_common_datum *)object_advance_walk(&iterator)) != NULL)
 	{
-		short cluster = ((s_object_common_datum *)object)->location.cluster_index;
+		short cluster = object->location.cluster_index;
 #if GAME_BUILD
 		// For NONE the console reads the high bit of the iterator signature just before the mask.
 		// Include those objects explicitly on the PC.

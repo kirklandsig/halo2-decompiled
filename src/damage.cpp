@@ -2540,8 +2540,8 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 		damage_destroy_permutation_children(object_index, parent_marker_name);
 }
 
-struct s_ai_scale_source;
-bool ai_scale_outgoing_damage(long actor_index, real *damage, s_ai_scale_source const *source);
+bool ai_scale_outgoing_damage(
+	long actor_index, real *damage, s_damage_event const *source);
 real game_engine_damage_scale_between_players(long player_index, long other_index);
 bool bit_vector_has_bit(const dword *flags, long bit);
 
@@ -2593,7 +2593,7 @@ real damage_calculate_base_amount(s_damage_event *event, byte const *definition_
 			if (owner->gunner_index != NONE)
 				owner = (s_unit_record *)DAMAGE_OBJECT(owner->gunner_index);
 			if (owner->actor_index != NONE)
-				ai_scale_outgoing_damage(owner->actor_index, &damage, (s_ai_scale_source const *)event);
+				ai_scale_outgoing_damage(owner->actor_index, &damage, event);
 
 			if (g_current_game->game_type == _game_state_campaign)
 			{

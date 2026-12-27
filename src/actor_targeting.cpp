@@ -76,10 +76,10 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 	real *flight_time_out, real *distance_out, real *speed_out, bool *is_linear_out)
 {
 	long definition_index = moving_object_get(weapon_index)->tag_index;
-	s_character_weapon_settings *ranges =
+	s_character_weapon_settings *weapon_settings =
 		(s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, definition_index);
 	bool result = false;
-	if (ranges)
+	if (weapon_settings)
 	{
 		real time_scale = 0.0f;
 		bool use_time_scale = false;
@@ -93,17 +93,17 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 				TAG_GET(s_projectile_definition, barrel->projectile_definition_index)->gravity_scale > 0.0f)
 			{
 				real distance = distance3d(origin, target);
-				real far_scale = 1.0f - (0.0f > ranges->aim_maximum_fraction ? 0.0f :
-					ranges->aim_maximum_fraction > 1.0f ? 1.0f : ranges->aim_maximum_fraction);
-				real near_scale = 1.0f - (0.0f > ranges->aim_minimum_fraction ? 0.0f :
-					ranges->aim_minimum_fraction > 1.0f ? 1.0f : ranges->aim_minimum_fraction);
-				if (distance >= ranges->aim_maximum_distance)
+				real far_scale = 1.0f - (0.0f > weapon_settings->aim_maximum_fraction ? 0.0f :
+					weapon_settings->aim_maximum_fraction > 1.0f ? 1.0f : weapon_settings->aim_maximum_fraction);
+				real near_scale = 1.0f - (0.0f > weapon_settings->aim_minimum_fraction ? 0.0f :
+					weapon_settings->aim_minimum_fraction > 1.0f ? 1.0f : weapon_settings->aim_minimum_fraction);
+				if (distance >= weapon_settings->aim_maximum_distance)
 					time_scale = far_scale;
-				else if (ranges->aim_minimum_distance >= distance)
+				else if (weapon_settings->aim_minimum_distance >= distance)
 					time_scale = near_scale;
 				else
-					time_scale = (distance - ranges->aim_minimum_distance) * (far_scale - near_scale) /
-						(ranges->aim_maximum_distance - ranges->aim_minimum_distance) + near_scale;
+					time_scale = (distance - weapon_settings->aim_minimum_distance) * (far_scale - near_scale) /
+						(weapon_settings->aim_maximum_distance - weapon_settings->aim_minimum_distance) + near_scale;
 				use_time_scale = true;
 			}
 			else if (actor->vehicle_index == NONE)
@@ -221,6 +221,7 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 				// The node lookup stays in place for inlining. Both tests take the full prop reference.
 				s_prop_datum *node = (s_prop_datum *)prop_node_get(prop_ref_index);
 				s_actor_object_observation *state = prop_state_get_from_ref(node);
+				// The expanded lookup preserves the original code for the hostility test.
 				s_ai_prop *prop = (s_ai_prop *)(g_props->data +
 					(node->prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 
@@ -262,6 +263,7 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 #pragma inline_depth(0)
 	actor_radius_iterator_initialize(&request, actor->team, point, _actor_radius_all, radius);
 #pragma inline_depth()
+	// The full actor record gives the team and swarm index for each nearby actor.
 	s_actor_view *other = (s_actor_view *)actor_find_next_nearby(&request);
 	while (other)
 	{

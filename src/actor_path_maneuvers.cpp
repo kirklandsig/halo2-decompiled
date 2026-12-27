@@ -82,7 +82,7 @@ enum
 	_animation_dive_right = 0xa000013,
 	_impulse_blend_short = 1,
 	_impulse_blend_long = 2,
-	_unit_variant_2 = 2,
+	_perch_variant_2 = 2,
 	k_pose_start_lookup_flags = 3,
 	_unit_mode_ignores_facing = 0x6000084,
 	_animation_mode_retreat = 0x4000089
@@ -117,8 +117,9 @@ enum
 #define k_direct_perch_forward_distance 1.2f
 #define k_perch_clearance_squared 0.1f
 
-// Tests whether a ground actor can evade across walkable sectors. If that fails and vertical_distance
-// is positive, try a horizontal trace through open space and a drop at its far end.
+// Tests whether a ground actor can evade across walkable sectors (patches of ground).
+// If that fails and vertical_distance is positive, a second test traces a horizontal line
+// through open space and checks the drop at its far end.
 // A clear horizontal trace sets vertical_out even if the drop finds no ground within vertical_distance.
 // FLT_MAX skips only the downward trace. Flying actors return false.
 // @retail 0x1f5110
@@ -145,7 +146,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 			long sector = actor->sector_index;
 			// The sector trace stores both indices in the caller's result buffer.
 			if (!path_trace_sectors(pathfinding, &actor->path_location.point, sector,
-				NONE, &local, distance, NULL, trace) && ((s_sector_trace_result *)trace)->sector_index != NONE)
+				NONE, &local, distance, NULL, trace) && trace->sector_index != NONE)
 			{
 				result = true;
 				goto done;
@@ -561,7 +562,7 @@ bool actor_approach_perch(long actor_index, vector3f *facing, short *movement_ax
 			s_unit_request request;
 
 			request.type = _unit_request_perch_pose;
-			request.perch_pose.animation_variant = _unit_variant_2;
+			request.perch_pose.animation_variant = _perch_variant_2;
 			request.perch_pose.point = target;
 			if (!path_node_vector_to_world(actor->perch_target.binding_index, &actor->perch_normal, &request.perch_pose.facing))
 				request.perch_pose.facing = actor->perch_normal;
@@ -1052,7 +1053,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 			{
 				s_unit_request request;
 				request.type = _unit_request_perch_pose;
-				request.perch_pose.animation_variant = _unit_variant_2;
+				request.perch_pose.animation_variant = _perch_variant_2;
 				request.perch_pose.point = position;
 				request.perch_pose.facing = facing;
 				unit_request_dispatch(unit_index, &request);
@@ -1365,11 +1366,12 @@ PRIVATE inline real movement_normalize2d(point2f *direction)
 }
 
 // Returns the steering adjustment in radians for leaving the last waypoint (type 0) or an earlier
-// one (type 1) along facing. A left turn gives a negative angle. A blocked approach or a forward
-// distance of at most 0.11 turn radii to the adjusted point gives zero.
+// one (type 1). The outgoing direction is the final facing or the heading of the next segment.
+// A left turn gives a negative angle. A blocked approach or a forward distance of at most
+// 0.11 turn radii to the adjusted point gives zero.
 // @retail 0x1f99d0
 real actor_get_turn_adjustment(long actor_index, long object_index, short turn_type, point2f const *target,
-	point2f const *origin, point2f const *facing, s_obstacle_list const *obstacles)
+	point2f const *origin, point2f const *outgoing_direction, s_obstacle_list const *obstacles)
 {
 	/* The extra reference matches the original's code. */
 	point2f const *const *origin_reference = &origin;
@@ -1383,13 +1385,13 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short turn_t
 	movement_normalize2d(&direction);
 	vector2f side = { 0.0f - direction.y, direction.x };
 	// The steering inputs store horizontal vectors as pairs of point coordinates.
-	bool left = dot_product2d((vector2f const *)facing, &side) > 0.0f;
+	bool left = dot_product2d((vector2f const *)outgoing_direction, &side) > 0.0f;
 	point2f center;
 
 	// Place the turn center on the inside of the bend.
 	if (turn_type == _turn_at_destination)
 	{
-		vector2f perpendicular = { 0.0f - facing->y, facing->x };
+		vector2f perpendicular = { 0.0f - outgoing_direction->y, outgoing_direction->x };
 		if (left)
 			point_along_vector2d(target, &perpendicular, radius, &center);
 		else
@@ -1398,7 +1400,7 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short turn_t
 	else if (turn_type == _turn_at_intermediate_point)
 	{
 		point2f difference;
-		vector2d_from_points2d(facing, &direction, &difference);
+		vector2d_from_points2d(outgoing_direction, &direction, &difference);
 		normalize2d(&difference);
 		point_along_vector2d(target, (vector2f const *)&difference, -radius, &center);
 	}

@@ -245,8 +245,8 @@ PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 {
 	bool result = true;
 	s_actor_view *actor = actor_get(actor_index);
-	s_prop_node_view *node = prop_node_get(actor->target_prop_ref_index);
-	s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
+	s_prop_datum *node = (s_prop_datum *)prop_node_get(actor->target_prop_ref_index); // Node lookup retained for inlining.
+	s_actor_object_observation *state = prop_state_get_from_ref(node); // Takes the full prop reference.
 	if (state->vehicle_index != NONE)
 		return true;
 	s_ai_prop *prop = prop_get(node->prop_index);

@@ -1261,7 +1261,7 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 	bool cleanup_eligible = false;
 	s_actor_spawn_placement placement;
 	placement.position = *point;
-	placement.output_index = NONE;
+	placement.binding_index = NONE;
 	placement.yaw = 0.0f;
 	placement.pitch = 0.0f;
 	// The throw flag launches swarm creatures upward in random directions.

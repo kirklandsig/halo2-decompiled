@@ -97,7 +97,8 @@ bool __fastcall actor_request_animation(long actor_index, long animation, long c
 bool __fastcall actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction);
 
 /* Return whether the unit accepted a peek from cover. It must be free to act and within squared
-   distance 0.5 of point. With face_prop, facing must be within 45 degrees of the horizontal direction to the prop. */
+   distance 0.5 of point. With face_prop, facing must be within 45 degrees of the horizontal direction to the prop
+   (the object the actor tracks). */
 bool __fastcall actor_request_cover_pose(
 	long actor_index, short cover_mode, s_path_node_position const *point, bool face_prop,
 	vector3f const *facing);
@@ -167,10 +168,11 @@ bool __stdcall actor_try_obstacle_transition(
 	vector3f *movement_out);
 
 /* Return the steering correction in radians, negative to the left, for the destination (type 0)
-   or an intermediate waypoint (type 1). A blocked approach or too little forward clearance gives zero. */
+   or an intermediate waypoint (type 1). The outgoing direction gives the final facing or the heading
+   of the next segment. A blocked approach or too little forward clearance gives zero. */
 real __fastcall actor_get_turn_adjustment(
 	long actor_index, long object_index, short turn_type, point2f const *target, point2f const *origin,
-	point2f const *facing, s_obstacle_list const *obstacles);
+	point2f const *outgoing_direction, s_obstacle_list const *obstacles);
 
 /* Return true if the actor has a clear approach from within 3.5 units of the perch
    and more than 1.2 units in front of it.

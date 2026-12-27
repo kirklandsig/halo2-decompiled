@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* path_build_flight_route first tries a straight flight to the destination or to the start
    of a perch or landing animation. If the way is blocked, path_find_firing_position_detour
-   looks for a route through flight points linked to the firing area. */
+   looks for a route through flight points linked to the firing area.
+   A node binding ties a point to a moving object. Unbound points use world coordinates. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -35,7 +36,7 @@ enum
 
 #define k_perch_approach_distance 1.5f
 
-// Flight writes the start point and output index separately. s_path_result_view writes the whole node.
+// Flight writes the start point and its node binding separately. s_path_result_view writes the whole node.
 // Like s_actor_move_request, this view starts at s_actor_view::has_valid_path.
 struct s_flight_path_result
 {
@@ -45,7 +46,7 @@ struct s_flight_path_result
 	long path_destination_sector_index;
 	real path_destination_gap;
 	point3f path_start;
-	short path_start_output_index;
+	short path_start_binding_index;
 	byte unknown2a[2];
 	bool is_path_complete;
 	char path_count;
@@ -74,6 +75,7 @@ PRIVATE __forceinline real path_waypoint_distance_squared(point3f const *from, p
 	return offset_x * offset_x + (offset_y * offset_y + offset_z * offset_z);
 }
 
+// Sets a waypoint in world coordinates with no node binding, surface or sector.
 PRIVATE __forceinline void path_initialize_world_step(s_actor_point_entry *step, point3f const *position)
 {
 	step->type = NONE;
@@ -84,6 +86,7 @@ PRIVATE __forceinline void path_initialize_world_step(s_actor_point_entry *step,
 	step->unused_step_value = 0;
 }
 
+// Returns the straight-line distance between waypoints in world units.
 PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f const *from)
 {
 	real offset_x = to->x - from->x;
@@ -110,6 +113,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 	// Only a fixed firing position in this structure can use the area links.
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	s_firing_position_flight_tables *flight_block = NULL;
+	// The flight tables occupy part of the structure's pathfinding data.
 	if (structure->pathfinding_count > 0)
 		flight_block = (s_firing_position_flight_tables *)structure->pathfinding;
 	if (flight_block && flight_block->flight_table_count > 0 &&
@@ -399,7 +403,7 @@ plan_route:
 		final_position = final_point.point;
 	route->path_start = *start_position;
 	route->path_destination = final_point;
-	route->path_start_output_index = NONE;
+	route->path_start_binding_index = NONE;
 	route->path_destination_sector_index = NONE;
 	route->path_index = 0;
 	route->path_destination_gap = 0.0f;
@@ -469,8 +473,8 @@ plan_route:
 	if (!is_found)
 	{
 		// Clearing the route clears this mask too, so each failed flight leaves it at one as in the original.
-		short *path_exclusion_mask = (short *)(g_actors->data + (actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view) +
-			(long)offsetof(s_actor_view, path_exclusion_mask));
+		short *path_exclusion_mask = &((s_actor_view *)(g_actors->data +
+			(actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view)))->path_exclusion_mask;
 		if (++*path_exclusion_mask > k_last_path_exclusion_mask)
 			*path_exclusion_mask = 0;
 	}

@@ -420,7 +420,8 @@ void actor_on_prop_removed(long actor_index, long prop_ref_index)
 	}
 }
 
-/* Keeps the loaded section of the level (BSP) but clears the leaf and cluster within it. */
+/* Clears the location within the loaded section of the level (BSP). The leaf identifies a
+   region of space and the cluster groups leaves for visibility tests. The BSP index stays current. */
 PRIVATE inline void location_make_empty(s_location *location)
 {
 	location->leaf_index = NONE;
@@ -459,7 +460,7 @@ void actor_clear_bsp_locations(long actor_index)
 		s_actor_object_observation *prop_block = prop_state_get_from_ref(prop);
 #pragma inline_depth()
 		// prop_node_view calls prop_view_get_from_node through the behavior's partial view.
-		// Cast back to the full tracking record for the search fields below.
+		// The wrapper preserves the original inlining. The full tracking view has the search fields.
 		s_prop_tracking_view *view = (s_prop_tracking_view *)prop_node_view((s_prop_node_view *)prop);
 		location_make_empty(&prop_block->location);
 		prop_block->sector_index = NONE;
@@ -731,7 +732,7 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 				if (entry)
 					entry_team = entry->team;
 			}
-			// The unit's team is read as a 16-bit value to match the original's code.
+			// Byte addressing keeps the original 16-bit read of unit->team.
 			short unit_team;
 			if (entry_team != k_actor_team_unspecified)
 				actor_assign_allegiance(actor_index, entry_team);
@@ -805,7 +806,7 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 				if (entry)
 					entry_team = entry->team;
 			}
-			// The unit's team is read as a 16-bit value to match the original's code.
+			// Byte addressing keeps the original 16-bit read of unit->team.
 			short unit_team;
 			if (entry_team != k_actor_team_unspecified)
 				actor_assign_allegiance(actor_index, entry_team);

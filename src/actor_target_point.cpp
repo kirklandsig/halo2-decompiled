@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Find where an actor aims at a prop, an object or swarm it knows about.
-   Use a marker on the current target or the stored torso position. */
+   Use a marker on the current target or the stored torso position.
+   A node binding lets the aim point move with an object such as a lift. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -34,11 +35,11 @@ bool actor_get_prop_aim_point(long actor_index, long prop_ref_index, point3f *wo
 	s_actor_view *actor = actor_get(actor_index);
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	s_actor_object_observation *observation = prop_state_get_from_ref(datum);
-	short path_output_index = NONE;
+	short path_binding_index = NONE;
 	if (*path_point_reference)
 	{
 		prop_update_path_location(prop_ref_index);
-		path_output_index = observation->output_index;
+		path_binding_index = observation->output_index;
 	}
 
 	point3f aim_point;
@@ -62,9 +63,9 @@ bool actor_get_prop_aim_point(long actor_index, long prop_ref_index, point3f *wo
 	if (*path_point_reference)
 	{
 		result = false;
-		if (path_node_point_from_world((short)path_output_index, &aim_point, &(*path_point_reference)->point))
+		if (path_node_point_from_world((short)path_binding_index, &aim_point, &(*path_point_reference)->point))
 		{
-			(*path_point_reference)->binding_index = (short)path_output_index;
+			(*path_point_reference)->binding_index = (short)path_binding_index;
 			result = true;
 		}
 	}

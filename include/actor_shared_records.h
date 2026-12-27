@@ -30,9 +30,9 @@ struct s_firing_position_search
 	short type;
 	byte unknown02[0x14 - 0x2];
 	bool allows_flagged_positions;
-	byte unknown15[0x19 - 0x15];
-	bool unknown19; /* The scoring view uses this byte as the second byte of the real travel_score_range at 0x18. */
-	byte unknown1a[0x59 - 0x1a];
+	byte unknown15[0x18 - 0x15];
+	real travel_score_range; /* The search sets the default travel limit in world units before scoring. */
+	byte unknown1c[0x59 - 0x1c];
 	bool allows_perches;
 	byte unknown5a[0x64 - 0x5a];
 	s_object_marker *cover_markers;
@@ -49,6 +49,7 @@ struct s_firing_position_search
 	byte unknown6a0[0x758 - 0x6a0];
 };
 CHECK_SIZE(s_firing_position_search, 0x758);
+CHECK_OFFSET(s_firing_position_search, travel_score_range, 0x18);
 CHECK_OFFSET(s_firing_position_search, cover_markers, 0x64);
 CHECK_OFFSET(s_firing_position_search, uses_flag_bonus, 0x698);
 CHECK_OFFSET(s_firing_position_search, preferred_flags, 0x69a);

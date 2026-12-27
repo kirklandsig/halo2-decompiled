@@ -1330,7 +1330,7 @@ s_actor_spawn_placement::s_actor_spawn_placement() : location_name(0)
 	// The constructor uses a separate pointer and clears volatile location_name twice to match the original's code.
 	s_actor_spawn_placement *state = this;
 	reset_actor_position(state);
-	state->output_index = NONE;
+	state->binding_index = NONE;
 	state->yaw = 0.0f;
 	state->pitch = 0.0f;
 	state->flags = 0;

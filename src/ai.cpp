@@ -4,11 +4,12 @@
    Nearby teammates form a clump and share records of known objects called props.
    The game asks the AI who caused damage, whether a friend blocks a shot, whether an enemy prevents a checkpoint
    or respawn and which actors and squads to discard. Effects can request a swarm.
-   The AI also handles seat changes, projectile impacts and changes of allegiance.
+   The AI also scales outgoing damage and handles seat changes, projectile impacts and changes of allegiance.
    See ai_scratch_buffer_get for how the AI borrows temporary memory from visibility and physics. */
 
 #include "ai.h"
 #include "damage.h"
+#include "damage_event.h"
 #include "ai_projectile_clearance.h"
 #include "actor_movement.h"
 #include "actor_movement_goals.h"
@@ -18,6 +19,7 @@
 #include "player_datum.h"
 #include "layout_checks.h"
 #include "object_kinds.h"
+#include "string_handles.h"
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
@@ -50,6 +52,7 @@
 #include "ai_direction_tables.h"
 #include "actor_behavior_choice.h"
 #include "flock_cleanup.h"
+#include "scenario_flocks.h"
 #include "unit_requests.h"
 #include "havok_memory_pools.h"
 #include "array_sort.h"
@@ -100,7 +103,7 @@ enum
 	k_maximum_dynamic_firing_points = 15,
 	k_ai_scene_started_flags_size = 0x10,
 	k_maximum_flocks = 10,
-	k_flock_record_size = 0x28,
+	k_flock_record_size = (long)sizeof(s_flock),
 	k_ai_player_slot_count = 2,
 	k_actor_initial_vehicle_exit_seconds = 10,
 	_character_flying_bit = 1
@@ -434,18 +437,12 @@ long ai_resolve_vehicle_parent(long object_index)
 	return parent_index;
 }
 
-// Read only the low byte of the damage event flags.
-struct s_ai_scale_source
-{
-	byte unknown00[4];
-	byte flags;
-};
-CHECK_OFFSET(s_ai_scale_source, flags, 4);
+CHECK_OFFSET(s_damage_event, flag_bytes, 4);
 
 // Returns true if it multiplies the damage by the actor's outgoing_damage_scale.
-// The scale must be positive and the damage source must allow actor scaling.
+// The scale must be positive and the low byte of the damage event flags must allow actor scaling.
 // @retail 0x1c8440
-bool ai_scale_outgoing_damage(long actor_index, real *damage, s_ai_scale_source const *source)
+bool ai_scale_outgoing_damage(long actor_index, real *damage, s_damage_event const *source)
 {
 	bool result = false;
 
@@ -453,7 +450,7 @@ bool ai_scale_outgoing_damage(long actor_index, real *damage, s_ai_scale_source 
 	{
 		s_actor_view *actor = actor_get(actor_index);
 
-		if ((source->flags & k_damage_scale_for_actor) && actor->outgoing_damage_scale > 0.0f)
+		if ((source->flag_bytes[0] & k_damage_scale_for_actor) && actor->outgoing_damage_scale > 0.0f)
 		{
 			*damage *= actor->outgoing_damage_scale;
 			result = true;
@@ -769,7 +766,8 @@ PRIVATE __forceinline s_squad_datum *ai_importance_squad_iterator_next(s_squad_p
 	return squad;
 }
 
-// Lists up to 256 sleeping unassigned actors and inactive squads with units for garbage_remove_next_ai_entry.
+// Lists sleeping unassigned actors and inactive squads with units for garbage_remove_next_ai_entry.
+// The list holds up to 256 entries.
 // Only entries with a recorded time qualify. The oldest times come first, using the last sleep time
 // for actors and the last wake time for squads.
 // @retail 0x1c8700
@@ -884,6 +882,7 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	{
 		datum = data->data + data->size * index;
 		iterator->index = index;
+		// The salt in the slot header distinguishes successive occupants of this index.
 		iterator->datum_index = (((s_record_pool_slot *)datum)->salt << k_record_pool_salt_shift) | index;
 	}
 	else
@@ -1085,6 +1084,7 @@ void ai_reset_map_state(void)
 		memset(g_ai_scene_started_flags, 0, k_ai_scene_started_flags_size);
 		ai_pool_reset(g_ai_flock_pool);
 		ai_assault_reset();
+		// The projectile history is a circular list. Its tail and head both start at event zero.
 		// Byte addressing keeps the two cursor stores before the bulk clear.
 		*(short *)((byte *)g_ai_shared_state + (long)offsetof(s_ai_globals, projectile_history.tail_index)) = 0;
 		*(short *)((byte *)g_ai_shared_state + (long)offsetof(s_ai_globals, projectile_history.head_index)) = 0;
@@ -1270,7 +1270,7 @@ long __stdcall actor_create(long definition_index)
 			// Start with an empty stack so the root can choose its first child.
 			memset(actor->slots, 0, sizeof(actor->slots));
 			// Empty slots use NONE for both the behavior type and its start tick.
-			// The loop writes each slot's start tick by byte offset to match the original's code.
+			// The byte offset for actor->slots[slot_index].time matches the original's code.
 			long slot_index = 0;
 			do
 			{
@@ -1305,8 +1305,6 @@ long __stdcall actor_create(long definition_index)
 			while (memory_index < (long)NUMBEROF(actor->joint_invitations));
 
 			// Start on foot with no script, vehicle or planned route.
-// The bulk clear resets threat levels, firing-line flags and timers, broken-surface
-// crossing permissions and the vehicle charge time. The charge time then gets NONE.
 			actor->first_command_script_index = NONE;
 			actor->active_command_script_index = NONE;
 			actor->path_location.sector_index = NONE;
@@ -1317,7 +1315,9 @@ long __stdcall actor_create(long definition_index)
 			actor->is_gunner = 0;
 			actor->is_passenger = 0;
 			actor->steering_mode = _actor_steer_unit;
-			memset((byte *)actor + (long)offsetof(s_actor_view, felt_threat), 0,
+			// The bulk clear resets threat levels, firing-line flags and timers, broken-surface
+			// crossing permissions and the vehicle charge time. The charge time then gets NONE.
+			memset(&actor->felt_threat, 0,
 				offsetof(s_actor_view, can_reuse_firing_position) - offsetof(s_actor_view, felt_threat));
 			// The original compiler reloads the actor offset for this reset and the parent walk.
 			s_record_pool *reset_pool = g_actors;
@@ -1380,7 +1380,7 @@ long __stdcall actor_create(long definition_index)
 
 			// Forget previous threats and vehicle seats.
 			actor->prop_ref_index = NONE;
-			actor->target_marker = 0;
+			actor->target_marker = _string_id_none;
 			actor->has_checked_target_marker = 0;
 			actor->lost_contact_ticks = NONE;
 			actor->threat_prop_ref_index = NONE;
@@ -1426,6 +1426,7 @@ long __stdcall actor_create(long definition_index)
 			}
 			if (assault_definition)
 			{
+				// The original stores this flag in the low byte of definition_index after its last use.
 				byte &assault_eligible = *(byte *)&definition_index;
 				assault_eligible = (byte)((assault_definition->flags >> (long)_character_assault_bit) & 1);
 				if (assault_eligible)

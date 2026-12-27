@@ -105,7 +105,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 		// Face the new creature along the launch direction.
 		s_actor_spawn_placement placement;
 		placement.position = position;
-		placement.output_index = NONE;
+		placement.binding_index = NONE;
 		vector2f const *forward = (vector2f const *)g_real_math_unit_i2d;
 		// Yaw uses only the horizontal components of the launch direction.
 		placement.yaw = vector2f_signed_angle_between(forward, (vector2f const *)&direction);
