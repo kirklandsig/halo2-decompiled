@@ -18,6 +18,9 @@ GOAL, STEP = "board9", "board"  # the driver's name for its last fight, and the 
 # after the volume before it, leads round them
 BEFORE, FOOT = 6080, "foot9"
 FOOT_AT = (-9.0, 128.4, 18.4)
+FOOT_APPROACH_RADIUS = 1.5      # target radius passed to the route planner
+FOOT_GOAL_RADIUS = 0.5
+FOOT_TIMEOUT_TICKS = 600
 
 # the car is in reach
 REACH_FAR = 9.0                 # when it is no farther off than this,
@@ -83,7 +86,8 @@ class Boarding(Rule):
             i = level["goals"].index(BEFORE) + 1
             level["goals"] = level["goals"][:i] + (FOOT,) + level["goals"][i:]
             later.ALL_GOALS = tuple(goal for one in later.LEVELS.values() for goal in one["goals"])
-            level["waits"][FOOT] = (("fall", FOOT_AT + (1.5,), ("near", FOOT_AT, 0.5), ("ticks", 600)),)
+            approach = FOOT_AT + (FOOT_APPROACH_RADIUS,)
+            level["waits"][FOOT] = (("fall", approach, ("near", FOOT_AT, FOOT_GOAL_RADIUS), ("ticks", FOOT_TIMEOUT_TICKS)),)
         return True
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):

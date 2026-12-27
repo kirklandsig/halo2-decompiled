@@ -1,7 +1,8 @@
 """port/winplay/pad_scripts.py: the gamepad's scripts, and the copy of one that a run reads.
 
-A script is port/runtime's: a line a step, with its second or "+" and the seconds since the step before, the action and its
-words, and a comment after "#". A run can delay the first script (--script-delay) and extend its presses
+Each action line gives a time, an action with its arguments and an optional comment after "#". A "+" time counts
+from the previous action. The runtime turns a press into two steps, button down and button up.
+A run can delay the first script (--script-delay) and extend its presses
 (--script-hold). The hold applies to lines with "press" immediately after the time. It leaves lines with an
 explicit pad number and the second script's presses unchanged. The copy can also add difficulty taps and a
 second script (--then). Each line of the first script keeps its number and comment so the report's notes still fit."""
@@ -13,6 +14,7 @@ from winplay.paths import SCRIPTS, refuse
 
 PRESS_DEFAULT_HOLD = 0.5        # seconds of a press with no hold time of its own (port/runtime/gamepad_script_lines.h)
 THEN_GAP = 10.0                 # seconds between the first script's last step and a second script's start
+THEN_MIN_REPEAT_SECONDS = 1
 THEN_ROUNDS = 2000              # the most rounds of a repeated second script
 # The answers count their pushes in the game's reads of the gamepad, one a frame. While frames come faster than so many of the
 # game's ticks each, a read is given as that many ticks: a button would come up too soon for the game to see it otherwise
@@ -103,19 +105,20 @@ def held_longer(words, hold):
 # ---- the second script
 
 def then_plan(args, script, steps, delay):
-    """Return the start, duration, round count and first line of the second script (--then).
+    """Plan the start, duration, rounds and first line of the second script (--then).
+    A dry run uses the original line count. delayed_script sets the actual first line after difficulty taps.
     "at" is its start in script seconds before DELAY. For a followed script, "first_end" includes DELAY
     when the first script has steps. A script shorter than one second runs once. Longer scripts can
     repeat up to the time limit, with at most THEN_ROUNDS rounds."""
     length, end = script_end(args.then_steps), script_end(steps, args.script_hold)
     at = args.then_at if args.then_at is not None else end + THEN_GAP if steps else 0.0
-    rounds, first_line = 1, 1
-    if args.then_repeat and length >= 1:
+    rounds, planned_line = 1, 1
+    if args.then_repeat and length >= THEN_MIN_REPEAT_SECONDS:
         rounds = max(1, min(THEN_ROUNDS, int(max(0.0, args.seconds - at - delay) // length) + 1))
     if script:
         with open(script) as f:
-            first_line = sum(1 for _ in f) + 1
-    then = {"path": args.then, "at": at, "length": length, "rounds": rounds, "first_line": first_line}
+            planned_line = sum(1 for _ in f) + 1
+    then = {"path": args.then, "at": at, "length": length, "rounds": rounds, "first_line": planned_line}
     if args.pad == "follow":            # (follow_pad.FollowPad adds it, a round at a time as the run goes)
         then.update({"delay": delay, "followed": True, "first_end": end + delay if steps else 0.0})
     return then
@@ -182,8 +185,11 @@ def delayed_script(script, delay, out, hold=0.0, then=None, difficulty=None):
     if difficulty:
         lines += difficulty_lines(lines, difficulty)
     if then:
+        if then.get("followed") and not lines:
+            lines.append("")    # The copy always ends in a newline, even when empty.
         then["first_line"] = len(lines) + 1
-        lines += then_lines(then, delay)
+        if not then.get("followed"):
+            lines += then_lines(then, delay)
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
     return out

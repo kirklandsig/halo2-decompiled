@@ -59,7 +59,9 @@ class HostNames:
         Describe the distance from its start or, if past its known end, from its end. Return None if none is found."""
         loads, names, which = self.table(path) or ((), (), "")
         address = next((base + offset - at for at, base, filed in loads if at <= offset < at + filed), None)
-        i = -1 if address is None else bisect.bisect_right(names, (address, 1 << 62, "")) - 1
+        if address is None:
+            return None
+        i = bisect.bisect_right(names, address, key=lambda entry: entry[0]) - 1
         if i < 0:
             return None
         value, length, word = names[i]

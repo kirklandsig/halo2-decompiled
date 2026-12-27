@@ -25,6 +25,11 @@ FAULT_SIGNALS = {4: "an instruction that is none", 6: "the process's own abort",
                  15: "an end asked for from outside"}
 OWN_FAULTS, BAD_MEMORY = (4, 7, 8, 11), 11      # the signals a fault of the thread's own raises
 NOTE_STATUS, NOTE_TABLE, NOTE_SIGNAL, NOTE_FILES = 1, 6, 0x53494749, 0x46494c45
+SIGNAL_MIN_BYTES = 24
+SIGNAL_ADDRESS_32, SIGNAL_ADDRESS_64 = 12, 16  # byte offsets in the signal note
+FILE_HEADER_WORDS = 2           # mapping count and page size
+FILE_MAPPING_WORDS = 3          # start, end and offset in pages
+SEGMENT_VALUES_SHOWN = 4
 # The host always keeps some of its own pages. Entry TABLE_CALL_PAGE in the process's startup table gives the address
 # of the page used for system calls. Count ranges that start there or up to HOST_PAGES bytes below it as host pages.
 # In a 64-bit process, also count the old system call page at HOST_OLD_PAGE.
@@ -65,9 +70,10 @@ def read_fault_file(path):
                     continue
                 if what == NOTE_STATUS:
                     got["threads"] += thread_note(elf.machine, data)
-                elif what == NOTE_SIGNAL and len(data) >= 24:
+                elif what == NOTE_SIGNAL and len(data) >= SIGNAL_MIN_BYTES:
                     got["signal"], _, got["code"] = struct.unpack_from("<iii", data, 0)
-                    got["address"], = struct.unpack_from(elf.word, data, 16 if elf.wide else 12)
+                    offset = SIGNAL_ADDRESS_64 if elf.wide else SIGNAL_ADDRESS_32
+                    got["address"], = struct.unpack_from(elf.word, data, offset)
                 elif what == NOTE_TABLE:
                     page = call_page(elf, data)
                     got["host pages kept"] = sum(n for start, n in kept if page is not None and (
@@ -100,12 +106,16 @@ def call_page(elf, data):
 
 def file_note(elf, data):
     """The mapped files, each a MappedFile."""
-    if len(data) < 2 * elf.step:
+    header = FILE_HEADER_WORDS * elf.step
+    stride = FILE_MAPPING_WORDS * elf.step
+    if len(data) < header:
         return []
-    count, page_size = (struct.unpack_from(elf.word, data, k * elf.step)[0] for k in (0, 1))
-    names, got = data[(2 + 3 * count) * elf.step:].split(b"\0"), []
-    for k in range(min(count, len(names), (len(data) // elf.step - 2) // 3)):
-        start, end, pages = (struct.unpack_from(elf.word, data, (2 + 3 * k + j) * elf.step)[0] for j in range(3))
+    count, page_size = (struct.unpack_from(elf.word, data, at)[0] for at in range(0, header, elf.step))
+    names = data[header + count * stride:].split(b"\0")
+    got = []
+    for k in range(min(count, len(names), (len(data) - header) // stride)):
+        at = header + k * stride
+        start, end, pages = (struct.unpack_from(elf.word, data, at + j * elf.step)[0] for j in range(FILE_MAPPING_WORDS))
         got.append(MappedFile(start, end, pages * page_size, names[k].decode("utf-8", "replace")))
     return got
 
@@ -183,8 +193,8 @@ def segment_words(out, threads, signal):
             continue
         top = sorted(others.items(), key=lambda kv: (-kv[1], kv[0]))
         lines.append("the other %d threads' %s: %s%s" % (
-            len(threads) - 1, n, ", ".join("0x%x in %d" % kv for kv in top[:4]),
-            "" if len(top) <= 4 else " and %d more values" % (len(top) - 4)))
+            len(threads) - 1, n, ", ".join("0x%x in %d" % kv for kv in top[:SEGMENT_VALUES_SHOWN]),
+            "" if len(top) <= SEGMENT_VALUES_SHOWN else " and %d more values" % (len(top) - SEGMENT_VALUES_SHOWN)))
         if regs[n] not in others and len(top) == 1:
             (value, _), = top
             odd.append("%s is 0x%x where every other thread's is 0x%x%s" % (

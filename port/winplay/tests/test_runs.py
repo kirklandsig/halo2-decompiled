@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-from winplay import faults, frame_compare, image, paths, report, title_times, wine
+from winplay import faults, frame_compare, image, options, paths, report, title_times, wine
 from winplay.paths import ROOT
 from winplay.tests.support import HERE, Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
@@ -129,6 +129,45 @@ def frame_requests():
         counted = any(option.values())
         assert ("reached: frame 7 " in lines[0]) == counted, lines
         assert ("the frame notes show no pause" in lines[1]) == counted, lines
+
+
+@check
+def executable_path_forms():
+    """Reports hide the entire path, including Wine's drive letter with either separator."""
+    path = os.path.join(ROOT, "build", "example.exe")
+    before = paths.HIDDEN[:]
+    try:
+        paths.HIDDEN[:] = options.executable_paths(path)
+        for name in (path, "Z:" + path, "Z:" + path.replace("/", "\\")):
+            assert paths.tidy(name) == "(the player's executable)"
+    finally:
+        paths.HIDDEN[:] = before
+
+
+@check
+def answer_errors_in_order():
+    """The first unmet dependency, range or gamepad condition still gives the reason for refusal."""
+    for extra, reason in (([], "--answer-level needs --answer-view"),
+                          (["--answer-view", "--scripts", "0.1"], "--scripts is 0.2 seconds or more"),
+                          (["--answer-view"], "--answer-view needs --pad follow"),
+                          (["--answer-view", "--pad", "follow"], "--answer-level needs --answer-volume")):
+        args = options.parser("").parse_args(["--answer-level", *extra])
+        try:
+            options.needs(args)
+        except SystemExit as e:
+            assert str(e).startswith("run.py: " + reason), str(e)
+        else:
+            raise AssertionError(extra)
+
+
+@check
+def answer_watch_order():
+    """Keep the user's order and repetitions, appending each extra watch once without changing the original list."""
+    args = options.parser("").parse_args(["--answer-view", "--pad", "follow", "--watch", "camera", "--watch", "camera"])
+    original = args.watch
+    options.add_answer_watches(args)
+    assert original == ["camera", "camera"]
+    assert args.watch == original + list(options.LOOK_COUNTS)
 
 
 @check
@@ -318,6 +357,39 @@ def stop_at_a_crash():
         assert stop["kind"] == "missing" and "example_call" in stop["missing"] and \
             "caller_example" in stop["called from"]["function"], stop
     return "a crash, a crash before main and a missing function"
+
+
+@check
+def report_only_menu_and_map():
+    """A supplied image uses its own map in both reports. An absent line count and zero have different meanings."""
+    with Stage() as stage:
+        program = os.path.join(stage.dir, "test.build.exe")
+        with open(program, "wb") as f:
+            f.write(b"stand-in")
+        with open(os.path.join(stage.dir, "test.build.map"), "w") as f:
+            f.write(" 0001:00000000 _test_caller 00403000 test.obj\n")
+        argv = stage.argv("--no-data", "--image", program, "--name", "custom")
+        status, out, err = capture(argv, stage.env("missing"))
+        assert status == 0, err + out
+        data = stage.report("custom")
+        caller = data["summary"]["stop"]["called from"]
+        assert caller["function"] == "test_caller" and caller["offset"] == "0xf"
+        folder = os.path.join(stage.out, "custom")
+        with open(os.path.join(folder, "progress.tsv"), "w") as f:
+            f.write("seconds\tframe\n1\t1\n")
+        data["summary"]["gamepad"] = [{"script second": t, "run second": t, "line": 1, "what": "a-button " + what,
+                                      "note": ""} for t, what in ((0, "down"), (2, "up"))]
+        del data["settings"]["script_lines"]
+        for count in (None, 0):
+            if count is not None:
+                data["settings"]["script_lines"] = count
+            with open(os.path.join(folder, "report.json"), "w") as f:
+                json.dump(data, f)
+            status, out, err = capture(argv + ["--report-only"], stage.env())
+            assert status == 0, err + out
+            summary = stage.report("custom")["summary"]
+            assert summary["stop"]["called from"] == caller
+            assert len(summary["presses"]) == (1 if count is None else 0), (count, summary["presses"])
 
 
 @check

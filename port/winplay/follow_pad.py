@@ -56,7 +56,7 @@ class FollowPad:
         self.seen = 0               # the run's lines looked at
         self.began, self.found_at = None, None  # when the runtime said it reads the copy: time.time(), and a run second
         self.followed = None        # whether it said that it follows it
-        self.added, self.steps_added, self.by_others = 0, 0, 0  # lines and steps added, and lines somebody else added
+        self.added, self.actions_added, self.by_others = 0, 0, 0  # lines we add, actions among them and others' lines
         self.rounds, self.later_line = 0, None  # the rounds added; the copy's line at which the second one begins
         self.notes_seen, self.made_lines = 0, {}  # the notes with a line number; a line: (when its newest note was seen, how many)
         # the step whose note lets the next round go, and whether it is a button's coming up
@@ -122,7 +122,7 @@ class FollowPad:
         if not lines:
             return []
         first = self.append(lines)
-        self.steps_added += len(lines)
+        self.actions_added += len(lines)
         return list(range(first, first + len(lines)))
 
     def add_round(self, shift):
@@ -132,10 +132,10 @@ class FollowPad:
         first = self.append(lines)
         if self.rounds == 2:
             self.later_line = first
-        steps = [(first + k, words[1:2] == ["press"])
-                 for k, (words, _) in enumerate(map(line_words, lines)) if words]
-        self.steps_added += len(steps)
-        self.wait = steps[-1] if steps else (first, False)
+        actions = [(first + k, words[1:2] == ["press"])
+                   for k, (words, _) in enumerate(map(line_words, lines)) if words]
+        self.actions_added += len(actions)
+        self.wait = actions[-1] if actions else (first, False)
 
     def poll(self, now):
         """The runtime's new notes read; and the next round added once the step waited for is made."""
@@ -170,4 +170,5 @@ class FollowPad:
     def where(self):
         """What the report says of the pad."""
         return {"found at run second": self.found_at, "followed": self.followed, "lines added": self.added,
-                "steps added": self.steps_added, "rounds added": self.rounds, "step notes": self.notes_seen, "problem": self.problem}
+                "steps added": self.actions_added, "rounds added": self.rounds, "step notes": self.notes_seen,
+                "problem": self.problem}

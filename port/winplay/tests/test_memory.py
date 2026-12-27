@@ -14,7 +14,7 @@ from winplay.tests.worlds import ScriptMemory
 
 
 # Keep the simulated records independent of the watch reader's stride and pointer lookup.
-OBJECT_HEADER_SIZE, OBJECT_DATA_OFFSET = memory.HEADER_SIZE, 8
+OBJECT_HEADER_SIZE, OBJECT_DATA_OFFSET = 12, 8
 DEVICE_GROUP_SIZE = 12
 TAG_SIZE, TAG_DATA_OFFSET = 16, 8
 
@@ -116,6 +116,22 @@ def watch_record_steps():
     w.addresses["g_tag_instances"] = None       # a map without the tag table
     assert w.value(got[3]) is None and w.value(got[0]) == 0.75
     return "5 values, none read from a record that is not there"
+
+
+@check
+def watch_object_headers():
+    """The pool scan and the handle lookup agree on the second slot after an empty one."""
+    mem = ScriptMemory()
+    watcher, shift = watcher_of(mem, g_object_headers=0x410000)
+    mem.word(0x410000 + shift, 0x620000)
+    mem.put(0x620000, bytes(memory.POOL_DATA + 4))
+    mem.word(0x620000 + memory.POOL_DATA, 0x630000)
+    mem.word(0x620000 + memory.POOL_MAXIMUM, 3)
+    mem.word(0x620000 + memory.POOL_HIGH_WATER, 2)
+    mem.put(0x630000, bytes(OBJECT_HEADER_SIZE) + struct.pack("<hBBII", 7, 3, 1, 0, 0x640000))
+    assert watcher.objects() == [(1, 1, 0x640000)]
+    assert watcher.object_type(1) == 1 and watcher.object_address(1) == 0x640000
+    assert watcher.objects(most=1) == []
 
 
 @check

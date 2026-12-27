@@ -2,6 +2,7 @@
 Start with files_trace for Wine's file log, FaultStage for the host's fault records and fault_stop_text for
 the report. test.py runs these checks."""
 
+import io
 import json
 import os
 import shutil
@@ -125,6 +126,15 @@ def elf_header(kind, programs, sections_at=0, sections=0):
     return b"\x7fELF\x01\x01\x01" + b"\0" * 9 + struct.pack(
         "<HHIIIIIHHHHHH", kind, ELF_X86, 1, 0, ELF_HEADER, sections_at, 0, ELF_HEADER, PROGRAM_HEADER, programs,
         SECTION_HEADER if sections else 0, sections, 0)
+
+
+@check
+def extended_program_count():
+    """An extended segment count is stored in the first section even when there is only one section."""
+    header = elf_header(elf.CORE, 0xffff, ELF_HEADER + 2 * PROGRAM_HEADER, 1)
+    part = struct.pack("<8I", elf.NOTES, 0, 0, 0, 0, 0, 0, 4)
+    section = struct.pack("<10I", 0, 0, 0, 0, 0, 0, 0, 2, 0, 0)
+    assert len(elf.ElfFile(io.BytesIO(header + part * 2 + section)).parts()) == 2
 
 
 def fault_file(path, threads, signal_code, address, ranges, files, call_page=0xf7f00000):

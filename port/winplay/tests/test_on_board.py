@@ -7,8 +7,8 @@ The only crew member starts below, out of sight from the upper deck."""
 import os
 import struct
 
-from winplay import carriers, geometry, image, memory, player_report
-from winplay.player import deck, level, way_files
+from winplay import carriers, geometry, image, level_report, memory, player_report
+from winplay.player import deck, level, volume, way_files
 from winplay.tests.support import check, put_back, scratch_folder
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, fire_world_run
 
@@ -44,6 +44,15 @@ class DeckWatcher(FightWatcher):
                  MODEL + carriers.NODES: ("<I", NODES), NODES: ("<i", 0x1234)}
         raw = struct.pack(*known[address]) if address in known else None
         return raw if raw is not None and len(raw) == size else None
+
+
+@check
+def carried_volume_table():
+    """The carrier and the volume watches must use the same scenario table and record stride."""
+    for index in (0, 1, 9):
+        spec = volume.volume_specs(index)["volume object"]
+        parsed, bad = memory.watch_specs([spec])
+        assert not bad and parsed[0][2] == [("->", carriers.VOLUMES), ("->", index * carriers.VOLUME_SIZE + 4)]
 
 
 @check
@@ -189,6 +198,10 @@ def deck_fight():
     assert first and min(first) > w.called and not lv.retreats, (first[:3], w.called)
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
     assert "On board of an object" in text, text
+    record = dict(d[0], posts=1, calls=2, throws=3, downs=4, ups=5, roofs=6, hides=7, to=None, **{"passed over": 8})
+    line = level_report.errands_text(dict(lv.summary(), **{"on board": [record]}))[0]
+    assert line.endswith("1 times at the post, 2 calls down the slope (3 grenades or shots), 4 times down, "
+                         "5 up again hurt, 6 to the roof, 7 behind the wall, 8 places passed over; still there at the end.")
     return "at the post, called up after %.0f s, gone at %.0f; down and up again; on to 12 at %.0f s" % (
         w.called - d[0]["run second"], w.foe_gone, w.passed[1][1])
 

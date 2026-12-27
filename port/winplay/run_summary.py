@@ -8,7 +8,7 @@ import re
 
 from winplay.faults import find_stop
 from winplay.frame_compare import pixels_changed, values_far
-from winplay.pad_notes import PAD_LINE, PAD_STEP_RE, pad_seconds
+from winplay.pad_notes import PAD_LINE, timed_steps
 from winplay.paths import ROOT, tidy
 
 SAID_RE = re.compile(r"^(port [a-z]+|graphics|sound|online|window): ")   # prefixes of the port's log lines
@@ -81,19 +81,18 @@ def summarise(run_dir, settings, places, letters, script_steps, status, harness_
     progress holds (run second, frame number) pairs."""
     outs, errs = output(run_dir, "stdout.txt"), output(run_dir, "stderr.txt")
     origin, notes = started or launched, dict((s["line"], s["note"]) for s in script_steps)
-    pad, said, step_times = [], [], pad_seconds(reader_lines)
+    pad, said, steps = [], [], timed_steps(reader_lines)
 
     def told(second, line):
         said.append({"run second": second, "text": letters.text(tidy(line))[:SAID_LONG]})
 
     # A step can take effect before the harness reads its log line. Keep both times.
     for k, (when, line) in enumerate(reader_lines):
-        step = PAD_STEP_RE.match(line)
+        step = steps.get(k)
         if step:
-            number = int(step.group(2))
-            pad.append({"script second": float(step.group(1)), "line": number, "what": step.group(3),
-                        "run second": step_times[k] - origin, "read second": when - origin,
-                        "note": notes.get(number, "")})
+            pad.append({"script second": step.script_second, "line": step.line, "what": step.what,
+                        "run second": step.second - origin, "read second": when - origin,
+                        "note": notes.get(step.line, "")})
         elif line.startswith(PAD_LINE):
             pad.append({"what": letters.text(tidy(line[len(PAD_LINE):]))})
         elif SAID_RE.match(line) and not line.startswith("port windows: crash:") and not THREAD_LINE_RE.match(line):

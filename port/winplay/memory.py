@@ -18,13 +18,19 @@ from winplay.image import IMAGE_BASE, image_header, read_map, symbol_address
 WATCH_SPEC_RE = re.compile(r"^(\w+)((?:(?:->|[+@#%!])(?:0x[0-9a-fA-F]+|\d+))*)(?::(\w+))?$")
 WATCH_STEP_RE = re.compile(r"(->|[+@#%!])(0x[0-9a-fA-F]+|\d+)")
 OBJECT_HEADERS = "g_object_headers"
-HEADER_SIZE, HEADER_TYPE, UNIT_CENTRE = 12, 3, 0x30
+HEADER_FORMAT = "<hBBII"
+HEADER_SIZE = struct.calcsize(HEADER_FORMAT)
+HEADER_TYPE, HEADER_DATA = 3, 8  # offsets of the object type and data pointer
+UNIT_CENTRE = 0x30
+DEVICE_GROUP_SIZE = 12
 TAG_ENTRY_SIZE, TAG_DEFINITION = 16, 8  # bytes per tag and offset of its definition pointer
 # Each entry gives (global, uses pool, record size, pointer offset).
 # For a pool, follow its data pointer at POOL_DATA to find the table.
 # A pointer offset of None selects the record itself. Otherwise follow the pointer at that offset.
-WATCH_RECORDS = {"@": (OBJECT_HEADERS, True, HEADER_SIZE, 8), "#": (OBJECT_HEADERS, True, HEADER_SIZE, None),
-                 "%": ("g_device_groups", True, 12, None), "!": ("g_tag_instances", False, TAG_ENTRY_SIZE, TAG_DEFINITION)}
+WATCH_RECORDS = {"@": (OBJECT_HEADERS, True, HEADER_SIZE, HEADER_DATA),
+                 "#": (OBJECT_HEADERS, True, HEADER_SIZE, None),
+                 "%": ("g_device_groups", True, DEVICE_GROUP_SIZE, None),
+                 "!": ("g_tag_instances", False, TAG_ENTRY_SIZE, TAG_DEFINITION)}
 # the kinds of value; "unit" is an object's handle, and its value that object's centre
 WATCH_KINDS = {"u8": "<B", "u16": "<H", "u32": "<I", "i32": "<i", "u64": "<Q", "i16": "<h", "f32": "<f", "f32x2": "<2f",
                "f32x3": "<3f", "f32x4": "<4f", "unit": "<i"}
@@ -283,7 +289,7 @@ class Watcher:
         rows = self._read(self.mem, data, HEADER_SIZE * n) if n and data else None
         got = []
         for i in range(n if rows else 0):
-            ident, _, kind, _, obj = struct.unpack_from("<hBBII", rows, HEADER_SIZE * i)
+            ident, _, kind, _, obj = struct.unpack_from(HEADER_FORMAT, rows, HEADER_SIZE * i)
             if ident and obj and kind in types:
                 got.append((i, kind, obj))
         return got

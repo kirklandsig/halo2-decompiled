@@ -12,14 +12,17 @@ import re
 PAD_LINE = "port runtime: gamepad script: "
 PAD_STEP_RE = re.compile(r"^port runtime: gamepad script: ([\d.]+) s \(line (\d+)(?:, [^)]*)?\): (.*)$")
 PAD_CLOCK_SPAN = 300.0          # seconds to each side of a step whose notes tell where the runtime's clock began
-ClockPair = collections.namedtuple("ClockPair", "second offset")      # by the runtime's clock; how far the harness's is ahead
+MENU_MARGIN_SECONDS = 10        # include frame gaps this far before and after the menu presses
 PRESS_SLACK = 0.25              # seconds allowed for a frame note to arrive after the button is released
 # Identify the title pause by its minimum duration, maximum frame advance and earliest starting frame.
 TITLE_PAUSE, TITLE_PAUSE_FRAMES, TITLE_AFTER_FRAME = 2.5, 3, 20
 
+ClockPair = collections.namedtuple("ClockPair", "second offset")  # runtime time and how far the harness clock is ahead
+PadStep = collections.namedtuple("PadStep", "second script_second line what")
 
-def pad_seconds(lines):
-    """Map each step's index in LINES [(time, text)] to its estimated time on the harness clock.
+
+def timed_steps(lines):
+    """Map each step's log index to its estimated harness time, runtime time, script line and action.
 
     Subtract the runtime timestamp from the time the harness reads the note. The smallest difference
     nearby gives the clock offset with the least reading delay. Estimate it locally because the clocks drift."""
@@ -27,12 +30,12 @@ def pad_seconds(lines):
     for k, (when, text) in enumerate(lines):
         match = PAD_STEP_RE.match(text)
         if match:
-            steps.append((k, when, float(match.group(1))))
+            steps.append((k, when, float(match.group(1)), int(match.group(2)), match.group(3)))
     # Keep the pairs in increasing order of offset. The first is the minimum.
     got, soonest, upto = {}, collections.deque(), 0      # (soonest: ClockPairs)
-    for k, _, own in steps:
+    for k, _, own, line, what in steps:
         while upto < len(steps):
-            _, when, second = steps[upto]
+            _, when, second, _, _ = steps[upto]
             if second > own + PAD_CLOCK_SPAN:
                 break
             while soonest and soonest[-1].offset >= when - second:
@@ -41,8 +44,13 @@ def pad_seconds(lines):
             upto += 1
         while soonest[0].second < own - PAD_CLOCK_SPAN:
             soonest.popleft()
-        got[k] = soonest[0].offset + own
+        got[k] = PadStep(soonest[0].offset + own, own, line, what)
     return got
+
+
+def pad_seconds(lines):
+    """Map each step's index in LINES [(time, text)] to its estimated time on the harness clock."""
+    return {k: step.second for k, step in timed_steps(lines).items()}
 
 
 # ---- the presses
@@ -63,16 +71,19 @@ def paired(steps):
 
 def presses(lines, origin):
     """The presses so far, from the run's lines [(time, text)]; ORIGIN: the time of the run's second 0."""
-    made, steps = pad_seconds(lines), []
-    for k, second in made.items():
-        m = PAD_STEP_RE.match(lines[k][1])
-        steps.append((second - origin, int(m.group(2)), m.group(3)))
-    return paired(steps)
+    return paired((step.second - origin, step.line, step.what) for step in timed_steps(lines).values())
 
 
 def presses_of_steps(steps):
     """A finished run's presses, from its summary's gamepad steps."""
     return paired([(p["run second"], p["line"], p["what"]) for p in steps if "line" in p])
+
+
+def first_script_presses(pressed, then, script_lines):
+    """Keep only menu presses, excluding the second script and actions added while following the file.
+    A missing line count leaves the upper bound open. A count of zero leaves no menu presses."""
+    first = (then or {}).get("first_line")
+    return [p for p in pressed if (first is None or p[2] < first) and (script_lines is None or p[2] <= script_lines)]
 
 
 def first_down(lines, origin):
@@ -82,8 +93,7 @@ def first_down(lines, origin):
 
 def second_down(pressed):
     """The run second at which the second of the PRESSED went down, or None."""
-    downs = [down for down, *_ in pressed]
-    return downs[1] if len(downs) > 1 else None
+    return pressed[1][0] if len(pressed) > 1 else None
 
 
 # ---- what the game can have taken
@@ -147,9 +157,10 @@ def note_presses(summary, progress, pressed, title):
             if p.get("line") == line and abs(p.get("run second", -1) - down) < 1e-6:
                 p.update(told)
     if counted:
-        # Find the longest gap between frame notes, including ten seconds on either side of the presses.
-        span = [s for s, _ in progress if counted[0]["down"] - 10 <= s <= counted[-1]["up"] + 10]
-        summary["menu frame seconds"] = max([b - a for a, b in zip(span, span[1:])], default=None)
+        start = counted[0]["down"] - MENU_MARGIN_SECONDS
+        end = counted[-1]["up"] + MENU_MARGIN_SECONDS
+        span = [s for s, _ in progress if start <= s <= end]
+        summary["menu frame seconds"] = max((b - a for a, b in zip(span, span[1:])), default=None)
 
 
 def read_progress(run_dir):

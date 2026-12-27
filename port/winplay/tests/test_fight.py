@@ -127,6 +127,12 @@ def level_fight():
         w.hits >= 0.8 * w.fired, (fights, w.hits, w.fired)
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
     assert "1 enemies gone" in text and "fight at" in text and "a burst at" in text, text
+    # The total includes fights beyond the thirty detailed lines.
+    sample = dict(fights[0], bursts=1, looks=2, gone=3, taken=0.25, **{"let be": 4})
+    lines = level_report.vitality_text(dict(lv.summary()["vitality"], fights=[sample] * 31))
+    assert sum("fight at" in line for line in lines) == 30
+    assert any("31 fights, 31 bursts, 62 look pushes, 93 enemies gone, 7.75 of their vitality taken, 124 let be" in line
+               for line in lines)
     w2, _, fights2 = fight_run(fight=False, retreat=False)
     assert w2.deaths >= 1 and w2.fired == 0 and not fights2, (w2.deaths, w2.fired)
     return "the enemy gone at %.0f s after %d bursts (%d of %d reads told), 0 deaths (without the fight %d)" % (

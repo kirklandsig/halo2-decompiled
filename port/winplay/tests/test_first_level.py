@@ -306,6 +306,21 @@ def volume_answer():
 
 
 @check
+def volume_report_limits():
+    """The text keeps both ends of a long change list and points to the remaining walk rows."""
+    _, answer = volume_world_run(limit=60.0, changes_at=1e9)
+    summary = answer.volume.summary()
+    summary["rows"] = [{"run second": i, "what": "walk"} for i in range(121)]
+    changes = summary["global changes"] = [(i, i) for i in range(10)]
+    full = player_report.volume_text(summary)
+    assert any("6 from 6 s, 7 from 7 s, 8 from 8 s, 9 from 9 s." in line for line in full)
+    assert full[-1] == "| ... | 1 more rows in volume.tsv | | | | | | |"
+    changes.append((10, 10))
+    short = player_report.volume_text(summary)
+    assert any("5 from 5 s, ..., 9 from 9 s, 10 from 10 s (the first 11 changes kept)" in line for line in short)
+
+
+@check
 def volume_left_alone():
     """No push until the wait's global changes or the wait runs out; a box on an object and a volume the level does not
     have are left alone; and a fault of the volume answer's ends it, not the run."""

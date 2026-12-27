@@ -197,6 +197,12 @@ def numbers(text, kind=int):
     return [kind(x) for x in text.split(",") if x.strip()]
 
 
+def executable_paths(path):
+    """Return both Wine spellings and the host path to hide in reports, longest first."""
+    windows = wine_path(path)
+    return [windows, windows.replace("/", "\\"), path]
+
+
 def check_files(args):
     """Check the Wine prefix and the requested files. Make the data, executable and image paths absolute.
     A dry run still checks the maps folder but skips the executable and image existence checks.
@@ -214,7 +220,7 @@ def check_files(args):
         args.xbe = os.path.abspath(args.xbe)
         if not args.dry_run and not os.path.isfile(args.xbe):
             refuse("--xbe names no file")
-        HIDDEN[:] = [wine_path(args.xbe), wine_path(args.xbe).replace("/", "\\"), args.xbe]
+        HIDDEN[:] = executable_paths(args.xbe)
     if args.xbe_beside and not (args.xbe and args.data):
         refuse("--xbe-beside needs the data and --xbe (the file to put beside it)")
     if args.image:
@@ -296,7 +302,7 @@ def check_scripts(args, play):
 
 
 def needs(args):
-    """The options that ask for another one, each with the reason."""
+    """Check option dependencies and answer ranges in the order errors are reported."""
     for wanted, there, words in (
             (args.answer_device, args.answer_view, "--answer-device needs --answer-view (the device test comes after the "
              "look tests and the walk)"),
@@ -312,6 +318,16 @@ def needs(args):
         if wanted and not there:
             refuse(words)
 
+    # Report range and gamepad errors before missing volume or script watches.
+    check_ranges(args)
+    if args.answer_view and args.pad != "follow":
+        refuse("--answer-view needs --pad follow (the harness chooses the presses as the run goes)")
+    if args.answer_view and args.then:
+        refuse("--answer-view takes the second script's place: no --then with it")
+    if args.answer_level and not (args.answer_volume and args.scripts):
+        refuse("--answer-level needs --answer-volume (it takes over once that answer has seen another level) and --scripts "
+               "(it reads the level's waits from the script threads)")
+
 
 def check_ranges(args):
     """The numbers of the answers' options."""
@@ -325,20 +341,14 @@ def check_ranges(args):
             refuse(words)
 
 
-def check_answers(args):
-    """The answers fit together and with the gamepad; what they read joins the watched values."""
+def add_answer_watches(args):
+    """Add the answers' watches and set their default sampling intervals."""
     if not args.answer_view:
         return
-    if args.pad != "follow":
-        refuse("--answer-view needs --pad follow (the harness chooses the presses as the run goes)")
-    if args.then:
-        refuse("--answer-view takes the second script's place: no --then with it")
-    if args.answer_level and not (args.answer_volume and args.scripts):
-        refuse("--answer-level needs --answer-volume (it takes over once that answer has seen another level) and --scripts "
-               "(it reads the level's waits from the script threads)")
+    args.watch = args.watch.copy()
     for spec in answers_watch(args):
         if spec not in args.watch:
-            args.watch = args.watch + [spec]
+            args.watch.append(spec)
     if args.watch_every == WATCH_EVERY:
         args.watch_every = ANSWER_WATCH_EVERY
     if not (args.frames or args.every or args.at):
@@ -398,8 +408,7 @@ def check(args, play):
     check_numbers(args)
     script = check_scripts(args, play)
     needs(args)
-    check_ranges(args)
-    check_answers(args)
+    add_answer_watches(args)
     check_ways(args)
     check_watch(args)
     return script

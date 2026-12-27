@@ -5,10 +5,11 @@ and second_script_copy for a second script. Start with pad_step_forms for runtim
 and title_frames for the title screen timing that tells the harness when a first press is too early."""
 
 import csv
+import json
 import math
 import os
 
-from winplay import follow_pad, pad_notes, pad_scripts, paths, session, title_times
+from winplay import follow_pad, options, pad_notes, pad_scripts, paths, session, title_times
 from winplay.tests.support import HERE, capture, check, scratch_folder
 from winplay.tests.stage import Stage
 
@@ -162,6 +163,34 @@ def second_script_copy():
     assert [g["time"] for g in tail] == [105.0, 106.0, 108.0, 108.0, 109.0, 111.0, 111.0, 112.0, 114.0], tail
     assert [g["note"] for g in tail[:3]] == ["forward", "a tap", "the round's end"], tail[:3]
     assert tail[1]["words"] == ["a-button", "0.5"], "a second script's press was held longer"
+
+
+@check
+def second_script_after_difficulty():
+    """The saved first line locates the second script after both taps, including when the pad appends it later."""
+    play = paths.load_play()
+    with Stage() as stage:
+        first = written(stage.dir, "first.txt", "10 press a-button # choose difficulty\n")
+        second = written(stage.dir, "second.txt", SECOND)
+        for pad in ("script", "follow"):
+            args = options.parser("").parse_args(stage.argv(
+                "--no-data", "--script", first, "--difficulty", "legendary", "--then", second, "--pad", pad,
+                "--env", "PORT_ONLINE_PORT_BASE=21000"))
+            run = session.Run(args, play, args.library, pad, *options.check(args, play))
+            assert run.settings["then"]["first_line"] == 2
+            run.make_folders()
+            run.fill_folders()
+            run.write_settings()
+            with open(run.path("settings.json")) as f:
+                saved = json.load(f)["then"]
+            if pad == "follow":
+                with open(run.run_script) as f:
+                    assert len(f.readlines()) == 3
+                follow_pad.FollowPad(run.run_script, [], [], run.then, SECOND.splitlines()).add_round(20)
+            with open(run.run_script) as f:
+                lines = f.read().splitlines()
+            assert saved["first_line"] == run.then["first_line"] == 4, (pad, saved["first_line"], lines)
+            assert lines[saved["first_line"] - 1].startswith("# the second script")
 
 
 @check
@@ -322,6 +351,17 @@ def title_table():
     assert rows[0] == list(title_times.TITLE_TIMES_HEAD) and len(rows) == most + 6 and \
         all(len(r) == len(rows[0]) for r in rows), rows
     return "%d rows" % len(rows)
+
+
+@check
+def menu_press_limits():
+    """The menu ends before the second script or at the last original line, even for an empty script."""
+    pressed = [(1, 2, 1), (3, 4, 3), (5, 6, 5)]
+    assert pad_notes.first_script_presses(pressed, None, None) == pressed
+    assert pad_notes.first_script_presses(pressed, None, 0) == []
+    assert pad_notes.first_script_presses(pressed, {"first_line": 3}, 5) == pressed[:1]
+    assert pad_notes.first_script_presses(pressed, {"first_line": 6}, 3) == pressed[:2]
+    assert pad_notes.second_down([]) is None and pad_notes.second_down(pressed) == 3
 
 
 @check

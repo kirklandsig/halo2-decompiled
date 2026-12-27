@@ -13,10 +13,11 @@ import subprocess
 import time
 
 from winplay.drives import data_state, drive_counts, drop_side, file_state, make_side, saves_folder
-from winplay.paths import HIDDEN, ROOT, refuse, wine_path
+from winplay.options import executable_paths
+from winplay.paths import HIDDEN, ROOT, refuse
 from winplay.image import (
-    MISSING_FLAG, Stopped, build_image, image_files, image_left_out, image_names_missing, image_ready, link_missing_lines,
-    link_refusal, link_summary, load_link, refusal_flag, stop_group, stop_signal)
+    MISSING_FLAG, Stopped, build_image, image_files, image_left_out, image_map_path, image_names_missing, image_ready,
+    link_missing_lines, link_refusal, link_summary, load_link, refusal_flag, stop_group, stop_signal)
 from winplay.wine import FILE_CHANNEL, ensure_prefix, no_randomisation, run_environment, wine_channels, wine_version
 from winplay.pad_scripts import delayed_script, pad_events, then_plan
 from winplay.memory import Watcher
@@ -27,7 +28,8 @@ from winplay.faults import ErrorReader, ImageCode, Places
 from winplay.fault_record import FaultRecord
 from winplay.files_opened import is_wine_line, traced_files
 from winplay.follow_pad import FOLLOW_SETTING, FollowPad
-from winplay.pad_notes import PRESS_SLACK, first_down, first_press_lost, note_presses, presses, second_down, title_frame
+from winplay.pad_notes import (
+    PRESS_SLACK, first_down, first_press_lost, first_script_presses, note_presses, presses, second_down, title_frame)
 from winplay.player.common import REVERT_BACK
 from winplay.player.goals import PLAN_ASK
 from winplay.player.saves import SAVE_ASK
@@ -36,7 +38,7 @@ from winplay.player.reverts import REVERT_MOST
 from winplay.player.view import ANSWER_ROW_KEYS
 from winplay.player.device import DEVICE_ROW_KEYS
 from winplay.player.volume import VOLUME_ROW_KEYS
-from winplay.report import write_report, write_table
+from winplay.report import NAMES_MISSING_SHOWN, write_report, write_table
 from winplay.run_summary import kept_frames, summarise
 from winplay.title_times import TITLE_TIMES_NAME, auto_delay, first_press, note_title_time, read_title_times
 
@@ -106,9 +108,7 @@ class Attempt:
     def menu_presses(self):
         """The first script's presses, which the title screen and the menus take: not a second script's, nor those the
         harness adds as the run goes."""
-        then = self.run.then
-        return [p for p in self.pressed() if (not then or p[2] < then["first_line"]) and
-                (self.first_lines is None or p[2] <= self.first_lines)]
+        return first_script_presses(self.pressed(), self.run.then, self.first_lines)
 
     def play(self):
         """The program started, and read and played until it ends or is stopped."""
@@ -198,7 +198,7 @@ class Attempt:
 
     def look_at_frames(self, second):
         if self.note_frame(second) and self.title is None and self.run.args.data and not self.title_over:
-            down = second_down(self.pressed()[:2])
+            down = second_down(self.pressed())
             self.title = title_frame(self.progress, down)
             # (no pause beginning after the second press can be the title's)
             self.title_over = down is not None and second > down
@@ -233,7 +233,7 @@ class Run:
         self.frame_file = os.path.join(self.live, "frame.bmp") if args.frames or args.every or args.at else None
         self.follow = args.pad == "follow"
         if args.image:
-            self.image, self.map_file = args.image, os.path.splitext(args.image)[0] + ".map"
+            self.image, self.map_file = args.image, image_map_path(args.image)
             self.ready, self.why = True, "the image named"
         else:
             self.image, self.map_file, _ = image_files(args.port_out, args.tag, library)
@@ -314,7 +314,7 @@ class Run:
         if self.side:
             make_side(self.side, self.args.data, self.args.xbe)
             link = os.path.join(self.side, os.path.basename(self.args.xbe))
-            HIDDEN.extend([wine_path(link), wine_path(link).replace("/", "\\"), link])
+            HIDDEN.extend(executable_paths(link))
 
     def fill_folders(self):
         """The saves the run begins from, and its copy of the script."""
@@ -322,10 +322,11 @@ class Run:
         if args.saves_from:
             self.settings["saves_files"] = self.play.copy_saves(saves_folder(args.out, args.saves_from), self.root)
         if self.run_script != self.script:
-            later = self.then if not self.follow else None      # (a followed copy gets the second script as the run goes)
-            delayed_script(self.script, self.delay, self.run_script, args.script_hold, later, args.difficulty)
-            if later:
-                self.settings["then"]["later_line"] = later["later_line"]
+            delayed_script(self.script, self.delay, self.run_script, args.script_hold, self.then, args.difficulty)
+            if self.then:
+                self.settings["then"]["first_line"] = self.then["first_line"]
+                if not self.follow:
+                    self.settings["then"]["later_line"] = self.then["later_line"]
 
     def write_settings(self):
         with open(self.path("settings.json"), "w") as f:
@@ -356,7 +357,7 @@ class Run:
         missing = [m for m in link_missing_lines(log) if m[0] == "image-%s.exe" % self.library]
         if missing:
             text += "; this image lacks %d name%s: %s" % (len(missing), "" if len(missing) == 1 else "s", ", ".join(
-                "%s (%s)" % (name, group) for _, name, group in missing[:12]))
+                "%s (%s)" % (name, group) for _, name, group in missing[:NAMES_MISSING_SHOWN]))
         return text
 
     def find_wine(self):
@@ -415,7 +416,8 @@ class Run:
             f.write("seconds\tframe (the newest the device wrote)\n")
             for second, number in a.progress:
                 f.write("%.1f\t%d\n" % (second, number))
-        title = (a.title or title_frame(a.progress, second_down(a.menu_presses()[:2]))) if args.data else None
+        menu = a.menu_presses()
+        title = (a.title or title_frame(a.progress, second_down(menu))) if args.data else None
         # (a run whose own script presses nothing stays out of the table: the pause found may be any map's)
         if title and self.steps and first_press(self.steps) is not None:
             self.note_title(title, first_down(a.reader.lines, a.origin))
@@ -428,7 +430,7 @@ class Run:
         if a.fault:
             summary["stop"]["fault record"] = a.fault.where()
         summary["room"] = a.room.summary()
-        note_presses(summary, a.progress, a.menu_presses(), title)
+        note_presses(summary, a.progress, menu, title)
         self.settings["script_lines"] = a.first_lines
         summary["drives"] = drive_counts(self.root)
         if a.pad:

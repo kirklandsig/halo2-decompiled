@@ -5,9 +5,11 @@ control and the volume (player/view.py and the answers it hands on to). The leve
 from winplay.level_report import level_text, walk_table
 from winplay.player.device import DEVICE_ROW_KEYS
 from winplay.player.look_tests import LOOK_NORMAL_AT
-from winplay.report_words import listed, shown, table
+from winplay.report_words import ROWS_SHOWN, listed, shown, table
 
-ROWS_SHOWN, LOOK_ROWS_SHOWN = 120, 80
+LOOK_ROWS_SHOWN, PASSES_SHOWN = 80, 12
+CHANGES_SHOWN_IN_FULL = 10
+FIRST_CHANGES_SHOWN, LAST_CHANGES_SHOWN = 6, 2
 
 
 def answered(value, way=None):
@@ -47,7 +49,7 @@ def counts_line(a):
     """The look tests by the level's counts."""
     passes = a["passes"]
     told = ", ".join("%s at %.0f s%s" % (p["way"], p["run second"], ", asked %s" % p["asked"] if p["asked"] else "")
-                     for p in passes[:12])
+                     for p in passes[:PASSES_SHOWN])
     return "The look tests by the level's counts (globals 17 and 18): %d passes%s; %s." % (
         sum(1 for p in passes if p["way"] != "set back"), " (%s)" % told if passes else "", {
             "normal": "the normal path", "inverted": "the look set inverted",
@@ -117,8 +119,9 @@ def volume_text(v):
         shown(h.get("inside at"), "inside at run second %.0f", "never inside")) for h in v["hops"]]
     if v["global"] >= 0:
         changes = ["%d from %.0f s" % (value, second) for second, value in v["global changes"]]
-        if len(changes) > 10:
-            changes = changes[:6] + ["...", changes[-2], changes[-1] + " (the first %d changes kept)" % len(changes)]
+        if len(changes) > CHANGES_SHOWN_IN_FULL:
+            changes[-1] += " (the first %d changes kept)" % len(changes)
+            changes = changes[:FIRST_CHANGES_SHOWN] + ["..."] + changes[-LAST_CHANGES_SHOWN:]
         lines.append("Global %d: %s at the device test's answer; as it changed: %s." % (
             v["global"], shown(v["global first"]), listed(changes)))
     if v["problem"]:

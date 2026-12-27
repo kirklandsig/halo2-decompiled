@@ -4,11 +4,59 @@ It checks which files and definitions are missing and when the report links a mi
 import json
 import os
 import re
+import struct
+import sys
 
-from winplay import faults, image
+from winplay import faults, image, session
 from winplay.paths import ROOT, load_script
 from winplay.tests.support import capture, check, scratch_folder
 from winplay.tests.stage import Stage
+
+
+@check
+def link_reader_import():
+    """An incomplete or broken reader leaves bytecode settings alone and returns None."""
+    with scratch_folder() as folder:
+        path = os.path.join(folder, "reader.py")
+        before = sys.dont_write_bytecode
+        for body in ("", "raise ValueError()"):
+            with open(path, "w") as f:
+                f.write(body)
+            assert image.load_link(path) is None
+            assert sys.dont_write_bytecode == before and not os.path.exists(os.path.join(folder, "__pycache__"))
+
+
+@check
+def image_header_boundaries():
+    """Only the process search requires MZ and all 60 header bytes in the first 4096."""
+    with scratch_folder() as folder:
+        path = os.path.join(folder, "test.exe")
+        head = bytearray(4096)
+        head[:2] = b"MZ"
+        at = len(head) - 60
+        struct.pack_into("<I", head, 0x3c, at)
+        head[at:at + 4] = b"PE\0\0"
+        for data, found, readable in ((head, True, True), (head[:-1], False, True),
+                                      (b"xx" + head[2:], False, True), (head[:63], False, False),
+                                      (head[:at] + bytes(60), False, False)):
+            with open(path, "wb") as f:
+                f.write(data)
+            assert image.image_header(path)[0] == (at if found else None)
+            assert bool(faults.ImageCode(path).data) == readable
+
+
+@check
+def missing_name_limit():
+    """A link failure counts every missing name but lists only the first twelve for this image."""
+    with scratch_folder() as folder:
+        log = os.path.join(folder, "link.out")
+        with open(log, "w") as f:
+            for k in range(13):
+                f.write("missing from image-msvcrt.exe: name_%02d (platform)\n" % k)
+        run = session.Run.__new__(session.Run)
+        run.library = "msvcrt"
+        text = run.no_image_text(4, log)
+        assert "this image lacks 13 names" in text and "name_11 (platform)" in text and "name_12" not in text
 
 
 @check
