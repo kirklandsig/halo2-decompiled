@@ -373,10 +373,10 @@ void virtual_keyboard_set_string(c_virtual_keyboard_screen *keyboard, word *stri
 }
 
 /* Opens the shared keyboard window for one controller. The caller must keep the buffer alive
-   until the keyboard closes. Clan entries switch to fields in the keyboard's own clan record
-   when the screen builds its prompt. */
+   until the keyboard closes. For a clan name, description, motto or URL, the keyboard switches
+   to the corresponding field in its own clan record when it builds the prompt. */
 // @retail 0x238c21
-void virtual_keyboard_open(long controller, long type, word *name, long maximum_count)
+void virtual_keyboard_open(long controller, long type, word *text, long maximum_count)
 {
 	s_screen_parameters parameters;
 	c_virtual_keyboard_screen *keyboard;
@@ -386,7 +386,7 @@ void virtual_keyboard_open(long controller, long type, word *name, long maximum_
 		k_window_channel_shared_window, (long)virtual_keyboard_screen_load);
 	keyboard = (c_virtual_keyboard_screen *)parameters.load(&parameters);
 	keyboard->type = type;
-	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
+	virtual_keyboard_set_string(keyboard, text, (short)maximum_count);
 }
 
 /* Opens the keyboard to name a new, saved or copied variant, as type says. save_type is the type of saved file
@@ -501,7 +501,8 @@ c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *paramet
 	return screen;
 }
 
-/* Starts with an empty clan record, no text and the focus on Done, the last key of the grid. */
+/* Initializes the keyboard and assigns each key its number and controller flags.
+   The clan record is empty, there is no text and focus starts on Done, the last key of the grid. */
 // @retail 0x23788f
 c_virtual_keyboard_screen::c_virtual_keyboard_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_virtual_keyboard, channel, window_slot, user_flags),
@@ -1345,8 +1346,8 @@ void c_virtual_keyboard_screen::update_string()
 	}
 }
 
-/* Checks that a text can be a gamertag. It has 1 to 15 characters and starts with an ASCII letter. The rest can
-   contain ASCII letters, digits and single spaces between words. */
+/* Returns true if the text meets the gamertag rules. A gamertag has 1 to 15 characters and starts
+   with an ASCII letter. The rest can contain ASCII letters, digits and single spaces between words. */
 // @retail 0x238ce9
 bool gamertag_valid(word *string)
 {
@@ -1430,15 +1431,15 @@ void virtual_keyboard_precache_key_glyphs(c_virtual_keyboard_screen *keyboard, l
 	}
 }
 
-// Checks whether the name typed for a copy of a variant is available. It has to be, even if the player leaves
-// the suggested name unchanged.
+// Returns true if the name for a variant copy is available for that save type.
+// The name must be available even if the player leaves the suggested name unchanged.
 // @retail 0x2380a6
 bool __stdcall virtual_keyboard_can_name_copy(c_virtual_keyboard_screen *keyboard)
 {
 	return saved_game_name_is_available(keyboard->string, keyboard->save_type);
 }
 
-// Checks whether the proposed profile name is available, even if the player leaves it unchanged.
+// Returns true if the proposed profile name is available, even if the player leaves it unchanged.
 // @retail 0x2380c0
 bool __stdcall virtual_keyboard_can_name_profile(c_virtual_keyboard_screen *keyboard)
 {

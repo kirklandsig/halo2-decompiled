@@ -1,5 +1,7 @@
-/* The simulation world tracks the machines in a game, their connections and who hosts. Each tick
-   it combines player and actor controls with changes to the players and machines.
+/* The simulation world tracks the machines in a game, their connections and who hosts.
+   The watcher follows changes to session membership. Each tick the world combines player
+   and actor controls with changes to the players and machines. It also rates each player's
+   connection for the scoreboard.
    Start at simulation_begin_map and simulation_update for the world, and at simulation_get_next_tick_update for
    the ticks. simulation_view_records.h has the records of the world, its views and a tick. */
 
@@ -81,8 +83,9 @@ bool __fastcall world_next_view(
 /* Returns false for synchronous and distributed clients and true for all other world roles. */
 bool __fastcall simulation_world_has_authority(c_simulation_world_state *world);
 
-/* Tells whether ticks can run. The game must have an active level section, both game and connection must be
-   running and the simulation must be initialized and not halted. */
+/* Returns true if the normal tick loop may run. The game must have an active level section,
+   both game and connection must be running and the simulation must be initialized and not halted.
+   A synchronous client can still run catch-up ticks while joining. */
 bool __fastcall simulation_is_running(void);
 
 /* Tells whether the world waits for its connection, which an active world does in every connection state except
@@ -100,8 +103,10 @@ void __fastcall simulation_world_remove_player(c_simulation_world_state *world, 
 /* Clears confirmation for every occupied player slot. */
 void __fastcall simulation_world_unconfirm_players(c_simulation_world_state *world);
 
-/* Tells whether the player in this slot is confirmed, which means that every machine knows the player. Reads a flag
-   that the authority sets on each update. Clients start with players confirmed. False for an empty slot. */
+/* Returns true if the slot is occupied and the player is marked as confirmed.
+   On each update the authority checks the watcher and the client views before confirming a player.
+   Distributed views count once transfer starts. Synchronous views count once the host marks
+   them synchronized. Clients start with players confirmed. */
 bool __fastcall simulation_world_player_is_confirmed(c_simulation_world_state *world, long player_index);
 
 /* Prepares the game state for a joining machine and writes its size in bytes. Runs the callbacks that
@@ -116,8 +121,9 @@ c_simulation_view *__fastcall simulation_world_get_authority_view(c_simulation_w
 c_simulation_view *__fastcall simulation_world_find_view_by_address(
 	c_simulation_world_state *world, const s_machine_address *address);
 
-/* Tells whether a machine has joined the running game. An active world counts its own machine as ready and
-   requires a synchronized client view for any other machine. Without a simulation every machine is ready. */
+/* Returns true if the game counts this machine as connected. An active world counts its own machine
+   as connected even while joining. Other machines need a synchronized client view.
+   Without a simulation every machine is ready. */
 bool __fastcall simulation_machine_is_ready(const s_machine_address *address);
 
 /* Returns true only if the simulation is initialized and has halted. */

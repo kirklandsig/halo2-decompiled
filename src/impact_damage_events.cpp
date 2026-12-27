@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
 /* Builds damage events for collisions with level surfaces and other objects.
    Start with havok_component_apply_collision_damage in havok_component_collision_damage.cpp.
-   It saves surface hits for a later shatter test. It applies speed damage and damage
-   transferred from another object immediately. The object that takes the hit sets the
-   damage limits. A moving object can transfer force and give its owner credit. */
+   It scans the contacts, then applies transferred damage and speed damage to the moving
+   object. It tests the saved surface hits for shattering before it applies transferred
+   damage to fixed objects and objects that follow prescribed motion. The object that
+   takes the hit sets the damage limits. A moving object can transfer force and give
+   its owner credit. */
 
 #include "base_definitions.h"
 #include "object_datum.h"
@@ -61,7 +63,7 @@ PRIVATE __forceinline s_havok_component_contact *collision_damage_contact_get(s_
 }
 
 /* Finds the geometry instance, breakable index and surface index hit by a contact.
-   Its shape key packs the kind of geometry and its indices into one word.
+   Its shape key packs the kind of geometry and its indices into 32 bits.
    When the top three bits read 001, the low 16 bits name a level surface and the instance is NONE.
    Otherwise they name a geometry instance and bits 16 through 28 select its surface. */
 PRIVATE __forceinline void collision_damage_location(dword key, long *instance, long *breakable_index, long *surface)

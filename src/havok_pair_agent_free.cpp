@@ -9,7 +9,7 @@
 // @retail 0x2dae10
 void __cdecl havok_pair_agent_free_block(s_havok_block_header *block)
 {
-	havok_allocator()->release(block, block->allocation_size, c_havok_pair_agent_base::block_category);
+	havok_allocator()->release(block, block->allocation_size, k_havok_pair_agent_memory_class);
 }
 
 // Does nothing. Pair agents with no filter to update call it for a filter change, and the contact listener

@@ -72,7 +72,8 @@ void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
 #endif
 
 /* Reads one bit, advances by one and returns true if the bit is set, like bitstream_read_flag.
-   Bits past the end of the data are false (STREAM_HOLDS_BIT). */
+   The console reads the first bit past the end from the next byte. All later bits are false.
+   On the PC every bit past the end is false. Check for overflow afterward. */
 inline bool stream_read_bit(s_bitstream *stream)
 {
 	long position = stream->bit_position;

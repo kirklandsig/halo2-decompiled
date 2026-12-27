@@ -79,7 +79,8 @@ bool __fastcall actor_set_direct_point_goal(
    Use _goal_firing_position, _goal_direct_firing_position or _goal_perch from actor_path_movement.h.
    Pass the search that found the position, or NULL for a new route.
    Reusing the goal can return true without a new path search. When updating the same goal,
-   active link exclusions cause the actor to discard the supplied search. */
+   discard the supplied search if path_exclusion_mask is positive. Its bits can exclude
+   saved links or change how the route handles destructible obstacles. */
 bool __stdcall actor_set_firing_position_goal(
 	long actor_index, short goal_type, s_reference reference, byte *search, bool can_pass_through);
 

@@ -165,8 +165,9 @@ struct s_dialog_definition
 	byte unknown1e[2];
 };
 
-/* Called on every update, even during the closing animation, with the screen and its dialog ID.
-   Returning true starts the closing animation unless it has already started. */
+/* Returns true to start the closing animation unless it has already started.
+   The dialog calls this with the screen and its dialog ID on every update,
+   even during the closing animation. */
 typedef bool (__stdcall *dialog_update_callback)(c_ui_screen *screen, long dialog_id);
 
 /* called when the player chooses, with the player's controller; true closes the dialog */

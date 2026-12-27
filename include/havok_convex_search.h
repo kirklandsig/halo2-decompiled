@@ -30,7 +30,8 @@ struct s_havok_convex_search_state
 	signed char first_count;
 	signed char second_count;
 
-	/* A limit of -1 lets the search add vertices without checking this shape's count. */
+	/* A limit of -1 means this shape imposes no vertex limit of its own.
+	   The two features together can still save at most four vertices. */
 	signed char first_vertex_limit;
 	signed char second_vertex_limit;
 

@@ -88,6 +88,7 @@ enum
 #define k_enemy_fire_rate_scale 2.0f
 #define k_continuous_fire_rate_threshold 0.0001f
 
+// Returns the actor fields used to aim, time bursts and operate the triggers.
 static inline s_actor_combat_view *actor_combat_get(long actor_index)
 {
 	return (s_actor_combat_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_combat_view));
@@ -112,6 +113,7 @@ CHECK_OFFSET(s_combat_unit_view, flags, 0x134);
 CHECK_OFFSET(s_combat_unit_view, parent_seat_index, 0x1fc);
 CHECK_OFFSET(s_combat_unit_view, crouch, 0x2c4);
 
+// Looks up a unit, vehicle or weapon by object index. The seat and crouch fields apply to units.
 static inline s_combat_unit_view *combat_unit_get(long object_index)
 {
 	return (s_combat_unit_view *)((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
@@ -174,7 +176,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 		actor_set_weapon_lowered(actor_index, actor->alert_state < k_raise_weapon_alertness);
 
 	// The range test uses the first readiness result. The actor checks again after the timers advance.
-	bool can_fire = actor_can_fire(actor_index);
+	bool could_fire_before_timer_update = actor_can_fire(actor_index);
 
 	if (actor->firing_state_ticks > 0)
 		actor->firing_state_ticks--;
@@ -379,16 +381,19 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 					actor->is_target_visible = visibility == _sight_clear || visibility == _sight_partial;
 					if ((actor->ignores_visibility || actor->is_target_visible || actor->uses_scatter_fire) &&
-						(actor->is_fire_forced || !can_fire || !(actor->target_distance >= settings->maximum_firing_range)) &&
-						(actor->is_fire_forced || !can_fire || !(settings->minimum_range >= actor->target_distance)))
+						(actor->is_fire_forced || !could_fire_before_timer_update ||
+							!(actor->target_distance >= settings->maximum_firing_range)) &&
+						(actor->is_fire_forced || !could_fire_before_timer_update ||
+							!(settings->minimum_range >= actor->target_distance)))
 					{
 						real tolerance;
 						vector3f forward;
 
 						allow_fire = true;
 						actor->has_valid_fire_target = true;
-						/* To start a burst, aim must be within about 14 degrees of the target.
-						   The limit widens to 45 degrees as the distance falls from 1.5 to zero. */
+						/* To start a burst, the actor must aim within about 14 degrees of the
+						   firing direction calculated for the first barrel. The limit widens
+						   to 45 degrees as the distance falls from 1.5 to zero. */
 						if (k_close_aim_distance > actor->target_distance)
 							tolerance = actor->target_distance * k_close_aim_cosine_slope + k_close_aim_cosine;
 						else

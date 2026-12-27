@@ -1,5 +1,5 @@
 /* Searches for games that fit a party, measures the connection to each host and selects a session to join.
-   A host can also remove its own listing. */
+   The game can also read the result of a lookup by session ID. A host can remove its own listing. */
 
 #ifndef ONLINE_SESSION_SEARCH_H
 #define ONLINE_SESSION_SEARCH_H

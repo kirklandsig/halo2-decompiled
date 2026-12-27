@@ -61,8 +61,9 @@ PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfindi
 	return &pathfinding->edges[edge_index];
 }
 
-// Gives the edge's horizontal unit normal, a quarter turn clockwise from the direction of the first
-// vertex to the second as seen from above. Returns false if the edge is shorter than k_real_epsilon horizontally.
+// Writes the edge's horizontal unit normal and returns true if the edge's horizontal length is at least
+// k_real_epsilon. Seen from above, the normal points a quarter turn clockwise from the direction
+// from the first vertex to the second. A shorter horizontal length gives false.
 // @retail 0x29d740
 bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edge_index, vector3f *normal)
 {

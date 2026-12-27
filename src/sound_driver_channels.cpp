@@ -351,9 +351,9 @@ real sound_driver_channel_playback_rate(long channel_index, long sample_rate_ind
 	return result;
 }
 
-// Tells the game which channels and voices it can give to a sound: the channels in each state, the range of
-// channels for each stream type and the free standard voices. The last word of free_voices can have spare bits
-// set beyond the standard voice count.
+// Reports the channels in each state, the range for each stream type and the standard voices that no active
+// stream uses. Playback also checks its own reservations before assigning a channel or voice buffer.
+// The last word of free_voices can have spare bits set beyond the standard voice count.
 // @retail 0x21f360
 void __stdcall sound_driver_get_channel_usage(s_sound_driver_channel_usage *usage)
 {

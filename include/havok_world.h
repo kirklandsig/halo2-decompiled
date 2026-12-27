@@ -291,7 +291,7 @@ public:
 		c_havok_world_resource_destructor *contact_threshold_listener_destructor;
 	};
 
-	REFERENCED_NEW_WITH_RELEASE(k_havok_world_allocation_tag, s_havok_block_header, havok_world_free_storage)
+	HAVOK_REFERENCED_NEW(k_havok_world_allocation_tag)
 
 	/* Builds a world from settings with a nonzero solver iteration count.
 	   A version other than 0x4f4c triggers a report and construction continues. */
@@ -300,7 +300,8 @@ public:
 	/* Finish pending merges and remove volumes and bodies before notifying destruction listeners. */
 	virtual ~c_havok_world();
 
-	/* The type descriptor identifies the world and supplies its settings callbacks. */
+	/* Returns the type descriptor shared by all Havok worlds.
+	   It identifies the world type and supplies its settings callbacks. */
 	virtual void *get_type_descriptor();
 
 	/* Insert a body, volume, constraint or action. A filter replaces the current one and refreshes pairs.

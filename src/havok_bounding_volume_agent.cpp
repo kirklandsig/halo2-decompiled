@@ -41,7 +41,7 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
 	k_havok_float_sign_mask, k_havok_float_sign_mask
 };
 
-// The same as havok_timer_try_append. Written this way to match the original's code.
+// Holds the result of the timing buffer space check. Written this way to match the original's code.
 struct s_havok_timer_room_test
 {
 	bool value;
@@ -49,6 +49,7 @@ struct s_havok_timer_room_test
 };
 
 // Records the start of a timed query if the buffer has room.
+// This does the same work as havok_timer_try_append.
 static __forceinline void havok_bounding_volume_mark_time(char const *label)
 {
 	if (s_havok_timer_room_test(g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit).value)

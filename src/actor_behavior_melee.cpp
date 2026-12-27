@@ -91,7 +91,7 @@ struct s_actor_melee_state
 	real extended_strike_reach;
 };
 
-// The move callbacks also test the whole slot before taking a pointer to local_variables.
+// The move callbacks also test the whole slot before taking a pointer to the attack state after the header.
 struct s_actor_melee_slot
 {
 	s_slot_header header;
@@ -168,7 +168,7 @@ short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slo
 // Otherwise ends the attack if a strike has started or the behavior is disabled.
 // In all other cases the attack continues.
 // @retail 0x1a9cf0
-short __stdcall actor_behavior_melee_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_melee_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	short result = g_actor_behavior_result_continue;
 	s_actor_melee_slot *state = (s_actor_melee_slot *)slot;
@@ -371,7 +371,7 @@ void __stdcall actor_behavior_leap_melee_control(long actor_index, s_slot *slot)
 	}
 }
 
-// Returns true if the actor can start a melee attack with the timing of the leap animation.
+// Initializes a melee attack with the timing of the leap animation and returns true on success.
 // @retail 0x1ab380
 bool __stdcall actor_behavior_leap_melee_start(long actor_index, s_slot *slot)
 {
@@ -448,7 +448,7 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 		!((s_actor_melee_slot *)slot)->attack.should_abort && !((s_actor_melee_slot *)slot)->attack.approach_failed)
 	{
 		// Check the pursuit limits while the actor is still closing on the target.
-		s_actor_melee_state *state = (s_actor_melee_state *)slot->local_variables;
+		s_actor_melee_state *state = &((s_actor_melee_slot *)slot)->attack;
 		s_prop_node_view *target_prop = NULL;
 		if (actor->prop_ref_index != NONE)
 		{
@@ -577,7 +577,9 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 				memset(&request, 0, sizeof(request));
 				request.melee_animation.animation_variant = state->strike_type;
 				request.type = _unit_request_melee;
-				// Copy only the horizontal heading. Keep byte addressing for the local request's stack layout.
+				// Copy only the horizontal heading into request.melee_animation.facing.xy.
+				// Both addresses below are &request.melee_animation.facing.xy.
+				// Keep byte addressing for the local request's stack layout.
 				*(point2f *)((byte *)&request + (long)offsetof(s_unit_request, melee_animation.facing.xy)) =
 					strike_direction.xy;
 				request.melee_animation.has_melee_facing = true;
@@ -634,7 +636,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 		result = !((s_actor_melee_slot *)slot)->attack.should_abort && !((s_actor_melee_slot *)slot)->attack.approach_failed;
 		if (result)
 		{
-			s_actor_melee_state *state = (s_actor_melee_state *)slot->local_variables;
+			s_actor_melee_state *state = &((s_actor_melee_slot *)slot)->attack;
 			s_actor_view *actor = actor_get(actor_index);
 			s_character_melee_settings *settings = (s_character_melee_settings *)actor_get_character_melee_settings(
 				actor_index);
@@ -798,7 +800,8 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					memset(&request, 0, sizeof(request));
 					request.melee_animation.animation_variant = _actor_strike_normal;
 					request.type = _unit_request_melee;
-					// As in the running strike, keep the byte offset to the local request's horizontal heading.
+					// request_facing points to request.melee_animation.facing.xy.
+					// As in the running strike, keep the byte offset for the local request's stack layout.
 					point2f *request_facing = (point2f *)((byte *)&request +
 						(long)offsetof(s_unit_request, melee_animation.facing.xy));
 					*request_facing = strike_direction.xy;

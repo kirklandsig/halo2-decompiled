@@ -61,6 +61,9 @@ struct s_ribbon_input
 	long vertex_count;
 };
 
+// Each point contributes one vertex on each edge of the triangle strip.
+enum { k_contrail_vertices_per_point = 2 };
+
 /* Its layout is _vertex_layout_textured_shape. */
 struct s_ribbon_vertex
 {
@@ -69,7 +72,9 @@ struct s_ribbon_vertex
 	dword color;
 };
 
-/* Packs the color like pack_color4f, with alpha in the high byte and no clamping. */
+/* Packs the color like pack_color4f, with alpha in the high byte and no clamping.
+   The four loads read alpha, red, green and blue in color4f order. The floating-point
+   stack gives them back in reverse order after scaling. */
 PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 {
 	long b, g, r, a;
@@ -321,7 +326,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 			input->shader->angle_fade_mode);
 		color.alpha = PIN(color.alpha, 0.0f, 1.0f);
 		outer->color = vertex[0].color = ribbon_pixel(&color);
-		vertex += 2;
+		vertex += k_contrail_vertices_per_point;
 		u += u_step;
 		previous = point;
 		index = point->next_index;
@@ -339,7 +344,7 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buf
 	{
 		dword faded = vertex[input->vertex_count - 1].color & k_pixel32_rgb_mask;
 		vertex[input->vertex_count - 1].color = faded;
-		vertex[input->vertex_count - 2].color = faded;
+		vertex[input->vertex_count - k_contrail_vertices_per_point].color = faded;
 	}
 	return true;
 }
@@ -377,7 +382,7 @@ void contrail_queue_ribbon(s_contrail_datum *source, s_contrail_definition *defi
 		if (bitmap_request_texture(image, 0.0f))
 		{
 			s_contrail_draw_input input;
-			short count = source->point_count[slot] * 2;
+			short count = source->point_count[slot] * k_contrail_vertices_per_point;
 			input.vertices.source = source;
 			input.vertices.definition = definition;
 			input.vertices.shader = &definition->shader;

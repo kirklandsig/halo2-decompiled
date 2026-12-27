@@ -46,7 +46,8 @@ void __fastcall prop_sample_object_motion(long object_index, s_prop_motion_sampl
 real __stdcall actor_score_target(long actor_index, long prop_ref_index);
 
 /* Return 0 for silence, 2 for audible sounds of types 1 and 2, or 3 for higher audible types.
-   Type zero is silent. Both clusters must be known. Restricted perception reduces the hearing range. */
+   Type zero is silent. Both clusters must be known. Perception modes other than 0 and 1
+   reduce hearing range to 70% of what it would otherwise be. */
 short __fastcall actor_rate_audibility(
 	long actor_index, s_actor_perception_origin const *origin, point3f const *point,
 	s_location const *location, short sound_type, short perception_mode);
@@ -115,8 +116,9 @@ void __fastcall prop_ref_tick_timers(s_prop_datum *node);
 bool __fastcall object_has_pending_region_damage(long object_index, short *remaining_ticks_out);
 
 /* Rate how directly the prop faces the actor. The direction points from the actor to the prop.
-   Return 0 for aim within 7 degrees or passing within 0.5 units, 1 within 25 degrees or
-   1.5 units, 2 within 60 degrees, 3 within 90 degrees and 4 facing away. */
+   Return 4 for an angle of 90 degrees or more. Otherwise return 0 for aim within 7 degrees
+   or passing within 0.5 units of the actor, 1 within 25 degrees or 1.5 units,
+   2 for an angle under 60 degrees and 3 for the remaining angles. */
 long __fastcall prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance);
 
 /* Return the increase in notice per tick for detection levels 0 to 3. The actor notices

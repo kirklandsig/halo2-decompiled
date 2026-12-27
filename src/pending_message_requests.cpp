@@ -68,9 +68,10 @@ done:
 	return result;
 }
 
-/* Returns true if the message is queued or its task can report progress. Writes the fraction
-   transferred from 0 to 1, with 0 while queued. Returns false and writes 0 if the task cannot
-   report progress. Returns false and leaves progress untouched if the request has no message. */
+/* Returns true if the message is waiting for its task to start or the task can report progress.
+   Writes 0 while waiting and the fraction transferred from 0 to 1 once the task reports progress.
+   Returns false and writes 0 if the task cannot report progress. Returns false and leaves
+   progress untouched if the request has no message. */
 // @retail 0x80f30
 bool pending_message_request_get_progress(s_pending_request *request, real *progress)
 {

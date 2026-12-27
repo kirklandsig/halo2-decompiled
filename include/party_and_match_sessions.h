@@ -147,7 +147,8 @@ inline void session_state_dispose(s_session_state_view *state)
 /* Register the joining state with no lookup or probe and a failed result until a join starts. */
 void session_state_joining_initialize(c_session_state_joining *joining, s_session_owner *owner);
 
-/* Returns true when player counts are available for a live match that is gathering or registering players.
+/* Returns true when player counts are available while a live match gathers players or this console
+   registers for the online round.
    Supply the addresses of three longs for the player count, maximum and minimum. Pass 0 for an unwanted count.
    Without a playlist, asking for the maximum writes the session capacity to both limits, so both addresses
    must be valid. Asking for the minimum alone then leaves it unchanged even though the result is true. */
@@ -255,7 +256,8 @@ void __fastcall network_session_manager_dispose(void);
 void __fastcall network_session_manager_join(
 	const void *target, long user_count, const void *users, bool can_join_private);
 
-/* Use the session description returned by the search instead of looking up a friend. */
+/* Start joining a session found by a search. The description supplies the destination,
+   so the join skips the friend lookup. */
 void __fastcall network_session_manager_join_description(
 	const s_session_description *description, long user_count, const void *users);
 

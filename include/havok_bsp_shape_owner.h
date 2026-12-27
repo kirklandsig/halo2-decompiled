@@ -52,7 +52,8 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 	   The caller supplies that fraction in output. The closest hit and its key go there. */
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output);
 
-	/* The callback receives hits as the search visits leaves and can shorten the ray. */
+	/* Tests the ray against the tree's children and reports hits to the callback as
+	   the search visits leaves. The callback can shorten the remaining search. */
 	virtual void collect_hits(s_havok_shape_ray const *ray, s_havok_ray_body *body, c_query_callback *callback);
 
 	/* Adds keys for level shapes the sphere may touch to the caller's list. Filtering

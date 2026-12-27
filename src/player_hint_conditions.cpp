@@ -69,6 +69,7 @@ PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 	unit_inventory_weapon_index((player)->unit_index, *(signed char *)(player_hint_get_object_bytes( \
 		(player)->unit_index, (headers)) + (long)offsetof(s_unit_record, weapon_slots) + (secondary)))
 
+// Accesses a field of the local player's hint state as the specified type.
 // Direct member access changes the generated code in both tests. Each read keeps its original width.
 #define HINT_FIELD(type, member) (*(type *)(hint_bytes + (long)offsetof(s_player_hint_state, member)))
 

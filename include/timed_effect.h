@@ -40,9 +40,10 @@ struct s_timed_effect_globals
 		k_timed_effect_endpoint_count = 2
 	};
 
-	/* Both words clear when the single view fades out or the screen splits. */
-	word first_single_view_word;
-	word second_single_view_word;
+	/* Both words clear when the single view fades out or the screen splits.
+	   What they control is unknown. */
+	word unknown_single_view_word_0;
+	word unknown_single_view_word_1;
 	real single_view_strength;
 	byte unknown08[8];
 	real primary_fade_strength;
@@ -113,7 +114,8 @@ struct s_timed_effect_globals
 	real third_unblended_value;
 	real fourth_unblended_value;
 
-	byte fade_start_pending; /* a script requested a fade and the capture has yet to start */
+	byte fade_start_pending; /* a script requested a fade. The first update with positive fade strength
+	                           clears this flag and sets is_capture_requested for the renderer. */
 	byte unknown171[3];
 	real fade_exponent;
 	real fade_start_time;

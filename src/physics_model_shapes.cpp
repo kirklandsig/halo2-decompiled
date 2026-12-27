@@ -257,7 +257,9 @@ struct c_material_shape
 	virtual void cast_ray_slot() {}
 	virtual void collect_hit_slot() {}
 	virtual void child_count_slot() {}
-	/* get_child takes the child buffer. The matching build gives it to first_key. */
+	/* first_key returns the first child's key. get_child uses the key to get the shape.
+	   The caller supplies temporary storage for a child shape. The PC version passes
+	   that buffer to get_child. The matching build passes it to first_key. */
 	virtual long first_key(CONSOLE_ONLY(void *buffer)) { return NONE; }
 	virtual void next_key_slot() {}
 	virtual c_material_shape *get_child(long key PORT_ALSO(void *buffer)) { return NULL; }

@@ -94,7 +94,9 @@ void havok_world_step()
 		{
 			++queue->last_released_index;
 			c_havok_reference_counted *body = queue->retained_entities[queue->last_released_index];
-			// The hold can be the last one, and the console then asks a body that is gone.
+			// The queue may hold the last reference to the body. The console releases it before
+		// checking whether the body is still simulating. The port keeps the body alive
+		// through that check and any late update request.
 			PORT_ONLY(++body->reference_count;)
 			havok_reference_remove(body);
 			if (!((hkRigidBody *)body)->body_is_simulating().m_bool)

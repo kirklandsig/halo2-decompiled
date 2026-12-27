@@ -1,4 +1,5 @@
-// port/macos/memory.s: the image's memcpy, memmove, memset and memcmp. Both addresses and the size are the game's, of 4 bytes;
+// port/macos/memory.s: the image's memcpy, memmove, memset and memcmp, and at the end its atexit and sqrtf.
+// For the first four, both addresses and the size are the game's, of 4 bytes;
 // each result is the first address as it came. 32 bytes at a time (each block is read whole before it is written, so
 // overlaps come out right: forwards when the destination is not inside the source, backwards when it is), then 8 and 1.
 // Only registers a call may change are used.
@@ -125,4 +126,12 @@ memcmp:
 on_exit:
 atexit:
     mov     w0, #0
+    ret
+
+// float sqrtf(float): gives the square root of s0 in s0. clang calls it for (float)sqrt(x) of a float, and the image
+// has no math library.
+    .globl sqrtf
+    .type sqrtf, %function
+sqrtf:
+    fsqrt   s0, s0
     ret

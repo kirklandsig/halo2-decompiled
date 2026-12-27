@@ -25,6 +25,7 @@ void c_contact_query_transform_volume::set_name(char const *name)
 	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);
 }
 
+// Ignores the request. The base method adds no reference.
 void c_contact_query_transform_volume::add_referenced_object(unsigned long unused)
 {
 	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(unused);
@@ -37,7 +38,7 @@ void c_contact_query_transform_volume::get_bounds(__m128 *out) const
 	c_havok_placed_query_shape::havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out);
 }
 
-// The callback in slot 9 does nothing for a transform volume.
+// Does nothing for a transform volume. This is the overlap callback in slot 9.
 void c_contact_query_transform_volume::empty_overlap_callback()
 {
 	callback_empty();

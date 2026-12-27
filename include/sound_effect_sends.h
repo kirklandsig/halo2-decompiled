@@ -13,8 +13,9 @@ struct s_sound_send_parameters;
 struct s_sound_mixbin_source;
 
 /* The levels of the sends, in decibels. The driver adds stereo_pair_gain_adjustment to both channels
-   when they share one bin in add_send or the direct reverb send. It copies unused_mix_level
-   from the mix but never uses it in the sends. */
+   in add_send and when they share the reverb buffer. Direct speaker routing with separate left and
+   right gains uses those gains for reverb too. The driver copies unused_mix_level from the mix
+   but never uses it in the sends. */
 struct s_sound_effect_settings
 {
 	s_decibels direct_front_level;
@@ -34,13 +35,15 @@ struct s_sound_effect_settings
 
 // Sets up the left, right and reverb sends and lists the mix bins (the device's 32 mixing buses) that a channel
 // plays into. These methods add to the list:
-//   add_effect_sends    the levels of the mix, either the direct or the split ones (use_split_sends)
+//   add_effect_sends    the direct or split levels of the mix
 //   add_send            a single mix bin
 //   add_source_mixbins  the speakers and the mix bin that the sound chooses for itself
 //   add_sends           a gain of its own for each of the four speakers, and the reverb
-// channel_type is mono or stereo (e_sound_channel_type). Stereo needs one entry per channel in the list even
-// when both use the same level. rear is true with surround speakers. use_alternate_mixbins in the parameters
-// routes the sound to the direct speakers.
+// With use_split_sends, the sound goes straight to speaker bins. Otherwise it can also go through
+// the left, right and reverb buffers. use_alternate_mixbins selects the direct speaker bins.
+// channel_type is mono or stereo (e_sound_channel_type). Stereo needs one entry per channel in the list
+// even when both use the same level. rear allows rear speakers for this call. The driver can leave it
+// off even with surround speakers.
 class c_sound_effects
 {
 public:

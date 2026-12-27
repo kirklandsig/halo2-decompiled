@@ -90,8 +90,9 @@ static inline c_network_game_session *session_interface_get_live_party(void)
 	return result;
 }
 
-/* Tells whether two online IDs (XUIDs) belong to the same account. Guests share an account ID. Comparing
-   the guest numbers too distinguishes the players on one account. */
+/* Returns true if both online IDs (XUIDs) have the same account ID and, when requested, the same guest number.
+   Guests share an account ID. Their guest numbers distinguish them from the other players on that account.
+   A null pointer never matches. */
 // @retail 0x63d00
 inline bool xuid_equal(XUID const *left, XUID const *right, bool compare_guest_number)
 {
@@ -441,8 +442,9 @@ static inline bool session_interface_find_active_session(c_network_game_session 
 	return network_session_manager_get_active((s_network_session_state_view **)session);
 }
 
-// Gets the campaign ID, map ID and scenario path of the active session's map. Without a valid map
-// it returns false and changes none of them.
+// Returns true if the active session is live and has a map ID and a nonempty scenario path.
+// On success it supplies the campaign ID, map ID and a pointer to the session's scenario path.
+// Otherwise it returns false and leaves all three outputs untouched.
 // @retail 0x64970
 bool network_session_interface_get_map_selection(long *campaign_id, long *map_id, byte **scenario_path)
 {
@@ -453,6 +455,7 @@ bool network_session_interface_get_map_selection(long *campaign_id, long *map_id
 	return result;
 }
 
+// Returns the multiplayer rules as bytes, or NULL outside a live session.
 static inline byte *session_get_live_rules(c_network_game_session *session)
 {
 	byte *result = 0;
@@ -481,6 +484,7 @@ byte *network_session_interface_get_game_variant(void)
 	return result;
 }
 
+// Returns the campaign difficulty, or NONE outside a live session.
 static inline short session_get_campaign_difficulty(c_network_game_session *session)
 {
 	short result = NONE;
@@ -539,6 +543,7 @@ long network_session_interface_get_countdown_mode(void)
 	return result;
 }
 
+// Returns the ID of the player delaying the countdown, or NULL for any other countdown state.
 static inline byte *session_get_delaying_player_id(c_network_game_session *session)
 {
 	byte *result = 0;
@@ -630,6 +635,7 @@ long network_session_interface_get_network_type(void)
 	return result;
 }
 
+// Returns the player in an occupied roster slot, or NULL for an empty slot.
 static inline s_network_session_player *session_get_player(c_network_game_session *session, dword index)
 {
 	s_network_session_player *result = 0;
@@ -779,6 +785,7 @@ long network_session_interface_get_members_status(long *progress)
 	return status;
 }
 
+// Returns the session privacy setting, defaulting to public until the session is live.
 static inline long session_get_privacy(c_network_game_session *session)
 {
 	long result = _network_session_privacy_public;
@@ -787,6 +794,7 @@ static inline long session_get_privacy(c_network_game_session *session)
 	return result;
 }
 
+// Returns the player limit, defaulting to the full roster size until the session is live.
 static inline long session_get_maximum_player_count(c_network_game_session *session)
 {
 	long result = MAXIMUM_PLAYERS_PER_SESSION;
@@ -953,8 +961,8 @@ bool network_session_interface_set_map_selection(long campaign_id, long map_id,
 	return result;
 }
 
-// Requests a change to the party's purpose as the lobby leader. True means the local host applies
-// the change or this machine asks the remote host to apply it.
+// Returns true if the lobby leader changes the party's purpose or asks the remote host to change it.
+// A leader that hosts the party applies the change itself.
 // @retail 0x63fb0
 bool network_session_interface_set_lobby_mode(long lobby_mode)
 {
@@ -964,7 +972,8 @@ bool network_session_interface_set_lobby_mode(long lobby_mode)
 	return result;
 }
 
-// Requests a map change as the lobby leader and, if that request could be made, a stop to the countdown.
+// Returns true if the lobby leader requests both a map change and a stop to the countdown.
+// The leader asks to stop the countdown only if the map request succeeds.
 // With a remote host, success means only that both requests were made.
 // @retail 0x63ff0
 bool network_session_interface_set_map_selection_and_stop_countdown(long campaign_id, long map_id,
@@ -1012,8 +1021,8 @@ bool network_session_interface_set_hopper(long hopper_index)
 	return result;
 }
 
-// Requests a change to the party's privacy as its leader. True means the local host applies
-// the change or this machine asks the remote host to apply it.
+// Returns true if the party leader changes the party's privacy or asks the remote host to change it.
+// A leader that hosts the party applies the change itself.
 // @retail 0x64230
 bool network_session_interface_set_privacy(long privacy)
 {
@@ -1053,9 +1062,11 @@ bool network_session_interface_request_end(void)
 }
 
 // Returns true if this machine requests a change to the party's countdown for a valid local user.
+// countdown gives the seconds and delay_mode the reason for a delay (e_countdown_delay).
 // The leader starts or stops the countdown. A delay by a player names the player who asked for it.
+// The host can leave the timer unchanged even when the request succeeds.
 // @retail 0x64900
-bool network_session_interface_start_countdown(long user_index, bool start, long countdown, long delay)
+bool network_session_interface_request_countdown_change(long user_index, bool start, long countdown, long delay_mode)
 {
 	bool result = false;
 	c_network_game_session *session = session_interface_get_open_party();
@@ -1064,7 +1075,7 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 		s_session_interface_user *user = &g_network_session_interface_globals.users[user_index];
 		if (user->valid)
 		{
-			if (network_session_request_countdown_change(session, start, countdown, delay, (const long *)&user->xuid))
+			if (network_session_request_countdown_change(session, start, countdown, delay_mode, (const long *)&user->xuid))
 				result = true;
 		}
 	}
@@ -1156,6 +1167,7 @@ struct s_session_member_latency
 	long maximum;
 };
 
+// Returns the channel index for a member, or NONE for a missing member or channel.
 static inline long session_member_channel_get(c_network_game_session *session, long member_index)
 {
 	long result = NONE;
@@ -1164,6 +1176,7 @@ static inline long session_member_channel_get(c_network_game_session *session, l
 	return result;
 }
 
+// Copies the connection probe results and returns true if they are valid on an established channel.
 static inline bool observer_channel_get_qos(s_network_observer *observer, long channel_index, s_qos_result *qos)
 {
 	bool result = false;
@@ -1177,6 +1190,7 @@ static inline bool observer_channel_get_qos(s_network_observer *observer, long c
 	return result;
 }
 
+// Returns true if it obtains connection quality measurements for this member.
 static inline bool session_member_get_qos(s_network_observer *observer, c_network_game_session *session,
 	long member_index, s_qos_result *qos)
 {

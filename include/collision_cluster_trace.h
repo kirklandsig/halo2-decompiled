@@ -9,7 +9,7 @@ union point3f;
 union vector3f;
 struct s_collision_test_result;
 
-/* Tests the segment from point along vector against the cluster's tree of geometry instances,
+/* Tests the segment from point to point + segment_offset against the cluster's tree of geometry instances,
    updating result and returning true if a new instance hit shortens the segment ending at result->t.
    The caller advances current_instance_stamp once before the first cluster of a line trace.
    All clusters in that trace share the stamp so each instance is tested at most once.
@@ -17,7 +17,7 @@ struct s_collision_test_result;
    With the any-hit flag, a hit sets the instance tree's cutoff to zero. The result keeps the hit fraction.
    The instance tree still tests whether the other child is reachable at that cutoff. */
 bool __fastcall collision_trace_cluster_instances(
-	long cluster_index, point3f const *point, vector3f const *vector, dword flags, dword test_flags,
+	long cluster_index, point3f const *point, vector3f const *segment_offset, dword flags, dword test_flags,
 	s_collision_test_result *result);
 
 #endif

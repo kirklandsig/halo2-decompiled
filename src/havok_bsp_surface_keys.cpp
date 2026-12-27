@@ -266,8 +266,9 @@ struct s_collision_permutation_choices
 	signed char values[k_model_region_limit];
 };
 
-/* The part of s_collision_model_walk that is set before the first step. Initialization writes its address and
-   key as longs and can copy all the region permutations in one assignment.
+/* This view covers the part of s_collision_model_walk set before the first step.
+   It stores the collision model's address and the BSP key as longs. It also lets
+   initialization copy all the region permutations in one assignment.
    The first call to advance supplies current_bsp. */
 struct s_collision_walk_start
 {
@@ -276,9 +277,11 @@ struct s_collision_walk_start
 	long bsp_key;
 };
 
-// Maps the selected permutations of up to 16 model regions to collision regions for s_collision_model_walk.
-// Unmapped regions are skipped. Without model_tag_data, region_permutations already refer to collision permutations.
-// Without region_permutations, the iterator starts with permutation zero in every region.
+// Prepares s_collision_model_walk to visit the collision BSPs for the chosen permutations.
+// With both inputs present, it maps the choices of up to 16 model regions to collision
+// regions and skips unmapped regions. Without model_tag_data, region_permutations already
+// refer to collision permutations. Without region_permutations, the iterator starts with
+// permutation zero in every region.
 // @retail 0x1efbd0
 void collision_model_bsp_iterator_initialize(dword collision_model, s_collision_walk_start *iterator, s_model_collision_mappings *model_tag_data, signed char *region_permutations)
 {

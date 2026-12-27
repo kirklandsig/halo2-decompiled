@@ -288,10 +288,11 @@ struct s_effect_event
 	s_effect_particle_system_definition *particle_systems;
 };
 
-/* The effect tag ('effe'). locations are marker names. The two halves of the location flags have a bit for
-   each location that stays where it is in the world when the effect loses its object. For an effect still
-   running, a nonzero danger_radius around any non-first-person location of the first marker name can
-   delay a checkpoint if it touches a player's bounding sphere. */
+/* The effect tag ('effe') defines the events and the marker names in locations.
+   The two halves of the location flags hold one bit per marker name. When the effect loses its
+   object, locations with a selected name stay at their world positions. This skips first-person
+   weapon nodes. For an effect still running, a nonzero danger_radius around any non-first-person
+   location of the first marker name can delay a checkpoint if it touches a player's bounding sphere. */
 struct s_effect_definition
 {
 	dword ends_when_inactive : 1;

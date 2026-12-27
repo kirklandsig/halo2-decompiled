@@ -215,8 +215,7 @@ public:
 	virtual ~c_contact_query_transform_volume();
 	CONTACT_VOLUME_SLOTS
 
-	REFERENCED_NEW_WITH_RELEASE(k_havok_volume_allocation_tag,
-		s_havok_block_header, havok_query_volume_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)
 
 	s_havok_volume_pointer_array bodies;
 };
@@ -234,7 +233,8 @@ public:
 
 CHECK_OFFSET(c_havok_box_query_volume, bounds, 0x60);
 
-/* Puts the smaller key first in each pair and sorts the pairs by first key, then second key. */
+/* Puts the object with the smaller ID first in each pair. Sorts the pairs by the first
+   object's ID, then the second's. The world assigns these IDs when it adds the objects. */
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_overlap_pair *pairs, long count);
 
 #endif

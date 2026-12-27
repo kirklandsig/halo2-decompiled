@@ -50,7 +50,7 @@ enum
 };
 
 // Returns the record of any object. The fields that all objects share come first in a unit's record.
-static inline s_unit_record *control_unit_get(long object_index)
+static inline s_unit_record *control_object_as_unit(long object_index)
 {
 	return (s_unit_record *)OBJECT_DATUM_AT(object_index);
 }
@@ -67,16 +67,16 @@ void gunner_get_vehicle_weapons(long object_index, long *weapons)
 		do
 		{
 			root = index;
-			index = control_unit_get(root)->parent_index;
+			index = control_object_as_unit(root)->parent_index;
 		} while (index != NONE);
 		if (root != NONE)
 		{
-			s_unit_record *unit = control_unit_get(root);
+			s_unit_record *unit = control_object_as_unit(root);
 			if (((1 << unit->signed_object_type) & k_object_unit_mask) && unit->gunner_index == object_index)
 			{
 				weapons[_control_main_hand] = unit_inventory_weapon_index(root, unit->current_weapon_indices[_control_main_hand]);
 				weapons[_control_offhand] = unit_inventory_weapon_index(root,
-					control_unit_get(root)->current_weapon_indices[_control_offhand]);
+					control_object_as_unit(root)->current_weapon_indices[_control_offhand]);
 			}
 		}
 	}
@@ -103,22 +103,22 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 		do
 		{
 			root = index;
-			index = control_unit_get(root)->parent_index;
+			index = control_object_as_unit(root)->parent_index;
 		} while (index != NONE);
 		if (root != NONE)
 		{
-			for (long child = control_unit_get(root)->first_child_index; child != NONE; )
+			for (long child = control_object_as_unit(root)->first_child_index; child != NONE; )
 			{
-				s_unit_record *unit = control_unit_get(child);
+				s_unit_record *unit = control_object_as_unit(child);
 				if (((1 << unit->signed_object_type) & k_object_unit_mask) && unit->gunner_index != NONE &&
 					unit_get_last_gunner(child) == object_index)
 				{
 					if (weapons[_control_main_hand] == NONE)
-						weapons[_control_main_hand] = object_query_weapon(control_unit_get(child),
-							control_unit_get(child)->current_weapon_indices[_control_main_hand]);
+						weapons[_control_main_hand] = object_query_weapon(control_object_as_unit(child),
+							control_object_as_unit(child)->current_weapon_indices[_control_main_hand]);
 					if (weapons[_control_offhand] == NONE)
-						weapons[_control_offhand] = object_query_weapon(control_unit_get(child),
-							control_unit_get(child)->current_weapon_indices[_control_offhand]);
+						weapons[_control_offhand] = object_query_weapon(control_object_as_unit(child),
+							control_object_as_unit(child)->current_weapon_indices[_control_offhand]);
 				}
 				child = unit->next_sibling_index;
 			}
@@ -126,9 +126,9 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 	}
 }
 
-// Returns true if it fills result with the motion and received entity of the player's unit or the vehicle it drives.
-// Other riders send no motion. Returns false and leaves result untouched if there is no eligible unit or received
-// entity.
+// Returns true if it writes the motion and entity identifier of the player's unit or the vehicle it drives.
+// Another machine must own the entity. Other riders send no motion.
+// Returns false and leaves result untouched if there is no eligible unit or no such entity.
 // @retail 0x828b0
 bool simulation_player_get_motion(long player_index, s_player_object_motion *result)
 {
@@ -137,10 +137,10 @@ bool simulation_player_get_motion(long player_index, s_player_object_motion *res
 	if (player->unit_index != NONE)
 	{
 		long unit_index = player->unit_index;
-		s_unit_record *unit = control_unit_get(unit_index);
+		s_unit_record *unit = control_object_as_unit(unit_index);
 		if (unit->parent_index != NONE)
 		{
-			s_unit_record *parent = control_unit_get(unit->parent_index);
+			s_unit_record *parent = control_object_as_unit(unit->parent_index);
 			if (!((1 << parent->signed_object_type) & k_object_unit_mask) || unit_index != parent->driver_index)
 				goto return_validity;
 			unit_index = unit->parent_index;
@@ -187,10 +187,10 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 	if (object_index == NONE)
 		return;
 	long weapons[k_unit_hand_count];
-	s_unit_record *unit = control_unit_get(object_index);
+	s_unit_record *unit = control_object_as_unit(object_index);
 	weapons[_control_main_hand] = object_query_weapon(unit, unit->current_weapon_indices[_control_main_hand]);
-	weapons[_control_offhand] = object_query_weapon(control_unit_get(object_index),
-		control_unit_get(object_index)->current_weapon_indices[_control_offhand]);
+	weapons[_control_offhand] = object_query_weapon(control_object_as_unit(object_index),
+		control_object_as_unit(object_index)->current_weapon_indices[_control_offhand]);
 
 	// A weapon in either hand takes precedence over the vehicle and its mounted turrets.
 	if (weapons[_control_main_hand] == NONE && weapons[_control_offhand] == NONE)
@@ -206,7 +206,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 		long weapon_index = weapons[hand];
 		if (weapon_index != NONE)
 		{
-			s_weapon_firing_view *weapon = (s_weapon_firing_view *)control_unit_get(weapon_index);
+			s_weapon_firing_view *weapon = (s_weapon_firing_view *)control_object_as_unit(weapon_index);
 			s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index_bits & k_tag_index_mask].bytes;
 			if (definition->trigger_count > 0)
 			{
@@ -221,7 +221,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 					if (PIN(barrel_index, 0, definition->barrel_count - 1) == barrel_index)
 					{
 						// The separate weapon lookup also matches the original's code.
-						s_barrel_state_view *barrel_state = (s_barrel_state_view *)((byte *)control_unit_get(weapon_index)
+						s_barrel_state_view *barrel_state = (s_barrel_state_view *)((byte *)control_object_as_unit(weapon_index)
 							+ (long)offsetof(s_weapon_firing_view, barrels) + barrel_index * (long)sizeof(s_barrel_state_view));
 						word flags = barrel_state->flags;
 						if (flags & k_barrel_unreported_dry_fire)
@@ -260,8 +260,9 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 }
 
 // Packs the player's action and the unit's weapon activity into a simulation control packet.
-// The unit supplies the weapon slots and zoom unless the player requests a change. A weapon choice must
-// match the unit's weapon set. If both hands select the same weapon slot, the secondary choice is cleared.
+// The unit supplies the weapon slots and zoom unless the player requests a change.
+// The requested slots take effect only if the request names the current version of the unit's inventory.
+// If both hands select the same weapon slot, the secondary choice is cleared.
 // Reading the weapons clears their pending dry fire flags.
 // @retail 0x823d0
 void simulation_control_from_player_action(s_simulation_control_packet *output, const byte *input_data, long object_index)
@@ -294,7 +295,7 @@ void simulation_control_from_player_action(s_simulation_control_packet *output, 
 	// A stale weapon request leaves the current loadout in place.
 	if (object_index != NONE)
 	{
-		s_unit_record *object = control_unit_get(object_index);
+		s_unit_record *object = control_object_as_unit(object_index);
 		output->weapons.bits = object->weapon_set;
 		output->zoom_level = object->current_zoom_level;
 		output->has_reported_motion = motion_sensor_object_moving(object_index);
@@ -398,11 +399,11 @@ void simulation_player_apply_motion(long player_index, s_player_object_motion *m
 	long object_index = simulation_entity_get_object(motion->entity_identifier);
 	if (object_index != NONE)
 	{
-		s_unit_record *object = control_unit_get(object_index);
+		s_unit_record *object = control_object_as_unit(object_index);
 		if ((1 << object->signed_object_type) & k_object_unit_mask)
 		{
 			if (((object->controlling_player == player_index && !TEST_FIELD_BIT(object->body_depleted)) ||
-				(object->driver_index != NONE && control_unit_get(object->driver_index)->controlling_player == player_index)) &&
+				(object->driver_index != NONE && control_object_as_unit(object->driver_index)->controlling_player == player_index)) &&
 				object->parent_index == NONE)
 			{
 				// The order of the axes and the volatile reads match the original's code. The correction takes

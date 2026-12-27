@@ -780,8 +780,8 @@ void c_ball_possession_engine::update_player(long player_index)
 	}
 }
 
-// Each tick, update or respawn each ball that has a home marker.
-// Distributed clients leave this to the host.
+// Updates each ball that has a home marker or spawns it if it is missing.
+// Runs once per tick. Distributed clients leave this to the host.
 // @retail 0x2bcbb0
 void c_ball_possession_engine::update()
 {

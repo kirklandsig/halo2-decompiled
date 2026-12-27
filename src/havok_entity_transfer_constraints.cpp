@@ -38,7 +38,7 @@ public:
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) {}
 	virtual void get_info(s_havok_constraint_info *info) {}
 
-	char unknown4[8];
+	char reference_fields_and_listener_vtable[8];
 	c_havok_indexed_island_entity *first;
 	c_havok_indexed_island_entity *second;
 	c_havok_constraint_transfer_owner *owner;
@@ -60,7 +60,7 @@ public:
 	virtual void add_constraint_usage(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
 	virtual void subtract_constraint_usage(c_havok_transferable_constraint *constraint, s_havok_constraint_info const *info) {}
 
-	char unknown4[0x58 - 4];
+	char island_fields_before_constraints[0x58 - 4];
 	s_havok_transferable_constraints constraints;
 };
 
@@ -78,7 +78,7 @@ public:
 	virtual void apply_action_slot() {}
 	virtual void entities(action_member_array *out) {}
 
-	char unknown4[0x10 - 4];
+	char action_fields_before_owner[0x10 - 4];
 	c_havok_constraint_transfer_owner *owner;
 
 	void set_owner(c_havok_constraint_transfer_owner *owner_)
@@ -88,16 +88,19 @@ public:
 };
 
 // The entity as the transfer sees it: with its island and its actions.
-class c_havok_indexed_island_entity
+class c_havok_indexed_island_entity : public c_havok_referenced_object
 {
 public:
-	char unknown0[0x40];
+	char entity_fields_through_motion[0x40 - sizeof(c_havok_referenced_object)];
 	bool fixed;
 	c_havok_constraint_transfer_owner *island;
-	char unknown48[0x94 - 0x48];
+	char material_through_constraints[0x94 - 0x48];
 	c_havok_transferable_action **actions;
 	long action_count;
 };
+
+CHECK_OFFSET(c_havok_indexed_island_entity, fixed, 0x40);
+CHECK_OFFSET(c_havok_indexed_island_entity, actions, 0x94);
 
 HAVOK_GROWABLE_ARRAY(s_havok_pending_detachments, c_havok_indexed_island_entity *);
 
@@ -106,13 +109,13 @@ HAVOK_GROWABLE_ARRAY(s_havok_pending_detachments, c_havok_indexed_island_entity 
 class c_havok_entity_transfer_view
 {
 public:
-	char unknown0[0x24];
+	char world_fields_before_merge_count[0x24];
 	int pending_merge_count;
-	char unknown28[0x2c - 0x28];
+	char pending_merge_capacity_and_flags[0x2c - 0x28];
 	c_havok_constraint_transfer_owner *fixed_island;
-	char unknown30[0xf0 - 0x30];
+	char world_fields_before_removals[0xf0 - 0x30];
 	s_havok_pending_detachments removals;
-	char unknownfc[0x12c - 0xfc];
+	char world_fields_before_lock[0x12c - 0xfc];
 	char locked;
 
 	void havok_broadphase_remove_entity(c_havok_indexed_island_entity *entity);
@@ -133,9 +136,10 @@ s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(
 	{
 		removals.append(entity);
 		// The queue holds a reference in the entity's common object header.
-		((c_havok_referenced_object *)entity)->reference_count++;
+		entity->reference_count++;
 		return s_havok_entity_removal_result(false);
 	}
+	// Each operation uses its own view of the world or the entity.
 	if (pending_merge_count > 0)
 	{
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
@@ -194,6 +198,7 @@ void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_ind
 				goto next;
 			}
 		}
+		// The two island interfaces take different views of the same action.
 		((c_havok_island_membership *)fixed_island)->havok_island_add_action((s_havok_owned_island_action *)entity->actions[k]);
 		((c_havok_island_action_remover *)island)->havok_island_remove_action(
 			(s_havok_detachable_island_action *)entity->actions[k]);

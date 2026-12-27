@@ -653,7 +653,8 @@ long online_task_get_description(long task_index)
 	return result;
 }
 
-// Tells by its network address whether this is a development machine; those use test files in online storage.
+// Sets g_online_is_development_machine by checking the console's network address.
+// Development machines use test files in online storage.
 // @retail 0x6bfa0
 void online_check_development_address(void)
 {
@@ -842,7 +843,7 @@ void online_task_close(long task_index)
 	}
 }
 
-// Takes a free task if the logon is established; otherwise NONE.
+// Reserves a task slot and returns its index, or NONE if signed out or the pool is full.
 // @retail 0x6b730
 long online_task_new_if_logged_on(void)
 {

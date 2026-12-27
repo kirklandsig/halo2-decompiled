@@ -68,7 +68,8 @@ void __fastcall split_screen_place_view(
 	long view_index, s_view_grid_point const *dimensions, s_view_grid_point *extent, long view_count, long layout,
 	s_view_grid_point *cell);
 
-/* Writes the camera transform, its inverse, frustum edges and projection into s_projection_storage.
+/* Writes the camera transform, its inverse, the edges of the view and the projection into s_projection_storage.
+   The edges give the left, right, bottom and top limits of the view one unit ahead of the camera.
    NULL clip uses the full rectangle. A zero near distance selects the camera's own clipping plane. */
 void __fastcall view_compute_projection_matrices(
 	s_view_camera_fields const *view, box2f const *clip, byte *projection_buffer);
@@ -85,8 +86,8 @@ void __fastcall layered_fog_update(void);
 /* Updates this player's share of an s_weather_particle_volume in a box ahead of the camera and always returns true.
    If the geometry is unavailable, only elapsed time advances.
    portal_distance is the distance in world units to the nearest portal plane that leads straight from the camera's
-   cluster to one with this weather. It is -1 if the camera's cluster has this weather itself, and
-   k_weather_out_of_reach (render_lights_shadows_sky.cpp) if no portal leads there straight.
+   cluster to a visible cluster with this weather. It is -1 if the camera's cluster has this weather itself.
+   It is k_weather_out_of_reach (render_lights_shadows_sky.cpp) if no such portal connects the clusters.
    Points within 0.2 units of the camera fade as they approach it if they do not wrap around the box.
    A positive portal distance reduces their opacity further. */
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance);

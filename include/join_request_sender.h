@@ -12,7 +12,9 @@
 bool __fastcall transport_security_resolve_address(const s_network_address_and_port *address, long local, long *index_out,
 	XNKID *kid_out, XNKEY *key_out, XNADDR *xnaddr_out);
 
-/* Tells whether the address belongs to the machine in the request. A machine asks for itself alone. */
+/* Returns true if the sender's address resolves to the machine identity in the request.
+   Returns false if the address cannot be resolved. The check concerns the machine that
+   asks to join, even when it lists several players or reserves places for its party. */
 inline bool join_request_names_its_sender(s_session_join_request const *request, s_network_address_and_port const *address,
 	long uses_local_addresses)
 {

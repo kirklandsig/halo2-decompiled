@@ -345,7 +345,7 @@ PRIVATE inline void machine_set_dynamic_lighting(dword *object_flags)
 // Every machine uses dynamic lighting. One tag bit enables both static lighting flags.
 // The repeated test matches the original's code.
 // @retail 0x115190
-bool __stdcall machine_new(long machine_index, void const *placement, long failure_address)
+bool __stdcall machine_new(long machine_index, void const *placement, long out_of_memory_address)
 {
 	s_machine *machine = MACHINE_GET(machine_index);
 	s_machine_definition *definition = MACHINE_DEFINITION_GET(machine->definition_index);
@@ -748,17 +748,17 @@ struct s_machine_type_definition
 	short scenario_datums_offset;
 	short scenario_palette_offset;
 	short scenario_datum_size;
-	void *unknown10[7];
+	void *callbacks_before_create[7];
 	bool (__stdcall *initialize_machine)(long, void const *, long);
 	void (__stdcall *place)(long, s_scenario_machine_placement *);
-	void *unknown34;
+	void *release_groups;
 	void *finish_creation;
 	void (__stdcall *remove_object)(long);
 	bool (__stdcall *update)(long);
 	void *late_update;
 	bool (__stdcall *test_cluster_visibility)(long, dword const *, bool *);
 	bool (__stdcall *query_function_value)(long, long, long, long);
-	void *unknown50[12];
+	void *callbacks_after_query_function_value[12];
 	void (__stdcall *ignore_argument)(dword);
 	void *type_hierarchy[k_object_type_hierarchy_size];
 	void *next;

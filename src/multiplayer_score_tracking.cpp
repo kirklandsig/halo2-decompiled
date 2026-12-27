@@ -123,7 +123,7 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 	{
 		long result = NONE;
 		if (index != NONE)
-			result = g_game_results.counters.groups[index][k_longest_streak_counter].value;
+			result = g_game_results.counters.player_counters[index][k_longest_streak_counter].value;
 		previous_best = result;
 	}
 	++statistics->players[index].kill_streak;
@@ -139,7 +139,7 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 			long maximum = g_game_results_statistic_table[k_longest_streak_counter].maximum;
 			if (index != NONE)
 			{
-				s_game_results_counter *counter = &g_game_results.counters.groups[index][k_longest_streak_counter];
+				s_game_results_counter *counter = &g_game_results.counters.player_counters[index][k_longest_streak_counter];
 				counter->value = streak_length < minimum ? minimum : (streak_length > maximum ? maximum : streak_length);
 			}
 		}
@@ -154,7 +154,7 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 		{
 			long result = NONE;
 			if (team != NONE)
-				result = g_game_results.counters.counters[team][k_longest_streak_counter].value;
+				result = g_game_results.counters.team_counters[team][k_longest_streak_counter].value;
 			team_maximum = result;
 		}
 		if ((short)team_maximum < row->player.kill_streak)
@@ -173,9 +173,10 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 
 void game_results_record_kill(long player_index, long victim_index, byte damage_code);
 
-void game_results_add_versus_statistic(long player_index, long statistic_index, long opponent_index, long delta);
+void game_results_add_versus_statistic(long player_slot, long statistic_index, long opponent_slot, long delta);
 void game_engine_record_betrayal_assist(long victim_index, long player_index, s_statborg_columns *table);
 
+// Returns true if this player appears earlier in the list of assists or betrayal assists.
 static inline bool player_list_contains(long const *players, long count, long player_index)
 {
 	for (long i = 0; i < count; ++i)

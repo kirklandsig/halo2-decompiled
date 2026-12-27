@@ -19,8 +19,9 @@ enum e_channel_property_flag
 	_channel_unity_send_gain_flag = 0x40	/* use 0 dB in place of the mix's stereo send level */
 };
 
-/* The flags of the effect sends (s_sound_send_parameters). From the third on they are flags of the channel's
-   properties, each at a bit of its own here. */
+/* A send routes sound to a speaker or an effect input. The first two bits tell which levels
+   the driver supplies in s_sound_send_parameters. The remaining bits carry routing choices
+   from e_channel_property_flag. The equal front levels flag moves from bit 1 to bit 2. */
 enum e_sound_send_bit
 {
 	_sound_send_effects_bit,	/* level, level_offset and the left and right send gains are set */

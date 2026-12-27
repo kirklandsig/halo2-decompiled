@@ -170,9 +170,10 @@ real interpolator_value_after(long name, real seconds, bool evaluate)
 	return result;
 }
 
-/* Advances all ramps to the current game time. The values of active ramps are updated before any ramp
-   accumulates its input for the frame. An active ramp with zero or negative duration gets a raw value of
-   zero. Only interpolators with neither an input nor a scale can supply input. */
+/* Advances active ramps to the current game time and accumulates their input for the frame.
+   All active ramps get their new values before any ramp accumulates input. An active ramp with zero
+   or negative duration gets a raw value of zero. Only ramps with neither an input nor a scale can
+   supply input. Every ramp gets its periodic flag from its tag function, even while stopped. */
 // @retail 0x134e00
 void interpolators_update(real frame_seconds)
 {

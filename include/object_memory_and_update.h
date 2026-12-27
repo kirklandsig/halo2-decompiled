@@ -112,9 +112,10 @@ bool __fastcall object_memory_append(long object_index, long block_offset, short
    even if the root is inactive. */
 void __fastcall object_request_late_update(long object_index);
 
-/* Checks the object and its descendants for a player-controlled biped or vehicle or an item held by a
-   player. For ancestors, only player-controlled bipeds and vehicles count. In the PC version a root unit
-   kept for a campaign player also counts, along with everything attached to it. */
+/* Returns true if the object or a descendant is a player-controlled biped or vehicle or an item
+   held by a player, or if an ancestor is a player-controlled biped or vehicle.
+   In the PC version a root unit kept for a campaign player also counts, along with everything
+   attached to it. */
 bool __stdcall object_is_tied_to_player(long object_index);
 
 /* Removes or adds lights, or does both in that order, for this object and its children. A nonzero

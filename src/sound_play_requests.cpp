@@ -529,9 +529,9 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
 }
 
 /* Returns true if it requests a projectile flyby sound for a local player's camera, even if playback fails.
-   The closest approach to the active camera must fall strictly inside the audible radius and on this tick's
-   path, including its start but excluding its end. In first-person and following views, skips the local
-   player's own shots. */
+   The closest approach to the active camera must fall strictly inside the audible radius and on the
+   segment from origin to origin plus displacement. The segment includes its start and excludes its end.
+   In first-person and following views, the function skips the local player's own shots. */
 // Written this way to match the original's code.
 #pragma inline_depth(0)
 // @retail 0x1897c0

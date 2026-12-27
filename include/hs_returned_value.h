@@ -11,7 +11,8 @@
 
 extern short const g_hs_type_size_table[k_hs_type_count];
 
-/* Clears the upper bytes of a byte and extends the sign of a short, by the sizes that script comparisons use. */
+/* Widens a script result to 32 bits using the same type sizes as script comparisons.
+   It zero-extends the low byte or sign-extends the low short. Other values pass through unchanged. */
 inline long hs_returned_value_widen(short type, long value)
 {
 	if (g_hs_type_size_table[type] == (long)sizeof(byte))

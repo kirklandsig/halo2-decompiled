@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "player_update_fields.h"
+#include "player_datum.h"
 #include "globals.h"
 #include "multiplayer_mode_classes.h"
 #include "game_engine_shared_rules.h"
@@ -33,27 +34,6 @@ struct s_replicated_player_state
 CHECK_SIZE(s_replicated_player_state, 0x38);
 CHECK_OFFSET(s_replicated_player_state, connection_statistics, 0x26);
 
-// This view reads the same flag bits that apply_player_update sets on the receiving machine.
-struct s_player_update_source
-{
-	short salt;
-	word connected : 1;
-	word : 10;
-	word has_vehicle_entry_ban : 1;
-	word : 2;
-	word respawn_held : 1;
-	word : 1;
-	byte unknown04[0x16c - 4];
-	long death_warning_ticks;  /* Rises while blocking a teleporter and falls one tick at a time afterward, as in s_player_datum. */
-	long respawn_seconds;
-	byte unknown174[0x19c - 0x174];
-	real speed_scale;
-	byte unknown1a0[0x1ac - 0x1a0];
-	short remaining_life_count;
-	byte unknown1ae[2];
-	long betrayer_player_index;
-};
-
 // Builds a player update for clients by comparing the requested fields with the saved state.
 // The mask returns the fields written. An empty slot clears it. A requested death marker always goes out,
 // even if unchanged, because apply_player_update restarts the marker timer on the client.
@@ -62,12 +42,12 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 {
 	// A slot in the player pool can be empty even below the high water mark.
 	long slot = player_slot;
-	s_player_update_source *player = 0;
+	s_player_datum *player = 0;
 	if (slot != NONE && slot >= 0 && slot < g_player_records->high_water_index)
 	{
-		s_player_update_source *candidate =
-			(s_player_update_source *)(g_player_records->data + g_player_records->size * slot);
-		if (candidate->salt != 0)
+		s_player_datum *candidate =
+			(s_player_datum *)(g_player_records->data + g_player_records->size * slot);
+		if (candidate->identifier != 0)
 			player = candidate;
 	}
 
@@ -123,6 +103,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 		}
 
 		// Report changes to respawning, vehicle access and connection status.
+		// On the client, apply_player_update sets the same bits in its player record.
 		if ((*mask & k_player_update_lives_flag) && state->remaining_life_count != lives_left)
 		{
 			state->remaining_life_count = lives_left;
@@ -138,14 +119,14 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 			state->respawn_seconds = (word)player->respawn_seconds;
 			written_mask |= k_player_update_respawn_seconds_flag;
 		}
-		if ((*mask & k_player_update_vehicle_ban_flag) && state->has_vehicle_entry_ban != player->has_vehicle_entry_ban)
+		if ((*mask & k_player_update_vehicle_ban_flag) && state->has_vehicle_entry_ban != player->vehicle_ban)
 		{
-			state->has_vehicle_entry_ban = player->has_vehicle_entry_ban;
+			state->has_vehicle_entry_ban = player->vehicle_ban;
 			written_mask |= k_player_update_vehicle_ban_flag;
 		}
-		if ((*mask & k_player_update_connected_flag) && state->connected != player->connected)
+		if ((*mask & k_player_update_connected_flag) && state->connected != player->connection.connected)
 		{
-			state->connected = player->connected;
+			state->connected = player->connection.connected;
 			written_mask |= k_player_update_connected_flag;
 		}
 		if ((*mask & k_player_update_respawn_hold_flag) && state->respawn_held != player->respawn_held)

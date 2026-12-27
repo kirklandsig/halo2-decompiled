@@ -46,6 +46,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	// Scoring uses the same request and entries through views that expose the scoring fields.
 	// entries[i].definition and entries_argument[i].path_position point to the same address.
 	// The distance estimates read the path point at the start of the definition.
+	// The path points and the reported entry are read through entries, with casts, to match the original's code.
 	s_firing_position_search_context *context = (s_firing_position_search_context *)request;
 	s_firing_position_candidate *entries = (s_firing_position_candidate *)entries_argument;
 	s_actor_view *actor = actor_get(actor_index);
@@ -77,8 +78,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		if (request->uses_flight_paths)
 		{
 			for (short i = 0; i < count; i++)
-				firing_position_measure_target_offset((s_firing_position_candidate_view *)&entries[i],
-					(s_reference_direction_request const *)request);
+				firing_position_measure_target_offset(&entries_argument[i], request);
 		}
 		else if (request->target_sector_index != NONE)
 		{
@@ -101,8 +101,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 				s_firing_position_candidate *entry = &entries[i];
 				if ((entry->is_perch && request->checks_perch_flight) ||
 					(entry->skips_landing && request->can_fly_without_landing))
-					firing_position_measure_target_offset((s_firing_position_candidate_view *)entry,
-						(s_reference_direction_request const *)request);
+					firing_position_measure_target_offset(&entries_argument[i], request);
 				else
 					path_estimate_distance((byte *)target_path, entry->definition->sector_index,
 						(s_actor_point_target const *)entry->definition, &entry->target_path_distance, 0,
@@ -231,7 +230,7 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 		for (short i = 0; i < k_firing_position_history_count; i++, history++)
 			history->reference = g_firing_position_none;
 		if (!firing_position_evaluate_fallback(actor_index, (s_firing_position_search *)request,
-			(s_firing_position_candidate_view *)&entries[best_index]))
+			&entries_argument[best_index]))
 			best_index = NONE;
 	}
 	else

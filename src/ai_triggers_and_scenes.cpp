@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Squads and scripts use scenario triggers to test conditions on a squad or squad group.
-   A scene assigns actors to roles and starts a joint command script.
+   A scene assigns actors to roles and starts a joint command script that the participants share.
    Start at ai_order_choose_transition for changes of orders and ai_scene_try_start for scenes. */
 
 #include "ai_triggers_and_scenes.h"
@@ -34,6 +34,7 @@ enum
 	k_invert_condition_flag = 1,
 	k_scene_repeatable_flag = 1,
 	k_squad_saw_player_flag = 8,
+	k_no_order_dialogue = 0,
 	k_order_dialogue_base = 0x6e,
 	k_scene_role_limit = 10,
 	k_scene_assignment_limit = 12,
@@ -271,7 +272,7 @@ short ai_order_choose_transition(short order_index, long squad_index, long squad
 			if (dialogue_type_out)
 			{
 				short dialogue = transition->dialogue;
-				*dialogue_type_out = dialogue == 0 ? (short)NONE : (short)(dialogue + k_order_dialogue_base);
+				*dialogue_type_out = dialogue == k_no_order_dialogue ? (short)NONE : (short)(dialogue + k_order_dialogue_base);
 			}
 			if (delay_ticks_out)
 			{
@@ -595,8 +596,8 @@ bool ai_trigger_has_players_inside(short trigger_volume_index, bool all_players)
 		if (player->unit_index != NONE)
 		{
 			if (trigger_volume_contains_point(trigger_volume_index,
-				&((s_slot_object_view *)((s_object_header_view *)g_object_headers->data)[
-					player->unit_index & k_record_pool_index_mask].object)->bounds_center))
+				&((s_object_header_datum *)g_object_headers->data)[
+					player->unit_index & k_record_pool_index_mask].object->bounds_center))
 				inside = true;
 		}
 		if (all_players)
@@ -611,8 +612,10 @@ done:
 	return result;
 }
 
-// Tests one trigger condition for a squad. A squad or group named by the condition takes precedence.
-// Member tests and _condition_never fail before inversion until the squad's orders are initialized.
+// Returns true if the squad meets the condition after any inversion.
+// A squad or group named by the condition takes precedence.
+// Member tests and _condition_never return false before inversion until the squad's orders are initialized.
+// A missing trigger volume sets *missing_trigger_volume_out to true. Other tests leave it unchanged.
 // @retail 0x290f60
 bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_squad_index, bool *missing_trigger_volume_out)
 {
@@ -731,7 +734,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 		break;
 
 	// Use the highest alertness among members tracking a prop.
-	// A prop is the group's record of an object or swarm.
+	// A prop is a record of an object or swarm shared by a clump of actors that track targets together.
 	case _condition_minimum_alertness:
 		if (squad)
 			is_met = squad->maximum_alertness >= parameters->count_or_tick_limit;
@@ -815,8 +818,12 @@ CHECK_OFFSET(s_ai_trigger_group_state, orders_initialized, 0x23);
 CHECK_OFFSET(s_ai_trigger_group_state, in_combat, 0x28);
 CHECK_OFFSET(s_ai_trigger_group_state, maximum_alertness, 0x34);
 
-// Tests one trigger condition for a squad group. A squad or group named by the condition takes precedence.
-// In-position and mounting must hold for every squad in the subtree. One sighting suffices for the saw-player test.
+// Returns true if the squad group meets the condition after any inversion.
+// A squad or group named by the condition takes precedence.
+// Member tests and _condition_never return false before inversion until the group's orders are initialized.
+// Every squad in the subtree must be in position or fully mounted for the respective test.
+// One sighting suffices for the saw-player test.
+// A missing trigger volume sets *missing_trigger_volume_out to true. Other tests leave it unchanged.
 // @retail 0x2912c0
 bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long tested_group_index, bool *missing_trigger_volume_out)
 {

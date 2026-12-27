@@ -79,7 +79,8 @@ static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 // Commands 0x13 to 0x1c visit both branches with the whole box.
 // Branch offsets count bytes from the end of the split command. Commands 0x10 to 0x1c take
 // four bytes including the command byte, two limits and the offset to the second branch.
-// Commands 0x20 to 0x22 take three bytes because the two branches share one limit.
+// Commands 0x20 to 0x22 take three bytes. One byte gives the second branch's lower limit.
+// The first branch's upper limit is one step higher at the current shift.
 // The last byte gives the distance from the first branch to the second. It is commands[3]
 // in a four-byte split and commands[2] in a three-byte split. After the advance it is commands[-1].
 // In both formats the first branch follows the command. Commands 0x23 to 0x25 take seven bytes.

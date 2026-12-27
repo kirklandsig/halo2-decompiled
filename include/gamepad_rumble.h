@@ -14,7 +14,8 @@ void rumble_allocate_player_states(void);
 /* Clears motor levels and timers and marks every player effect slot empty with a scale of one. */
 void rumble_reset_player_effects(void);
 
-/* Calls rumble_clear_all when the map ends. */
+/* Clears all rumble effects and requests zero motor levels when the map ends.
+   Calls rumble_clear_all to do both. */
 void rumble_stop_on_map_exit(void);
 
 /* Empties every effect slot and sets both motor levels to zero for the next input update. */

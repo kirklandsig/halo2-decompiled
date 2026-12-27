@@ -26,8 +26,9 @@ void __fastcall creature_set_controlled(long object_index, bool enabled);
 /* Clears the request and selects idle in the default mode, upright and facing along the forward axis. */
 void __fastcall creature_control_set_defaults(s_creature_control_request *request);
 
-/* Adds the impulse to velocity. Dead, flying and surface-following creatures can also spin
-   about a horizontal axis perpendicular to the impulse. */
+/* Adds the impulse to the root object's linear velocity and gives the result to the creature.
+   Dead, flying and surface-following creatures can also spin about a horizontal axis
+   perpendicular to the impulse. */
 void __fastcall creature_apply_impulse(long object_index, vector3f const *impulse);
 
 /* Gets the head marker position. Uses the parent's markers if the creature's definition requests them.

@@ -2,7 +2,8 @@
 /* The dynamic lights: how they are made for the scenario, for object attachments and for effects, how their
    place, color and radius follow their object, which clusters (regions) of the level they reach, and the shape
    and the projections from which they are drawn. The partition lists the lights that reach each cluster.
-   Start at lights_advance_tick, near the end. */
+   Start at lights_advance_tick, near the end. For drawing, lights_update_distance_fades adjusts
+   brightness and shadows for the camera and light_submit_lens_flare queues flares and beams. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -79,6 +80,7 @@ s_light_marks_storage g_light_marks_storage;
 #define k_light_initial_map_step 0.001f
 #define k_light_maximum_map_step 0.1f
 #define k_light_placement_offset 0.001f
+#define k_light_intensity_multiplier 2.0f
 #define k_light_maximum_intensity 4.0f
 
 // Returns a fade that falls from 1 to 0 while the near side of a sphere gets farther from the camera than the
@@ -184,7 +186,7 @@ struct s_light_placement
 	short name_index;
 	byte unknown04[4];
 	point3f position;
-	real orientation[3];
+	real orientation[k_real_axis_count];
 	byte unknown20[0x3c - 0x20];
 	short kind;
 	byte flags_low;
@@ -219,8 +221,8 @@ void light_shape_from_definition(s_light_settings const *definition, s_light_sha
 	shape->kind = definition->kind;
 	if ((short)shape->kind == _light_kind_sphere)
 	{
-		shape->sphere.radius_a = definition->radius_a;
-		shape->sphere.radius_b = definition->radius_b;
+		shape->sphere.primary_color_radius = definition->primary_color_radius;
+		shape->sphere.secondary_color_radius = definition->secondary_color_radius;
 	}
 	else
 	{
@@ -237,10 +239,10 @@ void light_shape_from_placement(s_light_placement const *placement, s_light_sett
 	shape->kind = placement->kind;
 	if ((short)shape->kind == _light_kind_sphere)
 	{
-		shape->sphere.radius_a = placement->cone.far_distance;
-		shape->sphere.radius_b = placement->cone.far_distance;
-		if (definition->radius_b != 0.0f)
-			shape->sphere.radius_b *= definition->radius_b / definition->radius_a;
+		shape->sphere.primary_color_radius = placement->cone.far_distance;
+		shape->sphere.secondary_color_radius = placement->cone.far_distance;
+		if (definition->secondary_color_radius != 0.0f)
+			shape->sphere.secondary_color_radius *= definition->secondary_color_radius / definition->primary_color_radius;
 	}
 	else
 	{
@@ -495,10 +497,13 @@ enum
 
 // The inline depth matches the original's code.
 #pragma inline_depth(0)
-// Applies the animation functions of a light definition to its intensity, its color and its texture offsets.
-// Unless the lights go in step, the seed puts each at a time of its own, up to a minute later.
+// Applies the light's animation curves to its intensity, color and texture offsets.
+// For a curve with two sets of parameters, range_blend selects the mix. Zero selects the first
+// set and one selects the second. Unless the lights go in step, the seed puts each at a time
+// of its own, up to a minute later.
 // @retail 0xc0b00
-void light_animation_apply(s_light_animation const *animation, long seed, real range, real *intensity, vector3f *color, real *texture_offsets)
+void light_animation_apply(s_light_animation const *animation, long seed, real range_blend, real *intensity,
+	vector3f *color, real *texture_offsets)
 {
 	real time;
 	if (animation->flags & k_light_animation_is_synchronized_flag)
@@ -507,10 +512,11 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 		time = (((seed * k_light_animation_seed_multiplier) & k_light_animation_time_mask) %
 			(k_seconds_per_minute * g_game_time_globals->ticks_per_second) +
 			g_game_time_globals->game_time) * g_game_time_globals->seconds_per_tick;
+	// Each byte pointer addresses a curve block. The intensity curve also needs its scalar bounds.
 	if (animation->intensity_count > 0)
 	{
 		byte *function = animation->intensity;
-		real value = tag_function_evaluate_fraction(function, time, range);
+		real value = tag_function_evaluate_fraction(function, time, range_blend);
 		// A function that gives a number maps it to its range.
 		s_function_header *header = ((s_function_data *)function)->header;
 		if (!(header->flags & k_function_output_kind_mask))
@@ -528,7 +534,7 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 	if (animation->color_count > 0)
 	{
 		s_tag_data *function = (s_tag_data *)animation->color;
-		dword value = tag_function_get_packed_color(function, tag_function_evaluate_fraction(function, time, range));
+		dword value = tag_function_get_packed_color(function, tag_function_evaluate_fraction(function, time, range_blend));
 		color->i = (real)(((value >> k_light_red_shift) & k_light_color_byte_mask) * color->i * k_light_color_byte_scale);
 		color->j = (real)(((value >> k_light_green_shift) & k_light_color_byte_mask) * color->j * k_light_color_byte_scale);
 		color->k = (real)((value & k_light_color_byte_mask) * color->k * k_light_color_byte_scale);
@@ -536,8 +542,8 @@ void light_animation_apply(s_light_animation const *animation, long seed, real r
 	if (animation->texture_offset_count > 0)
 	{
 		byte *function = animation->texture_offsets;
-		texture_offsets[0] = tag_function_evaluate((s_tag_data *)function, time, range);
-		texture_offsets[1] = tag_function_evaluate((s_tag_data *)(function + sizeof(s_function_data)), time, range);
+		texture_offsets[0] = tag_function_evaluate((s_tag_data *)function, time, range_blend);
+		texture_offsets[1] = tag_function_evaluate((s_tag_data *)(function + sizeof(s_function_data)), time, range_blend);
 	}
 }
 #pragma inline_depth()
@@ -587,8 +593,9 @@ static inline void light_scale_sphere_radius(real value, s_light_frame const *fr
 	*result = value * frame->radius_scale;
 }
 
-// Works out the origin, direction, slopes and near and far sizes of a light shape from the frame of the
-// light. The bitmap of the definition, if it has one, changes the height by its own proportions.
+// Computes the dimensions and origin of a light for drawing. A sphere uses the larger scaled radius.
+// For other shapes, it computes the direction, slopes, near and far distances and the sizes at the
+// light and at the far distance. A bitmap changes the height by its own proportions.
 // @retail 0xc1a80
 void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shape, s_light_settings const *definition)
 {
@@ -596,9 +603,10 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 
 	if ((short)shape->kind == _light_kind_sphere)
 	{
-		light_scale_sphere_radius(shape->sphere.radius_a, frame, &shape->sphere_render.radius_a);
-		light_scale_sphere_radius(shape->sphere.radius_b, frame, &shape->sphere_render.radius_b);
-		shape->sphere_render.radius = shape->sphere_render.radius_a > shape->sphere_render.radius_b ? shape->sphere_render.radius_a : shape->sphere_render.radius_b;
+		light_scale_sphere_radius(shape->sphere.primary_color_radius, frame, &shape->sphere_render.primary_color_radius);
+		light_scale_sphere_radius(shape->sphere.secondary_color_radius, frame, &shape->sphere_render.secondary_color_radius);
+		shape->sphere_render.radius = shape->sphere_render.primary_color_radius > shape->sphere_render.secondary_color_radius ?
+			shape->sphere_render.primary_color_radius : shape->sphere_render.secondary_color_radius;
 	}
 	else
 	{
@@ -720,9 +728,10 @@ enum
 // The far distance of a shape that is a local, by its offset to match the original's code
 #define LIGHT_SHAPE_FAR_DISTANCE(shape) (*(real const *)((byte const *)&(shape) + (long)offsetof(s_light_shape, cone.far_distance)))
 
-// Returns true if the light can be prepared for drawing and writes eight corners for its distance fade sphere.
-// The first four are at the light and the last four are at its far distance.
-// The corners ignore the near distance and the radius scale. On failure, corners stays untouched.
+// Returns true if it prepares the light for drawing and writes eight corners for its distance fade sphere.
+// The caller must supply a nonspherical light. The first four corners are at the light and the last
+// four are at its far distance. They ignore the near distance and the radius scale.
+// On failure, corners stays untouched.
 // @retail 0xc35a0
 bool light_get_volume_corners(long light_index, point3f *corners)
 {
@@ -804,16 +813,21 @@ void light_compute_fade_sphere(long light_index)
 #include "object_markers.h"
 #include "value_limits.h"
 
+// A second marker tells the renderer that more than one matched.
+enum { k_light_flare_marker_limit = 2 };
+
 /* Set once a light with a flare has been found on a second marker, which gets no flare. Nothing else reads it. */
 byte g_light_extra_markers_seen;
 
 // An axis of a light, by its offset to match the original's code
 #define LIGHT_AXIS(light, axis) ((vector3f *)((byte *)(light) + offsetof(s_light_datum, frame.axis)))
 
-// Queues the lens flare of a light, at the marker that the light is attached to or at the light itself, and its beam.
-// Both fade with the camouflage of the object unless the light ignores camouflage.
+// Queues the lens flare and beam of a lit light allowed in this view.
+// An attachment gets a flare at its first matching marker. Other lights get it at the light itself.
+// The beam starts at the light even without a flare. Both fade with the camouflage of the object
+// unless the light ignores camouflage. The callback ignores the requested visibility flags.
 // @retail 0xc3340
-void __stdcall light_submit_lens_flare(long light_index, long unused)
+void __stdcall light_submit_lens_flare(long light_index, long unused_requested_flags)
 {
 	long absolute_index = light_index & k_record_pool_index_mask;
 	s_light_datum *light = (s_light_datum *)(g_lights->data + absolute_index * (long)sizeof(s_light_datum));
@@ -826,16 +840,17 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 			{
 				s_object_common_datum *object = OBJECT_DATUM_AT(light->owner_index);
 				long marker_name = object_definition_attachment_marker(light->owner_index, light->attachment_index);
-				s_object_marker markers[2];
+				s_object_marker markers[k_light_flare_marker_limit];
 				long count = 0;
 				// Try the weapon's first-person marker before its world marker.
+				// The first-person marker extends s_object_marker without adding fields.
 				if (object->object_type == _object_kind_weapon && object->parent_index != NONE)
 					count = first_person_weapon_get_markers(light->owner_index, marker_name,
 						(s_first_person_marker *)markers, 1);
 				if (!count)
 				{
 					long object_index = light->owner_index;
-					count = object_find_markers(object_index, marker_name, markers, 2, false);
+					count = object_find_markers(object_index, marker_name, markers, k_light_flare_marker_limit, false);
 				}
 				// Only the first matching marker gets a flare.
 				if (count > 1)
@@ -862,7 +877,7 @@ void __stdcall light_submit_lens_flare(long light_index, long unused)
 					&light->frame.position, LIGHT_AXIS(light, forward), &light->primary_color,
 					1.0f - light->camouflage_fade, light->fraction, 1.0f);
 		}
-		// The beam starts at the light even without a flare.
+		// The beam starts at the light even without a flare. It takes the white RGB tint as a vector.
 		if ((light->flags_low & k_light_datum_lit_flag) && definition->beam_index != NONE)
 		{
 			real opacity = PIN((1.0f - light->camouflage_fade) * light->fraction, 0.0f, 1.0f);
@@ -886,8 +901,9 @@ void light_compute_bounding_sphere(long light_index)
 	if ((short)shape.kind == _light_kind_sphere)
 	{
 		// The sphere must reach as far as either color.
-		real radius = (definition->flags & k_light_without_second_color_flag) ? shape.sphere.radius_a :
-			(shape.sphere.radius_a > shape.sphere.radius_b ? shape.sphere.radius_a : shape.sphere.radius_b);
+		real radius = (definition->flags & k_light_without_second_color_flag) ? shape.sphere.primary_color_radius :
+			(shape.sphere.primary_color_radius > shape.sphere.secondary_color_radius ?
+				shape.sphere.primary_color_radius : shape.sphere.secondary_color_radius);
 		radius *= definition->radius_scale;
 		radius = radius > definition->minimum_radius ? radius : definition->minimum_radius;
 		if (light->frame.clip_distance > 0.0f)
@@ -955,7 +971,7 @@ PRIVATE inline void light_project_direction(transform4x3f const *matrix, vector3
 		vj *= scale;
 		vk *= scale;
 	}
-	real transformed[3];
+	real transformed[k_real_axis_count];
 	transformed[0] = matrix->forward.k * vk + matrix->forward.j * vj + matrix->forward.i * vi;
 	transformed[1] = matrix->left.k * vk + matrix->left.i * vi + matrix->left.j * vj;
 	transformed[2] = matrix->up.k * vk + matrix->up.i * vi + matrix->up.j * vj;
@@ -1073,18 +1089,19 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			// The lit rectangle around the direction
 			point2f center;
 			light_project_direction(&entry->matrix, &shape->cone_render.direction, &center);
-			box2f *rectangle = &bounds;
-			rectangle->x0 = center.x - shape->cone_render.width / shape->origin_offset * 0.5f;
-			rectangle->y0 = center.y - shape->cone_render.height / shape->origin_offset * 0.5f;
-			rectangle->x1 = center.x + shape->cone_render.width / shape->origin_offset * 0.5f;
-			rectangle->y1 = center.y + shape->cone_render.height / shape->origin_offset * 0.5f;
-			rectangle_corners(rectangle, entry->outline.points);
+			box2f *projection_bounds = &bounds;
+			projection_bounds->x0 = center.x - shape->cone_render.width / shape->origin_offset * 0.5f;
+			projection_bounds->y0 = center.y - shape->cone_render.height / shape->origin_offset * 0.5f;
+			projection_bounds->x1 = center.x + shape->cone_render.width / shape->origin_offset * 0.5f;
+			projection_bounds->y1 = center.y + shape->cone_render.height / shape->origin_offset * 0.5f;
+			rectangle_corners(projection_bounds, entry->outline.points);
 			entry->outline.count = k_projection_outline_capacity;
 		}
 		entry->is_valid = true;
 		entry->has_far_plane = true;
 		entry->clips_far_segments = false;
 		matrix4x3_invert(&entry->matrix, &entry->inverse);
+		// The frustum builder reads the camera and writes its volume through its own record views.
 		frustum_build_from_camera((s_frustum_camera_view *)entry, 0, &bounds, (s_view_frustum *)&entry->volume);
 	}
 }
@@ -1165,8 +1182,9 @@ void __stdcall light_disconnect_and_release(long light_index, bool clear_object_
 #include "matrix_transform.h"
 #include "slot_handler.h"
 
-// Updates a lit light's position and marks it connected even if no cluster links are made. A light without a
-// shadow can use its object's root location if its sphere center lies outside the level. The local references and
+// Updates a lit light's position and enters it in the clusters its bounding sphere reaches.
+// Marks it connected even if no cluster links are made. A light without a shadow can use its
+// object's root location if its sphere center lies outside the level. The local references and
 // single-use names match the original's code.
 // @retail 0xc2d00
 void __stdcall light_connect_to_map(long light_index)
@@ -1316,7 +1334,8 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 					direction = matrix.up;
 			}
 			if ((short)shape.kind == _light_kind_sphere)
-				distance = shape.sphere.radius_a > shape.sphere.radius_b ? shape.sphere.radius_a : shape.sphere.radius_b;
+				distance = shape.sphere.primary_color_radius > shape.sphere.secondary_color_radius ?
+					shape.sphere.primary_color_radius : shape.sphere.secondary_color_radius;
 			else
 				distance = light_direction_dot_product(forward, &direction) * shape.cone.far_distance;
 			light_offset_point(position, &direction, distance, &light->frame.endpoint);
@@ -1386,22 +1405,23 @@ void __stdcall light_update_color_and_intensity(long light_index)
 	if (light->attachment_index != NONE)
 	{
 		color3f tint;
-		color4f second, first, pair_second, pair_first;
+		color4f second_primary, first_primary, second_secondary, first_secondary;
+		// The white default and the object tint use x, y and z for red, green and blue.
 		tint = *(color3f *)g_color_rgb_white;
-		first.rgb = definition->first_primary_color;
-		second.rgb = definition->second_primary_color;
-		second.alpha = 1.0f;
-		first.alpha = 1.0f;
-		pair_first.rgb = definition->first_secondary_color;
-		pair_second.rgb = definition->second_secondary_color;
-		pair_second.alpha = 1.0f;
-		pair_first.alpha = 1.0f;
+		first_primary.rgb = definition->first_primary_color;
+		second_primary.rgb = definition->second_primary_color;
+		second_primary.alpha = 1.0f;
+		first_primary.alpha = 1.0f;
+		first_secondary.rgb = definition->first_secondary_color;
+		second_secondary.rgb = definition->second_secondary_color;
+		second_secondary.alpha = 1.0f;
+		first_secondary.alpha = 1.0f;
 		real *fraction = &light->fraction;
 		object_find_named_value(object_index, light->function_name, fraction);
 		object_get_tint_color(object_index, light->color_index, (point3f *)&tint);
-		color_interpolate_with_tint(&first, &second, definition->interpolation_flags,
+		color_interpolate_with_tint(&first_primary, &second_primary, definition->interpolation_flags,
 			&light->primary_color, &tint, *fraction);
-		color_interpolate_with_tint(&pair_first, &pair_second, definition->interpolation_flags,
+		color_interpolate_with_tint(&first_secondary, &second_secondary, definition->interpolation_flags,
 			&light->secondary_color, &tint, light->fraction);
 		real blend = light->fraction;
 		light->intensity = (1.0f - blend) *
@@ -1430,6 +1450,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 	}
 	// The animation, then the camouflage of the unit that carries the light. The camouflage dims both colors
 	// unless the definition ignores it.
+	// The animation multiplies the primary RGB components as a three-component vector.
 	light_animation_apply(&definition->animation, light_index,
 		light->fraction, &light->intensity, (vector3f *)&light->primary_color, light->texture_offsets);
 	light->camouflage_fade = 0.0f;
@@ -1460,7 +1481,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 	light->secondary_color.red = PIN(light->secondary_color.red, 0.0f, 1.0f);
 	light->secondary_color.green = PIN(light->secondary_color.green, 0.0f, 1.0f);
 	light->secondary_color.blue = PIN(light->secondary_color.blue, 0.0f, 1.0f);
-	real intensity = light->intensity * 2.0f;
+	real intensity = light->intensity * k_light_intensity_multiplier;
 	light->intensity = PIN(intensity, 0.0f, k_light_maximum_intensity);
 	light->frame.radius_scale = (1.0f - light->fraction) * definition->initial_radius_scale +
 		definition->radius_scale * light->fraction;

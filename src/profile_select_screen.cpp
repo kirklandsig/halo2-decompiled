@@ -60,8 +60,9 @@ enum
 
 // Returns true if the keyboard opens to name a new profile. A storage error opens a dialog and returns false.
 // In edit mode, the controller gets the new profile and its settings open.
-// In sign-in mode, the player signs in with it if nobody is signed in yet.
-// If somebody is signed in, only the new profile's settings open.
+// In sign-in mode, the new profile starts sign-in if nobody is signed in yet.
+// The player may need to choose an online account. If somebody is signed in,
+// only the new profile's settings open.
 // @retail 0x24a2e7
 bool c_profile_selection_list_base::profile_list_prompt_new_name(long controller)
 {
@@ -145,7 +146,8 @@ bool c_profile_select_screen::profile_select_is_new_entry()
 	return is_new_entry_focused;
 }
 
-// Gets the focused profile and keeps a copy of it, which is the result while no saved profile has the focus.
+// Returns the focused profile's cache entry and saves a copy.
+// Returns the saved copy if the focused row has no cached profile or no row has focus.
 // @retail 0x24a828
 s_profile_list_cached_entry *c_profile_select_screen::profile_select_get_current_entry()
 {

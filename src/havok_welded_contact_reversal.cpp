@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
-// The convex welder expects the wrapped tree as the second body. When it comes first,
-// the welder swaps the bodies for the contact update.
+// Updates contacts when the first body wraps a tree of convex parts.
+// The welder discards contacts hidden by neighboring parts. It expects the tree second,
+// so this update swaps the bodies and restores the direction of the new contact normals.
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"

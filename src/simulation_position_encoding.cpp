@@ -54,7 +54,8 @@ long g_simulation_position_nudge_table[][k_position_axis_count] =
 	{ 0, 0, -1 },
 };
 
-/* Moves a quantized position by one step; false if it does not stay in the range of its bits. */
+/* Writes the neighboring position to candidate and returns true if all three coordinates fit in bits bits each.
+   Adds the supplied step to each coordinate without changing the original position. */
 static __forceinline bool quantized_step(long *candidate, long const *quantized, long const *step, long bits)
 {
 	for (long axis = 0; axis < k_position_axis_count; axis++)

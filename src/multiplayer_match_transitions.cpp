@@ -246,8 +246,9 @@ void game_engine_apply_round_state()
 	}
 }
 
-// The host counts down to the next round or ends the game at the round limit.
-// Once the finish countdown starts, the host banks the last scores and sends the end event once.
+// Counts down to the next round or ends the game at the round limit on the host.
+// Once the finish countdown starts, the host adds the last round's scores to the match totals
+// and sends the game over event once.
 // @retail 0x15ca10
 void game_engine_update_round_transitions()
 {

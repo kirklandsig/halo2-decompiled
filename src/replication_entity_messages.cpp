@@ -298,7 +298,7 @@ void c_replication_entity_channel::apply_block(s_replication_entity_block *block
 		{
 			if (!replication_entity_replace_older(this, block->info.handles[validation_index],
 				block->info.handler_indices[validation_index],
-				&((s_replication_entity_creation const *)&block->data)[validation_index]))
+				&block->data.payloads[validation_index * k_items_per_creation]))
 				can_create = false;
 		}
 		if (!can_create)
@@ -318,6 +318,7 @@ void c_replication_entity_channel::apply_block(s_replication_entity_block *block
 		}
 		else
 		{
+			// The chain takes one creation record per pair of payloads.
 			replication_table_add_chain(table, block->info.count, (long const *)block->info.handles,
 				(long const *)block->info.handler_indices, (long const *)block->info.update_masks,
 				(s_replication_entity_creation *)&block->data);

@@ -30,23 +30,17 @@ void __cdecl havok_child_transform_free(void *block);
 class c_havok_transform_shape : public c_havok_shape_base
 {
 public:
-	/* This allocator tags the block but leaves the size unrecorded. */
-	enum allocation_category { block_category = k_child_transform_allocation_tag };
+	/* This allocator tags the block but leaves the size unrecorded, so deletion passes the size of the class. */
+	enum { block_category = k_child_transform_allocation_tag };
 	enum { k_transform_shape_size = k_child_transform_block_size };
 
-	static void *operator new(unsigned int size, allocation_category category = block_category)
+	static void *operator new(unsigned int size)
 	{
-		return g_havok_block_allocator->allocate_block(size, category);
+		return g_havok_block_allocator->allocate_block(size, block_category);
 	}
-	static void __cdecl operator delete(void *object, allocation_category)
+	static void __cdecl operator delete(void *object)
 	{
-		havok_child_transform_free(object);
-	}
-	static void operator delete(void *object)
-	{
-		// The console takes size_and_flags for the size, which neither the allocation nor the constructor sets.
-		g_havok_block_allocator->release_block(object,
-			PORT_OR_CONSOLE(k_transform_shape_size, ((c_havok_referenced_object *)object)->size_and_flags), block_category);
+		g_havok_block_allocator->release_block(object, k_transform_shape_size, block_category);
 	}
 
 	c_havok_reference_counted *child;

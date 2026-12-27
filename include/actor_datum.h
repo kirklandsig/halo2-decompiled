@@ -114,7 +114,9 @@ struct s_location_view
 	long sector_index;
 };
 
-/* One entry in the actor's circular history of firing positions. An empty entry holds g_firing_position_none. */
+/* One entry in the actor's circular history of firing positions. An empty entry holds g_firing_position_none.
+   When the actor switches positions, it asks to mark the old one. Recording a position again can
+   clear its mark but cannot add one. Both marked and unmarked positions count in the history test. */
 struct s_reference_entry
 {
 	bool is_marked;
@@ -620,7 +622,7 @@ struct s_actor_view
 
 	/* The goal resolves to this destination before the search builds the path. */
 	s_path_node_position destination;
-	long destination_node;
+	long destination_sector_index;
 	real destination_radius;
 	short route_status;
 	bool has_attempted_path_search;
@@ -1071,7 +1073,7 @@ CHECK_OFFSET(s_actor_view, goal_facing, 0x4d8);
 CHECK_OFFSET(s_actor_view, firing_position_reference, 0x4b8);
 CHECK_OFFSET(s_actor_view, destination, 0x4ec);
 CHECK_OFFSET(s_actor_view, destination_radius, 0x500);
-CHECK_OFFSET(s_actor_view, destination_node, 0x4fc);
+CHECK_OFFSET(s_actor_view, destination_sector_index, 0x4fc);
 CHECK_OFFSET(s_actor_view, has_valid_path, 0x50c);
 CHECK_OFFSET(s_actor_view, path_entries, 0x53c);
 CHECK_OFFSET(s_actor_view, signed_path_count, 0x539);

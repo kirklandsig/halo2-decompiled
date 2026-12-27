@@ -73,9 +73,9 @@ void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 	}
 }
 
-/* Sets up a label's string, bounds, color, font and animation as its definition describes them. A text that is
-   typed out starts at its first character, in the default label font and with the scale typewriter_text_scale of the
-   user interface globals. */
+/* Sets up a label's string, bounds, color, font and animation from its definition. Text that appears one
+   character at a time starts at the first character in the default label font. If the user interface
+   globals are available, their typewriter_text_scale sets the scale. */
 // @retail 0x253765
 void widget_text_apply_definition(c_label_widget_base *widget, short definition_index, s_text_block const *definition)
 {

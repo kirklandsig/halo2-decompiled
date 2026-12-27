@@ -10,8 +10,9 @@
 struct s_object_placement_data;
 union vector3f;
 
-/* Forgets the ground that the biped last stood on, because the structure BSP is about to be unloaded. That is
-   the loaded part of the level, whose surfaces the biped remembers by their indices. */
+/* Clears the cached ground references and the time of the last ground probe before the structure BSP
+   unloads. The BSP is the loaded part of the level, whose surfaces the biped remembers by their indices.
+   The biped keeps its last ground position. */
 void __stdcall biped_on_bsp_unload(long biped_index);
 
 /* Raises the spawn point of a nonflying biped by one radius along the placement's up axis if its collision

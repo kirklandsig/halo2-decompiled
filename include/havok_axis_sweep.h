@@ -195,7 +195,7 @@ class c_havok_axis_sweep : public c_sized_reference_base
 {
 public:
 	enum { _havok_memory_tag_sweep = 0x1c };
-	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_sweep, void, havok_axis_sweep_free)
+	HAVOK_REFERENCED_NEW(_havok_memory_tag_sweep)
 
 	/* Build a three-axis sweep with 2^bits intervals along x. The two addresses point to world corners.
 	   More than eight bits overrun the endpoint storage. */
@@ -256,7 +256,8 @@ public:
 	/* Append matching owner pairs with a null first owner for the query box. */
 	virtual void havok_sweep_query_bounds(s_havok_bounds const *bounds, s_havok_sweep_pair_array *pairs);
 
-	/* Write the rounded shift in world units to applied before clamping individual endpoints.
+	/* Shift the endpoints on all three axes by the requested world offset.
+	   Write the rounded shift in world units to applied before clamping individual endpoints.
 	   Each clamp appends an owner to clamped, possibly the same owner again or a tagged grid offset. */
 	virtual void shift_endpoints(__m128 const *offset, __m128 *applied, s_havok_clamped_owner_array *clamped);
 

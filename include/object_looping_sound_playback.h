@@ -1,5 +1,6 @@
-/* Starting, updating and stopping the looping sounds of objects, effects, impacts and scripts, and the 16
-   slots for sounds that play once, with the time each has left. */
+/* Starts, updates and stops looping sounds for objects, effects, impacts and scripts.
+   Tracks the time left in 16 slots for sounds that play once. Also compares paths to
+   background sounds and sound environments by distance. */
 
 #ifndef OBJECT_LOOPING_SOUND_PLAYBACK_H
 #define OBJECT_LOOPING_SOUND_PLAYBACK_H

@@ -30,8 +30,8 @@ enum e_screen_flash_blend
 	_screen_flash_off = 0,
 	_screen_flash_alpha = 1,
 	_screen_flash_subtract = 2,
-	_screen_flash_maximum = 3,  /* the brighter of the picture and the color */
-	_screen_flash_minimum = 4,  /* the darker of the two */
+	_screen_flash_maximum = 3,  /* Takes the larger value in each color channel. */
+	_screen_flash_minimum = 4,  /* Takes the smaller value in each color channel. */
 	_screen_flash_invert = 5,
 	_screen_flash_tint = 6,
 };

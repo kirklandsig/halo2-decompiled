@@ -43,7 +43,9 @@ long __fastcall player_hint_get_progress(long local_index, long hint_index);
    reset the count. */
 void __fastcall player_hint_record_action(long player_index, s_player_action *source);
 
-/* Tells whether a unit sits in the driver's seat of a vehicle in the given hint group.
+/* Returns true if the unit can steer its vehicle and the vehicle belongs to the requested
+   hint group. The vehicle definition selects a group of control prompts with its hint_type
+   field. See e_vehicle_hint_type in vehicle_tag_definition.h.
    With any_nonzero, any nonzero group also qualifies. */
 bool __fastcall player_drives_vehicle_for_hint(long unit_index, long hint_type, bool any_nonzero);
 

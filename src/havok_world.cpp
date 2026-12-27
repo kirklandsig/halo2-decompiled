@@ -68,13 +68,13 @@ class c_world_contact_filter
 {
 public:
 	virtual ~c_world_contact_filter() {}
-	virtual real evaluate(void const *body, void const *query) = 0;
+	virtual real evaluate(void const *sweep_handle, void const *query) = 0;
 };
 
 class c_world_contact_update : public c_world_contact_filter
 {
 public:
-	virtual real evaluate(void const *body, void const *query);
+	virtual real evaluate(void const *sweep_handle, void const *query);
 };
 
 // @retail 0x1c2580 deleting c_world_contact_update
@@ -82,11 +82,11 @@ public:
 // Wakes the object that owns a rigid body if the collision filter accepts it against
 // the world's fixed body. Returns 1 to keep the full search range for the remaining bodies.
 // @retail 0x1c5690
-real c_world_contact_update::evaluate(void const *body, void const *ray_index)
+real c_world_contact_update::evaluate(void const *sweep_handle, void const *ray_index)
 {
 	// The bounds search supplies the sweep handle, the part of the contact record that identifies the box.
-	s_contact_body_view const *root = body ?
-		(s_contact_body_view const *)((byte const *)body - (long)offsetof(s_contact_body_view, sweep_box_index)) : NULL;
+	s_contact_body_view const *root = sweep_handle ?
+		(s_contact_body_view const *)((byte const *)sweep_handle - (long)offsetof(s_contact_body_view, sweep_box_index)) : NULL;
 	// The world's collision filter exposes the body test through its second base.
 	// Pointer arithmetic skips a null check on the base cast to match the original's code.
 	pair_object_filter *filter = (pair_object_filter *)(
@@ -472,6 +472,8 @@ enum
 	k_havok_object_fixed_motion_flag = 0x20
 };
 
+// This view names the physics bits. Eviction reads the center and forward direction
+// through s_object_common_datum because they fall in the gap after first_child_index.
 struct s_physics_object
 {
 	long tag_index;
@@ -500,6 +502,8 @@ struct s_physics_object
 };
 
 // This view separates the phantom, build and replacement bits grouped in outside_world_flags.
+// A phantom is a volume that tracks overlapping objects and can push them.
+// A component can use a replacement body when the game turns off its phantoms.
 struct s_havok_component_flags
 {
 	short identifier;
@@ -616,8 +620,8 @@ void __stdcall havok_object_attach(long object_index)
 	}
 }
 
-// The walk attaches missing components to each object and its children. It stops following
-// a child list if the list leads back to the starting parent.
+// Attaches missing physics components to object_index and its descendants.
+// Stops following a child list if it leads back to starting_parent_index.
 // @retail 0x1c36f0
 void __stdcall havok_object_attach_recursive(long starting_parent_index, long object_index)
 {
@@ -1058,9 +1062,9 @@ PRIVATE __forceinline void havok_object_release_component(long target_index)
 
 /* Returns the rigid body that owns the collision record, or null for other kinds of owners.
    An island pair points 0x10 bytes into the record. Type 1 identifies a rigid body. */
-PRIVATE __forceinline hkRigidBody *havok_collidable_get_body(byte *collidable)
+PRIVATE __forceinline hkRigidBody *havok_collidable_get_body(byte *sweep_handle)
 {
-	s_contact_body_view *owner = (s_contact_body_view *)(collidable - (long)offsetof(s_contact_body_view, sweep_box_index));
+	s_contact_body_view *owner = (s_contact_body_view *)(sweep_handle - (long)offsetof(s_contact_body_view, sweep_box_index));
 	long owner_kind = owner->type;
 	return owner_kind == _havok_collidable_kind_rigid_body ? (hkRigidBody *)owner->entity : NULL;
 }
@@ -1321,6 +1325,7 @@ PRIVATE inline void contact_vector_set(vector3f *out, real i, real j, real k)
 	out->k = k;
 }
 
+// Copies the three spatial components of a Havok velocity.
 PRIVATE inline void contact_motion_vector(vector3f *out, hkVector4 const *value)
 {
 	contact_vector_set(out, (*value)(0), (*value)(1), (*value)(2));
@@ -1337,13 +1342,13 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
 	vector3f const *velocity_change, vector3f const *spin,
 	long *result_object, vector3f *linear, vector3f *angular)
 {
-	s_velocity_object_header *headers = (s_velocity_object_header *)g_object_headers->data;
-	s_havok_object *object = headers[object_index & k_object_pool_index_mask].object;
+	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+	s_object_common_datum *object = headers[object_index & k_object_pool_index_mask].object;
 	bool result = false;
 	if (object->havok_component_index != NONE)
 	{
 		long root_index = object_get_root(object_index);
-		s_havok_object *root = headers[root_index & k_object_pool_index_mask].object;
+		s_object_common_datum *root = headers[root_index & k_object_pool_index_mask].object;
 		/* Grouping the counter with the changes makes it reload after the impulse call, as in the original. */
 		struct
 		{
@@ -1363,11 +1368,11 @@ bool __stdcall havok_object_apply_impulse(long object_index, long node_index, po
 				// For an attached object, both changes use the root's acceleration scale divided by the
 				// object's scale. A scale of 0.001 or less on the object leaves the changes alone.
 				s_object_definition const *definition =
-					(s_object_definition const *)g_tag_instances[((s_object_common_datum *)object)->definition_index & k_tag_index_mask].bytes;
+					(s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 				if (definition->acceleration_scale > k_havok_minimum_acceleration_scale)
 				{
 					s_object_definition const *root_definition =
-						(s_object_definition const *)g_tag_instances[((s_object_common_datum *)root)->definition_index & k_tag_index_mask].bytes;
+						(s_object_definition const *)g_tag_instances[root->definition_index & k_tag_index_mask].bytes;
 					real scale = root_definition->acceleration_scale / definition->acceleration_scale;
 					if (velocity_change)
 					{
@@ -1519,7 +1524,7 @@ PRIVATE __forceinline void contact_query_center(s_object_common_datum const *obj
 void havok_object_wake_neighbors(long object_index)
 {
 	c_contact_query_bounds_info info;
-	s_object_common_datum *object = (s_object_common_datum *)havok_object_get(object_index);
+	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	point3f center;
 	contact_query_center(object, &center);
 	real radius = g_havok_contact_margin * 2.0f + object->bounds_radius;
@@ -1542,6 +1547,7 @@ static inline void havok_from_vector3d(hkVector4 *havok, vector3f const *vector)
 	havok->set(vector->i, vector->j, vector->k);
 }
 
+// Converts the game axes and position to a Havok transform for the contact query.
 static inline void component_matrix_frame(transform4x3f const *matrix, hkTransform *frame)
 {
 	havok_from_vector3d(&frame->m_rotation.m_col0, &matrix->forward);

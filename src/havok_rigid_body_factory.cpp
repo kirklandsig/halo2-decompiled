@@ -13,7 +13,8 @@
 #include "havok_quaternions.h"
 #include "havok_entity_registry.h"
 
-// Fallen bodies share a group above the highest object slot plus one (k_object_capacity, 0x800).
+// Ordinary object slots give filter groups 1 through 0x800.
+// Fallen bodies share group 0x802, outside that range.
 #define k_fallen_body_filter_group 0x802
 #define k_havok_model_override_layer 2
 // The bit s_havok_component::transformed.

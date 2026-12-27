@@ -27,6 +27,7 @@ enum
 
 // Raises the point in place if necessary and returns true only if it was already inside the structure.
 // Tries up to 150 steps of 0.05 world units to find a leaf, a piece of the space inside the structure.
+// Each search starts at node zero, the root of the tree.
 // @retail 0x11bf90
 long point_raise_into_structure(long object_index, point3f *point)
 {

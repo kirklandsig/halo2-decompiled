@@ -185,7 +185,9 @@ public:
 class c_network_acknowledgement_stream : public c_network_stream
 {
 public:
-	/* Write the send window and a receipt report even for an unnumbered packet. Always return false. */
+	/* Write the send window and receipt information and always return false.
+	   Even an unnumbered packet carries this information. Until the receive window is valid,
+	   write a marker that means there is no receipt report. */
 	virtual bool write_packet(long identifier, s_bitstream *stream, long stream_bits, long reserved_bits);
 	virtual bool should_close(long *reason);
 
@@ -193,11 +195,15 @@ public:
 	   Leave the output unchanged. This stream does not request a new packet number. */
 	virtual bool has_data(bool *reliable);
 
-	/* Advance past received packets and estimate the bits for the header and gaps. The estimate omits
-	   the acknowledged sequence and, with no gaps, the bit reporting an empty peer window. */
+	/* Advance past received packets and estimate the bits for the header and gaps.
+	   The estimate omits the acknowledged sequence. With no gaps, it also omits the bit
+	   that tells whether the peer has processed all its sends. */
 	virtual long reserve_bits(long capacity, long available);
 
-	/* Write the peer sequence through identifier for the other readers. Return an e_packet_read_result. */
+	/* Read the peer's packet header and apply its receipt report if present.
+	   Give the other readers the packet sequence through identifier, or NONE for an unnumbered packet.
+	   In skip mode, use the local send window's newest sequence for a numbered packet
+	   and leave the receipt report unapplied. Return an e_packet_read_result. */
 	virtual long read_packet(long *identifier, s_bitstream *stream);
 	virtual void message_retired(long identifier, bool delivered) { __asm { int 3 } __assume(0); }
 
@@ -217,11 +223,11 @@ public:
 	   Return NONE on error or if the window cannot advance. */
 	long allocate_sequence(long send_time);
 
-	/* Expand the peer's eight-bit sequence into message_sequence, or store NONE for an unnumbered packet.
+	/* Expand the peer's eight-bit sequence into packet_sequence, or store NONE for an unnumbered packet.
 	   distance counts packets back to the last one the peer processed in send order. Drop older gaps.
 	   Return _packet_read_rejected below the window or at its lower bound for a numbered packet,
 	   otherwise _packet_read_done. */
-	long read_acknowledgement(long *message_sequence, long sequence, bool has_sequence, long distance);
+	long read_acknowledgement(long *packet_sequence, long sequence, bool has_sequence, long distance);
 
 	/* Mark a packet received and leave gaps for earlier packets still missing. Ignore NONE. */
 	void mark_received(long sequence);
@@ -233,7 +239,8 @@ public:
 	   peer's receive window, which counts as received. The peer can move that bound past packets that never
 	   arrived. Bit 0 of missing_bits marks its predecessor missing. Return _packet_read_rejected for a report
 	   too far behind the send window, otherwise _packet_read_done.
-	   complete is true when the peer reports no gaps and echoes that our send window was empty.
+	   complete is true when the peer reports no gaps and echoes that we had processed all our sends.
+	   Processed packets can still occupy slots in the send window.
 	   If that report covers the newest send and all sends have been processed, set is_send_window_clear. */
 	long apply_acknowledgements(long sequence, long bit_count, dword const *missing_bits, bool complete);
 

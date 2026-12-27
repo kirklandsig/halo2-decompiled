@@ -2,7 +2,8 @@
 // Makes an actor leap onto the object blocking its view of the target.
 // Start at actor_behavior_blocker_leap_priority for the jump test.
 // actor_behavior_blocker_leap_control requests the jump and actor_behavior_blocker_leap_evaluate
-// decides when landing recovery is over.
+// decides when landing recovery is over. Its slot holds the leap state. The evaluator ignores
+// the low byte of the proposed replacement slot's address.
 #include "object_kinds.h"
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -92,7 +93,7 @@ done:
 // which must stay nearly still until the jump request succeeds and hide the target until the actor is seen
 // airborne. After recovery the actor requests a flinch facing the target if possible and the behavior ends.
 // @retail 0x1be6e0
-short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_blocker_leap_slot *state = (s_blocker_leap_slot *)slot_state_get(slot);
 	short result = g_actor_behavior_result_none;
@@ -107,6 +108,7 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 		{
 			result = g_actor_behavior_result_continue;
 			s_slot_object_view *unit = object_get(actor->unit_index);
+			// Only the biped record names the landing recovery state.
 			if (unit->type == _object_kind_biped && state->was_airborne && !biped_is_airborne(actor->unit_index) &&
 				((s_biped_record *)unit)->landing_kind == NONE)
 			{

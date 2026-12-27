@@ -56,12 +56,13 @@ void __fastcall dynamic_firing_points_set_owner(long actor_index, long owner_ind
    does not allow cover, the root has no ground sector or the pool is full. */
 long __fastcall dynamic_firing_points_create_cover(long object_index);
 
-/* Returns true if it finds a firing point near the marker that is reachable from the owner's
-   ground point. Requires a cover set. The right pose (1) steps 0.25 world units along the
-   marker's horizontal left axis. The left pose (2) steps the same distance against it.
-   The center pose (3) has no side offset. All three add 0.15 times the horizontal part
-   of the marker's up axis.
-   On success, output gets the path point and output_sector gets its sector.
+/* Returns true if the horizontal path from the owner's ground point to the proposed firing
+   point tests clear. Requires a cover set. The trace treats an invalid starting sector as
+   clear, so the caller must check the returned sector before using the point.
+   The right pose (1) steps 0.25 world units along the marker's horizontal left axis.
+   The left pose (2) steps the same distance against it. The center pose (3) has no side
+   offset. All three add 0.15 times the horizontal part of the marker's up axis.
+   On success, output gets the path point and output_sector gets the ending sector.
    If supplied, output_world_point gets the world position on success. */
 bool __fastcall dynamic_firing_points_project_marker(
 	long record_index, s_object_marker const *marker, short pose, point3f *output_world_point,

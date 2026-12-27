@@ -397,6 +397,8 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *sourc
 }
 
 // Reads an entity's creation from the packet and builds its full state, including any initial update.
+// Returns _replication_read_ok with both blocks, _replication_read_failed if allocation fails
+// or _replication_read_bad_data for an unknown type or invalid data.
 // The caller must leave room for both blocks, even when the creation data is empty.
 // Reusing result for the mask matches the original's code.
 // @retail 0x8a6f0
@@ -448,6 +450,8 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 			}
 			result = _replication_read_bad_data;
 		}
+
+		// Only a successful read gives the blocks to the caller.
 		if (creation_data)
 			entity_received_block_free(g_network_heap.allocator, creation_data);
 		if (state)

@@ -38,9 +38,10 @@ long __fastcall bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap
 s_bitmap_element *__fastcall bitmap_allocate_at_run_time(
 	short width, short height, short mipmap_count, short format, word flags);
 
-/* Computes a byte address assuming consecutive rows, with level 0 first. Swizzled images interleave
-   the bits of the column and row to form the pixel index. For swizzled or compressed pixels use
-   column and row zero to find the level's start. The pixel layout is decoded separately. */
+/* Computes a pixel's byte address in a flat bitmap with consecutive rows and level 0 first.
+   Swizzled images interleave the bits of the column and row to form the pixel index.
+   For swizzled or compressed pixels use column and row zero to find the level's start.
+   The pixel layout is decoded separately. */
 void *__fastcall bitmap_locate_pixel(s_bitmap_element const *bitmap, short mipmap_index, short column, short row);
 
 /* Samples the nearest pixel at wrapping coordinates on the first slice or face. Detail runs from

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // A Havok world builds its collision system and solver from the supplied settings.
 // Start with c_havok_world::c_havok_world below the settings and allocation definitions.
+// An island groups bodies that wake and sleep together. The fixed island holds stationary bodies.
 // The world starts with a fixed body that other bodies can use to anchor constraints to the world.
 #include "havok_world_factory.h"
 #include "havok_default_filter_construction.cpp"
@@ -49,7 +50,7 @@ struct s_havok_fixed_body_description : s_havok_body_description
 class c_havok_fixed_body_view : public hkEntity
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_entity_allocation_tag, s_havok_entity_allocation_header, havok_entity_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_entity_allocation_tag)
 
 	char unknown48[0xa0 - sizeof(hkEntity)];
 
@@ -77,6 +78,8 @@ typedef c_havok_volume_pair_notifier c_havok_world_volume_listener;
 enum { k_havok_initial_cast_iterations = 20 };
 
 // Collision queries and simulation steps use the same tolerances for contacts and casts.
+// collision_step_flag defaults to true. The world copies it from the description and
+// exports it again. Its effect on collision processing is unknown.
 struct s_havok_collision_step_settings
 {
 	HAVOK_BLOCK_NEW(k_havok_world_query_tag)

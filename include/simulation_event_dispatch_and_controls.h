@@ -212,7 +212,9 @@ struct s_simulation_event_header
 };
 
 /* The dispatcher calls the event types defined in event_definitions.h through these slots.
-   A definition names up to two entities. Payload sizes are decoded bytes and estimates are bits. */
+   A definition names up to two entities. Payload sizes are decoded bytes and estimates are bits.
+   In apply, entities holds the address of the array of entity handles, or zero if there are none.
+   The definitions return a bool from apply. The dispatcher ignores it, so its view of apply returns void. */
 class c_simulation_event_definition
 {
 public:
@@ -276,7 +278,8 @@ public:
 	virtual void rate_event(s_simulation_event_header *event, s_replication_observer_set *observers,
 		real *priority, long *estimated_bits);
 
-	/* Uses the event type's maximum distance to describe its relevance to the observers. */
+	/* Asks the definition to describe the event. It supplies the event type's maximum distance
+	   so the definition can include the event's relevance to the observers. */
 	virtual void describe_event(s_simulation_event_header *event, long observers, long buffer_size, long buffer);
 
 	byte world_binding[0xc];  /* Initialization flag, world and queue in s_event_distribution. */
@@ -394,9 +397,10 @@ public:
 	long in_flight_event_count;
 };
 
-/* The connection's built-in client adds one bit to each packet. Its functions stand in the same order as those of
-   c_connection_client in link_connection.cpp. The connection registers this client only for packets, so it is not told
-   whether they arrive. */
+/* The connection's built-in client adds one bit to each packet to say whether all connection clients take part.
+   A connection client is a part of the game that contributes data to the connection's packets.
+   The functions below follow the order of c_connection_client in link_connection.cpp.
+   The connection registers this client only for packets, so it is not told whether they arrive. */
 class c_link_connection_own_client
 {
 public:
@@ -433,8 +437,9 @@ public:
 	   still fit. A sequence of NONE writes only the terminators. */
 	virtual bool write_packet(long sequence, s_bitstream *out, long client_bits, long reserved_bits);
 
-	/* Applies only a complete packet outside skip mode. Releases remaining payloads even on
-	   failure and returns an e_replication_read_error. */
+	/* Reads all channels and applies their changes only if the whole packet succeeds.
+	   In skip mode it advances the stream without changing the simulation.
+	   It releases remaining payloads even on failure and returns an e_replication_read_error. */
 	virtual long read_packet(dword *sequence, s_bitstream *stream);
 	virtual void message_delivered(void *packet_key);
 	virtual void message_retired(long sequence, long was_delivered);

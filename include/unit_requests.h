@@ -254,12 +254,14 @@ CHECK_OFFSET(s_unit_request, perch_pose.animation_variant, 0x4);
 CHECK_OFFSET(s_unit_request, perch_pose.point, 0x8);
 CHECK_OFFSET(s_unit_request, perch_pose.facing, 0x14);
 
-/* Wake the unit and its parents, run the handler and report its result to the local player
-   controlling the unit afterwards. Return the handler's result. An immediate grenade throw
-   returns false even when it releases the grenade. */
+/* Run the request handler and return true if it accepts the request.
+   Wake the unit and its parents first. Pass the handler's result unchanged to the caller
+   and report it to the local player who controls the unit after the request.
+   An immediate grenade throw returns false even when it releases the grenade. */
 bool unit_request_dispatch(long unit_index, s_unit_request *request);
 
-/* Dispatch with all argument bytes zero and return the same result. */
+/* Send a request with all argument bytes zero and return true if its handler accepts it.
+   Pass the handler's result through unchanged. */
 bool unit_request_by_type(long unit_index, long type);
 
 #endif

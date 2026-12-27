@@ -75,7 +75,7 @@ struct s_recovery_state
 	byte unknown05[sizeof(s_slot) - sizeof(s_slot_header) - 5];
 };
 
-// Start and evaluate use the whole slot. Movement addresses local_variables directly.
+// Start and evaluate use the whole slot. Movement uses a pointer to the recovery state after the header.
 struct s_recovery_slot
 {
 	s_slot_header header;
@@ -93,9 +93,9 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 	result->z = vector->k * distance + point->z;
 }
 
-// Tries to start a move toward walkable ground that the path search did not reach. True means the move started.
-// The ground is divided into sectors, and only one outside the search qualifies. With a null path, any walkable
-// sector does.
+// Returns true if the actor starts a move toward walkable ground in this direction.
+// The ground is divided into sectors. Only a sector outside the path search qualifies.
+// With a null path, any walkable sector qualifies.
 // A later firing position search tests whether the actor is still isolated.
 // @retail 0x1c19b0
 bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *direction, s_path_search_state *path)
@@ -153,7 +153,8 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 		{
 			break;
 		}
-		// The probe writes the ground point to location and returns the sector index or NONE.
+		// The probe returns the sector index or NONE. It writes the ground point to location
+		// on a hit and copies end there on a miss.
 		node_index = path_probe_ground_along_axis(g_real_math_up3d, &end, &location, &collision.result);
 		// Measure rise from the actor's height or the last probe, and drop from the fixed origin.
 		if (!(height + k_maximum_probe_rise > collision.result.point.z) ||
@@ -196,11 +197,10 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	s_actor_view *actor = actor_get(actor_index);
 	real closest_distance = k_initial_prop_distance;
 	s_iterator iterator;
-	s_prop_node_view *node;
+	s_prop_datum *node;
 
 	actor_prop_iterator_begin(actor_index, &iterator);
-	// The contact iterator supplies full prop references. Only the node fields matter here.
-	while ((node = (s_prop_node_view *)actor_advance_contact_walk(&iterator)) != NULL)
+	while ((node = actor_advance_contact_walk(&iterator)) != NULL)
 	{
 		if (node->tracking_index != NONE && node->visual_detection_level >= _detection_clear && closest_distance > node->distance)
 		{
@@ -226,7 +226,8 @@ bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_s
 	return result;
 }
 
-// Tries up to eight headings from front to back until one starts a move. Always returns true.
+// Tries up to eight headings from front to back and always returns true, even if no move starts.
+// The scan stops at the first heading that starts a move.
 // @retail 0x1c1e70
 bool actor_recovery_scan_headings(long actor_index, s_path_search_state *path)
 {
@@ -293,7 +294,7 @@ short __stdcall actor_behavior_path_recovery_priority(long actor_index)
 
 // Ends recovery when the firing position search clears the isolation count, even if it selects no position.
 // @retail 0x1c2100
-short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_path_recovery_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_recovery_slot *state = (s_recovery_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -322,7 +323,7 @@ bool __stdcall actor_behavior_path_recovery_start(long actor_index, s_slot *slot
 // @retail 0x1c2130
 bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 {
-	s_recovery_state *state = (s_recovery_state *)slot->local_variables;
+	s_recovery_state *state = &((s_recovery_slot *)slot)->recovery;
 	s_actor_view *actor = actor_get(actor_index);
 
 	if (!actor->has_movement_override && !actor->is_airborne && actor->can_update_path)

@@ -27,7 +27,8 @@ void __fastcall vocalization_queue_release_marked(s_vocalization_queue *owner);
 
 /* Returns true if it inserts the new line in order of start tick. It reschedules later lines.
    It rejects a filtered or late line or a same-side reply separated from its parent.
-   The first displaced reply is checked against its old predecessor.
+   The reply check starts with the line before the insertion point as the predecessor.
+   Each displaced line that stays in the queue becomes the predecessor for the next check.
    It releases marked lines even if insertion fails. */
 bool __fastcall vocalization_queue_insert(s_vocalization_queue *owner, long node_index);
 
@@ -72,8 +73,9 @@ void __fastcall vocalization_collect_event_candidates(
    sent to them now, and later replies in the same queue go too. */
 void __fastcall vocalization_on_dialogue_stop(long speaker_index, long record_index);
 
-/* Starts the queued lines on both sides after their scheduled tick. A busy speaker can defer a line. Lines that may
-   no longer be spoken are removed with their replies, but a pending message can still reach listeners. */
+/* Starts the queued lines on both sides after their scheduled tick. A busy speaker can defer a line.
+   Removes lines that may no longer be spoken and their later replies in the same queue.
+   A pending message can still reach listeners. */
 void __fastcall vocalization_queues_update(void);
 
 /* Gives the point at parameter on the cubic curve through p0 to p3. The curve passes p0 at start and each next

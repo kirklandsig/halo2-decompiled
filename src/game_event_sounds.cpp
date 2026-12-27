@@ -17,6 +17,9 @@ enum
 	k_event_sound_queue_capacity = 5,
 	k_event_history_capacity = 4,
 	k_sounds_per_event = 4,
+	k_event_hash_subtype_shift = 12,
+	k_event_hash_cause_team_shift = 4,
+	k_event_hash_effect_team_shift = 8,
 	k_unused_event_time = -1000
 };
 
@@ -141,7 +144,8 @@ s_event_history_entry *game_event_sound_get_history(s_event *key)
 	long repeat_ticks = real_to_long(game_time->ticks_per_second * k_event_sound_repeat_seconds);
 
 	// The hash ignores the recipient, so local players share a history. The shifts use unsigned 32-bit values.
-	dword hash = (((((dword)key->subtype << 12) ^ (dword)key->cause_team) << 4) ^ ~((dword)key->effect_team << 8))
+	dword hash = (((((dword)key->subtype << k_event_hash_subtype_shift) ^ (dword)key->cause_team)
+		<< k_event_hash_cause_team_shift) ^ ~((dword)key->effect_team << k_event_hash_effect_team_shift))
 		^ ~(dword)key->effect_player_index ^ (dword)key->cause_player_index ^ (dword)key->type;
 	long now = game_time->game_time;
 	long history_index = NONE;

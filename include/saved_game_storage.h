@@ -76,7 +76,8 @@ enum e_saved_game_error
 	_saved_game_error_no_space = 2,
 	/* The file opened, but its data could not be read or its signature does not match. */
 	_saved_game_error_damaged = 3,
-	/* Any other failure. Tasks start with it, so it stays if the file does not open. */
+	/* The worker sets this error before it tries to read or write the main save.
+	   It stays if the file does not open. */
 	_saved_game_error_failed = 4
 };
 

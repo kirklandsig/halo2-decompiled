@@ -59,8 +59,10 @@ void ai_assault_schedule_dialogue(bool ending_assault);
 
 #define ASSAULT_STATE ((s_ai_assault_state *)g_ai_assault_state)
 
-// Starts and ends the group assault and requests its callouts. A run of casualties starts the assault.
-// The AI globals tag limits its duration and how long its members can lose sight of their targets.
+// Starts and ends the group assault and requests its callouts.
+// Three counted casualties start the assault. Only actors with the character's assault bit set count.
+// A gap of more than ten seconds since the last casualty clears the count.
+// The AI globals tag limits the assault's duration and how long its members can lose sight of their targets.
 // Reads the shared state at each use so the compiler reloads it across dialogue calls.
 // @retail 0x2959c0
 void ai_assault_update()

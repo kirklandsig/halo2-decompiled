@@ -141,7 +141,8 @@ short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 	return result;
 }
 
-// Clears the driver's movement goal and path. Fails if the driver's team is hostile to the player team.
+// Clears the driver's movement goal and path and returns true if the driver's team is friendly
+// or neutral to the player team. A hostile driver keeps the goal and path and returns false.
 // @retail 0x1bc4f0
 bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 {
@@ -156,7 +157,8 @@ bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Ends the halt when no player holds the actor's attention any more or the state has no prop.
+// Ends the halt when no player holds the driver's attention or the halt slot's reference
+// to an observed object (prop_ref_index) is NONE.
 // @retail 0x1bc580
 short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -309,7 +311,7 @@ bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slo
 	return result;
 }
 
-// Makes the actor look along its path while it moves.
+// Makes the driver look along its path while it has a valid path.
 // @retail 0x1bca20
 void __stdcall actor_behavior_vehicle_collect_control(long actor_index, s_slot *slot)
 {

@@ -534,7 +534,9 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 	return result;
 }
 
-/* Starts queued animation reads, urgent requests first, unless the async task count exceeds its limit.
+/* Starts queued animation reads, urgent requests first.
+   Advance reads pause when tasks_added exceeds its limit. This count includes the tasks pending
+   at the last recount and every task submitted since, even those that have finished.
    Unfinished loads and each request removed share the load limit, even if the resource already has a block.
    Requests that cannot get a block stay in the queue. */
 // @retail 0x1239d0

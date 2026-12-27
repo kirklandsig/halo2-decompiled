@@ -110,7 +110,7 @@ bool looping_sound_has_music_track(long tag_index)
 	{
 		s_looping_track_definition const *track = &definition->tracks[i];
 		__assume(track != NULL);
-		long loop_sound_index = track->loop_sound_index;
+		long loop_sound_index = track->loop_sound.tag_index;
 		if (loop_sound_index != NONE)
 		{
 			short sound_class_index = ((s_sound_definition *)tag_get_data(loop_sound_index))->sound_class_index;

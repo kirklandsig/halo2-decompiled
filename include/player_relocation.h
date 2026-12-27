@@ -37,9 +37,11 @@ CHECK_OFFSET(s_bsp_switch_trigger, alternate_flag_index, 0xc);
 union point3f;
 
 /* Returns true if it places the player's biped at a clear spot that passes the BSP switch check.
-   Requests an immediate exit for a rider. A target attached to another object starts the search
-   around its root. Otherwise the search starts just above position. For a player on foot,
-   a target other than NONE must then have a clear path to the spot.
+   Requests an immediate exit for a rider. For an attached target the search starts around its root.
+   For a player on foot it first requires a clear path from that root, then tries again without
+   the path check. For an unattached target the search starts just above position and requires
+   a clear path from the target for a player on foot. With NONE it starts just above position
+   without a path check.
    After a move with a target the player faces the way the target's root does.
    Returns false without a biped, if no spot is clear or if the spot would trigger another switch.
    A failed move can leave the player without a unit until the next respawn. */

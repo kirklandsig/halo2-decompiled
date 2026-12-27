@@ -2,6 +2,10 @@
 // An actor runs a stack of up to four behaviors. Each group chooses a child for the next level.
 // The deepest behavior directs movement and sets the controls. The handler table and several behaviors'
 // callbacks are here. Start at actor_behavior_start_at_level to see how a behavior replaces others on the stack.
+// Each level has a slot for the behavior's state. The evaluators here ignore the low byte of the proposed
+// slot's address. A prop reference records what the actor knows about an object.
+// The callbacks below the table handle retreat, visits to fallen allies, point circuits, waiting,
+// boarding, weapon deployment and close approaches.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -529,6 +533,7 @@ void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *
 	}
 }
 
+// Returns the squared distance to the visit point, including the height difference.
 static inline real actor_behavior_distance_squared3d(point3f const *from, point3f const *to)
 {
 	real dx = from->x - to->x;
@@ -627,7 +632,7 @@ bool __stdcall actor_behavior_point_circuit_start(long actor_index, s_slot *slot
 
 /* Moves the point circuit on to its next point when the actor reaches one. It never finishes by itself. */
 // @retail 0x1bcf90
-short __stdcall actor_behavior_point_circuit_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_point_circuit_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	if (actor_get(actor_index)->route_status == k_route_arrived)
 	{
@@ -652,7 +657,7 @@ void __stdcall actor_behavior_point_circuit_control(long actor_index, s_slot *sl
 
 /* Ends the wait when its ticks run out. */
 // @retail 0x1bd330
-short __stdcall actor_behavior_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_wait_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_counter_behavior_state *state = (s_counter_behavior_state *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -815,7 +820,8 @@ bool __stdcall actor_behavior_point_circuit_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Keep aiming in the direction saved when boarding the vehicle.
+// Aims along the seat's entry direction while the boarding approach supplies one.
+// With no saved direction the actor's aim is left alone.
 // @retail 0x1c0230
 void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *slot)
 {
@@ -888,7 +894,7 @@ void __stdcall actor_behavior_keep_distance_stop(long actor_index, s_slot *slot)
 // Before a position search, the actor drops its movement goal as it closes in. After a search, it starts
 // the approach over if the target moves far enough away.
 // @retail 0x1c1670
-short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	PORT_RETURN_IF(actor_get(actor_index)->prop_ref_index == NONE, g_actor_behavior_result_none);
 	s_keep_distance_slot_state *state = (s_keep_distance_slot_state *)slot;

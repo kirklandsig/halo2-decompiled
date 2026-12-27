@@ -52,7 +52,6 @@ enum
 
 enum
 {
-	_physics_active_bit = 6,
 	_object_carries_objects_bit = 6,
 	_object_prevents_platform_attachment_bit = 11,
 	k_max_support_ticks = 254,
@@ -618,7 +617,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 			(((s_biped_physics_input const *)input)->havok_component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component));
 		long object_index = component->object_index;
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-		if (!(bool)((object->rigid_body_flags >> _physics_active_bit) & 1))
+		if (!TEST_FIELD_BIT(object->physics_active))
 		{
 			s_object_common_datum *platform = OBJECT_DATUM_AT(state->platform_object_index);
 			transform4x3f matrix;
@@ -720,6 +719,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 			if (object->parent_index != NONE)
 				goto increment_duration;
 			s_object_common_datum *platform = OBJECT_DATUM_AT(platform_index);
+			// Both platform tests use one load of the definition flags. Bit 6 is carries_objects.
 			word definition_flags = ((s_object_definition *)g_tag_instances[platform->definition_index & k_tag_index_mask].bytes)->flags;
 			if (!(bool)((definition_flags >> _object_carries_objects_bit) & 1) ||
 				(bool)((definition_flags >> _object_prevents_platform_attachment_bit) & 1))

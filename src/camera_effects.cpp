@@ -48,6 +48,8 @@
 enum
 {
 	k_damage_indicator_full = 0xff,
+	k_hit_flash_priority = 1,
+	k_teleporter_warning_flash_priority = 2,
 
 	/* g_scenario->flags: a campaign map starts out of white and not out of black */
 	k_scenario_starts_white_flag = 0x80,
@@ -294,7 +296,7 @@ void camera_effects_warn_of_damage(long local_index, real scale)
 		shake.duration = 1.0f;
 		shake.wave_period = 1.0f;
 		request.type = _screen_flash_alpha;
-		request.priority = 2;	/* above the flash of a hit */
+		request.priority = k_teleporter_warning_flash_priority;	/* above the flash of a hit */
 		request.duration = 1.0f;
 		request.amount = scale;
 		request.color = *(s_screen_flash_color const *)g_color_argb_white;
@@ -520,9 +522,11 @@ void camera_effects_request_flash(s_screen_flash_request *request, s_player_came
 
 #define k_camera_kick_length_squared_tolerance 0.0001f
 
-// Starts a kick, a short push of a local player's view by a hit. A new kick wins with a higher priority, or with a
-// longer duration at equal priority. The first test, which also lets it through once the last kick has ended, compares
-// a duration in seconds with a count of ticks, as in the original.
+// Starts a kick, a short push of a local player's view by a hit. A higher priority wins. At equal priority,
+// a new kick wins if it lasts longer than the time left on the old one.
+// The first test compares the new duration in seconds with the remaining tick count, as in the original.
+// If the duration exceeds that count, even a lower priority wins. This also admits a kick of positive
+// duration once the old one ends.
 // The push goes along the horizontal angle from the player's facing to the hit direction, with a random offset
 // perpendicular to it. Nothing happens if the facing or the hit direction has no horizontal part.
 // @retail 0x154df0
@@ -594,6 +598,7 @@ void camera_effects_request_shake(s_camera_shake_settings *settings, s_player_ca
 	}
 }
 
+// Returns the local player's last view, or NULL if the index is NONE or no level part is loaded.
 // The original makes a separate call to look up the player's view here.
 __declspec(noinline) s_camera_observer_view *camera_observer_player_get_view_state(long index);
 
@@ -681,7 +686,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 						{
 							request.duration = k_long_hit_flash_seconds;
 							request.amount = k_long_hit_flash_amount;
-							request.priority = 1;
+							request.priority = k_hit_flash_priority;
 							request.type = _screen_flash_alpha;
 							request.curve = _transition_curve_square_root;
 						}
@@ -689,7 +694,7 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 						{
 							request.duration = has_shields ? k_shield_hit_flash_seconds : k_body_hit_flash_seconds;
 							request.amount = k_short_hit_flash_amount;
-							request.priority = 1;
+							request.priority = k_hit_flash_priority;
 							request.type = _screen_flash_alpha;
 							request.curve = _transition_curve_linear;
 						}
@@ -749,13 +754,18 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 			s_camera_observer_view *state = camera_observer_player_get_view_state(local_index);
 			if (state)
 			{
-				point3f origin, target;
-				unit_locate_head(unit_index, &origin);
-				object_get_world_position(((s_damage_owner const *)owner)->object_index, &target);
+				point3f player_head, damage_source;
+				unit_locate_head(unit_index, &player_head);
+				object_get_world_position(((s_damage_owner const *)owner)->object_index, &damage_source);
 				s_camera_observer_view *axes = state;
 				vector3f const *forward = &axes->forward;
 				vector3f const *up = &axes->up;
-				vector3f delta = { target.x - origin.x, target.y - origin.y, target.z - origin.z };
+				vector3f delta =
+				{
+					damage_source.x - player_head.x,
+					damage_source.y - player_head.y,
+					damage_source.z - player_head.z
+				};
 				vector3f cross;
 				vector3f relative;
 				/* Project the vector from the player's head to the damage source onto right, forward and up.
@@ -977,8 +987,9 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 			real distance = raw_distance > 0.0f ? raw_distance : 0.0f;
 			real raw_angle = slot->shake.angle * scale;
 			real angle = raw_angle > 0.0f ? raw_angle : 0.0f;
-			/* An extra shake that fades out while its motors keep their levels. Nothing in the game starts one:
-			   shake_fade_ticks is only ever cleared. */
+			/* An extra shake fades out while its motors keep their levels. Nothing in the game starts one.
+			   camera_effects_update counts down any positive shake_fade_ticks and clears the motor levels
+			   and motion when the count reaches zero. */
 			if (slot->shake_fade_ticks > 0)
 			{
 				real fade = (real)slot->shake_fade_ticks * time->seconds_per_tick * k_extra_shake_share_per_second;

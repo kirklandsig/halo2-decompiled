@@ -167,8 +167,9 @@ void havok_world_create()
 		c_havok_world(settings, k_havok_world_version);
 	g_physics_simulation_world = (hkWorld *)world;
 
-	// The broad phase gets room for 1024 boxes, including the sweep's sentinel box, and on each axis for
-	// the two ends of every box.
+	// The broad phase compares bounding boxes to find possible collisions.
+	// Reserve room for 1024 boxes, including the sweep's sentinel box, and for both ends
+	// of every box on each axis.
 	s_havok_axis_sweep_arrays *sweep = world->axis_sweep_arrays;
 	havok_array_reserve(&sweep->boxes, k_havok_world_sweep_boxes, (long)sizeof(s_havok_sweep_box));
 	s_havok_array *endpoints = sweep->axis_endpoints;

@@ -34,7 +34,9 @@ extern const unsigned short g_havok_box_corner_flip_table[k_havok_box_corner_fli
 long __cdecl havok_segment_find_closest_point(
 	__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
 
-/* Writes to out three terms for the barycentric weights and one for the unit face normal.
+/* Writes to out three terms for locating a projected point on the triangle and one for the unit face normal.
+   The point has three barycentric weights, one per corner. They sum to one.
+   A negative weight puts the point beyond the edge opposite that corner.
    For the edges from corner 1 to corners 0 and 2, the first three floats are their squared
    lengths and dot product, all divided by the squared cross product length.
    The fourth float is the reciprocal of twice the area. It scales the cross product to unit length.

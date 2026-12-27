@@ -113,8 +113,9 @@ enum
 	k_map_path_length = 0x104  /* includes the terminator */
 };
 
-/* One s_session_player in the starting roster. game_results_start copies the machine address, key and
-   settings as bytes. See game_option_records.h for the full settings and the two campaign loadouts. */
+/* One s_session_player in the starting roster. game_results_start copies the player's key and settings
+   as bytes. It finds or adds the machine address in the results table and stores its index with the player.
+   See game_option_records.h for the full settings and the two campaign loadouts. */
 struct s_game_options_player
 {
 	bool active;
@@ -815,10 +816,10 @@ struct s_game_results_counters
 		s_game_results_counter all[k_results_counter_count];
 		struct
 		{
-			s_game_results_counter groups[k_results_slot_count][k_results_player_stride];
+			s_game_results_counter player_counters[k_results_slot_count][k_results_player_stride];
 			s_game_results_counter pairs[k_results_slot_count][k_results_slot_count]
 				[k_results_pair_statistics];
-			s_game_results_counter counters[k_results_slot_count][k_results_statistic_count];
+			s_game_results_counter team_counters[k_results_slot_count][k_results_statistic_count];
 		};
 	};
 };
@@ -1835,7 +1836,8 @@ struct s_player_slot_head
 	dword live : 1;
 	dword profile_unsaved : 1;
 	dword : 1;
-	byte session_user_index[0x114 - 0x4];  /* Starts with the user index or NONE, then profile data. */
+	/* Includes the session user index or NONE, the local or online ID and the start of the profile. */
+	byte session_user_and_profile_data[0x114 - 0x4];
 	struct
 	{
 		dword invert_look : 1;

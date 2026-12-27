@@ -80,17 +80,21 @@ void __fastcall motion_sensor_reset(long local_player_index);
    Scripted and fallback camera views skip the sensor. */
 void __fastcall motion_sensor_render(long local_player_index, short const *origin);
 
-/* Checks the nonplayer list for an enemy vehicle with at least one boarding seat.
-   The vehicle must be more than 30 degrees off the player's forward direction, less than
-   4 world units away and moving below 1.5 world units per second. */
+/* Returns true if the nonplayer list contains an enemy vehicle with at least one boarding seat
+   that passes the distance, speed and direction tests. The world positions must be less than
+   4 units apart. The vehicle must move below 1.5 world units per second. The direction from
+   the player's unit to the vehicle, measured between their bounds centers, must be more than
+   30 degrees from the unit's forward direction. */
 bool __fastcall motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index);
 
-/* Checks the nonplayer list for enemy bipeds or vehicles within horizontal sensor range.
+/* Returns true if the nonplayer list contains an enemy biped or vehicle within horizontal
+   sensor range, even if it has no visible blip.
    Both enemy tests return false if the local player has no unit. */
 bool __fastcall motion_sensor_enemy_nearby(long local_player_index);
 
-/* Advances the pulse, refreshes the lists and takes a new sample for each active local player. The units
-   of players are looked up on every tick, the other objects only about every half second. */
+/* Advances the pulse, refreshes the lists and takes a new sample for each active local player.
+   The search for player units runs every tick. The search for other objects runs about every
+   half second. Each new sample checks the listed objects again for visibility and range. */
 void __fastcall motion_sensor_sample_players(void);
 
 #endif

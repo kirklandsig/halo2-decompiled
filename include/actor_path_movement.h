@@ -1,5 +1,8 @@
-/* An actor follows a route one waypoint at a time. A timed move along a direction can take
-   the place of the route until the actor gets stuck or passes a distance limit. */
+/* This header describes the actor data and operations for following a route one waypoint at a time.
+   s_actor_moving is a view of s_actor_view. Its path array starts at the point inside each
+   route entry, so path following can step directly between points.
+   A move along a direction can take the place of the route until its timer expires,
+   the actor gets stuck or the actor passes a distance limit. Negative ticks disable the timer. */
 
 #ifndef ACTOR_PATH_MOVEMENT_H
 #define ACTOR_PATH_MOVEMENT_H

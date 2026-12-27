@@ -157,8 +157,9 @@ void object_render_state_set_detail_level(long object_index, signed char detail_
 	}
 }
 
-// Returns the lighting last computed for the object, or for its topmost parent if it has one, or null if
-// there is none. Objects lit by a script share one record. A lookup can evict another object's state.
+// Returns the object's lighting record or null if no lighting is available.
+// An object lit by a script uses the shared scripted record even if it has a parent.
+// Otherwise an attached object uses its topmost parent's lighting. A lookup can evict another object's state.
 // @retail 0x3dc90
 s_lighting_record *__stdcall object_render_state_get_lighting(long object_index)
 {

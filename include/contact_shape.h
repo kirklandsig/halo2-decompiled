@@ -1,4 +1,5 @@
-/* How collision callbacks find a body, a level surface and its material from a contact shape. */
+/* How collision callbacks find a body, a level surface and its material from a contact shape.
+   The level's fixed body represents the surfaces in its collision tree (BSP). */
 
 #ifndef CONTACT_SHAPE_H
 #define CONTACT_SHAPE_H
@@ -50,7 +51,8 @@ public:
 		k_no_contact_exclusion = 0xff
 	};
 
-	/* Only the shape kind is called through this view. */
+	/* Only type() is called through this view. The five preceding slots stand for the destructor,
+	   copy_name, set_name, get_type_descriptor and add_referenced_object in c_havok_object_base. */
 	virtual void slot0() = 0;
 	virtual void slot1() = 0;
 	virtual void slot2() = 0;

@@ -28,7 +28,8 @@ s_havok_weld_entry_block *c_havok_weld_entry_array::havok_weld_entry_append()
 	s_havok_blank_weld_entry blank;
 	blank.has_contact = false;
 	blank.is_weldable = false;
-	// The copy reads every field. A missed contact sorts with zero separation.
+	// The copy reads every field. On a miss the original leaves the separation unset.
+	// The PC version clears the entry so a miss sorts with zero separation.
 	PORT_ONLY(memset(&blank, 0, sizeof(blank));)
 	// The explicit constructor call builds the entry in place to match the original's code.
 	blocks.next_slot().s_havok_weld_entry_block::s_havok_weld_entry_block((s_havok_weld_entry_block const &)blank);

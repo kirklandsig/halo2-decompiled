@@ -47,8 +47,9 @@ enum
 
 #define CAMERA_SEATS(definition) ((s_unit_seat_definition *)(definition)->unit.seats.address)
 
-// Uses a vehicle seat's camera when it hides the rider, steers or uses third person.
-// Otherwise the unit supplies its own camera.
+// Returns the camera settings for the unit's view.
+// A vehicle seat supplies them if it hides the rider, allows steering or uses third person.
+// Otherwise the unit supplies its own settings.
 // @retail 0x23c270
 s_unit_definition_camera *camera_get_active(long unit_index)
 {

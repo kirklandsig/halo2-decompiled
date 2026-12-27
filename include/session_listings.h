@@ -1,5 +1,6 @@
 /* The session manager advertises matches to other parties and the party itself to the session browser.
-   Both listings track online tasks, publish available places and answer probes from other machines. */
+   Both listings track online tasks and publish available places. Other machines send probes to measure
+   the quality of the connection. The host can include a session description in its reply. */
 
 #ifndef SESSION_LISTINGS_H
 #define SESSION_LISTINGS_H

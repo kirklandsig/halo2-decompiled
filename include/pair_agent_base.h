@@ -12,8 +12,7 @@
 class c_havok_pair_agent_base : public c_havok_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_block_header,
-		havok_pair_agent_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_pair_agent_memory_class)
 	c_havok_pair_agent_base() {}
 	explicit c_havok_pair_agent_base(e_havok_preserve_reference_count keep) : c_havok_reference_base(keep) {}
 };
@@ -35,7 +34,9 @@ public:
 	void havok_pair_agent_linear_cast(void const *first_body, void const *second_body,
 		void const *cast_input, void *hit_collector, void *start_collector);
 
-	/* Sweep the rays in the opposite direction and reverse the hits for both collectors. */
+	/* Sweep the convex body against the rays. The multiray agent expects the rays first,
+	   so move them in the opposite direction and restore the original body order in
+	   the hits for both collectors. */
 	void havok_convex_multiray_agent_cast(void const *convex_body, void const *multiray_body,
 		void const *input, void *collector, void *start_collector);
 };

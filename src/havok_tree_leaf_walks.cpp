@@ -3,8 +3,11 @@
 // A query that encloses the whole branch records the two offsets as an inclusive range.
 // Start with havok_tree_append_last_leaf. havok_tree_append_first_leaf follows the other side
 // of each split.
-// The warnings below about a single declared entry describe the console layout of
-// s_havok_tree_position. In the PC version values has room for all four slots.
+// The console declares only slot zero in s_havok_tree_position. The PC version has all four slots.
+// Both walks write a value into the local copy before asking for a writable position.
+// On the first such request, copying the incoming position can overwrite that value.
+// The walks save and restore only slot zero. Once the position points to the copy,
+// later writes to the other slots also stay in the copy on PC.
 
 #include <xmmintrin.h>
 #include "havok_tree_visibility.h"
@@ -124,8 +127,9 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			commands = p + 5;
 			continue;
 		}
-		// The command selects one of four slots. As in the original, slots 1 through 3
-		// fall beyond the single declared entry. Only the first value carries forward.
+		// The command selects one of four slots. On the console, slots 1 through 3
+		// fall beyond the single declared entry, as in the original.
+		// The code after the switch saves and restores only slot zero.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:
@@ -274,8 +278,9 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			commands = p + 5;
 			continue;
 		}
-		// The command selects one of four slots. As in the original, slots 1 through 3
-		// fall beyond the single declared entry. Only the first value carries forward.
+		// The command selects one of four slots. On the console, slots 1 through 3
+		// fall beyond the single declared entry, as in the original.
+		// The code after the switch saves and restores only slot zero.
 		case _havok_tree_command_set_value_8_slot_0:
 		case _havok_tree_command_set_value_8_slot_1:
 		case _havok_tree_command_set_value_8_slot_2:

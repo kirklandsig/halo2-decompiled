@@ -431,8 +431,10 @@ static inline s_playback_sound_effect *sound_effect_source_get_template(s_platfo
 	return source->effect_count > 0 ? source->effects : NULL;
 }
 
-// Chooses the driver's voice buffer and the mix bin for a sound that is about to start, by the name in the first
-// entry of its effect tag. The settings that the request selects take precedence over the sound tag's own.
+// Chooses the driver's voice buffer and mix bin for a sound that is about to start.
+// A mix bin collects sound for a speaker or for further processing. The name in the first entry of the
+// effect tag determines the routing. The settings that the request selects take precedence over the sound
+// tag's own when they contain an effect.
 // @retail 0x2226b0
 void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request)
 {
@@ -732,7 +734,9 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 			camera->cluster_index != test->cluster_index)
 		{
 			// Non-spatial sounds use the cluster's door occlusion directly. Spatial sounds get zero
-			// occlusion without a portal and use portal attenuation only across environment paths.
+			// occlusion without a portal. Each cluster's environment path identifies the portals that
+			// lead to another sound environment. Portal attenuation applies only when the two clusters
+			// have different environment path indices.
 			if (test->is_non_spatial)
 			{
 				test->portal_attenuation = 0.0f;

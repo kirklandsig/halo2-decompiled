@@ -97,7 +97,8 @@ void unit_set_only_hurt_by_player_team(long unit_index, bool only_player_team);
 bool unit_start_scripted_animation(long unit_index, long animation_graph_index, long animation_name, bool interpolate,
 	long attached_object_index, bool loop);
 
-/* Restore the model graph and idle pose if a script controls the unit. The current mode name
+/* End scripted control of the unit, restore its model graph and request the idle pose.
+   Do nothing if no script controls the animation. The current mode name
    (_string_id_current) selects the default mode after scripted playback. */
 void unit_end_scripted_animation(long unit_index, long mode_name);
 

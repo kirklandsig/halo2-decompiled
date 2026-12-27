@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Keeps sounds on their objects or around the listener, places looping sounds and tracks clusters within earshot.
-   A cluster is a region of the level. Portals join neighboring clusters, and doors can block them.
+   A cluster is a region of a level section (structure BSP). Portals join neighboring clusters, and doors can block them.
    Start at sound_source_update_object and sound_source_update_directional for the source callbacks.
    Their tables are in sound_source_callbacks.cpp. For loops, start at object_looping_sound_get_location.
    For the animation of a unit making a sound, start at sound_source_on_voice_update or
@@ -23,6 +23,7 @@
 #include "matrix_products.h"
 #include "sound_animation_data.h"
 #include "x87_round.h"
+#include <limits.h>
 #include <math.h>
 #include <string.h>
 
@@ -493,8 +494,9 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 			location->spatial.location.cluster_index = cluster;
 			location->spatial.location.leaf_index = NONE;
 			long bsp_index = sound->type == _object_looping_sound_ambient ? sound->bsp_index : NONE;
-			// Doors dampen the sound. Set only the high byte of the location flags.
-			((byte *)&location->flags)[1] |= (long)(1 << (_sound_location_attenuates_across_portals_bit - 8));
+			// Set location->attenuates_across_portals so doors can dampen the sound.
+			// Write only the high byte of the location flags.
+			((byte *)&location->flags)[1] |= (long)(1 << (_sound_location_attenuates_across_portals_bit - CHAR_BIT));
 			location->spatial.location.bsp_index = bsp_index;
 		}
 		break;

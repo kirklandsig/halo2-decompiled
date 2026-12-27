@@ -50,17 +50,17 @@ bool c_replication_event_channel::has_pending_work()
 	return pending > 0;
 }
 
-// Returns how long an event has been in the queue, in milliseconds of the network clock.
+// Returns the network milliseconds since replication_node_start gave the event to its recipients.
 static __forceinline long replication_node_get_age(s_replication_event_node const *node)
 {
 	bool fixed_time = g_network_time_is_fixed;
-	long queued_at = node->time;
+	long started_at = node->time;
 	long now;
 	if (fixed_time)
 		now = g_network_time_fixed_value;
 	else
 		now = GetTickCount();
-	return now - queued_at;
+	return now - started_at;
 }
 
 // Gets the event's priority for these observers and the estimated size of its payload in bits.
@@ -139,8 +139,8 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 						// An event that no longer matters to this machine and is old enough gets a timeout of zero,
 						// unless it has one. The timeout is shared, so every recipient still waiting drops the
 						// event at its next check.
-						long queued_at = node->time;
-						if (time_now() - queued_at >= g_network_configuration.irrelevant_event_expiry_time &&
+						long started_at = node->time;
+						if (time_now() - started_at >= g_network_configuration.irrelevant_event_expiry_time &&
 							node->timeout == NONE)
 							node->timeout = k_expire_event_immediately;
 					}
@@ -313,7 +313,8 @@ long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, lo
 				break;
 			}
 
-			// Each presence bit controls whether an index and salt follow.
+			// Each presence bit controls whether an index and salt follow. The salt distinguishes
+			// successive occupants of one entity slot.
 			long *payload_count = (long *)&blocks;
 			*payload_count = 0;
 			dword handles[k_event_entity_limit];
@@ -345,6 +346,7 @@ long c_replication_event_channel::read_blocks(dword key, s_bitstream *stream, lo
 			block->count = decoded_count;
 			if (decoded_count > 0)
 				memcpy(block->data, payload, decoded_count * (long)sizeof(s_replication_payload_item));
+			// Events use the first two 32-bit slots in the shared reference array for handles.
 			((dword *)block->event_references)[0] = handles[0];
 			((dword *)block->event_references)[1] = handles[1];
 		}

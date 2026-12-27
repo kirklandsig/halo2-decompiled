@@ -4,6 +4,8 @@
 
    Each member is a machine with up to four players. A peer is a member other than the host.
    The leader chooses what to play. The host admits machines and sends everyone the roster and settings.
+   A live session has reached the roster and settings stage. It stays live during departure,
+   disbanding and host handoff. Joining, canceling a join, elections and disconnection fall outside it.
    The host can hand the game to a peer. If it disappears, the peers can elect a new host.
    The session closes if they cannot agree in time. */
 
@@ -47,7 +49,7 @@ long __fastcall network_session_find_member(
 long __fastcall network_session_find_member_by_machine(
 	c_network_game_session *session, const s_machine_address *address);
 
-/* Returns the session index of the player with this XUID, including its flags, or NONE. */
+/* Returns the player index for this online user ID (XUID), including its flags, or NONE. */
 long __fastcall network_session_find_player(c_network_game_session *session, const XUID *identity);
 
 /* Returns the member that sends from this address, or NONE. Without a session key the address cannot be
@@ -168,7 +170,7 @@ bool __fastcall network_session_parameters_set_game_variant(
    A leader that is the host can set zero, but the host ignores zero in a peer's language request. */
 bool __fastcall network_session_parameters_set_language(c_network_game_session *session, long language);
 
-/* True if the session is closed, the destination is NULL or the session IDs differ. */
+/* Compares the session IDs and returns true if they differ, the session is closed or the destination is NULL. */
 bool __fastcall network_session_id_differs(
 	c_network_game_session *session, const s_session_join_destination *destination);
 
@@ -199,10 +201,11 @@ bool __fastcall network_session_host_set_matchmaking_progress(c_network_game_ses
 bool __fastcall network_session_host_set_summary(
 	c_network_game_session *session, const s_session_summary *summary);
 
-/* Handles a clock exchange and returns true if the host queues a reply or a peer sets its clock offset.
+/* Handles a clock exchange and returns true if the host tries to queue a reply or a peer sets its clock offset.
    message_data points to the ID at the start of an s_network_message_time_synchronize.
-   A host answers a remote member's request unless leaving. A peer averages both clock differences
-   for its offset in milliseconds. Other senders or message types give false. */
+   A host answers a remote member's request unless leaving. It ignores the queue's result.
+   A peer averages both clock differences for its offset in milliseconds.
+   Other senders or message types give false. */
 bool __stdcall network_session_handle_time_synchronize(
 	const s_session_id *message_data, c_network_game_session *session, const s_network_address_and_port *address);
 
@@ -220,9 +223,9 @@ bool __fastcall network_session_address_is_joining_host(
 bool __fastcall network_session_address_is_leaving_host(
 	c_network_game_session *session, const s_network_address_and_port *address);
 
-/* Puts a player in the given member's local slot and returns the player index, or NONE on refusal. The same
-   XUID keeps its index. A different player leaves the slot before the host checks whether the replacement can
-   join. */
+/* Puts a player in the given member's local slot and returns the player index, or NONE on refusal.
+   The same XUID in the same slot keeps its index. The host refuses an XUID already in another slot.
+   A different player leaves the requested slot before the host checks whether the replacement can join. */
 long __fastcall network_session_add_local_player(
 	c_network_game_session *session, long member_index, long slot, const XUID *identity);
 

@@ -645,7 +645,7 @@ struct s_function_animation_walk
 	c_animation_in_graph animation_id;
 	long value_name;
 	short kind;
-	short index;
+	short unused_index;
 	short entry_index;
 };
 

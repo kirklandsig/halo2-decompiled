@@ -138,7 +138,8 @@ CHECK_OFFSET(s_object_drawing_state, permutations, 0xc0);
 #define SCRIPTED_LIGHTING_GET() \
 	((s_lighting_record *)&g_object_globals->ambient_color)
 
-/* Requires a live slot in the drawing cache declared in object_render_cache.h. */
+/* Returns a pointer to the drawing state at this cache index.
+   The caller must supply a live slot in the drawing cache declared in object_render_cache.h. */
 #define OBJECT_RENDER_STATE_AT(cache_index) \
 	((s_object_drawing_state *)(g_object_lighting_cache_pool->data + \
 		((cache_index) & k_object_pool_index_mask) * (long)sizeof(s_object_drawing_state)))

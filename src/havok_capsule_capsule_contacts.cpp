@@ -17,6 +17,7 @@
 #include "havok_query_transform.h"
 #include "havok_shuffle_orders.h"
 #include "sphere_box_contact.h"
+#include "havok_closest_hit_collector.h"
 #include "havok_virtual_methods.h"
 
 enum
@@ -203,12 +204,12 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	__m128 direction = _mm_sub_ps(ends[1], ends[0]);
 	__m128 const other_start = segment[0];
 	__m128 other_direction = _mm_sub_ps(segment[1], other_start);
-	float along = havok_capsule_segment_dot(direction, other_direction);
-	float direction_dot = along;
+	float signed_direction_dot = havok_capsule_segment_dot(direction, other_direction);
+	float direction_dot = signed_direction_dot;
 	// Reverse the capsule axis if necessary so the two starts correspond.
-	if (along < 0.0f)
+	if (signed_direction_dot < 0.0f)
 	{
-		direction_dot = -along;
+		direction_dot = -signed_direction_dot;
 		direction = _mm_xor_ps(direction, *(__m128 const *)g_havok_vector_sign_mask);
 		__m128 const swapped = ends[0];
 		ends[0] = ends[1];
@@ -288,7 +289,7 @@ found:
 	// Build the primary contact if the closest points are within the combined radii and tolerance.
 	__m128 const closest = _mm_add_ps(ends[0], havok_capsule_segment_scale(fraction, direction));
 	float const radii = radius + capsule->radius;
-	float const reach = radii + points->point.m128_f32[3];
+	float const reach = radii + points->point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];
 	__m128 const other_closest = _mm_add_ps(other_start, havok_capsule_segment_scale(other_fraction, other_direction));
 	__m128 const between = _mm_sub_ps(closest, other_closest);
 	float distance_squared = havok_capsule_segment_dot(between, between);
@@ -323,7 +324,7 @@ found:
 		havok_capsule_segment_normalize(points->normal);
 
 		points->point = _mm_add_ps(closest, havok_capsule_segment_scale(radius - distance, points->normal));
-		points->point.m128_f32[3] = distance - radii;
+		points->point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = distance - radii;
 
 		// Stop here unless the segments are nearly parallel; otherwise look for up to two end contacts.
 		if (determinant > product * k_parallel_sine_squared_limit)
@@ -335,7 +336,7 @@ found:
 		float const other_inverse_length_squared = inverse_product * length_squared;
 		s_havok_capsule_segment_contact *point = points + 1;
 		int end = 0;
-		int ends_clamped = k_clamp_mask_starts;
+		int endpoint_mask = k_clamp_mask_starts;
 		__m128 end_point = ends[0];
 		__m128 other_end_point = segment[0];
 		float other_projection = -offset_along_other;
@@ -344,7 +345,7 @@ found:
 		// Skip a pair if the primary contact already uses either endpoint.
 		for (; ;)
 		{
-			if ((clamped & ends_clamped) == 0)
+			if ((clamped & endpoint_mask) == 0)
 			{
 				// Project an overlapping endpoint onto the opposing segment, preferring the shorter advance.
 				if (other_projection > 0.0f)
@@ -390,7 +391,7 @@ found:
 				{
 					float const end_radii = radius + capsule->radius;
 					__m128 const end_between = _mm_sub_ps(end_point, other_end_point);
-					float const end_reach = end_radii + point->point.m128_f32[3];
+					float const end_reach = end_radii + point->point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane];
 					float end_distance_squared = havok_capsule_segment_dot(end_between, end_between);
 					if (end_distance_squared < end_reach * end_reach)
 					{
@@ -405,7 +406,7 @@ found:
 							point->normal = points->normal;
 						}
 						point->point = _mm_add_ps(end_point, havok_capsule_segment_scale(radius - end_distance, point->normal));
-						point->point.m128_f32[3] = end_distance - end_radii;
+						point->point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = end_distance - end_radii;
 					}
 				}
 			}
@@ -423,7 +424,7 @@ found:
 			projection = length_squared - projection - direction_dot;
 			point++;
 			end++;
-			ends_clamped = k_clamp_mask_ends;
+			endpoint_mask = k_clamp_mask_ends;
 		}
 	}
 }
@@ -450,9 +451,9 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	s_havok_capsule_segment_contact points[k_capsule_contact_slot_count];
 	// Untouched slots stay exactly at the separation limit.
 	float const tolerance = input->tolerance;
-	points[0].point.m128_f32[3] = tolerance;
-	points[1].point.m128_f32[3] = tolerance;
-	points[2].point.m128_f32[3] = tolerance;
+	points[0].point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = tolerance;
+	points[1].point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = tolerance;
+	points[2].point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] = tolerance;
 	// The contact test needs the second capsule's endpoints in world space.
 	{
 		__m128 segment[k_capsule_endpoint_count];
@@ -475,7 +476,7 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	unsigned short *id = contact_ids;
 	for (int count = k_capsule_contact_slot_count; count != 0; count--)
 	{
-		if (point->point.m128_f32[3] < input->tolerance)
+		if (point->point.m128_f32[s_havok_closest_hit::k_havok_hit_distance_lane] < input->tolerance)
 		{
 			// Only new contacts need the manager's approval.
 			if (*id == k_havok_contact_id_none)

@@ -43,10 +43,11 @@ extern long g_texture_cache_frame_index;
 
 /* Returns a loaded texture or a shared texture, or null, without starting a read. A shared texture uses
    permanently loaded map pixels to stand in for unloaded levels. bias sets the scale for choosing a
-   cache level. Dynamic scaling adds the bitmap and cache biases. Scales below 1 select the full-size
-   level, scales from 1 up to 2 select half size, and scales of 2 or more select quarter size.
-   k_bitmap_fetch_full_size_flag forces scale zero. A full-size texture still valid this frame takes
-   precedence at any scale. */
+   cache level. Dynamic scaling adds the bitmap and cache biases. k_bitmap_fetch_full_size_flag forces
+   scale zero. The lookup skips the search for a loaded level when the scale reaches minimum_scale.
+   Below that cutoff, scales below 1 select full size, scales from 1 up to 2 select half size, and
+   scales of 2 or more select quarter size. A full-size texture still valid this frame takes precedence
+   at any scale. */
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 /* Asks the texture cache to fetch a bitmap that will be drawn soon, if its texture is not in the cache yet.

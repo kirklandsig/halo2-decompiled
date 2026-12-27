@@ -280,7 +280,8 @@ short ai_command_script_count(long ai_index);
    in world units. Acquire within acquisition_radius and measure follow_radius from the arrival point. */
 void command_script_approach_object(long object_index, real stop_distance, real acquisition_radius, real follow_radius);
 
-/* Use the same distances to follow the nearest player without setting an explicit aim target. */
+/* Approach the nearest player using the same distances and wait for arrival or loss of the target.
+   The actor looks and aims at the player once it finds one in range. */
 void command_script_approach_nearest_player(real stop_distance, real acquisition_radius, real follow_radius);
 
 /* Kills the units and swarms of the selected actors, silently if requested. Their actors are released,

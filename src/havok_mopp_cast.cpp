@@ -25,9 +25,9 @@ public:
 class c_havok_mopp_nearest_collector : public c_havok_mopp_nearest_base
 {
 public:
-	c_havok_mopp_nearest_collector(long value_) : value(value_) {}
+	c_havok_mopp_nearest_collector(long caller_word) : stored_caller_word(caller_word) {}
 
-	long value;
+	long stored_caller_word;
 };
 
 // Find the closest points against the first body's MOPP and report them in the caller's body order.
@@ -35,11 +35,13 @@ public:
 // @retail 0x2eb610
 void __cdecl havok_mopp_query_closest_points_swapped(s_havok_child_query_body const *mopp_body, s_havok_child_query_body const *other_body, s_havok_distance_query_input const *input, long point_collector)
 {
+	// The query passes the address of the hit receiver (collector) as a long.
 	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)point_collector);
 	havok_tree_query_closest_points(other_body, mopp_body, input, &collector);
 }
 
-extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
+// The cast reads the four aligned floats as one vector to calculate the complementary weight.
+extern __declspec(align(16)) const float g_havok_interpolation_ones[k_havok_matrix_lane_count];
 
 struct s_havok_mopp_cast_box
 {
@@ -93,6 +95,7 @@ inline __m128 havok_vector_splat(float value)
 void __cdecl havok_mopp_query_linear_cast(void const *swept_body, void const *mopp_body, void const *input, void *collector, void *start_collector)
 {
 	havok_timer_try_append("TtMopp");
+	// The dispatch table passes untyped bodies and cast settings.
 	s_havok_mopp_cast_side const *const first = (s_havok_mopp_cast_side const *)swept_body;
 	s_havok_mopp_cast_side const *const tree_body = (s_havok_mopp_cast_side const *)mopp_body;
 	s_havok_mopp_cast_input const *const cast = (s_havok_mopp_cast_input const *)input;
@@ -117,6 +120,7 @@ void __cdecl havok_mopp_query_linear_cast(void const *swept_body, void const *mo
 		_mm_set1_ps(cast->tolerance));
 	walk.cast = cast;
 	c_havok_grid_sweep_walker walker;
+	// The walker takes both collector addresses as words.
 	walker.havok_grid_sweep_box(&walk, (long)collector, (long)start_collector);
 	havok_timer_try_append("Et");
 }

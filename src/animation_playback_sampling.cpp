@@ -510,7 +510,8 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 		interpolate);
 }
 
-/* the sound or effect of the graph that an event refers to, or NULL for NONE */
+/* Return the graph entry for an event's sound. graph_effect_get does the same for an effect.
+   Both return NULL if the index is NONE. */
 inline s_graph_entry *graph_sound_get(s_graph_tag *graph, long index)
 {
 	s_graph_entry *result = NULL;
@@ -811,7 +812,8 @@ void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,
 	real_quaternion_transform *transforms);
 
-/* the graph's mask of the arm that the channel is limited to, or NULL */
+/* Return the graph's node mask for the arm the channel is limited to.
+   Return NULL if the channel has no arm restriction. */
 PRIVATE __forceinline dword const *animation_channel_get_node_mask(c_animation_channel const *channel)
 {
 	dword const *graph_mask = NULL;

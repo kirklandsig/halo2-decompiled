@@ -24,8 +24,9 @@ void __fastcall plane_flip(plane3f const *plane, plane3f *out);
 /* Returns true if the line hits the starting object, a following sibling or one of their children.
    Skips children when requested. Skips the whole search if the starting object or any ancestor
    is hidden or pending deletion.
-   Only the requested crossings into or out of solid space count. Unlike collision_trace_line,
-   this supplies no default directions.
+   Unlike collision_trace_line, this supplies no default directions for crossings into or out
+   of solid space. Even with neither direction selected, it tests crossings between two leaves
+   marked for two-sided surfaces unless the flags skip them.
    Writes the point and location of the hit or, on a miss, of the line's end. */
 bool __fastcall collision_trace_object_list(
 	long flags, s_biped_ground_collision *output, long object_index, point3f const *point,
@@ -55,8 +56,9 @@ bool __fastcall collision_trace_between_points(
 
 /* Returns true if the line hits the specified instance of the level's geometry.
    The result gets the point and location of the hit or, on a miss, those of the line's end.
-   Only the requested crossings into or out of solid space count. Unlike collision_trace_line,
-   this supplies no default directions. */
+   Unlike collision_trace_line, this supplies no default directions for crossings into or out
+   of solid space. Even with neither direction selected, it tests crossings between two leaves
+   marked for two-sided surfaces unless the flags skip them. */
 bool __fastcall collision_trace_single_instance(
 	dword flags, s_collision_test_result *collision, long instance_index, point3f const *point,
 	vector3f const *vector);
@@ -95,10 +97,12 @@ bool __stdcall collision_fit_sphere_in_free_space(
 	long flags, point3f const *point, real radius, long ignore_object_index, long other_ignored_object_index,
 	point3f *out, real *out_radius);
 
-/* Returns true if the sphere touches any selected BSP, even if the collection is full.
+/* Returns true if the sphere query records a surface, edge or vertex in any selected BSP,
+   even if the collection is full. The sphere must cross a splitting plane for the query
+   to test its surfaces. Tangency alone does not count.
    Tests the sphere at point with the given radius in each BSP's node space.
-   Expands the touched features into world-space shapes for an upright capsule of radius thickness
-   and end-center separation height. */
+   Expands the recorded features into world-space shapes for an upright capsule of radius
+   thickness and end-center separation height. */
 bool __stdcall collision_model_gather_sphere_hits(
 	s_collision_model_lookup *lookup, point3f const *point, real radius, real height, real thickness,
 	s_collision_shape_collection *collection);

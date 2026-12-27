@@ -746,7 +746,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 				}
 				break;
 			}
-			// A change of awareness can change the target even without a new sample.
+			// A change of awareness can change the target score even without a new sample.
 			if (old_state != node->state)
 			{
 				s_prop_tracking_view *view = prop_view_get_from_node(node);
@@ -771,7 +771,8 @@ void actor_refresh_sight_and_memory(long actor_index)
 }
 
 // Selects the props the actor tracks closely by their shared priorities.
-// Already tracked props need positive priority to stay on the list, while newly noticed props can enter with zero.
+// Tracked props need positive priority to stay on the list. An untracked prop the actor
+// has noticed can enter with zero priority, even if the actor has since lost sight of it.
 // @retail 0x263210
 void __stdcall actor_select_tracked_props(long actor_index)
 {

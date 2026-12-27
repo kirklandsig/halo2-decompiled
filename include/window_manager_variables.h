@@ -1,5 +1,7 @@
-/* Five fields of the window manager that the original's code also uses as variables of their own: the shell's mode, the
-   three depths of the interface and its clock, the milliseconds at the last update.
+/* Gives separate names to five window manager fields that the original's code also uses as variables.
+   They hold the shell's mode, three widget depths and the UI clock in milliseconds at the last update.
+   The red, green and blue fields hold the near, reference and far depths. The renderer measures the
+   near and far limits from the reference depth.
 
    The PC version has them in the window manager alone. In the matching build they stay apart, because joining them moves
    the manager's data and changes the code. */

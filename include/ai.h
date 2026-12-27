@@ -79,12 +79,13 @@ void __fastcall ai_on_unit_damage_impulse(long unit_index, real shake, vector3f 
    On success, notify asks the actor to give up its vehicle seat to the player. */
 bool __fastcall ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify);
 
-/* Credits damage to the gunner if credit_gunner is set and a gunner is present. Otherwise it credits the driver or,
-   without a driver, the unit itself. Returns NONE if the object is missing or is not a unit. */
+/* Returns the index of the unit credited with the damage, or NONE if the object is missing or is not a unit.
+   The gunner gets credit if credit_gunner is set and a gunner is present.
+   Otherwise the driver gets credit, or the unit itself if it has no driver. */
 long __fastcall ai_resolve_damage_source(long object_index, bool credit_gunner);
 
-/* Clear the mask for count clusters, then mark clusters with awake actors.
-   While AI is off the mask stays empty. Always returns true. */
+/* Builds a mask of clusters with awake actors and always returns true.
+   Clears the mask for count clusters before marking them. The mask stays empty while the AI is off. */
 bool __fastcall ai_build_actor_cluster_mask(dword *mask, short count);
 
 /* Return the minimum smoothed threat needed to speak a line. Dialogue levels 1 through 8
@@ -100,7 +101,7 @@ long __fastcall ai_resolve_vehicle_parent(long object_index);
 /* Allocates everything the AI keeps in the game state. */
 void ai_allocate_game_state(void);
 
-/* Release swarm creatures, invalidate the map pools and switch off the AI. */
+/* Unlink creatures from their swarms, invalidate the map pools and switch off the AI. */
 void ai_dispose_from_old_map(void);
 
 /* Ask riders from outside bsp_index to dismount immediately from the player's mount. */
@@ -161,8 +162,8 @@ bool __fastcall ai_firing_line_is_clear(
 	long actor_index, long excluded_object, point3f const *origin, vector3f const *direction,
 	long *blocking_index);
 
-/* Updates team, hostility and alliance for each prop known to an active actor. Only props with a tracking
-   view get a new target score. */
+/* Updates the team, hostility and alliance of each shared prop known to an awake actor.
+   If the actor has its own tracking record for the prop, update its target score there. */
 void __fastcall ai_refresh_prop_teams(void);
 
 #endif

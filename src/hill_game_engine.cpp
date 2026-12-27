@@ -122,8 +122,9 @@ bool c_hill_game_engine::initialize_for_map()
 	return true;
 }
 
-// Select the initial hill and set the first move timer. Always return true, even without a valid outline.
-// The variant gives the move interval in seconds. Zero keeps the hill in place.
+// Select the initial hill, set the first move timer and always return true.
+// The outline can still be invalid. The variant gives the move interval in seconds.
+// Zero keeps the hill in place.
 // @retail 0x2bd200
 bool c_hill_game_engine::prepare_round()
 {

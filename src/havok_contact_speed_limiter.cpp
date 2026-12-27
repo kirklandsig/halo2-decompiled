@@ -38,9 +38,9 @@ public:
 class c_havok_contact_event_listener
 {
 public:
-	virtual void havok_contact_slow_swept_bodies(void *contact) {}
-	// Ignores contact removal. havok_world_notify_contact_removed passes one event argument.
-	virtual void on_contact_removed(void *) {}
+	virtual void havok_contact_slow_swept_bodies(void *contact) = 0;
+	// havok_world_notify_contact_removed passes one event argument.
+	virtual void on_contact_removed(void *) = 0;
 	// Ignores the notification from havok_world_notify_contacts_processed after contact processing.
 	virtual void on_contacts_updated(void *) {}
 };
@@ -50,7 +50,7 @@ typedef c_havok_world_removal_listener c_havok_world_release_listener;
 class c_havok_contact_speed_limiter : public c_havok_referenced_object, public c_havok_contact_event_listener, public c_havok_world_release_listener
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_contact_listener_allocation_tag, s_havok_block_header, havok_contact_listener_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_contact_listener_allocation_tag)
 
 	void *world;
 
@@ -58,6 +58,8 @@ public:
 	~c_havok_contact_speed_limiter();
 	void havok_on_world_destroyed(void *world_);
 	void havok_contact_slow_swept_bodies(void *contact);
+	// Ignores contact removal.
+	void on_contact_removed(void *) {}
 };
 
 // Detaches both listeners and releases the world's reference to the speed limiter when the world is destroyed.
@@ -172,11 +174,11 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 	{
 		second_root = second_root->parent;
 	}
-	if (((c_havok_collision_world_view *)world)->filter() == 0)
+	if (((c_havok_collision_world_view *)world)->first_contact_filter() == 0)
 	{
 		return;
 	}
-	if (!((c_havok_collision_pair_filter *)((c_havok_collision_world_view *)world)->filter())->allows_contact_time_search(first_root, second_root).m_bool)
+	if (!((c_havok_collision_pair_filter *)((c_havok_collision_world_view *)world)->first_contact_filter())->allows_contact_time_search(first_root, second_root).m_bool)
 	{
 		return;
 	}

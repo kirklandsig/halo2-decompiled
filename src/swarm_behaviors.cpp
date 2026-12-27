@@ -5,7 +5,10 @@
    Each behavior has a handler with callbacks. The priority says how much the actor wants to begin it, evaluate
    whether it goes on, and update_movement gives the order that swarm_creature_steering.cpp carries out.
    A running behavior keeps its state in a slot of the actor.
-   The target is a prop, the AI's record of an object that it knows about. */
+   A prop is the record that a group of actors shares for a known object or swarm.
+   Each actor has its own reference to the prop. Two actors can have different references
+   to the same target. A creature keeps its actor's reference to a body, while the prop
+   records whether any creature has claimed it. */
 
 #include "string_handles.h"
 #include "base_definitions.h"

@@ -4,6 +4,7 @@
 #include "havok_world_description_callbacks.h"
 
 // Copies the world's gravity, broad phase bounds, solver settings and collision options into the snapshot.
+// The broad phase searches for bodies whose bounding boxes overlap.
 // The penetration limit must be nonzero. The snapshot stores the penetration increment as a fraction
 // of that limit. The destination's weld alignment limit stays unchanged.
 // @retail 0x3111a0

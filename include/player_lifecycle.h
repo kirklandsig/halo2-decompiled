@@ -152,7 +152,8 @@ void __stdcall player_update_controller_binding(long player_index, long controll
 
 /* Returns true if the player spawns or a distributed client accepts the spawn while waiting for the host
    to supply the unit. Restores a living campaign unit or places a reserved or new unit at a spawn point.
-   Success grants one second of protection. */
+   Success sets the spawn protection timer to one second. In a match, the timer reduces damage from
+   other players to one tenth while it runs. */
 bool __stdcall player_spawn_unit(long player_index);
 
 /* Sets which machine is the local one, NULL for none. When that changes, all players lose their local

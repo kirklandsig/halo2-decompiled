@@ -92,7 +92,8 @@ struct s_friction_point_definition
 	c_surface_material_index material;
 	short damage_state_threshold;
 	long damage_region_name;
-	long region_index;  /* NONE if damage cannot disable this point. */
+	long region_index;  /* NONE prevents damage from disabling this point. A valid region also requires can_be_destroyed
+	                    for damage at or above damage_state_threshold to disable the point. */
 };
 
 CHECK_SIZE(s_hover_point_definition, 0x4c);
@@ -170,7 +171,7 @@ struct s_vehicle_physics_state
 	long object_index;
 	s_vehicle_physics_definition *definition;
 	transform4x3f matrix;
-	matrix3x3 world_inertia_tensor;
+	matrix3x3 local_inertia_tensor;
 	point3f mass_center;
 	real mass;
 	real engine_load_torque;  /* Powered contacts subtract forward friction and add backward friction. */
@@ -203,7 +204,7 @@ CHECK_OFFSET(s_friction_point, speed, 0x8c);
 CHECK_OFFSET(s_friction_point, material_index, 0xb0);
 CHECK_OFFSET(s_friction_point, destroyed, 0xb3);
 CHECK_OFFSET(s_vehicle_physics_state, matrix.rotation, 0xc);
-CHECK_OFFSET(s_vehicle_physics_state, world_inertia_tensor, 0x3c);
+CHECK_OFFSET(s_vehicle_physics_state, local_inertia_tensor, 0x3c);
 CHECK_OFFSET(s_vehicle_physics_state, mass_center, 0x60);
 CHECK_OFFSET(s_vehicle_physics_state, mass, 0x6c);
 CHECK_OFFSET(s_vehicle_physics_state, movement_input, 0x74);

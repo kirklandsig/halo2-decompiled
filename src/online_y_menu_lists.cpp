@@ -52,7 +52,7 @@ c_y_menu_friends_list::c_y_menu_friends_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* Initializes the list shared by the friends and clan tabs with no controller assigned.
+/* Initializes the base of a friends or clan list with no controller assigned.
    Outside the main menu, asks the texture cache to prefer shared data. */
 // @retail 0x2b2e6b abstract
 c_y_menu_list::c_y_menu_list(word user_flags) :
@@ -74,7 +74,8 @@ c_y_menu_list::~c_y_menu_list()
 
 // @retail 0x2b2e9f deleting c_y_menu_list
 
-/* The original has one deleting destructor for the friends list and the clan members list, this one. */
+/* Destroys the friends list and frees its storage when requested.
+   The original uses this deleting destructor for both the friends and clan members lists. */
 // @retail 0x2b2dfd deleting c_y_menu_friends_list
 
 // Initializes the menu's friends list with the user's shared friend records. The list does not own them.

@@ -32,7 +32,8 @@ s_file_location *file_ref_create(s_file_location *file, bool directory, const ch
 	return file;
 }
 
-/* Creates the file or the directory that a reference names. A file that exists is emptied. */
+/* Creates the file or directory that the reference names and returns true on success.
+   Creating a file empties any existing file at that path. */
 // @retail 0x1367d0
 bool file_ref_create_on_disk(s_file_location *file)
 {
@@ -58,8 +59,9 @@ bool file_ref_create_on_disk(s_file_location *file)
 	return false;
 }
 
-/* Deletes the file, even a read-only one, or the directory that a reference names.
-   File attributes stay reset if deletion fails. */
+/* Deletes the named file or directory and returns true on success.
+   For a file, it first resets the attributes so it can delete even a read-only file.
+   If the reset fails, it skips deletion. If deletion then fails, the attributes stay reset. */
 // @retail 0x136860
 bool file_ref_delete(s_file_location *file)
 {
@@ -104,7 +106,8 @@ bool file_ref_exists(s_file_location *file)
 	return success;
 }
 
-/* Opens an existing file using e_file_open_flags and reports an open failure through error.
+/* Opens an existing file using e_file_open_flags and returns true if the open and any
+   requested append seek succeed. It reports an open failure through error.
    If the append seek fails, the file closes and the call returns false with error still zero. */
 // @retail 0x136970
 bool file_ref_open(s_file_location *file, dword flags, dword *error)
@@ -205,7 +208,8 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error)
 	return success;
 }
 
-/* Closes an open file. Clears the handle and position only on success. */
+/* Closes an open file and returns true if the handle closes successfully.
+   Clears the handle and position only on success. */
 // @retail 0x136bb0
 bool file_ref_close(s_file_location *file)
 {
@@ -224,7 +228,8 @@ bool file_ref_close(s_file_location *file)
 	return success;
 }
 
-/* Seeks to a byte offset from the start. A failed seek stores the failure value as the position. */
+/* Returns true if the cached position already matches the requested byte offset from the start
+   or if the seek succeeds. A failed seek stores the failure value as the position. */
 // @retail 0x136bf0
 bool file_ref_seek(s_file_location *file, dword position, bool silent)
 {
@@ -243,7 +248,8 @@ bool file_ref_seek(s_file_location *file, dword position, bool silent)
 	return success;
 }
 
-// Sets the file length to the requested byte offset.
+// Sets the file length to the requested byte offset and returns true if any necessary seek
+// and the call to SetEndOfFile succeed.
 // @retail 0x136c40
 bool file_ref_truncate(s_file_location *file, dword position)
 {
@@ -352,7 +358,8 @@ bool file_ref_write_at(s_file_location *file, dword position, dword size, const 
 	return success && file_ref_write(file, size, buffer);
 }
 
-/* Stores the last write time of the file or directory. On failure, clears both halves of time and returns false. */
+/* Returns true if it reads the attributes of the file or directory and stores the last write time.
+   On failure, clears both halves of time and returns false. */
 // @retail 0x136df0
 bool file_ref_modified_time(s_file_location *file, FILETIME *time)
 {
@@ -382,7 +389,8 @@ void file_ref_clock_time(FILETIME *time)
 	*time = now;
 }
 
-// Reports only the low 32 bits of the file size in bytes.
+// Returns true if it reads the file attributes and stores the low 32 bits of the size in bytes.
+// On failure, leaves size unchanged.
 // @retail 0x136e90
 bool file_ref_size(s_file_location *file, dword *size)
 {

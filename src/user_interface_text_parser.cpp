@@ -403,7 +403,8 @@ void __stdcall parse_player_gamertag(long text_token, word *buffer)
 	ascii_string_to_unicode(user.szGamertag, buffer, k_parse_buffer_length);
 }
 
-/* Shows the minutes and seconds until the lobby's game starts, or dashes without a countdown. */
+/* Shows the minutes and seconds left on the lobby countdown. When the countdown ends, the clock
+   shows 0:00 while the game starts or runs. Outside these states it shows dashes. */
 // @retail 0x22d730
 void __stdcall parse_countdown(long text_token, word *buffer)
 {

@@ -1,6 +1,7 @@
 /* The renderer keeps the vertex program, stream layouts and buffers between draws.
-   Change flags tell it what to send to the graphics device. A layout change also
-   makes it select the vertex program again. */
+   Change flags tell it what to send to the graphics device. A layout change makes
+   the renderer rebuild the vertex inputs. This can clear the layout change flag
+   before the renderer tests whether to select the program again. */
 
 #ifndef SHADER_CACHE_H
 #define SHADER_CACHE_H

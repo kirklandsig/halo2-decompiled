@@ -216,10 +216,10 @@ public:
 	   Sends nothing until the view is synchronized. Newer ticks may still be waiting in the queue. */
 	void send_player_update(dword user_mask, const struct s_simulation_player_state *states);
 
-	/* Checks a synchronous client's actions and tick acknowledgment and returns true if the message
-	   counts as handled. Returns false if either sequence goes backward or the client acknowledges
-	   a future tick. Only a running world stores input. An out-of-sync report fails the view
-	   and counts as handled. */
+	/* Checks a synchronous client's input and returns true for an out-of-sync report or a message
+	   with valid action and tick sequences. An out-of-sync report fails the view.
+	   Otherwise, returns false if either sequence goes backward or the client acknowledges
+	   a future tick. Only a running world stores the sequences and input. */
 	bool handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
 		dword user_mask, const struct s_simulation_player_state *states);
 
@@ -509,7 +509,8 @@ dword simulation_player_collection_get_active_mask(const s_simulation_player_col
 bool simulation_watcher_player_valid(
 	long player_index, const s_simulation_world_owner *watcher, const t_player_key *key);
 
-/* Checks the same key in both the world and the watcher using the low 16 bits of player_index. */
+/* Returns true if the slot is occupied in the world, the player is active in the watcher
+   and both records match the supplied key. The low 16 bits of player_index select the slot. */
 bool simulation_world_player_valid(
 	long player_index, c_simulation_world_state *world, const t_player_key *key);
 
@@ -526,12 +527,13 @@ bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *mac
 void simulation_world_store_remote_actions(c_simulation_world_state *world, s_machine_address *address,
 	dword user_mask, const s_simulation_player_state *states);
 
-/* A client acknowledges its players on establishing the authority view. Reestablishing it
-   also requests a restart. */
+/* Sends the client's player acknowledgment when the authority view becomes established.
+   Establishing the view again or for the first time after losing authority also requests
+   a game restart. */
 void simulation_world_view_established(
 	c_simulation_world_state *world, c_simulation_view *view, bool established);
 
-/* A joining client checks whether it can start running when the authority view synchronizes. */
+/* Starts the joining client's world running when its authority view synchronizes. */
 void simulation_world_view_synchronized(
 	c_simulation_world_state *world, c_simulation_view *view, bool synchronized);
 

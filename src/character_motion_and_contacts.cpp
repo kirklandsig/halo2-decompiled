@@ -227,7 +227,8 @@ struct s_physics_movement_settings
 // Fills in the support and movement input for walking. When the definition calls for player speeds and
 // no scripted animation is active, blends standing and crouching speeds, using standing speeds in the air.
 // In that case the limited setting allows only forward movement, at limited_speed times positive forward
-// input after scaling any control vector longer than one to unit length.
+// input. If the control vector is longer than one, divide its forward and sideways components by its length.
+// The vertical component counts toward the length but stays unchanged.
 // @retail 0x1e6120
 void character_physics_set_walking_input(s_biped_movement_input *movement_input, void *physics,
 	bool scripted_animation, bool limited, bool has_external_force, real stun_fraction, real crouch)

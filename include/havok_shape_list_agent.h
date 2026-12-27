@@ -146,8 +146,7 @@ struct s_havok_list_child_agents
 class c_havok_collection_agent_base : public c_sized_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_block_header,
-		havok_pair_agent_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_pair_agent_memory_class)
 
 	long contact_manager;
 
@@ -201,7 +200,9 @@ public:
 	virtual void update_filter(s_havok_shape_list_dispatch_shape **list_body, s_havok_shape_list_side const *other,
 		s_havok_shape_list_query_input const *context);
 
-	/* List-first implementations used by both orders. The list body supplies the shape and placement. */
+	/* Run the child queries and update the filter with the list first, for either order of the pair.
+	   The list body supplies the shape and placement. The long arguments carry addresses
+	   of the other body, the query input, the collectors or the contact array pointer. */
 	void havok_shape_list_agent_penetrations(s_havok_shape_list_side const *list_body, long other_body,
 		long input, c_havok_shape_list_stop_collector *collector);
 	void havok_shape_list_agent_closest_points(s_havok_shape_list_side const *list_body, long other_body,

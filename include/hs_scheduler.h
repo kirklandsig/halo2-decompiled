@@ -1,5 +1,7 @@
-/* The script scheduler and evaluator share these records. Each thread keeps its stack
-   and wake time so it can resume an unfinished expression on a later tick. */
+/* Defines the records shared by the script scheduler and evaluator and declares the
+   functions that start and stop the runtime, find threads and run them when due.
+   Each thread keeps its stack and wake time so it can resume an unfinished expression
+   on a later tick. */
 
 #ifndef HS_SCHEDULER_H
 #define HS_SCHEDULER_H

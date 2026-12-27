@@ -110,9 +110,9 @@ void render_sphere_get_screen_bounds(point3f const *center, s_view const *view, 
 		half_bounds.x1 = view->bounds.right * 0.5f;
 		half_bounds.y1 = view->bounds.bottom * 0.5f;
 
-		// Compute the left and right limits in the xz plane, where two lines from the eye touch the sphere's
-		// circle, at (xa, za) on the left and (xb, zb) on the right. If the eye is inside the circle,
-		// or the squared tangent length is too small, leave both limits unbounded.
+		// Compute the left and right limits in the xz plane. Project (xa, za) for the left limit
+		// and (xb, zb) for the right. If the eye is inside the circle or the squared tangent
+		// length is too small, leave both limits unbounded.
 		real distance_xz_squared = delta.i * delta.i + center_z * center_z;
 		real radius_squared = radius_value * radius_value;
 		real tangent_xz_squared = distance_xz_squared - radius_squared;

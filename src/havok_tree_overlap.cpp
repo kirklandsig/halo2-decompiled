@@ -1,6 +1,7 @@
 // @flags /Od /Ob1 /GL- /GX /GF
 // Penetration queries test a body against the children of a tree shape.
-// havok_tree_agent_penetrations brings its child agents up to date and asks each of them.
+// havok_tree_agent_penetrations updates the collision agent for each nearby child
+// and asks it to test the pair for overlap.
 // havok_tree_query_penetrations has no agents and takes the test for each child from the dispatcher.
 // Each key identifies one child. The collector receives overlapping pairs.
 // The collector can stop either query after any child test. Timing marks separate the tree search
@@ -23,6 +24,7 @@
 // The same instruction reads either pointer. The unoptimized queries call the shared getter.
 #include "query_node.h"
 
+// Both queries test the stop byte through the pointer the collector returns.
 typedef unsigned char byte;
 
 // The timing buffer check uses a temporary flag to match the original's code.
@@ -133,6 +135,7 @@ void c_havok_tree_penetration_query::havok_tree_agent_penetrations(
 	void const *other_body, void const *tree_body, void const *input, void *collector)
 {
 	HAVOK_ADD_TIMER("LtBvTree");
+	// The updater and the list of child agents are two views of this tree agent.
 	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(other_body, tree_body, input,
 		havok_create_pair_agent);
 	HAVOK_ADD_TIMER("StNarrowPhase");
@@ -141,6 +144,7 @@ void c_havok_tree_penetration_query::havok_tree_agent_penetrations(
 	s_havok_overlap_query_side part;
 	part.parent = (s_havok_overlap_query_side const *)tree_body;
 	part.placement = ((s_havok_overlap_query_side const *)tree_body)->placement;
+	// The shared getter reads c_shape_reference::child here.
 	s_node const *tree = (s_node const *)((s_havok_overlap_query_side const *)tree_body)->shape;
 	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)tree->get_link(); // the child collection
 	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
@@ -247,6 +251,7 @@ void __cdecl havok_tree_query_penetrations(void const *other_body, void const *t
 	s_havok_overlap_query_side part;
 	part.parent = (s_havok_overlap_query_side const *)tree_body;
 	part.placement = ((s_havok_overlap_query_side const *)tree_body)->placement;
+	// The shared getter reads c_shape_reference::child here.
 	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)((s_node const *)tree)->get_link(); // the child collection
 	__declspec(align(16)) char buffer[k_havok_leaf_shape_buffer_size];
 	while (key != end)

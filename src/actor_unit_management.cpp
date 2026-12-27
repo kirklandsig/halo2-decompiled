@@ -3,6 +3,7 @@
    It also samples motion, predicts where shots start and resets controls when AI is disabled.
    Actors in a group (clump) share records of known objects (props).
    These functions also detach actors and clear references to props, objects and places that are gone.
+   A structure BSP is one loadable section of the level.
    Start at actor_initialize_unit_controller and actor_create_with_swarm_support, at the end. */
 
 #include "object_kinds.h"
@@ -441,7 +442,7 @@ void actor_clear_bsp_locations(long actor_index)
 	actor_reset_state(actor_index);
 	if (actor->goal_type == _goal_point)
 		actor->goal_sector_index = NONE;
-	actor->destination_node = NONE;
+	actor->destination_sector_index = NONE;
 	if (actor->is_swarm && actor->swarm_index != NONE)
 		swarm_creatures_clear_bsp_locations(actor->swarm_index);
 	for (short i = 0; i <= actor->current; ++i)

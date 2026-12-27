@@ -148,7 +148,8 @@ public:
 	{
 		return list().c_havok_shape_list::make_shape(index, storage);
 	}
-	/* The same index selects a child's filter key here and the child itself in get_child. */
+	/* Returns the collision filter key for the child at index.
+	   get_child uses the same index to return the shape. */
 	virtual long get_child_collision_filter(long index) const
 	{
 		return list().c_havok_shape_list::get_child_collision_filter(index);

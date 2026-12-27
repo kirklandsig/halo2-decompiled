@@ -200,8 +200,8 @@ PRIVATE inline void shape_copy_header(s_shape_header const *source, s_shape_head
 	out->material_index = source->material_index;
 }
 
-// Finds the shape in which a point lies deepest. Returns false and leaves the result alone if the point is
-// outside all of them.
+// Returns true if the point lies inside any shape and records the shape in which it lies deepest.
+// Returns false and leaves the result alone if the point is outside all shapes.
 // @retail 0x245ef0
 bool collision_find_deepest_penetration(s_collision_shape_collection const *shapes, point3f const *point, s_shape_result *result)
 {
@@ -260,8 +260,9 @@ PRIVATE inline real shape_dot_reverse(vector3f const *first, vector3f const *sec
 	return first->k * second->k + first->j * second->j + first->i * second->i;
 }
 
-// Finds the first hit on a sphere as a fraction of the segment. A start inside or on the sphere counts
-// immediately. The normal points from the center toward the hit and defaults to straight up near the center.
+// Returns true if the segment intersects the sphere and writes the fraction of the segment at the first hit.
+// A start inside or on the sphere counts immediately. The normal points from the center toward the hit
+// and defaults to straight up near the center.
 // @retail 0x2461a0
 bool collision_trace_sphere(
 	s_sphere_shape const *sphere,
@@ -321,9 +322,9 @@ bool collision_trace_sphere(
 	return result;
 }
 
-// Finds the first hit on a cylinder as a fraction of the segment. A segment parallel to the axis misses
-// if the denominator rounds to zero. Even for entry through an end, the normal points radially outward
-// and defaults to positive X near the axis.
+// Returns true if the test finds an intersection with the cylinder and writes the fraction of the
+// segment at the first hit. A segment parallel to the axis misses if the denominator rounds to zero.
+// Even for entry through an end, the normal points radially outward and defaults to positive X near the axis.
 // @retail 0x246360
 bool collision_trace_cylinder(
 	vector3f const *direction,
@@ -555,8 +556,9 @@ bool collision_trace_prism(
 	return true;
 }
 
-// Finds the nearest hit for which the dot product of direction and the returned normal is below -0.0001.
-// This also applies to hits at time zero. A miss gives the end of the line and time 1.
+// Returns true if a hit has a normal whose dot product with direction is below -0.0001.
+// Records the nearest such hit. The same test applies at time zero.
+// A miss gives the end of the line and time 1.
 // @retail 0x2469b0
 bool collision_trace_shapes(s_collision_shape_collection const *shapes, point3f const *start,
 	vector3f const *direction, s_ray_shape_result *result)

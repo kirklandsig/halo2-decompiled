@@ -1,5 +1,6 @@
-/* The depth settings of the graphics device as device_state_write_cached stored them last. In the matching build they
-   are variables of their own, because the original's code needs them so. */
+/* The renderer caches the depth comparison function and whether depth writes are enabled.
+   Both device_state_write_cached and direct assignments update these values.
+   In the matching build they are variables of their own, because the original's code needs them so. */
 
 #ifndef RENDER_DEPTH_STATE_H
 #define RENDER_DEPTH_STATE_H

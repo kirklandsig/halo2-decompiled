@@ -53,7 +53,8 @@ CHECK_OFFSET(s_scenario_seat_filters_view, seat_filters, 0x22c);
 
 // Finds the first free seat for the squad placement mode on the unit or its variant children.
 // Returns the seat index or NONE and supplies the seat owner on success if requested.
-// Adds every occupied seat to occupied_count if supplied, regardless of seat type.
+// Searches at most 64 seats. If supplied, occupied_count grows by the number of occupied seats
+// in that search, regardless of seat type.
 // @retail 0x200ee0
 short squad_find_available_seat(long object_index, short mode, long *selected_object, short *occupied_count)
 {

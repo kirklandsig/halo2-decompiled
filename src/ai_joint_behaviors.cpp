@@ -31,6 +31,8 @@ enum
 // The callbacks of a joint behavior. An ordinary one updates the actor directly. A group chooses a child
 // behavior instead, so its definition has another layout. Both have the same create and leave callbacks.
 // Only the leader gathers candidates.
+// The choose_child callback receives the proposed behavior slot's address in candidate_slot.
+// The console declaration uses bool for this argument. See t_slot_choice_argument in slot_handler.h.
 typedef long (__stdcall *t_joint_create)(long actor_index, s_joint_behavior_state *behavior);
 typedef void (__stdcall *t_joint_proc)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);
 typedef bool (__stdcall *t_joint_test)(long actor_index, s_joint_behavior_state *behavior, joint_state *joint);
@@ -414,9 +416,11 @@ void joint_limit_participants(long joint_index, short maximum_participants)
 	}
 }
 
-// Moves the joint on and tells whether this actor goes on with it. While the leader waits, the joint starts
-// once all have answered or the time is up. Too few participants end it instead. Others stop when
-// they have been turned away.
+// Advances the joint and returns true if this actor should continue.
+// The leader waits until the timer runs out or no candidate remains marked invited.
+// A candidate can still count even if the actor has no room for the invitation.
+// The joint starts if enough actors have accepted. Otherwise it ends.
+// Guests stop when the joint turns them away.
 // @retail 0x26e3d0
 bool joint_update_participation(long joint_index, short minimum_participants, short maximum_participants,
 	s_joint_behavior_state *behavior)
@@ -638,8 +642,9 @@ bool __stdcall joint_group_initiate(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Advances the joint and lets the group choose the actor's child behavior. Returns the child's type, or
-// g_ai_joint_behavior_done when the actor must stop.
+// Advances the joint and returns the group's choice for this actor.
+// The group can choose a child behavior, keep the current child or end the group.
+// If participation ends before the group chooses, returns g_ai_joint_behavior_done.
 // @retail 0x26e8a0
 short __stdcall joint_choose_behavior(long actor_index, short slot_index, t_slot_choice_argument candidate_slot)
 {

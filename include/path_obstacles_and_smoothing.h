@@ -90,7 +90,8 @@ bool __fastcall obstacle_list_add(
    to leave out. settings must not be NULL.
    direction is the proposed movement. An optional actor_forward limits maneuvers by facing.
    flags holds k_obstacle_collect_ flags. Bits 0 to 2 enable the priority limits for ignoring, jumping over and smashing
-   objects. Bits 3 to 5 check for vault, leap and climb markers. Bit 6 marks destructible obstacles. */
+   objects. Bits 3 to 5 check for vault, leap and climb markers. Bit 6 marks destructible objects
+   in the ordinary obstacle list only. */
 void __stdcall obstacle_list_collect_nearby(
 	long actor_index, byte flags, s_path_settings const *settings, s_obstacle_list *obstacles,
 	s_obstacle_list *blocking_obstacles, point3f const *position, real radius, vector3f const *direction,

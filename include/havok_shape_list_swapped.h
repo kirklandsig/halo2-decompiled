@@ -29,7 +29,8 @@ public:
 	void havok_shape_list_agent_update_filter(s_havok_shape_list_side const *list_body,
 		s_havok_shape_list_dispatch_shape **other, s_havok_shape_list_query_input const *context);
 
-	/* With the list second, the pair is swapped for the child query and the hits return in the original order.
+	/* Test for overlap, find closest points or cast the pair when the list comes second.
+	   Swap the bodies for the child query and report hits in the caller's original order.
 	   A cast reverses the displacement and converts both moving and initial hits back. */
 	void havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *list_body,
 		long input, long output_collector);

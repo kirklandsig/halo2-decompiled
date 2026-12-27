@@ -12,6 +12,7 @@
 #include "network_address_checks.h"
 #include "session_states.h"
 #include "simulation_message_records.h"
+#include "simulation_message_codecs.h"
 #include "system_link_globals.h"
 #include "network_lifecycle.h"
 #include "session_message_dispatch.h"
@@ -144,6 +145,7 @@ void c_session_message_dispatcher::receive_session_join_request(const s_network_
 	}
 }
 
+// Fills in the session ID and the outcome of a canceled join for the reply.
 PRIVATE __forceinline void network_message_abort_reply_fill(s_network_message_join_refuse *reply, const s_session_id *message, long reason)
 {
 	memset(reply, 0, sizeof(*reply));
@@ -359,8 +361,8 @@ void c_session_message_dispatcher::handle_membership_update(const s_session_id *
 		network_session_handle_membership_update(session, message);
 }
 
-// These handlers forward a machine's settings and requests to change the leader, remove a machine
-// or add a player to the host's session. The connection identifies the sender.
+// Passes a machine's settings to the host's session. Here and in the next three handlers,
+// the connection identifies the sender.
 // @retail 0x94640
 void c_session_message_dispatcher::handle_peer_properties(const s_network_message_peer_properties *message, long connection_index)
 {
@@ -369,6 +371,7 @@ void c_session_message_dispatcher::handle_peer_properties(const s_network_messag
 		network_session_handle_peer_properties(session, connection_index, message);
 }
 
+// Passes a request for a new session leader to the host.
 // @retail 0x94680
 void c_session_message_dispatcher::handle_delegate_leader(const s_network_message_peer_identity *message, long connection_index)
 {
@@ -377,6 +380,7 @@ void c_session_message_dispatcher::handle_delegate_leader(const s_network_messag
 		network_session_handle_delegate_leader(session, connection_index, message);
 }
 
+// Passes a request to remove a machine from the session to the host.
 // @retail 0x946c0
 void c_session_message_dispatcher::handle_boot_machine(const s_network_message_peer_identity *message, long connection_index)
 {
@@ -385,6 +389,7 @@ void c_session_message_dispatcher::handle_boot_machine(const s_network_message_p
 		network_session_handle_boot_machine(session, connection_index, message);
 }
 
+// Passes a request for a player slot to the host.
 // @retail 0x94700
 void c_session_message_dispatcher::handle_player_add(const s_session_id *message, long connection_index)
 {
@@ -403,7 +408,6 @@ void c_session_message_dispatcher::handle_player_refuse(const s_network_message_
 }
 
 // Passes a request to remove a player to the host's session.
-// The next handler passes on changes to a player's settings.
 // @retail 0x94780
 void c_session_message_dispatcher::handle_player_remove(const s_network_message_player_remove *message, long connection_index)
 {
@@ -412,6 +416,7 @@ void c_session_message_dispatcher::handle_player_remove(const s_network_message_
 		network_session_handle_player_remove(session, connection_index, message);
 }
 
+// Passes a player's proposed settings to the host.
 // @retail 0x947c0
 void c_session_message_dispatcher::handle_player_properties(const s_network_message_player_properties *message, long connection_index)
 {
@@ -430,7 +435,6 @@ void c_session_message_dispatcher::handle_parameters_update(const s_session_id *
 }
 
 // Passes a request to change session settings to the host's session.
-// The next handler passes on requests to change the countdown.
 // @retail 0x94830
 void c_session_message_dispatcher::handle_parameters_request(const s_network_message_parameters_request *message, long connection_index)
 {
@@ -439,6 +443,7 @@ void c_session_message_dispatcher::handle_parameters_request(const s_network_mes
 		network_session_handle_parameters_request(message, session, connection_index);
 }
 
+// Passes a request to change the countdown to the host.
 // @retail 0x94870
 void c_session_message_dispatcher::handle_countdown_timer(const s_network_message_countdown_timer *message, long connection_index)
 {
@@ -463,14 +468,16 @@ c_simulation_view *simulation_world_find_view_by_connection(c_simulation_world_s
 
 #define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)
 
-// The codec uses unsigned numbers and the full update in s_game_results_message.
-// The dispatcher passes the bytes of the update on without decoding them.
+// The host numbers updates from zero each time it establishes the view.
+// The dispatcher and host use signed IDs and sequences. The codec's s_game_results_message
+// carries the same bits as unsigned words.
 struct s_network_message_game_results
 {
 	long view_id;
 	long sequence;
-	byte update[1];
+	s_game_results_update update;
 };
+CHECK_SIZE(s_network_message_game_results, k_game_results_message_size);
 
 /* Returns the view of the machine at the other end of a connection, or NULL. Without a running simulation there is
    none, and the dispatcher ignores the message. */
@@ -553,7 +560,7 @@ void c_session_message_dispatcher::handle_game_results(const s_network_message_g
 {
 	c_simulation_view *view = simulation_get_view_by_connection(connection_index);
 	if (view && view->type == _view_distributed_authority)
-		view->baseline_update(message->view_id, message->sequence, (const s_game_results_update *)message->update);
+		view->baseline_update(message->view_id, message->sequence, &message->update);
 }
 
 #define CONNECTION(index) (&((s_link_connection *)g_link_connections)[index])
@@ -779,7 +786,7 @@ void c_session_message_dispatcher::dispatch_connection_message(
 		if (connection->state == _link_connection_state_established)
 			handle_join_data(connection_index, (const s_synchronous_gamestate_message *)message,
 				message_size - offsetof(s_synchronous_gamestate_message, payload),
-				(const byte *)message + offsetof(s_synchronous_gamestate_message, payload));
+				((const s_synchronous_gamestate_message *)message)->payload);
 		return;
 	case _network_message_type_test:
 		return;

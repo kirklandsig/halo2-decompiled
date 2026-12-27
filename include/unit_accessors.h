@@ -49,9 +49,9 @@ void __fastcall unit_animation_clear_sound_trigger(long object_index, long sound
 real __fastcall unit_get_boost_fraction(long object_index);
 
 /* Returns the weight of the weapon's alternate spread and damage settings.
-   A shot or failed shot starts a timer for the other hand when that hand fires.
-   The weight is the time left on that timer divided by 0.3 seconds, clamped to [0, 1].
-   Returns one if either index is NONE. */
+   Each hand starts its own timer when it fires or fails to fire.
+   The weapon uses the other hand's timer. The weight is the time left on that timer
+   divided by 0.3 seconds, clamped to [0, 1]. Returns one if either index is NONE. */
 real __fastcall unit_weapon_get_barrel_blend(long object_index, long weapon_index);
 
 #endif

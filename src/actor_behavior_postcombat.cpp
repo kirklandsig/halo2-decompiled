@@ -2,6 +2,8 @@
 // After a fight, actors can visit an enemy body before checking on fallen allies or regrouping.
 // The joint search in actor_behavior_joint_search.cpp also uses the inspection and grenade triggers here.
 // The regroup move and grenade probe follow the handler tables.
+// A clump is a group of nearby teammates. Each actor keeps its own observations of an object
+// in a prop reference, read here as a node in the actor's list or as the full s_prop_datum.
 // Start at actor_behavior_postcombat_choose_initial for the first phase and actor_behavior_postcombat_choose for both.
 
 #include "base_definitions.h"
@@ -86,9 +88,12 @@ inline void actor_request_unit_vocalization(long actor_index, short callout_type
 		vocalization_request(callout_type, unit_index, NONE, NONE, NONE, NULL);
 }
 
-// Count down the approach timeout until arrival, then the wait. Losing the body reference ends either phase.
+// Returns whether the body visit continues or ends. Losing the body reference ends either phase.
+// Count down the approach timeout until the route ends in arrival or the visit marks arrival.
+// Then count down the wait. An ally visit can mark arrival while the actor is still moving.
+// The visit ends when either timer expires.
 // @retail 0x1b3590
-short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -158,7 +163,7 @@ short __stdcall actor_behavior_enemy_body_priority(long actor_index)
 bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_body_visit_state *state = (s_actor_body_visit_state *)slot->local_variables;
+	s_actor_body_visit_state *state = &((s_postcombat_slot_state *)slot)->visit;
 	s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 	s_prop_state_view *body_state = prop_node_state(node);
 	byte *claim_flags = &object_get(node->object_index)->ai_flags;
@@ -180,9 +185,9 @@ bool __stdcall actor_behavior_enemy_body_start(long actor_index, s_slot *slot)
 
 // Checks the visit timers and restores the enemy body as the current target while the visit continues.
 // @retail 0x1b3820
-short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
-	short result = actor_behavior_body_visit_evaluate(actor_index, slot, candidate_slot);
+	short result = actor_behavior_body_visit_evaluate(actor_index, slot, candidate_slot_byte);
 
 	if (result == g_actor_behavior_result_continue)
 	{
@@ -285,7 +290,7 @@ short __stdcall actor_behavior_ally_body_priority(long actor_index)
 bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 {
 	bool result = false;
-	s_actor_body_visit_state *state = (s_actor_body_visit_state *)slot->local_variables;
+	s_actor_body_visit_state *state = &((s_postcombat_slot_state *)slot)->visit;
 	long next_prop_ref_index = actor_get(actor_index)->first_prop_ref_index;
 	long body_prop_ref_index = NONE;
 
@@ -379,7 +384,7 @@ bool __stdcall actor_behavior_regroup_start(long actor_index, s_slot *slot)
 // marked complete without a partner. No regroup callback here sets that flag, so the actor
 // can search again on each path update.
 // @retail 0x1b3f60
-short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_regroup_slot *state = (s_regroup_slot *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -402,7 +407,7 @@ short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, 
 bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_actor_body_visit_state *state = (s_actor_body_visit_state *)slot->local_variables;
+	s_actor_body_visit_state *state = &((s_postcombat_slot_state *)slot)->visit;
 	real seconds = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0,
 		k_postcombat_minimum_seconds, k_postcombat_maximum_seconds);
 
@@ -418,7 +423,7 @@ bool __stdcall actor_behavior_postcombat_start(long actor_index, s_slot *slot)
 
 // Leave the enemy body phase once the actor is free to regroup.
 // @retail 0x1b4310
-short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
+short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slot, bool candidate_slot_byte)
 {
 	s_postcombat_slot_state *state = (s_postcombat_slot_state *)slot;
 	short result = g_actor_behavior_result_continue;
@@ -716,7 +721,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
 		// The tracking view below gives the grenade planner a path point for the last sighting.
 		/* The call is kept out of line to match the original's code. */
 #pragma inline_depth(0)
-		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
+		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
 #pragma inline_depth()
 		if (view && view->visibility == _sight_blocked_near_target && view->last_seen_time >= 0)
 		{

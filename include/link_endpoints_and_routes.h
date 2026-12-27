@@ -61,8 +61,9 @@ void __fastcall network_link_close_connections(c_packet_link *link);
    host_unreachable flag without closing it. */
 void __fastcall network_link_update_connections(c_packet_link *link);
 
-/* Sends a message without a connection. If supplied, size_out receives the estimated bytes on the wire
-   including transport overhead, even on send failure. A payload too large for the payload buffer gives zero.
+/* Sends the gateway's packet without a connection. The packet can contain several messages.
+   If supplied, size_out receives the estimated bytes on the wire including transport overhead,
+   even on send failure. A payload too large for the payload buffer gives zero.
    One that fits the buffer but exceeds k_maximum_packet_bytes gets an estimate and is never sent. */
 void network_link_send_out_of_band(
 	c_packet_link *link, s_bitstream const *stream, s_network_address_and_port const *address, long *size_out);

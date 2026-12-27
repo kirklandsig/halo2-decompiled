@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* How the camera observer moves a local player's view between commands, keeps commands within their limits
-   and holds the follow camera clear of walls. Start at camera_observer_build_view, at the end.
-   camera_observer_is_near_point tests how close any local view comes to a point.
+/* The camera observer moves a local player's view between commands, keeps commands within their limits
+   and holds the follow camera clear of walls. For the steps of a blend, start at camera_observer_advance
+   in resource_requests.cpp. For the view built from the blended values, start at camera_observer_build_view
+   at the end of this file. camera_observer_is_near_point tests how close any local view comes to a point.
    The file also finds the clusters (regions of the level) that a camera sees through portals (the flat openings
    between two clusters). For that search, start at visibility_find_clusters_through_portals. */
 #include "collision_flags.h"
@@ -298,7 +299,7 @@ void axes_rotate_by_vector(vector3f const *rotation, vector3f *forward, vector3f
 	}
 }
 
-/* A real is finite unless all its exponent bits are set. */
+/* Returns true if the value is finite. A finite value has at least one clear exponent bit. */
 static inline bool real_is_finite(real value)
 {
 	return (*(long *)&value & k_real_math_exponent_mask) != k_real_math_exponent_mask;
@@ -498,8 +499,9 @@ enum
 	k_portal_maximum_point_count = 64
 };
 
-/* The windows of each cluster as a list: a bit for each list that is in use, the first window of each list and the
-   window that follows each window. */
+/* A window is the part of the screen through which a cluster can be seen.
+   Each cluster has a list of windows. A bit in valid marks the list as in use.
+   heads holds the first window index for each list and next links the windows together. */
 struct s_visibility_window_lists
 {
 	dword valid[k_visibility_cluster_limit / k_bit_vector_dword_bits];
@@ -673,7 +675,8 @@ struct s_visibility_window_pool
 	s_visibility_point_pool storage;
 };
 
-// Adds the first window of a camera: its whole screen, for the starting cluster of the search.
+// Adds the camera's first window and returns its index in the pool.
+// The window covers the whole screen for the starting cluster of the search.
 // @retail 0x172bb0
 short visibility_window_add_full_view(s_visibility_window_pool *pool, s_planar_camera const *camera,
 	short cluster_index, long camera_index)
@@ -1024,12 +1027,14 @@ enum { k_portal_test_point_limit = 128 };
 struct s_portal_view_context
 {
 	s_structure_bsp_tag const *structure;
-	s_bsp3d const *bsp;
+	s_bsp3d const *bsp; /* The level's partition tree stores portal planes as normal and distance. */
 	s_planar_camera const *camera;
 };
 
-// Tells whether the view's origin, moved straight onto a portal's plane, lies inside the portal. The test
-// leaves out the dominant axis of the plane normal. Its sign selects the coordinate order that preserves winding.
+// Tells whether the view's origin, moved straight onto a portal's plane, lies inside the portal.
+// The test drops the coordinate with the largest absolute component of the plane normal.
+// The sign of that component determines which coordinate comes first so the corners run
+// in the same direction around the outline.
 // The side is computed this way to match the original's code.
 // @retail 0x173910
 bool portal_contains_view_origin(s_portal_view_context const *context, s_structure_portal const *portal)
@@ -1608,17 +1613,17 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			lower_fraction = hit ? found_fraction : 1.0f;
 		}
 		// The blend uses signed lower offsets but absolute upper offsets.
-		real use_signed_offset;
+		real keep_offset_sign;
 		if (upper_fraction > lower_fraction)
 		{
-			use_signed_offset = lower;
+			keep_offset_sign = lower;
 		}
 		else
 		{
-			use_signed_offset = (real)(upper >= 0.0f);
+			keep_offset_sign = (real)(upper >= 0.0f);
 		}
 		real blend;
-		if (use_signed_offset != 0.0f)
+		if (keep_offset_sign != 0.0f)
 		{
 			blend = upper_fraction > lower_fraction ? lower : upper;
 		}
@@ -1635,6 +1640,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 	*distance *= fraction;
 }
 
+#define k_camera_height_adjustment_threshold 0.05f
 /* the lowest float, and nothing changes it */
 double g_camera_height_adjustment_guard = -3.4028234663852886e+38;
 
@@ -1801,6 +1807,6 @@ void __stdcall camera_observer_build_view(long user_index)
 			cluster_predict_adjacent_resources(cluster_index);
 	}
 	/* The guard never comes near zero, so this never runs. */
-	if ((real)fabs(g_camera_height_adjustment_guard) < 0.05f)
+	if ((real)fabs(g_camera_height_adjustment_guard) < k_camera_height_adjustment_threshold)
 		observer->state.position.z -= k_real_max;
 }

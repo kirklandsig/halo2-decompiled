@@ -60,6 +60,7 @@ c_ui_screen *__stdcall screen_load_none(s_screen_parameters *request);
 c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters);
 
 /* Each loader creates and queues a screen for sending a message over Xbox Live.
+   It returns null if it cannot allocate the screen.
    Friend requests and clan invitations each have two loaders. One uses the selected player.
    The other lets the sender type a gamertag. Game invitations and messages can go to the
    selected player or to a list of friends or clan members. */

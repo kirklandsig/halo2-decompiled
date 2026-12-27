@@ -25,7 +25,8 @@ __declspec(noinline) void havok_component_object_matrix_get(s_havok_component *c
 __declspec(noinline) void havok_component_build_vehicle_bodies(s_havok_component *component);
 
 // Builds a vehicle's bodies from its model. A valid main body allows two optional query volumes
-// on the vehicle layer. Sphere sets supply the friction point volume. Each set holds up to eight spheres.
+// on the vehicle layer. One surrounds the vehicle's ground contacts, called friction points,
+// such as its wheels. It uses sets of up to eight spheres each. The other is a box.
 // Damage can suppress the box independently. havok_component_add_to_world inserts the volumes later.
 // @retail 0x1d56f0
 void havok_component_build_vehicle_bodies(s_havok_component *component)

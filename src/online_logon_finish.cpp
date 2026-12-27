@@ -33,8 +33,9 @@ static inline void online_file_request_receive(s_pending_request *request, long 
 	pending_message_request_receive(request, controller, owner, 0);
 }
 
-/* Checks the users and services after sign-in or a change of users and returns true if all checks pass.
-   Stores the e_online_logon_status in the task. A connected console can still fail the checks.
+/* Checks a new sign-in or a change of users and returns true if the console is connected, the user list
+   is available, no account needs management and all required services are available.
+   Stores the e_online_logon_status in the task. A connected console can still fail these checks.
    On success, refreshes the mute lists and tells friends that signed-in users who are not guests are
    in a menu without a session. Starts voice and requests user settings. Only a new sign-in also requests
    the three shared files, starts the friends service and checks for new content. */

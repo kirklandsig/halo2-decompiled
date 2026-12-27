@@ -46,7 +46,7 @@ static inline dword string_length_bounded(const char *string, dword maximum_leng
 	return length;
 }
 
-/* Checks the map, the simulation settings and the roster against what this type of game requires.
+/* Returns true if the map, simulation settings and roster meet the requirements for this type of game.
    Machine addresses and active player IDs must be unique. An active slot still counts toward the player limit
    after its player leaves and still needs a player index from 0 to 3, but its machine address must then be empty.
    All other active players must belong to a machine in the roster. */

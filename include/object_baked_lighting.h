@@ -16,7 +16,8 @@ bool __fastcall object_is_settling_after_creation(long object_index);
 void __fastcall object_set_shield_vitality(long object_index, real shield, short stun_ticks);
 
 /* Sets each object's baked_lighting_index to the first matching entry in the loaded structure.
-   The type, placement source and ID must match, and for source zero, the origin BSP as well.
+   The type, placement source and ID must match. For _placement_source_with_origin_bsp (zero),
+   the level section where the object originated must also match.
    Objects without a match or whose definition does not use baked lighting get NONE. */
 void __fastcall objects_match_baked_lighting(void);
 

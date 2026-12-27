@@ -399,8 +399,9 @@ short __stdcall actor_behavior_request_support_trigger(long actor_index, s_slot 
 				}
 			}
 
-			// Ask the ally's target search group to consider giving support for one second.
-			// The queue can reject the request.
+			// Ask the ally's target search group to consider giving support.
+			// The queue can reject the request. If accepted, it lasts for one second's worth
+			// of ticks. The timer advances only when an action accepts a behavior decision.
 			if (nearest_ally_index != NONE)
 			{
 				s_actor_view *supporter = actor_get(nearest_ally_index);

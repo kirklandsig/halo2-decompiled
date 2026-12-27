@@ -21,10 +21,12 @@ enum
    its high half to [0, 1] for both random values and periodic offsets. */
 #define k_object_random_scale 0.000015259022f
 
-/* Writes the value of an object's named function and returns whether it is on. The search goes through script
-   blends, constants (an empty name means one, constant zero is off), type callbacks and the functions of the
-   object's definition, of which the last match counts. An object created by its parent's model variant
-   asks its parent only for a name it cannot find.
+/* Writes the value of an object's named function and returns whether it is on.
+   Checks script blends first. A blend supplies a value that a script can change gradually.
+   A matching blend counts as on even when its value is zero.
+   Next come constants, type callbacks and the functions of the object's definition, in that order.
+   An empty name means one. The constant zero is off. The last matching function in the definition wins.
+   An object created by its parent's model variant asks its parent only for a name it cannot find.
    An unresolved name gives zero and false. Requires a live object index. */
 bool __stdcall object_find_named_value(long object_index, long name, real *value);
 

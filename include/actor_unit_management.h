@@ -33,8 +33,11 @@ void __fastcall actor_predict_aim_origin(
    A living unit with an actor, actor slot or player stays active. */
 void __fastcall actor_neutralize_unit_controls(long unit_index);
 
-/* Sample the object's world position and forward direction, the unit's head if applicable,
-   and the velocity and location of the outermost parent. */
+/* Sample the object's world position, stored forward direction and sight point.
+   An attached object's forward direction is relative to its parent node.
+   Use the head marker for a unit, or its first node if the marker is missing.
+   Other objects use their world position for sight.
+   Take velocity and location from the outermost parent. */
 void __fastcall actor_sample_object_motion(long object_index, s_actor_perception_origin *sample);
 
 /* Choose randomly among the character's least used variants. Return the model variant

@@ -840,8 +840,9 @@ short __stdcall ai_board_squad_vehicles(long ai_index);
 long flock_find_by_name(long name);
 
 /* Try to transfer the current command script to the first selected actor.
-   End the current order even if no other actor takes it. Mode 0 replaces the recipient's
-   queue, 1 pushes the script to the front and 2 adds it at the end. */
+   The current actor's script ends even if no other actor takes it.
+   Mode 0 replaces the recipient's queue, 1 pushes the script to the front
+   and 2 adds it at the end. */
 void command_script_transfer_to_actor(long ai_index, short mode);
 
 /* Set the current actor's look target to a player.
@@ -908,7 +909,8 @@ void __stdcall hud_remove_team_waypoint(short player_team, short target_type, lo
    but still gets a save request. */
 void __stdcall player_profile_set_invert_look(bool is_inverted);
 
-/* Move the last interpolator to one if below halfway or to zero otherwise, over two seconds. */
+/* Move the interpolator selected by the last successful lookup over two seconds.
+   The target is 1 if its current value is below 0.5 and 0 otherwise. */
 void interpolators_toggle_last_used(void);
 
 /* Create a new weapon for the cutscene and attach it to the supplied object.

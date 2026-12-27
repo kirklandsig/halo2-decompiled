@@ -556,8 +556,9 @@ static inline bool network_link_packet_set_payload(s_link_packet *packet, s_bits
 	return true;
 }
 
-// Sends a message that belongs to no connection. The optional size_out receives the estimated wire size even if the
-// send fails. A stream too large for the packet's payload buffer gives zero.
+// Sends a packet that belongs to no connection. The gateway can put several messages in the stream.
+// The optional size_out receives the estimated wire size even if the send fails.
+// A stream too large for the packet's payload buffer gives zero.
 // @retail 0x93100
 void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *stream,
 	s_network_address_and_port const *address, long *size_out)

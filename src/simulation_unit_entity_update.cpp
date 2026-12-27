@@ -285,8 +285,9 @@ bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_si
 		*flags |= k_unit_update_weapon_set;
 		if (update->desired_primary_slot != NONE && update->desired_primary_slot == update->desired_secondary_slot)
 			is_valid = false;
-		// The three bits reach slot 6, but a unit has four. The console takes two different ones of the others too, and
-		// the unit looks them up.
+		// Three bits encode NONE and slots 0 through 6. A unit has only slots 0 through 3.
+		// The console accepts slots 4 through 6 too, provided the hands do not select the same slot.
+		// The unit then looks up those slots. The port rejects them here.
 		PORT_SET_IF(update->desired_primary_slot >= k_unit_weapon_slot_count ||
 			update->desired_secondary_slot >= k_unit_weapon_slot_count, is_valid, false);
 	}

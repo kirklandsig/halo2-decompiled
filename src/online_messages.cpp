@@ -49,6 +49,7 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_online_messag
 	*count = 0;
 	if (online_logon_connected() && SUCCEEDED(XOnlineMessageEnumerate(controller_index, summaries, &summary_count)))
 	{
+		// The service summary view splits the sender and context IDs into 32-bit halves.
 		for (DWORD i = 0; i < summary_count; i++)
 			online_message_entry_from_summary((s_online_message_service_summary *)&summaries[i], &entries[i]);
 		*count = summary_count;
@@ -377,8 +378,8 @@ static inline void user_interface_free_inline(void *pointer)
 	loop_free_inline(g_ui_heap, &pointer);
 }
 
-/* Returns a message block to the user interface's heap, where it was allocated.
-   Resets the block first if it is active. */
+/* Frees a message block on the user interface's heap, where it was allocated.
+   Resets the block first if it is active. The caller must stop using it. */
 // @retail 0x8fa30
 void online_message_block_free(s_online_message_block *block)
 {
@@ -741,7 +742,8 @@ HRESULT online_message_block_send_message(long controller_index, s_online_messag
 }
 
 // Checks the send task for the wait screen. When the task ends, frees the draft and stops polling
-// so the screen closes on its next update.
+// so the screen closes on its next update. online_task_screen_open stores the draft pointer in
+// the screen's callback_argument bytes. Read the pointer back from those bytes before freeing it.
 // A failed send shows an error dialog unless the error maps to _dialog_not_shown_after_send.
 // A clan invitation invalidates the cached clan details even if the send fails.
 // @retail 0x8f960

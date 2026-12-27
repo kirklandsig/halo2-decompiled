@@ -120,7 +120,7 @@ done:
 
 	// Clear the obstacle limits before applying vehicle or character settings.
 	properties = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
-	settings->ignores_jump_mask = false;
+	settings->skips_jump_mask_overlap_test = false;
 	settings->jump_type_mask = 0;
 	settings->marker_flags = 0;
 	settings->max_ignore_priority = 0;
@@ -150,7 +150,7 @@ done:
 				k_jump_height_count : properties->jump_height_class)) - 1;
 			if (properties->jump_height_class >= k_first_unrestricted_jump_class)
 			{
-				settings->ignores_jump_mask = true;
+				settings->skips_jump_mask_overlap_test = true;
 			}
 		}
 		settings->marker_flags = properties->signed_marker_flags;

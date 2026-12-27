@@ -46,9 +46,10 @@ void __fastcall sound_driver_set_volumes(s_sound_driver_volumes const *volumes);
 
 /* Update a voice's position and how much its surroundings muffle it.
    Normally a move of at least 0.05 world units on any axis updates the position.
-   A change of at least 0.001 in either obstruction or occlusion updates both, each at its own rate.
+   Obstruction measures blockage along the sound path, such as walls. Occlusion measures loss through doors.
+   A change of at least 0.001 in either updates both, each at its own rate.
    A reverb gain change alone does nothing. A forced update or a change in the listener's submerged
-   flag bypasses both rate limits. */
+   flag bypasses both rate limits. The flag tells whether the listener is inside its cluster's fog zone. */
 void __fastcall sound_driver_voice_update(long voice_index, s_sound_driver_voice_parameters const *parameters);
 
 #endif

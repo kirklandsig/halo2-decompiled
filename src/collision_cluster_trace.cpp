@@ -26,10 +26,10 @@ public:
 	virtual ~c_collision_instance_query()
 	{
 	}
-	dword flags;       // Full query flags, including whether any hit ends the search.
+	dword flags;       // Full query flags, including whether a hit sets the tree's cutoff to zero.
 	dword test_flags;  // The six bits packed for the instance's collision tree.
 	point3f const *origin;
-	vector3f const *direction;
+	vector3f const *segment_offset;
 	bool has_hit;
 	s_collision_test_result *hit_output;
 };
@@ -45,7 +45,7 @@ void c_collision_instance_query::query(s_node *node, s_query_hit const *hit)
 	{
 		s_collision_test_result *result = hit_output;
 		g_cluster_marks_storage.instance_visit_stamps[(short)candidate_index] = g_cluster_marks_storage.current_instance_stamp;
-		if (collision_trace_instance(candidate_index, flags, test_flags, origin, direction, result))
+		if (collision_trace_instance(candidate_index, flags, test_flags, origin, segment_offset, result))
 		{
 			if (flags & k_collision_any_hit_flag)
 				fraction = 0.f;
@@ -92,7 +92,7 @@ struct s_havok_ray_body
 // extracts for the instance's collision tree.
 // The caller advances current_instance_stamp once per line trace, before the first cluster.
 // @retail 0x244980
-bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *vector,
+bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *segment_offset,
 	dword flags, dword test_flags, s_collision_test_result *result)
 {
 	bool found = false;
@@ -131,16 +131,16 @@ bool collision_trace_cluster_instances(long cluster_index, point3f const *point,
 		callback.flags = flags;
 		callback.test_flags = test_flags;
 		callback.origin = point;
-		callback.direction = vector;
+		callback.segment_offset = segment_offset;
 		callback.has_hit = false;
 		callback.hit_output = result;
 		callback.fraction = result->t;
 
 		// The caller supplies a displacement. Havok takes two world-space endpoints
 		// and an identity transform for the cluster.
-		end.x = point->x + vector->i;
-		end.y = point->y + vector->j;
-		end.z = point->z + vector->k;
+		end.x = point->x + segment_offset->i;
+		end.y = point->y + segment_offset->j;
+		end.z = point->z + segment_offset->k;
 		cluster_instances.size_and_flags = 0;
 		tree_shape.size_and_flags = 0;
 		ray.from.m_quad.m128_f32[0] = point->x;

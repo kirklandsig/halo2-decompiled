@@ -1,6 +1,9 @@
-/* When the time began in which a gamepad may be missing without the game stopping. The PC version keeps it with the
-   gamepads' input, which is cleared as one block. In the matching build it is a variable of its own, because the
-   original's code for player_control_read_gamepad needs it so. */
+/* Records when the grace period for ending movies on a gamepad change starts.
+   A change can end an eligible movie once two seconds pass since either the latest reset
+   of this timer or the first recorded gamepad insertion.
+   The PC version keeps the timer with the gamepads' input, which is cleared as one block.
+   In the matching build it is a variable of its own, because the original's code for
+   player_control_read_gamepad needs it so. */
 
 #ifndef GAMEPAD_CHANGE_GRACE_H
 #define GAMEPAD_CHANGE_GRACE_H

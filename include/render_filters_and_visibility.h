@@ -141,8 +141,9 @@ real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_
 
 /* Requests a visibility test and returns true if the renderer should draw this view's water.
    water_state holds the address of the water plane. The draw callback gets a pointer to the slot's
-   copy of that address. The result is false without a slot or when the test bit from two frames ago
-   is set and the slot's stored visible fraction is zero. */
+   copy of that address. The result is false without a slot. It is also false when the slot's bit
+   is set in the test set used two frames ago and its stored visible fraction is zero.
+   The bit stays set until the slot is released. A pending test leaves the stored fraction unchanged. */
 bool __stdcall water_test_visibility(dword water_state);
 
 /* Immediate drawing and weather */

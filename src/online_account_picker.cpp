@@ -115,10 +115,10 @@ c_gamertag_select_list::c_gamertag_select_list(word user_flags) :
 // @retail 0x24aee4 destructor c_gamertag_select_list
 // @retail 0x24aec6 deleting c_gamertag_select_list
 
-/* Acts on the entry that a controller chose. An account signs the player slot in, after its passcode if it
-   needs one. The offline entry signs in without an account if the slot is not already signed in, or only
-   makes a sound when online play is required. The new account entry asks first, since it leaves the game
-   for the console's own menu. */
+/* Acts on the entry that a controller chooses. Choosing an account starts sign-in for the player slot.
+   If the account requires a passcode, the player must enter it first. The offline entry signs in without
+   an account if the slot is not already signed in, or only makes a sound when online play is required.
+   The new account entry asks first because it leaves the game for the console's own menu. */
 // @retail 0x24b2ea
 void c_gamertag_select_list::handle_item(s_controller_reference **controller, long *item_index)
 {

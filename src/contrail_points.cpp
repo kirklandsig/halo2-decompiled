@@ -195,7 +195,8 @@ void contrails_update_locations(void)
 	}
 }
 
-// Creates a contrail for an attachment of an object and adds its first points if it is switched on.
+// Returns the new contrail index, or NONE for a missing tag or bitmap or a full contrail pool.
+// An active attachment requests the first point at each marker.
 // @retail 0x17bab0
 long contrail_create_for_attachment(long object_index, short attachment_index, long tag_index)
 {
@@ -259,7 +260,8 @@ void contrail_update(long contrail_index, bool detach, real dt)
 
 /* Advances all contrails for one frame, emitting, aging and moving points and animating the ribbons.
    Emission uses the full frame time even if contrail_update already advanced the countdown.
-   When the object's function switches emission on or off, the ribbon gets a zero-scale point.
+   When the object's function switches emission on or off, each marker requests one point at
+   scale zero. A full point pool can leave it out.
    Detaching adds no such point. Detached contrails disappear when their last point expires. */
 // @retail 0x17bc40
 void contrails_advance_frame(real dt)
@@ -388,7 +390,7 @@ void contrail_advance_bitmap_frame(s_contrail_datum *contrail)
 	contrail->frame_time = 0.0f;
 	if (definition->bitmap_index != NONE)
 	{
-		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[definition->bitmap_index & k_tag_index_mask].bytes;
+		s_bitmap_tag *bitmap = g_tag_instances[definition->bitmap_index & k_tag_index_mask].bitmap;
 		short sequence_index;
 		short frame_index;
 
@@ -443,6 +445,7 @@ short contrail_count_due_points(long contrail_index, real dt)
 	return count;
 }
 
+// Returns the setting multiplied by scale when its flag is set, or the setting unchanged.
 static inline real contrail_scale_if_enabled(word flags, word mask, real scale, real setting)
 {
 	if (flags & mask)

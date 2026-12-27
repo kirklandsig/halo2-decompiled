@@ -675,7 +675,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 	short first_new_step = 0;
 	long collection_flags = 0;
 	point3f previous_point;
-	long previous_node;
+	long previous_sector_index;
 	bool route_complete = *complete;
 
 	if (actor_index != NONE)
@@ -751,7 +751,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			bool final_step = step_index == count - 1 && route_complete;
 			short retry_group = NONE;
 			point3f const *start;
-			long start_node;
+			long start_sector_index;
 
 			if (*step_count_out >= k_actor_path_step_count)
 			{
@@ -761,15 +761,15 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			if (step_index > 0)
 			{
 				start = &previous_point;
-				start_node = previous_node;
+				start_sector_index = previous_sector_index;
 			}
 			else
 			{
 				start = &state->source.point.point;
-				start_node = state->source.start_sector_index;
+				start_sector_index = state->source.start_sector_index;
 			}
 			point3f const *goal = &steps[step_index].point.point;
-			long goal_node = steps[step_index].sector_index;
+			long goal_sector_index = steps[step_index].sector_index;
 
 			// The search for nearby obstacles starts in world coordinates.
 			if (steps[step_index].type == NONE)
@@ -860,7 +860,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 			if (steps[step_index].type == NONE && obstacles->count > 0)
 			{
 				bool found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
-					radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, false);
+					radius, (point2f const *)start, start_sector_index,
+					(point2f const *)goal, goal_sector_index, final_step, false);
 
 				// Normally a retry ignores flagged bipeds moving ahead and the repeller (ignorable_count).
 				// Forced avoidance instead ignores destructible objects (destructible_count) in the blocking group.
@@ -871,7 +872,8 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						if (obstacles->ignorable_count > 0)
 						{
 							found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
-								radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, true);
+								radius, (point2f const *)start, start_sector_index,
+								(point2f const *)goal, goal_sector_index, final_step, true);
 						}
 					}
 					else if ((obstacles->destructible_count > 0 && search->blocking_group != NONE) ||
@@ -895,10 +897,11 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						if (step_index > 0)
 						{
 							start = &steps[step_index - 1].point.point;
-							start_node = steps[step_index - 1].sector_index;
+							start_sector_index = steps[step_index - 1].sector_index;
 						}
 						found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
-							radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, true);
+							radius, (point2f const *)start, start_sector_index,
+							(point2f const *)goal, goal_sector_index, final_step, true);
 					}
 				}
 				if (found)
@@ -911,7 +914,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 					if (search->reached_goal)
 					{
 						previous_point = *goal;
-						previous_node = goal_node;
+						previous_sector_index = goal_sector_index;
 					}
 					else
 					{
@@ -920,7 +923,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						previous_point.x = node->position.x;
 						previous_point.y = node->position.y;
 						previous_point.z = goal->z;
-						previous_node = node->sector_index;
+						previous_sector_index = node->sector_index;
 					}
 
 					// The parent links lead back to the start node, which the detour omits.
@@ -988,7 +991,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				*step = steps[step_index];
 				(*step_count_out)++;
 				previous_point = step->point.point;
-				previous_node = step->sector_index;
+				previous_sector_index = step->sector_index;
 			}
 
 			// The blocking list takes as much of the retry group as fits, including objects the retry ignored.

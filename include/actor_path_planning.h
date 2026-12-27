@@ -21,8 +21,9 @@ bool __fastcall actor_has_failed_to_arrive(long actor_index);
    actor is not on its way. */
 real __fastcall actor_get_remaining_path_length(long actor_index);
 
-/* Project vector onto the axes of forward and normalize the result. With full_frame false,
-   discard the vertical component. */
+/* Express the movement direction as forward, left and up components and normalize the result.
+   With full_frame true, use forward and world up to find the left and up axes.
+   With full_frame false, use only horizontal movement and set the up component to zero. */
 void __stdcall actor_get_local_movement_direction(
 	bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *direction_out);
 

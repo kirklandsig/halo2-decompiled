@@ -583,7 +583,8 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *st
 			goto reached;
 		case _havok_tree_command_leaf_dword:
 		{
-			// The original builds this key in place from two 16-bit halves.
+			// The original builds this leaf offset in place from two 16-bit halves.
+			// The walk adds the key base at reached to get the full key.
 			long &sum = key;
 			sum = HAVOK_SURFACE_RAY_READ_TWO_BYTES(commands + 1) << 16;
 			sum += HAVOK_SURFACE_RAY_READ_TWO_BYTES(commands + 3);
@@ -638,14 +639,14 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *st
 reached:
 	// The filter can reject the leaf by its full key.
 	key += state->key_base;
-	if (ray.filter != 0 && !ray.filter->accepts(&ray, shape, key).value)
+	if (ray.filter != 0 && !ray.filter->accepts(&ray, collection, key).value)
 	{
 		return;
 	}
 	PORT_ONLY(__declspec(align(16))) // for the vectors of the shape
 	char buffer[k_havok_leaf_shape_buffer_size];
 	// The collection lookup takes a mutable receiver even for a ray query.
-	c_havok_raycast_leaf *leaf = ((c_havok_raycast_collection *)shape)->leaf_at_key(key, buffer);
+	c_havok_raycast_leaf *leaf = ((c_havok_raycast_collection *)collection)->leaf_at_key(key, buffer);
 	// The closest hit sets the limit for later branches.
 	if (closest != 0)
 	{
@@ -684,10 +685,10 @@ inline __m128 havok_tree_ray_splat_scale(float value)
 // hit fraction before the cast. The walk starts with the full ray and leaves that fraction
 // intact for the first test. Each reported hit updates the walk's cutoff and the output leaf key.
 // @retail 0x301720
-s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *shape_, void const *tree_, void const *ray_, void *output_)
+s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *collection_, void const *tree_, void const *ray_, void *output_)
 {
 	// The tree shape passes the collection and command stream through the generic shape interface.
-	shape = (c_havok_raycast_collection const *)shape_;
+	collection = (c_havok_raycast_collection const *)collection_;
 	s_havok_raycast_tree const *source = (s_havok_raycast_tree const *)tree_;
 	tree = source;
 	closest = (s_havok_closest_ray_hit *)output_;
@@ -723,9 +724,9 @@ s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *
 // The walk reads the callback's cutoff at the start and after each leaf test, even on a miss.
 // It starts with the full segment and applies the cutoff when continuing into the far child.
 // @retail 0x301800
-void c_havok_tree_ray_cast::havok_tree_collect_ray_hits(void const *shape_, void const *tree_, s_havok_shape_ray const *ray_, s_havok_ray_body *body_, c_query_callback *callback_)
+void c_havok_tree_ray_cast::havok_tree_collect_ray_hits(void const *collection_, void const *tree_, s_havok_shape_ray const *ray_, s_havok_ray_body *body_, c_query_callback *callback_)
 {
-	shape = (c_havok_raycast_collection const *)shape_;
+	collection = (c_havok_raycast_collection const *)collection_;
 	closest = 0;
 	body = body_;
 	callback = callback_;

@@ -315,8 +315,9 @@ void creature_update_facing(long object_index)
 	}
 }
 
-// Adds the impulse to the creature's velocity. Dead creatures, flyers and surface-following creatures
-// can also gain a random spin about a horizontal axis perpendicular to the impulse.
+// Adds the impulse to the root object's linear velocity and gives the result to the creature.
+// Dead creatures, flyers and surface-following creatures can also gain a random spin
+// about a horizontal axis perpendicular to the impulse.
 // @retail 0x119020
 void creature_apply_impulse(long object_index, vector3f const *impulse)
 {
@@ -562,9 +563,10 @@ CHECK_SIZE(s_creature_animation_request, 0xc);
 CHECK_OFFSET(s_creature_animation_request, uses_move_animation, 8);
 CHECK_OFFSET(s_creature_animation_request, forces_restart, 0xb);
 
-// Advances the base animation and returns true if the creature is alive or its animation reports its end.
-// A true result keeps the creature active. When a request ends, the swarm can revive the dead biped
-// the creature rides and mark the creature for deletion, even if it fails to create the new actor.
+// Advances the base animation and returns true if the creature is alive or the playing animation
+// reaches its end on the next step. A true result keeps the creature active.
+// When a request ends, the swarm can revive the dead biped the creature rides and mark the creature
+// for deletion, even if it fails to create the new actor.
 // Fills in request with the next animation. An explicit request comes first.
 // A request that still plays can hold back a movement animation.
 // @retail 0x119380
@@ -1044,8 +1046,9 @@ bool __stdcall creature_update(long object_index)
 			character_physics_update_orientation(physics, &creature->forward, &creature->up, &move_input);
 		}
 
-		// move_input.velocity is the creature's own effort: a walker's animation or a flyer's throttle supplies it.
-		// move.velocity, computed from it and the body's motion, is what moves the body.
+		// move_input.velocity is the requested movement. Walkers use animation or control input.
+		// Flyers use throttle, with optional adjustments from animation and flight jitter.
+		// move.velocity combines the requested movement with the body's motion and moves the body.
 		bool has_input_motion = length_sq3f(&move_input.velocity) > 0.0f;
 		creature_flags_set(&creature->flags, k_creature_input_motion_flag, has_input_motion);
 		bool force_velocity_update = creature_is_moving(object_index);

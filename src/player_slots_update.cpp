@@ -10,6 +10,7 @@
 #include <string.h>
 #include "player_slots_update.h"
 #include "player_slots.h"
+#include "layout_checks.h"
 #include "window_manager.h"
 #include "player_slot_state.h"
 #include "input_gamepads.h"
@@ -36,19 +37,21 @@ struct s_slot_update_view
 			dword live : 1;
 		};
 	};
-	byte unknown004[0x470 - 0x4];
+	byte session_user_through_message_flags[offsetof(s_player_slot_view, user) -
+		offsetof(s_player_slot_view, session_user_index)];
 	XONLINE_USER user;
 	XONLINE_TEAM clan;
 	XONLINE_TEAM_MEMBER clan_roster_entry;
 	long clan_task;
 	long clan_member_task;
-	byte unknownc1c[sizeof(s_player_slot) - 0xc1c];
+	byte name_and_friends_status[sizeof(s_player_slot) - offsetof(s_player_slot_view, name)];
 };
 C_ASSERT(sizeof(s_slot_update_view) == sizeof(s_player_slot));
 
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 void online_team_member_get_details(long task_index, XUID const *id, XONLINE_TEAM_MEMBER *member);
 
+// Returns the next controller or NONE. A starting index of NONE also gives NONE.
 PRIVATE inline long slot_update_next(long index)
 {
 	long next = NONE;

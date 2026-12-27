@@ -1,6 +1,8 @@
 // @flags /O1 /arch:SSE /Gr
 // The variant menus use this table to read and write settings by index. Presets and game type defaults
 // use it to override individual settings in s_game_variant.
+// Each function in the table gives the byte offset and storage type of one field. For flags it also
+// gives the bit number. The menu reads and writes through a pointer of the selected type.
 // Start at game_variant_read_menu_option and game_variant_set_setting, at the end.
 
 #include "base_definitions.h"

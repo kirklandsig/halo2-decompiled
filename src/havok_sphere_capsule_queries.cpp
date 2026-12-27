@@ -1,8 +1,8 @@
 // @flags /O2 /GL-
 // Sphere and capsule queries measure from the sphere centre to the nearest point on the capsule's
 // axis segment, the line between its two ends. There are three:
-// process_contacts updates a pair that has an agent and keeps the ID of its contact from step to step.
-// havok_sphere_capsule_report_contact finds the same contact and gives it to a collector, without an ID.
+// In process_contacts the agent that tracks the pair keeps its contact ID from step to step.
+// havok_sphere_capsule_report_contact finds the same contact and calls a collector to report it, without an ID.
 // havok_sphere_capsule_penetrations only tells whether the two overlap.
 // Timing marks surround each contact or overlap query.
 #include "havok_shuffle_orders.h"
@@ -20,6 +20,7 @@
 #include "havok_closest_hit_collector.h"
 #include "havok_collision_output.h"
 
+// The query interface passes untyped pointers to bodies, settings and collectors.
 // Both bodies have this layout. The first points to a sphere and the second to a capsule.
 struct s_havok_sphere_capsule_body
 {
@@ -95,7 +96,7 @@ struct s_havok_sphere_capsule_kept_contact
 	union
 	{
 		__m128 position;
-		float position_and_distance[4];
+		float position_and_distance[k_havok_matrix_lane_count];
 	};
 	s_havok_sphere_capsule_normal normal;
 	unsigned short id;
@@ -111,7 +112,7 @@ CHECK_OFFSET(s_havok_sphere_capsule_kept_contact, id, offsetof(s_havok_agent_con
 // If the centre lies on the segment, the agent builds a perpendicular normal by zeroing the
 // smallest axis component by magnitude, swapping the other two and negating one. This requires distinct capsule ends.
 // @retail 0x2f0100
-void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, void const *capsule_body, void const *query, s_havok_collision_output *collector)
+void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, void const *capsule_body, void const *query, s_havok_collision_output *output)
 {
 	havok_timer_try_append("TtSphereCapsule");
 	s_havok_sphere_capsule_body const *a = (s_havok_sphere_capsule_body const *)sphere_body;
@@ -119,7 +120,7 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 	s_havok_contact_query_input const *input = (s_havok_contact_query_input const *)query;
 	// The growable array view reserves a slot. A miss or a rejected ID gives it back.
 	s_havok_sphere_capsule_kept_contact *contact =
-		&((s_havok_sphere_capsule_kept_contacts *)collector->points)->next_slot();
+		&((s_havok_sphere_capsule_kept_contacts *)output->points)->next_slot();
 	s_havok_sphere_contact_shape const *sphere = (s_havok_sphere_contact_shape const *)a->shape;
 	c_physics_capsule_shape const *capsule = (c_physics_capsule_shape const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
@@ -203,12 +204,12 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 		}
 		else
 		{
-			collector->points->count--;
+			output->points->count--;
 		}
 	}
 	else
 	{
-		collector->points->count--;
+		output->points->count--;
 		unsigned short held = unsigned_contact_id;
 		if (held != k_havok_contact_id_none)
 		{

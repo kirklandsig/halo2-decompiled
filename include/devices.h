@@ -87,8 +87,9 @@ void __fastcall device_position_motion_start(
 	long device_index, real target, real duration, real ramp_up_time, real ramp_down_time,
 	bool keep_velocity);
 
-/* Moves the scripted power animation without changing the device's power level.
-   Uses the same target and timing rules as device_position_motion_start and always starts at rest. */
+/* Starts motion on the power animation if scripted power is enabled.
+   Leaves the device's power level unchanged. Uses the same target and timing rules as
+   device_position_motion_start and always starts at rest. */
 void __fastcall device_power_motion_start(
 	long device_index, real target, real duration, real ramp_up_time, real ramp_down_time);
 

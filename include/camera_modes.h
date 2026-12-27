@@ -139,7 +139,8 @@ long __fastcall camera_get_view_type(long local_index);
 void __stdcall camera_scripting_set_enabled(byte is_enabled);
 
 /* Lets the unit's controlling player watch it fall if that player is local.
-   The spectator tries to switch targets after two seconds, even in multiplayer. */
+   Sets the spectator's target timer to two seconds, even in multiplayer. The target can
+   change sooner. Pausing stops the automatic switch when the timer runs out. */
 void __fastcall camera_start_fall_observer(long unit_index);
 
 /* Sets up each local player's camera and input axes and clears the scripted camera's mode and object. Each

@@ -7,6 +7,7 @@
 #include "havok_components.h"
 #include "layout_checks.h"
 #include "havok_matrix_compare.h"
+#include "havok_multisphere_query.h"
 #include "havok_reference.h"
 #include <string.h>
 #include "havok_component_body_creation.h"
@@ -28,7 +29,9 @@
 
 /* s_physics_rigid_body::flags_word. Only the first body of the group is tested here. */
 #define k_rigid_body_unknown_flag_0 1
-/* Bit 1 forces the group into collision layer 2. */
+/* Bit 1 forces the group into the override layer (2). The world filter disables
+   collisions between this layer and bipeds, vehicles, crates and machines.
+   It also excludes the unassigned layer (13) and the creature layer (15). */
 #define k_rigid_body_override_layer_bit 1
 
 /* s_biped_movement::flags. */
@@ -229,10 +232,10 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
   &((s_physics_transformed_sphere *)character_physics->dead_sphere_shapes.address)[
    ((s_character_body_state *)physics_state)->fallen.sphere_shape_index].placement;
  else shape = character_physics_get_living_shape(character_physics, is_crouched).living_collider;
- hkRotation zero_inertia;
- zero_inertia.m_col0 = working_vector;
- zero_inertia.m_col1 = working_vector;
- zero_inertia.m_col2 = working_vector;
+ hkRotation zero_inverse_inertia;
+ zero_inverse_inertia.m_col0 = working_vector;
+ zero_inverse_inertia.m_col1 = working_vector;
+ zero_inverse_inertia.m_col2 = working_vector;
 
  // Living characters skip the component's gravity. Walking applies its own.
  if (!is_fallen) component->flags |= k_havok_component_ignores_gravity_flag;
@@ -277,7 +280,7 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
    _mm_add_ps(((c_physics_capsule_shape *)shape)->endpoint_a, ((c_physics_capsule_shape *)shape)->endpoint_b));
  }
  else if (shape->shape_kind() == _havok_shape_type_transform)
-  working_vector.m_quad = ((c_physics_transform_shape *)shape)->transform[3];
+  working_vector.m_quad = ((c_physics_transform_shape *)shape)->transform[k_havok_transform_translation_column];
  else
  {
   working_vector.m_quad.m128_f32[0] = g_real_math_origin3d->x;
@@ -293,7 +296,7 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
   &working_vector, friction, 0.0f, &transform.rotation_part(), character_physics->mass,
   motion_kind, &transform, collision_layer, false, 0.0f, 0.0f);
  // Zero inverse inertia prevents collisions from turning the body.
- if (!body->m_fixed) ((c_havok_character_motion *)body->m_motion)->set_inverse_inertia(&zero_inertia);
+ if (!body->m_fixed) ((c_havok_character_motion *)body->m_motion)->set_inverse_inertia(&zero_inverse_inertia);
 
  // Bodies that follow an animation point skip the sweep. The width fraction sets its speed threshold.
  if (!(bool)((component->flags >> k_havok_component_point_tracked_bit) & 1))

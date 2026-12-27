@@ -1,7 +1,8 @@
-/* What a collector does that a query with the two bodies the other way round hands on: it turns a pair, a contact or a
-   sweep hit back and passes it to the caller's collector. The original's tables of virtual functions have the methods of
-   c_havok_flip_body_pair_collector and its two sisters in these places. The matching build needs only the table's address,
-   so its methods are empty. */
+/* These macros forward collision results from a query that swaps the two bodies.
+   The flip collectors restore the caller's body order before passing on a pair, a contact or a sweep hit.
+   The original virtual tables use the add methods of c_havok_flip_body_pair_collector,
+   c_havok_flip_point_collector and c_havok_flip_cast_collector in these slots.
+   The matching build needs only the table's address, so its methods are empty. */
 
 #ifndef HAVOK_FLIP_FORWARDING_H
 #define HAVOK_FLIP_FORWARDING_H

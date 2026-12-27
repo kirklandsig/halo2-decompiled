@@ -137,8 +137,9 @@ public:
 class c_lifecycle_watcher
 {
 public:
-	/* Return true for every channel the watcher owns, both to keep an idle connection
-	   open and to mark the channel as trusted. In the original these functions share
+	/* Return true for every channel the watcher owns. accepts_channel keeps an idle
+	   connection open. channel_is_trusted lets the observer set a target packet rate
+	   and send extra traffic during a bandwidth probe. In the original these functions share
 	   their code with message_of_the_day_skip_retry, another function that only returns true. */
 	virtual bool accepts_channel(long channel_index) { return true; }
 	virtual bool channel_is_trusted(long channel_index) { return true; }

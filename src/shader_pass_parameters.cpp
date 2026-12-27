@@ -32,6 +32,7 @@
 #include "tag_function.h"
 #include "color_conversion.h"
 #include "color_packing.h"
+#include "bitmap_pixels.h"
 #include "render_lights_shadows_sky.h"
 #include "render_visibility_lists.h"
 #include "view_projection_and_weather.h"
@@ -70,105 +71,105 @@ struct s_shader_input_dependency
 
 enum { k_shader_input_dependency_count = 0x5e };
 
-// The first number of a row is the type (1 scalar, 2 vector, 3 switch) and the second the key. The numbers after the
+// Each row starts with the input type and its key within that type. The numbers after the
 // first braces are the flags in the order of the record: shader, object, light, object lighting, view, then padding
 // and extra. Nothing reads the bytes in braces. The first row has key -1 and sets no bits.
 s_shader_input_dependency g_shader_input_dependency_table[k_shader_input_dependency_count] =
 {
-	{ 1, -1, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x01 } },
-	{ 2, 0, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 1, { 0x00, 0x00, 0x02 } },
-	{ 2, 1, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 1, { 0x00, 0x00, 0x03 } },
-	{ 2, 2, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 1, { 0x00, 0x00, 0x04 } },
-	{ 2, 3, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x05 } },
-	{ 2, 4, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x06 } },
-	{ 1, 0, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x07 } },
-	{ 2, 5, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x08 } },
-	{ 2, 6, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x09 } },
-	{ 2, 7, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0a } },
-	{ 2, 8, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0b } },
-	{ 2, 9, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0c } },
-	{ 2, 10, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0d } },
-	{ 2, 11, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0e } },
-	{ 2, 12, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0f } },
-	{ 1, 1, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x10 } },
-	{ 2, 13, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x11 } },
-	{ 1, 2, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x12 } },
-	{ 2, 14, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 1, { 0x00, 0x00, 0x13 } },
-	{ 2, 15, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x14 } },
-	{ 2, 16, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 1, { 0x00, 0x00, 0x15 } },
-	{ 2, 17, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x16 } },
-	{ 2, 18, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x17 } },
-	{ 1, 10, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x18 } },
-	{ 2, 19, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x19 } },
-	{ 1, 3, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1a } },
-	{ 1, 4, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1b } },
-	{ 1, 5, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1c } },
-	{ 1, 6, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1d } },
-	{ 2, 20, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1e } },
-	{ 1, 7, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1f } },
-	{ 1, 8, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x20 } },
-	{ 1, 9, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x21 } },
-	{ 3, 0, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x22 } },
-	{ 3, 1, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x23 } },
-	{ 3, 2, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x24 } },
-	{ 3, 3, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x25 } },
-	{ 3, 4, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 1, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x26 } },
-	{ 1, 11, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x27 } },
-	{ 1, 12, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x28 } },
-	{ 1, 13, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x29 } },
-	{ 1, 14, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x2a } },
-	{ 1, 15, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x2b } },
-	{ 1, 16, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x2c } },
-	{ 1, 17, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x2d } },
-	{ 1, 18, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x2e } },
-	{ 1, 19, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x2f } },
-	{ 1, 20, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x30 } },
-	{ 2, 21, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x31 } },
-	{ 2, 22, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x32 } },
-	{ 2, 23, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 1, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x33 } },
-	{ 3, 5, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 1, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x34 } },
-	{ 2, 24, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 1, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x35 } },
-	{ 1, 21, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 1, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x36 } },
-	{ 1, 22, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x37 } },
-	{ 1, 23, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x38 } },
-	{ 1, 24, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x39 } },
-	{ 2, 25, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3a } },
-	{ 2, 26, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3b } },
-	{ 1, 25, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3c } },
-	{ 1, 26, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3d } },
-	{ 1, 27, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3e } },
-	{ 1, 28, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3f } },
-	{ 2, 27, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x40 } },
-	{ 2, 28, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x41 } },
-	{ 1, 29, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x42 } },
-	{ 1, 30, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x43 } },
-	{ 1, 31, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x44 } },
-	{ 1, 32, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x45 } },
-	{ 2, 29, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x46 } },
-	{ 2, 30, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x47 } },
-	{ 1, 33, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x48 } },
-	{ 2, 31, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x49 } },
-	{ 2, 32, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x4a } },
-	{ 1, 34, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x4b } },
-	{ 1, 35, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x4c } },
-	{ 1, 36, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x4d } },
-	{ 2, 33, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x4e } },
-	{ 2, 34, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x4f } },
-	{ 2, 35, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 1, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x50 } },
-	{ 3, 6, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x51 } },
-	{ 3, 7, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x52 } },
-	{ 1, 37, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x53 } },
-	{ 1, 38, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x54 } },
-	{ 2, 36, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x55 } },
-	{ 2, 37, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x56 } },
-	{ 2, 38, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x57 } },
-	{ 2, 39, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x58 } },
-	{ 2, 40, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x59 } },
-	{ 2, 41, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 1, { 0x00, 0x00, 0x5a } },
-	{ 1, 39, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x5b } },
-	{ 1, 40, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x5c } },
-	{ 1, 41, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x5d } },
-	{ 1, 42, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x00 } }
+	{ _shader_input_scalar, -1, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x01 } },
+	{ _shader_input_vector, 0, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 1, { 0x00, 0x00, 0x02 } },
+	{ _shader_input_vector, 1, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 1, { 0x00, 0x00, 0x03 } },
+	{ _shader_input_vector, 2, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 1, { 0x00, 0x00, 0x04 } },
+	{ _shader_input_vector, 3, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x05 } },
+	{ _shader_input_vector, 4, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x06 } },
+	{ _shader_input_scalar, 0, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x07 } },
+	{ _shader_input_vector, 5, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x08 } },
+	{ _shader_input_vector, 6, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x09 } },
+	{ _shader_input_vector, 7, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0a } },
+	{ _shader_input_vector, 8, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0b } },
+	{ _shader_input_vector, 9, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0c } },
+	{ _shader_input_vector, 10, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0d } },
+	{ _shader_input_vector, 11, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0e } },
+	{ _shader_input_vector, 12, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 1, { 0x00, 0x00, 0x0f } },
+	{ _shader_input_scalar, 1, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x10 } },
+	{ _shader_input_vector, 13, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x11 } },
+	{ _shader_input_scalar, 2, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x12 } },
+	{ _shader_input_vector, 14, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 1, { 0x00, 0x00, 0x13 } },
+	{ _shader_input_vector, 15, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x14 } },
+	{ _shader_input_vector, 16, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 1, { 0x00, 0x00, 0x15 } },
+	{ _shader_input_vector, 17, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x16 } },
+	{ _shader_input_vector, 18, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x17 } },
+	{ _shader_input_scalar, 10, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x18 } },
+	{ _shader_input_vector, 19, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x19 } },
+	{ _shader_input_scalar, 3, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1a } },
+	{ _shader_input_scalar, 4, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1b } },
+	{ _shader_input_scalar, 5, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1c } },
+	{ _shader_input_scalar, 6, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1d } },
+	{ _shader_input_vector, 20, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1e } },
+	{ _shader_input_scalar, 7, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x1f } },
+	{ _shader_input_scalar, 8, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x20 } },
+	{ _shader_input_scalar, 9, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x21 } },
+	{ _shader_input_switch, 0, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x22 } },
+	{ _shader_input_switch, 1, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x23 } },
+	{ _shader_input_switch, 2, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x24 } },
+	{ _shader_input_switch, 3, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x25 } },
+	{ _shader_input_switch, 4, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 1, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x26 } },
+	{ _shader_input_scalar, 11, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x27 } },
+	{ _shader_input_scalar, 12, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x28 } },
+	{ _shader_input_scalar, 13, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x29 } },
+	{ _shader_input_scalar, 14, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x2a } },
+	{ _shader_input_scalar, 15, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x2b } },
+	{ _shader_input_scalar, 16, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x2c } },
+	{ _shader_input_scalar, 17, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x2d } },
+	{ _shader_input_scalar, 18, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x2e } },
+	{ _shader_input_scalar, 19, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x2f } },
+	{ _shader_input_scalar, 20, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x30 } },
+	{ _shader_input_vector, 21, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x31 } },
+	{ _shader_input_vector, 22, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x32 } },
+	{ _shader_input_vector, 23, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 1, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x33 } },
+	{ _shader_input_switch, 5, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 1, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x34 } },
+	{ _shader_input_vector, 24, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 1, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x35 } },
+	{ _shader_input_scalar, 21, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 1, 0, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x36 } },
+	{ _shader_input_scalar, 22, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x37 } },
+	{ _shader_input_scalar, 23, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x38 } },
+	{ _shader_input_scalar, 24, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x39 } },
+	{ _shader_input_vector, 25, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3a } },
+	{ _shader_input_vector, 26, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3b } },
+	{ _shader_input_scalar, 25, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3c } },
+	{ _shader_input_scalar, 26, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3d } },
+	{ _shader_input_scalar, 27, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3e } },
+	{ _shader_input_scalar, 28, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x3f } },
+	{ _shader_input_vector, 27, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x40 } },
+	{ _shader_input_vector, 28, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x41 } },
+	{ _shader_input_scalar, 29, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x42 } },
+	{ _shader_input_scalar, 30, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x43 } },
+	{ _shader_input_scalar, 31, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x44 } },
+	{ _shader_input_scalar, 32, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x45 } },
+	{ _shader_input_vector, 29, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x46 } },
+	{ _shader_input_vector, 30, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x47 } },
+	{ _shader_input_scalar, 33, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x48 } },
+	{ _shader_input_vector, 31, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x49 } },
+	{ _shader_input_vector, 32, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x4a } },
+	{ _shader_input_scalar, 34, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x4b } },
+	{ _shader_input_scalar, 35, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x4c } },
+	{ _shader_input_scalar, 36, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x4d } },
+	{ _shader_input_vector, 33, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x4e } },
+	{ _shader_input_vector, 34, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x4f } },
+	{ _shader_input_vector, 35, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 1, 0, 0, 1, 0, 0, 0, { 0x00, 0x00, 0x50 } },
+	{ _shader_input_switch, 6, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x51 } },
+	{ _shader_input_switch, 7, { 0x00, 0x00, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x52 } },
+	{ _shader_input_scalar, 37, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x53 } },
+	{ _shader_input_scalar, 38, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x54 } },
+	{ _shader_input_vector, 36, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x55 } },
+	{ _shader_input_vector, 37, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x56 } },
+	{ _shader_input_vector, 38, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x57 } },
+	{ _shader_input_vector, 39, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x58 } },
+	{ _shader_input_vector, 40, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 1, 0, 0, 0, 0, 0, { 0x00, 0x00, 0x59 } },
+	{ _shader_input_vector, 41, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 1, { 0x00, 0x00, 0x5a } },
+	{ _shader_input_scalar, 39, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 0, 0, 1, 0, 0, { 0x00, 0x00, 0x5b } },
+	{ _shader_input_scalar, 40, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x5c } },
+	{ _shader_input_scalar, 41, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x5d } },
+	{ _shader_input_scalar, 42, { 0x00, 0x01, 0x00, 0x00, 0x00 }, 0, 0, 1, 0, 0, 0, 0, { 0x00, 0x00, 0x00 } }
 };
 
 // Each bit selects an input key. extra_vector_mask marks the vector keys with extra set in the table, and
@@ -324,17 +325,46 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 		shader_submit_changed_pixel_constants(shader);
 }
 
+// Columns of the dependency table built below, in the order of the flags in s_shader_input_dependency.
+enum
+{
+	_shader_column_shader,
+	_shader_column_object,
+	_shader_column_light,
+	_shader_column_object_lighting,
+	_shader_column_view,
+	k_shader_dependency_column_count
+};
+
 // Collects the inputs that depend on the shader, view, light, object or object lighting in a mask for each.
 // A change of one of these can then mark all affected inputs without walking the table again.
 // @retail 0x167a0
 void shader_inputs_build_change_masks()
 {
 	// A row for each type of input, a column for each source that an input can depend on.
-	dword *tables[4][5] = {
+	dword *tables[_shader_input_switch + 1][k_shader_dependency_column_count] = {
 		{ 0, 0, 0, 0, 0 },
-		{ g_shader_input_change_masks.shader_scalar_mask, g_shader_input_change_masks.object_scalar_mask, g_shader_input_change_masks.light_scalar_mask, g_shader_input_change_masks.object_lighting_scalar_mask, g_shader_input_change_masks.view_scalar_mask },
-		{ g_shader_input_change_masks.shader_vector_mask, g_shader_input_change_masks.object_vector_mask, g_shader_input_change_masks.light_vector_mask, g_shader_input_change_masks.object_lighting_vector_mask, g_shader_input_change_masks.view_vector_mask },
-		{ &g_shader_input_change_masks.shader_switch_mask, &g_shader_input_change_masks.object_switch_mask, &g_shader_input_change_masks.light_switch_mask, &g_shader_input_change_masks.object_lighting_switch_mask, &g_shader_input_change_masks.view_switch_mask },
+		{
+			g_shader_input_change_masks.shader_scalar_mask,
+			g_shader_input_change_masks.object_scalar_mask,
+			g_shader_input_change_masks.light_scalar_mask,
+			g_shader_input_change_masks.object_lighting_scalar_mask,
+			g_shader_input_change_masks.view_scalar_mask
+		},
+		{
+			g_shader_input_change_masks.shader_vector_mask,
+			g_shader_input_change_masks.object_vector_mask,
+			g_shader_input_change_masks.light_vector_mask,
+			g_shader_input_change_masks.object_lighting_vector_mask,
+			g_shader_input_change_masks.view_vector_mask
+		},
+		{
+			&g_shader_input_change_masks.shader_switch_mask,
+			&g_shader_input_change_masks.object_switch_mask,
+			&g_shader_input_change_masks.light_switch_mask,
+			&g_shader_input_change_masks.object_lighting_switch_mask,
+			&g_shader_input_change_masks.view_switch_mask
+		},
 	};
 
 	memset(g_shader_input_change_masks.object_vector_mask, 0, sizeof(g_shader_input_change_masks.object_vector_mask));
@@ -358,15 +388,20 @@ void shader_inputs_build_change_masks()
 	for (long i = k_shader_input_dependency_count; i > 0; i--, entry++)
 	{
 		if (entry->depends_on_shader)
-			tables[entry->type][0][entry->key >> k_bit_vector_dword_shift] |= 1 << (entry->key & k_bit_vector_dword_mask);
+			tables[entry->type][_shader_column_shader][entry->key >> k_bit_vector_dword_shift] |=
+				1 << (entry->key & k_bit_vector_dword_mask);
 		if (entry->depends_on_object)
-			tables[entry->type][1][entry->key >> k_bit_vector_dword_shift] |= 1 << (entry->key & k_bit_vector_dword_mask);
+			tables[entry->type][_shader_column_object][entry->key >> k_bit_vector_dword_shift] |=
+				1 << (entry->key & k_bit_vector_dword_mask);
 		if (entry->depends_on_light)
-			tables[entry->type][2][entry->key >> k_bit_vector_dword_shift] |= 1 << (entry->key & k_bit_vector_dword_mask);
+			tables[entry->type][_shader_column_light][entry->key >> k_bit_vector_dword_shift] |=
+				1 << (entry->key & k_bit_vector_dword_mask);
 		if (entry->uses_object_lighting)
-			tables[entry->type][3][entry->key >> k_bit_vector_dword_shift] |= 1 << (entry->key & k_bit_vector_dword_mask);
+			tables[entry->type][_shader_column_object_lighting][entry->key >> k_bit_vector_dword_shift] |=
+				1 << (entry->key & k_bit_vector_dword_mask);
 		if (entry->depends_on_view)
-			tables[entry->type][4][entry->key >> k_bit_vector_dword_shift] |= 1 << (entry->key & k_bit_vector_dword_mask);
+			tables[entry->type][_shader_column_view][entry->key >> k_bit_vector_dword_shift] |=
+				1 << (entry->key & k_bit_vector_dword_mask);
 		if (entry->extra && entry->type == _shader_input_vector)
 			g_shader_input_change_masks.extra_vector_mask[entry->key >> k_bit_vector_dword_shift] |= 1 << (entry->key & k_bit_vector_dword_mask);
 	}
@@ -601,8 +636,9 @@ void shader_inputs_set_context(void *context)
 	}
 }
 
-// Evaluates a shader animation curve using an input from the context or frame time divided by the period.
-// The two names are string handles. With input_name zero, frame time replaces the sampled input.
+// Returns the animation curve's fraction from 0 to 1. The caller maps it to a scalar range or selects a color.
+// The two names are string handles. input_name selects an input from the context.
+// With input_name zero, frame time divided by the period replaces the sampled input.
 // range_name selects the blend between the two ranges of a curve that has both.
 // Time inputs need a curve header. Only periodic curves keep the whole cycles of the time input.
 // @retail 0x1b230
@@ -828,9 +864,11 @@ PRIVATE __forceinline real shader_curve_remap(s_function_data const *curve, real
 // A color target fills RGB. A scalar target fills one component after the selected wave is applied.
 // The color lookup defaults to white for missing data. Scalar targets and time inputs need a curve header.
 // @retail 0x1b580
-bool shader_animated_parameter_evaluate(long unused, s_shader_animated_parameter const *parameter, long component, long wave, real *out)
+bool shader_animated_parameter_evaluate(long unused_shader_address, s_shader_animated_parameter const *parameter,
+	long component, long wave, real *out)
 {
-	long const *unused_reference = &unused;
+	// Taking the address of the unused argument matches the original's code.
+	long const *unused_reference = &unused_shader_address;
 	(void)unused_reference;
 	s_function_data const *curve = &parameter->function;
 	real sample = shader_function_evaluate(curve, parameter->input_name, parameter->range_name, parameter->period);
@@ -976,18 +1014,20 @@ s_shader_device_state_parameter g_shader_texture_stage_parameter_table[11] = {
 	{ 0, 0, 0 }
 };
 
+#define k_packed_red_mask 0x00ff0000
+#define k_packed_green_mask 0x0000ff00
+#define k_packed_blue_mask 0x000000ff
+#define k_packed_alpha_mask 0xff000000
+
 // The channels that a pixel constant takes from a packed color, by bits 0 to 2 of s_shader_value_target::channels.
 // The first five select red, green, blue, alpha and RGB. The last three repeat red, green and blue.
-dword g_shader_color_channel_mask_table[8] = { 0x00ff0000, 0x0000ff00, 0x000000ff, 0xff000000,
-	0x00ffffff, 0x00ff0000, 0x0000ff00, 0x000000ff };
+dword g_shader_color_channel_mask_table[8] = {
+	k_packed_red_mask, k_packed_green_mask, k_packed_blue_mask, k_packed_alpha_mask,
+	k_pixel32_rgb_mask, k_packed_red_mask, k_packed_green_mask, k_packed_blue_mask };
 
 /* The two three-bit fields of s_shader_value_target::channels */
 #define SHADER_CHANNELS_COMPONENT(channels) ((channels) & 7)
 #define SHADER_CHANNELS_WAVE(channels) (((channels) >> 3) & 7)
-
-/* The three color bytes of a packed color, without its alpha */
-enum { k_packed_color_mask = 0xffffff };
-#define k_packed_alpha_mask 0xff000000
 
 /* Gives the range of parts that the pixel program is put together from. An empty range means the pass uses fixed
    combiner stages (the steps of a pixel program, shader_pass_records.h). Otherwise
@@ -1302,7 +1342,7 @@ void __stdcall shader_apply_input_render_states(s_render_reset_state *shader, s_
 					dword alpha = packed_shader_alpha(value);
 					dword old = 0;
 					D3DDevice_GetRenderState((D3DRENDERSTATETYPE)parameter->state, &old);
-					D3DDevice_SetRenderState((D3DRENDERSTATETYPE)parameter->state, alpha ^ ((old ^ alpha) & k_packed_color_mask));
+					D3DDevice_SetRenderState((D3DRENDERSTATETYPE)parameter->state, alpha ^ ((old ^ alpha) & k_pixel32_rgb_mask));
 				}
 				break;
 			case _shader_state_value_real: D3DDevice_SetRenderState((D3DRENDERSTATETYPE)parameter->state, *(dword *)&value); break;
@@ -1319,7 +1359,7 @@ void __stdcall shader_apply_input_render_states(s_render_reset_state *shader, s_
 			dword color = pack_color3f(shader->vectors + target->source);
 			dword old = 0;
 			D3DDevice_GetRenderState((D3DRENDERSTATETYPE)parameter->state, &old);
-			D3DDevice_SetRenderState((D3DRENDERSTATETYPE)parameter->state, (old & k_packed_alpha_mask) | (color & k_packed_color_mask));
+			D3DDevice_SetRenderState((D3DRENDERSTATETYPE)parameter->state, (old & k_packed_alpha_mask) | (color & k_pixel32_rgb_mask));
 		}
 	}
 }
@@ -1364,7 +1404,7 @@ void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader,
 					dword alpha = packed_shader_alpha(value);
 					dword previous;
 					D3DDevice_GetRenderState((D3DRENDERSTATETYPE)setting->state, &previous);
-					D3DDevice_SetRenderState((D3DRENDERSTATETYPE)setting->state, alpha ^ ((previous ^ alpha) & k_packed_color_mask));
+					D3DDevice_SetRenderState((D3DRENDERSTATETYPE)setting->state, alpha ^ ((previous ^ alpha) & k_pixel32_rgb_mask));
 				}
 				break;
 			case _shader_state_value_real: D3DDevice_SetRenderState((D3DRENDERSTATETYPE)setting->state, *(dword *)&value); break;
@@ -1384,7 +1424,7 @@ void __stdcall shader_apply_animated_render_states(s_render_reset_state *shader,
 			dword color = tag_function_get_packed_color((s_tag_data const *)curve, value);
 			dword previous;
 			D3DDevice_GetRenderState((D3DRENDERSTATETYPE)setting->state, &previous);
-			D3DDevice_SetRenderState((D3DRENDERSTATETYPE)setting->state, (previous & k_packed_alpha_mask) | (color & k_packed_color_mask));
+			D3DDevice_SetRenderState((D3DRENDERSTATETYPE)setting->state, (previous & k_packed_alpha_mask) | (color & k_pixel32_rgb_mask));
 		}
 		++target;
 	}
@@ -1411,7 +1451,7 @@ void __stdcall shader_apply_input_sampler_states(s_render_reset_state *shader, s
 					dword alpha = packed_shader_alpha(value);
 					dword old;
 					D3DDevice_GetTextureStageState(target->stage, (D3DTEXTURESTAGESTATETYPE)parameter->state, &old);
-					sampler_state_write(target->stage, (D3DTEXTURESTAGESTATETYPE)parameter->state, alpha ^ ((old ^ alpha) & k_packed_color_mask));
+					sampler_state_write(target->stage, (D3DTEXTURESTAGESTATETYPE)parameter->state, alpha ^ ((old ^ alpha) & k_pixel32_rgb_mask));
 				}
 				break;
 			case _shader_state_value_real:
@@ -1430,7 +1470,7 @@ void __stdcall shader_apply_input_sampler_states(s_render_reset_state *shader, s
 			dword color = pack_color3f(shader->vectors + target->source);
 			dword old;
 			D3DDevice_GetTextureStageState(target->stage, (D3DTEXTURESTAGESTATETYPE)parameter->state, &old);
-			sampler_state_write(target->stage, (D3DTEXTURESTAGESTATETYPE)parameter->state, (old & k_packed_alpha_mask) | (color & k_packed_color_mask));
+			sampler_state_write(target->stage, (D3DTEXTURESTAGESTATETYPE)parameter->state, (old & k_packed_alpha_mask) | (color & k_pixel32_rgb_mask));
 		}
 		++target;
 	}
@@ -1496,7 +1536,7 @@ void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader
 					dword alpha = packed_shader_alpha(value);
 					dword previous;
 					D3DDevice_GetTextureStageState(target->stage, (D3DTEXTURESTAGESTATETYPE)setting->state, &previous);
-					sampler_state_write(target->stage, (D3DTEXTURESTAGESTATETYPE)setting->state, alpha ^ ((previous ^ alpha) & k_packed_color_mask));
+					sampler_state_write(target->stage, (D3DTEXTURESTAGESTATETYPE)setting->state, alpha ^ ((previous ^ alpha) & k_pixel32_rgb_mask));
 				}
 				break;
 			case _shader_state_value_real: sampler_state_write(target->stage, (D3DTEXTURESTAGESTATETYPE)setting->state, *(dword *)&value); break;
@@ -1515,7 +1555,7 @@ void __stdcall shader_apply_animated_sampler_states(s_render_reset_state *shader
 			dword color = tag_function_get_packed_color((s_tag_data const *)curve, value);
 			dword previous;
 			D3DDevice_GetTextureStageState(target->stage, (D3DTEXTURESTAGESTATETYPE)setting->state, &previous);
-			sampler_state_write(target->stage, (D3DTEXTURESTAGESTATETYPE)setting->state, (previous & k_packed_alpha_mask) | (color & k_packed_color_mask));
+			sampler_state_write(target->stage, (D3DTEXTURESTAGESTATETYPE)setting->state, (previous & k_packed_alpha_mask) | (color & k_pixel32_rgb_mask));
 		}
 		++target;
 	}
@@ -1566,8 +1606,10 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 	}
 	else
 	{
-		// The program was put together from parts: only the chosen form of a part takes its colors, and its stages
-		// follow the ones before it.
+		// The program consists of parts. Skip colors for blocks that the part's switch does not select.
+		// Each part follows the preceding parts. remapping gives its first stage in the program.
+		// Add that first stage to the target's stage within the part. The final stage has its own
+		// constants and needs no adjustment.
 		s_shader_combiner_part const *parts = TABLE_ENTRY(s_shader_combiner_part, definition->combiner_parts, SHADER_RANGE_FIRST(part_range));
 		for (long i = 0; i < SHADER_RANGE_COUNT(*range); ++i)
 		{
@@ -1618,7 +1660,8 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 	}
 }
 
-/* The render states that hold the pixel constants of the eight regular stages, one state for each */
+/* Each of the eight regular stages has two pixel constants. The first eight render states
+   hold constant 0 for all stages. The next eight hold constant 1. */
 enum
 {
 	k_render_state_pixel_constant0 = 10,

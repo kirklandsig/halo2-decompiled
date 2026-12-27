@@ -415,9 +415,9 @@ PRIVATE byte const g_saved_game_image[k_saved_game_image_size] =
 	0x07, 0x19, 0xa4, 0x08, 0xf8, 0xff, 0xff, 0xff, 0x06, 0x19, 0xa5, 0x08, 0xeb, 0xff, 0xff, 0xff,
 };
 
-/* Writes the dashboard image into a game variant's save directory and returns whether that worked. Saves of
-   other types get no image and return true. The directory is the first field of a location and the only field
-   used here, so slot allocation passes its directory buffer directly. */
+/* Returns true if it writes and closes the dashboard image in a game variant's save directory or if the
+   save needs no image. Only variants get an image. The directory is the first field of a location and
+   the only field used here, so slot allocation passes its directory buffer directly. */
 // @retail 0x216f80
 bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location)
 {

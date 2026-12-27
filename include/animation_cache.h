@@ -34,7 +34,9 @@ CHECK_SIZE(s_cache_resource, 0x14);
 CHECK_OFFSET(s_cache_resource, block_index, 0xc);
 
 /* Each block has a load at the same index in g_animation_cache_loads. The done flag records completion.
-   The handle is NONE before the read starts and after animation_cache_load_wait clears it. */
+   The handle is NONE before the read starts and after animation_cache_load_wait clears it.
+   In both load and request records, the salt forms the high 16 bits of the pool handle.
+   A changed salt lets the pool recognize an old handle after it reuses a slot. */
 struct s_animation_cache_load
 {
 	short salt;

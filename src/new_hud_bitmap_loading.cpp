@@ -14,7 +14,7 @@
 // Requests the image for the current layout size and player style.
 // A missing image needs no texture. Only an unavailable requested texture returns false.
 // @retail 0x22af8d
-bool new_hud_bitmap_is_ready(long player_or_bitmap_index,
+bool new_hud_bitmap_is_ready(long local_player_index,
 	byte const *unused_status, s_new_hud_bitmap_widget const *widget)
 {
 	// The original keeps this parameter on the stack. Taking its address preserves that slot.
@@ -27,13 +27,13 @@ bool new_hud_bitmap_is_ready(long player_or_bitmap_index,
 		long height;
 		box2f bounds;
 		// Reuse the local player index for the selected bitmap.
-		new_hud_get_widget_bitmap(player_or_bitmap_index, widget, &player_or_bitmap_index,
+		new_hud_get_widget_bitmap(local_player_index, widget, &local_player_index,
 			&width, &height, &bounds);
-		if (player_or_bitmap_index != NONE)
+		if (local_player_index != NONE)
 		{
 			s_bitmap_tag *tag = g_tag_instances[widget->bitmap_tag & k_tag_index_mask].bitmap;
 			// The texture cache calls the same image record s_bitmap_data.
-			if (!bitmap_predict_texture((s_bitmap_data *)&tag->bitmaps[player_or_bitmap_index]))
+			if (!bitmap_predict_texture((s_bitmap_data *)&tag->bitmaps[local_player_index]))
 				result = false;
 		}
 	}

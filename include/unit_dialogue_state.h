@@ -56,8 +56,9 @@ enum
 
 /* A line for a unit to speak. unit_dialogue_start copies it over the current line without comparing priorities.
    unit_dialogue_can_start and the vocalization queue make that comparison first, but a sound that a unit
-   adopts skips it. Higher priority wins. Priorities 13 and 14 also win ties. A pain cry (12) waits for
-   listeners to hear a line of priority 10 or 11. Only 15 can speak after death. */
+   adopts skips it. Higher priority wins. Priorities 13 and 14 also win ties. A pain cry (12) can interrupt
+   a line of priority 10 or 11 only after the game notifies listeners of that line. Only 15 can speak
+   after death. */
 struct s_unit_dialogue_request
 {
 	short priority;

@@ -94,9 +94,10 @@ enum e_text_token
 	_text_token_qos_median_rtt = 0xe41a,
 	_text_token_qos_download_bandwidth = 0xe41b,
 	_text_token_qos_upload_bandwidth = 0xe41c,
-	_text_token_qos_maximum_machines = 0xe41d,
+	_text_token_qos_maximum_machines = 0xe41d,  /* Shows how many players the host can support. */
 	_text_token_qos_nat_type = 0xe41e,
 	_text_token_multiplayer_protocol = 0xe41f,
+	/* The driver is the user who opens the online menu. The target is the player the menu acts on. */
 	_text_token_driver_gamertag = 0xe420,
 	_text_token_driver_clan_name = 0xe421,
 	_text_token_hud_quantity = 0xe422,

@@ -196,7 +196,8 @@ void hud_update_action_prompt(long user_index)
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	// The shared respawn reason follows the local assignments in s_players_globals.
 	short respawn_block_reason = ((s_players_globals *)g_local_player_assignments)->respawn_block_reason;
-	// The user's interaction target is located by byte offset in the player controls to match the original's code.
+	// The user's s_player_control_action_state holds the interaction target in interaction_targets.reference.
+	// The HUD reaches it by byte offset to match the original's code.
 	s_target_candidate *candidate = (s_target_candidate *)((byte *)g_player_control_globals +
 		user_index * sizeof(s_player_control_view) + k_player_control_target_offset);
 

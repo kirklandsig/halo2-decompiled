@@ -277,10 +277,11 @@ CHECK_SIZE(s_pcn_source, sizeof(s_player_properties));
 CHECK_OFFSET(s_pcn_source, playlist_access_level, offsetof(s_player_properties, access_level));
 CHECK_SIZE(s_pgd_source, sizeof(s_game_results_player_view));
 CHECK_SIZE(s_ppr_source, sizeof(s_player_profile));
-CHECK_OFFSET(s_ppr_source, controller_settings, offsetof(s_player_profile, type_flags));
+CHECK_OFFSET(s_ppr_source, controller_settings, offsetof(s_player_profile, controller_flags));
 CHECK_SIZE(s_packed_clc, (int)k_packed_level_result_size);
 
-/* The next two make empty records, as packed_con_write and packed_pap_write do without a source. */
+/* Clear the controller settings and appearance records and give each its tags.
+   packed_con_write and packed_pap_write do the same when given no source. */
 static inline void packed_con_clear(s_packed_con *packed)
 {
 	memset(packed, 0, sizeof(s_packed_con));
@@ -462,7 +463,8 @@ static inline void packed_ppr_clear(s_packed_ppr *packed)
 	packed->end = 'eppr';
 }
 
-// Returns the profile fields of a player slot in upload order, or null for NONE.
+// Returns a view of the controller slot with its profile divided into the blocks the upload copies.
+// Returns null for NONE.
 inline s_result_profile_slot *local_profile_slot_get(long index)
 {
 	s_result_profile_slot *slot = NULL;

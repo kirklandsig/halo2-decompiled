@@ -247,7 +247,7 @@ void c_session_state_pre_game::enter(long previous_state, long data_size, long d
 	}
 	last_countdown_seconds = NONE;
 	countdown_tick_time = 0;
-	unknown1c = 0;
+	unused_pre_game_value = 0;
 }
 
 // Advances the party toward play and returns true when the host switches to in-game mode
@@ -503,7 +503,9 @@ void c_session_state_in_match::leave(long next_state)
 
 void network_session_host_renew_seed(c_network_game_session *session);
 
-// The match gets a new random seed before the countdown and keeps the game ID assigned at creation.
+// Prepares the match countdown and clears the record of the last host handoff attempt.
+// The host renews the random seed and clears any request to end the game.
+// The match keeps the game ID assigned at creation.
 // @retail 0x728b0
 void c_session_state_start_match::enter(long previous_state, long data_size, long data)
 {
@@ -990,7 +992,9 @@ bool c_session_state_pre_game::tick_start_countdown()
 	return false;
 }
 
-// The host gives each game a new ID and random seed and clears the previous roster and finish request.
+// Prepares a new game on the host in start-game mode.
+// Gives it a new ID and random seed and clears the previous roster and finish request.
+// A machine joining a game already in progress leaves these alone.
 // @retail 0x6e620
 void network_session_host_prepare_game(c_network_game_session *session)
 {
@@ -1115,8 +1119,9 @@ PRIVATE __forceinline void matchmaking_begin_hosting(c_session_state_matchmaking
 	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, unused_hosting_value)) = 0;
 }
 
-// The party starts hosting its own match. The wait for more players starts here and
-// restarts whenever the player count reaches a new high.
+// Switches the party to hosting mode and starts timing the attempt.
+// matchmaking_update_hosting creates the match. The wait for more players starts here
+// and restarts whenever the player count reaches a new high.
 // @retail 0x70c90
 void matchmaking_begin_hosting(c_session_state_matchmaking *state)
 {

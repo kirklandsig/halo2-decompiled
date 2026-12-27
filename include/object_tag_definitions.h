@@ -479,7 +479,8 @@ struct s_creature_definition
 	long effect_index;
 	byte unknown170[4];
 	long alternate_effect_index; /* Damage effect against a live shield. NONE keeps effect_index. */
-	/* Lethal damage picks a delay in seconds between these bounds. */
+	/* Lethal damage starts a destruction countdown if either bound is positive.
+	   The delay is a random number of seconds between the two bounds. */
 	real minimum_death_time;
 	real maximum_death_time;
 };

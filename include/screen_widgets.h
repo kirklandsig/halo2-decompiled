@@ -162,7 +162,8 @@ enum
 	k_text_no_shadow_flag = 1 << 2
 };
 
-/* The animations that a list's skin has for its rows. */
+/* A list's skin supplies its scroll arrows and the animations for its rows.
+   These indices select a row animation from the skin. */
 enum e_list_item_animation
 {
 	_list_item_gets_focus = 0,
@@ -564,7 +565,8 @@ public:
 	c_ui_text_base();
 	virtual ~c_ui_text_base() {}
 
-	/* Subclasses store the supplied string and return the address of their text buffer.
+	/* set_text stores the supplied string in the subclass's buffer.
+	   widget_get_text_buffer returns the address of that buffer.
 	   Both slots are pure virtual in the original table. */
 	virtual void set_text(word *string) {}
 	virtual word *widget_get_text_buffer() { return 0; }
@@ -674,7 +676,7 @@ public:
 	virtual void on_focus_lost() {}
 	virtual c_ui_text_base *widget_get_text_buffer() = 0;
 
-	/* Drawing requires both is_drawable and is_visible to be set and the animation delay to have elapsed. */
+	/* Returns true if is_drawable and is_visible are both set and the animation delay has elapsed. */
 	virtual bool can_render();
 
 	static void *operator new(unsigned int size)
@@ -710,7 +712,7 @@ public:
 	   any ancestors that lose focus receive a call to on_focus_lost. */
 	void set_focus(bool focus);
 
-	/* Only types from screen through tab bar can take focus. */
+	/* Returns true if the widget's type is in the range from screen through tab bar, inclusive. */
 	bool type_can_take_focus();
 
 	/* The z offset of the current animation. */
@@ -968,7 +970,8 @@ public:
 	   The title and subtitle use this index. */
 	short get_first_pane_animation_index();
 
-	/* Accept a defined screen ID only before on_loaded. Return true if accepted. */
+	/* Returns true if the screen accepts the new ID.
+	   The ID must have a definition and on_loaded must not have started. */
 	bool set_screen_id(long id);
 
 	/* Returns the entry at index in the screen definition's value block at block_index.
@@ -1032,9 +1035,11 @@ struct s_screen_layout
 };
 
 /* A menu list (_ui_widget_list) reuses its row widgets as the player scrolls through the records.
-   In ui_widget_base.h, c_widget views a 24-slot list with the slots rotated by eight.
-   Its slots 0 through 7 correspond to 16 through 23 here, and 8 through 23 to 0 through 15.
-   Some signatures differ, and slot 22 serves different purposes in different lists. */
+   In ui_widget_base.h, c_widget declares the virtual functions of a postgame list in a different order.
+   Its virtual table entries 0 through 7 correspond to entries 16 through 23 in the postgame list.
+   Entries 8 through 23 correspond to entries 0 through 15. Some signatures differ.
+   The base list ends at entry 21. The postgame list adds fill_row and handle_item at 22 and 23.
+   Other lists can use entry 22 for a different method, such as c_list_widget_with_items::get_items. */
 class c_ui_item_list : public c_ui_widget
 {
 public:
@@ -1078,8 +1083,8 @@ public:
 	/* A row counts as focused when any widget in it has focus. */
 	virtual bool focus_is_on_item(c_ui_widget *item);
 
-	/* The list's definition, which is the first list in the current pane, and the index of its skin. Without
-	   a definition these give NULL and skin zero. */
+	/* get_list_definition returns the first list definition in the current pane, or NULL if absent.
+	   get_skin_index returns that definition's skin index, or zero without a definition. */
 	s_list_definition *get_list_definition();
 	long get_skin_index();
 
@@ -1090,7 +1095,7 @@ public:
 	c_ui_widget *find_item(long datum);
 	c_ui_widget *get_focused_item();
 
-	/* The record of the row with focus, or NONE. */
+	/* Returns the record index of the focused row, or NONE if no row has focus or the row is empty. */
 	long get_focused_datum();
 
 	/* Keeps the focused row in place and fills its neighbors from the records on either
@@ -1106,8 +1111,9 @@ public:
 	/* Count children other than empty rows. */
 	long count_filled_items();
 
-	/* The record with this index in the list's pool. Only the low half of the index is used, without checking
-	   the salt that distinguishes successive records in the same slot. NONE or no pool gives NULL. */
+	/* Returns a pointer to the record in the list's pool, or NULL for NONE or a missing pool.
+	   Only the low half of the index selects the slot. The lookup does not check the salt
+	   that distinguishes successive records in the same slot. */
 	void *list_widget_get_datum(long datum);
 
 	s_record_pool *data;

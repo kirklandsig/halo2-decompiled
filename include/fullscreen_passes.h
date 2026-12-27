@@ -1,6 +1,7 @@
-/* Drawing a frame for one or more players. The renderer lights the models in each view, draws fog
+/* Draws a frame for one or more players. The renderer lights the models in each view, draws fog
    by depth and in moving sheets, copies the picture under the crosshair and blends screen transitions.
-   draw_all_views draws the frame. Each view also keeps its brightness measurements and tone curve. */
+   Start at draw_all_views. Each view keeps its brightness measurements and selects one of two
+   entries in the shared tone curve table. */
 
 #ifndef FULLSCREEN_PASSES_H
 #define FULLSCREEN_PASSES_H
@@ -25,7 +26,8 @@ struct s_sample_point
 	real weight[4];
 };
 
-/* Each player view keeps its current and smoothed brightness and its exposure curve. */
+/* Each player view keeps its current and smoothed brightness values.
+   The renderer uses them to build the exposure curve. */
 struct s_exposure_range
 {
 	real low, high, average;
@@ -196,6 +198,9 @@ bool __stdcall screen_transition_blur_begin(long context);
    With zero_simple_alpha this shader sends zero alpha to the blender. Blending is always on.
    zero_tinted_alpha sets the tinted shader's output alpha to zero. On the alternate target
    it also selects the alternate blend operation with either shader.
+   With inverse, the blender multiplies the source by the destination color and gives the
+   destination itself zero weight. In the tinted shader, inverse also applies the initial
+   and final transition fades.
    The optional rectangles give left, right, top and bottom in pixels. By default the whole image
    is centered on the 640 by 480 screen, shifted down by center_shift_y. Skips inactive transitions
    and nonpositive strengths, and caps strength at 1. The alternate target requires distortion. */

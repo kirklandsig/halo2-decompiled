@@ -363,8 +363,9 @@ inline bool unit_iterator_next(s_scripted_unit_iterator *iterator)
 	return iterator->unit != NULL;
 }
 
-/* Lists the seats of a living unit and of its variant children, the units that its model variant attaches
-   to it, and returns their number. */
+/* List up to maximum_count seats and return the number listed. Search the unit first, then the
+   children that its model variant attaches to it. A dead unit contributes no seats of its own,
+   but the search still visits its children. */
 inline long object_get_seats(long object_index, s_object_seat *seats, short maximum_count)
 {
 	short count = 0;
@@ -742,7 +743,8 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 			{
 				// Relative motion starts without the old parent or physics transform.
 				object_detach_by_type(unit_index);
-				// The test for _unit_physics_active_bit uses a bit field to match the original's code.
+				// Test the unit's physics_active field to see whether to remove it from the physics world.
+				// This local view of _unit_physics_active_bit uses a bit field to match the original's code.
 				struct s_physics_world_flags
 				{
 					byte unknown000[offsetof(s_object_common_datum, rigid_body_flags)];
@@ -757,7 +759,8 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 				object_change_velocities_and_wake(unit_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 				object_wake_with_parents(unit_index);
 
-				// The detached unit becomes visible again.
+				// Clear the hidden placement flag and add the unit to the map's clusters if needed.
+				// The separate visibility flag stays unchanged.
 				s_object_default_placement_view *placed = object_default_placement_get(unit_index);
 				placed->is_placement_hidden = false;
 				if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && g_object_globals->structure_loaded)
@@ -826,16 +829,17 @@ struct s_unit_placement_flags_view
 	word skips_physics_on_detach : 1;
 };
 
-/* Finds a unit's record by its object index, as UNIT_RECORD_AT does. */
+/* Look up an object by index through the same unit record view as UNIT_RECORD_AT.
+   The weapon lookups below use only definition_index, which all objects share. */
 inline s_unit_record *scripted_unit_get(long object_index)
 {
 	return ((s_unit_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].unit;
 }
 
-// Ends a script's control of the unit's animation. The unit returns to its model's animation graph and to
-// the idle pose for the weapons in both hands. If the release bit is set, a unit that played in the frame of an
-// attached object and has no parent goes back into the physics world. The always-active flag is cleared even if
-// it predates playback.
+// End the script's control of the unit's animation. Restore the model's animation graph and request
+// the idle pose for the primary weapon. Then restore the other hand's weapon animation if it has one.
+// If the release bit is set, a unit that played relative to an attached object and has no parent
+// goes back into the physics world. Clear the always-active flag even if it predates playback.
 // @retail 0x11b710
 void unit_end_scripted_animation(long unit_index, long mode_name)
 {

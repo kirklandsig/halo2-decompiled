@@ -106,7 +106,9 @@ enum
 	_player_text_joinable = 0xf000256,
 	_player_text_not_joinable = 0x13000257,
 
-	/* What the friend last did in the title, by s_friend_presence_status::state. It follows _player_text_last_title. */
+	/* These strings describe the friend's last activity by s_friend_presence_status::state.
+	   The player row has code to append one to _player_text_last_title, but that branch is unreachable.
+	   The earlier branch handles every recognized presence because recognition requires this title. */
 	_player_text_last_in_menus = 0x1200025e,
 	_player_text_last_unused_2 = 0x1600025f,
 	_player_text_last_unused_3 = 0x11000260,

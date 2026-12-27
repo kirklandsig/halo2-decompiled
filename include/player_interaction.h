@@ -110,7 +110,8 @@ bool __fastcall player_drop_hand_weapon(long player_index, bool primary);
    known cluster. With local_only, includes only players assigned to a local user. */
 void __fastcall players_add_visible_clusters(dword *bits, bool local_only);
 
-/* Returns true if the unit puts the weapon away or the client tries to ask the host to do so.
+/* Returns true if the unit accepts the request to put the weapon away or a distributed client
+   tries to send the request to the host. The weapon can still be in the hand when the call returns.
    The client returns true even if the unit is not under local control and no request goes out.
    Requires an occupied hand and permission to keep the weapon in inventory. */
 bool __fastcall player_put_away_hand_weapon(long player_index, bool primary);

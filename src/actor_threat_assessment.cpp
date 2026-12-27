@@ -1027,6 +1027,9 @@ void prop_update_strength_advantage(long actor_index, s_prop_datum *node, s_ai_p
 
 // Rate a position as 2 in the line of fire, 1 nearby or 0 outside.
 // The position must be within 30 horizontal degrees of the firing direction.
+// Project the horizontal displacement from the shooter onto the horizontal firing direction.
+// Travel that distance along the original firing direction. Measure the horizontal gap
+// and the height of the position relative to the resulting point.
 // A horizontal gap below 0.6 units and height between -0.5 and 0.9 give 2.
 // A gap below 1.1 and height between -0.8 and 1.2 give at least 1.
 // All bounds are strict. Other positions score 0.
@@ -1555,9 +1558,10 @@ bool object_has_pending_region_damage(long object_index, short *remaining_ticks_
 	return result;
 }
 
-// Rates how directly a prop faces the actor: 0 within 7 degrees or with its line of aim passing within 0.5
-// units, 1 within 25 degrees or 1.5 units, 2 within 60 degrees, 3 within 90, 4 facing away. direction points
-// from the actor to the prop.
+// Rate how directly a prop faces the actor. direction points from the actor to the prop.
+// Return 4 for an angle of 90 degrees or more. Otherwise return 0 for aim within 7 degrees
+// or passing within 0.5 units of the actor, 1 within 25 degrees or 1.5 units,
+// 2 for an angle under 60 degrees and 3 for the remaining angles.
 // @retail 0x264260
 long prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance)
 {

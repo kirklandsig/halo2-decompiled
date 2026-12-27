@@ -37,8 +37,8 @@ enum e_online_storage_owner
 
 struct _XUID;
 
-/* Reserves 40 KB through the shared memory stage, 1 KB for either online campaign stage and nothing
-   for either offline campaign stage. */
+/* Allocates the buffer for uploading game results. Its capacity is 40 KB through the shared memory
+   stage and 1 KB for either online campaign stage. Neither offline campaign stage gets a buffer. */
 void __stdcall online_result_upload_memory_initialize(long stage);
 
 /* Closes the connection and discards the upload buffer and pending data if a buffer exists. */

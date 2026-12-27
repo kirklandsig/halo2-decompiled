@@ -283,8 +283,9 @@ static inline long storage_facility(long kind)
 	}
 }
 
-/* Gets the e_online_storage_status for an error of a transfer. The game only sorts the service's codes into
-   these groups, so what each number means is unknown. online_file_task_finished sorts them the same way. */
+/* Maps a transfer error to an e_online_storage_status. Group 2 includes running out of memory.
+   What the other numbered codes mean and what each group represents are unknown.
+   online_file_task_finished sorts the errors the same way. */
 static __forceinline long storage_error(HRESULT error)
 {
 	switch (error)

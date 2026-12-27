@@ -212,7 +212,8 @@ done:
 	return result;
 }
 
-// Requests aim and fire while the target is seen or still in the grace period after loss of sight.
+// Request aim and fire while the actor perceives the target or has just lost it.
+// The test uses the target's perception state, which can also come from shared awareness.
 // @retail 0x1bf360
 void __stdcall actor_behavior_cover_wait_control(long actor_index, s_slot *slot)
 {

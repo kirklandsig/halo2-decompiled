@@ -235,7 +235,8 @@ CHECK_SIZE(s_target_search_slot, sizeof(s_slot));
 CHECK_OFFSET(s_target_search_slot, prop_ref_index, 0x18);
 
 /* The command script keeps two flags here. An interrupted script can resume unless finished is set.
-   While its child is active, the script waits for that behavior to finish before stepping again. */
+   The script waits while its child is eligible, running and asks to continue.
+   Otherwise it takes the next script step. */
 struct s_command_script_behavior_state
 {
 	s_slot_header header;

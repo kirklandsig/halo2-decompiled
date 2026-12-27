@@ -786,8 +786,9 @@ PRIVATE inline real read_impact_scale(s_bitstream *stream)
 	return result;
 }
 
+// Returns the projectile's definition index from the scenario's list.
 // Reads the nine bits written by scenario_definition_index_encode. Zero or a position
-// outside the scenario's list gives NONE.
+// outside the list gives NONE.
 PRIVATE __forceinline long read_impact_definition(s_bitstream *stream)
 {
 	long result = NONE;
@@ -803,7 +804,8 @@ PRIVATE __forceinline long read_impact_definition(s_bitstream *stream)
 	return result;
 }
 
-// Writes a hit on the world: the projectile's tag, two scales, the direction, the place, the normal and the material.
+// Writes a projectile hit on the world. The projectile's tag comes first, followed by the effect scale
+// and the target's remaining vitality, then the direction, impact point, surface normal and material.
 // @retail 0xa18c0
 void c_projectile_impact_effect_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {

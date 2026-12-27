@@ -31,10 +31,12 @@ CHECK_OFFSET(s_aim_assist_weapon_limits, flags, 0x14);
 struct s_aim_target;
 struct s_unit_aim_target;
 
-/* Chooses the aim target of a local player in a first person or following view. turn_rates gets the yaw
-   and pitch rates, in radians per second, that keep the view on the moving target, and in k how
-   strongly to apply them. Start with no target and zero rates. A target can affect the turn rates
-   even if both weapon scores are zero and no object is returned. Mouse aiming sets k to zero. */
+/* Chooses the aim target of a local player in a first person or following view.
+   The function first clears the target indices, scores, flags and turn rates.
+   turn_rates gets the yaw and pitch rates in radians per second that keep the view on
+   the moving target. Its k component gives the strength of the assistance. A target can
+   affect the turn rates even if both weapon scores are zero and no object is returned.
+   Mouse aiming sets k to zero. */
 void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target, vector3f *turn_rates);
 
 /* Adjusts the shot direction and returns true for a full weapon score without seat cone clipping

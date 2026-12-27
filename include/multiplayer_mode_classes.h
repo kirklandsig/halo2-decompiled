@@ -44,7 +44,8 @@ public:
 	virtual void on_player_at_objective(long player_index, long object_index) {}
 	virtual void update() {}
 
-	/* The default speed multiplier is 1. A mode can slow an objective carrier. */
+	/* Return the player's target movement speed as a multiple of normal speed.
+	   The default is 1. A mode can slow down or speed up an objective carrier. */
 	virtual real get_player_speed_multiplier(long player_index);
 	virtual long get_objective_top_scorer(long object_index);
 	virtual void on_objective_registered(long object_index) {}
@@ -67,7 +68,7 @@ public:
 	/* Return the event to announce, or NONE to use the usual kill announcement. */
 	virtual long get_kill_event(long attacker_index, long victim_index, bool kill_uncredited);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
-	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
+	virtual bool meets_objective_conditions(long player_index, long spawn_zone_address) { return true; }
 
 	/* Return true if the game mode accepts the selector.
 	   Slayer and Juggernaut accept 1. Capture the Flag and Assault accept 0.

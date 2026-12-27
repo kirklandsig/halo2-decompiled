@@ -4,6 +4,7 @@
 // oddball_update_ball is one tick of a ball's life. c_ball_possession_engine::update in game_engine_defaults.cpp
 // calls it for each ball with a home marker, or oddball_spawn_ball if the ball is missing. That file also starts a
 // ball's scoring timer on pickup and stops it on drop. Each ball has its own objective slot.
+// Its weapon tag, the definition stored in the map, identifies the item as a ball.
 
 #include "object_placement_data.h"
 #include "object_datum.h"
@@ -45,7 +46,7 @@ enum
 	_spawn_ball_second = 6,
 	_oddball_event_spawned = 1,
 	_oddball_event_returned = 4,
-	_oddball_event_five_points = 5,
+	_oddball_event_five_possession_intervals = 5,
 	_statistic_ball_time = 0x17
 };
 
@@ -273,7 +274,7 @@ void __stdcall oddball_update_ball(long ball_index)
 						s_event event;
 
 						game_engine_event_initialize_inline(&event, _game_event_group_oddball,
-							_oddball_event_five_points);
+							_oddball_event_five_possession_intervals);
 						game_engine_event_set_cause_player(entry->carrier_player_index, &event);
 						game_engine_event_send(&event);
 					}

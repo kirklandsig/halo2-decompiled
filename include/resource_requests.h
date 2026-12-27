@@ -13,10 +13,11 @@
 enum e_predicted_resource_mode
 {
 	_predicted_resources_all = 0,
-	/* Skip ordinary and lightmap bitmaps. Use only the first detail level of each model permutation. */
+	/* Skip ordinary and lightmap bitmaps. Use only the first detail level of each version
+	   of each model region. Each version is called a permutation. */
 	_predicted_resources_without_bitmaps = 1,
 	/* Request ordinary textures at full size and raised priority without waiting. Other requests still run. */
-	_predicted_resources_textures_only_predicted = 2,
+	_predicted_resources_prioritize_textures = 2,
 	/* Skip structure instance geometry but still request its lighting. */
 	_predicted_resources_without_instances = 3,
 };
@@ -71,9 +72,10 @@ void camera_observer_cameras_reset_all(void);
 void __fastcall geometry_part_list_find_index(
 	long strip_index, s_geometry_part_list const *list, long *zero_out, long *part_index, long *part_offset);
 
-/* Requests the resources that a tag's list predicts and returns true if they are all ready. Ordinary textures do not
-   affect the result. Geometry counts as ready only if already linked to a cache block. For sound, checks the first
-   chunk of each permutation without starting a read. Processes the whole list in any case. */
+/* Requests the resources that a tag's list predicts and returns true if all resources that count toward
+   the result are ready. Ordinary textures do not count. Geometry counts as ready only if already linked
+   to a cache block. For sound, checks the first chunk of each variation, called a permutation, without
+   starting a read. Processes the whole list in any case. */
 bool __fastcall predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
 /* Requests the cluster's list without instance geometry, or just one instance definition's geometry.

@@ -144,7 +144,7 @@ public:
 	   During play, NONE for either index skips the restrictions against picking up friendly flags,
 	   opposing bombs and planted bombs. Outside play the result is always false. */
 	virtual bool can_pick_up_objective(long player_index, long object_index);
-	/* Returns a friendly flag or an opposing bomb when a player touches it away from home.
+	/* Sends a friendly flag or an opposing bomb home when a player touches it away from home.
 	   If touch return is off, the player can receive a warning instead. Ignores neutral items. */
 	virtual void on_player_at_objective(long player_index, long objective_object_index);
 	/* Advances item timers and checks overtime. If the sole defending team has no players left,
@@ -176,9 +176,9 @@ public:
 	/* Returns the announcement event for a credited kill of a flag or bomb carrier.
 	   Returns NONE for any other death. */
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited);
-	/* Returns true if the spawn point's applicable home or away conditions allow the spawn.
+	/* Returns true if the spawn zone's applicable home or away conditions allow the spawn.
 	   Checks the team's item or the sole defender's item. A missing item passes the test. */
-	virtual bool meets_objective_conditions(long player_index, long query_address);
+	virtual bool meets_objective_conditions(long player_index, long spawn_zone_address);
 	/* Returns true only for selector zero. The purpose of the selector is unknown. */
 	virtual bool accepts_selector(long selector);
 	/* Returns true if the player has the requested bonus. The variant controls camouflage,
@@ -190,9 +190,13 @@ public:
 	virtual long get_player_status_message(long player_index, byte *allow_shared_message);
 
 	virtual long get_simulation_entity_type() { return _simulation_entity_ctf_globals; }
-	/* The new host checks each item slot and marks carried or displaced items as away from home. */
+	/* Repairs the objective state when this machine becomes the host.
+	   Removes duplicate and inactive items, creates missing items and marks carried
+	   or displaced items as away from home. */
 	virtual void on_authority_transfer();
-	/* Starts a client update with no active timers or planters. All three calls ignore state_size. */
+	/* Initializes a client update with no active timers or planters.
+	   The caller must supply a full s_ctf_globals_update through the pointer to its
+	   shared settings. All three calls ignore state_size. */
 	virtual void initialize_mode_state(long state_size, s_engine_settings *update_address);
 	/* Copies the requested match and objective fields into the client's update.
 	   Replaces the input mask with a mask of the requested fields that changed. */

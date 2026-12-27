@@ -1,4 +1,6 @@
-/* A sphere built from a physics description has one support vertex at its local origin. */
+/* A sphere built from a physics description stores its radius separately from its one vertex.
+   A support query asks for the vertex farthest in a given direction. For this sphere,
+   every direction gives the local origin. */
 
 #ifndef HAVOK_ALLOCATED_SPHERE_H
 #define HAVOK_ALLOCATED_SPHERE_H

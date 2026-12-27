@@ -367,8 +367,8 @@ bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long 
 	return result;
 }
 
-/* Returns true if playback has not started, is paused or has ended. This is the same test as
-   animation_channel_is_stopped, written out to match the original's code. */
+/* Returns true if playback is disabled, paused or ended. A start delay alone does not count.
+   This is the same test as animation_channel_is_stopped, written out to match the original's code. */
 PRIVATE inline long channel_stopped(c_animation_channel const *channel)
 {
 	long playing = (channel->flags & k_channel_plays_flag) && !(channel->status_flags & k_channel_stands_still_mask);
@@ -394,10 +394,11 @@ bool unit_animation_state_finished(s_animation_state *state)
 	return result;
 }
 
-/* Returns true if it fills in the times in ticks and the requested movement sums to the primary event
-   and to the end of an animation. Tries an overlay in the current stance if the base lookup fails.
-   Without a primary event, event_ticks is NONE and event_distance is zero. A missing clip or an
-   unfinished awake countdown leaves the outputs alone. */
+/* Returns true if it gets the times in ticks to the primary event and to the end of an animation.
+   Both tick outputs are required. Either distance pointer can be null. Each requested distance sums
+   movement values up to the corresponding time. Tries an overlay in the current stance if the base
+   lookup fails. Without a primary event, event_ticks is NONE and event_distance is zero.
+   A missing clip or an unfinished awake countdown returns false and leaves the outputs alone. */
 // @retail 0x10fa80
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *event_distance,
 	short *duration_ticks, real *total_distance)

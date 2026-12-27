@@ -1617,9 +1617,11 @@ bool s_animation_state::overlay_play_for_class(c_animation_channel *channel, dwo
 	return result;
 }
 
-/* Repeats the channel's lookup after a mode or weapon change and returns true if it keeps the
-   same clip or starts a replacement. The source kind selects the lookup. The same clip keeps
-   its playback position. A failed lookup or start clears the channel. */
+/* Looks up the channel's clip after a mode or weapon change and returns true if it keeps
+   the same clip or starts a replacement. The source kind selects the lookup. A clip started
+   by name now uses that name as a set. The same clip keeps its playback position.
+   A failed lookup or start clears the channel. Indexed clips, transitions and clips without
+   a source kind also clear because they have no lookup here. */
 // @retail 0x1cb230
 bool s_animation_state::channel_refresh(c_animation_channel *channel, long weapon_class, long weapon_type)
 {
@@ -1762,9 +1764,9 @@ enum
 };
 
 // Each entry gives the next hit variant or hit side to try. The node that takes damage supplies
-// the variant index. An unspecified variant starts at zero. For example, variant 4 falls back
-// to 3, then 1, then 0. The chain 0, 2, 1 repeats, so the search limits the number of tries.
-// Side order follows unit_object_type.cpp.
+// the variant index. The caller must supply a valid index and uses zero for an unspecified
+// variant. For example, variant 4 falls back to 3, then 1, then 0. The chain 0, 2, 1 repeats,
+// so the search limits the number of tries. Side order follows unit_object_type.cpp.
 short g_animation_index_fallback_table[k_hit_variant_count] =
 {
 	2, 0, 1, 1, 3, 0, 5, 1, 7, 0, 9

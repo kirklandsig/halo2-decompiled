@@ -255,8 +255,9 @@ long link_connection_get_reliable_pending(s_link_connection *connection)
 	return result;
 }
 
-/* Returns the space left in the 128-packet window. The observer limits the send rate as the window fills. The
-   space counts from the highest acknowledged sequence, even if earlier packets are still pending. */
+/* Returns 128 minus the gap between the newest send and the highest acknowledged sequence.
+   The observer uses this count to limit the send rate. Earlier packets can still be pending,
+   so the stream can run out of slots before this count reaches zero. */
 // @retail 0x89030
 long link_connection_get_reliable_window(s_link_connection *connection)
 {

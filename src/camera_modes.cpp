@@ -88,7 +88,7 @@ struct s_camera_defaults
 	real follow_transition_time;
 };
 
-/* How long the camera stays with a unit that falls to its death before the spectator goes on. */
+/* Initial time in seconds on the spectator's target timer for a fatal fall. */
 #define k_fall_observer_seconds 2.0f
 
 // Gives a local player's camera a new update routine. With use_defaults the transition lasts as long as the
@@ -318,8 +318,9 @@ void camera_update_player_mode(long local_index, bool reset)
 	}
 }
 
-// Lets the local player watch the unit fall to its death. The spectator tries to switch targets
-// after two seconds, even in multiplayer.
+// Lets the local player watch the unit fall to its death. Sets the spectator's target timer to
+// two seconds, even in multiplayer. The target can change sooner. Pausing stops the automatic
+// switch when the timer runs out.
 // @retail 0x155b60
 void camera_start_fall_observer(long unit_index)
 {
@@ -327,6 +328,7 @@ void camera_start_fall_observer(long unit_index)
 	long owner = unit ? unit->controlling_player : NONE;
 	if (owner != NONE)
 	{
+		// The original looks up the unit again to get the player slot.
 		unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
 		long player_index = NONE;
 		if (unit)
@@ -477,6 +479,7 @@ void camera_modes_reset(void)
 			entry->initialized[0] = 1;
 		}
 	}
+	// The original takes both field addresses before clearing the scripted view.
 	short *mode = (short *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_storage, mode));
 	long *object =
 		(long *)((byte *)g_camera_scripting_globals + offsetof(s_camera_scripting_storage, object_index));
@@ -562,6 +565,7 @@ void camera_modes_update(real elapsed)
 						goto command_ready;
 					}
 				}
+				// The update routines share this calling convention but use different members of entry->state.
 				((void (__stdcall *)(void *, void *, s_observer_command *))entry->proc)(
 					&entry->state, &input, &command);
 			}

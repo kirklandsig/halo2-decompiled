@@ -221,9 +221,10 @@ void objects_match_baked_lighting(void)
 		object_match_baked_lighting(state.iterator.object_index);
 }
 
-// Gets the object's render and collision model indices and reports whether the lightmap lookup can proceed.
-// If both models exist, it gives both indices even when the render model lacks light transfer data or
-// section triangles.
+// Gets the object's render and collision model indices and returns true if both models exist and the
+// render model has light transfer data and section triangles. These let the game look up the lighting
+// at a triangle hit by a collision trace. If either model is missing, both outputs stay unchanged.
+// If both exist, the function writes both indices even when it returns false.
 // @retail 0xbf9a0
 bool object_get_lightmap_models(long object_index, long *render_index, long *collision_model_index)
 {

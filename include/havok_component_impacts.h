@@ -9,19 +9,23 @@ struct s_havok_component;
 struct s_impact_data;
 
 /* Returns the first matching impact index or NONE.
-   Shared sounds match by material pair. Other impacts also need the same component pair, friction
-   point and shape type. Bipeds must be using their physics model. With check_position the points must
+   A vehicle's friction points, such as its wheels, can share a sound for a pair of materials.
+   The contact and impact must agree on whether they use a shared sound. For a shared sound,
+   the material pair must match. Other impacts also need the same component pair, friction point
+   and shape type. Bipeds must be using their physics model. With check_position the points must
    be less than 0.5 world units apart, or less than 4 apart with a normal dot product above about 0.525. */
 long __fastcall havok_component_impact_find(
 	s_havok_component *component, s_impact_data const *contact, bool check_position);
 
 /* Tries to make room for an impact and returns true if both the component list and global pool
    have room after any deletion. Returns false if the body cannot record impacts. NONE skips that test.
-   A full list loses the last entry in list order whose priority exceeds maximum_camera_distance_squared.
+   A full list loses the last entry in list order whose priority exceeds replacement_priority_threshold.
    If only the pool is full, the same test applies to its last sorted slot.
-   Priority starts as the squared distance to the nearest local camera. The impact update
-   multiplies it by 1.5 for an impact with sounds or effects. */
+   Some callers raise the threshold by 10% above the new impact's squared camera distance.
+   Priority starts as the squared distance to the nearest local camera, capped at 25000000.
+   With no local camera it starts at that limit. The impact update multiplies it by 1.5 for
+   an impact with sounds or effects. */
 bool __fastcall havok_component_impact_make_room(
-	long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared);
+	long rigid_body_index, s_havok_component *component, real replacement_priority_threshold);
 
 #endif

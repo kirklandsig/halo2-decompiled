@@ -76,7 +76,7 @@ struct s_shader_input_state
 	byte unknown_485a45[2];  /* the second byte is g_object_shadows_rendering */
 	byte shadow_border_mode;  /* set by light_shadow_set_constants */
 	/* g_shader_input_context and g_render_model_transform_table lie in this range. */
-	byte unknown184[0x485a60 - 0x485a48];
+	byte shader_context_and_transform_storage[0x485a60 - 0x485a48];
 	long bitmap_index;  /* bitmap within the current lightmap's bitmap tag, or NONE */
 	long secondary_color_mode;
 	long material_switch;

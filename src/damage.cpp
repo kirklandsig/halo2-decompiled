@@ -1,15 +1,18 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Applies hits and blasts to objects, from armor and shields through body vitality and damage to riders.
-   A region is a part of a model that can take damage in stages. A stage can change which version
-   of the region is visible (its permutation). Breaking a constraint (a physics joint) can detach
-   whole groups of regions.
+   A damage region takes damage in stages. A model region is a visible part of the object.
+   A stage can change which version of a model region is visible (its permutation).
+   Breaking a constraint (a physics joint) can detach whole groups of model regions.
    Hits enter at damage_apply_to_object and blasts at damage_apply_in_radius. object_advance_timers
    handles recharge, delayed destruction and pending deaths. object_heal and object_start_shield_overcharge
-   restore health and charge shields. object_get_damage_owner finds who gets credit for a hit. */
+   restore health and charge shields. object_get_damage_owner finds who gets credit for a hit.
+   In a network game the host decides the outcome. A distributed client plays local effects
+   and receives damage reports and region changes from the host. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
 #include "object_region_choices.h"
+#include "object_drawing_state.h"
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
 #include "layout_checks.h"
@@ -67,7 +70,8 @@
 #include "port_differences.h"
 
 // Object slots and tag entries hold untyped data. The casts below select the record for each kind.
-// object_get_damage_info returns the address of the model's damage settings as a long.
+// object_get_damage_info and character_vitality_settings_get return record addresses as longs.
+// Effects and damage use the same layout for the player, object and team credited with a hit.
 #define DAMAGE_OBJECT(index) ((s_damage_object *)OBJECT_DATUM_AT(index))
 // Type tests read the slot header each time, even when the object itself is already at hand.
 #define DAMAGE_OBJECT_TYPE_FLAG(index) \
@@ -166,13 +170,6 @@ enum
 	_blast_ray_down,
 	k_blast_ray_count
 };
-
-struct s_damage_vehicle
-{
-	byte unknown00[0x352];
-	word damage_flags;
-};
-CHECK_OFFSET(s_damage_vehicle, damage_flags, 0x352);
 
 template <typename t_element>
 struct s_tag_block_of
@@ -337,9 +334,10 @@ struct s_damage_region_accumulator
 	dword flags;
 };
 
+/* The hit calculation uses the part of s_damage_definition beginning at side_effect. */
 struct s_damage_effect_tag
 {
-	byte unknown00[0x10];
+	byte unknown00[offsetof(s_damage_definition, side_effect)];
 	s_damage_effect_definition definition;
 };
 CHECK_SIZE(s_damage_region_accumulator, 0x34);
@@ -410,18 +408,8 @@ struct s_damage_node
 CHECK_SIZE(s_damage_node, 0x10);
 
 
-struct s_object;
-
-/* damage_check_creature_hit checks bit 1 of the tag flags for creatures. */
-struct s_damage_object_definition
-{
-	byte unknown00[0xbc];
-	struct
-	{
-		dword unknown0 : 1;
-		dword takes_creature_only_damage : 1;
-	} flags;
-};
+/* In s_creature_definition, this flag admits hits with k_hit_rule_creatures_only. */
+enum { k_creature_accepts_creature_only_damage = 1 << 1 };
 
 #ifndef CEILING
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
@@ -931,8 +919,8 @@ bool damage_check_creature_hit(long object_index, s_damage_event const *event, b
 	{
 		*eligible = result;
 		if (((1 << object->type) & k_object_creature_flag) &&
-			TEST_FIELD_BIT(((s_damage_object_definition *)
-				g_tag_instances[object->tag_index & k_tag_index_mask].bytes)->flags.takes_creature_only_damage) &&
+			TEST_FIELD_BIT(((s_creature_definition *)
+				g_tag_instances[object->tag_index & k_tag_index_mask].bytes)->flags & k_creature_accepts_creature_only_damage) &&
 			object_index != event->owner.object_index)
 		{
 			real chance = game_get_campaign_modifier(_campaign_creature_survival);
@@ -1574,6 +1562,7 @@ real damage_apply_body_resistance(long object_index, s_damage_region_accumulator
 
 	if (global_material_get(event->material_index.m_index))
 	{
+		// The short-index lookup returns bytes. Both armor groups come from the same material.
 		s_global_material *material_a = (s_global_material *)global_material_get(event->material_index.m_index);
 		s_global_material *material_b = (s_global_material *)global_material_get(event->material_index.m_index);
 
@@ -1653,7 +1642,7 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 	state->damage_level = k_full_damage_level;
 }
 
-/* Returns true if the stage advances its model region to a later damage state or has no valid model region.
+/* Returns true if the stage can advance its model region to a later damage state or has no valid model region.
    A valid region at or beyond the requested state blocks the stage. */
 // @retail 0xd9f70
 bool damage_permutation_can_advance_state(long region_index, long permutation_index, s_damage_info *info, long object_index)
@@ -1702,7 +1691,7 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 		bool ignore_difficulty = definition->category == _damage_category_ignore_difficulty;
 		real maximum_shield = object_shield_capacity(object_index, ignore_difficulty);
 		real inverse_maximum_shield = maximum_shield > 0.0f ? 1.0f / maximum_shield : 0.0f;
-		s_global_material *material = (s_global_material *)global_material_get_by_index(accumulator->vitality_settings->shield_material_index);
+		s_global_material *material = global_material_get_by_index(accumulator->vitality_settings->shield_material_index);
 		real multiplier = 1.0f;
 
 		// Inside the bypass radius the body keeps its original damage.
@@ -2301,7 +2290,8 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			damage_source);
 	}
 
-	// Copy the combat restrictions. A stage with k_damage_stage_select sets a flag in the accumulator.
+	// Copy the combat restrictions. Stage flag 0x8 sets bit 2 of ai_combat_flags.
+	// Its effect is unknown. A stage with k_damage_stage_select sets a flag in the accumulator.
 	// Later stages can require that flag or be excluded by it.
 	if (permutation->flags & k_damage_stage_restrict_melee)
 		byte_flags_set(&object->ai_combat_flags, _unit_restrict_melee_bit, true);
@@ -2359,10 +2349,11 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			projectile_trigger_explosion(object_index, false, 0.0f);
 	}
 
-	// Copy the vehicle restrictions into their own word.
+	// Copy stage flags 0x400 through 0x2000 into bits 0 through 3 of the vehicle's damage flags.
+	// Their effects are unknown. Bits 4 and 5 reduce acceleration.
 	if (DAMAGE_OBJECT_TYPE_FLAG(object_index) & k_object_vehicle_flag)
 	{
-		s_damage_vehicle *vehicle = (s_damage_vehicle *)DAMAGE_OBJECT(object_index);
+		s_vehicle_record *vehicle = (s_vehicle_record *)DAMAGE_OBJECT(object_index);
 
 		if (permutation->flags & k_damage_stage_vehicle_bit_0)
 			word_flags_set(&vehicle->damage_flags, _vehicle_damage_0_bit, true);
@@ -2570,9 +2561,9 @@ PRIVATE inline bool damage_teams_hostile(short team_a, short team_b)
 	return result;
 }
 
-/* Interpolates between minimum and randomly rolled damage, then applies event, actor and game modifiers.
+/* Returns the damage after blending a random roll with the minimum and applying event, actor and game modifiers.
    In campaign, *is_campaign_enemy_attacker marks damage from a team hostile to team 1 that receives the difficulty factor.
-   The definition pointer starts at +0x10 in the damage tag. Zero multiplayer scale clears shield bypass. */
+   The definition starts at side_effect in the damage tag. Zero multiplayer scale clears shield bypass. */
 // @retail 0xd9b60
 real damage_calculate_base_amount(s_damage_event *event, byte const *definition_bytes, long object_index,
 	bool *is_campaign_enemy_attacker)
@@ -2845,7 +2836,8 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 				pushable = !((((s_unit_record *)object)->state_flags >> _unit_ignore_reaction_bit) & 1);
 			if (pushable)
 			{
-				bool large = report->scale > k_large_item_hit_threshold && (definition->hit_rules & k_hit_rule_penetrate_protection);
+				bool can_trigger_item_detonation = report->scale > k_large_item_hit_threshold &&
+					(definition->hit_rules & k_hit_rule_penetrate_protection);
 				vector3f impulse;
 				vector3f lifted_impulse;
 				vector3f thrown_impulse;
@@ -2888,7 +2880,7 @@ void damage_apply_aftermath(s_damage_report const *report, long object_index)
 					case _object_kind_weapon:
 					case _object_kind_equipment:
 					case _object_kind_garbage:
-						item_apply_impulse(&thrown_impulse, object_index, large);
+						item_apply_impulse(&thrown_impulse, object_index, can_trigger_item_detonation);
 						break;
 					case _object_kind_biped:
 						biped_apply_damage_impulse(object_index, &thrown_impulse);
@@ -3010,8 +3002,8 @@ void __stdcall damage_distribute_across_markers(s_damage_event *event, real forw
 			if (global_material_get(event->material_index.m_index))
 			{
 				amount = damage_get_armor_multiplier(definition->damage_group, definition->damage_group_b,
-					((s_global_material *)global_material_get_by_index(event->material_index))->armor_group,
-					((s_global_material *)global_material_get_by_index(event->material_index))->armor_group_b) * amount;
+					global_material_get_by_index(event->material_index)->armor_group,
+					global_material_get_by_index(event->material_index)->armor_group_b) * amount;
 			}
 			if (amount > 0.0f)
 			{
@@ -3078,7 +3070,10 @@ enum
    Direct hits start at the outermost carrier and pass the remaining damage down to the target.
    Blasts, explicit kill requests and hits passed to riders skip carriers.
    The node, region and material indices refer to the original target and may be NONE.
-   The impact normal is optional. The hit updates the event and can consume its shot identifier. */
+   The impact normal is optional. The hit material selects the damage region.
+   Without a hit material, the model supplies the default region. The supplied region index
+   and impact normal are stored in the accumulator but do not select the damage region.
+   The hit updates the event and can consume its shot identifier. */
 // @retail 0xd7b80
 void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, short node_index, short hit_region_index,
 	short model_material_index,
@@ -3154,9 +3149,9 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 
 			// The node selects the reaction. Only the original target has a hit material.
 			accumulator.vitality_settings = info;
-			if (node_index >= 0 && node_index < info->node_count)
+			if (node_index >= 0 && node_index < info->node_reaction_count)
 				accumulator.reaction_animation_index =
-					TABLE_ENTRY(s_damage_node, info->nodes, node_index)->reaction_animation_index;
+					TABLE_ENTRY(s_damage_node, info->node_reactions, node_index)->reaction_animation_index;
 			if (current_index == object_index)
 			{
 				if (model_material_index == NONE)
@@ -3723,7 +3718,7 @@ void object_restore_damage_state(long object_index)
 				{
 					states[i].destroyed_permutations = 0;
 					if (region->restored_part_index != NONE)
-						object_region_change_damage_state(object_index, region->restored_part_index, 0, true);
+						object_region_change_damage_state(object_index, region->restored_part_index, k_default_region_damage_state, true);
 				}
 			}
 		}
@@ -4432,8 +4427,8 @@ void __stdcall damage_apply_constraint_changes(long object_index, short break_ma
 
 						current_permutations[i] = NONE;
 						region->variant_permutation_index = NONE;
-						region->damage_state = 0;
-						region->state_flags = 0;
+						region->damage_state = k_default_region_damage_state;
+						region->state_flags = k_region_state_flags_clear;
 						region->effect_index = NONE;
 						detached_regions |= 1 << i;
 					}

@@ -301,19 +301,20 @@ void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input co
 void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
 
-/* Closes the distance between the two points along the axis. */
+/* Write one row that closes the distance between the two points along the axis. */
 void __cdecl havok_solver_add_linear_correction(s_havok_linear_axis_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
 
-/* Keeps the distance between the two points along the axis within the limits. */
+/* Write one row that keeps the distance between the two points along the axis within the limits. */
 void __cdecl havok_solver_add_linear_limits(s_havok_linear_limit_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
 
-/* Keeps the angle around the axis within the limits. */
+/* Write one row that keeps the angle around the axis within the limits. */
 void __cdecl havok_solver_add_angular_limits(s_havok_angular_limit_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
 
-/* Three rows along the world's axes hold two pivots together. Each pivot is given in its own body's coordinates. */
+/* Write three rows along the world axes to hold two pivots together.
+   Each pivot is given in its own body's coordinates. */
 void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform const *transform_a,
 	s_havok_joint_body_transform const *transform_b, __m128 const *pivot_a, __m128 const *pivot_b,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);

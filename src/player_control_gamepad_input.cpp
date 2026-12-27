@@ -393,8 +393,10 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			input_sample->offhand_fire_pressure = mapped_input.left_trigger_pressure;
 		}
 
-		/* With two weapons, save the offhand trigger for firing and suppress its usual action.
-		   If either weapon goes away while that trigger is down, suppress both uses until release or dual wielding resumes. */
+		/* With two weapons, keep the offhand trigger's frame count for firing and clear it
+		   for the action normally mapped to that trigger. If either weapon goes away while
+		   the trigger is down, clear both frame counts until release or dual wielding resumes.
+		   The trigger pressure and button hold time stay unchanged. */
 		long offhand_fire_frames = button_frames[mapped_input.dual_fire_action_index];
 		byte *trigger_button_frames = &button_frames[mapped_input.dual_fire_action_index];
 		if (control_state->unit_index != NONE &&

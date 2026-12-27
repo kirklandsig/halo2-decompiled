@@ -15,11 +15,11 @@ class hkEntity;
 
 /* Returns true when it samples the motion of a world point on the component's main body.
    Writes the body transform, velocity at the point and change from previous_velocity, then saves
-   the new velocity. The relative rotation computed from transform is overwritten with the identity.
+   the new velocity. The relative rotation computed from reference_transform is overwritten with the identity.
    Returns false without writing outputs for NONE or a missing main body. */
 bool __fastcall havok_component_sample_point_motion(
-	long component_index, vector3f *previous_velocity, point3f const *point, transform4x3f const *transform,
-	transform4x3f *matrix, vector3f *velocity, vector3f *delta_velocity, matrix3x3 *rotation);
+	long component_index, vector3f *previous_velocity, point3f const *point, transform4x3f const *reference_transform,
+	transform4x3f *body_transform_out, vector3f *velocity, vector3f *delta_velocity, matrix3x3 *rotation);
 
 /* Gets the material index, friction and restitution for one side of a contact.
    Looks through a swept shape to its child. Surfaces require a valid global material index. Other

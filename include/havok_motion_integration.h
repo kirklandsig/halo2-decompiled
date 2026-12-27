@@ -68,10 +68,11 @@ inline s_havok_motion_vector &havok_motion_as_vector(__m128 &vector)
 	return *(s_havok_motion_vector *)&vector;
 }
 
-/* Sphere and diagonal motions save both velocities for interpolation, advance by *step seconds,
-   normalize the new rotation and set the sweep fraction to 1.
-   Both steps recover the body origin by subtracting the rotated local centre from the world centre.
-   One rotates the offset with the matrix and the other uses the quaternion directly.
+/* Advance a sphere or diagonal motion by *step seconds and set the sweep fraction to 1.
+   Both step functions save the velocities for interpolation and normalize the new rotation.
+   They recover the body origin by subtracting the rotated local center from the world center.
+   havok_motion_step_with_matrix rotates the offset with the rotation matrix.
+   havok_motion_step_with_quaternion uses the quaternion directly.
    The quaternion routines share one four-lane rotation, with the scalar in the last lane. */
 #define HAVOK_MOTION_STEP \
 	__forceinline void havok_motion_integrate_pose(float const *step) \

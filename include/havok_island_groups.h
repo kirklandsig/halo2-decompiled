@@ -1,5 +1,7 @@
-/* The island splitter uses a parent table to group connected bodies. Each root stores the
-   negative of its group size. The exported groups own separate lists of body indices. */
+/* The island splitter collects links between movable bodies from actions, constraints
+   and overlapping pairs. It uses a parent table to group connected bodies. Each root
+   stores the negative of its group size. The exported groups own separate lists of
+   body indices. */
 
 #ifndef HAVOK_ISLAND_GROUPS_H
 #define HAVOK_ISLAND_GROUPS_H

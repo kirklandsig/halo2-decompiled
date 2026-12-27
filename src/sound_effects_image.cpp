@@ -8,7 +8,7 @@
 #include <xtl.h>
 #include <string.h>
 #include "crc.h"
-#include "movie_player.h"
+#include "sound_driver.h"
 #include "network_voice.h"
 #include "static_memory_pool_state.h"
 #include "sound_effects_image.h"
@@ -102,8 +102,10 @@ static inline long mixbin_from_address(dword address, dword first, dword last)
 	return result;
 }
 
-// Adds a driver voice that reads the input mix bin of _image_effect_extra_voice. The other effects in the table get
-// none. The input addresses are valid only for the expected effects image.
+// Adds a driver voice that reads the input mix bin of _image_effect_extra_voice.
+// The other effects in the table get none. The function discards the returned voice index.
+// It leaves the image's requested buffer indices unchanged.
+// The input addresses are valid only for the expected effects image.
 // @retail 0x191420
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)
 {
@@ -213,7 +215,7 @@ s_voice_effects *g_sound_effects_image;
 // @retail 0x191270
 void sound_effects_restore_defaults(void)
 {
-	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_sound_driver_globals->direct_sound;
+	LPDIRECTSOUND direct_sound = SOUND_DRIVER_GLOBALS->direct_sound;
 
 	IDirectSound_SetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset,
 		g_sound_effects_image->effects[_sound_speaker_front_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
@@ -237,7 +239,7 @@ void sound_effects_restore_defaults(void)
 void sound_effects_restore_unused(void)
 {
 	dword restore_mask = g_sound_effects_image->used_last_frame & ~g_sound_effects_image->used_this_frame;
-	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_sound_driver_globals->direct_sound;
+	LPDIRECTSOUND direct_sound = SOUND_DRIVER_GLOBALS->direct_sound;
 
 	if (restore_mask & (1 << _image_effect_front_left))
 		IDirectSound_SetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset,
@@ -298,6 +300,7 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 
 		g_static_memory_pool.size += aligned_size;
 		crc32_add_bytes(&g_static_memory_pool.checksum, &aligned_size, sizeof(aligned_size));
+		// Each effect starts with NONE for its requested buffer.
 		memset(effects->indices, 0xff, sizeof(effects->indices));
 		// Keep the signed 16-bit store to the current mask for the original compiler.
 		short *used_this_frame = (short *)&effects->used_this_frame;

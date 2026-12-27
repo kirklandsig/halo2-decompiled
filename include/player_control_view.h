@@ -26,7 +26,8 @@ CHECK_SIZE(s_player_control_camera, 0x18);
 struct s_player_input_sample_view;
 struct s_player_menu_buttons;
 
-/* Faces forward, wrapping negative yaw into the range from zero to one full turn. */
+/* Turns the local player's view to the direction supplied in forward.
+   Wraps negative yaw into the range from zero to one full turn. */
 void __fastcall player_control_point_view(long user_index, vector3f const *forward);
 
 /* Assigns a unit or NONE. Resets targets and pitch limits and takes facing and equipment from the unit.

@@ -228,7 +228,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 				groups->lists[k_physics_unlisted_body_group].body_indices[i] : groups->lists[current].body_indices[i]);
 			s_shape_block_table *model = owner->physics_model_data;
 			s_physics_rigid_body *body = &model->rigid_bodies[body_index];
-			long output_index = body_index;
+			long selected_body_index = body_index;
 			bool available = false;
 			bool replaced = false;
 			if (body->flags & k_rigid_body_has_replacement_flag)
@@ -241,11 +241,11 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 					if (replace)
 					{
 						replaced = true;
-						output_index = replacement;
+						selected_body_index = replacement;
 					}
 				}
 			}
-			output[(*output_count)++] = (char)output_index;
+			output[(*output_count)++] = (char)selected_body_index;
 			if (replaced)
 				component->flags |= k_havok_component_replacement_active_flag;
 			if (available)

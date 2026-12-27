@@ -85,7 +85,8 @@ void *game_state_malloc_aligned(
 // Keep the allocator setup out of line in the original build.
 __declspec(noinline) s_loop_allocator *game_state_loop_allocator_new(long size, char const *name);
 
-// Makes a loop allocator in the game state, leaving room after its header to align the first block of the pool.
+// Makes a loop allocator in the game state. This memory pool keeps its blocks in address order.
+// The allocation leaves room after the header to align the first block.
 // @retail 0x123dd0
 s_loop_allocator *game_state_loop_allocator_new(long size, char const *name)
 {

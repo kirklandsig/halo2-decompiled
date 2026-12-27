@@ -95,7 +95,7 @@ extern long g_render_active_mode, g_render_mode_target;
 extern byte g_transparent_objects_rendering, g_first_person_rendering, g_light_pass_active;
 extern real g_render_near_depth, g_render_far_depth;
 
-// The section lookup returns an untyped pointer to the draw geometry of a model or instance.
+// Returns an untyped pointer to the draw geometry of a model section, level cluster or instance.
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
 /* The first-person geometry cached for one light. Block 0 overlaps other storage, so the lights start at

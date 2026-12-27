@@ -212,8 +212,9 @@ void __fastcall command_script_pools_initialize(void);
    Passing NONE for thread_index requests a new thread. If it cannot start, the script is still
    queued with thread_index set to NONE. */
 
-/* Replaces the actor's queue by a new script. If one of the actor's own scripts asks for it, the old ones
-   are only marked, and command_script_update_queue removes them. */
+/* Replaces the actor's queue with a new script. The actor loses its old queue even if allocation fails.
+   If one of the actor's own scripts requests the replacement, this call only marks the old scripts.
+   command_script_update_queue removes them. */
 long __fastcall command_script_replace_queue(long actor_index, short script_index, long thread_index);
 
 /* Puts a new script first in the queue. An order that was being carried out starts again after it. */
@@ -272,7 +273,7 @@ void __fastcall command_script_forget_object(long actor_index, long object_index
    Otherwise returns false and leaves crouch_speed_out untouched. */
 bool __fastcall command_script_get_crouch_speed(long actor_index, real *crouch_speed_out);
 
-/* Checks that both the point set and the point within it exist in the scenario. */
+/* Returns true if the scenario contains both the referenced point set and the point within it. */
 bool __fastcall command_script_point_is_valid(long reference);
 
 /* Applies the first script's settings only while running an order or ready to run the thread.

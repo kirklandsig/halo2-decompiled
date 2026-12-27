@@ -635,16 +635,17 @@ void ai_reveal_object_to_squad(long ai_index, long object_index)
 				s_ai_prop *prop = &((s_ai_prop *)g_props->data)[prop_index & k_record_pool_index_mask];
 				if (prop->object_index == object_index)
 				{
-					long member_index = prop->first_node_index;
-					while (member_index != NONE)
+					long reference_index = prop->first_node_index;
+					while (reference_index != NONE)
 					{
-						s_prop_datum *member = &((s_prop_datum *)g_prop_references->data)[member_index & k_record_pool_index_mask];
-						if (actor_datum_get(member->actor_index)->squad_index == squad_index)
+						s_prop_datum *reference = &((s_prop_datum *)g_prop_references->data)[
+							reference_index & k_record_pool_index_mask];
+						if (actor_datum_get(reference->actor_index)->squad_index == squad_index)
 						{
-							member->recent_event_type = _prop_event_scripted;
-							member->event_remaining_ticks = (short)ai_seconds_to_ticks_round(k_script_reveal_seconds);
+							reference->recent_event_type = _prop_event_scripted;
+							reference->event_remaining_ticks = (short)ai_seconds_to_ticks_round(k_script_reveal_seconds);
 						}
-						member_index = member->next_for_prop;
+						reference_index = reference->next_for_prop;
 					}
 				}
 				prop_index = prop->next_index;
@@ -1741,8 +1742,8 @@ struct s_ai_actor_prop_iterator
 };
 
 /* Starts a walk through the actor's prop references. Each reference links the actor to its
-   group's record of an object or swarm. The original inlines actor_prop_iterator_begin
-   and actor_advance_contact_walk here. */
+   group's record of an object or swarm. The original inlines actor_prop_iterator_begin here
+   and actor_advance_contact_walk in actor_prop_iterator_next. */
 static inline void actor_prop_iterator_new(long actor_index, s_ai_actor_prop_iterator *iterator)
 {
 	s_actor_view *actor = &((s_actor_view *)g_actors->data)[actor_index & k_record_pool_index_mask];
@@ -2398,9 +2399,10 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 	}
 }
 
-// Approach a target within the acquisition radius. Once the actor arrives,
-// measure the follow radius from that position. NONE selects the nearest player.
-// The volatile writes match the original's code.
+// Order the actor to approach the target until it is within stop_distance.
+// Acquire the target within acquisition_radius. NONE selects the nearest player in range.
+// The script waits for arrival or loss of the target. Measure follow_radius from the
+// actor's position when it first arrives. The volatile writes match the original's code.
 // @retail 0x276b40
 void command_script_approach_object(long object_index, real stop_distance, real acquisition_radius, real follow_radius)
 {
@@ -2531,11 +2533,12 @@ void __stdcall ai_reveal_target_actors(long ai_index, long target_ai_index)
 				// Each reference belongs to one observer. Check that observer separately.
 				if (target_matches)
 				{
-					long member_index = prop->first_node_index;
-					while (member_index != NONE)
+					long reference_index = prop->first_node_index;
+					while (reference_index != NONE)
 					{
-						s_prop_datum *member = &((s_prop_datum *)g_prop_references->data)[member_index & k_record_pool_index_mask];
-						long observer_index = member->actor_index;
+						s_prop_datum *reference = &((s_prop_datum *)g_prop_references->data)[
+							reference_index & k_record_pool_index_mask];
+						long observer_index = reference->actor_index;
 						bool observer_matches = false;
 						switch (ai_index_get_type(ai_index))
 						{
@@ -2558,11 +2561,12 @@ void __stdcall ai_reveal_target_actors(long ai_index, long target_ai_index)
 						// Repeat the lookup for the write as the original compiler does.
 						if (observer_matches)
 						{
-							s_prop_datum *update = &((s_prop_datum *)g_prop_references->data)[member_index & k_record_pool_index_mask];
+							s_prop_datum *update = &((s_prop_datum *)g_prop_references->data)[
+								reference_index & k_record_pool_index_mask];
 							update->recent_event_type = _prop_event_scripted;
 							update->event_remaining_ticks = (short)ai_seconds_to_ticks_round(k_script_reveal_seconds);
 						}
-						member_index = member->next_for_prop;
+						reference_index = reference->next_for_prop;
 					}
 				}
 			}
@@ -2663,7 +2667,8 @@ PRIVATE __forceinline long vehicle_resolve_controlling_parent(long object_index)
 
 // Assigns seats in the selected squads' vehicles and returns the number of successful entry orders.
 // Each round picks the best remaining seat and offers it to the nearest eligible actor on foot.
-// Gunners and passengers need a driver seat that is occupied, blocked or reserved.
+// A seat that cannot steer gets a score only if the driver's seat is occupied, blocked or reserved.
+// A seat that both steers and controls a weapon counts as a driver's seat.
 // @retail 0x274470
 short __stdcall ai_board_squad_vehicles(long ai_index)
 {

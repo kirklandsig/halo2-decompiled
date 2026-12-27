@@ -152,9 +152,10 @@ s_slot_action_handler g_actor_behavior_track_target =
 };
 static c_slot_mask_initializer actor_track_target_initialize_mask(g_actor_behavior_track_target.head.mask, g_actor_behavior_tracking_mask);
 
-// Moves up to 1.2 units past the last known position (mode 0) or to the investigation point
-// (mode 1). Arrival or a clear view of that point within two units ends tracking. The function
-// returns true even when it gives up on a path.
+// Directs the actor toward the search destination and always returns true, even if it gives up
+// on the path. It sets is_finished to tell the evaluator when to end tracking.
+// The actor moves up to 1.2 units past the last known position (mode 0) or to the investigation
+// point (mode 1). Arrival or a clear view of the investigation point within two units ends tracking.
 // @retail 0x1b2770
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 {

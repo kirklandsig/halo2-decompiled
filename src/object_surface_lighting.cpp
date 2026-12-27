@@ -207,8 +207,8 @@ struct s_rgb24
 };
 
 // Finds the stream of baked vertex colors or returns null if the colors are unavailable. Sets its byte offsets
-// to the first vertex of the instance or of the selected model section. An instance has one run of vertices,
-// an object one per section.
+// to the first vertex of the instance or of the selected model section. An instance, a placed copy of a mesh,
+// has one run of vertices, an object one per section.
 // @retail 0xd35a0
 s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap *lightmap, bool instance, long section_index)
 {
@@ -242,7 +242,8 @@ s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap 
 	return result;
 }
 
-// Looks up the geometry of a triangle's cluster or instance and returns true if it acquires the geometry block.
+// Looks up the geometry of a triangle's cluster (a region of the level) or instance.
+// Returns true if it acquires the geometry block.
 // The cluster lookup can still write a null address to out. Returns false if the block is unavailable
 // or the triangle belongs to an object.
 // @retail 0xd1d70
@@ -1377,9 +1378,11 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 						s_sample_point point_a;
 						s_sample_point point_b;
 						s_sample_point point_c;
-						short *sample_a = (short *)data + corners[0] * 5;
-						short *sample_b = (short *)data + corners[1] * 5;
-						short *sample_c = (short *)data + corners[2] * 5;
+						// The block index takes one short, as does each weight.
+						enum { k_shorts_per_sample = 1 + (long)NUMBEROF(point_a.weight) };
+						short *sample_a = (short *)data + corners[0] * k_shorts_per_sample;
+						short *sample_b = (short *)data + corners[1] * k_shorts_per_sample;
+						short *sample_c = (short *)data + corners[2] * k_shorts_per_sample;
 						surface_sample_unpack(sample_a, &point_a);
 						surface_sample_unpack(sample_b, &point_b);
 						surface_sample_unpack(sample_c, &point_c);

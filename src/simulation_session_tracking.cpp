@@ -9,6 +9,7 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "simulation_view_records.h"
+#include "simulation_controller_action.h"
 #include "simulation_event_dispatch_and_controls.h"
 #include "globals.h"
 #include "game_loop.h"
@@ -510,8 +511,10 @@ void simulation_watcher_mark_player(s_simulation_world_owner *watcher, long play
 	}
 }
 
-/* Reports pending machine changes or a new membership change count in a live game session.
-   A synchronous client always returns false because it receives changes in queued ticks. */
+/* Returns true if the watcher has pending machine changes or a live in-game session has a new
+   membership change count. Pending machine changes count even without a session.
+   Returns false without a world. A synchronous client always returns false because it receives
+   changes in queued ticks. */
 // @retail 0x835c0
 bool simulation_watcher_changed(s_simulation_world_owner *watcher)
 {
@@ -991,6 +994,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 		}
 
 		// The host must stop confirming players whose machines disappeared.
+		// The controller view separates the machine address from the two padding bytes in the world slot.
 		world = watcher->world;
 		if (world->state != _world_synchronous_client && world->state != _world_distributed_client)
 		{
@@ -1000,7 +1004,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 				s_simulation_world_player *player = &world->players[i & k_player_slot_mask];
 				if (player->player_index != NONE && player->is_confirmed &&
 					watcher_find_current_machine(mask, machines,
-						*(const s_machine_address *)world->players[i].machine) == NONE)
+						((s_simulation_controller const *)&world->players[i])->machine) == NONE)
 				{
 					if (world->players[i].is_confirmed)
 						world->players[i].is_confirmed = false;

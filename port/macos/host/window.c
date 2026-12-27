@@ -66,8 +66,15 @@ static void another_place(void)
    mapped where those 4 bytes and the window's base lead. It is linked high (build_host.py) to leave them free. */
 static void mirror(void)
 {
-    const struct mach_header_64 *header = (const void *)_dyld_get_image_header(0);
-    intptr_t slide = _dyld_get_image_vmaddr_slide(0);
+    /* The system lists the images it has loaded. The game's program is not always the first: a library that a tool
+       puts in (DYLD_INSERT_LIBRARIES) stands before it. */
+    uint32_t executable_index = 0;
+    while (executable_index < _dyld_image_count() && _dyld_get_image_header(executable_index)->filetype != MH_EXECUTE)
+        ++executable_index;
+    if (executable_index == _dyld_image_count())
+        stop("the program does not find itself in memory");
+    const struct mach_header_64 *header = (const void *)_dyld_get_image_header(executable_index);
+    intptr_t slide = _dyld_get_image_vmaddr_slide(executable_index);
     const struct load_command *command = (const void *)(header + 1);
     for (uint32_t i = 0; i < header->ncmds; ++i, command = (const void *)((const char *)command + command->cmdsize)) {
         const struct segment_command_64 *segment = (const void *)command;

@@ -68,13 +68,6 @@ void cutscene_state_stop(void)
 	g_cutscene_globals->requires_revert_check = false;
 }
 
-/* The titles of the loaded scenario. s_loaded_scenario keeps the same count as four bytes. Here it is a long. */
-struct s_scenario_titles_view
-{
-	byte before_titles[offsetof(s_loaded_scenario, title_count)];
-	long title_count;
-};
-
 // Puts a title of the scenario in a free slot, to appear after the given seconds. With four titles already
 // there, the new one is dropped.
 // @retail 0x13c1e0
@@ -149,15 +142,16 @@ void cutscene_update(void)
 			state->letterbox_fade = fade;
 		}
 
-		// Delayed titles count up from negative ticks.
+		// Delayed titles count up from negative ticks. The scenario stores the signed title count
+		// as four bytes. Only indices unchanged by clamping name a title.
 		s_title_state *title = state->titles;
 		long count = k_cutscene_title_slot_count;
 		do
 		{
 			short index = title->index;
 			long pinned = index < 0 ? 0 :
-				(index > ((s_scenario_titles_view *)scenario)->title_count - 1 ?
-					((s_scenario_titles_view *)scenario)->title_count - 1 : index);
+				(index > *(long const *)scenario->title_count - 1 ?
+					*(long const *)scenario->title_count - 1 : index);
 			if (pinned == index)
 			{
 				s_cutscene_title_definition *definition = &scenario->cutscene_titles[index];
@@ -250,6 +244,7 @@ struct s_language_globals_view
 };
 
 // Returns the controller slot with its player profile, or NULL for NONE.
+// The shared slot record exposes the sign-in flags. This view also gives the full profile.
 static inline s_player_slot_view *subtitle_slot_get(long index)
 {
 	return index != NONE ? (s_player_slot_view *)&g_player_slots[index] : NULL;

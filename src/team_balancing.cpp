@@ -34,7 +34,7 @@ struct s_balance_player
 // A party stays together. Matchmaking supplies each player's playlist level as the weight.
 struct s_balance_party
 {
-	bool is_party_team;  // Its size falls in the playlist range for parties that form teams.
+	bool is_party_team;  // Its size puts it in the group of parties that can swap only with each other.
 	long id;
 	long count;
 	long total_weight;

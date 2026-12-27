@@ -2,6 +2,7 @@
 /* Routes shots, explosions and messages to actors and handles physical contact with units.
    Start at ai_event_dispatch near the end. The delivery mode selects the recipients.
    An optional hearing test filters out actors that cannot hear the event.
+   A joint behavior is one that actors invite others to join.
    A clump is a group of teammates that share sightings. Contact goes directly to ai_event_on_unit_contact. */
 
 #include "object_kinds.h"
@@ -121,7 +122,7 @@ bool ai_event_apply_message(long actor_index, long source_actor_index, s_ai_even
 			break;
 		case _ai_message_joint_invitation:
 			// The invitation header occupies the last 12 bytes of the message.
-			joint_on_invitation_event(actor_index, (s_joint_invitation_message const *)&message->target_index);
+			joint_on_invitation_event(actor_index, &((s_joint_invitation_request const *)message)->invitation);
 			result = true;
 			break;
 		case _ai_message_ally_death:
@@ -231,8 +232,8 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_actor_index, 
 	bool test_hearing, dword const *clusters, s_ai_unit_event const *event)
 {
 	s_clump *clump = clump_get_by_index(clump_index);
-	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
-	s_object_common_datum *object = (s_object_common_datum *)headers[object_index & k_record_pool_index_mask].object;
+	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+	s_object_common_datum *object = headers[object_index & k_record_pool_index_mask].object;
 	if (event->stimulus_kind == _ai_stimulus_message && (event->data.message_type - (long)_ai_message_team_incident) == 0)
 	{
 		game_allegiance_apply_team_provocation(event->data.attacker_team, event->data.victim_team,
@@ -244,8 +245,7 @@ void __stdcall ai_event_notify_clump(long clump_index, long source_actor_index, 
 	object_get_world_position(object_index, &position);
 	s_location const *location = &object->location;
 	if (object->parent_index != NONE)
-		location = &((s_object_common_datum *)headers[
-			object_get_root(object_index) & k_record_pool_index_mask].object)->location;
+		location = &headers[object_get_root(object_index) & k_record_pool_index_mask].object->location;
 
 	// A known but ignored source never falls back to a clump broadcast.
 	long prop_index = clump_find_object_prop(clump_index, object_index);
@@ -327,7 +327,7 @@ static inline s_clump *clump_walk_step(s_clump_datum_walk *iterator)
 void __stdcall ai_event_dispatch(long actor_index, long source_object_index, short dispatch_mode, bool test_hearing,
 	s_ai_unit_event *event)
 {
-	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
+	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	s_unit_record *source_object =
 		(s_unit_record *)headers[source_object_index & k_record_pool_index_mask].object;
 	short team = NONE;
@@ -338,8 +338,7 @@ void __stdcall ai_event_dispatch(long actor_index, long source_object_index, sho
 	object_get_world_position(source_object_index, &position);
 	s_location const *location = &source_object->location;
 	if (source_object->parent_index != NONE)
-		location = &((s_object_common_datum *)headers[
-			object_get_root(source_object_index) & k_record_pool_index_mask].object)->location;
+		location = &headers[object_get_root(source_object_index) & k_record_pool_index_mask].object->location;
 
 	// Only units have a controlling player. Other sources use just the common object fields.
 	// A biped's shot updates its player's timer before the hearing test.

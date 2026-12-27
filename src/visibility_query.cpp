@@ -1225,9 +1225,10 @@ void visibility_intersect_queries(s_visibility_query *query,
 }
 
 // Finds what a camera sees, a light reaches or an object's shadow may fall on, and returns the query that holds it.
-// The result becomes the current query for drawing. Lights and shadows share a query. Only the sphere search tests
-// distance from center against radius. A cluster of NONE is looked up from center, but the search by level visibility
-// bits uses the supplied cluster and finds nothing for NONE.
+// The result becomes the current query for drawing. The next use of that query overwrites its results.
+// Lights and shadows share a query. Only the sphere search tests distance from center against radius.
+// A cluster of NONE is looked up from center, but the search by level visibility bits uses the supplied
+// cluster and finds nothing for NONE.
 // @retail 0x1320f0
 s_visibility_query *visibility_query_run(long mode, long flags, s_planar_camera const *cameras, long camera_count,
 	point3f const *center, real radius, s_visibility_query *filter, bool use_plane, real plane_offset, long cluster)

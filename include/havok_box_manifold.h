@@ -59,7 +59,11 @@ CHECK_SIZE(s_havok_normal_refresh_result, 4);
 
 struct s_havok_box_normal_cache;
 
-/* The transform places the second box in the first box's frame. */
+/* Tests whether the pair needs a new shared normal. The transform places the second
+   box in the first box's frame. The test returns true and clears has_second_normal
+   if fewer than two contacts remain. Otherwise it saves the normal in the second
+   box's frame if needed and turns it back into the first box's frame. It returns
+   true if the dot product with the first box's saved normal is below 0.98. */
 class c_havok_box_normal_test
 {
 public:

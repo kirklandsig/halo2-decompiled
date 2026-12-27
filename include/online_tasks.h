@@ -134,7 +134,9 @@ enum e_online_nat_type
 /* The size of the user state that comes with a notification state. */
 enum { k_online_notification_state_size = 4 };
 
-/* One slot in g_online_tasks. The high half of the task index holds the slot salt. */
+/* One task in g_online_tasks. The low half of the task index selects the slot.
+   The high half holds the salt, which distinguishes successive occupants of that slot.
+   A free slot has salt zero. online_task_restart preserves the salt. */
 struct s_online_operation_record
 {
 	short salt;

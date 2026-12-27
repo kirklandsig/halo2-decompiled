@@ -450,8 +450,9 @@ bool __fastcall weapon_reload_and_reset_triggers(long weapon_index, long magazin
 bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_name);
 
 /* Requests that the weapon be put away and returns true if the current state allows it or immediate
-   bypasses the check. On acceptance, state_ticks blocks firing for the time of the first-person put-away
-   animation, even if the weapon state stays the same.
+   bypasses the check. On acceptance, state_ticks blocks firing until the first-person put-away
+   animation reaches its interrupt event or ends, whichever comes first. This delay applies even
+   if the weapon state stays the same.
    A refused request still resets the triggers and starts the barrels' recovery. */
 bool __stdcall weapon_begin_stow(long weapon_index, bool immediate);
 

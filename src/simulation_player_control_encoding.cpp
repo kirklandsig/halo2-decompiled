@@ -49,7 +49,8 @@ enum
 #define k_control_yaw_scale 1303.6381f
 #define k_control_pitch_scale 651.7395f
 #define k_throttle_scale 15.0f
-// Steering adds the turn and the distance to the desired placement to the velocities, each times a gain and up to a limit.
+// Steering uses the rotation and translation of the transform that takes the current placement to the desired one.
+// It scales and limits each correction separately before adding it to the corresponding velocity.
 #define k_angular_correction_gain 5.0f
 #define k_angular_correction_limit 1.0f
 #define k_linear_correction_gain 0.9f
@@ -58,7 +59,9 @@ enum
 typedef long (__stdcall *t_bsearch_compare_function)(const void *, const void *, const void *);
 long binary_search_elements(const void *key, const void *base, long count, long element_size,
 	t_bsearch_compare_function compare, const void *context);
-/* The search compares definitions by their numeric indices. */
+/* Returns the first long of the left argument minus the first long of the right argument.
+   The definition search passes two numeric indices where the tag group search passes two records
+   that start with a group tag. */
 long __stdcall cache_tag_group_compare(void const *left, void const *right, void const *context);
 
 // Writes the definition's index in the scenario's sorted list plus one in 9 bits.

@@ -106,13 +106,13 @@ void __fastcall global_preferences_set_playlist(long playlist_index);
 /* Remembers the difficulty chosen for the solo campaign, kept between easy and legendary. */
 void __fastcall global_preferences_set_solo_difficulty(long difficulty);
 
-/* Copies the saved solo campaign difficulty to *difficulty, clamped to easy through legendary. */
+/* Copies the current solo campaign difficulty to *difficulty, clamped to easy through legendary. */
 void __fastcall global_preferences_get_solo_difficulty(long *difficulty);
 
 /* Remembers the campaign difficulty chosen in the lobby, kept between easy and legendary. */
 void __fastcall global_preferences_set_lobby_difficulty(long difficulty);
 
-/* Copies the saved lobby campaign difficulty to *difficulty, clamped to easy through legendary. */
+/* Copies the current lobby campaign difficulty to *difficulty, clamped to easy through legendary. */
 void __fastcall global_preferences_get_lobby_difficulty(long *difficulty);
 
 #endif

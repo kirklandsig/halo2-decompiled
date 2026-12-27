@@ -24,7 +24,8 @@ extern dword g_player_configuration_cache_save_time; /* Last save attempt in mil
 bool __fastcall player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator);
 
 /* Lists the players that are due for a refresh as statistics to read. Each takes one record, four
-   properties and one 64-byte name buffer. Capacities count entries in each array.
+   properties and one 64-byte name buffer. Record and property capacities count array entries.
+   buffer_capacity and buffer_count count whole name buffers.
    Stops when any runs out and writes the counts to whichever outputs are supplied. */
 void __fastcall player_configuration_cache_build_read_requests(
 	long record_capacity, s_cache_property_record *records, long property_capacity,
@@ -60,8 +61,8 @@ void __fastcall player_configuration_cache_build_write_requests(
 void __fastcall player_configuration_cache_store_read_results(s_cache_property_record *records, long count);
 
 /* Adds or updates the player from a view of s_player_properties. An unknown highest level
-   preserves the previous level. Moves the player to the front of the meeting list and queues
-   changed local properties for writing.
+   preserves the previous level. Moves the player to the front of the meeting list and marks
+   changed local properties for a later statistics write.
    Setting recent marks a meeting. Passing false preserves any earlier mark. */
 void __fastcall player_configuration_cache_update_player(
 	const s_cached_player_identity *identity, const s_cached_player_source *source, bool local,
@@ -71,7 +72,7 @@ void __fastcall player_configuration_cache_update_player(
 void __fastcall player_configuration_cache_record_session_player(s_network_session_player *player);
 
 /* Copies the player and marks the entry most recently used. A new player gets a default appearance
-   pending a statistics read. A full cache evicts the least recently used entry. */
+   pending a statistics read. Adding a player to a full cache evicts the least recently used entry. */
 void __fastcall player_configuration_cache_get_player(
 	const s_cached_player_identity *identity, s_recent_player *player);
 

@@ -299,7 +299,7 @@ static void take_the_variant(void)
 static void start_host_countdown(const char *directory, const char *announcement, const char *expected)
 {
 	step(announcement);
-	check(network_session_interface_start_countdown(0, true, 5, _countdown_delay_none), expected);
+	check(network_session_interface_request_countdown_change(0, true, 5, _countdown_delay_none), expected);
 	to_the_map(directory, 30000);
 }
 
@@ -325,14 +325,14 @@ static void host(const char *directory, long map_id)
 	take_the_variant();
 	frames(1000, NULL);
 	session_status("map and variant set");
-	start_host_countdown(directory, "host: the countdown (network_session_interface_start_countdown 0x64900, 5 s)",
+	start_host_countdown(directory, "host: the countdown (network_session_interface_request_countdown_change 0x64900, 5 s)",
 		"the countdown starts");
 	if (start_second_game_if_ready())
 	{
 		/* a second game on the same map, by the same variant */
 		frames(2000, NULL);
 		session_status("before the second game");
-		start_host_countdown(directory, "host: the countdown again (network_session_interface_start_countdown 0x64900, 5 s)",
+		start_host_countdown(directory, "host: the countdown again (network_session_interface_request_countdown_change 0x64900, 5 s)",
 			"the countdown starts again");
 	}
 	/* a client's session would end with the host's */
