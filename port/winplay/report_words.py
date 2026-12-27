@@ -21,11 +21,6 @@ def shown(value, form="%s", none="-"):
     return none if value is None else form % (value,)
 
 
-def ended(second, why, going):
-    """When and why something ended, or that it was still GOING."""
-    return going if second is None else "%s at %.0f s" % (why, second)
-
-
 def table(heads, rows, most, file, unit="more rows"):
     """The first MOST of the ROWS (each its cells) as a table; the others are in FILE."""
     if not rows:

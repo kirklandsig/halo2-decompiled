@@ -54,6 +54,17 @@ def armoured_grenade_given_up():
 
 
 @check
+def armoured_missing():
+    """A missing reading usually leaves the mark alone. Check both extremes outside the fallback range too."""
+    for before, now, marked in ((1.0, None, True), (None, 1.0, True), (10.0, None, False), (None, -1.0, False)):
+        f = Fight()
+        previous = {} if before is None else {f.foe.record: before}
+        f.unit.s.update(armoured={f.foe.squad}, hard_left=previous)
+        hard = f.unit.note_armoured(3000, [f.foe._replace(left=now)])
+        assert (f.foe.squad in hard) == marked, (before, now, hard)
+
+
+@check
 def armoured_fight():
     """Check how the driver recognizes an armored squad and changes how it fights.
     Repeated blows that do no damage at close range mark the squad as armored.

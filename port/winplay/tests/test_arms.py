@@ -10,7 +10,7 @@ import types
 from winplay import geometry, image, memory, player_report
 from winplay.player import arms, common, level, pickups, plans, weapons
 from winplay.tests.support import change, check, put_back
-from winplay.tests.level_worlds import answer_of
+from winplay.tests.level_worlds import answer_of, still_answer
 from winplay.tests.fight_worlds import ArmsWatcher, ArmsWorld, FightWatcher, FightWorld, fire_world_run
 
 
@@ -248,6 +248,53 @@ def level_charge_blade():
     lv.mute = {kind}
     assert kind == ChargeWatcher.HANDLE and lv.barred(12, 0x10000 * 13, 60)
     return "known by its charge after 4 looks with the trigger held"
+
+
+@check
+def planner_request():
+    """Carrier details survive route construction and explicit route options have the final say."""
+    lv = still_answer()
+    lv.planner = types.SimpleNamespace(ask=lambda request: request)
+    lv.carriers_asked = lambda u: {"on": [1, 2], "from": None}
+    lv.edge_holes = lambda: []
+    lv.plan_held = list(range(plans.HELD_TOLD + 1))
+    answer = lv.ask_way((0, 1, 2), (3, 4, 5), avoid=[(2, 1, 1)])
+    assert answer == {"on": [1, 2], "from": [0, 1, 2], "to": [3, 4, 5],
+                      "blocked": lv.plan_held[1:], "avoid": [(2, 1, 1)]}, answer
+
+
+@check
+def planner_wait():
+    """Wait up to the deadline, stop on failure, and accept a ready answer even at the deadline."""
+    lv = still_answer()
+    lv.planner = types.SimpleNamespace(answer=lambda number: None, problem=None)
+    end = 1.0 + common.PLAN_WAIT
+    note = {"volume": 1}
+    lv.planned = {"id": 7, "asked": 1.0, "note": note, "key": (0, 1), "to": None}
+    assert lv.take_plan(end - 0.1, {}) is None and lv.planned
+    assert lv.take_plan(end, {}) is False and lv.planned is None
+    assert note["why"] == "no answer in %g s" % common.PLAN_WAIT
+    lv.planner.problem = "stopped"
+    lv.planned = {"id": 8, "asked": 1.0, "note": note, "key": (0, 1), "to": None}
+    assert lv.take_plan(2.0, {}) is False and note["why"] == "stopped"
+    lv.planner.answer = lambda number: {"why": "way blocked"}
+    lv.planned = {"id": 9, "asked": 1.0, "note": note, "key": (0, 1), "to": None}
+    assert lv.take_plan(end, {}) is False and note["why"] == "way blocked"
+
+
+@check
+def pickup_wait():
+    """On timeout a weapon detour ends, while a blade approach can ask again."""
+    lv = still_answer()
+    lv.planner = types.SimpleNamespace(answer=lambda number: None, problem=None, ask=lambda request: 8)
+    end = 1.0 + common.PLAN_WAIT
+    lv.fetch = {"id": 7, "asked": 1.0, "note": {"away": 5.0}}
+    assert lv.begin_fetch(end - 0.1, {}) and lv.fetch
+    assert not lv.begin_fetch(end, {}) and lv.fetch is None
+    lv.cut = {"goes": {}, "walk": None, "asked": 7, "asked at": 1.0}
+    for second, pending in ((end - 0.1, 7), (end, 8)):
+        assert lv.cut_walk(None, None, 0.0, second, {"unit centre": [0, 0, 0]}, 12, [20, 0, 0], 1.0, "a blade")
+        assert lv.cut["asked"] == pending, lv.cut
 
 
 class PlannerStub:

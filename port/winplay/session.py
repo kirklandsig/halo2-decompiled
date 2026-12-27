@@ -168,7 +168,7 @@ class Attempt:
             if self.scripts or self.fault or self.pad:
                 watcher.find(pid)
         if self.scripts:
-            self.scripts.poll(watcher, now, second)
+            self.scripts.poll_and_sample(watcher, second)
         if self.fault:
             # (with nothing watched the run's own process, once the start-up has spoken)
             self.fault.poll(watcher.pid if watcher else pid if self.reader.started else None, now)

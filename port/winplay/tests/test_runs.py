@@ -117,6 +117,16 @@ def start_up_lines():
 
 
 @check
+def frame_requests():
+    """Both report sections recognise every way to request frames and ignore empty selections."""
+    for option in ({"frames": [1]}, {"every": 2}, {"at": [0.0]}, {"frames": [], "every": 0, "at": []}, {}):
+        lines = report.reached_text(dict(option, script="test", data=True), {"reached": {"frames": 7}})
+        counted = any(option.values())
+        assert ("reached: frame 7 " in lines[0]) == counted, lines
+        assert ("the frame notes show no pause" in lines[1]) == counted, lines
+
+
+@check
 def dry_run():
     """The commands and the environment of a run, with nothing built or started: no display, the harness's own prefix, the
     data only when asked, host paths spelled for Wine's Z: drive."""
@@ -181,6 +191,7 @@ def whole_run_to_the_limit():
         assert status == 0, err + out
         written, text, run = stage.report("one"), stage.text("one"), os.path.join(stage.out, "one")
         summary = written["summary"]
+        assert summary["output"]["standard output lines"] == 1, summary["output"]
         calls = stage.link_calls()
         assert len(calls) == 1 and "--windows" in calls[0], calls
         check_wine_environment(stage, script)

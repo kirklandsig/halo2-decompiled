@@ -1,6 +1,6 @@
 """Sample the level's script threads while the game runs (--scripts).
 
-Start with ScriptReader.poll for sampling, newest for the threads the player uses and write for the report.
+Start with ScriptReader.poll_and_sample for sampling, newest for the threads the player uses and write for the report.
 WindowsSampler from port/link.py reads the running process through the Watcher without stopping it.
 Each sample shows the script, sleep state and stack frames of each thread, innermost first. The innermost
 expression shows what a waiting thread tests. After FAULTS_MOST reader faults, sampling stops and the run continues."""
@@ -46,7 +46,6 @@ def script_expression(code, t):
     number, *evaluator, arguments = more
     head = function_words(code, *evaluator, number) if kind == "call" else "script %d" % number
     return head + ("[" + ", ".join(script_expression(code, a) for a in arguments) + "]" if arguments else "")
-
 
 
 def whole_frame(frame):
@@ -97,7 +96,7 @@ class ScriptReader:
             self.fault = told_fault(e)
             return False
 
-    def poll(self, watcher, now, second):
+    def poll_and_sample(self, watcher, second):
         """Collect any pending thread locations, then sample if due.
         The monotonic clock sets the interval. The run's elapsed time, second, dates the sample."""
         s = self.sampler

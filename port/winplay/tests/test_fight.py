@@ -11,6 +11,7 @@ import types
 from winplay import geometry, level_report, memory, player_report
 from winplay.player import aim, arms, common, fight, level, movers, sight, view, vitals
 from winplay.tests.support import change, check, put_back, scratch_folder
+from winplay.tests.level_worlds import still_answer
 from winplay.tests.worlds import DeviceWorld
 from winplay.tests.fight_worlds import (
     VIEW, ArmsWatcher, ArmsWorld, FightWatcher, FightWorld, SquadWorld, UnitWatcher, at_east, beside_enemy,
@@ -450,6 +451,23 @@ class RamWatcher(FightWatcher):
         if at == common.OBJECT_TEAM:
             return struct.pack("<h", 2)
         return None
+
+
+@check
+def dodge_clearance():
+    """Dodging across the path takes more reads than stepping away on the same side, in either direction."""
+    lv, pushes = still_answer(), []
+    lv.vital = {"place": [6, 0, 0]}
+    lv.riding = lambda u, second: False
+    lv.movers = {1: {"second": 10.0, "at": [0, 0, 0], "v": [6, 0], "speed": 6.0, "peace": False}}
+    lv.pace = lambda: 0.25
+    lv.walk_by = lambda view, pad, now, second, r, want, reads, what, **kw: pushes.append(reads)
+    for side in (1, -1):
+        lv.kept = {"volume": 1, "at": 0, "places": [[6, 2 * side, 0]], "runs": [False]}
+        for offset in (0.25, 0.0, -0.25):
+            r = {"unit centre": [6, offset * side, 0], "direction": [1, 0, 0]}
+            assert lv.dodge_step(None, None, 0.0, 10.0, r)
+    assert pushes == [7, 8, 9, 7, 8, 9], pushes
 
 
 @check

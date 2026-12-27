@@ -10,7 +10,7 @@ from winplay.geometry import flat
 from winplay.memory import UNIT_CENTRE
 from winplay.player.arms import WEAPON_ROUNDS, rounds_of
 from winplay.player.common import (
-    LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_ARMS_PUSHES, LEVEL_FIGHT_RANGE, LEVEL_SHIELD_FULL, OBJECT_WEAPON_TYPES, PLAN_WAIT,
+    LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_ARMS_PUSHES, LEVEL_FIGHT_RANGE, LEVEL_SHIELD_FULL, OBJECT_WEAPON_TYPES,
     WAY_HIGH, WAY_HOPS, WAY_JOIN)
 from winplay.player.weapons import lies_free, weapon_barred, weapon_charge, weapon_kind, weapon_kinds
 
@@ -239,11 +239,9 @@ class Pickups:
         Return True while waiting or when the walk starts. Return False if the route is missing,
         incomplete, too long or stale. A stale answer lets the unit try this weapon again."""
         f, note = self.fetch, self.fetch["note"]
-        a = self.planner.answer(f["id"])
+        a = self.plan_reply(f["id"], f["asked"], second)
         if a is None:
-            if second - f["asked"] < PLAN_WAIT and self.planner.problem is None:
-                return True
-            a = {}
+            return True
         way = a.get("way")
         if way and self.stale(("weapon", f["index"]), f["from"], r):
             self.fetch = None
@@ -305,6 +303,7 @@ class Pickups:
                 self.brim.update((x["kind"], rounds_of(x)) for x in held if x.get("kind") in f["kinds"])
             return self.end_fetch(second, r, "the weapon was %s" % (
                 "not taken" if f["tries"] else "gone" if not lies else "not come to (%.2f from it)" % away))
+        # A planned fetch allows one switch for the whole detour, independent of the normal switch delay.
         hand, least = self.in_hand(), self.least_held()
         if len(held) > 1 and hand is not None and hand is not least and not f.get("swapped"):
             f["swapped"] = True

@@ -91,7 +91,8 @@ class Choosing:
         late = [w for w in wanted if w.row is None and self.too_early(w.script, w.volume, second)]
         wanted = [w for w in wanted if w not in late]
         if late and self.goals():
-            wanted = [w for w in wanted if w.rank < min(v.rank for v in late)]
+            first_deferred_rank = min(v.rank for v in late)
+            wanted = [w for w in wanted if w.rank < first_deferred_rank]
         elif late:
             wanted = [w for w in wanted if w.row is None or w.rank < 2 or not any(
                 self.way_through(w.volume, v.volume, r["unit centre"]) for v in late)]

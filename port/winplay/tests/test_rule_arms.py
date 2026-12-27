@@ -164,7 +164,9 @@ def arms_held_still():
     assert d.shield(0.0, 8990, HERE, HERE) is True, "it goes back anywhere else"
     f.go(8990)
     d.s["later_step"], d.s["trail"], d.s["retreat"] = {"there": (1, 0)}, [HERE], 8990
+    d.s["trail_healed"], d.s["return"] = [True], [HERE]
     assert d.shield(0.0, 8995, HERE, HERE) is False and "trail" not in d.s and "retreat" not in d.s, "back, where all moves"
+    assert "trail_healed" not in d.s and "return" not in d.s
     f.go(9000)
     d.s["rounds"] = (9, 0)
     f.go(9010)

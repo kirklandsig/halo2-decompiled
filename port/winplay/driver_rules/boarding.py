@@ -25,6 +25,9 @@ REACH_UP, REACH_DOWN = 2.4, 2.0     # and no more than so far above or below the
 TRY_TICKS = 400                 # in reach for so long and not boarded, the guards count again,
 TRY_PAUSE = 200                 # for so long, until the next try
 BLOW_EVERY = 14                 # ticks between two presses for a blow on the car
+CHIEF_REPORT = 300              # ticks between reports even if the opponent's strength stays the same
+CHIEF_CHANGE_TICKS = 15         # minimum ticks between reports of a change
+CHIEF_CHANGE = 0.05             # minimum change in body and shield together to report early
 
 
 def step_now(driver):
@@ -93,8 +96,8 @@ class Boarding(Rule):
         """The opponent's strength to the log, as it changes."""
         s, (place, left) = self.s, one
         last, said = s.get("chief_said") or (None, None)
-        if left is not None and (last is None or last > tick or tick - last >= 300 or
-                                 tick - last >= 15 and abs(left - said) >= 0.05):
+        if left is not None and (last is None or last > tick or tick - last >= CHIEF_REPORT or
+                                 tick - last >= CHIEF_CHANGE_TICKS and abs(left - said) >= CHIEF_CHANGE):
             s["chief_said"] = (tick, left)
             self.log("t%d the one on the car: %.2f of body and shield, %.1f away and %+.1f high%s" % (
                 tick, left, math.dist(place[:2], pos[:2]), place[2] - pos[2], ", the unit on it" if s.get("seat") else ""))

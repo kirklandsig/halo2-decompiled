@@ -165,7 +165,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.gone = 0 if self.target in scripts.tests else self.gone + 1
         self.read_vitals(second)
         self.read_doors(second)
-        self.answer_plans(second)
+        self.service_plan_file()
         r = self.read(samples)
         if r is None:
             return None

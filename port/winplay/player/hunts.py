@@ -7,6 +7,7 @@ from winplay.geometry import angles, bearing, box_parts, flat, off, volume_insid
 from winplay.player.common import (
     LEVEL_FIGHT_CLOSE, LEVEL_FIGHT_LEAST, LEVEL_HUNT_AFTER, LEVEL_HUNT_MOVED, LEVEL_SEARCH_READS, PLAN_HUNTS, STAND_FAR,
     STAND_FARTHER)
+from winplay.player.doors import OBJECT_BIPED
 from winplay.player.pushes import reads_for
 
 HUNT_FAR = 15.0                 # maximum distance for a direct approach
@@ -78,10 +79,10 @@ class Hunts:
         if self.flight_waited() or h is None or not self.fight_on or self.vital is None or u is None or \
                 second - h["since"] < LEVEL_HUNT_AFTER:
             return False
-        foes = [o for o in self.enemies() if (LEVEL_FIGHT_CLOSE < o["distance"] or not self.in_sight(o)) and
-                o["distance"] <= HUNT_FAR and self.hunt_left.get(o["index"], 0.0) <= second]
-        if any(o["distance"] <= LEVEL_FIGHT_CLOSE and self.in_sight(o) for o in self.enemies()):
+        enemies = self.enemies()
+        if any(o["distance"] <= LEVEL_FIGHT_CLOSE and self.in_sight(o) for o in enemies):
             return False
+        foes = [o for o in enemies if o["distance"] <= HUNT_FAR and self.hunt_left.get(o["index"], 0.0) <= second]
         if self.planned is not None or not foes:
             return self.plan_hunt(second, r)
         if not any(self.in_sight(o) for o in foes) and self.plan_hunt(second, r):
@@ -143,7 +144,7 @@ class Hunts:
         far = PLAN_HUNT_FAR * (STAND_FARTHER if self.nobody(second) >= STAND_FAR else 1.0)
         for o in self.others:
             i = o["index"]
-            if o["kind"] == 0 and not o["peace"] and o["body"] >= LEVEL_FIGHT_LEAST and o["distance"] <= far and \
+            if o["kind"] == OBJECT_BIPED and not o["peace"] and o["body"] >= LEVEL_FIGHT_LEAST and o["distance"] <= far and \
                     (LEVEL_FIGHT_CLOSE < o["distance"] or not self.in_sight(o)) and (
                         self.plan_tries.get(i, 0) < PLAN_HUNTS or
                         second - self.plan_hunted.get(i, second) >= PLAN_HUNT_AGAIN):

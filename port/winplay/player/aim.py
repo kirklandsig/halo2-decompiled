@@ -14,6 +14,8 @@ from winplay.player.look import LOOK_HELD, LOOK_VIEW, read_look
 from winplay.player.pushes import toward
 
 LOOK_LAG = 0.12                 # seconds from the aim's steps to the runtime's making of them, until that is learnt
+AIM_MIN_DISTANCE = 0.3          # minimum horizontal distance used to calculate pitch
+LOOK_HISTORY_SECONDS = 3.0      # ignore any turn still due from an older push
 LOOK_RULE_KEPT = 20.0           # seconds the settings read stand for
 LOOK_CONE = 8.0                 # degrees round the enemy in which the game's aim help slows the view
 LOOK_WIDE, LOOK_HIGH, LOOK_OVER = 0.25, 0.3, 1.5    # on the enemy: so far beside or above its middle, and degrees more
@@ -27,6 +29,12 @@ ENEMY_FAST = 8.0                # an enemy's step quicker than this is none: it 
 # unit at peace by it; so many a fight, so many seconds apart
 THROWS, THROW_EVERY = 3, 5.0
 THROW_NEAR, THROW_DECK, THROW_CROWD, THROW_ALLY = 2.8, 4.5, 2.0, 3.0
+
+
+def aim_offsets(eye, target, yaw, pitch):
+    """Return the degrees left and up from the view to the target, limiting pitch changes at close range."""
+    away = max(flat(eye, target), AIM_MIN_DISTANCE)
+    return off(yaw, bearing(eye, target)), math.degrees(math.atan2(target[2] - eye[2], away)) - pitch
 
 
 class Aim:
@@ -108,39 +116,44 @@ class Aim:
         if own is not None:                     # (the camera's way is as old as the last frame drawn)
             (pitch, yaw), seen = own, now
 
-        def off_by(q):
-            """How far left of the view and above it the point Q lies."""
-            away = max(flat(p, q), 0.3)
-            return off(yaw, bearing(p, q)), math.degrees(math.atan2(q[2] - p[2], away)) - pitch
         frame, held = min(0.4, max(view.frame_time, 1.0 / 30.0)), self.look_held()
         speed, slow = self.enemy_speed(o), f.setdefault("slow", [rule.near, rule.near])
         last = f.get("aim")
-        if last is not None and (now - last["at"] > 3.0 or not self.tracked):
+        if last is not None and (now - last["at"] > LOOK_HISTORY_SECONDS or not self.tracked):
             last = None
-        more = self.still_turning(last, pad, now, seen, (yaw, pitch), frame, held) if last is not None else [0.0, 0.0]
-        least = long = self.least_push(view)
+        remaining_turn = [0.0, 0.0]
+        if last is not None:
+            remaining_turn = self.still_turning(last, pad, now, seen, (yaw, pitch), frame, held)
+        least = push_seconds = self.least_push(view)
         for _ in range(2):                      # (how long the push is depends on where the enemy will be as it ends)
-            ahead = min(0.5, self.look_lag + frame + long) * min(1.0, s.away / 1.5)
-            x, y = off_by([a + ahead * v for a, v in zip(o["at"], speed)])
-            wants = off(0.0, x - more[0]), y - more[1]
-            v, long = rule.push(*[math.copysign(max(0.0, abs(e) - LOOK_CONE) + min(abs(e), LOOK_CONE) / slow[k], e)
-                                  for k, e in enumerate(wants)], least, held)
-        side, up = off_by(o["at"])
+            ahead = min(0.5, self.look_lag + frame + push_seconds) * min(1.0, s.away / 1.5)
+            target = [a + ahead * v for a, v in zip(o["at"], speed)]
+            x, y = aim_offsets(p, target, yaw, pitch)
+            requested_turn = off(0.0, x - remaining_turn[0]), y - remaining_turn[1]
+            # Compensate for aim assistance only inside the cone.
+            adjusted = [math.copysign(max(0.0, abs(e) - LOOK_CONE) + min(abs(e), LOOK_CONE) / slow[k], e)
+                        for k, e in enumerate(requested_turn)]
+            v, push_seconds = rule.push(*adjusted, least, held)
+        side, up = aim_offsets(p, o["at"], yaw, pitch)
         on = abs(side) <= math.degrees(math.atan2(LOOK_WIDE, s.away)) + LOOK_OVER and \
             abs(up) <= math.degrees(math.atan2(LOOK_HIGH, s.away)) + LOOK_OVER
-        begin = 0.0 if on else long if long <= max(LOOK_SOON, least) else None  # (when the trigger may go down)
+        # Fire now if on target, or at the end of a short turn.
+        begin = push_seconds if push_seconds <= max(LOOK_SOON, least) else None
+        if on:
+            begin = 0.0
         firing = s.may_have_rounds and not (s.unarmed or s.reach) and begin is not None and not self.hot()
         if firing and f["fired"] is None:
             self.fires(s, second, 0.0, sure=on)
-        lines = self.look_lines(view, s, v, long) + self.trigger_lines(s, now, begin if firing else None)
+        lines = self.look_lines(view, s, v, push_seconds) + self.trigger_lines(s, now, begin if firing else None)
         steps, at = [("drop", [])], 0.0
         for when, _, action, words in sorted(lines, key=lambda q: q[:2]):
             steps.append((action, words) if when <= at else (action, words, "+%.3f" % (when - at)))
             at = max(at, when)
         made = view._step(pad, now, steps, "the level: the fight, the view on an enemy")
         self.tracked = self.trigger_may_be_on = True
-        f["aim"] = {"at": now, "v": v, "long": long, "view": (yaw, pitch), "more": more, "held": held,
-                    "near": max(abs(e) for e in wants) <= LOOK_CONE,
+        f["aim"] = {"at": now, "v": v, "push_seconds": push_seconds, "view": (yaw, pitch),
+                    "remaining_turn": remaining_turn, "held": held,
+                    "near": max(abs(e) for e in requested_turn) <= LOOK_CONE,
                     "lines": tuple(n for n, (action, words, *_) in zip(made, steps) if action == "stick" and words[0] == "right")}
         if last is not None:
             self.tracked_for += min(1.0, now - last["at"])
@@ -164,13 +177,13 @@ class Aim:
     def still_turning(self, last, pad, now, seen, view, frame, held):
         """The degrees the push LAST still turns the view after the read of it, SEEN. The lag of the steps, and what the aim
         help takes off a turn near the enemy, are learnt from what that push did."""
-        made, slow, more = pad.made_lines, self.fight["slow"], [0.0, 0.0]
+        made, slow, remaining_turn = pad.made_lines, self.fight["slow"], [0.0, 0.0]
         begun, ended = (made.get(n) for n in last["lines"])
         if begun is not None and not last.get("told"):
             last["told"] = True
             self.look_lag = 0.9 * self.look_lag + 0.1 * min(0.5, max(0.0, begun.at - last["at"]))
         begins = (begun.at if begun is not None else last["at"] + self.look_lag) + frame
-        ends = ended.at + frame if ended is not None else begins + last["long"]
+        ends = ended.at + frame if ended is not None else begins + last["push_seconds"]
         left = min(ends, now + self.look_lag + frame) - max(begins, seen)
         ran = min(seen, ends) - begins
         (yaw_then, pitch_then), (yaw, pitch) = last["view"], view
@@ -182,15 +195,15 @@ class Aim:
             if ran > 0.0 and last["near"]:
                 due = self.rule.turn(k, abs(v), ran, last["held"][k])
                 if due >= 1.5:
-                    slow[k] = min(1.1, max(0.3, 0.85 * slow[k] + 0.15 * way * (went - last["more"][k]) / due))
+                    slow[k] = min(1.1, max(0.3, 0.85 * slow[k] + 0.15 * way * (went - last["remaining_turn"][k]) / due))
             if left > 0.0:
-                more[k] = way * self.rule.turn(k, abs(v), left, held[k]) * (slow[k] if last["near"] else 1.0)
-        return more
+                remaining_turn[k] = way * self.rule.turn(k, abs(v), left, held[k]) * (slow[k] if last["near"] else 1.0)
+        return remaining_turn
 
-    def look_lines(self, view, s, v, long):
+    def look_lines(self, view, s, v, push_seconds):
         """The sticks' lines of one read: [(seconds from now, order, action, words)]."""
         lines = [(0.0, 2, "stick", ["right"] + ["%.3f" % x for x in self.look_stick(view, v)]),
-                 (long, 3, "stick", ["right", "0", "0"])]
+                 (push_seconds, 3, "stick", ["right", "0", "0"])]
         if s.keep:
             lines.append((0.0, 1, "stick", ["left"] + toward(s.want + 180.0)))
         elif self.left_on:

@@ -4,10 +4,11 @@ checks how the player selects and rereads the file for a level. The last checks 
 has already passed."""
 
 import json
+import math
 import os
 
 from winplay import geometry, player_report
-from winplay.player import common, level, waits, way_files
+from winplay.player import choosing, common, level, waits, way_files
 from winplay.tests.support import capture, check, put_back, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.level_worlds import LevelWorld, StandWorld, StructureWorld, level_world_run, still_answer
@@ -51,6 +52,40 @@ def way_goals_lines():
             assert "line 1 of bad.txt" in str(e), e
         else:
             raise AssertionError("read: %r" % bad)
+
+
+@check
+def goal_rank_limits():
+    """A passed alternative closes earlier once-only goals. Check only requested over rules and keep wait order."""
+    lv = still_answer()
+    lv.ways = {"goals": [[1], [2, 3], [4]], "once": {1, 2, 3}, "overs": {4: {"tests": 4}, 5: {"tests": 5}}}
+    checked = []
+    lv.globals_hold = lambda tests: checked.append(tests) or True
+    waits = [(6, 4), (7, 1), (8, 3), (9, 2), (10, 3)]
+    assert lv.goal_waits(waits) == waits[1:] and checked == [4]
+    lv.passed = [(9, 2)]
+    assert lv.goal_waits(waits) == [(8, 3), (10, 3)] and checked == [4, 4]
+
+
+@check
+def deferred_waits():
+    """A deferred goal excludes its peers and all later ranks, regardless of input order."""
+    lv = still_answer()
+    lv.ways = {"goals": [[1], [2, 3], [4], [5]]}
+    lv.too_early = lambda script, vol, second: vol in (2, 5)
+    waits = [choosing.Wanted(rank, 7, v, None) for rank, v in [(4, 5), (1, 1), (2, 3), (2, 2), (3, 4)]]
+    assert lv.not_too_early(waits, 0.0, {}) == ([waits[1]], [waits[0], waits[3]])
+
+
+@check
+def way_distance_limits():
+    """Ignore high points and admit a join exactly at both limits."""
+    lv = still_answer()
+    lv.frame = ([0, 0, 0], 0.0)
+    lv.ways = {"ways": {1: [[0, 0, 2], [common.WAY_JOIN, 0, common.WAY_HIGH]], 2: [[0, 0, 2]]}}
+    here = (0, 0, 0)
+    assert lv.way_near(1, None, here) == common.WAY_JOIN and lv.way_near(1, None, (-1, 0, 0)) is None
+    assert lv.way_distance(2, here) == lv.way_distance(3, here) == math.inf
 
 
 @check

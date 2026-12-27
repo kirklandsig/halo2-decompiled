@@ -17,6 +17,7 @@ INSIDE = 0.3            # a place this far inside the box's sides is taken befor
 PLACES_MOST = 400000    # places looked at in one search
 AVOID_COST = 25.0       # what a step inside an avoided place costs more
 BLOCKED_COST = 6.0      # and one at a place that held the player
+EDGE_COST = 0.12        # extra fraction of step length per neighbouring column without a matching floor
 MARGINS = (10.0, 28.0)  # how far beyond the unit and the goal the laid out part reaches, flat
 MARGIN_UP = 6.0         # and up and down
 VIA_HIGH = 0.5          # maximum height difference between a saved point and the unit's centre on the chosen floor
@@ -120,12 +121,12 @@ class Planner(Surfaces):
         to CENTRE plus twice the height difference."""
         w, goals = self.ways, set(goals)
         point = w.point
-        # The search estimates distance to the circle enclosing all goals, so every goal has estimate zero.
-        reach = max([math.hypot(point(g)[0] - centre[0], point(g)[1] - centre[1]) for g in goals] or [0.0])
 
         def away(q):
             return math.hypot(q[0] - centre[0], q[1] - centre[1])
 
+        # The search estimates distance to the circle enclosing all goals, so every goal has estimate zero.
+        reach = max((away(point(g)) for g in goals), default=0.0)
         came, cost, done = {start: (None, None)}, {start: 0.0}, set()
         heap, best, end = [(0.0, start)], None, None
         while heap and len(done) < PLACES_MOST:
@@ -144,7 +145,7 @@ class Planner(Surfaces):
                 if other in done:
                     continue
                 q = point(other)
-                c = cost[place] + length * (1.0 + 0.12 * w.edge(other)) + w.worse.get(other, 0.0) + \
+                c = cost[place] + length * (1.0 + EDGE_COST * w.edge(other)) + w.worse.get(other, 0.0) + \
                     (AVOID_COST if any(math.hypot(q[0] - x, q[1] - y) <= r for x, y, r in avoid) else 0.0)
                 if c < cost.get(other, 1e9):
                     cost[other], came[other] = c, (place, how)
@@ -192,7 +193,7 @@ class Planner(Surfaces):
         aim = req["to"] if not box else volume_centre(*[box[k] for k in ("position", "forward", "up", "extents")])
         for margin in (req.get("margins") or MARGINS) if got["why"] is None else ():
             self.around([a, aim], margin)
-            self.plan(req, got, a, aim)
+            self.plan(req, got, a)
             if got["whole"]:
                 break
         if got["way"] is not None and not got["whole"] and req.get("via"):
@@ -225,7 +226,7 @@ class Planner(Surfaces):
         got["way"] = [[round(q[0], 3), round(q[1], 3), round(q[2] + up, 3), how]
                       for q, how in ((w.point(p), how) for p, how in self.places(way))]
 
-    def plan(self, req, got, a, aim):
+    def plan(self, req, got, a):
         """One search over the part laid out: GOT filled in."""
         w = self.ways
         start = w.place(a)

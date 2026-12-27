@@ -11,10 +11,12 @@ import collections
 import math
 import struct
 
-from winplay.driver_rules import Rule, goal_now, step_at
+from winplay.driver_rules import Rule, goal_now, no_way_back, step_at
 
 # An object of the game
 WEAPON_KIND = 2                 # a weapon's kind in the list of objects
+HANDLE_INDEX_MASK = 0xffff      # the low half of an object handle
+NO_PARENT_INDEX = 0xffff        # the object lies free
 PARENT_AT = 0x14                # who carries it
 PLACE_AT = 0x64                 # where it is
 ROUNDS_AT = 0x22a               # a weapon's rounds, the last of its record that is read
@@ -62,7 +64,7 @@ def loose(driver, reads, sort, size):
     got = []
     for handle, listed, kind, at in driver.pool(reads):
         raw = driver.memory(at, size) if listed and kind == sort and at else None
-        if raw is not None and struct.unpack_from("<I", raw, PARENT_AT)[0] & 0xffff == 0xffff:
+        if raw is not None and struct.unpack_from("<I", raw, PARENT_AT)[0] & HANDLE_INDEX_MASK == NO_PARENT_INDEX:
             place = struct.unpack_from("<3f", raw, PLACE_AT)
             if all(math.isfinite(v) and abs(v) < 1e5 for v in place):
                 got.append((handle, place, raw))
@@ -72,8 +74,10 @@ def loose(driver, reads, sort, size):
 def lying(driver, reads):
     """The weapons that lie about, but for blades, each a Weapon."""
     table = reads.get(driver.parts.watches.DEFINITIONS)
-    got = [Weapon(handle, place, driver.left_in(raw, table)) for handle, place, raw in loose(driver, reads, WEAPON_KIND, ROUNDS_AT + 4)] \
-        if isinstance(table, int) else []
+    if not isinstance(table, int):
+        return []
+    weapons = loose(driver, reads, WEAPON_KIND, ROUNDS_AT + struct.calcsize("<2h"))
+    got = [Weapon(handle, place, driver.left_in(raw, table)) for handle, place, raw in weapons]
     return [w for w in got if w.left is not None]
 
 
@@ -123,6 +127,12 @@ def step_of(driver, goal):
     """The first word of the step, "stand" for a "hold" on a FIRM_FLOOR, None at a volume."""
     what, *_ = step_at(driver, goal) or (None,)
     return "stand" if what == "hold" and goal in FIRM_FLOOR else what
+
+
+def forget_trail(driver):
+    """Discard old positions and the shield readings that go with them when the unit is carried away."""
+    for key in ("trail", "trail_healed"):
+        driver.s.pop(key, None)
 
 
 def held_still(driver):
@@ -301,9 +311,9 @@ class Arms(Rule):
 
     def shield(self, seconds, tick, pos, fw):
         if held_still(self):
-            for k in ("retreat", "return", "trail", "trail_healed"):  # (on a ship the places it has walked are behind it)
-                self.s.pop(k, None)
-            return False
+            # On a ship the places the unit has walked are behind it.
+            forget_trail(self)
+            return no_way_back(self)
         return super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):

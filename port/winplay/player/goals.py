@@ -2,7 +2,7 @@
 requests for routes from outside the run.
 
 Start with ways_here to see how the player selects a file. goal_waits filters the script waits
-and goal_change chooses a change of structure. answer_plans handles requests in the run's folder.
+and goal_change chooses a change of structure. service_plan_file handles requests in the run's folder.
 
 The file gives positions relative to the player's starting position and facing. This lets the same ways
 work wherever the level lies in the world. See way_files.py for the file format."""
@@ -21,6 +21,11 @@ PLAN_ASK, PLAN_TOLD = "plan-now", "plan-now.txt"        # in the run's folder: w
 PLAN_ASKS = 40                  # the lines taken of one such file
 PLAN_OVER_FLOOR = 0.6           # a way asked for from a box begins so far over its floor
 NOTES_KEPT = 40                 # the holds, and the waits that were too early, the report keeps
+
+
+def last_passed_rank(goals, passed):
+    """Return the highest rank containing a passed volume, or -1 if none match."""
+    return max((k for k, group in enumerate(goals) if any(v in group for v in passed)), default=-1)
 
 
 class Goals:
@@ -166,7 +171,7 @@ class Goals:
         middle = box_centre(dict(("volume " + k, v) for k, v in at["box"].items()))
         return [middle[0], middle[1], at["box"]["position"][2] + PLAN_OVER_FLOOR]
 
-    def answer_plans(self, second):
+    def service_plan_file(self):
         """Submit up to PLAN_ASKS nonblank lines of "FROM TO" requests from PLAN_ASK and collect ready answers.
         Append answers and rejected requests to PLAN_TOLD. Both files are in the run's folder.
         Answer coordinates use the player's start frame so they can go straight into a way file."""
@@ -263,11 +268,11 @@ class Goals:
         if not goals:
             return waits
         passed, once = [v for _, v in self.passed], self.ways["once"]
-        last_passed = max([k for k, group in enumerate(goals) if any(v in group for v in passed)] or [-1])
+        last_passed = last_passed_rank(goals, passed)
         done = [v for k, group in enumerate(goals[:last_passed + 1]) for v in group
                 if v in once and (k < last_passed or v in passed)]
-        done += [v for v, rule in self.ways["overs"].items()
-                 if v in [vol for _, vol in waits] and self.globals_hold(rule["tests"])]
+        waiting = {vol for _, vol in waits}
+        done += [v for v, rule in self.ways["overs"].items() if v in waiting and self.globals_hold(rule["tests"])]
         return [(script, vol) for script, vol in waits if vol not in done and any(vol in group for group in goals)]
 
     def goal_change(self, threads):
@@ -280,7 +285,7 @@ class Goals:
         if now_at is None:
             return None
         goals, passed = self.goals(), [v for _, v in self.passed]
-        done = max([k for k, group in enumerate(goals) if any(v in group for v in passed)] or [-1])
+        done = last_passed_rank(goals, passed)
         for k, group in enumerate(goals):
             to, by = structure_goal(group)
             if to is None or by is None and to <= now_at or by is not None and (
@@ -369,17 +374,19 @@ class Goals:
         """The places of the file's own way to volume VOL, in the world."""
         return [frame_to_world(self.frame, q) for q in self.ways["ways"].get(vol, ())]
 
+    def way_distance(self, vol, u):
+        """Return the horizontal distance to the nearest point on VOL's way within WAY_HIGH, or infinity."""
+        return min((flat(u, w) for w in self.way_places(vol) if abs(u[2] - w[2]) <= WAY_HIGH), default=math.inf)
+
     def past_by_way(self, vol):
         """Whether a run from a kept save that has passed no wait yet stands past volume VOL: nearer to a way that leads on
         from VOL's than to VOL's own."""
         u = self.unit_at
         if not self.resumed or self.passed or not self.ways or self.ways_off or self.frame is None or u is None:
             return False
-
-        def near(v):
-            return min([flat(u, w) for w in self.way_places(v) if abs(u[2] - w[2]) <= WAY_HIGH] or [math.inf])
-        on = min([near(v) for v in self.ways["ways"] if v != vol and vol in self.linked_way(v, self.ways)[1]] or [math.inf])
-        return on <= WAY_JOIN and on < near(vol)
+        on = min((self.way_distance(v, u) for v in self.ways["ways"]
+                  if v != vol and vol in self.linked_way(v, self.ways)[1]), default=math.inf)
+        return on <= WAY_JOIN and on < self.way_distance(vol, u)
 
     @staticmethod
     def linked_way(vol, ways):
@@ -399,7 +406,7 @@ class Goals:
         ways = self.ways_here(count)
         if not ways or not ways["ways"].get(vol) or self.frame is None or u is None:
             return None
-        near = min([flat(u, w) for w in self.way_places(vol) if abs(u[2] - w[2]) <= WAY_HIGH] or [math.inf])
+        near = self.way_distance(vol, u)
         return near if near <= WAY_JOIN else None
 
     def way_through(self, vol, through, u):

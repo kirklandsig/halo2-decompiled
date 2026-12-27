@@ -9,6 +9,7 @@ import os
 import struct
 import subprocess
 import sys
+from types import SimpleNamespace
 
 from winplay import carriers, geometry
 from winplay.paths import PLAY
@@ -109,6 +110,17 @@ def plan_process():
         assert f["sees"] == [False, True, True] and g["sees"] == [True, False] and h["sees"] == [True], (f, g, h)
         assert plans(0, look[:1])[0]["sees"] is None
     return "a way of %.1f into the box, %.1f round the place that held the unit" % (a["length"], d["length"])
+
+
+@check
+def search_no_goals():
+    """With no goal cell, search as far as the closest reachable point to the requested centre."""
+    planner = Planner(None, None)
+    points = [(0, 0, 0), (1, 0, 0), (2, 0, 2)]
+    planner.ways = SimpleNamespace(point=points.__getitem__, edge=lambda i: 0, worse={},
+                                   steps=lambda i: [(i + 1, 1.0, "walk")] if i < 2 else [])
+    assert planner.search(0, [], (2, 0, 0), []) == ([(0, None), (1, "walk")], False)
+    assert planner.search(0, [1, 2], (2, 0, 0), []) == ([(0, None), (1, "walk")], True)
 
 
 class CarrierMemory:
@@ -231,6 +243,7 @@ def way_file_check():
     world = way_check.world_ways(ways)
     assert max(abs(p - q) for p, q in zip(world[7][2], [10.0, 28.0, 1.0])) < 1e-6, world[7]
     lying = [(2, 72, (4.0, 0.5, -0.3)), (4, 20, (8.6, 3.0, -0.3)), (6, 8, (2.0, 7.0, -0.3)), (7, 32, (30.0, 30.0, 0.0))]
+    assert way_check.passed_by({7: places[:1]}, lying) == []
     got = way_check.passed_by(ways["ways"], lying)
     assert [(v, k, round(d, 2), one[0]) for v, k, d, one in got] == [(7, 1, 0.58, 2), (7, 4, 0.67, 4), (9, 1, 2.02, 6)], got
     assert got[0][2] < way_check.TAKEN_WITHIN < got[1][2]

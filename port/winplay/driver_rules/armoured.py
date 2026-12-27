@@ -20,6 +20,8 @@ BLOW_LITTLE = 0.1               # restart the count when body and shield togethe
 BLOWS_KEPT = 1500               # ticks after which blows without effect are forgotten
 SQUAD_MOST = 2                  # a squad of more than so many is not armoured,
 HARM = 0.3                      # nor one of which a unit lost so much between two looks
+# A missing reading usually prevents a damage report. Strength can fall outside this range.
+UNREAD_BEFORE, UNREAD_NOW = 0.0, 9.0
 BLOW_REACH = 1.0                # a blow at an enemy farther off than this may have missed, and does not count
 
 # the fight with one, in the game's lengths and ticks
@@ -157,17 +159,22 @@ class Armoured(Rule):
         return True
 
     def note_armoured(self, tick, around):
-        """The squads found armoured: they stay so for the level, and are put into the driver's own table of those it does not
-        go up to, which it keeps by goal. One of which more than a pair is there, or that has come to harm, is not armoured
-        after all: blows had only missed it."""
+        """Return the armoured squads and update the driver's table of squads to avoid at each goal.
+        A third member or a clear loss of strength means the blows may just have missed.
+        Keep squads known to be armoured at this goal regardless of those readings."""
         s, goal, known = self.s, goal_now(self), self.parts.levels.ARMOURED
         sure = KNOWN.get(goal, ())
         s["unhurt"] = dict((k, v) for k, v in s.get("unhurt", {}).items() if 0 <= tick - v["t"] < BLOWS_KEPT)
         hard, marks, was = s.setdefault("armoured", set()), s.setdefault("armoured_at", set()), s.get("hard_left", {})
         hard.update(sure)
         left = s["hard_left"] = dict((a.record, a.left) for a in around if a.squad in hard and a.left is not None)
-        for squad in [q for q in hard if q not in sure and (sum(a.squad == q for a in around) > SQUAD_MOST or any(
-                a.squad == q and was.get(a.record, 0.0) - left.get(a.record, 9.0) >= HARM for a in around))]:
+        for squad in list(hard):
+            if squad in sure:
+                continue
+            members = [a.record for a in around if a.squad == squad]
+            if len(members) <= SQUAD_MOST and not any(
+                    was.get(record, UNREAD_BEFORE) - left.get(record, UNREAD_NOW) >= HARM for record in members):
+                continue
             hard.discard(squad)
             for g in [g for g, q in marks if q == squad]:
                 known[g] = tuple(q for q in known.get(g, ()) if q != squad)

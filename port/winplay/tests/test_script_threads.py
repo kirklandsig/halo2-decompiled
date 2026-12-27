@@ -101,7 +101,7 @@ class ReaderStage:
         """READER's look at the running image, MEM its open memory, at the run's SECOND."""
         watcher = types.SimpleNamespace(mem=mem, base=SCRIPTS_BASE, pid=None)
         with mock.patch("time.time", lambda: self.now + second), mock.patch("time.monotonic", lambda: self.now + second):
-            reader.poll(watcher, self.now + second, second)
+            reader.poll_and_sample(watcher, second)
 
     def written(self, name):
         with open(os.path.join(self.folder, name)) as f:

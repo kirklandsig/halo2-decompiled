@@ -14,6 +14,13 @@ from winplay.tests.fight_worlds import ClimbWorld, FightWatcher, RuleWatcher, Ru
 
 
 @check
+def near_aim():
+    """Wrap yaw at the back of the view and use the minimum horizontal distance for pitch."""
+    side, up = aim.aim_offsets((0, 0, 0), (-0.1, 0, 0.3), -170.0, 10.0)
+    assert side == -10.0 and abs(up - 35.0) < 1e-6, (side, up)
+
+
+@check
 def level_climb():
     """Checks that compensating for the rise of the view during bursts improves the hit rate and ends the fight sooner.
     The aim drops by half the rise estimated from earlier bursts. With the trigger released, the look stick brings

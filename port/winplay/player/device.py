@@ -21,6 +21,8 @@ from winplay.player.pushes import Pushes, held, reads_for
 DEVICE_OBJECT = 79              # the control's object index in the first level
 DEVICE_GROUP = 6                # the device group it sets
 DEVICE_TYPE = 8                 # an object header's type for a control
+GROUP_BLOCKING_FLAGS = 0x03     # both flags must be set to prevent use
+DEVICE_BLOCKING_FLAG = 0x02     # this bit alone prevents use
 DEVICE_NEAR = 6.0               # the spiral hands over once the camera is this near the flag (flat); the flag is about 5.4 from
                                 # the player's start, so it does so as the walk begins
 DEVICE_STAND = (0.75, 0.6, 0.45)    # the stand points' distance from the control's centre (flat), one after another,
@@ -48,6 +50,11 @@ DEVICE_ROW_KEYS = ("run second", "what", "answered", "turned", "up-down change",
                    "to the control", "to the flag", "view on forward", "group", "power group")
 
 
+def group_watch(index, field=4, kind="f32"):
+    """Format a watch for a field in the 12-byte device group record at INDEX."""
+    return "g_device_groups->0x44->0x%x:%s" % (field + 12 * index, kind)
+
+
 def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
     """The watches the device answer reads, by role: the flag's place (the scenario's cutscene flags at +0x1e4 of g_scenario,
     0x38 bytes each, the place at +0x24), the control's header type and its object's bounding center, radius, place and
@@ -63,8 +70,7 @@ def device_specs(obj=DEVICE_OBJECT, group=DEVICE_GROUP, flag=DEVICE_FLAG):
             "forward": thing + "->0x70:f32x3", "device flags": thing + "->0x12c:u32",
             "power group": thing + "->0x130:i32", "position group": thing + "->0x13c:i32",
             "control flags": thing + "->0x1cc:u32",
-            "group flags": "g_device_groups->0x44->0x%x:u16" % (2 + 12 * group),
-            "group": "g_device_groups->0x44->0x%x:f32" % (4 + 12 * group)}
+            "group flags": group_watch(group, 2, "u16"), "group": group_watch(group)}
 
 
 def group_spec(handle, field=4, kind="f32"):
@@ -72,7 +78,7 @@ def group_spec(handle, field=4, kind="f32"):
     None for no group."""
     if handle is None or handle == -1 or handle == 0xffffffff:
         return None
-    return "g_device_groups->0x44->0x%x:%s" % (field + 12 * (int(handle) & 0xffff), kind)
+    return group_watch(int(handle) & 0xffff, field, kind)
 
 
 def stand_point(centre, flag, reach, side=0.0):
@@ -142,8 +148,8 @@ class DeviceAnswer(Pushes):
             return None
         flags = r.get("group flags")
         dev = r.get("device flags")
-        return self.power == 1.0 and not (flags is not None and flags & 3 == 3) and \
-            not (dev is not None and dev & 2)
+        return self.power == 1.0 and not (flags is not None and flags & GROUP_BLOCKING_FLAGS == GROUP_BLOCKING_FLAGS) and \
+            not (dev is not None and dev & DEVICE_BLOCKING_FLAG)
 
     def enter(self, second):
         self.state, self.entries = "go", self.entries + 1
@@ -263,8 +269,8 @@ class DeviceAnswer(Pushes):
             return True
         goal, why = stand, "the stand point"
         if abs(side_off) > DEVICE_SIDE_THERE and off_leg(centre, p, stand) < DEVICE_CLEAR:
-            a = math.radians(bearing(centre, p) + max(-DEVICE_ROUND_STEP, min(DEVICE_ROUND_STEP, side_off)))
-            goal = [centre[0] + DEVICE_ROUND * math.cos(a), centre[1] + DEVICE_ROUND * math.sin(a), centre[2]]
+            step = max(-DEVICE_ROUND_STEP, min(DEVICE_ROUND_STEP, side_off))
+            goal = stand_point(centre, p, DEVICE_ROUND, step)
             why, left = "round the control", flat(p, goal)
         want = off(yaw, bearing(p, goal))
         if abs(want) > DEVICE_AIM:
@@ -391,4 +397,4 @@ class DeviceAnswer(Pushes):
                                                       max(0.0, self.last_second - self.waiting_since)), 1),
                 "degrees per read": round(self.turn_rate, 2),
                 "walk per read": round(self.walk_rate, 3), "problem": self.problem,
-                "row count": sum(1 for r in self.rows)}
+                "row count": len(self.rows)}

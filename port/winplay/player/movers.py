@@ -8,6 +8,7 @@ import math
 from winplay.geometry import angles, bearing, flat, frame_to_world, off, off_leg
 from winplay.player.common import (
     FOOTING, LEVEL_VITALS_EVERY, MOVER_EVERY, MOVER_FAR, MOVER_FAST, MOVER_HIGH, MOVER_WARY, WAY_HIGH)
+from winplay.player.doors import OBJECT_VEHICLE
 from winplay.player.pushes import reads_for
 
 BLIND_JUMP_UP = 0.15            # beside an edge a held push jumps only at a place this much higher than the unit
@@ -16,6 +17,7 @@ MOVER_WIDE, MOVER_SOON, MOVER_OLD = 1.8, 2.0, 1.0
 # During a dash, dodge only closer, more imminent passes. Turn halfway toward the dodge direction
 # unless it differs from the way ahead by more than DASH_AGAINST degrees.
 DASH_WIDE, DASH_SOON, DASH_AGAINST = 1.1, 1.3, 150.0
+DODGE_MARGIN = 0.2              # extra distance beyond the required clearance
 DODGE_STEP, DODGE_READS, DODGES_KEPT = 1.2, 10, 60
 
 
@@ -30,7 +32,7 @@ class Movers:
         """The way and the speed of each vehicle, whoever is in it: an ally's runs a unit over too."""
         got = {}
         for o in self.others:
-            if o["kind"] != 1:
+            if o["kind"] != OBJECT_VEHICLE:
                 continue
             m = self.movers.get(o["index"])
             if m is not None and second - m["second"] < 0.5 * MOVER_EVERY:
@@ -126,7 +128,8 @@ class Movers:
         side = next((s for s in (side, side + 180.0) if self.footing(u, s, DODGE_STEP)), None)
         if side is None:
             return False
-        far = max(DODGE_STEP, wide + 0.2 - (abs(aside) if left == (aside > 0.0) else -abs(aside)))
+        clearance = aside if left else -aside
+        far = max(DODGE_STEP, wide + DODGE_MARGIN - clearance)
         reads = reads_for(far, self.pace(), DODGE_READS, 3)
         note = {"run second": round(second, 1), "place": v["place"], "speed": round(m["speed"], 1),
                 "away": round(flat(u, m["at"]), 1), "seconds": round(when, 1), "aside": round(aside, 2),

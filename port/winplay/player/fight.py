@@ -37,6 +37,7 @@ RETREAT_NONE = 10.0             # with no place to go back to, the fight goes on
 RUN_NEAR, RUN_STUCK = 2.0, 2    # a way that is run is stopped on for an enemy this near, after so many pushes that failed
 CHARGE = 5.0                    # with every weapon empty an enemy this near is walked up to
 MELEE, MELEE_HOLD = 1.1, 2      # and one this near struck, the button held so many reads
+GRENADE_HOLD = 4                # ticks to hold the grenade trigger
 KEEP_OFF = 3.5                  # one seen with a shield is backed away from when it is this near
 FIGHT_PITCH = 8.0               # degrees up or down: the view is on an enemy,
 FIGHT_THIN, FIGHT_LOW = 0.2, 0.12   # or this near its middle to the side and up or down, for one without a shield is small
@@ -48,6 +49,8 @@ FIGHT_TRACK, FIGHT_SNAP = 15.0, 30.0    # after a longer turn the trigger goes d
 PULL_SNAP = 10.0                # and that for a weapon fired pull by pull
 FIGHT_JUDGED = 1.0              # what a burst did is judged after so many seconds,
 TOLD_LEAST = 0.02               # and has told when the enemy has so much less
+BLOW_JUDGED = 0.5               # seconds before checking damage from a blow
+GRENADE_JUDGED = 2.0            # seconds before checking damage from a grenade
 FIGHT_HOLD = 5                  # ticks a push that only holds the trigger lasts
 BLOW_BURST = 15                 # and those of the burst after a blow
 CLIMB_MOST = 16.0               # a held trigger lifts the view by so many degrees from push to push at most
@@ -167,7 +170,7 @@ class Fight:
         #   low, struck                 (weapon, height) that the view was to be at after a push with the trigger held; (index,
         #                               strength) of the enemy last struck at
         #   finish                      since when one that is down is finished off
-        # and of the steady aim (aim.py): aim, the push that is out, {at, v, long, view, more, held, near, lines}; slow, what the
+        # and of the steady aim (aim.py): aim, the push that is out (including push_seconds and remaining_turn); slow, what the
         # game's aim help leaves of the turns; seen at and speed, the enemy's last (index, second, place) and how fast it goes;
         # quick, tap and held from, the trigger's pulls; aim told, when the log was last told
         self.fight = {"from": second, "target": None, "dry": 0, "fired": None, "tilts": 0, "charges": 0, "note": note}
@@ -360,7 +363,8 @@ class Fight:
         rule = self.look_rule(second)
         fires = rule is not None and s.may_have_rounds and not s.unarmed
         throws = self.may_throw(s.enemy, foes, self.fight["note"], second, fires)
-        on_side, on = abs(s.want) <= s.aim, abs(s.want) <= s.aim and abs(s.tilt) <= s.high
+        on_side = abs(s.want) <= s.aim
+        on = on_side and abs(s.tilt) <= s.high
         if rule is not None and self.vital_at is not None and not (
                 on_side and (s.reach or s.unarmed) or on and throws):
             return self.track_step(view, pad, now, second, r, s)
@@ -377,7 +381,7 @@ class Fight:
         return self.throw(*push) if throws else self.burst(*push)
 
     @staticmethod
-    def back_away(s, degrees):
+    def back_away(degrees):
         """The move stick away from the enemy, DEGREES left of the view."""
         return ("stick", ["left"] + toward(degrees + 180.0))
 
@@ -419,10 +423,10 @@ class Fight:
         through = firing and abs(angle) <= (FIGHT_TRACK if sideways or angle >= 0.0 else 0.0)
         steps, half = [("stick", ["right"] + stick)], reads // 2 if s.keep and sideways else 0
         if half:
-            steps.append(self.back_away(s, s.want / 2.0) + ("+%dr" % half,))
+            steps.append(self.back_away(s.want / 2.0) + ("+%dr" % half,))
         steps.append(("stick", ["right", "0", "0"], "+%dr" % (reads - half)))
         if s.keep:
-            steps = [self.back_away(s, s.want)] + steps + ([self.back_away(s, 0.0)] if sideways else [])
+            steps = [self.back_away(s.want)] + steps + ([self.back_away(0.0)] if sideways else [])
         if firing and s.pulls:
             steps.append(self.pull())
         elif firing and not through:
@@ -467,7 +471,7 @@ class Fight:
         """A blow at an enemy at arm's length, and a burst after it in the same push, for not every blow lands."""
         f, o = self.fight, s.enemy
         whole = o["body"] + o["shield"]
-        f["fired"] = {"index": o["index"], "total": whole, "second": second + 0.5, "weapon": None}
+        f["fired"] = {"index": o["index"], "total": whole, "second": second + BLOW_JUDGED, "weapon": None}
         f["struck"] = (o["index"], whole)
         f["note"]["blows"] += 1
         self.blows += 1
@@ -498,9 +502,9 @@ class Fight:
         Return True after sending the gamepad action."""
         f, o = self.fight, s.enemy
         self.threw_at, f["note"]["throws"] = second, f["note"].get("throws", 0) + 1
-        f["fired"] = {"index": o["index"], "total": o["body"] + o["shield"], "second": second + 2.0, "sure": False,
-                      "weapon": None}
-        steps = ([self.back_away(s, s.want)] if s.keep else []) + [("press", ["left-trigger", "4t"])]
+        f["fired"] = {"index": o["index"], "total": o["body"] + o["shield"], "second": second + GRENADE_JUDGED,
+                      "sure": False, "weapon": None}
+        steps = ([self.back_away(s.want)] if s.keep else []) + [("press", ["left-trigger", "%dt" % GRENADE_HOLD])]
         return self.give_push(view, pad, now, second, r, s, "fire", steps, False,
                               "a grenade at an enemy %.2f away (body %.2f, shield %.2f)" % (
                                   o["distance"], o["body"], o["shield"]), notes=2)
@@ -522,7 +526,7 @@ class Fight:
         x = self.nudge(s.want / n, self.turn_rate, self.turn_deflect) * (-1 if s.want > 0 else 1) * self.turn_sign
         y = self.nudge(s.tilt / n, self.pitch_rate, self.pitch_deflect) * (1 if s.tilt > 0 else -1) * (
             -1 if view.inverted else 1) * self.pitch_sign
-        steps = [self.back_away(s, s.want)] if s.keep else []
+        steps = [self.back_away(s.want)] if s.keep else []
         if x or y:
             steps += [("stick", ["right", "%.2f" % x, "%.2f" % y]), ("stick", ["right", "0", "0"], "+%dr" % n)]
         if s.pulls:

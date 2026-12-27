@@ -19,7 +19,8 @@ from winplay.player.common import (
     DOOR_KEPT_MOST, LEVEL_FIGHT_LEAST, LEVEL_HUNT_AFTER, MACHINE_AT, OBJECT_MACHINE, OBJECT_TEAM, OBJECT_VITALITY,
     PLAYER_UNIT_HANDLE, TEAMS, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT, THING_LEAST, THING_MOST, THING_ROUND, WAY_AT, WAY_HIGH)
 
-OBJECT_THINGS = (1, 6, 8, 11)   # what can lie loose on a way, by the object headers' types: a vehicle, scenery, a control, a crate
+OBJECT_BIPED, OBJECT_VEHICLE = 0, 1     # unit types in the object headers
+OBJECT_THINGS = (OBJECT_VEHICLE, 6, 8, 11)   # loose obstacles on a way include vehicles, scenery, controls and crates
 THING_SIZE = 0x40               # the bytes of one that are read
 STANDS_NEAR, STANDS_HIGH, STANDS_ACROSS = 1.8, 1.6, 0.8     # a unit this near the walk to a place stands in its way
 MACHINE_SIZE = 0x1d4            # the bytes of a machine that are read
@@ -142,7 +143,7 @@ class Doors:
     def stands_there(self, u, goal):
         """What stands between the unit at U and GOAL, in words: the units first, then the things."""
         got = ["%s %.2f away, %+.2f high, body %.2f, shield %.2f" % (
-            ("a vehicle" if o["kind"] == 1 else "one of its own" if o["peace"] else "an enemy") +
+            ("a vehicle" if o["kind"] == OBJECT_VEHICLE else "one of its own" if o["peace"] else "an enemy") +
             (" that rides" if o.get("rides") else ""), o["distance"], o["height"], o["body"], o["shield"])
             for o in self.others if o["distance"] <= STANDS_NEAR and abs(o["height"]) <= STANDS_HIGH and
             off_leg(o["at"], u, goal) <= STANDS_ACROSS]
@@ -300,6 +301,7 @@ class Doors:
         is not marked dead. [{index, kind, body, peace, from door}], the nearest first."""
         w, got, mine = self.watcher, [], self.watch_value(PLAYER_UNIT_HANDLE)
         own = (self.vital or {}).get("team")
+        # Door holders include units with no body strength, which read_others can skip.
         peace = self.watch_value(TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * own)) \
             if own is not None and 0 <= own < TEAMS else None
         for index, kind, obj in w.objects():
@@ -400,7 +402,7 @@ class Doors:
         if door is None:
             return False
         self.door_hunted = {"target": self.target, "from": second, "moved": second}
-        foes = [o for o in who if not o["peace"] and o["kind"] == 0]
+        foes = [o for o in who if not o["peace"] and o["kind"] == OBJECT_BIPED]
         self.finish = set(o["index"] for o in foes if o["body"] < LEVEL_FIGHT_LEAST)
         self.begin_hunt(second - LEVEL_HUNT_AFTER, r["unit centre"])
         self._row(second, "%.0f s in volume %d's box and the wait goes on, a door (object %d) %.2f away held open by %s%s" % (

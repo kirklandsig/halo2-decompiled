@@ -295,6 +295,12 @@ def title_delay():
     assert delay == 0.0 and "begins 40.0 s after that" in why, (delay, why)
     assert title_times.auto_delay(8.0, [11.0], margin=1.0)[0] == 4.0
     assert title_times.auto_delay(8.0, [1.0])[0] == 0.0 and title_times.auto_delay(None, [30.0])[0] == 0.0
+    for invalid in (math.nan, math.inf, -math.inf):
+        try:
+            title_times.auto_delay(8.0, [invalid])
+        except ValueError:
+            continue
+        raise AssertionError("accepted a nonfinite title time")
     delay, why = title_times.auto_delay(8.0, [])
     assert delay == math.ceil(title_times.TITLE_FALLBACK + title_times.TITLE_MARGIN - 8.0) and "no title time" in why, (delay, why)
 

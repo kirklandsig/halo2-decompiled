@@ -121,6 +121,35 @@ def look_by_counts():
 
 
 @check
+def tap_retry():
+    """A failed test or an unmoving view slows the next tap. A clean, successful tap restores the usual gap."""
+    a = view.ViewAnswer(0.0)
+    still = view.ViewRead(0, [1, 0, 0], [1, 0, 0])
+    up = still._replace(direction=[1, 0, 1])
+    tap = dict(answers=0, want=1, reads=2, before=still, stick=1, quiet=True)
+    gap = look_tests.LOOK_TAP_GAP
+    assert a.judge_look(tap, up, {}) > gap
+    a.answers, a.passes = 1, [{"way": "normal"}]
+    assert a.judge_look(tap, up, {}) == gap
+    assert a.judge_look(tap, still, {}) > gap
+    assert a.judge_look(tap, up, {}) == gap
+
+
+@check
+def look_rate_bounds():
+    """Learn pitch and yaw from a single read, respecting the two different upper limits and the pitch cutoff."""
+    a = view.ViewAnswer(0.0)
+    still = view.ViewRead(0, [1, 0, 0], [1, 0, 0])
+    tap = dict(reads=1, before=still, stick=-1, quiet=True)
+    a.learn_look(tap, still._replace(direction=[0, 0, 1]), {})
+    assert a.look_rate == look_tests.LOOK_RATE
+    a.learn_look(tap, still._replace(direction=[1, 0, 4]), {})
+    assert a.look_rate == 40.0
+    a.judge_turn(tap, still._replace(direction=[-1, 0, 0]), {})
+    assert a.turn_rate == 60.0
+
+
+@check
 def look_reads():
     """What the look tests are judged by: a script global's slot has other bits above the count, which is its low 16, signed;
     a count set back and counted again is one pass; and a cut of the view to a new place is kept once four reads agree."""

@@ -9,7 +9,7 @@ from winplay import geometry, player_report
 from winplay.player import common, hunts, level, progress
 from winplay.script_threads import LevelThread
 from winplay.tests.support import change, check, put_back
-from winplay.tests.level_worlds import answer_of
+from winplay.tests.level_worlds import answer_of, still_answer
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, SquadWorld, fire_world_run
 
 
@@ -22,6 +22,20 @@ def squad_run(kind=SquadWorld, foe=(3.0, 10.5, 1.0), limit=300.0, fight=True, **
 def last_said(lv, most=12):
     """What the level answer said last, for a check that fails."""
     return [r["what"] for r in lv.rows][-most:]
+
+
+@check
+def hunt_visible():
+    """A close visible enemy stops a hunt even if it was skipped earlier. A hidden one permits a plan."""
+    lv = still_answer()
+    lv.begin_hunt(0.0, [0, 0, 0])
+    lv.vital, lv.fight_on = {}, True
+    lv.hunt_left[1] = 1000.0
+    lv.enemies = lambda: [{"index": 1, "distance": common.LEVEL_FIGHT_CLOSE}]
+    lv.plan_hunt = lambda second, r: True
+    for visible in (True, False):
+        lv.in_sight = lambda foe: visible
+        assert lv.hunt_step(None, None, 0.0, common.LEVEL_HUNT_AFTER, {"unit centre": [0, 0, 0]}) == (not visible)
 
 
 @check

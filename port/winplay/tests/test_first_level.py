@@ -131,8 +131,35 @@ def device_watches():
     for role, spec in (("flag", "g_scenario->0x1e4->0x5c:f32x3"), ("group", "g_device_groups->0x44->0x4c:f32"),
                        ("centre", "g_object_headers->0x44->0x3bc->0x30:f32x3"), ("type", "g_object_headers->0x44->0x3b7:u8")):
         assert specs[role] == spec, (role, specs[role])
+    assert specs["group flags"] == device.group_spec(0x10006, 2, "u16") == "g_device_groups->0x44->0x4a:u16"
+    assert device.device_specs(group=0x10006)["group"] != device.group_spec(0x10006)
+    assert all(device.group_spec(h) is None for h in (None, -1, 0xffffffff))
     got, bad = memory.watch_specs(list(specs.values()))
     assert not bad and len(got) == len(specs), bad
+
+
+@check
+def device_round_step():
+    """With the stand point directly opposite, aim one step round the control."""
+    d, turns = device.DeviceAnswer(dict(DEVICE_COLS)), []
+    d.stand_point = lambda r: [-1, 0, 0]
+    d._turn = lambda view, pad, now, second, r, want, why: turns.append(want)
+    r = {"centre": [0, 0, 0], "point": [1, 0, 0], "direction": [1, 0, 0]}
+    assert d.go(None, None, 0.0, 0.0, r)
+    assert len(turns) == 1 and abs(turns[0] + 120.0) < 1e-6, turns
+
+
+@check
+def device_blocked():
+    """Check the two group flags together, the device bit alone and the number of rows after a restart."""
+    d = device.DeviceAnswer(dict(DEVICE_COLS))
+    assert d.summary()["row count"] == 0 and d.usable({}) is None
+    d.restart(1.0)
+    assert d.summary()["row count"] == 1
+    d.power = 1.0
+    for flags in range(4):
+        for dev in range(4):
+            assert d.usable({"group flags": flags, "device flags": dev}) == (flags != 3 and dev < 2)
 
 
 def volume_others(n):

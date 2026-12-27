@@ -12,8 +12,10 @@ object's own frame, which moves."""
 import math
 
 from winplay.geometry import angles, bearing, flat, from_node, off, off_line, to_node, volume_inside
+from winplay.player.aim import aim_offsets
 from winplay.player.common import (
     LEVEL_FIGHT_LEAST, LEVEL_SEARCH_READS, LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW)
+from winplay.player.doors import OBJECT_BIPED
 from winplay.player.pushes import reads_for
 
 CARRIERS_NEAR = 40.0            # an object that carries a volume's box counts for a planned way from this near, flat
@@ -100,7 +102,7 @@ class Deck:
         c, got = self.carrier, []
         low, high = c["lines"]["box"][:3], c["lines"]["box"][3:]
         for o in self.others:
-            if o["kind"] == 0 and not o["peace"] and o["body"] >= LEVEL_FIGHT_LEAST:
+            if o["kind"] == OBJECT_BIPED and not o["peace"] and o["body"] >= LEVEL_FIGHT_LEAST:
                 at = to_node(c["matrix"], o["at"])
                 if all(low[k] - 0.4 <= at[k] <= high[k] + 0.4 for k in range(3)):
                     got.append(at)
@@ -420,14 +422,14 @@ class Deck:
             before = self.push
             self.turn_view(view, pad, now, second, r, point, "on board", "the %s" % name)
             return self.push is not before
-        p, (pitch, yaw) = r["point"], own
-        side = off(yaw, bearing(p, point))
-        up = math.degrees(math.atan2(point[2] - p[2], max(flat(p, point), 0.3))) - pitch
+        pitch, yaw = own
+        side, up = aim_offsets(r["point"], point, yaw, pitch)
         if max(abs(side), abs(up)) <= most:
             return False
-        v, long = rule.push(side, up, self.least_push(view))
+        v, push_seconds = rule.push(side, up, self.least_push(view))
         self.turns += 1
         self._push(view, pad, now, second, r, "aim", [
-            ("stick", ["right"] + ["%.3f" % x for x in self.look_stick(view, v)]), ("stick", ["right", "0", "0"], "+%.3f" % long)],
+            ("stick", ["right"] + ["%.3f" % x for x in self.look_stick(view, v)]),
+            ("stick", ["right", "0", "0"], "+%.3f" % push_seconds)],
             "the level: on board, the view to the %s (%.0f and %.0f degrees)" % (name, side, up), quick=True)
         return True
