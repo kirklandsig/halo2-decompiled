@@ -132,13 +132,13 @@ void port_save_sign(unsigned char *bytes, size_t size)
 	port_sha1_end(&sha, bytes + size);
 }
 
-int port_save_file_whole(const char *host_path)
+int port_save_file_signed(const char *host_path)
 {
 	int kind, whole = 0, file = open(host_path, O_RDONLY | O_CLOEXEC);
 	unsigned char bytes[0x4000], digest[20];
 	struct stat status;
 	if (file < 0)
-		return 0;
+		return -1;
 	/* (the flag is not kept with the file) */
 	for (kind = 0; kind < 2 && !whole && fstat(file, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 20 &&
 		lseek(file, 0, SEEK_SET) == 0; kind++)
@@ -153,10 +153,18 @@ int port_save_file_whole(const char *host_path)
 			left -= got;
 		}
 		port_sha1_end(&sha, digest);
-		whole = left == 0 && read(file, bytes, 20) == 20 && memcmp(bytes, digest, 20) == 0;
+		if (got >= 0 && left == 0)
+			got = read(file, bytes, 20);
+		whole = got < 0 ? -1 : left == 0 && got == 20 && memcmp(bytes, digest, 20) == 0;
 	}
 	close(file);
 	return whole;
+}
+
+/* Whether a file of a save can be read and ends in its signature. */
+int port_save_file_whole(const char *host_path)
+{
+	return port_save_file_signed(host_path) > 0;
 }
 
 PORT_EXPORT(XCalculateSignatureBegin, "_XCalculateSignatureBegin@4");

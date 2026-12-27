@@ -177,8 +177,8 @@ int port_save_state(const char *folder)
 	return state;
 }
 
-/* Finds the save's own file, whole by its signature. A new file of the game's that still waits for its last name counts as
-   newer than the one that has it. */
+/* Finds the save's own file by its signature, among whatever else lies in the folder. A new file of the game's that still
+   waits for its last name counts as newer than the one that has it. */
 int port_save_own_file(const char *folder, char *path, size_t size)
 {
 	DIR *directory = opendir(folder);
@@ -187,12 +187,17 @@ int port_save_own_file(const char *folder, char *path, size_t size)
 	while (directory && found >= 0 && (entry = readdir(directory)) != NULL)
 	{
 		char one[PORT_PATH_SIZE + 320];
+		struct stat status;
+		int is_signed;
 		if (port_save_entry_of(entry->d_name) != PORT_SAVE_ENTRY_OWN || strstr(entry->d_name, PORT_SAVE_SIDE))
 			continue;
 		snprintf(one, sizeof(one), "%s/%s", folder, entry->d_name);
-		if (strstr(entry->d_name, PORT_SAVE_WHOLE))
+		if (stat(one, &status) == 0 && !S_ISREG(status.st_mode))
+			continue;
+		is_signed = port_save_file_signed(one);
+		if (is_signed < 0 || strstr(entry->d_name, PORT_SAVE_WHOLE))
 			found = -1;
-		else if (!found && port_save_file_whole(one) && snprintf(path, size, "%s", one) < (int)size)
+		else if (is_signed && !found && snprintf(path, size, "%s", one) < (int)size)
 			found = 1;
 	}
 	if (directory)

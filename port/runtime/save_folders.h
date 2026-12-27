@@ -65,7 +65,7 @@ int port_save_is_bare(const char *folder);
    a rename's final write, and 0 otherwise. */
 int port_save_state(const char *folder);
 /* The path of the save's own file, which is no campaign and no picture: 1. 0 where none is whole, and -1 where a newer one
-   still waits for its place. */
+   still waits for its place, or one cannot be read just now. */
 int port_save_own_file(const char *folder, char *path, size_t size);
 /* how far a folder's last change is from now, in milliseconds */
 int64_t port_save_change_apart(const struct stat *status);

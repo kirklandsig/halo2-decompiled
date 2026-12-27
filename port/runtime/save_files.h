@@ -109,6 +109,9 @@ void port_save_room_again(const char *host_path);
 /* whether a file of a save ends in the signature of the rest of it,
    with either value of the non-roamable flag (save_signatures.c) */
 int port_save_file_whole(const char *host_path);
+/* the same, for a caller that must not take a file that another program holds for a damaged one: 1, 0, or -1 where it
+   cannot be read just now */
+int port_save_file_signed(const char *host_path);
 /* Signs a file of a save that the player may take to another PC: the signature of SIZE bytes goes behind them. */
 void port_save_sign(unsigned char *bytes, size_t size);
 /* A small file that the runtime writes for a save, on the disk now: 0, or errno's number and no such file (saves.c). */

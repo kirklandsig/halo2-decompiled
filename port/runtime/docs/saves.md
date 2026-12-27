@@ -29,8 +29,8 @@ game lists the profiles in one order on every system.
   before the game sees it ("Halo0001 2"), and the log says which folder that is. Without this a delete of the one
   would take the other (`save_names.c`). The number goes into the save's own file too, which is signed anew: the game
   shows and saves a profile under the name in that file. Where the two names differ, its next write is a new name for
-  the save, and when that name is taken the game deletes the save that has it. If either place cannot be written, both
-  keep the old name.
+  the save, and when that name is taken the game deletes the save that has it. If either place cannot be written, or
+  another program holds the file, both keep the old name and a later search tries again.
 - **A full disk.** The game's screen says the same thing whether a campaign was saved or not. The runtime tries
   to keep about 4 MB in `u:\port~saves.room` for a campaign or a replacement of an existing nonempty file.
   It avoids taking free space below the 4.6 MB the game checks for at sign-in. After using the reserve it tries

@@ -188,6 +188,11 @@ static void names_that_cannot_change()
 	bool good = namesakes_listed(still, 2) && file_agrees(*first, 1, first->listed) && file_agrees(*second, 2, second->copied);
 	unwatch();
 	TEST_CHECK("XFindFirstSaveGame", "a save whose name another program holds keeps that name in its file too", good);
+	g_hold_profile = true;
+	good = namesakes_listed(still, 2);
+	unwatch();
+	TEST_CHECK("XFindFirstSaveGame", "a save whose file another program holds keeps the name beside it too", good &&
+		file_agrees(*second, 2, second->copied));
 	TEST_CHECK("XFindFirstSaveGame", "and gets the new one in both places later", namesakes_listed(g_copied_twice, 2) &&
 		file_agrees(*second, 2, second->listed));
 
