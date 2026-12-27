@@ -72,6 +72,52 @@ static void draw_large_triangles(void)
 	present();
 }
 
+/* fills a level of SIZE by SIZE texels, a row every PITCH bytes (0: as the lock says), each word the next random one */
+static void fill_random(D3DTexture *texture, UINT level, DWORD size, DWORD pitch, DWORD *seed)
+{
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(texture, level, &locked, NULL, 0);
+	for (DWORD y = 0; y < size; y++)
+		for (DWORD x = 0; x < size; x++)
+		{
+			*seed = RANDOM_AFTER(*seed);
+			((DWORD *)((BYTE *)locked.pBits + y * (pitch ? pitch : (DWORD)locked.Pitch)))[x] = *seed;
+		}
+	D3DTexture_UnlockRect(texture, level);
+}
+
+/* A row of draw_filtered_texels, a quad for each address mode. Rows 0 and 1 are magnified, 2 and 3 minified (levels 1 and
+   2 weighed), all through the linear filters; row 4 is read through the point filters, magnified and minified in turns;
+   row 5 reads the linear texture. The alpha test is on in every second row */
+static void draw_filtered_row(int row, D3DTexture *levels, D3DTexture *linear)
+{
+	static DWORD const addresses[4] = { 3, 1, 2, 4 };
+	float const y = 16.0f + 76.0f * (float)row;
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, row == 1 || row == 3 || row == 5);
+	D3DDevice_SetRenderState(D3DRS_ALPHAREF, 0x80);
+	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
+	for (int i = 0; i < 4; i++)
+	{
+		float const x = 20.0f + 76.0f * (float)i;
+		bool const minified = row == 2 || row == 3 || (row == 4 && (i & 1));
+		/* (the linear texture's coordinates are in texels) */
+		float const rate = row == 5 ? 37.0f / 64.0f : minified ? 37.0f / 256.0f : 37.0f / 1024.0f;
+		set_text_registers(rate, rate);
+		D3DDevice_SetTexture(0, (D3DBaseTexture *)(row == 5 ? linear : levels));
+		sampler_states(0, row == 4 ? D3DTEXF_POINT : D3DTEXF_LINEAR, addresses[i]);
+		D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0x80c04010u);
+		glyph(x, y, 64, 64, -8, -5, 0xffffffff);
+		if (row == 4)
+		{
+			/* and again in the row's other half with one of the two filters linear, the one that a read of this
+			   size does not use: a path that takes the wrong filter shows it here */
+			D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, i & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT);
+			D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, i & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+			glyph(x + 320.0f, y, 64, 64, -8, -5, 0xffffffff);
+		}
+	}
+}
+
 /* Random texels read between their centres, through the linear and the point filters, under the four address modes,
    magnified and minified, with the alpha test on in half the rows.
 
@@ -86,67 +132,11 @@ static void draw_filtered_texels(void)
 	D3DTexture *levels = D3DDevice_CreateTexture2(16, 16, 1, 5, 0, (D3DFORMAT)SWIZZLED_32, D3DRTYPE_TEXTURE);
 	D3DTexture *linear = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
 	for (UINT level = 0; level < 5; level++)
-	{
-		D3DLOCKED_RECT locked;
-		DWORD size = 16u >> level;
-		D3DTexture_LockRect(levels, level, &locked, NULL, 0);
-		for (DWORD i = 0; i < size * size; i++)
-		{
-			seed = RANDOM_AFTER(seed);
-			((DWORD *)locked.pBits)[i] = seed;
-		}
-		D3DTexture_UnlockRect(levels, level);
-	}
-	D3DLOCKED_RECT locked;
-	D3DTexture_LockRect(linear, 0, &locked, NULL, 0);
-	for (DWORD y = 0; y < 16; y++)
-		for (DWORD x = 0; x < 16; x++)
-		{
-			seed = RANDOM_AFTER(seed);
-			((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = seed;
-		}
-	D3DTexture_UnlockRect(linear, 0);
+		fill_random(levels, level, 16u >> level, (16u >> level) * 4, &seed);
+	fill_random(linear, 0, 16, 0, &seed);
 	plain_program(1, SHOW_TEXEL);
-	static DWORD const addresses[4] = { 3, 1, 2, 4 };
 	for (int row = 0; row < 6; row++)
-	{
-		/* rows 0 and 1 are magnified, 2 and 3 minified (levels 1 and 2 weighed), all through the linear filters; row
-		   4 is read through the point filters, magnified and minified in turns; row 5 reads the linear texture. The
-		   alpha test is on in every second row */
-		bool minified = row == 2 || row == 3;
-		float rate = minified ? 37.0f / 256.0f : 37.0f / 1024.0f;
-		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, row == 1 || row == 3 || row == 5);
-		D3DDevice_SetRenderState(D3DRS_ALPHAREF, 0x80);
-		D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
-		for (int i = 0; i < 4; i++)
-		{
-			float x = 20.0f + 76.0f * (float)i;
-			if (row == 5)
-			{
-				/* the linear texture's coordinates are in texels */
-				set_text_registers(37.0f / 64.0f, 37.0f / 64.0f);
-				D3DDevice_SetTexture(0, (D3DBaseTexture *)linear);
-				sampler_states(0, 2, addresses[i]);
-			}
-			else
-			{
-				set_text_registers(row == 4 && (i & 1) ? 37.0f / 256.0f : rate,
-					row == 4 && (i & 1) ? 37.0f / 256.0f : rate);
-				D3DDevice_SetTexture(0, (D3DBaseTexture *)levels);
-				sampler_states(0, row == 4 ? 1 : 2, addresses[i]);
-			}
-			D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0x80c04010u);
-			glyph(x, 16.0f + 76.0f * (float)row, 64, 64, -8, -5, 0xffffffff);
-			if (row == 4)
-			{
-				/* and again in the row's other half with one of the two filters linear, the one that a read of this
-				   size does not use: a path that takes the wrong filter shows it here */
-				D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, i & 1 ? 2 : 1);
-				D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, i & 1 ? 1 : 2);
-				glyph(x + 320.0f, 16.0f + 76.0f * (float)row, 64, 64, -8, -5, 0xffffffff);
-			}
-		}
-	}
+		draw_filtered_row(row, levels, linear);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetTexture(0, NULL);
 	sampler_states(0, D3DTEXF_POINT);

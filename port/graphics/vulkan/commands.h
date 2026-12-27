@@ -336,7 +336,8 @@ static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan
 			clears[pass.clearValueCount++] = images[i]->clear.clearValue;
 		}
 	pass.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-	pass.renderPass = port_vk_passes[starts[0]][starts[1]];
+	/* (a clear of all the stencils empties their bytes' image, so none waits here: stencil_bytes.h) */
+	pass.renderPass = colour && colour->stencil_bytes ? port_vk_stencil_pass : port_vk_passes[starts[0]][starts[1]];
 	pass.framebuffer = colour && depth ? colour->both_framebuffer : drawn->framebuffer;
 	pass.renderArea.extent.width = drawn->width;
 	pass.renderArea.extent.height = drawn->height;

@@ -47,12 +47,15 @@ int __stdcall XNetStartup(const XNetStartupParams *parameters)
 
 /* XNetCleanup also completes every QoS result still pending (the game has
    released them all by then, qos_attempts_release_all 0x7b430) and closes the QoS
-   socket */
+   socket. The game may have stopped only because the port gave up its address
+   for a new one. So the next frame looks for that, and not the next second: a
+   system link list opened without a network stays empty */
 int __stdcall XNetCleanup(void)
 {
 	port_transport_on = false;
 	port_machines_end();
 	port_probes_end();
+	port_net_reload();
 	return 0;
 }
 

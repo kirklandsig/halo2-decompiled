@@ -4,6 +4,8 @@
    Part of graphics_vulkan.c. */
 
 static void port_vk_textures_forget(struct port_vulkan_image const *image);
+static void port_vk_stencils_forget(struct port_vulkan_image *depth);
+static int port_vk_stencils_join(struct port_vulkan_image *depth);
 
 /* the image goes with all that was made for it; what it holds is lost */
 static void port_vk_image_destroy(struct port_vulkan_image *image)
@@ -16,6 +18,7 @@ static void port_vk_image_destroy(struct port_vulkan_image *image)
 	port_vk_flush(PORT_DRAIN_IMAGE);
 	/* nor a texture read from it (its views) */
 	port_vk_textures_forget(image);
+	port_vk_stencils_forget(image);
 	if (image->framebuffer)
 		vkDestroyFramebuffer(port_vk_device, image->framebuffer, NULL);
 	if (image->both_framebuffer)
@@ -407,6 +410,7 @@ static int port_vk_upload(struct port_vulkan_image *image)
 		regions, region);
 	image->staging_busy = 1;
 	image->memory_newer = 0;
+	image->stencils_apart = 0;
 	port_target_counts.uploads++;
 	return 1;
 }
@@ -518,7 +522,7 @@ static int port_vk_to_staging(struct port_vulkan_image *image, int why)
 {
 	VkBufferImageCopy region[2];
 	uint32_t regions;
-	if (!port_vk_begin())
+	if (!port_vk_stencils_join(image) || !port_vk_begin())
 		return 0;
 	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
 	regions = port_vk_copy_regions(image, region);

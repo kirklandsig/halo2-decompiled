@@ -19,6 +19,8 @@ unsigned int PORT_NET_CALL cn_microseconds(void);
 unsigned int PORT_NET_CALL cn_processor_microseconds(void);
 unsigned int PORT_NET_CALL cn_kept_waiting_microseconds(void);
 void PORT_NET_CALL cn_flush(void);
+void PORT_NET_CALL cn_slow_cards(int milliseconds);
+int PORT_NET_CALL cn_asked_by_game(void);
 int PORT_NET_CALL cn_tunnel(const char *name);
 void PORT_NET_CALL cn_sleep(int milliseconds);
 int PORT_NET_CALL cn_system(const char *command);
@@ -35,6 +37,7 @@ void PORT_NET_CALL cn_socket_close(int s);
 
 /* The addresses of the networks made here are ones set aside for documents. */
 static const BYTE lan_address[4] = { 203, 0, 113, 5 };
+static const BYTE virtual_address[4] = { 203, 0, 113, 129 };   /* a virtual machine's network's */
 static const BYTE moved_address[4] = { 203, 0, 113, 70 };
 static const BYTE tunnel_address[4] = { 203, 0, 113, 130 };
 static const BYTE office_address[4] = { 198, 51, 100, 7 };
@@ -67,6 +70,7 @@ static bool started;                 /* g_transport_globals.started */
 static bool own_known;               /* g_transport_and_bandwidth_globals.is_title_address_resolved */
 static XNADDR own_kept;              /* g_transport_and_bandwidth_globals.title_xnet_address */
 static int starts, stops;
+static int without_network, longest_stop;   /* the frames in a row since a stop, and the most there were */
 static long endpoints[4] = { -1, -1, -1, -1 };
 static const WORD endpoint_ports[4] = { 1000, 1005, 1006, 1001 };   /* in the order the game reads them */
 
@@ -146,6 +150,9 @@ static void transport_frame(void)
 	}
 	if (up)
 		own_address();
+	without_network = started || !stops ? 0 : without_network + 1;
+	if (without_network > longest_stop)
+		longest_stop = without_network;
 }
 
 /* Reads the game's sockets until none gives a packet from a nonzero address, as network_link_receive does.
@@ -186,6 +193,20 @@ static void frames(int milliseconds)
 		transport_frame();
 		cn_sleep(10);
 	}
+}
+
+/* frames until the game keeps the address, a minute at most: a system whose
+   network changes all the time is slow to list its cards */
+static bool keeps(const BYTE *address)
+{
+	const unsigned start = port_net_milliseconds();
+	while (!own_known || memcmp(&own_kept, address, 4))
+	{
+		if (port_net_milliseconds() - start > 60000)
+			return false;
+		frames(100);
+	}
+	return true;
 }
 
 /* a session is on: its key is made and registered */
@@ -296,13 +317,29 @@ static void late(void)
 	printf("  the game kept %s\n", dotted(&own_kept));
 	cn_system("ip addr add 203.0.113.5/26 brd 203.0.113.63 dev lan0; ip link set lan0 up;"
 		"ip route add default via 203.0.113.1");
-	for (int i = 0; i < 40; i++)
-	{
-		transport_frame();
-		cn_sleep(100);
-	}
-	printf("  four seconds after the network came the game keeps %s (starts %d, stops %d)\n", dotted(&own_kept), starts, stops);
-	check(own_known && !memcmp(&own_kept, lan_address, 4), "with no session on, as in the game's menus, the game goes over to the network that came");
+	const bool taken_over = keeps(lan_address);
+	printf("  after the network came the game keeps %s (starts %d, stops %d)\n", dotted(&own_kept), starts, stops);
+	check(taken_over, "with no session on, as in the game's menus, the game goes over to the network that came");
+}
+
+/* ---- slow-list: the system takes three seconds to list its cards ---- */
+
+/* the PC has no network at the start, then one, then a better one. The game goes over to each once the list is there, and its
+   own thread never asks the system for a list: neither for the cards nor for their hardware addresses, which name the
+   machine */
+static void slow_list(void)
+{
+	transport_frame();
+	cn_slow_cards(3000);
+	cn_system("ip link add vm0 type dummy; ip addr add 203.0.113.129/26 brd 203.0.113.191 dev vm0; ip link set vm0 up");
+	const bool first = keeps(virtual_address);
+	printf("  the game keeps %s; its own thread asked %d time(s)\n", dotted(&own_kept), cn_asked_by_game());
+	check(first && cn_asked_by_game() == 0, "the first network is taken once the list is there, and no frame of the game waits for the system");
+	cn_system("ip link add lan0 type dummy; ip addr add 203.0.113.5/26 brd 203.0.113.63 dev lan0; ip link set lan0 up;"
+		"ip route add default via 203.0.113.1");
+	const bool better = keeps(lan_address);
+	printf("  the game keeps %s; its own thread asked %d time(s)\n", dotted(&own_kept), cn_asked_by_game());
+	check(better && cn_asked_by_game() == 0, "and so is the better one that comes later");
 }
 
 /* ---- tunnel-later: a private network is started after the game ---- */
@@ -335,9 +372,11 @@ static void tunnel_later(void)
 	check(starts == 1 && stops == 0 && !tunnel_is_named(), "a private network that starts with a session on changes nothing in it");
 	XNetUnregisterKey(&kid);
 	frames(3500);
-	printf("  back in the menus the game keeps %s (starts %d, stops %d)\n", dotted(&own_kept), starts, stops);
+	printf("  back in the menus the game keeps %s (starts %d, stops %d; %d frame(s) without a network)\n", dotted(&own_kept), starts, stops, longest_stop);
 	check(started && starts == 2 && !memcmp(&own_kept, lan_address, 4) && tunnel_is_named(),
 		"with none on, as in the game's menus, the others are told of its address too");
+	/* a system link list opened without a network stays empty until it is opened again */
+	check(longest_stop == 1, "for that the game's network stops for one frame, not until the next second's look");
 	cn_system("ip link set tun0 down; ip addr flush dev tun0");
 	frames(2500);
 	cn_system(tunnel_in);
@@ -897,7 +936,7 @@ int __cdecl main(int argc, char **argv)
 	const char *part = argc > 1 ? argv[1] : "";
 	static const struct { const char *name; void (*run)(void); } parts[] = {
 		{ "cards", cards }, { "tunnel", tunnel }, { "tunnel-later", tunnel_later }, { "others", others },
-		{ "nobody", nobody }, { "robbed", robbed }, { "cable", cable }, { "late", late }, { "moved", moved }, { "gap", gap }, { "long-gap", long_gap },
+		{ "nobody", nobody }, { "robbed", robbed }, { "cable", cable }, { "late", late }, { "slow-list", slow_list }, { "moved", moved }, { "gap", gap }, { "long-gap", long_gap },
 		{ "gap-after-a-wait", gap_after_a_wait }, { "gone", gone }, { "none", none }, { "taken", taken }, { "doubles", doubles },
 		{ "flood", flood }, { "drown", drown }, { "probes", probes } };
 	for (unsigned i = 0; i < sizeof(parts) / sizeof(parts[0]); i++)

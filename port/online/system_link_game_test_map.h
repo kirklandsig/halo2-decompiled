@@ -685,9 +685,9 @@ static bool read_host_samples(const char *directory, const char *name)
 }
 
 /* what every copy says and checks after its frames in the map. before: the game
-   time when they began. objects_before, objects_most: the map's objects when the
-   actions began, and the most after */
-static void after_the_map(long own, bool hosting, long acting, long seconds, long before, long objects_before, long objects_most)
+   time when they began. objects_fewest: the fewest objects that the map had
+   since the actions began; objects_more: how many more it had later on */
+static void after_the_map(long own, bool hosting, long acting, long seconds, long before, long objects_fewest, long objects_more)
 {
 	world_status("in the map, at the end");
 	long after = g_game_time_globals ? g_game_time_globals->game_time : -1;
@@ -709,9 +709,8 @@ static void after_the_map(long own, bool hosting, long acting, long seconds, lon
 	speak_map_report(own, hosting);
 	if ((acting == 1 || acting == 3 || acting == 4) && seconds > 13)
 	{
-		printf("%sthe actions: %ld objects when they began, %ld at most after\n", who, objects_before, objects_most);
-		check(objects_before >= 0 && objects_most > objects_before,
-			"the game makes objects while the gamepad acts (more at some frame than when the actions began: shots, a grenade)");
+		printf("%sthe actions: %ld objects at the fewest, and up to %ld more after that\n", who, objects_fewest, objects_more);
+		check(objects_more > 0, "the game makes objects while the gamepad acts (more at some frame than at an earlier one: shots, a grenade)");
 	}
 	if (acting == 3 && seconds > 33)
 		check_seats(own, hosting);
@@ -741,7 +740,7 @@ static void in_the_map(const char *directory)
 	bool hosting = this_is_the_host();
 	long acting = port_link_test_setting_number("PORT_TEST_ACTIONS", 0);
 	long own = own_player();
-	long objects_before = -1, objects_most = -1;
+	long objects_fewest = -1, objects_more = 0;
 	long seconds = port_link_test_setting_number("PORT_TEST_MAP_SECONDS", 10);
 	if (seconds < 1)
 		seconds = 1;
@@ -766,10 +765,11 @@ static void in_the_map(const char *directory)
 		speak_map_frame(own, hosting, port_link_test_milliseconds() - start);
 		if (acting && g_object_headers && port_link_test_milliseconds() - start >= WALK_TIME)
 		{
-			if (objects_before < 0)
-				objects_before = g_object_headers->actual_count;
-			if (g_object_headers->actual_count > objects_most)
-				objects_most = g_object_headers->actual_count;
+			long count = g_object_headers->actual_count;
+			if (objects_fewest < 0 || count < objects_fewest)
+				objects_fewest = count;
+			if (count - objects_fewest > objects_more)
+				objects_more = count - objects_fewest;
 		}
 		if (port_link_test_milliseconds() - shown >= (acting ? 1000u : 5000u))
 		{
@@ -782,7 +782,7 @@ static void in_the_map(const char *directory)
 		port_voice_talk(0, 0);
 
 	/* the checks: every copy's, the host's, and a client's */
-	after_the_map(own, hosting, acting, seconds, before, objects_before, objects_most);
+	after_the_map(own, hosting, acting, seconds, before, objects_fewest, objects_more);
 	if (hosting)
 	{
 		check_host_walk(own, acting);

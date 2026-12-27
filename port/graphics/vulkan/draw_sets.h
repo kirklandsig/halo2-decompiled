@@ -24,7 +24,7 @@ static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port
 	views[1] = depth->view;
 	memset(&info, 0, sizeof(info));
 	info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-	info.renderPass = port_vk_passes[PORT_VK_KEPT][PORT_VK_KEPT];
+	info.renderPass = image->stencil_bytes ? port_vk_stencil_pass : port_vk_passes[PORT_VK_KEPT][PORT_VK_KEPT];
 	info.attachmentCount = 2;
 	info.pAttachments = views;
 	info.width = image->width;

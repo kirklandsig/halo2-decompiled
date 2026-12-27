@@ -218,8 +218,8 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
      ends no game that the game's own time limits would not end. It is on
      while the game has a session's key registered: from a system link lobby
      made or joined until the way back to the main menu.
-   - One that is given up leaves none for one look, and the next look takes a
-     new one. */
+   - One that is given up leaves none until the game has stopped its network
+     (XNetCleanup) or the next look, and then a new one is taken. */
 #define PORT_NET_ADDRESS_WAIT 3
 #define PORT_NET_ADDRESS_WAIT_KEPT 10
 void PORT_NET_CALL port_net_keep(int on);
@@ -239,8 +239,7 @@ void PORT_NET_CALL port_net_reload(void);
    - others, PORT_NET_OTHERS addresses of 4 bytes: this machine's on its
      other cards, first those that can broadcast; zeros for none or with PORT_ONLINE_ADDRESS. When a
      card with another address comes and port_net_keep is off, the address is
-     given up for one look, as for a better one, and the new one is among
-     them after it.
+     given up, as for a better one, and the new one is among them after it.
    0, or -1 (and zeros) without an address. */
 #define PORT_NET_NAME 6
 #define PORT_NET_OTHERS 4

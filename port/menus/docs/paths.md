@@ -76,6 +76,7 @@ names the reason.
 | `variant-every-a`, `variant-every-b` | a new variant of each of the seven types with every one of its settings changed (92 in all) |
 | `saves-profiles`, `saves-variants` | all that can be done with a saved profile or variant: made with the offered name, a long one and one that is taken, renamed, changed, deleted |
 | `saves-damaged` | the program started on saves of which one, the last by its folder's name, is cut in half |
+| `saves-twin` | the program started on two profiles of one name: the second signs in and is changed, and the first keeps its own settings |
 | `online`, `online-settings` | the online entry with no service there: the dialog, and its other choice, which asks for the dashboard |
 | `online-native`, `system-link`, `system-link-native` | the online entry with the port's own network; system link with the network down and with it up |
 | `split-screen`, `lobby-settings`, `lobby-type-options` | split screen to its lobby; the lobby's map, game type and game options; the options after a change of type |
@@ -131,7 +132,7 @@ names the reason.
 | `rules-arming` | a bomb that is armed for a moment and let fall, touched by the other side, brought again, armed to the end and planted; two variants |
 | `rules-extra-time` | a flag and a bomb held past the round's time, with extra time and without |
 | `rules-markers` | one player: whether a ball, a flag and a bomb have a marker over them, with the setting at two values each |
-| `rules-markers-two`, `rules-markers-bomb`, `rules-markers-ball` | two players on two sides: over which flags each of them has a marker, with all at home, one carried and one lying about; the same for one bomb that is nobody's and for a bomb of each side; the same for a ball that nobody has or one of the two |
+| `rules-markers-two`, `rules-markers-bomb`, `rules-markers-armed`, `rules-markers-ball` | two players on two sides: over which flags each of them has a marker, with all at home, one carried and one lying about; the same for one bomb that is nobody's and for a bomb of each side; for a bomb whose marker the other side sees only once it is armed; the same for a ball that nobody has or one of the two |
 | `rules-types-a`, `rules-types-b` | a game of each of the other six types, held to its variant and ended by its time |
 
 ### The campaign's menus (`--part campaign`)

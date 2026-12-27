@@ -49,6 +49,8 @@ REQUEST_THREADS_HEAD = re.compile(r"^port windows: the threads at request (\d+):
 # the line after them, and the one in its place when they took too long
 THREADS_END = re.compile(r"^port windows: the threads' places end \(lines written: (\d+)\)$")
 PLACES_LATE_LINE = "port windows: the threads' places were not done in 10 s; the process ends at once"
+# the callers of a crash along its frames (start_crash.h), innermost first: group 1
+FRAMES_LINE = re.compile(r"^port windows: the frames at the crash: (0x[0-9a-f]{8})(?: 0x[0-9a-f]{8}){3,}$")
 # the word that the test's waiting thread keeps on its stack
 THREAD_MARK = "0x7e57c0de"
 # a thread as it starts, with its stack, and as it ends (HALO2_PORT_WINDOWS_NEW_THREADS=1); and the test's own lines then: a
@@ -115,7 +117,7 @@ RUNS = [
     # the first four of them along the frame pointers
     ("crash-deep", {}, 3, [], [], [re.compile(r"^port windows: crash: exception 0xc0000005 at .*; stack: "
                                               r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){4,}$"),
-                                   re.compile(r"^port windows: the frames at the crash:(?: 0x[0-9a-f]{8}){4,}$")]),
+                                   FRAMES_LINE]),
     # a stack overflow of the main thread: the line with its callers, once
     # (by the report's own thread; checked below), and the threads' places
     # after it
@@ -178,6 +180,8 @@ RUNS = [
     ("library-crash", {}, 3, ["ok the library is loaded"], [], ["port windows: crash: exception 0xc0000005 at "]),
     # a crash in a library's code, and one that is no bad address
     ("crash-library", {}, 3, [], [], ["port windows: crash: exception 0xc0000005 at "]),
+    # the same in one that uses the frame pointer's register for something else
+    ("crash-driver", {}, 3, [], [], ["port windows: crash: exception 0xc0000005 at ", FRAMES_LINE]),
     ("crash-divide", {}, 3, [], [], ["port windows: crash: exception 0xc0000094 at "]),
     ("two-exits", {}, 11,
      ["exit-time slow function begins", "exit-time slow function done", "exit-time on_exit status 11 data ok"],
@@ -229,7 +233,8 @@ CRASH_WORDS = {
                     "timed-crash", "crash-deep", "library-crash")},
     "crash-data": ("it ran memory that holds no code, at 0x[0-9a-f]{8}, called from 0x[0-9a-f]{8} in the program itself",
                    "the program itself"),
-    "crash-library": ("it wrote to memory it does not have, at 0x000000[0-9a-f]{2}", "LIBRARY"),
+    **{mode: ("it wrote to memory it does not have, at 0x000000[0-9a-f]{2}", "LIBRARY")
+       for mode in ("crash-library", "crash-driver")},
     "crash-divide": ("it divided a number by zero", "the program itself"),
     "overflow": ("a thread's stack was full", "the program itself"),
 }
@@ -415,6 +420,16 @@ def output_problems(lines, wanted, unwanted):
         else:
             problems.append("no line '%s'%s" % (want, " in its place" if want in lines else ""))
     return problems + ["the line '%s'" % line for line in unwanted if line in lines]
+
+
+def first_caller_problems(output, errors):
+    """whether the callers of a crash in a library begin in the function that called it, which the output names"""
+    called = re.search(r"^called in (0x[0-9a-f]{8})$", output, re.M)
+    first = next((m for m in map(FRAMES_LINE.match, errors.splitlines()) if m), None)
+    if called and first and 0 < int(first.group(1), 16) - int(called.group(1), 16) < 0x100:
+        return []
+    return ["the first caller is %s, not in the function at %s" % (
+        first and first.group(1), called and called.group(1))]
 
 
 def error_problems(mode, errors, wanted, library):
@@ -949,6 +964,8 @@ class StartProgram:
             problems += ["no line '%s'" % line for line in LIBRARY_LINES[self.library] if line not in lines]
         if mode == "new-threads":
             problems += new_thread_problems(lines, errors.splitlines())
+        if mode == "crash-driver":
+            problems += first_caller_problems(output, errors)
         return problems
 
     def run_trace(self):

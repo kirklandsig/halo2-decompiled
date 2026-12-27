@@ -107,8 +107,9 @@ DEEDS = {"dies": end_own_lives, "kills": lambda probe, lives: FightForLives(prob
          "spites": lambda probe, lives: strike_for_points(probe, lives, spites=True), "fires": fire_rounds,
          "runs": run_ahead, "takes": pick_up, "stands": stand_in_hill, "drops": drop_thing, "returns": send_home,
          "scores": bring_home, "extends": outlast_round,
-         "primes": lambda probe, seconds: arm_bomb(probe, seconds, whole=False),
-         "arms": lambda probe, points: arm_bomb(probe, points, whole=True), "marks": watch_markers,
+         "primes": lambda probe, seconds: arm_bomb(probe, seconds, "falls"),
+         "plants": lambda probe, seconds: arm_bomb(probe, seconds, "planted"),
+         "arms": lambda probe, points: arm_bomb(probe, points, "gone off"), "marks": watch_markers,
          "boards": board_vehicle, "drives": drive_vehicle}
 # the steps outside a lobby's game
 OTHERS = {"session": wait_for_session, "film": watch_idle_film, "page": results_page_shown, "campaign": campaign_step}

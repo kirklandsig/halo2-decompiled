@@ -1,0 +1,179 @@
+/* port/runtime/save_full_disk.c: a save on a disk with no room for a second
+   file (saves.c). Room for one more campaign is kept among the saves, and given
+   up for the file that needs it. Where that is not enough the save is written
+   over the old one, and its bytes are gathered in memory for one write at its
+   close, so that an end of the program before that costs nothing. */
+
+#ifdef _WIN32
+#include "host_windows.h" /* the same calls on Windows */
+#else
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/types.h>
+#include <time.h>
+#include <unistd.h>
+#endif
+
+#include "runtime.h"
+#include "save_files.h"
+
+#define PORT_SAVE_ROOM_FILE "port~saves.room"
+#define PORT_SAVE_GATHERED 0x400000 /* the largest file gathered: more than a campaign */
+#define PORT_SAVE_ROOM 0x3ff000 /* a campaign's 0x3fe014 bytes, in whole blocks */
+/* what the game looks for before a player signs in: 281 blocks of 16 KB
+   (minimal_storage_size_in_blocks, window_manager.cpp). With less it shows a
+   page whose first choice ends the program */
+#define PORT_SAVE_ROOM_WANTED 0x464000
+
+/* ---- room for one more campaign ---- */
+
+static int port_save_room_missing; /* no room kept yet, or given up and not made again */
+
+/* Gives the room up for a file of a save. 1 when there was any. */
+int port_save_room_give(const char *host_path)
+{
+	char path[PORT_SAVE_PATH_SIZE];
+	const char *name = strrchr(host_path, '/');
+	snprintf(path, sizeof(path), "%.*s" PORT_SAVE_ROOM_FILE, (int)(name - host_path) - 8, host_path);
+	if (unlink(path) != 0)
+		return 0;
+	__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
+	return 1;
+}
+
+/* Keeps the room where there is none, or gives it up where the game would miss it at the sign-in. The file is written,
+   and not only given its length: most systems keep no room for a length alone. */
+void port_save_room_keep(const char *host_root)
+{
+	char path[PORT_SAVE_PATH_SIZE];
+	struct statvfs disk;
+	struct stat status;
+	uint64_t room;
+	char *block;
+	int file, left = PORT_SAVE_ROOM;
+	const int e = errno;
+	snprintf(path, sizeof(path), "%s/" PORT_SAVE_ROOM_FILE, host_root);
+	if (lstat(path, &status) == 0 && status.st_size == PORT_SAVE_ROOM)
+		left = 0;
+	__atomic_store_n(&port_save_room_missing, left != 0, __ATOMIC_RELAXED);
+	if (statvfs(host_root, &disk) != 0)
+	{
+		errno = e;
+		return;
+	}
+	room = (uint64_t)disk.f_bavail * disk.f_frsize;
+	/* never the room that the game misses then: with it the player signs in */
+	if (!left && room < PORT_SAVE_ROOM_WANTED && room + PORT_SAVE_ROOM >= PORT_SAVE_ROOM_WANTED && unlink(path) == 0)
+		__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
+	/* (no try where it cannot work: it would fill the disk for a moment) */
+	if (!left || room < PORT_SAVE_ROOM || (room >= PORT_SAVE_ROOM_WANTED && room - PORT_SAVE_ROOM < PORT_SAVE_ROOM_WANTED))
+	{
+		errno = e;
+		return;
+	}
+	file = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	block = (char *)calloc(1, 0x10000);
+	while (file >= 0 && block && left > 0)
+	{
+		const ssize_t n = write(file, block, left < 0x10000 ? (size_t)left : 0x10000);
+		if (n <= 0)
+			break;
+		left -= (int)n;
+	}
+	free(block);
+	if (file >= 0)
+	{
+		if (close(file) != 0 || left > 0)
+			unlink(path); /* no part of it: the player's own files need the room */
+		else
+			__atomic_store_n(&port_save_room_missing, 0, __ATOMIC_RELAXED);
+	}
+	errno = e;
+}
+
+/* Keeps the room again where it is missing, for the save that HOST_PATH is a file of. */
+void port_save_room_again(const char *host_path)
+{
+	char root[PORT_PATH_SIZE];
+	if (!__atomic_load_n(&port_save_room_missing, __ATOMIC_RELAXED))
+		return;
+	snprintf(root, sizeof(root), "%.*s", (int)(strrchr(host_path, '/') - host_path) - 9, host_path);
+	port_save_room_keep(root);
+}
+
+/* ---- a save written in place ---- */
+
+/* Takes the bytes of a save that has to be written in place into memory, for the game to write over. */
+void port_save_gather(struct port_file *file, const char *host_path)
+{
+	struct stat status;
+	off_t got = 0;
+	const int from = open(host_path, O_RDONLY | O_CLOEXEC);
+	if (from < 0)
+		return;
+	if (fstat(from, &status) == 0 && status.st_size > 0 && status.st_size <= PORT_SAVE_GATHERED &&
+		(file->gathered = (char *)malloc((size_t)status.st_size)) != NULL)
+	{
+		while (got < status.st_size)
+		{
+			const ssize_t n = read(from, file->gathered + got, (size_t)(status.st_size - got));
+			if (n <= 0)
+				break;
+			got += n;
+		}
+		if (got == status.st_size && pthread_mutex_init(&file->gathered_lock, NULL) == 0)
+			file->gathered_size = got;
+		else
+		{
+			free(file->gathered);
+			file->gathered = NULL;
+		}
+	}
+	close(from);
+}
+
+/* Writes what was gathered into the file. The memory goes even on failure. */
+int port_save_gathered_out(struct port_file *file)
+{
+	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
+	off_t done = 0;
+	int e = position < 0 || lseek(file->descriptor, 0, SEEK_SET) != 0 ? errno : 0;
+	while (!e && done < file->gathered_size)
+	{
+		const ssize_t n = write(file->descriptor, file->gathered + done, (size_t)(file->gathered_size - done));
+		if (n > 0)
+			done += n;
+		else if (n == 0 || errno != EINTR)
+			e = n == 0 ? EIO : errno;
+	}
+	if (!e && lseek(file->descriptor, position, SEEK_SET) != position)
+		e = errno;
+	free(file->gathered);
+	file->gathered = NULL;
+	if (e)
+		__atomic_store_n(&file->failed, 1, __ATOMIC_RELAXED);
+	return e;
+}
+
+/* Puts a write into the gathered bytes where it lies within them; else they go out first. */
+int port_save_gathered_write(struct port_file *file, const void *buffer, DWORD size)
+{
+	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
+	int e;
+	if (position >= 0 && position + (off_t)size <= file->gathered_size &&
+		lseek(file->descriptor, position + (off_t)size, SEEK_SET) == position + (off_t)size)
+	{
+		memcpy(file->gathered + position, buffer, size);
+		return 1;
+	}
+	e = port_save_gathered_out(file);
+	errno = e;
+	return e ? -1 : 0;
+}

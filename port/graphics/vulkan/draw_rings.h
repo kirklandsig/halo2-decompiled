@@ -157,7 +157,8 @@ struct port_vulkan_pipeline_key
 {
 	int shader;                          /* its entry in port_vk_shaders */
 	int pass;                            /* 0 the colour pass, 1 the pass with the depth buffer, 2 the depth
-	                                        buffer's pass alone (no colour written) */
+	                                        buffer's pass alone (no colour written), 3 the pass on the depth
+	                                        buffer's stencil bytes with that buffer (stencil_bytes.h) */
 	uint32_t write, blend, source, destination, operation;
 	uint32_t depth_test, depth_write, depth_compare;
 	uint32_t stencil, stencil_compare, stencil_fail, stencil_depth_fail, stencil_pass;

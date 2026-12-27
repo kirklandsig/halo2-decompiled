@@ -52,9 +52,10 @@ UNIT_INDEX = "unit=g_player_records->0x44->0x2c"
 UNIT = "g_object_headers->0x44->8+[unit&0xffff]*12->"
 PLACE, FACING, VITALITY = UNIT + "0x64:float3", UNIT + "0x18c:float3", UNIT + "0xe4:float4"
 TEAM = UNIT + "0x138:2"
-# the number of the weapon in its hand (include/unit_weapon_views.h), and two counts of a byte, the grenades of each
-# kind
+# the numbers of the weapons in its right hand and in its left one, a byte each (include/unit_record.h), and two counts
+# of a byte, the grenades of each kind
 HELD, GRENADES = UNIT + "0x212:2", UNIT + "0x23e:2"
+RIGHT, LEFT = 0, 8          # where in HELD each hand's number begins
 
 
 WeaponSpecs = collections.namedtuple("WeaponSpecs", "handle rounds spent")
@@ -83,12 +84,13 @@ def charged(reads, i):
 
 
 def rounds(reads, blade=None):
-    """The rounds of the weapon in the unit's hand and the most of another it carries, as (held, other), each None when
-    it is not read. What is left of an energy weapon's charge counts in hundredths. The weapon with the handle blade
-    counts for nothing: it is changed for another like a dry one."""
+    """The rounds in the unit's hands, of both weapons where it holds two, and the most of another it carries, as
+    (held, other), each None when it is not read. What is left of an energy weapon's charge counts in hundredths. The
+    weapon with the handle blade counts for nothing: it is changed for another like a dry one."""
     held, now, other = reads.get(HELD), None, None
     if not isinstance(held, int):
         return None, None
+    hands = held >> RIGHT & 0xff, held >> LEFT & 0xff
     for i in range(4):
         handle, both, spent = (reads.get(w) for w in weapon_specs(i))
         if not isinstance(handle, int) or handle & 0xffff == 0xffff or not isinstance(both, int):
@@ -99,17 +101,18 @@ def rounds(reads, blade=None):
             n = max(1, int(100 * (1.0 - spent) + 0.5))
         if handle == blade:
             n = 0
-        if i == held & 0xff:
-            now = n
+        if i in hands:
+            now = n + (now or 0)
         else:
             other = max(n, other or 0)
     return now, other
 
 
-def weapon_held(reads):
-    """The handle of the weapon in the unit's hand, or None."""
+def weapon_held(reads, hand=RIGHT):
+    """The handle of the weapon in the unit's right hand, or in its LEFT one; None for none."""
     held = reads.get(HELD)
-    return reads.get(weapon_specs(held & 0xff).handle) if isinstance(held, int) and held & 0xff < 4 else None
+    number = held >> hand & 0xff if isinstance(held, int) else None
+    return reads.get(weapon_specs(number).handle) if number is not None and number < 4 else None
 
 
 # what the unit sits in: an object's parent (include/slot_handler.h), the unit's seat there (src/units.cpp), and the

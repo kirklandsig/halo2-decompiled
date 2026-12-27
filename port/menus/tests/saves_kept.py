@@ -188,7 +188,11 @@ def saves_are_copied_and_damaged_for_a_test():
         for kind in HARMS:
             target = os.path.join(d, kind)
             harm(os.path.join(d, "b"), target, kind)
-            states = [s for s, _, _ in saves_in(target).values()]
+            now = saves_in(target)
+            if kind == "twin":
+                assert now == dict(found, **{"%08X" % 31: found["%08X" % 30]}), now
+                continue
+            states = [s for s, _, _ in now.values()]
             assert states == ["whole"] * 29 + [{"gone": "no file", "unnamed": "no name"}.get(kind, "damaged")], (
                     kind, states)
         # A valid .new or .port-new copy must leave the damaged profile classified as damaged.

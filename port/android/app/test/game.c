@@ -68,6 +68,7 @@ void port_pad(unsigned slot, const struct port_pad_state *pad)
 		assert(pad->buttons == 5 && pad->analog[0] == 255 && pad->analog[4] == 255);
 		assert(pad->analog[6] == 128 && pad->analog[7] == 255);
 		assert(!pad->left_x && pad->left_y == 32767 && pad->right_x == -32768 && pad->right_y == -32768);
+		assert(!pad->touch);
 	}
 }
 

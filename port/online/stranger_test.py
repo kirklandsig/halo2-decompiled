@@ -2,10 +2,10 @@
 """port/online/stranger_test.py: a stranger on the network, against two real
 copies of the game, a host and a client: in the lobby, or in a whole match.
 
-    python3 port/online/stranger_test.py --reuse                      # the lobby: every part, 35 seconds
+    python3 port/online/stranger_test.py --reuse                      # the lobby: every part, 45 seconds
     python3 port/online/stranger_test.py --reuse --only noise --rate 10000
     python3 port/online/stranger_test.py --reuse --only damage --seed 7
-    python3 port/online/stranger_test.py --reuse --drive-d DIR        # a match: every part, about six minutes
+    python3 port/online/stranger_test.py --reuse --drive-d DIR        # a match: every part, about eight minutes
 
 The parts run one after another in a private network (unshare), so nothing
 leaves the machine. The stranger is one more base that the copies' broadcasts
@@ -13,14 +13,18 @@ reach.
 - searches: check the host's replies to single and repeated searches,
   the limit on reply bytes per second, and recovery after the test.
 - noise: the pair finds each other and joins while the stranger sends
-  datagrams that are not the port's, --rate a second, half to each copy;
-  every check of both must pass.
+  datagrams that are not the port's, --rate a second, half to each copy.
+- names: whole messages about the session from a machine outside it, under its
+  own name or a member's.
 - damage: test the pair with damaged datagrams from outside the session.
 - member: repeat the test with datagrams attributed to session members.
 - turn: damaged datagrams with the number of a member's next one, which the
   game then reads in its place.
-  In these three the join may fail or the session may end. Each copy must
-  finish and print its check count.
+In noise and names every check of both copies must pass, and in a match in
+damage too. In the lobby a damaged answer to a search is one more game in the
+client's list, and the client joins the first of them. There, and in the other
+parts, the join may fail or the session may end: each copy must finish and
+print its check count.
 
 In the lobby the copies are system_link_test.py's program, which has no map;
 there is no turn then. A match (--drive-d) is a game of
@@ -51,11 +55,23 @@ import private_network  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
 import whole_game  # noqa: E402
 from system_link_game_test import symbolize  # noqa: E402
-LOBBY_PARTS = ("searches", "noise", "damage", "member")
-MATCH_PARTS = ("noise", "damage", "member", "turn")
+LOBBY_PARTS = ("searches", "noise", "names", "damage", "member")
+MATCH_PARTS = ("noise", "names", "damage", "member", "turn")
+# the ones in which every check of both copies must pass
+WHOLE_LOBBY_PARTS = ("noise", "names")
+WHOLE_MATCH_PARTS = ("noise", "names", "damage")
 HEADER = 60                             # PORT_NET_FRAME_SIZE (online_host.h)
 PLAIN, SECURE = 1, 2                    # its kinds
-QUERY, ANSWER = 2, 3                    # the game's message types: a search and a host's answer
+QUERY, ANSWER, JOIN = 2, 3, 8           # the game's message types: a search, a host's answer, a request to join
+# the other types of messages about a session that the game takes by their sender's address (network_message_types.h), with
+# the size of each once it is read (network_session_messages.h)
+ABOUT_A_SESSION = {9: 16, 10: 12, 11: 8, 12: 8, 13: 8, 14: 8, 18: 8, 22: 0xc8, 23: 0x34, 24: 0x1c}
+# bits: a request to join names its session behind its type, its size and the game's version, and the machine that asks
+# behind the session, a number and a party
+SESSION = 1 + 8 + 16 + 16
+ASKER = SESSION + 3 * 64
+NAMES = ("own", "kept", "plain")        # from_the_stranger's
+STRANGER = bytes((127, 0, 0, 9))        # its address
 GAME_PORTS = (1000, 1001, 1002, 1005, 1006)
 HOST, CLIENT, OWN = 21000, 22000, 23000 # the bases: the two copies' and the stranger's
 MOST_PAYLOAD = 0x518                    # the longest datagram the game reads (network_link_send_packet 0x932f0)
@@ -63,6 +79,7 @@ ANSWER_BYTES_MOST = 50000               # a second, for a host that is searched 
 PAIR_SECONDS = 60
 START_SECONDS, END_SECONDS = 150, 150   # a match: until both have the map, and after the last frame in it
 CONNECTION_PORT = 1000                  # the game's port for what goes between members
+MESSAGE_PORT = 1001                     # and for messages from anybody
 NEXT_ONES = 0.3                         # turn: how many of a member's datagrams the stranger follows with one of its own
 
 
@@ -80,6 +97,10 @@ def message_type(datagram):
     if len(datagram) <= HEADER + 1:
         return -1
     return ((datagram[HEADER] >> 1) | (datagram[HEADER + 1] << 7)) & 0xff
+
+
+def bits_of_number(number, count):
+    return [(number >> i) & 1 for i in range(count)]
 
 
 def once_more(datagram):
@@ -193,7 +214,7 @@ def damaged(datagram, inside):
     the header."""
     d = bytearray(once_more(datagram) if random.random() < 0.8 else datagram)
     if not inside:                       # its own address, or a made-up one
-        d[16:20] = d[26:30] = bytes((127, 0, 0, 9)) if random.random() < 0.7 else random.randbytes(4)
+        d[16:20] = d[26:30] = STRANGER if random.random() < 0.7 else random.randbytes(4)
     how = random.randrange(8)
     if how == 0:
         d = d[:random.randrange(len(d))]
@@ -233,6 +254,37 @@ def damaged_behind_the_number(datagram):
     return bytes(d)
 
 
+def from_the_stranger(datagram, name):
+    """The datagram with the stranger's address as its sender's, for whichever copy reads it. NAME: under the stranger's own
+    name ('own'), under the sender's ('kept'), or as one that belongs to no session ('plain')."""
+    d = bytearray(once_more(datagram))
+    d[12:16] = bytes(4)
+    d[16:20] = STRANGER
+    if name == "own":
+        d[26:30] = STRANGER
+    elif name == "plain":
+        d[4] = PLAIN
+    return bytes(d)
+
+
+def request_again(request):
+    """A member's request to join, from the stranger. Under the member's name the request says the same address as the header."""
+    name, bits = random.choice(NAMES), bits_of(request[HEADER:])
+    if name == "kept":
+        bits[ASKER:ASKER + 32] = bits_of(STRANGER)
+    return from_the_stranger(request[:HEADER], name) + bytes_of(bits)
+
+
+def made_up(request, example):
+    """Another whole message about the session that REQUEST is for. EXAMPLE: a member's datagram to the copy that gets it."""
+    kind = random.choice(list(ABOUT_A_SESSION))
+    size = ABOUT_A_SESSION[kind]
+    session = bits_of(request[HEADER:])[SESSION:SESSION + 64]
+    body = [random.randrange(2)] + [0] * (8 * size)     # the first reason or kind that there is, or none
+    return from_the_stranger(example[:HEADER], random.choice(NAMES)) + bytes_of(
+        [1] + bits_of_number(kind, 8) + bits_of_number(size, 16) + session + body)
+
+
 class Stranger:
     """Hears what the two copies send each other on this private network's loopback card, and sends what its PART says."""
 
@@ -241,10 +293,12 @@ class Stranger:
         self.tap = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0800))
         self.tap.setblocking(False)
         self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.s.bind(("127.0.0.1" if part in ("member", "turn") else "127.0.0.9", 0))
+        self.s.bind(("127.0.0.1" if part in ("member", "turn") else socket.inet_ntoa(STRANGER), 0))
         self.own_port = self.s.getsockname()[1]
         self.places = [port + base for port in GAME_PORTS for base in (HOST, CLIENT)]
         self.kept = {}                  # by place, kind and size: the newest of the pair's datagrams
+        self.request = None             # the client's to join
+        self.newest = {}                # by place: the newest that belongs to a session
         self.seen = self.sent = 0
         self.began = None               # when it sent its first
 
@@ -265,6 +319,10 @@ class Stranger:
             self.seen += 1
             kind = (port, datagram[4], len(datagram) // 64)
             self.kept[kind] = (self.kept.get(kind, []) + [datagram])[-20:]
+            if datagram[4] == SECURE:
+                self.newest[port] = datagram
+                if port == HOST + MESSAGE_PORT and message_type(datagram) == JOIN:
+                    self.request = datagram
             heard.append((port, datagram))
 
     def send(self, datagram, port):
@@ -284,6 +342,11 @@ class Stranger:
                 following = as_the_next(datagram) if port in (HOST + CONNECTION_PORT, CLIENT + CONNECTION_PORT) else None
                 if following and random.random() < NEXT_ONES:
                     self.send(damaged_behind_the_number(following), port)
+        elif self.part == "names":
+            for _ in range(min(20, due) if self.request else 0):
+                port = random.choice([base + MESSAGE_PORT for base in (HOST, CLIENT) if base + MESSAGE_PORT in self.newest])
+                again = port == HOST + MESSAGE_PORT and random.random() < 0.5
+                self.send(request_again(self.request) if again else made_up(self.request, self.newest[port]), port)
         elif self.kept:
             for _ in range(min(20, due)):
                 kind = random.choice(list(self.kept))
@@ -305,7 +368,7 @@ def pair(program, work, args, part):
     while running(copies) and time.time() - began < PAIR_SECONDS:
         stranger.act()
         time.sleep(0.002)
-    return judge(program, work, args, copies, stranger, part == "noise")
+    return judge(program, work, args, copies, stranger, part in WHOLE_LOBBY_PARTS)
 
 
 def match(program, work, args, part):
@@ -327,7 +390,7 @@ def match(program, work, args, part):
         time.sleep(0.002)
     if not in_the_map:
         print("  FAIL: the copies did not both get to the map")
-    return judge(program, work, args, copies, stranger, part == "noise") and in_the_map
+    return judge(program, work, args, copies, stranger, part in WHOLE_MATCH_PARTS) and in_the_map
 
 
 def judge(program, work, args, copies, stranger, every_check):

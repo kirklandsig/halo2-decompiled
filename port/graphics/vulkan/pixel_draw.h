@@ -26,6 +26,9 @@ struct port_vk_draw
 	   test and the alpha kill alone, so without either the shape is the plain
 	   one (no program, no texture read); neither blends (port_vk_reduce) */
 	int depth_only;
+	/* The color target is the depth buffer's own memory and the draw writes blue alone, the stencil byte: the
+	   image is then that of the stencil bytes (stencil_bytes.h) */
+	int stencils;
 	struct port_pixel_state const *pixel;
 	struct port_pixel_state reduced;
 	unsigned long serial;                        /* the visibility test it counts for (0: none) */
@@ -74,7 +77,7 @@ static int port_vk_draw_shape(struct port_vk_draw *draw, uint64_t number)
 		if (!texture)
 			return PORT_VKP_TEXTURE;
 		bytes = port_vk_texture_of_bytes(texture);
-		by_hand = port_vk_light && port_vk_light_by_hand(&pixel->samplers[stage], bytes && !texture->biased);
+		by_hand = port_vk_light && port_vk_light_by_hand(&pixel->samplers[stage], bytes && !texture->biased, draw->stencils);
 		shape->fixed[stage] = port_vk_fixed_of(&pixel->samplers[stage], mode, shape->shadow_functions[stage] != 0, bytes,
 			texture->texel_bytes == PORT_VK_FOURS ? texture->divisors : NULL, by_hand);
 		/* (a texture's own bytes hold the sign already) */
@@ -88,7 +91,8 @@ static int port_vk_draw_shape(struct port_vk_draw *draw, uint64_t number)
 
 /* the depth buffer's image. The buffer is as large as the target at least
    (the software path tests the pixels within it alone), and not the target's
-   own memory, but in the depth buffer's pass alone */
+   own memory, but in the depth buffer's pass alone and for a draw into its
+   stencil bytes */
 static int port_vk_draw_depth(struct port_vk_draw *draw)
 {
 	struct port_target const *target = draw->target;
@@ -99,7 +103,7 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 	unsigned t;
 	if (!port_vk_depth_format || (!draw->depth_only && !port_vk_passes[PORT_VK_KEPT][PORT_VK_KEPT]) || !pixel->depth_bits ||
 		target->width > pixel->depth_width || target->height > pixel->depth_height ||
-		(!draw->depth_only && target->physical < depth_end && pixel->depth_physical < target_end))
+		(!draw->depth_only && !draw->stencils && target->physical < depth_end && pixel->depth_physical < target_end))
 		return PORT_VKP_DEPTH;
 	/* With the depth on z from the plane (the shape's depth 1) a triangle
 	   weighed through 1/w goes to the card at its corners' w, which cuts away
@@ -133,12 +137,38 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 	return 0;
 }
 
+/* Does the draw go into the stencil bytes of the depth buffer under its target? The depth buffer that it tests, if any,
+   has to be the same one with the same rows. Of a larger one the target would have other pixels. */
+static int port_vk_draw_covers(struct port_vk_draw const *draw)
+{
+	struct port_target const *target = draw->target;
+	struct port_pixel_state const *pixel = draw->pixel;
+	return port_vk_writes_stencils(pixel, draw->write) && port_vk_depth_under(target) &&
+		(!pixel->depth || (pixel->depth_physical == target->physical && pixel->depth_width == target->width &&
+			pixel->depth_height == target->height && pixel->depth_pitch == target->pitch));
+}
+
+/* the images of a draw into the stencil bytes: the depth buffer's own, with or without its test, and theirs */
+static int port_vk_draw_stencils(struct port_vk_draw *draw)
+{
+	int const reason = draw->pixel->depth ? port_vk_draw_depth(draw) : 0;
+	if (reason)
+		return reason;
+	if (!draw->pixel->depth)
+		draw->depth = port_vk_depth_under(draw->target);
+	if (!draw->depth || !port_vk_bring_memory(draw->depth) || !port_vk_stencils_part(draw->depth))
+		return PORT_VKP_DEPTH;
+	draw->image = draw->depth->stencils;
+	draw->shape.stencils = 1;
+	return 0;
+}
+
 /* the pipeline of the draw's shape and states */
 static int port_vk_draw_pipeline(struct port_vk_draw *draw)
 {
 	struct port_vulkan_pipeline_key key;
 	int shader;
-	port_vk_states_of(draw->pixel, draw->depth_only ? 2 : draw->depth != NULL, draw->write,
+	port_vk_states_of(draw->pixel, draw->stencils ? 3 : draw->depth_only ? 2 : draw->depth != NULL, draw->write,
 		draw->depth && draw->depth->over_w, &key);
 	/* most draws have the pipeline of the draw before: both its keys are
 	   compared before either is hashed (its place in the table may have
@@ -167,13 +197,15 @@ static int port_vk_draw_targets(struct port_vk_draw *draw)
 {
 	struct port_pixel_state const *pixel = draw->pixel;
 	int stage, reason;
-	if (!draw->depth_only && !(draw->image = port_vk_image_of(draw->target, 1)))
+	if (!draw->stencils && !draw->depth_only && !(draw->image = port_vk_image_of(draw->target, 1)))
 		return PORT_VKP_OTHER;
-	if ((pixel->depth || pixel->stencil) && (reason = port_vk_draw_depth(draw)) != 0)
+	if ((draw->stencils || pixel->depth || pixel->stencil) &&
+		(reason = draw->stencils ? port_vk_draw_stencils(draw) : port_vk_draw_depth(draw)) != 0)
 		return reason;
 	draw->drawn = draw->depth_only ? draw->depth : draw->image;
 	if (!draw->drawn || (draw->image && !port_vk_bring_memory(draw->image)) ||
-		(draw->depth && !port_vk_bring_memory(draw->depth)))
+		(draw->depth && !port_vk_bring_memory(draw->depth)) ||
+		(pixel->stencil && !port_vk_stencils_join(draw->depth)))
 		return PORT_VKP_OTHER;
 	/* a render target read as a texture whose image went for the target's
 	   or the depth buffer's room */
@@ -232,6 +264,8 @@ static void port_vk_draw_layouts(struct port_vk_draw const *draw)
 		port_vk_layout(draw->image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 	if (draw->depth)
 		port_vk_layout(draw->depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+	if (draw->stencils)
+		draw->depth->changes = ++port_vk_change_clock;
 	/* (a copy of a target read as a texture may have moved it since) */
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if (draw->textures[stage] && draw->textures[stage]->target)
@@ -346,6 +380,13 @@ static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_rec
 	return (int)some;
 }
 
+/* whether the memory gets the draw's pixels too, from the software path, for the check to compare. An image of stencil
+   bytes keeps no copy of the memory: its depth buffer's image does */
+static int port_vk_draw_checked(struct port_vk_draw const *draw)
+{
+	return (draw->stencils ? draw->depth : draw->drawn)->shadow != NULL;
+}
+
 /* the whole draw recorded: 1, or 0 when it could not be */
 static int port_vk_draw_record(struct port_vk_draw *draw)
 {
@@ -365,7 +406,8 @@ static int port_vk_draw_record(struct port_vk_draw *draw)
 		for (; first < draw->count && some >= 0 && port_vulkan_state > 0; first += some > 0 ? (unsigned)some : 0)
 			some = port_vk_draw_some(draw, &recording, first);
 	port_vk_pipeline_used(port_vk_pipeline_last);
-	if (!draw->drawn->shadow)
+	/* (with the check the software path counts them) */
+	if (!port_vk_draw_checked(draw))
 		port_pixel_counts.past_level0 += recording.past_level0;
 	return some >= 0 && port_vulkan_state > 0;
 }
@@ -384,6 +426,7 @@ static int port_vk_draw_done(struct port_vk_draw *draw, DWORD mask)
 	port_time_enter(PORT_TIME_RECORD);
 	pthread_mutex_lock(&port_vulkan_lock);
 	port_vk_draw_now = ++draws;
+	draw->stencils = port_vulkan_state > 0 && port_vk_draw_covers(draw);
 	if (port_vk_fixed_state < 0)
 		port_vk_fixed_state_read();
 	if (port_vulkan_state > 0 && draw->target->width <= PORT_HOST_VIEWPORT_HALF &&
@@ -394,7 +437,7 @@ static int port_vk_draw_done(struct port_vk_draw *draw, DWORD mask)
 		reason = PORT_VKP_OTHER;
 		if (port_vk_begin() && port_vk_nothing_ready() && port_vk_draw_record(draw))
 		{
-			done = draw->drawn->shadow ? 2 : 1;
+			done = port_vk_draw_checked(draw) ? 2 : 1;
 			reason = PORT_VKP_DRAWN;
 			if (done == 1 && draw->image)
 				draw->image->image_newer = 1;
@@ -459,6 +502,8 @@ void port_vulkan_software_drew(struct port_target const *target, DWORD x0, DWORD
 	if (port_vulkan_state > 0)
 	{
 		image = port_vk_image_of(target, 0);
+		if (!image)
+			image = port_vk_depth_under(target);     /* (its stencil bytes were drawn: stencil_bytes.h) */
 		if (image && image->shadow)
 			port_vk_shadow_rows(image, x0, y0, x1, y1);
 		if (pixel && (pixel->depth || pixel->stencil) && pixel->depth_bits)

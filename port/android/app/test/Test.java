@@ -312,6 +312,21 @@ public class Test {
         System.out.println("PASS packs where the game finds them, and why a folder is left out");
     }
 
+    // Every place of a stick goes on as the pad gives it, near the middle too.
+    // The game takes its dead zone away, and a second one would cost it speed.
+    private static void stickPlaces(Pad pad) {
+        for (int number = -32768; number <= 32767; number++) {
+            float place = number / (number < 0 ? 32768f : 32767f);
+            for (int index = 0; index < 4; index++)
+                pad.stick(index, index % 2 == 0 ? place : -place);
+            int[] words = pad.snapshot();
+            for (int index = 0; index < 4; index++)
+                assert words[9 + index] == number;
+        }
+        pad.stick(0, 1.5f);
+        assert pad.snapshot()[9] == 32767;
+    }
+
     private static void pads() {
         Slots slots = new Slots(() -> {});
         for (int i = 0; i < 4; i++)
@@ -322,11 +337,12 @@ public class Test {
         assert slots.connect(77, "pad3") == 3;
         assert slots.connect(80, "extra") == 1;
         assert slots.find(12) == 2 && slots.find(11) == -1;
-        Pad pad = new Pad();
-        pad.stick(0, .13f, .15f);
-        pad.stick(1, -1, 0);
-        pad.stick(2, -1, .1f);
-        pad.stick(3, 1, .1f);
+        Pad pad = new Pad(false);
+        stickPlaces(pad);
+        pad.stick(0, 0);
+        pad.stick(1, -1);
+        pad.stick(2, -1);
+        pad.stick(3, 1);
         pad.direction(-1, 0);
         pad.key(0, true);
         pad.key(8, true);
@@ -336,8 +352,8 @@ public class Test {
         pad.key(14, true);
         assert pad.snapshot()[7] == 255;
         pad.key(14, false);
-        assert Arrays.equals(pad.snapshot(), new int[]{5,255,0,0,0,255,0,128,255,0,32767,-32768,-32768});
-        System.out.println("PASS four slots, reconnection, hats, keys, triggers, dead zones and stick signs");
+        assert Arrays.equals(pad.snapshot(), new int[]{5,255,0,0,0,255,0,128,255,0,32767,-32768,-32768,0});
+        System.out.println("PASS four slots, reconnection, hats, keys, triggers, the sticks' places and signs");
 
         Bridge.load();
         assert Bridge.start("/game/🎮", "/saves") == 0;

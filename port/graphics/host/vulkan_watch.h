@@ -182,6 +182,7 @@ extern int option_lazy, option_one_lock, option_fill;     /* WATCH_LAZY, WATCH_L
 extern int option_kinds, option_not_coherent, option_hollow;      /* WATCH_KINDS, WATCH_STALE, WATCH_HOLLOW */
 extern int option_float_depth, option_no_order;    /* WATCH_FLOAT, WATCH_NOORDER */
 extern int option_least, option_no_draw;           /* WATCH_LEAST, WATCH_NODRAW */
+extern int option_joins;                           /* WATCH_JOINS */
 extern double option_memory_mb, option_seen_mb;    /* WATCH_MB, WATCH_SEEN */
 extern uint32_t option_layers, option_lanes;       /* WATCH_LAYERS, WATCH_LANES */
 extern int card_played;                  /* WATCH_CARD */
@@ -313,6 +314,11 @@ void enter_commands(char const *name);
 void enter_buffer(char const *name, VkCommandBuffer c);
 void leave_commands(void);
 VkResult submissions_let_go(void);
+
+/* ---- vulkan_watch_half.c ---- */
+
+extern unsigned long halves_rounded;
+uint32_t *half_shader(uint32_t const *words, size_t *count);
 
 /* ---- vulkan_watch_memory.c ---- */
 

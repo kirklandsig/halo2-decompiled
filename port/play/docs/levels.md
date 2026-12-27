@@ -215,16 +215,19 @@ The same tower, from the landing's door in.
 - **Before volume 53** squad 87 waits with blades, and one blow of theirs ends a unit
   with a full shield. They are fought from afar. No step of that fight may leave the
   landing (`under_core`), and what blocks a step is not jumped at there (`brink`).
-- **The flight**: a scene behind volume 53 puts the unit in a flying vehicle, which it
-  flies low along a line (`FLIGHT`) to the hall of the building the sixth level ends in
-  (`fly7`, to volume 54), at full speed: flown slowly the vehicle climbs, and comes to
-  rest on a beam. A scene takes the unit out there.
+- **The flight**: a scene behind volume 53 puts the unit in a flying vehicle, at times
+  before the driver has counted the volume. The unit flies it low along a line
+  (`FLIGHT`) to the hall of the building the sixth level ends in (`fly7`, to volume 54),
+  at full speed: flown slowly the vehicle climbs, and comes to rest on a beam. A scene
+  takes the unit out there.
 - **Up through that building** from volume 57 to 83 (`UP`), along the sixth
   level's way in reverse, to the last fight (`boss7`). More enemies come as a
   fight goes on, so the unit runs through. Before 67 it waits behind the corner
   at `RAMP_LEE` for up to 1,200 ticks. After 120 ticks it can leave if neither
   squad 109 nor 110 is in sight and the shield has recovered. It fights whoever
-  shoots at it from the first landing.
+  shoots at it from the first landing, and some twenty small creatures that come
+  down from there ([Swarms](driver.md#the-drivers-rules)). Those also bring back
+  enemies that the unit has beaten.
 - **The last room**: three as strong as the unit's own kind, and only squad 135 counts
   (`ONLY`). The others have their shields back a moment after the fire has gone over to
   another.
@@ -318,7 +321,7 @@ in parts.
 | fourth | its end | at best to volume 88 with no life lost, else some four, most in the vehicle or on the way to it |
 | fifth | its end | several tries at the walking platform |
 | sixth | its end | without a life lost |
-| seventh | its end | each part from the preceding save: over the core's top floor and down again once with no life lost, from the ramp before volume 67 to its end with five. In one run from the start to volume 74 |
+| seventh | its end | in two parts: from the start over the core's top floor to volume 51 with two lives lost, and from that top floor to the end with one, in the last fight. In one run from the start to volume 74 |
 
 **Every level of the campaign has been played.** The eighth to the fifteenth were gone
 through goal by goal from their starts, with test settings that are not part of the
@@ -346,6 +349,20 @@ the system link; split screen starts a match on one copy.
 **What stopped these runs.** The unit died or fell, or the driver waited for
 a condition it did not understand. No game fault ended these runs.
 
+**What a player's hands do in the campaign** was tried once each at the start of the
+fourth, fifth and sixth level on Linux, by the gamepad alone, and read in the unit's record:
+
+| Done | What came of it |
+| --- | --- |
+| the light | lights the wall ahead; off again by the same button, or by itself after 4 s where the level's script has not switched the lights on |
+| crouch, jump, a grenade | as deep as it goes and back; 1.08 up; one fewer |
+| zoom | the rifle's one level, and off again |
+| a second weapon in the left hand | taken by the held button; each trigger fires its own; one press loads both; a blow lets the left one fall |
+| the other side's camouflage | on for 7 s, ready again after 10 more; firing ends it |
+| a trade with a friend | the two weapons change hands, for one of a kind that the unit does not carry, face to face within a step |
+| two friends shot | the others open fire on the player |
+| in a vehicle | friends get into its other seats by themselves |
+
 ### Open places
 
 - **The third level before volumes 31 and 26.** The game may make its checkpoint in view
@@ -359,13 +376,16 @@ a condition it did not understand. No game fault ended these runs.
 - **The top floor of the seventh level's core** (`cut7`) has no cover in which
   to wait for the shield, and with the present rules it was won once.
 - **From volume 63 to 76** of the seventh level the unit passes between two
-  sides fighting along a corridor and a narrow ramp. Most lives go at the ramp's
-  foot.
+  sides fighting along a corridor and a narrow ramp.
+- **Small creatures in a corner.** At that ramp's foot up to eleven creatures ran
+  against the walls in one point of a corner for half a minute, 1.5 from the unit.
+  Nobody has looked whether the console's do the same.
 - **The eighth to the fifteenth level by an ordinary unit**, without `port/winplay`'s
   rules: the driver knows no cover and no weapons there.
-- **Harder settings.** The driver's rules were made on easy. On normal it
-  reached volume 39 of the third level, and lost seven lives before volume 11 of
-  the sixth. The heroic runs used the test settings above.
+- **Harder settings.** The driver's rules were made on easy. On normal it played the
+  third level to its end with eight lives lost. On the fourth it lost 28 more before
+  volume 18, half of them on the road from 17, and seven before volume 11 of the
+  sixth. The heroic runs used the test settings above.
 - **Two copies past the first seconds of a match**: no driver plays it.
 - **A busy machine.** Under some 10 frames a second a push of the look stick is rough
   and fights go worse ("held still by the sampler" in the report).

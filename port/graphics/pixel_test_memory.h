@@ -640,6 +640,42 @@ static void fan(float x0, float y0, float x1, float y1, DWORD color)
 	D3DDevice_End();
 }
 
+/* the clear and the two fans of test_fans_into_a_swizzled_target. Whether each pixel's word is where it belongs */
+static bool draw_fans_swizzled(D3DTexture *texture, D3DSurface *level)
+{
+	bool right = true;
+	D3DDevice_SetRenderTarget(level, NULL);
+	set_viewport(0, 0, 64, 64);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff102030, 1.0f, 0);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
+	D3DDevice_SetTexture(0, NULL);
+	plain_program(0, SHOW_VERTEX_COLOR);
+	fan(8.0f, 8.0f, 40.0f, 24.0f, 0xff80c040);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
+	fan(32.0f, 16.0f, 56.0f, 40.0f, 0x00101010);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+	for (DWORD y = 0; y < 64 && right; y++)
+		for (DWORD x = 0; x < 64 && right; x++)
+		{
+			bool first = x >= 8 && x < 40 && y >= 8 && y < 24, second = x >= 32 && x < 56 && y >= 16 && y < 40;
+			DWORD wanted = first ? 0xff80c040u : 0xff102030u;
+			if (second)
+				wanted += 0x00101010u;
+			right = words_near(((DWORD const *)locked.pBits)[swizzled(x, y, 64, 64)], wanted);
+		}
+	D3DTexture_UnlockRect(texture, 0);
+	return right;
+}
+
 /* A swizzled texture's level as the colour target, as the title draws fans of four corners into one of the 64 x 64
    textures of small_render_targets_create. The level is cleared; a fan covers columns 8 to 39 of rows 8 to 23; and
    another is added over columns 32 to 55 of rows 16 to 39, a blend that reads the target's pixels back. Each pixel's
@@ -655,41 +691,7 @@ static void test_fans_into_a_swizzled_target(void)
 	unsigned long square_before[2], square_after[2];
 	port_swizzled_shape_counts(64, 64, square_before);
 	if (level)
-	{
-		D3DDevice_SetRenderTarget(level, NULL);
-		set_viewport(0, 0, 64, 64);
-		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff102030, 1.0f, 0);
-		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
-		D3DDevice_SetTexture(0, NULL);
-		plain_program(0, SHOW_VERTEX_COLOR);
-		fan(8.0f, 8.0f, 40.0f, 24.0f, 0xff80c040);
-		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-		D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
-		D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
-		D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
-		fan(32.0f, 16.0f, 56.0f, 40.0f, 0x00101010);
-		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-		D3DLOCKED_RECT locked;
-		D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
-		for (DWORD y = 0; y < 64 && drawn; y++)
-			for (DWORD x = 0; x < 64 && drawn; x++)
-			{
-				/* the offset: the bits of the column and the row in turns */
-				DWORD at = 0;
-				for (DWORD bit = 0; bit < 6; bit++)
-					at |= (((x >> bit) & 1u) << (2 * bit)) | (((y >> bit) & 1u) << (2 * bit + 1));
-				bool first = x >= 8 && x < 40 && y >= 8 && y < 24, second = x >= 32 && x < 56 && y >= 16 && y < 40;
-				DWORD wanted = first ? 0xff80c040u : 0xff102030u;
-				if (second)
-					wanted += 0x00101010u;
-				drawn = words_near(((DWORD const *)locked.pBits)[at], wanted);
-			}
-		D3DTexture_UnlockRect(texture, 0);
-	}
+		drawn = draw_fans_swizzled(texture, level);
 	TEST_CHECK("pixel", "four-corner fans drawn into a swizzled render texture's level (small_render_targets_create's, "
 		"the title's): each pixel's word at its swizzled offset, the blend reading the target's words back",
 		level != NULL && drawn);
@@ -733,6 +735,80 @@ static void test_fans_into_a_swizzled_target(void)
 		D3DResource_Release(level);
 	if (texture)
 		D3DResource_Release(texture);
+}
+
+enum { AVERAGE_PASSES = 20 };
+
+/* One pass of test_picture_averaged_often: each pixel of a 64 x 32 target gets half the sum of two neighboring texels, the
+   one at its own place on stage 0 and the one to the right of it on stage 1 */
+static void average_neighbors(D3DTexture *from, D3DSurface *to)
+{
+	float const xs[4] = { 0.0f, 64.0f, 64.0f, 0.0f }, ys[4] = { 0.0f, 0.0f, 32.0f, 32.0f };
+	D3DDevice_SetRenderTarget(to, NULL);
+	set_viewport(0, 0, 64, 32);
+	for (DWORD stage = 0; stage < 2; stage++)
+	{
+		D3DDevice_SetTexture(stage, (D3DBaseTexture *)from);
+		sampler_states(stage, D3DTEXF_POINT);
+	}
+	memset(&g_program, 0, sizeof(g_program));
+	g_program.PSTextureModes = 1 | 1 << 5;
+	g_program.PSCombinerCount = 0x11101;
+	g_program.PSRGBInputs[0] = 0x08200920;      /* texel 0 times 1, texel 1 times 1 */
+	g_program.PSRGBOutputs[0] = 0xc00 | 6 << 15; /* half their sum */
+	g_program.PSFinalCombinerInputsABCD = 0xc;
+	g_program.PSFinalCombinerInputsEFG = 0x1c00;
+	D3DDevice_SetPixelShaderProgram(&g_program);
+	D3DDevice_Begin(D3DPT_QUADLIST);
+	for (int i = 0; i < 4; i++)
+	{
+		D3DDevice_SetVertexData4f(8, xs[i], ys[i], 0.0f, 1.0f);
+		D3DDevice_SetVertexData4f(10, xs[i] + 1.0f, ys[i], 0.0f, 1.0f);
+		corner(xs[i], ys[i], 1000.0f, 0xffffffff);
+	}
+	D3DDevice_End();
+}
+
+/* A picture averaged again and again, as the game's glow is. A ramp of 64 columns, each a step brighter than the one before,
+   goes to and fro between two targets. A pixel's mean always lies halfway between two steps, and is rounded down, so the
+   ramp stays as it was. Rounded up, each pass would make it a step brighter. (The columns that the last one, which has no
+   neighbor, has reached by then are not compared) */
+static void test_picture_averaged_often(void)
+{
+	D3DTexture *textures[2];
+	D3DSurface *levels[2];
+	D3DLOCKED_RECT locked;
+	bool stays = true;
+	for (int i = 0; i < 2; i++)
+	{
+		textures[i] = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
+		levels[i] = D3DTexture_GetSurfaceLevel2(textures[i], 0);
+	}
+	D3DDevice_SetRenderTarget(levels[0], NULL);
+	for (DWORD x = 0; x < 64; x++)
+	{
+		set_viewport(x, 0, 1, 32);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff202020u + 0x010101u * x, 1.0f, 0);
+	}
+	for (int pass = 0; pass < AVERAGE_PASSES; pass++)
+		average_neighbors(textures[pass % 2], levels[1 - pass % 2]);
+	for (DWORD stage = 0; stage < 2; stage++)
+		D3DDevice_SetTexture(stage, NULL);
+	D3DDevice_SetRenderTarget(g_back, g_depth);
+	set_viewport(0, 0, g_width, g_height);
+	D3DTexture_LockRect(textures[AVERAGE_PASSES % 2], 0, &locked, NULL, 0);
+	for (DWORD y = 0; y < 32; y++)
+		for (DWORD x = 0; x < 64 - AVERAGE_PASSES; x++)
+			stays = stays && words_near(((DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch))[x],
+				0xff202020u + 0x010101u * x);
+	D3DTexture_UnlockRect(textures[AVERAGE_PASSES % 2], 0);
+	for (int i = 0; i < 2; i++)
+	{
+		D3DResource_Release(levels[i]);
+		D3DResource_Release(textures[i]);
+	}
+	TEST_CHECK("pixel", "a picture averaged twenty times over is no brighter: a mean halfway between two steps is rounded "
+		"down", stays);
 }
 
 /* The word of test_swizzled_target_read's target at a texel: after the first three fans, or LATER, after the game's two
@@ -940,6 +1016,57 @@ static DWORD shared_block_word(DWORD i)
 	return (x >= 10 && x < 150 && y >= 5 && y < 20) ? 0xffc08040u : 0xff203040u;
 }
 
+/* the header of a color target of the test's own over a block's memory: PITCH bytes a row */
+static void lay_target(D3DSurface *target, D3DTexture const *block, DWORD width, DWORD height, DWORD pitch)
+{
+	memset(target, 0, sizeof(*target));
+	target->Common = SURFACE_HEADER;
+	target->Data = block->Data;
+	target->Format = COLOR_LEVEL;
+	target->Size = ((pitch / 64 - 1) << 24) | ((height - 1) << 12) | (width - 1);
+}
+
+/* the clear and the three draws of test_targets_that_share_memory */
+static void draw_over_one_block(D3DTexture const *block)
+{
+	static D3DSurface wide_target, square_target;
+	lay_target(&wide_target, block, 160, 120, 640);
+	lay_target(&square_target, block, 128, 128, 512);
+	D3DDevice_SetRenderTarget(&wide_target, NULL);
+	set_viewport(0, 0, 160, 120);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff203040, 1.0f, 0);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
+	D3DDevice_SetTexture(0, NULL);
+	plain_program(0, SHOW_VERTEX_COLOR);
+	quad(10, 5, 150, 20, 1000, 1000, 0xffc08040);
+	D3DDevice_SetRenderTarget(&square_target, NULL);
+	set_viewport(0, 0, 128, 128);
+	quad(100, 100, 120, 110, 1000, 1000, 0xff11ee55);
+	D3DDevice_SetRenderTarget(&wide_target, NULL);
+	set_viewport(0, 0, 160, 120);
+	quad(0, 60, 16, 64, 1000, 1000, 0xff7722aa);
+}
+
+/* whether the block's memory holds every word where the clear and the draws put it */
+static bool block_holds_words(D3DTexture *block)
+{
+	DWORD first_wrong = 0, wrong = 0;
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(block, 0, &locked, NULL, 0);
+	for (DWORD i = 0; i < 160 * 120; i++)
+		if (!words_near(((DWORD const *)locked.pBits)[i], shared_block_word(i)) && !wrong++)
+			first_wrong = i;
+	D3DTexture_UnlockRect(block, 0);
+	if (wrong)
+		printf("note shared memory: %lu words wrong, the first at word %lu\n", (unsigned long)wrong,
+			(unsigned long)first_wrong);
+	return wrong == 0;
+}
+
 /* Two targets of different shapes over one block of memory, as in the second level's frames, where
    render_target_create_temporary lays targets over memory that the texture cache lends: one of 160 x 120 and one of 128
    x 128, from the same address.
@@ -954,22 +1081,9 @@ static DWORD shared_block_word(DWORD i)
 static void test_targets_that_share_memory(void)
 {
 	D3DTexture *block = D3DDevice_CreateTexture2(160, 120, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
-	static D3DSurface wide_target, square_target;
 	unsigned long targets_before[8], targets_drawn[8], targets_after[8];
 	unsigned long carry_before[7], carry_drawn[7], carry_after[7];
-	bool words = block != NULL;
-	DWORD first_wrong = 0, wrong = 0;
-	/* the two targets' headers, each row's pitch 640 and 512 bytes */
-	memset(&wide_target, 0, sizeof(wide_target));
-	memset(&square_target, 0, sizeof(square_target));
-	wide_target.Common = SURFACE_HEADER;
-	wide_target.Data = block ? block->Data : 0;
-	wide_target.Format = COLOR_LEVEL;
-	wide_target.Size = ((640u / 64 - 1) << 24) | (119u << 12) | 159u;
-	square_target.Common = SURFACE_HEADER;
-	square_target.Data = wide_target.Data;
-	square_target.Format = COLOR_LEVEL;
-	square_target.Size = ((512u / 64 - 1) << 24) | (127u << 12) | 127u;
+	bool words = false;
 	port_backend_counts(targets_before);
 	port_vulkan_carry_counts(carry_before);
 	memcpy(targets_drawn, targets_before, sizeof(targets_drawn));
@@ -978,43 +1092,15 @@ static void test_targets_that_share_memory(void)
 	memcpy(carry_after, carry_before, sizeof(carry_after));
 	if (block)
 	{
-		D3DDevice_SetRenderTarget(&wide_target, NULL);
-		set_viewport(0, 0, 160, 120);
-		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff203040, 1.0f, 0);
-		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-		D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
-		D3DDevice_SetTexture(0, NULL);
-		plain_program(0, SHOW_VERTEX_COLOR);
-		quad(10, 5, 150, 20, 1000, 1000, 0xffc08040);
-		D3DDevice_SetRenderTarget(&square_target, NULL);
-		set_viewport(0, 0, 128, 128);
-		quad(100, 100, 120, 110, 1000, 1000, 0xff11ee55);
-		D3DDevice_SetRenderTarget(&wide_target, NULL);
-		set_viewport(0, 0, 160, 120);
-		quad(0, 60, 16, 64, 1000, 1000, 0xff7722aa);
+		draw_over_one_block(block);
 		port_backend_counts(targets_drawn);
 		port_vulkan_carry_counts(carry_drawn);
 		D3DDevice_SetRenderTarget(g_back, g_depth);
 		set_viewport(0, 0, g_width, g_height);
-		D3DLOCKED_RECT locked;
-		D3DTexture_LockRect(block, 0, &locked, NULL, 0);
-		for (DWORD i = 0; i < 160 * 120; i++)
-			if (!words_near(((DWORD const *)locked.pBits)[i], shared_block_word(i)))
-			{
-				if (!wrong++)
-					first_wrong = i;
-				words = false;
-			}
-		D3DTexture_UnlockRect(block, 0);
+		words = block_holds_words(block);
 		port_backend_counts(targets_after);
 		port_vulkan_carry_counts(carry_after);
 	}
-	if (!words)
-		printf("note shared memory: %lu words wrong, the first at word %lu\n", (unsigned long)wrong,
-			(unsigned long)first_wrong);
 	TEST_CHECK("pixel", "two targets of different shapes over one block of memory (160 x 120 and 128 x 128, the "
 		"second level's), drawn on one after the other: the memory holds every word where the clear and the "
 		"three draws put it, the second target's rows over the first's bytes", words);

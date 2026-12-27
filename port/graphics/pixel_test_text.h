@@ -404,9 +404,13 @@ static void test_stage_constants(void)
 
 /* A color halfway between two bytes becomes the lower one, for each of the 255 halves: a quad of 2 x 4 pixels each. The
    game's glow averages a picture several times, and with halves rounded up each pass would make it brighter. The lighter
-   way has to do the same, so its pixels are compared here without the steps that it is allowed elsewhere */
+   way has to do the same, so its pixels are compared here without the steps that it is allowed elsewhere. Only a chip
+   that keeps marked numbers in 16-bit floats (WATCH_HALF=1) may give either of the two bytes, as nothing adds up here:
+   test_picture_averaged_often has the program that averages */
 static void test_halves_go_down(void)
 {
+	char const *half_chip = getenv("WATCH_HALF");
+	DWORD const either = half_chip && *half_chip == '1' ? 1 : 0;
 	DWORD wrong = 0;
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
@@ -428,8 +432,12 @@ static void test_halves_go_down(void)
 	for (DWORD byte = 0; byte < 255; byte++)
 		for (long y = 440; y < 444; y++)
 			for (long x = 0; x < 2; x++)
-				wrong += read_pixel(64 + 2 * byte + x, y) != byte * 0x01010101u;
-	TEST_CHECK("pixel", "a color halfway between two bytes becomes the lower one, for each of the 255 halves, also in "
+			{
+				DWORD const got = read_pixel(64 + 2 * byte + x, y);
+				wrong += got != byte * 0x01010101u && got != (byte + either) * 0x01010101u;
+			}
+	TEST_CHECK("pixel", either ? "a color halfway between two bytes becomes one of the two on a chip that works in half "
+		"precision" : "a color halfway between two bytes becomes the lower one, for each of the 255 halves, also in "
 		"the lighter way", same && !wrong);
 }
 

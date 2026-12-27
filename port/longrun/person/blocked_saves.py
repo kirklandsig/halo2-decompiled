@@ -8,7 +8,8 @@ from person.reading import CAMPAIGN
 from rules.saves import judge_left, left_too_young, saves
 from rules.troubles import drives_said, judge_folder, judge_found
 
-BLOCKED = {"folder-full": "full", "folder-no-new": "taking no new file", "folder-closed": "closed"}
+BLOCKED = {"folder-full": "full", "folder-no-new": "taking no new file", "folder-closed": "closed",
+           "folder-marked": "marked against writing"}
 
 
 class BlockedSaves:
@@ -20,15 +21,18 @@ class BlockedSaves:
         kept.place = self.progress.out and (self.level, self.progress.out[1])
         self.note("KEPT with room: %s" % (kept.place,))
         yield from self.some_level(kept)
+        before, _ = saves(self.run.drives)
         self.run.block(True)
         self.note("the folder is %s from here" % BLOCKED[self.run.case])
         yield from self.quit_blocked()
-        if self.run.case == "folder-no-new" and self.progress.out:
-            # The folder forbids new files but permits overwriting the existing save.
+        if self.run.case in ("folder-no-new", "folder-marked") and self.progress.out:
+            # The existing save can be written over, and the runtime takes a mark off the files it writes.
             kept.place = self.level, self.progress.out[1]
         self.run.told.append("left with the folder %s: the game shows %s" % (BLOCKED[self.run.case], self.game.seen()))
         self.stop("after the save in the blocked folder")
         yield from self.settings_blocked()
+        if self.run.case == "folder-marked" and saves(self.run.drives)[0] == before:
+            self.fault("no save was written while the files were marked")
         self.run.block(False)
         self.note("the folder takes files again")
         yield from self.to_menu()

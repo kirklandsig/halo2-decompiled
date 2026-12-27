@@ -5,7 +5,10 @@ package io.github.kirklandsig.halo2port;
 final class Pad {
     private int keys, hat;
     private final int[] axes = new int[6];
-    private final int[] words = new int[13];
+    private final int[] words = new int[14];
+
+    // The touch controls send the same state as a gamepad and say so in its last word.
+    Pad(boolean touch) { words[13] = touch ? 1 : 0; }
 
     void key(int bit, boolean down) {
         if (down)
@@ -18,15 +21,14 @@ final class Pad {
         hat = (y < -.5f ? 1 : y > .5f ? 2 : 0) | (x < -.5f ? 4 : x > .5f ? 8 : 0);
     }
 
-    // Indices 0 to 3 are left X, left Y, right X and right Y.
-    // Use the larger of the device's dead zone and 8%, then reverse Y.
-    void stick(int index, float value, float flat) {
-        float magnitude = Math.abs(value);
-        float zone = Math.max(.08f, flat);
-        float scaled = magnitude <= zone ? 0 : Math.min(1, (magnitude - zone) / (1 - zone));
+    // Hands a stick's axis on as it is, with Y reversed. Indices 0 to 3 are left X,
+    // left Y, right X and right Y. The game takes a dead zone off each axis, 9000
+    // of 32767, so one here would only shorten the stick's travel. A pad that
+    // drifts further than that when it is let go is no case the app looks after.
+    void stick(int index, float value) {
         if (index == 1 || index == 3)
             value = -value;
-        axes[index] = Math.round(scaled * (value < 0 ? -32768 : 32767));
+        axes[index] = Math.round(Math.max(-1, Math.min(1, value)) * (value < 0 ? 32768 : 32767));
     }
 
     void look(float x, float y) {
@@ -48,8 +50,8 @@ final class Pad {
         axes[4 + index] = Math.round(255 * Math.max(0, Math.min(1, value)));
     }
 
-    // JNI copies these 13 words before returning. Reuse them on the next event.
-    // Buttons come first, then eight pressures and the four stick axes.
+    // JNI copies these 14 words before returning. Reuse them on the next event.
+    // Buttons come first, then eight pressures, the four stick axes and 1 for touch.
     int[] snapshot() {
         words[0] = (keys & 255) | hat;
         for (int i = 0; i < 8; i++)

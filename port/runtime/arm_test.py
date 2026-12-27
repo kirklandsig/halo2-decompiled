@@ -31,6 +31,7 @@ import test_tools as tools  # noqa: E402
 
 LEFT_OUT = {
     "sse_fixup_test.cpp": "the PC's vector moves",
+    "crash_frames_test.cpp": "a PC program's calls and stack",
     "places_test.cpp": "it starts itself again, which a program in the emulator cannot",
     "log_test.cpp": "it ends in a crash, whose last line is then the emulator's own",
     "player_test.cpp": "it looks at how a PC's desktop starts a program",

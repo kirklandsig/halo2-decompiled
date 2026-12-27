@@ -3,6 +3,7 @@
 
        follow_test PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]
        follow_test retry
+       follow_test answer
 
      PPM           how fast the card plays: parts in a million faster than the clock, or
                    slower, below 0
@@ -15,13 +16,14 @@
      stands:A:MS   the card stands still for so long from then on, as a busy PC's sound
                    server does, while the frames go on coming
      retry         how long a closed device waits for its next try, by a coarse clock
+     answer        a host that starts just as the game's wait for it ends, by the same clock
 
    The queue is built in, and gets a clock that only this program moves on and a card with
    a buffer of the usual reserve. Apart from the PC's sleep, the clock moves on only when
    the queue's thread sleeps or waits for frames. So nothing here depends on how busy the
    machine is: the same run gives the same counts every time.
 
-   It prints two lines, in frames:
+   Without retry and answer it prints two lines, in frames:
 
      BEHIND        how far the queue's answer to "how far behind the mixer does the host
                    play" was from what the queue and the card really held, at most; the
@@ -47,7 +49,11 @@ static int own_sleep(const struct timespec *time, struct timespec *left);
 static pthread_mutex_t clock_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
 static uint64_t now_us = 1000000, wakes;
+/* For retry and answer (0: not they): their sleeps move the clock on themselves, by whole
+   ticks of this length. */
 static unsigned tick_us;
+/* Set while the call to the host has not started its output yet: the sleeps wait for that. */
+static int starting;
 
 static int own_clock(clockid_t which, struct timespec *now)
 {
@@ -73,10 +79,15 @@ static int own_sleep(const struct timespec *time, struct timespec *left)
 {
     (void)left;
     uint64_t us = (uint64_t)time->tv_sec * 1000000 + time->tv_nsec / 1000;
-    if (tick_us)
-        now_us += (us + tick_us - 1) / tick_us * tick_us;
-    else
+    if (!tick_us) {
         sleep_until(now_us + us);
+        return 0;
+    }
+    while (__atomic_load_n(&starting, __ATOMIC_ACQUIRE))
+        sched_yield();
+    pthread_mutex_lock(&clock_lock);
+    now_us += (us + tick_us - 1) / tick_us * tick_us;
+    pthread_mutex_unlock(&clock_lock);
     return 0;
 }
 
@@ -87,7 +98,7 @@ unsigned sound_output_channels(void)
 
 /* The device: when all it holds will have played, on its own clock. Updated
    on the queue's thread. */
-static double frame_us, play_end;
+static double frame_us = 1e6 / sound_output_rate, play_end;
 static unsigned long taken, dry;
 static unsigned carried; /* the frames of a write that waits for room */
 /* The change of devices: from when to when, and how much later it plays. */
@@ -143,20 +154,26 @@ static void finish(int played)
     (void)played;
 }
 
+static const struct sound_host device = {"test", play, finish, 0, sound_host_reserve, holding};
+
+/* The host's open, tried again: it is there. */
 static int available(void)
 {
     return 1;
 }
 
-/* Before the writer starts, give its retry a clock with coarse ticks.
-   Counting sleeps would keep the player waiting over half a second more. */
-static int retry(const struct sound_host *device)
+enum { coarse_tick_us = 15625 };
+
+/* follow_test retry: before the writer starts, its retry gets a clock with coarse ticks.
+   Counting sleeps would keep the player waiting over half a second more. Prints RETRY:
+   whether the device was opened, and after how many microseconds. */
+static int retry(void)
 {
     uint64_t before = now_us;
-    tick_us = 15625;
+    tick_us = coarse_tick_us;
     open_again = available;
     pthread_mutex_lock(&lock);
-    int opened = reopen(device);
+    int opened = reopen(&device);
     pthread_mutex_unlock(&lock);
     printf("RETRY %d %llu\nDONE\n", opened, (unsigned long long)(now_us - before));
     return 0;
@@ -195,14 +212,50 @@ static uint64_t settled(void)
     }
 }
 
+static const int16_t frames[2 * sound_host_period];
+static const struct sound_sink *output; /* what start_slowly started */
+static uint64_t comes_back;             /* when it ends */
+
+/* The call to the host: it starts an output, and ends after the game's wait. */
+static void start_slowly(const char *name)
+{
+    (void)name;
+    output = sound_host_start(&device, NULL);
+    __atomic_store_n(&starting, 0, __ATOMIC_RELEASE);
+    while (port_monotonic_us() < comes_back)
+        sched_yield();
+}
+
+/* follow_test answer: the game's wait for a host runs out in the moment between the
+   output's start and the end of the call that started it. The answer is then on its
+   way: the game must take that output, and not make a queue for a late one in its
+   place. Prints ANSWER: whether the call's answer came, whether there is a queue for
+   later, and how many frames of ten writes the device took. */
+static int answer(void)
+{
+    enum { ends_after_us = 2 * coarse_tick_us, writes = 10 };
+    const struct sound_sink *later_queue;
+    tick_us = coarse_tick_us;
+    starting = 1;
+    comes_back = now_us + call_patience_ms * 1000ull + ends_after_us;
+    int came = sound_host_call(start_slowly, "test", 2, &later_queue);
+    for (int i = 0; came && i < writes; ++i)
+        output->write(frames, sound_host_period);
+    if (came)
+        settled();
+    printf("ANSWER %d %d %lu\nDONE\n", came, later_queue != NULL, taken);
+    fflush(stdout);
+    _Exit(0); /* without an answer the call never ends: the clock stands still */
+}
+
 int main(int argc, char **argv)
 {
-    static const struct sound_host device = {"test", play, finish, 0, sound_host_reserve, holding};
-    static const int16_t frames[2 * sound_host_period];
     if (argc == 2 && !strcmp(argv[1], "retry"))
-        return retry(&device);
+        return retry();
+    if (argc == 2 && !strcmp(argv[1], "answer"))
+        return answer();
     if (argc < 3) {
-        printf("usage: follow_test retry | PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]\n");
+        printf("usage: follow_test retry | answer | PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]\n");
         return 2;
     }
     frame_us = 1e6 / (sound_output_rate * (1 + atof(argv[1]) * 1e-6));

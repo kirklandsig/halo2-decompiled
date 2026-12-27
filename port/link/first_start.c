@@ -702,7 +702,7 @@ static void find_saves(const char *folder, int depth, char *found, size_t size, 
 		closedir(directory);
 }
 
-/* the file the runtime keeps among the saves for a full disk (port/runtime/saves.c) */
+/* the file the runtime keeps among the saves for a full disk (port/runtime/save_full_disk.c) */
 #define KEPT_ROOM "port~saves.room"
 
 /* whether a folder has more in it than the runtime makes at a start without

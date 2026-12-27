@@ -643,7 +643,10 @@ People who took part without a merged pull request of their own:
 - [iSupersniper](https://github.com/iSupersniper): reported a virus scanner's
   false alarm (#2340) and looked at the next build with it.
 - [RickyDub30](https://github.com/RickyDub30): the first to run the game on an
-  Android phone and tell us how it went (#2385).
+  Android phone and tell us how it went (#2385), and, as far as we know, the
+  first to finish the campaign on one. Found that the camera turned slowly on a
+  diagonal push of the stick, a bright line on the floor and what active
+  camouflage cost.
 - [TannTheMann96](https://github.com/TannTheMann96): found that the game could
   not start on a Retroid Pocket 6 (#2387), then confirmed the mend (#2391) with
   the first report of the console's speed on Android. Their clip of an Elite's

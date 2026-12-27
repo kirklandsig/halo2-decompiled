@@ -1215,7 +1215,7 @@ def check_windows(check, port):
             shutil.copyfile(OUT / "windows" / name, folder / name)
     # a copy that failed at an earlier start, and a profile the player has made since
     make_folder(base / "own" / "halo2-port", {"u.part/profile/name": b"mine", "u/00000001/savename.port": b"new"})
-    # what a game that began without saves has left (port/runtime/saves.c keeps the room for a full disk there)
+    # what a game that began without saves has left (port/runtime/save_full_disk.c keeps room for a campaign there)
     begun = windows_path(base / "later" / "halo2-port" / "u")
     before = {"saves at the next start": ['md "%s"' % begun, 'echo room > "%s\\port~saves.room"' % begun]}
     starts = WindowsStarts(base)

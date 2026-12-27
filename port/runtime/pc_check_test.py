@@ -164,7 +164,7 @@ class MadeFolders:
         if not self.among_users or "last copy" in changes:
             (self.saves / "u").mkdir(parents=True)
             (self.saves / "u" / "kept.bin").write_bytes(BYTES_WORD)
-            (self.saves / "u" / "port~saves.room").write_bytes(BYTES_WORD)       # (room the game keeps for a save: saves.c)
+            (self.saves / "u" / "port~saves.room").write_bytes(BYTES_WORD)       # (room the game keeps for a save: save_full_disk.c)
         # (the game's copies of its maps, long and with nothing written in them)
         for i, size in enumerate((0xb400000, 0x20800000, 0x5000000, 0x5000000, 0x11800000, 0x11800000)[:changes.get("copies", 0)]):
             copy = self.saves / "zn"[i > 1] / ("cache%03d.map" % i)

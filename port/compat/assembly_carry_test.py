@@ -109,46 +109,53 @@ def candidates():
     return sorted(str(p.relative_to(ROOT)) for p in own)
 
 
-def judge(listing):
-    """Trace each register read before its first write in an inline assembly block.
-    Return (function, register, problem, block text) for each check.
-    The problem is None if the last write comes from an earlier assembly block.
-    """
-    # before holds (inside inline assembly, instruction or label) in function order.
-    got, function, before, block = [], "", [], None
+def functions(listing):
+    """An assembly listing as {function: [(what, text)]}, in its order. WHAT is "block" for the instructions of an inline
+    assembly block, which come as one list, "label" for a place that a jump may lead to, and "own" for one of the
+    compiler's own instructions."""
+    got, rows, block = {}, [], None
     for line in listing.split("\n"):
         text = " ".join(line.split())
         if text in ("#APP", "# InlineAsm Start"):
             block = []
         elif text in ("#NO_APP", "# InlineAsm End"):
-            for register in unset(block):
-                # Exclude the compiler's frame pointer and all register reads at function entry.
-                frame = register == "esi" and any(t == "mov esi, esp" for _, t in before)
-                if frame or not before:
-                    continue
-                wrong = "nothing sets it"
-                for of_block, instruction in reversed(before):
-                    if instruction.endswith(":"):
-                        wrong = "another way through the function leads in between"
-                        break
-                    if register in effect(instruction)[1]:
-                        wrong = None if of_block else "the compiler writes it in between: " + instruction
-                        break
-                got.append((function, register, wrong, "; ".join(block)))
-            before += [(True, l) for l in block]
+            rows.append(("block", block))
             block = None
-        elif not text or text[0] == "#":
-            continue
-        elif block is not None:
-            block.append(text.split("#")[0].strip())
-        elif text.split("#")[0].strip().endswith(":"):
+        elif text and text[0] != "#":
             text = text.split("#")[0].strip()
-            if text.startswith((".L", "LBB")):
-                before.append((False, text))
-            else:
-                function, before = text.strip('":'), []
-        elif text[0] != ".":
-            before.append((False, text.split("#")[0].strip()))
+            if block is not None:
+                block.append(text)
+            elif text.endswith(":") and not text.startswith((".L", "LBB")):
+                rows = got.setdefault(text.strip('":'), [])
+            elif text.endswith(":"):
+                rows.append(("label", text))
+            elif text[0] != ".":
+                rows.append(("own", text))
+    return got
+
+
+def last_writer(register, before):
+    """What is wrong with REGISTER behind the rows BEFORE; None if an assembly block wrote it last."""
+    for what, text in reversed(before):
+        if what == "label":
+            return "another way through the function leads in between"
+        for instruction in reversed(text if what == "block" else [text]):
+            if register in effect(instruction)[1]:
+                return None if what == "block" else "the compiler writes it in between: " + instruction
+    return "nothing sets it"
+
+
+def judge(listing):
+    """(function, register, what is wrong or None, the block) for each register that a block reads before it has set it.
+    Two are left out: what a function's first block reads, and the compiler's own pointer to the variables in esi."""
+    got = []
+    for function, rows in functions(listing).items():
+        for i, (what, block) in enumerate(rows):
+            if what != "block" or not i:
+                continue
+            frame = ("own", "mov esi, esp") in rows[:i]
+            got += [(function, register, last_writer(register, rows[:i]), "; ".join(block))
+                    for register in unset(block) if not (frame and register == "esi")]
     return got
 
 

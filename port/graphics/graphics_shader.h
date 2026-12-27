@@ -101,6 +101,9 @@ struct port_shader_key
 	   kind of depth and the shader writes it (port_vulkan_depth_over); fixed is the kind of the stage's image, or
 	   PORT_FIXED_SET and the rest for a read made by hand; blend, depth_read and first_lane are 0 */
 	int light;
+	/* 1: the draw's blue goes to the image of the depth buffer's stencil bytes, which has one channel (the first:
+	   vulkan/stencil_bytes.h) */
+	int stencils;
 };
 /* the shape's part that the pixel state gives, all the rest 0 */
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key);

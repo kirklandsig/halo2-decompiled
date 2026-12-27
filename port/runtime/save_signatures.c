@@ -116,40 +116,60 @@ static void port_sha1_end(struct port_sha1 *sha, unsigned char digest[20])
 /* the prefix every signature starts from (the port's own) */
 static const char port_signature_prefix[] = "port save signature";
 
-int port_save_file_whole(const char *host_path)
+/* Begins a signature: with the prefix, then the non-roamable flag. */
+static void port_signature_start(struct port_sha1 *sha, unsigned char flag)
+{
+	port_sha1_start(sha);
+	port_sha1_add(sha, (const unsigned char *)port_signature_prefix, sizeof(port_signature_prefix));
+	port_sha1_add(sha, &flag, 1);
+}
+
+void port_save_sign(unsigned char *bytes, size_t size)
+{
+	struct port_sha1 sha;
+	port_signature_start(&sha, 0);
+	port_sha1_add(&sha, bytes, size);
+	port_sha1_end(&sha, bytes + size);
+}
+
+int port_save_file_signed(const char *host_path)
 {
 	int kind, whole = 0, file = open(host_path, O_RDONLY | O_CLOEXEC);
 	unsigned char bytes[0x4000], digest[20];
 	struct stat status;
 	if (file < 0)
-		return 0;
+		return -1;
 	/* (the flag is not kept with the file) */
 	for (kind = 0; kind < 2 && !whole && fstat(file, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 20 &&
 		lseek(file, 0, SEEK_SET) == 0; kind++)
 	{
-		const unsigned char flag = (unsigned char)kind;
 		long long left = status.st_size - 20;
 		ssize_t got = 0;
 		struct port_sha1 sha;
-		port_sha1_start(&sha);
-		port_sha1_add(&sha, (const unsigned char *)port_signature_prefix, sizeof(port_signature_prefix));
-		port_sha1_add(&sha, &flag, 1);
+		port_signature_start(&sha, (unsigned char)kind);
 		while (left > 0 && (got = read(file, bytes, left < (long long)sizeof(bytes) ? (size_t)left : sizeof(bytes))) > 0)
 		{
 			port_sha1_add(&sha, bytes, (size_t)got);
 			left -= got;
 		}
 		port_sha1_end(&sha, digest);
-		whole = left == 0 && read(file, bytes, 20) == 20 && memcmp(bytes, digest, 20) == 0;
+		if (got >= 0 && left == 0)
+			got = read(file, bytes, 20);
+		whole = got < 0 ? -1 : left == 0 && got == 20 && memcmp(bytes, digest, 20) == 0;
 	}
 	close(file);
 	return whole;
 }
 
+/* Whether a file of a save can be read and ends in its signature. */
+int port_save_file_whole(const char *host_path)
+{
+	return port_save_file_signed(host_path) > 0;
+}
+
 PORT_EXPORT(XCalculateSignatureBegin, "_XCalculateSignatureBegin@4");
 HANDLE WINAPI port_XCalculateSignatureBegin(DWORD flags)
 {
-	unsigned char flag = (flags & XCALCSIG_FLAG_NON_ROAMABLE) ? 1 : 0;
 	HANDLE handle;
 	struct port_sha1 *sha = (struct port_sha1 *)malloc(sizeof(*sha));
 	if (!sha)
@@ -157,9 +177,7 @@ HANDLE WINAPI port_XCalculateSignatureBegin(DWORD flags)
 		port_set_error(PORT_ERROR_NOT_ENOUGH_MEMORY);
 		return INVALID_HANDLE_VALUE;
 	}
-	port_sha1_start(sha);
-	port_sha1_add(sha, (const unsigned char *)port_signature_prefix, sizeof(port_signature_prefix));
-	port_sha1_add(sha, &flag, 1);
+	port_signature_start(sha, (flags & XCALCSIG_FLAG_NON_ROAMABLE) ? 1 : 0);
 	handle = port_handle_new(PORT_HANDLE_SIGNATURE, sha, free);
 	if (!handle)
 	{

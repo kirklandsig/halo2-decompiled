@@ -284,20 +284,25 @@ def a_carrier_scores_by_where_its_own_flag_is():
 
 @check
 def a_bomb_is_armed_and_let_fall_by_its_settings():
-    """{game arms N} and {game primes N}: a made-up bomb that is armed in its setting's seconds, planted and gone off,
-    or let fall with its charge or without it; and ones that take longer, are never planted, or keep a charge they
-    should lose."""
-    for step, asked, variant, wrong, wants in (
-            (True, 1, {0x3f: 5, 0x3d: 60, 0x61: 0}, (), []),
-            (True, 1, {0x3f: 5, 0x3d: 60, 0x61: 0}, ("slow",), ["arming it"]),
-            (True, 1, {0x3f: 5, 0x3d: 60, 0x61: 0}, ("never",), ["the bomb", "the point"]),
-            (False, 2, {0x3f: 5, 0x3d: 60, 0x61: 1}, (), []), (False, 2, {0x3f: 5, 0x3d: 60, 0x61: 0}, (), []),
-            (False, 2, {0x3f: 5, 0x3d: 60, 0x61: 1}, ("keeps",), ["its charge"]),
-            (False, 2, {0x3f: 5, 0x3d: 60, 0x61: 0}, ("keeps",), ["its charge"])):
+    """{game arms N}, {game plants N} and {game primes N}: a made-up bomb that is armed in its setting's seconds,
+    planted and gone off, or let fall with its charge or without it; and ones that take longer, are never planted, have
+    too short a fuse, or keep a charge they should lose."""
+    for ends, asked, variant, wrong, wants in (
+            ("gone off", 1, {0x3f: 5, 0x3d: 60, 0x61: 0}, (), []),
+            ("gone off", 1, {0x3f: 5, 0x3d: 60, 0x61: 0}, ("slow",), ["arming it"]),
+            ("gone off", 1, {0x3f: 5, 0x3d: 60, 0x61: 0}, ("never",), ["the bomb", "the point"]),
+            ("planted", 3, {0x3f: 5, 0x3d: 60, 0x61: 0}, (), []),
+            ("planted", 4, {0x3f: 5, 0x3d: 60, 0x61: 0}, (), ["the bomb"]),
+            ("planted", 3, {0x3f: 5, 0x3d: 60, 0x61: 0}, ("never",), ["the bomb"]),
+            ("falls", 2, {0x3f: 5, 0x3d: 60, 0x61: 1}, (), []), ("falls", 2, {0x3f: 5, 0x3d: 60, 0x61: 0}, (), []),
+            ("falls", 2, {0x3f: 5, 0x3d: 60, 0x61: 1}, ("keeps",), ["its charge"]),
+            ("falls", 2, {0x3f: 5, 0x3d: 60, 0x61: 0}, ("keeps",), ["its charge"])):
         field = MadeUpField(ASSAULT, variant, [(12.0, 2.0), (30.0, 9.0)], {0: 0}, wrong)
         field.v[0xa] = 600
-        found, got = field.play(lambda probe, n: arm_bomb(probe, n, step), asked)
-        assert found == wants, (step, variant, wrong, got)
+        found, got = field.play(lambda probe, n: arm_bomb(probe, n, ends), asked)
+        assert found == wants, (ends, variant, wrong, got)
+        # (the next steps have the bomb before them, and not one that is gone)
+        assert field.away[0] == (ends != "gone off" or "never" in wrong), got
     # (planted and gone before the next look: its point tells it, and a bomb that only went home has none)
     for fuse, wants in ((0, []), (0, ["the bomb", "the point"])):
         field = MadeUpField(ASSAULT, {0x3f: 5, 0x3d: 60, 0x61: 0, 0xa: 600}, [(12.0, 2.0), (30.0, 9.0)], {0: 0})
@@ -305,16 +310,16 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
         if wants:
             field.home = lambda side: (field.score.__setitem__(0, 0), home(side))
         field.EVERY = 1
-        found, got = field.play(lambda probe, n: arm_bomb(probe, n, True), 1)
+        found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
         assert found == wants, (wants, got)
     # (the other player stands on the goal, and gets out of the way)
     field = MadeUpField(ASSAULT, {0x3f: 5, 0x3d: 60, 0x61: 0, 0xa: 600}, [(12.0, 2.0), (20.1, 0.0)], {0: 0})
-    found, got = field.play(lambda probe, n: arm_bomb(probe, n, True), 1)
+    found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
     assert found == [] and math.dist(field.at[1], field.homes[1]) > 2, (got, field.at)
     # (planted in the tick after it is armed, between two looks)
     field = MadeUpField(ASSAULT, {0x3f: 5, 0x3d: 60, 0x61: 0, 0xa: 600}, [(12.0, 2.0), (30.0, 9.0)], {0: 0})
     field.PLANTS = 1.6
-    found, got = field.play(lambda probe, n: arm_bomb(probe, n, True), 1)
+    found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
     assert found == [], got
     assert [FIELDS[n] for n in (0x61, 0x5c, 0x3d)] == [("bit", 0xf0, 5), ("bit", 0xf0, 2), ("long", 0xf4)]
     charge = re.search(r"else if \(!\(ctf_options\(\)->engine_flags\.flags & %d\)\)\s*(\w+->\w+)\[slot\] = -1;" %
@@ -382,7 +387,8 @@ def the_flag_and_bomb_table_is_where_the_source_keeps_it():
 def a_marker_is_found_where_its_setting_wants_one():
     """{game marks N}: the rules of who sees a marker over what, and the step on made-up stacks: a marker that is there
     or is not, one of another thing, one for another player of the screen, and one that is there where none may be. A
-    run that has found none yet proves nothing by finding none."""
+    run that has found none yet proves nothing by finding none. A busy PC, where the game goes on for four seconds from
+    one look to the next, takes as many looks."""
     N = NEUTRAL
     for engine, value, side, state, carrier, wants in (
             (CTF, 0, 0, 0, None, 0), (CTF, 1, 0, 0, None, 1), (CTF, 2, 0, 1, 1, 1), (CTF, 2, 0, 0, None, 0),
@@ -399,7 +405,8 @@ def a_marker_is_found_where_its_setting_wants_one():
             "<4I", 3, 0x8001000 + DRAWS_MOST, 0x8001033, pad)
     with replaced(player_at=lambda probe, pad=None: 0, stacks=lambda probe: [0x70000, 0x90000, 0xa0000],
                   time=types.SimpleNamespace(time=lambda: next(clock) * 0.05)):
-        for engine, value, there, known, wants in (
+        for engine, value, there, known, wants, *leap in (
+                (CTF, 1, record(0x5001, 0.8), False, [], 120), (CTF, 0, b"", True, [], 120),
                 (CTF, 1, record(0x5001, 0.8), False, []), (CTF, 1, record(0x5002, 0.8), False, ["the marker"]),
                 (CTF, 1, record(0x5001, 0.1), False, ["the marker"]),
                 (CTF, 1, record(0x5001, 0.8, b"\0\0"), False, ["the marker"]), (CTF, 0, b"", True, []),
@@ -418,14 +425,14 @@ def a_marker_is_found_where_its_setting_wants_one():
             look, game.read = game.read, lambda size: bytes(stack) if game.at == 0x90000 - STACK_READ else look(size)
             steps = watch_markers(probe, 3)
             for tick in range(400):
-                probe.tick, probe.now = tick, tick / 30.0
+                probe.tick, probe.now = tick * sum(leap or [1]), tick / 30.0
                 if wait():
                     try:
                         wait = next(steps)
                     except StopIteration:
                         break
             assert [w.split(",")[0] for w in measurement_faults(probe.results)] == wants, (
-                    engine, value, there, known, probe.results)
+                    engine, value, there, known, leap, probe.results)
             assert probe.kept.get("marked in", [0x90000]) == [0x90000], probe.kept
     # where the stacks are looked for: the one the system names, and a thread's by its own record, not by a page that
     # only looks like one

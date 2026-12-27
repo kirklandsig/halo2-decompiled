@@ -63,6 +63,7 @@ enum
 #include "test_root.h"
 #include "test_clock.h"
 #include "host_input.h"
+#include "stick_reach.h"
 
 /* the host's own calls (kernel32.dll and the C library; none is a name
    the game uses). The first two are imported as the backend imports them;
@@ -217,10 +218,14 @@ static int trigger_place(long place)
 	return place > 30 ? (int)place : 0;
 }
 
+/* whether the game reads the sticks at these places of the pad, with the reach that input.c gives a real one */
 static bool sticks_are(int lx, int ly, int rx, int ry)
 {
-	return g_state.Gamepad.sThumbLX == lx && g_state.Gamepad.sThumbLY == ly && g_state.Gamepad.sThumbRX == rx &&
-		g_state.Gamepad.sThumbRY == ry;
+	short left_x = (short)lx, left_y = (short)ly, right_x = (short)rx, right_y = (short)ry;
+	port_stick_reach(&left_x, &left_y);
+	port_stick_reach(&right_x, &right_y);
+	return g_state.Gamepad.sThumbLX == left_x && g_state.Gamepad.sThumbLY == left_y && g_state.Gamepad.sThumbRX == right_x &&
+		g_state.Gamepad.sThumbRY == right_y;
 }
 
 /* which parts of its list of devices the stand-in shows (FAKE_LIST_...) */
@@ -634,7 +639,7 @@ static void check_sticks_and_triggers()
 		sample_and_read(g_first) && g_state.Gamepad.bAnalogButtons[6] == 31 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
 		g_state.Gamepad.sThumbLX == -32768 && g_state.Gamepad.sThumbLY == 32767 &&
 		g_state.Gamepad.sThumbRX == 1234 && g_state.Gamepad.sThumbRY == -4321);
-	/* and so at every place past a trigger's rest: the console's pad has the same numbers */
+	/* and so at every place past a trigger's rest, but for the sticks' reach near their edge */
 	bool every = true;
 	for (long value = -32768; value <= 32767 && every; value++)
 	{
@@ -644,12 +649,11 @@ static void check_sticks_and_triggers()
 		g_fake[1].right_y = (short)(value ^ -0x5556);
 		g_fake[1].left_trigger = (unsigned char)(value & 0xff);
 		g_fake[1].right_trigger = (unsigned char)(255 - (value & 0xff));
-		every = sample_and_read(g_first) && g_state.Gamepad.sThumbLX == value && g_state.Gamepad.sThumbLY == -1 - value &&
-			g_state.Gamepad.sThumbRX == (short)(value ^ 0x5555) && g_state.Gamepad.sThumbRY == (short)(value ^ -0x5556) &&
+		every = sample_and_read(g_first) && sticks_are(value, -1 - value, (short)(value ^ 0x5555), (short)(value ^ -0x5556)) &&
 			g_state.Gamepad.bAnalogButtons[6] == trigger_place(value & 0xff) &&
 			g_state.Gamepad.bAnalogButtons[7] == trigger_place(255 - (value & 0xff));
 	}
-	TEST_CHECK("XInputGetState", "every place of the sticks and, past their rest, of the triggers, one by one, is the library's number", every);
+	TEST_CHECK("XInputGetState", "every place of the sticks, with their reach, and of the triggers past their rest, one by one, is the library's number", every);
 	g_fake[1].right_x = 1234;
 	g_fake[1].left_trigger = 0;
 	g_fake[1].right_trigger = 0;
@@ -771,11 +775,11 @@ static void check_unplugged()
 static void check_ports_kept()
 {
 	DWORD third_port = 4;
-	g_fake[3].right_x = 31000;
+	g_fake[3].right_x = 21000;
 	for (DWORD port = 0; port < 4; port++)
 	{
 		HANDLE pad = open_port(port);
-		if (pad && sample_and_read(pad) && g_state.Gamepad.sThumbRX == 31000)
+		if (pad && sample_and_read(pad) && g_state.Gamepad.sThumbRX == 21000)
 			third_port = port;
 		if (pad)
 			XInputClose(pad);

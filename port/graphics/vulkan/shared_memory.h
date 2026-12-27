@@ -206,6 +206,7 @@ static void port_vk_image_park(struct port_vulkan_image *image, struct port_targ
 	}
 	image->parked = 1;
 	image->memory_newer = 1;
+	image->stencils_apart = 0;
 }
 
 /* the bytes from start to end that are not carried go from the memory into the

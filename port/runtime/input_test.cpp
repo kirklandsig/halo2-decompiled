@@ -1,7 +1,7 @@
 /* port/runtime/input_test.cpp: tests the runtime's gamepad calls through
    the game's declarations. The test supplies the input and reads it as
    input_gamepads.cpp does. It checks connections, button timing, backend
-   callbacks, keyboard sharing, loss of focus and rumble.
+   callbacks, keyboard sharing, loss of focus, the sticks' reach and rumble.
 
    The last checks run after main returns. check_at_exit verifies that the
    motors stop and stay stopped, then writes the test's final line. */
@@ -1009,6 +1009,44 @@ static void test_away()
 	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
 }
 
+/* the left stick as the game reads it after a source has pushed it there */
+static bool stick_reads(HANDLE pad, short x, short y, short read_x, short read_y)
+{
+	port_gamepad_set_state(1, 0, g_none, x, y, 0, 0);
+	return SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.Gamepad.sThumbLX == read_x && g_state.Gamepad.sThumbLY == read_y;
+}
+
+/* the console's reach for a real gamepad's sticks (stick_reach.h), and for no other source's */
+static void test_stick_reach()
+{
+	port_gamepad_connect(1);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	/* 25 degrees off straight, all the way on a round stick */
+	TEST_CHECK("port_gamepad_set_state", "a script's or a key's push is read as it was given", stick_reads(pad, 29697, 13848, 29697, 13848));
+	port_gamepad_device(1);
+	TEST_CHECK("port_gamepad_device", "a round stick at its edge reaches a tenth further, the same way",
+		stick_reads(pad, 29697, 13848, 32667, 15233) && stick_reads(pad, -13848, -29697, -15233, -32667));
+	TEST_CHECK("port_gamepad_device", "and up to four fifths of the way it is read as the pad gives it",
+		stick_reads(pad, 23700, 11000, 23700, 11000) && stick_reads(pad, -26213, 0, -26213, 0) && stick_reads(pad, 0, -1, 0, -1));
+	TEST_CHECK("port_gamepad_device", "between the two it reaches further by a part of that", stick_reads(pad, 29490, 0, 30882, 0));
+	TEST_CHECK("port_gamepad_device", "no axis goes past its end",
+		stick_reads(pad, 32767, -32768, 32767, -32768) && stick_reads(pad, -32768, 32767, -32768, 32767));
+	port_gamepad_set_state(1, 0, g_none, 0, 0, 29697, -13848);
+	TEST_CHECK("port_gamepad_device", "the right stick has the same reach", SUCCEEDED(XInputGetState(pad, &g_state)) &&
+		g_state.Gamepad.sThumbRX == 32667 && g_state.Gamepad.sThumbRY == -15233 && g_state.Gamepad.sThumbLX == 0);
+	port_gamepad_touch(1, 1);
+	const bool touch = stick_reads(pad, 29697, 13848, 29697, 13848);
+	port_gamepad_touch(1, 0);
+	TEST_CHECK("port_gamepad_touch", "a drag on a phone's touch controls is read as it was given, and a gamepad after it reaches again",
+		touch && stick_reads(pad, 29697, 13848, 32667, 15233));
+	port_gamepad_touch(-1, 1);
+	port_gamepad_touch(4, 1);
+	XInputClose(pad);
+	port_gamepad_disconnect(1);
+	XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &g_insertions, &g_removals);
+}
+
 /* another program in front as the fourth comes: the window has named every port but the keyboard's */
 static HANDLE test_fourth_while_away(int own)
 {
@@ -1158,6 +1196,7 @@ int main()
 	test_keyboard_beside();
 	test_many_gamepads();
 	test_away();
+	test_stick_reach();
 	test_lent_port();
 	test_fourth_passes();
 	leave_motors_running();

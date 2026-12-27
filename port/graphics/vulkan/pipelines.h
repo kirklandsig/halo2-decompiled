@@ -555,27 +555,32 @@ static int port_vk_why_wanted(void)
 	return wanted;
 }
 
+/* the parts of a shape and of a pipeline's key by their names, for that log. The two checks below hold only while every
+   part is in its list */
+#define PORT_VK_WHY_SHAPE(X) \
+	X(program) X(fog) X(depth) X(alpha_function) X(modes) X(reads) X(dot_mappings) X(input_textures) X(combiners) \
+	X(stage_rgb_in) X(stage_rgb_out) X(stage_alpha_in) X(stage_alpha_out) X(final_abcd) X(final_efg) \
+	X(shadow_functions) X(blend) X(blend_source) X(blend_destination) X(blend_operation) X(depth_read) X(first_lane) \
+	X(stipple) X(fixed) X(kill) X(signs) X(light) X(stencils)
+#define PORT_VK_WHY_PIPELINE(X) \
+	X(shader) X(pass) X(write) X(blend) X(source) X(destination) X(operation) X(depth_test) X(depth_write) \
+	X(depth_compare) X(stencil) X(stencil_compare) X(stencil_fail) X(stencil_depth_fail) X(stencil_pass)
+#define PORT_VK_WHY_SHAPE_SIZE(name) + sizeof(((struct port_shader_key *)0)->name)
+#define PORT_VK_WHY_PIPELINE_SIZE(name) + sizeof(((struct port_vulkan_pipeline_key *)0)->name)
+_Static_assert(0 PORT_VK_WHY_SHAPE(PORT_VK_WHY_SHAPE_SIZE) == sizeof(struct port_shader_key),
+	"a part of a shape has no name for the log");
+_Static_assert(0 PORT_VK_WHY_PIPELINE(PORT_VK_WHY_PIPELINE_SIZE) == sizeof(struct port_vulkan_pipeline_key),
+	"a part of a pipeline's key has no name for the log");
+#define PORT_VK_WHY_SHAPE_NAME(name) { offsetof(struct port_vk_shape_record, shape.name), #name },
+#define PORT_VK_WHY_PIPELINE_NAME(name) { offsetof(struct port_vk_shape_record, pipeline.name), #name },
+static struct { size_t at; char const *name; } const port_vk_why_fields[] = {
+	PORT_VK_WHY_SHAPE(PORT_VK_WHY_SHAPE_NAME) PORT_VK_WHY_PIPELINE(PORT_VK_WHY_PIPELINE_NAME) };
+enum { PORT_VK_WHY_FIELDS = sizeof(port_vk_why_fields) / sizeof(port_vk_why_fields[0]) };
+
+/* Logs a pipeline that a draw had to make: its time, and its place on the list or how it differs from the nearest
+   there. */
 static void port_vk_why_compiled(struct port_vk_shape_record const *record, int listed, int state, uint64_t ns)
 {
-#define PORT_VK_WHY(type, base, name) { (base) + offsetof(struct type, name), #name }
-#define PORT_VK_WHY_S(name) PORT_VK_WHY(port_shader_key, offsetof(struct port_vk_shape_record, shape), name)
-#define PORT_VK_WHY_P(name) PORT_VK_WHY(port_vulkan_pipeline_key, offsetof(struct port_vk_shape_record, pipeline), name)
-	static struct { size_t at; char const *name; } const fields[] = {
-		PORT_VK_WHY_S(program), PORT_VK_WHY_S(fog), PORT_VK_WHY_S(depth), PORT_VK_WHY_S(alpha_function),
-		PORT_VK_WHY_S(modes), PORT_VK_WHY_S(reads), PORT_VK_WHY_S(dot_mappings), PORT_VK_WHY_S(input_textures),
-		PORT_VK_WHY_S(combiners), PORT_VK_WHY_S(stage_rgb_in), PORT_VK_WHY_S(stage_rgb_out),
-		PORT_VK_WHY_S(stage_alpha_in), PORT_VK_WHY_S(stage_alpha_out), PORT_VK_WHY_S(final_abcd),
-		PORT_VK_WHY_S(final_efg), PORT_VK_WHY_S(shadow_functions), PORT_VK_WHY_S(blend), PORT_VK_WHY_S(blend_source),
-		PORT_VK_WHY_S(blend_destination), PORT_VK_WHY_S(blend_operation), PORT_VK_WHY_S(depth_read),
-		PORT_VK_WHY_S(first_lane), PORT_VK_WHY_S(stipple), PORT_VK_WHY_S(fixed), PORT_VK_WHY_S(kill),
-		PORT_VK_WHY_S(signs), PORT_VK_WHY_S(light),
-		PORT_VK_WHY_P(shader), PORT_VK_WHY_P(pass), PORT_VK_WHY_P(write), PORT_VK_WHY_P(blend), PORT_VK_WHY_P(source),
-		PORT_VK_WHY_P(destination), PORT_VK_WHY_P(operation), PORT_VK_WHY_P(depth_test), PORT_VK_WHY_P(depth_write),
-		PORT_VK_WHY_P(depth_compare), PORT_VK_WHY_P(stencil), PORT_VK_WHY_P(stencil_compare),
-		PORT_VK_WHY_P(stencil_fail), PORT_VK_WHY_P(stencil_depth_fail), PORT_VK_WHY_P(stencil_pass) };
-#undef PORT_VK_WHY_P
-#undef PORT_VK_WHY_S
-#undef PORT_VK_WHY
 	size_t const words = sizeof(*record) / 4;
 	int i, nearest = -1, fewest = 0, printed = 0;
 	size_t w, f;
@@ -621,10 +626,11 @@ static void port_vk_why_compiled(struct port_vk_shape_record const *record, int 
 		memcpy(&b, (char const *)port_vk_shapes[nearest].record + 4 * w, 4);
 		if (a == b)
 			continue;
-		for (f = sizeof(fields) / sizeof(fields[0]) - 1; f > 0 && fields[f].at > 4 * w; f--)
+		for (f = PORT_VK_WHY_FIELDS - 1; f > 0 && port_vk_why_fields[f].at > 4 * w; f--)
 		{
 		}
-		fprintf(stderr, " %s[%u] %08x/%08x", fields[f].name, (unsigned)((4 * w - fields[f].at) / 4), a, b);
+		fprintf(stderr, " %s[%u] %08x/%08x", port_vk_why_fields[f].name,
+			(unsigned)((4 * w - port_vk_why_fields[f].at) / 4), a, b);
 		printed++;
 	}
 	fprintf(stderr, "\n");

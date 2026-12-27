@@ -77,6 +77,7 @@ HOST_TESTS = (
     ("host/decode_test.c", "decode", "random textures ", "a texture's texels as bytes"),
     ("host/code_test.c", "code", "code tries ", "the driver's code kept from run to run"),
     ("host/fraction_test.c", "fraction", "fraction words ", "a depth word's fraction, the exact inverse and root"),
+    ("host/half_test.c", "half", "half precision: ", "what the lighter way's shaders leave to half precision"),
     ("host/slow_test.c", "slow", "slow frames' lines", "the lines for slow frames"),
     ("host/blank_test.c", "blank", "waits for a blank", "the game's wait for the display"))
 
@@ -85,9 +86,9 @@ HOST_TESTS = (
 # software queue's). A literal: port/macos/graphics/build.py reads it
 FAULTS_TEST = "faults_test.cpp"
 FAULTS_PARTS = {"headless": ["filter", "kill", "caster", "room", "wrap", "half", "sliver", "zcut", "blue", "range", "sum",
-                             "self", "bias", "nowhere", "busy", "tint", "strips"],
+                             "self", "bias", "nowhere", "busy", "tint", "strips", "larger", "border", "counted"],
                 "vulkan": ["filter", "kill", "caster", "sliver", "zcut", "blue", "range", "sum", "self", "bias", "nowhere",
-                           "busy", "tint", "strips"]}
+                           "busy", "tint", "strips", "larger", "border", "counted"]}
 
 # the game's built-in vertex program, which draw_test.cpp and others run: its words are read from the game's source (the
 # array vertex_shader_get_program hands out when a shader has no program of its own) into a header in OUT

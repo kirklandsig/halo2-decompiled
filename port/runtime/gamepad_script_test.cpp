@@ -78,7 +78,7 @@ struct s_test_widget
 	unsigned char bytes[0x80];
 	void put(unsigned offset, unsigned value) { *(unsigned *)(bytes + offset) = value; }
 };
-static s_test_widget g_screen, g_dialog, g_list, g_item, g_pool;
+static s_test_widget g_screen, g_dialog, g_list, g_item, g_pool, g_label, g_buttons[3];
 static unsigned g_used;
 enum { WINDOW_SHARED = 0x194, WINDOW_FRONT = 0x404 }; /* menu_windows[4], where the menus are, and priority_dialog_window */
 
@@ -102,6 +102,21 @@ static void show(unsigned window, s_test_widget *screen, unsigned number, bool o
 	g_pool.put(PORT_GAME_ROWS_ROOM, 32);
 	g_pool.put(PORT_GAME_ROWS_END, 2 * rows);
 	g_pool.put(PORT_GAME_ROWS_USED, (unsigned)&g_used);
+}
+
+/* a screen of three buttons behind a label, open; its focus on button ROW */
+static void show_buttons(unsigned number, unsigned row)
+{
+	show(WINDOW_SHARED, &g_screen, number, false, 0, 0);
+	*(unsigned *)(g_windows + WINDOW_SHARED + PORT_GAME_WINDOW_FOCUS) = (unsigned)&g_buttons[row - 1];
+	g_screen.put(PORT_GAME_WIDGET_CHILD, (unsigned)&g_label);
+	g_label.put(PORT_GAME_WIDGET_NEXT, (unsigned)&g_buttons[0]);
+	for (unsigned i = 0; i < 3; i++)
+	{
+		g_buttons[i].put(PORT_GAME_WIDGET_TYPE, PORT_GAME_TYPE_BUTTON);
+		g_buttons[i].put(PORT_GAME_WIDGET_PARENT, (unsigned)&g_screen);
+		g_buttons[i].put(PORT_GAME_WIDGET_NEXT, i < 2 ? (unsigned)&g_buttons[i + 1] : 0);
+	}
 }
 
 /* a folder's path and a name (the root is far shorter than the buffers) */
@@ -776,6 +791,25 @@ static void test_screens(HANDLE pad)
 	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
 }
 
+/* a screen with buttons and no list: a button's row is its place among them */
+static void test_buttons(HANDLE pad)
+{
+	double added = now();
+	show_buttons(9, 1);
+	append_file(g_path, "screen:0x9:2 tap x-button\nscreen:0x9 focus 3\nscreen:0x9:3 tap a-button\n");
+	wait_until(added + 0.3);
+	TEST_CHECK("XInputGetState", "a line for the second button, the focus on the first: nothing", nothing_down(pad) && nothing_down(pad));
+	show_buttons(9, 2);
+	TEST_CHECK("XInputGetState", "the focus on the second: X", analog_down(pad, X));
+	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
+	TEST_CHECK("XInputGetState", "a focus on the third: the direction pad down", digital_down(pad, DOWN));
+	show_buttons(9, 3);
+	TEST_CHECK("XInputGetState", "then its release", nothing_down(pad));
+	TEST_CHECK("XInputGetState", "the third has the focus: the next line's A", analog_down(pad, A));
+	TEST_CHECK("XInputGetState", "then up", nothing_down(pad));
+	show(WINDOW_SHARED, &g_screen, 6, false, 0, 0);
+}
+
 /* a maybe passed over, and a line that counts its time from it. (Screen 6 is
    in front) */
 static void test_after_passed_over(HANDLE pad)
@@ -836,6 +870,7 @@ static __declspec(noinline) void run_parts()
 	test_from_now(pad);
 	test_now_and_more(pad);
 	test_screens(pad);
+	test_buttons(pad);
 	test_after_passed_over(pad);
 	XInputClose(pad);
 }

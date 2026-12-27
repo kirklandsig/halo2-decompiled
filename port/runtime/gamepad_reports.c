@@ -207,6 +207,30 @@ static void port_report_forget_presses(struct port_report_pad *pad)
 	pad->shared = pad->pushed = 0;
 }
 
+/* counts a press that a gamepad of the library shares with this pad. The count
+   starts over once the two are no longer alike in the way they were */
+static void port_report_count_shared(struct port_report_pad *pad)
+{
+	long long when = 0;
+	unsigned theirs = 0;
+	port_windows_gamepad_like(NULL, pad->like, &when, &theirs);
+	if (pad->distance < pad->least)
+		pad->least = pad->distance;
+	if (pad->distance > pad->most)
+		pad->most = pad->distance;
+	/* a copy gains as many presses as this one, give or take the one on its way */
+	if (!pad->shared || pad->like != pad->like_before || theirs - pad->presses - pad->ahead + 1 > 2 ||
+		pad->most - pad->least > PORT_REPORT_SPREAD_MS)
+	{
+		pad->shared = pad->pushed = 0;
+		pad->least = pad->most = pad->distance;
+		pad->ahead = theirs - pad->presses;
+		pad->like_before = pad->like;
+	}
+	pad->pushed += pad->push;
+	pad->shared++;
+}
+
 /* looks whether a gamepad of the library shares this pad's presses; 1 when
    it has shown itself to be this one */
 static int port_report_compare(struct port_report_pad *pad, const struct port_report_state *state)
@@ -246,22 +270,8 @@ static int port_report_compare(struct port_report_pad *pad, const struct port_re
 			__atomic_store_n(&pad->apart, 1, __ATOMIC_RELAXED);
 		return 0;
 	}
-	/* a copy gains as many presses as this one, give or take the one on its way */
-	port_windows_gamepad_like(NULL, pad->like, &when, &theirs);
-	if (pad->distance < pad->least)
-		pad->least = pad->distance;
-	if (pad->distance > pad->most)
-		pad->most = pad->distance;
-	if (!pad->shared || pad->like != pad->like_before || theirs - pad->presses - pad->ahead + 1 > 2 ||
-		pad->most - pad->least > PORT_REPORT_SPREAD_MS)
-	{
-		pad->shared = pad->pushed = 0;
-		pad->least = pad->most = pad->distance;
-		pad->ahead = theirs - pad->presses;
-		pad->like_before = pad->like;
-	}
-	pad->pushed += pad->push;
-	return ++pad->shared >= PORT_REPORT_SHARED_LEAST && pad->pushed >= PORT_REPORT_PUSHED_LEAST;
+	port_report_count_shared(pad);
+	return pad->shared >= PORT_REPORT_SHARED_LEAST && pad->pushed >= PORT_REPORT_PUSHED_LEAST;
 }
 
 /* the pad gives its port to the gamepad of the library that it is */

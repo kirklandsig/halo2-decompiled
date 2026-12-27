@@ -1,0 +1,123 @@
+/* port/graphics/vulkan/stencil_bytes.h: a depth buffer's stencil bytes, drawn into as colors.
+
+   While something see-through is in view, such as a camouflaged figure, the game saves how much its
+   drifting fog covers each pixel (fog_sheets_depth_begin, and the transparent objects' own fog). It has no
+   target to spare, so it draws into the depth buffer as a color target and writes blue alone: the stencil
+   byte. The same depth buffer does those draws' depth test, and a card cannot use one image as both.
+
+   So a depth buffer's image can have another beside it, with a byte for each pixel. The stencils move
+   there for such a draw (port_vk_stencils_part) and stay until something needs them in their own place: a
+   stencil test, a clear of some of them or a copy to the memory (port_vk_stencils_join). The depth buffer
+   read as colors takes them from where they are (port_vk_depth_words). All of this is recorded for the
+   card, with no wait.
+   Part of graphics_vulkan.c. */
+
+/* whether a blend factor can be had where the image has blue alone, as its first channel: not one that takes the
+   target's alpha, which is a part of the depth, nor the blend color's own blue */
+static int port_vk_factor_of_blue(DWORD factor)
+{
+	return factor != 0x304 && factor != 0x305 && factor != 0x308 && factor != 0x8001 && factor != 0x8002;
+}
+
+/* Can a draw with these states go to the stencil bytes? It writes blue alone and neither writes depths nor tests
+   the stencil. */
+static int port_vk_writes_stencils(struct port_pixel_state const *pixel, VkFlags write)
+{
+	return write == 4 && !pixel->stencil && !(pixel->depth && pixel->writes_depth) &&
+		(!pixel->blend || (port_vk_factor_of_blue(pixel->source_factor) && port_vk_factor_of_blue(pixel->destination_factor)));
+}
+
+/* the image in use of the depth buffer that a color target lies over exactly, NULL for none */
+static struct port_vulkan_image *port_vk_depth_under(struct port_target const *target)
+{
+	struct port_vulkan_image *image = port_vk_image_at(target->physical);
+	return image && image->depth && !target->depth && !target->swizzled && image->physical == target->physical &&
+		image->width == target->width && image->height == target->height && image->pitch == target->pitch ? image : NULL;
+}
+
+/* the image of a depth buffer's stencil bytes goes with all that was made for it. The caller has waited for the card */
+static void port_vk_stencils_forget(struct port_vulkan_image *depth)
+{
+	struct port_vulkan_image *bytes = depth->stencils;
+	depth->stencils = NULL;
+	depth->stencils_apart = 0;
+	if (!bytes)
+		return;
+	PORT_VK_GO(vkDestroyFramebuffer, bytes->both_framebuffer);
+	PORT_VK_GO(vkDestroyImageView, bytes->view);
+	PORT_VK_GO(vkDestroyImage, bytes->image);
+	PORT_VK_GO(vkFreeMemory, bytes->image_memory);
+	free(bytes);
+}
+
+/* Makes the image of the depth buffer's stencil bytes, not filled yet. 0 where there is no memory for it. */
+static int port_vk_stencils_make(struct port_vulkan_image *depth)
+{
+	struct port_vulkan_image *bytes = calloc(1, sizeof(*bytes));
+	VkImageViewCreateInfo view;
+	if (!bytes)
+		return 0;
+	depth->stencils = bytes;
+	bytes->used = 1;
+	bytes->stencil_bytes = 1;
+	bytes->physical = depth->physical;
+	bytes->width = depth->width;
+	bytes->height = depth->height;
+	bytes->pitch = depth->width * 4;     /* (in texels of four bytes, as port_vk_copy_region has it) */
+	bytes->layout = VK_IMAGE_LAYOUT_UNDEFINED;
+	memset(&view, 0, sizeof(view));
+	view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	view.format = VK_FORMAT_R8_UNORM;
+	view.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	view.subresourceRange.levelCount = 1;
+	view.subresourceRange.layerCount = 1;
+	if (port_vk_image_picture(bytes, VK_FORMAT_R8_UNORM))
+	{
+		view.image = bytes->image;
+		if (port_vk_create_view(&view, &bytes->view) == VK_SUCCESS && port_vk_both_framebuffer(bytes, depth))
+			return 1;
+	}
+	port_vk_stencils_forget(depth);
+	return 0;
+}
+
+/* Records a copy of the stencils between the two images, through the buffer of card_words.h: from the depth
+   buffer's image to the bytes' (apart set) or back. */
+static int port_vk_stencils_move(struct port_vulkan_image *depth, int apart)
+{
+	struct port_vulkan_image *from = apart ? depth : depth->stencils, *to = apart ? depth->stencils : depth;
+	VkBufferImageCopy regions[2], own, *read = apart ? &regions[1] : &own, *written = apart ? &own : &regions[1];
+	/* (as much of the buffer as the conversion of this image takes, so that it grows once) */
+	port_vk_words_ready();
+	if (!port_vk_words_room((VkDeviceSize)PORT_VK_WORDS_GROUPS(depth->width * depth->height) * PORT_VK_WORDS_OF_ALL * 4) ||
+		!port_vk_begin())
+		return 0;
+	port_vk_copy_regions(depth, regions);
+	port_vk_copy_region(depth->stencils, &own);
+	own.bufferOffset = regions[1].bufferOffset;
+	port_vk_words_begin();
+	port_vk_layout(from, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+	port_vk_words_of_image(from, read, 1);
+	port_vk_memory_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+		VK_ACCESS_TRANSFER_READ_BIT);
+	port_vk_layout(to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	port_time_count(PORT_COUNT_COPIES);
+	vkCmdCopyBufferToImage(port_vk_commands, port_vk_words_buffer, to->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
+		written);
+	depth->stencils_apart = apart;
+	return 1;
+}
+
+/* the stencils go to their own image, for a draw into them. 0 where that cannot be */
+static int port_vk_stencils_part(struct port_vulkan_image *depth)
+{
+	return depth->stencils_apart || ((depth->stencils || port_vk_stencils_make(depth)) && port_vk_stencils_move(depth, 1));
+}
+
+/* the stencils go back to the depth buffer's image, where they are not there. 0 only where the card is lost: this takes
+   no memory, as the buffer they came through is still as large (port_vk_words_room) */
+static int port_vk_stencils_join(struct port_vulkan_image *depth)
+{
+	return !depth->stencils_apart || port_vk_stencils_move(depth, 0);
+}

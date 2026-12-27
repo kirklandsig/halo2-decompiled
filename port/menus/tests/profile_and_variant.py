@@ -19,7 +19,7 @@ from measures.probe import Probe, probe_name
 from measures.profile import (
     BUTTONS_AT, FLAGS_AT, KEPT_FILE, LAYOUTS, MASK_AT, OFFLINE_AT, OUTPUT_AT, SPEEDS_ACROSS, SPEEDS_UP, SPEED_AT,
     STICKS_AT, SUBTITLES_AT, keep_profiles)
-from measures.variant import EVERY, FIELDS, OFFERED, SHARED, VARIANT_AT, VARIANT_SIZE, variant_values
+from measures.variant import EVERY, FIELDS, NOT_OFFERED, OFFERED, SHARED, VARIANT_AT, VARIANT_SIZE, variant_values
 from measures.words import is_finished, measurement_faults, measurement_lines
 from runner import MENUS, ROOT
 from runner.facts import EDITED_VARIANT, TAGS, VARIANT_ENGINE
@@ -262,10 +262,12 @@ def every_value_put_into_a_variant_is_one_the_game_keeps():
             setting, value = (int(x, 16) for x in word.split("-"))
             field = FIELDS[setting]
             least, most = (0, 1) if field[0] == "bit" else ranges.get((engine, field[1]), (0, -1))
-            if setting not in EVERY + OFFERED[engine] or not least <= value <= most:
+            if setting not in EVERY + OFFERED[engine] + NOT_OFFERED.get(engine, ()) or not least <= value <= most:
                 yield word
     assert (list(faults(2, "57-3 57-4 2b-1 a-0 14-2")) == ["57-4", "2b-1", "14-2"]
-            and list(faults(8, "4a-0 4a-8")) == ["4a-0"])
+            and list(faults(8, "4a-0 4a-8")) == ["4a-0"]
+            and (list(faults(9, "5f-f 5f-10")), list(faults(1, "5f-f"))) == (["5f-10"], ["5f-f"]))
+    assert not any(set(own) & set(OFFERED[engine]) for engine, own in NOT_OFFERED.items())
     seen = 0
     for path in sorted(glob.glob(os.path.join(MENUS, "scripts", "*.txt"))):
         engine = None

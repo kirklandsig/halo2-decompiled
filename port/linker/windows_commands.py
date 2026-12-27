@@ -12,8 +12,10 @@ class NotMade(Exception):
         self.lines = ["windows link: %s: %s" % (how, why)] + ["  " + line for line in lines]
 
 
-# clang makes pow(2, x) a call of exp2 wherever it can see the 2, and msvcrt.dll has no exp2
-WINDOWS_C_LIBRARY_FLAGS = ["-fno-builtin-pow"]
+# clang makes pow(2, x) a call of exp2 wherever it can see the 2, and msvcrt.dll has no exp2. A crash report follows the
+# frame pointers (port/runtime/crash_frames.h). On Linux nearly every function of these files has one already, to align
+# its stack.
+WINDOWS_C_FLAGS = ["-fno-builtin-pow", "-fno-omit-frame-pointer"]
 
 
 def windows_port_c_commands(args, probe, runtime, layer_object):
@@ -23,5 +25,5 @@ def windows_port_c_commands(args, probe, runtime, layer_object):
     layer = list(probe.windows_runtime_command(probe_settings(args, probe), layer_object))
     own = [flag for flag in runtime.WINDOWS_CC if not flag.startswith("-W")] + ["-w"]
     return {"layer": with_host_fp(layer, args.host_fp),
-            "runtime": with_host_fp(own, args.host_fp) + WINDOWS_C_LIBRARY_FLAGS,
-            "port": with_host_fp(list(probe.WINDOWS_PORT_CC), args.host_fp) + WINDOWS_C_LIBRARY_FLAGS}
+            "runtime": with_host_fp(own, args.host_fp) + WINDOWS_C_FLAGS,
+            "port": with_host_fp(list(probe.WINDOWS_PORT_CC), args.host_fp) + WINDOWS_C_FLAGS}

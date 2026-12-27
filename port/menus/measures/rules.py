@@ -88,6 +88,14 @@ def judge_type(look):
              right)]
 
 
+def grenades_gone(look):
+    """How many of the map's places that name only grenades have lost theirs. A player whose life begins on one has the
+    grenade at once, whatever setting 0x58 says."""
+    grenades = set(look.level.extras()[0])
+    return sum(p.stands is None and set(p.names) <= grenades for p in look.level.places((POWER_PLACE, GRENADE_PLACE))
+               if p.names) if look.values[0x56] else 0
+
+
 def judge_bodies(look):
     """What the players who live are like: shields, camouflage, the motion sensor and grenades."""
     values, alive, players, out = look.values, look.alive, look.players, []
@@ -111,9 +119,11 @@ def judge_bodies(look):
     out.append(("camouflage", " ".join("on" if on else "off" for on in want),
                 " ".join("%.2f" % unit[1] for unit in alive.values()),
                 bool(alive) and [unit[1] > 0.5 for unit in alive.values()] == want))
+    held, gone = [sum(unit[2]) for unit in alive.values()], grenades_gone(look)
     out.append(("grenades", "on" if values[0x58] else "off",
-                " ".join("%d+%d" % tuple(unit[2]) for unit in alive.values()),
-                bool(alive) and all((sum(unit[2]) > 0) == bool(values[0x58]) for unit in alive.values())))
+                " ".join("%d+%d" % tuple(unit[2]) for unit in alive.values()) + (
+                    ", %d gone from the map's places" % gone if gone else ""),
+                bool(alive) and (all(held) if values[0x58] else sum(held) <= gone)))
     return out
 
 

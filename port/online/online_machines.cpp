@@ -126,6 +126,13 @@ bool port_own_address(XNADDR *address, unsigned *base_out)
 	return true;
 }
 
+/* whether two console addresses have the same name in them, by which the
+   game takes them for one machine */
+static bool port_same_name(const XNADDR *a, const XNADDR *b)
+{
+	return memcmp((const BYTE *)a + port_address_name, (const BYTE *)b + port_address_name, PORT_NET_NAME) == 0;
+}
+
 unsigned port_address_base(const XNADDR *address) { return port_read_be16((const BYTE *)address + port_address_copy); }
 
 /* the mark of the machine a datagram is for (online_host.h): made from
@@ -173,6 +180,9 @@ DWORD port_loopback(void)
      its last came from. One from anywhere else is dropped unless the peer has been silent for
      port_association_silence: then its way here has changed (a cable out and
      the wireless network in its place).
+   - The game knows a machine that comes back with another address by its name.
+     So the same holds for a datagram under the name of a peer that the game
+     asked for, whatever else its sender's console address says.
 
    An association that went with its key still takes what the game sends to
    it for port_association_parting milliseconds, and does nothing else: only
@@ -320,16 +330,31 @@ static const BYTE *port_address_at(const XNADDR *address, int index)
 	return index == 0 ? bytes : index <= PORT_NET_OTHERS ? bytes + port_address_others + 4 * (index - 1) : NULL;
 }
 
-/* whether a peer's datagram may come from this host address (above) */
+/* whether a console address names this host address */
+static bool port_names_host(const XNADDR *address, const unsigned char *host)
+{
+	const BYTE *named;
+	for (int i = 0; (named = port_address_at(address, i)) != NULL; i++)
+		if (memcmp(host, named, 4) == 0)
+			return true;
+	return false;
+}
+
+/* whether a sender's datagram may come from this host address: not while a
+   peer of its name is heard from another one (above) */
 bool port_source_fits(const XNADDR *sender, const unsigned char *source)
 {
-	const port_association *entry = port_find_peer(sender);
-	const BYTE *named;
-	for (int i = 0; (named = port_address_at(sender, i)) != NULL; i++)
-		if (memcmp(source, named, 4) == 0)
-			return true;
-	return !entry || !entry->heard || memcmp(source, entry->source, 4) == 0 ||
-		port_net_milliseconds() - entry->heard_time >= port_association_silence;
+	unsigned now = port_net_milliseconds();
+	for (int i = 0; i < port_association_room; i++)
+	{
+		const port_association *entry = &port_associations[i];
+		bool heard = entry->secure && entry->heard && now - entry->heard_time < port_association_silence;
+		bool itself = memcmp(&entry->address, sender, sizeof(*sender)) == 0;
+		if (heard && (itself || (entry->asked && port_same_name(&entry->address, sender))) &&
+			memcmp(source, entry->source, 4) != 0 && !port_names_host(&entry->address, source))
+			return false;
+	}
+	return true;
 }
 
 /* ---- the copies heard ----

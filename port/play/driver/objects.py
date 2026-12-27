@@ -15,10 +15,11 @@ STANDING = (0, 1, 6, 7, 11)                 # units, vehicles, scenery, machines
 PLACE, PARENT, CHILD, NEXT, SEAT = 0x64, 0x14, 0x10, 0xc, 0x1fc             # fields of an object's record
 WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # a wreck, or closed to players (vehicle_seat_can_take_unit)
 # a weapon's: the share of its charge that is spent, and its rounds, two numbers; and in its definition
-# (include/weapon_definition.h) the magazines, the triggers and the barrels, a count and a place each; the most rounds
-# that a magazine holds loaded; a trigger's behavior and its barrel, and the behaviors of one shot a pull; and a
-# barrel's size and its recovery time in seconds
+# (include/weapon_definition.h) its flags and the one of a weapon that another can be held beside; the magazines, the
+# triggers and the barrels, a count and a place each; the most rounds that a magazine holds loaded; a trigger's
+# behavior and its barrel, and the behaviors of one shot a pull; and a barrel's size and its recovery time in seconds
 CHARGE_SPENT, ROUNDS = 0x184, 0x22a
+FLAGS, PAIRS = 0x12c, 1 << 22
 PARTS, LOADED = 0x2c0, 0xa
 BEHAVIOR, ONE_SHOT, BARREL, RECOVERY = 6, (1, 2, 4, 5), 0xec, 0x20
 PULL_LEAST = 6              # ticks from pull to pull of the trigger at the least
@@ -26,8 +27,8 @@ PULL_LEAST = 6              # ticks from pull to pull of the trigger at the leas
 # (up: how much of its upward axis is up, 1 as it stands)
 Vehicle = collections.namedtuple("Vehicle", "handle kind place up speed sitting heading")
 # (fires: not a blade; charged: from a charge, not a magazine; pull: the ticks from one pull of the trigger to the next
-# for a weapon that fires once a pull, else None)
-Make = collections.namedtuple("Make", "fires charged pull")
+# for a weapon that fires once a pull, else None; pairs: the other hand may hold a second one)
+Make = collections.namedtuple("Make", "fires charged pull pairs", defaults=(False,))
 
 
 class Objects:
@@ -75,7 +76,7 @@ class Objects:
         return got
 
     def weapons_lying(self, reads):
-        """The weapons that nobody carries, but for blades, as (place, what is left in it)."""
+        """The weapons that nobody carries, but for blades, as (place, what is left in it, its Make)."""
         got, table = [], reads.get(watches.DEFINITIONS)
         for _, object_active, sort, at in self.pool(reads) if isinstance(table, int) else ():
             raw = self.memory(at, ROUNDS + 4) if object_active and sort == WEAPON and at else None
@@ -83,7 +84,7 @@ class Objects:
                 continue
             place, left = struct.unpack_from("<3f", raw, PLACE), self.left_in(raw, table)
             if left is not None and all(abs(x) < 1e5 for x in place):
-                got.append((place, left))
+                got.append((place, left, self.make_of(struct.unpack_from("<I", raw)[0], table)))
         return got
 
     def left_in(self, raw, table):
@@ -102,13 +103,15 @@ class Objects:
         makes = self.s.setdefault("makes", {})
         if kind not in makes:
             entry = self.memory(table + 16 * (kind & NONE) + 8, 4)
-            parts = self.memory(struct.unpack("<I", entry)[0] + PARTS, 24) if entry else None
+            at = struct.unpack("<I", entry)[0] if entry else 0
+            parts, flags = self.memory(at + PARTS, 24) if at else None, self.memory(at + FLAGS, 4)
             if parts is None:
                 return None
             magazines, first, triggers, trigger, barrels, barrel = struct.unpack("<iIiIiI", parts)
             fires = triggers > 0 and barrels > 0
             makes[kind] = Make(fires, magazines <= 0 or self.memory(first + LOADED, 2) == bytes(2),
-                               self.pull_of(trigger, barrel, barrels) if fires else None)
+                               self.pull_of(trigger, barrel, barrels) if fires else None,
+                               bool(flags and struct.unpack("<I", flags)[0] & PAIRS))
         return makes[kind]
 
     def pull_of(self, trigger, barrel, barrels):
