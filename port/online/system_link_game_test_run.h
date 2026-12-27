@@ -93,11 +93,19 @@ extern c_packet_link *g_network_packet_transport;
 /* how many machines the session has (PORT_TEST_MEMBERS, 2 by default: the
    host and one client) */
 static long members_expected = 2;
+
+/* whether this copy is the host, by the name its lines begin with: "(host) ",
+   "(client) " and so on */
+static bool this_is_the_host(void)
+{
+	return who[1] == 'h';
+}
+
 /* whether this copy is the last client: the one that comes late, goes without a word
    or plays on the second team. The host is none, whatever PORT_TEST_CLIENT says */
 static bool this_is_the_last_client(void)
 {
-	return who[1] != 'h' && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
+	return !this_is_the_host() && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == members_expected - 1;
 }
 /* a client's name in its output and in its files in the shared folder:
    "client", "client2" and so on */
@@ -152,11 +160,9 @@ static void pace(void)
 	}
 }
 
-/* Runs one frame of the game's main loop without drawing it. Follows the order
-   of main_loop_run_frame, leaving out render_draw_and_present_frame */
-static void frame(void)
+/* Handles requests for a new map, a revert, a save or a change of program. */
+static void process_main_loop_requests(void)
 {
-	/* what was asked of the main loop: another program, a map, a checkpoint */
 	if (main_globals.exit_requests[_main_exit_request_disc_demo])
 	{
 		main_globals.exit_requests[_main_exit_request_disc_demo] = false;
@@ -187,8 +193,11 @@ static void frame(void)
 	}
 	if (main_globals.profile_save_pending)
 		main_perform_profile_save();
+}
 
-	/* the gamepads, the lists of saves, and the work beside the game */
+/* Reads the gamepads and advances storage, font and map loading work. */
+static void update_input_and_storage(void)
+{
 	input_update_all();
 	input_apply_layouts();
 	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache &&
@@ -205,48 +214,58 @@ static void frame(void)
 	if (g_cache_copy_globals.done)
 		map_copy_advance_for_picture();
 	map_load_request_update();
+}
 
-	/* the network, then the world's ticks */
-	if (!g_main_loop_suspended)
+/* Advances time, exchanges network updates and runs the simulation ticks due. */
+static void advance_network_and_game(void)
+{
+	real elapsed = 0.0f;
+	long ticks = 0;
+	real dt = main_time_advance_frame();
+	real seconds = g_main_loop_suspended ? 0.0f : dt;
+
+	window_manager_update(dt);
+	bink_playback_poll_frame_and_skip(false);
+	if (g_network_subsystems_running)
 	{
-		real elapsed = 0.0f;
-		long ticks = 0;
-		real dt = main_time_advance_frame();
-		real seconds = g_main_loop_suspended ? 0.0f : dt;
-
-		window_manager_update(dt);
-		bink_playback_poll_frame_and_skip(false);
-		if (g_network_subsystems_running)
-		{
-			g_network_time_is_fixed = true;
-			g_network_time_fixed_value = GetTickCount();
-			network_link_receive(g_network_packet_transport);
-			g_network_time_is_fixed = false;
-			g_network_time_fixed_value = GetTickCount();
-		}
-		network_update_services();
-		simulation_update();
-		network_session_manager_update();
-		if (simulation_is_running())
-		{
-			game_time_compute_frame_ticks(seconds, &elapsed, &ticks);
-			player_control_submit_local_actions(seconds, elapsed);
-			game_loop_run_ticks(ticks, &elapsed);
-			network_send_frame_updates();
-			game_loop_frame_update(elapsed);
-			camera_modes_update(seconds);
-			camera_observer_update_all(seconds);
-			rumble_advance_gamepad_effects(seconds);
-		}
-		else
-		{
-			simulation_flush_watcher_changes();
-			network_send_frame_updates();
-			rumble_clear_all();
-		}
-		/* here the game draws and waits for the vertical blank: pace does the waiting */
-		sound_system_update();
+		g_network_time_is_fixed = true;
+		g_network_time_fixed_value = GetTickCount();
+		network_link_receive(g_network_packet_transport);
+		g_network_time_is_fixed = false;
+		g_network_time_fixed_value = GetTickCount();
 	}
+	network_update_services();
+	simulation_update();
+	network_session_manager_update();
+	if (simulation_is_running())
+	{
+		game_time_compute_frame_ticks(seconds, &elapsed, &ticks);
+		player_control_submit_local_actions(seconds, elapsed);
+		game_loop_run_ticks(ticks, &elapsed);
+		network_send_frame_updates();
+		game_loop_frame_update(elapsed);
+		camera_modes_update(seconds);
+		camera_observer_update_all(seconds);
+		rumble_advance_gamepad_effects(seconds);
+	}
+	else
+	{
+		simulation_flush_watcher_changes();
+		network_send_frame_updates();
+		rumble_clear_all();
+	}
+	/* here the game draws and waits for the vertical blank: pace does the waiting */
+	sound_system_update();
+}
+
+/* Runs one frame of the game's main loop without drawing it. Follows the order
+   of main_loop_run_frame, leaving out render_draw_and_present_frame */
+static void frame(void)
+{
+	process_main_loop_requests();
+	update_input_and_storage();
+	if (!g_main_loop_suspended)
+		advance_network_and_game();
 }
 
 /* one line on the game's state: its options, whether a map change is pending,
@@ -422,10 +441,10 @@ static void session_status(const char *label)
 	c_network_game_session *s = session();
 	if (!s)
 		return;
-	long first = NONE, second = NONE;
+	long campaign_id = NONE, map_id = NONE;
 	byte *name = NULL;
 	if (SESSION_STATE_IS_LIVE(s->state))
-		s->get_map_selection(&first, &second, &name);
+		s->get_map_selection(&campaign_id, &map_id, &name);
 	long progress = 0;
 	long members_status = network_session_interface_get_members_status(&progress);
 	printf("%s%s: session state %ld mode %ld, members %ld (map status", who, label, s->state, s->session_mode,
@@ -433,7 +452,7 @@ static void session_status(const char *label)
 	for (long i = 0; i < s->member_count && i < 16; i++)
 		printf(" %ld/%ld", s->members[i].properties.map_load_status, s->members[i].properties.map_load_percent);
 	printf("), all %ld at %ld%%, players %ld, countdown %d %ld, map %ld %ld '%.48s', kind %ld; owner state %ld\n",
-		members_status, progress, s->player_count, (int)s->is_countdown_active, s->countdown_time, first, second,
+		members_status, progress, s->player_count, (int)s->is_countdown_active, s->countdown_time, campaign_id, map_id,
 		name ? (const char *)name : "", s->simulation_kind, g_session_lifecycle_state.state);
 	long own_progress = 0;
 	long own = network_session_interface_get_map_load_status(&own_progress);

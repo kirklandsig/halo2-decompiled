@@ -3,10 +3,12 @@
    for the gamepad movements. Each frame, sample_players records the positions
    of the players' units. walked measures a path and compare_with_host compares
    a client's positions with the host's. pad_actions supplies the plain actions
-   after the walk. full_house_test.cpp includes this file too. */
+   after the walk. The placement and shooting tests share collision_ray
+   and ground_at here. full_house_test.cpp includes this file too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_WALK_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_WALK_H
 
+#include "collision_result.h"
 #include "unit_record.h"
 
 /* the runtime's gamepad slots (port/runtime/host_input.h): each copy plugs a
@@ -20,6 +22,7 @@ void __attribute__((cdecl)) port_gamepad_set_state(int port, unsigned short butt
 
 enum
 {
+	TICKS_A_SECOND = 30,
 	SAMPLED_PLAYERS = 4,	/* the first four player slots */
 	MAXIMUM_SAMPLES = 8192	/* one a frame: four and a half minutes at 30 a second. A longer game is judged by its beginning */
 };
@@ -113,9 +116,59 @@ static bool player_unit_position(long player_index, real *position)
 /* the game's collision ray (0x1697c0). Its result (s_collision_test_result,
    collision_result.h) begins with the kind of thing hit, how far along the
    ray that is (0 to 1), and the point */
-struct s_collision_test_result;
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long other_ignored_object_index, s_collision_test_result *result);
+
+/* A biped uses different rays for footsteps and standing. A projectile
+   can also strike the edge of a turret platform (projectile_path_has_collision). */
+static const long FOOTSTEP_RAY = k_collision_pathfinding_mask;
+static const long STANDING_RAY = k_collision_level_flag | k_collision_entering_solid_flag;
+static const long SHOT_RAY = k_collision_shot_mask;
+
+struct s_ray_hit
+{
+	long type;		/* the kind of hit */
+	real t;			/* how far along the ray, 0 to 1 */
+	real point[3];
+	long object_index;	/* what was hit, or NONE for the level */
+};
+
+/* Returns true on a hit and fills the requested height and hit details.
+   Pass NONE for either object the ray need not ignore. */
+static bool collision_ray(long flags, const point3f *from, const vector3f *along, long ignore_object, long ignore_unit, real *hit_z,
+	s_ray_hit *what = NULL)
+{
+	s_collision_test_result result = {};
+	bool hit = collision_trace_line(flags, from, along, ignore_object, ignore_unit, &result);
+	if (hit && hit_z)
+		*hit_z = result.point.z;
+	if (hit && what)
+	{
+		what->type = result.type;
+		what->t = result.t;
+		memcpy(what->point, result.point.n, sizeof(what->point));
+		what->object_index = result.type == _collision_hit_object ? result.struck_object_index : NONE;
+	}
+	return hit;
+}
+
+/* Looks for ground from 1 above a placement to 4 below it, optionally
+   ignoring the unit being measured. Returns false on a miss. */
+static bool ground_at(real x, real y, real z, real *ground_z, long ignore_object = NONE)
+{
+	point3f from = {x, y, z + 1.0f};
+	vector3f down = {0.0f, 0.0f, -5.0f};
+	return collision_ray(FOOTSTEP_RAY, &from, &down, ignore_object, NONE, ground_z);
+}
+
+/* Probes farther down than ground_at so the walk can report a unit hanging
+   above the ground. Returns the kind and height of the hit when there is one. */
+static bool probe_under_unit(long flags, long unit_index, const real *position, s_ray_hit *hit)
+{
+	point3f start = {position[0], position[1], position[2] + 0.5f};
+	vector3f down = {0.0f, 0.0f, -20.5f};
+	return collision_ray(flags, &start, &down, unit_index, NONE, NULL, hit);
+}
 
 /* each player's unit in the last sample, to see a new one */
 static long sampled_units[SAMPLED_PLAYERS] = {NONE, NONE, NONE, NONE};
@@ -129,29 +182,15 @@ static long units_had[SAMPLED_PLAYERS];
    its footsteps and for standing (bipeds.cpp) */
 static void ground_under(long player_index, long unit_index, const real *position)
 {
-	static const long flags[2] = {0x84000d, 0x800001};
+	static const long flags[2] = {FOOTSTEP_RAY, STANDING_RAY};
 	printf("%splayer %ld has a new unit 0x%lx at (%.3f %.3f %.3f) at game time %ld:", who, player_index,
 		(unsigned long)unit_index, position[0], position[1], position[2], g_game_time_globals ? g_game_time_globals->game_time : -1L);
 	for (int k = 0; k < 2; k++)
 	{
-		point3f start;
-		vector3f down;
-		start.x = position[0];
-		start.y = position[1];
-		start.z = position[2] + 0.5f;
-		down.i = 0.0f;
-		down.j = 0.0f;
-		down.k = -20.5f;
-		union
-		{
-			byte bytes[0x100];
-			struct { long type; real t; real point[3]; } hit;
-		} result;
-		memset(&result, 0, sizeof(result));
-		bool hit = collision_trace_line(flags[k], &start, &down, unit_index, NONE, (s_collision_test_result *)&result);
-		if (hit)
-			printf(" ray 0x%lx hits (kind %ld) at z %.3f, %.3f below", (unsigned long)flags[k], result.hit.type,
-				result.hit.point[2], position[2] - result.hit.point[2]);
+		s_ray_hit hit;
+		if (probe_under_unit(flags[k], unit_index, position, &hit))
+			printf(" ray 0x%lx hits (kind %ld) at z %.3f, %.3f below", (unsigned long)flags[k], hit.type,
+				hit.point[2], position[2] - hit.point[2]);
 		else
 			printf(" ray 0x%lx hits nothing", (unsigned long)flags[k]);
 	}
@@ -173,8 +212,11 @@ static void sample_players(void)
 	sample->clock = port_link_test_shared_milliseconds();
 	if (samples_by_clock)
 	{
-		unsigned int now = sample->clock;
-		sample->game_time = (long)(now / 100 * 3 + now % 100 * 3 / 100);
+		/* Split before multiplying so even the last millisecond before wrap
+		   fits in 32 bits. The standalone test has no 64-bit division helper. */
+		unsigned int seconds = sample->clock / 1000;
+		unsigned int milliseconds = sample->clock % 1000;
+		sample->game_time = (long)(seconds * TICKS_A_SECOND + milliseconds * TICKS_A_SECOND / 1000);
 	}
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
@@ -216,23 +258,10 @@ static real separation(const real *a, const real *b)
    (ground_under); false when the ray hits nothing */
 static bool height_above_ground(long unit_index, const real *position, real *height)
 {
-	point3f start;
-	vector3f down;
-	start.x = position[0];
-	start.y = position[1];
-	start.z = position[2] + 0.5f;
-	down.i = 0.0f;
-	down.j = 0.0f;
-	down.k = -20.5f;
-	union
-	{
-		byte bytes[0x100];
-		struct { long type; real t; real point[3]; } hit;
-	} result;
-	memset(&result, 0, sizeof(result));
-	if (!collision_trace_line(0x84000d, &start, &down, unit_index, NONE, (s_collision_test_result *)&result))
+	s_ray_hit hit;
+	if (!probe_under_unit(FOOTSTEP_RAY, unit_index, position, &hit))
 		return false;
-	*height = position[2] - result.hit.point[2];
+	*height = position[2] - hit.point[2];
 	return true;
 }
 
@@ -282,6 +311,15 @@ static void none_hangs(void)
 	check(hanging == 0, "no player hangs in the air (a unit that stood still for the last second has the ground within 0.5 under it)");
 }
 
+static const real MAXIMUM_STEP = 0.5f;	/* a longer step may be a new unit or a delayed update */
+
+/* Measures a step across the map, ignoring any rise or fall. */
+static real horizontal_step(const real *here, const real *last)
+{
+	real dx = here[0] - last[0], dy = here[1] - last[1];
+	return (real)sqrt((double)(dx * dx + dy * dy));
+}
+
 /* Returns the length of the player's path in x and y between consecutive
    samples that have a unit. Skip horizontal steps over 0.5. A new unit can
    appear elsewhere, and a delayed network update can also give a long step.
@@ -302,10 +340,9 @@ static real walked(const s_host_samples *samples, long player_index, bool on_gro
 		const real *here = sample->position[player_index];
 		if (last)
 		{
-			real flat_here[3] = {here[0], here[1], 0.0f}, flat_last[3] = {last[0], last[1], 0.0f};
-			real step = separation(flat_here, flat_last);
+			real step = horizontal_step(here, last);
 			real rise = here[2] - last[2];
-			if (step <= 0.5f && (!on_ground || (rise < 0.0f ? -rise : rise) <= step + 0.01f))
+			if (step <= MAXIMUM_STEP && (!on_ground || (rise < 0.0f ? -rise : rise) <= step + 0.01f))
 				result += step;
 		}
 		last = here;
@@ -330,7 +367,7 @@ static real fallen(const s_host_samples *samples, long player_index, long *units
 			continue;
 		}
 		const real *here = sample->position[player_index];
-		if (!last || separation(here, last) > 0.5f)
+		if (!last || separation(here, last) > MAXIMUM_STEP)
 			++*units;
 		else if (here[2] < last[2])
 			result += last[2] - here[2];
@@ -358,9 +395,8 @@ static long seated_samples(const s_host_samples *samples, long player_index, rea
 		++count;
 		if (last)
 		{
-			real flat_here[3] = {here[0], here[1], 0.0f}, flat_last[3] = {last[0], last[1], 0.0f};
-			real step = separation(flat_here, flat_last);
-			if (step <= 0.5f)
+			real step = horizontal_step(here, last);
+			if (step <= MAXIMUM_STEP)
 				*rode += step;
 		}
 		last = here;

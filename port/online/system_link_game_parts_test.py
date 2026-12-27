@@ -48,12 +48,21 @@ def calls_of(path, function):
 
 def frame_is_the_games(online):
     games = calls_of(os.path.join(ROOT, "src", "main_loop_frame.cpp"), "main_loop_run_frame")
-    tests = calls_of(os.path.join(online, "system_link_game_test_run.h"), "frame")
+    header = os.path.join(online, "system_link_game_test_run.h")
+    tests = calls_of(header, "frame")
     if not games or not tests:
         print("FAIL: the frame of the %s is not found" % ("tests" if games else "game"))
         return False
     games = [name for name in games if name != GAMES_ALONE]
-    tests = [name for name in tests if name != TESTS_ALONE]
+    # Expand the three sections at their call sites so moving one changes the order too.
+    sections = ("process_main_loop_requests", "update_input_and_storage", "advance_network_and_game")
+    calls = []
+    for name in tests:
+        if name in sections:
+            calls.extend(calls_of(header, name) or [name])
+        else:
+            calls.append(name)
+    tests = [name for name in calls if name != TESTS_ALONE]
     if games == tests:
         print("the tests' frame makes the game's %d calls in the game's order" % len(games), flush=True)
         return True

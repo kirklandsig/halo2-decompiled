@@ -24,7 +24,6 @@ enum
 	PLACE_SEAT_TEST,	/* the seat tries only: the game would offer no seat of the vehicle there */
 	PLACE_REASONS
 };
-static bool ground_at(real x, real y, real z, real *ground_z);
 
 /* whether a place on the ground keeps the rules: PLACE_TAKEN, or why not.
    moving: by player, who is put somewhere in this go, and so does not count
@@ -105,8 +104,7 @@ static long placed_count[SAMPLED_PLAYERS];	/* how often it was put */
 static real placed_where[SAMPLED_PLAYERS][3];	/* and where the last time */
 static long vehicles_seen;		/* the most vehicles found at once in this game */
 
-/* a side, in eighths of a turn from the vehicle's left, and a distance from its
-   origin; the places that get a seat most often come first */
+static const double EIGHTH_TURN = 0.7853982;
 static const struct { byte side; real distance; } BESIDE_PLACES[] =
 {
 	{0, 0.9f}, {1, 1.3f}, {4, 0.9f}, {2, 1.3f}, {0, 1.3f}, {7, 1.3f}, {3, 1.3f}, {4, 1.3f},
@@ -121,7 +119,7 @@ enum { BESIDE_PLACE_COUNT = sizeof(BESIDE_PLACES) / sizeof(BESIDE_PLACES[0]) };
 static double beside_place(const point3f *centre, const real *vehicle_forward, long n, real *ground)
 {
 	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
-		(double)BESIDE_PLACES[n].side * 0.7853982;
+		(double)BESIDE_PLACES[n].side * EIGHTH_TURN;
 	ground[0] = centre->x + BESIDE_PLACES[n].distance * (real)cos(angle);
 	ground[1] = centre->y + BESIDE_PLACES[n].distance * (real)sin(angle);
 	if (!ground_at(ground[0], ground[1], centre->z, &ground[2]))
@@ -229,8 +227,7 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 		return false;
 	real now[3], off = 0.0f;	/* how far it had come from its last place */
 	if (placed_count[i] && placed_try[i] == this_try - 1 && player_unit_position(i, now))
-		off = (real)sqrt((double)((now[0] - placed_where[i][0]) * (now[0] - placed_where[i][0]) +
-			(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
+		off = horizontal_step(now, placed_where[i]);
 	placed_try[i] = this_try;
 	point3f centre;
 	s_beside_search search;
@@ -258,38 +255,35 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 	return true;
 }
 
-/* the host, in the vehicle fire: the player "only" (or everybody, with NONE)
-   whose unit sits in nothing is put beside a vehicle, once a try. Its tries go
-   round the map's vehicles, player i beginning at vehicle i, and each time round
-   takes the next place of the table. So each move of it is a long one, which a
-   client's player needs: the host keeps no short move of it
-   (docs/system_link_game.md, "The host's moves of a client's player") */
-static void place_by_vehicles(long this_try, long only, bool armed)
+/* Lists the shooter's vehicles and records the largest choice seen this game. */
+static long armed_vehicles_for_fire(long *vehicles)
 {
-	long vehicles[MAXIMUM_VEHICLES];
-	long count = find_vehicles(vehicles, armed);
+	long count = find_vehicles(vehicles, true);
 	if (count > vehicles_seen)
 		vehicles_seen = count;
+	return count;
+}
+
+/* Once per try the host puts the shooter beside an armed vehicle if still
+   on foot. Each trip around the vehicles advances one place in the table. */
+static void place_by_vehicles(long this_try, long shooter)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = armed_vehicles_for_fire(vehicles);
 	if (!count)
 		return;
-	bool moving[SAMPLED_PLAYERS];
-	long units[SAMPLED_PLAYERS];
-	real given[SAMPLED_PLAYERS][3];
+	long parent = NONE;
+	long unit = player_unit(shooter, &parent);
+	if (unit == NONE || parent != NONE || placed_try[shooter] == this_try)
+		return;
+
+	bool moving[SAMPLED_PLAYERS] = {};
+	moving[shooter] = true;
+	real given[1][3];
 	long given_count = 0;
-	for (long i = 0; i < SAMPLED_PLAYERS; i++)
-	{
-		long parent = NONE;
-		units[i] = player_unit(i, &parent);
-		moving[i] = units[i] != NONE && parent == NONE && placed_try[i] != this_try && (only == NONE || i == only);
-	}
-	for (long i = 0; i < SAMPLED_PLAYERS; i++)
-	{
-		if (!moving[i])
-			continue;
-		long k = placed_count[i];
-		put_beside_vehicle(i, units[i], vehicles[(i + k) % count], k / count, this_try, (i + k) % count, count, moving, given,
-			&given_count);
-	}
+	long k = placed_count[shooter];
+	long slot = (shooter + k) % count;
+	put_beside_vehicle(shooter, unit, vehicles[slot], k / count, this_try, slot, count, moving, given, &given_count);
 }
 
 #endif

@@ -106,7 +106,7 @@ static unsigned int muting_begins(const char *directory)
 	char file[1024];
 	unsigned int begin = 0;
 	path(file, directory, numbered("mute-from"));
-	if (who[1] == 'h')
+	if (this_is_the_host())
 	{
 		begin = port_link_test_shared_milliseconds() + 1000;
 		check(port_link_test_write(file, &begin, sizeof(begin)) == 0, "mute: the host says when");
@@ -215,7 +215,7 @@ static void voice_muting_in_the_lobby(const char *directory)
 	step("voice: muting in the lobby");
 
 	/* who is who */
-	bool muter = who[1] != 'h' && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
+	bool muter = !this_is_the_host() && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
 	dword all = voice_get_player_mask();
 	long own = only_bit(voice_get_local_player_mask()), host_member = voice_get_host_member(), host_player = NONE;
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();

@@ -10,14 +10,23 @@
 
 /* the gamepads walk for so many milliseconds in the map; then they do what is
    asked of them */
-enum { WALK_TIME = 10000 };
-
-/* whether this copy is the host, by the name its lines begin with: "(host) ",
-   "(client) " and so on */
-static bool this_is_the_host(void)
+enum
 {
-	return who[1] == 'h';
-}
+	WALK_TIME = 10000,
+	OBJECT_CHECK_AFTER_SECONDS = WALK_TIME / 1000 + 3,
+	FIRST_SEAT_END_SECONDS = (WALK_TIME + VARIED_SEAT_TO) / 1000,
+	FIRST_FIRE_END_SECONDS = (WALK_TIME + FIRE_CYCLE) / 1000
+};
+
+/* PORT_TEST_ACTIONS selects the gamepad script after the walk. Other
+   nonzero values also run the button cycle, but skip its object check. */
+enum
+{
+	ACTION_BUTTONS = 1,
+	ACTION_WALK = 2,
+	ACTION_VARIED = 3,
+	ACTION_VEHICLE_FIRE = 4
+};
 
 /* ---- the betrayal boot. A player whom a teammate killed may ask, by X while it
    is dead, that the killer's machine be thrown out. That would end a test's game,
@@ -185,8 +194,8 @@ static bool seat_try_frame(unsigned int c, bool hosting, long own, long local_in
 {
 	/* which try this is: a number of its own for each of the game */
 	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;
-	long window = (ticks - FIRST_CYCLE_TICK) / (VARIED_CYCLE * 30 / 1000);
-	long this_try = window * 16 + (long)((c - VARIED_SEAT_FROM) / VARIED_TRY) + 1;
+	long window = (ticks - FIRST_CYCLE_TICK) / (VARIED_CYCLE * TICKS_A_SECOND / 1000);
+	long this_try = window * TRY_NUMBERS_PER_WINDOW + (long)((c - VARIED_SEAT_FROM) / VARIED_TRY) + 1;
 	if (window != seat_window)
 	{
 		if (seat_window != NONE)
@@ -194,7 +203,7 @@ static bool seat_try_frame(unsigned int c, bool hosting, long own, long local_in
 		seat_window = window;
 	}
 	unsigned int t = (c - VARIED_SEAT_FROM) % VARIED_TRY;
-	bool pressing = t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
+	bool pressing = seat_try_presses_x(t);
 
 	/* the host puts the players beside the vehicles; each copy turns its own
 	   player to one, and counts */
@@ -222,18 +231,18 @@ static void pad_frame(unsigned int milliseconds, bool hosting, long acting)
 	long own = own_player(&local_index);
 	/* a dead player has no unit until it comes back */
 	bool alive = own != NONE && player_unit(own, &parent) != NONE;
-	if (acting == 3)
+	if (acting == ACTION_VARIED)
 		note_vehicle_places();
-	if (acting == 3 && milliseconds >= WALK_TIME)
+	if (acting == ACTION_VARIED && milliseconds >= WALK_TIME)
 	{
 		unsigned int c = varied_phase();
 		bool seated = alive && parent != NONE;
 		bool asks = c >= VARIED_SEAT_FROM && c < VARIED_SEAT_TO && seat_try_frame(c, hosting, own, local_index, alive, seated);
 		pad_varied(c, seated, asks, &pad);
 	}
-	else if (acting == 4 && milliseconds >= WALK_TIME)
+	else if (acting == ACTION_VEHICLE_FIRE && milliseconds >= WALK_TIME)
 		pad_fire(hosting, &pad);
-	else if (acting == 2 && milliseconds >= WALK_TIME)
+	else if (acting == ACTION_WALK && milliseconds >= WALK_TIME)
 	{
 		/* one way without end: the host forward, the client to the right */
 		if (hosting)
@@ -356,7 +365,7 @@ static void check_own_walk(long walker, long own, long acting, long seconds)
 			printf("%sstop: the host did not see the client's player walk (%.3f on the ground there)\n", who, host_has);
 		check(host_has > 1.0f && host_has * 4.0f >= my_ground * 3.0f,
 			"the host has the walk the client made (the same player, on the ground there, at least three quarters of the client's)");
-		if (acting == 3 && seconds > 33)
+		if (acting == ACTION_VARIED && seconds > FIRST_SEAT_END_SECONDS)
 		{
 			real rode_here = 0.0f, rode_there = 0.0f;
 			long here = seated_samples(&own_samples, mine, &rode_here);
@@ -605,22 +614,35 @@ static void check_client_fire(const char *directory)
 	check(seen_hurt == host_hurt, "the client sees every hurt the host saw from the vehicles' fire (the same player, the same cycle)");
 }
 
-/* a client: the game state the host sends, the players' units near the host's
-   paths in nine samples out of ten overall */
-static void check_places(void)
+/* Reports each player's path beside the host's and totals the matching
+   samples. Returns the number of players seen on both copies. */
+static long compare_player_paths(long *all_common, long *all_near)
 {
-	long all_common = 0, all_near = 0;
+	long together = 0;
+	*all_common = *all_near = 0;
 	for (long i = 0; i < SAMPLED_PLAYERS; i++)
 	{
 		long common = 0, near = 0;
 		real worst = 0.0f;
 		compare_with_host(i, &common, &near, &worst);
 		if (common)
+		{
+			together++;
 			printf("%splayer %ld against the host: %ld samples with a unit on both, %ld within 0.25 of the host's path, the farthest %.3f\n",
 				who, i, common, near, worst);
-		all_common += common;
-		all_near += near;
+		}
+		*all_common += common;
+		*all_near += near;
 	}
+	return together;
+}
+
+/* a client: the game state the host sends, the players' units near the host's
+   paths in nine samples out of ten overall */
+static void check_places(void)
+{
+	long all_common, all_near;
+	compare_player_paths(&all_common, &all_near);
 	check(all_common > 0, "the players' units are here as on the host (samples with a unit on both)");
 	check(all_near * 10 >= all_common * 9,
 		"the client has the players where the host has them (within 0.25 of the host's path, a quarter second either side, at nine in ten samples)");
@@ -709,14 +731,14 @@ static void after_the_map(long own, bool hosting, long acting, long seconds, lon
 		voice_report(own, !acting);
 	}
 	speak_map_report(own, hosting);
-	if ((acting == 1 || acting == 3 || acting == 4) && seconds > 13)
+	if ((acting == ACTION_BUTTONS || acting == ACTION_VARIED || acting == ACTION_VEHICLE_FIRE) && seconds > OBJECT_CHECK_AFTER_SECONDS)
 	{
 		printf("%sthe actions: %ld objects at the fewest, and up to %ld more after that\n", who, objects_fewest, objects_more);
 		check(objects_more > 0, "the game makes objects while the gamepad acts (more at some frame than at an earlier one: shots, a grenade)");
 	}
-	if (acting == 3 && seconds > 33)
+	if (acting == ACTION_VARIED && seconds > FIRST_SEAT_END_SECONDS)
 		check_seats(own, hosting);
-	if (acting == 4)
+	if (acting == ACTION_VEHICLE_FIRE)
 		for (long k = 0; k < own_fire.count; k++)
 			if (own_fire.cycles[k].shooter != NONE)
 				fire_report(k, &own_fire.cycles[k]);
@@ -788,7 +810,7 @@ static void in_the_map(const char *directory)
 	if (hosting)
 	{
 		check_host_walk(own, acting);
-		if (acting == 4 && seconds > 40)
+		if (acting == ACTION_VEHICLE_FIRE && seconds > FIRST_FIRE_END_SECONDS)
 			check_host_fire(directory);
 		check(write_samples(directory, "host-samples"), "the host's samples are written for the client");
 		return;
@@ -800,7 +822,7 @@ static void in_the_map(const char *directory)
 	check(have, "the host's samples arrive (host-samples)");
 	if (!have)
 		return;
-	if (acting == 4 && seconds > 40)
+	if (acting == ACTION_VEHICLE_FIRE && seconds > FIRST_FIRE_END_SECONDS)
 		check_client_fire(directory);
 	check_places();
 	long walker = check_seen_walk();

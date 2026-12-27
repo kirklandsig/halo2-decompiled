@@ -143,8 +143,10 @@ int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fall
 	return end == text ? fallback : (int)value;
 }
 
-/* the count of the SSE instructions the runtime fixed up, when there were
-   any. The runtime names the first 64 places itself, at the first fix-up there */
+/* Reports all SSE instructions handled, including packed arithmetic, and
+   the number of distinct locations recorded (up to 64). The runtime names
+   each of those locations on its first fix-up. Keep the wording below in
+   sync with symbolize_fixups in system_link_game_test.py. */
 static void sse_fixup_summary(void)
 {
 	unsigned long places = 0, instructions = port_sse_fixup_count(&places);

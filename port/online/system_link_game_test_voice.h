@@ -55,6 +55,9 @@ long voice_get_connected_members(void);
 
 enum	/* milliseconds, but for the number of turns */
 {
+	/* Both deadlines run from the start of the lobby wait. */
+	VOICE_LOCAL_READY_MS = 10000,
+	VOICE_LOBBY_READY_MS = 30000,
 	VOICE_LOBBY_TALK = 4000,
 	VOICE_LOBBY_LISTEN = 1500,
 	VOICE_TURN = 8000,
@@ -144,7 +147,7 @@ static void voice_since(const s_voice_mark *mark, long talker, s_voice_heard *he
    the file "voice-lobby" */
 static void voice_wait_in_the_lobby(const char *directory)
 {
-	bool hosting = who[1] == 'h';
+	bool hosting = this_is_the_host();
 	/* first until its own game has every member's player, its own too, and counts
 	   every member as connected. Until then the game sends its voice to nobody
 	   (voice_routing_build_route 0x565c0), and on a slow or lossy link it learns
@@ -153,7 +156,7 @@ static void voice_wait_in_the_lobby(const char *directory)
 	unsigned int waited = port_link_test_milliseconds();
 	while (((voice_get_player_mask() & everyone) != everyone || !voice_get_local_player_mask() ||
 		(voice_get_connected_members() & everyone) != everyone) &&
-		port_link_test_milliseconds() - waited < 10000)
+		port_link_test_milliseconds() - waited < VOICE_LOCAL_READY_MS)
 	{
 		frame();
 		pace();
@@ -175,7 +178,7 @@ static void voice_wait_in_the_lobby(const char *directory)
 				strcpy(name, "client-voice-ready");
 			else
 				sprintf(name, "client%ld-voice-ready", k);
-			while (!file_there(directory, numbered(name)) && port_link_test_milliseconds() - waited < 30000)
+			while (!file_there(directory, numbered(name)) && port_link_test_milliseconds() - waited < VOICE_LOBBY_READY_MS)
 			{
 				frame();
 				pace();
@@ -190,7 +193,7 @@ static void voice_wait_in_the_lobby(const char *directory)
 	else
 	{
 		tell(directory, numbered(client_file("voice-ready")));
-		while (!file_there(directory, numbered("voice-lobby")) && port_link_test_milliseconds() - waited < 30000)
+		while (!file_there(directory, numbered("voice-lobby")) && port_link_test_milliseconds() - waited < VOICE_LOBBY_READY_MS)
 		{
 			frame();
 			pace();
@@ -310,7 +313,7 @@ static void speak_in_the_lobby(const char *directory)
 {
 	if (!speak_milliseconds)
 		return;
-	bool hosting = who[1] == 'h', speakers = speakers_asked && !hosting;
+	bool hosting = this_is_the_host(), speakers = speakers_asked && !hosting;
 	voice_wait_in_the_lobby(directory);
 	step("voice: the host speaks in the lobby");
 	if (speakers)

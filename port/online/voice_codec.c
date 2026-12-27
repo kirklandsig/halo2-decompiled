@@ -145,19 +145,24 @@ static void shape_samples(int index, int lag, float pitch_gain, float *out)
 
 /* ---- filters ---- */
 
+/* Extends the predictor by one reflection coefficient k, using the previous
+   coefficients in reverse order before any of them change. */
+static inline __attribute__((always_inline)) void add_reflection(float *a, int order, float k)
+{
+	float before[ORDER];
+	int j;
+	memcpy(before, a, sizeof(float) * (size_t)order);
+	for (j = 0; j < order; j++)
+		a[j] = before[j] + k * before[order - 1 - j];
+	a[order] = k;
+}
+
 /* the predictor of a set of angles: 1 + a[0] z^-1 + ... */
 static void predictor_of(const float *angles, float *a)
 {
-	int i, j;
+	int i;
 	for (i = 0; i < ORDER; i++)
-	{
-		float k = sinf(angles[i]);
-		float before[ORDER];
-		memcpy(before, a, sizeof(float) * (size_t)i);
-		for (j = 0; j < i; j++)
-			a[j] = before[j] + k * before[i - 1 - j];
-		a[i] = k;
-	}
+		add_reflection(a, i, sinf(angles[i]));
 }
 
 static void widen(const float *a, float by, float *out)
@@ -224,8 +229,13 @@ static void pitch_part(const float *history, int lag, float *out)
 		out[i] = i < lag ? history[LAG_MAX + 1 - lag + i] : out[i - lag];
 }
 
-static void push_history(float *history, const float *excitation)
+/* Mixes one half frame and saves it for the next pitch period on both ends. */
+static inline __attribute__((always_inline)) void mix_excitation(float *history, float *excitation,
+	const float *pitch, float pitch_gain, const float *shape, float shape_gain)
 {
+	int i;
+	for (i = 0; i < PART; i++)
+		excitation[i] = pitch_gain * pitch[i] + shape_gain * shape[i];
 	memmove(history, history + PART, sizeof(float) * (LAG_MAX + 1 - PART));
 	memcpy(history + LAG_MAX + 1 - PART, excitation, sizeof(float) * PART);
 }
@@ -262,7 +272,7 @@ static void analyse(const float *speech, float *angles)
 	error = r[0];
 	for (i = 0; i < ORDER; i++)
 	{
-		float before[ORDER], k = r[i + 1];
+		float k = r[i + 1];
 		for (j = 0; j < i; j++)
 			k += a[j] * r[i - j];
 		k = -k / error;
@@ -270,10 +280,7 @@ static void analyse(const float *speech, float *angles)
 			k = 0.998f;
 		if (k < -0.998f)
 			k = -0.998f;
-		memcpy(before, a, sizeof(float) * (size_t)i);
-		for (j = 0; j < i; j++)
-			a[j] = before[j] + k * before[i - 1 - j];
-		a[i] = k;
+		add_reflection(a, i, k);
 		error *= 1.0f - k * k;
 		angles[i] = asinf(k);
 	}
@@ -285,13 +292,13 @@ static float expected_angle(const float *last, int i)
 	return angle_mean[i] + angle_carry * (last[i] - angle_mean[i]);
 }
 
-static float coded_angle(const float *last, int i, int index)
+static float angle_from_index(const float *last, int i, int index)
 {
 	float value = expected_angle(last, i) + angle_step[i] * ((float)index - 0.5f * (float)((1 << angle_bits[i]) - 1));
 	return value > angle_most ? angle_most : value < -angle_most ? -angle_most : value;
 }
 
-static int code_angle(const float *last, int i, float value)
+static int index_from_angle(const float *last, int i, float value)
 {
 	int most = (1 << angle_bits[i]) - 1;
 	int index = (int)floorf((value - expected_angle(last, i)) / angle_step[i] + 0.5f * (float)most + 0.5f);
@@ -308,6 +315,7 @@ struct half_frame
 	float one[PART];                                 /* how one sample of excitation sounds, weighted */
 	int lag, pitch_index;                            /* the pitch period, and the share of the sound one period ago */
 	float pitch[PART], pitch_heard[PART];            /* that sound, and how it is heard */
+	float target_pitch, pitch_energy;                /* dot products for the chosen pitch, with 1 added to the energy */
 	int shape_index, sign, gain_index;
 	float shape[PART], shape_heard[PART];
 };
@@ -377,17 +385,19 @@ static void hear(const struct half_frame *half, const float *excitation, float *
    target, favoring shorter periods, and the share of it that would be right alone */
 static void choose_pitch(const struct port_voice_encoder *encoder, struct half_frame *half, int low, int high)
 {
-	float heard[PART], best = -1.0f, with, energy;
+	float heard[PART], best = -1.0f;
 	int lag, i;
 	if (low < LAG_MIN)
 		low = LAG_MIN;
 	if (high > LAG_MAX)
 		high = LAG_MAX;
 	half->lag = low;
+	half->target_pitch = 0.0f;
+	half->pitch_energy = 1.0f;
 	memset(half->pitch_heard, 0, sizeof(half->pitch_heard));
 	for (lag = low; lag <= high; lag++)
 	{
-		float score;
+		float target_pitch, pitch_energy, score;
 		if (lag > low && lag > PART)
 		{
 			/* one sample more of history in front of the last lag's */
@@ -401,24 +411,24 @@ static void choose_pitch(const struct port_voice_encoder *encoder, struct half_f
 			pitch_part(encoder->excitation, lag, half->pitch);
 			hear(half, half->pitch, heard);
 		}
-		with = dot(half->target, heard, PART);
-		energy = dot(heard, heard, PART) + 1.0f;
-		score = with > 0.0f ? with * with / energy : 0.0f;
+		target_pitch = dot(half->target, heard, PART);
+		pitch_energy = dot(heard, heard, PART) + 1.0f;
+		score = target_pitch > 0.0f ? target_pitch * target_pitch / pitch_energy : 0.0f;
 		if (score > best * 1.04f)
 		{
 			best = score;
 			half->lag = lag;
+			half->target_pitch = target_pitch;
+			half->pitch_energy = pitch_energy;
 			memcpy(half->pitch_heard, heard, sizeof(half->pitch_heard));
 		}
 	}
 	pitch_part(encoder->excitation, half->lag, half->pitch);
 
-	with = dot(half->target, half->pitch_heard, PART);
-	energy = dot(half->pitch_heard, half->pitch_heard, PART) + 1.0f;
 	half->pitch_index = 0;
 	for (i = 1; i < 8; i++)
 	{
-		if (with > 0.5f * (pitch_gains[i] + pitch_gains[i - 1]) * energy)
+		if (half->target_pitch > 0.5f * (pitch_gains[i] + pitch_gains[i - 1]) * half->pitch_energy)
 			half->pitch_index = i;
 	}
 }
@@ -429,33 +439,31 @@ static void choose_pitch(const struct port_voice_encoder *encoder, struct half_f
 static void choose_shape(struct half_frame *half)
 {
 	float shape[PART], heard[PART], best = -1.0f;
-	float pitch_with = dot(half->target, half->pitch_heard, PART);
-	float pitch_energy = dot(half->pitch_heard, half->pitch_heard, PART) + 1.0f;
 	int index;
 	half->shape_index = half->sign = 0;
 	memset(half->shape, 0, sizeof(half->shape));
 	memset(half->shape_heard, 0, sizeof(half->shape_heard));
 	for (index = 0; index < SHAPES; index++)
 	{
-		float with, energy, across, score;
+		float target_shape, energy, pitch_shape, score;
 		shape_samples(index, half->lag, pitch_gains[half->pitch_index], shape);
 		hear(half, shape, heard);
-		with = dot(half->target, heard, PART);
-		across = dot(half->pitch_heard, heard, PART);
+		target_shape = dot(half->target, heard, PART);
+		pitch_shape = dot(half->pitch_heard, heard, PART);
 		energy = dot(heard, heard, PART) + 1.0e-3f;
 		if (half->pitch_index)
 		{
-			with -= across * pitch_with / pitch_energy;
-			energy -= across * across / pitch_energy;
+			target_shape -= pitch_shape * half->target_pitch / half->pitch_energy;
+			energy -= pitch_shape * pitch_shape / half->pitch_energy;
 			if (energy < 1.0e-3f)
 				energy = 1.0e-3f;
 		}
-		score = with * with / energy;
+		score = target_shape * target_shape / energy;
 		if (score > best)
 		{
 			best = score;
 			half->shape_index = index;
-			half->sign = with < 0.0f;
+			half->sign = target_shape < 0.0f;
 			memcpy(half->shape, shape, sizeof(half->shape));
 			memcpy(half->shape_heard, heard, sizeof(half->shape_heard));
 		}
@@ -466,8 +474,8 @@ static void choose_shape(struct half_frame *half)
    was made with that pitch share in it, so that one stays */
 static void choose_gain(struct half_frame *half, int low, int high)
 {
-	float with = dot(half->target, half->shape_heard, PART) * (half->sign ? -1.0f : 1.0f);
-	float across = dot(half->pitch_heard, half->shape_heard, PART) * (half->sign ? -1.0f : 1.0f);
+	float target_shape = dot(half->target, half->shape_heard, PART) * (half->sign ? -1.0f : 1.0f);
+	float pitch_shape = dot(half->pitch_heard, half->shape_heard, PART) * (half->sign ? -1.0f : 1.0f);
 	float energy = dot(half->shape_heard, half->shape_heard, PART), best = 0.0f;
 	int i;
 	if (low < 0)
@@ -476,7 +484,7 @@ static void choose_gain(struct half_frame *half, int low, int high)
 	for (i = low; i <= high && i <= 31; i++)
 	{
 		float gain = shape_gain_of(i);
-		float distance = gain * gain * energy - 2.0f * gain * (with - pitch_gains[half->pitch_index] * across);
+		float distance = gain * gain * energy - 2.0f * gain * (target_shape - pitch_gains[half->pitch_index] * pitch_shape);
 		if (i == low || distance < best)
 		{
 			best = distance;
@@ -491,9 +499,7 @@ static void follow_far_end(struct port_voice_encoder *encoder, const struct half
 	float pitch = pitch_gains[half->pitch_index], gain = shape_gain_of(half->gain_index) * (half->sign ? -1.0f : 1.0f);
 	float excitation[PART], made[PART], memory[ORDER];
 	int i;
-	for (i = 0; i < PART; i++)
-		excitation[i] = pitch * half->pitch[i] + gain * half->shape[i];
-	push_history(encoder->excitation, excitation);
+	mix_excitation(encoder->excitation, excitation, half->pitch, pitch, half->shape, gain);
 	/* the error's own filter: the residual less the excitation */
 	for (i = 0; i < PART; i++)
 		made[i] = half->residual[i] - excitation[i];
@@ -514,9 +520,9 @@ void port_voice_encode(struct port_voice_encoder *encoder, const short *samples,
 	analyse(encoder->speech, open);
 	for (i = 0; i < ORDER; i++)
 	{
-		int index = code_angle(encoder->angles, i, open[i]);
+		int index = index_from_angle(encoder->angles, i, open[i]);
 		put_bits(frame, &at, (unsigned int)index, angle_bits[i]);
-		coded[i] = coded_angle(encoder->angles, i, index);
+		coded[i] = angle_from_index(encoder->angles, i, index);
 		between[i] = 0.5f * (encoder->angles[i] + coded[i]);
 	}
 
@@ -756,13 +762,10 @@ static void make_half(struct port_voice_decoder *decoder, const float *angles, i
 {
 	float a[ORDER], part[PART], shape[PART], excitation[PART];
 	float gain = coded_shape & 1 ? -decoder->shape_gain : decoder->shape_gain;
-	int i;
 	predictor_of(angles, a);
 	pitch_part(decoder->excitation, decoder->lag, part);
 	shape_samples(coded_shape >> 1, decoder->lag, decoder->pitch_gain, shape);
-	for (i = 0; i < PART; i++)
-		excitation[i] = decoder->pitch_gain * part[i] + gain * shape[i];
-	push_history(decoder->excitation, excitation);
+	mix_excitation(decoder->excitation, excitation, part, decoder->pitch_gain, shape, gain);
 	if (!sound_of(decoder, a, excitation, samples))
 	{
 		port_voice_decoder_start(decoder);
@@ -777,7 +780,7 @@ void port_voice_decode(struct port_voice_decoder *decoder, const unsigned char *
 	decoder->lost = frame ? 0 : decoder->lost + 1;
 	for (i = 0; i < ORDER; i++)
 	{
-		coded[i] = frame ? coded_angle(decoder->angles, i, (int)get_bits(frame, &at, angle_bits[i])) : decoder->angles[i];
+		coded[i] = frame ? angle_from_index(decoder->angles, i, (int)get_bits(frame, &at, angle_bits[i])) : decoder->angles[i];
 		between[i] = 0.5f * (decoder->angles[i] + coded[i]);
 	}
 	for (second = 0; second < 2; second++)
