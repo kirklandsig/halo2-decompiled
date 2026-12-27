@@ -41,20 +41,21 @@ struct s_havok_filtered_shape_chain
 	long part;
 	long placement; // Address of the body's placement.
 	s_havok_filtered_shape_chain const *parent;
-	char unknown10[0xc];
+	char sweep_box_index_id_and_type[0xc];
 	long collision_filter;
 };
 
 // Returns the filter key of one part of a shape. The first collection above the part supplies it for the
 // part's own shape key, whatever links lie between them. Without a collection the key is zero.
-// The part must have a parent. The query starts with the dispatcher pointer.
+// The part must have a parent. The query starts with a pointer to the dispatcher, which groups shapes by type.
 // Bit 2 of a type mask means the shape can act as a collection.
-__forceinline long havok_mask_filter_part_key(s_havok_collision_dispatcher const *const *kinds, s_havok_filtered_shape_chain const *chain)
+__forceinline long havok_mask_filter_part_key(s_havok_collision_dispatcher const *const *dispatcher_address,
+	s_havok_filtered_shape_chain const *chain)
 {
 	s_havok_filtered_shape_chain const *link = chain->parent;
 	do
 	{
-		if ((bool)(((*kinds)->type_mask[link->object->shape_kind()] >> _havok_shape_type_collection) & 1))
+		if ((bool)(((*dispatcher_address)->type_mask[link->object->shape_kind()] >> _havok_shape_type_collection) & 1))
 		{
 			c_havok_filtered_collection const *const object = link->object;
 			long const part = chain->part;
@@ -114,7 +115,7 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_bodies(void const 
 // A whole shape uses the root's filter key. For a part, the first ancestor collection looks up
 // the part's filter key from its shape key. Without such a collection, the filter key is zero.
 // @retail 0x2dfa20
-hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_collision_dispatcher const *const *kinds,
+hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_collision_dispatcher const *const *dispatcher_address,
 	s_havok_filtered_shape_chain const *chain, long other_body, c_havok_filtered_collection const *other, long child_shape_key)
 {
 	long const other_key = other->get_child_collision_filter(child_shape_key);
@@ -130,7 +131,7 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_coll
 	}
 	else
 	{
-		filter_key = havok_mask_filter_part_key(kinds, chain);
+		filter_key = havok_mask_filter_part_key(dispatcher_address, chain);
 	}
 	return test(filter_key, other_key);
 }

@@ -47,9 +47,9 @@ void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair c
 	s_havok_contact_operation_cursors *output);
 
 /* Schedules a callback for the solver and returns space for the caller to fill in its arguments.
-   The eight-byte header and payload_bytes together must fit in 255 bytes. input is unused. */
+   The eight-byte header and payload_bytes together must fit in 255 bytes. unused_input is ignored. */
 void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long payload_bytes,
-	void const *input, s_havok_contact_operation_cursors *output);
+	void const *unused_input, s_havok_contact_operation_cursors *output);
 
 /* Returns the world pose of either body of a joint. */
 static __forceinline c_query_transform const *havok_constraint_get_body_transform(void const *body)

@@ -24,7 +24,8 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 	{
 		s_havok_rotation_matrix frame;
 
-		frame.havok_rotation_multiply((hkRotation const *)havok_constraint_get_body_transform(first),
+		// The transform's three axes and the joint's relative rotation each hold the three columns of an hkRotation.
+		frame.havok_rotation_multiply((hkRotation const *)havok_constraint_get_body_transform(first)->axes,
 			(hkRotation const *)relative_rotation);
 		s_havok_angular_alignment_input angular;
 		angular.error_a = frame.columns.m_col0.m_quad;

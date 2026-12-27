@@ -163,16 +163,18 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 // Both entry points advance the pose from the prescribed velocities. Only read_state
 // advances the solver cursor. The calculation expands in both places to match the original's code.
 // Component 3 is the angular sweep distance in the previous centre and the sweep fraction in the world centre.
+#define k_havok_angular_sweep_lane 3
+#define k_havok_sweep_fraction_lane 3
 #define HAVOK_KEYFRAMED_INTEGRATE_POSE \
 	previous_centre_and_sweep = world_centre_and_fraction; \
 	havok_motion_as_vector(world_centre_and_fraction).add_mul( \
 		havok_motion_broadcast_scalar(step->delta_time), world_linear_velocity); \
 	/* Write through the vector accessor to match the original's code. */ \
-	havok_motion_as_vector(previous_centre_and_sweep)(3) = PORT_UNROUNDED(sweep_radius) * step->delta_time \
+	havok_motion_as_vector(previous_centre_and_sweep)(k_havok_angular_sweep_lane) = PORT_UNROUNDED(sweep_radius) * step->delta_time \
 		* havok_motion_as_vector(world_angular_velocity).xyz_length(); \
 	{ \
 		c_havok_rotation_quaternion omega, product; \
-		havok_motion_as_vector(omega.vector).set_mul(havok_motion_broadcast_scalar(0.5f), world_angular_velocity); \
+		havok_motion_as_vector(omega.vector).set_mul(havok_motion_broadcast_scalar(k_havok_motion_half_step), world_angular_velocity); \
 		omega.vector = _mm_and_ps(omega.vector, *(__m128 const *)g_havok_motion_xyz_mask); \
 		product.havok_quaternion_multiply(omega, *(c_havok_rotation_quaternion const *)&rotation); \
 		rotation = _mm_add_ps(rotation, _mm_mul_ps(havok_motion_broadcast_scalar(step->delta_time), product.vector)); \
@@ -186,7 +188,7 @@ void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 con
 		transform_translation = _mm_sub_ps(world_centre_and_fraction, rotated.v); \
 	} \
 	/* Write through the vector accessor to match the original's code. */ \
-	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
+	havok_motion_as_vector(world_centre_and_fraction)(k_havok_sweep_fraction_lane) = 1.0f;
 
 // Advances the body by one step at the prescribed velocities.
 // @retail 0x3195d0

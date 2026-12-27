@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The physics world merges new overlaps into a list sorted by both object IDs. Each new pair can
-// wake an island (a group of interacting bodies), queue an island merge and acquire a collision agent.
+// wake an island (a group of interacting bodies), queue an island merge and acquire a collision agent
+// that finds contacts between the two shapes.
 // All of it happens in havok_island_add_pair at the end of this file. It reads the old list at cursor and
 // writes the merged list at out. The records above it show just the fields that it needs.
 
@@ -15,8 +16,6 @@ enum
 	k_invalid_island_index = -1,
 	k_first_contact_search_disabled = -1
 };
-
-#define k_island_merger_offset 0x1c
 
 // The start of a shape's virtual table. The merge asks only for the shape's type (e_havok_shape_type).
 class c_havok_pair_dispatch_shape
@@ -43,22 +42,20 @@ public:
 	virtual long type() { return 0; }
 };
 
-struct s_havok_overlap_island_state
+// The pair listener follows the solver totals, as in c_havok_simulation_island.
+struct s_havok_overlap_island_state : c_havok_island_solver_usage, c_havok_overlap_pair_merger
 {
-	char unknown0[0x24];
-	long index;
-	char unknown28;
-	bool is_awake;
-	char unknown2a[0x30 - 0x2a];
-	bool can_add_pairs_directly;
 };
+CHECK_OFFSET(s_havok_overlap_island_state, index, 0x24);
+CHECK_OFFSET(s_havok_overlap_island_state, is_awake, 0x29);
+CHECK_OFFSET(s_havok_overlap_island_state, can_add_pairs_directly, 0x30);
 
 struct s_havok_overlap_pair_entity
 {
-	char unknown0[0x3c];
+	char entity_fields_before_motion[0x3c];
 	c_havok_pair_motion_type *motion;
 	bool fixed;
-	char unknown41[0x44 - 0x41];
+	char bytes_before_island[0x44 - 0x41];
 	s_havok_overlap_island_state *island;
 	signed char response_type; // Collision response type. It selects the contact manager factory.
 };
@@ -66,7 +63,7 @@ struct s_havok_overlap_pair_entity
 struct s_havok_overlap_shape_link
 {
 	c_havok_pair_dispatch_shape *shape;
-	char unknown4[0x10 - 4];
+	char key_placement_and_parent[0x10 - 4];
 };
 
 // The pair list points to the sort key inside each collidable object.
@@ -74,7 +71,7 @@ struct s_havok_overlap_sort_key
 {
 	long sweep_box_index;
 	unsigned long id;
-	char unknown8[0x10 - 8];
+	char type_and_collision_filter[0x10 - 8];
 };
 
 struct s_havok_overlap_collidable : s_havok_overlap_shape_link, s_havok_overlap_sort_key
@@ -135,7 +132,7 @@ public:
 
 struct s_havok_pair_filter_world
 {
-	char unknown0[0x250];
+	char world_fields_before_filter[0x250];
 	c_havok_overlap_pair_filter *filter;
 };
 
@@ -220,8 +217,9 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	// can accept pairs directly.
 	if (first->island != second->island)
 	{
-		s_havok_overlap_island_state *const current_island = (s_havok_overlap_island_state *)((char *)this - k_island_merger_offset);
+		s_havok_overlap_island_state *const current_island = static_cast<s_havok_overlap_island_state *>(this);
 		s_havok_overlap_island_state *island = first->island == current_island ? second->island : first->island;
+		// Activation and queuing use separate views of the same island.
 		if (island->index != k_invalid_island_index && !island->is_awake)
 		{
 			((hkWorld *)world)->havok_world_activate_island((c_havok_body_group *)island);

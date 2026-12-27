@@ -39,7 +39,7 @@ struct s_havok_event_listener_array
    The world's own contact listeners are separate, at offset 0xb4. */
 struct s_havok_event_listener_groups
 {
-	char unknown0[0x3c];
+	char fields_before_listener_groups[0x3c];
 	s_havok_event_listener_array action_listeners;
 	s_havok_event_listener_array entity_listeners;
 	s_havok_event_listener_array volume_listeners;

@@ -24,7 +24,7 @@ enum
 class c_havok_indexed_island_constraint;
 struct s_havok_block_header;
 
-/* Return the block using the size recorded before island construction. */
+/* Releases the island's block to the allocator using the size recorded before construction. */
 void __cdecl havok_simulation_island_free_block(s_havok_block_header *island);
 
 /* A byte in the island state. */
@@ -169,7 +169,8 @@ public:
 	long result_count;
 };
 
-/* The world owns the island. Its broad phase listener merges and removes overlapping pairs. */
+/* The world owns the island. Its broad phase listener tracks box overlaps,
+   merging new pairs and removing those that have separated. */
 class c_havok_simulation_island : public c_havok_island_solver_usage, public c_havok_broadphase_pair_listener
 {
 public:
@@ -257,9 +258,14 @@ class c_havok_overlap_pair_merger
 public:
 	long pair_listener_vtable;
 	s_havok_pair_filter_world *world;
-	char unknown8[0x50 - 8];
+	long index;
+	bool dirty;
+	bool is_awake;
+	char sleep_state[0x14 - 0xe];
+	bool can_add_pairs_directly;
+	char fields_before_agent_count[0x50 - 0x15];
 	long old_record_count; // The size of the island's agents.
-	char unknown54[0x7c - 0x54];
+	char agent_capacity_and_pair_queues[0x7c - 0x54];
 	// The island's pair_dispatch_state.
 	s_havok_pair_collision_input *collision_input;
 	s_havok_sorted_pair_record *cursor;
@@ -289,13 +295,13 @@ struct s_havok_pair_agent_list
 class c_havok_island_pair_cache
 {
 public:
-	char unknown0[0xc];
+	char listener_world_and_index[0xc];
 	bool dirty;
-	char unknownd[0x4c - 0xd];
+	char fields_before_agents[0x4c - 0xd];
 	s_havok_pair_agent_list records; // The island's agents.
-	char unknown54[0x58 - 0x54];
+	char agent_capacity_and_flags[0x58 - 0x54];
 	s_havok_pending_pair_list pairs; // The island's deferred_pairs.
-	char unknown60[0x80 - 0x60];
+	char pair_capacity_queues_and_collision_input[0x80 - 0x60];
 	s_havok_pair_agent_record *next;
 	s_havok_pair_agent_record *end;
 	s_havok_pair_agent_record *written;
@@ -303,6 +309,7 @@ public:
 	void havok_island_remove_pair(s_havok_cached_pair_key const *pair);
 };
 
+CHECK_OFFSET(c_havok_overlap_pair_merger, old_record_count, 0x50);
 CHECK_OFFSET(c_havok_overlap_pair_merger, cursor, 0x80);
 CHECK_OFFSET(c_havok_island_pair_cache, dirty, 0xc);
 CHECK_OFFSET(c_havok_island_pair_cache, next, 0x80);
@@ -320,14 +327,14 @@ public:
 	virtual void subtract_constraint_usage(c_havok_indexed_island_constraint *constraint, s_havok_constraint_info *amount) {}
 	virtual void add_motion_state_bytes(long change) {}
 
-	char unknown4[0x24 - 4];
+	char reference_fields_through_world[0x24 - 4];
 	long index; // The whole island calls it list_index.
 	bool dirty;
 	bool active; // The whole island calls it is_awake.
-	char unknown2a[0x3c - 0x2a];
+	char sleep_and_sweep_state[0x3c - 0x2a];
 	c_havok_indexed_island_entity_view **entities;
 	int entity_count;
-	char unknown44[0x14];
+	char body_capacity_storage_and_actions[0x14];
 
 	void havok_island_remove_entity(c_havok_indexed_island_entity_view *entity);
 };
@@ -369,14 +376,14 @@ public:
 	virtual void subtract_constraint_usage_slot() {}
 	virtual void add_motion_state_bytes(long motion_state_bytes) {}
 
-	char unknown4[0x29 - 4];
+	char reference_fields_through_dirty[0x29 - 4];
 	bool active; // The whole island calls it is_awake.
-	char unknown2a[0x3c - 0x2a];
+	char sleep_and_sweep_state[0x3c - 0x2a];
 	s_havok_island_entity_array bodies;
-	char unknown48[0x4c - 0x48];
+	char inline_body_storage[0x4c - 0x48];
 	s_havok_island_action_array actions;
 	s_havok_island_constraint_array constraints;
-	char unknown64[0x74 - 0x64];
+	char constraint_storage_and_agents[0x74 - 0x64];
 	s_havok_island_pair_array pairs; // The island's deferred_pairs.
 
 	void havok_island_queue_pair(s_havok_overlap_pair const *pair);
@@ -398,7 +405,7 @@ struct s_havok_ordered_island_actions
 {
 	s_havok_detachable_island_action **data;
 	long size;
-	long capacity;
+	long capacity_and_flags;
 
 	int index_of(s_havok_detachable_island_action const *entry) const
 	{
@@ -426,9 +433,9 @@ struct s_havok_ordered_island_actions
 class c_havok_island_action_remover
 {
 public:
-	char unknown0[0x28];
+	char fields_before_dirty[0x28];
 	bool dirty;
-	char unknown29[0x23];
+	char fields_before_actions[0x23];
 	s_havok_ordered_island_actions entries; // The island's actions.
 
 	void havok_island_remove_action(s_havok_detachable_island_action *entry);

@@ -27,16 +27,16 @@ void havok_scenery_map_allocate(void)
 // A short view of s_scenery_placement in scenery.cpp.
 struct s_scenery_mapping_placement
 {
-	byte unknown00[0x58];
+	byte placement_fields_before_mapping[0x58];
 	short mapping_index; // One-based. Zero leaves the object out of the table.
-	byte unknown5a[2];
+	word multiplayer_flags;
 };
 CHECK_SIZE(s_scenery_mapping_placement, sizeof(s_scenario_object_placement));
 
 // A short view of the scenario, for its scenery placements.
 struct s_scenery_mapping_scenario
 {
-	byte unknown00[0x54];
+	byte scenario_fields_before_placements[0x54];
 	s_scenery_mapping_placement *placements;
 };
 
@@ -55,7 +55,7 @@ void havok_scenery_map_rebuild()
 		long index = data_next_absolute_index_inlined(data, previous_slot + 1);
 		if (index == NONE) return;
 		s_object_header_datum *header = (s_object_header_datum *)(data->data + data->size * index);
-		long object_index = (header->identifier << 16) | index;
+		long object_index = (header->identifier << k_record_pool_salt_shift) | index;
 		previous_slot = index;
 		if (header->cluster_index != NONE && ((1 << header->type) & k_object_scenery_flag) && !(header->flags & k_object_header_pending_deletion))
 		{
@@ -66,6 +66,7 @@ void havok_scenery_map_rebuild()
 			{
 				s_scenery_mapping_placement *placement =
 					&((s_scenery_mapping_scenario *)g_scenario)->placements[object->scenario_placement_index];
+				// The spawn test reads the fields common to all scenario placements.
 				if (object_placement_can_spawn_here((const s_scenario_object_placement *)placement, true))
 				{
 					long mapping_index = placement->mapping_index - 1;

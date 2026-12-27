@@ -189,7 +189,9 @@ public:
 	// A failed link leaves the new vertex and the allocated face slots in the hull.
 	int havok_hull_expand_with_vertex(long horizon_edge_count, s_havok_hull_half_edge *horizon,
 		__m128 const *position);
-	int havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused,
+	// Links the new faces around the apex and returns zero if the loop closes.
+	// The caller passes the edge count in a pointer slot. The loop uses new_faces->count.
+	int havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused_horizon_edge_count,
 		s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex);
 };
 

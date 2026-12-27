@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// A box sweep follows a tree of cells encoded as a stream of commands.
+// A box sweep traces the path of a box center through a tree of cells encoded as a stream of commands.
 // The grid uses fixed-point coordinates, with 65536 steps per root cell unit.
-// The box half extents widen each cell along the path. At each eligible leaf,
+// The box half extents widen each cell along the path. At each eligible leaf (a cell with a shape key),
 // the moving shape and the leaf shape select the collision test.
 // Nearly all of the file is one function, havok_grid_walk_sweep_cells, a loop over the commands. Its cases meet at
 // four labels: split chooses between two children, bounds clips the path to a cell, record_value
@@ -15,7 +15,7 @@
 
 #include "havok_tree_commands.h"
 
-static __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+static __declspec(align(16)) const float g_havok_interpolation_ones[k_havok_matrix_lane_count] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 // The fourth component of the origin gives the number of fixed-point units per world unit.
 struct s_havok_sweep_grid_basis
@@ -66,8 +66,8 @@ public:
 
 struct s_havok_sweep_tree_shape
 {
-	char unknown0[0xc];
-	c_havok_sweep_collection *shape;
+	char reference_header_and_user_value[0xc];
+	c_havok_sweep_collection *collection;
 };
 
 // Each leaf inherits its placement from the target body.
@@ -85,7 +85,7 @@ class c_havok_sweep_leaf_filter
 {
 public:
 	virtual s_havok_sweep_filter_result accepts(s_havok_grid_cast_input *cast_input, void const *swept, s_havok_sweep_target_body const *body,
-		c_havok_sweep_collection *shape, long key) = 0;
+		c_havok_sweep_collection *collection, long key) = 0;
 };
 
 struct s_havok_sweep_leaf_body
@@ -156,6 +156,7 @@ __forceinline __m128 havok_grid_broadcast_scalar(float const &value)
 
 __forceinline __m128 havok_grid_interpolate_endpoints(__m128 from, __m128 to, float fraction)
 {
+	// The aligned array supplies four ones for the complementary weight.
 	__m128 const weight = havok_grid_broadcast_scalar(fraction);
 	return _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, weight), from), _mm_mul_ps(weight, to));
 }
@@ -470,6 +471,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 					// The adjacent vectors are start and end. For increasing coordinates, clip end
 					// at the high limit and start at the low limit. For decreasing coordinates,
 					// flip exchanges those choices. The high limit uses 1 - flip and the low limit uses flip.
+					// Indexing both stores keeps the original instruction sequence.
 					(&((s_havok_segment *)segment)->start)[1 - flip] =
 						havok_grid_interpolate_endpoints(start, end, start_minus_high / (start_minus_high - end_minus_high));
 				}
@@ -502,6 +504,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			corner.m128_f32[0] = (float)commands[1];
 			corner.m128_f32[1] = (float)commands[2];
 			corner.m128_f32[2] = (float)commands[3];
+			// The corner shifts only the three spatial coordinates.
 			corner.m128_f32[3] = 0.0f;
 			float const factor = (float)(1 << code);
 			__m128 const factor4 = havok_grid_broadcast_scalar(factor);
@@ -641,13 +644,13 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 reached:
 	{
 		key += walk->key_base;
-		c_havok_sweep_collection *shape = input->tree_body->holder->shape;
-		if (!input->cast->filter->accepts(input->cast, input->swept_body, input->tree_body, shape, key).value)
+		c_havok_sweep_collection *collection = input->tree_body->holder->collection;
+		if (!input->cast->filter->accepts(input->cast, input->swept_body, input->tree_body, collection, key).value)
 		{
 			return;
 		}
 		char buffer[k_havok_leaf_shape_buffer_size];
-		c_havok_sweep_leaf *leaf = shape->leaf_at_key(key, buffer);
+		c_havok_sweep_leaf *leaf = collection->leaf_at_key(key, buffer);
 		s_havok_sweep_leaf_body leaf_body;
 		s_havok_sweep_target_body const *body = input->tree_body;
 		leaf_body.body = body;

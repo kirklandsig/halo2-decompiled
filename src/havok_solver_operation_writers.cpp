@@ -11,8 +11,8 @@
 
 #define k_havok_operation_size_shift 8
 
-// This view of s_havok_constraint_operation_header takes the results and the bodies as the numbers that the
-// writers get.
+// Each writer views the operation cursor as the record it is about to append.
+// This view of s_havok_constraint_operation_header holds the result and body addresses as words.
 struct s_havok_joint_operation_header
 {
 	unsigned long opcode;
@@ -61,7 +61,7 @@ void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair c
 // The entire record, including the eight-byte header, must fit in 255 bytes.
 // @retail 0x320290
 void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long payload_bytes,
-	void const *input, s_havok_contact_operation_cursors *output)
+	void const *unused_input, s_havok_contact_operation_cursors *output)
 {
 	s_havok_callback_operation *ops = (s_havok_callback_operation *)output->ops;
 	ops->opcode = ((payload_bytes + (long)offsetof(s_havok_callback_operation, data)) << k_havok_operation_size_shift) | k_havok_callback_opcode;

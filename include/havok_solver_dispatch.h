@@ -1,5 +1,6 @@
-/* The physics solver takes the bodies of one island, the rows that describe their joints and contacts, and a stream of
-   operations that tell how to use the rows. It changes the velocities of the bodies so that they fit the rows.
+/* The physics solver adjusts the velocities of one island, a group of bodies simulated together.
+   Each row describes a joint or contact along one direction. A stream of operations tells the solver
+   how to use the rows.
    Start with havok_solver_execute_constraints below for the solver's inputs and results.
    In havok_island_integration.cpp, havok_island_integrate calls havok_island_solve_constraints
    when the island has constraints. */
@@ -34,9 +35,10 @@ struct s_havok_solver_step
 struct s_havok_solver_velocity_accumulator
 {
 	signed char kind;
-	/* The motion writes 11 bytes of metadata, then axes_already_local and three more bytes.
-	   The row builders use the flag to decide whether to rotate a constraint axis. */
-	unsigned char unknown01[15];
+	unsigned char metadata[11];
+	/* A set flag lets the row builders use a constraint axis without rotating it. */
+	unsigned char axes_already_local;
+	unsigned char padding_before_velocities[3];
 	__m128 linear; /* The velocity of the centre, in the world's coordinates. */
 	__m128 angular; /* The turning, in the coordinates that the rows are in. */
 	__m128 inverse_inertia; /* The fourth component is the inverse mass. */
@@ -85,6 +87,7 @@ struct s_havok_angular_row_cursor : s_havok_angular_jacobian_row
 long __cdecl havok_solver_execute_constraints(s_havok_solver_step *step, unsigned char *operations,
 	s_havok_solver_velocity_accumulator *bodies, float *impulses);
 
+CHECK_OFFSET(s_havok_solver_velocity_accumulator, axes_already_local, 0xc);
 CHECK_OFFSET(s_havok_solver_velocity_accumulator, accumulated_linear, 0x40);
 CHECK_SIZE(s_havok_solver_velocity_accumulator, k_havok_solver_body_size);
 CHECK_OFFSET(s_havok_solver_step, substep_time, 0x10);

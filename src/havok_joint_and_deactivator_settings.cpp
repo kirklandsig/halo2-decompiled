@@ -5,6 +5,7 @@
 // under strict or relaxed limits. Both tests, starting at havok_body_can_sleep_strict,
 // use the squared shape radius from update_radius_squared.
 #include "havok_joint_types.h"
+#include "havok_components.h"
 #include "havok_matrix_compare.h"
 #include "havok_motion_deactivator.h"
 #include "layout_checks.h"
@@ -313,22 +314,8 @@ s_havok_bool_result c_havok_prismatic::valid() const
 	return true;
 }
 
-// Both sleep tests read the orientation quaternion (four rotation components) and the body origin.
-// These records show just the fields they need. In havok_components.h, frame is hkRigidBody::m_motion.
-// Its m_rotation and m_transform.m_translation supply rotation and position.
-struct s_havok_deactivation_pose
-{
-	byte unknown00[0x30];
-	__m128 rotation;
-	byte unknown40[0x70];
-	__m128 position;
-};
-
-struct s_havok_deactivation_body
-{
-	byte unknown00[0x3c];
-	s_havok_deactivation_pose *frame;
-};
+CHECK_OFFSET(c_havok_body_motion_state, m_rotation, 0x30);
+CHECK_OFFSET(c_havok_body_motion_state, m_transform.m_translation, 0xb0);
 
 // Returns the sum of squares of all four quaternion components.
 static __forceinline float havok_vector_length_squared(__m128 delta)
@@ -342,21 +329,23 @@ static __forceinline float havok_vector_length_squared(__m128 delta)
 }
 
 // Returns true if the body's translation and rotation both fall below the strict sleep limits.
+// The deactivator receives a generic body pointer. Both tests compare the rigid body origin
+// and the orientation quaternion (four rotation components).
 // Both sleep tests scale the squared quaternion difference by the squared shape radius.
 // Each test updates its own reference pose only when the body fails it.
 // @retail 0x3144b0
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_strict(void *body)
 {
-	s_havok_deactivation_body *body_view = (s_havok_deactivation_body *)body;
-	__m128 position_delta = _mm_sub_ps(strict_position, body_view->frame->position);
+	hkRigidBody *body_view = (hkRigidBody *)body;
+	__m128 position_delta = _mm_sub_ps(strict_position, body_view->m_motion->m_transform.m_translation.m_quad);
 	float distance_squared = havok_vector_dot_xyz(position_delta, position_delta);
-	__m128 rotation = body_view->frame->rotation;
+	__m128 rotation = body_view->m_motion->m_rotation.m_quad;
 	float rotation_delta_squared = havok_vector_length_squared(_mm_sub_ps(strict_rotation, rotation));
 	if (distance_squared < strict_distance_limit * strict_distance_limit &&
 		rotation_delta_squared * radius_squared < strict_rotation_distance_limit * strict_rotation_distance_limit)
 		return true;
 	strict_rotation = rotation;
-	strict_position = body_view->frame->position;
+	strict_position = body_view->m_motion->m_transform.m_translation.m_quad;
 	return false;
 }
 
@@ -365,16 +354,16 @@ s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_stric
 // @retail 0x314580
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_relaxed(void *body)
 {
-	s_havok_deactivation_body *body_view = (s_havok_deactivation_body *)body;
-	__m128 position_delta = _mm_sub_ps(relaxed_position, body_view->frame->position);
+	hkRigidBody *body_view = (hkRigidBody *)body;
+	__m128 position_delta = _mm_sub_ps(relaxed_position, body_view->m_motion->m_transform.m_translation.m_quad);
 	float distance_squared = havok_vector_dot_xyz(position_delta, position_delta);
-	__m128 rotation = body_view->frame->rotation;
+	__m128 rotation = body_view->m_motion->m_rotation.m_quad;
 	float rotation_delta_squared = havok_vector_length_squared(_mm_sub_ps(relaxed_rotation, rotation));
 	if (distance_squared < relaxed_distance_limit * relaxed_distance_limit &&
 		rotation_delta_squared * radius_squared < relaxed_rotation_distance_limit * relaxed_rotation_distance_limit)
 		return true;
 	relaxed_rotation = rotation;
-	relaxed_position = body_view->frame->position;
+	relaxed_position = body_view->m_motion->m_transform.m_translation.m_quad;
 	return false;
 }
 

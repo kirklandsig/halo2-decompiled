@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // An island is a group of bodies that the physics solver advances together.
 // havok_world_merge_islands, near the end, transfers bodies, actions and constraints to the first island.
+// Actions run on bodies each step. Constraints include joints and contacts.
 // It merges sorted collision records by endpoint ID and appends overlaps awaiting the next
 // bounding box sweep. It combines solver storage totals and preserves pending split and recovery requests.
 #include "havok_growable_array.h"
@@ -8,9 +9,10 @@
 #include "havok_island_membership.h"
 #include "havok_components.h"
 
+// The pair points to the box index and object ID inside each body.
 struct s_havok_pair_body_id
 {
-	long unknown0;
+	long sweep_box_index;
 	unsigned long id;
 
 	unsigned long read_id() const { return id; }
@@ -147,21 +149,21 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 
 struct s_havok_merged_body
 {
-	char unknown0[0x44];
+	char fields_before_island[0x44];
 	c_havok_body_group_merge_view *island;
-	char unknown48[0x58 - 0x48];
+	char material_and_deactivator[0x58 - 0x48];
 	long index;
 };
 
 struct s_havok_merged_action
 {
-	char unknown0[0x10];
+	char action_fields_before_owner[0x10];
 	c_havok_body_group_merge_view *island;
 };
 
 struct s_havok_merged_constraint
 {
-	char unknown0[0x14];
+	char constraint_fields_before_owner[0x14];
 	c_havok_body_group_merge_view *island;
 };
 
@@ -184,25 +186,25 @@ public:
 	// The caller invokes the deleting destructor without a null check.
 	virtual void destroy(unsigned int flags) {}
 
-	long unknown4;
+	long size_and_reference_count;
 	long maximum_term_bytes;
 	long term_bytes;
 	long operation_bytes;
 	long motion_state_bytes;
 	long result_count;
-	char unknown1c[0x24 - 0x1c];
+	char pair_listener_and_world[0x24 - 0x1c];
 	long index;
 	char needs_split;
 	bool active;
-	char unknown2a[0x3c - 0x2a];
+	char sleep_and_sweep_state[0x3c - 0x2a];
 	s_havok_merged_bodies bodies;
-	char unknown48[0x4c - 0x48];
+	char inline_body_storage[0x4c - 0x48];
 	s_havok_merged_actions actions;
 	s_havok_merged_constraints constraints;
-	char unknown64[0x68 - 0x64];
+	char inline_constraint_storage[0x68 - 0x64];
 	s_havok_sorted_collision_pairs pairs;
 	s_havok_deferred_pairs deferred_pairs;
-	char unknown80[0xae - 0x80];
+	char pending_pairs_dispatch_and_cluster_state[0xae - 0x80];
 	bool needs_recovery;
 };
 CHECK_OFFSET(c_havok_body_group_merge_view, index, 0x24);
@@ -216,6 +218,7 @@ CHECK_OFFSET(c_havok_body_group_merge_view, bodies, 0x3c);
 // @retail 0x30f030
 void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *other_)
 {
+	// Activation uses the body group view of these same two islands.
 	c_havok_body_group_merge_view *island = (c_havok_body_group_merge_view *)island_;
 	c_havok_body_group_merge_view *other = (c_havok_body_group_merge_view *)other_;
 	if (island != other)
