@@ -85,6 +85,7 @@ s_cluster_marks_storage g_cluster_marks_storage;
 bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const *point, short portal_index, real radius)
 {
 	s_structure_portal const *portal = &bsp->portals[portal_index];
+	// The distance routine takes the same normal and distance together as a plane3f.
 	real distance = plane_distance_to_point((plane3f const *)&bsp->bsp->planes[portal->plane_index], point);
 
 	if (radius > (real)fabs(distance))
@@ -96,18 +97,18 @@ bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const
 		portal_radius = portal->radius + radius;
 		if (offset.j * offset.j + offset.i * offset.i + offset.k * offset.k < portal_radius * portal_radius)
 		{
-			plane3f const *structure_plane = (plane3f const *)&g_structure_bsp3d->planes[portal->plane_index];
-			short axis = vector3f_get_dominant_axis(&structure_plane->n);
-			bool positive = structure_plane->n.n[axis] > 0.0f;
+			s_bsp3d_plane const *structure_plane = &g_structure_bsp3d->planes[portal->plane_index];
+			short axis = vector3f_get_dominant_axis(&structure_plane->normal);
+			bool positive = structure_plane->normal.n[axis] > 0.0f;
 			point3f projected;
 			point2f point2d;
 			point2f vertices[k_portal_vertex_limit];
 			short i;
 
 			// Dropping the dominant axis gives the portal and the sphere section a common 2D plane.
-			projected.x = structure_plane->i * (0.0f - distance) + point->x;
-			projected.y = structure_plane->j * (0.0f - distance) + point->y;
-			projected.z = structure_plane->k * (0.0f - distance) + point->z;
+			projected.x = structure_plane->normal.i * (0.0f - distance) + point->x;
+			projected.y = structure_plane->normal.j * (0.0f - distance) + point->y;
+			projected.z = structure_plane->normal.k * (0.0f - distance) + point->z;
 			point2d.x = projected.n[g_projection_axis_order_table[axis * 2 + positive][0]];
 			point2d.y = projected.n[g_projection_axis_order_table[axis * 2 + positive][1]];
 			for (i = 0; i < portal->vertex_count; i++)

@@ -180,8 +180,8 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *fallback_sta
 		if (g_render_player_view_count > 1 || faded)
 		{
 			globals->single_view_strength = 0.0f;
-			globals->second_single_view_word = 0;
-			globals->first_single_view_word = 0;
+			globals->unknown_single_view_word_1 = 0;
+			globals->unknown_single_view_word_0 = 0;
 		}
 
 		if (globals->primary_fade_strength <= k_timed_effect_epsilon &&

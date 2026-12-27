@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Bipeds and vehicles share the unit object type. Its definition, g_object_type_unit at the end, connects the
    callbacks for creation, updates and removal. Start at unit_on_update for the work of each tick.
+   A tag stores the settings for a type of unit or weapon. A distributed client leaves decisions such as
+   damage and death to the host.
    To find a subject, search for one of these functions:
      controls and boost         unit_update_control_input
      triggers, zoom, selection  unit_update_weapon_control, unit_can_zoom, unit_find_next_weapon_slot
@@ -161,7 +163,7 @@ enum
 	_unit_input_main_dry_fire_bit = 30,
 	_unit_input_offhand_dry_fire_bit = 31,
 	k_driver_buttons = 0xffff,
-	k_gunner_extra_button = 0x20,
+	k_gunner_melee_button = 0x20, // melee_requested in s_player_action_buttons
 	k_unit_light_button = 4
 };
 #define k_weapon_buttons 0xffff0000
@@ -379,13 +381,6 @@ enum
 	k_multiplayer_side_override_variant = 2,
 	k_unit_callback_count = (offsetof(s_object_type_definition, type_hierarchy) -
 		offsetof(s_object_type_definition, initialize)) / sizeof(void *)
-};
-
-// The actor's current weapon can override the unit's melee damage.
-struct s_unit_weapon_melee_settings
-{
-	byte unknown00[0xc8];
-	long melee_damage_index;
 };
 
 // Only the low byte of the machine flags is tested on a melee hit.
@@ -699,6 +694,7 @@ void unit_revive(long unit_index)
 	object_refresh_cluster_record(unit_index);
 	object_garbage_update(unit_index, false, NONE);
 	object_restore_damage_state(unit_index);
+	// The bit setter clears holds_death_pose through the first word of s_unit_animation_control.
 	word_flags_set((word *)((byte *)unit + unit->animation_control_offset), _unit_death_pose_bit, false);
 	if ((1 << unit->object_type) & k_object_biped_flag)
 	{
@@ -1359,8 +1355,8 @@ bool unit_has_charging_or_charged_weapon(long unit_index)
 	for (long hand = 0; hand < k_unit_hand_count; hand++)
 	{
 		s_unit_record *holder = UNIT_GET(unit_index);
-		short index = holder->current_weapon_indices[hand];
-		long weapon_index = index != NONE ? holder->weapon_object_indices[index] : NONE;
+		short slot_index = holder->current_weapon_indices[hand];
+		long weapon_index = slot_index != NONE ? holder->weapon_object_indices[slot_index] : NONE;
 
 		if (weapon_index != NONE)
 		{
@@ -1499,14 +1495,14 @@ bool __stdcall unit_is_facing_along_direction(long object_index, vector3f const 
 
 	if (unit && unit->object_type == _object_kind_biped)
 	{
-		long action_name;
-		long name = NONE;
+		long set_name;
+		long mode_name = NONE;
 
-		unit_animation_get_current_names(object_index, &name, &action_name);
+		unit_animation_get_current_names(object_index, &mode_name, &set_name);
 		// The facing test reads only the byte containing its flag.
 		if (!(*(UNIT_DEFINITION_GET(unit) + offsetof(s_unit_definition, unit.flags) + k_unit_facing_flags_byte) & k_unit_blocks_facing_test))
 		{
-			if (name == _unit_mode_ignores_facing)
+			if (mode_name == _unit_mode_ignores_facing)
 			{
 				result = true;
 			}
@@ -2506,11 +2502,11 @@ void __stdcall unit_play_melee_impact_sounds(long unit_index, long definition_in
 	vector3f const *surface_normal)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
-	short index = unit->current_weapon_index;
+	short slot_index = unit->current_weapon_index;
 
-	if (index != NONE)
+	if (slot_index != NONE)
 	{
-		long weapon_index = unit->weapon_object_indices[index];
+		long weapon_index = unit->weapon_object_indices[slot_index];
 
 		if (weapon_index != NONE && weapon_is_melee_weapon(weapon_index))
 		{
@@ -3556,10 +3552,10 @@ have_reference:
 	case _aim_origin_barrel:
 	{
 		s_unit_record *holder = UNIT_GET(unit_index);
-		short index = holder->current_weapon_index;
+		short slot_index = holder->current_weapon_index;
 
-		if (index != NONE && holder->weapon_object_indices[index] != NONE &&
-			weapon_barrel_get_position(holder->weapon_object_indices[index], 0, point))
+		if (slot_index != NONE && holder->weapon_object_indices[slot_index] != NONE &&
+			weapon_barrel_get_position(holder->weapon_object_indices[slot_index], 0, point))
 		{
 			break;
 		}
@@ -3890,7 +3886,7 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *functio
 	else if (name == _unit_function_barrel_accumulator || name == _unit_function_weapon_output)
 	{
 		long weapon_name;
-		short index;
+		short slot_index;
 
 		if (name == _unit_function_weapon_output)
 		{
@@ -3900,10 +3896,10 @@ bool __stdcall unit_get_function_value(long unit_index, long name, real *functio
 		{
 			weapon_name = _unit_function_barrel_accumulator;
 		}
-		index = unit->current_weapon_index;
-		if (index != NONE && unit->weapon_object_indices[index] != NONE)
+		slot_index = unit->current_weapon_index;
+		if (slot_index != NONE && unit->weapon_object_indices[slot_index] != NONE)
 		{
-			found = weapon_get_function_value(unit->weapon_object_indices[index], weapon_name, function_value, active);
+			found = weapon_get_function_value(unit->weapon_object_indices[slot_index], weapon_name, function_value, active);
 		}
 	}
 	return found;
@@ -4965,8 +4961,9 @@ void unit_cause_area_damage(long unit_index, short type)
 		damage_definition_index = definition->unit.melee_damage.tag_index;
 		if (unit->actor_index != NONE)
 		{
-			s_unit_weapon_melee_settings *actor_weapon_settings =
-				(s_unit_weapon_melee_settings *)actor_get_current_weapon_settings(unit->actor_index);
+			// The actor's weapon settings can override the unit's melee damage.
+			s_character_weapon_settings *actor_weapon_settings =
+				(s_character_weapon_settings *)actor_get_current_weapon_settings(unit->actor_index);
 
 			if (actor_weapon_settings && actor_weapon_settings->melee_damage_index != NONE)
 			{
@@ -5345,7 +5342,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 				_string_id_default, 0.0f, false, k_animation_set_tries_default_set_flag);
 
 			// Each eye search reads the model tag separately to match the original's code.
-			long first_index = NONE;
+			long first_eye_node_index = NONE;
 			if (definition->object.model_tag_index != NONE)
 			{
 				s_model_tag_view const *model = (s_model_tag_view const *)g_tag_instances[definition->object.model_tag_index & k_tag_index_mask].bytes;
@@ -5354,13 +5351,13 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 				{
 					if (model->nodes[i].name == _unit_first_eye_node)
 					{
-						first_index = i;
+						first_eye_node_index = i;
 						break;
 					}
 				}
 			}
-			unit->first_eye_node_index = (char)first_index;
-			long second_index = NONE;
+			unit->first_eye_node_index = (char)first_eye_node_index;
+			long second_eye_node_index = NONE;
 			if (definition->object.model_tag_index != NONE)
 			{
 				s_model_tag_view const *model = (s_model_tag_view const *)g_tag_instances[definition->object.model_tag_index & k_tag_index_mask].bytes;
@@ -5369,12 +5366,12 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 				{
 					if (model->nodes[i].name == _unit_second_eye_node)
 					{
-						second_index = i;
+						second_eye_node_index = i;
 						break;
 					}
 				}
 			}
-			unit->second_eye_node_index = (char)second_index;
+			unit->second_eye_node_index = (char)second_eye_node_index;
 		}
 		else
 		{
@@ -5625,20 +5622,21 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 	{
 		return false;
 	}
-	word *state = (word *)((byte *)unit + unit->animation_control_offset);
+	s_unit_animation_control *state = (s_unit_animation_control *)((byte *)unit + unit->animation_control_offset);
 	if (played_indexed_animation)
 	{
 		object_blend_node_orientations(unit_index, k_damage_blend_seconds);
-		*state |= (long)k_playing_impulse;
+		state->playing_impulse = true;
 	}
 	if (reaction_type >= _unit_death_grounded)
 	{
 		// Delay the drop until the animation event, or choose a time in the middle half of the clip.
-		long first_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
-		long second_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_index);
+		long primary_weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index);
+		long offhand_weapon_index = unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->secondary_weapon_index);
 
-		if (played_indexed_animation && reaction_type != _unit_death_strong && (first_index == NONE || !weapon_cannot_be_put_away(first_index)) &&
-			(second_index == NONE || !weapon_cannot_be_put_away(second_index)))
+		if (played_indexed_animation && reaction_type != _unit_death_strong &&
+			(primary_weapon_index == NONE || !weapon_cannot_be_put_away(primary_weapon_index)) &&
+			(offhand_weapon_index == NONE || !weapon_cannot_be_put_away(offhand_weapon_index)))
 		{
 			real time = unit_animation_get_event_time(unit_index);
 
@@ -5656,13 +5654,14 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 		{
 			unit->weapon_drop_ticks = 0;
 		}
-		word_flags_set(state, _unit_hit_from_behind_bit, side == _unit_hit_back);
+		// The hit direction occupies an unnamed bit in the control's first word.
+		word_flags_set((word *)state, _unit_hit_from_behind_bit, side == _unit_hit_back);
 		// Freeze the last pose when no death animation could play.
 		if (!animated)
 		{
 			s_animation_state *animation = UNIT_ANIMATION_STATE(unit);
 			animation->flags |= k_animation_state_is_frozen_flag;
-			*state |= 1 << _unit_death_pose_bit;
+			state->holds_death_pose = true;
 			bool dies_unanimated = TEST_FIELD_BIT((definition->unit.flags >> _unit_destroy_without_death_animation_bit) & 1);
 			if (dies_unanimated)
 			{
@@ -6199,12 +6198,12 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			}
 			s_unit_record *holder = UNIT_GET(unit_index);
 			s_record_pool *pool = g_object_headers;
-			short index = holder->current_weapon_index;
+			short slot_index = holder->current_weapon_index;
 			long weapon_index = NONE;
 
-			if (index != NONE)
+			if (slot_index != NONE)
 			{
-				weapon_index = holder->weapon_object_indices[index];
+				weapon_index = holder->weapon_object_indices[slot_index];
 			}
 			real scale = 1.0f;
 			long sound;
@@ -6907,7 +6906,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 {
 	s_unit_record *unit = UNIT_GET(unit_index);
 	s_unit_definition *definition = (s_unit_definition *)UNIT_DEFINITION_GET(unit);
-	bool changed = false;
+	bool keep_awake = false;
 
 	// A wandering unit supplies its own movement even when under control.
 	unit_follow_network_controller(unit_index);
@@ -6917,12 +6916,12 @@ bool __stdcall unit_update_control_input(long unit_index)
 		unit->aim_goal = unit->facing_goal;
 		unit->look_goal = unit->facing_goal;
 		unit->throttle = *g_real_math_forward3d;
-		changed = true;
+		keep_awake = true;
 		unit->input_buttons = 0;
 	}
 	else if (TEST_FIELD_BIT((unit->state_flags >> _unit_controlled_bit) & 1))
 	{
-		changed = true;
+		keep_awake = true;
 	}
 	else
 	{
@@ -6988,7 +6987,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 			{
 				unit->forced_buttons = 0;
 			}
-			changed = true;
+			keep_awake = true;
 		}
 		// Take movement from the driver and weapon controls from the gunner.
 		if (!ignore_crew)
@@ -7029,7 +7028,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 					unit->facing_goal = driver->facing_goal;
 					unit->throttle = driver->throttle;
 				}
-				changed = true;
+				keep_awake = true;
 			}
 			// A player can aim during entry before the gunner can fire.
 			if (unit->gunner_index != NONE && !(TEST_FIELD_BIT(unit->body_depleted)) &&
@@ -7074,16 +7073,16 @@ bool __stdcall unit_update_control_input(long unit_index)
 				if (copy_controls)
 				{
 					unit->input_buttons |= gunner->input_buttons & k_weapon_buttons;
-					unit->input_buttons |= gunner->input_buttons & k_gunner_extra_button;
+					unit->input_buttons |= gunner->input_buttons & k_gunner_melee_button;
 					unit->primary_trigger_pull = gunner->primary_trigger_pull;
 				}
-				changed = true;
+				keep_awake = true;
 			}
 			// Weapon input delays a rider's airborne dialogue for four seconds.
 			if (unit->input_buttons & k_weapon_buttons)
 			{
 				unit->last_weapon_input_time = g_game_time_globals->game_time;
-				changed = true;
+				keep_awake = true;
 			}
 		}
 	}
@@ -7140,7 +7139,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 		}
 		return true;
 	}
-	return changed;
+	return keep_awake;
 }
 
 // This view of s_collision_test_result differs in material_type, whose class sets it to NONE before each ray is

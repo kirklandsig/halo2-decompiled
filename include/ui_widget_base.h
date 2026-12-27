@@ -106,7 +106,7 @@ public:
 	virtual void bind_item_row(s_widget_event *item, long unused) {}
 	virtual bool focus_is_on_item(s_widget_event *item) { return false; }
 	virtual void fill_row(c_widget *item, long row) {}
-	virtual void handle_item(s_controller_reference **controller, long *item) {}
+	virtual void handle_item(s_controller_reference **controller, long *record_index) {}
 	virtual ~c_widget() {}
 	/* Call the list methods that assign IDs and fill rows, release owned records and update the list.
 	   These are list slots 1 through 3 in ui_list_navigation.cpp. */
@@ -250,14 +250,14 @@ struct s_sprite_element
 struct s_sprite
 {
 	s_sprite_element main;
-	byte unknown08[sizeof(s_bitmap_element) - sizeof(s_sprite_element)];
+	byte remaining_bitmap_fields[sizeof(s_bitmap_element) - sizeof(s_sprite_element)];
 	s_sprite_element second;
 };
 
 /* The bitmap tag points to the array of images. */
 struct s_sprite_tag
 {
-	byte unknown00[offsetof(s_bitmap_tag, bitmaps)];
+	byte fields_before_bitmaps[offsetof(s_bitmap_tag, bitmaps)];
 	s_sprite *sprite;
 };
 

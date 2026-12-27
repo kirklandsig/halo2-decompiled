@@ -65,7 +65,7 @@ struct s_unit_or_weapon_view
 	byte secondary_fire_ticks;
 	short parent_seat_index;
 	byte unknown1fe[0x212 - 0x1fe];
-	char current_weapon_index;
+	char current_weapon_slot;
 	byte unknown213[5];
 	long weapon_object_indices[k_unit_weapon_slot_count];
 	byte unknown228[0x22a - 0x228];
@@ -284,13 +284,13 @@ real unit_weapon_get_barrel_blend(long object_index, long weapon_index)
 	if (object_index != NONE && weapon_index != NONE)
 	{
 		s_unit_or_weapon_view *object = OBJECT_FROM_INDEX(object_index);
-		short slot = object->current_weapon_index;
-		long current = NONE;
+		short slot = object->current_weapon_slot;
+		long current_weapon_object_index = NONE;
 		byte counter;
 
 		if (slot != NONE)
-			current = object->weapon_object_indices[slot];
-		if (current == weapon_index)
+			current_weapon_object_index = object->weapon_object_indices[slot];
+		if (current_weapon_object_index == weapon_index)
 		{
 			counter = object->secondary_fire_ticks;
 			if (counter > 0)

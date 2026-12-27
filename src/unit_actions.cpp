@@ -14,7 +14,8 @@
    A biped is a unit that moves on foot. Its root node sets the position and orientation of the whole pose.
 
    A unit's animations are named by a mode, such as crouched, flying or the label of its seat, and by an action
-   within the mode. An animation marks moments with events. The primary event is that of a blow or a release. */
+   within the mode. An animation marks moments with events. The primary event is that of a blow or a release.
+   A tag is a definition stored in the map. A weapon tag supplies settings such as the reload style. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -37,6 +38,7 @@
 #include "animation_state.h"
 #include "animation_graph_lookups.h"
 #include "unit_requests.h"
+#include "layout_checks.h"
 #include "unit_request_ticks.h"
 #include "projectile_datum.h"
 #include "render_model_tag.h"
@@ -238,11 +240,11 @@ void __stdcall unit_action_restore_after_pose(long unit_index, long mode_name, l
    The hand holds an inventory slot number. The slot holds the object index. */
 PRIVATE inline long unit_action_hand_weapon_get(s_unit_record *unit, long hand)
 {
-	short index = unit->current_weapon_indices[hand];
+	short slot_index = unit->current_weapon_indices[hand];
 	long weapon_index = NONE;
 
-	if (index != NONE)
-		weapon_index = unit->weapon_object_indices[index];
+	if (slot_index != NONE)
+		weapon_index = unit->weapon_object_indices[slot_index];
 	return weapon_index;
 }
 
@@ -614,7 +616,7 @@ bool unit_action_start_magazine_reload(long unit_index, long hand, long magazine
 	return result;
 }
 
-// Starts a reload of the requested magazine of the weapon in either hand.
+// Requests a reload in either hand and returns true if the magazine starts reloading.
 // @retail 0xe7280
 bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *request)
 {
@@ -644,7 +646,7 @@ bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *reques
 	return result;
 }
 
-// Keeps the reload active while the selected magazine is reloading, waiting to chamber or chambering.
+// Returns true to keep the reload active while the magazine reloads, waits to chamber or chambers a round.
 // @retail 0xe7320
 bool __stdcall unit_action_weapon_reload_update(long unit_index, long request_type)
 {
@@ -1809,7 +1811,8 @@ bool __stdcall unit_action_begin_opening(long unit_index, s_unit_request *reques
 	return unit_action_open_or_close(unit_index, request, _animation_open);
 }
 
-// Closes a vehicle, with the same options and result as opening.
+// Requests closing and returns true if the unit or any of its variant children plays the closing animation.
+// The same playback options apply as for opening.
 // @retail 0xe9500
 bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *request)
 {
@@ -1897,7 +1900,8 @@ bool unit_action_play_facing_animation(long unit_index, long animation_name, boo
 	return result;
 }
 
-// Starts a melee attack that can deal damage at the animation's primary event.
+// Requests a melee attack and returns true if the unit accepts the animation.
+// The attack can deal damage at the animation's primary event.
 // Rising and airborne attacks take precedence over the requested melee variant.
 // @retail 0xe9830
 bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
@@ -2213,7 +2217,8 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 	return result;
 }
 
-// Starts a player melee attack. The secondary event lets another attack start before the current clip ends.
+// Requests a player melee attack and returns true if a strike, recovery or lunge becomes active.
+// The secondary event lets another attack start before the current clip ends.
 // A weapon, a charging or charged trigger, a grenade throw or a rough ride can block the attack.
 // A failed strike can still drop the offhand weapon.
 // @retail 0xe9ed0
@@ -2877,6 +2882,7 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 				{
 					if (unit_action_can_board_seat(unit_index, vehicle_index, target_seat_index))
 					{
+						// Boarding interrupts the other seat actions even if the animation fails.
 						unit_action_interrupt(unit_index, _unit_request_vehicle_exit);
 						unit_action_interrupt(unit_index, _unit_request_vehicle_entry);
 						unit_action_interrupt(unit_index, _unit_request_vehicle_board);
@@ -3034,7 +3040,8 @@ bool __stdcall unit_action_vehicle_ejection_update(long unit_index, long request
 	return result;
 }
 
-// Starts righting an overturned vehicle by choosing the axis and direction for vehicle_update_flip_recovery.
+// Attempts to right a vehicle and returns true if it was overturned.
+// The pitch selects the axis for vehicle_update_flip_recovery. At shallow angles the flipper's side, if known, sets the direction.
 // The unit that flips the vehicle receives credit for damage it causes.
 // @retail 0xeb5d0
 bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request)
@@ -3117,7 +3124,7 @@ struct s_unit_request_move
 	point3f point;
 	point2f facing;
 	bool immediate;
-	byte unknown19[sizeof(s_unit_request) - 0x19];
+	byte unknown19[sizeof(s_unit_request) - (offsetof(s_unit_request, vertical.immediate) + sizeof(byte))];
 };
 CHECK_SIZE(s_unit_request_move, sizeof(s_unit_request));
 CHECK_OFFSET(s_unit_request_move, point, offsetof(s_unit_request, vertical.point));
@@ -3989,21 +3996,22 @@ void __stdcall unit_action_leap_on_exit(long unit_index, long request_type)
 
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index));
 	point3f unit_position;
-	real launch_speed;
-	real speed;
-	vector3f velocity;
+	real minimum_speed;
+	real solved_speed;
+	vector3f launch_direction;
 
 	object_get_world_position(unit_index, &unit_position);
-	projectile_solve_ballistic_arc(1.0f, 1.0f, &unit_position, &actions->leap_target.xyz, &launch_speed, NULL, NULL,
-		false, &velocity, &speed, NULL, NULL, NULL, NULL);
-	launch_speed += k_leap_speed_margin;
-	if (projectile_solve_ballistic_arc(launch_speed, 1.0f, &unit_position, &actions->leap_target.xyz,
-		NULL, NULL, NULL, false, &velocity, &speed, NULL, NULL, NULL, NULL))
+	projectile_solve_ballistic_arc(1.0f, 1.0f, &unit_position, &actions->leap_target.xyz, &minimum_speed, NULL, NULL,
+		false, &launch_direction, &solved_speed, NULL, NULL, NULL, NULL);
+	minimum_speed += k_leap_speed_margin;
+	if (projectile_solve_ballistic_arc(minimum_speed, 1.0f, &unit_position, &actions->leap_target.xyz,
+		NULL, NULL, NULL, false, &launch_direction, &solved_speed, NULL, NULL, NULL, NULL))
 	{
-		vector3f_scale(&velocity, speed, &velocity);
-		object_store_velocities(unit_index, &velocity, NULL, false);
-		havok_object_set_velocity(unit_index, &velocity, NULL, true);
-		if (length_sq3f(&velocity) > k_leap_min_speed_squared)
+		// Scaling the direction in place gives the velocity used by both the game and physics.
+		vector3f_scale(&launch_direction, solved_speed, &launch_direction);
+		object_store_velocities(unit_index, &launch_direction, NULL, false);
+		havok_object_set_velocity(unit_index, &launch_direction, NULL, true);
+		if (length_sq3f(&launch_direction) > k_leap_min_speed_squared)
 		{
 			object_set_physics_at_rest(unit_index, false);
 			object_wake_with_parents(unit_index);
@@ -4012,7 +4020,8 @@ void __stdcall unit_action_leap_on_exit(long unit_index, long request_type)
 	}
 }
 
-// Plays the animation that prepares a jump and turns an unattached unit if the request gives a heading.
+// Requests the jump preparation animation and returns true if the unit accepts it.
+// A heading in the request turns an unattached unit on success.
 // Airborne bipeds skip preparation.
 // @retail 0xecf30
 bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request)

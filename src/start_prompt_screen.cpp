@@ -32,7 +32,8 @@
 #include "screen_ids.h"
 #include "window_manager_variables.h"
 
-// Requests the texture of every bitmap in a bitmap tag. A tag index of NONE does nothing.
+// Requests the texture of every bitmap in a bitmap tag, the map record that groups the images.
+// A tag index of NONE does nothing.
 // The texture request loop is inlined here to match the original's code.
 // ui_preload_bitmap_group makes an out-of-line call.
 static __forceinline void bitmap_tag_load(long tag_index)
@@ -184,24 +185,24 @@ void c_press_start_screen::update_tree()
 	if (!window_channel_has_screen(&g_window_manager.submenu_windows[k_window_channel_shared_window]) &&
 		!widget_is_transitioning((c_widget *)this))
 	{
-		long user_index = 0;
+		long controller_index = 0;
 
 		do
 		{
-			if (TEST_FIELD_BIT(g_player_slots[user_index].signed_in))
+			if (TEST_FIELD_BIT(g_player_slots[controller_index].signed_in))
 			{
 				s_screen_parameters parameters;
 
 				parameters.unused0c = 0;
-				screen_parameters_initialize(&parameters, k_opening_flags_none, NULL, 1 << user_index,
+				screen_parameters_initialize(&parameters, k_opening_flags_none, NULL, 1 << controller_index,
 					_window_channel_menu, k_window_channel_shared_window, (long)main_menu_open);
 				parameters.load(&parameters);
 				ui_play_sound(_ui_sound_skip_start_prompt);
 				break;
 			}
-			user_index = player_slot_iterate_next(user_index);
+			controller_index = player_slot_iterate_next(controller_index);
 		}
-		while (user_index != NONE);
+		while (controller_index != NONE);
 	}
 
 	definition = screen_get_definition(this);

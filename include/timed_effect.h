@@ -42,8 +42,8 @@ struct s_timed_effect_globals
 
 	/* Both words clear when the single view fades out or the screen splits.
 	   What they control is unknown. */
-	word first_single_view_word;
-	word second_single_view_word;
+	word unknown_single_view_word_0;
+	word unknown_single_view_word_1;
 	real single_view_strength;
 	byte unknown08[8];
 	real primary_fade_strength;

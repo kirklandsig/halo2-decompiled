@@ -3,6 +3,8 @@
    separately from the map files and has the same index in g_texture_cache_physical_memory and
    g_texture_cache_entries. The cache also loads bitmaps ahead and lends memory to other parts of the game.
    A map can bring shared pixels, which stay in memory and stand in for levels that are not loaded.
+   A pinned level stays in the cache until the map closes. A salt distinguishes successive uses
+   of the same pool slot.
    Start at texture_cache_bitmap_fetch_texture, at the end. */
 
 #include "base_definitions.h"
@@ -959,35 +961,35 @@ long texture_cache_borrow_memory_with_timeout(long patience, long size, long use
 	__int64 start = timing_read_timestamp_counter();
 	long result = 0;
 	real timeout = k_texture_loan_no_wait_seconds;
-	long maximum_pumps = 0;
+	long maximum_cache_updates = 0;
 	volatile long attempts = 5;
-	long pumps;
+	long cache_updates;
 
 	switch (patience)
 	{
 	case _texture_loan_wait_shortly:
 		timeout = k_texture_loan_short_seconds;
-		maximum_pumps = k_texture_loan_short_updates;
+		maximum_cache_updates = k_texture_loan_short_updates;
 		attempts = 2;
 		break;
 	case _texture_loan_wait_long:
 		timeout = k_texture_loan_long_seconds;
-		maximum_pumps = k_texture_loan_long_updates;
+		maximum_cache_updates = k_texture_loan_long_updates;
 		attempts = 2;
 		break;
 	}
 
 	if (size > 0 && g_texture_cache_physical_memory->page_count > 0)
 	{
-		pumps = 0;
+		cache_updates = 0;
 		do
 		{
 			result = texture_cache_borrow_memory(size, user_data, update, release);
 			if (result == 0)
 			{
-				if (pumps < maximum_pumps)
+				if (cache_updates < maximum_cache_updates)
 				{
-					pumps++;
+					cache_updates++;
 					texture_cache_update_frame();
 				}
 				else
