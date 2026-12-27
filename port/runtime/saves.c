@@ -454,6 +454,51 @@ static int port_side_commit(const char *side, const char *host_path)
 	return e;
 }
 
+/* Writes a small new file and flushes it: 0, or errno's number and no such file. A full disk may show only at the flush,
+   and then not again at the close, or only at the close. */
+int port_save_small_write(const char *host_path, const void *bytes, size_t size)
+{
+	const int file = open(host_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+	ssize_t written;
+	int e;
+	if (file < 0)
+		return errno;
+	written = write(file, bytes, size);
+	if (written != (ssize_t)size)
+		e = written < 0 ? errno : ENOSPC; /* room for a part of it alone */
+	else
+		e = port_file_flush(file);
+	if (close(file) != 0 && !e)
+		e = errno;
+	if (e)
+		unlink(host_path);
+	return e;
+}
+
+/* Writes the new bytes beside the save's file and then puts them in its place. What cannot be put there goes again: a
+   whole file left waiting would replace the old one later, when nobody expects it any more. */
+int port_save_file_replace(const char *host_path, const void *bytes, size_t size)
+{
+	struct port_file claim = {0};
+	char side[PORT_SAVE_PATH_SIZE], whole[PORT_SAVE_PATH_SIZE];
+	int e;
+	if (!port_side_enter(&claim, host_path))
+		return EBUSY; /* the game writes it just now */
+	port_make_writable(host_path);
+	port_side_name(host_path, side, sizeof(side));
+	snprintf(whole, sizeof(whole), "%s" PORT_SAVE_WHOLE, host_path);
+	e = port_save_small_write(side, bytes, size);
+	if (!e)
+		e = port_side_commit(side, host_path);
+	if (e)
+	{
+		unlink(side);
+		unlink(whole);
+	}
+	port_side_forget(&claim);
+	return e;
+}
+
 /* a save's file was closed, E its error: what follows */
 void port_save_file_end(struct port_file *file, int e)
 {

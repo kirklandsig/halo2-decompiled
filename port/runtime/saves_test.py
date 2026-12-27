@@ -165,6 +165,25 @@ def new_name(host, row):
     return run
 
 
+def namesakes(host):
+    """Returns a function that ends the program at each host call of the search that gives the second of two saves of one
+    name another ("plain"), or cuts the PC's power there ("power"), and has the next start say whether both saves are
+    there, each with a name of its own."""
+    def run(part):
+        last, step, found = None, 0, []
+        while not last and step < MOST_CALLS:
+            step += 1
+            output = part.start("names", host, step)[0]
+            last = re.search(r"^CALLS (\d+)$", output, re.M)
+            found += re.findall(r"^NAMES (\w+)$", output, re.M)
+        found += re.findall(r"^NAMES (\w+)$", part.start("names")[0], re.M)
+        part.note(bool(last) and int(last.group(1)) >= 8 and len(found) == step and set(found) == {"apart"},
+                  "XFindFirstSaveGame", "two saves of one name, %s at each host call of the search that tells them apart: "
+                  "both are there, each with its own name in both places (%d of %d)" % (
+                      "the PC's power gone" if host == "power" else "the program ended", found.count("apart"), step))
+    return run
+
+
 def new_name_checks(made):
     for host, words in (("plain", "a save given a new name, the program ended at each host call of it"),
                         ("power", "a save given a new name, the PC's power gone at each host call of it"),
@@ -235,7 +254,7 @@ def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
     before a folder's name for the program (Wine's drive)."""
     kills = KILLS if kills is None else kills
     parts = [("steps", steps), ("broken", lambda part: steps(part, "broken")), ("scanner", lambda part: steps(part, "scanner")),
-             ("pair", pair)]
+             ("pair", pair), ("names", namesakes("plain")), ("names power", namesakes("power"))]
     # (Windows has no flush of a folder's names)
     parts += [(host, cut(host)) for host in HOSTS if host != "power names" or not prefix]
     parts += [("%s%d" % (host, row), new_name(host, row)) for host in ("plain", "power", "filled") for row in range(ROWS)]

@@ -31,8 +31,8 @@ file itself stays where it was. Here is what to look for in the drives' folder.
   place already you can move into it while no game runs.
 - **To add a save from another PC**, close the game and copy the save's folder, such as `00000001`, into `u`. If that
   number is taken, give the copy one that is free: eight digits, from 0 to 9 and A to F in capitals. The game
-  sees no folder whose name is longer than 15 characters. If two of your profiles then have the same name, it
-  shows the second with a number behind it.
+  sees no folder whose name is longer than 15 characters. If two of your profiles then have the same name, the
+  second gets a number behind it, in the menus and in play. Each keeps its own settings and its own campaign.
 - **A newer version** finds the usual saves wherever you unpack it. If you keep them in `drives`
   beside the program, move that folder beside the new program. On Windows, if you have no saves
   in the usual place yet, the first start also looks for an older copy nearby and copies its saves.

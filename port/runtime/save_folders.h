@@ -44,7 +44,7 @@ size_t port_save_name_length(const WCHAR *name);
    its name. 0, or -1 with errno set and no such file */
 int port_save_name_write(const char *folder, const char *file_name, const WCHAR *name);
 /* Each of these saves that has the name of one before it gets another, on the
-   disk and in the list; under the lock. */
+   disk, in its own file and in the list; under the lock. */
 void port_save_names_apart(XGAME_FIND_DATA *saves, size_t count, const char *host_root);
 
 /* ---- save_contents.c; all under the lock ---- */
@@ -64,6 +64,9 @@ int port_save_is_bare(const char *folder);
    Return 2 for a valid signature, 1 for a nonempty file of zeros awaiting
    a rename's final write, and 0 otherwise. */
 int port_save_state(const char *folder);
+/* The path of the save's own file, which is no campaign and no picture: 1. 0 where none is whole, and -1 where a newer one
+   still waits for its place. */
+int port_save_own_file(const char *folder, char *path, size_t size);
 /* how far a folder's last change is from now, in milliseconds */
 int64_t port_save_change_apart(const struct stat *status);
 /* the folder names this program remembers making and has not forgotten */

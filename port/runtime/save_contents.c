@@ -177,6 +177,29 @@ int port_save_state(const char *folder)
 	return state;
 }
 
+/* Finds the save's own file, whole by its signature. A new file of the game's that still waits for its last name counts as
+   newer than the one that has it. */
+int port_save_own_file(const char *folder, char *path, size_t size)
+{
+	DIR *directory = opendir(folder);
+	struct dirent *entry;
+	int found = 0;
+	while (directory && found >= 0 && (entry = readdir(directory)) != NULL)
+	{
+		char one[PORT_PATH_SIZE + 320];
+		if (port_save_entry_of(entry->d_name) != PORT_SAVE_ENTRY_OWN || strstr(entry->d_name, PORT_SAVE_SIDE))
+			continue;
+		snprintf(one, sizeof(one), "%s/%s", folder, entry->d_name);
+		if (strstr(entry->d_name, PORT_SAVE_WHOLE))
+			found = -1;
+		else if (!found && port_save_file_whole(one) && snprintf(path, size, "%s", one) < (int)size)
+			found = 1;
+	}
+	if (directory)
+		closedir(directory);
+	return found;
+}
+
 /* Return 0 if this entry alone rules out cleanup. Keep the folder for
    hidden entries, nonregular files and entries we cannot inspect.
    port_save_has_files checks the main files separately. */
