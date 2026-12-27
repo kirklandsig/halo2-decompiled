@@ -72,6 +72,7 @@
 #ifdef _WIN32
 
 #include "../host_windows_calls.h"
+#include "new_process.h"
 
 PORT_IMPORT int __stdcall DeleteFileW(const unsigned short *path);
 PORT_IMPORT int __stdcall MoveFileExW(const unsigned short *from, const unsigned short *to, unsigned long flags);
@@ -87,10 +88,7 @@ PORT_IMPORT int __stdcall SetFileInformationByHandle(void *file, int kind, const
 PORT_IMPORT void *__stdcall VirtualAllocEx(void *process, void *address, size_t size, unsigned long type,
 	unsigned long protection);
 PORT_IMPORT unsigned long __stdcall ResumeThread(void *thread);
-PORT_IMPORT void __stdcall GetStartupInfoW(void *start);
-PORT_IMPORT int __stdcall CreateProcessW(const unsigned short *program, unsigned short *line, void *process_rules,
-	void *thread_rules, int inherit, unsigned long flags, void *environment, const unsigned short *folder, void *start,
-	void *process);
+PORT_IMPORT void __stdcall GetStartupInfoW(struct port_start_up *start);
 PORT_IMPORT int __stdcall AssignProcessToJobObject(void *job, void *process);
 PORT_IMPORT int __stdcall SetProcessShutdownParameters(unsigned long level, unsigned long flags);
 PORT_IMPORT __declspec(noreturn) void __stdcall ExitProcess(unsigned int status);
@@ -320,44 +318,47 @@ struct strict_rename
 /* the rename by POSIX's rule, made with the plain calls: the old file moved
    aside, the new one in, the old one deleted, all behind the names' lock.
    Moving aside replaces any file at the destination's ".strict" name. */
-static int strict_rename(void *file, const struct strict_rename *words, unsigned long size)
+static int strict_rename(void *file, const struct strict_rename *rename_info, unsigned long size)
 {
 	static const unsigned char after[] = ".strict";
-	static unsigned short from[1200], aside[1200];
+	enum { path_capacity = 1200 };
+	static unsigned short from[path_capacity], aside[path_capacity];
 	const unsigned long allowed = PORT_RENAME_REPLACE | PORT_RENAME_POSIX | PORT_RENAME_IGNORE_READONLY;
-	const unsigned long delete_words = PORT_DELETE_FILE | PORT_DELETE_POSIX | PORT_DELETE_IGNORE_READONLY;
-	unsigned long length = 0, i;
-	unsigned long there_words[9];
+	const unsigned long delete_flags = PORT_DELETE_FILE | PORT_DELETE_POSIX | PORT_DELETE_IGNORE_READONLY;
+	unsigned long length = 0, from_length, i;
+	unsigned long attributes[9];
 	int moved_aside, good = 0;
-	while (words->name[length] && length < 1100)
+	while (length < PORT_HOST_WIDE_SIZE && rename_info->name[length])
 		length++;
-	if ((words->flags & ~allowed) || !(words->flags & PORT_RENAME_POSIX) || words->root || words->bytes != length * 2 ||
-		size < offsetof(struct strict_rename, name) + words->bytes || size < sizeof(*words))
+	if ((rename_info->flags & ~allowed) || !(rename_info->flags & PORT_RENAME_POSIX) || rename_info->root ||
+		rename_info->bytes != length * sizeof(rename_info->name[0]) || size < sizeof(*rename_info) ||
+		size < offsetof(struct strict_rename, name) + rename_info->bytes)
 		return strict_refuse(87);
-	if (!strict_name(words->name, 260))
+	if (!strict_name(rename_info->name, 260))
 		return 0;
-	if (GetFileAttributesExW(words->name, 0, there_words) && (there_words[0] & PORT_ATTRIBUTE_DIRECTORY))
+	if (GetFileAttributesExW(rename_info->name, 0, attributes) && (attributes[0] & PORT_ATTRIBUTE_DIRECTORY))
 		return strict_refuse(5); /* a folder is not replaced */
 	AcquireSRWLockExclusive(&strict_names);
 	for (i = 0; i < length; i++)
-		aside[i] = words->name[i];
+		aside[i] = rename_info->name[i];
 	for (i = 0; i < sizeof(after); i++)
 		aside[length + i] = after[i];
-	if (GetFinalPathNameByHandleW(file, from, 1200, 0) - 1 < 1199 &&
-		!(GetFileAttributesExW(from, 0, there_words) && (there_words[0] & PORT_ATTRIBUTE_DIRECTORY) &&
-		GetFileAttributesExW(words->name, 0, there_words)))
+	from_length = GetFinalPathNameByHandleW(file, from, path_capacity, 0);
+	if (from_length > 0 && from_length < path_capacity &&
+		!(GetFileAttributesExW(from, 0, attributes) && (attributes[0] & PORT_ATTRIBUTE_DIRECTORY) &&
+		GetFileAttributesExW(rename_info->name, 0, attributes)))
 	{
-		moved_aside = MoveFileExW(words->name, aside, PORT_MOVEFILE_REPLACE_EXISTING);
-		good = MoveFileExW(from, words->name, 0);
+		moved_aside = MoveFileExW(rename_info->name, aside, PORT_MOVEFILE_REPLACE_EXISTING);
+		good = MoveFileExW(from, rename_info->name, 0);
 		if (moved_aside && good)
 		{
 			void *old = CreateFileW(aside, PORT_ACCESS_DELETE, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING,
 				PORT_OPEN_LINK_ITSELF, NULL);
-			SetFileInformationByHandle(old, PORT_CHANGE_DELETE_EX, &delete_words, sizeof(delete_words));
+			SetFileInformationByHandle(old, PORT_CHANGE_DELETE_EX, &delete_flags, sizeof(delete_flags));
 			NtClose(old);
 		}
 		else if (moved_aside)
-			MoveFileExW(aside, words->name, 0);
+			MoveFileExW(aside, rename_info->name, 0);
 	}
 	ReleaseSRWLockExclusive(&strict_names);
 	if (!good)
@@ -401,27 +402,26 @@ void *__stdcall port_strict_VirtualAllocEx(void *process, void *address, size_t 
 	return strict_address(address, size) ? VirtualAllocEx(process, address, size, type, protection) : NULL;
 }
 
-/* a program started by a shortcut's key (PORT_TEST_KEY): the key stands in
-   the place of the standard input's handle, and a flag says so. STARTUPINFOW
-   is 68 bytes: its flags are at 44, the three handles at 56 */
-void __stdcall port_strict_GetStartupInfoW(void *start)
+#define START_HAS_KEY 0x200 /* STARTF_USEHOTKEY */
+
+/* Simulates a launch by shortcut key. Windows puts the key in the standard input slot. */
+void __stdcall port_strict_GetStartupInfoW(struct port_start_up *start)
 {
 	GetStartupInfoW(start);
 	if (getenv("PORT_TEST_KEY"))
 	{
-		*(unsigned long *)((char *)start + 44) |= 0x200;
-		*(unsigned long *)((char *)start + 56) = 0x647; /* Ctrl+Alt+G */
+		start->flags |= START_HAS_KEY;
+		start->input = (void *)0x647; /* Ctrl+Alt+G */
 	}
 }
 
 /* Rejects invalid standard handle settings before creating a child process.
    The shortcut key and standard handles share a slot. A child given standard handles must inherit them. */
 int __stdcall port_strict_CreateProcessW(const unsigned short *program, unsigned short *line, void *process_rules,
-	void *thread_rules, int inherit, unsigned long flags, void *environment, const unsigned short *folder, void *start,
-	void *process)
+	void *thread_rules, int inherit, unsigned long flags, void *environment, const unsigned short *folder,
+	struct port_start_up *start, struct port_process *process)
 {
-	const unsigned long has = *(const unsigned long *)((const char *)start + 44);
-	if ((has & 0x300) == 0x300 || ((has & 0x100) && !inherit))
+	if ((start->flags & START_USES_HANDLES) && ((start->flags & START_HAS_KEY) || !inherit))
 		return strict_refuse(87);
 	return CreateProcessW(program, line, process_rules, thread_rules, inherit, flags, environment, folder, start, process);
 }
@@ -548,13 +548,13 @@ intptr_t __cdecl port_strict_wfindfirst64(const unsigned short *pattern, void *d
 {
 	if (port_strict_unlisted)
 	{
-		*_errno() = 22;
+		*_errno() = EINVAL;
 		strict_refuse((unsigned long)port_strict_unlisted);
 		return -1;
 	}
 	if (!port_strict_empty && strict_name(pattern, 260))
 		return _wfindfirst64(pattern, data);
-	*_errno() = 2;
+	*_errno() = ENOENT;
 	return -1;
 }
 
@@ -573,7 +573,7 @@ int __cdecl port_strict_write(int handle, const void *data, unsigned int size)
 		_write(handle, data, part);
 	}
 	*__doserrno() = error;
-	*_errno() = error == 112 ? 28 : 22;
+	*_errno() = error == 112 ? ENOSPC : EINVAL;
 	return -1;
 }
 

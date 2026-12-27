@@ -45,6 +45,10 @@ static BYTE *lock_spans(LPDIRECTSOUNDBUFFER b)
     CHECK(IDirectSoundBuffer_Lock, ((BYTE *)head)[19] == (BYTE)999 && ((BYTE *)tail)[15] == 15);
     IDirectSoundBuffer_Lock(b, 1000, 5, &head, &first, NULL, NULL, 0);
     CHECK(IDirectSoundBuffer_Lock, !head && !first);
+    IDirectSoundBuffer_Lock(b, 980, ~0ul, &head, &first, &tail, &second, 0);
+    CHECK(IDirectSoundBuffer_Lock, head == owned + 980 && first == 20 && tail == owned && second == 980);
+    IDirectSoundBuffer_Lock(b, ~0ul, ~0ul, &head, &first, &tail, &second, 0);
+    CHECK(IDirectSoundBuffer_Lock, !head && !first && !tail && !second);
     return owned;
 }
 
@@ -91,6 +95,8 @@ static void play_game_memory(LPDIRECTSOUNDBUFFER b, const BYTE *owned, BYTE (&ga
     b->Play(0, 0, play_looping);
     IDirectSoundBuffer_SetBufferData(b, NULL, 0);
     CHECK(IDirectSoundBuffer_SetBufferData, !buffer_status(b) && owned[999] == (BYTE)999);
+    IDirectSoundBuffer_Lock(b, 0, 1, &head, &first, NULL, NULL, 0);
+    CHECK(IDirectSoundBuffer_Lock, !head && !first);
 }
 
 static void set_voice(LPDIRECTSOUNDBUFFER b)

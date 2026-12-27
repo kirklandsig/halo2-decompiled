@@ -8,6 +8,7 @@
    which builds the tables of calls for the three objects below. */
 #include "outputs_test_host.h"
 #include "bytes.h"
+#include "com_windows.h"
 
 /* The block and sample description as output_windows.c gives them. */
 struct stand_in_block {
@@ -23,6 +24,9 @@ struct stand_in_shape {
     uint32_t rate, bytes_per_second;
     uint16_t frame_bytes, bits, trailing;
 };
+/* The extension starts immediately after the plain format, before any structure padding. */
+enum { plain_bytes = 18, extension_bytes = 22, mix_format_bytes = plain_bytes + extension_bytes,
+       extended_tag = 0xfffe, pcm_tag = 1 };
 /* The state bits: done, prepared, held by the device; the answers: a bad
    argument, still playing, not prepared. */
 enum { block_done = 1, block_prepared = 2, block_held = 0x10 };
@@ -63,6 +67,12 @@ static void wait_until(uint64_t when)
     pthread_cond_timedwait(&queued, &lock, &deadline);
 }
 
+/* Returns a block to the caller while preserving its preparation and other flags. */
+static void mark_done(struct stand_in_block *block)
+{
+    block->state = (block->state & ~(uint32_t)block_held) | block_done;
+}
+
 /* The device's own thread marks each block done when its time has come,
    and lists it ("late", microseconds and the frames taken by then) when
    it was held up 20 ms or more past that time. Like a system library's it
@@ -80,7 +90,7 @@ static void *play(void *unused)
                 if (memcmp(kept[i], &kept_as[i], sizeof(kept_as[i])))
                     note("kept block changed");
                 memset(kept[i]->samples, 0x5a, kept[i]->size);
-                kept[i]->state = (kept[i]->state & ~(uint32_t)block_held) | block_done;
+                mark_done(kept[i]);
             }
             kept_count = 0;
         }
@@ -90,7 +100,7 @@ static void *play(void *unused)
                 snprintf(line, sizeof(line), "late %lu %lu", (unsigned long)(now - due[0]), taken);
                 note(line);
             }
-            held[0]->state = (held[0]->state & ~(uint32_t)block_held) | block_done;
+            mark_done(held[0]);
             memmove(held, held + 1, (held_count - 1) * sizeof(held[0]));
             memmove(due, due + 1, (held_count - 1) * sizeof(due[0]));
             --held_count;
@@ -110,10 +120,10 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
              (unsigned)notice, (unsigned)word, flags);
     note(line);
     frame_bytes = shape->frame_bytes ? shape->frame_bytes : 4;
-    if (shape->kind == 0xfffe && shape->trailing >= 22) {
+    if (shape->kind == extended_tag && shape->trailing >= extension_bytes) {
         /* the extended format's 22 bytes, read where the system reads
            them: after the plain format's 18 */
-        const unsigned char *more = (const unsigned char *)shape + 18;
+        const unsigned char *more = (const unsigned char *)shape + plain_bytes;
         snprintf(line, sizeof(line), "extended %u %lu %02x%02x%02x%02x-%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x",
                  (unsigned)sound_le16(more), (unsigned long)sound_le32(more + 2), more[6], more[7], more[8], more[9], more[10], more[11], more[12],
                  more[13], more[14], more[15], more[16], more[17], more[18], more[19], more[20], more[21]);
@@ -129,12 +139,9 @@ unsigned __stdcall stand_in_open(void **device, unsigned which, const struct sta
         return answer_bad_format;
     }
     lose_setting();
-    if (gone && !lose_halfway) {
-        if (still_gone()) {
-            finish("refused");
-            return lose_taken ? answer_allocated : answer_no_device;
-        }
-        gone = stuck = 0;
+    if (gone && !lose_halfway && still_gone()) {
+        finish("refused");
+        return lose_taken ? answer_allocated : answer_no_device;
     }
     if (!player_started && !pthread_create(&player, NULL, play, NULL)) {
         pthread_detach(player);
@@ -189,15 +196,14 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
     for (unsigned i = 0; i < kept_count; ++i)
         if (block == kept[i])
             note("kept block given again");
+    block->state = (block->state & ~(uint32_t)block_done) | block_held;
     if (stuck) {
         /* taken, and never played */
-        block->state = (block->state & ~(uint32_t)block_done) | block_held;
         held[held_count++] = block;
         pthread_mutex_unlock(&lock);
         return 0;
     }
     ran_dry("dry");
-    block->state = (block->state & ~(uint32_t)block_done) | block_held;
     take(NULL, block->size / frame_bytes, 0);
     held[held_count] = block;
     due[held_count++] = play_end;
@@ -236,7 +242,7 @@ unsigned __stdcall stand_in_reset(void *device)
     }
     pthread_mutex_lock(&lock);
     for (unsigned i = 0; i < held_count; ++i)
-        held[i]->state = (held[i]->state & ~(uint32_t)block_held) | block_done;
+        mark_done(held[i]);
     held_count = 0;
     play_end = port_monotonic_us();
     paused = 0;
@@ -327,6 +333,10 @@ unsigned __stdcall stand_in_close(void *device)
    refuses requests for another interface. At shutdown, stand_in_let_go
    reports how many objects still have references and how many formats
    the caller has yet to free. */
+#define not_implemented ((long)0x80004001)
+#define allocation_failed ((long)0x8007000e)
+#define device_missing ((long)0x80070490)
+
 struct stand_in_id { uint32_t first; uint16_t second, third; uint8_t rest[8]; };
 struct stand_in_object { void **calls; long references; const char *what; };
 static long objects_alive, formats_out;
@@ -343,7 +353,7 @@ static long __stdcall object_question(struct stand_in_object *self, const struct
     (void)self;
     (void)id;
     *out = NULL;
-    return (long)0x80004002;
+    return com_no_interface;
 }
 
 static unsigned long __stdcall object_more(struct stand_in_object *self)
@@ -365,7 +375,7 @@ static unsigned long __stdcall object_less(struct stand_in_object *self)
 static long __stdcall not_asked(struct stand_in_object *self)
 {
     (void)self;
-    return (long)0x80004001;
+    return not_implemented;
 }
 
 static void *client_calls[15], *device_calls[7], *list_calls[8];
@@ -394,19 +404,21 @@ static long __stdcall client_mix_format(struct stand_in_object *self, void **for
         channels = (unsigned)strtoul(setting, &end, 10);
         mask = *end == ':' ? strtoul(end + 1, NULL, 16) : 0;
     }
-    unsigned char *bytes = calloc(1, 40);
+    enum { tag_offset = 0, channels_offset = 2, rate_offset = 4, sample_bits_offset = 14,
+           extension_size_offset = 16, valid_bits_offset = plain_bytes, speaker_mask_offset = valid_bits_offset + 2 };
+    unsigned char *bytes = calloc(1, mix_format_bytes);
     if (!bytes)
-        return (long)0x8007000e;
-    bytes[0] = mask ? 0xfe : 1;
-    bytes[1] = mask ? 0xff : 0;
-    bytes[2] = (unsigned char)channels;
-    bytes[4] = (unsigned char)(rate & 0xff);
-    bytes[5] = (unsigned char)(rate >> 8);
-    bytes[14] = 32;
+        return allocation_failed;
+    unsigned tag = mask ? extended_tag : pcm_tag;
+    bytes[tag_offset] = (unsigned char)tag;
+    bytes[tag_offset + 1] = (unsigned char)(tag >> 8);
+    bytes[channels_offset] = (unsigned char)channels;
+    sound_put_le32(bytes + rate_offset, rate);
+    bytes[sample_bits_offset] = 32;
     if (mask) {
-        bytes[16] = 22;
-        bytes[18] = 32;
-        sound_put_le32(bytes + 20, mask);
+        bytes[extension_size_offset] = extension_bytes;
+        bytes[valid_bits_offset] = bytes[sample_bits_offset];
+        sound_put_le32(bytes + speaker_mask_offset, mask);
     }
     ++formats_out;
     *format = bytes;
@@ -435,7 +447,7 @@ static long __stdcall list_default(struct stand_in_object *self, int flow, int r
     asked(line);
     if (setting && !strcmp(setting, "none")) {
         *out = NULL;
-        return (long)0x80070490;
+        return device_missing;
     }
     *out = given(&device_object);
     return 0;
@@ -490,7 +502,7 @@ long __stdcall stand_in_make(const struct stand_in_id *kind_of, void *outer, uns
     stand_in_tables();
     if (setting && !strcmp(setting, "fail")) {
         *out = NULL;
-        return (long)0x80004005;
+        return com_failed;
     }
     *out = given(&list_object);
     return 0;

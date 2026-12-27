@@ -27,11 +27,11 @@ void sound_follow_restart(struct clock_follow *f)
 
 int sound_follow_change(struct clock_follow *f, unsigned queued)
 {
-    const double most = 2 * follow_most_per_write;
+    const double max_owed_frames = 2 * follow_most_per_write;
     unsigned frames = queued < sound_host_period ? queued : sound_host_period;
     if (!f->active)
         return 0;
-    f->owed = fmax(-most, fmin(f->owed + f->rate * frames, most));
+    f->owed = fmax(-max_owed_frames, fmin(f->owed + f->rate * frames, max_owed_frames));
     int change = (int)fmax(-follow_most_per_write, fmin(f->owed, follow_most_per_write));
     /* Even the shortest corrected period exceeds the two-frame limit.
        Only a short queue can leave too few input frames for gather. */
@@ -65,10 +65,10 @@ static void end_window(struct clock_follow *f, unsigned lead)
         f->level += now.held - f->before;
         f->moved = f->known = 0;
     } else if (f->known) {
-        const struct follow_parts *then = &f->past[2 - f->known];
-        double host_change = fabs(now.held - then->held);
-        if (host_change > jump && fabs(now.queued - then->queued) < host_change / 2) {
-            f->before = then->held;
+        const struct follow_parts *oldest_window = &f->past[2 - f->known];
+        double host_change = fabs(now.held - oldest_window->held);
+        if (host_change > jump && fabs(now.queued - oldest_window->queued) < host_change / 2) {
+            f->before = oldest_window->held;
             f->moved = 1;
             return;
         }

@@ -88,18 +88,20 @@ static void formats()
     play_both(&mono16, bytes, 6, 3, "mono16_buffer", "mono16_stream");
     play_both(&stereo16, bytes, 12, 3, "stereo16_buffer", "stereo16_stream");
     enum { rate = 48000, blocks_per_second = rate / adpcm_frames_per_block, blocks = 2, max_channels = 2 };
+    enum { word_bytes = 4, code_words = adpcm_bytes_per_channel / word_bytes - 1,
+           two_down = 0x99, two_up = 0x11 };
     for (unsigned channels = 1; channels <= max_channels; ++channels) {
         WORD align = adpcm_bytes_per_channel * channels;
         XBOXADPCMWAVEFORMAT format = {{WAVE_FORMAT_XBOX_ADPCM, (WORD)channels, rate,
-                                       (DWORD)(align * blocks_per_second), align, 4, 2}, adpcm_frames_per_block};
+                                       (DWORD)(align * blocks_per_second), align, 4, sizeof(WORD)}, adpcm_frames_per_block};
         BYTE encoded[blocks * max_channels * adpcm_bytes_per_channel] = {};
         for (unsigned index = 0; index < blocks; ++index) {
             BYTE *block = encoded + index * align;
             for (unsigned ch = 0; ch < channels; ++ch) {
                 short first = (index ? 200 : 1000) * (ch ? -1 : 1);
-                memcpy(block + 4 * ch, &first, 2);
-                for (unsigned word = 0; word < 8; ++word)
-                    memset(block + 4 * ((word + 1) * channels + ch), ch ? 0x99 : 0x11, 4);
+                memcpy(block + word_bytes * ch, &first, sizeof(first));
+                for (unsigned word = 0; word < code_words; ++word)
+                    memset(block + word_bytes * ((word + 1) * channels + ch), ch ? two_down : two_up, word_bytes);
             }
         }
         play_both(&format.wfx, encoded, align * blocks, adpcm_frames_per_block * blocks,
@@ -172,7 +174,7 @@ static void folds()
     short value = 10000;
     LPDIRECTSOUNDBUFFER b = buffer(&wave, &value, sizeof(value));
     b->Play(0, 0, play_looping);
-    DWORD indices[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 27};
+    DWORD indices[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, _mixbin_reverb, _mixbin_impulse, 27};
     const char *names[] = {"left", "right", "centre", "lfe", "rear_l", "rear_r", "alt_l", "alt_r",
                            "alt_rear_l", "alt_rear_r", "room_send", "impulse_send", "unconnected_submix"};
     DSMIXBINVOLUMEPAIR pair = {};

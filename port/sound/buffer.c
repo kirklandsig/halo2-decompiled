@@ -147,9 +147,13 @@ void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD c
     sound_lock_and_mix();
     DWORD size = b ? b->samples.bytes : 0;
     BYTE *data = b ? (BYTE *)b->samples.data : NULL;
-    DWORD available = data && offset < size ? size - offset : 0;
-    DWORD span = available < count ? available : count;
-    DWORD wrap = available && count > span ? (count < size ? count : size) - span : 0;
+    DWORD span = 0, wrap = 0;
+    if (data && offset < size) {
+        if (count > size)
+            count = size;
+        span = count < size - offset ? count : size - offset;
+        wrap = count - span;
+    }
     if (span) b->player.block.data = NULL;
     if (first) *first = PORT_STORE(span ? data + offset : NULL);
     if (first_size) *first_size = span;

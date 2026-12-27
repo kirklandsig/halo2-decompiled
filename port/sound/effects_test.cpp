@@ -20,20 +20,24 @@ int main()
     IDirectSound_GetEffectData(sound, _image_effect_extra_voice, 0, state, sizeof(state));
     CHECK(IDirectSound_GetEffectData, state[input_bin_word] == first_bin_address + words_per_bin * expected_bin);
 
-    DWORD words[2] = {0xf1324354, 0xe6758a9b};
+    DWORD words[] = {0xf1324354, 0xe6758a9b};
+    enum { speaker_offset = 0x20, speaker_bytes = sizeof(words), inner_bytes = speaker_bytes - 2 };
     BYTE *map = (BYTE *)image->aEffectMaps[_image_effect_front_left].lpvStateSegment;
-    IDirectSound_SetEffectData(sound, _image_effect_front_left, 0x20, words, 8, DSFX_IMMEDIATE);
-    CHECK(IDirectSound_SetEffectData, !memcmp(map + 0x20, words, 8) && map[0x1f] == 0 && map[0x28] == 0);
+    IDirectSound_SetEffectData(sound, _image_effect_front_left, speaker_offset, words, speaker_bytes, DSFX_IMMEDIATE);
+    CHECK(IDirectSound_SetEffectData, !memcmp(map + speaker_offset, words, speaker_bytes) &&
+          !map[speaker_offset - 1] && !map[speaker_offset + speaker_bytes]);
     memset(state, 0xff, sizeof(state));
-    IDirectSound_GetEffectData(sound, _image_effect_front_left, 0x21, state, 6);
-    CHECK(IDirectSound_GetEffectData, !memcmp(state, map + 0x21, 6) && ((BYTE *)state)[6] == 0xff);
+    IDirectSound_GetEffectData(sound, _image_effect_front_left, speaker_offset + 1, state, inner_bytes);
+    CHECK(IDirectSound_GetEffectData, !memcmp(state, map + speaker_offset + 1, inner_bytes) &&
+          ((BYTE *)state)[inner_bytes] == 0xff);
+
     DWORD last = image->aEffectMaps[_image_effect_front_left].dwStateSize * sizeof(DWORD) - sizeof(DWORD);
-    IDirectSound_SetEffectData(sound, _image_effect_front_left, last, words, 4, DSFX_IMMEDIATE);
-    IDirectSound_SetEffectData(sound, _image_effect_front_left, last, words + 1, 8, DSFX_IMMEDIATE);
-    CHECK(IDirectSound_SetEffectData, !memcmp(map + last, words, 4));
-    IDirectSound_GetEffectData(sound, _image_effect_front_right, 0x20, state, 8);
+    IDirectSound_SetEffectData(sound, _image_effect_front_left, last, words, sizeof(DWORD), DSFX_IMMEDIATE);
+    IDirectSound_SetEffectData(sound, _image_effect_front_left, last, words + 1, speaker_bytes, DSFX_IMMEDIATE);
+    CHECK(IDirectSound_SetEffectData, !memcmp(map + last, words, sizeof(DWORD)));
+    IDirectSound_GetEffectData(sound, _image_effect_front_right, speaker_offset, state, speaker_bytes);
     CHECK(IDirectSound_GetEffectData, !state[0] && !state[1]);
-    IDirectSound_GetEffectData(sound, _image_effect_front_left, ~0ul, state, 8);
+    IDirectSound_GetEffectData(sound, _image_effect_front_left, ~0ul, state, speaker_bytes);
     CHECK(IDirectSound_GetEffectData, !state[0] && !state[1]);
 
     DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION reverb = {};
@@ -50,7 +54,7 @@ int main()
     hr = XAudioDownloadEffectsImage("DSPImage", &location, XAUDIO_DOWNLOADFX_XBESECTION, &again);
     CHECK(XAudioDownloadEffectsImage, SUCCEEDED(hr) && again == image &&
           again->aEffectMaps[_image_effect_front_left].lpvStateSegment == map &&
-          !map[0x20] && !test_effect(location.dwI3DL2ReverbIndex)->effectType);
+          !map[speaker_offset] && !test_effect(location.dwI3DL2ReverbIndex)->effectType);
     test_watch_free(image);
     IDirectSound_Release(sound);
     CHECK(IDirectSound_Release, test_freed() == 1);

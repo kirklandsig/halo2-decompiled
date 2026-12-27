@@ -74,9 +74,9 @@ def music_packets(blocks, layout, size):
     return b"".join(packets)
 
 
-def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x161, lasts=0):
+def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x161, lasts=0, lead_ms=BEFORE_MS):
     """Return an ASF file as bytes. LAYOUT controls packet contents. SPAN sets the header's spread field.
-    LASTS gives the playback duration in ms. Zero leaves the duration unspecified.
+    LASTS gives the playback duration in ms after subtracting LEAD_MS. Zero leaves the duration unspecified.
     """
     size = PACKET_BYTES[layout]
     packets = music_packets(blocks, layout, size)
@@ -86,8 +86,8 @@ def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x16
     def piece(name, body):
         return NAMES[name] + struct.pack("<Q", 24 + len(body)) + body
     objects = [piece("file", bytes(16) + struct.pack("<QQQQQQIIII", 0, 0, len(packets) // size,
-                                                     (lasts + BEFORE_MS) * 10000 if lasts else 0, 0,
-                                                     BEFORE_MS if lasts else 0, 2, size, size, BYTES_A_SECOND * 8)),
+                                                     (lasts + lead_ms) * 10000 if lasts else 0, 0,
+                                                     lead_ms if lasts else 0, 2, size, size, BYTES_A_SECOND * 8)),
                piece("other", bytes(33)),
                piece("stream", NAMES["audio"] + NAMES["spread"] +
                      struct.pack("<QIIHI", 0, len(wave), len(spread), 1, 0) + wave + spread)]
@@ -161,6 +161,9 @@ def music_cases(bench):
              Case("a block the decoder refuses", music_file(refused), music_pairs([None if n == 7 else n for n in range(40)]),
                   opened),
              Case("no output playing", whole, silent, MUSIC_TEST_NO_OUTPUT="1"),
+             # Both times need their high words. The duration counts 100 ns ticks, the lead-in counts ms.
+             Case("64-bit duration and lead-in", music_file(blocks, lasts=LASTS_MS, lead_ms=2**32 + 750000),
+                  silent, MUSIC_TEST_NO_OUTPUT="1"),
              Case("no output playing, a header without the length", music_file(blocks), bytes(4 * SILENT_PAIRS * 40),
                   MUSIC_TEST_NO_OUTPUT="1"),
              Case("no decoder on the host", whole, silent, said=MISSING[bench.system],

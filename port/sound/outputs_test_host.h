@@ -383,6 +383,13 @@ static unsigned long play_us(unsigned long frames)
     return whole;
 }
 
+/* Caps logged durations at the same value on 32-bit and 64-bit hosts. */
+static unsigned long logged_us(uint64_t duration)
+{
+    const unsigned long max_logged_us = 4000000000ul;
+    return duration > max_logged_us ? max_logged_us : (unsigned long)duration;
+}
+
 /* Returns 1 and logs WHAT if playback has started, the device is running
    and the last frame's finish time has passed. Returns 0 otherwise.
    The log gives the time without sound, the number of frames taken,
@@ -398,8 +405,7 @@ static int ran_dry(const char *what)
     unsigned long most = 0;
     for (unsigned i = 0; i < in_hand_writes; ++i)
         most = in_hand[i] > most ? in_hand[i] : most;
-    snprintf(line, sizeof(line), "%s %lu %lu %lu %lu", what, dry > 4000000000u ? 4000000000ul : (unsigned long)dry,
-             taken, gap > 4000000000u ? 4000000000ul : (unsigned long)gap, most);
+    snprintf(line, sizeof(line), "%s %lu %lu %lu %lu", what, logged_us(dry), taken, logged_us(gap), most);
     note(line);
     return 1;
 }
@@ -427,7 +433,7 @@ static void take(const void *data, unsigned frames, unsigned long room)
     taken += frames;
     /* a paused device holds all it took; a playing one what is still to play */
     uint64_t held_us = play_end - now;
-    in_hand[in_hand_next] = held_us > 4000000000u ? 4000000000ul : (unsigned long)held_us;
+    in_hand[in_hand_next] = logged_us(held_us);
     in_hand_next = (in_hand_next + 1) % in_hand_writes;
     last_write = paused ? port_monotonic_us() : now;
     if (frames_file && data)

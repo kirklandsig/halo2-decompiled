@@ -33,7 +33,6 @@
 #endif
 
 ENTRY(DirectSoundCreate, 12);
-ENTRY(DirectSoundCreateBuffer, 8);
 ENTRY(DirectSoundDoWork, 0);
 ENTRY(IDirectSound_CreateSoundStream, 16);
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
@@ -115,10 +114,11 @@ static void clock_thread(void)
     printf("CLOCK_THREAD none\n");
 }
 
+static WAVEFORMATEX stereo = {WAVE_FORMAT_PCM, 2, rate, 4 * rate, 4, 16, 0};
+
 static LPDIRECTSOUNDBUFFER buffer(int16_t *samples, unsigned frames)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 2, rate, 4 * rate, 4, 16, 0};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &format, NULL, 0};
+    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), 0, 0, &stereo, NULL, 0};
     LPDIRECTSOUNDBUFFER b = NULL;
     DirectSoundCreateBuffer(&desc, &b);
     if (b)
@@ -137,8 +137,7 @@ static DWORD done_bytes[packets], status[packets];
 
 static const char *make_sounds(struct sounds *s)
 {
-    static WAVEFORMATEX format = {WAVE_FORMAT_PCM, 2, rate, 4 * rate, 4, 16, 0};
-    DSSTREAMDESC desc = {0, packets, &format, completed, NULL, 0};
+    DSSTREAMDESC desc = {0, packets, &stereo, completed, NULL, 0};
     test_fill_pairs(first_sound, first_frames, first_left, first_right);
     test_fill_pairs(stream_sound, packets * packet_frames, stream_left, stream_right);
     test_fill_pairs(last_sound, last_frames, last_left, last_right);
@@ -318,13 +317,13 @@ static int rooms(LONG room_highs, float decay_highs)
     if (!image)
         return 1;
     sound_device.image = image;
-    for (DWORD effect = 8; effect <= 9; ++effect) {
+    for (DWORD effect = second_room_effect; effect <= first_room_effect; ++effect) {
         DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *d = &image->settings[effect];
         port_dsi3dl2reverb *r = &d->I3DL2Reverb;
         d->effectType = DSFX_EFFECT_TYPE_I3DL2REVERB;
         r->lRoom = -1000;
         r->lRoomHF = room_highs;
-        r->flDecayTime = effect == 9 ? 1.0f : 0.8f;
+        r->flDecayTime = effect == first_room_effect ? 1.0f : 0.8f;
         r->flDecayHFRatio = decay_highs;
         r->lReflections = -2602;
         r->flReflectionsDelay = 0.007f;

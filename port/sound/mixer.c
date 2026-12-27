@@ -149,9 +149,11 @@ void sound_mix_stop(void)
    whatever the sound's own rate is: sound_driver_channel_update starts from
    -4597, -501 and -2396 for sounds of 22,050, 44,100 and 32,000 samples a
    second, and sound_driver_channel_playback_rate takes them off again. */
+enum { pitch_units_per_octave = 4096 };
+
 double sound_format_pitch(const struct sound_format *format)
 {
-    return 4096 * log2((double)format->wave.nSamplesPerSec / sound_output_rate);
+    return pitch_units_per_octave * log2((double)format->wave.nSamplesPerSec / sound_output_rate);
 }
 
 /* What a voice's phase moves on for each output frame, frame_unit for one
@@ -161,7 +163,7 @@ uint64_t sound_rate(double pitch)
 {
     if (pitch < -32767) pitch = -32767;
     if (pitch > 8191) pitch = 8191;
-    double hz = sound_output_rate * exp2(pitch / 4096);
+    double hz = sound_output_rate * exp2(pitch / pitch_units_per_octave);
     uint64_t step = (uint64_t)(hz * rate_scale + 0.5);
     return step ? step : 1;
 }

@@ -48,7 +48,6 @@
 #include <string.h>
 
 ENTRY(DirectSoundCreate, 12);
-ENTRY(DirectSoundCreateBuffer, 8);
 ENTRY(DirectSoundDoWork, 0);
 ENTRY(DirectSoundUseLightHRTF4Channel, 0);
 ENTRY(IDirectSound_GetSpeakerConfig, 8);
@@ -56,18 +55,14 @@ ENTRY(IDirectSound_SetPosition, 20);
 ENTRY(IDirectSound_SetOrientation, 32);
 ENTRY(IDirectSound_CommitDeferredSettings, 4);
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
-ENTRY(IDirectSoundBuffer_SetMixBins, 8);
 ENTRY(IDirectSoundBuffer_SetPosition, 20);
-ENTRY(IDirectSoundBuffer_SetMinDistance, 12);
-ENTRY(IDirectSoundBuffer_SetMaxDistance, 12);
-ENTRY(IDirectSoundBuffer_SetRolloffFactor, 12);
 ENTRY(IDirectSoundBuffer_Play, 16);
 ENTRY(IDirectSoundBuffer_StopEx, 16);
 ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSound_Release, 4);
 
 enum { rate = sound_output_rate, frames = rate / 10, gap_ms = 100, room_gap_ms = 200, step_ms = 20,
-       room_effect = 9, room_delay = 3 * rate / 20, move_steps = 20, move_hold = 2, turn_hold = 4,
+       move_steps = 20, move_hold = 2, turn_hold = 4,
        step_frames = rate / 1000 * step_ms, after_steps = 5 };
 
 /* Every sound here: whole samples of 16 bits, one channel. */
@@ -79,13 +74,6 @@ static const float positions[][3] = {
     {0, 0, 2}, {-3, 0, 0}, {3, 0, 0}, {0, 0, -1}, {-1, 0, 1}, {1.5f, 0, -0.5f},
     {0, 2, 0}, {1, -1, 2}, {-2, 0.5f, -3}, {0, 0, 0},
 };
-
-/* Sample I: none zero, at least 3000 from zero, the odd ones below it. */
-static int16_t sample(unsigned i)
-{
-    int value = (int)(3000 + (i * 7919u) % 5000u);
-    return (int16_t)(i % 2 ? -value : value);
-}
 
 /* Sets the duration of each work call in milliseconds on the test clock
    and says whether the voice moves to the next position before the call.
@@ -128,46 +116,10 @@ static int16_t sound[frames], long_sound[move_steps * step_frames], pace_sound[p
    behind and between. */
 static const float facings[][3] = {{0, 0, 1}, {1, 0, 0}, {0, 0, -1}, {-1, 0, 0}, {0.6f, 0, 0.8f}};
 
-/* The first room: one reflection of its input at full level, room_delay
-   frames later. ROLLOFF is its loss over distance. */
-static void room_set(float rolloff)
-{
-    test_set_room(room_effect, &(const port_dsi3dl2reverb){
-        .flDecayTime = 1, .flDecayHFRatio = 1, .flReflectionsDelay = (float)room_delay / rate, .lReverb = -10000,
-        .flHFReference = 5000, .flRoomRolloffFactor = rolloff});
-}
-
-static int room_on(void)
-{
-    if (!test_load_effects(room_effect))
-        return 0;
-    room_set(0);
-    return 1;
-}
-
-/* Make a mono 3D buffer on the game's four corners and room bin, or return NULL.
-   FLT_MAX keeps the sound at full level at every distance. */
-static LPDIRECTSOUNDBUFFER create_voice(float farthest)
-{
-    enum { front_left = 6, front_right = 7, rear_left = 8, rear_right = 9 };
-    DSMIXBINVOLUMEPAIR pairs[] = {{front_left, 0}, {rear_left, 0}, {front_right, 0}, {rear_right, 0}, {bin_rooms, 0}};
-    DSMIXBINS routes = {sizeof(pairs) / sizeof(pairs[0]), pairs};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &mono, NULL, 0};
-    LPDIRECTSOUNDBUFFER b = NULL;
-    DirectSoundCreateBuffer(&desc, &b);
-    if (!b)
-        return NULL;
-    IDirectSoundBuffer_SetMixBins(b, &routes);
-    IDirectSoundBuffer_SetMaxDistance(b, farthest, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetMinDistance(b, farthest == FLT_MAX ? FLT_MAX : 1, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetRolloffFactor(b, farthest != FLT_MAX, DS3D_IMMEDIATE);
-    return b;
-}
-
 /* Play once at one position, with GAP milliseconds of silence afterwards. */
 static int play_at(const float *at, unsigned gap, float farthest)
 {
-    LPDIRECTSOUNDBUFFER b = create_voice(farthest);
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, farthest);
     if (!b)
         return 0;
     IDirectSoundBuffer_SetPosition(b, at[0], at[1], at[2], DS3D_IMMEDIATE);
@@ -205,7 +157,7 @@ static enum play_mode parse_mode(const char *name)
    call's first block of 256 frames. */
 static int play_moving(LPDIRECTSOUND device, enum play_mode kind)
 {
-    LPDIRECTSOUNDBUFFER b = create_voice(FLT_MAX);
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);
     if (!b)
         return 0;
     IDirectSoundBuffer_SetPosition(b, 1, 0, 2, DS3D_IMMEDIATE);
@@ -251,7 +203,7 @@ static int play_pacing(LPDIRECTSOUND device)
     printf("PACING %d %u %u\n", pace_steps, total, moves);
     if (total != pace_ms || sizeof(positions) / sizeof(positions[0]) != position_count)
         return 0;
-    LPDIRECTSOUNDBUFFER b = create_voice(FLT_MAX);
+    LPDIRECTSOUNDBUFFER b = test_create_placed_voice(&mono, FLT_MAX);
     if (!b)
         return 0;
     IDirectSoundBuffer_SetPosition(b, positions[0][0], positions[0][1], positions[0][2], DS3D_IMMEDIATE);
@@ -281,11 +233,11 @@ static int run(int light, int turned, enum play_mode mode)
     int room = mode == room_echo || mode == lost_sources;
     int fixed = mode == fixed_source || room;
     for (unsigned i = 0; i < frames; ++i)
-        sound[i] = sample(i);
+        sound[i] = test_level_sample(i);
     for (unsigned i = 0; i < move_steps * step_frames; ++i)
-        long_sound[i] = sample(i);
+        long_sound[i] = test_level_sample(i);
     for (unsigned i = 0; i < sizeof(pace_sound) / sizeof(pace_sound[0]); ++i)
-        pace_sound[i] = sample(i);
+        pace_sound[i] = test_level_sample(i);
     test_clock(0);
     LPDIRECTSOUND device = NULL;
     if (DirectSoundCreate(NULL, &device, NULL) != S_OK || !device) {
@@ -299,11 +251,11 @@ static int run(int light, int turned, enum play_mode mode)
     HRESULT answer = IDirectSound_GetSpeakerConfig(device, &config);
     printf("SPEAKERS %ld %lu\n", (long)answer, (unsigned long)config);
     if (room) {
-        if (!room_on()) {
+        if (!test_load_reflection()) {
             printf("FAIL no room\n");
             return 1;
         }
-        printf("ROOM %d %d\n", room_effect, room_delay);
+        printf("ROOM %d %d\n", first_room_effect, test_room_delay);
     }
     IDirectSound_SetPosition(device, 0, 0, 0, DS3D_IMMEDIATE);
     if (turned)
@@ -325,9 +277,9 @@ static int run(int light, int turned, enum play_mode mode)
     static const float nowhere[] = {HUGE_VALF, 0, 0}, near[] = {0, 0, 2}, here[] = {0, 0, 0};
     if (mode == lost_sources) {
         int played = play_at(nowhere, room_gap_ms, FLT_MAX) + play_at(near, room_gap_ms, HUGE_VALF);
-        room_set(HUGE_VALF);
+        test_set_reflection(HUGE_VALF);
         played += play_at(here, room_gap_ms, FLT_MAX);
-        room_set(0);
+        test_set_reflection(0);
         if (played != 3) {
             printf("FAIL no buffer\n");
             return 1;

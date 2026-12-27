@@ -38,6 +38,8 @@ static volatile unsigned long port_exit_thread;
 
 static volatile int port_exit_limit_begun, port_exit_limit_running;
 
+/* Ends a stalled exit with the latest status, including any change by a
+   nested exit while we log the timeout and stop the motors. */
 static void __cdecl port_exit_limit(void *unused)
 {
 	char text[160], *at = text;
@@ -54,6 +56,9 @@ static void __cdecl port_exit_limit(void *unused)
 	port_end_process(port_exit_status);
 }
 
+/* Defined in start_watch.h, included later by start.c. */
+static int port_begin_and_wait(void (__cdecl *thread)(void *), void *argument, const volatile int *running);
+
 void __cdecl exit(int status)
 {
 	unsigned long me = port_thread_id(), first = 0;
@@ -69,13 +74,8 @@ void __cdecl exit(int status)
 	port_exit_status = status;
 	/* Nested exits share one watchdog. Wait until it runs because Wine
 	   can fault if the process exits while a thread is starting. */
-	if (!__atomic_exchange_n(&port_exit_limit_begun, 1, __ATOMIC_SEQ_CST) &&
-		_beginthread(port_exit_limit, 0, 0) != (unsigned long)-1)
-	{
-		int waited;
-		for (waited = 0; waited < 2000 && !__atomic_load_n(&port_exit_limit_running, __ATOMIC_SEQ_CST); waited++)
-			SleepEx(1, 0);
-	}
+	if (!__atomic_exchange_n(&port_exit_limit_begun, 1, __ATOMIC_SEQ_CST))
+		port_begin_and_wait(port_exit_limit, 0, &port_exit_limit_running);
 	/* the graphics backend before any exit-time function, as on Linux
 	   (port/link/time_limit.c): it registers none of its own, since a
 	   driver, a layer or an overlay may register one later than it could,
@@ -143,12 +143,10 @@ int __cdecl on_exit(port_on_exit_function function, void *data)
 
 static volatile int port_console_events;
 
-/* the thread that ends the program after Ctrl+C or Ctrl+Break. It first
-   waits, a second at most, until the event's thread is gone (the handler
-   has returned by then). Under Wine a process that exits while one of its
-   threads is in its last steps can end with status 0 in place of its own:
-   without the wait 30 of 900 such runs did, with sixteen running at once,
-   and none of 900 with it */
+/* Ends the program through exit after Ctrl+C or Ctrl+Break. Wait up to
+   one second for the event thread to return from the handler and finish.
+   Under Wine, exiting while another thread finishes can replace the
+   program's exit status with zero. */
 static void __cdecl port_console_end(void *event_thread)
 {
 	if (event_thread)

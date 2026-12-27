@@ -253,10 +253,9 @@ static const struct component_id device_list_kind = {0xa95664d2, 0x9614, 0x4f35,
                                                      {0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6}};
 static const struct component_id audio_client_kind = {0x1cb9ad4c, 0xdbfa, 0x4c32,
                                                       {0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2}};
-/* the threading model asked for (any thread), the places an object may
-   come from (all), the output direction and the console role, and the
+/* the places an object may come from (all), the output direction and the console role, and the
    answer of a thread set up for one thread only */
-enum { any_thread = 0, from_anywhere = 0x17, output_flow = 0, console_role = 0 };
+enum { from_anywhere = 0x17, output_flow = 0, console_role = 0 };
 #define other_setup ((long)0x80010106)
 /* The slots in each COM method table start with QueryInterface, AddRef and Release at 0, 1 and 2. */
 enum { call_default_device = 4, call_activate = 3, call_mix_format = 8 };
@@ -298,13 +297,13 @@ unsigned sound_windows_speakers(void)
         library = now;
         strcpy(loaded, name);
     }
-    setup_call setup = (setup_call)dlsym(library, "CoInitializeEx");
-    undo_call let_go = (undo_call)dlsym(library, "CoUninitialize");
+    com_initialize_ex_call setup = (com_initialize_ex_call)dlsym(library, "CoInitializeEx");
+    com_uninitialize_call let_go = (com_uninitialize_call)dlsym(library, "CoUninitialize");
     make_call make = (make_call)dlsym(library, "CoCreateInstance");
     free_call free_memory = (free_call)dlsym(library, "CoTaskMemFree");
     if (!setup || !let_go || !make || !free_memory)
         return 0;
-    long began = setup(NULL, any_thread);
+    long began = setup(NULL, com_multithreaded);
     if (began < 0 && began != other_setup)
         return 0;
     unsigned answer = 0;

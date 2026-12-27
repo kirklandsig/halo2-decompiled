@@ -52,9 +52,10 @@ void sound_copy_format(struct sound_format *out, const WAVEFORMATEX *wave)
         memcpy(&out->samples_per_block, (const BYTE *)wave + sizeof(*wave), sizeof(WORD));
 }
 
-static void set_levels(struct voice_settings *voice)
+/* Convert all stored volumes, including the unused slots, so replacing a list leaves no stale gains. */
+static void update_route_gains(struct voice_settings *voice)
 {
-    for (unsigned i = 0; i < 8; ++i)
+    for (unsigned i = 0; i < glide_routes; ++i)
         voice->levels[i] = sound_level(voice->pairs[i].lVolume);
 }
 
@@ -67,12 +68,12 @@ void sound_set_bins(struct voice_settings *voice, const DSMIXBINS *bins)
     sound_lock_and_mix();
     voice->routed = bins != NULL;
     voice->count = bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs) ? bins->dwMixBinCount : 0;
-    if (voice->count > 8)
-        voice->count = 8;
+    if (voice->count > glide_routes)
+        voice->count = glide_routes;
     memset(voice->pairs, 0, sizeof(voice->pairs));
     if (voice->count)
         memcpy(voice->pairs, PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs), voice->count * sizeof(voice->pairs[0]));
-    set_levels(voice);
+    update_route_gains(voice);
     sound_unlock();
 }
 
@@ -89,7 +90,7 @@ void sound_set_levels(struct voice_settings *voice, const DSMIXBINS *bins)
                 if (voice->pairs[j].dwMixBin == pair->dwMixBin)
                     voice->pairs[j].lVolume = pair->lVolume;
         }
-        set_levels(voice);
+        update_route_gains(voice);
     }
     sound_unlock();
 }
