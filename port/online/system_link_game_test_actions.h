@@ -1,7 +1,8 @@
-/* port: the system link game test: what the gamepads do in the varied cycle,
-   on foot and in a vehicle. With it, what the tests ask of a vehicle (its seats,
-   its weapon, its gunner), which vehicles the map has, and which places kill.
-   full_house_test.cpp includes it too. */
+/* The system link game test drives the gamepads on foot and in a vehicle.
+   Start at pad_varied for the varied cycle. For the vehicle tests, start at
+   find_vehicles. The helpers above it read the seats, weapon and gunner.
+   kill_volume_at checks whether a player would stand in a kill volume.
+   full_house_test.cpp includes this file too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_ACTIONS_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_ACTIONS_H
 
@@ -156,12 +157,13 @@ static long find_vehicles(long *vehicles, bool armed = false)
 				continue;
 			if (armed && pass == 0 && (vehicle_seats((const byte *)object, &gunner_seats), gunner_seats == 0))
 				continue;
+			const long index = (long)(((dword)identifier << 16) | (dword)i);
 			bool silent = false;
 			for (long k = 0; armed && k < silent_count; k++)
-				silent = silent || silent_vehicles[k] == (long)(((dword)identifier << 16) | (dword)i);
+				silent = silent || silent_vehicles[k] == index;
 			if (silent)
 				continue;
-			vehicles[count++] = (long)(((dword)identifier << 16) | (dword)i);
+			vehicles[count++] = index;
 		}
 	return count;
 }

@@ -1,4 +1,6 @@
-"""The walk over a level's known ways, and the search where they end."""
+"""Check how the driver follows known routes, searches for a way forward and reads its options.
+Start with walks_go_where_they_are_aimed for movement and way_after_the_search for the return to a known route.
+The option and route file checks start at options_of_other_folders."""
 import math
 import os
 import re
@@ -6,11 +8,12 @@ import struct
 
 from driver import geometry, levels, options, watches
 from driver.levels import level3
-from tests.common import (AHEAD, FAR_BOX, FAR_BOX_2, HERE, ORIGIN, ROOT, check, fighter, framed, in_world, load_drive,
-                          scratch, walk_of)
+from tests.common import (AHEAD, FAR_BOX, FAR_BOX_2, HERE, ORIGIN, ROOT, box_reads, check, fighter, framed, in_world,
+                          load_drive, scratch, walk_of)
 
 
-RUN_UP = [(0.0, 0.0, 0.0), (0.0, 3.0, 0.0), (1.5, 3.0, 1.0, "jump"), (3.0, 3.0, 1.3)]
+RUN_UP = [ORIGIN, (0.0, 3.0, 0.0), (1.5, 3.0, 1.0, "jump"), (3.0, 3.0, 1.3)]
+LANDING = RUN_UP + [(6.0, 3.0, 1.6)]
 
 
 def on_way(way, **more):
@@ -37,6 +40,31 @@ def walks_go_where_they_are_aimed():
             right, ahead = walk_of(*next(l for l in reversed(sent) if l.startswith("+0 stick left")).split()[3:])
             off = (math.degrees(math.atan2(-right, ahead)) - degrees + 180.0) % 360.0 - 180.0
             assert abs(off) < 0.6 and abs(math.hypot(right, ahead) - pace) < 0.01, (degrees, pace, right, ahead)
+
+
+@check
+def pushes_of_a_run():
+    """In a run the next push takes over while the last one is still on, so that the unit does not stand between two; on
+    a calm walk it waits until the last one has ended, and on the way to a goal of HURRY no longer than that. A jump is
+    allowed to end in all of them. A run goes on sideways where a calm walk turns the view first."""
+    way = [(0.0, 0.0, 0.0), (20.0, 0.0, 0.0)]
+    for runs, jumped, again in ((True, False, 12), (False, False, 24), (True, True, 30), (False, True, 24)):
+        d, sent, _ = on_way(way, known_point=1, **({"rush": 1000} if runs else {}))
+        d.s["known_fails"] = int(jumped)
+        d.approach(9, FAR_BOX, ORIGIN, AHEAD, 1000, 1.0)
+        n, first = d.s["pending"]["n"], len(sent)
+        assert bool(jumps(sent)) == jumped and ("+0 drop" in sent) == runs, (runs, jumped, sent)
+        next_at = next(t for t in range(1001, 1100) if d.approach(9, FAR_BOX, (0.8, 0.0, 0.0), AHEAD, t, 1.0) or
+                       len(sent) > first) - 1000
+        assert next_at == again and (next_at < n) == (runs and not jumped), (runs, jumped, n, next_at)
+    for goal, wait in ((4035, 0), (4032, 10)):
+        d, _, _ = on_way(way, level=7)
+        d.s["goal"] = d.goals.index(goal)
+        assert d.push_lasts({"n": 20, "why": "hint"}) == 20 + wait, goal
+    for runs in (True, False):
+        d, sent, _ = on_way(way, known_point=1, level=4, **({"rush": 1000} if runs else {}))
+        d.approach(9, FAR_BOX, ORIGIN, (0.0, 1.0, 0.0), 1000, 1.0)
+        assert ("pending" in d.s) == runs and any("stick right" in l and not l.endswith(" 0 0") for l in sent) != runs, sent
 
 
 @check
@@ -74,13 +102,11 @@ def jump_goes_on_to_its_end():
         assert bool(sent) == fights == bool((d.s.get("fight") or {}).get("on")), (tick, sent, log)
 
 
-LANDING = RUN_UP[:3] + [(3.0, 3.0, 1.3), (6.0, 3.0, 1.6)]
-
-
 @check
 def way_jump_onto_a_landing():
-    """A place marked "jump", a landing about 1.0 up: avoided where the walk takes up a way; one push from the place
-    before it, crouched in the air; not up, back to that place for another run at it, twelve times."""
+    """Check how the driver jumps onto a landing about 1.0 above the run-up.
+    When joining the route, it avoids starting at the point marked "jump". It pushes once from the preceding
+    point and crouches in the air. After a miss it returns to the run-up. After twelve misses it gives up."""
     d, sent, log = on_way(LANDING)
     assert d.nearest_point(LANDING, (1.5, 2.9, 1.0)) == 3 and d.nearest_point(LANDING, (1.4, 3.0, 0.0)) == 1
     for k in range(12):
@@ -107,8 +133,9 @@ def way_after_a_jump():
 
 @check
 def run_up_overhead():
-    """The run-up's place 0.3 away at the unit's height is not one it is under: a short push at it, no try used up; 1.0
-    over the unit it is."""
+    """Check when approaching the run-up costs a restart.
+    From 0.3 away at the same height, the driver makes a short push without using a restart.
+    From 1.0 below the run-up, it uses one."""
     for z, tries in ((0.0, 0), (-1.0, 1)):
         d, _, log = on_way(LANDING, known_point=1)
         d.approach(9, FAR_BOX, (0.0, 2.7, z), AHEAD, 1000, 1.0)
@@ -134,6 +161,12 @@ def way_over_an_edge():
             assert sent[-2:] == ["+0 stick left -0.500 0.000", "+8t stick left 0 0"], sent
             d.approach(9, FAR_BOX, (0.0, 0.9, -0.7), AHEAD, 1030, 1.0)
             assert d.s.get("drops") == 1 and "pending" not in d.s and len(sent) == 2, (d.s, sent)
+    # (an edge that slopes: 0.3 lower the unit falls while its height changes, and stands once that stays the same)
+    for heights, pushes in (((-0.3, -0.5, -0.8), 0), ((-0.3, -0.3, -0.3), 1)):
+        d, sent, _ = before_a_drop(0.0, 0.0)
+        for n, z in enumerate(heights):
+            d.approach(9, FAR_BOX, (0.0, 0.7, z), AHEAD, 1000 + 6 * n, 1.0)
+        assert d.s.get("drops", 0) == pushes and len(sent) == 2 * pushes, (heights, sent)
 
 
 @check
@@ -289,6 +322,28 @@ def way_after_the_search():
 
 
 @check
+def walk_push_durations():
+    """Check the climb, both detours and the lower and upper limits for search pushes."""
+    way = [(1.0, 0.0)]
+    d, _, _ = on_way(way, known_point=0, climb=(1.0, 0.0))
+    d.approach(9, FAR_BOX, ORIGIN, AHEAD, 100, 1.0)
+    assert d.s["pending"]["n"] == 21 and d.s["pending"]["why"] == "climb"
+    for ticks in (24, 47):
+        assert d.round_block(9, way, [way], ORIGIN, AHEAD, 200, False)
+        assert d.s["pending"]["n"] == ticks and d.s["pending"]["why"] == "detour"
+    assert not d.round_block(9, way, [way], ORIGIN, AHEAD, 300, False)
+    for jump, distance, ticks in ((False, 0.1, 6), (True, 0.1, 12), (False, 5.0, 60), (True, 5.0, 60)):
+        d.s.pop("pending", None)
+        d.o["cell"] = distance
+        search = d.s["search"] = d.new_search(ORIGIN)
+        d.plan = lambda *args, **kwargs: (1, 0)
+        if jump:
+            search["jump_next"] = (0, 0), (1, 0), 0
+        d.search_step(9, FAR_BOX, ORIGIN, AHEAD, 400, 4.0)
+        assert d.s["pending"]["n"] == ticks and bool(d.s["pending"].get("jump")) == jump
+
+
+@check
 def search_jumps_when_blocked():
     """A search's blocked step is made once more with a jump from goal 43 on, then its edge is shut; before that goal it
     is shut at once."""
@@ -321,27 +376,29 @@ def search_keeps_out_of_volumes_that_kill():
     number, are not kept out of."""
     drive = load_drive()
     d, sent, logs = fighter([])
-    rk = {watches.VOLUMES: 8, watches.KILL_BITS[0]: 0xffffffff & ~(1 << 3), watches.KILL_BITS[1]: 0xffffffff}
+    kill_reads = {watches.VOLUMES: 8, watches.KILL_BITS[0]: 0xffffffff & ~(1 << 3), watches.KILL_BITS[1]: 0xffffffff}
     for n, corner, k in ((5, (3.0, -1.0, -1.0), 3), (6, (-5.0, -1.0, -1.0), 40), (7, (0.0, 4.0, -1.0), 0xffff)):
-        for field, v in zip(watches.BOX_FIELDS, ((1, 0, 0), (0, 0, 1), corner, (2, 2, 3))):
-            rk[watches.box_spec(n, field)] = struct.pack("<3f", *v)
-        rk[watches.kill_spec(n)] = k
-    d.kills(100, rk, ORIGIN)
+        kill_reads.update(box_reads({n: (corner, (2, 2, 3))}))
+        kill_reads[watches.kill_spec(n)] = k
+    d.kills(100, kill_reads)
     assert [n for n, _ in d.s["kill"]] == [5] and "on now: 5" in logs[-1] and "6 (middle" in logs[-1], logs
-    d.kills(110, rk, ORIGIN)
+    d.kills(110, kill_reads)
     assert len(logs) == 1
-    got7 = d.new_search(ORIGIN)["avoid"]
-    assert (4, 0) in got7 and (3, 1) in got7 and (0, 0) not in got7 and (-4, 0) not in got7 and (1, 5) not in got7, got7
+    avoided_cells = d.new_search(ORIGIN)["avoid"]
+    assert {(4, 0), (3, 1)} <= avoided_cells, avoided_cells
+    assert avoided_cells.isdisjoint({(0, 0), (-4, 0), (1, 5)}), avoided_cells
     assert (4, 0) not in d.new_search((0.0, 0.0, 6.0))["avoid"]
-    rk[watches.KILL_BITS[0]] = 1 << 3
-    d.kills(120, rk, ORIGIN)
+    kill_reads[watches.KILL_BITS[0]] = 1 << 3
+    d.kills(120, kill_reads)
     assert d.s["kill"] == [] and "on now: none" in logs[-1]
     assert all(w in drive.WATCHES for w in watches.KILL_BITS)
 
 
 @check
 def options_of_other_folders():
-    """Every driver option that a program of another folder hands to run.py is one the driver has."""
+    """Check that the driver accepts literal options found in Python files elsewhere under port/.
+    The scan looks for "--drive-opt" followed by a double-quoted "name=value" with only word characters
+    in the name and value."""
     found = []
     for folder, _, names in os.walk(os.path.join(ROOT, "port")):
         if folder.startswith(HERE):

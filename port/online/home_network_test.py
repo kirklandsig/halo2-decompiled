@@ -16,25 +16,23 @@ layouts put both programs on one PC. Each program chooses its own ports.
 Some layouts set PORT_ONLINE_BROADCAST to name the other PC. All traffic
 stays on this machine.
 
-Run one of these at a time. Making or removing a network holds up every program
-on the machine that asks for its cards, for seconds if several do it at once,
-and the game drops a session whose host is silent for two.
+Run this test alone, away from other tests that create or remove networks.
+The kernel uses one lock for all of them. Changes to several networks at
+once can stall programs that ask for their network cards for seconds.
+The game drops a session after two seconds of silence from its host.
 
 LAYOUTS describes each network. Four layouts expect the client's search
 to find nothing ("tunnel-unnamed", "no-broadcasts", "firewall-client"
-and "firewall-host"). The rest expect a successful join.
+and "firewall-host"). Each runs once. The rest expect a successful join.
+If one of those fails while the PC stalls for at least half a second,
+the test makes the layout again, up to five attempts in all.
 
 Needs Linux with user namespaces and the ip, nft and nsenter commands.
 Windows programs use a copy of an up-to-date Wine prefix (WINEPREFIX or
 ~/.wine). Programs sharing a prefix share the first program's network.
 
 Each layout has a folder under build/port/TAG/home-network/ (--name to
-change home-network), with an output.txt for each copy.
-
-Run it alone, not beside itself or another test that makes networks: the
-kernel has one lock for all of them, and a copy that asks for its cards
-then stands still for seconds. A layout that failed in such a time is
-made again."""
+change home-network), with an output.txt for each copy."""
 import argparse
 import fcntl
 import json
@@ -175,6 +173,15 @@ def wait_until_running(interface):
             time.sleep(0.01)
 
 
+def forward_packets(ends):
+    """Relay each packet from the host to the client or back until the tunnel process exits."""
+    host, client = ends
+    while True:
+        for source in select.select(ends, [], [])[0]:
+            destination = client if source == host else host
+            os.write(destination, os.read(source, 65536))
+
+
 def tunnel(holders):
     """Return the PID of a child that creates a VPN interface in each
     network and forwards packets between them until play() stops it. Both
@@ -200,9 +207,7 @@ def tunnel(holders):
         ends.append(end)
     os.write(made, b"+")
     os.close(made)
-    while True:
-        for end in select.select(ends, [], [])[0]:
-            os.write(ends[1 - ends.index(end)], os.read(end, 65536))
+    forward_packets(ends)
 
 
 def play(args, programs, name, work):
@@ -232,13 +237,13 @@ def play(args, programs, name, work):
             copies.append((copy, folder, whole_game.start_copy(
                 private_network.enter(holders[copy]) + command, folder, env, no_randomisation if copy in args.on_windows else None)))
         limit = time.monotonic() + SECONDS
-        whole, texts = True, {}
+        both_copies_passed, texts = True, {}
         for copy, folder, process in copies:
             wait = whole_game.wait_windows if copy in args.on_windows else whole_game.end_of
             code = wait(process, limit - time.monotonic())
             text = texts[copy] = whole_game.output_of(folder)
             checks = [l for l in text.splitlines() if l.endswith("checks pass")]
-            whole = whole and code == 0 and bool(checks)
+            both_copies_passed = both_copies_passed and code == 0 and bool(checks)
             shutil.rmtree(os.path.join(folder, "root"), ignore_errors=True)
             if layout.meets and code != 0:
                 print("  %s: exit %s; %s" % (copy, code, checks[-1] if checks else "no end: " + text.strip()[-500:]))
@@ -265,7 +270,7 @@ def play(args, programs, name, work):
                 print("  %s says: %s" % (copy, line[13:]))
     # When discovery should fail, require evidence that the client reached
     # the ten-second search check and never reported finding the session.
-    return whole if layout.meets else not found and "is in the list within 10 s" in texts["client"]
+    return both_copies_passed if layout.meets else not found and "is in the list within 10 s" in texts["client"]
 
 
 def wine_leaves_out(where, inside):

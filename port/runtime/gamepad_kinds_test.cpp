@@ -9,9 +9,14 @@
    The devices are stand-ins (test_stand_in_pads.h). No such pad
    was at hand.
 
-   The window library's own list of pads is a stand-in too: its place in
-   memory is told by this test's dl_iterate_phdr (--wrap), and its lines are
-   for made-up pads. */
+   The window library's own list of pads is a stand-in too. This test's
+   dl_iterate_phdr (--wrap) tells the backend where the list is in memory.
+   Its lines describe made-up pads.
+
+   Start with g_kinds. For the first PLUGGED entries, main calls check_kind
+   to test each control against the expected action in the table. The last
+   four entries go into a folder for the device search. Of those four, only
+   the small pad with a direction pad should get a port. */
 
 #include "test.h"
 #include "test_root.h"
@@ -135,9 +140,10 @@ static const char g_line[] = "03000000de2800004211000011010000,Steam Controller,
 #define LIBRARY_FILE "a window library.so"
 #define LIBRARY_STICKS "leftx:a0,lefty:a1,rightx:a2,righty:a3,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,"
 
-/* the pads' lines lie among other texts, as in the library, each with a zero
-   behind it. A line's crc field is for one name alone: a51f is that of the
-   stand-ins' (DEVICE_NAME) */
+/* The library stores each mapping among other strings, with a zero byte
+   after it. A mapping with a crc field applies only when the checksum
+   of the device name matches that field. The stand-ins use DEVICE_NAME,
+   whose checksum is a51f. */
 static const char g_library_text[] = "a text of the library's that is no line at all, however long it goes on\0"
 	"03000000341200001100000011010000,A Joystick Pad,a:b1,b:b2,x:b0,y:b3,back:b8,start:b9,leftshoulder:b4,rightshoulder:b5,"
 	"lefttrigger:b6,righttrigger:b7,leftstick:b10,rightstick:b11," LIBRARY_STICKS "\0"
@@ -179,11 +185,14 @@ struct library
 	unsigned short count;
 };
 
+/* ELF program header values for a loadable segment and its permissions. */
+enum { PT_LOAD = 1, PF_W = 2, PF_R = 4 };
+
 static library_part part_of(const char *text, unsigned length, unsigned flags)
 {
 	library_part part;
 	test_fill(&part, 0, sizeof(part));
-	part.kind = 1; /* one that is loaded */
+	part.kind = PT_LOAD;
 	part.flags = flags;
 	part.place = (unsigned)text;
 	part.length = part.room = length;
@@ -200,8 +209,9 @@ extern "C" void *__cdecl __wrap_dlopen(const char *name, int)
 
 extern "C" int __cdecl __wrap_dl_iterate_phdr(int (__cdecl *tell)(library *, unsigned long, void *), void *data)
 {
-	const library_part parts[2] = {part_of(g_other_text, sizeof(g_other_text), 6), part_of(g_library_text, sizeof(g_library_text), 4)};
-	const library_part other = part_of(g_other_text, sizeof(g_other_text), 4);
+	const library_part parts[2] = {part_of(g_other_text, sizeof(g_other_text), PF_R | PF_W),
+		part_of(g_library_text, sizeof(g_library_text), PF_R)};
+	const library_part other = part_of(g_other_text, sizeof(g_other_text), PF_R);
 	library one = {0, (unsigned)"/usr/lib/libother.so.1", (unsigned)&other, 1};
 	library two = {0, (unsigned)"/usr/lib/libSDL3.so.0", (unsigned)parts, 2};
 	return tell(&one, sizeof(one), data) || tell(&two, sizeof(two), data);
@@ -236,7 +246,7 @@ static void end(HANDLE pad)
    but for one that may be held to its first end */
 static void first_axis_report(const kind *k, int held)
 {
-	for (int i = 0; i < 9; i++)
+	for (unsigned i = 0; i < sizeof(k->axes) / sizeof(k->axes[0]); i++)
 		if (k->axes[i].most > k->axes[i].least)
 			event(g_pad, EV_ABS, k->axes[i].code, k->axes[i].code == held ? k->axes[i].least : k->axes[i].rest);
 	event(g_pad, EV_SYN, 0, 0);
@@ -261,8 +271,10 @@ static void check_kind(const kind *k)
 	TEST_CHECK(g_call, what, !wrong && count > 10);
 	end(pad);
 
-	/* a stick held to the left as the pad first speaks: its number is the 0
-	   the kernel gave before, so no event tells of it */
+	/* Check that the game sees a stick held all the way left in the first
+	   report. Its value is zero, the same as the kernel's initial value.
+	   The stand-in sends the rest of the report but skips this unchanged
+	   axis, just as the kernel does. */
 	if (axis_of(k, ABS_X)->least != 0)
 		return;
 	static const act left = {LEFT_X, -1, EV_ABS, ABS_X, 0};

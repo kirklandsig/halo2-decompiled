@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""port/macos/test/on_linux_test.py: the Mac's plain C, tested on Linux.
+"""Test the Mac port's plain C code on Linux.
 
     python3 port/macos/test/on_linux_test.py
 
-The files of port/macos/app and port/macos/host that need little of Apple's are built with clang against small stand-ins
-for Apple's headers (HEADERS and CALLS, below) and run: the copying of a disc image, the application's executable, the
-heap, the threads' stacks, the program's end, the player's language and the answers without a network. Of the sound the
-lists of files alone are looked at (port/macos/sound/build.py), and of the keyboard the lines that are for one system. This shows the files' own work and nothing of Apple's side. It needs clang; no game data, no window, some seconds."""
+Start at main() for the list of checks. The Python checks compile small C programs from the strings below
+and files in port/macos/app and port/macos/host. HEADERS and CALLS stand in for Apple's headers and functions.
+
+The programs test disc copying, the application launcher, pages, heap blocks, streams, player messages,
+thread stacks, shutdown, language selection and the answers the game gets without a network.
+The sound check examines the file lists in port/macos/sound/build.py.
+The keyboard check tests which lines of a key mapping apply to the Mac.
+
+These checks cover the port's own code. They cannot test Apple's implementation.
+They need clang and take a few seconds. They need no game data or window."""
 
 import ast
 import concurrent.futures
@@ -115,6 +121,7 @@ CALLS = r"""
 #include "mach/mach_vm.h"
 #include "mach/mach_time.h"
 #include "sys/event.h"
+#include "sys/syscall.h"
 static struct mach_header_64 no_segments;
 static char *no_words[1], **words = no_words;
 char ***_NSGetArgv(void) { return &words; }
@@ -150,8 +157,9 @@ int pthread_cond_timedwait_relative_np(pthread_cond_t *cond, pthread_mutex_t *mu
     until.tv_nsec = (until.tv_nsec + rest->tv_nsec) % 1000000000;
     return pthread_cond_timedwait(cond, mutex, &until);
 }
-/* the Mac's first call is about users, and answers a thread that has taken nobody's place with an error */
-int mac_syscall(int number) { return number == 372 ? gettid() : -1; }
+/* Return the thread ID for the Mac's SYS_thread_selfid.
+   The Mac's SYS_gettid concerns user identities. It returns an error for a thread that assumes no other identity. */
+int mac_syscall(int number) { return number == SYS_thread_selfid ? gettid() : -1; }
 const void *const kCFRunLoopDefaultMode;
 int CFRunLoopRunInMode(const void *mode, double seconds, _Bool once) { return 1; }
 void port_mac_metal_inline(void) {}
@@ -301,16 +309,25 @@ int port_gamepad_claim_port(int port) { return port; }
 int port_gamepad_claim(void) { return 0; }
 void port_gamepad_device(int port) {}
 void port_gamepad_disconnect(int port) {}
-void port_gamepad_rumble(int port, unsigned short *left, unsigned short *right) { *left = *right = 9; }
+static unsigned short speed = 9;
+static void (*send_motors)(void);
+void port_gamepad_rumble(int port, unsigned short *left, unsigned short *right) { *left = *right = speed; }
 void port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8], short a, short b, short c,
     short d) {}
-void port_gamepad_backend_calls(void (*before_read)(int port), void (*send_rumble)(void)) {}
+void port_gamepad_backend_calls(void (*before_read)(int port), void (*send_rumble)(void)) { send_motors = send_rumble; }
 int main(int count, char **words)
 {
     signal(SIGINT, SIG_DFL); /* (a shell starts what runs in the background with it ignored) */
     if (!strcmp(words[1], "window"))
         port_host_interrupt();
     port_evdev_start();
+    if (!strcmp(words[1], "stop")) {
+        if (!send_motors)
+            return 1;
+        speed = 0;
+        send_motors();
+        return 0;
+    }
     write(1, "ready\n", 6);
     for (;;)
         pause();
@@ -342,7 +359,7 @@ uint8_t SDL_GameControllerGetButton(void *of, int which) { return 0; }
 int16_t SDL_GameControllerGetAxis(void *of, int which) { return 0; }
 int SDL_GameControllerRumble(void *of, uint16_t low, uint16_t high, uint32_t ms) { return dprintf(1, "motors %d\n", low), 0; }
 void SDL_FlushEvents(uint32_t from, uint32_t to) {}
-void SDL_Delay(uint32_t ms) {}
+void SDL_Delay(uint32_t ms) { dprintf(1, "delay %u\n", ms); }
 """
 
 # window_map.c for a Mac, with the lines of a player's keys as the program's words
@@ -374,7 +391,8 @@ def check(good, what, more=""):
 
 
 def build(name, texts, files=(), flags=()):
-    """A program of the texts, each written to a file, and of port/macos's files."""
+    """Compile the supplied C texts and files and return the executable's path.
+    Write each text to a separate file. Resolve the supplied file names relative to port/macos."""
     sources = [str(MAC / file) for file in files]
     for number, text in enumerate(texts):
         source = OUT / ("%s_%d.c" % (name, number))
@@ -418,7 +436,8 @@ def disc_images():
     folder, bad = OUT / "disc", 0
 
     def copy(name):
-        """Clears the destination first. (status, the lines of a log that takes both outputs, the files that came)"""
+        """Copy the disc image and return the exit status, combined output lines and extracted files.
+        Clear the destination before each copy."""
         shutil.rmtree(folder, ignore_errors=True)
         with open(OUT / "xiso.log", "w") as log:
             status = subprocess.run([str(xiso), str(OUT / name), str(folder)], stdout=log, stderr=log, timeout=60).returncode
@@ -489,6 +508,121 @@ def heap():
     return bad
 
 
+HOST_CALLS = r"""
+#include <assert.h>
+#include <stdio.h>
+#include "../../../port/macos/host/window.h"
+
+void *port_mac_realloc(void *block, size_t size);
+void port_host_player_say(const char *, const char *);
+void port_host_player_note(const char *, const char *);
+void port_player_say_end(const char *, const char *);
+void port_files_finish(void) {}
+
+static int fail_mapping;
+void *__real_mmap(void *, size_t, int, int, int, off_t);
+void *__wrap_mmap(void *at, size_t size, int prot, int flags, int fd, off_t offset)
+{
+    return fail_mapping ? MAP_FAILED : __real_mmap(at, size, prot, flags, fd, offset);
+}
+
+/* Refused mappings must leave the address free. Overlapping requests must leave the first user's bytes alone. */
+static void pages(void)
+{
+    unsigned physical = 0x80000001;
+    assert(!window_pages(0, 0));
+    fail_mapping = 1;
+    assert(!window_pages(1, 0));
+    unsigned char *p = window_pages(16384, physical);
+    assert(p && (uint32_t)(uintptr_t)p == physical);
+    p[0] = p[16383] = 42;
+    assert(!window_pages(1, physical + 16383) && p[16383] == 42);
+    assert(window_release(p));
+    assert(window_pages(16384, physical) == p && !p[0] && !p[16383]);
+    assert(window_release(p));
+    fail_mapping = 0;
+    p = window_pages(1, 0);
+    assert(p && (uint32_t)(uintptr_t)p == 0x30000000 && !*p);
+    assert(window_release(p) && !window_release(p));
+}
+
+/* Resize through both a four-byte game address and a host pointer. Failure must preserve the original block. */
+static void blocks(void)
+{
+    unsigned char *p = window_alloc(0, 1);
+    assert(p && !((uintptr_t)p & 15));
+    window_free(p);
+    p = port_mac_realloc(NULL, 17);
+    assert(p);
+    memset(p, 42, 17);
+    p = port_mac_realloc((void *)(uintptr_t)(uint32_t)(uintptr_t)p, 64);
+    assert(p && p[0] == 42 && p[16] == 42);
+    assert(!port_mac_realloc(p, SIZE_MAX) && p[16] == 42);
+    p = port_mac_realloc(p, 1);
+    assert(p && p[0] == 42);
+    window_free(p);
+}
+
+/* Use real streams and stand in for the three port calls that wrap them. */
+FILE *port_fopen(const char *name, const char *mode) { return fopen(name, mode); }
+int port_fseek(FILE *file, int offset, int from) { return fseek(file, offset, from); }
+int port_values_fscanf(FILE *file, const char *format, unsigned values) { return fgetc(file); }
+int host_port_fopen(const char *, const char *);
+int host_port_fseek(int, int, int);
+int host_port_values_fscanf(int, const char *, unsigned);
+int host_fclose(int);
+int host_fflush(int);
+int host_ftell(int);
+char *host_fgets(char *, int, int);
+unsigned host_fread(void *, unsigned, unsigned, int);
+unsigned host_fwrite(const void *, unsigned, unsigned, int);
+
+static void streams(void)
+{
+    char line[8];
+    int n = host_port_fopen("stream.bin", "w+b");
+    assert(n && host_fwrite("a\nbc", 1, 4, n) == 4);
+    assert(!host_fflush(n) && !host_fflush(0) && host_ftell(n) == 4);
+    assert(!host_port_fseek(n, 0, SEEK_SET));
+    assert(host_fgets(line, sizeof line, n) == line && !strcmp(line, "a\n"));
+    assert(host_port_values_fscanf(n, "", 0) == 'b');
+    assert(host_fread(line, 1, 1, n) == 1 && line[0] == 'c');
+    assert(!host_fgets(line, sizeof line, n) && !host_fclose(n));
+    int invalid[] = {-1, 0, n, 64, 65};
+    for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
+        int bad = invalid[i];
+        assert(host_fflush(bad) == (bad ? -1 : 0) && host_ftell(bad) == -1);
+        assert(host_port_fseek(bad, 0, SEEK_SET) == -1 && host_port_values_fscanf(bad, "", 0) == -1);
+        assert(!host_fread(line, 1, 1, bad) && !host_fwrite(line, 1, 1, bad));
+        assert(!host_fgets(line, sizeof line, bad) && host_fclose(bad) == -1);
+    }
+}
+
+int main(void)
+{
+    pages();
+    blocks();
+    streams();
+    port_host_player_say("one ", "line");
+    port_host_player_note("two ", "lines");
+    port_player_say_end("end", "");
+    return 0;
+}
+"""
+
+
+def host_calls():
+    """Check page and block lifetimes, numbered streams and messages through the Mac wrappers."""
+    program = build("host_calls", (HOST_CALLS, CALLS), ["host/" + f for f in ("window.c", "compat.c", "crt.c", "stubs.c")],
+                    ["-Wl,--wrap=mmap"])
+    bad = 0
+    for setting in ("1", "0"):
+        done = run(program, cwd=OUT, env=dict(os.environ, HALO2_PORT_MACOS_HEAP=setting))
+        bad += check((done.returncode, done.stderr) == (0, "one line\ntwo lines\nend\n"),
+                     "pages, realloc, streams and player messages with HALO2_PORT_MACOS_HEAP=" + setting, done.stderr)
+    return bad
+
+
 def threads():
     # threads.c alone has compat.h in front, as the port's files have
     ported = OUT / "threads_ported.o"
@@ -535,7 +669,11 @@ def ends():
     subprocess.run(["clang", "-shared", "-fPIC", "-w", str(OUT / "sdl.c"), "-o", str(library)], check=True)
     done = run(program, "window")
     bad = check((done.returncode, done.stdout) == (0, "saved\n"), "the window's close waits for a save", str(done))
-    cases = (("with a gamepad", {"HALO2_PORT_WINDOW_LIBRARY": str(library)}, "motors 9\nready\nsaved\nmotors 0\n"),
+    with_pad = {"HALO2_PORT_WINDOW_LIBRARY": str(library)}
+    done = run(program, "stop", env=with_pad)
+    bad += check((done.returncode, done.stdout) == (0, "motors 9\nmotors 0\ndelay 50\n"),
+                 "stopping the motors allows 50 ms for the command to reach the pad", str(done))
+    cases = (("with a gamepad", with_pad, "motors 9\nready\nsaved\nmotors 0\ndelay 50\n"),
              ("with the gamepads off", {"HALO2_PORT_GAMEPADS": "0"}, "ready\nsaved\n"),
              ("without the gamepads' library", {"HALO2_PORT_WINDOW_LIBRARY": "/none"}, "ready\nsaved\n"))
     for name, settings, want in cases:
@@ -564,18 +702,20 @@ def keyboard_lines():
 
 
 def sound_lists():
-    """port/macos/sound/build.py makes four programs of port/sound's files, each from a list. What a file of a list asks of
-    port/sound must be in the same list, or in the Mac's own files."""
+    """Check the four sound file lists from port/macos/sound/build.py for missing dependencies.
+    Compile the listed port/sound files and read their symbols with nm. Each unresolved sound_ name
+    must have a definition in the same list or appear in the Mac's own sound sources."""
     tree = ast.parse((MAC / "sound" / "build.py").read_text())
     device = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "DEVICE")
     lists = {"the device": {name + ".c" for name in device}, "the device with Linux's outputs": {name + ".c" for name in device} | {
         "alsa.c", "pulse.c"}}
-    for f in tree.body:
-        if isinstance(f, ast.FunctionDef) and f.name in ("outputs", "coreaudio"):
-            lists[f.name] = {n.value for n in ast.walk(f) if isinstance(n, ast.Constant) and str(n.value).endswith(".c")}
+    functions = {f.name: f for f in tree.body if isinstance(f, ast.FunctionDef)}
+    for title, builders in (("outputs", ("outputs", "build_output_stand_in")), ("coreaudio", ("build_coreaudio_driver",))):
+        lists[title] = {n.value for builder in builders for n in ast.walk(functions[builder])
+                        if isinstance(n, ast.Constant) and str(n.value).endswith(".c")}
     sound, objects = ROOT / "port" / "sound", OUT / "sound"
     objects.mkdir()
-    own = "\n".join(path.read_text() for path in sorted((MAC / "sound").glob("*.c")))
+    mac_source_text = "\n".join(path.read_text() for path in sorted((MAC / "sound").glob("*.c")))
 
     def names(path):
         """The port's names that an object has, and those that it asks for."""
@@ -588,11 +728,13 @@ def sound_lists():
         return {w[-1] for w in listed if w[-2] in "TDBRCVW"}, {w[-1] for w in listed if w[-2] == "U" and w[-1].startswith("sound_")}
     files = {name: sound / name for name in set().union(*lists.values()) if (sound / name).exists()}
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        of = dict(zip(files, pool.map(names, files.values())))
+        symbols_by_file = dict(zip(files, pool.map(names, files.values())))
     bad = 0
     for title, listed in lists.items():
-        has = set().union(*(of[name][0] for name in listed if name in of))
-        lacks = sorted({(ask, name) for name in listed if name in of for ask in of[name][1] if ask not in has and ask not in own})
+        compiled = listed & symbols_by_file.keys()
+        defined_symbols = set().union(*(symbols_by_file[name][0] for name in compiled))
+        lacks = sorted({(ask, name) for name in compiled for ask in symbols_by_file[name][1]
+                        if ask not in defined_symbols and ask not in mac_source_text})
         bad += check(not lacks, "sound, %s: %d files, and all that they ask of each other" % (title, len(listed)),
                      ", ".join("%s of %s" % one for one in lacks))
     return bad
@@ -606,7 +748,7 @@ def main():
         path = OUT / "apple" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("#pragma once\n" + text)
-    parts = disc_images, application, heap, threads, network, language, ends, keyboard_lines, sound_lists
+    parts = disc_images, application, heap, host_calls, threads, network, language, ends, keyboard_lines, sound_lists
     with concurrent.futures.ThreadPoolExecutor(len(parts)) as pool:
         bad = sum(pool.map(lambda part: part(), parts))
     print("%d failed" % bad)

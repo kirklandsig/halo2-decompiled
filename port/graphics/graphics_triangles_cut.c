@@ -27,7 +27,7 @@
 #define PORT_CLIP_PARTS 29   /* x, y, z, w, then what else a corner carries */
 #define PORT_CLIP_CARRIED 4  /* where that begins: colour 4, specular 4, textures 16, fog */
 
-static void port_corner_carried(struct port_triangle const *t, int i, float parts[PORT_CLIP_PARTS])
+static void port_pack_corner_attributes(struct port_triangle const *t, int i, float parts[PORT_CLIP_PARTS])
 {
 	float *to = parts + PORT_CLIP_CARRIED;
 	memcpy(to, t->color[i], 4 * sizeof(float));
@@ -36,7 +36,7 @@ static void port_corner_carried(struct port_triangle const *t, int i, float part
 	to[24] = t->fog[i];
 }
 
-static void port_corner_carry(struct port_triangle *t, int i, float const parts[PORT_CLIP_PARTS])
+static void port_unpack_corner_attributes(struct port_triangle *t, int i, float const parts[PORT_CLIP_PARTS])
 {
 	float const *from = parts + PORT_CLIP_CARRIED;
 	memcpy(t->color[i], from, 4 * sizeof(float));
@@ -74,7 +74,7 @@ static void port_unproject(struct port_triangle const *t, int i, float const sca
 	out[1] = (t->y[i] - centre[1]) * t->w[i] / scale[1];
 	out[2] = (t->z[i] - centre[2]) * t->w[i] / scale[2];
 	out[3] = t->w[i];
-	port_corner_carried(t, i, out);
+	port_pack_corner_attributes(t, i, out);
 }
 
 static void port_project(struct port_triangle *t, int i, float const in[PORT_CLIP_PARTS], float const scale[3],
@@ -85,7 +85,7 @@ static void port_project(struct port_triangle *t, int i, float const in[PORT_CLI
 	t->y[i] = in[1] * scale[1] * over + centre[1];
 	t->z[i] = in[2] * scale[2] * over + centre[2];
 	t->w[i] = in[3];
-	port_corner_carry(t, i, in);
+	port_unpack_corner_attributes(t, i, in);
 }
 
 /* ---- the planes ---- */
@@ -268,14 +268,14 @@ static unsigned port_clip_depth_bound(struct port_triangle const *triangles, uns
 	return made;
 }
 
+/* Clip to the eye plane before the two depth bounds. They meet at w = 0.
+   Without the eye cut the two cuts can leave a corner there, where projection
+   would divide by zero and discard the whole piece.
+   Each cut can double the triangle count, so out needs room for eight triangles
+   per input triangle and between needs four. */
 unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
 	struct port_triangle *between, float largest)
 {
-	/* the eye's plane first: the two bounds meet where w is 0, so the edge
-	   the first leaves along z w = 0 was cut by the second at a corner with
-	   no window place, and the piece with it was lost. Up to two pieces a
-	   triangle from each cut, eight in all. OUT needs eight per triangle,
-	   BETWEEN four */
 	unsigned made = port_clip_eye(triangles, count, out);
 	made = port_clip_depth_bound(out, made, between, 1, 0.0f);
 	return port_clip_depth_bound(between, made, out, 0, largest);
@@ -357,7 +357,7 @@ static void port_guard_corner_of(struct port_triangle *piece, int i, struct port
 	piece->y[i] = c >= 0 ? from->y[c] : corner->part[1] / corner->part[3];
 	piece->z[i] = c >= 0 ? from->z[c] : corner->part[2] / corner->part[3];
 	piece->w[i] = corner->part[3];
-	port_corner_carry(piece, i, corner->part);
+	port_unpack_corner_attributes(piece, i, corner->part);
 }
 
 /* whether a triangle is cut at the guard lines: a corner beyond one, every
@@ -412,7 +412,7 @@ static unsigned port_guard_pieces(struct port_triangle const *triangle, struct p
 		a[i].part[1] = triangle->y[i] * triangle->w[i];
 		a[i].part[2] = triangle->z[i] * triangle->w[i];
 		a[i].part[3] = triangle->w[i];
-		port_corner_carried(triangle, i, a[i].part);
+		port_pack_corner_attributes(triangle, i, a[i].part);
 		a[i].source = i;
 	}
 	for (line = 0; line < 4; line++)

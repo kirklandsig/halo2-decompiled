@@ -39,7 +39,8 @@ size_t port_wcslen(const port_wchar *text)
 	return (size_t)(end - text);
 }
 
-/* Pad short copies with zeros. A full copy needs no terminator. */
+/* Copy up to count wide characters from source and return destination.
+   Pad short copies with zeros. A full copy needs no terminator. */
 port_wchar *port_wcsncpy(port_wchar *destination, const port_wchar *source, size_t count)
 {
 	size_t i = 0;
@@ -50,7 +51,8 @@ port_wchar *port_wcsncpy(port_wchar *destination, const port_wchar *source, size
 	return destination;
 }
 
-/* The limit excludes the terminator, which always follows the text. */
+/* Append up to count wide characters from source and return destination.
+   The limit excludes the terminator, which always follows the text. */
 port_wchar *port_wcsncat(port_wchar *destination, const port_wchar *source, size_t count)
 {
 	port_wchar *end = destination + port_wcslen(destination);

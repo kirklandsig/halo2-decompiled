@@ -1,7 +1,8 @@
-/* port: the system link game test: whether the game would offer a player a
-   seat from a place. The host asks before it puts a player there, and each copy
-   writes down what the game says once its player stands there.
-   full_house_test.cpp includes it too. */
+/* port: The system link game test checks whether a player can enter a
+   vehicle from a given place. Start at seat_test_at_place for the host's
+   prediction before it moves the player. Then see seat_check_frame for
+   what each copy records when its player tries to enter.
+   full_house_test.cpp includes this file too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEAT_ENTRY_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEAT_ENTRY_H
 
@@ -25,9 +26,10 @@
       from which one throws a rider out, needs an enemy in the seat it leads to.
       A player also needs a clear line from its middle to the vehicle's.
 
-   The host judges a place by all but the animation: for a player who stands
-   there at rest and faces as its copy will turn it, and for a vehicle that
-   nobody rides (seat_test_at_place). The markers alone would not do. A low
+   The host predicts whether a place allows entry into an empty vehicle
+   (seat_test_at_place). It assumes the player stands there at rest and
+   faces the way its copy will turn it. It skips the animation and relative
+   speed tests. The markers alone would not do. A low
    vehicle that nobody rides has one seat open, the driver's, whose marker
    reaches 1.25; those of its boarding seats reach 1.5 to 3, and only the last
    rule refuses them. Nor would a rule of distances: between two vehicles side by
@@ -40,67 +42,55 @@ point3f *object_get_center_of_mass(long object_index, point3f *result);
 bool weapon_prevents_driver_seat(long weapon_index);
 bool weapon_prevents_gunner_seat(long weapon_index);
 
-static const long SEAT_LINE_RAY = 0x80080d;	/* vehicle_seat_can_take_unit's flags for a player's line to the vehicle */
+/* The line from the player to the vehicle uses vehicle_seat_can_take_unit's flags. */
+static const long SEAT_LINE_RAY = k_collision_geometry_and_objects_mask | k_collision_machine_flag;
 
 enum { SEAT_ENTRY_MARKERS = 4 };	/* as many as vehicle_seat_is_in_reach looks at */
-
-/* bits of a seat's flags, as unit_object_type.cpp reads them */
-enum
-{
-	SEAT_DRIVES_BIT = 2,
-	SEAT_FIRES_BIT = 3,
-	SEAT_NEEDS_DRIVER_BIT = 9,	/* open only once somebody drives */
-	SEAT_BOARDS_BIT = 11,		/* leads to another seat, whose rider it throws out */
-	SEAT_NEEDS_ENEMY_BIT = 14,	/* open only with an enemy aboard */
-	SEAT_NO_PLAYER_BIT = 16,
-	SEAT_PLAYERS_ONLY_BIT = 17
-};
 
 /* a seat's definition in the vehicle's tag (an s_unit_seat_definition), or NULL */
 static const byte *seat_definition(const byte *object, long seat)
 {
-	long definition_index = *(const long *)object;
-	const byte *definition = g_tag_instances && definition_index != NONE ? g_tag_instances[definition_index & 0xffff].bytes : NULL;
-	if (!definition || seat < 0 || seat >= *(const long *)(definition + 0x1c8))
+	const s_unit_definition *definition = unit_definition((const s_unit_record *)object);
+	if (!definition || seat < 0 || seat >= definition->unit.seats.count)
 		return NULL;
-	const byte *seats = *(byte *const *)(definition + 0x1cc);
-	return seats ? seats + seat * sizeof(s_unit_seat_definition) : NULL;
+	const s_unit_seat_definition *seats = (const s_unit_seat_definition *)definition->unit.seats.address;
+	return seats ? (const byte *)&seats[seat] : NULL;
 }
 
 /* the first rule: whether the seat is open to such a unit at all */
 static bool seat_offered_to(const byte *vehicle_object, const byte *seat, const byte *unit_object)
 {
 	const s_unit_record *vehicle = (const s_unit_record *)vehicle_object, *unit = (const s_unit_record *)unit_object;
-	dword flags = ((const s_unit_seat_definition *)seat)->flag_bits;
+	const s_seat_definition_flags &flags = ((const s_unit_seat_definition *)seat)->flags;
 	bool player = unit->controlling_player != NONE;
 	if (player && ((vehicle->state_flags >> _unit_block_player_entry_bit) & 1))
 		return false;
-	if (player ? ((flags >> SEAT_NO_PLAYER_BIT) & 1) : ((flags >> SEAT_PLAYERS_ONLY_BIT) & 1))
+	if (player ? flags.excludes_players : flags.excludes_nonplayers)
 		return false;
-	if (((flags >> SEAT_NEEDS_DRIVER_BIT) & 1) && vehicle->driver_index == NONE)
+	if (flags.requires_driver && vehicle->driver_index == NONE)
 		return false;
 	return true;
 }
 
-/* Checks whether the boarding rules or a weapon in either hand would keep the
-   unit out of a seat in an empty vehicle. It follows vehicle_seat_can_take_unit
-   (0xc92c0) with no riders aboard and leaves the test of a clear line to
-   the vehicle to seat_test_at_place */
+/* Returns true if the boarding rules and the weapons in both hands allow
+   the unit to enter this seat in an empty vehicle. It follows
+   vehicle_seat_can_take_unit (0xc92c0) with no riders aboard.
+   seat_test_at_place checks the clear line to the vehicle separately. */
 static bool seat_open_when_empty(const byte *seat, const byte *unit_object)
 {
 	const s_unit_record *unit = (const s_unit_record *)unit_object;
-	dword flags = ((const s_unit_seat_definition *)seat)->flag_bits;
-	if ((flags >> SEAT_BOARDS_BIT) & 1)
+	const s_seat_definition_flags &flags = ((const s_unit_seat_definition *)seat)->flags;
+	if (flags.is_boarding_seat)
 	{
-		if (((const s_unit_seat_definition *)seat)->boarding_target_seat != NONE || ((flags >> SEAT_NEEDS_ENEMY_BIT) & 1))
+		if (((const s_unit_seat_definition *)seat)->boarding_target_seat != NONE || flags.requires_enemy)
 			return false;
 	}
 	for (long hand = 0; hand < 2; hand++)
 	{
 		long slot = unit->weapon_slots[hand];
 		long weapon = slot >= 0 && slot < 4 ? unit->weapon_object_indices[slot] : NONE;
-		if (weapon != NONE && ((((flags >> SEAT_DRIVES_BIT) & 1) && weapon_prevents_driver_seat(weapon)) ||
-			(((flags >> SEAT_FIRES_BIT) & 1) && weapon_prevents_gunner_seat(weapon))))
+		if (weapon != NONE && ((flags.can_steer && weapon_prevents_driver_seat(weapon)) ||
+			(flags.controls_weapon && weapon_prevents_gunner_seat(weapon))))
 			return false;
 	}
 	return true;
@@ -238,15 +228,7 @@ static void measure_eye_height(void)
 		object_root_read_velocities(unit_index, &velocity, NULL);
 		if (((const s_unit_record *)unit)->crouch != 0.0f || fabs(velocity.k) > 0.05f)
 			continue;
-		point3f from;
-		vector3f down;
-		from.x = position[0];
-		from.y = position[1];
-		from.z = position[2] + 1.0f;
-		down.i = 0.0f;
-		down.j = 0.0f;
-		down.k = -5.0f;
-		if (!collision_ray(FOOTSTEP_RAY, &from, &down, unit_index, NONE, &ground_z))
+		if (!ground_at(position[0], position[1], position[2], &ground_z, unit_index))
 			continue;
 		point3f eye, line;
 		unit_get_eye_position(unit_index, &eye);
@@ -256,8 +238,7 @@ static void measure_eye_height(void)
 		{
 			if (!seat_eye_measures)
 				printf("%sthe seat-entry test: a standing player's eye is %.3f above the ground under it, its line's point %.3f (%.3f across from its position; player %ld)\n",
-					who, height, line_height, (real)sqrt((double)((line.x - position[0]) * (line.x - position[0]) +
-					(line.y - position[1]) * (line.y - position[1]))), i);
+					who, height, line_height, horizontal_step(line.n, position), i);
 			seat_eye_height = height;
 			seat_line_height = line_height;
 			seat_eye_measures++;
@@ -279,23 +260,9 @@ static bool seat_test_at_place(long vehicle, long unit_index, const real *ground
 
 	/* its copy will turn it to the nearest vehicle a try may use (face_seat_vehicle) */
 	long vehicles[MAXIMUM_VEHICLES];
-	long count = seat_vehicles(vehicles), faced = NONE;
-	real nearest = SEAT_NEAR, facing[3] = {0.0f, 0.0f, 0.0f};
-	for (long k = 0; k < count; k++)
-	{
-		point3f centre;
-		object_get_world_position(vehicles[k], &centre);
-		real dx = centre.x - ground[0], dy = centre.y - ground[1];
-		real d = (real)sqrt((double)(dx * dx + dy * dy));
-		if (d < nearest && d > 0.01f)
-		{
-			nearest = d;
-			facing[0] = dx / d;
-			facing[1] = dy / d;
-			faced = vehicles[k];
-		}
-	}
-	if (faced == NONE)
+	long count = seat_vehicles(vehicles);
+	s_vehicle_facing nearest = nearest_vehicle_from(ground, vehicles, count);
+	if (nearest.vehicle == NONE)
 	{
 		sprintf(why, "no vehicle a try may use within %.0f there: its copy would not ask", SEAT_NEAR);
 		return false;
@@ -304,10 +271,10 @@ static bool seat_test_at_place(long vehicle, long unit_index, const real *ground
 	/* a marker in reach, of a seat that is open */
 	const real eye[3] = {ground[0], ground[1], ground[2] + seat_eye_height};
 	s_seat_marker_test best;
-	if (!seat_markers_test(vehicle, unit, eye, facing, &best, true))
+	if (!seat_markers_test(vehicle, unit, eye, nearest.forward.n, &best, true))
 	{
-		int n = faced == vehicle ? sprintf(why, "facing it, of the seats open while nobody rides it ") :
-			sprintf(why, "facing vehicle 0x%lx, %.2f away, of the seats open while nobody rides it ", (unsigned long)faced, nearest);
+		int n = nearest.vehicle == vehicle ? sprintf(why, "facing it, of the seats open while nobody rides it ") :
+			sprintf(why, "facing vehicle 0x%lx, %.2f away, of the seats open while nobody rides it ", (unsigned long)nearest.vehicle, nearest.distance);
 		if (n > 0 && (size_t)n < why_size)
 			seat_marker_text(why + n, &best);
 		return false;
@@ -324,17 +291,12 @@ static bool seat_test_at_place(long vehicle, long unit_index, const real *ground
 	along.i = to.x - from.x;
 	along.j = to.y - from.y;
 	along.k = to.z - from.z;
-	union
-	{
-		byte bytes[0x100];
-		struct { long type; real t; real point[3]; byte unknown14[0x24 - 0x14]; short material; } hit;
-	} result;
-	memset(&result, 0, sizeof(result));
-	result.hit.material = NONE;
-	if (collision_trace_line(SEAT_LINE_RAY, &from, &along, unit_index, vehicle, (s_collision_test_result *)&result))
+	s_collision_test_result result = {};
+	result.material_type = NONE;
+	if (collision_trace_line(SEAT_LINE_RAY, &from, &along, unit_index, vehicle, &result))
 	{
 		sprintf(why, "seat %ld's marker passes, but the line from there to the vehicle hits something (kind %ld) %.2f of the way",
-			best.seat, result.hit.type, result.hit.t);
+			best.seat, result.type, result.t);
 		return false;
 	}
 	return true;
@@ -420,12 +382,11 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 
 	/* what the game's search offers: an s_player_action_target, which begins
 	   with the thing to take */
-	byte offer[16];
-	memset(offer, 0, sizeof(offer));
-	player_find_interaction_target(own, offer);
-	check_priority = ((const s_target_candidate *)offer)->priority;
-	check_seat = ((const s_target_candidate *)offer)->seat_index;
-	check_object = ((const s_target_candidate *)offer)->object_index;
+	s_player_action_target offer = {};
+	player_find_interaction_target(own, &offer);
+	check_priority = offer.reference.kind;
+	check_seat = offer.reference.vehicle_seat_index;
+	check_object = offer.reference.index;
 	if (check_priority >= _interaction_friendly_occupied_seat && check_priority <= _interaction_boarding_seat)
 		check_offered++;
 
@@ -441,7 +402,7 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 		check_open++;
 
 	/* and the game's own two, for each seat the player may have */
-	bool markers = false, leave = false;
+	bool markers = false, can_enter = false;
 	long count = vehicle_seats(object);
 	for (long s = 0; s < count; s++)
 	{
@@ -452,17 +413,19 @@ static void seat_check_frame(long own, long this_try, bool holding, long vehicle
 		long blocker = NONE;
 		bool boarding = false;
 		if (vehicle_seat_can_take_unit(unit_index, vehicle, (short)s, &blocker, &boarding))
-			leave = true;
+			can_enter = true;
 	}
 	if (markers)
 		check_markers++;
-	if (markers && !leave)
+	if (markers && !can_enter)
 		check_refused++;
-	if (leave)
+	if (can_enter)
 		check_enterable++;
 
-	/* whether the two agree. The game's asks for the speeds as well, so a
-	   place that only this file's passes counts with the player at rest alone */
+	/* Compare the two marker tests. Only the game checks relative speed.
+	   If only this file's test passes, count the disagreement only when
+	   the player's speed relative to the vehicle is below 0.05.
+	   If only the game's test passes, always count the disagreement. */
 	vector3f unit_velocity, vehicle_velocity;
 	object_root_read_velocities(unit_index, &unit_velocity, NULL);
 	object_root_read_velocities(vehicle, &vehicle_velocity, NULL);

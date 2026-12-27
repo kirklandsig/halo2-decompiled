@@ -2,12 +2,10 @@
 // @with src/object_list_creation.cpp src/object_list_storage.cpp src/record_pool.cpp src/reference_lists.cpp
 
 #include "../../../src/hs_cast_table.cpp"
-#include "../../../include/script_object_list.h"
 #include "../../../include/object_list_storage.h"
-#include "../../../include/record_pool.h"
-#include "../network_limits/limits.h"
+#include "lists_of_objects.h"
 
-enum { LISTS = 48, REFERENCES = 128, NAMED = 7 };
+enum { NAMED = 7, PRESENT_NAME = 3, MISSING_NAME = 4 };
 
 s_record_pool *g_object_list_headers;
 long *g_object_indices_by_name;
@@ -15,36 +13,21 @@ long *g_object_indices_by_name;
 static long told;
 extern "C" void __cdecl port_game_note(char const *) { told++; }
 
-static s_script_object_list *list_at(long index)
-{
-	return &((s_script_object_list *)g_object_list_headers->data)[index & 0xffff];
-}
-
-static s_record_pool *new_pool(char const *name, long count, long size)
-{
-	s_record_pool *pool = (s_record_pool *)memory_before_a_wall(
-		sizeof(s_record_pool) + count * size + (count + 31) / 32 * sizeof(dword));
-	record_pool_initialize_in_place(pool, name, count, size, 0, NULL);
-	record_pool_activate(pool);
-	return pool;
-}
-
 static void port_test(void)
 {
 	script_value name;
 
-	g_object_list_headers = new_pool("object list header", LISTS, sizeof(s_script_object_list));
-	g_object_list_references = new_pool("list object", REFERENCES, sizeof(s_script_object_reference));
+	make_list_pools();
 	g_object_indices_by_name = (long *)memory_before_a_wall(k_scenario_object_name_count * sizeof(long));
-	g_object_indices_by_name[3] = NAMED;
-	g_object_indices_by_name[4] = NONE;
+	g_object_indices_by_name[PRESENT_NAME] = NAMED;
+	g_object_indices_by_name[MISSING_NAME] = NONE;
 
-	name.long_integer = 3;
+	name.long_integer = PRESENT_NAME;
 	long list = hs_cast_name_to_list(name);
 	limit_check(list != NONE && list_at(list)->count == 1, "a name gives a list with its object");
-	name.long_integer = 4;
+	name.long_integer = MISSING_NAME;
 	limit_check(hs_cast_name_to_list(name) == NONE, "a name without an object gives none");
-	name.long_integer = 3;
+	name.long_integer = PRESENT_NAME;
 	for (long i = 0; i < 2 * LISTS; i++)
 		list = hs_cast_name_to_list(name);
 	limit_check(list != NONE && list_at(list)->count == 1, "lists that no variable keeps make room for new ones");

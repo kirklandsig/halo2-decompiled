@@ -1,12 +1,15 @@
-/* port/runtime/gamepad_script_lines.h: a gamepad script's file read into a list
-   of steps, for gamepad_script.c alone. docs/gamepad_script.md has the form of a
-   line. A press is two steps, its down and its up. */
+/* port/runtime/gamepad_script_lines.h reads a gamepad script into a list
+   of steps for gamepad_script.c alone. Start at port_script_read.
+   port_script_take_text splits the file into lines. For each line,
+   port_script_take_line calls port_script_parse_line to get the steps
+   and port_script_place to set their times. A press has two steps,
+   one down and one up. docs/gamepad_script.md describes the lines. */
 #ifndef PORT_GAMEPAD_SCRIPT_LINES_H
 #define PORT_GAMEPAD_SCRIPT_LINES_H
 
 #define PORT_SCRIPT_PORT 0          /* the first pad's port */
 #define PORT_SCRIPT_PADS 4          /* the game's four ports */
-#define PORT_SCRIPT_LINE 512        /* a longer line is left out */
+#define PORT_SCRIPT_LINE 512        /* skip lines with more than 510 bytes before the newline */
 #define PORT_SCRIPT_ROWS 0x2000     /* the most rows a list can have */
 #define PORT_SCRIPT_DEFAULT_HOLD 0.5
 
@@ -50,11 +53,22 @@ static const struct
 	int analog;          /* the analog button's index, or -1 */
 	unsigned short bit;  /* the digital button's bit */
 } port_script_buttons[] = {
-	{"a-button", 0, 0}, {"b-button", 1, 0}, {"x-button", 2, 0}, {"y-button", 3, 0},
-	{"black-button", 4, 0}, {"white-button", 5, 0}, {"left-trigger", 6, 0}, {"right-trigger", 7, 0},
-	{"dpad-up", -1, 0x01}, {"dpad-down", -1, 0x02}, {"dpad-left", -1, 0x04}, {"dpad-right", -1, 0x08},
-	{"start-button", -1, 0x10}, {"back-button", -1, 0x20}, {"left-thumb", -1, 0x40},
-	{"right-thumb", -1, 0x80},
+	{"a-button", PORT_ANALOG_A, 0},
+	{"b-button", PORT_ANALOG_B, 0},
+	{"x-button", PORT_ANALOG_X, 0},
+	{"y-button", PORT_ANALOG_Y, 0},
+	{"black-button", PORT_ANALOG_BLACK, 0},
+	{"white-button", PORT_ANALOG_WHITE, 0},
+	{"left-trigger", PORT_ANALOG_LEFT_TRIGGER, 0},
+	{"right-trigger", PORT_ANALOG_RIGHT_TRIGGER, 0},
+	{"dpad-up", -1, PORT_PAD_UP},
+	{"dpad-down", -1, PORT_PAD_DOWN},
+	{"dpad-left", -1, PORT_PAD_LEFT},
+	{"dpad-right", -1, PORT_PAD_RIGHT},
+	{"start-button", -1, PORT_PAD_START},
+	{"back-button", -1, PORT_PAD_BACK},
+	{"left-thumb", -1, PORT_PAD_LEFT_THUMB},
+	{"right-thumb", -1, PORT_PAD_RIGHT_THUMB},
 };
 #define PORT_SCRIPT_BUTTONS ((int)(sizeof(port_script_buttons) / sizeof(port_script_buttons[0])))
 
@@ -197,13 +211,21 @@ static int port_script_amount(const char *word, struct port_script_time *time)
 	return port_script_number(word, &time->value);
 }
 
+/* Return the one-based row number, or zero for an invalid row. */
+static int port_script_row(const char *word)
+{
+	double row;
+	if (!port_script_whole(word, strlen(word), &row) || row < 1 || row > PORT_SCRIPT_ROWS)
+		return 0;
+	return (int)row;
+}
+
 /* screen:ID, screen:ID:ROW, the same with maybe, or players:N; 0 when the
    word is none of them */
 static int port_script_waiting(const char *word, struct port_script_time *time)
 {
 	const char *rest = strchr(word, ':');
 	char *end;
-	double row = 0;
 	unsigned long wanted;
 	time->from = PORT_SCRIPT_FROM_LINE;
 	time->clock = PORT_SCRIPT_READS;
@@ -217,13 +239,13 @@ static int port_script_waiting(const char *word, struct port_script_time *time)
 	wanted = strtoul(rest + 1, &end, rest[1] == '0' && rest[2] == 'x' ? 16 : 10);
 	if (*end == ':' && time->wait == PORT_SCRIPT_WAIT_SCREEN)
 	{
-		if (!port_script_whole(end + 1, strlen(end + 1), &row) || row < 1 || row > PORT_SCRIPT_ROWS)
+		time->wait_row = port_script_row(end + 1);
+		if (!time->wait_row)
 			return 0;
 	}
 	else if (*end)
 		return 0;
 	time->wanted = (unsigned)wanted;
-	time->wait_row = (int)row;
 	return errno == 0 && wanted <= 0xffff && (time->wait != PORT_SCRIPT_WAIT_PLAYERS || wanted >= 1);
 }
 
@@ -340,28 +362,40 @@ static int port_script_parse_stick(char **action, int extra, struct port_script_
 static int port_script_parse_control(char **action, int extra, struct port_script_step *step,
 	const char *time_word, int clock, const char **problem, const char **word_at)
 {
+	static const struct
+	{
+		const char *name;
+		enum port_script_action action;
+	} controls[] = {
+		{"release", PORT_SCRIPT_RELEASE},
+		{"unplug", PORT_SCRIPT_UNPLUG},
+		{"plug", PORT_SCRIPT_PLUG},
+		{"mark", PORT_SCRIPT_MARK},
+		{"drop", PORT_SCRIPT_DROP}
+	};
+	size_t i;
 	if (strcmp(action[0], "focus") == 0)
 	{
-		double row;
-		if (extra != 1 || !port_script_whole(action[1], strlen(action[1]), &row) || row < 1 || row > PORT_SCRIPT_ROWS)
+		int row = extra == 1 ? port_script_row(action[1]) : 0;
+		if (!row)
 		{
 			*problem = "focus takes the number of a row, from 1";
 			return 0;
 		}
 		step->action = PORT_SCRIPT_FOCUS;
-		step->target.focus_row = (int)row;
+		step->target.focus_row = row;
 		return 1;
 	}
-	if (strcmp(action[0], "release") == 0 || strcmp(action[0], "unplug") == 0 || strcmp(action[0], "plug") == 0 ||
-		strcmp(action[0], "mark") == 0 || strcmp(action[0], "drop") == 0)
+	for (i = 0; i < sizeof(controls) / sizeof(controls[0]); i++)
 	{
+		if (strcmp(action[0], controls[i].name) != 0)
+			continue;
 		if (extra != 0)
 		{
 			*problem = "this action takes nothing more";
 			return 0;
 		}
-		step->action = action[0][0] == 'r' ? PORT_SCRIPT_RELEASE : action[0][0] == 'u' ? PORT_SCRIPT_UNPLUG :
-			action[0][0] == 'm' ? PORT_SCRIPT_MARK : action[0][0] == 'd' ? PORT_SCRIPT_DROP : PORT_SCRIPT_PLUG;
+		step->action = controls[i].action;
 		if (step->action == PORT_SCRIPT_PLUG && step->pad == PORT_SCRIPT_PORT && clock == PORT_SCRIPT_READS)
 		{
 			*problem = "the first pad's plug takes a time not in reads (the reads counted are its own, and the "
@@ -446,11 +480,15 @@ static int port_script_parse_line(char *text, struct port_script_step *steps, st
 
 /* ---- the file's lines as steps ---- */
 
-/* gives a step its time. One that counts from a clock's start, or from the
-   moment its line was read, is known at once. One that counts from the step
-   ANCHOR (-1: from that moment too) is known when that step's own time is
-   known on the same clock; otherwise port_script_resolve finds it once that
-   step is made */
+/* Sets a step's time or records what determines it.
+   Times measured from the start of a clock or from the moment the line
+   is read are known at once. A relative time counts from step ANCHOR,
+   or from the moment the line is read if ANCHOR is -1.
+   If the anchor's time is known on the same clock, add the offset now.
+   Otherwise port_script_resolve adds it when the anchor's time becomes
+   known on that clock or the anchor runs.
+   For a screen or player wait, port_script_look_waiting sets the time
+   when a read finds what the step needs. */
 static void port_script_place(struct port_script *script, struct port_script_step *step,
 	const struct port_script_time *time, int anchor)
 {

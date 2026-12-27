@@ -8,6 +8,7 @@ import os
 import struct
 
 from winplay.elf import LOADED, ElfFile
+from winplay.faults import PE_IMAGE_SIZE, PE_OPTIONAL_HEADER
 from winplay.image import IMAGE_BASE, image_header
 
 NAMES_MOST = 400000             # maximum entries examined per symbol table
@@ -22,7 +23,7 @@ def image_extent(image):
         return 0
     try:
         with open(image, "rb") as f:
-            f.seek(at + 24 + 56)
+            f.seek(at + PE_OPTIONAL_HEADER + PE_IMAGE_SIZE)
             return struct.unpack("<I", f.read(4))[0]
     except (OSError, struct.error):
         return 0

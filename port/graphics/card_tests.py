@@ -1,6 +1,10 @@
 """Test the Vulkan backend on simulated cards and a real driver without its card.
-Check the choice of shading, the loader's validation messages and what the player sees when Vulkan cannot start.
-Also test the rules enforced by the stand-in for the Vulkan loader."""
+Start with run_least_test and run_made_test for picture comparisons.
+run_cardless_test checks which pipelines the real driver builds without drawing.
+run_light_test checks shading choices. run_told_test checks what the player
+sees when Vulkan cannot start. run_layer_test checks validation messages.
+run_rules_test checks the rules that the stand-in for the Vulkan loader enforces.
+The tables above the runners give the cases and expected results for each test."""
 
 import concurrent.futures
 import os
@@ -43,9 +47,10 @@ LAYER_RUNS = (("pixels", "pixel_test.cpp", [], {}),
 LAYER_MESSAGE = re.compile(r"^((?:VUID|SYNC|UNASSIGNED)-[\w-]+)", re.M)
 LAYER_AT_ONCE = 3
 
-# the least card the interface's specification allows (host/vulkan_watch.c's WATCH_LEAST), alone and with its queues in
-# families: the tests whose pictures must stay the headless device's there
-LEAST_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_test.cpp")
+# Compare the same pictures with the headless device on both sets of simulated cards.
+CARD_PICTURE_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_test.cpp")
+
+# The least card the specification allows, alone and with its queues in separate families.
 LEAST_TOLD = {"least": "card counts 0 computes 1", "families": "card counts 0 computes 1", "draws": "card counts 0 computes 0"}
 LEAST_CARDS = {"least": {"WATCH_LEAST": "1"}, "families": {"WATCH_LEAST": "1", "WATCH_FAMILIES": "draws,both"},
                "draws": {"WATCH_LEAST": "1", "WATCH_FAMILIES": "draws"}}
@@ -62,7 +67,6 @@ MADE_CARDS = {"green": {"WATCH_CARD": "green"}, "red": {"WATCH_CARD": "red"}, "b
               "stale": {"WATCH_CARD": "blue", "WATCH_STALE": "1"},
               # and three phones' chips
               "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"}, "mali": {"WATCH_CARD": "mali"}}
-MADE_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_test.cpp")
 # the frame of every blend. A card with no ordered read blends by itself, and may round otherwise than the shaders
 EVERY_BLEND = ("pixel_test.cpp", "10")
 MADE_DEVICE = "watch"                        # prefix of every simulated card's name
@@ -87,7 +91,9 @@ LIGHT_NOTE = "graphics: the lighter way of shading"
 # what a player is told, and what draws, when the drawing cannot start as asked (TOLD_TEST behind the stand-in): the
 # stand-in's and the port's settings, parts of the lines the log must have, and whether a card draws in the end.
 # "empty": the loader's file is there and is no library, as on a PC with no Vulkan at all; "lacks": the loader has no
-# such call. (A card lost while it draws is WATCH_AGAIN's.)
+# such call. WATCH_AGAIN covers a card lost while drawing.
+# WATCH_FAIL gives the call name, first call to fail, number of calls to fail
+# and result code, separated by colons. The first call is number 1.
 TOLD_TEST = "draw_test.cpp"
 TOLD_LACKS = "vkCreateDevice"
 TOLD_LAYERS = "graphics: other programs' layers for Vulkan on this PC: "
@@ -219,6 +225,22 @@ RULES = (
      ("feature_refused", {"WATCH_CARD": "blue"}, -8), ("extension_refused", {"WATCH_CARD": "green"}, -7)])
 
 
+def watch_library_path(folder, env):
+    """Put the test loader first and keep the caller's other library folders."""
+    path = env.get("LD_LIBRARY_PATH")
+    return str(folder) + (":" + path if path else "")
+
+
+def watch_lines(path):
+    """Read the watch log in order, or return no lines if the loader wrote no log."""
+    return path.read_text(errors="replace").splitlines() if path.exists() else []
+
+
+def watch_reports(path):
+    """Return distinct reports in sorted order. The rules test keeps every occurrence in log order."""
+    return sorted({line for line in watch_lines(path) if line.startswith("REPORT ")})
+
+
 def run_cardless_test(objs, log, report):
     """Run each test without drawing, once per card generation supported by CARDLESS_DRIVER.
     Return 0 if every test finishes, the driver builds at least the listed number of pipelines
@@ -239,10 +261,10 @@ def run_cardless_test(objs, log, report):
         env.update({"HALO2_PORT_RASTER_THREADS": "2", "HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_SHAPES": "0",
                     "HALO2_PORT_GRAPHICS": "vulkan", "WATCH_NODRAW": "1",
                     "WATCH_LOG": str(kept), "VK_ICD_FILENAMES": str(file), setting: card, "MESA_SHADER_CACHE_DISABLE": "1",
-                    "LD_LIBRARY_PATH": str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")})
+                    "LD_LIBRARY_PATH": watch_library_path(folder, env)})
         env.pop("HALO2_PORT_VULKAN_DEVICE", None)
         result = run_built(built[test], log, env, "cardless-" + card)
-        return dict(result, told=kept.read_text(errors="replace").splitlines() if kept.exists() else [])
+        return dict(result, told=watch_lines(kept))
     jobs = [(test, card) for card in cards for test in CARDLESS_TESTS] if file else []
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = dict(zip(jobs, pool.map(one, jobs)))
@@ -267,19 +289,21 @@ def run_cardless_test(objs, log, report):
 
 
 def blends_apart(pictures):
-    """What is wrong with the frame of every blend, which is not held to the headless device's: the shaders make one picture
-    of it, and the cards that blend by themselves one more, the same for all, as one driver stands behind them"""
+    """Return an empty list if the blend frame has one or two distinct results, or a list with one error otherwise.
+    This frame need not match the headless device. The shaders can produce one result and
+    the cards that blend on their own can produce another. Those cards share one driver."""
     frames = set(line for (test, _), lines in pictures.items() for line in lines if (test, line.split()[1]) == EVERY_BLEND)
     return ["the frame of every blend: %s" % ", ".join(sorted(frames))] if not 1 <= len(frames) <= 2 else []
 
 
-def run_least_test(objs, log, report):
-    """LEAST_TESTS on each of LEAST_CARDS and on the headless device; returns 0 when every check passes, the pictures
-    match apart from the blend frame (but for blends_apart's) and the backend asks only what the specification promises. Skip with 0 without Vulkan."""
-    folder = build_watch("least", log, report)
-    built = {test: build_test(test, objs, log) for test in LEAST_TESTS}
+def run_card_pictures(objs, log, report, name, cards, check_card, title, summary=None):
+    """Compare each card with a headless run of the same test. Return 0 on success or without Vulkan.
+    Check the blend frame separately because some cards blend in hardware. Each card check
+    adds its own diagnostics to the failures for that run."""
+    folder = build_watch(name, log, report)
+    built = {test: build_test(test, objs, log) for test in CARD_PICTURE_TESTS}
     if folder is None or None in built.values():
-        report.append("the least card: did not build: %s" % ", ".join(t for t, exe in built.items() if exe is None))
+        report.append("%s: did not build: %s" % (title, ", ".join(t for t, exe in built.items() if exe is None)))
         return 1
 
     def one(job):
@@ -290,43 +314,71 @@ def run_least_test(objs, log, report):
         kept = folder / ("%s-%s.log" % (test.split(".")[0], card))
         kept.unlink(missing_ok=True)
         if card != "headless":
-            env.update(LEAST_CARDS[card], HALO2_PORT_GRAPHICS="vulkan", WATCH_LOG=str(kept),
-                       HALO2_PORT_VULKAN_DEVICE=os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE),
-                       LD_LIBRARY_PATH=str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""))
-        result = run_built(built[test], log, env, "least-" + card)
-        found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
-        return dict(result, faults=sorted(set(line for line in found if line.startswith("REPORT "))))
-    jobs = [(test, card) for test in LEAST_TESTS for card in ["headless"] + list(LEAST_CARDS)]
+            env.update(cards[card], HALO2_PORT_GRAPHICS="vulkan", WATCH_LOG=str(kept),
+                       LD_LIBRARY_PATH=watch_library_path(folder, env))
+        result = run_built(built[test], log, env, name + "-" + card)
+        return dict(result, faults=watch_reports(kept))
+
+    # pool.map returns the headless reference first for each test, regardless of completion order.
+    jobs = [(test, card) for test in built for card in ["headless"] + list(cards)]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        got = dict(zip(jobs, pool.map(one, jobs)))
+        results = list(pool.map(one, jobs))
     wrong, good, compared, pictures = [], 0, 0, {}
-    for (test, card), result in got.items():
+    for (test, card), result in zip(jobs, results):
         lines = result["output"].splitlines()
         backend = next((line for line in lines if line.startswith("backend vulkan")), None)
         if card != "headless" and backend is None:
-            report.append("the least card (%s): NOT RUN: no Vulkan here" % test)
+            report.append("%s (%s): NOT RUN: no Vulkan here" % (title, test))
             return 0
         checks = [check for calls in result["calls"].values() for check in calls]
         good += sum(1 for state, _ in checks if state == "PASS")
-        wrong += ["%s, %s: %s" % (test, card, what) for state, what in checks if state != "PASS"]
-        wrong += ["%s, %s: %s" % (test, card, line) for line in result["faults"]]
+        failures = [what for state, what in checks if state != "PASS"] + result["faults"]
         if result["status"] != 0 or not result["done"] or not checks:
-            wrong.append("%s, %s: ended with %s after %d checks" % (test, card, result["status"], len(checks)))
-        if test == "pixel_test.cpp" and card != "headless" and LEAST_TOLD[card] not in lines:
-            wrong.append("%s, %s: not the queue or the counts this card has" % (test, card))
-        pictures[test, card] = [line for line in lines if re.match(r"(frame|water|picture) \d+ .*[0-9a-f]{8}$", line)]
-        both = [[line for line in pictures[test, c] if (test, line.split()[1]) != EVERY_BLEND]
-                for c in (card, "headless")]
-        if both[0] != both[1]:
-            wrong.append("%s, %s: not the headless device's pictures" % (test, card))
-        compared += len(both[0]) if card != "headless" else 0
-    if not all(pictures[test, "headless"] for test in LEAST_TESTS if test != "twosided_test.cpp"):
+            failures.append("ended with %s after %d checks" % (result["status"], len(checks)))
+        if card != "headless":
+            check_card(test, card, backend, lines, failures)
+        wrong.extend("%s, %s: %s" % (test, card, failure) for failure in failures)
+
+        frames = [line for line in lines if re.match(r"(frame|water|picture) \d+ .*[0-9a-f]{8}$", line)]
+        pictures[test, card] = frames
+        comparable = [line for line in frames if (test, line.split()[1]) != EVERY_BLEND]
+        if card == "headless":
+            reference = comparable
+        else:
+            if comparable != reference:
+                wrong.append("%s, %s: not the headless device's pictures" % (test, card))
+            compared += len(comparable)
+    if not all(pictures[test, "headless"] for test in built if test != "twosided_test.cpp"):
         wrong.append("a test named no picture")
     wrong += blends_apart(pictures)
-    report.append("the least card the specification allows: %d runs, %d checks pass, %d pictures compared, %d wrong" % (
-        len(got), good, compared, len(wrong)))
-    report.extend("  FAIL least card: %s" % line for line in wrong)
+    report.append("%s: %d runs, %d checks pass, %d pictures compared, %d wrong" % (
+        summary or title, len(jobs), good, compared, len(wrong)))
+    report.extend("  FAIL %s card: %s" % (name, line) for line in wrong)
     return 1 if wrong else 0
+
+
+def run_least_test(objs, log, report):
+    """Check the pictures, queue selection and pixel counting on cards with only the required features."""
+    def check_card(test, card, backend, lines, failures):
+        if test == "pixel_test.cpp" and LEAST_TOLD[card] not in lines:
+            failures.append("not the queue or the counts this card has")
+
+    device = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+    cards = {name: dict(settings, HALO2_PORT_VULKAN_DEVICE=device) for name, settings in LEAST_CARDS.items()}
+    return run_card_pictures(objs, log, report, "least", cards, check_card, "the least card",
+                             "the least card the specification allows")
+
+
+def run_made_test(objs, log, report):
+    """Check the pictures on simulated GPUs and verify that the backend used the simulated device."""
+    def check_card(test, card, backend, lines, failures):
+        if MADE_DEVICE not in backend:
+            failures.insert(0, "drawn by %s, not by the card" % backend)
+
+    cards = {name: dict(settings, HALO2_PORT_VULKAN_DEVICE=MADE_DEVICE, **MADE_CARD)
+             for name, settings in MADE_CARDS.items()}
+    title = "made-up cards of the big makers and of phones, and one with memory that is not coherent"
+    return run_card_pictures(objs, log, report, "made", cards, check_card, title)
 
 
 def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_RUNS})), place="layer", more=()):
@@ -441,63 +493,6 @@ def run_layer_test(objs, log, report):
     return status
 
 
-def run_made_test(objs, log, report):
-    """MADE_TESTS on each of MADE_CARDS and on the headless device; returns 0 when every check passes, the pictures
-    match apart from the blend frame (but for blends_apart's) and the backend asks only what the card promises. Skip with 0 without Vulkan."""
-    title = "made-up cards of the big makers and of phones, and one with memory that is not coherent"
-    folder = build_watch("made", log, report)
-    built = {test: build_test(test, objs, log) for test in MADE_TESTS}
-    if folder is None or None in built.values():
-        report.append("%s: did not build: %s" % (title, ", ".join(t for t, exe in built.items() if exe is None)))
-        return 1
-
-    def one(job):
-        test, card = job
-        env = test_settings.fresh()
-        env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_LEVEL_SHAPES="0")
-        env.setdefault("LP_NUM_THREADS", "2")
-        kept = folder / ("%s-%s.log" % (test.split(".")[0], card))
-        kept.unlink(missing_ok=True)
-        if card != "headless":
-            env.update(MADE_CARDS[card], **MADE_CARD)
-            env.update(HALO2_PORT_GRAPHICS="vulkan", WATCH_LOG=str(kept), HALO2_PORT_VULKAN_DEVICE=MADE_DEVICE,
-                       LD_LIBRARY_PATH=str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""))
-        result = run_built(built[test], log, env, "made-" + card)
-        found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
-        return dict(result, faults=sorted(set(line for line in found if line.startswith("REPORT "))))
-    jobs = [(test, card) for test in MADE_TESTS for card in ["headless"] + list(MADE_CARDS)]
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        got = dict(zip(jobs, pool.map(one, jobs)))
-    wrong, good, compared, pictures = [], 0, 0, {}
-    for (test, card), result in got.items():
-        lines = result["output"].splitlines()
-        backend = next((line for line in lines if line.startswith("backend vulkan")), None)
-        if card != "headless" and backend is None:
-            report.append("%s (%s): NOT RUN: no Vulkan here" % (title, test))
-            return 0
-        if card != "headless" and MADE_DEVICE not in backend:
-            wrong.append("%s, %s: drawn by %s, not by the card" % (test, card, backend))
-        checks = [check for calls in result["calls"].values() for check in calls]
-        good += sum(1 for state, _ in checks if state == "PASS")
-        wrong += ["%s, %s: %s" % (test, card, what) for state, what in checks if state != "PASS"]
-        wrong += ["%s, %s: %s" % (test, card, line) for line in result["faults"]]
-        if result["status"] != 0 or not result["done"] or not checks:
-            wrong.append("%s, %s: ended with %s after %d checks" % (test, card, result["status"], len(checks)))
-        pictures[test, card] = [line for line in lines if re.match(r"(frame|water|picture) \d+ .*[0-9a-f]{8}$", line)]
-        both = [[line for line in pictures[test, c] if (test, line.split()[1]) != EVERY_BLEND]
-                for c in (card, "headless")]
-        if both[0] != both[1]:
-            wrong.append("%s, %s: not the headless device's pictures" % (test, card))
-        compared += len(both[0]) if card != "headless" else 0
-    if not all(pictures[test, "headless"] for test in MADE_TESTS if test != "twosided_test.cpp"):
-        wrong.append("a test named no picture")
-    wrong += blends_apart(pictures)
-    report.append("%s: %d runs, %d checks pass, %d pictures compared, %d wrong" % (
-        title, len(got), good, compared, len(wrong)))
-    report.extend("  FAIL made card: %s" % line for line in wrong)
-    return 1 if wrong else 0
-
-
 def run_with_light(exe, test, name, settings, folder, log):
     """one run of run_light_test's: run_built's record, with what the watch reported and whether the log says that the
     lighter way is taken"""
@@ -509,11 +504,10 @@ def run_with_light(exe, test, name, settings, folder, log):
     env.update(settings, HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_LEVEL_SHAPES="0", HALO2_PORT_GRAPHICS="vulkan",
                HALO2_PORT_VULKAN_WAIT="120", WATCH_LOG=str(kept), WATCH_JOINS="1",
                HALO2_PORT_VULKAN_DEVICE=MADE_DEVICE if "WATCH_CARD" in settings else SOFTWARE_VULKAN_DEVICE,
-               LD_LIBRARY_PATH=str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""))
+               LD_LIBRARY_PATH=watch_library_path(folder, env))
     result = run_built(exe, log, env, "light-" + name)
-    found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
-    faults = sorted(set(line for line in found if line.startswith("REPORT ")))
-    if "WATCH_HALF" in settings and not any(re.match(r"HALF rounded [1-9]", line) for line in found):
+    faults = watch_reports(kept)
+    if "WATCH_HALF" in settings and not any(re.match(r"HALF rounded [1-9]", line) for line in watch_lines(kept)):
         faults.append("nothing was rounded to half precision")
     return dict(result, faults=faults, light=LIGHT_NOTE in result["output"])
 
@@ -575,12 +569,11 @@ def run_told_test(objs, log, report):
         first = empty if "empty" in settings else lacking if "lacks" in settings else folder
         kept = folder / (name.replace(" ", "-") + ".log")
         kept.unlink(missing_ok=True)
-        env["LD_LIBRARY_PATH"] = str(first) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+        env["LD_LIBRARY_PATH"] = watch_library_path(first, env)
         env["WATCH_LOG"] = str(kept)
         env.update((key, value) for key, value in settings.items() if key not in ("empty", "lacks"))
         result = run_built(exe, log, env, "told-" + name.replace(" ", "-"))
-        found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
-        return dict(result, faults=sorted(set(line for line in found if line.startswith("REPORT "))))
+        return dict(result, faults=watch_reports(kept))
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = list(pool.map(one, TOLD_RUNS))
     if not any("\nbackend vulkan" in "\n" + result["output"] for result in got):
@@ -634,10 +627,10 @@ def run_rules_test(_objs, log, report):
         kept = folder / ("%s-%s.log" % (rule, "-".join(value for _, value in card) or "plain"))
         kept.unlink(missing_ok=True)
         env.update(dict(card), WATCH_LOG=str(kept),
-                   LD_LIBRARY_PATH=str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""))
+                   LD_LIBRARY_PATH=watch_library_path(folder, env))
         output, errors, state = run_test_program([exe, rule], env)
         log.append("$ %s %s\n%s%s" % (exe, rule, output, errors))
-        found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
+        found = watch_lines(kept)
         return {"output": output, "status": state, "faults": [line for line in found if line.startswith("REPORT ")]}
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         got = dict(zip(runs, pool.map(one, runs)))

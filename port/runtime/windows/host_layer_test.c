@@ -1,5 +1,12 @@
-/* port/runtime/windows/host_layer_test.c: tests of the C and POSIX calls the port's
-   host code is written against, as host_windows.h gives them on Windows.
+/* port/runtime/windows/host_layer_test.c tests the C and POSIX calls that
+   host_windows.h provides for the port's host code on Windows.
+
+   Start at main at the end of this file for the order of the tests.
+   test_files groups the file tests. test_strict_system groups the extra
+   file tests that simulate Windows behavior under Wine. With
+   HALO2_PORT_TEST_MODE set to "message", the regular Windows build runs
+   only test_message, which checks the system's own message window.
+
    It is plain host C, as the graphics and sound devices' files are, and
    includes the same headers they do: on Linux those are the system's, so
    the run there shows that each check asks for what C and POSIX really do;
@@ -90,14 +97,13 @@ __declspec(dllimport) unsigned long __stdcall GetThreadErrorMode(void);
 __declspec(dllimport) int __stdcall SetThreadErrorMode(unsigned long mode, unsigned long *before);
 /* a thread by its id, and a look at whether it has ended (a wait of no
    time), for the check of pthread_join */
+#define SYNCHRONIZE 0x00100000ul
 __declspec(dllimport) void *__stdcall OpenThread(unsigned long access, int inherit, unsigned long id);
 __declspec(dllimport) long __stdcall NtWaitForSingleObject(void *handle, unsigned char alertable,
 	const long long *timeout);
 __declspec(dllimport) long __stdcall NtClose(void *handle);
-unsigned long port_host_thread_id(void);
-int port_host_thread_id_source(void);
-/* the id of the current thread's handle: what port_host_thread_id gave
-   before it took the system's current-thread-id call, the reference here */
+/* Get the current thread's ID from its handle. The test compares this
+   value with the ID that port_host_thread_id gets from GetCurrentThreadId. */
 __declspec(dllimport) void *__stdcall GetCurrentThread(void);
 __declspec(dllimport) unsigned long __stdcall GetThreadId(void *thread);
 #include "../host_wave.h"
@@ -198,8 +204,8 @@ static void *wake_the_waiter(void *argument)
 
 /* ---- the way out ---- */
 
-/* written with write, not printf: the line must not wait in a buffer the
-   C library empties after this */
+/* Report that the exit handler runs. Use write so the line does not
+   wait in a buffer that the C library empties after this handler returns. */
 static void at_exit(void)
 {
 	static const char line[] = "PASS atexit the routine runs on the way out\n";
@@ -280,7 +286,7 @@ static void *sleep_a_while(void *argument)
 /* ---- names, open files and waits, as a real Windows PC has them
    (host_windows_files.c, "names") ---- */
 
-/* whether a folder lists a name, byte for byte */
+/* Return true if the folder lists the name exactly once, byte for byte. */
 static int is_listed(const char *folder, const char *name)
 {
 	DIR *directory = opendir(folder);
@@ -477,9 +483,10 @@ static void empty_folder(const char *folder)
 }
 #endif
 
-/* the calls that must fail with no room left (EMFILE), and what the disk
-   holds after them: a file of theirs keeps its bytes, and no new one is
-   there */
+/* Return true if the calls fail as expected when the table is full
+   (EMFILE). Test fopen alone when streams is set, otherwise test both
+   open and fopen. After it frees some room, test_full_tables checks
+   that the existing file keeps its bytes and no new file appears. */
 static int refused_without_room(const char *kept, const char *fresh, int streams)
 {
 	FILE *stream;
@@ -622,9 +629,14 @@ static int replace_two_open_files(const char *folder)
 }
 
 #ifdef PORT_STRICT_SYSTEM
-/* the first 20 old files kept open through more renames of their name than
-   there are names to put old files aside under: more in a row than a rename
-   is tried again for */
+/* Replace the same file repeatedly and keep the first 20 old files open.
+   Return true if every replacement succeeds, the name holds the new
+   bytes and the first open file still holds the original bytes.
+
+   port_rename_aside cycles through 256 temporary names per thread.
+   The caller asks for 300 replacements so the count wraps around.
+   The first 20 names then belong to open files. The rename must skip
+   them even though 20 exceeds the usual retry limit for a held file. */
 static int replace_with_old_ones_open(const char *folder, int times)
 {
 	static char name[1100], fresh[1100];
@@ -741,7 +753,8 @@ static void test_renames(const char *folder)
 static char g_shared[1100], g_temporary[1100];
 static volatile int g_race_over;
 static struct { const char *what; int error; } g_race_fault;
-static int g_race_faults, g_race_good[4];
+enum look_method { LOOK_OPEN, LOOK_FOPEN, LOOK_STAT, LOOK_COUNT };
+static int g_race_faults, g_race_good[LOOK_COUNT], g_folders_made;
 
 static void race_fault(const char *what)
 {
@@ -758,18 +771,18 @@ static void race_fault(const char *what)
 /* one look at the shared name: by open, by fopen or by stat. A read gives
    4,096 bytes, all the same. With gone_is_good the file may still be
    growing or the name may have no file (ENOENT, and nothing else) */
-static void look_once(int way, int gone_is_good)
+static void look_once(enum look_method way, int gone_is_good)
 {
 	char bytes[4096];
 	struct stat status;
 	int got = -1, i;
-	if (way == 2)
+	if (way == LOOK_STAT)
 	{
 		if (stat(g_shared, &status) == 0)
 			got = S_ISREG(status.st_mode) ? 4096 : 0;
 		bytes[0] = 0;
 	}
-	else if (way == 1)
+	else if (way == LOOK_FOPEN)
 	{
 		FILE *stream = fopen(g_shared, "rb");
 		if (stream)
@@ -790,13 +803,13 @@ static void look_once(int way, int gone_is_good)
 	if (got < 0)
 	{
 		if (!gone_is_good || errno != ENOENT)
-			race_fault(way == 2 ? "stat" : way == 1 ? "fopen" : "open");
+			race_fault(way == LOOK_STAT ? "stat" : way == LOOK_FOPEN ? "fopen" : "open");
 		return;
 	}
 	/* a file being made may not have its bytes yet */
 	if (got != 4096 && !gone_is_good)
 		race_fault("a file of another size");
-	for (i = 1; way != 2 && i < got; i++)
+	for (i = 1; way != LOOK_STAT && i < got; i++)
 		if (bytes[i] != bytes[0])
 		{
 			race_fault("two files' bytes");
@@ -808,14 +821,14 @@ static void look_once(int way, int gone_is_good)
 static void *look_at_a_replaced_name(void *argument)
 {
 	while (!g_race_over)
-		look_once(*(int *)argument, 0);
+		look_once(*(enum look_method *)argument, 0);
 	return NULL;
 }
 
 static void *look_at_a_deleted_name(void *argument)
 {
 	while (!g_race_over)
-		look_once(*(int *)argument, 1);
+		look_once(*(enum look_method *)argument, 1);
 	return NULL;
 }
 
@@ -833,15 +846,15 @@ static int make_whole(const char *path, int letter)
 
 static void race(const char *call, const char *what, void *(*looker)(void *), int rounds)
 {
-	static int ways[3] = {0, 1, 2};
+	static enum look_method ways[LOOK_COUNT] = {LOOK_OPEN, LOOK_FOPEN, LOOK_STAT};
 	char text[200];
-	pthread_t threads[3];
+	pthread_t threads[LOOK_COUNT];
 	int i, started = 0, made = 0;
 	memset(g_race_good, 0, sizeof(g_race_good));
 	g_race_faults = g_race_over = 0;
 	if (looker == look_at_a_replaced_name)
 		make_whole(g_shared, 'a');
-	for (i = 0; i < 3; i++)
+	for (i = 0; i < LOOK_COUNT; i++)
 		if (pthread_create(&threads[started], NULL, looker, &ways[i]) == 0)
 			started++;
 	for (i = 0; i < rounds; i++)
@@ -869,9 +882,10 @@ static void race(const char *call, const char *what, void *(*looker)(void *), in
 	unlink(g_temporary);
 	snprintf(text, sizeof(text), "%s (%d rounds)%s%s", what, rounds, g_race_faults ? "; first: " : "",
 		g_race_faults ? g_race_fault.what : "");
-	TEST_CHECK(call, text, started == 3 && made == rounds && g_race_faults == 0);
+	TEST_CHECK(call, text, started == LOOK_COUNT && made == rounds && g_race_faults == 0);
 	printf("NOTE %s: %d of %d rounds, the name found %d, %d and %d times by open, fopen and stat; %d faults (errno %d)\n",
-		call, made, rounds, g_race_good[0], g_race_good[1], g_race_good[2], g_race_faults, g_race_faults ? g_race_fault.error : 0);
+		call, made, rounds, g_race_good[LOOK_OPEN], g_race_good[LOOK_FOPEN], g_race_good[LOOK_STAT],
+		g_race_faults, g_race_faults ? g_race_fault.error : 0);
 }
 
 /* each round two threads try to take one file's name away at once */
@@ -910,7 +924,7 @@ static void *make_and_remove(void *argument)
 	{
 		if (mkdir(g_shared, 0777) == 0)
 		{
-			__atomic_add_fetch(&g_race_good[3], 1, __ATOMIC_RELAXED);
+			__atomic_add_fetch(&g_folders_made, 1, __ATOMIC_RELAXED);
 			if (rmdir(g_shared) != 0)
 				race_fault("rmdir");
 		}
@@ -952,13 +966,13 @@ static void test_names_from_threads(const char *folder)
 	if (g_race_faults || g_taken_away != DELETE_ROUNDS)
 		printf("NOTE %d names taken, %d faults, the first %s (errno %d)\n", g_taken_away, g_race_faults,
 			g_race_faults ? g_race_fault.what : "none", g_race_faults ? g_race_fault.error : 0);
-	g_race_faults = g_race_good[3] = 0;
+	g_race_faults = g_folders_made = 0;
 	for (i = started = 0; i < 4; i++)
 		started += pthread_create(&threads[i], NULL, make_and_remove, NULL) == 0;
 	for (i = 0; i < started; i++)
 		pthread_join(threads[i], NULL);
 	TEST_CHECK("mkdir", "of one folder by four threads: made or there already, and removed by its maker",
-		started == 4 && g_race_faults == 0 && g_race_good[3] > 0 && stat(g_shared, &status) != 0);
+		started == 4 && g_race_faults == 0 && g_folders_made > 0 && stat(g_shared, &status) != 0);
 	if (g_race_faults)
 		printf("NOTE %d faults, the first %s (errno %d)\n", g_race_faults, g_race_fault.what, g_race_fault.error);
 }
@@ -981,8 +995,10 @@ static struct timespec seconds_from_now(int seconds)
 	return when;
 }
 
-/* half the threads put items, one signal each; half take them, each wait
-   with a limit no wake that came would reach */
+/* Add one item at a time and signal once per item. Alternate between
+   signaling before and after releasing the mutex. Half the threads
+   add items and half take them. The 60-second limit gives the test
+   time to receive a signal and lets it finish if a signal is lost. */
 static void *put_items(void *argument)
 {
 	int i;
@@ -1085,7 +1101,8 @@ static void test_many_threads(void)
 	{
 		clockid_t clock = 0;
 		struct timespec now, moment = {0, 1000000L};
-		void *blocks[200];
+		enum { THREAD_RECORD_WORDS = 7 };
+		int *blocks[200];
 		int have, word;
 		pthread_mutex_lock(&g_clock_guard);
 		g_idle_read = 0;
@@ -1101,14 +1118,18 @@ static void test_many_threads(void)
 			nanosleep(&moment, NULL);
 		TEST_CHECK("clock_gettime", "a detached thread's clock fails (EINVAL) once the thread is gone",
 			have && failed && errno == EINVAL);
-		/* whatever its memory holds by then: here every word is Windows's
-		   name for the calling thread (-2), whose times could be read */
+		/* Try to reuse the detached thread's memory. On 32-bit Windows,
+		   port_thread_record in host_windows_threads.c takes seven
+		   4-byte words. The clock ID encodes the record's address.
+		   Fill every word with -2, the Windows handle for the calling
+		   thread. A clock that still reads the freed record could then
+		   return the calling thread's time instead of failing. */
 		for (i = 0; i < 200; i++)
 		{
-			blocks[i] = malloc(28);
+			blocks[i] = malloc(THREAD_RECORD_WORDS * sizeof(*blocks[i]));
 			if (blocks[i])
-				for (word = 0; word < 7; word++)
-					((int *)blocks[i])[word] = -2;
+				for (word = 0; word < THREAD_RECORD_WORDS; word++)
+					blocks[i][word] = -2;
 		}
 		errno = 0;
 		failed = clock_gettime(clock, &now) != 0;
@@ -1136,37 +1157,11 @@ static void test_sleeps(void)
 	TEST_CHECK("nanosleep", "never ends before its time (12 sleeps of 2 to 11 ms)", shorter == 0);
 }
 
-/* waits on a condition nobody signals until 60 ms from now: what the last
-   wait gave, how many wakes came before it, and whether the time had come */
-static void test_timed_wait(void)
-{
-	struct timespec deadline, now;
-	int result, early = 0, past;
-	clock_gettime(CLOCK_REALTIME, &deadline);
-	deadline.tv_nsec += 60 * 1000000L;
-	if (deadline.tv_nsec >= 1000000000L)
-	{
-		deadline.tv_sec++;
-		deadline.tv_nsec -= 1000000000L;
-	}
-	pthread_mutex_lock(&g_guard);
-	while ((result = pthread_cond_timedwait(&g_ready, &g_guard, &deadline)) == 0 && early < 1000)
-		early++;
-	clock_gettime(CLOCK_REALTIME, &now);
-	pthread_mutex_unlock(&g_guard);
-	past = now.tv_sec > deadline.tv_sec || (now.tv_sec == deadline.tv_sec && now.tv_nsec >= deadline.tv_nsec);
-	TEST_CHECK("pthread_cond_timedwait", "says the time is up only when it is", result == ETIMEDOUT && past);
-#ifdef PORT_STRICT_SYSTEM
-	TEST_CHECK("pthread_cond_timedwait", "a wait the system ends early is a wake without a signal", early >= 1);
-#endif
-}
-
-/* 60 ms from now on the steady clock, whose time is far from the real-time
-   clock's: a wait that took one for the other ends at once, or never */
-static struct timespec steady_deadline(void)
+/* Set a deadline 60 ms ahead on the clock the wait uses. */
+static struct timespec wait_deadline(clockid_t clock)
 {
 	struct timespec deadline;
-	clock_gettime(CLOCK_MONOTONIC, &deadline);
+	clock_gettime(clock, &deadline);
 	deadline.tv_nsec += 60 * 1000000L;
 	if (deadline.tv_nsec >= 1000000000L)
 	{
@@ -1176,18 +1171,38 @@ static struct timespec steady_deadline(void)
 	return deadline;
 }
 
-static int is_past(const struct timespec *deadline)
+/* Return true once the chosen clock reaches the deadline. */
+static int is_past(clockid_t clock, const struct timespec *deadline)
 {
 	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
+	clock_gettime(clock, &now);
 	return now.tv_sec > deadline->tv_sec || (now.tv_sec == deadline->tv_sec && now.tv_nsec >= deadline->tv_nsec);
 }
 
+/* waits on a condition nobody signals until 60 ms from now: what the last
+   wait gave, how many wakes came before it, and whether the time had come */
+static void test_timed_wait(void)
+{
+	struct timespec deadline = wait_deadline(CLOCK_REALTIME);
+	int result, early = 0, past;
+	pthread_mutex_lock(&g_guard);
+	while ((result = pthread_cond_timedwait(&g_ready, &g_guard, &deadline)) == 0 && early < 1000)
+		early++;
+	past = is_past(CLOCK_REALTIME, &deadline);
+	pthread_mutex_unlock(&g_guard);
+	TEST_CHECK("pthread_cond_timedwait", "says the time is up only when it is", result == ETIMEDOUT && past);
+#ifdef PORT_STRICT_SYSTEM
+	TEST_CHECK("pthread_cond_timedwait", "a wait the system ends early is a wake without a signal", early >= 1);
+#endif
+}
+
+/* The steady and real-time clocks are far apart. A wait that confuses
+   them ends at once or waits indefinitely. */
 static void *lock_held(void *argument)
 {
-	struct timespec deadline = steady_deadline();
+	struct timespec deadline = wait_deadline(CLOCK_MONOTONIC);
 	int result = pthread_mutex_clocklock(&g_guard, CLOCK_MONOTONIC, &deadline);
-	*(int *)argument = result == ETIMEDOUT && is_past(&deadline);
+	*(int *)argument = result == ETIMEDOUT && is_past(CLOCK_MONOTONIC, &deadline);
 	if (result == 0)
 		pthread_mutex_unlock(&g_guard);
 	return NULL;
@@ -1195,18 +1210,18 @@ static void *lock_held(void *argument)
 
 static void test_steady_waits(void)
 {
-	struct timespec deadline = steady_deadline();
+	struct timespec deadline = wait_deadline(CLOCK_MONOTONIC);
 	pthread_t thread;
 	int result, wakes = 0, late = 0;
 	pthread_mutex_lock(&g_guard);
 	while ((result = pthread_cond_clockwait(&g_ready, &g_guard, CLOCK_MONOTONIC, &deadline)) == 0 && wakes < 1000)
 		wakes++;
-	TEST_CHECK("pthread_cond_clockwait", "waits by the steady clock", result == ETIMEDOUT && is_past(&deadline));
+	TEST_CHECK("pthread_cond_clockwait", "waits by the steady clock", result == ETIMEDOUT && is_past(CLOCK_MONOTONIC, &deadline));
 	pthread_create(&thread, NULL, lock_held, &late);
 	pthread_join(thread, NULL);
 	pthread_mutex_unlock(&g_guard);
 	TEST_CHECK("pthread_mutex_clocklock", "waits by the steady clock for a mutex another thread has", late);
-	deadline = steady_deadline();
+	deadline = wait_deadline(CLOCK_MONOTONIC);
 	TEST_CHECK("pthread_mutex_clocklock", "takes a free one",
 		pthread_mutex_clocklock(&g_guard, CLOCK_MONOTONIC, &deadline) == 0 && pthread_mutex_unlock(&g_guard) == 0);
 }
@@ -1296,6 +1311,14 @@ static void test_wide_names(void)
 #endif
 
 #ifdef PORT_STRICT_SYSTEM
+/* Measure elapsed seconds for the strict system's timing checks.
+   Multiplication and seconds_between's division round differently at
+   the 0.3 s limit when a reading crosses a whole second. */
+static double strict_seconds(struct timespec from, struct timespec to)
+{
+	return (double)(to.tv_sec - from.tv_sec) + (double)(to.tv_nsec - from.tv_nsec) * 1e-9;
+}
+
 /* seconds a line for the player takes */
 static double say_seconds(void)
 {
@@ -1303,7 +1326,7 @@ static double say_seconds(void)
 	clock_gettime(CLOCK_MONOTONIC, &from);
 	port_host_console_say("a line for the player\n");
 	clock_gettime(CLOCK_MONOTONIC, &to);
-	return (double)(to.tv_sec - from.tv_sec) + (double)(to.tv_nsec - from.tv_nsec) * 1e-9;
+	return strict_seconds(from, to);
 }
 
 /* seconds a message window's call takes */
@@ -1313,7 +1336,7 @@ static double message_seconds(const char *text, int seconds)
 	clock_gettime(CLOCK_MONOTONIC, &from);
 	port_host_message(text, seconds);
 	clock_gettime(CLOCK_MONOTONIC, &to);
-	return (double)(to.tv_sec - from.tv_sec) + (double)(to.tv_nsec - from.tv_nsec) * 1e-9;
+	return strict_seconds(from, to);
 }
 
 /* waits until COUNT message windows have been opened, up to 1,000 sleeps of 5 ms */
@@ -1499,6 +1522,9 @@ static void test_full_disk(const char *root)
 	TEST_CHECK("write", "gives the part that a disk took as it filled up", good && fd >= 0 && write(fd, "12345678", 8) == 5);
 	errno = 0;
 	TEST_CHECK("write", "and fails for want of room after it (ENOSPC)", write(fd, "678", 3) < 0 && errno == ENOSPC);
+	errno = 0;
+	TEST_CHECK("pwrite", "a full disk leaves the write error and the original position",
+		pwrite(fd, "x", 1, 0) == -1 && errno == ENOSPC && lseek(fd, 0, SEEK_CUR) == 5);
 	port_strict_room = -1;
 	TEST_CHECK("write", "the rest goes behind that part once there is room", write(fd, "678", 3) == 3 &&
 		pread(fd, back, sizeof(back), 0) == 8 && memcmp(back, "12345678", 8) == 0);
@@ -1600,8 +1626,9 @@ static void test_old_renames(const char *root)
 	unlink(path);
 }
 
-/* the same with other programs at the old file as it is deleted, once the new
-   one has its name (two calls) */
+/* Check that a rename leaves no old file behind on a system without
+   POSIX rename. Once the new file has the name, simulate another
+   program holding the old file for two attempts to delete it. */
 static void test_old_files_aside(const char *root)
 {
 	static char folder[1100], path[1100], other[1100];
@@ -1656,7 +1683,7 @@ static void test_pending_names(const char *root)
 {
 	static char path[1100], other[1100];
 	struct stat status;
-	int fd, good;
+	int fd, good, pending_before;
 	snprintf(path, sizeof(path), "%s/held.bin", root);
 	snprintf(other, sizeof(other), "%s/held_other.bin", root);
 	make_file(path, "abc");
@@ -1666,11 +1693,11 @@ static void test_pending_names(const char *root)
 		unlink(path) != 0 && errno == ENOENT && fopen(path, "rb") == NULL && errno == ENOENT && rename(path, other) != 0 &&
 		errno == ENOENT;
 	TEST_CHECK("open", "finds no file at a name on its way out, nor do stat, unlink, fopen and rename (ENOENT)", good);
-	good = port_strict_pending;
+	pending_before = port_strict_pending;
 	errno = 0;
 	fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0666);
 	TEST_CHECK("open", "gives up on a new file at a name that stays so (EACCES, five calls)", fd < 0 && errno == EACCES &&
-		port_strict_pending == good - 5);
+		port_strict_pending == pending_before - 5);
 	unlink(path);
 	port_strict_pending = 0;
 	unlink(path);
@@ -1749,12 +1776,15 @@ static void test_strict_system(const char *root)
 static struct
 {
 	void *user;
-	int found, title, button, text;
+	int found, button, text;
 } g_message;
 
+/* Count buttons and controls with the expected text ending, including
+   both non-ASCII characters. test_strict_message checks the whole string. */
 static int __stdcall message_part(void *part, intptr_t unused)
 {
 	static const unsigned short last[] = {' ', '(', 0xe9, ',', ' ', 0x65e5, ')', 0};
+	const int ending = (int)(sizeof(last) / sizeof(last[0])) - 1;
 	int (__stdcall *text_of)(void *window, unsigned short *text, int size);
 	int (__stdcall *class_of)(void *window, char *name, int size);
 	unsigned short text[200];
@@ -1766,7 +1796,7 @@ static int __stdcall message_part(void *part, intptr_t unused)
 	class_of(part, name, (int)sizeof(name));
 	length = text_of(part, text, 200);
 	g_message.button += strcmp(name, "Button") == 0;
-	if (length > 7 && memcmp(text + length - 7, last, sizeof(last)) == 0)
+	if (length > ending && memcmp(text + length - ending, last, sizeof(last)) == 0)
 		g_message.text++;
 	return 1;
 }
@@ -1909,6 +1939,13 @@ static void test_strings(void)
 {
 	static const char block[] = "name\0value\0";
 	char text[16] = "abcdefgh";
+	char words[] = " ,one,, two, ", rest[] = "a,b", *next, *word;
+	word = strtok_r(words, " ,", &next);
+	TEST_CHECK("strtok_r", "skips leading and repeated separators", word && !strcmp(word, "one") &&
+		(word = strtok_r(NULL, " ,", &next)) && !strcmp(word, "two") && !strtok_r(NULL, " ,", &next));
+	word = strtok_r(rest, "", &next);
+	TEST_CHECK("strtok_r", "with no separators the whole string is one word",
+		word && !strcmp(word, "a,b") && !strtok_r(NULL, "", &next));
 	memmove(text + 2, text, 6);
 	TEST_CHECK("memmove", "copies overlapping bytes", memcmp(text, "ababcdef", 8) == 0);
 	TEST_CHECK("strstr", "finds a part, or NULL", strstr("gamepad library", "pad") != NULL &&
@@ -1927,17 +1964,9 @@ static void test_time(void)
 	clock_gettime(CLOCK_REALTIME, &now);
 	difference = (long long)seconds - (long long)now.tv_sec;
 	TEST_CHECK("time", "is the real-time clock's seconds", difference >= -2 && difference <= 2 && sizeof(time_t) == 8);
-	clock_gettime(CLOCK_MONOTONIC, &until);
-	until.tv_nsec += 60 * 1000000L;
-	if (until.tv_nsec >= 1000000000L)
-	{
-		until.tv_sec++;
-		until.tv_nsec -= 1000000000L;
-	}
+	until = wait_deadline(CLOCK_MONOTONIC);
 	TEST_CHECK("clock_nanosleep", "returns 0", clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == 0);
-	clock_gettime(CLOCK_MONOTONIC, &after);
-	TEST_CHECK("clock_nanosleep", "sleeps until the time given",
-		after.tv_sec > until.tv_sec || (after.tv_sec == until.tv_sec && after.tv_nsec >= until.tv_nsec));
+	TEST_CHECK("clock_nanosleep", "sleeps until the time given", is_past(CLOCK_MONOTONIC, &until));
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL);
 	clock_gettime(CLOCK_MONOTONIC, &after);
@@ -2098,6 +2127,10 @@ static void test_read_at(const char *path)
 	TEST_CHECK("O_NONBLOCK", "an open of a plain file with it succeeds", fd >= 0);
 	TEST_CHECK("pread", "reads at the offset and leaves the file's position", moved && got && stayed);
 	TEST_CHECK("pread", "gives fewer bytes at the file's end, 0 past it", short_read && past_end);
+	errno = 0;
+	TEST_CHECK("pread", "a negative offset fails without moving the position or blocking the next read",
+		fd >= 0 && pread(fd, bytes, 1, -1) == -1 && errno != 0 && lseek(fd, 0, SEEK_CUR) == length &&
+		pread(fd, bytes, 3, 5) == 3 && memcmp(bytes, "one", 3) == 0);
 	if (fd >= 0)
 		close(fd);
 }
@@ -2254,7 +2287,7 @@ static void test_joined_threads(void)
 		if (pthread_create(&thread, NULL, say_its_id, &id) != 0 || pthread_join(thread, NULL) != 0)
 			continue;
 		joined++;
-		handle = OpenThread(0x00100000ul, 0, id);
+		handle = OpenThread(SYNCHRONIZE, 0, id);
 		if (handle && NtWaitForSingleObject(handle, 0, &now) != 0)
 			running++;
 		if (handle)
@@ -2382,10 +2415,11 @@ static void test_library(void)
 /* a file that is there and is not a library */
 static void test_no_library(const char *root)
 {
-	char path[1024], *at;
+	char path[1024];
 	int written;
 	FILE *file;
 #ifdef _WIN32
+	char *at;
 	snprintf(path, sizeof(path), "%s/host_layer_not_a_library.dll", root);
 	/* Windows's loader wants a path's own separators */
 	for (at = path; *at; at++)
@@ -2393,13 +2427,12 @@ static void test_no_library(const char *root)
 			*at = '\\';
 #else
 	snprintf(path, sizeof(path), "%s/host_layer_not_a_library.so", root);
-	at = path;
 #endif
 	file = fopen(path, "wb");
 	written = file && fputs("this file is not a library\n", file) >= 0;
 	if (file)
 		fclose(file);
-	TEST_CHECK("dlopen", "NULL for a file that is not a library", written && at && dlopen(path, RTLD_NOW | RTLD_LOCAL) == NULL);
+	TEST_CHECK("dlopen", "NULL for a file that is not a library", written && dlopen(path, RTLD_NOW | RTLD_LOCAL) == NULL);
 	remove(path);
 }
 

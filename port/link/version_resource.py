@@ -14,6 +14,10 @@ import re
 import struct
 
 LANGUAGE, CODE_PAGE = 0x0409, 1200          # English, UTF-16
+# VS_FIXEDFILEINFO, the numeric part of the version resource.
+SIGNATURE, STRUCTURE_VERSION = 0xFEEF04BD, 0x10000
+FLAG_MASK, PRERELEASE = 0x3F, 0x2
+WINDOWS32, APPLICATION = 0x4, 0x1
 SOURCE = "https://github.com/kirklandsig/halo2-decompiled"
 
 
@@ -40,8 +44,9 @@ def numbers(build):
 
 def version_info(build, program):
     a, b, c, d = numbers(build)
-    fixed = struct.pack("<13I", 0xFEEF04BD, 0x10000, a << 16 | b, c << 16 | d, a << 16 | b, c << 16 | d,
-                        0x3F, 0x2, 0x4, 0x1, 0, 0, 0)      # a pre-release, for Windows NT, a program
+    version = a << 16 | b, c << 16 | d
+    fixed = struct.pack("<13I", SIGNATURE, STRUCTURE_VERSION, *version, *version,
+                        FLAG_MASK, PRERELEASE, WINDOWS32, APPLICATION, 0, 0, 0)
     texts = (("CompanyName", "the halo2-decompiled project (not affiliated with the game's makers)"),
              ("FileDescription", "Halo 2, a native port made from the project's own source"),
              ("FileVersion", build), ("InternalName", program.rsplit(".", 1)[0]),

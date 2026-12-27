@@ -1,10 +1,13 @@
-"""The driver's fights: from when to when, with whom, and what the hands and feet do in them."""
+"""Check when the driver fights, which enemy it targets and how it moves and attacks.
+Start with fight_begins_and_ends for a complete fight. The next checks cover turns, steps,
+blows, grenades and when to break off. The later checks cover threats near particular volumes,
+target choice, enemies hidden from view and weapon changes."""
 import math
 import struct
 
 from driver import fight, geometry, look, shooting, watches
 from driver.enemies import Actor
-from driver.levels import level3
+from driver.levels import level3, level7
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, check, facing, fighter, walk_of
 
@@ -118,6 +121,31 @@ def fight_step_ends():
 
 
 @check
+def friend_interrupts_dodge():
+    """Cancel a dodge when a friend blocks the shot and retry a side step after half the original wait."""
+    foe = Actor(0, 60, 3, (6.0, 0.0, 0.25))
+    d, _, _ = fighter([foe])
+    f = {"steps": 0, "step": {"dodge": True}}
+    for tick, moves in ((100, 0), (129, 0), (130, 1), (144, 1), (145, 2)):
+        if tick > 100:
+            d.step_over(f, ORIGIN, tick)
+        d.feet(f, tick, ORIGIN, 0.0, 6.0, foe, False, 1)
+        assert f["steps"] == moves and ("step" in f) == (tick in (130, 145)), (tick, f)
+
+
+@check
+def burst_fractions():
+    """A sample can count at most one burst, and a repeated or earlier tick counts nothing."""
+    d, _, _ = fighter([])
+    d.s["fresh"] = 5
+    f = {"bursts": 0}
+    for tick, total in ((100, 1), (106, 1.4), (106, 1.4), (103, 1.4), (150, 2.4)):
+        d.count_burst(f, tick)
+        assert all(f[k] == total for k in ("at_it", "on_it", "worked", "dry"))
+        assert d.s["fresh_bursts"] == total
+
+
+@check
 def fight_steps_on_known_floor():
     """Before a goal with an edge near a step back goes only where the unit has walked: straight back, else to a side of
     it, else none; and so one past a friend. Before any other goal straight back, whatever the trail."""
@@ -141,9 +169,11 @@ def fight_steps_on_known_floor():
 
 @check
 def fight_blows():
-    """A blow at one in reach and in front, once in 25 ticks, with bursts between. Up to one that stands after its full
-    bursts, for a blow; at once with both weapons dry, but not with a weapon just taken, that may still fire; and not
-    into three that see the unit with rounds left."""
+    """Check when the driver strikes an enemy and when it moves closer for a blow.
+    It strikes an enemy in front and in reach once every 25 ticks and fires bursts between blows.
+    It moves closer if the enemy survives the full bursts. It goes at once if both weapons are
+    empty, unless it just picked up a weapon that may still fire. If three enemies see the unit,
+    it moves in only when both weapons are empty."""
     d, sent, _ = fighter([Actor(0, 60, 3, (1.0, 0.0, 0.25))], step_away=0)
     for tick, blow in ((1000, True), (1010, False), (1026, True)):
         del sent[:]
@@ -255,8 +285,8 @@ def samples_come_quicker():
     assert d.fight(1.0, 1000, ORIGIN, AHEAD) and every(1000) == 0.12
     row = watches.actor_specs(0)
     d.s["fight"] = {}
-    d.actors(2.0, 1100, {watches.TEAM: 1, row.used: 1, row.squad: 13, row.place: struct.pack("<3f", 11.0, 0.0, 0.0),
-                         row.team: 3}, ORIGIN, AHEAD)
+    d.actors(1100, {watches.TEAM: 1, row.used: 1, row.squad: 13, row.place: struct.pack("<3f", 11.0, 0.0, 0.0),
+                    row.team: 3}, ORIGIN, AHEAD)
     assert "seen_at" not in d.s, d.s
     d.s["seen_at"] = 1090
     assert [every(tick) for tick in (1100, 1300)] == [0.12, 1.0]
@@ -317,8 +347,9 @@ def before_volume(goal, actors, **more):
 
 @check
 def fight_before_volume_42():
-    """On the way to volume 42 an enemy 2.4 above is walked past, one on the same floor fought; a blow is not gone up to
-    one out of reach above."""
+    """Check that the driver fights an enemy on the same floor on the way to volume 42.
+    It walks past an enemy 2.4 units above it there but fights that enemy on the way to volume 43.
+    It never moves closer for a blow when the enemy is too high to reach."""
     for goal, height, fights in ((42, 2.4, False), (42, 0.25, True), (43, 2.4, True)):
         d, log = before_volume(goal, [Actor(0, 62, 3, (2.4, 0.0, height))], hit_at=1000, vitality=Vitality(30.0, 70.0, 1.0, 1.0),
                                devices={445: 1.0})
@@ -356,17 +387,21 @@ def fight_target():
     assert d.fight(9.7, 300, ORIGIN, AHEAD) and d.s["fight"]["target"] == 0
     d.s["actors"].append(Actor(6, 62, 3, (-2.5, 0.0, 0.25)))
     assert d.fight(9.8, 310, ORIGIN, AHEAD) and d.s["fight"]["target"] == 6
-    for foes, aim in (([Actor(0, 60, 3, (0.0, 3.0, 0.0), 0, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)], 1),
-                      ([Actor(0, 60, 3, (0.0, 3.0, 0.0), 2, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)], 0),
-                      ([Actor(0, 60, 3, (0.0, 1.5, 0.0), 0, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)], 0),
-                      ([Actor(0, 60, 3, (0.0, 3.0, 0.0), 0, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 0, 2.0)], 0)):
+
+    def make_foes(near_sight, far_sight, distance=3.0):
+        """Place the nearer enemy to the left and the farther one ahead on the right."""
+        return [Actor(0, 60, 3, (0.0, distance, 0.0), near_sight, 2.0),
+                Actor(1, 61, 3, (4.0, -2.0, 0.0), far_sight, 2.0)]
+
+    for foes, aim in ((make_foes(0, 3), 1), (make_foes(2, 3), 0),
+                      (make_foes(0, 3, distance=1.5), 0), (make_foes(0, 0), 0)):
         d, _, _ = fighter(foes)
         d.s["hit_at"] = 1000
         assert d.fight(1.0, 1000, ORIGIN, AHEAD) and d.s["fight"]["target"] == aim, (foes, d.s["fight"])
-    d, _, _ = fighter([Actor(0, 60, 3, (0.0, 3.0, 0.0), 2, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)])
+    d, _, _ = fighter(make_foes(2, 3))
     d.s["hit_at"] = 1000
     assert d.fight(1.0, 1000, ORIGIN, AHEAD) and d.s["fight"]["target"] == 0
-    d.s["actors"] = [Actor(0, 60, 3, (0.0, 3.0, 0.0), 0, 2.0), Actor(1, 61, 3, (4.0, -2.0, 0.0), 3, 2.0)]
+    d.s["actors"] = make_foes(0, 3)
     assert d.fight(1.6, 1050, ORIGIN, AHEAD) and d.s["fight"]["target"] == 1, d.s["fight"]
 
 
@@ -414,6 +449,17 @@ def fight_goes_on_with_one_seen_again():
 
 
 @check
+def one_waited_for_is_not_hidden():
+    """Whom the seventh level's end waits for is fought at arm's length though he has not seen the unit for long; not
+    from farther off, and nobody else."""
+    d, _, _ = fighter([], face=-1)
+    d.s.update(level=7, goal=level7.GOALS.index("boss7"), hit_at=0)
+    for squad, away, over in ((135, 1.0, False), (135, 1.8, True), (136, 1.0, True)):
+        d.s["blind"] = {0: 1000}
+        assert d.hidden(Actor(0, squad, 6, (away, 0.0, 0.25), 0), away, 5000) == over, (squad, away)
+
+
+@check
 def fight_changes_weapon():
     """A dry weapon is changed for one with rounds once in 60 ticks. After SWAP_AFTER full bursts at one target the
     other is taken even with both dry, but not one without rounds for one with. A new target begins its own count.
@@ -435,5 +481,6 @@ def fight_changes_weapon():
     d.s["fight"]["at_it"], d.s["actors"] = 11, [Actor(4, 60, 3, (3.0, 0.0, 0.25))]
     for tick in (1190, 1193, 1196):
         assert d.fight(5.0, tick, ORIGIN, AHEAD)
-    assert abs(d.s["fight"]["at_it"] - (14 / 15.0 + 0.4)) < 0.001 and \
+    ticks_per_burst = 15
+    assert abs(d.s["fight"]["at_it"] - (14 + 3 + 3) / ticks_per_burst) < 0.001 and \
             sum("y-button" in l for l in sent) == 1, d.s["fight"]

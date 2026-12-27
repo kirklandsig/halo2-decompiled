@@ -1,8 +1,12 @@
-"""The planner: ways over a level's floors, by its own process on a made-up map file, and by hand on made-up floors."""
+"""Check how the planner builds floor grids and finds routes over them.
+Start with answers_of_the_process for the planner process on a made-up map.
+Start with grid_of for routes on hand-built floors and region_of_a_structure for the bounds of a grid."""
 import argparse
 import fcntl
+import io
 import math
 import os
+import struct
 import subprocess
 import sys
 import threading
@@ -15,8 +19,9 @@ from planner import client
 from planner.floors import DROP, JUMP, MARGIN, OVER, UNDER, Floors, Frame, Region, movement
 from planner.map_file import MapFile
 from planner.search import Grid, Search, off_box, off_point, within
-from tests.common import check, load_drive, scratch
-from tests.worlds import MadeUpMap, made_up_level
+from tests.common import a_driver, check
+from tests.maps import write_made_up_map
+from tests.worlds import made_up_level
 
 AXES = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 WORLD = Frame((10.0, 20.0, 5.0), math.radians(90.0)).world          # the made-up map's start
@@ -25,11 +30,22 @@ START = WORLD((0.5, -1.5, 0.0))
 
 def made_up_map(name):
     """A folder with the made-up map file in it, and the path for its floors."""
-    folder = os.path.join(scratch(), name)
-    os.makedirs(os.path.join(folder, "maps"))
-    with open(os.path.join(folder, "maps", "made-up"), "wb") as f:
-        f.write(MadeUpMap().data)
+    folder, _, _ = write_made_up_map(name)
     return folder, os.path.join(folder, "grids")
+
+
+def check_tag_references():
+    """Skip a reference with the wrong group in the table and use only the low half of the next index."""
+    group = int.from_bytes(b"hlmt", "big")
+    references = struct.pack("<4I", group, 0, group, 0x80000001)
+    entries = struct.pack("<8I", 0, 0, 123, 0, group, 1, 456, 0)
+    memory = MapFile.__new__(MapFile)
+    memory.instances = len(references)
+    data = references + entries
+    memory.file = io.BytesIO(data)
+    memory.parts = [(0, len(data), 0)]
+    assert memory.tag_of(0, b"hlmt", 8) == 0
+    assert memory.tag_of(0, b"hlmt", len(references)) == 456
 
 
 @check
@@ -37,6 +53,7 @@ def answers_of_the_process():
     """By the planner's own process: a way to a volume and to a place, round a place that held the unit, "near" where
     the floors end, "no floor" in the air, what fails told and the next question answered, the floors kept and used
     again. Then in this process, a machine's arm laid in where a level names it."""
+    check_tag_references()
     folder, kept = made_up_map("planner-asked")
 
     def answers(*questions):
@@ -61,16 +78,17 @@ def answers_of_the_process():
     assert [m[1:3] for m in got[5]["machines"]] == [[0, 7]], got[5]
     # (between two structures the game has none loaded)
     assert got[6]["end"] == "failed" and got[7]["end"] == "there", got[6:]
-    mid = [q for q in got[1]["way"]]
+    mid = got[1]["way"]
     assert max(math.dist(q[:2], WORLD((2.0, -0.5, 0.0))[:2]) for q in mid) > 1.5, mid         # (round the wall's end)
     path = os.path.join(kept, "3.0.pickle")
     before = os.stat(path).st_mtime_ns
     held = WORLD((1.5, 1.5, 0.0))
     one, = answers({"at": START, "point": WORLD((3.5, -1.5, 0.0)), "held": [held]})
     assert one["end"] == "there" and os.stat(path).st_mtime_ns == before, one
-    with made_up_level(dict(machines={0: (7,)}), 3):
-        assert Floors(folder, 3).answer({"at": START, "point": WORLD((11.5, 0.0, 1.0)),
-                                         "structure": 0})["end"] == "there"
+    for number, end in ((7, "there"), (8, "near")):
+        with made_up_level(dict(machines={0: (number,)}), 3):
+            assert Floors(folder, 3).answer({"at": START, "point": WORLD((11.5, 0.0, 1.0)),
+                                             "structure": 0})["end"] == end
 
 
 @check
@@ -84,7 +102,7 @@ def floors_laid_out_ahead():
         assert client.memory_free() > 0.0
         client.memory_free = lambda: client.AHEAD_FREE - 1.0
         asked.ahead([0])
-        assert asked.laying is None and not asked.before, "laid out ahead with little memory free"
+        assert asked.laying is None and not asked.requested_ahead, "laid out ahead with little memory free"
         client.memory_free = lambda: client.AHEAD_FREE + 1.0
         asked.ahead([0])
         first = asked.laying
@@ -96,8 +114,9 @@ def floors_laid_out_ahead():
             assert a.read() == b.read()
         asked.ahead([1])          # (a structure the level does not have: its process fails)
         assert asked.laying is not first and asked.laying.wait(60) != 0
+        assert asked.requested_ahead == {0, 1}
         nowhere = client.Planner.__new__(client.Planner)
-        nowhere.kept, nowhere.before, nowhere.laying = None, set(), None
+        nowhere.kept, nowhere.requested_ahead, nowhere.laying = None, set(), None
         nowhere.ahead([0])
         assert nowhere.laying is None, "with no folder to keep them in there is nothing to lay out ahead"
     finally:
@@ -105,19 +124,21 @@ def floors_laid_out_ahead():
         if asked:
             asked.close()
             asked.process.wait(20)
-    plans, laid, went = Floors(folder, 3, early), [], []
-    plans.lay = lambda st: laid.append(st) or {"floors": {}, "solid": {}, "low": 0.0}
+    plans = Floors(folder, 3, early)
+    structures_built = []
+    keep_finished = threading.Event()
+    plans.lay = lambda st: structures_built.append(st) or {"floors": {}, "solid": {}, "low": 0.0}
     other = os.path.join(early, "3.7.pickle")
     with open(other + ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        waits = threading.Thread(target=lambda: (plans.keep(7), went.append(1)))
+        waits = threading.Thread(target=lambda: (plans.keep(7), keep_finished.set()))
         waits.start()
         time.sleep(0.3)
-        assert not went and not laid
+        assert not keep_finished.is_set() and not structures_built
         with open(other, "wb") as f:
             f.write(b"the other one's")
     waits.join(20)
-    assert went and not laid, "laid out again beside the process that had just done it"
+    assert keep_finished.is_set() and not structures_built, "laid out again beside the process that had just done it"
 
 
 @check
@@ -296,7 +317,8 @@ def footing_by_the_ground():
     floors.update(((x, y), (3.0,)) for x in range(22, 40) for y in range(12))
     grid = grid_of(floors)
     grid.mesh.solid = dict(((5, y), grid.mesh.layers(0.0, 2.0)) for y in range(12))
-    level, d = by_hand(grid), load_drive().Driver(lambda *a: None, lambda: "", lambda *a: None)
+    level = by_hand(grid)
+    d, _, _ = a_driver()
     here, wall = grid.point((16, 6, 0)), grid.point((9, 6, 0))
 
     def ground(at):
@@ -324,9 +346,10 @@ def footing_by_the_ground():
 
 @check
 def region_of_a_structure():
-    """Round the volumes inside the structure, not round those of another one far off; never larger than
-    round all of them, nor where fewer than three are inside; and the volumes that a level names for a
-    structure count before that."""
+    """Check how the planner chooses the bounds of a structure's floor grid.
+    It uses the volumes the level names for the structure if it supplies a list. Otherwise it starts with
+    all volumes unattached to objects. It narrows the grid only if at least three of their centers lie
+    inside the structure and their bounds give a smaller grid."""
     at = [(10.0 * i, 0.0, 0.0) for i in range(6)] + [(900.0 + 10.0 * i, 40.0, 700.0)
                                                      for i in range(6)] + [(20.0, 0.0, 400.0)]
     level = by_hand(None, dict((i, level_box(p, (2.0, 2.0, 2.0))) for i, p in enumerate(at)))

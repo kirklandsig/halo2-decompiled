@@ -17,7 +17,9 @@ typedef unsigned short port_wchar;
 #define PORT_SPIN_PAUSE() __asm__ __volatile__("yield")
 #endif
 
-/* Only the successful exchange needs to acquire the protected data. */
+/* Take the lock, waiting while another thread holds it.
+   The waiting reads can be relaxed because only the successful
+   exchange needs to acquire the protected data. */
 static inline void port_spin_lock(volatile int *lock)
 {
 	while (__sync_lock_test_and_set(lock, 1))
@@ -42,7 +44,8 @@ int port_rand(void)
 	return (int)((port_rand_state >> 16) & 0x7fff);
 }
 
-/* The virtual keyboard moves text both ways within one buffer.
+/* Copy bytes even when the source and destination overlap.
+   The virtual keyboard moves text both ways within one buffer.
    string.h handles constant-size copies separately. */
 void *port_memcpy(void *destination, const void *source, size_t count)
 {

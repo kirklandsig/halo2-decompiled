@@ -7,14 +7,16 @@
 static int port_vk_textures_release(int all);
 static int port_vk_short;                /* the last call of port_vk_allocate failed */
 
-/* Whether a piece has addresses. Where the processor draws, its memory is the
-   program's own addresses, 4 GB for everything. The software driver counts a
-   piece's bytes when it is allocated, but looks for its addresses only when it is
-   first mapped, by the port or, for an image, by the driver itself. With none left
-   both calls say success, and the address given is the system's own word for
-   failure, all bits set: a write there ends the game without a word. So each piece
-   is mapped at once, and one without addresses is given back and counts as not to
-   be had */
+/* Checks that host-visible memory has a usable address when the processor
+   draws. Returns 1 without mapping on other devices or for memory the
+   processor cannot see.
+   The software driver shares the program's 4 GB of address space. It counts
+   the bytes at allocation but looks for addresses only on the first mapping,
+   by the port or, for an image, by the driver itself. With no addresses left,
+   both calls can report success and give the system's failure address, with
+   all bits set. A write there ends the game without a word.
+   The test maps the memory at once and returns 0 on failure so the caller
+   can give it back. */
 static int port_vk_reached(VkDeviceMemory memory, VkDeviceSize size, VkFlags kind)
 {
 	void *bytes = NULL;
@@ -99,9 +101,10 @@ static int port_vk_room_hold(int hold, unsigned megabytes)
 	return held;
 }
 
-/* The watch's question. WHAT: whether a piece of so many megabytes fits, one is held
-   back, or that one is let go. Where a piece does not fit, the driver is asked again
-   if letting go what no draw has read lately frees any room */
+/* Answers the window's request to test, reserve or release memory.
+   Returns 1 on success or when there is no processor device to ask.
+   Returns 0 if the requested allocation fails. For a test, it tries
+   again if releasing textures that no draw has read lately frees room. */
 int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes)
 {
 	int fits;
@@ -124,6 +127,14 @@ int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes)
 void port_vulkan_room_asks(unsigned long counts[3])
 {
 	memcpy(counts, port_vk_room_asked, sizeof(port_vk_room_asked));
+}
+
+/* Returns 1 if the resource and the device allow this memory type and it has every wanted property. */
+PORT_VK_INLINE int port_vk_memory_eligible(VkMemoryRequirements const *requirements, uint32_t type,
+	VkFlags wanted)
+{
+	return (requirements->memoryTypeBits & port_vk_kinds_usable & (1u << type)) &&
+		(port_vk_memory.memoryTypes[type].propertyFlags & wanted) == wanted;
 }
 
 /* A piece of memory of a kind the requirements allow, with the properties wanted;
@@ -157,8 +168,7 @@ static int port_vk_allocate(VkMemoryRequirements const *requirements, VkFlags wa
 		if ((pass == 1 || pass == 3) && (!found || !port_vk_textures_release(pass == 3)))
 			continue;
 		for (i = 0; i < port_vk_memory.memoryTypeCount && i < 32; i++)
-			if ((requirements->memoryTypeBits & port_vk_kinds_usable & (1u << i)) &&
-				(any || (port_vk_memory.memoryTypes[i].propertyFlags & wanted) == wanted))
+			if (port_vk_memory_eligible(requirements, i, any ? 0 : wanted))
 			{
 				found = 1;
 				info.memoryTypeIndex = i;
@@ -190,8 +200,7 @@ static int port_vk_allocate_written(VkMemoryRequirements const *requirements, Vk
 	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 	info.allocationSize = requirements->size;
 	for (i = 0; i < port_vk_memory.memoryTypeCount && i < 32; i++)
-		if ((requirements->memoryTypeBits & port_vk_kinds_usable & (1u << i)) &&
-			(port_vk_memory.memoryTypes[i].propertyFlags & wanted) == wanted)
+		if (port_vk_memory_eligible(requirements, i, wanted))
 		{
 			info.memoryTypeIndex = i;
 			return port_vk_piece(&info, memory);

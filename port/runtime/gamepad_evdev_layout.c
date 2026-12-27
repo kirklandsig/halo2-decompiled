@@ -1,8 +1,10 @@
-/* port/runtime/gamepad_evdev_layout.c: what the events of a gamepad on Linux
-   mean, by the names the kernel gives its buttons and axes. (A pad that is
-   read by a line hands them on to gamepad_evdev_binds.c.) Also what a device
-   has down when it is opened, and which of its axes are sticks and which are
-   triggers. */
+/* port/runtime/gamepad_evdev_layout.c: turns Linux gamepad events into the
+   game's button and stick values. It uses the kernel's names for buttons
+   and axes. For a pad with a mapping, gamepad_evdev_binds.c reads the events.
+
+   Start with port_evdev_init_axes to see how the pad's sticks and triggers
+   are identified. port_evdev_sync reads the current controls when the pad
+   opens or events are lost. port_evdev_event handles each incoming event. */
 
 #define _GNU_SOURCE
 #include <string.h>
@@ -264,15 +266,15 @@ static int port_evdev_is_silent(const struct port_evdev_pad *pad)
 	return ends;
 }
 
-/* Some pads of the kernel's layout have their right stick on ABS_Z and
-   ABS_RZ and their triggers on ABS_RX and ABS_RY. Let go, a stick is in the
-   middle and a trigger at its lowest, so the pad itself says which is which.
-   (Where the lowest of ABS_RX is below 0 a driver has named it for a stick.)
-   1 when it has just been found to be such a pad */
+/* Detects whether the right stick and trigger axes are exchanged and
+   returns 1 only when it first corrects their ranges. On such a pad the
+   right stick uses ABS_Z and ABS_RZ, and the triggers use ABS_RX and ABS_RY.
+   At rest a stick is near the middle and a trigger near its minimum.
+   A negative minimum on ABS_RX means the driver identifies it as a stick.
+   If the readings fit neither layout, try again on a later report. */
 static int port_evdev_rest(struct port_evdev_pad *pad)
 {
-	enum { RX_AND_RY = 1 | 2, Z_AND_RZ = 4 | 8 }; /* a bit for each of the codes below */
-	static const int codes[4] = {ABS_RX, ABS_RY, ABS_Z, ABS_RZ};
+	enum { RX_AND_RY = 1 | 2, Z_AND_RZ = 4 | 8 }; /* a bit for each of the places below */
 	static const int places[4] = {PORT_AXIS_RIGHT_X, PORT_AXIS_RIGHT_Y, PORT_AXIS_LEFT_TRIGGER, PORT_AXIS_RIGHT_TRIGGER};
 	int i, low = 0, middle = 0;
 	if (pad->settled)
@@ -280,9 +282,10 @@ static int port_evdev_rest(struct port_evdev_pad *pad)
 	for (i = 0; i < 4; i++)
 	{
 		struct input_absinfo info;
+		const int code = port_axes[places[i]].code;
 		long long range, eighths;
-		if (pad->binds || !pad->described || pad->z_is_stick || !port_bit(pad->axes, codes[i]) ||
-			ioctl(pad->fd, EVIOCGABS(codes[i]), &info) < 0 || info.minimum < 0 || info.maximum <= info.minimum)
+		if (pad->binds || !pad->described || pad->z_is_stick || !port_bit(pad->axes, code) ||
+			ioctl(pad->fd, EVIOCGABS(code), &info) < 0 || info.minimum < 0 || info.maximum <= info.minimum)
 		{
 			pad->settled = 1;
 			return 0;
@@ -306,15 +309,22 @@ static int port_evdev_rest(struct port_evdev_pad *pad)
 	return pad->turned;
 }
 
+/* Read HAT2 in X, Y order. The table lists the left trigger (Y) first. */
+static int port_evdev_sync_code(int axis)
+{
+	if (axis == PORT_AXIS_LEFT_TRIGGER_HAT)
+		return port_axes[PORT_AXIS_RIGHT_TRIGGER_HAT].code;
+	if (axis == PORT_AXIS_RIGHT_TRIGGER_HAT)
+		return port_axes[PORT_AXIS_LEFT_TRIGGER_HAT].code;
+	return port_axes[axis].code;
+}
+
 /* reads the device's axes as they are; the hats are read even while the
    device has not told of its sticks yet */
 static void port_evdev_sync_axes(struct port_evdev_pad *pad)
 {
-	static const int axes[] = {ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_BRAKE, ABS_GAS, ABS_HAT2X, ABS_HAT2Y, ABS_HAT0X,
-		ABS_HAT0Y};
 	struct input_absinfo info;
-	size_t i;
-	int j;
+	int i, j;
 	pad->silent = pad->silent && port_evdev_is_silent(pad);
 	if (!pad->silent)
 		port_evdev_rest(pad);
@@ -330,11 +340,14 @@ static void port_evdev_sync_axes(struct port_evdev_pad *pad)
 			if (ioctl(pad->fd, EVIOCGABS(ABS_HAT0X + 2 * code + hat), &info) >= 0)
 				port_map_hat(pad, code, hat, info.value);
 	}
-	for (i = 0; !pad->binds && pad->described && i < sizeof(axes) / sizeof(axes[0]); i++)
-		/* the kernel answers for an axis the device has not, too, with
-		   zeros: a trigger held on ABS_Z would then be let go by ABS_BRAKE */
-		if (port_bit(pad->axes, axes[i]) && !(pad->silent && axes[i] < ABS_HAT0X) && ioctl(pad->fd, EVIOCGABS(axes[i]), &info) >= 0)
-			port_evdev_abs(pad, axes[i], info.value);
+	for (i = 0; !pad->binds && pad->described && i < PORT_AXIS_COUNT; i++)
+	{
+		const int code = port_evdev_sync_code(i);
+		/* The kernel answers with zeros even for absent axes. Reading a missing
+		   ABS_BRAKE would release a trigger held on ABS_Z. */
+		if (port_bit(pad->axes, code) && !(pad->silent && code < ABS_HAT0X) && ioctl(pad->fd, EVIOCGABS(code), &info) >= 0)
+			port_evdev_abs(pad, code, info.value);
+	}
 }
 
 /* reads the device's current keys and axes (after it is opened, and after

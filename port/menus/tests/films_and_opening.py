@@ -1,4 +1,7 @@
-"""The films: the one the game opens with, the one over an idle title, and the runner's way past them."""
+"""These checks cover the opening film, the film at an idle title and how the runner skips films.
+Start at another_runner_can_leave_the_films_to_films_py for skipping and the_opening_film_has_nothing_under_it
+for startup timing. The restart checks begin at the_opening_follows_a_program_that_starts_itself_again.
+See a_film_comes_when_nobody_presses for idle playback."""
 import contextlib
 import io
 import os
@@ -9,7 +12,7 @@ import sys
 import tempfile
 
 import opening
-from films import AGAIN, FILM, FILM_FLAGS, FILM_PLAYS, pass_films
+from films import AGAIN, ALLOW_DURING_MAP_COPY, FILM, FILM_FLAGS, FILM_PLAYS, SKIPPABLE, pass_films
 from measures.idle import IDLE_WAIT, LAST_FILM, LAST_PRESS, MENU_TIME, MUSIC
 from measures.probe import Probe
 from runner import MENUS, ROOT
@@ -19,7 +22,7 @@ from runner.screens import MANAGER
 from runner.source_numbers import source_in_numbers
 from runner.step_driver import StepDriver
 from tests.common import check, read_file, written
-from tests.made_up import FakeMemory
+from tests.made_up import BASE_FILM_FLAGS, FakeMemory
 
 
 @check
@@ -27,12 +30,15 @@ def another_runner_can_leave_the_films_to_films_py():
     """Check that pass_films retries ignored taps, waits through unskippable films and times out if the title
     never appears. Other runners can use films.py with just the memory reader from this folder."""
     base = 0x40
+    unskippable = BASE_FILM_FLAGS | ALLOW_DURING_MAP_COPY
+    skippable = unskippable | SKIPPABLE
     for plan, taps, took in (
             # Each film gives (start second, end second without a tap, flags, taps ignored).
             # Each case gives the film list, expected tap count and time limit in seconds (None for a timeout).
-            ([(1.0, 60.0, 0x1c6, 0)], 1, 2.0), ([(1.0, 60.0, 0x1c6, 1)], 2, 4.0), ([(1.0, 9.0, 0x1c4, 0)], 0, 10.0),
-            ([(0.5, 60.0, 0x1c6, 0), (3.0, 60.0, 0x1c6, 0)], 2, 4.0), ([], 0, 0.0),
-            ([(1.0, 999.0, 0x1c4, 0)], 0, None)):
+            ([(1.0, 60.0, skippable, 0)], 1, 2.0), ([(1.0, 60.0, skippable, 1)], 2, 4.0),
+            ([(1.0, 9.0, unskippable, 0)], 0, 10.0),
+            ([(0.5, 60.0, skippable, 0), (3.0, 60.0, skippable, 0)], 2, 4.0), ([], 0, 0.0),
+            ([(1.0, 999.0, unskippable, 0)], 0, None)):
         mem, now, made, ended = FakeMemory(0x100), [100.0], [], {}
 
         def film():
@@ -82,7 +88,8 @@ def the_opening_film_has_nothing_under_it():
     When the menu map needs copying, the map, title and music must wait for the film. The check also covers
     a missing film, menu or music, an early start to the black screen and an incomplete fade."""
     for good in (a_start((0.1, 18.6), 18.7), a_start((0.1, 6.0), 6.2)):
-        assert opening.judge(good) == [], opening.judge(good)
+        faults = opening.judge(good)
+        assert faults == [], faults
     later = opening.judge(a_start((0.1, 18.6), 0.0, title=0.1, music=0.1))
     assert (len(later) == 4
             and [w for w in ("map ran", "title's screen", "music", "not black") if w in "; ".join(later)] ==
@@ -186,8 +193,8 @@ def the_opening_follows_a_program_that_starts_itself_again():
             samples, lines = opening.start(program, folder, os.path.join(folder, "root"), None, None, 30)
     finally:
         opening.look, opening.EVERY = before
-    assert program.opened == 2 and lines == [] and opening.judge(samples) == [], (
-            program.opened, len(samples), opening.judge(samples))
+    faults = opening.judge(samples)
+    assert program.opened == 2 and lines == [] and faults == [], (program.opened, len(samples), faults)
     assert program.network == [("PORT_ONLINE_ADDRESS", "off")], program.network      # (such a start sends nothing)
 
 
@@ -196,20 +203,20 @@ def the_opening_is_read_from_the_games_memory():
     """The opening read out of a stand-in's memory: the film, the menu's map and not a level's, the title, the
     music, and the time since the map was opened, over the clock's end too."""
     mem, at = FakeMemory(0x3000), {FILM: 0x100, MANAGER: 0x200, GAME_OPTIONS: 0x140}
-
-    def put(where, value, size=4):
-        mem.data[where:where + size] = value.to_bytes(size, "little")
     assert opening.look(mem, at) == {"film": False, "menu": False, "title": False, "music": False, "since": 0}
-    put(0x100, 1, 1), put(0x100 + FILM_PLAYS, 0x5000)
+    mem.put(0x100, 1, 1)
+    mem.put(0x100 + FILM_PLAYS, 0x5000)
     assert opening.look(mem, at)["film"] is True
     options = 0x1600
-    put(0x140, options)
-    put(options + opening.STATE, opening.MENU)
-    put(options + opening.RUNNING, 1, 1)
-    put(0x200 + opening.TITLE, 0x5000), put(0x200 + MUSIC, 1)
-    put(0x200 + opening.OPENED, 0xfffffe0c), put(0x200 + opening.TIME, 1500)
+    mem.put(0x140, options)
+    mem.put(options + opening.STATE, opening.MENU)
+    mem.put(options + opening.RUNNING, 1, 1)
+    mem.put(0x200 + opening.TITLE, 0x5000)
+    mem.put(0x200 + MUSIC, 1)
+    mem.put(0x200 + opening.OPENED, 0xfffffe0c)
+    mem.put(0x200 + opening.TIME, 1500)
     assert opening.look(mem, at) == {"film": True, "menu": True, "title": True, "music": True, "since": 2000}
-    put(options + opening.STATE, 1)         # a level
+    mem.put(options + opening.STATE, 1)         # a level
     assert opening.look(mem, at) == {"film": True, "menu": False, "title": False, "music": False, "since": 0}
     source = source_in_numbers("src/window_manager.cpp")
     assert "elapsed <= %d)" % opening.BLACK in source and "elapsed <= %d)" % opening.FADED in source
@@ -228,12 +235,11 @@ def a_film_comes_when_nobody_presses():
 
     def watch(name, **other):
         does, mem, lines = dict(good, **other), FakeMemory(0x3000), []
-
-        def put(where, value, size=4):
-            mem.data[where:where + size] = value.to_bytes(size, "little")
         front = [(0x9, [1, 1])]
         probe = Probe(lines.append, at.get, None, front=lambda: front[0])
-        put(at[IDLE_WAIT], 75000), put(at[LAST_FILM], 20000), put(at[MANAGER] + LAST_PRESS, 12000)
+        mem.put(at[IDLE_WAIT], 75000)
+        mem.put(at[LAST_FILM], 20000)
+        mem.put(at[MANAGER] + LAST_PRESS, 12000)
         closed, second = None, 0.0
         while not probe.done(name) and second < 400:
             second += 0.05
@@ -242,26 +248,29 @@ def a_film_comes_when_nobody_presses():
             if (opened and closed is None
                     and (second >= does["opens"] + does["length"] or pressed and does.get("ends", True))):
                 closed = second
-                put(at[LAST_FILM], 20000 + int(second * 1000))
+                mem.put(at[LAST_FILM], 20000 + int(second * 1000))
                 front[0] = does["after"]
             shown = opened and closed is None
-            put(at[MANAGER] + MENU_TIME, 20000 + int(second * 1000))
-            put(at[MANAGER] + MUSIC,
-                int(second < does["quiet"] or closed is not None and second > closed + does["music"]))
-            put(0x100, 1, 1)
-            put(0x100 + FILM_PLAYS, 0x2000 if shown else 0)
-            put(0x100 + FILM_FLAGS, 0xe)
-            put(0x2008, 40)
-            put(0x200c, min(int(second - (does["opens"] or 0)) + 1, does["pictures"]) if shown else 0)
+            mem.put(at[MANAGER] + MENU_TIME, 20000 + int(second * 1000))
+            mem.put(at[MANAGER] + MUSIC,
+                    int(second < does["quiet"] or closed is not None and second > closed + does["music"]))
+            mem.put(0x100, 1, 1)
+            mem.put(0x100 + FILM_PLAYS, 0x2000 if shown else 0)
+            mem.put(0x100 + FILM_FLAGS, 0xe)
+            mem.put(0x2008, 40)
+            mem.put(0x200c, min(int(second - (does["opens"] or 0)) + 1, does["pictures"]) if shown else 0)
             probe.look(mem, None, second)
         assert len([line for line in lines if "tap" in line]) <= 1
         return [v[0] for v in probe.results[-1]["said"] if not v[3]], lines
-    assert watch("film comes") == ([], []), watch("film comes")
+    result = watch("film comes")
+    assert result == ([], []), result
     for wrong, named in (({"opens": 60.0, "quiet": 50.0}, "the film"), ({"opens": None}, "the film"),
                          ({"quiet": 999.0}, "the music"), ({"pictures": 20}, "the film"),
                          ({"music": 90.0}, "the music"), ({"after": (0xa, [1, 1])}, "the screen")):
-        assert named in watch("film comes", **wrong)[0], (wrong, watch("film comes", **wrong))
-    assert watch("film ends a-button") == ([], ["+0 tap a-button\n"]), watch("film ends a-button")
+        result = watch("film comes", **wrong)
+        assert named in result[0], (wrong, result)
+    result = watch("film ends a-button")
+    assert result == ([], ["+0 tap a-button\n"]), result
     assert watch("film ends a-button", after=(0x13, [1, 2]))[0] == ["the screen"]
     assert "the press" in watch("film ends a-button", ends=False)[0]
     assert watch("film stays away", opens=None, quiet=0.0)[0] == [] and watch("film stays away")[0] == ["the film"]

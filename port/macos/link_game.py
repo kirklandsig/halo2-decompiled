@@ -7,7 +7,9 @@ Reuse the PC build's object order, inline function sources and choices of symbol
 The LLVM pass in port/macos/pass moves the game's memory accesses into the loader's address window.
 
 The loader starts the game and connects missing functions to their Mac implementations.
-A call through an empty slot stops the run. Missing data gets zero-filled storage."""
+A call through an empty slot stops the run. Missing data gets zero-filled storage.
+
+Start at main for the steps from compiling the sources to linking game.elf."""
 
 import argparse
 import concurrent.futures
@@ -27,6 +29,13 @@ sys.dont_write_bytecode = True
 
 # Plain C sources the Mac adds to the game image.
 GUEST_C = ["port/macos/guest/strings.c"]
+
+# llvm-nm type letters. Weak and common definitions count when joining fields.
+STRONG_DEFINITIONS = "TDBR"
+DEFINITIONS = STRONG_DEFINITIONS + "VWC"
+UNDEFINED_WEAK = "wv"
+
+SHARED_SPACING = 4096  # host_bias.cpp advances one 4 KB page per name in pass/shared.h
 
 BuildTools = namedtuple("BuildTools", "probe link arm env")
 CompiledSources = namedtuple("CompiledSources", "own units failed")
@@ -109,12 +118,17 @@ def compile_port_and_units(pc, out, tools, pool):
     return CompiledSources(own, units, failed)
 
 
+def pc_object_stem(path):
+    """Remove the PC link's five-digit object number, if present."""
+    return re.sub(r"^\d{5}_", "", path.stem)
+
+
 def collect_objects(pc, out, game, sources):
     """Follow the PC link order, then append the remaining port objects and the Mac's guest C objects."""
     own, units, failed = sources
     objects, seen = [], set()
     for path in map(Path, (pc / "objects.rsp").read_text().split()):
-        stem = re.sub(r"^\d{5}_", "", path.stem)
+        stem = pc_object_stem(path)
         if stem in own:
             obj = out / "own" / (stem + ".o") if own[stem] not in failed else None
         elif stem in units:
@@ -133,7 +147,8 @@ def collect_objects(pc, out, game, sources):
 
 def read_symbols(obj):
     """Read the symbol names and type letters from one object."""
-    return [(line.split()[0], line.split()[1]) for line in run(["llvm-nm", "-P", obj]).splitlines()]
+    lines = run(["llvm-nm", "-P", obj]).splitlines()
+    return [(words[0], words[1]) for words in map(str.split, lines)]
 
 
 def index_definitions(tables):
@@ -141,7 +156,7 @@ def index_definitions(tables):
     where = {}
     for obj, names in tables.items():
         for name, kind in names:
-            if kind in "TDBRVWC":
+            if kind in DEFINITIONS:
                 where.setdefault(name, []).append(obj)
     return where
 
@@ -172,7 +187,7 @@ def mark_port_replacements(tables, weak):
         for mark in [n[len("port_link_replaces_"):] for n, k in table if n.startswith("port_link_replaces_")]:
             own_name = re.compile(r"(_?%s(@\d+)?|\?%s@.*)$" % (mark, mark))
             for obj, names in tables.items():
-                hits = [n for n, k in names if k in "TDBRVWC" and obj != marked and own_name.match(n)]
+                hits = [n for n, k in names if k in DEFINITIONS and obj != marked and own_name.match(n)]
                 weak.setdefault(obj, []).extend(hits)
                 replaced += len(hits)
     print("%d names replaced by the port's" % replaced)
@@ -181,10 +196,10 @@ def mark_port_replacements(tables, weak):
 def mark_duplicates(pc, objects, tables, where, weak):
     """Weaken duplicate definitions in the objects the PC link set aside."""
     for path in (pc / "aside").glob("*.o"):
-        stem = re.sub(r"^\d{5}_", "", path.stem)
+        stem = pc_object_stem(path)
         for obj in objects:
             if obj.stem == stem:
-                weak.setdefault(obj, []).extend(n for n, k in tables[obj] if k in "TDBR" and len(where[n]) > 1)
+                weak.setdefault(obj, []).extend(n for n, k in tables[obj] if k in STRONG_DEFINITIONS and len(where[n]) > 1)
 
 
 def prepare_link_objects(pc, out, arm, pool, objects):
@@ -216,17 +231,22 @@ def prepare_link_objects(pc, out, arm, pool, objects):
 
 
 def find_missing_symbols(pool, copies, joins):
-    """Find the names still missing after accounting for aliases, constructors and shared variables."""
+    """Find the names still missing after accounting for aliases, constructors and shared variables.
+    Return all missing names, the ones treated as data, and the addresses of shared variables.
+    In the image's spelling, names containing ~~3 or starting with ??_ count as data, except
+    for the ??_U and ??_V prefixes in the second test. Other missing names get function slots."""
     defined, wanted = set(), set()
     for names in pool.map(read_symbols, copies):
         for name, kind in names:
             if kind == "U":
                 wanted.add(name)
-            elif kind not in "wv":
+            elif kind not in UNDEFINED_WEAK:
                 defined.add(name)
     defined |= {j.split('"')[1].replace("@", "~") for j in joins} | {"__start_game_starts", "__stop_game_starts"}
-    shared = re.findall(r'^SHARED\("(.*)"\)', Path("port/macos/pass/shared.h").read_text(), re.M)
-    places = {n.replace("@", "~"): 0x1f000000 + i * 0x1000 for i, n in enumerate(shared)}
+    header = Path("port/macos/pass/shared.h").read_text()
+    shared_at = int(re.search(r"^#define\s+SHARED_AT\s+(0x[0-9a-fA-F]+)", header, re.M).group(1), 16)
+    shared = re.findall(r'^SHARED\("(.*)"\)', header, re.M)
+    places = {n.replace("@", "~"): shared_at + i * SHARED_SPACING for i, n in enumerate(shared)}
     missing = sorted(wanted - defined - set(places))
     data = [n for n in missing if re.search(r"~~3|^\?\?_(?![UV])", n)]
     return missing, data, places

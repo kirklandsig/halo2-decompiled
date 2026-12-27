@@ -10,7 +10,8 @@
 
 /* ---- what several of the tests use ---- */
 
-/* the levels of the textures below, each in one colour, and how many texels a pixel reach each of them */
+/* One color per mip level, also used for the four-texel strip. Each successive mip level halves the sides.
+   The sampling rates below select levels 0, 1, 2 and 4, stopping at the last available level. */
 static DWORD const level_colors[4] = { 0xffc02020, 0xff20c020, 0xff2020c0, 0xffc0c020 };
 static float const texels_a_pixel[4] = { 0.5f, 2.0f, 4.0f, 16.0f };
 
@@ -104,9 +105,11 @@ static void reflection_program(int output)
 	D3DDevice_SetPixelShaderProgram(&g_program);
 }
 
-/* The places in port_pixel_kind_counts's list: textures read as another kind than their own, by the draw, and the
-   pixels the software path read of a volume */
-enum { FLAT_AS_CUBE, VOLUME_AS_FLAT, FLAT_AS_VOLUME, VOLUME_PIXELS, VOLUME_AS_CUBE, PIXEL_KINDS = 7 };
+/* Stage address modes in the order used by the volume and random filter tests. */
+enum { MIRROR_ADDRESS = 2 };
+static DWORD const sample_address_modes[4] = {
+	D3DTADDRESS_CLAMP, D3DTADDRESS_WRAP, MIRROR_ADDRESS, D3DTADDRESS_BORDER
+};
 
 /* Two directions for a stage that reads a cube map: 1, 0.25, -0.25 is the +x face at 0.625, 0.375 (texel 2, 1), and
    0.5, 0.25, -1 the -z face at 0.25, 0.375 (texel 1, 1) */
@@ -120,11 +123,11 @@ static float const minus_z[4][4] = { { 0.5f, 0.25f, -1.0f, 1.0f } };
 static void set_stage_states(void)
 {
 	set_viewport(0, 0, g_width, g_height);
-	D3DDevice_Clear(0, NULL, 0xf0 | 1 | 2, 0xff000000, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 0);
 	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
 	set_text_registers(1.0f, 1.0f);
 	load_own_program(textures_program, 4);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
@@ -137,27 +140,26 @@ static void set_stage_states(void)
 static void test_weighing_through_w(void)
 {
 	unsigned bytes = g_width * g_height * 4;
-	static DWORD const texels[4] = { 0xffc02020, 0xff20c020, 0xff2020c0, 0xffc0c020 };
 	D3DTexture *strip = D3DDevice_CreateTexture2(4, 1, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
 	D3DTexture_LockRect(strip, 0, &locked, NULL, 0);
 	for (DWORD x = 0; x < 4; x++)
-		((DWORD *)locked.pBits)[swizzled(x, 0, 4, 1)] = texels[x];
+		((DWORD *)locked.pBits)[swizzled(x, 0, 4, 1)] = level_colors[x];
 	D3DTexture_UnlockRect(strip, 0);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)strip);
 	sampler_states(0, D3DTEXF_POINT);
-	plain_program(1, 8);
+	plain_program(1, SHOW_TEXEL);
 	slanted_quad(40, 20, 320, 60, 1000, 9000, 0xffffffff, 0xffffffff, 0.0f, 1.0f);
-	expect_rectangle(40, 20, 250, 60, 0xffffffffu, texels[0]);
-	expect_rectangle(250, 20, 292, 60, 0xffffffffu, texels[1]);
-	expect_rectangle(292, 20, 310, 60, 0xffffffffu, texels[2]);
-	expect_rectangle(310, 20, 320, 60, 0xffffffffu, texels[3]);
+	expect_rectangle(40, 20, 250, 60, 0xffffffffu, level_colors[0]);
+	expect_rectangle(250, 20, 292, 60, 0xffffffffu, level_colors[1]);
+	expect_rectangle(292, 20, 310, 60, 0xffffffffu, level_colors[2]);
+	expect_rectangle(310, 20, 320, 60, 0xffffffffu, level_colors[3]);
 	TEST_CHECK("pixel", "a texture across a quad that goes into the depth (w 1000 to 9000) is weighed through 1/w: "
 		"its first quarter covers three quarters of the quad on the screen", drawn_as_expected("texture through 1/w"));
 	/* the same quad flat (one w): the texels change at the quarters */
 	slanted_quad(340, 20, 620, 60, 3000, 3000, 0xffffffff, 0xffffffff, 0.0f, 1.0f);
 	for (int i = 0; i < 4; i++)
-		expect_rectangle(340 + 70 * i, 20, 410 + 70 * i, 60, 0xffffffffu, texels[i]);
+		expect_rectangle(340 + 70 * i, 20, 410 + 70 * i, 60, 0xffffffffu, level_colors[i]);
 	TEST_CHECK("pixel", "the same quad at one w shows the four texels a quarter each",
 		drawn_as_expected("texture, one w"));
 	D3DDevice_SetTexture(0, NULL);
@@ -169,7 +171,7 @@ static void test_weighing_through_w(void)
 	{
 		long top = 70 + 40 * pass;
 		if (pass == 0)
-			plain_program(0, 4);
+			plain_program(0, SHOW_VERTEX_COLOR);
 		else
 			D3DDevice_SetPixelShaderProgram(NULL);
 		slanted_quad(40, (float)top, 320, (float)top + 30, 1000, 9000, 0xff000000, 0xffffffff, 0.0f, 0.0f);
@@ -229,7 +231,7 @@ static bool stencils_are(unsigned char const *words, stencil_at const *checks, u
 static void test_stencil_modes(void)
 {
 	unsigned bytes = g_width * g_height * 4;
-	plain_program(0, 4);
+	plain_program(0, SHOW_VERTEX_COLOR);
 	stencil_mode(2);
 	quad(40, 160, 120, 220, 1000, 1000, 0xff404040);
 	stencil_mode(1);
@@ -265,10 +267,10 @@ static void test_stencil_modes(void)
 		drawn_as_expected("stencil, equal"));
 	/* with the depth test: a draw the depth test keeps out leaves the stencil (D3DRS_STENCILZFAIL keep), a nearer one
 	   replaces it */
-	D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
-	D3DDevice_SetDepthClipPlanes(100.0f, 16777215.0f, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
+	D3DDevice_SetDepthClipPlanes(100.0f, DEPTH_STEPS, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
 	stencil_mode(0);
 	quad(220, 160, 300, 220, 5000, 5000, 0xff808080);
 	stencil_mode(2);
@@ -297,7 +299,7 @@ static void test_stencil_modes(void)
    writes 5 to the stencil. */
 static void test_stencil_operations(void)
 {
-	D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
 	quad(320, 160, 380, 220, 3000, 3000, 0xff606060);
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, TRUE);
 	D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
@@ -425,7 +427,7 @@ static void test_cube_map(void)
 	TEST_CHECK("pixel", "a cube map (4 x 4, six faces) is made and its faces lock", cube != NULL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)cube);
 	sampler_states(0, D3DTEXF_POINT);
-	plain_program(3, 8);
+	plain_program(3, SHOW_TEXEL);
 	draw_cube_lookups(260);
 	if (cube)
 	{
@@ -442,17 +444,24 @@ static void test_cube_map(void)
 		D3DResource_Release(cube);
 }
 
+/* Draw four samples of the 8-texel texture and mark their expected colors.
+   Each quad spans 32 pixels, so its texture coordinate changes by four times the rate in texels per pixel. */
+static void draw_mip_samples(long left, long top, float const rates[4], DWORD const colors[4])
+{
+	for (int i = 0; i < 4; i++)
+	{
+		long const x = left + 40 * i;
+		slanted_quad((float)x, (float)top, (float)x + 32, (float)top + 20, 1000, 1000, 0xffffffff, 0xffffffff,
+			0.0f, rates[i] * 4.0f);
+		expect_rectangle(x, top, x + 32, top + 20, 0xffffffffu, colors[i]);
+	}
+}
+
 /* The mip levels through the point and the linear filters */
 static void test_level_filters(void)
 {
 	sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
-	for (int i = 0; i < 4; i++)
-	{
-		long x = 40 + 40 * (long)i;
-		slanted_quad((float)x, 330, (float)x + 32, 350, 1000, 1000, 0xffffffff, 0xffffffff, 0.0f,
-			texels_a_pixel[i] * 4.0f);
-		expect_rectangle(x, 330, x + 32, 350, 0xffffffffu, level_colors[i]);
-	}
+	draw_mip_samples(40, 330, texels_a_pixel, level_colors);
 	TEST_CHECK("pixel", "the mip levels with texture_stage_set_sampler_flags's point filters: half a texel a pixel "
 		"reads level 0, 2 texels a pixel level 1, 4 level 2, 16 the last level; each level where its lock gave it",
 		drawn_as_expected("mip levels, the nearest"));
@@ -461,13 +470,7 @@ static void test_level_filters(void)
 	sampler_states(0, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
 	static float const rates[4] = { 0.5f, 2.0f, 2.37841423f, 2.82842712f };
 	static DWORD const colors[4] = { 0xffc02020, 0xff20c020, 0xff209848, 0xff207070 };
-	for (int i = 0; i < 4; i++)
-	{
-		long x = 220 + 40 * (long)i;
-		slanted_quad((float)x, 330, (float)x + 32, 350, 1000, 1000, 0xffffffff, 0xffffffff, 0.0f,
-			rates[i] * 4.0f);
-		expect_rectangle(x, 330, x + 32, 350, 0xffffffffu, colors[i]);
-	}
+	draw_mip_samples(220, 330, rates, colors);
 	TEST_CHECK("pixel", "the linear mip filter weighs two levels: a quarter and a half of the way from level 1 "
 		"to level 2 give those mixtures of their colours", drawn_as_expected("mip levels, weighed"));
 }
@@ -520,25 +523,19 @@ static void test_levels_into_the_depth(void)
 static void test_levels_of_the_games_own(void)
 {
 	static DWORD const own_colors[4] = { 0xff804020, 0xff208040, 0xff402080, 0xff808020 };
-	DWORD *texels = (DWORD *)port_video_alloc(85 * 4, 0x1000);
+	DWORD *texels = (DWORD *)port_video_alloc((64 + 16 + 4 + 1) * sizeof(DWORD), 0x1000);
 	D3DTexture made;
 	DWORD at = 0;
 	for (int level = 0; texels && level < 4; level++)
 		for (DWORD i = 0; i < (64u >> (2 * level)); i++)
 			texels[at++] = own_colors[level];
 	memset(&made, 0, sizeof(made));
-	made.Common = 0x40001;
+	made.Common = TEXTURE_HEADER;
 	/* two dimensions, the format, four levels, two to the power 3 texels each way */
 	made.Format = 9 | ((2 | (D3DFMT_A8R8G8B8 << 4)) << 4) | (4 << 16) | (3 << 20) | (3 << 24);
 	made.Data = texels ? port_video_physical(texels) & 0xfffffff : 0;
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)&made);
-	for (int i = 0; i < 4; i++)
-	{
-		long x = 40 + 40 * (long)i;
-		slanted_quad((float)x, 360, (float)x + 32, 380, 1000, 1000, 0xffffffff, 0xffffffff, 0.0f,
-			texels_a_pixel[i] * 4.0f);
-		expect_rectangle(x, 360, x + 32, 380, 0xffffffffu, own_colors[i]);
-	}
+	draw_mip_samples(40, 360, texels_a_pixel, own_colors);
 	TEST_CHECK("pixel", "a texture header built as texture_cache_bitmap_build_texture builds it: its levels "
 		"are read one after the other in the pixel data, as bitmap_locate_pixel finds them",
 		texels != NULL && drawn_as_expected("mip levels of a texture the game made"));
@@ -556,7 +553,7 @@ static void test_border_colours(void)
 	static DWORD const borders[3] = { 0xff40c080, 0x00ffffff, 0x46000000 };
 	D3DTexture *flat = make_plain_texture(4, 0xffc02020);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)flat);
-	plain_program(1, 8);
+	plain_program(1, SHOW_TEXEL);
 	sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_BORDER);
 	for (int i = 0; i < 3; i++)
 	{
@@ -593,7 +590,7 @@ static void test_mip_levels(void)
 	stencil_mode(0);
 	D3DTexture *levels = make_texture_of_levels();
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)levels);
-	plain_program(1, 8);
+	plain_program(1, SHOW_TEXEL);
 	test_level_filters();
 	test_level_choices();
 	test_levels_into_the_depth();
@@ -608,7 +605,7 @@ static void test_mip_levels(void)
 static void test_flat_texture_on_a_cube_stage(void)
 {
 	D3DTexture *flat = make_face_texture(0);
-	plain_program(3, 8);
+	plain_program(3, SHOW_TEXEL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)flat);
 	sampler_states(0, D3DTEXF_POINT);
 	unsigned long kinds[PIXEL_KINDS], kinds_after[PIXEL_KINDS];
@@ -629,7 +626,7 @@ static void test_flat_texture_on_a_cube_stage(void)
 /* A volume through the point filter */
 static void test_volume_at_its_texels(D3DVolumeTexture *volume)
 {
-	plain_program(2, 8);
+	plain_program(2, SHOW_TEXEL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)volume);
 	sampler_states(0, D3DTEXF_POINT);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
@@ -664,17 +661,16 @@ static void test_volume_between_texels(void)
 	coordinate_quad(90, 110, 98, 118, middle);
 	expect_rectangle(90, 110, 98, 118, 0xffffffffu, 0xff000000u | (70u << 16) | (130u << 8) | 100u);
 	sampler_states(0, D3DTEXF_POINT);
-	static DWORD const modes[4] = { 3, 1, 2, 4 };
 	static float const ws[4] = { 1.5f, 1.375f, 1.125f, 1.5f };
 	static DWORD const slices[4] = { 3, 1, 3, 0 };
 	D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0xff336699u);
 	for (int i = 0; i < 4; i++)
 	{
-		D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, modes[i]);
+		D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, sample_address_modes[i]);
 		float const place[4][4] = { { 0.125f, 0.875f, ws[i], 1.0f } };
 		coordinate_quad(100.0f + 10.0f * (float)i, 110, 108.0f + 10.0f * (float)i, 118, place);
 		expect_rectangle(100 + 10 * i, 110, 108 + 10 * i, 118, 0xffffffffu,
-			modes[i] == 4 ? 0xff336699u : volume_texel(0, 3, slices[i]));
+			sample_address_modes[i] == D3DTADDRESS_BORDER ? 0xff336699u : volume_texel(0, 3, slices[i]));
 	}
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, D3DTADDRESS_CLAMP);
 	D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0);
@@ -682,14 +678,14 @@ static void test_volume_between_texels(void)
 		"clamps, wraps, mirrors and gives the border colour", drawn_as_expected("volume filter and address modes"));
 }
 
-/* Places below 0, whose remainder a card's own signed division may give any way it likes: along each axis of the
-   volume, one below 0 and the others not */
+/* Checks how a volume wraps and mirrors negative texture coordinates. Each draw puts one coordinate below zero
+   and keeps the other two positive. A graphics card can give different remainders for signed division. */
 static void test_volume_below_nought(void)
 {
 	for (int i = 0; i < 24; i++)
 	{
 		int const axis = i % 3, texel = -1 - i % 8;
-		DWORD const mode = 1 + i / 12;
+		DWORD const mode = i < 12 ? D3DTADDRESS_WRAP : MIRROR_ADDRESS;
 		float place[4][4] = { { 0.375f, 0.375f, 0.375f, 1.0f } };
 		DWORD at_place[3] = { 1, 1, 1 };
 		place[0][axis] = ((float)texel + 0.5f) / 4.0f;
@@ -709,19 +705,19 @@ static void test_volume_below_nought(void)
 /* A flat texture whose sides are no powers of two, read in texels */
 static void test_odd_sides_below_nought(void)
 {
-	D3DTexture *odd = D3DDevice_CreateTexture2(5, 3, 1, 1, 0, (D3DFORMAT)0x12 /* in rows */, D3DRTYPE_TEXTURE);
+	D3DTexture *odd = D3DDevice_CreateTexture2(5, 3, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT rows;
 	D3DTexture_LockRect(odd, 0, &rows, NULL, 0);
 	for (DWORD y = 0; y < 3; y++)
 		for (DWORD x = 0; x < 5; x++)
 			((DWORD *)((BYTE *)rows.pBits + y * rows.Pitch))[x] = volume_texel(x, y, 0);
 	D3DTexture_UnlockRect(odd, 0);
-	plain_program(1, 8);
+	plain_program(1, SHOW_TEXEL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)odd);
 	for (int i = 0; i < 24; i++)
 	{
 		int const axis = i % 2, texel = -1 - i / 2 % 6;
-		DWORD const mode = 1 + i / 12;
+		DWORD const mode = i < 12 ? D3DTADDRESS_WRAP : MIRROR_ADDRESS;
 		float place[4][4] = { { 1.5f, 1.5f, 0.0f, 1.0f } };
 		DWORD at_place[2] = { 1, 1 };
 		place[0][axis] = (float)texel + 0.5f;
@@ -742,7 +738,7 @@ static void test_coordinate_of_no_number(void)
 {
 	static DWORD const none[2] = { 0x7fc00000, 0xffc00000 };
 	D3DDevice_SetTexture(0, NULL);
-	plain_program(4, 8);
+	plain_program(4, SHOW_TEXEL);
 	for (int i = 0; i < 4; i++)
 	{
 		float coordinates[4][4] = { { 1.5f, 0.2f, 1.0f, 1.0f } };
@@ -760,13 +756,13 @@ static void test_volume_and_flat_stages(D3DVolumeTexture *volume)
 {
 	unsigned long kinds[PIXEL_KINDS], kinds_after[PIXEL_KINDS];
 	port_pixel_kind_counts(kinds);
-	plain_program(1, 8);
+	plain_program(1, SHOW_TEXEL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)volume);
 	float const first[4][4] = { { 0.625f, 0.375f, 0.9f, 1.0f } };
 	coordinate_quad(140, 110, 148, 118, first);
 	expect_rectangle(140, 110, 148, 118, 0xffffffffu, volume_texel(2, 1, 0));
 	D3DTexture *flat = make_face_texture(1);
-	plain_program(2, 8);
+	plain_program(2, SHOW_TEXEL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)flat);
 	coordinate_quad(150, 110, 158, 118, first);
 	expect_rectangle(150, 110, 158, 118, 0xffffffffu, cube_texel(1, 2, 1));
@@ -785,7 +781,7 @@ static void test_volume_on_a_cube_stage(D3DVolumeTexture *volume)
 {
 	unsigned long kinds[PIXEL_KINDS], kinds_after[PIXEL_KINDS];
 	port_pixel_kind_counts(kinds);
-	plain_program(3, 8);
+	plain_program(3, SHOW_TEXEL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)volume);
 	coordinate_quad(240, 110, 248, 118, plus_x);
 	expect_rectangle(240, 110, 248, 118, 0xffffffffu, volume_texel(2, 1, 0));
@@ -803,17 +799,15 @@ static void test_volume_on_a_cube_stage(D3DVolumeTexture *volume)
    Half a texel per pixel therefore selects level 0. Each level halves the volume's depth as well as its sides. */
 static void test_volume_levels(D3DVolumeTexture *levels)
 {
-	plain_program(2, 8);
+	plain_program(2, SHOW_TEXEL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)levels);
 	sampler_states(0, D3DTEXF_POINT);
-	static float const rates[3] = { 0.5f, 2.0f, 4.0f };
-	static DWORD const found[3] = { 0, 1, 2 };
 	for (int i = 0; i < 3; i++)
 	{
-		float span = rates[i] * 16.0f / 8.0f;
+		float span = texels_a_pixel[i] * 16.0f / 8.0f;
 		float const left[4][4] = { { 0.0f, 0.5f, 0.3f, 1.0f } }, right[4][4] = { { span, 0.5f, 0.3f, 1.0f } };
 		edge_quad(170.0f + 20.0f * (float)i, 110, 186.0f + 20.0f * (float)i, 118, 1000, 1000, left, right);
-		expect_rectangle(170 + 20 * i, 110, 186 + 20 * i, 118, 0xffffffffu, level_texel(0, found[i]));
+		expect_rectangle(170 + 20 * i, 110, 186 + 20 * i, 118, 0xffffffffu, level_texel(0, i));
 	}
 	TEST_CHECK("pixel", "a volume's mip levels: half a texel a pixel reads level 0, 2 level 1, 4 level 2",
 		drawn_as_expected("volume levels"));
@@ -866,6 +860,7 @@ static D3DCubeTexture *make_cube_map_of_levels(void)
 {
 	D3DCubeTexture *faces = (D3DCubeTexture *)D3DDevice_CreateTexture2(64, 64, 1, 7, 0, D3DFMT_A8R8G8B8,
 		D3DRTYPE_CUBETEXTURE);
+	/* This check covers creation alone. The loop below locks and fills each face and level for the read tests. */
 	TEST_CHECK("pixel", "a cube map with mip levels (64 x 64, seven levels, six faces) is made and every level of "
 		"every face locks", faces != NULL);
 	for (DWORD face = 0; faces && face < 6; face++)
@@ -886,15 +881,14 @@ static void test_levels_of_a_cube_map(D3DCubeTexture *faces)
 {
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)faces);
 	sampler_states(0, D3DTEXF_POINT);
-	plain_program(3, 8);
+	plain_program(3, SHOW_TEXEL);
 	/* the direction 1, a, 0.3 (the +x face) with a from one edge of the quad to the other at one w: half a texel
 	   a pixel reads level 0, 2 texels level 1, 4 level 2, 16 level 4 */
-	static float const rates[4] = { 0.5f, 2.0f, 4.0f, 16.0f };
 	static long const widths[4] = { 32, 16, 16, 4 }, lefts[4] = { 330, 370, 394, 418 };
 	static DWORD const found[4] = { 0, 1, 2, 4 };
 	for (int i = 0; i < 4; i++)
 	{
-		float half = rates[i] * (float)widths[i] / 64.0f;
+		float half = texels_a_pixel[i] * (float)widths[i] / 64.0f;
 		float left[4][4] = { { 1.0f, -half, 0.3f, 1.0f } }, right[4][4] = { { 1.0f, half, 0.3f, 1.0f } };
 		edge_quad((float)lefts[i], 70, (float)(lefts[i] + widths[i]), 80, 1000, 1000, left, right);
 		expect_rectangle(lefts[i], 70, lefts[i] + widths[i], 80, 0xffffffffu, level_texel(0, found[i]));
@@ -960,7 +954,7 @@ static void test_filters_of_a_cube_map(D3DCubeTexture *faces)
 		   texel): the first face is read as a flat texture, with its levels */
 		float const places[2][4][4] = { { { 0.375f, 0.625f, 0, 1 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } },
 			{ { 0.875f, 0.125f, 0, 1 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } } };
-		plain_program(1, 8);
+		plain_program(1, SHOW_TEXEL);
 		D3DDevice_SetTexture(0, (D3DBaseTexture *)small);
 		coordinate_quad(330, 130, 340, 140, places[0]);
 		expect_rectangle(330, 130, 340, 140, 0xffffffffu, cube_texel(0, 1, 2));
@@ -1080,7 +1074,7 @@ static void test_levels_of_dot_products(D3DCubeTexture *faces)
 static void test_triangles_far_outside(void)
 {
 	set_viewport(330, 250, 290, 35);
-	plain_program(0, 4);
+	plain_program(0, SHOW_VERTEX_COLOR);
 	D3DDevice_Begin(D3DPT_TRIANGLELIST);
 	corner(-2000000.0f, 262, 1000, 0xff3060c0);
 	corner(3000000.0f, 262, 3000, 0xff3060c0);
@@ -1109,17 +1103,11 @@ static void test_triangles_far_outside(void)
 		drawn_as_expected("triangles far outside the window"));
 }
 
-/* Checks how the final combiner mixes the vertex color and the fog color using the vertex program's fog output.
-   The game enables fog at startup (render_device.cpp) and sets its color (render_queue.cpp). The vertex program
-   supplies the factor through output 5. The test sends register 13 to that output.
-   The final combiner takes A from the fog register's alpha, B from the vertex color and C from the fog color.
-   The factor varies across the quad with 1/w. With fog off or no fog output, the factor is 1 and the vertex
-   color stands. */
-static void test_fog(void)
+/* Send vertex register 13 to fog output 5 and mix vertex and fog colors by the fog register's alpha.
+   The final combiner takes that alpha as A, the vertex color as B and the fog color as C. */
+static void load_fog_programs(void)
 {
 	static own_move const fog_program[5] = { { 8, 9 }, { 10, 10 }, { 11, 11 }, { 12, 12 }, { 13, 5 } };
-	static float const factors[5] = { 1.0f, 0.0f, 0.25f, 2.0f, -1.0f };
-	static DWORD const colors[5] = { 0xffffffff, 0xff2040c0, 0xff5870d0, 0xffffffff, 0xff2040c0 };
 	load_own_program(fog_program, 5);
 	D3DDevice_SetRenderState(D3DRS_FOGENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_FOGCOLOR, 0x002040c0);
@@ -1128,6 +1116,13 @@ static void test_fog(void)
 	g_program.PSFinalCombinerInputsABCD = (0x13u << 24) | (0x04u << 16) | (0x03u << 8);
 	g_program.PSFinalCombinerInputsEFG = 0x14u << 8;
 	D3DDevice_SetPixelShaderProgram(&g_program);
+}
+
+/* Check the endpoints, a quarter of the vertex color and clamping on either side of the range. */
+static void test_fog_factors(void)
+{
+	static float const factors[5] = { 1.0f, 0.0f, 0.25f, 2.0f, -1.0f };
+	static DWORD const colors[5] = { 0xffffffff, 0xff2040c0, 0xff5870d0, 0xffffffff, 0xff2040c0 };
 	for (int i = 0; i < 5; i++)
 	{
 		long x = 40 + 40 * (long)i;
@@ -1138,8 +1133,12 @@ static void test_fog(void)
 	TEST_CHECK("pixel", "fog: the vertex program's fog output is the fog register's alpha; a final combiner that "
 		"mixes by it gives the pixel at 1, the fog colour at 0, a quarter of the pixel at 0.25, and keeps the "
 		"factor within 0 to 1", drawn_as_expected("fog factors"));
-	/* a factor that is no finite number, the same on both paths: an infinite one is at its end of 0 to 1, one that is
-	   NaN is 0; the largest finite one is 1, as 2 is */
+}
+
+/* Check that infinities clamp to their respective endpoints, either sign of NaN gives zero
+   and the largest finite factor gives one. */
+static void test_extreme_fog_factors(void)
+{
 	static DWORD const ends[5] = { 0x7f800000, 0xff800000, 0x7fc00000, 0xffc00000, 0x7f7fffff };
 	for (int i = 0; i < 5; i++)
 	{
@@ -1150,9 +1149,12 @@ static void test_fog(void)
 	}
 	TEST_CHECK("pixel", "fog: an infinite factor is the end of 0 to 1 it lies past, and one that is no number is 0",
 		drawn_as_expected("fog factors that are no finite number"));
-	/* the factor from 0 at the left edge (w 1000) to 1 at the right (w 9000) is weighed through 1/w as the colours
-	   are: a place a fraction t across is t / (9 - 8 t) along, so three quarters of the way across the factor is a
-	   quarter */
+}
+
+/* Check perspective interpolation from factor 0 at w 1000 to 1 at w 9000.
+   At fraction t across the screen the factor is t / (9 - 8 t), or a quarter at three quarters across. */
+static void test_fog_through_w(void)
+{
 	D3DDevice_Begin(D3DPT_QUADLIST);
 	D3DDevice_SetVertexData4f(13, 0.0f, 0.0f, 0.0f, 1.0f);
 	corner(280, 390, 1000, 0xffffffff);
@@ -1182,8 +1184,11 @@ static void test_fog(void)
 	TEST_CHECK("pixel", "the fog factor across a quad that goes into the depth is weighed through 1/w, as "
 		"the colours are: a quarter of the way to the pixel's own colour three quarters of the way across",
 		weighed);
-	/* fog off (D3DRS_FOGENABLE 0), and a vertex program that writes no fog output: the factor is 1, the pixel as it
-	   is */
+}
+
+/* Check that the factor defaults to one with fog disabled or the fog output unwritten. */
+static void test_default_fog_factor(void)
+{
 	D3DDevice_SetRenderState(D3DRS_FOGENABLE, 0);
 	D3DDevice_SetVertexData4f(13, 0.0f, 0.0f, 0.0f, 1.0f);
 	quad(40, 420, 72, 440, 1000, 1000, 0xffffffff);
@@ -1197,13 +1202,26 @@ static void test_fog(void)
 		"pixel as it is", drawn_as_expected("fog off, no fog output"));
 }
 
+/* Check how fog mixes with the vertex color across a quad. The game enables fog at startup
+   (render_device.cpp) and sets its color in render_queue.cpp. */
+static void test_fog(void)
+{
+	load_fog_programs();
+	test_fog_factors();
+	test_extreme_fog_factors();
+	test_fog_through_w();
+	test_default_fog_factor();
+}
+
 /* The frame of the texture stages. Where its draws lie in the window, for whoever adds one (a draw that blends with
    what is there must have a place of its own):
 
        rows 20 to 60      the texture through 1/w
-       rows 70 to 140     columns 40 to 320 the colour slants (read back, not expected rectangles), and over them, in
-                          rows 110 to 118 from column 20 to column 350, the volumes and the shadow map's reads;
-                          columns 330 to 570 the levels of cube maps and dot-product reads
+       rows 70 to 140     columns 40 to 320 hold the color gradients, which the test reads back directly.
+                          Rows 110 to 118, columns 20 to 350, also hold the volume and shadow map reads,
+                          textures read as another type, negative coordinates on flat and volume textures,
+                          and NaN coordinates shown as colors.
+                          Columns 330 to 570 hold the mip levels of cube maps and dot-product reads.
        rows 150 to 240    the stencil tests
        rows 250 to 320    columns 40 to 160 the cube map and dot-product reads, 170 to 313 a swizzled target read as a
                           texture twice, 330 to 620 the triangles far outside the window
@@ -1237,15 +1255,14 @@ static void draw_stage_frame(void)
 	test_fog();
 	/* with the check, the backend's image of test_swizzled_target_read's target (still held) is compared with the
 	   memory at the frame's present, and agrees */
-	enum { COMPARED = 4, DIFFERENT = 5 };      /* of port_swizzled_counts's seven */
-	unsigned long before[7], after[7];
+	unsigned long before[SWIZZLED_COUNTS], after[SWIZZLED_COUNTS];
 	port_swizzled_counts(before);
 	present();
 	port_swizzled_counts(after);
 	TEST_CHECK("pixel", "with the check, the backend's image of a swizzled target is compared with the memory at a "
 		"presented frame and agrees (none compared without the check)",
-		g_swizzled_read != NULL && after[DIFFERENT] == before[DIFFERENT] &&
-			after[COMPARED] == before[COMPARED] + (g_checking ? 1u : 0u));
+		g_swizzled_read != NULL && after[SWIZZLED_DIFFERENT] == before[SWIZZLED_DIFFERENT] &&
+			after[SWIZZLED_COMPARED] == before[SWIZZLED_COMPARED] + (g_checking ? 1u : 0u));
 	if (g_swizzled_read)
 		D3DResource_Release(g_swizzled_read);
 	g_swizzled_read = NULL;

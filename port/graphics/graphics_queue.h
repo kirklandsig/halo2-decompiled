@@ -79,8 +79,10 @@ extern unsigned long port_raster_queue_written; /* the drawn draws' pixels not y
 
 /* a draw's state out of its place into a band's own copy */
 void port_raster_state_take(struct port_pixel_state *to, struct port_pixel_state const *from);
-/* the check of a draw as it is handed over (HALO2_PORT_RASTER_QUEUE=check);
-   releases the thread's hold on the fog color */
+/* Checks whether a draw's stage data or fog color changed while it waited
+   in the queue. Runs at handover with HALO2_PORT_RASTER_QUEUE=check.
+   For a draw with pixel state, the check releases the thread's hold on
+   the fog color before reading the current color. */
 void port_raster_queue_checks(struct port_raster_queued const *q, unsigned long number);
 /* the bytes a stage reads, hashed: 0 for a stage that is off */
 unsigned long long port_raster_stage_hash(struct port_pixel_state const *pixel, unsigned stage);
@@ -226,15 +228,18 @@ extern unsigned port_pipe_threads;   /* the drawing threads started; 0 until the
 int port_pipe_start(void);
 /* Count the processors whose pace is at least half that of the fastest. */
 long port_raster_fast_ones(long const *pace, long count);
-/* PIECES more to do: so many threads called, less those that look already */
+/* Wakes idle workers for PIECES new pieces of work. Each worker already
+   looking for work reduces the number to wake by one. */
 void port_pipe_call(unsigned pieces);
-/* one more thread when there is more to do and none looks */
+/* Wakes one idle worker if work remains and nobody is looking for it. */
 void port_pipe_call_on(void);
 /* The device thread helps draw until all draws before FIRST finish. */
 void port_pipe_wait(unsigned long first);
 /* With the queue lock held, wake the device thread if its wait is over. */
 void port_pipe_device_told(void);
-/* the hand-over of draw NUMBER, when the count of threads at work is looked at */
+/* Adjusts how many drawing threads run when the queue hands draw NUMBER
+   to its bands. The setting and the time since the last check determine
+   when to reconsider the count. */
 void port_pipe_follow_look(unsigned long number);
 void port_threads_note(void);
 

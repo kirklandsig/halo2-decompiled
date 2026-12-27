@@ -1,8 +1,11 @@
-/* port/runtime/save_full_disk.c: a save on a disk with no room for a second
-   file (saves.c). Room for one more campaign is kept among the saves, and given
-   up for the file that needs it. Where that is not enough the save is written
-   over the old one, and its bytes are gathered in memory for one write at its
-   close, so that an end of the program before that costs nothing. */
+/* port/runtime/save_full_disk.c: saves a game when the disk has no room for
+   a second file (saves.c). The runtime reserves room for one more campaign
+   and releases it when a save needs it.
+   If that is not enough, the game writes over the old file. The runtime
+   tries to collect changes in memory until close so an earlier interruption
+   leaves the old file intact. If it cannot collect them, writes go directly
+   to disk. A write outside the buffer or a change in file length can also
+   send the collected bytes to disk before close. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -36,20 +39,34 @@
 
 static int port_save_room_missing; /* no room kept yet, or given up and not made again */
 
+/* The folder of all saves, of the save that HOST_PATH is a file of: the path without its last two parts. */
+static void port_save_root_of(const char *host_path, char *root, size_t size)
+{
+	int part;
+	snprintf(root, size, "%s", host_path);
+	for (part = 0; part < 2; part++)
+	{
+		char *slash = strrchr(root, '/');
+		if (slash)
+			*slash = 0;
+	}
+}
+
 /* Gives the room up for a file of a save. 1 when there was any. */
 int port_save_room_give(const char *host_path)
 {
-	char path[PORT_SAVE_PATH_SIZE];
-	const char *name = strrchr(host_path, '/');
-	snprintf(path, sizeof(path), "%.*s" PORT_SAVE_ROOM_FILE, (int)(name - host_path) - 8, host_path);
+	char root[PORT_PATH_SIZE], path[PORT_SAVE_PATH_SIZE];
+	port_save_root_of(host_path, root, sizeof(root));
+	snprintf(path, sizeof(path), "%s/" PORT_SAVE_ROOM_FILE, root);
 	if (unlink(path) != 0)
 		return 0;
 	__atomic_store_n(&port_save_room_missing, 1, __ATOMIC_RELAXED);
 	return 1;
 }
 
-/* Keeps the room where there is none, or gives it up where the game would miss it at the sign-in. The file is written,
-   and not only given its length: most systems keep no room for a length alone. */
+/* Creates the reserve if there is room and doing so does not prevent sign-in.
+   Releases an existing reserve if that gives the player enough room to sign in.
+   Write the file because most systems reserve no space for a length alone. */
 void port_save_room_keep(const char *host_root)
 {
 	char path[PORT_SAVE_PATH_SIZE];
@@ -104,7 +121,7 @@ void port_save_room_again(const char *host_path)
 	char root[PORT_PATH_SIZE];
 	if (!__atomic_load_n(&port_save_room_missing, __ATOMIC_RELAXED))
 		return;
-	snprintf(root, sizeof(root), "%.*s", (int)(strrchr(host_path, '/') - host_path) - 9, host_path);
+	port_save_root_of(host_path, root, sizeof(root));
 	port_save_room_keep(root);
 }
 
@@ -162,7 +179,10 @@ int port_save_gathered_out(struct port_file *file)
 	return e;
 }
 
-/* Puts a write into the gathered bytes where it lies within them; else they go out first. */
+/* Stores the write in memory and returns 1 if it fits and the file position
+   advances. Otherwise it writes the collected bytes to disk first. It returns
+   0 if the caller must now write the supplied bytes, or -1 with errno set
+   if writing the collected bytes fails. */
 int port_save_gathered_write(struct port_file *file, const void *buffer, DWORD size)
 {
 	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);

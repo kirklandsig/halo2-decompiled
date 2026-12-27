@@ -2,6 +2,7 @@
 import collections
 import os
 
+TICKS_PER_SECOND = 30.0     # game time, independent of how fast the run advances
 # between two samples of a fight: the game's ticks, and the seconds at most
 FIGHT_TICKS, FIGHT_MOST = 4.0, 0.4
 # and of a walk with no enemy near: a sample stops the game, and a walk needs few
@@ -15,13 +16,13 @@ class Pace:
     """The run's own clock against the game's ticks: s["pace_samples"] holds the PaceSamples of the last 20 seconds."""
 
     def sample_rate(self, tick):
-        """Sample more often during fights, for 150 ticks after a hit or a nearby enemy sees the unit,
+        """Sample more often during fights and runs, for 150 ticks after a hit or a nearby enemy sees the unit,
         and for 30 ticks after the vehicle tilts or slows at a hazard. Keep the run's minimum interval."""
         every = getattr(self.sampler, "every", None)
         if not every:
             return
         s, now = self.s, tick or 0
-        busy = (s.get("fight") or {}).get("on") or any(
+        busy = (s.get("fight") or {}).get("on") or "rush" in s or any(
             0 <= now - s.get(k, -10000) <= long for k, long in (("hit_at", 150), ("tips_at", 30), ("seen_at", 150)))
         ticks, most = (FIGHT_TICKS if s.get("pace_samples") else 0.0, FIGHT_MOST) if busy else (CALM_TICKS, CALM_MOST)
         self.sampler.every = max(s.setdefault("least_interval", every), min(most, ticks / self.ticks_a_second()))
@@ -86,7 +87,8 @@ class Pace:
         Return False while collecting the readings, True when done or when measurement is unavailable."""
         s, was = self.s, self.s.get("slow")
         if was and seconds - was["at"] > 60.0:
-            was = s.pop("slow") and None
+            s.pop("slow")
+            was = None
         if was is None:
             now = self.thread_times() if self.pid else None
             if not now or pos is None:

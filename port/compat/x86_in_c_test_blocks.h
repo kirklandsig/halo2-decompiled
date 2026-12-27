@@ -90,7 +90,6 @@ BLOCK dword pixel32(real t, dword second, dword first)
 }
 BLOCK dword checksum(void const *buffer, dword count)
 {
-	enum { ahead = 0x108 };
 	byte seed[8];
 #include IN(checksum)
 }
@@ -122,7 +121,7 @@ __attribute__((naked, noinline)) static int __fastcall product(real const *a, re
 {
 #include IN(product)
 }
-BLOCK void to_matrix(real *matrix, real const *rotation)
+BLOCK void to_matrix(real *matrix, real const *orientation)
 {
 	static real epsilon = 0.0001f, one = 1.0f;
 	__attribute__((aligned(16))) static dword sign[4] = {0x80000000, 0, 0, 0x80000000};

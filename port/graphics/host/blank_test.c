@@ -19,8 +19,10 @@ PORT_GFX_CALL(D3DDevice_SetVerticalBlankCallback);
 static volatile long long blanks;
 static volatile long long awaited = -1; /* the count that the test waits for: no blank comes after it */
 
-/* the blank after the awaited one stays away until the test waits for another. A wait that does not end with its blank
-   would leave it away for ever: after half a minute the blanks come as they are due, and the count shows it */
+/* Counts each blank and holds back the next one until the test asks for another.
+   A wait that misses its blank could otherwise block forever. All calls share a
+   limit of 30,000 one-millisecond sleeps. Once they run out, the count advances
+   again and exposes the late wait. */
 static void count_blank(D3DVBLANKDATA *data)
 {
 	static int left = 30000;

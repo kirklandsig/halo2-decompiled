@@ -1,9 +1,21 @@
-"""port/winplay/tests/worlds.py: stand-ins for the first two levels: a control to use, and volumes on two floors."""
+"""port/winplay/tests/worlds.py supplies simulated levels and process memory for the harness tests.
+
+Start with DeviceWorld.read to see how one gamepad read moves the player and operates a control.
+VolumeWorld adds trigger volumes, a script countdown and floors that lift or carry the player.
+The level tests share trigger boxes, script expressions, way files and report text here.
+ScriptMemory supplies bytes at chosen addresses for the memory and script reader tests."""
 
 import struct
 
-from winplay import geometry
+from winplay import geometry, player_report
 from winplay.follow_pad import made_again
+from winplay.player.common import LEVEL_GO_ON, LEVEL_VOLUME_TESTS, VOLUME_NONE
+from winplay.player.device import DEVICE_TYPE
+from winplay.player.scripts_read import LEVEL_BOOLEAN
+from winplay.player.structures import LEVEL_EQUAL
+
+TICKS_PER_SECOND = 30
+SHORT_INTEGER, LONG_INTEGER = 7, 8
 
 
 class ScriptMemory:
@@ -35,6 +47,11 @@ class ScriptMemory:
         return bytes(got)
 
 
+def stick_response(value):
+    """Ignore small stick movements inside the dead zone."""
+    return 0.0 if abs(value) < 0.3 else value
+
+
 class DeviceWorld:
     """A stand-in level for the device answer: a player whose turn and up-down angle the right stick moves and whose
     place the left stick moves, one step for each of the game's reads (a frame every FRAME seconds). A control with a
@@ -46,8 +63,8 @@ class DeviceWorld:
 
     FRAME = 0.2
 
-    def __init__(self, start, turn=-6.0, pitch=4.0, kind=8, walk=0.06, yaw=0.0, power_group=1.0, switched_at=None,
-                 flag_side=0.0, forward=True, switch_within=None):
+    def __init__(self, start, turn=-6.0, pitch=4.0, kind=DEVICE_TYPE, walk=0.06, yaw=0.0, power_group=1.0,
+                 switched_at=None, flag_side=0.0, forward=True, switch_within=None):
         import math
         self.math = math
         self.centre, self.radius = [10.0, 5.0, 1.0], 0.3
@@ -76,7 +93,7 @@ class DeviceWorld:
     def reads_of(self, amount):
         """A hold or a time in reads: "Nr", or "Nt" in the game's ticks (30 a second), ticks giving at least one read."""
         if amount.endswith("t"):
-            return max(1, int(round(int(amount[:-1]) / 30.0 / self.FRAME)))
+            return max(1, int(round(int(amount[:-1]) / TICKS_PER_SECOND / self.FRAME)))
         return int(amount.rstrip("r"))
 
     def play(self, now, steps):
@@ -90,7 +107,7 @@ class DeviceWorld:
 
     def look_part(self, v):
         """The look stick at V as a part of the view's whole turn."""
-        return 0.0 if abs(v) < 0.3 else v
+        return stick_response(v)
 
     def direction(self):
         m = self.math
@@ -101,8 +118,10 @@ class DeviceWorld:
         self.made_lines[line] = made_again(self.made_lines.get(line), self.t)
 
     def target_taken(self):
-        """segment_intersects_sphere and control_is_usable_from_direction's tests, as the game makes them for the action
-        button's target."""
+        """Return True if the control is within reach and the player looks at it from an allowed direction.
+        The game tests a segment one unit long from the eyes against the control's sphere with
+        segment_intersects_sphere. It checks the view against the control's front with
+        control_is_usable_from_direction. read checks the object type and power separately."""
         d = self.direction()
         delta = [e - c for e, c in zip(self.eye, self.centre)]
         c = sum(x * x for x in delta) - self.radius ** 2
@@ -126,7 +145,7 @@ class DeviceWorld:
         if self.switch_within is not None:
             m = self.math
             dx, dy = self.eye[0] - self.centre[0], self.eye[1] - self.centre[1]
-            side = (m.degrees(m.atan2(dy, dx)) - self.front + 180.0) % 360.0 - 180.0
+            side = geometry.off(self.front, m.degrees(m.atan2(dy, dx)))
             if m.hypot(dx, dy) <= self.switch_within and abs(side) <= 30.0:
                 self.power_group = 1.0
         while self.queue:
@@ -149,20 +168,19 @@ class DeviceWorld:
                 if self.wait:
                     break
         rx, ry = self.sticks["right"]
-        lx, ly = self.sticks["left"]
-        dead = lambda v: 0.0 if abs(v) < 0.3 else v
-        self.yaw = (self.yaw + self.look_part(rx) * self.turn + 180.0) % 360.0 - 180.0
+        lx, ly = map(stick_response, self.sticks["left"])
+        self.yaw = geometry.off(0.0, self.yaw + self.look_part(rx) * self.turn)
         self.pitch = max(-85.0, min(85.0, self.pitch + self.look_part(ry) * self.pitch_read))
         m = self.math
         y = m.radians(self.yaw)
-        step = [dead(ly) * m.cos(y) + dead(lx) * m.sin(y), dead(ly) * m.sin(y) - dead(lx) * m.cos(y)]
+        step = [ly * m.cos(y) + lx * m.sin(y), ly * m.sin(y) - lx * m.cos(y)]
         moved = [self.eye[0] + step[0] * self.walk, self.eye[1] + step[1] * self.walk]
         # the control's body stops the player 0.4 from its centre
         if ((moved[0] - self.centre[0]) ** 2 + (moved[1] - self.centre[1]) ** 2) ** 0.5 >= 0.4:
             self.eye[0], self.eye[1] = moved
         self.pressed = self.held_line if self.held else None    # the line of the press this read had down
         if self.held:
-            if self.target_taken() and self.kind == 8 and self.power_group == 1.0:
+            if self.target_taken() and self.kind == DEVICE_TYPE and self.power_group == 1.0:
                 self.group = 1.0
                 self.uses += 1
             self.held -= 1
@@ -204,7 +222,7 @@ class VolumeWorld(DeviceWorld):
     player cannot walk into."""
 
     def __init__(self, start, centre=(0.3, 0.0, 0.8), turn=45.0, extents=(0.8, 0.8, 2.0), changes_at=None,
-                 count=6, object_name=0xffff, lift_after=None, carry_after=None, more=(), box=None, **world):
+                 count=6, object_name=VOLUME_NONE, lift_after=None, carry_after=None, more=(), box=None, **world):
         DeviceWorld.__init__(self, start, **world)
         self.box = box
         self.extents = list(extents)
@@ -255,3 +273,40 @@ class VolumeWorld(DeviceWorld):
 
 VOLUME_COLS = {"point": 0, "direction": 1, "flag": 2, "volume count": 14, "volume object": 15, "volume forward": 16,
                "volume up": 17, "volume position": 18, "volume extents": 19, "unit centre": 20, "hint global": 21}
+
+
+# The two trigger boxes used by default in level_world_run, in (centre, turn, extents, object) order.
+DEFAULT_BOXES = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), VOLUME_NONE),
+                 12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), VOLUME_NONE)}
+
+
+def stand_in_ways(places, **more):
+    """A way file as it is read, with the ways PLACES {volume: places} and MORE of its lines."""
+    return dict({"level": None, "start": None, "file": "stand-in", "ways": places, "holds": {}, "avoid": {}}, **more)
+
+
+def level_report_text(summary, rows):
+    """Render the level report with the rows recorded during play."""
+    return "\n".join(player_report.level_text(dict(summary, rows=rows)))
+
+
+# These simulated scripts use the expression format read by player/scripts_read.py.
+# They store indices in type 5 (LEVEL_BOOLEAN). The reader takes the integer value as given.
+IF, PLAYER_UNITS, LOOKING_DOWN = 2, 28, 500
+_, VOLUME_HAS_ANY, VOLUME_HAS_ALL = LEVEL_VOLUME_TESTS
+CURRENT_STRUCTURE, = LEVEL_GO_ON
+
+
+def script_call(function, *arguments):
+    """Build a call with no evaluator address in the simulated image."""
+    return ("call", function, None, list(arguments))
+
+
+def script_volume_test(volume, function=VOLUME_HAS_ANY, objects=LOOKING_DOWN):
+    """Build a volume test. The reader only needs the volume, so function 500 stands in for an object list."""
+    return script_call(function, ("value", LEVEL_BOOLEAN, volume), script_call(objects))
+
+
+def structure_comparison(index):
+    """Build an expression comparing the current structure with index."""
+    return script_call(LEVEL_EQUAL, script_call(CURRENT_STRUCTURE), ("value", LEVEL_BOOLEAN, index))

@@ -28,7 +28,6 @@ Needs clang and a 32-bit C library. No game data is required.
 import argparse
 import collections
 import concurrent.futures
-import importlib.util
 import platform
 import re
 import shutil
@@ -62,7 +61,7 @@ BLOCKS = {
     "squared_distance": ("distance_squared", 0, "result a b"),
     "points": ("transform_points", 0, "matrix count done source destination again"),
     "product": ("transform_product", 0, "a b result"),
-    "to_matrix": ("rotation_to_matrix", 0, "rotation matrix epsilon big one done sign"),
+    "to_matrix": ("rotation_to_matrix", 0, "orientation matrix epsilon big one done sign"),
     "between": ("rotation_between", 0, "a b t result"),
     "load": ("rotation_load", 0, "packed result"),
     "blend_macro": ("rotation_blend_macro", 0, "a b result t0 t1"),
@@ -97,10 +96,9 @@ def arm_run():
 
 
 def source_program():
-    spec = importlib.util.spec_from_file_location("not_x86_source", ROOT / "port" / "compat" / "not_x86" / "source.py")
-    source = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(source)
-    return source
+    """Load the assembly replacements when running this driver. ARM builds also import its compiler flags alone."""
+    import game_tests
+    return game_tests.load("not_x86_source", ROOT / "port" / "compat" / "not_x86" / "source.py")
 
 
 def lines_of_calls(source):

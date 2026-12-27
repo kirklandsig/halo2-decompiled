@@ -3,14 +3,14 @@
 // eight bits, so only zero allows the speed to vary.
 
 #include "../../../src/bipeds.cpp"
+#include <new>
 #include "check.h"
-#include "one_object.h"
 
 /* The movement code only needs one biped with a fixed body.
    Capture the speed before the physics code applies it. */
 s_tag_instance *g_tag_instances;
 vector3f *g_real_math_zero_vector3d;
-s_record_pool *g_havok_components;
+s_record_pool *g_object_headers, *g_havok_components;
 s_physics_globals *g_physics_globals;
 static real port_speed;
 
@@ -39,39 +39,47 @@ void character_physics_set_ragdoll_input(s_character_physics_component *, s_char
 
 static void port_test(void)
 {
-	static long definition[0x400], component[0x40], body[0x200], world[0x40], components[0x60 / sizeof(long)];
+	static s_biped_definition definition;
+	static s_record_pool objects, components;
+	static s_biped biped;
+	/* The component borrows the test body. Its normal destructor would release it through Havok. */
+	alignas(s_havok_component) static byte storage[sizeof(s_havok_component)];
+	s_havok_component *component = ::new (storage) s_havok_component();
+	static hkRigidBody body;
+	static s_physics_globals physics;
+	static s_biped_movement_input movement;
 	static s_havok_component_rigid_body rigid_body;
 	static s_tag_instance tag;
 	static vector3f zero;
-	s_biped *biped = (s_biped *)port_object;
 	int const index = 100; /* The speed adjustment depends on the object index modulo 137. */
 	static s_biped_header headers[index + 1];
 	int spread = 0, wrong = 0, wrong_example = 0;
 
-	port_make_object();
-	headers[index].biped = biped;
-	g_object_headers->data = (byte *)headers;
-	tag.bytes = (byte *)definition;
+	headers[index].biped = &biped;
+	objects.data = (byte *)headers;
+	g_object_headers = &objects;
+	tag.bytes = (byte *)&definition;
 	g_tag_instances = &tag;
 	g_real_math_zero_vector3d = &zero;
-	g_physics_globals = (s_physics_globals *)world;
-	g_havok_components = (s_record_pool *)components;
-	g_havok_components->data = (byte *)component;
-	((s_havok_component *)component)->rigid_bodies.data = &rigid_body;
-	rigid_body.rigid_body = (hkRigidBody *)body;
-	rigid_body.rigid_body->m_fixed = true;
-	BIPED_DEFINITION(biped)->biped.flags = 1 << _biped_definition_spread_speed_bit;
-	biped->control_flags = k_control_crouch;
-	biped->physics_mode = _biped_physics_ragdoll;
+	g_physics_globals = &physics;
+	g_havok_components = &components;
+	components.data = storage;
+	component->rigid_bodies.data = &rigid_body;
+	rigid_body.rigid_body = &body;
+	body.m_fixed = true;
+	definition.biped.flags = 1 << _biped_definition_spread_speed_bit;
+	biped.control_flags = k_control_crouch;
+	biped.physics_mode = _biped_physics_ragdoll;
 
 	/* A speed scale of 1 means the spread has no effect. */
 	for (int mode = 0; mode < 256; mode++)
 	{
-		*(byte *)&biped->aiming_mode = (byte)mode;
+		*(byte *)&biped.aiming_mode = (byte)mode;
 		port_speed = 0.0f;
-		biped_build_movement_input(index, (s_biped_movement_input *)world);
-		spread += port_speed != 1.0f;
-		if ((port_speed != 1.0f) != (mode == 0))
+		biped_build_movement_input(index, &movement);
+		bool speed_varies = port_speed != 1.0f;
+		spread += speed_varies;
+		if (speed_varies != (mode == 0))
 		{
 			wrong++;
 			wrong_example = mode;

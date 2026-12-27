@@ -1,5 +1,7 @@
-/* port/runtime/game_async_test.cpp: tests the game's asynchronous task queue
+/* port/runtime/game_async_test.cpp: Tests the game's asynchronous task queue
    and file tasks against the runtime's threads, locks and files.
+   Start at main. The first three tests cover the queue.
+   The file tests begin with opened_by_a_task.
 
    test.py links the game's async.cpp, async_file_tasks.cpp and path helpers
    with the compiler layer's C runtime. The game files need its C headers too.
@@ -9,21 +11,16 @@
 #include "test.h"
 #include "test_root.h"
 #include "async.h"
+#include "async_file_tasks.h"
 #include "map_copy_signal.h"
 
 /* what the queue needs from the rest of the game: the worker's scratch
    buffer (saved_game_file_tasks.cpp) and the idle call a waiting caller may make
    (sound_system_update_while_waiting) */
 s_async_scratch_buffer g_async_scratch_buffer;
-static long volatile g_idle_calls;
 void sound_system_update_while_waiting(void)
 {
-	g_idle_calls++;
 }
-
-/* async.cpp's calls this test makes */
-void async_queue_start(void);
-bool async_task_set_priority(long job, long priority);
 
 /* Compare thread IDs to check that the worker runs the callback. */
 static DWORD g_main_thread;
@@ -90,7 +87,8 @@ static bool wait_done(bool volatile *done)
 }
 
 static byte g_data[0x50000];
-static byte g_back[0x50000];
+static byte g_back[sizeof(g_data)];
+enum { resized_bytes = 0x1000 };
 
 static void one_task()
 {
@@ -108,16 +106,16 @@ static void one_task()
 		done && g_runs == 1);
 	TEST_CHECK("async.cpp", "on the worker thread, not the caller's",
 		g_worker_thread != 0 && g_worker_thread != g_main_thread);
-	TEST_CHECK("async.cpp", "the task id is the node's index under a counter", (id & 0xff) < 150 && (id >> 8) == 0);
+	TEST_CHECK("async.cpp", "the task id is the node's index under a counter", (id & 0xff) < k_async_node_count && (id >> 8) == 0);
 
 	/* First let the frame deadline expire with no task queued. Then queue
-	   a slow task in category 1, which makes async.cpp signal port_copy_finished. */
+	   a slow task in the map copy category so async.cpp signals port_copy_finished. */
 	done = false;
 	DWORD from = GetTickCount();
 	port_copy_wait(&done, 5);
 	TEST_CHECK("async.cpp", "the next picture is due before the disk is ready",
 		!done && GetTickCount() - from >= 4);
-	queue(0, slow_piece, 0, 1, &done);
+	queue(0, slow_piece, 0, _async_category_map_copy, &done);
 	from = GetTickCount();
 	port_copy_wait(&done, 2000);
 	TEST_CHECK("async.cpp", "the disk wakes the loading screen at once", done && GetTickCount() - from < 1500);
@@ -136,15 +134,15 @@ static void one_task()
 static void priorities()
 {
 	bool volatile gate_done = false, a = false, b = false, c = false, d = false;
-	queue(0, gate_task, 0, 7, &gate_done);
+	queue(0, gate_task, 0, _async_category_fonts, &gate_done);
 	for (long i = 0; i < 2000 && !g_gate_running; i++)
 		Sleep(1);
-	long low = queue(1, record_task, 1, 3, &a);
-	queue(5, record_task, 5, 3, &b);
-	queue(3, record_task, 3, 3, &c);
-	queue(3, record_task, 33, 3, &d);
+	long low = queue(1, record_task, 1, _async_category_textures, &a);
+	queue(5, record_task, 5, _async_category_textures, &b);
+	queue(3, record_task, 3, _async_category_textures, &c);
+	queue(3, record_task, 33, _async_category_textures, &d);
 	TEST_CHECK("async.cpp", "async_category_has_tasks finds a queued task's category",
-		async_category_has_tasks(3) && async_category_has_tasks(7));
+		async_category_has_tasks(_async_category_textures) && async_category_has_tasks(_async_category_fonts));
 	TEST_CHECK("async.cpp", "async_task_set_priority moves a queued task to a new priority",
 		async_task_set_priority(low, 4));
 	g_gate_open = true;
@@ -153,14 +151,17 @@ static void priorities()
 	TEST_CHECK("async.cpp", "higher priority first, equal priorities in queue order (async_task_should_run_before)",
 		g_order[0] == 5 && g_order[1] == 1 && g_order[2] == 3 && g_order[3] == 33);
 	/* a task sets its flag before the worker frees its node, which takes a moment on a busy PC */
-	for (long i = 0; i < 2000 && (async_category_has_tasks(3) || async_category_has_tasks(7)); i++)
+	for (long i = 0; i < 2000 &&
+		(async_category_has_tasks(_async_category_textures) || async_category_has_tasks(_async_category_fonts)); i++)
 		Sleep(1);
 	TEST_CHECK("async.cpp", "async_category_has_tasks finds none once they ran",
-		!async_category_has_tasks(3) && !async_category_has_tasks(7));
+		!async_category_has_tasks(_async_category_textures) && !async_category_has_tasks(_async_category_fonts));
 	TEST_CHECK("async.cpp", "async_task_set_priority refuses a finished task", !async_task_set_priority(low, 9));
 }
 
-/* async_task_node_allocate waits (SwitchToThread) until the worker frees one */
+/* Checks that 400 tasks run once each through a pool of 150 nodes.
+   When all nodes are in use, async_task_node_allocate calls SwitchToThread
+   until the worker frees one. */
 static void more_tasks_than_nodes()
 {
 	static bool volatile flags[400];
@@ -182,11 +183,21 @@ static s_file_handle opened_by_a_task()
 	s_file_handle file;
 	file.handle = INVALID_HANDLE_VALUE;
 	bool volatile done = false;
-	async_open_queue_task("z:\\async\\deep\\data.bin", 3, 4, 0, 0, 0, &file, &done);
+	async_open_queue_task("z:\\async\\deep\\data.bin", _async_file_access_read | _async_file_access_write,
+		_async_file_open_or_create_with_directories, 0, 0, 0, &file, &done);
 	TEST_CHECK("async_file_tasks.cpp", "async_open_queue_task creates a file and its folders (disposition 4)",
 		wait_done(&done) && file.handle != INVALID_HANDLE_VALUE && file.handle != NULL &&
 		(GetFileAttributesA("z:\\async\\deep") & FILE_ATTRIBUTE_DIRECTORY) != 0);
 	return file;
+}
+
+/* Returns true if the first count bytes read back match the data written. */
+static bool same_bytes_read(dword count)
+{
+	for (dword i = 0; i < count; i++)
+		if (g_back[i] != g_data[i])
+			return false;
+	return true;
 }
 
 static void written_and_read(s_file_handle file)
@@ -207,9 +218,7 @@ static void written_and_read(s_file_handle file)
 	done = false;
 	count = 0;
 	async_read_queue_task(file, g_back, sizeof(g_back), 0, 0, 0, &count, &done);
-	bool same = wait_done(&done) && count == sizeof(g_back);
-	for (long i = 0; same && i < (long)sizeof(g_back); i++)
-		same = g_back[i] == g_data[i];
+	bool same = wait_done(&done) && count == sizeof(g_back) && same_bytes_read(sizeof(g_back));
 	TEST_CHECK("async_file_tasks.cpp", "async_read_queue_task reads it back at a position", same);
 
 	done = false;
@@ -223,13 +232,13 @@ static void resized_and_closed(s_file_handle file)
 {
 	bool success = false;
 	bool volatile done = false;
-	async_resize_queue_task(file, 0x1000, 0, 0, &success, &done);
+	async_resize_queue_task(file, resized_bytes, 0, 0, &success, &done);
 	dword size = 0;
-	bool size_done = wait_done(&done);
+	bool resize_done = wait_done(&done);
 	done = false;
 	async_size_queue_task(file, 0, 0, &size, &done);
 	TEST_CHECK("async_file_tasks.cpp", "async_resize_queue_task sets the size",
-		size_done && success && wait_done(&done) && size == 0x1000);
+		resize_done && success && wait_done(&done) && size == resized_bytes);
 
 	done = false;
 	async_flush_file(file, 0, 0, &done);
@@ -240,17 +249,15 @@ static void resized_and_closed(s_file_handle file)
 		wait_done(&done) && GetFileSize(file.handle, NULL) == 0xFFFFFFFF);
 }
 
-/* DATA.BIN has the first 0x1000 bytes that written_and_read wrote */
+/* The shortened file still holds the beginning of the original data. */
 static void read_by_its_path()
 {
 	dword volatile whole = 0;
 	bool success = false;
 	bool volatile done = false;
-	test_fill(g_back, 0, 0x1000);
+	test_fill(g_back, 0, resized_bytes);
 	async_load_whole_queue_task("z:\\async\\deep\\data.bin", g_back, sizeof(g_back), 0, 0, &whole, &success, &done);
-	bool same = wait_done(&done) && success && whole == 0x1000;
-	for (long i = 0; same && i < 0x1000; i++)
-		same = g_back[i] == g_data[i];
+	bool same = wait_done(&done) && success && whole == resized_bytes && same_bytes_read(resized_bytes);
 	TEST_CHECK("async_file_tasks.cpp", "async_load_whole_queue_task reads a whole file by its path", same);
 
 	success = true;

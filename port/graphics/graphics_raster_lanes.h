@@ -1,7 +1,11 @@
-/* port/graphics/graphics_raster_lanes.h: the band walk's rows, several columns
-   at a time. A part of graphics_raster.c, which includes it once a form
-   (graphics_lanes.h) and says at "the band walk four or eight columns at a
-   time" what each lane does. */
+/* port/graphics/graphics_raster_lanes.h draws a triangle's rows in one band,
+   four or eight columns at a time. Start at PORT_W(rows_of) for the row
+   loop. PORT_W(rows) chooses its form. PORT_W(covered) separately finds
+   the rows of a small triangle that have a covered pixel.
+
+   graphics_raster.c includes this file once for each form in graphics_lanes.h.
+   Its section "the band walk four or eight columns at a time" explains
+   what each lane does. */
 
 #include "graphics_lanes.h"
 
@@ -53,11 +57,11 @@ PORT_W_INLINE wide_ivec PORT_W(stencil)(struct port_pixel_state const *pixel, DW
 	{
 	case D3DSTENCILOP_REPLACE: value = port_w_splati(pixel->stencil_reference); break;
 	case 0: value = old ^ old; break;
-	case 0x1e02: value = old + (one & (old < 255)); break;
-	case 0x1e03: value = old - (one & (old > 0)); break;
-	case 0x150a: value = ~old; break;
-	case 0x8507: value = old + one; break;
-	case 0x8508: value = old - one; break;
+	case PORT_STENCIL_INCREMENT_SATURATE: value = old + (one & (old < 255)); break;
+	case PORT_STENCIL_DECREMENT_SATURATE: value = old - (one & (old > 0)); break;
+	case PORT_STENCIL_INVERT: value = ~old; break;
+	case PORT_STENCIL_INCREMENT_WRAP: value = old + one; break;
+	case PORT_STENCIL_DECREMENT_WRAP: value = old - one; break;
 	default: return words;
 	}
 	return (words & ~mask) | (value & mask);
@@ -71,15 +75,15 @@ PORT_W_INLINE wide_vec PORT_W(factor)(DWORD factor, wide_vec const s[4], wide_ve
 	switch (factor)
 	{
 	case 0: return port_w_splat(0.0f);
-	case 0x300: return s[part];
-	case 0x301: return one - s[part];
-	case 0x302: return s[3];
-	case 0x303: return one - s[3];
-	case 0x304: return d[3];
-	case 0x305: return one - d[3];
-	case 0x306: return d[part];
-	case 0x307: return one - d[part];
-	case 0x308:
+	case PORT_BLEND_SRC_COLOR: return s[part];
+	case PORT_BLEND_INV_SRC_COLOR: return one - s[part];
+	case D3DBLEND_SRCALPHA: return s[3];
+	case D3DBLEND_INVSRCALPHA: return one - s[3];
+	case PORT_BLEND_DEST_ALPHA: return d[3];
+	case PORT_BLEND_INV_DEST_ALPHA: return one - d[3];
+	case PORT_BLEND_DEST_COLOR: return d[part];
+	case PORT_BLEND_INV_DEST_COLOR: return one - d[part];
+	case PORT_BLEND_SRC_ALPHA_SAT:
 		if (part == 3)
 			return one;
 		else
@@ -87,10 +91,10 @@ PORT_W_INLINE wide_vec PORT_W(factor)(DWORD factor, wide_vec const s[4], wide_ve
 			wide_vec rest = one - d[3];
 			return port_w_select(s[3] < rest, s[3], rest);
 		}
-	case 0x8001: return port_w_splat(k[part]);
-	case 0x8002: return port_w_splat(1.0f - k[part]);
-	case 0x8003: return port_w_splat(k[3]);
-	case 0x8004: return port_w_splat(1.0f - k[3]);
+	case D3DBLEND_CONSTANTCOLOR: return port_w_splat(k[part]);
+	case PORT_BLEND_INV_CONSTANT_COLOR: return port_w_splat(1.0f - k[part]);
+	case D3DBLEND_CONSTANTALPHA: return port_w_splat(k[3]);
+	case D3DBLEND_INVCONSTANTALPHA: return port_w_splat(1.0f - k[3]);
 	default: return one;
 	}
 }
@@ -259,8 +263,6 @@ PORT_W_INLINE int PORT_W(keep_alpha)(struct port_pixel_state *pixel, struct PORT
 		span->bits &= ~port_w_bits((wide_ivec)out[3] == port_w_splati(PORT_PIXEL_LEFT_OUT));
 		if (!span->bits)
 			return 0;
-		if (span->apart && span->bits != PORT_W_ALL)
-			span->adjacent = span->apart = 0;
 	}
 	/* the alpha test (the alpha to the nearest whole 255th: a value that is
 	   not a number converts to 0x80000000, above every reference) */
@@ -273,9 +275,9 @@ PORT_W_INLINE int PORT_W(keep_alpha)(struct port_pixel_state *pixel, struct PORT
 		span->bits &= kept;
 		if (!span->bits)
 			return 0;
-		if (span->apart && span->bits != PORT_W_ALL)
-			span->adjacent = span->apart = 0;
 	}
+	if (span->apart && span->bits != PORT_W_ALL)
+		span->adjacent = span->apart = 0;
 	return 1;
 }
 
@@ -383,17 +385,29 @@ PORT_W_INLINE void PORT_W(write_stencil)(struct port_pixel_state const *pixel, s
 	DWORD *const *depths)
 {
 	unsigned lane;
-	if (pixel->stencil && span->apart)
+	if (!pixel->stencil)
+		return;
+	if (span->apart)
 		PORT_W(fours)(depths[0], pixel->depth_pitch, PORT_W(stencil)(pixel, pixel->stencil_pass, PORT_W(evens)(depths[0])));
-	else if (pixel->stencil && span->adjacent && span->bits == PORT_W_ALL)
+	else if (span->adjacent && span->bits == PORT_W_ALL)
 		port_w_store(depths[0], PORT_W(stencil)(pixel, pixel->stencil_pass, port_w_load(depths[0])));
-	else if (pixel->stencil)
+	else
 		for (lane = 0; lane < span->lanes; lane++)
 			if (span->bits & (1 << lane))
 			{
 				DWORD *word = span->adjacent ? depths[0] + lane : depths[lane];
 				*word = port_pixel_stencil_word(pixel, pixel->stencil_pass, *word);
 			}
+}
+
+/* Round and saturate one channel as in port_word_nearest, then shift
+   its bytes into position in the colour words. */
+PORT_W_INLINE wide_ivec PORT_W(channel_bytes)(wide_vec value, int shift)
+{
+	wide_vec v = value - port_w_splat(PORT_RASTER_NUDGE);
+	wide_vec sum = v * port_w_splat(255.0f) + port_w_splat(8388608.0f);
+	wide_ivec byte = ((wide_ivec)sum | (v >= port_w_splat(1.0f))) & 0xff & (v > port_w_splat(0.0f));
+	return port_w_up(byte, shift);
 }
 
 /* Round each channel as in port_word_nearest and write only the bytes selected by the draw's mask. */
@@ -405,12 +419,7 @@ PORT_W_INLINE void PORT_W(write_colour)(struct port_raster_wide const *w, struct
 	wide_ivec word = { 0 };
 	DWORD __attribute__((aligned(32))) words[PORT_WIDE_LANES];
 	for (c = 0; c < 4; c++)
-	{
-		wide_vec v = out[c] - port_w_splat(PORT_RASTER_NUDGE);
-		wide_vec sum = v * port_w_splat(255.0f) + port_w_splat(8388608.0f);
-		wide_ivec byte = ((wide_ivec)sum | (v >= port_w_splat(1.0f))) & 0xff & (v > port_w_splat(0.0f));
-		word |= port_w_up(byte, c == 3 ? 24 : 16 - 8 * c);
-	}
+		word |= PORT_W(channel_bytes)(out[c], c == 3 ? 24 : 16 - 8 * c);
 	if (span->apart)
 	{
 		if (w->mask != 0xffffffffu)
@@ -510,15 +519,16 @@ static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_rast
 	return PORT_W(finish)(w, p->column, p->row, p->depth, PORT_WIDE_LANES, 1, out);
 }
 
-/* COUNT such groups of one row from COLUMN on, of a draw without a depth or
-   stencil test, in place of the walk's own steps at each group (its edges,
-   its places set out and read again). Where every stage reads all four
-   parts and none is gray, the unscaled reads take the four together
-   (graphics_wide.c's port_wide_even.plain), which is where the time goes;
-   the walk alone is not what such a pass waits for. The colours of the
-   columns at hand are written before the run goes on to the next, as a draw
-   that weighs a colour needs its own at every group
-   (port/speed/host/row_reads_test.c). */
+/* Draw COUNT full groups starting at COLUMN in ROW and return the number
+   of pixels written. The texture stages read by rows. The draw has no
+   depth or stencil test, so the loop skips the usual work of computing
+   edges and storing and reading back pixel positions for each group.
+
+   When every stage reads all four parts and none is gray, unscaled reads
+   take all four together (port_wide_even.plain in graphics_wide.c).
+   These reads take much of the time even with the shorter row loop.
+   Finish each group before advancing because a draw that interpolates
+   color needs each group's own color (port/speed/host/row_reads_test.c). */
 static __attribute__((noinline)) unsigned long PORT_W(even_run)(struct port_raster_wide const *w, long column, long row,
 	unsigned count)
 {
@@ -541,11 +551,12 @@ static __attribute__((noinline)) unsigned long PORT_W(even_run)(struct port_rast
 }
 #endif
 
-/* how many of the GROUPS from the one whose edges' values are AT are whole,
-   at least the one: a row's kept columns lie side by side, so where the
-   last of some groups is whole, so are those before (a triangle whose
-   edges' values do not fit goes through its rows' kept columns alone: each
-   group full of them is whole) */
+/* Return a safe number of whole groups to draw together, starting at AT.
+   The first group is whole. Try the last of GROUPS and then the one
+   before it. If neither is whole, return 1 even if more groups are whole.
+   The covered columns form one run, so every group between two whole
+   groups is whole. When the edge values do not fit in 32 bits, the caller
+   already has only covered columns and can take every full group. */
 PORT_W_INLINE int PORT_W(whole_groups)(wide_ivec const at[3], wide_ivec const ahead[3],
 	wide_ivec const edge_threshold[3], long groups)
 {
@@ -555,6 +566,13 @@ PORT_W_INLINE int PORT_W(whole_groups)(wide_ivec const at[3], wide_ivec const ah
 				(at[2] - ahead[2] * by > edge_threshold[2])) == PORT_W_ALL)
 			return by + 1;
 	return 1;
+}
+
+/* Can the span reuse this blend factor without reading the destination? */
+PORT_W_INLINE int PORT_W(source_only)(DWORD factor)
+{
+	return factor <= D3DBLEND_ONE || (factor >= PORT_BLEND_SRC_COLOR && factor <= D3DBLEND_INVSRCALPHA) ||
+		(factor >= D3DBLEND_CONSTANTCOLOR && factor <= D3DBLEND_INVCONSTANTALPHA);
 }
 
 /* the color of a triangle of one color, from its first whole group P, and
@@ -579,11 +597,9 @@ static __attribute__((noinline)) void PORT_W(still_begin)(struct port_raster_wid
 	w->still = 2;
 	if (pixel->alpha_test || pixel->depth || pixel->stencil || w->mask != 0xffffffffu)
 		return;
-#define PORT_W_OF_SOURCE(factor) ((factor) <= 1 || ((factor) >= 0x300 && (factor) <= 0x303) || ((factor) >= 0x8001 && (factor) <= 0x8004))
-	if (pixel->blend && (pixel->operation != 0x8006 || !PORT_W_OF_SOURCE(pixel->source_factor) ||
-			!PORT_W_OF_SOURCE(pixel->destination_factor)))
+	if (pixel->blend && (pixel->operation != D3DBLENDOP_ADD || !PORT_W(source_only)(pixel->source_factor) ||
+			!PORT_W(source_only)(pixel->destination_factor)))
 		return;
-#undef PORT_W_OF_SOURCE
 	for (c = 0; c < 4; c++)
 	{
 		wide_vec adds = pixel->blend ? out[c] * PORT_W(factor)(pixel->source_factor, out, none, constant, c) : out[c];
@@ -601,7 +617,6 @@ static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_ras
 {
 	struct port_pixel_state *pixel = w->pixel;
 	DWORD *at = (DWORD *)(w->target->bits + (size_t)row * w->target->pitch) + column, *end = at + count * PORT_WIDE_LANES;
-	wide_vec const nudge = port_w_splat(PORT_RASTER_NUDGE), large = port_w_splat(8388608.0f), most = port_w_splat(255.0f);
 	wide_vec adds[4], keeps[4];
 	int c, blend = pixel->blend;
 	for (c = 0; c < 4; c++)
@@ -612,16 +627,11 @@ static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_ras
 	pixel->counts->shaded += count * PORT_WIDE_LANES;
 	pixel->counts->blended += blend ? count * PORT_WIDE_LANES : 0;
 	PORT_TEST_STILL(&test_run_pixels, count * PORT_WIDE_LANES);
-#define PORT_W_BYTE_OF(value, word, shift) do { \
-		wide_vec v = (value) - nudge; \
-		wide_vec sum = v * most + large; \
-		word |= port_w_up(((wide_ivec)sum | (v >= port_w_splat(1.0f))) & 0xff & (v > port_w_splat(0.0f)), shift); \
-	} while (0)
 	if (!blend)
 	{
 		wide_ivec word = { 0 };
 		for (c = 0; c < 4; c++)
-			PORT_W_BYTE_OF(adds[c], word, c == 3 ? 24 : 16 - 8 * c);
+			word |= PORT_W(channel_bytes)(adds[c], c == 3 ? 24 : 16 - 8 * c);
 		for (; at < end; at += PORT_WIDE_LANES)
 			port_w_store(at, word);
 		return count * PORT_WIDE_LANES;
@@ -629,13 +639,12 @@ static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_ras
 	for (; at < end; at += PORT_WIDE_LANES)
 	{
 		wide_ivec words = port_w_load(at), word = { 0 };
-		PORT_W_BYTE_OF(PORT_W(clamp)(adds[0] + PORT_W(byte)(port_w_down(words, 16) & 0xff) * keeps[0]), word, 16);
-		PORT_W_BYTE_OF(PORT_W(clamp)(adds[1] + PORT_W(byte)(port_w_down(words, 8) & 0xff) * keeps[1]), word, 8);
-		PORT_W_BYTE_OF(PORT_W(clamp)(adds[2] + PORT_W(byte)(words & 0xff) * keeps[2]), word, 0);
-		PORT_W_BYTE_OF(PORT_W(clamp)(adds[3] + PORT_W(byte)(port_w_down(words, 24)) * keeps[3]), word, 24);
+		word |= PORT_W(channel_bytes)(PORT_W(clamp)(adds[0] + PORT_W(byte)(port_w_down(words, 16) & 0xff) * keeps[0]), 16);
+		word |= PORT_W(channel_bytes)(PORT_W(clamp)(adds[1] + PORT_W(byte)(port_w_down(words, 8) & 0xff) * keeps[1]), 8);
+		word |= PORT_W(channel_bytes)(PORT_W(clamp)(adds[2] + PORT_W(byte)(words & 0xff) * keeps[2]), 0);
+		word |= PORT_W(channel_bytes)(PORT_W(clamp)(adds[3] + PORT_W(byte)(port_w_down(words, 24)) * keeps[3]), 24);
 		port_w_store(at, word);
 	}
-#undef PORT_W_BYTE_OF
 	return count * PORT_WIDE_LANES;
 }
 
@@ -707,10 +716,11 @@ static __attribute__((noinline)) void PORT_W(carry_begin)(struct port_raster_wid
 	carry->used_count = (unsigned)count;
 }
 
-/* a triangle's or a row's last pixels, too few for a span (the lanes past
-   them take the first one's numbers): behind the draw's that wait, or,
-   where a level of detail is NaN or a stage looks at an earlier one's
-   texel, a span of their own */
+/* Add the triangle's remaining pixels in this band to the draw's waiting
+   pixels. Return the number of pixels finished now. There are too few new
+   pixels for a full span, so unused lanes take the first pixel's values.
+   If a level of detail is NaN or a stage uses an earlier stage's texel,
+   draw the new pixels in a span of their own. */
 static __attribute__((noinline)) unsigned long PORT_W(rest)(struct port_raster_wide const *w, struct PORT_W(waiting) *p,
 	unsigned lanes)
 {
@@ -1090,7 +1100,7 @@ PORT_W_INLINE void PORT_W(row_shares)(struct PORT_W(row) const *r, wide_vec edge
 #endif
 }
 
-/* and a group on */
+/* Advance all three edge values to the next group of columns. */
 PORT_W_INLINE void PORT_W(row_on)(struct PORT_W(row) *r, struct PORT_W(edges) const *e)
 {
 	int i;
@@ -1352,7 +1362,7 @@ PORT_W_INLINE void PORT_W(test_group)(struct port_raster_wide const *w, struct P
 }
 
 /* Whole groups go straight to the pixel stage. Other lanes wait here
-   until they fill a span or the row or triangle ends. */
+   across rows until they fill a span or the triangle ends in this band. */
 struct PORT_W(spans)
 {
 	struct PORT_W(waiting) waits, whole;
@@ -1427,7 +1437,10 @@ PORT_W_INLINE void PORT_W(count_rejected)(struct port_pixel_counts *counts, stru
 	counts->stencil_tested_out += out->stencil;
 }
 
-/* Draw the triangle's rows in this band and return the number of pixels written.
+/* Draw the triangle's rows in this band and return the number of pixels
+   finished during this call. The count includes any waiting pixels from
+   earlier triangles finished here. It excludes pixels left waiting for
+   the next triangle.
    APART is the distance between columns, 1 normally or 2 for even columns only. */
 PORT_W_INLINE unsigned long PORT_W(rows_of)(struct port_raster_wide const *w, DWORD depth_kind, int stencil, int holes,
 	int apart)

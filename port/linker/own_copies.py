@@ -25,7 +25,7 @@ def keep_own_copies(link):
     for obj, name in found:
         own = "%s.%s" % (link.link_names.get(name, name), Path(obj).stem)
         link.renames.own[obj][name] = own
-        link.renames.local[obj] = set(link.renames.local.get(obj, ())) | {name}
+        link.renames.local.setdefault(obj, set()).add(name)
         link.unlink[own] = name
     if found:
         plain = demangle_all(sorted(set(name for _, name in found)))

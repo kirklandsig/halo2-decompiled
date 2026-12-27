@@ -73,10 +73,12 @@ static inline int port_map_condition(const char *value, size_t length)
 	return negate ? !holds : holds;
 }
 
-/* a file's text as plain letters, in its own room; its new length. Editors of
-   Windows put a mark in front, or save 16 bits a letter behind another one;
-   of those only a name in a line can have more than plain letters, and
-   the Linux backend prints it in the log */
+/* Converts the file text in place and returns its new length in bytes.
+   Windows editors may add a byte order mark. Remove a UTF-8 mark and
+   leave the remaining bytes alone. For UTF-16 with a mark in either byte
+   order, keep ASCII characters and replace each other 16-bit value with
+   '?'. Only a mapping's name can need those characters. The Linux backend
+   prints the name in the log. Leave unmarked text unchanged. */
 static inline size_t port_map_plain(char *text, size_t length)
 {
 	const unsigned char *from = (const unsigned char *)text;

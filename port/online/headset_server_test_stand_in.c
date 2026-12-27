@@ -29,8 +29,10 @@ static int in_vain, found_gone;      /* of the two threads */
 enum { long_enough = 1000 };         /* milliseconds */
 int stand_in_milliseconds[2][2];     /* [play, record][before it went, after it came back] */
 int stand_in_open, stand_in_asked;
-/* The server takes over its first answers until the game goes on (headset_server_test.c
-   sets the first), or for so long that a game which waits for one is found out */
+/* Delays the first connection replies until headset_server_test.c sets
+   stand_in_game_goes_on or 20 seconds pass. The test checks stand_in_answers
+   before it sets the signal. A reply by then shows that the game waited
+   for the server. */
 int stand_in_game_goes_on, stand_in_answers;
 static const double answers_after = 20;
 

@@ -4,17 +4,24 @@ import shutil
 import struct
 import zlib
 
+BMP_MIN_HEADER_SIZE = 54
+BMP_PIXEL_OFFSET, BMP_DIMENSIONS, BMP_BITS_PER_PIXEL = 10, 18, 28
+
+PNG_BIT_DEPTH, PNG_RGB = 8, 2
+PNG_DEFLATE, PNG_FILTER_METHOD, PNG_NO_INTERLACE = 0, 0, 0
+PNG_ROW_UNFILTERED = 0
+
 
 def bmp_pixels(path):
     """A frame file's picture: width, height and its rows from the top, four bytes a pixel: blue,
     green, red and one more."""
     with open(path, "rb") as f:
         data = f.read()
-    if len(data) < 54 or data[:2] != b"BM":
+    if len(data) < BMP_MIN_HEADER_SIZE or data[:2] != b"BM":
         raise ValueError("not a bitmap picture")
-    offset, = struct.unpack_from("<I", data, 10)
-    width, height = struct.unpack_from("<ii", data, 18)
-    bits, = struct.unpack_from("<H", data, 28)
+    offset, = struct.unpack_from("<I", data, BMP_PIXEL_OFFSET)
+    width, height = struct.unpack_from("<ii", data, BMP_DIMENSIONS)
+    bits, = struct.unpack_from("<H", data, BMP_BITS_PER_PIXEL)
     if bits != 32 or width <= 0 or height == 0:
         raise ValueError("not a 32-bit picture")
     rows = [data[offset + 4 * width * y:offset + 4 * width * (y + 1)] for y in range(abs(height))]
@@ -43,19 +50,23 @@ def bmp_to_png(path, out):
     width, height, rows = bmp_pixels(path)
     raw = bytearray()
     for row in rows:
-        raw.append(0)
+        raw.append(PNG_ROW_UNFILTERED)
         for i in range(0, len(row), 4):
             raw += bytes((row[i + 2], row[i + 1], row[i]))
 
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xffffffff)
+
     with open(out, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)) +
+        header = struct.pack(">IIBBBBB", width, height, PNG_BIT_DEPTH, PNG_RGB,
+                             PNG_DEFLATE, PNG_FILTER_METHOD, PNG_NO_INTERLACE)
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) +
                 chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b""))
 
 
 def frame_note_number(path):
-    """The frame's number in the note that the graphics device writes beside a picture (its name with .txt), or None."""
+    """Read the first frame entry in the picture's .txt note. Return None if it is missing or invalid.
+    The keeper checks that entry alone. frame_time.note_counts keeps the last all-digit value for each counter."""
     try:
         with open(path) as f:
             for line in f:

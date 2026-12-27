@@ -41,10 +41,11 @@ struct port_vk_shape_record
 	struct port_vulkan_pipeline_key pipeline;   /* its shader's entry 0 */
 };
 
-/* waits for a thread, or is in one's hand; made, and no draw has taken it yet.
-   From GONE on there is no pipeline and none is coming: gone is one that a draw
-   took, that was given back or whose level went; refused is one that the driver
-   did not make for the thread */
+/* A shape waits for a worker, is being made by one, or has a pipeline ready for a draw.
+   From GONE on there is no pipeline and none is coming. A shape is GONE when a draw
+   takes it, its pipeline is given back, its level ends or the worker skips it to save
+   address space. It is REFUSED if it does not fit the device or settings, or if the
+   worker fails to make its pipeline. */
 enum { PORT_VK_SHAPE_WAITS, PORT_VK_SHAPE_IN_HAND, PORT_VK_SHAPE_MADE, PORT_VK_SHAPE_GONE, PORT_VK_SHAPE_REFUSED };
 
 static pthread_mutex_t port_vk_shapes_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -126,14 +127,15 @@ static int port_vk_shapes_next(int thread)
 	return next;
 }
 
-/* Whether the program has addresses to spare. In a 32-bit build a
-   card's driver lives in the same address space, and what it keeps of a pipeline is not
-   known: a tenth of a megabyte with some, and 2.5 on the software one. With
-   none left a driver may write to where nothing is, and the game is gone. So
-   on a card a thread asks, now and then, whether so many megabytes would
-   still fit before it makes what no draw has asked for; where they do not,
-   that is left to its first draw. HALO2_PORT_VULKAN_ADDRESSES: the
-   megabytes, 0 not asked; unset 512 */
+/* Returns 1 if the game draws on a graphics card and the estimated free address
+   space falls below the requested limit. In a 32-bit build the driver shares the
+   program's address space. How much it keeps per pipeline varies from about a tenth
+   of a megabyte on some drivers to 2.5 MB on the software driver. If addresses run
+   out, a driver may write to an unmapped address and crash the game.
+   Workers check periodically before making pipelines that no draw has requested.
+   Below the limit they leave those pipelines to the first draw.
+   HALO2_PORT_VULKAN_ADDRESSES sets the limit in megabytes. The default is 512.
+   Zero disables the check. */
 #define PORT_VK_ADDRESSES 512
 static unsigned long port_vk_addresses_left_out;         /* shapes not made ahead for it */
 static int port_vk_addresses_few(void)
@@ -249,6 +251,22 @@ static void *port_vk_shapes_main(void *number)
 	return NULL;
 }
 
+/* Starts workers up to the requested total, counting only successful starts. */
+static void port_vk_start_workers(int wanted)
+{
+	while (port_vk_shapes_started < wanted && port_vk_shapes_started < PORT_VK_SHAPES_THREADS)
+	{
+		__atomic_add_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
+		if (pthread_create(&port_vk_shapes_threads[port_vk_shapes_started], NULL, port_vk_shapes_main,
+			(void *)(intptr_t)port_vk_shapes_started) != 0)
+		{
+			__atomic_sub_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
+			break;
+		}
+		port_vk_shapes_started++;
+	}
+}
+
 /* threads for the list: one, or as many as a level's hurry is for
    (port_vk_level_hurry). How many there are; 0 when the system gives none */
 static int port_vk_shapes_start(int wanted)
@@ -262,17 +280,7 @@ static int port_vk_shapes_start(int wanted)
 		port_vk_shapes_hurry = 1;
 		pthread_mutex_unlock(&port_vk_shapes_lock);
 	}
-	while (port_vk_shapes_started < wanted && port_vk_shapes_started < PORT_VK_SHAPES_THREADS)
-	{
-		__atomic_add_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
-		if (pthread_create(&port_vk_shapes_threads[port_vk_shapes_started], NULL, port_vk_shapes_main,
-			(void *)(intptr_t)port_vk_shapes_started) != 0)
-		{
-			__atomic_sub_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
-			break;
-		}
-		port_vk_shapes_started++;
-	}
+	port_vk_start_workers(wanted);
 	return port_vk_shapes_started;
 }
 
@@ -282,17 +290,8 @@ static int port_vk_shapes_start(int wanted)
    sooner. (Not port_vk_shapes_start with their number: that is the level's hurry) */
 static void port_vk_shapes_start_stay(void)
 {
-	while (port_vk_shapes_started && port_vk_shapes_started < port_vk_shapes_stay)
-	{
-		__atomic_add_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
-		if (pthread_create(&port_vk_shapes_threads[port_vk_shapes_started], NULL, port_vk_shapes_main,
-			(void *)(intptr_t)port_vk_shapes_started) != 0)
-		{
-			__atomic_sub_fetch(&port_vk_shapes_alive, 1, __ATOMIC_RELAXED);
-			break;
-		}
-		port_vk_shapes_started++;
-	}
+	if (port_vk_shapes_started)
+		port_vk_start_workers(port_vk_shapes_stay);
 }
 #endif
 
@@ -586,13 +585,21 @@ static VkPipeline port_vk_aside_take(struct port_vk_shape_record const *record, 
 	return pipeline;
 }
 
-/* the new level's list is whole: what is still aside goes behind it, or
-   goes */
-static void port_vk_aside_settle(void)
+/* Counts drawing table entries that own a pipeline or use an open one while waiting. */
+static int port_vk_drawing_pipelines(void)
 {
 	int i, held = 0;
 	for (i = 0; i < port_vk_pipeline_count; i++)
 		held += port_vk_pipeline_table[i].made || port_vk_pipeline_table[i].stands;
+	return held;
+}
+
+/* Adds unused pipelines from earlier levels to the end of the new level's list.
+   Keeps the newest first, breaking ties by the earliest turn. Destroys the rest
+   when the pipeline budget or the space reserved for these entries runs out. */
+static void port_vk_aside_settle(void)
+{
+	int i, held = port_vk_drawing_pipelines();
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	for (i = 0; i < port_vk_shapes_count; i++)
 		held += port_vk_shapes[i].state < PORT_VK_SHAPE_GONE;

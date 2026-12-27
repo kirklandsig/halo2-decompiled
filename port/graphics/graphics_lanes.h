@@ -11,8 +11,9 @@
      PORT_WIDE_LANES 8 and PORT_WIDE_HALVES  eight in two registers of four
                                              (graphics_halves.h)
 
-   PORT_W(name) is the form's own function or type of that name. PORT_M(name)
-   is the processor's step that the compiler's headers call by that name. */
+   PORT_W(name) names a function or type specific to this form.
+   PORT_M(name) selects an _mm_ or _mm256_ operation, or its
+   port_halves_ implementation when PORT_WIDE_HALVES is set. */
 
 #undef PORT_W
 #undef PORT_M

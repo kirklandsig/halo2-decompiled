@@ -45,8 +45,11 @@ static const struct port_library_name port_library_needed[] = {
 	{NULL, NULL}};
 
 static const struct port_library_name port_library_optional[] = {
+	{&port_library.load_opengl, "SDL_GL_LoadLibrary"},
+	{&port_library.leave_opengl, "SDL_GL_UnloadLibrary"},
 	{&port_library.destroy_window, "SDL_DestroyWindow"},
 	{&port_library.size_in_pixels, "SDL_GetWindowSizeInPixels"},
+	{&port_library.mouse_place, "SDL_GetMouseState"},
 	{&port_library.stop_text, "SDL_StopTextInput"},
 	{&port_library.usable, "SDL_GetDisplayUsableBounds"},
 	{&port_library.displays, "SDL_GetNumVideoDisplays"},

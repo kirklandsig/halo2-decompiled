@@ -8,7 +8,11 @@
    it, for a screen of the game or for players. Two threads make the steps
    that are due, under one lock: the script's own, and the game's just before
    it reads a gamepad. The script's thread also reads the lines that are added
-   to a followed file. */
+   to a followed file.
+
+   Start at port_script_start_once to see how the script gets its first
+   pad. Both port_script_thread and port_script_before_read call
+   port_script_make_all_due to run the steps due on each clock. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -105,7 +109,7 @@ static double port_script_last_look = -1.0;
 struct port_script_state
 {
 	unsigned short buttons;
-	unsigned char analog[8];
+	unsigned char analog[PORT_ANALOG_COUNT];
 	short sticks[4];
 	int plugged;
 	int begun;       /* a step other than drop has run (the first pad: from the start) */
@@ -356,7 +360,7 @@ static void port_script_describe(const struct port_script_step *step, char *text
 		snprintf(text, size, "%smark", pad);
 		break;
 	case PORT_SCRIPT_DROP:
-		snprintf(text, size, "%sdrop", pad);
+		/* port_script_drop describes the steps it canceled. */
 		break;
 	case PORT_SCRIPT_FOCUS:
 		snprintf(text, size, "%sfocus to row %d", pad, step->target.focus_row);
@@ -394,20 +398,42 @@ static void port_script_begin_pad(const struct port_script_step *step, double no
 	state->plugged = 1;
 }
 
+/* a clock's count now */
+static double port_script_clock_now(int clock, double seconds)
+{
+	switch (clock)
+	{
+	case PORT_SCRIPT_SECONDS:
+		return seconds;
+	case PORT_SCRIPT_READS:
+		return (double)port_script_reads;
+	case PORT_SCRIPT_TICKS:
+		return port_script_ticks;
+	default:
+		return (double)port_script_levels;
+	}
+}
+
+/* Record all four clocks for steps that will count from this moment. */
+static void port_script_save_clocks(double times[PORT_SCRIPT_CLOCKS], double now)
+{
+	int clock;
+	for (clock = 0; clock < PORT_SCRIPT_CLOCKS; clock++)
+		times[clock] = port_script_clock_now(clock, now);
+}
+
 /* a step is made, now on each clock: what waits for it counts from here */
 static void port_script_note_made(struct port_script_step *step, double now)
 {
 	step->made = 1;
-	step->made_at[PORT_SCRIPT_SECONDS] = now;
-	step->made_at[PORT_SCRIPT_READS] = (double)port_script_reads;
-	step->made_at[PORT_SCRIPT_TICKS] = port_script_ticks;
-	step->made_at[PORT_SCRIPT_LEVELS] = (double)port_script_levels;
+	port_script_save_clocks(step->made_at, now);
 }
 
-/* a drop (the step at AT, being made): every step of its pad from a line
-   before it that is not made yet is dropped, made with nothing done, but
-   the release of a press whose press was made (it would leave the button
-   down). Its text for the log. The lock is held. */
+/* Run the drop at AT and write its description for the log. Cancel
+   pending steps from earlier lines for this pad. Keep the release of
+   any press that took effect, or the button would stay down. Canceled
+   steps count as completed now without changing the pad. The caller
+   holds the script lock. */
 static void port_script_drop(struct port_script *script, int at, double now, char *text, size_t size)
 {
 	const struct port_script_step *drop = &script->steps[at];
@@ -442,30 +468,28 @@ static void port_script_drop(struct port_script *script, int at, double now, cha
 			count == 1 ? "" : "s", first_line, last_line, kept ? "; a press's release kept" : "");
 }
 
-/* the steps whose time waited for a step just made get it (and the steps
-   that wait on those, when on the same clock) */
+/* Set the times of steps that count from an earlier step. On the same
+   clock, add the offset to the earlier step's scheduled time as soon
+   as it is known. Otherwise wait for that step to finish and add the
+   offset to the time recorded for the new step's clock. */
 static void port_script_resolve(struct port_script *script)
 {
-	int changed = 1, i;
-	while (changed)
+	int i;
+	/* Every anchor precedes its step, so one pass resolves the whole chain. */
+	for (i = port_script_first; i < script->count; i++)
 	{
-		changed = 0;
-		for (i = port_script_first; i < script->count; i++)
-		{
-			struct port_script_step *step = &script->steps[i];
-			const struct port_script_step *before;
-			if (step->resolved || step->wait)
-				continue; /* (a waiting step: port_script_look_waiting) */
-			before = &script->steps[step->anchor];
-			if (before->resolved && before->clock == step->clock)
-				step->at = before->at + step->offset;
-			else if (before->made)
-				step->at = before->made_at[step->clock] + step->offset;
-			else
-				continue;
-			step->resolved = 1;
-			changed = 1;
-		}
+		struct port_script_step *step = &script->steps[i];
+		const struct port_script_step *before;
+		if (step->resolved || step->wait)
+			continue; /* (a waiting step: port_script_look_waiting) */
+		before = &script->steps[step->anchor];
+		if (before->resolved && before->clock == step->clock)
+			step->at = before->at + step->offset;
+		else if (before->made)
+			step->at = before->made_at[step->clock] + step->offset;
+		else
+			continue;
+		step->resolved = 1;
 	}
 }
 
@@ -505,8 +529,8 @@ static int port_script_waits_on(const struct port_script *script, int game)
 	return 0;
 }
 
-/* whether what a waiting step wants is there */
-static int port_script_is_there(const struct port_script_step *step, const struct port_script_front *front,
+/* True if there are enough players or the requested screen is ready with the requested row in focus. */
+static int port_script_wait_satisfied(const struct port_script_step *step, const struct port_script_front *front,
 	int players)
 {
 	if (step->wait == PORT_SCRIPT_WAIT_PLAYERS)
@@ -600,7 +624,7 @@ static void port_script_look_waiting(struct port_script *script)
 			players = port_script_players();
 			looked = 1;
 		}
-		if (port_script_is_there(step, &front, players))
+		if (port_script_wait_satisfied(step, &front, players))
 		{
 			step->at = (double)port_script_reads;
 			step->resolved = 1;
@@ -612,22 +636,6 @@ static void port_script_look_waiting(struct port_script *script)
 		}
 		else
 			port_script_say_waits(step, &front, players, now);
-	}
-}
-
-/* a clock's count now */
-static double port_script_clock_now(int clock, double seconds)
-{
-	switch (clock)
-	{
-	case PORT_SCRIPT_SECONDS:
-		return seconds;
-	case PORT_SCRIPT_READS:
-		return (double)port_script_reads;
-	case PORT_SCRIPT_TICKS:
-		return port_script_ticks;
-	default:
-		return (double)port_script_levels;
 	}
 }
 
@@ -740,10 +748,11 @@ static int port_script_make(struct port_script *script, int at, double now)
 	return sends;
 }
 
-/* the steps of one clock that are due (seconds: their time has come;
-   reads: the game has read the first pad that many times, only just
-   before its read; ticks and levels: the game has run that many, as last
-   looked), a time's steps together as one state. The lock is held. */
+/* Run the steps due on one clock. Send one state per pad for all steps
+   due at the same time. The clocks count seconds elapsed, reads of the
+   first pad, game ticks and levels begun. Use the latest counts for
+   ticks and levels. Run steps timed in reads only just before the game
+   reads the first pad. The caller holds the script lock. */
 static void port_script_make_due(struct port_script *script, int clock, int before_read)
 {
 	int next;
@@ -867,11 +876,11 @@ static void port_script_move_focus(void)
 	memset(&tap, 0, sizeof(tap));
 	tap.action = PORT_SCRIPT_TAP;
 	tap.pad = pad;
+	tap.line = port_script_focus.line;
 	tap.x = 1.0;
 	tap.button = port_script_button(front.row < port_script_focus.row ? "dpad-down" : "dpad-up");
 	port_script_apply(&port_script_pads[pad], &tap);
-	port_script_tapped[pad][tap.button] = port_script_focus.line;
-	port_script_taps_down[pad]++;
+	port_script_count_taps(&tap);
 	port_script_send(pad);
 	fprintf(stderr, "port runtime: gamepad script: %.2f s (line %d): the focus is on row %d of %d: %s tap\n", port_script_now(),
 		port_script_focus.line, front.row, front.rows, port_script_buttons[tap.button].name);
@@ -905,12 +914,10 @@ static void port_script_take_added(struct port_script *script, const char *added
 	const double now = port_script_now();
 	const int before = script->count;
 	long used = 0;
-	int clock;
 	if (port_script_counts_game(script))
 		port_script_game_look();
 	script->previous = -1;
-	for (clock = 0; clock < PORT_SCRIPT_CLOCKS; clock++)
-		script->base[clock] = port_script_clock_now(clock, now);
+	port_script_save_clocks(script->base, now);
 	port_script_take_text(script, port_script_path, added, size, &used, &port_script_lines, 1);
 	port_script_offset += used;
 	__atomic_store_n(&port_script_owned, 1u << PORT_SCRIPT_PORT | script->pads, __ATOMIC_RELEASE);

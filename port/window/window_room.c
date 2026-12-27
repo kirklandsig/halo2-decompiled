@@ -18,6 +18,11 @@
    window need only wait for a save or a session to end.
    HALO2_PORT_WINDOW_CLOSE=now skips that wait.
 
+   Start at port_window_room_step. It handles a pending close first,
+   then checks the address space if the game can continue.
+   port_window_close_waits decides whether a player's close can wait
+   for the next frame.
+
    See docs/closing.md, "When the addresses run out" and "Closed in a campaign
    level". */
 
@@ -445,8 +450,10 @@ void port_window_room_step(double now)
 	}
 	else if (state == PORT_ROOM_SHARED)
 	{
-		/* After releasing the reserve, let multiplayer continue until an
-		   allocation fails or the smaller once-a-second probe fails. */
+		/* End multiplayer on any reported allocation failure, even one
+		   that triggers the release of the reserve on this frame.
+		   Otherwise let play continue while the smaller block still
+		   fits. Check once a second. */
 		if (refused || (now - port_room.asked_at >= 1.0 &&
 			(port_room.asked_at = now, !port_room_fits(port_room.fits / 4 + 1))))
 			port_room_end(now);

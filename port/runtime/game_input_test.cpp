@@ -18,14 +18,7 @@
 #include "globals.h"
 #include "input_gamepads.h"
 
-extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
 extern "C" int __cdecl close(int fd);
-
-/* the game functions this file calls (input_gamepads.cpp) */
-bool input_open_devices(void);
-void input_update_all(void);
-long input_get_gamepad_type(short gamepad_index);
-void input_set_gamepad_rumble(short gamepad_index, word left, word right);
 
 /* what input_gamepads.cpp needs from the rest of the game: the device
    changes go to input_on_gamepad_change (recorded here), the rumble test reads the
@@ -51,16 +44,6 @@ enum
 	ABS_X = 0, ABS_Y = 1, ABS_Z = 2, ABS_HAT0Y = 0x11
 };
 
-static void send_event(int fd, unsigned short type, unsigned short code, long value)
-{
-	host_input_event event;
-	test_fill(&event, 0, sizeof(event));
-	event.type = type;
-	event.code = code;
-	event.value = value;
-	write(fd, &event, sizeof(event));
-}
-
 /* runs the game's input update (input_update_all, once a frame in the
    game) until a condition holds, at most 400 tries */
 #define UPDATE_UNTIL(condition) \
@@ -78,16 +61,13 @@ static void send_event(int fd, unsigned short type, unsigned short code, long va
 /* a gamepad comes; gives the end of its stream that the test writes to */
 static int check_comes()
 {
-	int fds[2];
-	socketpair(HOST_AF_UNIX, HOST_SOCK_STREAM, 0, fds);
-	g_device.fd = fds[0];
-	g_device.other = fds[1];
-	TEST_CHECK("input_gamepads.cpp", "the backend takes a gamepad on port 0", port_evdev_attach(fds[0]) == 0);
+	open_rumble_device();
+	TEST_CHECK("input_gamepads.cpp", "the backend takes a gamepad on port 0", port_evdev_attach(g_device.fd) == 0);
 	UPDATE_UNTIL(input_current_buttons_and_sticks(0) != NULL);
 	TEST_CHECK("input_gamepads.cpp", "input_update_device_changes opens it", input_current_buttons_and_sticks(0) != NULL);
 	TEST_CHECK("input_gamepads.cpp", "and reports the insertion on port 0 (0x1000)", g_changes == 0x1000);
-	TEST_CHECK("input_gamepads.cpp", "a standard gamepad (input_get_gamepad_type gives 1)", input_get_gamepad_type(0) == 1);
-	return fds[1];
+	TEST_CHECK("input_gamepads.cpp", "a standard gamepad (input_get_gamepad_type gives 1)", input_get_gamepad_type(0) == _gamepad_type_standard);
+	return g_device.other;
 }
 
 /* Checks how the game reads button presses, the left stick and the left
@@ -169,10 +149,11 @@ static void check_unplugged(int stream)
 	TEST_CHECK("input_gamepads.cpp", "and reports the removal on port 0 (0x1)", g_changes == 0x1);
 }
 
-/* the keyboard's port and a fourth gamepad: what the game is told of. A
-   change can end the film that the menus begin when left alone
-   (input_on_gamepad_change), so a gamepad that joins the keyboard in a port the
-   game has open must be none */
+/* Checks which device changes the game sees when a fourth gamepad shares
+   the keyboard's port. Joining an open port must cause no change because
+   input_on_gamepad_change can end the film that plays when the menus sit
+   idle. Unplugging the gamepad must report a removal. The next key press
+   must report an insertion. */
 static void check_keyboard_and_four()
 {
 	const unsigned char still[8] = {0, 0, 0, 0, 0, 0, 0, 0};

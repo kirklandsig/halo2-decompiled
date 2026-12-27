@@ -13,12 +13,13 @@
    card, sound device, gamepad and network, the mouse, the keys and the log. The
    port shows and plays the game as the console did, so what changes its picture,
    its sound or its play is no setting of a player's; where a test needs it, it
-   is a variable of the environment, under GROUP_VARIABLES. Four are settings
+   is a variable of the environment, under GROUP_VARIABLES. Five are settings
    all the same, each off until a player asks for it: the wide picture, which the
    console had among its own settings, outside the game; full detail in split
    screen, where the console draws walls more cheaply and leaves some machines
    without their light; aiming with the mouse itself, as the console had no mouse;
-   and, as an experiment, a campaign for three or four on one screen.
+   aiming by tilting a phone, for those who play on its screen; and, as an
+   experiment, a campaign for three or four on one screen.
 
    To add one, add its line here, run settings_test.py --write, and read it in
    the code with port_setting (host_settings.h).
@@ -117,6 +118,15 @@ SETTING("HALO2_PORT_GAMEPAD_SWAP_XY", "0|1", "")
 ROW("lines for a pad of another layout, in the form of SDL's list of game controllers; the same in a file")
 SETTING("HALO2_PORT_GAMEPAD_MAP", "*", "")
 SETTING("HALO2_PORT_GAMEPAD_MAP_FILE", "file", "")
+
+GROUP("Aiming by tilting a phone", "android")
+ROW("on a phone with a gyroscope, `always`: turning the phone turns the view by the same angle, beside touch or a gamepad; `zoomed`: only while the player is zoomed in; `off`: never, and the gyroscope stays off. The app's own page, Settings, goes before these four")
+SETTING("HALO2_PORT_TILT_AIM", "off|always|zoomed", "off")
+ROW("its speed, 0.1 to 10: at `1` the view turns as far as the phone, at `2` twice as far. Zoomed in, that is as much smaller as the picture is magnified")
+SETTING("HALO2_PORT_TILT_AIM_SPEED", "0.1..10.0", "1")
+ROW("`1`: left and right are swapped; the same for up and down. The look inversion in the game's menu does not count here")
+SETTING("HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0|1", "0")
+SETTING("HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "0|1", "0")
 
 GROUP("The campaign on one screen", "runtime")
 ROW("Experimental: `3` or `4` players in a campaign on one screen; `2`: the original game. The levels are made for two. All begin together and come along where a script moves the first two, and the computer's friends know all of them. Where a level has machines for two alone, as in the seventh level's flight, three and four wait until one of the two gets out. No later level was played to its end by more than two")

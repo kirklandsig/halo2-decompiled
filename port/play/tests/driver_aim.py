@@ -43,7 +43,7 @@ def look_rule_turns():
         assert abs(rule.turn(axis, v, *times) - degrees) < 1e-6, (axis, v, times)
     for want in ((90.0, 0.0), (10.0, -6.0), (-3.0, 20.0), (170.0, 10.0), (0.0, -40.0)):
         v, seconds = rule.push(*want, 0.12)
-        for k, got in enumerate(ToyAim.stretched(None, *rule.stick(*v))):
+        for k, got in enumerate(ToyAim.stretched(*rule.stick(*v))):
             turned = math.copysign(rule.turn(k, got, seconds), got)
             # (the hold's threshold is a step in what a push turns: a turn that falls into it goes a tenth too far)
             assert abs(turned - want[k]) < 0.12 * abs(want[k]) + 0.3, (want, v, got, turned)
@@ -60,10 +60,12 @@ def aim_in_a_made_up_fight():
         return [sum(g[k] for g in got) / len(got) for k in (0, 1)]
     aim.FRAMES = -0.5       # (in the made-up fight a step made turns the view in the same frame)
     try:
-        whole, slowed = shares(), shares(slow=0.5)
+        on_target, firing_on_target = shares()
+        slowed_on_target, slowed_firing_on_target = shares(slow=0.5)
     finally:
         aim.FRAMES = frames
-    assert whole[0] > 0.45 and whole[1] > 0.4 and slowed[1] > 0.4, (whole, slowed)
+    assert on_target > 0.45 and firing_on_target > 0.4 and slowed_firing_on_target > 0.4, (
+        [on_target, firing_on_target], [slowed_on_target, slowed_firing_on_target])
 
 
 # ---- on the move
@@ -136,7 +138,7 @@ def no_fire_on_the_move():
         assert not d.moving(106, ORIGIN) and not sent, (state, sent)
     for name in levels.NO_PASSING_SHOTS:
         d, sent = on_the_move(level=7, goal=level7.GOALS.index(name), actors=[Actor(3, 60, 4, (0.0, 4.0, 0.0), 2, 2.0)])
-        assert d.goals[d.s["goal"]] == name and not d.moving(106, ORIGIN) and not sent, (name, sent)
+        assert d.goal == name and not d.moving(106, ORIGIN) and not sent, (name, sent)
         d.s["goal"] = level7.GOALS.index(4030)
         assert d.moving(106, ORIGIN) and sent, name
 
@@ -186,7 +188,8 @@ def trigger_pulled_or_held():
         downs, was = [], "up"
         for tick in range(100, 200):
             now = line.get(tick, was)
-            downs += [tick] if now == "down" != was else []
+            if now == "down" and was != "down":
+                downs.append(tick)
             was = now
         assert d.single() == bool(pull) and downs == list(range(100, 200, pull or 100)), (pull, downs)
         assert not pull or line[100 + pull - shooting.PULL_UP] == "up", line

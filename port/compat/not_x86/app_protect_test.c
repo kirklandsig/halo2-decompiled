@@ -19,16 +19,23 @@ static void changed(void *start, size_t size, unsigned long protection)
 
 int main(void)
 {
-	assert(sysconf(_SC_PAGESIZE) == 16384);
-	volatile char *base = mmap(NULL, 49152, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	enum
+	{
+		host_page_size = 16384,
+		range_offset = 4096,
+		range_length = 2 * host_page_size,
+		mapping_size = 3 * host_page_size
+	};
+	assert(sysconf(_SC_PAGESIZE) == host_page_size);
+	volatile char *base = mmap(NULL, mapping_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	assert(base != MAP_FAILED);
 	port_host_physical_protect_call(changed);
-	XPhysicalProtect((void *)(base + 4096), 32768, PAGE_READONLY);
-	assert(reported == base && length == 49152);
-	base[4095] = 1;
-	base[36864] = 2;
-	XPhysicalProtect((void *)(base + 4096), 32768, PAGE_READWRITE);
-	base[16384] = 3;
+	XPhysicalProtect((void *)(base + range_offset), range_length, PAGE_READONLY);
+	assert(reported == base && length == mapping_size);
+	base[range_offset - 1] = 1;
+	base[range_offset + range_length] = 2;
+	XPhysicalProtect((void *)(base + range_offset), range_length, PAGE_READWRITE);
+	base[host_page_size] = 3;
 	puts("PASS writable neighbours on 16 KB pages");
 	return 0;
 }

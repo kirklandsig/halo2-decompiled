@@ -1,4 +1,8 @@
-"""--windows-run: the Windows program under Wine, and how it ended."""
+"""Run the Windows program under Wine and report how it ends.
+
+Start at run_windows_program(). WindowsRun.link_with_stand_ins() builds the program,
+go() runs it, and report() writes the log and summarizes the results.
+"""
 
 import os
 import shutil
@@ -77,6 +81,9 @@ def windows_end_kind(missing, crashed, interrupted, waited_out, status, said_sti
     return "exit"
 
 
+WINDOWS_GLOBAL_TYPES = "DBRGSCV"    # nm letters for data, including common and weak variables
+
+
 def missing_kinds(windows, library):
     """([(mangled, plain, group)] of the functions a program lacks, [(mangled, bytes)] of its globals), imports left out.
     Their Linux objects tell them apart and give their sizes where known."""
@@ -88,11 +95,14 @@ def missing_kinds(windows, library):
                 sizes[name] = max(sizes.get(name, 0), size or 0)
     functions, variables = [], []
     for row, libraries in windows.rows:
-        name = windows_elf_name(row.mangled)
         if library not in libraries or row.mangled.startswith("__imp_"):
             continue
-        if kinds[name] in "DBRGSCV" if name in kinds else \
-                row.mangled.startswith("?") and (MS_DATA_RE.match(row.mangled) or "(" not in row.name):
+        name = windows_elf_name(row.mangled)
+        if name in kinds:
+            is_global = kinds[name] in WINDOWS_GLOBAL_TYPES
+        else:
+            is_global = row.mangled.startswith("?") and (MS_DATA_RE.match(row.mangled) or "(" not in row.name)
+        if is_global:
             variables.append((row.mangled, max(16, sizes.get(name) or WINDOWS_GLOBAL_DEFAULT_SIZE)))
         else:
             functions.append((row.mangled, row.name, row.group))
@@ -236,7 +246,7 @@ class WindowsRun:
         self.both = self.text + self.errors
 
     def write_log(self):
-        """windows/run.log; returns its words for the streams it cut."""
+        """Write windows/run.log and return a description of the streams cut short, or an empty string if all fit."""
         first = "%s under Wine%s, %.1f s, exit %s" % (self.program.name, self.where, self.took, self.status)
         if self.desktop:
             first += " (the program's status %s; Wine's explorer exit %s)" % (
@@ -356,7 +366,8 @@ class WindowsRun:
         self.notes.append(words)
 
     def say_drives(self):
-        """What the run left in the console's drives; what it made there then goes, with the picture."""
+        """Report what the run leaves in the console's drives.
+        Remove the files it creates and the picture unless --keep-run-files is set."""
         drives = drive_summary(self.root) or "none"
         self.row("drives", "", drives, self.root_shown)
         self.notes.append("the drives after the run (%s): %s" % (self.root_shown, drives))

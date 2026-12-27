@@ -67,7 +67,9 @@ static struct
    let go while a message is handled */
 static void run_sent(void);
 
-/* the first posted message from FIRST to LAST (both 0: any), with the lock held */
+/* Copies the first posted message in the range FIRST through LAST and returns 1.
+   Returns 0 if none matches. Two zeros match any message. The message stays in
+   the queue unless REMOVE is nonzero. The caller holds the queue lock. */
 static int take_posted(struct port_system_message *message, uint32_t first, uint32_t last, int remove)
 {
 	int i;

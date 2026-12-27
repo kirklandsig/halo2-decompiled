@@ -11,6 +11,8 @@
    with room to spare in a 32-bit address space. */
 enum {
 	film_header_bytes = 44,
+	film_track_entry_bytes = 4,
+	film_track_tables = 3,
 	film_most_frames = 1000000,
 	film_most_width = 7680,
 	film_most_height = 4800,
@@ -72,8 +74,8 @@ static size_t film_file_index_bytes(const struct film_file *file)
    Returns 0 on failure and sets *why to the reason. */
 static int film_read_header(struct film_file *file, const char **why)
 {
-	uint8_t header[film_header_bytes], track[4];
-	uint32_t revision, extra;
+	uint8_t header[film_header_bytes], track[film_track_entry_bytes];
+	uint32_t revision, extra, table_bytes;
 	long size;
 	*why = "the file is not a film of a kind the port plays";
 	if (fseek(file->pictures, 0, SEEK_END) != 0 || (size = ftell(file->pictures)) < film_header_bytes ||
@@ -98,11 +100,12 @@ static int film_read_header(struct film_file *file, const char **why)
 		file->rate / file->rate_divisor > film_most_rate || file->rate_divisor / file->rate > 1 ||
 		file->tracks > film_most_tracks)
 		return 0;
-	file->index_at = film_header_bytes + extra + file->tracks * 12;
+	table_bytes = file->tracks * film_track_entry_bytes;
+	file->index_at = film_header_bytes + extra + film_track_tables * table_bytes;
 	if ((uint64_t)file->index_at + film_file_index_bytes(file) > file->size)
 		return 0;
 	if (file->tracks) {
-		if (!film_read(file->pictures, film_header_bytes + extra + file->tracks * 4, track, 4))
+		if (!film_read(file->pictures, film_header_bytes + extra + table_bytes, track, sizeof(track)))
 			return 0;
 		file->track_rate = (uint32_t)track[0] | ((uint32_t)track[1] << 8);
 		file->track_flags = (uint32_t)track[2] | ((uint32_t)track[3] << 8);
@@ -132,7 +135,9 @@ static int film_file_open(struct film_file *file, const char *name, const char *
 	return 0;
 }
 
-/* Reads the frame index into buffer and counts the complete frames, even in a truncated film.
+/* Reads the frame index into buffer and counts the complete frames.
+   Returns 1 if the index passes all checks and at least one frame is complete.
+   The rest of the film may be cut off. On failure, returns 0 and sets *why.
    The caller keeps film_file_index_bytes(file) bytes for the film's lifetime, including the final end offset.
    The reader clears the low flag bit before comparing offsets. */
 static int film_file_read_index(struct film_file *file, uint32_t *buffer, const char **why)

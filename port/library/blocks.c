@@ -241,11 +241,15 @@ static int read_stored(struct reader *reader, struct s_block_state *block, struc
 }
 
 /* Builds the literal and distance trees from a dynamic block's header.
-   A third tree decodes their code widths. Its symbols give a width directly,
-   repeat the previous width or supply a run of zeros. */
+   A third tree decodes their code widths. Symbols 0 through 15 give a
+   width directly. Symbol 16 repeats the previous width 3 to 6 times.
+   Symbol 17 supplies 3 to 10 zeros and symbol 18 supplies 11 to 138 zeros. */
 static int read_trees(struct reader *reader, struct s_block_state *block, struct s_inflate_stream *stream)
 {
-	static const byte order[] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+	enum { repeat_width = 16, short_zero_run = 17, long_zero_run = 18 };
+	static const byte order[] = {
+		repeat_width, short_zero_run, long_zero_run, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15
+	};
 	if (reader->step == dynamic_counts) {
 		if (!fill_bits(block, stream, 14))
 			return 0;
@@ -254,7 +258,7 @@ static int read_trees(struct reader *reader, struct s_block_state *block, struct
 		reader->width_count = 4 + take_bits(block, 4);
 		if (reader->literal_count > last_length + 1)
 			return invalid_block;
-		memset(reader->widths, 0, 19);
+		memset(reader->widths, 0, sizeof(order));
 		reader->index = 0;
 		reader->step = code_lengths;
 	}
@@ -264,7 +268,7 @@ static int read_trees(struct reader *reader, struct s_block_state *block, struct
 				return 0;
 			reader->widths[order[reader->index++]] = take_bits(block, 3);
 		}
-		if (!make_tree(&reader->width_codes, reader->widths, 19, 0))
+		if (!make_tree(&reader->width_codes, reader->widths, sizeof(order), 0))
 			return invalid_block;
 		reader->index = 0;
 		reader->step = alphabet;
@@ -274,15 +278,15 @@ static int read_trees(struct reader *reader, struct s_block_state *block, struct
 			int symbol = read_symbol(block, stream, &reader->width_codes);
 			if (symbol == need_input)
 				return 0;
-			if (symbol < 0 || (symbol == 16 && !reader->index))
+			if (symbol < 0 || (symbol == repeat_width && !reader->index))
 				return invalid_block;
-			if (symbol < 16) {
+			if (symbol < repeat_width) {
 				reader->widths[reader->index++] = symbol;
 				continue;
 			}
-			reader->value = symbol == 16 ? reader->widths[reader->index - 1] : 0;
-			reader->length = symbol == 18 ? 11 : 3;
-			reader->extra = symbol == 18 ? 7 : symbol == 17 ? 3 : 2;
+			reader->value = symbol == repeat_width ? reader->widths[reader->index - 1] : 0;
+			reader->length = symbol == long_zero_run ? 11 : 3;
+			reader->extra = symbol == long_zero_run ? 7 : symbol == short_zero_run ? 3 : 2;
 			reader->step = repeat_length;
 		}
 		if (!fill_bits(block, stream, reader->extra))

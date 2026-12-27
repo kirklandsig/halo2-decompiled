@@ -58,7 +58,8 @@ def side_by_side(names, most):
     fork, waiting, going, outcomes = multiprocessing.get_context("fork"), list(names), [], []
     while waiting or going:
         while waiting and len(going) < most:
-            going.append(fork.Process(target=run_check, args=(waiting[0],), name=waiting.pop(0)))
+            name = waiting.pop(0)
+            going.append(fork.Process(target=run_check, args=(name,), name=name))
             going[-1].start()
         connection.wait([p.sentinel for p in going])
         for p in [p for p in going if p.exitcode is not None]:

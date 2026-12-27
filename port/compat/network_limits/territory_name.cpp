@@ -5,7 +5,7 @@
 #include "../../../src/hill_and_territories.cpp"
 #include "limits.h"
 
-enum { NAMES = 9, ROOM = 64 };
+enum { TERRITORY_STRING_LIST_INDEX = 9, ROOM = 64 };
 
 s_loaded_scenario *g_scenario;
 s_tag_instance *g_tag_instances;
@@ -22,12 +22,14 @@ void __fastcall localized_text_copy(long, long, word *buffer)
 /* The number of letters that the name of a territory has. */
 static long letters_of(short territory)
 {
+	static const wchar_t token[] = L"#territory_name";
 	static c_territories_game_engine engine;
 	static s_event event;
 	static word text[ROOM];
 
 	event.territory_index = territory;
-	return engine.c_territories_game_engine::get_event_token_text((long)L"#territory_name", 15, (long)&event, (long)text, ROOM);
+	return engine.c_territories_game_engine::get_event_token_text(
+		(long)token, NUMBEROF(token) - 1, (long)&event, (long)text, ROOM);
 }
 
 static void port_test(void)
@@ -36,13 +38,14 @@ static void port_test(void)
 	bool all_named = true;
 
 	g_scenario = &scenario;
-	scenario.territory_string_list_index = NAMES;
-	for (short i = 0; i < 8; i++)
+	scenario.territory_string_list_index = TERRITORY_STRING_LIST_INDEX;
+	for (short i = 0; i < k_maximum_territories; i++)
 		all_named = all_named && letters_of(i) == 1;
-	limit_check(all_named && looked_up == 8, "each of the eight territories has a name");
+	limit_check(all_named && looked_up == k_maximum_territories, "each of the eight territories has a name");
 	limit_check(letters_of(NONE) == 0, "no territory has none");
 	looked_up = 0;
-	for (short i = 8; i < 15; i++)
+	/* The message stores the index plus one in four bits, so the last possible index is 14. */
+	for (short i = k_maximum_territories; i < 15; i++)
 		letters_of(i);
 	limit_check(looked_up == 0, "nobody looks for the name of a ninth one");
 }

@@ -20,6 +20,7 @@
 static unsigned long long test_run_pixels, test_groups;  /* pixels in runs and groups the other way (graphics_raster.c's PORT_TEST_STILL) */
 #define PORT_TEST_STILL(count, pixels) __atomic_add_fetch((count), (pixels), __ATOMIC_RELAXED)
 #include "../../graphics/graphics_raster.c"
+#include "../../graphics/graphics_plan.h"
 #include "test_random.h"
 #include "test_target.h"
 
@@ -30,7 +31,6 @@ static unsigned long long test_run_pixels, test_groups;  /* pixels in runs and g
 #define TEST_TEXTURES 6
 #define TEST_DRAWS 40
 #define TEST_TRIANGLES 24
-#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_texel_reads.c) */
 
 struct test_draw
 {
@@ -52,62 +52,89 @@ static float test_level(void)
 	return kind == 0 ? 0.0f : kind == 1 ? 1.0f : (float)test_next(256) / 255.0f;
 }
 
-static void test_make_draw(struct test_draw *d)
+enum test_program { TEST_TEXTURED, TEST_FOG, TEST_COLOUR_ONLY, TEST_BOTH_COLOURS, TEST_PROGRAM_COUNT };
+enum test_variation { TEST_UNIFORM, TEST_VARY_DEPTH, TEST_VARY_FOG, TEST_VARY_COLOUR, TEST_VARY_SPECULAR, TEST_VARIATIONS };
+
+/* Choose the final colour calculation and its constant. */
+static inline __attribute__((always_inline)) void test_make_program(struct port_pixel_state *p, enum test_program program)
 {
-	static DWORD const factors[] = { 0, 1, 0x300, 0x301, 0x302, 0x303, 0x302, 0x303, 0x304, 0x305, 0x306, 0x307, 0x308, 0x8001,
-		0x8002, 0x8003, 0x8004 };
-	static DWORD const operations[] = { 0x8006, 0x8006, 0x8006, 0x8006, 0x8007, 0x8008, 0x800a, 0x800b };
-	static DWORD const masks[] = { 0xffffffffu, 0xffffffffu, 0xffffffffu, 0x00ffffffu, 0xff000000u, 0x0000ff00u };
-	static int const roundings[] = { FE_TONEAREST, FE_TONEAREST, FE_TONEAREST, FE_TOWARDZERO, FE_UPWARD, FE_DOWNWARD };
-	struct port_pixel_state *p = &d->pixel;
-	struct port_sampler *s = &p->samplers[0];
-	unsigned k, i, part, uneven = test_next(5), program = test_next(4);
-	memset(d, 0, sizeof(*d));
+	/* The first colour times the texel, the fog blend, the first colour alone, or both colours. */
+	static DWORD const inputs[] = { 0x08040001, 0x13080300, 0x00000004, 0x05040800 };
 	p->on = p->program = 1;
 	p->definition.PSCombinerCount = 1;
-	p->fog = program == 1;
-	/* the first colour and the texel; with fog; the first colour alone; both colours */
-	p->definition.PSFinalCombinerInputsABCD = program == 1 ? 0x13080300 : program == 2 ? 0x00000004 : program == 3 ? 0x05040800 :
-		0x08040001;
-	p->definition.PSFinalCombinerInputsEFG = program == 2 ? 0x00001400 : 0x00001800;
+	p->fog = program == TEST_FOG;
+	p->definition.PSFinalCombinerInputsABCD = inputs[program];
+	p->definition.PSFinalCombinerInputsEFG = program == TEST_COLOUR_ONLY ? 0x00001400 : 0x00001800;
 	p->final_constants[0] = test_next(3) ? 0 : test_next(1u << 24);
 	p->counts = &test_counts;
+}
+
+/* Choose the blend and the alpha and depth tests, favouring addition and source alpha. */
+static inline __attribute__((always_inline)) void test_choose_states(struct port_pixel_state *p)
+{
+	enum
+	{
+		TEST_BLEND_ZERO = 0, TEST_BLEND_SRCCOLOR = 0x300, TEST_BLEND_INVSRCCOLOR = 0x301,
+		TEST_BLEND_DESTALPHA = 0x304, TEST_BLEND_INVDESTALPHA, TEST_BLEND_DESTCOLOR, TEST_BLEND_INVDESTCOLOR,
+		TEST_BLEND_SRCALPHASAT, TEST_BLEND_INVCONSTANTCOLOR = 0x8002,
+		TEST_BLEND_MIN = 0x8007, TEST_BLEND_MAX, TEST_BLEND_SUBTRACT = 0x800a, TEST_BLEND_REVSUBTRACT,
+		TEST_CMP_NEVER = 0x200
+	};
+	static DWORD const factors[] = {
+		TEST_BLEND_ZERO, D3DBLEND_ONE, TEST_BLEND_SRCCOLOR, TEST_BLEND_INVSRCCOLOR,
+		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA,
+		TEST_BLEND_DESTALPHA, TEST_BLEND_INVDESTALPHA, TEST_BLEND_DESTCOLOR, TEST_BLEND_INVDESTCOLOR,
+		TEST_BLEND_SRCALPHASAT, D3DBLEND_CONSTANTCOLOR, TEST_BLEND_INVCONSTANTCOLOR,
+		D3DBLEND_CONSTANTALPHA, D3DBLEND_INVCONSTANTALPHA };
+	static DWORD const operations[] = {
+		D3DBLENDOP_ADD, D3DBLENDOP_ADD, D3DBLENDOP_ADD, D3DBLENDOP_ADD,
+		TEST_BLEND_MIN, TEST_BLEND_MAX, TEST_BLEND_SUBTRACT, TEST_BLEND_REVSUBTRACT };
 	p->blend = test_next(4) != 0;
-	p->source_factor = factors[test_next(sizeof(factors) / 4)];
-	p->destination_factor = factors[test_next(sizeof(factors) / 4)];
-	p->operation = operations[test_next(sizeof(operations) / 4)];
+	p->source_factor = factors[test_next(sizeof(factors) / sizeof(factors[0]))];
+	p->destination_factor = factors[test_next(sizeof(factors) / sizeof(factors[0]))];
+	p->operation = operations[test_next(sizeof(operations) / sizeof(operations[0]))];
 	p->blend_color = test_next(1u << 30) * 4u;
 	if (test_next(6) == 0)
 	{
 		p->alpha_test = 1;
-		p->alpha_function = 0x200 + test_next(8);
+		p->alpha_function = TEST_CMP_NEVER + test_next(8);
 		p->alpha_reference = test_next(256);
 	}
-	p->depth = test_next(5) ? 0 : 2;
-	p->depth_function = 0x203;
+	p->depth = test_next(5) ? 0 : D3DZB_USEW;
+	p->depth_function = D3DCMP_LESSEQUAL;
 	p->writes_depth = test_next(2);
 	test_near_and_far(p);
-	p->kill = program != 2 && test_next(8) == 0;
+}
+
+/* Pick a texture and enable its sampler only for programs that read it. */
+static inline __attribute__((always_inline)) void test_set_texture(struct test_draw *d, enum test_program program)
+{
+	struct port_pixel_state *p = &d->pixel;
+	struct port_sampler *s = &p->samplers[0];
+	p->kill = program != TEST_COLOUR_ONLY && test_next(8) == 0;
 	d->texture = (int)test_next(TEST_TEXTURES);
-	if (program != 2)
+	if (program != TEST_COLOUR_ONLY)
 	{
 		p->texture_modes[0] = 1;
 		s->on = 1;
-		s->kind = TEST_KIND;
+		s->kind = PORT_TEXEL_ARGB8888;
 		s->bits = (BYTE *)test_texels[d->texture];
-		s->format = 6;
+		s->format = D3DFMT_A8R8G8B8;
 		s->swizzled = 1;   /* (a texture whose levels can be kept worked out and checked for one color) */
-		s->address_u = s->address_v = 1;
-		s->mag_filter = s->min_filter = 1 + test_next(2);
+		s->address_u = s->address_v = D3DTADDRESS_WRAP;
+		s->mag_filter = s->min_filter = D3DTEXF_POINT + test_next(2);
 		s->mip_levels = s->depth = 1;
 		s->width = s->height = TEST_TEXELS;
 		s->bytes = 4;
 		test_levels_in_memory(s, 4);
 	}
-	d->mask = masks[test_next(6)];
-	d->fog_word = test_next(1u << 24);
-	d->rounding = roundings[test_next(6)];
-	d->holes = test_next(8) == 0;
+}
+
+/* Make pairs of triangles that may vary in depth, fog or either corner colour. */
+static inline __attribute__((always_inline)) void test_make_triangle_pairs(struct test_draw *d,
+	enum test_variation variation)
+{
+	unsigned k, i, part;
 	d->count = 2 * (1 + test_next(TEST_TRIANGLES / 2));
 	for (k = 0; k < d->count; k += 2)
 	{
@@ -124,19 +151,37 @@ static void test_make_draw(struct test_draw *d)
 			unsigned corner = i < 3 ? i : i == 3 ? 0 : i - 2, at = i % 3, right = corner == 1 || corner == 2, low = corner >= 2;
 			t->x[at] = x + (right ? wide : 0.0f) + (low ? lean : 0.0f);
 			t->y[at] = y + (low ? high : 0.0f);
-			t->w[at] = uneven == 1 && right ? far * 1.5f : far;
+			t->w[at] = variation == TEST_VARY_DEPTH && right ? far * 1.5f : far;
 			t->z[at] = far;
-			t->fog[at] = uneven == 2 && low ? fog * 0.5f : fog;
+			t->fog[at] = variation == TEST_VARY_FOG && low ? fog * 0.5f : fog;
 			for (part = 0; part < 4; part++)
 			{
-				t->color[at][part] = uneven == 3 && corner == 2 ? color[1][part] : color[0][part];
-				t->specular[at][part] = uneven == 4 && corner == 1 ? color[0][part] : color[1][part];
+				t->color[at][part] = variation == TEST_VARY_COLOUR && corner == 2 ? color[1][part] : color[0][part];
+				t->specular[at][part] = variation == TEST_VARY_SPECULAR && corner == 1 ? color[0][part] : color[1][part];
 			}
 			t->texture[at][0][0] = right ? 7.0f : -2.0f;
 			t->texture[at][0][1] = low ? 5.0f : 0.5f;
 			t->texture[at][0][3] = 1.0f;
 		}
 	}
+}
+
+/* Build a random draw, choosing one variation for all its triangle pairs. */
+static void test_make_draw(struct test_draw *d)
+{
+	static DWORD const masks[] = { 0xffffffffu, 0xffffffffu, 0xffffffffu, 0x00ffffffu, 0xff000000u, 0x0000ff00u };
+	static int const roundings[] = { FE_TONEAREST, FE_TONEAREST, FE_TONEAREST, FE_TOWARDZERO, FE_UPWARD, FE_DOWNWARD };
+	enum test_variation variation = (enum test_variation)test_next(TEST_VARIATIONS);
+	enum test_program program = (enum test_program)test_next(TEST_PROGRAM_COUNT);
+	memset(d, 0, sizeof(*d));
+	test_make_program(&d->pixel, program);
+	test_choose_states(&d->pixel);
+	test_set_texture(d, program);
+	d->mask = masks[test_next(6)];
+	d->fog_word = test_next(1u << 24);
+	d->rounding = roundings[test_next(6)];
+	d->holes = test_next(8) == 0;
+	test_make_triangle_pairs(d, variation);
 }
 
 static void test_scene(int still, DWORD words[2][TEST_WORDS])
@@ -164,7 +209,7 @@ static void test_scene(int still, DWORD words[2][TEST_WORDS])
 
 int main(int argc, char **argv)
 {
-	unsigned scenes = test_count_of(argc, argv, 200), s, k;
+	unsigned scenes = test_count_of(argc, argv, 200), s, k, buffer;
 	unsigned long long wrong = 0, sum = TEST_SUM;
 	for (k = 0; k < TEST_TEXTURES; k++)
 		for (s = 0; s < TEST_TEXELS * TEST_TEXELS; s++)
@@ -185,8 +230,9 @@ int main(int argc, char **argv)
 		test_scene(1, test_after[1]);
 		if (memcmp(test_after[0], test_after[1], sizeof(test_after[0])) != 0 && wrong++ < 5)
 			fprintf(stderr, "one_colour: scene %u differs with one colour a triangle\n", s);
-		for (k = 0; k < 2 * TEST_WORDS; k++)
-			sum = test_sum(sum, test_after[1][0][k]);
+		for (buffer = 0; buffer < 2; buffer++)
+			for (k = 0; k < TEST_WORDS; k++)
+				sum = test_sum(sum, test_after[1][buffer][k]);
 	}
 	printf("one_colour: %u scenes, %u draws, %llu pixels written in runs, %llu groups another way, sum %016llx, %llu wrong\n", scenes,
 		scenes * TEST_DRAWS, test_run_pixels, test_groups, sum, wrong);

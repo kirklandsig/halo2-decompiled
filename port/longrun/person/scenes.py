@@ -4,6 +4,7 @@ import os
 import signal
 import struct
 
+from person.body import POOL_DATA, POOL_HIGH_WATER
 from person.hands import GaveUp
 
 # (global pointer, byte offset, value) from cutscene_begin in src/cutscene_begin_end.cpp
@@ -21,7 +22,9 @@ SCENE_BEGINS = (
 OWN_LEVEL, OWN_FIRST, OWN_MIDDLE, OWN_TRIGGER, OWN_VOLUME = 6, 377, 391, 296, 53
 THREADS, THREAD_NOW, SCENARIO, STRUCTURE = \
     "g_hs_threads", "g_hs_running_thread_index", "g_scenario", "g_scenario_loaded_structure"
-THREAD_SIZE, THREAD_SCRIPT, THREAD_STACK = 0x418, 0x4, 0x18        # include/hs_scheduler.h: s_hs_thread
+# include/hs_scheduler.h, k_maximum_hs_threads and s_hs_thread
+MAX_THREADS, THREAD_SIZE = 0x140, 0x418
+THREAD_FLAGS, THREAD_SCRIPT, THREAD_STACK = 0x3, 0x4, 0x18
 VOLUMES, VOLUME_SIZE, VOLUME_PLACE = 0x10c, 0x44, 0x24             # a volume's corner, then its extents
 # The game image must contain all these symbols.
 NAMES = (THREADS, THREAD_NOW, SCENARIO, STRUCTURE) + tuple(name for name, _, _ in SCENE_BEGINS)
@@ -32,8 +35,8 @@ class Scenes:
         """The address of the script's thread, or None."""
         m = self.game.memory
         pool = m.word(m.at(THREADS))
-        count, data = m.word(pool + 0x38, "<i"), m.word(pool + 0x44)          # (s_record_pool)
-        for i in range(max(0, min(count, 0x140))):
+        count, data = m.word(pool + POOL_HIGH_WATER, "<i"), m.word(pool + POOL_DATA)
+        for i in range(min(count, MAX_THREADS)):
             at = data + i * THREAD_SIZE
             if m.word(at, "<H") and m.word(at + THREAD_SCRIPT, "<i") == script:
                 return at
@@ -48,8 +51,9 @@ class Scenes:
             thread = self.thread_of(first)
             if not thread or m.word(m.at(THREAD_NOW), "<i") != -1:
                 return False
+            # Clear sleep_until and saved_sleep_until and point frame at the bottom of the stack.
             m.poke(thread + THREAD_SCRIPT, struct.pack("<iiiI", other, 0, 0, thread + THREAD_STACK))
-            m.poke(thread + 3, b"\0")
+            m.poke(thread + THREAD_FLAGS, b"\0")
             return True
         finally:
             os.kill(m.pid, signal.SIGCONT)

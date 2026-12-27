@@ -43,7 +43,6 @@ case $target in
         tools="${prefix}gcc ${prefix}ar ${prefix}nm ${prefix}strip ${prefix}dlltool ${prefix}windres ${prefix}objdump"
         ;;
     linux)
-        prefix=
         tools="gcc ar nm strip"
         ;;
     android)

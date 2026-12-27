@@ -3,6 +3,13 @@ from measures.game import TEAMS_MOST, read_game
 from measures.layout import TICKS
 from runner.facts import VARIANT_ENGINE
 
+SUICIDE_WINDOW = 90         # ticks between the report and the death, in either order
+
+
+def matches_suicide(death, player, tick):
+    """Return True if the report is for the same player and close enough to the observed death."""
+    return death["player"] == player and abs(death["tick"] - tick) < SUICIDE_WINDOW
+
 
 class GamesSeen:
     """The games of one run, as look() found them, the newest last: what the verdicts on a game's end and on its
@@ -41,7 +48,8 @@ class GamesSeen:
             self.now["alive"].append([tick, got["round"], sides])
         hills = self.now["hills"]
         if got["going"] == 1 and (not hills or hills[-1][:2] != [got["round"], got["hill"][0]]):
-            # (the tick it came, from what is left of its time)
+            # Save the tick when we first see this hill and its remaining ticks.
+            # judge_hills in endings.py uses both to find when the hill appeared.
             hills.append([got["round"], got["hill"][0], tick, got["hill"][1]])
         if got["finish"] and self.now["finish"] is None:
             self.now["finish"] = tick
@@ -101,10 +109,12 @@ class GamesSeen:
                 waiting[i]["asked"] = p["wait"] + tick - waiting[i]["tick"]
             elif before and before["unit"] != -1 and p["unit"] == -1 and got["going"] == 1:
                 died = tick if got["guest"] else got["began"] + p["died"]
-                self.now["deaths"].append({
+                death = {
                     "player": i, "team": p["team"], "tick": died, "round": got["round"], "lives": p["lives"],
                     "back": None, "asked": p["wait"] + tick - died if p["wait"] > 0 else None, "owes": before["owes"],
-                    "own": any(o[0] == i and abs(o[1] - died) < 90 for o in self.own)})
+                }
+                death["own"] = any(matches_suicide(death, player, reported) for player, reported in self.own)
+                self.now["deaths"].append(death)
             elif i in waiting:
                 waiting[i]["lives"] = p["lives"]
 
@@ -112,5 +122,5 @@ class GamesSeen:
         """The runner had PLAYER end its own life at about TICK."""
         self.own.append((player, tick))
         for d in self.games[-1]["deaths"] if self.games else []:
-            if d["player"] == player and abs(d["tick"] - tick) < 90:
+            if matches_suicide(d, player, tick):
                 d["own"] = True

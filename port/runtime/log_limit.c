@@ -1,8 +1,9 @@
 /* port/runtime/log_limit.c: keeps the game's own log below a length. A thread
    looks at it once a second, also while the game hangs, and past the limit
    takes the middle out, in place: the first lines (what the game began with)
-   and the last ones (how it ended) stay. The report of a crash waits for a cut
-   that is under way and lets no other begin. */
+   and the last ones (how it ended) stay. Before reporting a crash, the
+   program prevents new cuts and waits up to two seconds for a cut
+   already in progress. */
 #ifdef _WIN32
 #include "host_windows.h"
 #else
@@ -37,9 +38,10 @@ static int port_log_file = 2, port_log_reads = 2; /* the log to write, and to re
 static long long port_log_most;
 static int port_log_busy, port_log_settled;
 
-/* one at a time: the cut, and the lines' way from the memory to the log. 0
-   when it is another's for longer than this; no lock of the C library's,
-   since the crash's handler comes here */
+/* Tries to take the lock shared by the log trimmer and the code that moves
+   the log from memory to a file. Returns 1 with the lock held or 0 if the
+   wait reaches the limit in milliseconds. Release it with port_log_give.
+   The crash handler calls this function, so it avoids C library locks. */
 int port_log_take(int milliseconds)
 {
 	/* by the clock and not by the turns: a moment may take 16 ms on Windows */
@@ -84,8 +86,10 @@ static void port_log_lines_free(void)
 #endif
 }
 
-/* how much of the log's beginning stays: whole lines, PORT_LOG_PART bytes at
-   the most, the same ones from the first cut on. 0 when it cannot be read */
+/* Returns the number of bytes to keep at the start of the log, or 0 if
+   the first block cannot be read. Keeps whole lines up to PORT_LOG_PART
+   bytes. If no newline fits, keeps the entire block. Every later cut
+   keeps the same beginning. */
 static long long port_log_beginning(char *part)
 {
 	static long long kept;
@@ -150,7 +154,7 @@ static void port_log_cut(void)
 		lseek(port_log_file, beginning, SEEK_SET) == beginning)
 	{
 		const char *line_end = (const char *)memchr(last, '\n', PORT_LOG_PART);
-		const size_t from = line_end ? (size_t)(line_end + 1 - last) : 0; /* whole lines here too */
+		const size_t from = line_end ? (size_t)(line_end + 1 - last) : 0; /* Skip through the first newline. Keep the whole block if there is none. */
 		const long long omitted = left_out + status.st_size - PORT_LOG_PART + (long long)from - beginning;
 		char words[PORT_LOG_WORDS];
 		const int length = snprintf(words, sizeof(words), "port runtime: the log had grown past %lld MB: %lld KB of lines are "

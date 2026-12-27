@@ -15,30 +15,33 @@ static void port_test(void)
 		{ { 32151, 2838, 7500 }, { 0x42c43d78, 0x425d495c, 0x40eae712 } },
 		{ { 27609, 33160, 23439 }, { 0x42a88461, 0x44219934, 0x41b78788 } }
 	};
-	static __m128 port_sweep[sizeof(c_havok_axis_sweep) / 16 + 1];
+	alignas(c_havok_axis_sweep) static byte port_sweep[sizeof(c_havok_axis_sweep)];
 	c_havok_axis_sweep *sweep = (c_havok_axis_sweep *)port_sweep;
-	static s_havok_sweep_endpoint ends[3][2];
-	s_havok_sweep_box element;
+	static s_havok_sweep_endpoint ends[k_havok_sweep_axis_count][2];
+	s_havok_sweep_box element = {};
 	s_havok_bounds bounds;
+	int const rows = NUMBEROF(boxes);
 	int wrong = 0;
 
 	sweep->scale.m128_f32[0] = 327.67f;
 	sweep->scale.m128_f32[1] = 51.3f;
 	sweep->scale.m128_f32[2] = 1021.7f;
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < k_havok_sweep_axis_count; i++)
 		sweep->axes[i].data = ends[i];
-	/* The slots are lower y, lower z, upper y, upper z, lower x and upper x. */
-	for (int i = 0; i < 6; i++)
-		element.slots[i] = i == 2 || i == 3 || i == 5;
+	/* Lower slots select endpoint zero. */
+	element.slots[_havok_sweep_slot_upper_x] = 1;
+	element.slots[_havok_sweep_slot_upper_y] = 1;
+	element.slots[_havok_sweep_slot_upper_z] = 1;
 
 	/* Give both endpoints the same value so both corners must match the same result. */
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < rows; i++)
 	{
-		for (int j = 0; j < 3; j++)
+		for (int j = 0; j < k_havok_sweep_axis_count; j++)
 			ends[j][0].value = ends[j][1].value = boxes[i].place[j];
 		sweep->havok_sweep_get_box_bounds(&element, &bounds);
-		wrong += memcmp(&bounds.lower, boxes[i].corner, 12) || memcmp(&bounds.upper, boxes[i].corner, 12);
+		wrong += memcmp(&bounds.lower, boxes[i].corner, sizeof(boxes[i].corner)) ||
+			memcmp(&bounds.upper, boxes[i].corner, sizeof(boxes[i].corner));
 	}
-	printf("%d of 6 boxes otherwise than the console's\n", wrong);
+	printf("%d of %d boxes otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a box's corners from its places");
 }

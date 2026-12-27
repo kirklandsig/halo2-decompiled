@@ -46,7 +46,7 @@ static int learn_pointer(struct function const *f, unsigned number)
 	const unsigned was = fault_at;
 	const int before = shape.blocks;
 	int at;
-	if (was == GOES_ROUND)
+	if (was == CALL_TIMED_OUT)
 		return 0;
 	for (at = 0; next_pointer(f, &at); at++)
 	{
@@ -70,11 +70,11 @@ static int learn_pointer(struct function const *f, unsigned number)
 static int gets_on(struct function const *f, unsigned number)
 {
 	int at = 0;
-	return port_runs(f, number) || fault_at < NEAR_ZERO || (fault_at != GOES_ROUND && next_pointer(f, &at));
+	return port_runs(f, number) || fault_at < NEAR_ZERO || (fault_at != CALL_TIMED_OUT && next_pointer(f, &at));
 }
 
 /* Swap the kinds in [from, to) with their saved values in held. Leave pointers alone. */
-static void change(int from, int to, unsigned char *held)
+static void swap_non_pointer_kinds(int from, int to, unsigned char *held)
 {
 	for (; from < to; from++)
 	{
@@ -94,10 +94,10 @@ static int learn_whole_numbers(struct function const *f, unsigned number)
 	const int count = shape.blocks * NUMBERS;
 	int size, at, found = 0;
 	memset(held, WHOLE, sizeof(held));
-	change(0, count, held);
+	swap_non_pointer_kinds(0, count, held);
 	if (!gets_on(f, number))
 	{
-		change(0, count, held);
+		swap_non_pointer_kinds(0, count, held);
 		return 0;
 	}
 	for (size = count / 2; size; size /= 2)
@@ -106,9 +106,9 @@ static int learn_whole_numbers(struct function const *f, unsigned number)
 			const int end = at + size < count ? at + size : count;
 			if (!memchr(&shape.kind[at], WHOLE, (size_t)(end - at)))
 				continue;
-			change(at, end, held);
+			swap_non_pointer_kinds(at, end, held);
 			if (!gets_on(f, number))
-				change(at, end, held);
+				swap_non_pointer_kinds(at, end, held);
 		}
 	for (at = 0; at < count; at++)
 		found += shape.kind[at] == WHOLE && held[at] == NUMBER;
@@ -120,7 +120,7 @@ static int learn_whole_numbers(struct function const *f, unsigned number)
 static int learn_index(struct function const *f, unsigned number)
 {
 	int at;
-	if (port_runs(f, number) || fault_at == GOES_ROUND)
+	if (port_runs(f, number) || fault_at == CALL_TIMED_OUT)
 		return 0;
 	const unsigned was = fault_at;
 	for (at = 0; at < shape.blocks * NUMBERS; at++)
@@ -132,7 +132,7 @@ static int learn_index(struct function const *f, unsigned number)
 		learning.words[at] = small(word);
 		const int ran = run(f, NULL, &learning, &result);
 		learning.words[at] = word;
-		if (ran || (fault_at != was && fault_at != GOES_ROUND))
+		if (ran || (fault_at != was && fault_at != CALL_TIMED_OUT))
 		{
 			shape.kind[at] = WHOLE;
 			return 1;
@@ -153,8 +153,9 @@ static int learn_length(void)
 	return 1;
 }
 
-/* Try one layout change for this failed input. Rerun the original case before testing
-   its length because the count search can change fault_at. */
+/* Return 1 if we can improve the layout for this failed input. Keep the first change
+   that works, trying a pointer, small integers, a single small index and a longer block in that order.
+   Rerun the original case before testing its length because the count search can change fault_at. */
 static int learn_one(struct function const *f, unsigned number)
 {
 	return learn_pointer(f, number) || learn_whole_numbers(f, number) || learn_index(f, number) ||
@@ -167,11 +168,9 @@ static int learn(struct function const *f)
 {
 	enum { INPUTS = 100 };
 	unsigned number = 0;
-	int learnt = 0, i;
+	int learnt = 0;
 	memset(&shape, 0, sizeof(shape));
-	for (i = 0; f->arguments[i]; i++)
-		shape.blocks += f->arguments[i] == 'P';
-	shape.blocks += f->global_count;
+	shape.blocks = pointer_argument_count(f) + f->global_count;
 	while (number < INPUTS)
 		if (port_runs(f, number))
 			number++;

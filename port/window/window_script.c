@@ -28,7 +28,11 @@
 
    The steps are made in the file's order, each when its time has come and the
    one before it is made. A tap waits at least two reads after the tap before it.
-   In a level the game can see a tap held longer. */
+   In a level the game can see a tap held longer.
+
+   Start at port_window_script_read to see how the window loads the file.
+   port_window_script_run plays the steps that are due. In follow mode
+   it also calls port_window_script_more to read new lines. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -199,9 +203,10 @@ static int port_window_script_line(char *line, struct port_window_step *step, co
 	return *why ? -1 : 1;
 }
 
-/* The next line of the file, without what does not fit in it: that is the end of a long
-   remark, and is passed over. 0 at the file's end. WHOLE: whether the line has its own
-   end, or the file's comes first */
+/* Read the next line and return 1, or return 0 if no line is available.
+   Discard any text that does not fit in the buffer, even outside a remark.
+   Set *whole to 1 if the line ends with a newline, even if that newline
+   falls outside the buffer. Set it to 0 if the file ends first. */
 static int port_window_script_next_line(char *line, int size, int *whole)
 {
 	int c = '\n';
@@ -215,8 +220,9 @@ static int port_window_script_next_line(char *line, int size, int *whole)
 	return 1;
 }
 
-/* the file's lines from where it was left. FOLLOW: a last line without its end
-   is left until it is whole unless it fills the buffer */
+/* Read script steps from the current file position. In follow mode,
+   rewind to the start of an unfinished last line so the next call
+   can read it again when its newline arrives. */
 static void port_window_script_lines(int follow)
 {
 	static char line[512];
@@ -322,6 +328,12 @@ static int port_window_script_reached(const struct port_window_when *when, const
 	return (when->in_reads ? (double)now->reads : now->seconds) >= when->value;
 }
 
+/* Fill the gap with the last press so the caller can check the same slot again. */
+static void port_window_script_remove_held(int i)
+{
+	port_window_script.held[i] = port_window_script.held[--port_window_script.held_count];
+}
+
 /* the presses whose time is over: whether there was one */
 static int port_window_script_let_go(const struct port_window_moment *now)
 {
@@ -334,7 +346,7 @@ static int port_window_script_let_go(const struct port_window_moment *now)
 			i++;
 			continue;
 		}
-		port_window_script.held[i] = port_window_script.held[--port_window_script.held_count];
+		port_window_script_remove_held(i);
 		port_window_script_press(&held, 0);
 		port_window_script_say(&held, "up", now);
 		any = 1;
@@ -350,7 +362,7 @@ static int port_window_script_due(const struct port_window_step *step, const str
 		at.value += at.in_reads ? (double)port_window_script.made_at.reads : port_window_script.made_at.seconds;
 	if (!port_window_script_reached(&at, now))
 		return 0;
-	if (step->action == PORT_WINDOW_STEP_TAP) /* one read has the last tap down, the next one up */
+	if (step->action == PORT_WINDOW_STEP_TAP) /* Leave at least two reads between taps. The game can hold a tap longer. */
 		return !port_window_script.tapped || now->reads >= port_window_script.tap_reads + 2;
 	return step->action != PORT_WINDOW_STEP_PRESS || port_window_script.held_count < PORT_WINDOW_SCRIPT_HELD;
 }
@@ -370,7 +382,7 @@ static void port_window_script_unhold(const struct port_window_input *input)
 	int i = 0;
 	while (i < port_window_script.held_count)
 		if (port_window_script.held[i].input.kind == input->kind && port_window_script.held[i].input.code == input->code)
-			port_window_script.held[i] = port_window_script.held[--port_window_script.held_count];
+			port_window_script_remove_held(i);
 		else
 			i++;
 }

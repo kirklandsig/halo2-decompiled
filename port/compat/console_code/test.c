@@ -40,10 +40,11 @@ static void tell_shape(struct function const *f)
 	int i;
 	printf("# %s: ", f->name);
 	for (i = 0; f->arguments[i]; i++)
-		if (best.way.where[i] >= 'X')
-			printf("xmm%d ", best.way.where[i] - 'X');
+		if (best.way.where[i] >= FIRST_VECTOR_REGISTER)
+			printf("xmm%d ", best.way.where[i] - FIRST_VECTOR_REGISTER);
 		else
-			printf("%s ", best.way.where[i] == 'S' ? "stack" : best.way.where[i] == 'N' ? "nowhere" : places[best.way.where[i]]);
+			printf("%s ", best.way.where[i] == STACK_ARGUMENT ? "stack" :
+				best.way.where[i] == LEFT_OUT ? "nowhere" : places[best.way.where[i]]);
 	printf("(%d of %d tries far off)%s\n", best.far, TRIES, best.way.from_unit ? ", back on the float unit" : "");
 	for (i = 0; i < shape.blocks * NUMBERS; i++)
 		if (shape.kind[i] != NUMBER || shape.truths[i])
@@ -65,7 +66,7 @@ static void tell_causes(struct function const *f, struct trial *input)
 		if (shape.kind[i] == POINTER)
 			continue;
 		input->words[i] = shape.kind[i] == WHOLE ? !word : word ^ 0x80400040;
-		if (apart_with(f, input) == SAME)
+		if (compare_with_best_way(f, input) == SAME)
 			printf("#     by block %d, +0x%x: %08x (%.9g)\n",
 				i / NUMBERS + 1, i % NUMBERS * 4, word, *(float const *)&word);
 		input->words[i] = word;
@@ -81,7 +82,7 @@ static int difference_of(struct function const *f, unsigned number, struct trial
 	do
 	{
 		make_input(f, number, input);
-		apart = apart_with(f, input);
+		apart = compare_with_best_way(f, input);
 	} while ((apart == NEAR || apart == OTHERWISE) && looked++ < MOST_LOOKS && learn_truth(f, input));
 	return apart == NEAR || apart == OTHERWISE;
 }
@@ -116,7 +117,7 @@ static int differences(struct function const *f, unsigned many, int told, unsign
 		if (difference_of(f, TRIES + i, &input) && ++differ <= SHOWN && told)
 		{
 			show = NUMBERS_SHOWN;
-			apart_with(f, &input);
+			compare_with_best_way(f, &input);
 			tell_causes(f, &input);
 		}
 	*tried = i;
@@ -142,7 +143,8 @@ static void __attribute__((noreturn)) give_up(char const *what)
 static void __attribute__((noreturn)) test_one(struct function const *f, unsigned many, int told)
 {
 	const struct rlimit limit = {SECONDS, SECONDS};
-	const struct itimerval clock = {{0, 10000}, {0, 10000}};
+	enum { TICK_MICROSECONDS = 10000 };  /* call.h stops a call on its second tick. */
+	const struct itimerval clock = {{0, TICK_MICROSECONDS}, {0, TICK_MICROSECONDS}};
 	broken = COMPARISON_BROKEN;
 	if (setrlimit(RLIMIT_CPU, &limit) || setitimer(ITIMER_VIRTUAL, &clock, NULL))
 		give_up("the time limits of a comparison");
@@ -226,7 +228,7 @@ static int open_constants(struct dl_phdr_info *program, size_t size, void *state
 	for (i = 0; i < program->dlpi_phnum; i++)
 	{
 		const ElfW(Phdr) *part = &program->dlpi_phdr[i];
-		const unsigned start = (program->dlpi_addr + part->p_vaddr) & ~4095u;
+		const unsigned start = (program->dlpi_addr + part->p_vaddr) & ~(unsigned)PAGE_OFFSET_MASK;
 		if (part->p_type == PT_LOAD && !(part->p_flags & PF_X))
 			mprotect((void *)start, program->dlpi_addr + part->p_vaddr + part->p_memsz - start, PROT_READ | PROT_WRITE);
 	}

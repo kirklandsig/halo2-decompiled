@@ -1,14 +1,18 @@
-/* port/window/window_test_library_walk.c: a made-up player's long random
-   walk over the window's common part and its library backend, on the
-   made-up library of window_test_library.c. After every step what the game
-   reads must be what the player holds, and what the library was told must
-   fit: the mouse is the window's with the focus only, the picture stays
-   within the window, no event is left lying.
+/* port/window/window_test_library_walk.c tests the common window code
+   and its SDL backend with a long sequence of random player actions.
+   It uses the simulated library of window_test_library.c.
+
+   Start at main() for the loop. step() chooses an action. After each
+   action, input_rules() checks what the game reads against what the
+   player holds. library_rules() checks that the window captures the
+   mouse only while focused, keeps the player's window size when it
+   applies, draws within the window and leaves no events in the queue.
 
        made_up_library_walk SEED STEPS surface|renderer [v]
 
-   A seed always gives the same steps. The first rule broken is printed with
-   the last 16 steps including that one (v: every step as it is made). */
+   A seed always gives the same steps. The program prints the first
+   broken rule and the last 16 steps, including the step that breaks it.
+   Use v to print every step as it happens. */
 #define main library_checks
 #include "window_test_library.c"
 #undef main
@@ -41,18 +45,14 @@ static const struct
 {
 	unsigned position; /* the library's number for the key */
 	const char *name;
-} key[KEYS] = {{26, "W"}, {KEY_SPACE, "space"}, {225, "left shift"}, {224, "left control"}, {41, "escape"}};
-static int down[KEYS], button;      /* on the keyboard and the mouse */
-static int want[KEYS], want_button; /* the game should have it */
+} key[KEYS] = {{26, "W"}, {KEY_SPACE, "space"}, {225, "left shift"}, {KEY_LCTRL, "left control"}, {41, "escape"}};
+static int down[KEYS]; /* keys held even while another window has focus */
+static int want[KEYS]; /* keys the game should see */
+static int left_is_pressed;
 static int focus = 1, minimised, full, settle_mouse;
 static int wide, high, sized; /* the window as the player made it, once they did */
 static unsigned frame_width = 640, frame_height = 480;
 static unsigned char *walk_frame;
-
-/* the library's events, by their numbers: one of the window's, with what happened to
-   it; and the renderer's pictures or its device gone */
-enum { WINDOW_EVENT = 0x200, TARGETS_LOST = 0x2000, DEVICE_LOST = 0x2001 };
-enum { EXPOSED = 3, RESIZED = 5, SIZE_CHANGED = 6, MINIMISED = 7, RESTORED = 9 };
 
 static void tell_size(int width, int height)
 {
@@ -62,10 +62,9 @@ static void tell_size(int width, int height)
 	library.height = height;
 	for (i = 0; i < 2; i++)
 	{
-		uint32_t *event = event_of(WINDOW_EVENT);
-		event[3] = (uint32_t)kinds[i];
-		event[4] = (uint32_t)width;
-		event[5] = (uint32_t)height;
+		uint32_t *event = push_window(kinds[i]);
+		event[WINDOW_WIDTH] = (uint32_t)width;
+		event[WINDOW_HEIGHT] = (uint32_t)height;
 	}
 }
 
@@ -136,12 +135,13 @@ static int input_rules(void)
 		return broken("the walk key and the stick differ");
 	if ((pad.analog[0] == 255) != want[JUMP])
 		return broken("space and the game's A differ");
-	if (((pad.buttons & 0x40) != 0) != want[CROUCH])
+	if (((pad.buttons & LEFT_STICK_IN) != 0) != want[CROUCH])
 		return broken("control and the left stick's press differ");
 	if (((pad.buttons & 0x10) != 0) != want[START])
 		return broken("escape and the game's start differ");
-	if ((pad.analog[7] == 255) != want_button)
-		return broken(want_button ? "the left button is held and nothing shoots" : "the left button is up and the game shoots on");
+	if ((pad.analog[7] == 255) != left_is_pressed)
+		return broken(left_is_pressed ? "the left button is held and nothing shoots" :
+			"the left button is up and the game shoots on");
 	if (pad.right_x || pad.right_y)
 		return broken("the mouse rests and the view turns on");
 	return 1;
@@ -178,7 +178,7 @@ static void set_focus(int on, int tells)
 		want[i] = 0;
 	}
 	if (!on)
-		want_button = button = 0;
+		left_is_pressed = 0;
 	focus = on;
 	push_focus(on);
 	for (i = 0; i < KEYS && on && tells; i++)
@@ -228,8 +228,7 @@ static void toggle_fullscreen(void)
 	did("the full-screen key");
 	if (!focus)
 		return;
-	push_key(KEY_F11, 1);
-	push_key(KEY_F11, 0);
+	tap(KEY_F11);
 	full = !full;
 }
 
@@ -267,9 +266,9 @@ static void toggle_left_button(void)
 		return;
 	}
 	pass(0.2); /* the clock advances, but these events carry no timestamp */
-	button = want_button = !button;
-	did("the left button %s", button ? "down" : "up");
-	push_button(1, button);
+	left_is_pressed = !left_is_pressed;
+	did("the left button %s", left_is_pressed ? "down" : "up");
+	push_button(1, left_is_pressed);
 }
 
 /* Turn the wheel and allow time for the mouse to settle. */

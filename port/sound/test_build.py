@@ -15,6 +15,8 @@ OUT = ROOT / "build" / "port" / "sound"
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-mstackrealign",
               "-fms-extensions", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-msse2", "-mfpmath=sse",
               "-Ibuild/port/sound/include", "-Iport/platform"]
+# Check only the selected platform header, before adding any generated include directory.
+HEADER_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-mstackrealign", "-fms-extensions"]
 GAME_CXX = ["clang++", "--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10",
             "-msse", "-msse2", "-std=gnu++11", "-fms-extensions", "-fms-compatibility",
             "-fasm-blocks", "-Xclang", "-fno-wchar", "-Wno-error=address-of-temporary",
@@ -91,7 +93,7 @@ def prepare_header(platform):
     directory.mkdir(parents=True, exist_ok=True)
     dest = directory / "sound_device.h"
     clean = strip_comments(original)
-    probe = subprocess.run(RUNTIME_CC[:7] + ["-I" + str(platform), "-x", "c", "-fsyntax-only", "-"],
+    probe = subprocess.run(HEADER_CC + ["-I" + str(platform), "-x", "c", "-fsyntax-only", "-"],
                            input="#include <sound_device.h>\n", text=True, capture_output=True)
     if probe.returncode == 0:
         dest.unlink(missing_ok=True)

@@ -22,14 +22,16 @@ status is 0 when nothing differs, 1 when something does: read each function name
 behaviour.
 
 --this-port builds COMMIT's source with this checkout's port/ too, so that only the game's source is compared, where the
-port's own headers have changed as well. --name carries over a name that the two lists do not have."""
+port's own headers have changed as well. --name carries over a name that the two lists do not have.
+
+Start with main for the choice of files and the two builds. Follow compare to see how it matches names
+and finds differences. See made_of for the bytes and references that count in a comparison."""
 
 import argparse
 import bisect
 import collections
 import concurrent.futures
 import csv
-import importlib.util
 import os
 import re
 import shutil
@@ -38,19 +40,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+from game_tests import load
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "same-code"
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-PC_RELATIVE = 2     # R_386_PC32, how a call refers to a function
+MAX_RENAME_STEPS = 4
+MAX_PREFIX_LENGTH = 11
+CONSTRUCTOR_PREFIX = "_GLOBAL__sub_I_"
 # included after compat/msvc.h: what __assume(0) and the game's random numbers say of their place
 NO_PLACES = '#undef __LINE__\n#define __LINE__ 0\n#undef __FILE__\n#define __FILE__ ""\n#define __FUNCTION__ ""\n'
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 class Names:
@@ -66,22 +65,26 @@ class Names:
         self.new.update({name: named[address] for address, name in variables_before if named.get(address, name) != name})
 
     def word(self, word):
-        for _ in range(4):  # a name may have been changed more than once
-            if self.new.get(word, word) == word:
+        """Follow successive renames up to the step limit, even if the list contains a cycle."""
+        for _ in range(MAX_RENAME_STEPS):
+            renamed = self.new.get(word, word)
+            if renamed == word:
                 break
-            word = self.new[word]
+            word = renamed
         return word
 
     def decorated(self, name):
         def one(match):
             word = match[0]
             # the letters in front of a type's name (PAU, _NPBV, a table of functions' _7) run into it
-            for i in range(min(len(word), 12)):
-                if self.word(word[i:]) != word[i:]:
-                    return word[:i] + self.word(word[i:])
+            for i in range(min(len(word), MAX_PREFIX_LENGTH + 1)):
+                renamed = self.word(word[i:])
+                if renamed != word[i:]:
+                    return word[:i] + renamed
             return word
-        if name.startswith("_GLOBAL__sub_I_"):
-            return name[:15] + self.files.get(name[15:], name[15:])
+        if name.startswith(CONSTRUCTOR_PREFIX):
+            file = name[len(CONSTRUCTOR_PREFIX):]
+            return CONSTRUCTOR_PREFIX + self.files.get(file, file)
         member = re.match(r"\?(\w+)@(\w+)@@", name)
         if member:  # the list has a class's function as CLASS::FUNCTION, by the class's old name or its new one
             listed = {self.word("%s::%s" % (type_name, member[1])).rpartition("::")[2]
@@ -98,43 +101,79 @@ def plain(name):
     return name if end < 0 else name[:end + 2] + re.sub(r"([UVT]|W4)\w+@@", r"\1*@@", name[end + 2:])
 
 
+# Little-endian ELF32 records in the port's x86 objects and programs.
+ElfHeader = collections.namedtuple("ElfHeader", (
+    "ident kind machine version entry program_offset section_offset flags size "
+    "program_size program_count section_size section_count section_names"))
+Section = collections.namedtuple("Section", "name kind flags address offset size link info alignment entry_size")
+Symbol = collections.namedtuple("Symbol", "name start size kind section")
+Relocation = collections.namedtuple("Relocation", "offset kind symbol")
+SYMBOL = struct.Struct("<IIIBBH")
+RELOCATION = struct.Struct("<II")
+ADDEND = struct.Struct("<i")  # a signed offset stored where the linker will write an address
+SHT_SYMTAB, SHT_NOBITS, SHT_REL = 2, 8, 9
+SHF_EXECINSTR = 4
+SHN_LORESERVE = 0xff00  # first reserved section index
+STT_OBJECT, STT_FUNC, STT_SECTION = 1, 2, 3
+SYMBOL_TYPE_MASK = 0xf
+RELOCATION_TYPE_BITS = 8
+PC_RELATIVE = 2  # R_386_PC32, how a call refers to a function
+DEFAULT_CONSTANT_SIZE = 16  # bytes compared when the section gives no entry size
+
+
+def elf_sections(data):
+    """Read the section headers and the index of the section holding their names."""
+    header = ElfHeader(*struct.unpack_from("<16sHH5I6H", data))
+    sections = [Section(*struct.unpack_from("<10I", data, header.section_offset + i * header.section_size))
+                for i in range(header.section_count)]
+    return sections, header.section_names
+
+
 class Elf:
-    """An object file: its sections, its symbols, and the places that the linker fills in."""
+    """An object file with its sections, symbols and relocations (places the linker fills in)."""
 
     def __init__(self, path):
         self.data = path.read_bytes()
-        table, = struct.unpack_from("<I", self.data, 32)
-        count, = struct.unpack_from("<H", self.data, 48)
-        self.sections = [struct.unpack_from("<IIIIIIIIII", self.data, table + 40 * i) for i in range(count)]
-        self.symbols = []                                       # (name, start, size, kind, section)
-        self.refers = collections.defaultdict(list)             # {section: [(offset, how, symbol)]}
-        for s in self.sections:
-            if s[1] == 2:                                       # the symbols, with their names in section s[6]
-                for i in range(s[5] // 16):
-                    name, start, size, info, _, section = struct.unpack_from("<IIIBBH", self.data, s[4] + 16 * i)
-                    self.symbols.append((self.text(self.sections[s[6]][4] + name), start, size, info & 15, section))
-            elif s[1] == 9:                                     # places to be filled in, for section s[7]
-                for i in range(s[5] // 8):
-                    offset, info = struct.unpack_from("<II", self.data, s[4] + 8 * i)
-                    self.refers[s[7]].append((offset, info & 255, info >> 8))
-        self.with_code = {i for i, s in enumerate(self.sections) if s[2] & 4}
-        self.starts = collections.defaultdict(list)             # {section: [(start, name)] of its functions}
-        for name, start, _, kind, section in sorted(self.symbols, key=lambda symbol: symbol[1]):
-            if kind == 2:
-                self.starts[section].append((start, name))
-        self.entries = {i: {offset for offset, _, _ in self.refers[i]} for i in range(count) if i not in self.with_code}
-        self.tables = collections.defaultdict(set)              # where code refers to a place with no name
+        self.sections, _ = elf_sections(self.data)
+        self.symbols = []
+        self.refers = collections.defaultdict(list)
+        for section in self.sections:
+            if section.kind == SHT_SYMTAB:
+                names = self.sections[section.link].offset
+                for name, start, size, info, _, index in self.read_records(section, SYMBOL):
+                    self.symbols.append(Symbol(self.text(names + name), start, size, info & SYMBOL_TYPE_MASK, index))
+            elif section.kind == SHT_REL:
+                # info in the section header identifies the section to patch.
+                # In each relocation the low byte of info gives the kind, the rest the symbol index.
+                for offset, info in self.read_records(section, RELOCATION):
+                    kind = info & ((1 << RELOCATION_TYPE_BITS) - 1)
+                    self.refers[section.info].append(Relocation(offset, kind, info >> RELOCATION_TYPE_BITS))
+        self.with_code = {i for i, section in enumerate(self.sections) if section.flags & SHF_EXECINSTR}
+        self.starts = collections.defaultdict(list)
+        for symbol in sorted(self.symbols, key=lambda symbol: symbol.start):
+            if symbol.kind == STT_FUNC:
+                self.starts[symbol.section].append((symbol.start, symbol.name))
+        self.entries = {i: {r.offset for r in self.refers[i]} for i in range(len(self.sections)) if i not in self.with_code}
+        self.tables = collections.defaultdict(set)  # where code refers to a place with no name
         for i in self.with_code:
-            for offset, _, index in self.refers[i]:
-                if self.symbols[index][3] == 3:
-                    self.tables[self.symbols[index][4]].add(struct.unpack("<i", self.content(i, offset, 4))[0])
+            for reference in self.refers[i]:
+                symbol = self.symbols[reference.symbol]
+                if symbol.kind == STT_SECTION:
+                    offset, = ADDEND.unpack(self.content(i, reference.offset, ADDEND.size))
+                    self.tables[symbol.section].add(offset)
+
+    def read_records(self, section, layout):
+        """Yield each complete record in a symbol or relocation section."""
+        for i in range(section.size // layout.size):
+            yield layout.unpack_from(self.data, section.offset + i * layout.size)
 
     def text(self, at):
         return self.data[at:self.data.index(b"\0", at)].decode("latin1")
 
     def content(self, section, offset, size):
-        at = self.sections[section][4] + offset
-        return b"" if self.sections[section][1] == 8 else self.data[at:at + size]
+        header = self.sections[section]
+        at = header.offset + offset
+        return b"" if header.kind == SHT_NOBITS else self.data[at:at + size]
 
     def function_at(self, section, at):
         """(the function that this place in the code lies in, how far from its start)"""
@@ -146,11 +185,11 @@ class Elf:
         """What lies at a place with no name: a constant's bytes, or the places a switch's table goes to, each counted from
         the start of its function, which may lie elsewhere in the other object."""
         if at not in self.entries[section]:
-            return self.content(section, at, self.sections[section][9] or 16)
-        end = at + 4
+            return self.content(section, at, self.sections[section].entry_size or DEFAULT_CONSTANT_SIZE)
+        end = at + ADDEND.size
         while end in self.entries[section] and end not in self.tables[section]:
-            end += 4
-        return tuple(place - start for place, in struct.iter_unpack("<i", self.content(section, at, end - at)))
+            end += ADDEND.size
+        return tuple(place - start for place, in ADDEND.iter_unpack(self.content(section, at, end - at)))
 
 
 def made_of(elf, start, size, section, rename):
@@ -161,16 +200,19 @@ def made_of(elf, start, size, section, rename):
         if not 0 <= at < size:
             continue
         target, value, length, kind, target_section = elf.symbols[index]
-        added, = struct.unpack_from("<i", code, at) if at + 4 <= len(code) else (0,)
-        if target.startswith("??_C@") and 0 < target_section < 0xff00:
+        added = ADDEND.unpack_from(code, at)[0] if at + ADDEND.size <= len(code) else 0
+        if target.startswith("??_C@") and 0 < target_section < SHN_LORESERVE:
             target = elf.content(target_section, value, length)
-        elif kind == 3 and target_section in elf.with_code:  # a static function; a call counts from its own end
-            code[at:at + 4] = bytes(4)
-            target, added = elf.function_at(target_section, added + (4 if how == PC_RELATIVE else 0))
-            target = plain(rename(target))
-        elif kind == 3:  # a constant with no name, by what it holds
-            code[at:at + 4] = bytes(4)
-            target, added = elf.unnamed(target_section, added, start), 0
+        elif kind == STT_SECTION:
+            # Compare the target instead of its position within the section.
+            code[at:at + ADDEND.size] = bytes(ADDEND.size)
+            if target_section in elf.with_code:
+                if how == PC_RELATIVE:  # a call counts from its own end
+                    added += ADDEND.size
+                target, added = elf.function_at(target_section, added)
+                target = plain(rename(target))
+            else:
+                target, added = elf.unnamed(target_section, added, start), 0
         else:
             target = plain(rename(target))
         places.append((at, how, target, added))
@@ -183,10 +225,10 @@ def functions(path, rename):
     elf = Elf(path)
     return {plain(rename(name)): made_of(elf, start, size, section, rename)
             for name, start, size, kind, section in elf.symbols
-            if kind in (1, 2) and size and 0 < section < 0xff00 and not name.startswith("??_C@")}
+            if kind in (STT_OBJECT, STT_FUNC) and size and 0 < section < SHN_LORESERVE and not name.startswith("??_C@")}
 
 
-def objects(tree, probe, sources, folder, jobs, defines=()):
+def objects(tree, probe, sources, folder, jobs):
     """Each source of TREE as an object of the player's build, in FOLDER; stops when one does not compile."""
     folder.mkdir(parents=True)
     places = Path("build/port/places.h")    # (under the same name in each tree: kept_objects.py goes by the command's words)
@@ -198,7 +240,7 @@ def objects(tree, probe, sources, folder, jobs, defines=()):
     def one(source):
         command = [c for c in probe.command(args, source, folder) if c != "-fsyntax-only"]
         made = folder / (re.sub(r"\W", "_", source) + ".o")
-        done = subprocess.run(command[:-1] + ["-include", str(places), "-O2"] + flags + list(defines) +
+        done = subprocess.run(command[:-1] + ["-include", str(places), "-O2"] + flags +
                               ["-Wno-builtin-macro-redefined", "-c", "-o", str(made), source],
                               cwd=tree, capture_output=True, text=True, errors="replace")
         return made if not done.returncode else sys.exit("%s in %s does not compile:\n%s" % (source, tree, done.stderr[-1500:]))
@@ -258,8 +300,12 @@ def by_code(side, single):
 
 
 def compare(old, new, names):
-    """Two lists of objects as (how many names are in both, those of them that differ, those in one only, how many have
-    the same code under a new name that the lists of renames lack, as a class's members do)."""
+    """Compare functions and data in two sets of object files after applying the known renames.
+    Return four results in order:
+    - the number of names found on both sides,
+    - the (file, name) pairs for shared names whose contents differ,
+    - the (file, name) pairs left on only one side after matching identical contents,
+    - the number of additional renames found by matching contents, as can happen with class members."""
     before, after = collections.defaultdict(set), collections.defaultdict(set)
     where = {}
     for made, side, rename in [(o, before, names.decorated) for o in old] + [(o, after, lambda n: n) for o in new]:
@@ -374,7 +420,8 @@ def before_renaming(files, rows, tree):
 
 
 def report(both, differ, single, named_anew):
-    """Prints what compare() found: whether all code is the same."""
+    """Print the comparison and return True if no differences or unmatched names remain.
+    A new name with the same code counts as a match."""
     for words, found in (("differs", differ), ("in one only", single)):
         for file, name in found:
             print("%s: %s: %s" % (words, file.replace("src_", "", 1).replace("_cpp", ".cpp"), name))

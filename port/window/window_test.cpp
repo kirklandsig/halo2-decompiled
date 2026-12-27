@@ -29,6 +29,8 @@ extern "C" void *__cdecl host_fopen(const char *path, const char *mode) __asm__(
 extern "C" unsigned int __cdecl host_fread(void *data, unsigned int size, unsigned int count, void *file)
 	__asm__("fread");
 extern "C" int __cdecl host_fclose(void *file) __asm__("fclose");
+/* window_backend.h has a helper that calls it, and the game's own stdlib.h does not declare it */
+extern "C" void *__cdecl realloc(void *block, size_t size);
 extern "C" int __cdecl host_pipe(int fds[2]) __asm__("pipe");
 extern "C" int __cdecl host_write(int fd, const void *data, unsigned int size) __asm__("write");
 extern "C" int __cdecl host_close(int fd) __asm__("close");
@@ -48,12 +50,14 @@ extern "C" host_handler __cdecl host_signal(int number, host_handler handler) __
    the calls wrapped by the linker: test.py) */
 extern "C" void __cdecl window_test_calls(unsigned long *clock_reads, unsigned long *lock_takings);
 
-/* the library backend's 2-D renderer, for tests (window_backend.h) */
+/* a notch as a backend hands it on, and the library backend's 2-D renderer, for tests (window_backend.h) */
+extern "C" void __cdecl port_window_on_wheel(int steps);
 extern "C" const char *__cdecl port_window_library_renderer(void);
 extern "C" void __cdecl port_window_library_keep_drawn(int on);
 extern "C" const unsigned char *__cdecl port_window_library_drawn(unsigned int *width, unsigned int *height);
 
 enum { HOST_RTLD_NOW = 2 };
+enum { HOST_SIGINT = 2, HOST_SIGTERM = 15 };
 /* the host's clocks: the steady one, and the calling thread's own CPU time */
 enum { HOST_CLOCK_STEADY = 1, HOST_CLOCK_THREAD_CPU = 3 };
 
@@ -65,6 +69,13 @@ static double host_seconds(int clock)
 }
 
 /* ---- the window library, as the test reaches it (README.md) ---- */
+
+enum
+{
+	LIBRARY_EVENT_BYTES = 56, /* sizeof(SDL_Event) in SDL 2 */
+	LIBRARY_VIDEO = 0x20, LIBRARY_RENDER_ACCELERATED = 0x2,
+	LIBRARY_FULLSCREEN = 0x1, LIBRARY_SHOWN = 0x4, LIBRARY_HIDDEN = 0x8
+};
 
 union library_event
 {
@@ -81,7 +92,7 @@ union library_event
 	struct { unsigned int kind, time, window, which, buttons; int x, y, dx, dy; } motion;
 	struct { unsigned int kind, time, window, which; unsigned char button, pressed, clicks, unused; int x, y; } button;
 	struct { unsigned int kind, time, window, which; int x, y; unsigned int direction; } wheel;
-	unsigned char bytes[56];
+	unsigned char bytes[LIBRARY_EVENT_BYTES];
 };
 
 struct library_format { unsigned int format; void *palette; unsigned char bits, bytes; };
@@ -142,6 +153,19 @@ static bool load_library()
 	return g_push && g_window_from_id && g_window_surface && g_set_size && g_desktop_mode && g_window_flags;
 }
 
+/* whether SDL 2 is only a layer over SDL 3 here, as on newer Linux systems: its version's third number is 50 or more
+   then. Its software renderer misses the first change of the window's size */
+static bool made_on_3()
+{
+	void (__cdecl *ask)(unsigned char *version) = 0;
+	unsigned char version[3] = { 0, 0, 0 };
+	if (g_library)
+		*(void **)&ask = host_dlsym(g_library, "SDL_GetVersion");
+	if (ask)
+		ask(version);
+	return version[2] >= 50;
+}
+
 static void push(library_event *event)
 {
 	g_push(event);
@@ -178,9 +202,17 @@ static void push_motion(int dx, int dy)
 	push(&event);
 }
 
+/* turns the wheel by Y notches. A layer over SDL 3 gives a wheel's event that a program puts in its queue back with
+   no notch in it, whatever its fields say. So there the notches go straight to the window, and only
+   window_test_library.c tries their way through the events */
 static void push_wheel(int y)
 {
 	library_event event;
+	if (made_on_3())
+	{
+		port_window_on_wheel(y);
+		return;
+	}
 	test_fill(&event, 0, sizeof(event));
 	event.kind = LIBRARY_WHEEL;
 	event.wheel.y = y;
@@ -199,7 +231,7 @@ static void push_window(int what)
 /* key positions (USB HID usage) */
 enum
 {
-	KEY_A = 4, KEY_C = 6, KEY_D = 7, KEY_E = 8, KEY_F = 9, KEY_G = 10, KEY_I = 12, KEY_J = 13, KEY_K = 14, KEY_L = 15, KEY_V = 25,
+	KEY_A = 4, KEY_C = 6, KEY_D = 7, KEY_E = 8, KEY_F = 9, KEY_G = 10, KEY_I = 12, KEY_K = 14, KEY_L = 15, KEY_V = 25,
 	KEY_Q = 20, KEY_S = 22, KEY_W = 26, KEY_1 = 30, KEY_ENTER = 40, KEY_ESCAPE = 41, KEY_TAB = 43, KEY_SPACE = 44,
 	KEY_RIGHT = 79, KEY_LEFT = 80, KEY_DOWN = 81, KEY_UP = 82, KEY_LCTRL = 224, KEY_F10 = 67, KEY_F11 = 68,
 	KEY_KEYPAD_ENTER = 88, KEY_LALT = 226, KEY_RSHIFT = 229, KEY_RALT = 230
@@ -225,13 +257,19 @@ static void make_frame(unsigned int width, unsigned int height, unsigned int pit
 		}
 }
 
+/* Look up the library's window by the ID in the port's status. */
+static void *test_window()
+{
+	struct port_window_status status;
+	port_window_read_status(&status);
+	return g_window_from_id(status.window_id);
+}
+
 /* the window's surface against the frame, each frame pixel scale x scale;
    the pixels that differ, or -1 when the surface cannot be read or is the wrong size */
 static long compare_window(unsigned int width, unsigned int height, unsigned int pitch, unsigned int scale)
 {
-	struct port_window_status status;
-	port_window_read_status(&status);
-	void *window = g_window_from_id(status.window_id);
+	void *window = test_window();
 	library_surface *surface = window ? g_window_surface(window) : 0;
 	if (!surface || !surface->pixels || !surface->format ||
 		(surface->format->format != LIBRARY_XRGB32 && surface->format->format != LIBRARY_ARGB32))
@@ -248,13 +286,6 @@ static long compare_window(unsigned int width, unsigned int height, unsigned int
 				wrong++;
 		}
 	return wrong;
-}
-
-static void *test_window()
-{
-	struct port_window_status status;
-	port_window_read_status(&status);
-	return g_window_from_id(status.window_id);
 }
 
 static bool library_mapped()
@@ -313,12 +344,9 @@ static void start_input()
 	XInitDevices(1, types);
 }
 
-static unsigned long g_test_frame_calls;
-
 static int present_test_frame()
 {
 	make_frame(320, 240, 320 * 4, 9);
-	g_test_frame_calls++;
 	return port_window_present(g_frame, 320, 240, 320 * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
@@ -349,24 +377,28 @@ static bool open_window_and_pad(int expect_port)
 
 /* whether the library makes an accelerated 2-D renderer on this
    host's driver (SDL_VIDEODRIVER, test.py), for a hidden window of
-   its own (0x8: hidden), asked here without the window's code */
+   its own, asked here without the window's code */
 static bool library_accelerates()
 {
-	void *(__cdecl *start)(unsigned int) = 0, *(__cdecl *create)(const char *, int, int, int, int, unsigned int) = 0;
+	int (__cdecl *start)(unsigned int) = 0;
+	void *(__cdecl *create)(const char *, int, int, int, int, unsigned int) = 0;
 	void *(__cdecl *renderer)(void *, int, unsigned int) = 0;
+	int (__cdecl *tell)(void *, unsigned int *) = 0;
+	unsigned int info[32] = { 0 }; /* its name, its kinds (LIBRARY_RENDER_ACCELERATED is one) and more */
 	void *made = 0;
 	if (load_library())
 	{
 		*(void **)&start = host_dlsym(g_library, "SDL_Init");
 		*(void **)&create = host_dlsym(g_library, "SDL_CreateWindow");
 		*(void **)&renderer = host_dlsym(g_library, "SDL_CreateRenderer");
+		*(void **)&tell = host_dlsym(g_library, "SDL_GetRendererInfo");
 	}
-	if (start && create && renderer && ((int (__cdecl *)(unsigned int))start)(0x20) == 0)
+	if (start && create && renderer && tell && start(LIBRARY_VIDEO) == 0)
 	{
-		void *window = create("accelerates", 0, 0, 64, 48, 0x8);
-		made = window ? renderer(window, -1, 0x2) : 0;
+		void *window = create("accelerates", 0, 0, 64, 48, LIBRARY_HIDDEN);
+		made = window ? renderer(window, -1, LIBRARY_RENDER_ACCELERATED) : 0;
 	}
-	return made != 0;
+	return made != 0 && tell(made, info) == 0 && (info[1] & LIBRARY_RENDER_ACCELERATED) != 0;
 }
 
 /* the modes that take no word */
@@ -410,7 +442,7 @@ static bool run_mode(const char *mode, int words, char **word)
 	else if (test_same(mode, "close-handler") || test_same(mode, "quit-handler"))
 		mode_close_handler(test_same(mode, "quit-handler"));
 	else if (test_same(mode, "interrupt") || test_same(mode, "terminate"))
-		mode_signal(test_same(mode, "interrupt") ? 2 : 15);
+		mode_signal(test_same(mode, "interrupt") ? HOST_SIGINT : HOST_SIGTERM);
 	else
 		return false;
 	return true;
@@ -422,8 +454,10 @@ int main(int argc, char **argv)
 	if (test_same(mode, "library") || test_same(mode, "accelerates"))
 	{
 		/* what this host has, for test.py */
-		const bool library = test_same(mode, "library");
-		printf("%s %s\n", library ? "LIBRARY" : "ACCELERATES", (library ? load_library() : library_accelerates()) ? "yes" : "no");
+		if (test_same(mode, "library"))
+			printf("LIBRARY %s\n", !load_library() ? "no" : made_on_3() ? "yes, made on version 3" : "yes");
+		else
+			printf("ACCELERATES %s\n", library_accelerates() ? "yes" : "no");
 		return 0;
 	}
 	/* (these three are about a window switched off or unable to open) */

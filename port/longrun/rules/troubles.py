@@ -7,6 +7,9 @@ from rules.places import LEVEL
 from rules.saves import WHOLE
 
 RATE = 30                                               # the game's ticks a second
+WAKE_EXTRA_SECONDS = 1
+WAKE_RATE_MARGIN = 0.15
+WAKE_EXTRA_TICKS = 6
 
 
 def judge_close(place, seconds, status, lines, usual=-signal.SIGINT):
@@ -29,8 +32,10 @@ def judge_close(place, seconds, status, lines, usual=-signal.SIGINT):
     return faults + crashes(lines)
 
 
-CRASH = re.compile(r"port runtime: .*(?:crash|signal (?:11|4|6|7|8)\b)|Segmentation|AddressSanitizer|terminate called",
-                   re.I)
+# Match the Linux signal numbers in the log even on a host that numbers signals differently.
+CRASH_SIGNALS = {"SIGSEGV": 11, "SIGILL": 4, "SIGABRT": 6, "SIGBUS": 7, "SIGFPE": 8}
+CRASH = re.compile(r"port runtime: .*(?:crash|signal (?:%s)\b)|Segmentation|AddressSanitizer|terminate called"
+                   % "|".join(map(str, CRASH_SIGNALS.values())), re.I)
 
 
 def crashes(lines):
@@ -45,7 +50,7 @@ def judge_sleep(place, before, after, seconds, state_before, state_after):
         faults.append("the game is in another place after it (%s, was %s)" % (state_after, state_before))
     elif None in (before, after):
         faults.append("the game's time cannot be read")
-    elif after - before > (seconds + 1) * RATE * 1.15 + 6:
+    elif after - before > (seconds + WAKE_EXTRA_SECONDS) * RATE * (1 + WAKE_RATE_MARGIN) + WAKE_EXTRA_TICKS:
         faults.append("the game runs ahead: %d ticks in %.1f s" % (after - before, seconds))
     elif after <= before:
         faults.append("the game stands still")
@@ -68,7 +73,7 @@ def judge_card(ticks, heard_before, heard_after, lines):
 
 
 def judge_cards(times, lines):
-    """What the port counted by the end of a run whose card was taken TIMES times."""
+    """Report a fault unless the log gives exactly one final count of TIMES sound card losses."""
     counted = [int(m.group(1)) for m in (
         re.match(r"sound: .* the host stopped (\d+) times", line) for line in lines) if m]
     return [] if counted == [times] else ["the card went %d times, the port counted %s" % (times, counted or "none")]

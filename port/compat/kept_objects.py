@@ -24,6 +24,7 @@ import shutil
 import sys
 import time
 
+INPUT_MTIME_MARGIN_SECONDS = 1
 MAX_ENTRIES_PER_KEY = 24  # Each entry records one object and its input files.
 ENVIRONMENT = ("CCC_OVERRIDE_OPTIONS", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH")
 
@@ -48,7 +49,8 @@ def read_by(rule):
 
 
 def write_whole(path, data):
-    """Another compile may read the file at any moment: it is there whole or not at all."""
+    """Write the data to a temporary file and replace the destination atomically.
+    Another compile may read the destination at any moment. It must never see a partial file."""
     import tempfile     # (not at the top: a find goes without it, and is over sooner)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     handle, made = tempfile.mkstemp(dir=os.path.dirname(path))
@@ -62,11 +64,11 @@ class KeptObject:
     made_by lists the rounding scripts, their data files and the selected rounding mode."""
 
     def __init__(self, folder, command, source, made_by):
-        self.folders, self.target = folder.split(os.pathsep), command[command.index("-o") + 1]
+        place = command.index("-o") + 1
+        self.folders, self.target = folder.split(os.pathsep), command[place]
         self.began = time.time()
         compiler = os.path.realpath(shutil.which(command[0]) or command[0])
         about = os.stat(compiler)
-        place = command.index("-o") + 1
         words = command[:place] + command[place + 1:]
         searched = [word[2:] for word in words if word.startswith("-I")] + [os.path.dirname(source) or "."]
         self.name = digest(compiler, str(about.st_size), str(about.st_mtime_ns), *words, "environment",
@@ -77,7 +79,7 @@ class KeptObject:
     def path(self, folder, name, suffix):
         return os.path.join(folder, name[:2], name + suffix)
 
-    def ways(self, folder):
+    def entries(self, folder):
         """What was read and what came of it, the newest first."""
         try:
             with open(self.path(folder, self.name, ".json"), encoding="utf-8") as file:
@@ -89,13 +91,14 @@ class KeptObject:
         """Return True if a matching object was copied to the command's output path."""
         now = {}
 
-        def as_read(path, text):
+        def as_read(path, expected_digest):
             if path not in now:
                 now[path] = file_digest(path) if os.path.isfile(path) else None
-            return now[path] == text
+            return now[path] == expected_digest
         for folder in self.folders:
-            for way in self.ways(folder):
-                if all(as_read(path, text) for path, text in way["read"]) and self.take(folder, way["object"]):
+            for entry in self.entries(folder):
+                matches = all(as_read(path, expected_digest) for path, expected_digest in entry["read"])
+                if matches and self.take(folder, entry["object"]):
                     return True
         return False
 
@@ -112,18 +115,19 @@ class KeptObject:
     def keep(self, rule):
         """Keeps the object that the command has just made, with RULE, clang's list of the files that it read."""
         files = read_by(rule)
-        if any(os.stat(path).st_mtime >= self.began - 1 for path in files):
+        if any(os.stat(path).st_mtime >= self.began - INPUT_MTIME_MARGIN_SECONDS for path in files):
             return      # one may have changed after clang had read it
         read = [[path, file_digest(path)] for path in files]
         name = digest(self.name, *(word for pair in read for word in pair))
         with open(self.target, "rb") as file:
             write_whole(self.path(self.folders[0], name, ".o"), file.read())
-        ways = [{"read": read, "object": name}] + [way for way in self.ways(self.folders[0]) if way["object"] != name]
-        write_whole(self.path(self.folders[0], self.name, ".json"), json.dumps(ways[:MAX_ENTRIES_PER_KEY]).encode())
+        entries = [{"read": read, "object": name}]
+        entries.extend(entry for entry in self.entries(self.folders[0]) if entry["object"] != name)
+        write_whole(self.path(self.folders[0], self.name, ".json"), json.dumps(entries[:MAX_ENTRIES_PER_KEY]).encode())
 
 
-def trim(folder, most):
-    """Delete files in order of modification time, oldest first, until at most most bytes remain.
+def trim(folder, max_bytes):
+    """Delete files in order of modification time, oldest first, until at most max_bytes bytes remain.
     Return the remaining size in bytes."""
     found = []
     for path, _, names in os.walk(folder):
@@ -132,7 +136,7 @@ def trim(folder, most):
             found.append((about.st_mtime, about.st_size, os.path.join(path, name)))
     left = sum(size for _, size, _ in found)
     for _, size, path in sorted(found):
-        if left <= most:
+        if left <= max_bytes:
             break
         os.unlink(path)
         left -= size

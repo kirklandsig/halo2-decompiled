@@ -20,8 +20,9 @@
    names in HALO2_PORT_FILE_FIRST, so that the player's settings file goes
    before them (settings.c). It asks for a window itself.
 
-   When port_launch does not recognize a player's start, as with a test
-   that sets HALO2_PORT_WINDOW, it says so and the caller goes on. */
+   Start with port_launch. If it does not recognize a player's start, as
+   with a test that sets HALO2_PORT_WINDOW, it returns PORT_LAUNCH_NOT
+   without a message. The caller continues in the same process. */
 
 #ifdef _WIN32
 
@@ -139,7 +140,8 @@ static void let_read(const char *words)
 
 /* ---- the folder and its files ---- */
 
-/* The next call writes over the name. */
+/* Returns the path to name in the program's folder.
+   The next call overwrites the path. */
 static const char *beside(const char *name)
 {
 	static char path[NAME];
@@ -193,7 +195,8 @@ static int log_open(void)
 	return log_file >= 0;
 }
 
-/* why the log could not be opened: 0, for the caller to give */
+/* Tells the player why the log cannot be opened.
+   Always returns 0 so the caller can return it as a failure. */
 static int log_refused(void)
 {
 	if (RtlGetLastWin32Error() == ERROR_HELD_BY_ANOTHER)
@@ -250,7 +253,9 @@ static void set(const char *name, const char *value)
 	_putenv(setting);
 }
 
-/* a setting the player has not made, and its name for the settings file */
+/* Sets a default if the environment has no value for this setting.
+   Adds its name to HALO2_PORT_FILE_FIRST so the player's settings file
+   can override the default. */
 static void choose(const char *name, const char *value)
 {
 	char names[NAME];
@@ -369,9 +374,11 @@ static void *handed_on(void *handle)
 	return handle;
 }
 
-/* starts it with these files for its input and output (no name: this
-   program's own input) and waits for its end; 0, with words said, when Windows
-   does not start it */
+/* Starts another copy of this program and waits for it to exit.
+   Uses the named input and output files and sends errors to the log.
+   A null input name selects this program's own input.
+   Returns 1 after the child exits and puts its exit code in *status.
+   If Windows cannot start the child, prints the reason and returns 0. */
 static int run(const char *input, const char *output, unsigned long *status)
 {
 	unsigned short program[NAME], line[NAME + 3];
@@ -719,11 +726,15 @@ static int is_the_games_name(const char *program)
 	return 0;
 }
 
-/* Whether a player started this program. play.cmd says so. Else nobody has
-   chosen whether there is a window, as whoever starts the game itself does
-   (this file, a tool, the check of the PC), and either the program has a text
-   window to itself, as after a double click; or it lies in a player's folder,
-   with neither the game's copy nor the saves folder named in the environment */
+/* Returns 1 if the launcher should handle this start for a player.
+   A start through play.cmd always qualifies. Otherwise the program's
+   name must begin with halo2-port or image-, ignoring case, and
+   HALO2_PORT_WINDOW must have no value. This launcher, tools and the PC
+   check set that value when they start the game itself.
+
+   The program must also have a text window to itself, as after a double
+   click, or have play.cmd beside it with neither the game's copy nor
+   the saves folder named in the environment. */
 static int is_for_a_player(const char *program, int alone)
 {
 	if (port_setting(PORT_START_FILE_SETTING))

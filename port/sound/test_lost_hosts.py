@@ -1,10 +1,15 @@
-"""A sound host that does not answer, fails or loses its device: the runs, and what each must give."""
+"""Test what happens when a sound host stops answering, fails or loses its device.
+Start with failing_host_runs for scripted calls and lost_device_runs for playback across a device loss.
+Each case supplies arguments, settings and a judge. The judge takes the completed run and the output name
+and returns a label and a list of problems. test_outputs.py starts the runs and calls the judges.
+"""
 from functools import partial
 import re
 
-from test_queue import HOST_WRITE_FRAMES, QUEUE_DEFAULT_MS
+from test_queue import HOST_WRITE_FRAMES, QUEUE_DEFAULT_MS, frame_steps
 from test_reference import PLUG_IN
 from test_runs import hold_up_problems
+from test_speakers import SERVER_SILENT
 
 # Every call into a host's library is made on the outputs' own thread, and the game waits for it only so long:
 # HOST_PATIENCE_MS for the question and the open together, HOST_GRACE_MS and the sound still to play for the close. A busy
@@ -18,7 +23,6 @@ OPENS_LATE = f"open:{HOST_PATIENCE_MS + 2000}"
 ASKED_LATE = f"ask:{HOST_PATIENCE_MS + 2000},open:4000"
 
 UNANSWERED = "sound: no answer from the sound host, using silence. Start the game again; if it stays silent, restart the PC"
-SERVER_SILENT = "sound: pulse output: the sound server does not answer"
 UNANSWERED_YET = "sound: no answer from the sound host yet, silence until it opens"
 
 
@@ -47,7 +51,7 @@ class Steps:
         self.dropped = run.counts(kind)[1]
         self.said = [line for line in run.stderr
                      if not re.fullmatch(rf"sound: {kind} output: \d+ underruns, \d+ frames dropped", line)]
-        self.steps = [b - a for a, b in zip(self.numbers, self.numbers[1:])]
+        self.steps = frame_steps(self.numbers)
         if any(step <= 0 for step in self.steps):
             self.problems.append("frames out of order")
 
@@ -57,6 +61,11 @@ class Steps:
 
     def expect_opens(self, *wanted):
         self.expect("opened", [opened for opened, _, _ in self.opens], list(wanted))
+
+    def expect_active_writes(self):
+        """Check that the output opened and stayed active through both writes."""
+        active = [on for _, _, on in self.wrote]
+        self.expect("opened, then active", [self.opens[0][0], *active], [True, True, True])
 
     def within(self, what, ms, least, most):
         if not least <= ms <= most + HOST_LATE_MS:
@@ -77,7 +86,10 @@ def last_sound_hangs(s):
 
 
 def opens_late(s):
-    """The game has gone by the pair since, though the host had said six before it stalled"""
+    """Check that playback resumes in stereo after the host opens late.
+    The host reports six speakers before it stalls. The game chooses stereo when its wait ends
+    and keeps that choice when the host responds.
+    """
     s.expect("said", s.said, [UNANSWERED_YET, found_line(s.kind)])
     s.expect("opened", [(opened, channels) for opened, _, channels in s.opens], [(True, "2")])
     s.within("the open", s.opens[0][1], HOST_PATIENCE_MS, HOST_PATIENCE_MS)
@@ -103,7 +115,7 @@ def opens_late_and_is_lost(s):
 
 def answers_late_with_nothing(s):
     s.expect("said", s.said, [UNANSWERED_YET, found_line(s.kind)])
-    s.expect("opened, then active", [s.opens[0][0]] + [active for _, _, active in s.wrote], [True, True, True])
+    s.expect_active_writes()
     s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000)
     return "no answer to the open, then that the host has nothing now: waited for, and played on when it has"
 
@@ -111,7 +123,7 @@ def answers_late_with_nothing(s):
 def nothing_then_a_card(s):
     s.expect("said", s.said, [UNANSWERED_YET, found_line("alsa")])
     s.expect("the card's opens", [call for call in s.run.calls if call.startswith("open ")], ["open default 0 1"])
-    s.expect("opened, then active", [s.opens[0][0]] + [active for _, _, active in s.wrote], [True, True, True])
+    s.expect_active_writes()
     s.plays_to(s.wrote[1][1], first=s.wrote[1][0] - 48000, whole=True)
     return "auto, no answer to the server's open, then nothing there, then a card: played on it, no frame left out"
 
@@ -217,7 +229,9 @@ def judged(judge, run, kind):
 
 
 def failing_host_runs(kind):
-    """(arguments, settings, judge) of each"""
+    """Return the scripted host failure cases for KIND.
+    Each case gives the program arguments, settings and a judge that returns a label and a list of problems.
+    """
     def case(judge, *steps, **settings):
         settings = {f"SOUND_STAND_IN_{name}": value for name, value in settings.items()}
         return ["steps", *steps], dict(settings, SOUND_STAND_IN_APPEND="1"), partial(judged, judge)
@@ -248,7 +262,10 @@ def failing_host_runs(kind):
 
 
 def late_card_run(settings):
-    """auto opened late, with a server that has nothing and no card's library yet, and then the card. SETTINGS: a run's"""
+    """Return the case where automatic output selection falls back to ALSA after a late server response.
+    The server refuses playback and the ALSA library is unavailable at first.
+    SETTINGS supplies the library path that the test restores during playback.
+    """
     card = settings["HALO2_PORT_SOUND_ALSA_LIBRARY"]
     return (["steps", "open", "set:SOUND_STAND_IN_STALL=", "write:3500", f"set:HALO2_PORT_SOUND_ALSA_LIBRARY={card}",
              "write:3000", "close"],
@@ -268,7 +285,7 @@ def silent_server_run():
 # order, with one gap: what came meanwhile, but for the newest that the queue kept, and for a device that only stopped, the
 # output's patience of two seconds with it. LOST_SLACK_MS is a busy machine's.
 LOST_FRAMES = 336000
-LOST_AFTER = 100
+LOST_AFTER_WRITES = 100
 LOST_MS = 1500
 LOST_SLACK_MS = 1200
 STUCK_PATIENCE_MS = 2000
@@ -313,7 +330,9 @@ def lost_device(run, kind, how, auto=None):
 
 
 def lost_device_runs(kind):
-    """(arguments, settings, judge) of each"""
+    """Return the device loss and recovery cases for KIND.
+    Each case gives the program arguments, settings and a judge that returns a label and a list of problems.
+    """
     runs = [(["passes", LOST_FRAMES, "20"], lost_settings(kind, how), partial(lost_device, how=how))
             for how in LOST_BY[kind]]
     if kind == "windows":
@@ -326,7 +345,7 @@ def lost_device_runs(kind):
 
 
 def lost_settings(kind, how):
-    settings = {"SOUND_STAND_IN_LOSE": f"{0 if how in FROM_THE_START else LOST_AFTER}:{LOST_MS}:{how}",
+    settings = {"SOUND_STAND_IN_LOSE": f"{0 if how in FROM_THE_START else LOST_AFTER_WRITES}:{LOST_MS}:{how}",
                 "SOUND_STAND_IN_APPEND": "1"}
     if kind != "windows":       # the Linux libraries are loaded again at each look, and keep the time here
         settings["SOUND_STAND_IN_LOST"] = "0" * 20

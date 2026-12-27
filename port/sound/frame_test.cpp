@@ -43,7 +43,8 @@ int main()
     test_advance(1);
     DirectSoundDoWork();
     CHECK(IDirectSound_SynchPlayback, done[0] == 100 && done[1] == 100 && !done[2]);
-    CHECK(DirectSoundDoWork, status[0] == 0 && status[1] == 0 && status[2] == XMEDIAPACKET_STATUS_PENDING);
+    CHECK(DirectSoundDoWork, status[0] == XMEDIAPACKET_STATUS_SUCCESS &&
+          status[1] == XMEDIAPACKET_STATUS_SUCCESS && status[2] == XMEDIAPACKET_STATUS_PENDING);
     IDirectSound_Release(sound);
     CHECK(IDirectSound_Release, !test_stream_count());
     return finish();

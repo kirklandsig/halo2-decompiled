@@ -1,7 +1,8 @@
-/* port: the system link game test: where the host puts the players that a
-   shooter in a vehicle fires at: on a way out from the vehicle, clear if
-   possible, at places that keep the rules of system_link_game_test_places.h.
-   system_link_game_test_fire.h has the fire's plan.
+/* The system link game test places players where a shooter in a vehicle
+   can fire at them. Start at place_before_vehicle to see how the host
+   searches for a clear shot and what it tries if none is clear.
+   Every place must meet the rules in system_link_game_test_places.h.
+   system_link_game_test_fire.h describes the firing cycle.
    Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PLACES_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PLACES_H
@@ -12,7 +13,6 @@
 enum { WAY_TURNS = 8, WAY_SHIFTS = 3 };
 static const int way_turns[WAY_TURNS] = {0, 1, -1, 2, -2, 3, -3, 4};
 static const real way_shifts[WAY_SHIFTS] = {0.0f, FIRE_APART, -FIRE_APART};
-static const double EIGHTH_TURN = 0.7853982;
 
 /* a way out from a vehicle, and the players' places on it: side by side across
    the way (x, y), at a distance from the vehicle, moved shift to the side */
@@ -46,50 +46,38 @@ static real place_across(long count, real shift, long t)
 	return shift + ((real)t - (real)(count - 1) * 0.5f) * FIRE_APART;
 }
 
-/* whether nothing stands between a vehicle's muzzle and the point that its
-   shooter aims at over a place, which is that far along a way (x, y) and across
-   to its side; what: the thing that does */
-static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, real distance, real x, real y, real across,
-	real ground_z, s_ray_hit *what = NULL)
+/* Finds the point across the row at the given offset. On a miss, keeps
+   the row's reference height. Only the row centre must have ground. */
+static bool ground_on_way(const point3f *centre, const s_way_out *way, real across, real *place)
 {
-	point3f from;
-	vector3f along;
-	real px = centre->x + x * distance - y * across, py = centre->y + y * distance + x * across, z = ground_z;
-	if (!ground_at(px, py, ground_z, &z))
-		z = ground_z;
-	from.x = centre->x;
-	from.y = centre->y;
-	from.z = centre->z + FIRE_MUZZLE;
-	along.i = px - from.x;
-	along.j = py - from.y;
-	along.k = z + FIRE_AIM - from.z;
-	return !collision_ray(SHOT_RAY, &from, &along, vehicle, player_unit(shooter, NULL), NULL, what);
+	place[0] = centre->x + way->x * way->distance - way->y * across;
+	place[1] = centre->y + way->y * way->distance + way->x * across;
+	place[2] = way->ground_z;
+	return ground_at(place[0], place[1], way->ground_z, &place[2]);
 }
 
-/* Finds place t in a row of count players across a way out from the vehicle,
-   with the row moved shift to the side. Uses the ground height there, or
-   ground_z when it finds no ground */
-static void front_place(const point3f *centre, real x, real y, real distance, real shift, long t, long count, real ground_z,
-	real *place)
+/* Returns true if the shot reaches the aim point above this place.
+   On a blocked shot, what receives the obstacle if requested. */
+static bool shot_line_clear(const s_fire_party *party, const s_way_out *way, real across, s_ray_hit *what = NULL)
 {
-	real across = place_across(count, shift, t);
-	place[0] = centre->x + x * distance - y * across;
-	place[1] = centre->y + y * distance + x * across;
-	if (!ground_at(place[0], place[1], ground_z, &place[2]))
-		place[2] = ground_z;
+	real place[3];
+	ground_on_way(&party->centre, way, across, place);
+	point3f from = party->centre;
+	from.z += FIRE_MUZZLE;
+	vector3f along = {place[0] - from.x, place[1] - from.y, place[2] + FIRE_AIM - from.z};
+	return !collision_ray(SHOT_RAY, &from, &along, party->vehicle, player_unit(party->shooter, NULL), NULL, what);
 }
 
 /* whether all of a way's places keep the rules (place_refused): PLACE_TAKEN, or
    why the first that does not is refused, and where it is. (They are FIRE_APART
    from each other already) */
-static int front_way_refused(const point3f *centre, real x, real y, real distance, real shift, long count, real ground_z,
-	const bool *moving, real *where, long *volume)
+static int front_way_refused(const s_fire_party *party, const s_way_out *way, real *where, long *volume)
 {
-	for (long t = 0; t < count; t++)
+	for (long t = 0; t < party->count; t++)
 	{
 		real place[3];
-		front_place(centre, x, y, distance, shift, t, count, ground_z, place);
-		int reason = place_refused(place, moving, NULL, 0, volume);
+		ground_on_way(&party->centre, way, place_across(party->count, way->shift, t), place);
+		int reason = place_refused(place, party->moving, NULL, 0, volume);
 		if (reason != PLACE_TAKEN)
 		{
 			memcpy(where, place, sizeof(place));
@@ -105,8 +93,7 @@ static bool way_keeps_the_rules(const s_fire_party *party, const s_way_out *way,
 {
 	real where[3];
 	long volume = NONE;
-	int reason = front_way_refused(&party->centre, way->x, way->y, way->distance, way->shift, party->count, way->ground_z,
-		party->moving, where, &volume);
+	int reason = front_way_refused(party, way, where, &volume);
 	if (reason != PLACE_TAKEN && refused)
 	{
 		refused->count[reason]++;
@@ -124,34 +111,63 @@ static bool way_keeps_the_rules(const s_fire_party *party, const s_way_out *way,
 static bool way_is_clear(const s_fire_party *party, const s_way_out *way)
 {
 	for (long t = 0; t < party->count; t++)
-		if (!shot_line_clear(party->shooter, party->vehicle, &party->centre, way->distance, way->x, way->y,
-			place_across(party->count, way->shift, t), way->ground_z))
+		if (!shot_line_clear(party, way, place_across(party->count, way->shift, t)))
 			return false;
 	return true;
+}
+
+/* Start at zero and keep the direction for all three shifts of the row. */
+struct s_way_search
+{
+	int next;
+	s_way_out way;
+};
+
+/* Advances to the next row with ground under its centre, in order of
+   distance, turn and shift. Returns false after the last candidate. */
+static bool next_grounded_way(const point3f *centre, double heading, s_way_search *search)
+{
+	s_way_out &way = search->way;
+	while (search->next < FIRE_DISTANCES * WAY_TURNS * WAY_SHIFTS)
+	{
+		int direction = search->next / WAY_SHIFTS;
+		int shift = search->next % WAY_SHIFTS;
+		search->next++;
+		if (shift == 0)
+		{
+			way.distance = FIRE_AHEAD[direction / WAY_TURNS];
+			way.turn = way_turns[direction % WAY_TURNS];
+			double angle = heading + (double)way.turn * EIGHTH_TURN;
+			way.x = (real)cos(angle);
+			way.y = (real)sin(angle);
+		}
+		way.shift = way_shifts[shift];
+		way.ground_z = centre->z;
+		real middle[3];
+		if (ground_on_way(centre, &way, way.shift, middle))
+		{
+			way.ground_z = middle[2];
+			return true;
+		}
+	}
+	return false;
 }
 
 /* the first way that has ground, whose places keep the rules and, when it is to
    be clear, that nothing stands in; false when there is none */
 static bool find_way_out(const s_fire_party *party, bool clear, s_ways_refused *refused, s_way_out *found)
 {
-	const point3f &centre = party->centre;
-	for (int a = 0; a < FIRE_DISTANCES; a++)
-		for (int d = 0; d < WAY_TURNS; d++)
+	s_way_search search = {};
+	while (next_grounded_way(&party->centre, party->heading, &search))
+	{
+		if (clear && !way_is_clear(party, &search.way))
+			continue;
+		if (way_keeps_the_rules(party, &search.way, refused))
 		{
-			double angle = party->heading + (double)way_turns[d] * EIGHTH_TURN;
-			s_way_out way = {(real)cos(angle), (real)sin(angle), FIRE_AHEAD[a], 0.0f, 0.0f, way_turns[d]};
-			for (int m = 0; m < WAY_SHIFTS; m++)
-			{
-				way.shift = way_shifts[m];
-				if (!ground_at(centre.x + way.x * way.distance - way.y * way.shift, centre.y + way.y * way.distance + way.x * way.shift,
-					centre.z, &way.ground_z))
-					continue;
-				if ((clear && !way_is_clear(party, &way)) || !way_keeps_the_rules(party, &way, refused))
-					continue;
-				*found = way;
-				return true;
-			}
+			*found = search.way;
+			return true;
 		}
+	}
 	return false;
 }
 
@@ -164,8 +180,8 @@ static void tell_what_stops_the_forward(const s_fire_party *party)
 	real x = (real)cos(party->heading), y = (real)sin(party->heading);
 	for (int a = 0; a < FIRE_DISTANCES; a++)
 	{
-		real z = centre.z;
-		if (!ground_at(centre.x + x * FIRE_AHEAD[a], centre.y + y * FIRE_AHEAD[a], centre.z, &z))
+		s_way_out way = {x, y, FIRE_AHEAD[a], 0.0f, centre.z, 0};
+		if (!ground_at(centre.x + x * FIRE_AHEAD[a], centre.y + y * FIRE_AHEAD[a], centre.z, &way.ground_z))
 		{
 			printf("%s  at %.0f ahead: no ground\n", who, FIRE_AHEAD[a]);
 			continue;
@@ -175,7 +191,7 @@ static void tell_what_stops_the_forward(const s_fire_party *party)
 			s_ray_hit what;
 			memset(&what, 0, sizeof(what));
 			real across = place_across(party->count, 0.0f, t);
-			if (shot_line_clear(party->shooter, party->vehicle, &centre, FIRE_AHEAD[a], x, y, across, z, &what))
+			if (shot_line_clear(party, &way, across, &what))
 				printf("%s  at %.0f ahead, %.1f to the side: clear\n", who, FIRE_AHEAD[a], across);
 			else if (what.object_index != NONE)
 			{
@@ -199,14 +215,15 @@ static void put_on_the_way(const s_fire_party *party, const s_way_out *way)
 	{
 		long unit_index = player_unit(party->others[t], NULL);
 		real ground[3];
-		front_place(&centre, way->x, way->y, way->distance, way->shift, t, party->count, way->ground_z, ground);
+		real across = place_across(party->count, way->shift, t);
+		ground_on_way(&centre, way, across, ground);
 		point3f place = {ground[0], ground[1], ground[2] + 0.3f};
 		vector3f forward = {-way->x, -way->y, 0.0f};
 		object_detach_by_type(unit_index);
 		object_set_position_and_axes(unit_index, &place, &forward, g_real_math_up3d, NULL, false);
 		printf("%splayer %ld is put %.1f from vehicle 0x%lx (at %.3f %.3f %.3f), %.1f to the side, at %.3f %.3f %.3f, at game time %ld\n",
 			who, party->others[t], way->distance, (unsigned long)party->vehicle, centre.x, centre.y, centre.z,
-			place_across(party->count, way->shift, t), place.x, place.y, place.z, g_game_time_globals ? g_game_time_globals->game_time : -1L);
+			across, place.x, place.y, place.z, g_game_time_globals ? g_game_time_globals->game_time : -1L);
 	}
 }
 
@@ -220,8 +237,9 @@ static void put_on_the_way(const s_fire_party *party, const s_way_out *way)
      over the edge of the platform that a turret stands on;
    - the vehicle's forward at the first distance, though it is not clear;
    - any way that has ground.
-   How many players it put: 0 when the vehicle is gone or nobody is on foot, -1
-   when no way keeps the rules */
+   Returns 0 if the vehicle is gone. Returns -1 if no way meets the rules.
+   Otherwise it returns the number of players it places, which is 0 if
+   nobody is on foot. */
 static long place_before_vehicle(long shooter, long vehicle)
 {
 	const s_unit_record *object = unit_data(vehicle);

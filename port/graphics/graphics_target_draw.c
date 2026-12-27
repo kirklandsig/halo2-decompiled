@@ -1,7 +1,10 @@
-/* port/graphics/graphics_target_draw.c: a draw's way from its vertices to the path that draws it. The vertices become
-   triangles (graphics_triangles.c), which are cut, culled, stepped onto the grid the pixels are covered by and left out
-   where they lie beside the draw's rectangle, alike for both paths; then they go to the drawing backend
-   (graphics_vulkan.c) or to the software path (graphics_queue.c). */
+/* port/graphics/graphics_target_draw.c turns a draw's vertices into triangles and sends them to Vulkan
+   (graphics_vulkan.c) or the software queue (graphics_queue.c). Start at port_target_draw near the end.
+
+   port_target_draw_on first tries to name each triangle by three vertex indices (graphics_triangles_named.c).
+   When that route gives the draw back, it writes out each triangle in full (graphics_triangles.c).
+   Both routes clip and cull triangles, round corners to the pixel coverage grid and check which triangles
+   lie outside the draw's rectangle. */
 
 #define _GNU_SOURCE
 #include <emmintrin.h>   /* the corners' step four at a time */
@@ -12,6 +15,7 @@
 #include <string.h>
 
 #include "graphics_target_internal.h"
+#include "graphics_triangles_internal.h"
 #include "graphics_vulkan.h"
 #include "graphics_visibility.h"
 #include "graphics_time.h"
@@ -269,6 +273,13 @@ static int port_triangle_outside(struct port_triangle const *t, float left, floa
 		(t->y[0] < top && t->y[1] < top && t->y[2] < top) || (t->y[0] > bottom && t->y[1] > bottom && t->y[2] > bottom);
 }
 
+/* Remove outside triangles only when enough go to justify packing the list.
+   A visibility test needs a draw even when every triangle is outside. */
+static inline __attribute__((always_inline)) int port_remove_outside(unsigned out, unsigned count)
+{
+	return out && out >= count / 8 && (out != count || !port_visibility_serial());
+}
+
 /* the triangles of the list left to draw, packed at its start */
 static unsigned port_target_inside(struct port_triangle *triangles, unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1)
 {
@@ -283,7 +294,7 @@ static unsigned port_target_inside(struct port_triangle *triangles, unsigned cou
 			if (!out++)
 				first = t;
 		}
-	if (!out || out < count / 8 || (out == count && port_visibility_serial()))
+	if (!port_remove_outside(out, count))
 		return count;
 	if (port_vulkan_on() && port_vulkan_checking())
 	{
@@ -312,30 +323,22 @@ static unsigned port_target_inside(struct port_triangle *triangles, unsigned cou
 
 /* ---- the corners as both paths take them ---- */
 
-/* each corner moved to the 1/256 step that both rasterisers cover pixels by (port_raster_snap; a place too far out
-   stays as it is). So the planes of the depth, the colours and the coordinates go through the same corners the pixels
-   are chosen by. Otherwise a thin triangle's pixels would lie outside its planes' corners, with a depth up to a tenth
-   of the range off */
+/* each corner moved to the 1/256 step that both rasterisers cover pixels by (port_raster_snap_corners; a place too far
+   out stays as it is). So the planes of the depth, the colours and the coordinates go through the same corners the
+   pixels are chosen by. Otherwise a thin triangle's pixels would lie outside its planes' corners, with a depth up to a
+   tenth of the range off */
 static void port_target_step_corners(struct port_triangle *triangles, unsigned count)
 {
 	typedef char port_triangle_places_in_a_row[offsetof(struct port_triangle, y) == 12 &&
 		offsetof(struct port_triangle, z) == 24 ? 1 : -1];
-	__m128 const half = _mm_set1_ps(0.5f), steps = _mm_set1_ps(256.0f), back = _mm_set1_ps(1.0f / 256.0f);
-	__m128 const most = _mm_set1_ps(1048576.0f), sign = _mm_set1_ps(-0.0f);
 	unsigned i;
 	(void)sizeof(port_triangle_places_in_a_row);
 	for (i = 0; i < count; i++)
 	{
 		/* x of the three corners and y of the first; y of the other two */
 		__m128 a = _mm_loadu_ps(triangles[i].x), b = _mm_castpd_ps(_mm_load_sd((double const *)&triangles[i].y[1]));
-		__m128 near_a = _mm_cmplt_ps(_mm_andnot_ps(sign, a), most), near_b = _mm_cmplt_ps(_mm_andnot_ps(sign, b), most);
-		__m128 on_a = _mm_add_ps(_mm_mul_ps(_mm_cvtepi32_ps(_mm_cvtps_epi32(_mm_mul_ps(_mm_sub_ps(a, half), steps))),
-			back), half);
-		__m128 on_b = _mm_add_ps(_mm_mul_ps(_mm_cvtepi32_ps(_mm_cvtps_epi32(_mm_mul_ps(_mm_sub_ps(b, half), steps))),
-			back), half);
-		_mm_storeu_ps(triangles[i].x, _mm_or_ps(_mm_and_ps(near_a, on_a), _mm_andnot_ps(near_a, a)));
-		_mm_store_sd((double *)&triangles[i].y[1],
-			_mm_castps_pd(_mm_or_ps(_mm_and_ps(near_b, on_b), _mm_andnot_ps(near_b, b))));
+		_mm_storeu_ps(triangles[i].x, port_step_in_range(a));
+		_mm_store_sd((double *)&triangles[i].y[1], _mm_castps_pd(port_step_in_range(b)));
 	}
 }
 
@@ -381,9 +384,9 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
 	}
 }
 
-/* A texture coordinate that is infinite or NaN at one corner is NaN anywhere in the triangle, and each path
-   would draw something else by accident: the floor under an object, which the texture of the object's shadow darkens,
-   black by the one and unchanged by the other.
+/* Replace a nonfinite texture component at all three corners before interpolation.
+   Otherwise a single infinity or NaN can make the two paths disagree. A shadow can turn the floor
+   black on one path and leave it unchanged on the other.
 
    The port's choice, for both paths (docs/picture_rules.md): that part of the coordinate lies, at all three corners, far
    before the texture's first texel, and each address mode answers as for any place out there. (The border mode gives the
@@ -391,7 +394,7 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
    becomes 1. Only the stages the draw reads are looked at */
 #define PORT_TARGET_NOWHERE -1073741824.0f
 
-static __attribute__((noinline)) void port_target_place(struct port_triangle *t, unsigned stage)
+static __attribute__((noinline)) void port_fix_stage_coordinates(struct port_triangle *t, unsigned stage)
 {
 	unsigned part;
 	for (part = 0; part < 4; part++)
@@ -402,7 +405,7 @@ static __attribute__((noinline)) void port_target_place(struct port_triangle *t,
 	port_graphics_note("graphics: a texture coordinate that is no number was read as a place off the texture");
 }
 
-static void port_target_places(struct port_triangle *triangles, unsigned count, struct port_pixel_state const *pixel)
+static void port_fix_texture_coordinates(struct port_triangle *triangles, unsigned count, struct port_pixel_state const *pixel)
 {
 	unsigned stage, i;
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
@@ -413,20 +416,21 @@ static void port_target_places(struct port_triangle *triangles, unsigned count, 
 		{
 			__m128 a = _mm_loadu_ps(triangles[i].texture[0][stage]), b = _mm_loadu_ps(triangles[i].texture[1][stage]);
 			__m128 c = _mm_loadu_ps(triangles[i].texture[2][stage]);
-			/* (a number less itself is 0; one that is none, or infinite, is
-			   none after it, and so is a sum with it) */
+			/* Subtracting a value from itself gives zero for finite values and NaN otherwise. */
 			a = _mm_add_ps(_mm_sub_ps(a, a), _mm_add_ps(_mm_sub_ps(b, b), _mm_sub_ps(c, c)));
 			if (__builtin_expect(_mm_movemask_ps(_mm_cmpunord_ps(a, a)) != 0, 0))
-				port_target_place(&triangles[i], stage);
+				port_fix_stage_coordinates(&triangles[i], stage);
 		}
 	}
 }
 
 /* ---- the triangles to the path that draws them ---- */
 
-/* The draw's triangles to the path that draws them (pixel_on 0: no pixel stage). With the backend on, every draw is
-   offered to it first, so that one rasteriser writes all the depths that a test for equal depth compares later. What it
-   does not take the software path draws in the memory (port_target_software): then the answer is 0 */
+/* Sends the triangles to the drawing path. Returns 0 only when Vulkan is on but declines the draw
+   and port_target_software takes over. Returns 1 when Vulkan accepts the draw or is off.
+   With pixel_on set to 0 there is no pixel stage.
+   Vulkan gets the first chance at every draw so one rasterizer writes the depths that a later test
+   compares for equality. */
 static int port_target_drawn_by(struct port_target const *target, struct port_triangle_list const *list, DWORD const at[4],
 	DWORD mask, struct port_pixel_state *state, int pixel_on)
 {
@@ -550,8 +554,7 @@ void port_target_places_counts(unsigned long counts[5])
    A triangle can be dropped when all its corners lie past the same side of the draw's rectangle. */
 static unsigned port_places_inside(struct port_named_triangles const *named)
 {
-	if (!port_outside_on() || !named->past || named->past < named->count / 8 ||
-		(named->past == named->count && port_visibility_serial()))
+	if (!port_outside_on() || !port_remove_outside(named->past, named->count))
 		return named->count;
 	port_outside_counts[0] += named->past;
 	if (named->past == named->count)
@@ -573,7 +576,7 @@ static int port_places_written(struct port_named_triangles const *named, unsigne
 		port_triangle_of_places(&out->at[i], vertices, named->corners[i]);
 	/* (a coordinate of NaN is a matter of the whole triangle, which shares its corners with others) */
 	if (named->nowhere)
-		port_target_places(out->at, count, pixel);
+		port_fix_texture_coordinates(out->at, count, pixel);
 	return 1;
 }
 
@@ -660,8 +663,10 @@ static void port_places_compare(struct port_triangle const *triangles, unsigned 
 			port_places_told.count, count, i);
 }
 
-/* a draw by its triangles' places: 1 when it is done with. pixel and pixel_on: its pixel state, begun
-   here (-1 left where it was not) */
+/* Tries to draw triangles by their vertex indices. Returns 1 when the caller can stop, even if no
+   triangles remain. On 0 the caller must assemble full triangles, including for the comparison in check mode.
+   Start *pixel_on at -1. If it stays -1, the caller still needs to start the pixel stage.
+   Otherwise pixel and *pixel_on hold the result of port_pixel_begin for the caller to reuse. */
 static int port_target_draw_places(D3DPRIMITIVETYPE primitive, struct port_target_vertices const *vertices,
 	struct port_target const *target, DWORD mask, struct port_pixel_state *pixel, int *pixel_on)
 {
@@ -758,7 +763,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_target_v
 	if (pixel_on && pixel.depth && D3D__RenderState[D3DRS_ZBIAS])
 		port_target_bias(triangles.at, made, &pixel, D3D__RenderState[D3DRS_ZBIAS]);
 	if (pixel_on)
-		port_target_places(triangles.at, made, &pixel);
+		port_fix_texture_coordinates(triangles.at, made, &pixel);
 	/* the draw stays within the viewport: leave out triangles wholly past a side */
 	port_viewport_rectangle(&target, &at[0], &at[1], &at[2], &at[3]);
 	made = port_target_inside(triangles.at, made, at[0], at[1], at[2], at[3]);
@@ -801,7 +806,8 @@ static void port_target_draw_timed(D3DPRIMITIVETYPE primitive, struct port_targe
 	port_target_counts.undrawn++;
 }
 
-/* a draw's time (its parts take theirs out: graphics_time.c) */
+/* Draws the primitive on the current render target from the supplied vertices and corner order.
+   The time charged to the draw excludes the time its parts record separately (graphics_time.c). */
 void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
 	unsigned const *order, unsigned count)
 {

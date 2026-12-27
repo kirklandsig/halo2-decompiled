@@ -1,10 +1,14 @@
-/* port/graphics/pixel_test_random.h: pixel_test.cpp's frames of random draws: large triangles, the texel filter, the
-   blend and the texture formats. The test has no copy of these: the frame the backend draws must be the software
-   path's, pixel for pixel (only where the card blends by itself, draw_blends allows it a few steps). */
+/* port/graphics/pixel_test_random.h compares frames of repeatable random draws from the backend and the
+   software path. Start with the four calls in pixel_test.cpp's main, in order: draw_large_triangles,
+   draw_filtered_texels, draw_blends and draw_texture_formats.
+   The test has no independently calculated frame for these draws. read_frame reads the backend's pixels.
+   frame_apart compares them with the pixels in memory. They must match exactly except when the card does
+   the blending itself, where draw_blends allows up to four steps per channel in the comparison run. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 #define PORT_GRAPHICS_PIXEL_TEST_RANDOM_H
 
-#include "pixel_test.h"
+#include "pixel_test_stages.h"    /* sample_address_modes */
+#include "pixel_test_text.h"      /* blend states */
 
 /* the next random number after one, the same in every run */
 #define RANDOM_AFTER(number) ((number) * 1664525u + 1013904223u)
@@ -24,6 +28,16 @@ static void begin_plain_frame(void)
 	stencil_mode(0);
 }
 
+/* Count pixels with any color in the frame just read back, ignoring alpha. */
+static unsigned long count_lit_pixels(void)
+{
+	unsigned long lit = 0;
+	for (DWORD y = 0; y < g_height; y++)
+		for (DWORD x = 0; x < g_width; x++)
+			lit += (read_pixel(x, y) & 0xffffffu) != 0;
+	return lit;
+}
+
 /* 300 triangles, their corners up to 2,600 pixels outside the window, on sixteenths of a pixel, each at its own w. Each
    triangle adds 6 to one colour part, so a pixel that one path covers and the other does not is 6 apart */
 static void draw_large_triangles(void)
@@ -39,6 +53,7 @@ static void draw_large_triangles(void)
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 	stencil_mode(0);
 	plain_program(0, SHOW_VERTEX_COLOR);
+	enum { MARGIN = 2600 };
 	DWORD seed = 20261213u;
 	for (int i = 0; i < 300; i++)
 	{
@@ -46,9 +61,9 @@ static void draw_large_triangles(void)
 		for (int k = 0; k < 3; k++)
 		{
 			seed = RANDOM_AFTER(seed);
-			place[k][0] = (float)((seed >> 8) % (5840u * 16u)) / 16.0f - 2600.0f;
+			place[k][0] = (float)((seed >> 8) % ((g_width + 2 * MARGIN) * 16u)) / 16.0f - MARGIN;
 			seed = RANDOM_AFTER(seed);
-			place[k][1] = (float)((seed >> 8) % (5680u * 16u)) / 16.0f - 2600.0f;
+			place[k][1] = (float)((seed >> 8) % ((g_height + 2 * MARGIN) * 16u)) / 16.0f - MARGIN;
 			seed = RANDOM_AFTER(seed);
 			place[k][2] = 500.0f + (float)((seed >> 8) % 3500u);
 		}
@@ -60,10 +75,7 @@ static void draw_large_triangles(void)
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	read_frame();
 	int most;
-	unsigned long apart = frame_apart(&most), covered = 0;
-	for (DWORD y = 0; y < g_height; y++)
-		for (DWORD x = 0; x < g_width; x++)
-			covered += (read_pixel(x, y) & 0xffffff) != 0;
+	unsigned long apart = frame_apart(&most), covered = count_lit_pixels();
 	TEST_CHECK("pixel", "300 large triangles (corners up to 2,600 pixels outside the window, each at its own w) "
 		"cover most of the window, and the frame the backend drew is the software path's pixel for pixel",
 		apart == 0 && covered > g_width * g_height / 2);
@@ -77,45 +89,83 @@ static void fill_random(D3DTexture *texture, UINT level, DWORD size, DWORD pitch
 {
 	D3DLOCKED_RECT locked;
 	D3DTexture_LockRect(texture, level, &locked, NULL, 0);
+	if (!pitch)
+		pitch = (DWORD)locked.Pitch;
 	for (DWORD y = 0; y < size; y++)
 		for (DWORD x = 0; x < size; x++)
 		{
 			*seed = RANDOM_AFTER(*seed);
-			((DWORD *)((BYTE *)locked.pBits + y * (pitch ? pitch : (DWORD)locked.Pitch)))[x] = *seed;
+			((DWORD *)((BYTE *)locked.pBits + y * pitch))[x] = *seed;
 		}
 	D3DTexture_UnlockRect(texture, level);
 }
+
+/* Fill the five swizzled levels and then the linear texture from one random sequence. */
+static void fill_filter_textures(D3DTexture *levels, D3DTexture *linear)
+{
+	DWORD seed = 20261214u;
+	for (UINT level = 0; level < 5; level++)
+	{
+		DWORD const side = 16u >> level;
+		fill_random(levels, level, side, side * sizeof(DWORD), &seed);
+	}
+	fill_random(linear, 0, 16, 0, &seed);
+}
+
+enum { FILTER_LEFT = 20, FILTER_TOP = 16, FILTER_STEP = 76, FILTER_SIDE = 64 };
 
 /* A row of draw_filtered_texels, a quad for each address mode. Rows 0 and 1 are magnified, 2 and 3 minified (levels 1 and
    2 weighed), all through the linear filters; row 4 is read through the point filters, magnified and minified in turns;
    row 5 reads the linear texture. The alpha test is on in every second row */
 static void draw_filtered_row(int row, D3DTexture *levels, D3DTexture *linear)
 {
-	static DWORD const addresses[4] = { 3, 1, 2, 4 };
-	float const y = 16.0f + 76.0f * (float)row;
-	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, row == 1 || row == 3 || row == 5);
+	float const y = (float)(FILTER_TOP + FILTER_STEP * row);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, row % 2);
 	D3DDevice_SetRenderState(D3DRS_ALPHAREF, 0x80);
 	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
 	for (int i = 0; i < 4; i++)
 	{
-		float const x = 20.0f + 76.0f * (float)i;
+		float const x = (float)(FILTER_LEFT + FILTER_STEP * i);
 		bool const minified = row == 2 || row == 3 || (row == 4 && (i & 1));
 		/* (the linear texture's coordinates are in texels) */
 		float const rate = row == 5 ? 37.0f / 64.0f : minified ? 37.0f / 256.0f : 37.0f / 1024.0f;
 		set_text_registers(rate, rate);
 		D3DDevice_SetTexture(0, (D3DBaseTexture *)(row == 5 ? linear : levels));
-		sampler_states(0, row == 4 ? D3DTEXF_POINT : D3DTEXF_LINEAR, addresses[i]);
+		sampler_states(0, row == 4 ? D3DTEXF_POINT : D3DTEXF_LINEAR, sample_address_modes[i]);
 		D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, 0x80c04010u);
-		glyph(x, y, 64, 64, -8, -5, 0xffffffff);
+		glyph(x, y, FILTER_SIDE, FILTER_SIDE, -8, -5, 0xffffffff);
 		if (row == 4)
 		{
 			/* and again in the row's other half with one of the two filters linear, the one that a read of this
 			   size does not use: a path that takes the wrong filter shows it here */
 			D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, i & 1 ? D3DTEXF_LINEAR : D3DTEXF_POINT);
 			D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, i & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR);
-			glyph(x + 320.0f, y, 64, 64, -8, -5, 0xffffffff);
+			glyph(x + 320.0f, y, FILTER_SIDE, FILTER_SIDE, -8, -5, 0xffffffff);
 		}
 	}
+}
+
+/* Compare the whole frame and count both outcomes of the alpha test in all four quads of each of rows 1 and 3. */
+static void check_filtered_frame(void)
+{
+	int most;
+	unsigned long apart = frame_apart(&most), kept_out = 0, drawn = 0;
+	for (int row = 1; row <= 3; row += 2)
+		for (int column = 0; column < 4; column++)
+		{
+			long const left = FILTER_LEFT + column * FILTER_STEP, top = FILTER_TOP + row * FILTER_STEP;
+			for (long y = top; y < top + FILTER_SIDE; y++)
+				for (long x = left; x < left + FILTER_SIDE; x++)
+					if (read_pixel(x, y) == 0xff000000u)
+						kept_out++;
+					else
+						drawn++;
+		}
+	TEST_CHECK("pixel", "random texels through the linear and point filters between texels, under the four "
+		"address modes, magnified and minified (two levels weighed), with and without the alpha test: the "
+		"alpha test keeps some pixels out and lets others through, and the frame the backend drew is the "
+		"software path's pixel for pixel",
+		apart == 0 && kept_out > 1000 && drawn > 1000);
 }
 
 /* Random texels read between their centres, through the linear and the point filters, under the four address modes,
@@ -128,12 +178,9 @@ static void draw_filtered_texels(void)
 {
 	begin_plain_frame();
 	/* a swizzled 16 x 16 texture with its five levels and a linear 16 x 16 one, every byte random */
-	DWORD seed = 20261214u;
 	D3DTexture *levels = D3DDevice_CreateTexture2(16, 16, 1, 5, 0, (D3DFORMAT)SWIZZLED_32, D3DRTYPE_TEXTURE);
 	D3DTexture *linear = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
-	for (UINT level = 0; level < 5; level++)
-		fill_random(levels, level, 16u >> level, (16u >> level) * 4, &seed);
-	fill_random(linear, 0, 16, 0, &seed);
+	fill_filter_textures(levels, linear);
 	plain_program(1, SHOW_TEXEL);
 	for (int row = 0; row < 6; row++)
 		draw_filtered_row(row, levels, linear);
@@ -141,22 +188,23 @@ static void draw_filtered_texels(void)
 	D3DDevice_SetTexture(0, NULL);
 	sampler_states(0, D3DTEXF_POINT);
 	read_frame();
-	int most;
-	unsigned long apart = frame_apart(&most), kept_out = 0, drawn = 0;
-	/* the quads of rows 1 and 3, two of those drawn under the alpha test */
-	for (DWORD y = 92; y < 308; y++)
-		for (DWORD x = 20; x < 312; x++)
-			if ((x - 20) % 76 < 64 && (y < 156 || y >= 244))
-				read_pixel(x, y) == 0xff000000u ? kept_out++ : drawn++;
-	TEST_CHECK("pixel", "random texels through the linear and point filters between texels, under the four "
-		"address modes, magnified and minified (two levels weighed), with and without the alpha test: the "
-		"alpha test keeps some pixels out and lets others through, and the frame the backend drew is the "
-		"software path's pixel for pixel",
-		apart == 0 && kept_out > 1000 && drawn > 1000);
+	check_filtered_frame();
 	memcpy(g_expected, g_read, g_width * g_height * 4);
 	D3DResource_Release(levels);
 	D3DResource_Release(linear);
 	present();
+}
+
+/* Return the left edge of a quad in the blend and format tests. Both grids have eight 64 x 64 quads per row. */
+static inline __attribute__((always_inline)) float grid_quad_x(int quad)
+{
+	return 8.0f + 78.0f * (float)(quad % 8);
+}
+
+/* Return the top of the row containing this quad. */
+static inline __attribute__((always_inline)) float grid_quad_y(int quad)
+{
+	return 8.0f + 78.0f * (float)(quad / 8);
 }
 
 /* Random texels blended over a random ground, in 40 quads: the 15 source factors, then the 15 destination factors, each
@@ -168,22 +216,33 @@ static void draw_filtered_texels(void)
    left */
 static void draw_blends(void)
 {
-	static DWORD const factors[15] = { 0, 1, 0x300, 0x301, 0x302, 0x303, 0x304, 0x305, 0x306, 0x307, 0x308,
-		0x8001, 0x8002, 0x8003, 0x8004 };
-	static DWORD const operations[5] = { 0x8006, 0x8007, 0x8008, 0x800a, 0x800b };
+	enum
+	{
+		BLEND_SRC_COLOR = 0x300, BLEND_INV_SRC_COLOR = 0x301,
+		BLEND_DEST_ALPHA = 0x304, BLEND_INV_DEST_ALPHA = 0x305,
+		BLEND_INV_DEST_COLOR = 0x307, BLEND_SRC_ALPHA_SATURATE = 0x308,
+		BLEND_INV_CONSTANT_COLOR = 0x8002, BLEND_SUBTRACT = 0x800a
+	};
+	static DWORD const factors[] = {
+		BLEND_ZERO, D3DBLEND_ONE, BLEND_SRC_COLOR, BLEND_INV_SRC_COLOR,
+		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, BLEND_DEST_ALPHA, BLEND_INV_DEST_ALPHA,
+		BLEND_DEST_COLOR, BLEND_INV_DEST_COLOR, BLEND_SRC_ALPHA_SATURATE,
+		D3DBLEND_CONSTANTCOLOR, BLEND_INV_CONSTANT_COLOR, D3DBLEND_CONSTANTALPHA, D3DBLEND_INVCONSTANTALPHA
+	};
+	static DWORD const operations[] = {
+		D3DBLENDOP_ADD, BLEND_MIN, BLEND_MAX, BLEND_SUBTRACT, BLEND_REVERSE_SUBTRACT
+	};
+	enum
+	{
+		FACTORS = sizeof(factors) / sizeof(factors[0]),
+		OPERATIONS = sizeof(operations) / sizeof(operations[0]),
+		QUADS = 2 * FACTORS + 2 * OPERATIONS
+	};
 	begin_plain_frame();
 	D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, 0x80c04010u);
 	DWORD seed = 20261215u;
 	D3DTexture *random = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
-	D3DLOCKED_RECT locked;
-	D3DTexture_LockRect(random, 0, &locked, NULL, 0);
-	for (DWORD y = 0; y < 16; y++)
-		for (DWORD x = 0; x < 16; x++)
-		{
-			seed = RANDOM_AFTER(seed);
-			((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[x] = seed;
-		}
-	D3DTexture_UnlockRect(random, 0);
+	fill_random(random, 0, 16, 0, &seed);
 	plain_program(1, SHOW_TEXEL);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)random);
 	/* the ground: four pixels a texel each way */
@@ -194,25 +253,25 @@ static void draw_blends(void)
 	sampler_states(0, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
 	set_text_registers(37.0f / 64.0f, 37.0f / 64.0f);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-	for (int n = 0; n < 40; n++)
+	for (int n = 0; n < QUADS; n++)
 	{
-		DWORD source = 0x302, destination = 0x303, operation = 0x8006;
-		if (n < 15)
+		DWORD source = D3DBLEND_SRCALPHA, destination = D3DBLEND_INVSRCALPHA, operation = D3DBLENDOP_ADD;
+		if (n < FACTORS)
 			source = factors[n];
-		else if (n < 30)
-			destination = factors[n - 15];
-		else if (n < 35)
-		{
-			source = destination = 1;
-			operation = operations[n - 30];
-		}
+		else if (n < 2 * FACTORS)
+			destination = factors[n - FACTORS];
 		else
-			operation = operations[n - 35];
+		{
+			int const index = n - 2 * FACTORS;
+			if (index < OPERATIONS)
+				source = destination = D3DBLEND_ONE;
+			operation = operations[index % OPERATIONS];
+		}
 		D3DDevice_SetRenderState(D3DRS_SRCBLEND, source);
 		D3DDevice_SetRenderState(D3DRS_DESTBLEND, destination);
 		D3DDevice_SetRenderState(D3DRS_BLENDOP, operation);
-		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, n == 39 ? WRITE_COLORS : WRITE_ALL);
-		float x = 8.0f + 78.0f * (float)(n % 8), y = 8.0f + 78.0f * (float)(n / 8);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, n == QUADS - 1 ? WRITE_COLORS : WRITE_ALL);
+		float const x = grid_quad_x(n), y = grid_quad_y(n);
 		glyph(x, y, 64.0f, 64.0f, (float)(5 * n), (float)(3 * n), 0xffffffff);
 		glyph(x + 16.0f, y + 16.0f, 48.0f, 48.0f, (float)(7 * n), (float)(2 * n), 0xffffffff);
 	}
@@ -234,21 +293,10 @@ static void draw_blends(void)
 	present();
 }
 
-/* A format's two quads in the frame below: 64 x 64 pixels each, eight to a row */
-static float format_quad_x(int quad)
-{
-	return 8.0f + 78.0f * (float)(quad % 8);
-}
-
-static float format_quad_y(int quad)
-{
-	return 8.0f + 78.0f * (float)(quad / 8);
-}
-
 /* Whether each texel of a quad read through the point filter covers four pixels each way, and the texels differ */
 static bool texels_four_pixels_wide(int quad)
 {
-	long const left = (long)format_quad_x(quad), top = (long)format_quad_y(quad);
+	long const left = (long)grid_quad_x(quad), top = (long)grid_quad_y(quad);
 	bool differ = false;
 	for (long y = 0; y < 64; y++)
 		for (long x = 0; x < 64; x++)
@@ -269,13 +317,13 @@ static bool texels_four_pixels_wide(int quad)
    channel by its own divisor (255, 63, 31 or 15) */
 static void draw_texture_formats(void)
 {
-	enum { SWIZZLED_FORMATS = 13, FORMATS = 22 };
+	enum { SWIZZLED_FORMATS = 13, FORMATS = 22, QUADS = 2 * FORMATS, MIN_LIT_PER_QUAD = 64 * 60 };
 	static DWORD const formats[FORMATS] = {
 		/* swizzled: alpha, grey, grey that is the alpha too, alpha and grey, 5-6-5, 1-5-5-5, 4-4-4-4, 32 bits without
 		   and with alpha, the three of 4 x 4 blocks, the palette's */
-		0x19, 0x00, 0x01, 0x1a, 0x05, 0x02, 0x04, 0x07, 0x06, 0x0c, 0x0e, 0x0f, 0x0b,
+		0x19, 0x00, 0x01, 0x1a, 0x05, 0x02, 0x04, 0x07, SWIZZLED_32, 0x0c, 0x0e, 0x0f, 0x0b,
 		/* linear: the first nine again */
-		0x1f, 0x13, 0x1b, 0x20, 0x11, 0x10, 0x1d, 0x1e, 0x12 };
+		0x1f, 0x13, 0x1b, 0x20, 0x11, 0x10, 0x1d, 0x1e, LINEAR_32 };
 	begin_plain_frame();
 	DWORD seed = 20261216u;
 	D3DPalette *palette = D3DDevice_CreatePalette2(D3DPALETTE_256);
@@ -306,10 +354,10 @@ static void draw_texture_formats(void)
 		float scale = use_texel_scale ? 1.0f : 1.0f / 16.0f;
 		sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
 		set_text_registers(0.25f * scale, 0.25f * scale);
-		glyph(format_quad_x(2 * n), format_quad_y(2 * n), 64.0f, 64.0f, 0.0f, 0.0f, 0xffffffff);
+		glyph(grid_quad_x(2 * n), grid_quad_y(2 * n), 64.0f, 64.0f, 0.0f, 0.0f, 0xffffffff);
 		sampler_states(0, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
 		set_text_registers(37.0f / 64.0f * scale, 29.0f / 64.0f * scale);
-		glyph(format_quad_x(2 * n + 1), format_quad_y(2 * n + 1), 64.0f, 64.0f, (float)(5 * n), (float)(3 * n), 0xffffffff);
+		glyph(grid_quad_x(2 * n + 1), grid_quad_y(2 * n + 1), 64.0f, 64.0f, (float)(5 * n), (float)(3 * n), 0xffffffff);
 		D3DDevice_SetTexture(0, NULL);
 		D3DDevice_SetPalette(0, NULL);
 		D3DResource_Release(texture);
@@ -317,14 +365,11 @@ static void draw_texture_formats(void)
 	sampler_states(0, D3DTEXF_POINT);
 	read_frame();
 	int most;
-	unsigned long apart = frame_apart(&most), lit = 0;
-	for (DWORD y = 0; y < g_height; y++)
-		for (DWORD x = 0; x < g_width; x++)
-			lit += (read_pixel(x, y) & 0xffffffu) != 0;
+	unsigned long apart = frame_apart(&most), lit = count_lit_pixels();
 	TEST_CHECK("pixel", "random texels in each of the game's texture formats but the pairs of bytes (swizzled and linear, the "
 		"blocks and the palette among them) through the point and the linear filter: the quads are drawn, and the frame the "
 		"backend drew is the software path's pixel for pixel",
-		apart == 0 && lit > 44u * 64u * 60u);
+		apart == 0 && lit > QUADS * MIN_LIT_PER_QUAD);
 	bool wide = true;
 	for (int n = 0; n < FORMATS; n++)
 		if (!texels_four_pixels_wide(2 * n))

@@ -95,6 +95,12 @@ static struct
 };
 #define PORT_SYSTEM_STAND_INS (sizeof(port_system_stand_ins) / sizeof(port_system_stand_ins[0]))
 
+/* Translate a test's non-null stand-in to the function pointer the backend should see. */
+static void *port_system_replacement(void *stand_in)
+{
+	return stand_in == PORT_WINDOW_SYSTEM_LACKS ? NULL : stand_in;
+}
+
 /* Fills the table of Windows calls and substitutes any stand-ins supplied by a test. */
 int port_system_take_calls(void)
 {
@@ -114,7 +120,7 @@ int port_system_take_calls(void)
 		void *stand_in = port_system_stand_ins[i].stand_in;
 		port_system_stand_ins[i].own = *port_system_stand_ins[i].call;
 		if (stand_in)
-			*port_system_stand_ins[i].call = stand_in == PORT_WINDOW_SYSTEM_LACKS ? NULL : stand_in;
+			*port_system_stand_ins[i].call = port_system_replacement(stand_in);
 	}
 	return 1;
 }
@@ -136,7 +142,7 @@ int port_window_system_stand_in(const char *name, void *call)
 		{
 			port_system_stand_ins[i].stand_in = call;
 			if (call)
-				*port_system_stand_ins[i].call = call == PORT_WINDOW_SYSTEM_LACKS ? NULL : call;
+				*port_system_stand_ins[i].call = port_system_replacement(call);
 			else if (port_system_user)
 				*port_system_stand_ins[i].call = port_system_stand_ins[i].own;
 			return 1;

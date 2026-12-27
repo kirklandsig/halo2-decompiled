@@ -10,6 +10,9 @@
 #endif
 #include "state.h"
 
+/* The buffer play flag and the compressed block format used by the game. */
+enum { play_looping = 1, adpcm_bytes_per_channel = 36, adpcm_frames_per_block = 64 };
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -22,7 +25,8 @@ DWORD __cdecl test_mix_frame(void);
 int __cdecl test_pulse_attempts(void);
 int __cdecl test_sink_open(void);
 void __cdecl test_real_clock(void);
-/* how many frames the bytes have; the first COUNT of them into OUT */
+/* Returns the total number of frames in the data. Writes up to COUNT
+   of them into OUT, with two shorts per frame. */
 DWORD __cdecl test_samples(const WAVEFORMATEX *wave, const BYTE *data, DWORD size, short *out, DWORD count);
 void __cdecl test_watch_free(void *address);
 int __cdecl test_freed(void); /* how often that was given back since */
@@ -155,7 +159,7 @@ ENTRY(XAudioSetEffectData, 12);
    its effect. */
 static inline int test_load_effects(unsigned effect)
 {
-    DSEFFECTIMAGELOC location = {effect, 10};
+    DSEFFECTIMAGELOC location = {.dwI3DL2ReverbIndex = effect, .dwCrosstalkIndex = 10};
     LPDSEFFECTIMAGEDESC image = NULL;
     return XAudioDownloadEffectsImage("room", &location, XAUDIO_DOWNLOADFX_XBESECTION, &image) == S_OK && image;
 }

@@ -1,9 +1,12 @@
-/* port/macos/pass/host_bias.cpp: the second pass, for the port's C built natively for the Mac (clang -fpass-plugin).
+/* port/macos/pass/host_bias.cpp adapts the port's native Mac C code to the game's addresses and calling conventions.
+ * This is the second LLVM pass (clang -fpass-plugin). Start at run. It assigns shared variables their places in the
+ * window, connects names to the game's image, defers constructors and adjusts how functions receive arguments.
  *
- * The game hands the host addresses of 4 bytes. macOS maps nothing below 4 GB in a 64-bit program, so an address with a
- * zero upper half can only be the game's: it gets the window's base before memory is reached through it, before a call
- * through it, and when it is handed to a system function. An address of the host's own keeps its upper half and is left
- * alone. */
+ * The game hands the host 4-byte addresses. macOS maps nothing below 4 GB in a 64-bit program. For memory accesses
+ * the pass adds the window's base to addresses below 4 GB. It leaves the host's own addresses alone.
+ * For indirect calls and pointer arguments to outside code, it also leaves values below least_address alone.
+ * Small values can stand for actions such as signal handlers. The library handles passed to dlsym and dlclose
+ * also stay unchanged. */
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/IR/IRBuilder.h"
 #include "llvm/IR/IntrinsicInst.h"
@@ -25,16 +28,16 @@ namespace {
 const uint64_t least_address = 0x10000;
 
 struct HostBiasPass : PassInfoMixin<HostBiasPass> {
-    /* The address a memory access is to use in place of pointer. The test is made once, on the pointer the access's
-       address is counted from, right where that comes to be, and the counting is done again from the result: a
-       field, an element or a loop's next step costs what it did without the pass. An address and what is counted from
-       it lie on the same side of 4 GB (a game's object ends in the window, the host has nothing below 4 GB). */
+    /* Translate each base pointer once, where it is defined, and reuse it for fields, elements and loop steps.
+       Rebuilding their offsets from the translated base keeps the test out of the loop. This works because
+       an object and its parts lie on the same side of 4 GB. A game object fits in the window and the host
+       has nothing below 4 GB. */
     struct Moved {
         Function &f;
         DenseMap<Value *, Value *> done{};
 
         /* pointer, with the base added when it is the game's: from least up to 4 GB */
-        Value *test(IRBuilder<NoFolder> &b, Value *pointer, uint64_t least) {
+        static Value *test(IRBuilder<NoFolder> &b, Value *pointer, uint64_t least) {
             Value *value = b.CreatePtrToInt(pointer, b.getInt64Ty());
             Value *low = b.CreateICmpULT(b.CreateSub(value, b.getInt64(least)), b.getInt64(0x100000000ULL - least));
             Value *moved = b.CreateIntToPtr(b.CreateOr(value, b.getInt64(GUEST_BIAS)), pointer->getType());
@@ -48,8 +51,8 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
             if (isa<AllocaInst>(pointer) || isa<GlobalValue>(pointer))
                 return done[pointer] = pointer;
             if (auto *gep = dyn_cast<GetElementPtrInst>(pointer)) {
-                /* the copy is noted before its base is looked at: a loop's step may be met before its phi, and the
-                   phi's copy then has to take this copy, not the step it is made from */
+                /* A loop's phi selects the initial pointer or the previous iteration's step. Record the
+                   copied step before following its base so the copied phi can refer back to it. */
                 auto *copy = cast<GetElementPtrInst>(gep->clone());
                 copy->setNoWrapFlags(GEPNoWrapFlags::none());
                 copy->insertAfter(gep->getIterator());
@@ -83,10 +86,16 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         }
     };
 
+    /* Only pointers in LLVM's default address space can refer to game memory here. */
+    static bool is_default_pointer(Value *value) {
+        Type *type = value->getType();
+        return type->isPointerTy() && type->getPointerAddressSpace() == 0;
+    }
+
     /* moves the address that an access reaches memory by */
     static void access(Moved &moved, Use &use) {
         Value *pointer = use.get();
-        if (!pointer->getType()->isPointerTy() || pointer->getType()->getPointerAddressSpace() != 0)
+        if (!is_default_pointer(pointer))
             return;
         use.set(moved.of(pointer));
     }
@@ -94,14 +103,13 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
     /* moves an address that is handed to code this pass does not see, or called; what is below least stays */
     static void operand(Instruction &at, Use &use, uint64_t least) {
         Value *pointer = use.get();
-        if (!pointer->getType()->isPointerTy() || pointer->getType()->getPointerAddressSpace() != 0)
+        if (!is_default_pointer(pointer))
             return;
         const Value *base = pointer->stripInBoundsOffsets();
         if (isa<AllocaInst>(base) || isa<GlobalValue>(base))
             return;
         IRBuilder<NoFolder> b(&at);
-        Moved none{*at.getFunction()};
-        use.set(none.test(b, pointer, least));
+        use.set(Moved::test(b, pointer, least));
     }
 
     /* shared.h: the variable becomes the window's fixed place; the loader copies its nonzero initializer there
@@ -112,6 +120,7 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
 #include "shared.h"
 #undef SHARED
         };
+        constexpr uint64_t shared_slot_bytes = 0x1000; // one slot per name, as in link_game.py
         uint64_t at = GUEST_BIAS | SHARED_AT;
         for (const char *name : names) {
             GlobalVariable *g = m.getNamedGlobal(name);
@@ -134,7 +143,7 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
                 g->replaceAllUsesWith(there);
                 g->eraseFromParent();
             }
-            at += 0x1000;
+            at += shared_slot_bytes;
         }
     }
 
@@ -164,8 +173,8 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
                 ConstantInt::get(Type::getInt64Ty(m.getContext()), GUEST_BIAS | found->second), g.getType());
         };
         for (GlobalVariable &g : make_early_inc_range(m.globals())) {
-            bool declared = g.isDeclaration() && g.getName().contains("?g_");
-            if (!declared && !(!g.isDeclaration() && g.hasWeakLinkage()))
+            bool use_image = g.isDeclaration() ? g.getName().contains("?g_") : g.hasWeakLinkage();
+            if (!use_image)
                 continue;
             if (Constant *image = there(g)) {
                 g.replaceAllUsesWith(image);
@@ -182,8 +191,9 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         }
     }
 
-    /* The port's constructors write into the image, which is not there yet when the program starts. So they are not
-       the system's to run: their addresses go into a section the loader calls through once the image is loaded. */
+    /* Moves constructor addresses into sections that the loader calls after loading the image.
+       The port's constructors write into the image, so the system cannot run them at program startup.
+       The loader runs the copies of shared variables before the other constructors. */
     static void later(Module &m) {
         GlobalVariable *list = m.getNamedGlobal("llvm.global_ctors");
         if (!list || !list->hasInitializer())
@@ -204,8 +214,9 @@ struct HostBiasPass : PassInfoMixin<HostBiasPass> {
         appendToUsed(m, kept);
     }
 
-    /* The game's side follows the ELF rules: a bool or a short comes in a register whose upper bits are anything, where
-       Apple's rules have the caller fill them. So nothing here may count on them. */
+    /* Removes assumptions about the upper bits of arguments to functions that other files can call.
+       Apple's rules require the caller to fill those bits for a bool or a short. The game's ELF rules leave them
+       unspecified. Report functions that may also need arguments on the stack, where the two rules differ. */
     static void widths(Function &f) {
         if (f.isDeclaration() || f.hasLocalLinkage())
             return;

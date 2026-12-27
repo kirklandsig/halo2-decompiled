@@ -13,6 +13,7 @@ def samples_of(run, span, thread):
     None leaves the corresponding filter off."""
     out = run.samples
     if span:
+        # Keep file order for ties and compare in seconds. Scaling the bounds can shift a sample at the edge.
         out = [s for s in out if span[0] <= s[0] / 1000.0 < span[1]]
     if thread is not None:
         number = run.main_thread if thread == "main" else int(thread)
@@ -29,11 +30,17 @@ def places(program, addresses):
     return out
 
 
+def count_samples(run, samples):
+    """Return readable names and counts by code owner and by (function, stage), breaking ties in sample order."""
+    named, readable = run.names(samples)
+    owners = collections.Counter(owner_of(named[address][0]) for _, _, address in samples)
+    functions = collections.Counter((named[address][1], named[address][0]) for _, _, address in samples)
+    return readable, owners, functions
+
+
 def thread_lines(run, samples, top):
     """One thread's samples by owner and by function, over all its code, the host's libraries too."""
-    named, readable = run.names(samples)
-    owners = collections.Counter(owner_of(named[s[2]][0]) for s in samples)
-    functions = collections.Counter((named[s[2]][1], named[s[2]][0]) for s in samples)
+    readable, owners, functions = count_samples(run, samples)
     return ["## The thread's samples by owner", ""] + table(
         ["Owner", "Samples", "Share"],
         [(owner, "%d" % n, share(n, len(samples))) for owner, n in owners.most_common()]) + [

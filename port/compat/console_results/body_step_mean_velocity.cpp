@@ -6,14 +6,12 @@
 
 static void port_turn(c_havok_mean_velocity_motion *motion, unsigned long const *speed)
 {
-	real step = 1.0f / 30.0f;
-	s_havok_solver_motion_result result;
+	s_havok_solver_motion_result result = {};
 
-	memset(&result, 0, sizeof(result));
-	for (int i = 0; i < 3; i++)
-		((real *)&motion->transform_rotation)[i * 5] = 1.0f;
-	memcpy(&result.accumulated_angular, speed, 12);
-	motion->havok_mean_velocity_motion_advance(&step, 1.0f, &result);
+	for (int i = 0; i < k_havok_matrix_columns; i++)
+		motion->transform_rotation.column[i].m128_f32[i] = 1.0f;
+	memcpy(&result.accumulated_angular, speed, 3 * sizeof(real));
+	motion->havok_mean_velocity_motion_advance(&port_seconds_per_step, 1.0f, &result);
 }
 
 static void port_test(void) { port_check_steps(port_steps, port_turn); }

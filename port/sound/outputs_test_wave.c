@@ -1,6 +1,11 @@
-/* The wave calls and the component library's calls that output_windows.c
-   makes, for test.py (outputs_test_host.h). test_windows.py exports them
-   from a Windows DLL under the system's names. */
+/* Simulates Windows sound playback and the default device's speaker
+   query for test.py. test_windows.py exports the calls that
+   output_windows.c makes from a Windows DLL under the system's names.
+   See outputs_test_host.h for the settings.
+
+   For playback, start at stand_in_open. The play thread returns blocks
+   when their sound finishes. For the speaker query, start at stand_in_setup,
+   which builds the tables of calls for the three objects below. */
 #include "outputs_test_host.h"
 #include "bytes.h"
 
@@ -25,8 +30,9 @@ enum { answer_bad = 11, answer_playing = 33, answer_unprepared = 34 };
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t queued = PTHREAD_COND_INITIALIZER; /* a block written, or the pause ended */
-static struct stand_in_block *held[64];
-static uint64_t due[64];
+enum { max_blocks = 64 };
+static struct stand_in_block *held[max_blocks];
+static uint64_t due[max_blocks];
 static unsigned held_count;
 static int running;
 static pthread_t player;
@@ -35,7 +41,7 @@ static int token;
 
 /* the wave calls' answers, and the blocks a stuck device kept */
 enum { answer_no_device = 2, answer_allocated = 4, answer_no_driver = 6, answer_bad_format = 32 };
-static struct stand_in_block *kept[64], kept_as[64];
+static struct stand_in_block *kept[max_blocks], kept_as[max_blocks];
 static unsigned kept_count;
 static uint64_t kept_until;
 
@@ -169,7 +175,7 @@ unsigned __stdcall stand_in_unprepare(void *device, struct stand_in_block *block
 unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, unsigned size)
 {
     (void)device;
-    if (size != sizeof(*block) || held_count == 64)
+    if (size != sizeof(*block) || held_count == max_blocks)
         return answer_bad;
     if (!(block->state & block_prepared))
         return answer_unprepared;
@@ -203,16 +209,19 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
     return 0;
 }
 
+struct stand_in_position { uint32_t kind, samples, unused; };
+enum { position_in_samples = 2 };
+
 /* This device gives blocks back before the sound reaches the headset.
    The position counts only the frames already heard. */
-unsigned __stdcall stand_in_position(void *device, uint32_t *time, unsigned size)
+unsigned __stdcall stand_in_position(void *device, struct stand_in_position *time, unsigned size)
 {
     unsigned long later = headset_ms();
-    if (!later || device != &token || size != 12 || time[0] != 2)
+    if (!later || device != &token || size != sizeof(*time) || time->kind != position_in_samples)
         return answer_bad;
     pthread_mutex_lock(&lock);
     unsigned long pending = ahead() + later * (rate / 1000);
-    time[1] = taken > pending ? taken - pending : 0;
+    time->samples = taken > pending ? taken - pending : 0;
     pthread_mutex_unlock(&lock);
     return 0;
 }
@@ -302,14 +311,18 @@ unsigned __stdcall stand_in_close(void *device)
     return 0;
 }
 
-/* The component library's four calls the speaker question makes, and its
-   three objects: the device list, its default device, and that device's
-   audio client, whose mix format is given in memory the caller frees
-   with the library's call. Each object's first word points to its table
-   of standard calls, each taking the object first; the first three are
-   the interface question (refused), a reference more and a reference
-   less. The let-go lists what the question left behind:
-   objects with references and formats not freed. */
+/* Simulates the four component library calls and three objects used to
+   find the default device's speakers. The caller gets the device list,
+   asks for its default device and opens that device's audio client.
+   The client allocates the mix format. The caller must free it with
+   the library's stand_in_free call.
+
+   Each object's first word points to its table of calls. Each call takes
+   the object as its first argument. The first three calls request another
+   interface, add a reference and release a reference. This library
+   refuses requests for another interface. At shutdown, stand_in_let_go
+   reports how many objects still have references and how many formats
+   the caller has yet to free. */
 struct stand_in_id { uint32_t first; uint16_t second, third; uint8_t rest[8]; };
 struct stand_in_object { void **calls; long references; const char *what; };
 static long objects_alive, formats_out;
@@ -362,8 +375,10 @@ static void *given(struct stand_in_object *object)
     return object;
 }
 
-/* The mix format: "CHANNELS:MASK" gives the extended format with that
-   speaker mask (and a plain one with no mask); unset, the stereo pair. */
+/* Returns the device's mix format in memory the caller must free.
+   In "CHANNELS:MASK", a nonzero hexadecimal speaker mask selects the
+   extended format. A zero or missing mask selects the plain format.
+   With no setting, the device reports the stereo pair with mask 3. */
 static long __stdcall client_mix_format(struct stand_in_object *self, void **format)
 {
     const char *setting = speakers_setting();
@@ -387,8 +402,7 @@ static long __stdcall client_mix_format(struct stand_in_object *self, void **for
     if (mask) {
         bytes[16] = 22;
         bytes[18] = 32;
-        for (unsigned i = 0; i < 4; ++i)
-            bytes[20 + i] = (unsigned char)(mask >> (8 * i));
+        sound_put_le32(bytes + 20, mask);
     }
     ++formats_out;
     *format = bytes;
@@ -423,17 +437,21 @@ static long __stdcall list_default(struct stand_in_object *self, int flow, int r
     return 0;
 }
 
+/* Fill a component's common calls and reject every other call by default. */
+static void fill_table(void **calls, size_t count)
+{
+    calls[0] = (void *)object_question;
+    calls[1] = (void *)object_more;
+    calls[2] = (void *)object_less;
+    for (size_t i = 3; i < count; ++i)
+        calls[i] = (void *)not_asked;
+}
+
 static void stand_in_tables(void)
 {
-    void **tables[3] = {list_calls, device_calls, client_calls};
-    unsigned sizes[3] = {8, 7, 15};
-    for (unsigned t = 0; t < 3; ++t) {
-        tables[t][0] = (void *)object_question;
-        tables[t][1] = (void *)object_more;
-        tables[t][2] = (void *)object_less;
-        for (unsigned i = 3; i < sizes[t]; ++i)
-            tables[t][i] = (void *)not_asked;
-    }
+    fill_table(list_calls, sizeof(list_calls) / sizeof(list_calls[0]));
+    fill_table(device_calls, sizeof(device_calls) / sizeof(device_calls[0]));
+    fill_table(client_calls, sizeof(client_calls) / sizeof(client_calls[0]));
     list_calls[4] = (void *)list_default;
     device_calls[3] = (void *)device_activate;
     client_calls[8] = (void *)client_mix_format;

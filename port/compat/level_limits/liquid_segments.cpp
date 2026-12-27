@@ -14,7 +14,8 @@ real __fastcall tag_function_evaluate(s_tag_data const *, real, real) { return 1
 static s_liquid_arc arc;
 static s_liquid_arc_noise noise;
 
-/* The number of points of an arc whose segments are halved so often. */
+/* Returns the number of points in the arc, or NONE if either end misses its expected position.
+   Each subdivision halves the segments. Reduced detail skips up to two subdivisions. */
 static long points_of(short exponent, bool reduced)
 {
 	static transform4x3f ends[2];

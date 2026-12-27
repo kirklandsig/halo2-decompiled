@@ -1,4 +1,7 @@
-"""The steps with a vehicle, on a made-up road."""
+"""Test how the runner boards a vehicle and checks when the game replaces it.
+Start with MadeUpRoad for driving, replacement and the rules for players who
+carry an objective. a_vehicle_is_tried_from_every_side simulates the search
+for the driver's seat. The seat and carrier tests also check the game's source."""
 import itertools
 import math
 import os
@@ -6,8 +9,8 @@ import re
 import struct
 import types
 
-from measures.game import ASSAULT, CTF, NEAR_BY, NEAR_RULES, ODDBALL, Level
-from measures.layout import CONTROL, CONTROL_FIRST, CONTROL_SIZE, HEADER_SIZE, OBJECTS, PROBE_MOST
+from measures.game import ASSAULT, CTF, NEAR_BY, NEAR_RULES, ODDBALL, SLAYER, Level
+from measures.layout import CONTROL, CONTROL_FIRST, CONTROL_SIZE, HEADER_SIZE, OBJECTS, PROBE_MOST, TICKS
 from measures.places import MapPlace
 from measures.probe import Probe
 from measures.profile import angle_between
@@ -15,13 +18,16 @@ from measures.variant import FIELDS
 from measures.vehicles import (
     OFFER, OFFERS_SEAT, RIDES, SEATS_LISTED, SEAT_SIZE, STEERS, Boarding, board_vehicle, drive_vehicle, offered)
 from measures.walking import Walker
-from measures.words import measurement_faults
 from runner import ROOT
 from runner.facts import TAGS
 from runner.screens import POOL_DATA
 from runner.source_numbers import source_in_numbers
 from tests.common import check, place_read, read_file, replaced
 from tests.made_up import PlayedGame, walking_sticks
+from tests.things_carried import failed_measurement_names
+
+BOARD_HOLD_TICKS = 15
+FIRST_VEHICLE, LOWER_VEHICLE = 0x10001, 0x10002
 
 
 class MadeUpRoad:
@@ -36,8 +42,8 @@ class MadeUpRoad:
         self.alone, self.goes_after = 0, left if goes_after is None else goes_after
         self.wait, self.stays, self.bars, self.sits, self.ahead, self.near = wait, stays, bars, False, 0.0, 6.0
         self.me, self.car, self.home, self.count = [8.0, 0.0], [0.0, 0.0], (0.0, 0.0, 0.0), 0
-        self.held, self.vehicle_now = None, 0x10001
-        self.objects = {0x10001: self.car}
+        self.held, self.vehicle_now = None, FIRST_VEHICLE
+        self.objects = {self.vehicle_now: self.car}
         self.game = PlayedGame(engine, variant, players=1)
         self.probe = probe = Probe(None, self.game.names.get, lambda mem: None)
         self.mem, self.at, self.rules = self.game, self.game.names.get, 0x200
@@ -52,7 +58,7 @@ class MadeUpRoad:
             self.ahead = float(words[3])
         elif words[0] == "down":
             self.held = self.probe.tick
-        elif words[0] == "up" and self.held is not None and self.probe.tick - self.held >= 15:
+        elif words[0] == "up" and self.held is not None and self.probe.tick - self.held >= BOARD_HOLD_TICKS:
             self.held = None
             if self.sits:
                 self.sits, self.me = False, [self.car[0] + 2, 0.0]
@@ -71,9 +77,9 @@ class MadeUpRoad:
             self.me[0] = max(self.me[0], 6.0)
 
         # Movement runs every tick. The replacement clock advances once a second.
-        if tick % 30:
+        if tick % TICKS:
             return
-        off = abs(self.car[0]) if self.vehicle_now in self.objects and self.objects[self.vehicle_now] is self.car else 0
+        off = abs(self.car[0]) if self.objects.get(self.vehicle_now) is self.car else 0
         if self.missed:
             near = self.sits or abs(self.me[0] - self.car[0]) < self.near or off <= 10
             self.alone = 0 if near else self.alone + 1
@@ -102,7 +108,7 @@ class MadeUpRoad:
         # (the game's first moments have none)
         return [MapPlace(3, 1, 20, [], 5, self.count)] if self.probe.tick > 45 else []
 
-    def is_one(self):
+    def is_vehicle(self):
         return True
 
     def now(self):
@@ -117,18 +123,19 @@ class MadeUpRoad:
             """The vehicle as it stood when the step first looked."""
             def __init__(this, level, index):
                 this.first, this.home = self.vehicle_now, self.home
-                for name in ("goes", "left", "missed", "index", "is_one", "now"):
+                for name in ("goes", "left", "missed", "index", "is_vehicle", "now"):
                     setattr(this, name, getattr(self, name))
         with replaced(Level=lambda probe: self, Vehicle=Stood, is_there=lambda level, index: index in self.objects,
-                      sits_in=lambda level, unit: 0x10001 if self.sits else -1,
+                      sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,
                       seat_of=lambda level, unit: "driver" if self.sits else None, feet=walking_sticks,
                       player_at=lambda probe, pad=None: 0, carries_something=lambda got, player: True,
-                      offered=lambda probe, level: (0x10001, not self.bars) if not self.sits and abs(
+                      offered=lambda probe, level: (FIRST_VEHICLE, not self.bars) if not self.sits and abs(
                           self.me[0] - self.car[0]) < 3 else None,
                       Walker=type("Walker", (Walker,), {"astray": lambda this: None})):
-            for tick in range(int(PROBE_MOST * 31)):
+            # Give the step one extra tick per second to finish reporting after its time limit.
+            for tick in range(int(PROBE_MOST * (TICKS + 1))):
                 self.probe.tick = self.game.tick = tick
-                self.probe.now = tick / 30.0
+                self.probe.now = tick / TICKS
                 self.step(tick)
                 self.probe.control = lambda pad=None: (
                     1, math.pi if self.me[0] > self.car[0] and abs(self.car[0]) < 5 else 0.0, 0.0)
@@ -140,94 +147,139 @@ class MadeUpRoad:
         return self.probe.results, tick
 
 
-@check
-def a_vehicle_is_tried_from_every_side():
-    """Approach the driver's seat from different sides while facing the vehicle. Try both a vehicle that blocks
-    the player and one low enough to walk onto. Check the eight-try limit when no driver can board.
-    Without a total try limit the player must avoid the passenger seat. Ignore the nearer vehicle downstairs."""
-    now = {}
+class BoardingTrial:
+    """Simulate one approach to a vehicle at the origin, with another vehicle on the floor below."""
 
-    def seat():
-        """The seat that is offered where the player stands."""
-        way, looks = math.atan2(now["y"], now["x"]), math.atan2(-now["y"], -now["x"])
-        far = math.hypot(now["x"], now["y"])
-        if now["sits"] or far > 2.4 or now["low"] and far < 0.9:
+    BELOW = (9.0, 9.0, -2.5)
+
+    def __init__(self, low, driver_side, passenger_side):
+        self.low, self.driver_side, self.passenger_side = low, driver_side, passenger_side
+        self.x, self.y, self.yaw = 9.0, 4.0, 2.0
+        self.sticks = {"left": (0, 0), "right": (0, 0)}
+        self.held = self.sits = None
+        self.tries = self.passenger_boardings = self.tick = 0
+        self.nearest_below = 9.0
+
+    def carried(self, unit):
+        """Return the player position with empty weapon slots."""
+        return (1.0, 0.0, [0, 0], [], (self.x, self.y, 0.0))
+
+    def place(self, index):
+        """Locate the vehicle on this floor or the one below."""
+        return self.BELOW if index == LOWER_VEHICLE else (0.0, 0.0, 0.0)
+
+    def places(self, kinds):
+        """List the two vehicle locations on the map."""
+        return [MapPlace(index, 1, 20, [], 5, 0) for index in (3, 4)]
+
+    def vehicle_at(self, index):
+        """Return the vehicle at this map location, parked at its starting point."""
+        first = LOWER_VEHICLE if index == 4 else FIRST_VEHICLE
+        return types.SimpleNamespace(first=first, home=self.place(first), index=index, is_vehicle=lambda: True)
+
+    def offered_seat(self):
+        """Return the seat within reach, giving the passenger seat priority when both are near."""
+        far = math.hypot(self.x, self.y)
+        if self.sits or far > 2.4 or self.low and far < 0.9:
             return None
-        if now["other"] is not None and abs(angle_between(way, now["other"])) < 30:
+        way = math.atan2(self.y, self.x)
+        if self.passenger_side is not None and abs(angle_between(way, self.passenger_side)) < 30:
             return "passenger"
-        return ("driver" if now["side"] is not None and abs(angle_between(way, now["side"])) < 30
-                         and abs(angle_between(looks, now["yaw"])) < 30
-                else None)
+        looks = math.atan2(-self.y, -self.x)
+        if (self.driver_side is not None and abs(angle_between(way, self.driver_side)) < 30
+                and abs(angle_between(looks, self.yaw)) < 30):
+            return "driver"
+        return None
 
-    class Level:
-        def carried(self, unit):
-            return (1.0, 0.0, [0, 0], [], (now["x"], now["y"], 0.0))
+    def offer(self):
+        """Give the runner the vehicle index and whether the offered seat can steer."""
+        seat = self.offered_seat()
+        return None if seat is None else (FIRST_VEHICLE, seat == "driver")
 
-        def place(self, index):
-            return below if index == 0x10002 else (0.0, 0.0, 0.0)
-
-        def places(self, kinds):
-            return [MapPlace(index, 1, 20, [], 5, 0) for index in (3, 4)]
-    below = (9.0, 9.0, -2.5)
-
-    def line(text, pad=None):
+    def handle_input(self, text, pad=None):
+        """Set the sticks or act on a button release, counting passenger boardings separately."""
         words = text.split()
         if words[0] == "stick":
-            now[words[1]] = (float(words[2]), float(words[3]))
+            self.sticks[words[1]] = (float(words[2]), float(words[3]))
         elif words[0] == "down":
-            now["held"] = now["tick"]
-        elif words[0] == "up" and now["held"] is not None:
-            now["tries"] += 1
-            if now["sits"]:         # (the other seat: out of it)
-                now["sits"] = None
-            elif now["tick"] - now["held"] >= 15:
-                now["sits"] = seat()
-                now["tries"], now["others"] = now["tries"] - (now["sits"] == "passenger"), now["others"] + (
-                    now["sits"] == "passenger")
-            now["held"] = None
-    with replaced(Vehicle=lambda level, index: types.SimpleNamespace(
-            first=0x10000 + index - 2, home=below if index == 4 else (0.0, 0.0, 0.0), index=index, is_one=lambda: True),
-                  is_there=lambda level, index: True, sits_in=lambda level, unit: 0x10001 if now["sits"] else -1,
-                  carries_something=lambda got, player: False, seat_of=lambda level, unit: now["sits"],
-                  feet=walking_sticks,
-                  offered=lambda probe, level: None if seat() is None else (0x10001, seat() == "driver")):
-        # (the last two: a passenger's seat on the way to the driver's, which it gets out of again; and none but that)
-        ways = ([(math.radians(a), None) for a in range(0, 360, 40)] +
-                [(None, None), (math.radians(120), math.radians(24)), (None, math.radians(24))])
-        for low, total, (side, other) in itertools.product((False, True), (8, None), ways):
-            if side is None and total is None:
-                continue            # (it goes on until its time is over)
-            now.update(x=9.0, y=4.0, yaw=2.0, left=(0, 0), right=(0, 0), held=None, sits=None, side=side, other=other,
-                       tries=0, below=9.0, tick=0, low=low, others=0)
-            probe = Probe(None, lambda name: None, lambda mem: None)
-            probe.pad_line, probe.control = line, lambda pad=None: (1, now["yaw"], 0.0)
-            probe.tick, probe.now, wait, sits = 0, 0.0, lambda: True, None
-            way = Boarding(probe, Level(), Walker(probe, 0), lambda: 1, 8, total)
+            self.held = self.tick
+        elif words[0] == "up" and self.held is not None:
+            self.tries += 1
+            if self.sits:
+                self.sits = None
+            elif self.tick - self.held >= BOARD_HOLD_TICKS:
+                self.sits = self.offered_seat()
+                if self.sits == "passenger":
+                    self.tries -= 1
+                    self.passenger_boardings += 1
+            self.held = None
+
+    def move_player(self):
+        """Move one tick, keeping the player outside a vehicle too high to walk onto."""
+        self.yaw -= self.sticks["right"][0] * 0.12
+        pace = self.sticks["left"][1] * 0.075
+        x, y = self.x + math.cos(self.yaw) * pace, self.y + math.sin(self.yaw) * pace
+        size = math.hypot(x, y)
+        self.x, self.y = (x, y) if size >= 1.3 or self.low else (x * 1.3 / size, y * 1.3 / size)
+        self.nearest_below = min(self.nearest_below, math.dist(self.BELOW[:2], (self.x, self.y)))
+
+    def run(self, total):
+        """Run the boarding search and check that it respects the try limit and ignores the vehicle downstairs."""
+        probe = Probe(None, lambda name: None, lambda mem: None)
+        probe.pad_line, probe.control = self.handle_input, lambda pad=None: (1, self.yaw, 0.0)
+        probe.tick, probe.now, wait, sits = 0, 0.0, lambda: True, None
+        with replaced(Vehicle=BoardingTrial.vehicle_at, is_there=lambda level, index: True,
+                      sits_in=lambda level, unit: FIRST_VEHICLE if self.sits else -1,
+                      carries_something=lambda got, player: False, seat_of=lambda level, unit: self.sits,
+                      feet=walking_sticks, offered=lambda probe, level: level.offer()):
+            way = Boarding(probe, self, Walker(probe, 0), lambda: 1, 8, total)
             steps = way.run(500)
             for tick in range(4200):
-                probe.tick = now["tick"] = tick
-                probe.now = tick / 30.0
-                now["yaw"] -= now["right"][0] * 0.12
-                pace = now["left"][1] * 0.075
-                x, y = now["x"] + math.cos(now["yaw"]) * pace, now["y"] + math.sin(now["yaw"]) * pace
-                size = math.hypot(x, y)
-                now["x"], now["y"] = (x, y) if size >= 1.3 or low else (x * 1.3 / size, y * 1.3 / size)
-                now["below"] = min(now["below"], math.dist(below[:2], (now["x"], now["y"])))
+                probe.tick = self.tick = tick
+                probe.now = tick / TICKS
+                self.move_player()
                 if wait():
                     try:
                         wait = next(steps)
                     except StopIteration:
                         sits = way.drives()
                         break
-            assert (sits == (side is not None) and now["tries"] <= 8 and now["below"] > 4
-                    and (total or not now["others"])), (low, total, side, tick, now, sits)
+        assert (sits == (self.driver_side is not None) and self.tries <= 8 and self.nearest_below > 4
+                and (total or not self.passenger_boardings)), (
+                    self.low, total, self.driver_side, tick, vars(self), sits)
+
+
+@check
+def a_vehicle_is_tried_from_every_side():
+    """Approach the driver's seat from different sides while facing the vehicle. Try both a vehicle that blocks
+    the player and one low enough to walk onto. Check the eight-try limit when no driver can board.
+    Without a total try limit the player must avoid the passenger seat. Ignore the nearer vehicle downstairs."""
+    # Releasing one tick too soon counts a try. Taking the passenger seat counts only a boarding.
+    trial = BoardingTrial(low=False, driver_side=None, passenger_side=0.0)
+    trial.x, trial.y = 1.5, 0.0
+    trial.handle_input("down")
+    trial.tick = BOARD_HOLD_TICKS - 1
+    trial.handle_input("up")
+    assert (trial.sits, trial.tries, trial.passenger_boardings) == (None, 1, 0), vars(trial)
+    trial.handle_input("down")
+    trial.tick += BOARD_HOLD_TICKS
+    trial.handle_input("up")
+    assert (trial.sits, trial.tries, trial.passenger_boardings) == ("passenger", 1, 1), vars(trial)
+
+    # The last two cases offer a passenger seat on the way to the driver or as the only seat.
+    ways = ([(math.radians(a), None) for a in range(0, 360, 40)] +
+            [(None, None), (math.radians(120), math.radians(24)), (None, math.radians(24))])
+    for low, total, (driver_side, passenger_side) in itertools.product((False, True), (8, None), ways):
+        if driver_side is None and total is None:
+            continue  # Without a driver seat or a try limit the search runs until time expires.
+        BoardingTrial(low, driver_side, passenger_side).run(total)
 
 
 @check
 def the_seat_a_player_is_offered_is_read():
     """What the game offers a player, out of a made-up record: a seat that steers, one that does not, another thing, and
     nothing; and the record, the list of seats and the flag are where the source has them."""
-    game = PlayedGame(2, {})
+    game = PlayedGame(SLAYER, {})
     game.names.update({CONTROL: 0x110, OBJECTS: 0x114, TAGS: 0x118})
     # Object 0x21 points to a vehicle with tag 5. Its two seats differ in the can_steer flag.
     for at, value in ((0x110, 0x6000), (0x114, 0x120), (0x120 + POOL_DATA, 0x7400),
@@ -267,36 +319,48 @@ def the_seat_a_player_is_offered_is_read():
             "offsetof(s_unit_definition, unit.seats.address)))" in text("src", "unit_object_type.cpp"))
 
 
+def check_drive(road, wrong, *case):
+    """Run the driving step and report the case, elapsed ticks and results on a mismatch."""
+    results, ticks = road.play(drive_vehicle(road.probe, 14))
+    assert results and failed_measurement_names(results) == wrong, (*case, ticks, results)
+
+
 @check
 def the_vehicle_steps_judge_a_made_up_level():
     """Check that {game drives N} detects late, forbidden or missing replacements and an old vehicle
     that stays behind. Check that {game boards N} enforces each game type's rule for objective carriers."""
+    # Neither a missing vehicle nor its replacement at the same position starts the original's timer.
+    road = MadeUpRoad(SLAYER, {})
+    road.car[0] = 8.0
+    road.objects.clear()
+    road.step(0)
+    assert road.count == 0, road.count
+    road.objects[road.vehicle_now] = list(road.car)
+    road.step(int(TICKS))
+    assert road.count == 0, road.count
+
     for value, wait, stays, wrong in ((0, 20, False, []), (2, 10, False, []), (3, 40, False, []), (1, -1, False, []),
                                       (0, 40, False, ["the wait", "the next vehicle"]),
                                       (1, 20, False, ["the wait", "the next vehicle"]),
                                       (0, -1, False, ["the wait", "the next vehicle"]), (0, 20, True, ["the place"])):
-        road = MadeUpRoad(2, {0x4b: value}, wait, stays)
-        results, ticks = road.play(drive_vehicle(road.probe, 14))
-        assert results and [w.split(",")[0] for w in measurement_faults(results)] == wrong, (
-                value, wait, stays, ticks, results)
+        road = MadeUpRoad(SLAYER, {0x4b: value}, wait, stays)
+        check_drive(road, wrong, value, wait, stays)
     # (the last: a vehicle that comes where none may, long after the time the map gives the place)
     for value, wait, left, goes_after, wrong in (
             (0, 20, 25, 25, []), (3, 40, 25, 25, []), (1, -1, 25, 25, []), (0, 20, 25, 50, ["the next vehicle"]),
             (1, 20, 25, 25, ["the next vehicle"]), (1, 20, 90, 90, ["the next vehicle"])):
-        road = MadeUpRoad(2, {0x4b: value}, wait, left=left, goes_after=goes_after)
-        results, ticks = road.play(drive_vehicle(road.probe, 14))
-        assert results and [w.split(",")[0] for w in measurement_faults(results)] == wrong, (
-                value, wait, left, goes_after, ticks, results)
+        road = MadeUpRoad(SLAYER, {0x4b: value}, wait, left=left, goes_after=goes_after)
+        check_drive(road, wrong, value, wait, left, goes_after)
     for engine, setting in RIDES.items():
         for on, bars, right in ((1, False, True), (0, True, True), (1, True, False), (0, False, False)):
             road = MadeUpRoad(engine, {setting: on}, bars=bars)
             results, ticks = road.play(board_vehicle(road.probe, 4))
-            assert (results and [w.split(",")[0] for w in measurement_faults(results)] ==
-                            ([] if right else ["the driver's seat"])), (engine, on, bars, results)
+            expected = [] if right else ["the driver's seat"]
+            assert results and failed_measurement_names(results) == expected, (engine, on, bars, results)
     # (a carrier that never comes to a vehicle has not been kept out of one)
     road = MadeUpRoad(ODDBALL, {0x2e: 0}, bars=True, wall=True)
     results, ticks = road.play(board_vehicle(road.probe, 4))
-    assert ([w.split(",")[0] for w in measurement_faults(results)] == ["the driver's seat"]
+    assert (failed_measurement_names(results) == ["the driver's seat"]
             and "0 tries" in str(results)), (ticks, results)
     code = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
     code = code[code.index("static inline bool game_engine_carrier_barred_from_vehicles()"):][:500]

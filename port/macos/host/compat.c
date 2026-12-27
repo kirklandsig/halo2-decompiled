@@ -53,9 +53,12 @@ int port_mac_mutex_clocklock(pthread_mutex_t *m, clockid_t clock, const struct t
     }
 }
 
-/* macOS puts the end of a plain sleep off by some milliseconds to group wake-ups (seen: 3 ms at the median, 4 at the
-   most), which shows as uneven frames: the game's vertical blank is timed by this call. A timer of a kqueue marked
-   critical wakes on time (0.05 ms at the most). One queue a thread, made at its first sleep and kept */
+/* Sleep for the requested interval, or until the requested time on the given clock if flags is nonzero.
+   Return 0 on success or an error number on failure. If the queue wait is interrupted during a relative
+   sleep, it reports the full interval in *unslept when supplied. The fallback uses nanosleep.
+   This call times the game's vertical blank. macOS groups ordinary wake-ups, which makes frames uneven.
+   The measured delay has a median of 3 ms and a maximum of 4 ms. A kqueue timer marked critical has a
+   measured maximum delay of 0.05 ms. Each thread creates and keeps a queue from its first successful setup. */
 int port_mac_clock_nanosleep(clockid_t clock, int flags, const struct timespec *asked, struct timespec *unslept)
 {
     struct timespec rest = flags ? left(clock, asked) : *asked;
@@ -134,6 +137,8 @@ static void *stack_take(pthread_t thread)
     return stack;
 }
 
+uint64_t window_round_up(uint64_t size); /* window.c, in whole Mac pages */
+
 int port_mac_thread_create(pthread_t *thread, const pthread_attr_t *asked, void *(*start)(void *), void *argument)
 {
     size_t size = 0;
@@ -142,7 +147,8 @@ int port_mac_thread_create(pthread_t *thread, const pthread_attr_t *asked, void 
         pthread_attr_getstacksize(asked, &size);
         pthread_attr_getdetachstate(asked, &detached);
     }
-    size = (size < 0x100000 ? 0x100000 : size) + 0x3fff & ~(size_t)0x3fff; /* 1 MB at least, in whole pages */
+    const size_t minimum = 1024 * 1024;
+    size = window_round_up(size < minimum ? minimum : size);
     void *stack = window_pages(size, 0);
     if (!stack)
         return EAGAIN;
@@ -185,8 +191,9 @@ void *port_mac_realloc(void *block, size_t size)
     void *grown = window_alloc(size, 0);
     if (grown && block) {
         /* a block's size, header included, lies in the 16 bytes ahead of it */
-        size_t old = *(uint64_t *)((GUEST_BIAS | (uint32_t)(uintptr_t)block) - 16) - 16;
-        memcpy(grown, (void *)(GUEST_BIAS | (uint32_t)(uintptr_t)block), old < size ? old : size);
+        char *host = (char *)(GUEST_BIAS | (uint32_t)(uintptr_t)block);
+        size_t old = *(uint64_t *)(host - 16) - 16;
+        memcpy(grown, host, old < size ? old : size);
         window_free(block);
     }
     return grown;

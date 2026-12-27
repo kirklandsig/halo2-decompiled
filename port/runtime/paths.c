@@ -2,7 +2,7 @@
 
    The game names files by console paths: a drive letter, a colon and
    backslashes ("d:\maps\%s.map" in cache_copy_requests.cpp, "z:\preferences.dat"
-   in saved_preferences.cpp, "t:\" for downloaded content in online_feedback.cpp,
+   in saved_preferences.cpp, "t:\" for downloaded content in online_content.cpp,
    "n:\sgf" in saved_game_storage.cpp). The port puts each drive in its own
    folder under one host folder, chosen at run time:
 
@@ -68,6 +68,20 @@ char port_path_drive(const char *path)
 }
 
 #ifndef _WIN32
+int port_host_program_folder(char *folder, size_t size)
+{
+	char *slash;
+	const ssize_t length = readlink("/proc/self/exe", folder, size);
+	if (length <= 0 || (size_t)length >= size)
+		return -1; /* (or cut off) */
+	folder[length] = 0;
+	slash = strrchr(folder, '/');
+	if (!slash || slash == folder)
+		return -1;
+	*slash = 0;
+	return 0;
+}
+
 /* the player's home: $HOME, else what the system's list of users says (a
    program started by the system itself has no HOME), else the folder the
    program is in, which stays the same wherever it is started from. Asked
@@ -79,20 +93,12 @@ static void port_home_ask(void)
 {
 	char words[1024];
 	struct passwd user, *found = NULL;
-	ssize_t length;
 	if (getpwuid_r(getuid(), &user, words, sizeof(words), &found) == 0 && found && found->pw_dir && found->pw_dir[0] == '/')
 	{
 		snprintf(port_home, sizeof(port_home), "%s", found->pw_dir);
 		return;
 	}
-	length = readlink("/proc/self/exe", port_home, sizeof(port_home) - 1);
-	if (length == (ssize_t)sizeof(port_home) - 1)
-		length = 0; /* cut off */
-	while (length > 0 && port_home[length - 1] != '/')
-		length--;
-	if (length > 1)
-		port_home[length - 1] = 0; /* the folder the program is in */
-	else
+	if (port_host_program_folder(port_home, sizeof(port_home)) != 0)
 		strcpy(port_home, ".");
 	fprintf(stderr, "port runtime: this user has no home folder: the saved games and the settings are in "
 		"%s/.local/share/halo2-port (HALO2_PORT_ROOT names another folder)\n", port_home);
@@ -169,8 +175,9 @@ static void port_folder_slashes(char *folder)
 #endif
 }
 
-/* Keep the slash of a root. On Windows E: alone means the current folder
-   on that drive. */
+/* Returns 1 if SLASH is the first character of FOLDER or the slash
+   after a Windows drive letter and colon. Keep that slash because
+   E: alone means the current folder on that drive. */
 static int port_root_slash(const char *folder, const char *slash)
 {
 #ifdef _WIN32

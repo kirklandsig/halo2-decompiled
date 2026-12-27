@@ -21,7 +21,8 @@ long __fastcall path_collect_placed_objects(s_path_object_counts *, long *object
 	return placed_count;
 }
 
-/* Tells whether characters find their way over a lift that is this one of so many objects. */
+/* Returns true if the game binds the first path node to the lift and leaves the second slot empty.
+   The lift is at index place among count objects. */
 static bool finds(long place, long count)
 {
 	lift_place = place;

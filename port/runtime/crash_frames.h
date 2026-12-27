@@ -66,8 +66,10 @@ static inline uint32_t port_frame_above(uint32_t frame, uint32_t word)
 	return word > frame && word - frame <= PORT_FRAME_SPAN && !(word & 3) ? word : 0;
 }
 
-/* the next return address in the program along the frames from *frame, which is moved past it. Those of libraries are passed
-   over. Where the frames end it is 0, and so is *frame */
+/* Return the next return address in the program and advance *frame past it.
+   Skip library frames when the program's bounds are known. If its end is unknown,
+   accept the first return address. Examine at most PORT_FRAMES_PASSED frames.
+   If no address qualifies, clear *frame and return 0. */
 static inline uint32_t port_next_caller(const struct port_program_code *program, uint32_t *frame)
 {
 	uint32_t words[2], target;
@@ -125,9 +127,10 @@ static inline uint32_t port_crash_frame(const struct port_program_code *program,
 	return port_next_caller(program, &along) ? frame : port_search_frame(program, stack);
 }
 
-/* the return addresses along the frames of a crash, innermost first, MOST at most in CALLERS: how many. Where the way
-   breaks, at a function that keeps no frame pointer, it goes on at the next frames found. The search takes a while: with 0
-   for STACK there is none, and only the frames from FRAME on count */
+/* Store up to MOST return addresses in CALLERS, innermost first, and return the count.
+   If a function keeps no frame pointer and the chain breaks, search the stack
+   for the next chain. The search takes time. Pass 0 for STACK to use only the
+   chain that starts at FRAME. */
 static inline int port_crash_callers(const struct port_program_code *program, uint32_t stack, uint32_t frame,
 	uint32_t *callers, int most)
 {
@@ -144,10 +147,14 @@ static inline int port_crash_callers(const struct port_program_code *program, ui
 	return found;
 }
 
-/* the place in the program that called the library a crash is in, where the callers along the frames begin one too far out;
-   else 0. The first frame is then the one of the function that called the library, and the call's return address lies between
-   the stack pointer and that frame, among those of calls that are over. The first caller's call names the function, so the
-   address wanted is the nearest behind its start whose call can have gone to a library */
+/* Find the return address of a call into the library where the crash occurs.
+   Return 0 if no candidate qualifies. The frame chain can start one caller
+   too far out, at the function that calls the library. Search between the
+   stack pointer and that frame. Calls that have finished leave addresses
+   there too.
+   If the call into that function gives its start address, choose the closest
+   return address above that start whose call could reach a library.
+   If the function's start is unknown, take the first such candidate on the stack. */
 static inline uint32_t port_library_caller(const struct port_program_code *program, uint32_t stack, uint32_t frame)
 {
 	uint32_t word, next, function, target, nearest = 0;

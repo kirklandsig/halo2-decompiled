@@ -6,7 +6,9 @@
 #include "../../../src/breakable_surface_destruction.cpp"
 #include "../network_limits/limits.h"
 
-enum { HIT = 0, GLASS = 1, PIECES = k_structure_instance_limit, SURFACES = 256, LAST_PART = k_breakable_structure_count - 1 };
+enum { HIT = 0, GLASS = 1, PIECES = k_structure_instance_limit,
+	PER_PIECE = s_breakable_surface_slot_tables::k_instance_breakable_surface_limit, UNBREAKABLE = 255,
+	SURFACES = UNBREAKABLE + 1, LAST_PART = k_breakable_structure_count - 1 };
 
 s_structure_bsp_tag *g_loaded_level_section;
 s_tag_instance *g_tag_instances;
@@ -72,21 +74,23 @@ static void port_test(void)
 	level.instance_definitions = &piece;
 	level.instances = pieces;
 	level.bsp = &piece.bsp;
-	*(void **)&level.collision_materials = memory_before_a_wall(256);
+	level.collision_materials = (s_collision_material_entry *)memory_before_a_wall(sizeof(s_collision_material_entry));
 	g_loaded_level_section = &level;
 	g_tag_instances = tags;
 	g_random_seeds = &seeds;
 	g_breakable_surface_state = (byte *)&memory.state;
 
-	limit_check(broken_by(0, 3, 0) == 3 * 8 && broken_by(0, 3, 7) == 3 * 8 + 7, "a surface of a piece breaks");
-	limit_check(broken_by(LAST_PART, PIECES - 1, 7) == PIECES * 8 - 1, "so does the last one of the last piece");
-	limit_check(broken_by(0, 3, 255) == 3 * 8 + 255 && effects == 4, "a hit on one that cannot break goes on as it always did");
-	limit_check(broken_by(0, NONE, 0) == 0 && broken_by(LAST_PART, NONE, 255) == 255, "a surface of the level itself breaks");
-	limit_check(broken_by(LAST_PART, PIECES - 1, 255) == NOTHING, "behind the last piece nothing is changed");
-	limit_check(broken_by(LAST_PART, NONE, 256) == NOTHING, "nor behind the last surface of the level itself");
+	limit_check(broken_by(0, 3, 0) == 3 * PER_PIECE && broken_by(0, 3, 7) == 3 * PER_PIECE + 7, "a surface of a piece breaks");
+	limit_check(broken_by(LAST_PART, PIECES - 1, 7) == PIECES * PER_PIECE - 1, "so does the last one of the last piece");
+	limit_check(broken_by(0, 3, UNBREAKABLE) == 3 * PER_PIECE + UNBREAKABLE && effects == 4,
+		"a hit on one that cannot break goes on as it always did");
+	limit_check(broken_by(0, NONE, 0) == 0 && broken_by(LAST_PART, NONE, SURFACES - 1) == SURFACES - 1,
+		"a surface of the level itself breaks");
+	limit_check(broken_by(LAST_PART, PIECES - 1, UNBREAKABLE) == NOTHING, "behind the last piece nothing is changed");
+	limit_check(broken_by(LAST_PART, NONE, SURFACES) == NOTHING, "nor behind the last surface of the level itself");
 	limit_check(broken_by(0, 0, NONE) == NOTHING && broken_by(0, NONE, NONE) == NOTHING,
 		"a surface without a number takes no other's bit");
 	limit_check(broken_by(0, 2, -2) == NOTHING && broken_by(0, NONE, -2) == NOTHING, "nor does one with a negative number");
-	limit_check(broken_by(0, PIECES, -8) == NOTHING, "a piece past the last is not looked at");
-	limit_check(breakable_surface_is_intact(PIECES - 1, 255) != 0, "what has no bit is whole");
+	limit_check(broken_by(0, PIECES, -PER_PIECE) == NOTHING, "a piece past the last is not looked at");
+	limit_check(breakable_surface_is_intact(PIECES - 1, UNBREAKABLE) != 0, "what has no bit is whole");
 }

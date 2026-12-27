@@ -16,7 +16,11 @@
    The lines are read one after the other, each into the map as it is by then.
    A part of a line that cannot be read is left out, and a line of the log says
    which one and what would be right. The start programs look for those lines by
-   their first words (port/runtime/launch_windows.c, port/runtime/linux/play.sh). */
+   their first words (port/runtime/launch_windows.c, port/runtime/linux/play.sh).
+
+   Start with port_window_map_read. It reads the default map, the player's
+   file and then the map setting. port_window_map_line reads one line and
+   port_window_map_change applies its bindings. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -292,7 +296,7 @@ static void port_window_no_button(char *why, size_t room, struct port_window_pie
 	snprintf(why, room, "the part before the colon is no button of the gamepad. The buttons are %s", names);
 }
 
-/* and in the key's */
+/* Writes an explanation of an unknown key name and a list of valid names into why. */
 static void port_window_no_key(char *why, size_t room)
 {
 	char names[700] = "";
@@ -444,18 +448,18 @@ static void port_window_map_change(struct port_window_map *map, const struct por
 /* one line read into the map; 0 when it is none for the keyboard of this system */
 static int port_window_map_line(struct port_window_map *map, const char *text, size_t length, unsigned own_key)
 {
-	struct port_window_piece line = port_window_trimmed(text, length), first, name;
+	struct port_window_piece line = port_window_trimmed(text, length), rest = line, first, name;
 	struct port_window_map changes = {.count = 0};
 	int whole;
 	if (!port_window_is_for_keys(line))
 		return 0;
-	first = port_window_trimmed(line.at, port_window_until(line, ','));
+	port_window_field(&rest, &first);
 	whole = port_window_named(first.at, first.length, "keyboard");
 	if (whole)
 	{
 		map->count = 0;
 		map->name[0] = 0;
-		port_window_field(&line, &first);
+		line = rest;
 		/* (with room for the words that a change puts behind it) */
 		if (port_window_field(&line, &name))
 			snprintf(map->name, sizeof(map->name), "%.*s", name.length < 50 ? (int)name.length : 50, name.at);

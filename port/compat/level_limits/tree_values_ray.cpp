@@ -1,5 +1,5 @@
-// The search tree of a level's surfaces: a stream of commands that comes with the level. Some of them set one of four
-// values, and a walk down the tree has to have room for all. This walk follows a ray, as a shot does.
+// Tests that a ray, such as a shot, reaches the same surfaces when the level's
+// search tree sets any of the four values carried along the ray.
 
 #include "../../../src/havok_surface_tree_raycast.cpp"
 #include "tree_values.h"
@@ -22,8 +22,7 @@ public:
 	c_test_leaf leaf;
 	virtual c_havok_raycast_leaf *leaf_at_key(long key, void *)
 	{
-		if (leaf_count < (long)NUMBEROF(leaves))
-			leaves[leaf_count++] = key;
+		record_leaf(key);
 		return &leaf;
 	}
 };
@@ -39,7 +38,7 @@ static void walk_along_ray(void)
 	static s_havok_closest_ray_hit closest;
 
 	ray.from = _mm_set_ps1(0.0f);
-	ray.to = _mm_set_ps1(16777215.0f);
+	ray.to = _mm_set_ps1(MAX_TREE_COORDINATE);
 	cast.havok_tree_cast_ray(&surfaces, tree, &ray, &closest);
 }
 

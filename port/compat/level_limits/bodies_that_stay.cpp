@@ -5,12 +5,12 @@
 #include "../../../src/havok_world.cpp"
 #include "../network_limits/limits.h"
 
-enum { LIMIT = 850, LEFT = 846, OBJECTS = LIMIT + 50 };
+enum { LIMIT = 850, LEFT = k_havok_world_entity_eviction_target, OBJECTS = LIMIT + 50, REBUILDS_WITHOUT_PROGRESS = 32 };
 
 struct s_test_body
 {
 	hkEntity entity;
-	byte more[0x90 - sizeof(hkEntity)];
+	byte more[sizeof(c_havok_entity_list_compactor) - sizeof(hkEntity)];
 	s_havok_entity_property component;
 };
 
@@ -59,7 +59,7 @@ static long left_of(long count, long crates)
 {
 	for (long i = 0; i < count; i++)
 	{
-		headers[i].flags = 1;
+		headers[i].flags = k_object_header_active;
 		headers[i].type = i < crates ? _object_kind_crate : _object_kind_machine;
 		headers[i].object->havok_component_index = i;
 		components[i].object_index = i;
@@ -112,6 +112,7 @@ static void port_test(void)
 
 	copies = true;
 	limit_check(left_of(LIMIT, 10) == LIMIT && notes == 1, "crates of another machine stay");
-	limit_check(rebuilt == 32, "they are rebuilt, but not for ever");
-	limit_check(left_of(LIMIT + 40, 10) == LIMIT + 40 && rebuilt == 32, "so it is with 40 bodies more");
+	limit_check(rebuilt == REBUILDS_WITHOUT_PROGRESS, "they are rebuilt, but not for ever");
+	limit_check(left_of(LIMIT + 40, 10) == LIMIT + 40 && rebuilt == REBUILDS_WITHOUT_PROGRESS,
+		"so it is with 40 bodies more");
 }

@@ -34,7 +34,8 @@ static void pictures(void)
 	port_android_program_made();
 	port_android_shown(1, &lit, 1, 1, 4);
 	assert(!p->first_ns && !p->waiting_since);
-	port_map_state = 2;
+	enum { map_caches_active = 2 };
+	port_map_state = map_caches_active;
 	menus = 1;
 	host.film = 1;
 	port_android_begin_picture();
@@ -80,7 +81,7 @@ static int port_vk_lost, port_vk_hung;
 /* The simulated cache has a driver header followed by four words of code.
    Each save adds one word. */
 static unsigned bytes[] = {PORT_CODE_DRIVER_HEAD, 1, 7, 9, 0, 0, 0, 0, 42, 43, 44, 45};
-static size_t made, expected;
+static size_t cache_bytes, expected_initial_bytes;
 
 int port_root_folder(char *folder, size_t size)
 {
@@ -96,8 +97,8 @@ static void vkGetPhysicalDeviceProperties(VkPhysicalDevice gpu, port_vk_physical
 static VkResult vkCreatePipelineCache(VkDevice device, const VkPipelineCacheCreateInfo *info, void *alloc,
 	VkPipelineCache *out)
 {
-	assert(info->initialDataSize == expected);
-	assert(!expected || !memcmp(info->pInitialData, bytes, expected));
+	assert(info->initialDataSize == expected_initial_bytes);
+	assert(!expected_initial_bytes || !memcmp(info->pInitialData, bytes, expected_initial_bytes));
 	*out = 1;
 	return VK_SUCCESS;
 }
@@ -114,39 +115,46 @@ static VkResult vkGetPipelineCacheData(VkDevice device, VkPipelineCache cache, s
 		usleep(1000);
 	if (data)
 	{
-		assert(*size >= made);
-		memcpy(data, bytes, made);
+		assert(*size >= cache_bytes);
+		memcpy(data, bytes, cache_bytes);
 	}
-	*size = made;
+	*size = cache_bytes;
 	return VK_SUCCESS;
 }
 
 #define PORT_APP_PAUSE_MS 300
 #include "../../graphics/vulkan/driver_code.h"
 
+/* Check that the saved driver cache contains every byte the driver supplied. */
+static void check_saved_cache(void)
+{
+	size_t size;
+	void *saved = port_code_read(&port_vk_code_card, &size);
+	assert(saved && size == cache_bytes && !memcmp(saved, bytes, size));
+	free(saved);
+}
+
 /* A pause ends in time when the driver does not answer. A second one does not wait at all. */
 static void stuck_driver(void)
 {
+	const uint64_t pause_ns = PORT_APP_PAUSE_MS * 1000000ull;
 	uint64_t start = port_monotonic_ns();
 	driver_stuck = 1;
-	made += 4;
+	cache_bytes += sizeof(bytes[0]);
 	port_vk_code_more();
 	port_android_keep_programs();
 	uint64_t waited = port_monotonic_ns() - start;
-	assert(driver_answers == 0 && waited >= 300000000ull);
+	assert(driver_answers == 0 && waited >= pause_ns);
 	start = port_monotonic_ns();
 	port_android_keep_programs();
-	assert(port_monotonic_ns() - start < 300000000ull);
+	assert(port_monotonic_ns() - start < pause_ns);
 	driver_stuck = 0;
 	while (driver_answers != 1)
 		usleep(1000);
 
 	/* The next pause has everything written again. */
 	port_android_keep_programs();
-	size_t size;
-	void *saved = port_code_read(&port_vk_code_card, &size);
-	assert(saved && size == made && !memcmp(saved, bytes, size));
-	free(saved);
+	check_saved_cache();
 	puts("PASS a pause goes on without a driver that does not answer, and the screen is told of both");
 }
 
@@ -158,7 +166,7 @@ int main(int argc, char **argv)
 
 	/* The first save must happen without a pause or a device close.
 	   counts[1] gives the last size in bytes and counts[2] the number of saves. */
-	made = sizeof(bytes) - 12;
+	cache_bytes = sizeof(bytes) - 3 * sizeof(bytes[0]);
 	port_vk_code_more();
 	unsigned long counts[3];
 	for (int i = 0; i < 500; i++)
@@ -168,22 +176,19 @@ int main(int argc, char **argv)
 			break;
 		usleep(10000);
 	}
-	assert(counts[1] == made);
-	made = sizeof(bytes) - 8;
+	assert(counts[1] == cache_bytes);
+	cache_bytes = sizeof(bytes) - 2 * sizeof(bytes[0]);
 	port_vk_code_more();
 	port_android_keep_programs();
 	/* This file must already be usable, without a device close. */
-	size_t size;
-	void *saved = port_code_read(&port_vk_code_card, &size);
-	assert(saved && size == made && !memcmp(saved, bytes, size));
-	free(saved);
+	check_saved_cache();
 	stuck_driver();
 
 	/* Closing saves the last word. The next open must receive the whole cache. */
-	made = sizeof(bytes);
+	cache_bytes = sizeof(bytes);
 	port_vk_code_more();
 	port_vk_code_close();
-	expected = made;
+	expected_initial_bytes = cache_bytes;
 	port_vk_code_open();
 	port_vk_code_close();
 	puts("PASS early driver save, pause before close, exit and reuse on the next start");

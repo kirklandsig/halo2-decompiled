@@ -48,8 +48,9 @@ double __cdecl floor(double x);
 double __cdecl ceil(double x);
 double __cdecl fabs(double x);
 
-/* The functions with an f suffix call the double version and round its result to float.
-   Some Windows libraries lack these functions. Native float versions can differ in the last bit. */
+/* These inline functions call the double version and round its result to float.
+   Some Windows libraries lack these functions. Native float versions can differ in the last bit.
+   Under clang, the macro below redirects sqrtf calls to sqrt and keeps the double result. */
 #ifdef __cplusplus
 #define PORT_MATH_INLINE inline
 #else

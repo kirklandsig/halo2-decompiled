@@ -55,33 +55,37 @@ void sound_room_shape(const struct source_settings *source, struct sound_split b
     double base = 1 / (1 + fmin(fmax(0, source->environment.flRoomRolloffFactor), FLT_MAX) * distance);
     double high[2] = {levels[0].high, levels[1].high * base};
     double rest[2] = {levels[0].low - levels[0].high, (levels[1].low - levels[1].high) * base};
-    struct sound_split d0 = bands[0][0], d1 = bands[0][1], r0 = bands[1][0], r1 = bands[1][1];
+    struct sound_split direct_left = bands[0][0], direct_right = bands[0][1];
+    struct sound_split room_left = bands[1][0], room_right = bands[1][1];
     for (unsigned i = 0; i < frames; ++i) {
-        double l = sound_low_band(&d0, direct[i].left, levels[0].step);
-        double r = sound_low_band(&d1, direct[i].right, levels[0].step);
+        double l = sound_low_band(&direct_left, direct[i].left, levels[0].step);
+        double r = sound_low_band(&direct_right, direct[i].right, levels[0].step);
         out[0][i].left = high[0] * direct[i].left + rest[0] * l;
         out[0][i].right = high[0] * direct[i].right + rest[0] * r;
-        l = sound_low_band(&r0, room[i].left, levels[1].step);
-        r = sound_low_band(&r1, room[i].right, levels[1].step);
+        l = sound_low_band(&room_left, room[i].left, levels[1].step);
+        r = sound_low_band(&room_right, room[i].right, levels[1].step);
         out[1][i].left = high[1] * room[i].left + rest[1] * l;
         out[1][i].right = high[1] * room[i].right + rest[1] * r;
     }
-    sound_settle(&d0.low);
-    sound_settle(&d1.low);
-    sound_settle(&r0.low);
-    sound_settle(&r1.low);
-    bands[0][0] = d0;
-    bands[0][1] = d1;
-    bands[1][0] = r0;
-    bands[1][1] = r1;
+    sound_settle(&direct_left.low);
+    sound_settle(&direct_right.low);
+    sound_settle(&room_left.low);
+    sound_settle(&room_right.low);
+    bands[0][0] = direct_left;
+    bands[0][1] = direct_right;
+    bands[1][0] = room_left;
+    bands[1][1] = room_right;
 }
 
+extern const double sound_filter_tail_threshold; /* filter.c */
+
+/* Returns 1 while either path still has sound to play after the source ends. */
 int sound_environment_tail(const struct sound_split bands[2][2])
 {
     for (unsigned path = 0; path < 2; ++path)
         for (unsigned ch = 0; ch < 2; ++ch) {
             const struct sound_split *s = &bands[path][ch];
-            if (fabs(s->low) + fabs(s->previous) > 0.000001)
+            if (fabs(s->low) + fabs(s->previous) > sound_filter_tail_threshold)
                 return 1;
         }
     return 0;

@@ -61,7 +61,9 @@ def make_level(args, columns, watcher, scripts, map_file, run_dir, keep_saves):
 
 
 def make_answers(args, watcher, scripts, map_file, steps, run_dir, keep_saves):
-    """The view answer with those after it. It begins THEN_GAP times the answer pace in seconds after STEPS end."""
+    """Build the view answer and the answers that follow it.
+    With no STEPS, the start time is zero. Otherwise the start is THEN_GAP times the answer
+    pace in seconds after the last step ends."""
     columns = Columns(watcher)
     camera = columns.camera()
     answer = ViewAnswer(script_end(steps) + THEN_GAP * args.answer_pace if steps else 0.0, args.answer_pace,

@@ -1,5 +1,7 @@
-/* port/graphics/vulkan/draw_rings.h: the pixel stage's own rings: uniform slots, descriptor sets, texels
-   on their way to an image.
+/* port/graphics/vulkan/draw_rings.h: manages the pixel stage's uniform slots, descriptor sets
+   and staging space for texels on their way to an image. It also defines the texture table,
+   its storage limits and the keys and entries of the pipeline table.
+   Start at port_vk_pixel_draw_ready to see how the backend prepares these resources.
    Part of graphics_vulkan.c. */
 
 /* ---- the pixel stage's draws ----
@@ -26,6 +28,7 @@
    goes to the software path, counted by its reason. */
 
 #define PORT_VULKAN_TEXTURES 1024                /* the most kept (port_vk_texture_rooms) */
+#define PORT_VK_TEXTURE_MB_MASK ((1u << 12) - 1)  /* low twelve bits of the requested megabytes */
 #define PORT_VULKAN_TEXTURE_BYTES (768u << 20)   /* the limit used to make room for texture images */
 /* the same where the processor draws, whose memory is the program's own addresses: past this many
    bytes those textures go that no draw has read for ten seconds. What a view reads stays, up to the
@@ -127,7 +130,7 @@ static int port_vk_texture_rooms(void)
 		char const *v = getenv("HALO2_PORT_VULKAN_TEXTURE_ROOM");
 		char const *bytes = v ? strchr(v, ',') : NULL;
 		rooms = v && *v ? atoi(v) : PORT_VULKAN_TEXTURES;
-		port_vk_texture_megabytes = bytes ? strtoul(bytes + 1, NULL, 10) & 4095 : 0;
+		port_vk_texture_megabytes = bytes ? strtoul(bytes + 1, NULL, 10) & PORT_VK_TEXTURE_MB_MASK : 0;
 		rooms = rooms < 8 ? 8 : rooms > PORT_VULKAN_TEXTURES ? PORT_VULKAN_TEXTURES : rooms;
 	}
 	return rooms;
@@ -242,11 +245,11 @@ static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, int use, VkBuff
 	return 1;
 }
 
-/* what the pixel stage's draws need besides the shapes: the pipelines'
-   table, the uniform buffer, the descriptor pools and the textures' staging
-   ring, the first time a draw or the making of shapes ahead needs them
-   (the lock held). Textures may need four floats a texel. A host device
-   that cannot read that format leaves the pixel stage to the software path. */
+/* port_vk_pixel_draw_ready prepares the pipeline table, uniform buffer, descriptor pools
+   and texture staging ring the first time a draw or advance preparation of shapes needs them.
+   The caller holds the lock. The function returns 1 when the pixel stage is ready.
+   Textures may need four floats per texel. A host device that cannot read that format
+   leaves the pixel stage to the software path. */
 static void port_vk_shapes_begin(void);
 
 static int port_vk_pixel_draw_ready(void)

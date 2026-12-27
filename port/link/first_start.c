@@ -12,17 +12,22 @@
    - "ask:NAME": NAME first, a folder or a disc image that was dropped on
      the program; when it is of no use the player is told why, and asked.
 
-   And with the plain name of a disc image, in either form, the image's files
-   are taken. A folder's name, and no name, change nothing here.
+   Start at first_start. It calls start_with_question for "ask" and
+   "ask:NAME". For a plain file name it calls start_with_file, which uses
+   the file without asking or saving the choice for next time. A plain
+   folder name or no setting leaves the drive unchanged.
 
-   What the player is asked for is one file, since the desktops' windows
-   choose either files or folders: the disc image, or default.xbe in the
-   folder that has the disc's files. Of an image the maps folder, the films'
-   folder and the executable are copied, once, to the folder d beside the saves
-   (port_disc_check looks at the image first and says what is wrong with it).
-   Then HALO2_PORT_DRIVE_D is the folder, for the rest of this program, and
-   data-folder.txt has it for the next start. A player who gives none ends
-   the program, with PORT_NO_COPY_STATUS.
+   The desktop dialogs choose either files or folders, so the program asks
+   for one file. The player chooses a disc image or default.xbe in the
+   folder that holds the disc's files. For an image, port_disc_check first
+   checks the files and reports any problem. The program copies the maps
+   folder, the films folder if present and the executable to the folder d
+   beside the saves. It keeps complete files from an earlier copy.
+
+   Both paths set HALO2_PORT_DRIVE_D to the game folder for this run.
+   Only start_with_question remembers the folder in data-folder.txt for
+   the next start. If the player gives up, the program ends with
+   PORT_NO_COPY_STATUS.
 
    How it asks: on Windows with the system's own windows. On Linux with the
    desktop's program for it, zenity or kdialog, which works where the system
@@ -71,6 +76,7 @@ extern char **environ;
 #define SPEAKER "port link: "
 #define COPY_SPEAKER "port link: disc image: "
 #define TITLE "Halo 2 (native port)"
+#define FILE_CHOOSER_TITLE "Your copy of the game: its disc image, or default.xbe in its folder"
 #define REMEMBERED "data-folder.txt"
 
 enum
@@ -213,8 +219,10 @@ static int remembered(char *folder, size_t size)
 	return *folder != 0;
 }
 
-/* A power cut must not leave a file's name without its bytes. A disk that
-   has no such call (some network folders) keeps them in its own time. */
+/* Asks the disk to store the file's bytes before the file gets its name.
+   This keeps a power failure from leaving a name without the bytes.
+   Returns true if fsync succeeds or reports EINVAL or EBADF. Some network
+   folders lack this operation and store the bytes in their own time. */
 static int on_the_disk(int fd)
 {
 	return fsync(fd) == 0 || errno == EINVAL || errno == EBADF;
@@ -237,7 +245,7 @@ static void remember(const char *folder)
 		unlink(part);
 }
 
-static void use(const char *folder)
+static void set_drive_d_folder(const char *folder)
 {
 #ifdef _WIN32
 	char setting[NAME + 32];
@@ -264,6 +272,26 @@ enum answer
 #define PORT_LINK_WINDOWS_MESSAGES "user32.dll"
 #define PORT_LINK_WINDOWS_FILES "comdlg32.dll"
 #endif
+
+enum
+{
+	MB_OKCANCEL = 0x1,
+	MB_ICONINFORMATION = 0x40,
+	MB_SETFOREGROUND = 0x10000,
+	MB_TOPMOST = 0x40000,
+	MESSAGE_FAILED = 0,
+	IDOK = 1
+};
+
+enum
+{
+	OFN_HIDEREADONLY = 0x4,
+	OFN_NOCHANGEDIR = 0x8,
+	OFN_PATHMUSTEXIST = 0x800,
+	OFN_FILEMUSTEXIST = 0x1000,
+	OFN_EXPLORER = 0x80000,
+	OFN_DONTADDTORECENT = 0x2000000
+};
 
 /* what the system's window for choosing a file is given (a 32-bit
    program's layout, 88 bytes) */
@@ -306,10 +334,10 @@ static enum answer ask(const char *text, char *name, size_t size)
 	if (!message || !choose)
 		return ANSWER_NO_WAY;
 	/* two buttons, the sign for a word, in front of the text window */
-	button = message(NULL, text, TITLE, 0x50041);
-	if (button == 0)
+	button = message(NULL, text, TITLE, MB_OKCANCEL | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST);
+	if (button == MESSAGE_FAILED)
 		return ANSWER_NO_WAY;
-	if (button != 1)
+	if (button != IDOK)
 		return ANSWER_END;
 	*name = 0;
 	window.size = sizeof(window);
@@ -317,9 +345,10 @@ static enum answer ask(const char *text, char *name, size_t size)
 	window.kind = 1;
 	window.name = name;
 	window.name_size = (unsigned long)size;
-	window.title = "Your copy of the game: its disc image, or default.xbe in its folder";
+	window.title = FILE_CHOOSER_TITLE;
 	/* a file that is there; the current folder stays; no list of recent files */
-	window.flags = 0x1000 | 0x800 | 0x8 | 0x4 | 0x80000 | 0x2000000;
+	window.flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY |
+		OFN_EXPLORER | OFN_DONTADDTORECENT;
 	if (choose(&window))
 		return ANSWER_NAME;
 	return fault && fault() ? ANSWER_NO_WAY : ANSWER_END;
@@ -417,11 +446,11 @@ static enum answer ask_window(int kde, const char *text, char *name, size_t size
 {
 	const char *const zenity_words[] = {"zenity", "--question", "--no-markup", "--width=560", "--title=" TITLE, "--ok-label=Choose",
 		"--cancel-label=End", "--text", text, NULL};
-	const char *const zenity_file[] = {"zenity", "--file-selection", "--title=Your copy of the game: its disc image, or default.xbe in its folder",
+	const char *const zenity_file[] = {"zenity", "--file-selection", "--title=" FILE_CHOOSER_TITLE,
 		"--file-filter=A disc image, or default.xbe | *.iso *.ISO *.xiso default.xbe DEFAULT.XBE Default.xbe",
 		"--file-filter=Every file | *", NULL};
 	const char *const kde_words[] = {"kdialog", "--title", TITLE, "--yes-label", "Choose", "--no-label", "End", "--yesno", text, NULL};
-	const char *const kde_file[] = {"kdialog", "--title", "Your copy of the game: its disc image, or default.xbe in its folder",
+	const char *const kde_file[] = {"kdialog", "--title", FILE_CHOOSER_TITLE,
 		"--getopenfilename", getenv("HOME") ? getenv("HOME") : "/", "*.iso *.ISO *.xiso default.xbe DEFAULT.XBE|A disc image, or default.xbe\n*|Every file", NULL};
 	int status = answer_of(kde ? kde_words : zenity_words, name, size);
 	if (status == 1)
@@ -557,12 +586,16 @@ static int say_progress(void *user, long long done, long long all)
 	return progress_say(hundredths);
 }
 
-/* One name: 0, and folder is the copy's; -1, and why says what is wrong with
-   it; 1, the player stopped the copy. */
-static int take(const char *name, char *folder, size_t size, char *why, size_t why_size)
+/* Finds the game folder from a folder name, a file in it or a disc image.
+   For an image, checks the files and copies them into disc_folder.
+   For a file, store its kind in file_kind if requested, even on failure.
+   Returns 0 with the game folder in folder, -1 with the problem in why,
+   or 1 if the player stops the copy. */
+static int take(const char *name, char *folder, size_t size, char *why, size_t why_size, enum port_disc_kind *file_kind)
 {
 	static char fault[PORT_DISC_WHY], text[NAME + 512];
 	struct port_disc disc;
+	enum port_disc_kind kind;
 	const char *last = name + strlen(name);
 	int answer;
 	snprintf(folder, size, "%s", name);
@@ -573,7 +606,10 @@ static int take(const char *name, char *folder, size_t size, char *why, size_t w
 		snprintf(why, why_size, "There is no maps folder in %s.", name);
 		return -1;
 	}
-	switch (port_disc_open(&disc, name, fault, sizeof(fault)))
+	kind = port_disc_open(&disc, name, fault, sizeof(fault));
+	if (file_kind)
+		*file_kind = kind;
+	switch (kind)
 	{
 	case PORT_DISC_BAD:
 		snprintf(why, why_size, "%s", fault);
@@ -666,8 +702,10 @@ static int copy_tree(const char *from, const char *to)
 	return 0;
 }
 
-/* the folder "drives" beside play.cmd with the newest u folder, in a folder
-   of this one or in one of those: found is it, and newest the time of u */
+/* Searches up to depth levels below folder for an older installation
+   with play.cmd and drives/u. If a u folder has a modification time
+   later than *newest, stores its drives path in found and its time in
+   *newest. Examines at most 1000 entries in each folder. */
 static void find_saves(const char *folder, int depth, char *found, size_t size, long long *newest)
 {
 	DIR *directory = opendir(folder);
@@ -725,7 +763,8 @@ static int has_saves(const char *folder)
    opens new files. So it is tried for some seconds. */
 static int put_in_place(const char *part, const char *to)
 {
-	const struct timespec moment = {0, 50000000};
+	enum { RENAME_DELAY_NS = 50000000, RENAME_RETRIES = 40 };
+	const struct timespec moment = {0, RENAME_DELAY_NS};
 	char room[NAME + 48];
 	int tries;
 	snprintf(room, sizeof(room), "%s/" KEPT_ROOM, to);
@@ -733,7 +772,7 @@ static int put_in_place(const char *part, const char *to)
 	rmdir(to);
 	for (tries = 0; rename(part, to) != 0; tries++)
 	{
-		if ((errno != EACCES && errno != EBUSY) || tries == 40)
+		if ((errno != EACCES && errno != EBUSY) || tries == RENAME_RETRIES)
 			return -1;
 		nanosleep(&moment, NULL);
 	}
@@ -873,7 +912,7 @@ static void ask_for_copy(void)
 		switch (ask(text, given, sizeof(given)))
 		{
 		case ANSWER_NAME:
-			answer = take(given, folder, sizeof(folder), why, sizeof(why));
+			answer = take(given, folder, sizeof(folder), why, sizeof(why), NULL);
 			break;
 		case ANSWER_END:
 			no_copy(NULL);
@@ -886,8 +925,8 @@ static void ask_for_copy(void)
 	}
 }
 
-/* A name typed in a terminal may start from the folder the player is in: the
-   next start may be from another. */
+/* Tries to turn folder into an absolute path. A player may type a path
+   relative to the current folder and start the game somewhere else next time. */
 static void make_whole(void)
 {
 #ifdef _WIN32
@@ -906,18 +945,17 @@ static void make_whole(void)
    name the copy's folder. A bad image ends the program. */
 static void start_with_file(const char *name)
 {
-	struct port_disc disc;
+	enum port_disc_kind kind = PORT_DISC_BAD;
 	if (find_places() != 0)
 		return;
-	if (take(name, folder, sizeof(folder), why, sizeof(why)) != 0)
+	if (take(name, folder, sizeof(folder), why, sizeof(why), &kind) != 0)
 	{
-		if (port_disc_open(&disc, name, text, sizeof(text)) == PORT_DISC_NOT)
+		if (kind == PORT_DISC_NOT)
 			return;
-		port_disc_close(&disc);
 		no_copy(why);
 	}
 	make_whole();
-	use(folder);
+	set_drive_d_folder(folder);
 }
 
 /* Finds the player's copy of the game and remembers its folder for the next start.
@@ -935,7 +973,7 @@ static void start_with_question(const char *name)
 	if (!is_folder(given) && !is_file(given))
 		bare_name(given);
 	if (*given)
-		answer = take(given, folder, sizeof(folder), why, sizeof(why));
+		answer = take(given, folder, sizeof(folder), why, sizeof(why), NULL);
 	else if (remembered(last, sizeof(last)))
 		answer = take_remembered();
 	else
@@ -943,7 +981,7 @@ static void start_with_question(const char *name)
 	if (answer != 0)
 		ask_for_copy();
 	make_whole();
-	use(folder);
+	set_drive_d_folder(folder);
 	if (strcmp(folder, last) != 0)
 		remember(folder);
 }

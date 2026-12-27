@@ -46,6 +46,10 @@ int main(void)
 	port_sort_divide(all, 1, minimum_first, &lower, &upper);
 	if (lower.high < keys || lower.low < keys)
 		return 1;
+	/* Repeated flags must leave room for the minus implied by a negative width. */
+	if (print(text, "%00000000+*d|%--*d|%#.0e", -4, 7, -3, 8, 2.0) != 16 ||
+	    strcmp(text, "+7  |8  |2.e+000"))
+		return 1;
 	return print(text, "value %.1f", 1.25) != 9 || strcmp(text, "value 1.3");
 }
 """
@@ -77,6 +81,7 @@ static void port_test()
 }
 """
 
+EXPECTED_PICTURES_PER_SAMPLE = 200
 COUNTER = r"""
 #include "update_rate_test_count.c"
 
@@ -90,12 +95,12 @@ int main(void)
 	strcpy(file, "counts");
 	strcpy(work, "counts.new");
 	/* The first pass starts a picture. Each later pass finishes one. */
-	for (int i = 0; i < 201; i++)
+	for (int i = 0; i < PICTURES_PER_SAMPLE + 1; i++)
 	{
 		rate_enter(pass);
 		rate_enter(tick);
 	}
-	return pictures[0][1] != 200;
+	return pictures[0][1] != PICTURES_PER_SAMPLE;
 }
 """
 
@@ -158,7 +163,7 @@ def counts_on_a_full_disk(folder):
     counter = build(folder, "counter.c", COUNTER)
     subprocess.run([counter], cwd=folder, env={}, check=True)
     counts = Path(folder, "counts")
-    assert "pictures 0 1 200" in counts.read_text()
+    assert f"pictures 0 1 {EXPECTED_PICTURES_PER_SAMPLE}" in counts.read_text()
     # A failed write of the next sample must leave the last complete sample intact.
     counts.write_text("previous sample")
     Path(folder, "counts.new").symlink_to("/dev/full")

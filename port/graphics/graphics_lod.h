@@ -117,11 +117,14 @@ static void LOD_FN(cube_place)(LOD_PARAM LOD_T const d[3], LOD_T *index, LOD_T *
 	*valid = face.valid;
 }
 
-/* a cube map read at a direction: d[0] the direction, d[1] and d[2] its
-   change across one pixel in x and in y. The place on the face is the
-   part across (or down) over the part along the axis, so its change is
-   the first's change less the place times the second's change, over the
-   part along the axis; half the face's size makes it texels. */
+/* Returns the larger of the two squared distances a cube map read moves
+   in level 0 texels for one screen pixel in x or y.
+   d[0] is the direction. d[1] and d[2] are its changes in x and y.
+   On the chosen face, divide the component across or down by the
+   component along the face's axis. To find the change in this ratio,
+   subtract the ratio times the change in the denominator from the
+   change in the numerator. Divide by the denominator. Multiply by
+   half the face's width or height to get the change in texels. */
 static LOD_T LOD_FN(cube_rho)(LOD_PARAM LOD_T const d[3][3], LOD_T width, LOD_T height)
 {
 	struct LOD_FN(face) face;

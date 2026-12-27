@@ -104,6 +104,11 @@ def pad_text(settings, summary):
 
 # ---- what was reached, and where it stopped
 
+def frames_requested(settings):
+    """Return True if the run requested frames by number, interval or time."""
+    return bool(settings.get("frames") or settings.get("every") or settings.get("at"))
+
+
 def title_text(settings, summary):
     """The title screen's time and the first press: the runs started again, then what the last run measured."""
     lines = []
@@ -116,9 +121,8 @@ def title_text(settings, summary):
     title = summary.get("title")
     if not title:
         if settings.get("script") and settings.get("data"):
-            counted = settings.get("frames") or settings.get("every") or settings.get("at")
             lines.append("the title screen: not timed (%s)" % (
-                "the frame notes show no pause before it" if counted else
+                "the frame notes show no pause before it" if frames_requested(settings) else
                 "the run asked for no frame, and the frame notes time it"))
         return lines
     after = title.get("after the title")
@@ -144,7 +148,7 @@ def reached_text(settings, summary):
         lines.append("addresses (below 4 GB, read %d times, %g s apart): the largest free piece was %d MB at its lowest, at run "
                      "second %.0f with %d MB held; %d MB at the last read, at %.0f" % (
                          room["reads"], ROOM_EVERY, low_free, low_at, low_held, last_free, last_at))
-    if settings.get("frames") or settings.get("every") or settings.get("at"):
+    if frames_requested(settings):
         frames = "frame %s (the newest the device wrote, at %s of the run; it writes one a second at most)" % (
             r.get("frames", "?"), shown(r.get("frames_last_changed"), "%.1f s", "no time"))
     else:

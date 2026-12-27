@@ -79,7 +79,10 @@ class ArmTools:
         return self.link(cmd, log, more)
 
     def game_object(self, source, obj, level, log, defines=()):
-        """the two steps of the probe, with the defines that a test adds"""
+        """Compile a test as game code for ARM Linux and return the compiler result.
+        Keep the test's extra defines. The first step produces intermediate code with
+        Microsoft's data layout. The second turns it into a Linux object.
+        If the first step fails, return its result."""
         self.game_objects.add(obj)
         own = [word for word in self.probe.command(self.settings, source, self.out) if word != "-fsyntax-only"]
         words = own[:-1] + [word for word in defines if word not in own] + [level, own[-1]]

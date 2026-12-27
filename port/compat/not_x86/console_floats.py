@@ -48,23 +48,25 @@ class Floats:
     """What the compile of one file has to do for its floats, by clang's command for it."""
 
     def __init__(self, command):
-        self.source, self.kind = float_unit.game_file(command), None
+        self.source, self.rounding_option = float_unit.game_file(command), None
         if self.source and float_unit.is_optimised(command) and float_unit.PLAIN_FLOATS not in command:
-            self.kind = "--whole" if float_unit.without_sse(self.source) else "--sse"
-        # what clang needs besides when it reads the file
-        self.words = ["-DPORT_CONSOLE_FLOATS"] + compiling.READING if self.kind else []
+            self.rounding_option = "--whole" if float_unit.without_sse(self.source) else "--sse"
+        self.clang_flags = ["-DPORT_CONSOLE_FLOATS"] + compiling.READING if self.rounding_option else []
 
     def __call__(self, code):
         """The intermediate form with the roundings settled, or an error message on failure.
         A process of its own, since the files are compiled side by side."""
-        done = subprocess.run([sys.executable, "-B", __file__] + ([self.kind] if self.kind else []), input=code,
-                              capture_output=True, text=True, errors="surrogateescape")
+        command = [sys.executable, "-B", __file__]
+        if self.rounding_option:
+            command.append(self.rounding_option)
+        done = subprocess.run(command, input=code, capture_output=True, text=True, errors="surrogateescape")
         # (what is no intermediate form stops the next step, which quotes it)
         return "console_floats.py: %s: %s" % (self.source, done.stderr) if done.returncode else done.stdout
 
 
 def optimised(code):
-    """What LLVM's optimiser makes of the text for a PC."""
+    """Optimize the intermediate form as PC code, then restore the original target and math names.
+    The target and the math functions LLVM recognizes affect which operations reach the rounding rules."""
     from arm64 import tool
     own, pc = iter(PROCESSOR.findall(code)), iter(PC_PROCESSOR)
     code = PC_NAMED.sub("@" + PC_NAME, PROCESSOR.sub(lambda line: next(pc), code))
@@ -79,24 +81,25 @@ def optimised(code):
 
 def returned_as_doubles(code):
     """The text with a double in the place of each float that a C++ function returns, and nothing else changed."""
-    out, inside, straight = [], False, None
+    out, in_cpp_function, musttail_result = [], False, None
     for number, line in enumerate(code.split("\n")):
         call, back = CALL.match(line), RETURN.match(line)
         if line.startswith(("define ", "declare ")):
-            inside = is_cplusplus(line)
-            line = FLOAT_RESULT.sub(r"\1double \2", line) if inside else line
+            in_cpp_function = is_cplusplus(line)
+            musttail_result = None  # Local names can recur in the next function.
+            line = FLOAT_RESULT.sub(r"\1double \2", line) if in_cpp_function else line
         elif call and " asm " not in line and is_cplusplus(call.group(4)):
             name, how, words, callee = call.groups()
             # (nothing may stand between a call of this kind and the return of its result)
-            straight = name if "musttail" in how else None
-            wide = straight or "%%port.wide.%d" % number
+            musttail_result = name if "musttail" in how else None
+            wide = musttail_result or "%%port.wide.%d" % number
             out.append("  %s = %s %sdouble %s" % (wide, how, words, callee))
-            if straight:
+            if musttail_result:
                 continue
             line = "  %s = fptrunc double %s to float" % (name, wide)
-        elif back and inside:
+        elif back and in_cpp_function:
             value, rest = back.groups()
-            if value.startswith("%") and value != straight:
+            if value.startswith("%") and value != musttail_result:
                 out.append("  %%port.back.%d = fpext float %s to double" % (number, value))
                 value = "%%port.back.%d" % number
             line = "  ret double %s%s" % (value, rest)
@@ -110,7 +113,10 @@ def is_cplusplus(text):
 
 
 def rounded(code, whole):
-    """The text optimised and with the console's roundings."""
+    """Optimize the text and apply the console's rounding rules.
+    Set whole for files that use no SSE arithmetic on the console.
+    Keep the replacements for assembly blocks as calls until rounding is settled.
+    Then restore their internal definitions so the compiler can inline them."""
     from source import CALLS
     bodies = {name for _, _, call in CALLS for name in re.findall(r"\b(x8[67]_\w+)\(", call)} - {"x86_read"}
     first_line = r'^define %%s (?=[^\n]*@"\?(?:%s)@@)' % "|".join(sorted(bodies))

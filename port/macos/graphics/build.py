@@ -6,11 +6,14 @@ Output under build/port/macos-gfx/ (summary.txt). A failed test does not change 
 
     python3 port/macos/graphics/build.py
 
-Two builds. "plain": the port's C as it is, host C tests and game-style
-tests. "lp64+bias": the game-style tests again, for what needs the video
-memory below 4 GB: a copy of port/platform whose game addresses are native
-pointers (NOT the shipping 4-byte layout), and the pass
-port/macos/pass/host_bias.cpp over the device and the tests.
+Start at main for the two builds. The "plain" build uses the port's C as it
+is. It runs the host C tests and checks which game-style C++ tests build.
+
+The translated function builds and runs the game-style tests again under
+"lp64+bias". This lets tests use video memory at game addresses below 4 GB.
+It uses a copy of port/platform with native pointers in place of the game's
+4-byte addresses. This differs from the shipping layout. The compiler applies
+port/macos/pass/host_bias.cpp to the device and the tests.
 """
 import concurrent.futures
 import os
@@ -145,7 +148,8 @@ def build_tests(say, where, tests, library, link_more=()):
 
 
 def write_game_program():
-    """port/graphics/test.py's write_game_program, its output here"""
+    """Write the game's built-in vertex program to OUT/game_program.h.
+    Read the source path and array name from GAME_PROGRAM in port/graphics/test.py."""
     text = (ROOT / "port" / "graphics" / "test.py").read_text()
     path, name = re.search(r'^GAME_PROGRAM = \("([^"]+)", "(\w+)"\)', text, re.M).groups()
     source = (ROOT / path).read_text(errors="replace")
@@ -187,26 +191,35 @@ def settings_of(name, mode, where):
     return [("", ["levels", "2"] if name == "levels_test" else [], env)]
 
 
-def translated(say):
-    where = OUT / "bias"
-    for folder in ("pass", "platform", "words", "more", "most", "set"):
-        (where / folder).mkdir(parents=True, exist_ok=True)
-    for name in ("host_bias.cpp", "guest_bias.h"):
-        shutil.copy(ROOT / "port" / "macos" / "pass" / name, where / "pass" / name)
+def prepare_headers(where):
+    """Copy platform headers for native pointers and return the test include folders in trial order."""
+    (where / "platform").mkdir(parents=True, exist_ok=True)
     for header in (ROOT / "port" / "platform").glob("*.h"):
         text = header.read_text()
         if header.name == "game_address.h":
             text = text.replace("#if defined(__aarch64__)", "#if 0 /* port/macos/graphics/build.py: native pointers */")
         (where / "platform" / header.name).write_text(text)
-    # the tests declare some of the C library's calls with 32-bit sizes (card_tests.py's LAYER_STRING)
-    string = ('#pragma once\nextern "C" void *memcpy(void *to, const void *from, __SIZE_TYPE__ size);\n'
-              'extern "C" void free(void *block);\n')
-    most = ('extern "C" int memcmp(const void *a, const void *b, __SIZE_TYPE__ size);\n'
-            'extern "C" void *memset(void *to, int byte, __SIZE_TYPE__ size);\n')
-    stands = (("words", ""), ("more", most.splitlines(True)[0]), ("most", most), ("set", most.splitlines(True)[1]))
-    for words, more in stands:
-        (where / words / "string.h").write_text(string + more)
-        (where / words / "stdlib.h").write_text("#pragma once\n")
+    # Some tests declare library calls with 32-bit sizes. Supply only the declarations each test lacks.
+    base = ('#pragma once\nextern "C" void *memcpy(void *to, const void *from, __SIZE_TYPE__ size);\n'
+            'extern "C" void free(void *block);\n')
+    memcmp = 'extern "C" int memcmp(const void *a, const void *b, __SIZE_TYPE__ size);\n'
+    memset = 'extern "C" void *memset(void *to, int byte, __SIZE_TYPE__ size);\n'
+    variants = (("base", ""), ("with_memcmp", memcmp), ("with_both", memcmp + memset), ("with_memset", memset))
+    folders = []
+    for name, declarations in variants:
+        folder = where / name
+        folder.mkdir(exist_ok=True)
+        (folder / "string.h").write_text(base + declarations)
+        (folder / "stdlib.h").write_text("#pragma once\n")
+        folders.append(folder)
+    return folders
+
+
+def build_pass(say, where):
+    """Build the address translation pass and return its compiler flag and window base on success."""
+    (where / "pass").mkdir(exist_ok=True)
+    for name in ("host_bias.cpp", "guest_bias.h"):
+        shutil.copy(ROOT / "port" / "macos" / "pass" / name, where / "pass" / name)
     plugin = where / "host_bias.dylib"
     flags = run([LLVM + "llvm-config", "--cxxflags"]).stdout.split()
     p = run([LLVM + "clang++"] + flags + ["-shared", "-fPIC", "-undefined", "dynamic_lookup",
@@ -215,12 +228,11 @@ def translated(say):
         say.append("the pass did not build: " + p.stderr[-1000:])
         return
     base = re.search(r"GUEST_BIAS (0x[0-9a-fA-F]+ULL)", (where / "pass" / "guest_bias.h").read_text()).group(1)
-    plug = ["-fpass-plugin=" + str(plugin)]
-    cc = [c if c != "-Iport/platform" else "-I" + str(where / "platform") for c in CC] + plug
-    library = build_device(say, where, cc, base)
-    if library is None:
-        return
-    write_game_program()
+    return "-fpass-plugin=" + str(plugin), base
+
+
+def write_aliases(where, library):
+    """Give the device's exported functions the names the Mac linker expects from the tests."""
     # the device's names are the game's as they are; Mach-O's C and C++ names have an underscore more
     device = defined(library)
     aliases = ["%s _%s" % (n, n) for n in device if re.match(r"(Direct3D|D3D|XG)\w*$", n)]
@@ -233,13 +245,17 @@ def translated(say):
                      "?FindSurfaceWithinTexture@PixelJar@D3D@@YAXPAUD3DPixelContainer@@KIPAPAEPAK222@Z"}
     aliases += ["%s %s" % (old, new) for new, old in cxx_names.items() if old in device]
     (where / "aliases.txt").write_text("\n".join(aliases) + "\n")
-    link_more = ["-Wl,-alias_list," + str(where / "aliases.txt")]
+    return ["-Wl,-alias_list," + str(where / "aliases.txt")]
+
+
+def build_translated_tests(say, where, headers, plugin, library, link_more):
+    """Try headers in order for each test and report only the first success or the last failure."""
     programs = []
+    flags = [c for c in CXX if c != "-Iport/platform"]
     for source in sorted((ROOT / "port" / "graphics").glob("*_test.cpp")):
         src = narrowed(source.relative_to(ROOT), where)
-        for words, _ in stands:
-            cxx = [c for c in CXX if c != "-Iport/platform"]
-            cxx += ["-I" + str(where / words), "-I" + str(where / "platform"), "-I" + str(OUT)] + plug
+        for folder in headers:
+            cxx = flags + ["-I" + str(folder), "-I" + str(where / "platform"), "-I" + str(OUT), plugin]
             trial = []
             got = build_tests(trial, where, [(cxx, src)], library, link_more)
             if got:
@@ -247,26 +263,51 @@ def translated(say):
         say.extend(trial)
         programs += got
     say.append("lp64+bias: %d game-style test programs built" % len(programs))
-    for src, exe in programs:
-        name = src.stem
-        for mode in ("software", "vulkan", "vulkan-check"):
-            if mode == "vulkan-check" and name not in CHECKED:
-                continue
-            for label, words, env in settings_of(name, mode, where):
-                if mode != "software":
-                    env = dict(env, HALO2_PORT_GRAPHICS="vulkan")
-                if mode == "vulkan-check":
-                    env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
-                run_test(say, "%s%s (%s)" % (name, label, mode), exe, words, **env)
-    # four of the checked tests again with MoltenVK's shader compiler held to the sums as written
+    return programs
+
+
+def run_test_mode(say, where, program, mode, suffix="", **extra):
+    """Run each part of a test with the settings for its graphics mode and any extra overrides."""
+    src, exe = program
+    for label, words, env in settings_of(src.stem, mode, where):
+        if mode != "software":
+            env["HALO2_PORT_GRAPHICS"] = "vulkan"
+        if mode == "vulkan-check":
+            env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
+        env.update(extra)
+        run_test(say, "%s%s (%s%s)" % (src.stem, label, mode, suffix), exe, words, **env)
+
+
+def run_translated_tests(say, where, programs):
+    """Run the software and Vulkan tests, then repeat four comparisons with fast math disabled."""
+    for program in programs:
+        run_test_mode(say, where, program, "software")
+        run_test_mode(say, where, program, "vulkan")
+        if program[0].stem in CHECKED:
+            run_test_mode(say, where, program, "vulkan-check")
+
     say.append("== vulkan-check again with MVK_CONFIG_FAST_MATH_ENABLED=0")
-    for src, exe in programs:
-        name = src.stem
-        if name in ("pixel_test", "merge_test", "water_test", "draw_test"):
-            for label, words, env in settings_of(name, "vulkan-check", where):
-                env = dict(env, HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_GRAPHICS_CHECK="1",
-                           MVK_CONFIG_FAST_MATH_ENABLED="0")
-                run_test(say, "%s%s (vulkan-check, no fast math)" % (name, label), exe, words, **env)
+    for program in programs:
+        if program[0].stem in ("pixel_test", "merge_test", "water_test", "draw_test"):
+            run_test_mode(say, where, program, "vulkan-check", ", no fast math", MVK_CONFIG_FAST_MATH_ENABLED="0")
+
+
+def translated(say):
+    """Build and run the game-style graphics tests with native pointers and translated game addresses."""
+    where = OUT / "bias"
+    headers = prepare_headers(where)
+    built = build_pass(say, where)
+    if built is None:
+        return
+    plugin, base = built
+    cc = [c if c != "-Iport/platform" else "-I" + str(where / "platform") for c in CC] + [plugin]
+    library = build_device(say, where, cc, base)
+    if library is None:
+        return
+    write_game_program()
+    link_more = write_aliases(where, library)
+    programs = build_translated_tests(say, where, headers, plugin, library, link_more)
+    run_translated_tests(say, where, programs)
 
 
 def main():

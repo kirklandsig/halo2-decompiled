@@ -17,11 +17,13 @@
 struct port_vertex_out *port_draw_vertices;
 unsigned port_draw_room;
 static unsigned port_draw_count;
-/* the primitive begun is one of a frame left out
-   (graphics_frames.c) and is not drawn: 2 its vertices are not run
-   either, 1 they are, as the program writes constants a later draw may
-   read */
-static int port_draw_passed;
+/* A skipped draw must still run a vertex program that writes constants for later draws. */
+static enum
+{
+	PORT_DRAW_NORMAL,
+	PORT_DRAW_VERTICES_ONLY,
+	PORT_DRAW_SKIP
+} port_draw_mode;
 /* the most one primitive keeps (more is a game that never ends one) */
 #define PORT_DRAW_MOST (1u << 20)
 
@@ -35,7 +37,7 @@ int port_draw_room_for(unsigned count)
 	{
 		/* twice as many each time, for a primitive given a vertex at a
 		   time */
-		unsigned room = port_draw_room < 128 ? 256 : port_draw_room > PORT_DRAW_MOST / 2 ? PORT_DRAW_MOST :
+		unsigned room = port_draw_room == 0 ? 256 : port_draw_room > PORT_DRAW_MOST / 2 ? PORT_DRAW_MOST :
 			2 * port_draw_room;
 		struct port_vertex_out *more;
 		if (room < count)
@@ -103,13 +105,16 @@ void port_draw_begin(D3DPRIMITIVETYPE primitive)
 	port_graphics.primitive = primitive;
 	port_graphics.primitives_begun++;
 	port_visibility_drawing();
-	port_draw_passed = port_frames_fewer && port_target_passed(0) ? 1 + !port_program_writes_constants() : 0;
+	if (port_frames_fewer && port_target_passed(0))
+		port_draw_mode = port_program_writes_constants() ? PORT_DRAW_VERTICES_ONLY : PORT_DRAW_SKIP;
+	else
+		port_draw_mode = PORT_DRAW_NORMAL;
 }
 
 void port_draw_end(void)
 {
 	port_draw_held_run();
-	if (port_graphics.in_begin && !port_draw_passed)
+	if (port_graphics.in_begin && port_draw_mode == PORT_DRAW_NORMAL)
 		port_target_draw(port_graphics.primitive, port_draw_vertices, port_draw_count, port_draw_room, NULL,
 			port_draw_count);
 	port_draw_count = 0;
@@ -145,7 +150,7 @@ void WINAPI port_D3DDevice_End(void)
    block of them is there */
 void port_vertex_end(void)
 {
-	if (!port_graphics.in_begin || port_draw_passed == 2)
+	if (!port_graphics.in_begin || port_draw_mode == PORT_DRAW_SKIP)
 		return;
 	if (!port_program_ready())
 	{

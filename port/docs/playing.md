@@ -48,6 +48,16 @@ game, and [Your own keys](../window/docs/controls.md#your-own-keys) how to chang
 first at the title is player one. The keyboard normally has a player of its own. With four gamepads it shares a
 player with the fourth. `HALO2_PORT_WINDOW_PLAYER=first` makes it share with the first instead.
 
+## Several people on one screen
+
+Two can play the campaign on one screen, and up to four a match: in the main menu choose the campaign and then the
+cooperative game, or Split Screen. On the next screen everybody else presses A on a gamepad of their own (at the
+keyboard Enter) and chooses or makes a profile. When all are there, the one who chose the game goes on to the lobby with
+A and starts the game there. A gamepad can still be plugged in on these screens.
+
+One plays with the keyboard and the mouse, the others with a gamepad each. When a gamepad goes, the game asks for it:
+plug it in again and press A on it. One player at a time can open the menu during a match, as on the console.
+
 ## To quit
 
 Close the game's window once and wait. Leave the text window open. In a solo campaign this saves your last checkpoint,

@@ -88,23 +88,28 @@ static int port_unmap(const struct mapping *mapping)
 	return 0;
 }
 
-int port_app_mprotect(void *start, size_t size, int prot)
+/* Return false and set EACCES if the pages would be both writable and executable. */
+static int port_allows_protection(int prot)
 {
 	if ((prot & PROT_WRITE) && (prot & PROT_EXEC))
 	{
 		errno = EACCES;
-		return -1;
+		return 0;
 	}
+	return 1;
+}
+
+int port_app_mprotect(void *start, size_t size, int prot)
+{
+	if (!port_allows_protection(prot))
+		return -1;
 	return mprotect(start, size, prot);
 }
 
 void *port_app_mmap(void *start, size_t size, int prot, int flags, int fd, off_t offset)
 {
-	if ((prot & PROT_WRITE) && (prot & PROT_EXEC))
-	{
-		errno = EACCES;
+	if (!port_allows_protection(prot))
 		return MAP_FAILED;
-	}
 	pthread_mutex_lock(&map_lock);
 	void *result = MAP_FAILED;
 	if (flags & MAP_FIXED)
@@ -123,9 +128,11 @@ void *port_app_mmap(void *start, size_t size, int prot, int flags, int fd, off_t
 		struct mapping *mapping = malloc(sizeof(*mapping));
 		if (mapping)
 		{
-			/* A kernel without MAP_FIXED_NOREPLACE takes the address as a hint, so its answer is held against the place
-			   below. The flag is passed on all the same: for a hint that is taken, the emulator of the tests looks for
-			   another place, and with pages of 16 KB it finds none in one process of fifty (ENOMEM in place of EEXIST) */
+			/* Check that mmap returns the requested address. A kernel that ignores MAP_FIXED_NOREPLACE
+			   treats the address as a hint. Undo a mapping elsewhere and report EEXIST.
+			   Keep the flag for the test emulator. Without it, the emulator looks elsewhere if the
+			   address is taken. With 16 KB pages it finds no space in about one process in fifty
+			   and reports ENOMEM instead of EEXIST. */
 			result = mmap(start, size, prot, flags, fd, offset);
 			if (result != MAP_FAILED && (flags & MAP_FIXED_NOREPLACE) && result != start)
 			{

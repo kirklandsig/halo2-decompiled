@@ -6,10 +6,13 @@
 
 static void port_test(void)
 {
+	long const expected_array_service_bytes = 0x14, expected_service_tag = 0x13;
+	unsigned long const expected_unowned_flag = 0x80000000;
+
 	port_make_memory();
 	c_havok_array_service *object = havok_array_service_make();
 
-	port_check_block(object, 0x14, 0x13, "the object with an empty array");
-	port_check(!object->items.data && !object->items.count && object->items.capacity_and_flags == 0x80000000,
+	port_check_block(object, expected_array_service_bytes, expected_service_tag, "the object with an empty array");
+	port_check(!object->items.data && !object->items.count && object->items.capacity_and_flags == expected_unowned_flag,
 		"its array is empty and owns nothing");
 }

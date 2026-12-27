@@ -3,6 +3,12 @@
    addresses and which ports the game uses, the machine's name, where a
    broadcast goes, and what the port says of all this on the standard error.
 
+   Start with port_net_title. On the first call or after port_net_reload,
+   port_net_know_settings reads the settings and chooses the ports and
+   address. On later calls port_net_look checks whether an automatically
+   chosen address still fits. port_net_broadcast builds the list of
+   destinations from the address, the cards and the settings.
+
    What differs between the hosts, their sockets above all, is in
    online_host_posix.c and online_host_windows.c, behind online_host_system.h.
    The list of the PC's network cards is kept by online_host_cards.c.
@@ -76,7 +82,7 @@ static struct
 {
 	int said;
 	unsigned int port;                    /* the host's port that was named */
-	unsigned int set;                     /* and the base it belongs to */
+	unsigned int base;
 	int detail;
 } port_net_refused;
 
@@ -90,11 +96,11 @@ void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_ne
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
 	unsigned host_port = address ? port_read_be16(address->port) : 0;
 	char text[96];
-	if (port_net_refused.said && port_net_refused.set == port_net_base && port_net_refused.detail == detail)
+	if (port_net_refused.said && port_net_refused.base == port_net_base && port_net_refused.detail == detail)
 		return;
 	port_net_refused.said = 1;
 	port_net_refused.port = host_port;
-	port_net_refused.set = port_net_base;
+	port_net_refused.base = port_net_base;
 	port_net_refused.detail = detail;
 	__atomic_fetch_add(&port_net_bind_report_count, 1, __ATOMIC_RELAXED);
 	port_net_host_error_text(detail, text, (int)sizeof(text));
@@ -241,8 +247,10 @@ static void port_net_other_addresses(const struct port_net_card_list *list, unsi
 	}
 }
 
-/* whether a card has come with an address that the machine's does not name:
-   a VPN that was started after the game. One that went is no matter */
+/* Returns 1 if an address in the current list of up to PORT_NET_OTHERS
+   alternatives is missing from the list this machine gives its peers.
+   A VPN that starts after the game can add one. An address that disappears
+   does not by itself count as a change. */
 static int port_net_card_came(const struct port_net_card_list *list)
 {
 	unsigned char now[PORT_NET_OTHERS * 4];
@@ -273,7 +281,8 @@ static void port_net_take_address(void)
 		return;
 	}
 	{
-		unsigned long long hash = (port_net_hardware_sum() ^ port_net_base) * 0x100000001b3ull;
+		const unsigned long long fnv_prime = 0x100000001b3ull;
+		unsigned long long hash = (port_net_hardware_sum() ^ port_net_base) * fnv_prime;
 		hash ^= hash >> 32;
 		for (i = 0; i < PORT_NET_NAME; i++)
 			port_net_name[i] = (unsigned char)(hash >> (8 * i));
@@ -343,7 +352,10 @@ static void port_net_give_up_claim(void)
 	port_net_claim = -1;
 }
 
-/* takes the base the setting names: 0, or -1 without one that can be taken */
+/* Sets the port base from PORT_ONLINE_PORT_BASE and returns 0 if the
+   setting is valid. It releases any previous claim and does not test
+   whether the new ports are free. Returns -1 for a missing or invalid
+   setting and leaves the claim alone. */
 static int port_net_take_given_base(void)
 {
 	static int said;
@@ -560,14 +572,13 @@ int PORT_NET_CALL port_net_title(unsigned char *address, unsigned int *base)
 	if (base)
 		*base = port_net_base;
 	if (address)
-		memcpy(address, port_net_address_bytes, 4);
-	if (!port_net_address_found)
 	{
-		if (address)
+		if (port_net_address_found)
+			memcpy(address, port_net_address_bytes, 4);
+		else
 			memset(address, 0, 4);
-		return -1;
 	}
-	return 0;
+	return port_net_address_found ? 0 : -1;
 }
 
 void PORT_NET_CALL port_net_reload(void)
@@ -622,8 +633,9 @@ int PORT_NET_CALL port_net_place(const unsigned char *address)
 	return port_net_has_own_way(list, address) ? PORT_NET_PLACE_NEAR : PORT_NET_PLACE_FAR;
 }
 
-/* the lines of one kind that are still to be written */
+/* Limit the log to the first copies heard and the first distinct addresses with another version. */
 #define PORT_NET_REPORTS 16
+#define PORT_NET_OTHER_VERSION_REPORTS 4
 
 void PORT_NET_CALL port_net_report_heard(const unsigned char *address, unsigned int base)
 {
@@ -638,7 +650,7 @@ void PORT_NET_CALL port_net_report_heard(const unsigned char *address, unsigned 
 
 void PORT_NET_CALL port_net_report_other_version(const unsigned char *address)
 {
-	static unsigned char told[4][4];
+	static unsigned char told[PORT_NET_OTHER_VERSION_REPORTS][4];
 	static int count;
 	int i;
 	for (i = 0; i < count; i++)
@@ -646,7 +658,7 @@ void PORT_NET_CALL port_net_report_other_version(const unsigned char *address)
 		if (!memcmp(told[i], address, 4))
 			return;
 	}
-	if (count == 4)
+	if (count == PORT_NET_OTHER_VERSION_REPORTS)
 		return;
 	memcpy(told[count++], address, 4);
 	fprintf(stderr, "port online: ERROR: the copy of the game at %u.%u.%u.%u was built from another state of the port: the two "
@@ -654,8 +666,11 @@ void PORT_NET_CALL port_net_report_other_version(const unsigned char *address)
 	fflush(stderr);
 }
 
-/* PORT_ONLINE_ACCOUNTS (online_host.h): the index-th gamertag that reads
-   whole, among the first PORT_ONLINE_ACCOUNTS_MAX */
+/* Returns 1 if index selects one of the first PORT_ONLINE_ACCOUNTS_MAX
+   valid gamertags in PORT_ONLINE_ACCOUNTS, or 0 otherwise. The first
+   valid name has index 0. On success, if name is not NULL, it receives
+   the gamertag and its final zero. It needs PORT_ONLINE_GAMERTAG_ROOM
+   bytes. See online_host.h for the rules for a valid name. */
 int PORT_NET_CALL port_online_account(int index, char *name)
 {
 	const char *text = port_setting("PORT_ONLINE_ACCOUNTS");

@@ -6,17 +6,18 @@ import zlib
 
 from measures.game import CAMPAIGN, STATE_AT
 from measures.layout import (
-    DIFFICULTY, LANGUAGE, MAP_GLOBALS, MAP_LANGUAGE, MAP_NAME, PROFILE, PROFILE_SIZE, STORE, STORE_SAVED,
-    STORE_TIME, TICKS)
-from measures.profile import read_profile
+    DIFFICULTY, LANGUAGE, MAP_NAME, PROFILE, PROFILE_SIZE, STORE, STORE_SAVED, STORE_TIME, TICKS)
+from measures.profile import read_profile, spoken_language, want_subtitles
 from measures.walking import explore, feet
 from runner.facts import GAME_OPTIONS
 from runner.memory import read_block, read_word
-from runner.session import PLAYER_SLOTS, SLOT_SIZE
+from runner.session import PLAYER_SLOTS, SLOT_COUNT, SLOT_FLAGS, SLOT_SIGNED_IN, SLOT_SIZE
 
 # SCENE_AT and LINE_AT locate the playing flag and subtitle handle in g_cutscene_globals.
 # g_text_draw_state holds the current settings for drawing text.
 LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_cutscene_globals", 0x5, 0x18, "g_text_draw_state", 0x20
+SUBTITLE_FONT, CENTERED = 9, 2
+COLOR_TOLERANCE = 0.02
 # (text_set_color darkens a colour that is brighter than 0.68 in all three parts)
 LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
 
@@ -46,17 +47,22 @@ def remember(kept, state, tick):
     kept.update(map=state[0], difficulty=state[1], save=saved_at(state), tick=tick, saved=state[2])
 
 
+def remember_left(kept, state, tick):
+    """Save a snapshot for resume even if another level changes the current campaign state."""
+    remember(kept, state, tick)
+    kept["left"] = dict(kept)
+
+
 def spoken_lines(probe, _):
     """{campaign subtitles} checks the drawing of subtitles against the signed-in players' settings.
     One player choosing On (1) is enough. Default (0) requests subtitles when the languages differ."""
     asked = []
-    for pad in range(4):
+    for pad in range(SLOT_COUNT):
         raw = read_block(probe.mem, probe.at(PLAYER_SLOTS) + pad * SLOT_SIZE, PROFILE + PROFILE_SIZE)
-        if raw and raw[0] & 0x10:              # (signed in)
+        if raw and raw[SLOT_FLAGS] & SLOT_SIGNED_IN:
             asked.append(read_profile(raw[PROFILE:])["subtitles"])
     language = read_word(probe.mem, probe.at(LANGUAGE))
-    spoken = read_word(probe.mem, (read_word(probe.mem, probe.at(MAP_GLOBALS)) or 0) + MAP_LANGUAGE)
-    wanted = 1 in asked or 0 in asked and language != (spoken if spoken is not None and spoken < 9 else 0)
+    wanted = want_subtitles(asked, language == spoken_language(probe))
     lines, drawn, most = {}, 0, probe.now + 120
     while probe.now < most and (len(lines) < 3 or sum(lines.values()) < 40):
         yield lambda: True
@@ -66,8 +72,9 @@ def spoken_lines(probe, _):
             raw = read_block(probe.mem, probe.at(TEXT), TEXT_SIZE)
             # Identify a subtitle by its font, centred alignment and colour (cutscene_draw_subtitle).
             font, _, _, alignment = struct.unpack_from("<4i", raw)
-            drawn += (font, alignment) == (9, 2) and math.dist(
-                struct.unpack_from("<4f", raw, 16)[1:], LINE_COLOUR) < 0.02
+            colour = struct.unpack_from("<4f", raw, 16)[1:]
+            if (font, alignment) == (SUBTITLE_FONT, CENTERED) and math.dist(colour, LINE_COLOUR) < COLOR_TOLERANCE:
+                drawn += 1
     looks = sum(lines.values())
     probe.said([("subtitles", "the profiles' setting at %s: %s" %
                               (" and ".join(map(str, asked)), "shown" if wanted else "not shown"),
@@ -123,8 +130,7 @@ def checkpoint_made(probe, _):
     if state is None:
         probe.said([("a checkpoint", "the level saves by itself", "no level runs", False)])
         return
-    remember(kept, state, probe.tick)
-    kept["left"] = dict(kept)
+    remember_left(kept, state, probe.tick)
     probe.said([("a checkpoint", "the level saves by itself",
                  "a save at tick %d, before it %s" % (state[3], "one at %d" % first if first else "none") if made()
                  else "none in %.0f s" % (220 - (most - probe.now)),
@@ -155,22 +161,21 @@ def level_walked(probe, _):
     yield probe.ticks(60)
     probe.pad_line("stick %s 0 0" % stick)
     yield probe.ticks(5)
-    remember(probe.kept, campaign_state(probe.mem, probe.at), probe.tick)
-    probe.kept["left"] = dict(probe.kept)
+    remember_left(probe.kept, campaign_state(probe.mem, probe.at), probe.tick)
     probe.said([("a walk", "the time goes on", "tick %d" % probe.tick, True)])
 
 
 def level_past_its_save(probe, _):
     """{campaign saved}: waits until the time has gone on past the level's last save (game_state_write_next_copy made
     it), or without one past the level's beginning, and remembers both."""
+    wait_ticks = 5 * TICKS
     most = yield from level_runs(probe)
-    yield lambda: probe.tick > saved_at(campaign_state(probe.mem, probe.at)) + 150 or probe.now > most
+    yield lambda: probe.tick > saved_at(campaign_state(probe.mem, probe.at)) + wait_ticks or probe.now > most
     state = campaign_state(probe.mem, probe.at)
-    remember(probe.kept, state, probe.tick)
-    probe.kept["left"] = dict(probe.kept)
+    remember_left(probe.kept, state, probe.tick)
     probe.said([("the time", "five seconds past the last save",
                  "tick %d, %s" % (probe.tick, "a save at %d" % state[3] if state[2] else "no save yet in this level"),
-                 probe.tick > saved_at(state) + 150)])
+                 probe.tick > saved_at(state) + wait_ticks)])
 
 
 def level_goes_back(probe, what):

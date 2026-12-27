@@ -4,6 +4,7 @@
 #ifndef PORT_APP_INTERNAL_H
 #define PORT_APP_INTERNAL_H
 #include "app.h"
+#include "app_calls.h"
 #include "app_space.h"
 #include "../../runtime/monotonic.h"
 #include <pthread.h>
@@ -18,7 +19,19 @@ struct port_pad_slot
 	struct port_pad_state state;
 	struct port_motors motors;
 };
+/* How far the phone was turned since the game's last read of the first
+   pad, in radians. The game sets asked when a picture in play takes the turn.
+   The app's side then notes the time, since the game's clocks stop in a pause. */
+struct port_tilt_turn
+{
+	float right, down;
+	int asked;
+	uint64_t asked_at;
+};
 #endif
+
+enum { PORT_APP_FAILURE = 125, PORT_APP_DISPLAY_FAILURE = 126 };
+enum { PORT_LOG_TAIL_BYTES = 4096 };
 
 struct port_session
 {
@@ -28,15 +41,16 @@ struct port_session
 	int pause, stop, worker_failed;
 	/* All times are in nanoseconds. A zero pause_start means the clocks are not frozen. */
 	uint64_t began, pause_start, paused_wall_time, paused_duration;
-	char last[4096]; /* the end of the game's log */
-	char kept[PORT_LAST_BYTES - 4096]; /* its lines that are to stay (port_app_keep) */
+	char last[PORT_LOG_TAIL_BYTES]; /* the end of the game's log */
+	char kept[PORT_LAST_BYTES - PORT_LOG_TAIL_BYTES]; /* its lines that are to stay (port_app_keep) */
 	char **settings;
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 	port_show *show;
 	port_driver_answers *driver_answers;
-	pthread_mutex_t input; /* Pads, motors and taps during films. */
+	pthread_mutex_t input; /* Pads, motors, taps during films and the phone's turn. */
 	struct port_pad_slot pads[4];
 	int film, tap;
+	struct port_tilt_turn tilt;
 #endif
 };
 
@@ -51,7 +65,6 @@ extern int finishing;
 extern uintptr_t port_app_heap;
 extern size_t port_stack_peak;
 extern size_t port_heap_bytes;
-void port_app_no_room(const char *what);
 void *port_app_mmap(void *, size_t, int, int, int, off_t);
 int port_app_munmap(void *, size_t);
 int port_app_mprotect(void *, size_t, int);
@@ -61,5 +74,4 @@ int port_run(void *(*start)(void *));
 int port_app_pthread_create(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
 void *port_app_malloc(size_t);
 void port_app_free(void *);
-void port_app_frame(void);
 #endif

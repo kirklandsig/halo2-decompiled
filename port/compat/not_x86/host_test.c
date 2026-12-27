@@ -8,7 +8,9 @@
 
 int _vsnprintf(char *buffer, size_t count, const char *format, unsigned values);
 
-/* A full buffer has no terminating zero. */
+/* Formats the game's packed arguments into at most count bytes.
+   Return the number of bytes of text if they fit, or -1 if they exceed count.
+   When the text fills the buffer exactly, return count without a terminating zero. */
 int port_values_snprintf(char *buffer, unsigned count, const char *format, unsigned values)
 {
 	return _vsnprintf(buffer, count, format, values);

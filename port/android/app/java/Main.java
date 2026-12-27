@@ -1,4 +1,7 @@
-// Run the launcher in its own process, separate from the game.
+// Manage the player's game files and map packs, launch the game and share
+// the last run's report. Start at onCreate for the buttons and onResume
+// for the check of the installed files.
+// The launcher runs in a separate process from the game.
 // One worker checks, copies and deletes files. Only the UI thread updates
 // the buttons and shows the result.
 package io.github.kirklandsig.halo2port;
@@ -21,6 +24,7 @@ public final class Main extends Activity {
     private static final int READ = Intent.FLAG_GRANT_READ_URI_PERMISSION;
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private SharedPreferences preferences;
+    private SettingsPage settings;
     private TextView status;
     private Button choose;
     private ProgressBar progress;
@@ -34,12 +38,14 @@ public final class Main extends Activity {
         super.onCreate(state);
         setContentView(R.layout.main);
         preferences = getPreferences(MODE_PRIVATE);
+        settings = new SettingsPage(this, preferences);
         status = findViewById(R.id.status);
         progress = findViewById(R.id.progress);
         choose = findViewById(R.id.choose);
         choose.setOnClickListener(v -> pick(PICK));
         findViewById(R.id.packs).setOnClickListener(v -> pick(PICK_PACKS));
         findViewById(R.id.play).setOnClickListener(v -> play());
+        findViewById(R.id.settings).setOnClickListener(v -> settings.show());
         findViewById(R.id.resume).setOnClickListener(v -> copy(Uri.parse(preferences.getString("tree", "")), false,
                 preferences.getBoolean("packs", false)));
         findViewById(R.id.stop).setOnClickListener(v -> copy.stopRequested = true);
@@ -98,6 +104,7 @@ public final class Main extends Activity {
         show(R.id.packs, !busy && installed);
         show(R.id.resume, !busy && partial && parent != null);
         show(R.id.delete, !busy && parent != null && (partial || new File(parent, "game").exists()));
+        show(R.id.settings, !busy);
         show(R.id.share, !busy);
         show(R.id.stop, busy && copy != null);
         show(R.id.progress, busy);
@@ -128,10 +135,12 @@ public final class Main extends Activity {
                         String missing = files.missing();
                         valid = missing == null;
                         note = valid ? getString(R.string.ready) : missingFile(missing);
-                        if (valid && !files.packs().isEmpty())
-                            note += " " + getString(R.string.packs_ready, files.packs().size());
-                        if (valid)
+                        if (valid) {
+                            int packCount = files.packs().size();
+                            if (packCount > 0)
+                                note += " " + getString(R.string.packs_ready, packCount);
                             note += leftOut(files);
+                        }
                     }
                 }
             } catch (IOException | RuntimeException error) {
@@ -149,7 +158,8 @@ public final class Main extends Activity {
         });
     }
 
-    // A restart must see the folder and the kind of copy that go together.
+    // Save the request to resume a copy, or clear it if tree is null.
+    // Save the folder and the kind of copy together so they match after a restart.
     private void remember(String tree, boolean packs) throws IOException {
         String previous = preferences.getString("tree", null);
         boolean previousPacks = preferences.getBoolean("packs", false);
@@ -273,7 +283,8 @@ public final class Main extends Activity {
     private void play() {
         last = "";
         startActivityForResult(new Intent(this, Play.class)
-                .putExtra("game", new File(parent, "game").getPath()), PLAY);
+                .putExtra("game", new File(parent, "game").getPath())
+                .putExtra("settings", settings.forGame()), PLAY);
     }
 
     protected void onActivityResult(int request, int result, Intent data) {
@@ -317,6 +328,7 @@ public final class Main extends Activity {
             try {
                 build += " " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
+            build += "\n" + settings.forReport();
             String log = snapshot.isEmpty() ? new LastRun(getFilesDir()).read() : snapshot;
             String report = Report.make(build, Build.MODEL, Build.VERSION.RELEASE, driver, log);
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report);

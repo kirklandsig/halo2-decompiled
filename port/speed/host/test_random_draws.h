@@ -1,38 +1,46 @@
 /* port/speed/host/test_random_draws.h: random draws of a few triangles over
    random textures, and random colour programs, for the host tests of what a
-   draw's plan makes of its program. */
+   draw's plan makes of its program.
+
+   Start with test_textures_made to fill the textures. test_random_draw
+   builds a complete draw. A test can also assemble its own draw from the
+   parts below. Call test_memory_before for each draw to set the initial
+   color and depth words and occasionally change a texture. */
 
 #ifndef PORT_SPEED_TEST_RANDOM_DRAWS_H
 #define PORT_SPEED_TEST_RANDOM_DRAWS_H
 
 #include "test_twice.h"
 
-#define TEST_TEXTURES 39
-#define TEST_KINDS 13
+#define TEST_TEXTURES 42
+#define TEST_KINDS 14
 #define TEST_ROOM (70u * 1024u)
 
 static BYTE __attribute__((aligned(64))) test_bytes[TEST_TEXTURES][TEST_ROOM];
 static DWORD test_palettes[TEST_TEXTURES][256];
 static struct port_sampler test_textures[TEST_TEXTURES];
 
-/* Texture WHICH, of a kind that goes with its number: words and half words in
-   rows or in the swizzled order, greys, a palette, compressed blocks. One in
-   five is one colour all over. In the others each texel or block is random,
-   random with an alpha of 0, or all bytes 0; with DARK most textures have more
-   of the zeros, whole stretches of them. */
+/* Fills texture WHICH in the format its number selects. The formats include
+   words and half words, gray values, palette indices, compressed blocks and
+   pairs, any of whose four parts may be signed.
+   The layout is in rows, in swizzled order or in blocks.
+   One texture in five repeats its first texel or compressed block. A block
+   can contain several colors. The others use random bytes or zeros. For
+   some formats the test also sets some or all alpha values to zero.
+   With DARK, most textures get extra stretches of zeros. */
 static void test_texture(unsigned which, int dark)
 {
 	static int const kinds[TEST_KINDS] = { PORT_TEXEL_ARGB8888, PORT_TEXEL_ARGB8888, PORT_TEXEL_ARGB4444, PORT_TEXEL_ARGB1555,
 		PORT_TEXEL_AY8, PORT_TEXEL_A8, PORT_TEXEL_A8Y8, PORT_TEXEL_P8, PORT_TEXEL_DXT1, PORT_TEXEL_DXT3, PORT_TEXEL_DXT5,
-		PORT_TEXEL_XRGB8888, PORT_TEXEL_Y8 };
-	static unsigned const bytes[TEST_KINDS] = { 4, 4, 2, 2, 1, 1, 2, 1, 0, 0, 0, 4, 1 };
+		PORT_TEXEL_XRGB8888, PORT_TEXEL_Y8, PORT_TEXEL_PAIR };
+	static unsigned const bytes[TEST_KINDS] = { 4, 4, 2, 2, 1, 1, 2, 1, 0, 0, 0, 4, 1, 2 };
 	struct port_sampler *s = &test_textures[which];
 	unsigned kind = which % TEST_KINDS, blocks = !bytes[kind], unit = blocks ? kinds[kind] == PORT_TEXEL_DXT1 ? 8 : 16 : bytes[kind];
 	unsigned i, one_colour = test_next(5) == 0, zeros = dark && test_next(4);
 	DWORD past;
 	memset(s, 0, sizeof(*s));
 	s->on = 1;
-	s->kind = kinds[kind];
+	s->kind = kinds[kind] + (kinds[kind] == PORT_TEXEL_PAIR ? (int)test_next(16) : 0);
 	s->bits = test_bytes[which];
 	s->palette = test_palettes[which];
 	s->linear = kind == 0;
@@ -51,7 +59,7 @@ static void test_texture(unsigned which, int dark)
 	for (i = 0; i + unit <= past; i += unit)
 	{
 		BYTE *to = &test_bytes[which][i];
-		unsigned part, like = test_next(zeros ? 12 : 3);        /* 1: an alpha of 0; 2: all bytes 0 */
+		unsigned part, like = test_next(zeros ? 12 : 3);        /* 1 requests zero alpha where handled below. 2 clears all bytes. */
 		if (one_colour && i)
 		{
 			memcpy(to, test_bytes[which], unit);
@@ -62,7 +70,7 @@ static void test_texture(unsigned which, int dark)
 		if (like == 1 && kinds[kind] == PORT_TEXEL_ARGB8888)
 			to[3] = 0;
 		else if (like == 1 && unit == 2)
-			to[1] &= kinds[kind] == PORT_TEXEL_ARGB1555 ? 0x7f : kinds[kind] == PORT_TEXEL_A8Y8 ? 0 : 0x0f;
+			to[1] &= kinds[kind] == PORT_TEXEL_ARGB1555 ? 0x7f : kinds[kind] == PORT_TEXEL_A8Y8 || kinds[kind] == PORT_TEXEL_PAIR ? 0 : 0x0f;
 		else if (like == 1 && kinds[kind] == PORT_TEXEL_DXT1)
 		{
 			/* the second colour the larger, and four texels of the last
@@ -102,10 +110,12 @@ static void test_memory_before(unsigned d, int dark)
 
 /* ---- the parts of a draw */
 
+enum { TEST_CMP_NEVER = 0x200, TEST_CMP_LESS = 0x201, TEST_ADDRESS_MIRROR = 2 };
+
 static void test_random_alpha_test(void)
 {
 	test_pixel.alpha_test = 1;
-	test_pixel.alpha_function = 0x200 + test_next(8);
+	test_pixel.alpha_function = TEST_CMP_NEVER + test_next(8);
 	test_pixel.alpha_reference = test_next(256);
 }
 
@@ -113,15 +123,15 @@ static void test_random_depth_and_stencil(void)
 {
 	if (test_next(3))
 	{
-		test_pixel.depth = 2;
-		test_pixel.depth_function = 0x201 + test_next(7);
+		test_pixel.depth = D3DZB_USEW;
+		test_pixel.depth_function = TEST_CMP_LESS + test_next(7);   /* exclude never */
 		test_pixel.writes_depth = test_next(3) != 0;
 		test_near_and_far(&test_pixel);
 	}
 	if (test_next(5) == 0)
 	{
 		test_pixel.stencil = 1;
-		test_pixel.stencil_function = 0x200 + test_next(8);
+		test_pixel.stencil_function = TEST_CMP_NEVER + test_next(8);
 		test_pixel.stencil_reference = test_next(4);
 		test_pixel.stencil_mask = 3;
 		test_pixel.stencil_write_mask = 0xff;
@@ -133,19 +143,19 @@ static void test_random_depth_and_stencil(void)
 /* any texture in STAGE, by any address modes and filters */
 static struct port_sampler *test_random_sampler(unsigned stage)
 {
-	/* (2 is the mirror) */
 	static DWORD const address[] = { D3DTADDRESS_WRAP, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP,
-		2, D3DTADDRESS_BORDER, D3DTADDRESS_BORDER };
+		TEST_ADDRESS_MIRROR, D3DTADDRESS_BORDER, D3DTADDRESS_BORDER };
 	struct port_sampler *s = &test_pixel.samplers[stage];
 	*s = test_textures[test_next(TEST_TEXTURES)];
 	s->address_u = address[test_next(8)];
 	s->address_v = address[test_next(8)];
 	s->address_w = D3DTADDRESS_WRAP;
 	s->border = test_next(2) ? test_next(0x10000) : test_next(0x10000) * 0x10001u;
-	s->mag_filter = 1 + test_next(2);                       /* D3DTEXF_POINT or D3DTEXF_LINEAR */
-	s->min_filter = test_next(4) ? s->mag_filter : 3 - s->mag_filter;
+	/* Give both magnification filters equal weight and usually match them for minification. */
+	s->mag_filter = D3DTEXF_POINT + test_next(2);
+	s->min_filter = test_next(4) ? s->mag_filter : D3DTEXF_POINT + D3DTEXF_LINEAR - s->mag_filter;
 	s->mip_reads = s->mip_levels > 1 && test_next(4);
-	s->mip_filter = s->mip_reads ? 1 + test_next(2) : 0;
+	s->mip_filter = s->mip_reads ? D3DTEXF_POINT + test_next(2) : D3DTEXF_NONE;
 	s->lod_bias = test_next(3) ? 0.0f : 3.0f * test_part() - 0.5f;
 	test_pixel.texture_modes[stage] = 1;
 	return s;
@@ -219,6 +229,8 @@ static DWORD test_inputs(unsigned alpha)
 	return out;
 }
 
+enum { TEST_SELECT_PRODUCT = 1u << 14 };
+
 /* where a stage's results go: C times D in bits 0 to 3, A times B in 4 to 7, the
    sum in 8 to 11 */
 static DWORD test_outputs(int alpha)
@@ -236,7 +248,7 @@ static DWORD test_outputs(int alpha)
 	if (!alpha && test_next(6) == 0 && !sum)
 		out |= 1u << (12 + test_next(2));       /* one of the products a dot product */
 	if (test_next(8) == 0)
-		out |= 1u << 14;                        /* one of the products by R0's alpha, not the sum */
+		out |= TEST_SELECT_PRODUCT;             /* R0's alpha selects one of the two products in place of their sum */
 	return out;
 }
 
@@ -298,18 +310,22 @@ static void test_random_draw(void)
 	test_random_depth_and_stencil();
 	if (test_next(16))
 	{
-		/* (0 and 1 themselves; 0x300 the draw's colour, 0x302 its alpha, 0x304 the
-		   target's alpha, 0x306 its colour, 0x8001 the blend's own; an odd one below
-		   0x308 is what the one before it lacks to 1) */
-		static DWORD const from[] = { 1, 1, 0x302, 0x302, 0x302, 0x307, 0, 0x306, 0x8001, 0x304 };
-		static DWORD const to[] = { 1, 1, 1, 0x303, 0x303, 0x301, 0, 0x300, 0x302, 0x305 };
+		enum
+		{
+			TEST_BLEND_ZERO = 0, TEST_BLEND_SRCCOLOR = 0x300, TEST_BLEND_INVSRCCOLOR,
+			TEST_BLEND_DESTALPHA = 0x304, TEST_BLEND_INVDESTALPHA, TEST_BLEND_DESTCOLOR, TEST_BLEND_INVDESTCOLOR,
+			TEST_BLEND_MIN = 0x8007, TEST_BLEND_UNUSED = 0x8009
+		};
+		static DWORD const from[] = { D3DBLEND_ONE, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_SRCALPHA, D3DBLEND_SRCALPHA,
+			TEST_BLEND_INVDESTCOLOR, TEST_BLEND_ZERO, TEST_BLEND_DESTCOLOR, D3DBLEND_CONSTANTCOLOR, TEST_BLEND_DESTALPHA };
+		static DWORD const to[] = { D3DBLEND_ONE, D3DBLEND_ONE, D3DBLEND_ONE, D3DBLEND_INVSRCALPHA, D3DBLEND_INVSRCALPHA,
+			TEST_BLEND_INVSRCCOLOR, TEST_BLEND_ZERO, TEST_BLEND_SRCCOLOR, D3DBLEND_SRCALPHA, TEST_BLEND_INVDESTALPHA };
 		test_pixel.blend = 1;
 		test_pixel.source_factor = from[test_next(10)];
 		test_pixel.destination_factor = to[test_next(10)];
-		/* added, most of the time; else the least, the most or either
-		   difference (0x8009 is none) */
-		test_pixel.operation = test_next(6) ? D3DBLENDOP_ADD : 0x8007 + test_next(5);
-		if (test_pixel.operation == 0x8009)
+		/* The five codes from minimum through reverse subtraction have one unused slot. */
+		test_pixel.operation = test_next(6) ? D3DBLENDOP_ADD : TEST_BLEND_MIN + test_next(5);
+		if (test_pixel.operation == TEST_BLEND_UNUSED)
 			test_pixel.operation = D3DBLENDOP_ADD;
 		test_pixel.blend_color = test_word();
 	}
@@ -322,7 +338,7 @@ static void test_random_draw(void)
 		/* (the reads a pixel takes at most: port_sampler_spread) */
 		s->spread = test_next(2) ? 1 + test_next(4) : 0;
 		if (s->spread > 1)
-			s->mag_filter = s->min_filter = 2;
+			s->mag_filter = s->min_filter = D3DTEXF_LINEAR;
 		test_pixel.texture_modes[stage] = test_next(12) ? 1 : 4;
 	}
 	test_random_triangles(stages, weighed, 1);

@@ -39,6 +39,10 @@ On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On 
 - **In a system link match everybody needs the same pack** and a build that reads map packs.
   The folders' names may differ. While one PC lacks the pack, no match on its maps starts, and that PC's lobby
   says "You failed to load the map".
+- **No map of your packs is in the list, and the menu says nothing:** the folder `content` is probably in a
+  place where the game does not look. After the game the text window on Windows and a message on Linux
+  name the right place if you put it beside the program, inside `maps`, or beside `d` in the folder of
+  your saves. The PC check does so before the game.
 - **The menu says that downloaded content is damaged** when something in one of the folders cannot be used. The
   other maps can still be played. After the game the text window on Windows and a message on Linux
   say which pack it is, what is wrong with it and what to do. [The PC check](trouble.md) says the
@@ -54,7 +58,8 @@ On Android follow [Add map packs](../android/docs/playing.md#add-map-packs). On 
 ## How the port reads them
 
 Each time the main menu loads, the game asks for the packages on `t:` and reads `patch.lvl`
-from each. `port/runtime/map_packs.c` answers the search with the player's own files.
+from each. `port/runtime/map_packs.c` answers the search with the player's own files, and
+`map_pack_records.c` beside it reads what each pack holds.
 The search downloads nothing and leaves the packs untouched.
 
 - **A package**, for the game, is one map: a folder with a `patch.lvl` and the map's file. `patch.lvl` has 185,340
@@ -107,7 +112,9 @@ The search downloads nothing and leaves the packs untouched.
 - **The Android app** copies packs by the same rules (`GameFiles.java`), so what it leaves out has no line in the log.
   Its first page [names those folders](../android/docs/playing.md#add-map-packs). After a game it also shows the
   lines with the word `fault`.
-- **No line on map packs** in a log means that there was no folder `content` in either place.
+- **No line on map packs** in a log means that there was no folder `content` in either place. The game then also
+  looks beside the program, in the folder of the saves and in `maps`. A folder `content` there with packs in it has
+  a line with the word `fault`, which names the right place.
 - **A report** keeps the pack numbers and diagnostics. It drops the folder name from the
   end of each pack's line. The log itself gives neither the map's name nor the name of
   another build it was made for.

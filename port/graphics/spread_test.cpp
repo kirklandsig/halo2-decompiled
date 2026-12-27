@@ -9,10 +9,12 @@
    runs with one read per texture per pixel (HALO2_PORT_PIXEL_SPREAD=0). Switching
    to one read must change either every software frame or none of them.
 
-   With "mean", two checks precede the random draws. The first computes
-   the expected grey of each pixel from evenly spaced reads across a
-   strip. The second gives each mip level a different grey so the result
-   reveals which levels the filter samples. */
+   Start at main for the order of the tests and random_draw for the
+   floors and walls. With "mean", main calls mean_of_reads before the
+   random draws. Its first check computes the expected gray of each pixel
+   from evenly spaced reads across a strip. Its second check gives each
+   mip level a different gray so the result reveals which levels the
+   filter samples. */
 
 #include "test_drawing.h"
 
@@ -36,9 +38,7 @@ enum
 static void use_pixel_program(DWORD one, DWORD two)
 {
 	static D3DPIXELSHADERDEF program;
-	unsigned char *bytes = (unsigned char *)&program;
-	for (unsigned i = 0; i < sizeof(program); i++)
-		bytes[i] = 0;
+	memset(&program, 0, sizeof(program));
 	for (DWORD stage = 0; stage < 4; stage++)
 		program.PSTextureModes |= 1u << (5 * stage);
 	program.PSCombinerCount = 0x11100;
@@ -47,7 +47,9 @@ static void use_pixel_program(DWORD one, DWORD two)
 	D3DDevice_SetPixelShaderProgram(&program);
 }
 
-/* most: the reads a pixel gets at most, with FILTER_SEVERAL */
+/* Sets one texture stage's filters and address modes. With FILTER_SEVERAL,
+   most limits the number of reads per pixel. Resets the level bias, maximum
+   mip level, color sign and alpha kill to zero. */
 static void sampler_states(DWORD stage, DWORD filter, DWORD most, DWORD mip, DWORD address_u, DWORD address_v)
 {
 	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, address_u);
@@ -110,7 +112,8 @@ static void fill_textures(void)
 /* a rectangle with its corners moved a little, one stage's texture or the product of two on it */
 static void random_draw(void)
 {
-	DWORD const one = next() % 4, two = next() % 2 ? one : next() % 4, even = next() % 3 == 0;
+	DWORD const one = next() % 4, two = next() % 2 ? one : next() % 4;
+	bool const same_depth = next() % 3 == 0;
 	corner_of corners[4];
 	float const x0 = between(0.0f, 520.0f), y0 = between(0.0f, 400.0f), x1 = x0 + between(30.0f, 260.0f),
 		y1 = y0 + between(20.0f, 200.0f);
@@ -136,7 +139,7 @@ static void random_draw(void)
 		c.x = (i == 1 || i == 2 ? x1 : x0) + between(-15.0f, 15.0f);
 		c.y = (i < 2 ? y0 : y1) + between(-15.0f, 15.0f);
 		/* a floor: near below, far above; or all of it as far away */
-		c.w = even ? w : i < 2 ? w * between(3.0f, 5.0f) : w * between(0.9f, 1.1f);
+		c.w = same_depth ? w : i < 2 ? w * between(3.0f, 5.0f) : w * between(0.9f, 1.1f);
 	}
 	/* each stage's texture squeezed across and down, half of them turned too */
 	for (int set = 0; set < 4; set++)
@@ -162,18 +165,40 @@ static void set_only_texture(D3DTexture *t)
 		D3DDevice_SetTexture(stage, stage ? NULL : t);
 }
 
+/* Draw a rectangle with all four stages reading from (0, top) to (right, bottom). */
+static inline __attribute__((always_inline)) void draw_sample_rectangle(float x, float y, float width, float height,
+	float right, float top, float bottom)
+{
+	corner_of corners[4];
+	for (int i = 0; i < 4; i++)
+	{
+		corner_of &c = corners[i];
+		bool const far_x = i == 1 || i == 2;
+		c.x = far_x ? x + width : x;
+		c.y = i < 2 ? y : y + height;
+		c.w = 1000.0f;
+		for (int set = 0; set < 4; set++)
+		{
+			c.sets[set][0] = far_x ? right : 0.0f;
+			c.sets[set][1] = i < 2 ? top : bottom;
+			c.sets[set][2] = 0.0f;
+			c.sets[set][3] = 1.0f;
+		}
+	}
+	quad(corners);
+}
+
 /* Checks each pixel of a strip against the mean of evenly spaced texture reads along its width.
    The horizontal scale falls just short of `times` texels per pixel to avoid a change in the read count.
    Stores the largest error in *worst and returns true if it is at most one gray step. */
 static bool strip_right(D3DSurface *back, int times, int *worst)
 {
 	enum { ACROSS = 32, DOWN = 8 };
-	D3DTexture *t = D3DDevice_CreateTexture2(512, 16, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
+	D3DTexture *t = D3DDevice_CreateTexture2(512, 16, 1, 1, 0, LINEAR_ARGB, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
 	unsigned char greys[512];
 	int const count = times < MOST ? times : MOST;     /* the reads */
 	float const step = (float)times - 0.25f;           /* texels from one pixel to the next */
-	corner_of corners[4];
 	*worst = 0;
 	seed = 0x1234567u + times;
 	D3DTexture_LockRect(t, 0, &locked, NULL, 0);
@@ -189,21 +214,7 @@ static bool strip_right(D3DSurface *back, int times, int *worst)
 	use_pixel_program(0, 0);
 	/* a texel to a pixel down, `step` across: this format's coordinates are
 	   counted in texels */
-	for (int i = 0; i < 4; i++)
-	{
-		corner_of &c = corners[i];
-		c.x = 100.0f + (i == 1 || i == 2 ? ACROSS : 0);
-		c.y = 100.0f + (i < 2 ? 0 : DOWN);
-		c.w = 1000.0f;
-		for (int set = 0; set < 4; set++)
-		{
-			c.sets[set][0] = i == 1 || i == 2 ? ACROSS * step : 0.0f;
-			c.sets[set][1] = (float)(i < 2 ? 0 : DOWN) + 4.0f;
-			c.sets[set][2] = 0.0f;
-			c.sets[set][3] = 1.0f;
-		}
-	}
-	quad(corners);
+	draw_sample_rectangle(100, 100, ACROSS, DOWN, ACROSS * step, 4, DOWN + 4);
 	D3DSurface_LockRect(back, &locked, NULL, 0);
 	for (int y = 0; y < DOWN; y++)
 		for (int x = 0; x < ACROSS; x++)
@@ -237,7 +248,6 @@ static int read_level_grey(D3DSurface *back)
 {
 	D3DTexture *t = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
-	corner_of corners[4];
 	for (int level = 0; level < LEVELS; level++)
 	{
 		D3DTexture_LockRect(t, level, &locked, NULL, 0);
@@ -248,21 +258,7 @@ static int read_level_grey(D3DSurface *back)
 	set_only_texture(t);
 	sampler_states(0, FILTER_SEVERAL, MOST, D3DTEXF_LINEAR, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP);
 	use_pixel_program(0, 0);
-	for (int i = 0; i < 4; i++)
-	{
-		corner_of &c = corners[i];
-		c.x = 200.0f + (i == 1 || i == 2 ? 64 : 0);
-		c.y = 200.0f + (i < 2 ? 0 : 64);
-		c.w = 1000.0f;
-		for (int set = 0; set < 4; set++)
-		{
-			c.sets[set][0] = i == 1 || i == 2 ? 64.0f * 12.0f / SIDE : 0.0f;
-			c.sets[set][1] = i < 2 ? 0.0f : 64.0f / SIDE;
-			c.sets[set][2] = 0.0f;
-			c.sets[set][3] = 1.0f;
-		}
-	}
-	quad(corners);
+	draw_sample_rectangle(200, 200, 64, 64, 64.0f * 12.0f / SIDE, 0, 64.0f / SIDE);
 	D3DSurface_LockRect(back, &locked, NULL, 0);
 	int const grey = ((unsigned char const *)locked.pBits)[230 * locked.Pitch + 4 * 230];
 	D3DSurface_UnlockRect(back);
@@ -314,7 +310,6 @@ int main(int argc, char **argv)
 	int const mean = word == 'm';
 	int const frames = mean ? FEW : word >= '1' && word <= '0' + FRAMES ? word - '0' : FRAMES;
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
-	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
@@ -336,7 +331,7 @@ int main(int argc, char **argv)
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
-	D3DDevice_SetViewport(&viewport);
+	set_viewport(0, 0, WIDTH, HEIGHT);
 	if (mean)
 		mean_of_reads(back);
 	D3DDevice_Swap(0);

@@ -53,6 +53,7 @@ static void waits_for_a_lock(pthread_mutex_t *held, long nanoseconds)
 
 int main(void)
 {
+	enum { wait_ns = 100000000, clock_reread_delay_ns = 200000000 };
 	pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
 	pthread_mutex_t held = PTHREAD_MUTEX_INITIALIZER;
 	pthread_cond_t condition;
@@ -68,13 +69,13 @@ int main(void)
 	for (turn = 0; turn < 2; turn++)
 	{
 		from = now();
-		sleeps(100000000);
+		sleeps(wait_ns);
 		printf("%.3f ", now() - from);
 		from = now();
-		waits(&condition, &mutex, 100000000);
+		waits(&condition, &mutex, wait_ns);
 		printf("%.3f ", now() - from);
 		from = now();
-		waits_for_a_lock(&held, 100000000);
+		waits_for_a_lock(&held, wait_ns);
 		printf("%.3f ", now() - from);
 		if (turn == 0)
 		{
@@ -82,7 +83,7 @@ int main(void)
 			printf("go\n");
 			if (!fgets(line, sizeof(line), stdin))
 				return 1;
-			sleeps(200000000);
+			sleeps(clock_reread_delay_ns);
 			printf("%.0f ", now() - from);
 		}
 	}

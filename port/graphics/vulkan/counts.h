@@ -39,8 +39,9 @@ void port_vulkan_texture_compare_counts(unsigned long counts[4])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* The textures whose bytes or palette lie over this memory are marked: each one's epoch is set to none, so its next draw
-   compares its bytes with the kept copy. How many were */
+/* Marks textures whose bytes or palette overlap this memory and returns the number newly marked.
+   Clearing a texture's comparison epoch makes its next draw compare its bytes with the saved copy.
+   Textures whose epoch is already clear do not count again. */
 unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
 {
 	BYTE const *low = (BYTE const *)bits, *high = low + bytes;
@@ -102,7 +103,9 @@ void port_vulkan_texture_room_counts(unsigned long long counts[4])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* the images of fours made, their fillings */
+/* Returns the number of images created and the number of times they are filled.
+   Each image texel packs the bytes of the four neighboring texels used for a filtered read
+   (texel_formats.h). */
 void port_vulkan_texture_four_counts(unsigned long long counts[2])
 {
 	pthread_mutex_lock(&port_vulkan_lock);

@@ -1,4 +1,5 @@
 """Which scripts play one game together, and where each copy's steps lie on the clock that they share."""
+from runner.screens import GAMES_LIST, POSTGAME_RESULTS, SESSION_LOBBY
 from runner.scripts import expected_screen, script_settings
 
 # a level begins about so many seconds after the A on a lobby's start entry
@@ -25,34 +26,48 @@ def is_press_on(step, screen):
 
 
 def starts_game(step):
-    return is_press_on(step, 0xe) and step["words"][0] == "a-button" and "on the start entry" in step["note"]
+    """Return True for a press of A on the lobby's start entry."""
+    return (is_press_on(step, SESSION_LOBBY) and step["words"][0] == "a-button"
+            and "on the start entry" in step["note"])
+
+
+def last_join(script, group_start):
+    """Return the last join time on the group clock before this copy's level mark, or None."""
+    return max((step["time"] - group_start for step in script["steps"]
+                if step["line"] not in script["offsets"] and step["time"] is not None
+                and is_press_on(step, GAMES_LIST) and "joins" in step["note"]), default=None)
 
 
 def group_clocks(scripts):
-    """Each copy's steps on one clock, which begins with the first game's level. SCRIPTS is a list of {"steps",
-    "offsets"} (read_steps, level_offsets), one a copy. A step before a script's level mark has the run's second less
-    that level's; one after it counts from that copy's own level, which is a later one when the copy joined after the
-    group's first A on a start entry. Gives (its level's second, {line: second}) for each script."""
+    """Return (level start, {line: second}) for each copy on a clock starting at the group's first level.
+    Each script supplies steps from read_steps and offsets from level_offsets. Before the level mark,
+    subtract the group's start from script time. After the mark, count from this copy's own level start,
+    which can be later if it joined after the first press of A on the lobby's start entry."""
     before = [s["time"] for x in scripts for s in x["steps"]
               if starts_game(s) and s["line"] not in x["offsets"] and s["time"] is not None]
     if not before:
         return [(0.0, {}) for _ in scripts]
-    zero = min(before) + LEVEL_START_AFTER
+    group_start = min(before) + LEVEL_START_AFTER
     starts = sorted(x["offsets"][s["line"]] + LEVEL_START_AFTER for x in scripts for s in x["steps"]
                     if starts_game(s) and s["line"] in x["offsets"])
     clocks, ends = [None for _ in scripts], []      # ENDS: where a copy leaves a game's statistics
-    joined = [max((s["time"] - zero for s in x["steps"] if s["line"] not in x["offsets"] and s["time"] is not None
-                   and is_press_on(s, 0xd) and "joins" in s["note"]), default=None) for x in scripts]
+    joined = [last_join(script, group_start) for script in scripts]
     late = [at is not None and at > -LEVEL_START_AFTER for at in joined]
     # (first the copies that are in from the first game on, by whose ends the later ones' levels are known)
     for i in sorted(range(len(scripts)), key=lambda i: late[i]):
         steps, offsets, level = scripts[i]["steps"], scripts[i]["offsets"], 0.0
         if late[i]:
-            # (it comes into the game that goes on, or after one that is over into the next)
-            later = [second for second in starts if second > joined[i]]
-            level = later[0] if later and any(end <= joined[i] for end in ends) else joined[i] + LEVEL_START_AFTER
-        clock = {s["line"]: level + offsets[s["line"]] if s["line"] in offsets else s["time"] - zero for s in steps
-                 if s["line"] in offsets or s["time"] is not None}
+            # A late copy joins the game in progress unless the results show it must wait for the next game.
+            level = joined[i] + LEVEL_START_AFTER
+            if any(end <= joined[i] for end in ends):
+                level = next((second for second in starts if second > joined[i]), level)
+        clock = {}
+        for step in steps:
+            line = step["line"]
+            if line in offsets:
+                clock[line] = level + offsets[line]
+            elif step["time"] is not None:
+                clock[line] = step["time"] - group_start
         clocks[i] = level, clock
-        ends += [clock[s["line"]] for s in steps if s["line"] in clock and is_press_on(s, 0x10)]
+        ends += [clock[s["line"]] for s in steps if s["line"] in clock and is_press_on(s, POSTGAME_RESULTS)]
     return clocks

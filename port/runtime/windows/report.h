@@ -34,8 +34,9 @@ void port_report_begin(const char *own, const char *saves);
 #define PORT_BUILD_NAME_SIZE 48
 void port_build_named(const char *path, char *name);
 
-/* makes PATH: IMAGE is the game's program ("" for none), CHECK the check's
-   text. 0, or -1 */
+/* Writes the full report to PATH. OWN is the program's folder, IMAGE is
+   the path to the game's program ("" for none), and CHECK is the text of
+   the PC check. Returns 0 on success or -1 on failure. */
 int port_report_write(const char *path, const char *own, const char *image, const char *check);
 
 #endif

@@ -14,7 +14,10 @@
    Threads. Only the signal handler has a thread to help it. macOS wants devices looked at on the program's first thread,
    where the game runs. The gamepads are read at each XInputGetState (before_read) and at each XGetDeviceChanges for
    gamepads (port_mac_gamepads_poll), once a frame whether or not a gamepad is in, so one plugged in later is found.
-   A press that begins and ends between two reads is lost. Only the motors' stop may come from another thread. */
+   A press that begins and ends between two reads is lost. Only the motors' stop may come from another thread.
+
+   Shutdown starts at stop_on_signals, even when gamepads are off. For signals that would end the program,
+   a helper thread waits for pending saves and tries to stop the motors before it sends the signal again. */
 #include <CoreFoundation/CoreFoundation.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -76,6 +79,9 @@ static struct {
 #define RUMBLE_LASTS 1000
 #define RUMBLE_AGAIN 500
 #define SCAN_EVERY 500
+#define RUMBLE_STOP_MS 50
+#define STOP_LOCK_ATTEMPTS 20
+#define STOP_LOCK_RETRY_US 5000
 
 #define PADS 4
 static struct {
@@ -149,7 +155,8 @@ static int initialize(void)
     return 0;
 }
 
-/* lock held, as for the rest of what touches pads */
+/* Close the controller, clear its slot and tell the runtime that the gamepad is gone.
+   The caller holds the lock, as for all access to pads. */
 static void take_out(int port)
 {
     sdl.GameControllerClose(pads[port].controller);
@@ -194,11 +201,13 @@ static void publish(int port)
     }
     port_gamepad_set_state(port, buttons, analog, stick[0], stick[1], stick[2], stick[3]);
     if (setting_is("HALO2_PORT_GAMEPAD_LOG", '1')) {
+        /* Compare one bit per control so small changes in pressure or angle stay out of the log. */
+        enum { ANALOG_THRESHOLD = 64, STICK_THRESHOLD = 16384, FIRST_ANALOG_BIT = 16, FIRST_STICK_BIT = 24 };
         uint32_t now = buttons;
         for (int i = 0; i < 8; ++i)
-            now |= (uint32_t)(analog[i] > 64) << (16 + i);
+            now |= (uint32_t)(analog[i] > ANALOG_THRESHOLD) << (FIRST_ANALOG_BIT + i);
         for (int i = 0; i < 4; ++i)
-            now |= (uint32_t)(abs(stick[i]) > 16384) << (24 + i);
+            now |= (uint32_t)(abs(stick[i]) > STICK_THRESHOLD) << (FIRST_STICK_BIT + i);
         if (now != pads[port].shown) {
             pads[port].shown = now;
             fprintf(stderr, "port runtime: gamepads: gamepad %d: buttons %02x, a %d b %d x %d y %d black %d white %d "
@@ -271,7 +280,9 @@ static void motors(void)
     }
 }
 
-/* lock held, on the first thread. The window's way out after a failed start ends the whole library: start again */
+/* Refresh SDL's controller state and discard the queued joystick events. Return 1 when the state is ready.
+   Call on the first thread with the lock held. If the window shuts down SDL after a failed start,
+   disconnect the old controllers and restart the controller subsystem. Return 0 and stop polling if that fails. */
 static int update(void)
 {
     if (!sdl.WasInit(SDL_INIT_GAMECONTROLLER)) {
@@ -338,7 +349,7 @@ static void PORT_HOST_CALL send_rumble(void)
         if (pads[port].left | pads[port].right)
             stopped = 0;
     if (stopped)
-        sdl.Delay(50);
+        sdl.Delay(RUMBLE_STOP_MS);
     pthread_mutex_unlock(&lock);
 }
 
@@ -366,7 +377,7 @@ static void *stop_thread(void *unused)
             return NULL;
     port_files_finish();
     /* a stopped program must end even if the lock is never free */
-    for (int tries = 0; tries < 20; ++tries) {
+    for (int tries = 0; tries < STOP_LOCK_ATTEMPTS; ++tries) {
         if (!pthread_mutex_trylock(&lock)) {
             int ran = 0;
             for (int port = 0; port < PADS; ++port)
@@ -375,10 +386,10 @@ static void *stop_thread(void *unused)
                     ran = 1;
                 }
             if (ran)
-                sdl.Delay(50);
+                sdl.Delay(RUMBLE_STOP_MS);
             break; /* the lock is kept: no motor starts again */
         }
-        usleep(5000);
+        usleep(STOP_LOCK_RETRY_US);
     }
     signal(byte, SIG_DFL);
     kill(getpid(), byte);
@@ -392,7 +403,7 @@ static void stop_on_signals(void)
     if (pipe(stops) || pthread_create(&thread, NULL, stop_thread, NULL))
         return;
     pthread_detach(thread);
-    for (int i = 0; i < 3; ++i) {
+    for (size_t i = 0; i < sizeof(numbers) / sizeof(numbers[0]); ++i) {
         struct sigaction now, ours;
         if (sigaction(numbers[i], NULL, &now) || now.sa_handler != SIG_DFL)
             continue;

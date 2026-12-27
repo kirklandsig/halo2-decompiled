@@ -1,13 +1,16 @@
 /* port/menus/disk_test_library.c: a disk that fails or stops at a chosen step, for the
    tests of the player's saves (port/menus/saves.py).
 
-   A small library put in front of the host's C library in a run of the Linux
-   program (LD_PRELOAD; it is 32-bit, as the program is). It counts every step
-   that changes something in one folder, the drive of the saves: a folder or
-   a file made, bytes written, a length set, room on the disk taken, a file
-   synced to the disk, closed after writing, deleted or renamed. The steps come
-   in the same order in every run of one script on one set of saves, so a step
-   has a number.
+   LD_PRELOAD puts this library ahead of the host's C library when the Linux
+   program runs. Both are 32-bit. Start at step_begins() and step_ends().
+   See write() for an example of a call between them.
+
+   The library counts operations in the saves folder. It counts opening a file
+   for writing, writing bytes, setting the length, reserving space, syncing and
+   closing the file. It also counts creating a folder, removing a file or folder
+   and renaming a file. A counted operation can fail or leave the file unchanged.
+   The steps come in the same order in every run of one script on one set of
+   saves, so a step has a number.
 
      HALO2_MENUS_DISK       the folder (without it the library does nothing)
      HALO2_MENUS_DISK_LOG   a file: a line for each step, its number, what it
@@ -118,19 +121,20 @@ static void copy_folder(const char *from, const char *to)
 	real_mkdir(to, 0777);
 	while (folder && (entry = readdir64(folder)) != NULL)
 	{
-		char a[PLACE * 2], b[PLACE * 2], bytes[4096];
+		char source_path[PLACE * 2], destination_path[PLACE * 2], bytes[4096];
 		struct stat64 status;
 		if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
 			continue;
-		snprintf(a, sizeof(a), "%s/%s", from, entry->d_name);
-		snprintf(b, sizeof(b), "%s/%s", to, entry->d_name);
-		if (lstat64(a, &status) != 0)
+		snprintf(source_path, sizeof(source_path), "%s/%s", from, entry->d_name);
+		snprintf(destination_path, sizeof(destination_path), "%s/%s", to, entry->d_name);
+		if (lstat64(source_path, &status) != 0)
 			continue;
 		if (S_ISDIR(status.st_mode))
-			copy_folder(a, b);
+			copy_folder(source_path, destination_path);
 		else if (S_ISREG(status.st_mode))
 		{
-			int in = real_open(a, O_RDONLY | O_CLOEXEC), out = real_open(b, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+			int in = real_open(source_path, O_RDONLY | O_CLOEXEC);
+			int out = real_open(destination_path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
 			ssize_t n;
 			while (in >= 0 && out >= 0 && (n = read(in, bytes, sizeof(bytes))) > 0)
 				if (real_write(out, bytes, (size_t)n) != n)
@@ -225,15 +229,17 @@ static const char *written_place(int file)
 	return root_length && file >= 0 && file < FILES ? places[file] : NULL;
 }
 
-/* A write on a full disk: what lies in the room the file has goes through,
-   and the rest finds none (a file system gives out whole blocks). */
+/* Return how many of the requested bytes fit at AT when the disk is full.
+   A file system allocates whole blocks, so count the space already allocated
+   to the file. Return -1 if the file status is unavailable or no space remains
+   at AT. In the latter case set errno to ENOSPC. */
 static ssize_t room_for(int file, size_t size, off64_t at)
 {
 	struct stat64 status;
 	off64_t room;
 	if (fstat64(file, &status) != 0)
 		return -1;
-	room = (off64_t)status.st_blocks * 512 - at;
+	room = (off64_t)status.st_blocks * S_BLKSIZE - at;
 	if (room <= 0)
 	{
 		errno = ENOSPC;
@@ -242,6 +248,8 @@ static ssize_t room_for(int file, size_t size, off64_t at)
 	return room < (off64_t)size ? (ssize_t)room : (ssize_t)size;
 }
 
+/* Only write needs the current offset, and only on a full disk. pwrite64
+   uses its supplied offset without moving the file position. */
 ssize_t write(int file, const void *bytes, size_t size)
 {
 	const char *place = written_place(file);

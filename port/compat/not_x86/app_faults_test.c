@@ -1,6 +1,8 @@
 /* Tests how the port's fault handler handles external signals and a program's own abort.
    Signals sent with kill must reach the earlier handler. An abort report must omit
-   the fault address because the kernel supplies none for that signal. */
+   the fault address because the kernel supplies none for that signal.
+   Constructor priority 101 runs install before the default-priority
+   constructor in arm_faults.c saves the previous handlers. */
 #include <assert.h>
 #include <signal.h>
 #include <stdio.h>

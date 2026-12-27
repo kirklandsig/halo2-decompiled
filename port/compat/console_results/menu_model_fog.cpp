@@ -28,29 +28,30 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
 static __declspec(noinline) dword port_fill_stack(dword value)
 {
 	dword volatile words[0x3e0];
-	for (int i = 0; i < 0x3e0; i++)
+	for (int i = 0; i < NUMBEROF(words); i++)
 		words[i] = value;
-	return words[0x3df];
+	return words[NUMBEROF(words) - 1];
 }
 
 static void port_test(void)
 {
-	static dword const left[] = { 0, 0xffffffff, 0x3f3f3f3f, 0x42000995 };
+	static dword const stack_patterns[] = { 0, 0xffffffff, 0x3f3f3f3f, 0x42000995 };
+	int const pattern_count = NUMBEROF(stack_patterns);
 	static vector3f const forward = { 0.0f, 1.0f, 0.0f }, up = { 0.0f, 0.0f, 1.0f };
 	static point3f const position = { 0.0f, 0.0f, 0.0f };
 
-	for (int i = 0; i < (int)(sizeof(left) / sizeof(left[0])); i++)
+	for (int i = 0; i < pattern_count; i++)
 	{
 		int fog = 0;
 
-		port_fill_stack(left[i]);
+		port_fill_stack(stack_patterns[i]);
 		render_scene_in_rectangle(0, 0, 640, 240, &forward, 1.0f, &up, &position);
 		for (int j = 0; j < (int)sizeof(port_frame.fog_state); j++)
 			fog += port_frame.fog_state[j] != 0;
-		printf("over %08x: fog of its own %d, bytes of it that are not 0: %d; the whole picture cleared %d\n", left[i],
+		printf("over %08x: fog of its own %d, bytes of it that are not 0: %d; the whole picture cleared %d\n", stack_patterns[i],
 			port_frame.effects.sets_fog, fog, port_frame.scaled);
 		port_check(port_frame.effects.sets_fog != 0 && !fog, "the view has fog of its own, and that is none");
 		port_check(!port_frame.scaled, "and only its own part of a picture is cleared");
 	}
-	port_check(port_frames == 4 && g_render_view_stack_top == NONE, "each view was drawn once");
+	port_check(port_frames == pattern_count && g_render_view_stack_top == NONE, "each view was drawn once");
 }

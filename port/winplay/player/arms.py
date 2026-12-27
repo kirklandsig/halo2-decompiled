@@ -209,7 +209,8 @@ class Arms:
         return short
 
     def load_step(self, view, pad, now, second, r, part=LOAD_PART):
-        """One push that loads a weapon the unit holds, or takes it in hand for that."""
+        """Request a reload or switch to a weapon that needs one.
+        Return True if either command goes out. A later increase in loaded rounds confirms a reload."""
         short = self.short_arms(second, part) if self.may_load(second) else []
         if not short:
             return False

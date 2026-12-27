@@ -31,5 +31,6 @@ def left_too_young(drives, now):
 
 
 def judge_left(unfinished):
-    """After a start that ended as it should nothing half written may lie beside the saves."""
+    """Report a fault if any pending save files remain after a normal exit.
+    This includes complete files that still await their final names."""
     return ["%d files of a save that was not finished are left" % len(unfinished)] if unfinished else []

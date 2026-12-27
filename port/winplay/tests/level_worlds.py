@@ -1,5 +1,9 @@
-"""port/winplay/tests/level_worlds.py: stand-in levels: a player's unit that walks by the gamepad's lines, scripts that wait
-for it in volumes, walls and stairs."""
+"""Test the level answer in stand-in levels where gamepad commands move the player and scripts wait for the
+player to enter trigger volumes.
+
+Start with level_world_run(). LevelWorld simulates the level. LevelScripts and LevelWatcher supply the
+script threads and watched values. The subclasses add machine and script waits, walls, stairs, changes
+of structure, returns to checkpoints, and saving and resuming play."""
 
 from winplay import geometry
 from winplay.player import common, device, level, saves, scripts_read, structures, view, volume
@@ -85,8 +89,7 @@ class LevelWorld(VolumeWorld):
     """VolumeWorld as another level: its trigger volumes BOXES ({index: (centre, turn, extents, object name)}), an opening
     scene whose camera is 30 along x and 5 above the eyes until SCENE_END, and a script (40) that waits on the volumes of
     WAITS in turn (each a test of function 34 on the volume's index, inside a wait of function 21), each passed once the
-    unit has been
-    inside its box 2 s; a thread of another script (41) sleeps all the while."""
+    unit has been inside its box 2 s. A thread of another script (41) sleeps all the while."""
 
     def __init__(self, start, boxes, waits, scene_end=20.0, also=None, **world):
         VolumeWorld.__init__(self, start, count=30, **world)
@@ -117,6 +120,12 @@ class LevelWorld(VolumeWorld):
         else:
             self.since = None
 
+    def other_wait(self):
+        """Build the thread that waits throughout the run for the volume specified by ALSO."""
+        script, volume_index = self.also
+        test = ("call", 33, None, [("value", 5, volume_index), ("call", 28, None, [])])
+        return 0x002a0002, script, 33, test, 0, [33, 21, 0]
+
     def threads(self):
         # script 41 sleeps in its block, whose statements test volume 12 and 9 later on: no wait (no sleep until among its
         # frames)
@@ -125,8 +134,7 @@ class LevelWorld(VolumeWorld):
             ("call", 21, None, [("call", 34, None, [("value", 5, 12), ("call", 500, None, [])])]),
             ("call", 21, None, [("call", 33, None, [("value", 5, 9), ("call", 500, None, [])])])]), 5000, [0])]
         if self.also:
-            got.insert(0, (0x002a0002, self.also[0], 33, ("call", 33, None, [
-                ("value", 5, self.also[1]), ("call", 28, None, [])]), 0, [33, 21, 0]))
+            got.insert(0, self.other_wait())
         if self.waits:
             k = self.waits[0]
             got.insert(0, (0x00280000, 40, 2, ("call", 2, None, [
@@ -155,9 +163,10 @@ def still_answer():
 
 
 def play(w, lv, limit, read_every=0.5, begins=0.0, over=lambda: False):
-    """The world W played to LIMIT seconds, or until OVER() is so, with the level answer LV at the pad from the second BEGINS
-    on: behind a view answer whose device answer is done and whose volume answer is at another level, which it gives back.
-    The watches are read at the first frame and then at intervals of at least READ_EVERY seconds."""
+    """Play world W until its clock reaches LIMIT seconds or OVER() returns true. Return the ViewAnswer.
+    Its device answer is done and its volume answer is at another level. From BEGINS seconds on, the view
+    answer lets the level answer LV control the gamepad. Read the watches on the first frame and then at
+    intervals of at least READ_EVERY seconds."""
     w.yaw = 0.0
     d, v = device.DeviceAnswer(dict(DEVICE_COLS)), volume.VolumeAnswer(dict(VOLUME_COLS))
     d.state, d.set_at, v.state = "done", 0.0, "another level"
@@ -228,19 +237,16 @@ class StandWorld(LevelWorld):
             # script 40: a sleep until function 13 of function 510 and 2
             return [(0x00280000, 40, 13, ("call", 13, None, [("call", 510, None, []), ("value", 5, 2)]), 0,
                      [13, 21, 0]),
-                    (0x002a0002, self.also[0], 33, ("call", 33, None, [
-                        ("value", 5, self.also[1]), ("call", 28, None, [])]), 0, [33, 21, 0])]
+                    self.other_wait()]
         if not self.waits or self.waits[0] != "machine":
             return LevelWorld.threads(self)
         got = []
         if self.on_global:
             # The script waits for a script global only
             return [(0x00280000, 40, 21, ("call", 21, None, [("global", 45)]), 0, [21, 0]),
-                    (0x002a0002, self.also[0], 33, ("call", 33, None, [
-                        ("value", 5, self.also[1]), ("call", 28, None, [])]), 0, [33, 21, 0])]
+                    self.other_wait()]
         if self.also:
-            got.append((0x002a0002, self.also[0], 33, ("call", 33, None, [
-                ("value", 5, self.also[1]), ("call", 28, None, [])]), 0, [33, 21, 0]))
+            got.append(self.other_wait())
         got.insert(0, (0x00280000, 40, 18, ("call", 18, None, [
             ("call", 257, None, [("value", 6, 0xffff01d3)]), ("value", 7, 0x3dcccccd)]), 0, [18, 21, 0, 0]))
         return got
@@ -324,36 +330,41 @@ class StairWorld(WallWorld):
 
 
 def stair_level(shift=(0.0, 0.0), island=True):
-    """A stand-in level in the shape the runs' records give the room of the next level's volume 7 (no number of it is the
-    level's): an upper floor 2.0 above the lowest one, the waited box on its edge and partly over the lower floor; beside the
-    box a stair of two flights 1.15 wide, the lower one rising away from the box to a landing 1.0 up (a second lower flight
-    comes up to the landing from the far side), the upper one coming back beside it to the upper floor; and a platform 0.5
-    high between the player's start and the box, got onto by a ramp on its far side. SHIFT moves the whole level, so the
-    search's grid lies otherwise on it. Gives level_world_run's settings: boxes, walls, surfaces, holes, and the player's
-    start."""
+    """Return the boxes, walls, surfaces, holes and starting point for level_world_run() to build a stair test.
+    The layout follows what the runs show of the room around volume 7 of the next level. The dimensions
+    are for the test.
+
+    The upper floor is 2.0 above the lowest floor. The trigger box sits on its edge and extends over the
+    lower floor. Beside the box, stairs 1.15 wide lead away from it to a landing 1.0 up. Another flight
+    reaches the landing from the far side. The upper flight leads back to the upper floor.
+
+    With ISLAND true, a platform 0.5 high lies between the start and the box. A ramp on its far side
+    leads up to it. SHIFT moves the whole level relative to the search grid."""
     sx, sy = shift
 
-    def r(x0, y0, x1, y1):
+    def shifted_pair(x0, y0, x1, y1):
+        """Translate the two corners of a surface or the two ends of a wall by SHIFT."""
         return ((x0 + sx, y0 + sy), (x1 + sx, y1 + sy))
 
-    def seg(x0, y0, x1, y1):
-        return ((x0 + sx, y0 + sy), (x1 + sx, y1 + sy))
-    north, south = r(-1.7, 0.2, 0.3, 1.35), r(-3.9, 0.2, -2.7, 1.35)
-    landing, upper, deck = r(-2.7, 0.2, -1.7, 2.5), r(-1.7, 1.35, 0.0, 2.5), r(0.0, 1.35, 6.0, 8.0)
+    north, south = shifted_pair(-1.7, 0.2, 0.3, 1.35), shifted_pair(-3.9, 0.2, -2.7, 1.35)
+    landing = shifted_pair(-2.7, 0.2, -1.7, 2.5)
+    upper = shifted_pair(-1.7, 1.35, 0.0, 2.5)
+    deck = shifted_pair(0.0, 1.35, 6.0, 8.0)
     surfaces = [(north, (1.15, -0.5, 0.0)),         # 0.15 at its foot (a first stair), 1.15 at the landing
                 (south, (0.1, 0.75, 0.0)),          # 0.1 at its foot, 1.0 at the landing
                 (landing, (1.0, 0.0, 0.0)),
                 (upper, (1.0, 1.0 / 1.7, 0.0)),     # 1.0 at the landing, 2.0 at the upper floor
                 (deck, (2.0, 0.0, 0.0))]
     holes = [north, south, landing, upper]
-    walls = [seg(-12.0, -10.0, 6.0, -10.0), seg(6.0, -10.0, 6.0, 10.0), seg(6.0, 10.0, -12.0, 10.0),
-             seg(-12.0, 10.0, -12.0, -10.0),
-             seg(-3.9, 0.2, 0.3, 0.2),              # the stair's outer side
-             seg(-1.7, 1.35, 0.3, 1.35),            # between the lower flight and the upper one
-             seg(-3.9, 1.35, -2.7, 1.35), seg(-2.7, 1.35, -2.7, 2.5),  # the far flight's side, the landing's end
-             seg(-2.7, 2.5, 0.0, 2.5)]              # the landing's and the upper flight's inner side
+    walls = [shifted_pair(-12.0, -10.0, 6.0, -10.0), shifted_pair(6.0, -10.0, 6.0, 10.0),
+             shifted_pair(6.0, 10.0, -12.0, 10.0), shifted_pair(-12.0, 10.0, -12.0, -10.0),
+             shifted_pair(-3.9, 0.2, 0.3, 0.2),              # the stair's outer side
+             shifted_pair(-1.7, 1.35, 0.3, 1.35),            # between the lower flight and the upper one
+             shifted_pair(-3.9, 1.35, -2.7, 1.35),  # the far flight's side
+             shifted_pair(-2.7, 1.35, -2.7, 2.5),   # the landing's end
+             shifted_pair(-2.7, 2.5, 0.0, 2.5)]              # the landing's and the upper flight's inner side
     if island:
-        block, ramp = r(-3.0, -4.0, 3.0, -1.0), r(-4.0, -4.0, -3.0, -1.0)
+        block, ramp = shifted_pair(-3.0, -4.0, 3.0, -1.0), shifted_pair(-4.0, -4.0, -3.0, -1.0)
         surfaces += [(block, (0.5, 0.0, 0.0)), (ramp, (0.0, 0.5, 0.0))]
         holes += [block, ramp]
     # the box as the level's: 2.02 by 3.18 by 1.42, its floor 0.63 above the upper floor (the unit's center is 1.0 above

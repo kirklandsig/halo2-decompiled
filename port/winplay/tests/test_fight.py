@@ -1,6 +1,9 @@
-"""port/winplay/tests/test_fight.py: the level answer in a fight: when it begins, strength read, the
-weapon in hand, blows, grenades and rams."""
+"""port/winplay/tests/test_fight.py checks how the automated player fights in a simulated level.
+Start with level_fight for a fight from start to finish. level_vitality checks health, shields and deaths.
+level_load covers weapons, level_backing covers enemies that strike at close range, level_throw covers
+grenades and level_aside covers vehicles that try to ram the player."""
 
+import copy
 import os
 import re
 import struct
@@ -9,10 +12,28 @@ import types
 from winplay import geometry, level_report, memory, player_report
 from winplay.player import aim, arms, common, fight, level, movers, sight, view, vitals
 from winplay.tests.support import change, check, put_back, scratch_folder
+from winplay.tests.level_worlds import still_answer
 from winplay.tests.worlds import DeviceWorld
 from winplay.tests.fight_worlds import (
     VIEW, ArmsWatcher, ArmsWorld, FightWatcher, FightWorld, SquadWorld, UnitWatcher, at_east, beside_enemy,
     fire_world_run, quiet_answer, track_east)
+
+
+@check
+def wait_without_entry():
+    """A wait with no entry time gives the closest distance, or says there was no reading."""
+    hop = {"script": 1, "index": 2, "extents": [1, 2, 3], "distance": 5, "read at": 1}
+    lines = level_report.waits_text({"hops": [hop, dict(hop, nearest=0)], "distances": [], "left alone": []})
+    assert "never inside (the walk never read)" in lines[0]
+    assert "never inside (the unit's centre 0.00 from its middle at the nearest)" in lines[1]
+
+
+@check
+def fight_endings():
+    """Hunts, retreats and fights keep the time column even when the run ends first."""
+    for reason, second, text in ((None, None, "still going at -"), ("gone", None, "gone at -"),
+                                 ("gone", 0, "gone at 0.0 s"), ("gone", 2.75, "gone at 2.8 s")):
+        assert level_report.ending_text({"ended": reason, "to": second}) == text
 
 
 @check
@@ -101,13 +122,13 @@ def level_fight():
     assert w.foe_gone is not None and w.deaths == 0 and [p[0] for p in w.passed] == [9, 12], (
         w.foe_gone, w.deaths, w.passed, fights)
     assert fights and sum(f["gone"] for f in fights) == 1 and bursts >= 3 and all(f["ended"] for f in fights) and \
-        w.told >= 0.8 * w.fired, (fights, w.told, w.fired)
+        w.hits >= 0.8 * w.fired, (fights, w.hits, w.fired)
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
     assert "1 enemies gone" in text and "fight at" in text and "a burst at" in text, text
     w2, _, fights2 = fight_run(fight=False, retreat=False)
     assert w2.deaths >= 1 and w2.fired == 0 and not fights2, (w2.deaths, w2.fired)
     return "the enemy gone at %.0f s after %d bursts (%d of %d reads told), 0 deaths (without the fight %d)" % (
-        w.foe_gone, bursts, w.told, w.fired, w2.deaths)
+        w.foe_gone, bursts, w.hits, w.fired, w2.deaths)
 
 
 @check
@@ -128,9 +149,10 @@ def level_fight_not():
 
 @check
 def level_fight_begins():
-    """There is no fight before a wait is gone for: units stand at touching distance in a level's opening scene, its teams not
-    yet set. One whose body is held just above none is no enemy to fight. One further off than a fight begins for is not let
-    go while the shots tell, and is a while after they did."""
+    """Check when the player starts a fight and when it stops following a target that moves out of starting range.
+    The player first needs to pursue a script wait. Units can stand together in the opening scene before the level
+    assigns their teams. The player ignores a unit with almost no health. It keeps fighting a more distant enemy
+    while its shots do damage and stops after a time without damage."""
     lv = beside_enemy(0.5)
     step = lambda: lv.fight_step(VIEW, None, 10.0, 10.0, at_east(0.0))
     lv.hops = []
@@ -168,14 +190,14 @@ def steps_in_ticks():
             return [step[0] for step in steps]
 
     a = view.ViewAnswer(0.0, 1.0, (0, 1))
-    steps, got = [("press", ["x-button", "4r"]), ("stick", ["left", "0", "0"], "+12r"), ("press", ["y-button", "3t"], "+20t"),
-                  ("press", ["b-button", "0.5"], "+0.2")], {}
+    as_given = [("press", ["x-button", "4r"]), ("stick", ["left", "0", "0"], "+12r"), ("press", ["y-button", "3t"], "+20t"),
+                ("press", ["b-button", "0.5"], "+0.2")]
+    steps, got = copy.deepcopy(as_given), {}
     for a.frame_time in (0.0, 0.2, 0.025):
         pad = Pad()
         a._step(pad, 0.0, steps, "a push")
+        assert steps == as_given, steps
         got[a.frame_time] = pad.got
-    as_given = [("press", ["x-button", "4r"]), ("stick", ["left", "0", "0"], "+12r"), ("press", ["y-button", "3t"], "+20t"),
-                ("press", ["b-button", "0.5"], "+0.2")]
     assert got[0.0] == got[0.2] == as_given, got
     assert got[0.025] == [("press", ["x-button", "8t"]), ("stick", ["left", "0", "0"], "+24t"), as_given[2],
                           as_given[3]], got[0.025]
@@ -344,9 +366,10 @@ def level_backing():
 
 @check
 def level_throw():
-    """A grenade at an enemy with a shield 2.8 to 6.5 away that the view is on, at most three in a fight and 5 s apart, none
-    with a unit at peace within 3.0 of it, and none at a lone enemy whose shield is gone; the fight is over sooner by them.
-    """
+    """Check that grenades shorten a fight against a shielded enemy in view.
+    The enemy must be between THROW_NEAR and LEVEL_THROW_FAR away. The player throws at most three grenades
+    per fight, at least 5 seconds apart. It holds fire if a friendly unit is within 3.0 of the target or if
+    the lone enemy has lost its shield."""
     class ThrowWorld(FightWorld):
         """A grenade takes the shield, or 0.6 of the body, 2 s after its press."""
 
@@ -449,6 +472,23 @@ class RamWatcher(FightWatcher):
 
 
 @check
+def dodge_clearance():
+    """Dodging across the path takes more reads than stepping away on the same side, in either direction."""
+    lv, pushes = still_answer(), []
+    lv.vital = {"place": [6, 0, 0]}
+    lv.riding = lambda u, second: False
+    lv.movers = {1: {"second": 10.0, "at": [0, 0, 0], "v": [6, 0], "speed": 6.0, "peace": False}}
+    lv.pace = lambda: 0.25
+    lv.walk_by = lambda view, pad, now, second, r, want, reads, what, **kw: pushes.append(reads)
+    for side in (1, -1):
+        lv.kept = {"volume": 1, "at": 0, "places": [[6, 2 * side, 0]], "runs": [False]}
+        for offset in (0.25, 0.0, -0.25):
+            r = {"unit centre": [6, offset * side, 0], "direction": [1, 0, 0]}
+            assert lv.dodge_step(None, None, 0.0, 10.0, r)
+    assert pushes == [7, 8, 9, 7, 8, 9], pushes
+
+
+@check
 def level_aside():
     """A vehicle that comes at the unit is seen from its places (its way and speed) and stepped aside from, by a push across
     its way; the unit is struck less often than without, passes both volumes, and the report counts the steps. A slow
@@ -493,13 +533,13 @@ def level_aside():
     assert dash([4.0, 0.5, 0.0], (6.0, 0.0)) is None and dash([4.0, 1.4, 0.0], (0.0, 0.0)) is None and \
         abs(dash([4.0, 0.5, 0.0], (2.0, 0.0))[0] - 1.0) < 1e-6 and abs(dash([4.0, 0.5, 0.0], (-2.0, 0.0))[0] - 0.5) < 1e-6
     w4, lv4 = go(ways=dict(way, dashes={12}), boxes=boxes, every=8.0)
-    first = lambda q, name: next(p[1] for p in q.passed if p[0] == name)
+    passage_time = lambda q, name: next(p[1] for p in q.passed if p[0] == name)
     assert [p[0] for p in w4.passed] == [9, 12] and lv4.dodged <= lv3.dodged and w4.rams <= w3.rams + 1, (
         w4.passed, lv4.dodged, lv3.dodged, w4.rams, w3.rams)
     return "%d passes, struck %d times, %d steps aside; without: %d passes, struck %d times; on a run way %d of %d pushes " \
         "with the stick kept over, %d steps aside, struck %d times, there at %.0f s; on a dash way %d, %d, %.0f s" % (
             w.runs, w.rams, s["dodged"], w2.runs, w2.rams, n3["dashed"], n3["pushes"], lv3.dodged, w3.rams,
-            first(w3, 12), lv4.dodged, w4.rams, first(w4, 12))
+            passage_time(w3, 12), lv4.dodged, w4.rams, passage_time(w4, 12))
 
 
 @check
@@ -526,9 +566,13 @@ def level_no_round():
     (far, fv), (foot, ov), (near, nv) = (
         ride(RiderWatcher, (-1.5, 9.5, 1.0)), ride(RamWatcher, (-1.5, 9.5, 1.0)), ride(RiderWatcher, (0.5, 4.5, 1.0)))
     # (its fights begin only once it is RIDER_NEAR or less away)
-    first = lambda v: [f["nearest"] for f in v.summary()["vitality"]["fights"]]
-    assert foot.fired and max(first(ov)) > sight.RIDER_NEAR and near.fired and \
-        all(a <= sight.RIDER_NEAR for a in first(fv)), (foot.fired, near.fired, first(fv), first(ov))
+    def nearest_distances(answer):
+        """Return the closest approach in each fight."""
+        return [f["nearest"] for f in answer.summary()["vitality"]["fights"]]
+
+    riding, walking = nearest_distances(fv), nearest_distances(ov)
+    assert foot.fired and max(walking) > sight.RIDER_NEAR and near.fired and \
+        all(a <= sight.RIDER_NEAR for a in riding), (foot.fired, near.fired, riding, walking)
     return "volume 12 at %.0f s and no blow; without the rule: %d blows, %s; a rider fought from %s away, one on foot from " \
         "%.1f" % (w.passed[1][1], w2.blown, "at %.0f s" % w2.passed[1][1] if w2.passed[1:] else "not in 300 s",
-                  "%.1f" % max(first(fv)) if first(fv) else "-", max(first(ov)))
+                  "%.1f" % max(riding) if riding else "-", max(walking))

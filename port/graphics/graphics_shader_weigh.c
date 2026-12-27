@@ -1,9 +1,10 @@
-/* port/graphics/graphics_shader_weigh.c generates the fragment shader's interpolation of colours,
+/* port/graphics/graphics_shader_weigh.c generates the fragment shader's interpolation of colors,
    texture coordinates and fog from the three corners in the buffer.
 
-   Follow port_raster_plain_weigh in graphics_raster_plain.c, keeping the same order of operations.
-   When all three w values are positive and they differ, use perspective weights from the three edges.
-   Otherwise interpolate linearly across the screen using planes. */
+   Start with port_shader_weigh. It emits two branches and joins their results in loaded.
+   The arithmetic follows port_raster_plain_weigh in graphics_raster_plain.c in the same order.
+   When all three w values are positive and are not all equal, use perspective weights
+   from the three edges. Otherwise interpolate linearly across the screen using planes. */
 
 #define _GNU_SOURCE
 #include <string.h>
@@ -138,20 +139,11 @@ static uint32_t port_shader_weigh_by_shares(struct port_fragment *f, struct port
 /* the parts the weighing gives: the colour, the specular colour, the four stages' four coordinates, the fog factor */
 #define PORT_WEIGHED_PARTS 25
 
-/* part k's number in a corner, and its row and place in the inputs (loaded) */
-static int port_weighed_field(int k, int *row, int *part)
-{
-	if (k < 24)
-	{
-		*row = k / 4;
-		*part = k % 4;
-		return k < 4 ? PORT_PIXEL_CORNER_COLOR + k : k < 8 ? PORT_PIXEL_CORNER_SPECULAR + (k - 4) :
-			PORT_PIXEL_CORNER_TEXTURE + (k - 8);
-	}
-	*row = 9;
-	*part = 0;
-	return PORT_PIXEL_CORNER_FOG;
-}
+/* The two interpolation paths read consecutive fields, including the single fog factor. */
+typedef char port_check_weighed_fields[PORT_PIXEL_CORNER_SPECULAR == PORT_PIXEL_CORNER_COLOR + 4 &&
+	PORT_PIXEL_CORNER_TEXTURE == PORT_PIXEL_CORNER_SPECULAR + 4 &&
+	PORT_PIXEL_CORNER_FOG == PORT_PIXEL_CORNER_TEXTURE + 4 * PORT_TEXTURE_STAGES &&
+	PORT_PIXEL_CORNER_FOG == PORT_PIXEL_CORNER_COLOR + PORT_WEIGHED_PARTS - 1 ? 1 : -1];
 
 /* Emits shader instructions for each corner's perspective weight at the pixel and stores the result IDs in g->share.
    Each weight starts as the opposite edge value times the signed reciprocal area and the corner's 1/w.
@@ -202,7 +194,7 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	uint32_t before[3][PORT_PIXEL_CORNER_FLOATS / 4];
 	uint32_t by_w = port_new_id(s), by_plane = port_new_id(s), merged = port_new_id(s);
 	uint32_t shared[PORT_WEIGHED_PARTS], planed[PORT_WEIGHED_PARTS];
-	int i, k, r, c;
+	int i, k;
 	g.through_w = port_relation(s, OP_FGREATER, loaded[8][2], half);
 	/* each corner's first vector: its first float's number, a multiple of 4, over 4 */
 	g.base[0] = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, port_to_whole_far(s, loaded[8][1]), port_const_index(s, 2));
@@ -226,7 +218,7 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	PORT_OP(s, &s->code, OP_LABEL, by_w);
 	port_shader_shares(f, &g, x, y, column, row, loaded[8][3]);
 	for (k = 0; k < PORT_WEIGHED_PARTS; k++)
-		shared[k] = port_shader_weigh_by_shares(f, &g, port_weighed_field(k, &r, &c));
+		shared[k] = port_shader_weigh_by_shares(f, &g, PORT_PIXEL_CORNER_COLOR + k);
 	PORT_OP(s, &s->code, OP_BRANCH, merged);
 
 	/* The plane branch can reuse only the vectors loaded before the branch. */
@@ -240,7 +232,7 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	g.across = port_sub(s, column, fx[0]);
 	g.down = port_sub(s, row, fy[0]);
 	for (k = 0; k < PORT_WEIGHED_PARTS; k++)
-		planed[k] = port_shader_weigh_by_plane(f, &g, port_weighed_field(k, &r, &c));
+		planed[k] = port_shader_weigh_by_plane(f, &g, PORT_PIXEL_CORNER_COLOR + k);
 	PORT_OP(s, &s->code, OP_BRANCH, merged);
 
 	/* At the join, discard cached loads and select each component from the branch that ran. */
@@ -249,9 +241,9 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	for (k = 0; k < PORT_WEIGHED_PARTS; k++)
 	{
 		uint32_t value = port_new_id(s);
-		port_weighed_field(k, &r, &c);
+		int row = k == PORT_WEIGHED_PARTS - 1 ? PORT_SHADER_FOG_INPUT : k / 4;
 		PORT_OP(s, &s->code, OP_PHI, s->t_float, value, shared[k], by_w, planed[k], by_plane);
-		loaded[r][c] = value;
+		loaded[row][k % 4] = value;
 	}
 	return merged;
 }

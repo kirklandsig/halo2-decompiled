@@ -33,6 +33,9 @@ from planner.floors import Floors, Frame, Region, movement  # noqa: E402
 from planner.map_file import level_file  # noqa: E402
 from planner.search import Grid, Search, off_point  # noqa: E402
 
+MACHINE_RADIUS_OFFSET = 4  # cull_radius in the object definition (include/object_tag_definitions.h)
+MACHINE_NOT_AUTOMATIC = 1  # k_machine_not_automatic_flag (include/machine_object_type.h)
+
 
 def numbers(text, count):
     got = tuple(float(x) for x in text.split(","))
@@ -84,10 +87,11 @@ def tell_boxes(memory, reads, frame, asked):
 def tell_machines(memory, frame, there):
     for i, (kind, script_id, at, _, flags) in enumerate(memory.machines()):
         if there(at):
-            size = memory.get(memory.type_tag(kind) + 4, "<f")
+            radius_reading = memory.get(memory.type_tag(kind) + MACHINE_RADIUS_OFFSET, "<f")
+            radius = radius_reading[0] if radius_reading else 0.0
+            opening = ", not by itself" if flags & MACHINE_NOT_AUTOMATIC else ""
             print("machine %d: type %d, script object %d, at %s, %.1f across%s" % (
-                i, kind, script_id, shown(frame.into(at)), 2.0 * size[0] if size else 0.0, ", not by itself"
-                if flags & 1 else ""))
+                i, kind, script_id, shown(frame.into(at)), 2.0 * radius, opening))
 
 
 def tell_weapons(memory, frame, there):

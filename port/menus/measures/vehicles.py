@@ -1,4 +1,6 @@
-"""Test whether an objective carrier can drive a vehicle and when a vehicle driven away gets replaced."""
+"""Test whether an objective carrier can drive a vehicle and when a vehicle driven away gets replaced.
+Start with board_vehicle for the carrier test or drive_vehicle for the replacement test.
+Both use Boarding to find a vehicle and try to get into the driver's seat."""
 import math
 import struct
 
@@ -6,10 +8,10 @@ from measures.game import (
     ASSAULT, CTF, NEAR_BY, NEAR_RULES, ODDBALL, Level, carries_something, player_at, read_game, settings_of,
     unit_of)
 from measures.layout import CONTROL, CONTROL_FIRST, CONTROL_SIZE, ENGINE, HEADER_SIZE, PROBE_MOST, SCENARIO, TICKS
-from measures.places import PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE, respawn_seconds
-from measures.profile import angle_between
-from measures.walking import Walker, feet
-from runner.gamepads import BUTTONS
+from measures.level_things import VEHICLE
+from measures.places import CHOICES, PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE, respawn_seconds
+from measures.profile import INTERACT, angle_between
+from measures.walking import Walker, button_for
 from runner.memory import read_block, read_word
 
 OBJECT_CARRIER, PLACE_LEFT, PLACE_AT = 0x14, 0x10, 0x40    # what carries an object; a place's rules and its middle
@@ -34,11 +36,11 @@ class Vehicle:
         self.home = struct.unpack_from("<3f", raw, PLACE_AT)
         self.objects, self.first = level.objects, self.now()[0]
 
-    def is_one(self):
+    def is_vehicle(self):
         """Whether it is a vehicle, by its kind of object."""
         raw = (read_block(self.mem, self.objects + (self.first & 0xffff) * HEADER_SIZE + 3, 1) if self.first != -1
                else None)
-        return raw == b"\1"
+        return raw is not None and raw[0] == VEHICLE
 
     def now(self):
         """(the object that stands for the place, the seconds until the next, those this one was left behind)."""
@@ -115,7 +117,7 @@ class Boarding:
     def __init__(self, probe, level, walker, unit, tries_most=8, total=None):
         self.probe, self.level, self.walker, self.unit = probe, level, walker, unit
         self.tries_most, self.total = tries_most, total
-        self.take = BUTTONS[feet(probe)[1]["actions"][2]]
+        self.take = button_for(probe, INTERACT)
         self.vehicle, self.refused = None, set()    # the one it goes for, and the places of those it has left
         self.seats, self.tries = [], 0              # the seats it had on the way, and how often it stood at a vehicle
         self.nearest = math.inf                     # how near it came to any
@@ -161,9 +163,9 @@ class Boarding:
 
     def choose(self, mine):
         """Whether there is a vehicle to go to from the place MINE."""
-        places = [Vehicle(self.level, p.index) for p in self.level.places(range(1, 8))
+        places = [Vehicle(self.level, p.index) for p in self.level.places(CHOICES)
                   if p.stands is not None and p.index not in self.refused]
-        places = [v for v in places if v.is_one() and math.dist(self.level.place(v.first), v.home) < 1]
+        places = [v for v in places if v.is_vehicle() and math.dist(self.level.place(v.first), v.home) < 1]
         self.vehicle = min(places, key=lambda v: math.dist(v.home, mine) + FLOORS_APART * abs(v.home[2] - mine[2]),
                            default=None)
         if self.vehicle:
@@ -356,7 +358,9 @@ class DrivenAway:
             (tick - self.free_since) / TICKS)
 
     def verdicts(self, units, value, seconds, wait):
-        """What setting 0x4b at VALUE makes of a place of so many SECONDS: a WAIT."""
+        """Return verdicts on the distance driven, the respawn countdown and the replacement time.
+        SECONDS is the map's delay. Setting 0x4b at VALUE changes it to WAIT seconds.
+        Skip the countdown check when destruction starts the timer."""
         one, wanted, came, asked = self.vehicle, self.due(wait), self.came, self.wait_asked
         out = [("the old vehicle", "driven %d units away" % units, "%.1f units from its place" % self.far,
                 self.far >= units - 1)]
@@ -403,7 +407,7 @@ def drive_vehicle(probe, units):
         yield from away.drive_off(units)
         yield from away.leave(way)
         value = settings_of(read_game(probe.mem, probe.at))[0][0x4b]
-        seconds = next(p.seconds for p in away.level.places(range(1, 8)) if p.index == way.vehicle.index)
+        seconds = next(p.seconds for p in away.level.places(CHOICES) if p.index == way.vehicle.index)
         wait = respawn_seconds(seconds, value)
         yield from away.await_next(wait, seconds, late)
         out += away.verdicts(units, value, seconds, wait)

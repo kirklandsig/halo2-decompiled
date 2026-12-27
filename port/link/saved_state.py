@@ -33,11 +33,19 @@ import struct
 import sys
 from pathlib import Path
 
+import whole
+
 HERE = Path(__file__).resolve().parent
 KNOWN = HERE / "saved_known.tsv"
 FILE = "auxilary.bin"               # a campaign's file in its save's folder (port/runtime/save_files.h)
 STATE = 0x3fe000                    # the state's bytes (src/game_state_profile_file.cpp); the signature comes after them
-POOL_MARK, POOL_HEAD = 0x64407440, 0x4c     # include/data_array.h, s_record_pool
+STATE_BASE_OFFSET = 4
+# s_record_pool in include/data_array.h
+POOL_MARK, POOL_HEAD = 0x64407440, 0x4c
+POOL_NAME_CAPACITY = 32
+POOL_MAXIMUM_COUNT_OFFSET = 0x20
+POOL_SIGNATURE_OFFSET = 0x2c
+POOL_DATA_OFFSET = 0x44
 # the state's first object, behind its header (game_state_allocate_storage), and its class table
 FIRST, FIRST_TABLE = 0x1288, "??_7c_game_state_allocator@@6B@"
 MOVED_BY = 0x10000                  # Windows moves a program by whole pieces of this size
@@ -50,25 +58,29 @@ class Unusable(Exception):
 
 # ---- the program ----
 
+ELF_PROGRAM_TABLE_OFFSET = 28
+ELF_PROGRAM_STRIDE_OFFSET = 42
+ELF_LOAD = 1
+
+
 def elf_program(data):
     """([(start, end)] of what it loads, {address: name}) of a 32-bit Linux program"""
-    place, sections, = struct.unpack_from("<II", data, 28)
-    size, count, wide, number = struct.unpack_from("<4H", data, 42)
+    place, = struct.unpack_from("<I", data, ELF_PROGRAM_TABLE_OFFSET)
+    size, count = struct.unpack_from("<HH", data, ELF_PROGRAM_STRIDE_OFFSET)
     loads, names = [], {}
     for i in range(count):
         kind, _, start, _, _, length = struct.unpack_from("<6I", data, place + i * size)
-        if kind == 1:
+        if kind == ELF_LOAD:
             loads.append((start, start + length))
-    heads = [struct.unpack_from("<10I", data, sections + i * wide) for i in range(number)]
-    for head in heads:
-        if head[1] != 2:            # the table of symbols
+    sections = whole.elf_sections(data)
+    for table in sections:
+        if table.kind != whole.ELF_SYMBOLS:
             continue
-        text = heads[head[6]][4]
-        for at in range(head[4], head[4] + head[5], 16):
-            name, value, _, info, _, section = struct.unpack_from("<IIIBBH", data, at)
-            if section and info & 15 in (0, 1, 2):
-                end = data.index(b"\0", text + name)
-                names.setdefault(value, data[text + name:end].decode("ascii", "replace").replace("~", "@"))
+        strings = sections[table.link]
+        for symbol in whole.read_elf_symbols(data, table):
+            if symbol.section and symbol.type in (whole.STT_NOTYPE, whole.STT_OBJECT, whole.STT_FUNC):
+                name = whole.elf_string(data, strings, symbol.title)
+                names.setdefault(symbol.value, name.decode("ascii", "replace").replace("~", "@"))
     return loads, names
 
 
@@ -123,8 +135,15 @@ def plain(name):
 
 # ---- the save ----
 
+def state_base(state):
+    """Read the address at which the game stored this state, or zero for an empty campaign."""
+    return struct.unpack_from("<I", state, STATE_BASE_OFFSET)[0]
+
+
 def saved(path):
-    """the state in a saved campaign, or in the newest auxilary.bin below a folder, even if empty"""
+    """Return the state bytes of a saved campaign.
+    For a folder, choose the newest auxilary.bin below it, even if it is empty.
+    Raise Unusable if the chosen file has no campaign. Do not try an older file."""
     if path.is_dir():
         found = sorted(path.rglob(FILE), key=lambda p: p.stat().st_mtime)
         if not found:
@@ -134,7 +153,7 @@ def saved(path):
         state = path.read_bytes()[:STATE]
     except OSError as e:
         raise Unusable("%s cannot be read (%s)" % (path, e.strerror))
-    if len(state) < STATE or not struct.unpack_from("<I", state, 4)[0]:
+    if len(state) < STATE or not state_base(state):
         raise Unusable("%s has no campaign in it: the game keeps its room there from a profile's first game on" % path)
     return state
 
@@ -143,12 +162,12 @@ def tables(state, base):
     """[(start, end, name, a record's bytes)] of the state's tables, by the heads they have in it"""
     got = []
     for mark in re.finditer(re.escape(struct.pack("<I", POOL_MARK)), state):
-        head = mark.start() - 0x2c
+        head = mark.start() - POOL_SIGNATURE_OFFSET
         if head < 0 or head % 4:
             continue
-        most, size = struct.unpack_from("<II", state, head + 0x20)
-        records = struct.unpack_from("<I", state, head + 0x44)[0] - base
-        name = state[head:head + 32].split(b"\0")[0].decode("ascii", "replace")
+        most, size = struct.unpack_from("<II", state, head + POOL_MAXIMUM_COUNT_OFFSET)
+        records = struct.unpack_from("<I", state, head + POOL_DATA_OFFSET)[0] - base
+        name = state[head:head + POOL_NAME_CAPACITY].split(b"\0")[0].decode("ascii", "replace")
         got.append((head, head + POOL_HEAD, name + ", its head", POOL_HEAD))
         if 0 <= records and size and records + most * size <= len(state):
             got.append((records, records + most * size, name, size))
@@ -169,7 +188,7 @@ def moved(state, loads, names, moves):
 def addresses(state, loads, names):
     """{(name, place): how often} of the program's names in the state, and how many other words fall in its loaded ranges:
     numbers, as far as anyone has seen"""
-    base = struct.unpack_from("<I", state, 4)[0]
+    base = state_base(state)
     known, found, inside = tables(state, base), collections.Counter(), 0
     low, high = min(l[0] for l in loads), max(l[1] for l in loads)
     for i, (word,) in enumerate(struct.iter_unpack("<I", state)):
@@ -207,17 +226,20 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         state = saved(args.save)
-        found, inside = addresses(state, *moved(state, *program(args.program), args.program.suffix.lower() == ".exe"))
+        loads, names = program(args.program)
+        loads, names = moved(state, loads, names, args.program.suffix.lower() == ".exe")
+        found, inside = addresses(state, loads, names)
     except Unusable as e:
         print("saved_state.py: %s" % e)
         return 2
     rows, new = known_rows(), []
     print("the campaign's state, %d bytes for 0x%08x: %d addresses of the program, %d names (%d words more only look "
-          "like one)" % (len(state), struct.unpack_from("<I", state, 4)[0], sum(found.values()),
+          "like one)" % (len(state), state_base(state), sum(found.values()),
                          len({n for n, _ in found}), inside))
     for (name, place), count in sorted(found.items()):
         kind = rows.get(name, ("NEW",))[0]
-        new += [name] if kind == "NEW" and name not in new else []
+        if kind == "NEW" and name not in new:
+            new.append(name)
         print("  %-10s %s, %s%s" % (kind, name, place, ", in %d records" % count if count > 1 else ""))
     if new:
         print("NOT KNOWN: %s. After a load by another build the state holds the old program's address: read who uses it, "

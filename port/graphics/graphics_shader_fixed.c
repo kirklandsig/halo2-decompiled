@@ -1,6 +1,8 @@
 /* port/graphics/graphics_shader_fixed.c builds four Vulkan shaders shared by all draws.
-   Two fill a rectangle with one colour. The compute shaders pack depth and stencil
-   values and convert pixels between rows and swizzled order. */
+   For a rectangle filled with one color, start at port_shader_fill_vertex and port_shader_fill_fragment.
+
+   Both compute shaders start with port_compute_begin. port_shader_depth_words packs depth and
+   stencil values. port_shader_pixel_order converts pixels between rows and swizzled order. */
 
 #define _GNU_SOURCE
 

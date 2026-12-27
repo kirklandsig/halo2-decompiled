@@ -63,9 +63,13 @@ void port_push_destroy(void)
 	port_graphics.push_words = 0;
 }
 
-/* room for that many words at the push pointer: when the words up to the
-   end (with the slack the game may write past the limit) do not fit, the
-   buffer starts again from the top, its contents dropped */
+/* Returns a pointer with room for the requested words. The caller writes them
+   and advances the device's push pointer. The game may write into the slack
+   past the limit.
+   If the pointer reaches the limit or the request no longer fits, the buffer
+   starts over and drops its contents. A request too large for the whole buffer
+   replaces it with a larger one. Returns NULL if the device or buffer is absent
+   or the allocation fails. */
 DWORD *port_push_reserve(DWORD words)
 {
 	struct port_device_words *device = port_device_words();
@@ -108,6 +112,17 @@ void WINAPI port_Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size)
 		port_push_segment_size = segment_size;
 }
 
+/* Run the previous block and return room for the next one. The recorder
+   identifies the writer by the return address of the game's space request. */
+static inline __attribute__((always_inline)) DWORD *port_push_request(DWORD words, void *writer)
+{
+	DWORD *room;
+	port_push_run();
+	room = port_record_active() ? port_record_reserve(writer, words) : port_push_reserve(words);
+	port_push_resync();
+	return room;
+}
+
 /* D3DDevice_MakeSpace(): immediate_primitive_end and immediate_draw_line_strip call it
    when the push pointer has reached the limit, write two words at the pointer it returns
    and store the pointer past them back into the device. So it returns room for at least a
@@ -115,14 +130,7 @@ void WINAPI port_Direct3D_SetPushBufferSize(DWORD size, DWORD segment_size)
 PORT_GFX_EXPORT(D3DDevice_MakeSpace, "_D3DDevice_MakeSpace@0");
 DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 {
-	DWORD *room;
-	port_push_run();
-	if (port_record_active())
-		room = port_record_reserve(__builtin_return_address(0), port_push_segment_size / 4);
-	else
-		room = port_push_reserve(port_push_segment_size / 4);
-	port_push_resync();
-	return room;
+	return port_push_request(port_push_segment_size / 4, __builtin_return_address(0));
 }
 
 /* D3D::MakeRequestedSpace reserves the larger of the fallback and requested sizes in the push buffer.
@@ -133,14 +141,7 @@ DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
 {
 	DWORD bytes = requested_size > fallback_size ? requested_size : fallback_size;
-	DWORD *room;
-	port_push_run();
-	if (port_record_active())
-		room = port_record_reserve(__builtin_return_address(0), (bytes + 3) / 4);
-	else
-		room = port_push_reserve((bytes + 3) / 4);
-	port_push_resync();
-	return room;
+	return port_push_request((bytes + 3) / 4, __builtin_return_address(0));
 }
 
 /* D3DDevice_BeginPush(count): push_buffer_draw_vertices asks for count words (fewer
@@ -150,14 +151,7 @@ DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD req
 PORT_GFX_EXPORT(D3DDevice_BeginPush, "_D3DDevice_BeginPush@4");
 DWORD *WINAPI port_D3DDevice_BeginPush(DWORD count)
 {
-	DWORD *room;
-	port_push_run();
-	if (port_record_active())
-		room = port_record_reserve(__builtin_return_address(0), count);
-	else
-		room = port_push_reserve(count);
-	port_push_resync();
-	return room;
+	return port_push_request(count, __builtin_return_address(0));
 }
 
 /* D3DDevice_EndPush(pointer): the pointer past the words written since
@@ -197,8 +191,9 @@ void WINAPI port_D3DDevice_KickPushBuffer(void)
 {
 }
 
-/* D3DDevice_IsBusy(): 13 game files call it after a kick. It waits for
-   queued software draws and advances the memory epoch. Declared void. */
+/* D3DDevice_IsBusy waits for queued software draws and advances the memory
+   epoch so Vulkan checks texture memory again on its next use.
+   The 13 game files that call it do so after a kick. It returns no value. */
 PORT_GFX_CALL(D3DDevice_IsBusy);
 void WINAPI port_D3DDevice_IsBusy(void)
 {
@@ -284,7 +279,8 @@ void WINAPI port_D3DDevice_InsertCallback(port_d3dcallbacktype type, D3DCALLBACK
 DWORD *port_push_read;
 
 struct port_attribute_entry const *port_attributes;
-static DWORD port_inline_words[64];              /* the vertex being read from an inline array */
+#define PORT_INLINE_CAPACITY (4 * PORT_VERTEX_REGISTERS)
+static DWORD port_inline_words[PORT_INLINE_CAPACITY];  /* the vertex being read from an inline array */
 static unsigned port_inline_count;
 static unsigned long port_push_words_read, port_push_words_passed;
 
@@ -308,14 +304,16 @@ static unsigned port_inline_words_of(DWORD type, DWORD count)
 	}
 }
 
-/* the words one vertex of an inline array takes (0 when there is no table
-   or a type the device does not know) */
+/* Returns the number of words in one inline vertex.
+   Returns 0 if the attribute table is absent, has no active attributes,
+   uses an unknown type for an active attribute or describes a vertex
+   too large for port_inline_words. */
 static unsigned port_inline_size(void)
 {
 	unsigned words = 0, i;
 	if (!port_attributes)
 		return 0;
-	for (i = 0; i < 16; i++)
+	for (i = 0; i < PORT_VERTEX_REGISTERS; i++)
 	{
 		DWORD const format = (DWORD)port_attributes[i].format, count = PORT_ATTRIBUTE_COUNT(format);
 		unsigned const more = port_inline_words_of(PORT_ATTRIBUTE_TYPE(format), count);
@@ -323,7 +321,14 @@ static unsigned port_inline_size(void)
 			return 0;
 		words += count ? more : 0;
 	}
-	return words <= 64 ? words : 0;
+	return words <= PORT_INLINE_CAPACITY ? words : 0;
+}
+
+/* Count a complete push-buffer vertex and send it to the vertex stage. */
+static inline __attribute__((always_inline)) void port_push_end_vertex(void)
+{
+	port_graphics.vertices++;
+	port_vertex_end();
 }
 
 /* the vertex read from an inline array: its registers, then the vertex
@@ -332,7 +337,7 @@ static void port_inline_vertex(void)
 {
 	DWORD const *word = port_inline_words;
 	unsigned i;
-	for (i = 0; i < 16; i++)
+	for (i = 0; i < PORT_VERTEX_REGISTERS; i++)
 	{
 		DWORD const format = (DWORD)port_attributes[i].format, count = PORT_ATTRIBUTE_COUNT(format);
 		if (!count)
@@ -340,8 +345,7 @@ static void port_inline_vertex(void)
 		port_attribute_read(PORT_ATTRIBUTE_TYPE(format), count, (BYTE const *)word, port_graphics.vertex_registers[i]);
 		word += port_inline_words_of(PORT_ATTRIBUTE_TYPE(format), count);
 	}
-	port_graphics.vertices++;
-	port_vertex_end();
+	port_push_end_vertex();
 }
 
 static void port_push_method(DWORD method, DWORD value)
@@ -377,10 +381,7 @@ static void port_push_method(DWORD method, DWORD value)
 		DWORD slot = (method - 0x1a00) / 16, part = ((method - 0x1a00) / 4) & 3;
 		port_graphics.vertex_registers[slot][part] = f;
 		if (slot == 0 && part == 3)
-		{
-			port_graphics.vertices++;
-			port_vertex_end();
-		}
+			port_push_end_vertex();
 	}
 	else if (method >= 0x1880 && method < 0x1900)
 	{
@@ -391,10 +392,7 @@ static void port_push_method(DWORD method, DWORD value)
 			port_graphics.vertex_registers[slot][2] = 0.0f;
 			port_graphics.vertex_registers[slot][3] = 1.0f;
 			if (slot == 0)
-			{
-				port_graphics.vertices++;
-				port_vertex_end();
-			}
+				port_push_end_vertex();
 		}
 	}
 	else if (method >= 0x1940 && method < 0x1980)
@@ -406,10 +404,7 @@ static void port_push_method(DWORD method, DWORD value)
 		for (k = 0; k < 4; k++)
 			port_graphics.vertex_registers[slot][k] = (float)((value >> (8 * k)) & 0xff) / 255.0f;
 		if (slot == 0)
-		{
-			port_graphics.vertices++;
-			port_vertex_end();
-		}
+			port_push_end_vertex();
 	}
 	/* the visibility tests' pair (visibility_slots_draw): the pixel count cleared,
 	   then counted (graphics_visibility.c) */

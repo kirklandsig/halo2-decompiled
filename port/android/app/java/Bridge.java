@@ -8,13 +8,18 @@ final class Bridge {
     static void load() { System.loadLibrary("bridge"); }
 
     // Asks the native library to start the game and returns zero if it accepts the request.
-    // The game and save paths use null-terminated UTF-8 because JNI strings use modified UTF-8.
-    static int start(String game, String saves) {
-        return launch((game + '\0').getBytes(StandardCharsets.UTF_8),
-                (saves + '\0').getBytes(StandardCharsets.UTF_8));
+    // The player's settings are names and values by turns. All go as null-terminated UTF-8 in one
+    // array because JNI strings use modified UTF-8.
+    static int start(String game, String saves, String... settings) {
+        StringBuilder text = new StringBuilder();
+        text.append("HALO2_PORT_DRIVE_D\0").append(game).append("\0HALO2_PORT_ROOT\0").append(saves)
+                .append("\0PORT_ONLINE_ADDRESS\0off\0");
+        for (String word : settings)
+            text.append(word).append('\0');
+        return launch(text.toString().getBytes(StandardCharsets.UTF_8));
     }
 
-    private static native int launch(byte[] game, byte[] saves);
+    private static native int launch(byte[] settings);
 
     // Return whether a film is showing. A tap during a film presses A
     // on the next read of slot zero if the film is still showing.
@@ -26,7 +31,8 @@ final class Bridge {
 
     // True as soon as the game starts stopping. Still call stop() before another start.
     static native boolean stoppingOrEnded();
-    // Show the preparation message after two seconds of waiting outside a film.
+    // Return true when the running game waits at least two seconds for the first
+    // visible menu or level picture and no film is showing.
     static native boolean preparing();
     // The game's exit status once it has finished. The control calls above return their own status.
     static native int result();
@@ -36,5 +42,8 @@ final class Bridge {
     static native void pad(int slot, int[] state);
     // Return the stronger of the two motors, from 0 to 65535.
     static native int rumble(int slot);
+    // Hand on a turn of the phone in radians, to the right and down as the player sees the picture.
+    // Return whether the game takes such turns now. Two zeros only ask.
+    static native boolean tilt(float right, float down);
     static native byte[] driver();
 }

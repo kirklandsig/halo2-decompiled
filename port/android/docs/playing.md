@@ -87,6 +87,24 @@ can only be skipped once the menu has loaded.
   or hold it to use something or get in a vehicle. Hold **Crouch** or tap
   **Zoom**. Labels assume the game's default controls.
 
+### Aim by tilting the phone
+
+You can turn the view by turning the phone, beside your thumb or a gamepad. It is off until you ask for it:
+
+1. On the app's first page, tap **Settings**.
+2. Choose **Always** or **Only while zoomed in**, and tap **OK**.
+3. Start the game. A change counts from the next start.
+
+| Setting | What it does |
+| --- | --- |
+| Speed | At 1.0 the view turns as far as the phone. At 2.0 it turns twice as far. Zoomed in, it turns less by as much as the picture is magnified |
+| Swap left and right, Swap up and down | turn one direction around, each by itself. The look inversion in the game's own menu is for the stick alone |
+
+Turn the phone as if it were a window into the game: to the right to look right, its upper edge towards you to look up.
+Tilting it like a steering wheel does nothing. It moves the view of the first player, and only while you can look
+around in a level. The gyroscope is off everywhere else, and always while the setting is off. On a phone without a
+gyroscope the page says so.
+
 At the first menu and when a level opens, the driver may spend several
 seconds making drawing programs. The previous picture can stay on screen
 or the screen can be black. After two seconds the app says “Preparing

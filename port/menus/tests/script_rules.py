@@ -1,4 +1,7 @@
-"""The scripts: each keeps the format and the rules of docs/writing_a_path.md, and names rows its lists have."""
+"""Check the menu scripts against docs/writing_a_path.md and the rows available in the game's lists.
+Start with scripts_read. The next checks follow the scripts from the title screen through menu choices and presses.
+The later checks also use small test scripts and reports to check what the reader and runner accept and report.
+"""
 import glob
 import os
 import re
@@ -14,6 +17,7 @@ from runner.screens import GUARD_SCREENS
 from runner.scripts import (
     CAMPAIGN, check_script, expected_row, expected_screen, level_offsets, read_steps, script_settings)
 from runner.source_numbers import source_in_numbers
+from runner.step_driver import MAIN_MENU
 from tests.common import PLAY, check, presses, read_file, run_py, scratch_root, scripts, steps_of, written
 
 
@@ -41,13 +45,13 @@ def scripts_start_with_the_presses_to_the_main_menu():
         prefixes.append([(s["time"], s["words"][0]) for s in presses(steps)][:3])
     for path in scripts():
         own = [(s["time"], s["words"][0]) for s in presses(steps_of(path))][:3]
+        second = own[1][0]
         settings, _ = script_settings(path)
         need = 1 if "--saves-harm" in settings else 2 if "--saves" in settings or "--saves-given" in settings else 3
         if need == 2 and settings.get("--preferences") == ["reset"]:
             assert own[1][1] == "dpad-down" and own[2] == (own[1][0] + 12, "a-button"), "%s: %s" % (path, own)
             own = [own[0], (own[1][0], "a-button")]
         own = own[:need]
-        second = [s["time"] for s in presses(steps_of(path))][1]
         ok = any(len(own) == need and own[1:] == p[1:need] and own[0][1] == p[0][1] and p[0][0] <= own[0][0]
                  <= second - 25 for p in prefixes)
         assert ok, "%s does not start with port/play's presses to the main menu: %s" % (os.path.basename(path), own)
@@ -56,7 +60,8 @@ def scripts_start_with_the_presses_to_the_main_menu():
 # The lists the menus' screens show, by screen: the name the game source makes the list with, the rows it has here, and
 # what holds the rows below the room it is made with (None: every place is used). A new profile's colours and emblems
 # are picked at random (src/player_profile_storage.cpp), so no script can name the row those lists open on (RANDOM_ROWS)
-LISTS = {0x6: ("main menu list", 5, None), 0x7: ("error ok/cancel list", 2, None), 0x13: ("settings list", 2, None),
+LISTS = {MAIN_MENU: ("main menu list", 5, None),
+         0x7: ("error ok/cancel list", 2, None), 0x13: ("settings list", 2, None),
          0x17: ("squad setting list", 4, "a custom game's four of the ten"),
          0x19: ("squad privacy setting list", 2, "two of three with no online service"),
          0x26: ("player profile edit list", 6, None), 0x27: ("controller settings edit list", 6, None),
@@ -90,7 +95,8 @@ def rows_named_fit_the_lists():
             made.setdefault(name, set()).add(room)
     for screen, (name, rows, why) in LISTS.items():
         assert name in made and len(made[name]) == 1, (hex(screen), name, made.get(name))
-        room = int(made[name].copy().pop(), 0)
+        capacity, = made[name]
+        room = int(capacity, 0)
         assert room == rows if why is None else room > rows, (hex(screen), name, room, rows)
     named = 0
     for path in scripts():
@@ -123,21 +129,14 @@ def rows_named_fit_the_lists():
 def only_campaign_scripts_choose_the_campaign():
     """Checks that every script with --campaign names a campaign screen and that all other scripts avoid the campaign.
     The campaign has the focus on the first visit to the main menu, so A or start before a d-pad move selects it."""
-    campaign = [path for path in scripts() if CAMPAIGN in script_settings(path)[0]]
-    others = [path for path in scripts() if path not in campaign]
+    others = []
     for path in scripts():
-        met = set(expected_screen(s["note"]) for s in steps_of(path)) & set(GUARD_SCREENS)
-        assert bool(met) == (path in campaign), (os.path.basename(path), sorted(met))
-    for path in others:
-        moved = False
-        for s in presses(steps_of(path)):
-            if expected_screen(s["note"]) != 6:
-                continue
-            button = s["words"][0]
-            if button in ("dpad-up", "dpad-down"):
-                moved = True
-            if button in ("a-button", "start-button"):
-                assert moved, "%s line %d chooses the campaign" % (os.path.basename(path), s["line"])
+        campaign = CAMPAIGN in script_settings(path)[0]
+        steps = steps_of(path)
+        if not campaign:
+            others.append((path, presses(steps)))
+        met = {expected_screen(s["note"]) for s in steps} & set(GUARD_SCREENS)
+        assert bool(met) == campaign, (os.path.basename(path), sorted(met))
     # the focus itself: the menu's five entries wrap, a choice is kept in the current preferences by
     # c_main_menu_list::handle_item and the menu selects it when it shows again (c_main_menu_screen::on_loaded), so
     # after B back from the settings the focus is on the settings, not on the campaign: no A or start may come with the
@@ -148,22 +147,27 @@ def only_campaign_scripts_choose_the_campaign():
     last_item = "global_preferences_globals.current.last_main_menu_item"
     assert f"list.select_item((short){last_item});" in again, again
     assert re.search(r"long index = \*item & k_record_pool_index_mask;\s*" + re.escape(last_item) + " = index;", source)
+    rows = LISTS[MAIN_MENU][1]
     chosen = 0
-    for path in others:
+    for path, buttons in others:
         focus = 0
-        for s in presses(steps_of(path)):
-            if expected_screen(s["note"]) != 6:
+        moved = False  # Distinguish an immediate choice from a return to Campaign in the failure message.
+        for s in buttons:
+            if expected_screen(s["note"]) != MAIN_MENU:
                 continue
             button = s["words"][0]
-            if button == "dpad-up":
-                focus = (focus - 1) % 5
-            elif button == "dpad-down":
-                focus = (focus + 1) % 5
+            if button in ("dpad-up", "dpad-down"):
+                focus = (focus + (1 if button == "dpad-down" else -1)) % rows
+                moved = True
             elif button in ("a-button", "start-button"):
-                assert focus != 0, "%s line %d: A with the main menu's focus on the campaign" % (
-                    os.path.basename(path), s["line"])
+                if focus == 0:
+                    message = ("%s line %d: A with the main menu's focus on the campaign" if moved else
+                               "%s line %d chooses the campaign")
+                    raise AssertionError(message % (os.path.basename(path), s["line"]))
                 chosen += 1
-    assert chosen >= len(others) - 2, chosen
+    # Count choices across all scripts. One script may make several.
+    no_choice = ("profile-pick.txt", "saves-damaged.txt")
+    assert chosen >= len(others) - len(no_choice), chosen
 
 
 @check
@@ -178,8 +182,9 @@ def scripts_tap_the_dpad():
         for s in steps:
             if s["action"] in ("press", "down") and s["words"][0].startswith("dpad-"):
                 raise AssertionError("%s line %d holds the d-pad" % (os.path.basename(path), s["line"]))
-        # a game-start script's steps in the game count from the level's start: their seconds after it stand in for the
-        # time
+        # Menu times count from the start of the script. Game times count from the start of the level.
+        # Add a million seconds to put the game presses well past the menu presses for the spacing checks.
+        # This leaves the time between game presses unchanged.
         offsets, _ = level_offsets(path)
         ps = [dict(s, time=offsets[s["line"]] + 1e6) if s["time"] is None and s["line"] in offsets else s
               for s in presses(steps)]
@@ -252,6 +257,7 @@ def script_settings_line():
         assert len(problems) == 2, problems
         steps, problems = check_script(PLAY, p)
         assert any("screen id" in why for _, why in problems), problems
+        assert problems[-2:] == script_settings(p)[1]
 
 
 @check
@@ -317,6 +323,9 @@ def pad_steps_for_a_second_player():
         (4, 0, "a-button", "a-button down"), (5, 1, "a-button", "pad 2: a-button down"),
         (7, 1, "dpad-up", "pad 2: dpad-up tap")], ps
     assert tap_releases(report) == {(7, "dpad-up"): [103.2]}, tap_releases(report)
+    for lines in ({4: None, 7: 2}, {"4": None, "7": 2}):
+        assert [p["line"] for p in pad_presses(report, lines)] == [None, 5, 2]
+        assert tap_releases(report, lines) == {(2, "dpad-up"): [103.2]}
     reads = [{"button": "a-button", "gamepad": 1, "second": 101.2}, {"button": "a-button", "gamepad": 0,
                                                                      "second": 101.3},
              {"button": "dpad-up", "gamepad": 0, "second": 103.1}]
@@ -339,8 +348,9 @@ def pad_steps_for_a_second_player():
 
 @check
 def a_step_names_its_row():
-    """The row and the rows after a step's screen id are held to the last reading before the game's read of the press;
-    '?' is not held, and a reading of another screen than the one the press acted on is no row."""
+    """Check the row number and row count in a step's note against the last reading before the game reads the press.
+    A '?' skips the check for that number. If the reading belongs to another screen, the runner reports no row.
+    """
     for note, want in (("a [0x6 4/5]: b", [4, 5]), ("a [0x6 ?/5]", [None, 5]), ("a [0x6 2/?]", [2, None]),
                        ("a [0x6]", None), ("a [any]", None), ("a [0x6 4 of 5]", None), ("none", None)):
         assert expected_row(note) == want, (note, expected_row(note))

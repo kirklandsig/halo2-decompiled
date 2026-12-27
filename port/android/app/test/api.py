@@ -39,21 +39,20 @@ subprocess.run([tools / "aapt2", "link", "-I", jar, "--manifest", "AndroidManife
                 "--java", out, "-o", out / "res.apk", out / "res.zip"], check=True)
 boot = os.pathsep.join(map(str, [jar, tools / "core-lambda-stubs.jar"]))
 uses = subprocess.check_output([Path(os.environ["JAVA_HOME"]) / "bin/java", "test/Api.java",
-                                boot, *Path("java").glob("*.java"), *out.rglob("R.java")], text=True)
+                                boot, *Path("java").glob("*.java"), *out.rglob("R.java")], text=True).splitlines()
 # The overlay and the game surface must each account for a cutout.
 for file in ("Play.java", "Overlay.java"):
-    assert any("WindowInsets$Type displayCutout()" in line and file in line
-               for line in uses.splitlines()), file
-assert any(" setMargins(IIII)" in line and "Play.java" in line for line in uses.splitlines())
+    assert any("WindowInsets$Type displayCutout()" in line and file in line for line in uses), file
+assert any(" setMargins(IIII)" in line and "Play.java" in line for line in uses)
 print("PASS cutout insets for touch and game surface margins")
 
 # A reference can rely on the manifest minimum or a stronger SDK_INT guard.
 errors = 0
-for line in uses.splitlines():
+for line in uses:
     guard, owner, name, where = line.split(" ", 3)
     level = introduced(owner, name)
     if not level or level > max(minimum, int(guard)):
         print(f"{where} {owner}.{name} needs API {level}")
         errors += 1
-print(f"API {minimum}: checked {len(uses.splitlines())} Java references, {errors} errors")
+print(f"API {minimum}: checked {len(uses)} Java references, {errors} errors")
 sys.exit(bool(errors))

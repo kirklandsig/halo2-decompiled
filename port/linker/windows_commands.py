@@ -1,6 +1,6 @@
 """Build the Windows C compiler commands from those in port/probe.py and port/runtime/test.py."""
 
-from .commands import probe_settings, with_host_fp
+from .commands import link_options_for_probe, with_host_fp
 
 
 class NotMade(Exception):
@@ -22,7 +22,7 @@ def windows_port_c_commands(args, probe, runtime, layer_object):
     """Return three C compiler commands with the requested floating-point options.
     "layer" includes the source and layer_object. "runtime" supplies the flags for the Windows runtime
     and start-up. "port" supplies the flags for the other C files. runtime is the port/runtime/test.py module."""
-    layer = list(probe.windows_runtime_command(probe_settings(args, probe), layer_object))
+    layer = list(probe.windows_runtime_command(link_options_for_probe(args), layer_object))
     own = [flag for flag in runtime.WINDOWS_CC if not flag.startswith("-W")] + ["-w"]
     return {"layer": with_host_fp(layer, args.host_fp),
             "runtime": with_host_fp(own, args.host_fp) + WINDOWS_C_FLAGS,

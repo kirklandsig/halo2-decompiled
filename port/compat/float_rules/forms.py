@@ -12,6 +12,7 @@ LABEL = re.compile(r'^("[^"]*"|[-\w$.]+):')
 DEFINE = re.compile(r'^define [^\n]*\{(?:[^\n]*)$')
 TOKEN = re.compile(NAME)
 BINARY = re.compile(r'^  (%s) = (fadd|fsub|fmul|fdiv) (%s)float (%s), (%s)(.*)$' % (NAME, FLAG, VALUE, VALUE))
+DOUBLED = re.compile(r'^  %s = fadd %sfloat (%s), \1(?:,|$)' % (NAME, FLAG, NAME))     # (clang's form of x * 2: one read of x)
 NEGATE = re.compile(r'^  (%s) = (fneg) (%s)float (%s)(.*)$' % (NAME, FLAG, VALUE))
 INTRINSIC = re.compile(r'^  (%s) = ((?:tail |notail )?call) (%s)float @llvm\.(fabs|sqrt|fmuladd)\.f32\((.*?)\)(.*)$' % (NAME, FLAG))
 COMPARE = re.compile(r'^  (%s) = fcmp (%s)(\w+) float (%s), (%s)(.*)$' % (NAME, FLAG, VALUE, VALUE))
@@ -47,11 +48,15 @@ MATHEMATICAL = ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "f
 # (and by the names compat/math.h gives them, which clang writes as they are where it adds no underscore of its own)
 IN_PLACE = {before + name for name in MATHEMATICAL for before in ("", "port_x87_", "\\01port_x87_", "\\01_port_x87_")}
 TURNS = re.compile(r"^  %s = icmp (?:eq|ne|ult|slt|ule|sle) i\d+ %s, [1-8]$" % (NAME, NAME))
+BITS_READ = re.compile(r"^  (%s) = load i32, (ptr [^!]*?)(?:, !.*)?$" % NAME)
+BITS_TAKEN = re.compile(r"^  (%s) = bitcast i32 (%s) to float$" % (NAME, NAME))
 LOADED = re.compile(r"^  (%s) = load float, ptr (%s)?" % (NAME, NAME))
 LOAD = re.compile(r"^  %s = load float, ptr ((?:%s|@(?:\"[^\"]*\"|[-\w$.]+)))," % (NAME, NAME))
 PLACE = re.compile(r"^  (%s) = getelementptr [^,]*, ptr (%s)," % (NAME, NAME))
 STORE = re.compile(r'^  store float (%s), ptr ((?:%s|@(?:"[^"]*"|[-\w$.]+))),' % (NAME, NAME))
-WIDENED = re.compile(r"^  (%s) = fpext (?:%s)float (%s) to double" % (NAME, FLAG, NAME))
+WIDENED = re.compile(r"^  (%s) = fpext (?:%s)float (%s) to double" % (NAME, FLAG, NAME), re.M)
+FIELD = ".field"             # behind the name of a float that the source stores in a field of a record
+IN_DOUBLES = ".compared"     # behind the name of a float that the source compares as a double (compiling.py)
 RESULT = re.compile(r"^  (%s) = " % NAME)
 MATHS = re.compile(r'^  %s = (?:tail |notail )?call [^@]*\bdouble @"?(?:llvm\.|(?:\\01_?)?port_x87_)?(?:%s)(?:\.f64)?"?\(' % (
     NAME, "|".join(MATHEMATICAL)))
@@ -65,7 +70,7 @@ def plain(name):
     return name[1:].strip('"')
 
 
-def number(text, kind):
+def number(text):
     """The value of a constant in LLVM's text form, or None."""
     try:
         if text.startswith("0x"):

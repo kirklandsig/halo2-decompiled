@@ -17,6 +17,9 @@ from runner.screens import POOL_DATA
 PLACES, PLACE_SIZE, STATES_AT, STATE_SIZE = 0x120, 0x90, 0x7dc, 8
 PLACE_SECONDS, PLACE_KIND, PLACE_GROUP = 0xe, 0x14, 0x58
 RESPAWN_AT, CHOICES_AT = 0xcc, 0xcd                     # in the variant: setting 0x4b, and 0x4c and on by kind of place
+RULES_OBJECT_COUNT = 12
+# A tag reference holds a four-byte group followed by a handle whose low 16 bits are the tag number.
+REFERENCE_FORMAT = struct.Struct("<4xH2x")
 PLACES_MOST = 100                                       # the engine's places
 COLLECTIONS = b"cmti", b"chev"                          # the tags that name several things: of items, of vehicles
 # one place: its number and kind, the SECONDS the map gives until the next thing, the tags of the things it NAMES, the
@@ -32,6 +35,19 @@ NOTHING, ANY = "nothing", "any"
 _LIGHT, _HEAVY = {1: 0, 2: 0, 3: 1, 4: 6, 5: 5, 6: ANY, 7: NOTHING}, {1: 2, 2: 3, 3: ANY, 4: NOTHING}
 _STATION = {1: 7, 2: 9, 3: 8, 4: 10, 5: ANY, 6: NOTHING}
 CHOICES = {1: _LIGHT, 2: _LIGHT, 3: _HEAVY, 4: {1: 4, 2: 4, 3: ANY, 4: NOTHING}, 5: _HEAVY, 6: _STATION, 7: _STATION}
+
+
+def rules_address(probe):
+    """Follow the map's rules tag to its multiplayer data, or return None if unavailable."""
+    world = read_word(probe.mem, probe.at(MAP_GLOBALS))
+    rules = probe.tag(read_word(probe.mem, world + RULES_TAG)) if world else None
+    return read_word(probe.mem, rules and rules + RULES_DATA)
+
+
+def read_tag_numbers(mem, at, count):
+    """Read the tag numbers in a block of COUNT references, or an empty list if the read fails."""
+    raw = read_block(mem, at, count * REFERENCE_FORMAT.size)
+    return [tag for (tag,) in REFERENCE_FORMAT.iter_unpack(raw or b"")]
 
 
 def respawn_seconds(seconds, respawn):
@@ -55,9 +71,11 @@ def came_right(asks, tick):
 
 
 def judge_map_places(got):
-    """What stands at each of the map's places against the settings."""
+    """Return verdicts on vehicle and weapon station choices and their respawn times.
+    Skip places marked for other game types when checking choices.
+    Check the longest countdowns and the ticks when objects appear or empty countdowns restart."""
     out, objects = [], got["objects"]
-    if not got["places"] or len(objects) != 12:
+    if not got["places"] or len(objects) != RULES_OBJECT_COUNT:
         return [("vehicles", "a map with places for them", "none", False)]
     others = got.get("others", [])
     for kind in sorted(CHOICES):
@@ -66,16 +84,20 @@ def judge_map_places(got):
         asked = CHOICES[kind].get(value)
         if not those:
             continue
-        # None leaves the map's choice unchecked. [None] requires an empty place.
-        may = {None: None, NOTHING: [None], ANY: [objects[n] for n in CHOICES[kind].values() if n not in (ANY, NOTHING)]
-               }.get(asked, [objects[asked]] if asked not in (None, NOTHING, ANY) else None)
-        other = [p for p in those if may is not None and p[3] not in may]
-        out.append(("places %d" % kind, "setting 0x%x at %d: %s at %d places" % (
-            0x4b + kind, value, "the map's own" if may is None else "nothing" if asked == NOTHING else "one of several"
-                                if asked == ANY else "number %d of the rules' list" % asked,
-            len(those)), "%d empty, %s" % (sum(p[3] is None for p in those),
-                                           "as asked" if not other else "%d not as asked" % len(other)),
-                    not other))
+        if asked is None:
+            allowed, choice = None, "the map's own"
+        elif asked == NOTHING:
+            allowed, choice = [None], "nothing"
+        elif asked == ANY:
+            allowed = [objects[n] for n in CHOICES[kind].values() if n not in (ANY, NOTHING)]
+            choice = "one of several"
+        else:
+            allowed, choice = [objects[asked]], "number %d of the rules' list" % asked
+        wrong = sum(allowed is not None and p[3] not in allowed for p in those)
+        empty = sum(p[3] is None for p in those)
+        out.append(("places %d" % kind,
+                    "setting 0x%x at %d: %s at %d places" % (0x4b + kind, value, choice, len(those)),
+                    "%d empty, %s" % (empty, "as asked" if not wrong else "%d not as asked" % wrong), not wrong))
     seconds = dict((p[0], p[2]) for p in got["places"])
     waits = [(respawn_seconds(seconds[place], got["respawn"]), wait) for place, wait in got["waits"]]
     ended = {what: [(respawn_seconds(seconds[place], got["respawn"]), tick) for place, tick in got.get(what, [])]
@@ -150,15 +172,14 @@ def watch_map_places(probe):
     so a place that stays at 1 goes in others."""
     options = read_word(probe.mem, probe.at(GAME_OPTIONS))
     raw = read_block(probe.mem, options and options + VARIANT_AT, VARIANT_SIZE)
-    rules = read_word(probe.mem, probe.at(MAP_GLOBALS))
-    rules = probe.tag(read_word(probe.mem, rules + RULES_TAG)) if rules else None
-    data = read_word(probe.mem, rules and rules + RULES_DATA)
-    listed = read_block(probe.mem, read_word(probe.mem, data and data + RULES_OBJECTS), 12 * 8)
+    data = rules_address(probe)
+    listed = read_word(probe.mem, data and data + RULES_OBJECTS)
+    objects = read_tag_numbers(probe.mem, listed, RULES_OBJECT_COUNT)
     first = map_places(probe)
     got = {"name": probe.name, "tick": probe.tick, "what": "places", "level": level_census(probe), "places": first,
            "bytes": raw[VARIANT_ENGINE:].hex() if raw else "", "respawn": raw[RESPAWN_AT] if raw else 0,
-           "choices": list(raw[CHOICES_AT:CHOICES_AT + 7]) if raw else [],
-           "objects": [struct.unpack_from("<i", listed, i * 8 + 4)[0] & 0xffff for i in range(12)] if listed else []}
+           "choices": list(raw[CHOICES_AT:CHOICES_AT + len(CHOICES)]) if raw else [],
+           "objects": objects}
     waits, came, again = dict((p[0], {p[4]}) for p in first if p[3] is None), {}, {}
     last = dict((p[0], p[4]) for p in first)
 

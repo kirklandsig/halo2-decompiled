@@ -51,8 +51,10 @@ def compare(link, loops):
     names = [(title, ["%s\t%s\t%s" % ((now.get(n) or old[n])[0], link.plain.get(n, n), n) for n in sorted(which)])
              for title, which in (("new undefined names", set(now) - set(old)),
                                   ("undefined names now resolved", set(old) - set(now)))]
+    sections = [(said, details)] if said else []
+    sections += [("files that now build", more), ("files that no longer build", fewer)]
+    sections += names
     with open(link.out / "compare.txt", "w") as f:
         f.write("\n".join(lines) + "\n")
-        for title, rows in [(said, details)] * bool(said) + [
-                ("files that now build", more), ("files that no longer build", fewer)] + names:
+        for title, rows in sections:
             f.write("\n# %s\n" % title + "".join(row + "\n" for row in rows))

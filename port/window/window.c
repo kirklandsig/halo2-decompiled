@@ -62,8 +62,9 @@ int port_window_setting_is_on(const char *name, const char *otherwise)
 
 static pthread_mutex_t port_window_note_lock = PTHREAD_MUTEX_INITIALIZER;
 
-/* Each different text once. The last ones are kept and not the first: a map can bring any
-   number of its own, and a text said for each frame must still be known after them */
+/* Prints a note unless its text matches one of the last PORT_WINDOW_NOTES notes
+   printed. A map can produce any number of notes. Keeping the most recent ones
+   lets the window suppress a warning that comes up every frame after that. */
 void port_window_note(const char *text)
 {
 	static char *said[PORT_WINDOW_NOTES];
@@ -347,7 +348,8 @@ void port_window_on_refresh_wait(int waits, int hertz)
 
 /* ---- opening ---- */
 
-/* the window's size in frames, or the largest that fits the display */
+/* Reads the initial scale setting. A value of auto leaves the choice of scale
+   to port_window_first_size, when the backend knows the available space. */
 static void port_window_ask_scale(void)
 {
 	const char *value = port_window_setting("HALO2_PORT_WINDOW_SCALE");
@@ -396,15 +398,14 @@ int PORT_WINDOW_CALL port_window_wanted(void)
 	return wanted;
 }
 
-/* the scale made smaller until the window's natural size for this frame is within
-   PORT_WINDOW_LARGEST pixels each way */
-static void port_window_limit_scale(unsigned width, unsigned height)
+/* Reduce the scale until the window fits both limits or reaches scale 1. */
+static void port_window_limit_scale(unsigned width, unsigned height, unsigned max_width, unsigned max_height)
 {
 	unsigned window_width, window_height;
 	for (;;)
 	{
 		port_window_natural_size(width, height, port_window.scale, &window_width, &window_height);
-		if (port_window.scale <= 1 || (window_width <= PORT_WINDOW_LARGEST && window_height <= PORT_WINDOW_LARGEST))
+		if (port_window.scale <= 1 || (window_width <= max_width && window_height <= max_height))
 			return;
 		port_window.scale--;
 	}
@@ -416,21 +417,18 @@ static void port_window_limit_scale(unsigned width, unsigned height)
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height)
 {
 	unsigned frame_width = port_window.opening_width, frame_height = port_window.opening_height;
+	unsigned max_width = PORT_WINDOW_LARGEST, max_height = PORT_WINDOW_LARGEST;
 	port_window.free_width = free_width;
 	port_window.free_height = free_height;
 	if (port_window.scale_auto)
 	{
 		port_window.scale = free_width && free_height ? PORT_WINDOW_SCALE_MOST : 1;
-		port_window_limit_scale(frame_width, frame_height);
-		for (;;)
-		{
-			port_window_natural_size(frame_width, frame_height, port_window.scale, width, height);
-			if (port_window.scale <= 1 || (*width <= free_width && *height <= free_height))
-				break;
-			port_window.scale--;
-		}
+		if (free_width < max_width)
+			max_width = free_width;
+		if (free_height < max_height)
+			max_height = free_height;
 	}
-	port_window_limit_scale(frame_width, frame_height);
+	port_window_limit_scale(frame_width, frame_height, max_width, max_height);
 	port_window_natural_size(frame_width, frame_height, port_window.scale, width, height);
 }
 
@@ -515,10 +513,12 @@ static void port_window_opening_line(char *text, size_t size)
 #endif
 }
 
-/* the window opened for frames of this size, and all that belongs to it: whether there is one */
+/* Opens the backend for the first frame, sets up the picture and player controls,
+   and reports the result. Returns 1 if the backend opens, even if its window is
+   off screen. Returns 0 if the backend fails to open. */
 static int port_window_open(unsigned width, unsigned height)
 {
-	char why[200], text[480];
+	char why[400], text[480];
 	const char *unseen = NULL;
 	unsigned window_width, window_height;
 	port_window.opening_width = width;
@@ -558,7 +558,10 @@ static int port_window_open(unsigned width, unsigned height)
 
 /* ---- the frame ---- */
 
-/* the first frame opens the window: whether there is one */
+/* Starts the window on the first frame and records whether it opens.
+   Returns 0 if opening fails or the window closes during startup.
+   On success, sets the initial focus and full-screen state, starts the
+   timing and title updates, and returns 1. */
 static int port_window_begin(unsigned width, unsigned height)
 {
 	const double began = port_window_clock();
@@ -592,7 +595,7 @@ static void port_window_follow(unsigned width, unsigned height)
 	port_window.backend->size(&now_width, &now_height);
 	if (!port_window.fullscreen && now_width == old_width && now_height == old_height)
 	{
-		port_window_limit_scale(width, height);
+		port_window_limit_scale(width, height, PORT_WINDOW_LARGEST, PORT_WINDOW_LARGEST);
 		port_window_natural_size(width, height, port_window.scale, &new_width, &new_height);
 		if (new_width != old_width || new_height != old_height)
 			port_window.backend->resize(new_width, new_height);
@@ -678,7 +681,12 @@ int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, uns
 	if (!pixels || !width || !height || width > PORT_WINDOW_LARGEST || height > PORT_WINDOW_LARGEST || pitch < width * 4)
 		return 0;
 	state = port_window_state();
-	if (state == PORT_WINDOW_OFF ? !port_window_begin(width, height) : state != PORT_WINDOW_OPEN)
+	if (state == PORT_WINDOW_OFF)
+	{
+		if (!port_window_begin(width, height))
+			return 0;
+	}
+	else if (state != PORT_WINDOW_OPEN)
 		return 0;
 	if (width != port_window.frame_width || height != port_window.frame_height)
 		port_window_follow(width, height);

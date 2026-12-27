@@ -5,6 +5,10 @@ It builds the port with port/link.py, runs it on the user's own copy of the game
 scripts, keeps the frames asked for while the run goes, and writes a report under build/play/NAME/: the frames and
 seconds reached, the gamepad's steps, the files the game opened, and where the run stopped.
 
+Start at main. Plan turns the options into a script, a command and settings.
+With --dry-run, main shows the plan. With --report-only, it calls write_report on the previous run.
+With --clean, it removes saved data and scratch files. None of these options starts the game.
+
     python3 port/play/run.py --script campaign --xbe FILE --seconds 600 --every 10 --name first
     python3 port/play/run.py --script tutorial --xbe FILE --drive --name walk   # the driver beside it, playing on
     python3 port/play/run.py --no-data --seconds 20                 # the start-up and the frame loop only
@@ -227,7 +231,7 @@ def ready_folder(plan, settings):
             f.write(text)
 
 
-def play(plan, settings, env):
+def play(plan, env):
     """Run link.py, remove the scratch root and return (exit status, kept frames, launch time).
     The status is None on interruption."""
     args, launched = plan.args, time.time()
@@ -368,7 +372,7 @@ def main(argv=None):
         if args.cache:
             settings["cache_preferences"] = ready_cache(args)
         ready_folder(plan, settings)
-        status, kept, launched = play(plan, settings, run_environment(args))
+        status, kept, launched = play(plan, run_environment(args))
         if status is None:
             return STOPPED
         keep_files(plan, launched)

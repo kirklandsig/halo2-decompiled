@@ -1,12 +1,17 @@
-"""Made-up worlds for the driver's checks: no game and none of its data."""
+"""Simulate parts of the game for the driver's tests without using the game or its data.
+
+Start with ToyWorld.run for the walk through levels two and three, ToyAim.on for a fight
+with a moving target, or ToyRide.run for boarding and driving a vehicle.
+MadeUpMap builds the map that the route planner reads. made_up_level and NoPlanner
+let tests supply a later level or a planner that never answers."""
 import contextlib
 import math
+import random
 import re
 import struct
-import random
 
 from planner.floors import Frame
-from driver import geometry, look, watches
+from driver import geometry, look, objects, watches
 from driver.enemies import Actor
 from driver.levels import later, level3, level4, level5
 from driver.pace import PaceSample
@@ -67,9 +72,9 @@ class ToyWorld:
     RATE = 27
 
     def __init__(self, drive, path, start=780.0):
-        self.d, self.path, self.sec, self.T = drive, path, start, 0
+        self.path, self.sec, self.T = path, start, 0
         self.start = start
-        self.read_to, self.queue, self.last_due = 0, [], 0
+        self.read_to, self.queue = 0, []
         self.stick, self.look, self.yaw = (0.0, 0.0), 0.0, 0.0
         self.look_up, self.pitch = 0.0, 0.0
         self.level, self.level_T = 2, 0
@@ -175,7 +180,6 @@ class ToyWorld:
         return cx <= x <= cx + ex and cy <= y <= cy + ey and cz <= z <= cz + ez
 
     def reads(self):
-        d = self.d
         boxes = self.BOXES2 if self.level == 2 else self.BOXES5
         flat = math.cos(self.pitch)
         r = {watches.PLACE: struct.pack("<3f", *self.pos),
@@ -211,10 +215,10 @@ class ToyWorld:
             for _ in range(self.RATE):
                 self.T += 1
                 self.step_queue()
-                side, up = ToyAim.stretched(self.d, self.look, self.look_up)
+                side, up = ToyAim.stretched(self.look, self.look_up)
                 self.yaw -= math.radians(100.0 * side / self.RATE)              # (common.py's EVEN_LOOK)
                 self.pitch = max(-1.48, min(1.48, self.pitch + math.radians(100.0 * up / self.RATE)))
-                ahead, side = self.stick[1] * 0.066, -self.stick[0] * 0.066
+                ahead, side = self.stick[1] * geometry.SPEED, -self.stick[0] * geometry.SPEED
                 vx = ahead * math.cos(self.yaw) - side * math.sin(self.yaw)
                 vy = ahead * math.sin(self.yaw) + side * math.cos(self.yaw)
                 nx, ny = self.pos[0] + vx, self.pos[1] + vy
@@ -264,8 +268,7 @@ class ToyAim:
     CURVE, THRESHOLD, RAMPS, SPEED = [0.0, 0.07, 0.15, 0.35, 1.0], 0.9, ((0.4, 2.0), (0.4, 1.6)), (120.0, 60.0)
 
     def __init__(self, drive, seed, fps=27.0, slow=0.0):
-        import random
-        self.d, self.rnd, self.fps, self.slow = drive, random.Random(seed), fps, slow
+        self.rnd, self.fps, self.slow = random.Random(seed), fps, slow
         self.wait, self.steps, self.made, self.sent, self.told = [], [], 0, 0, []
         self.driver = drive.Driver(self.send, lambda: "", lambda t: None, [], drive.parse_opts([]))
         self.driver.s.update(origin=(0.0, 0.0, 0.0), start_facing=0.0, team=1, vitality=Vitality(1, 1, 1, 0.6), goal=0, passed=[])
@@ -278,7 +281,7 @@ class ToyAim:
         return self.sent
 
     @staticmethod
-    def stretched(drive, x, y):
+    def stretched(x, y):
         """The two axes as the game has them after its dead zone and both its stretches
         (input_apply_layouts, 185be0)."""
         x, y = (0.0 if abs(v) <= look.DEAD else
@@ -291,16 +294,18 @@ class ToyAim:
             x, y = (max(-1.0, min(1.0, v * math.sqrt(1.0 + slope * slope))) for v in (x, y))
         return x, y
 
-    def lines(self, t):
+    def schedule_lines(self, t):
+        """Turn the pending script lines into steps with due times measured from t."""
         at = t
-        for l in self.wait:
-            w = l.split()
+        for line in self.wait:
+            w = line.split()
             at += float(w[0][1:-1]) / min(self.fps, 30.0) if w[0].endswith("t") else float(w[0][1:])
             self.made += 1
             self.steps.append((at, self.made, w[1:]))
         del self.wait[:]
 
-    def make(self, t):
+    def apply_due_steps(self, t):
+        """Apply the steps due by t and record their line numbers for the driver."""
         for step in sorted(self.steps):
             if step[0] > t or step not in self.steps:
                 continue
@@ -318,8 +323,12 @@ class ToyAim:
                 if w[0] == "press":                 # (its release stays, whatever is dropped)
                     self.steps.append((step[0] + int(w[2][:-1]) / min(self.fps, 30.0), 0, ["let", "right-trigger"]))
 
+    def target_offset(self, target):
+        """Return the horizontal angle from the view to the target in degrees."""
+        return geometry.half_turn(geometry.bearing(self.pos, target) - self.yaw)
+
     def on(self, seconds=6.0):
-        d, rnd = self.d, self.rnd
+        rnd = self.rnd
         rule = look.Look(self.CURVE, self.THRESHOLD, self.RAMPS, self.SPEED)
         far, turned, way, t, tick = rnd.uniform(2.5, 7.0), rnd.uniform(-3, 3), 1, 0.0, 1000.0
         sample, read, good, fired, pace = 0.0, 0.0, 0.0, 0.0, []
@@ -331,23 +340,21 @@ class ToyAim:
             target = (far * math.cos(turned), far * math.sin(turned), 0.0)
             if t >= read:
                 read = t + 0.05
-                self.lines(t)
-            self.make(t)
+                self.schedule_lines(t)
+            self.apply_due_steps(t)
             flat = math.dist(target, self.pos)
-            off = (math.degrees(math.atan2(target[1] - self.pos[1], target[0] - self.pos[0])) - self.yaw +
-                   180.0) % 360.0 - 180.0
+            off = self.target_offset(target)
             y, step = math.radians(self.yaw), geometry.SPEED * min(1.0, dt * 30.0)
             self.pos[0] += step * (self.feet[1] * math.cos(y) + self.feet[0] * math.sin(y))
             self.pos[1] += step * (self.feet[1] * math.sin(y) - self.feet[0] * math.cos(y))
-            for k, v in enumerate(self.stretched(d, *self.stick)):
+            for k, v in enumerate(self.stretched(*self.stick)):
                 self.held[k], was = (self.held[k] + dt, self.held[k]) if abs(v) >= self.THRESHOLD else (0.0, 0.0)
                 turn = rule.turn(k, v, dt, was) * (1.0 if v > 0 else -1.0) * (1.0 - self.slow * (abs(off) < 8.0))
                 if k == 0:
                     self.yaw -= turn
                 else:
                     self.pitch = max(-85.0, min(85.0, self.pitch + turn))
-            off = (math.degrees(math.atan2(target[1] - self.pos[1], target[0] - self.pos[0])) - self.yaw +
-                   180.0) % 360.0 - 180.0
+            off = self.target_offset(target)
             high = math.degrees(math.atan2(-0.25, flat)) - self.pitch
             hit = abs(off) < math.degrees(math.atan2(0.22, flat)) and abs(high) < math.degrees(math.atan2(0.35, flat))
             good, fired = good + dt * hit, fired + dt * (hit and self.trigger)
@@ -378,6 +385,7 @@ class ToyRide:
     # the allowed angle of approach and how far the unit may look away from the marker, in degrees.
     SEATS = {0: (((0.07, 0.26), 80.0, 70.0, 70.0),), 2: (((0.18, 0.0), 180.0, 110.0, 60.0),)}
     TICK = 1.0 / 30.0
+    OBJECT_HEADER = struct.Struct("<HBBII")
     # (the fifth level's: two doors)
     SEATS5 = {0: (((-0.03, 0.18), 90.0, 80.0, 70.0), ((-0.03, -0.18), -90.0, 80.0, 70.0))}
 
@@ -385,7 +393,7 @@ class ToyRide:
                  other=None, rock=None, flags=(0, 0)):
         self.rock, self.up, self.least, self.flags = rock, 1.0, 1.0, flags
         self.other, self.place_no = other, 0                    # (which of the vehicle's seats the button takes)
-        self.d, self.t, self.tick, self.wait, self.made, self.steps, self.logs = drive, 10.0, 5000.0, [], 0, [], []
+        self.t, self.tick, self.wait, self.made, self.steps, self.logs = 10.0, 5000.0, [], 0, [], []
         self.pos, self.yaw, self.pitch = list(unit), 90.0, 0.0
         self.at, self.head, self.speed, self.wall, self.share = list(vehicle), -100.0, 0.0, wall, share
         self.seat, self.taken, self.feet, self.stick, self.trigger, self.hold = None, taken, (0, 0), (0, 0), False, None
@@ -408,33 +416,36 @@ class ToyRide:
         for (ahead, left), way, side, sight in (self.SEATS5 if self.fifth else self.SEATS)[self.KIND]:
             mark = (self.at[0] + ahead * math.cos(h) - left * math.sin(h), self.at[1] + ahead * math.sin(h) +
                     left * math.cos(h))
-            to = math.degrees(math.atan2(mark[1] - self.pos[1], mark[0] - self.pos[0]))
+            to = geometry.bearing(self.pos, mark)
             if math.dist(self.pos, (*mark, self.at[2])) <= (1.75 if self.fifth else 1.25) and \
-                    abs((to - self.yaw + 180.0) % 360.0 - 180.0) <= sight and \
-                    abs((to + 180.0 - self.head - way + 180.0) % 360.0 - 180.0) <= side:
+                    abs(geometry.half_turn(to - self.yaw)) <= sight and \
+                    abs(geometry.half_turn(to + 180.0 - self.head - way)) <= side:
                 return True
         return False
 
     def memory(self, address, size):
-        """The pool at 0x1000 with the unit at 5 and the vehicle at 9, the types at TAGS, the objects from 0x200000."""
-        heads = bytearray(12 * watches.POOL_SIZE)
-        struct.pack_into("<HBBII", heads, 60, 0x77, 1, 0, 0, 0x200000)
-        struct.pack_into("<HBBII", heads, 108, 0x99, 1, 1, 0, 0x201000)
+        """Read from the object pool at 0x1000, the types at TAGS or the objects from 0x200000.
+        Pool slots 5, 9 and 12 hold the unit, its vehicle and the optional second vehicle."""
+        header = self.OBJECT_HEADER
+        heads = bytearray(header.size * watches.POOL_SIZE)
+        header.pack_into(heads, header.size * 5, 0x77, 1, 0, 0, 0x200000)
+        header.pack_into(heads, header.size * 9, 0x99, 1, 1, 0, 0x201000)
         none = 0xffffffff
         unit, car, big = bytearray(0x400), bytearray(0x400), bytearray(0x400)
         if self.other:
-            struct.pack_into("<HBBII", heads, 144, 0xaa, 1, 1, 0, 0x202000)
+            header.pack_into(heads, header.size * 12, 0xaa, 1, 1, 0, 0x202000)
             struct.pack_into("<IIIIIII", big, 0, 0xe0000 + self.other[0], 0, 0, none, none, none, 0)
-            struct.pack_into("<12f", big, 0x64, *self.other[1], 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+            struct.pack_into("<12f", big, objects.PLACE, *self.other[1], 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
         struct.pack_into("<IIIII", unit, 0, 0xabc, 0, 0, none, none)
-        struct.pack_into("<h", unit, 0x1fc, 0 if self.seat or self.taken else -1)
+        struct.pack_into("<h", unit, objects.SEAT, 0 if self.seat or self.taken else -1)
         struct.pack_into("<IIIII", car, 0, 0xe0000 + self.KIND, 0, 0, none,
                          0x770005 if self.seat or self.taken else none)
-        struct.pack_into("<I", car, 0x14, none)
+        struct.pack_into("<I", car, objects.PARENT, none)
         h = math.radians(self.head)
-        struct.pack_into("<12f", car, 0x64, *self.at, math.cos(h), math.sin(h), 0.0, 0.0, 0.0, self.up,
+        struct.pack_into("<12f", car, objects.PLACE, *self.at, math.cos(h), math.sin(h), 0.0, 0.0, 0.0, self.up,
                          self.speed * math.cos(h), self.speed * math.sin(h), 0.0)
-        struct.pack_into("<H", car, 0x10a, self.flags[0])
+        struct.pack_into("<H", car, objects.WRECK[0], self.flags[0])
+        # The second byte of this flags word holds objects.CLOSED.
         struct.pack_into("<I", car, 0x134, self.flags[1])
         types = b"".join(struct.pack("<II", 0, 0xe0000 + k) + bytes(0x20) for k in range(8))
         for base, data in ((0x1000, heads), (self.TAGS, types), (0x200000, unit), (0x201000, car),
@@ -444,7 +455,7 @@ class ToyRide:
         return None
 
     def reads(self):
-        d, y, p, h = self.d, math.radians(self.yaw), math.radians(self.pitch), math.radians(self.head)
+        y, p, h = math.radians(self.yaw), math.radians(self.pitch), math.radians(self.head)
         r = {watches.VOLUMES: level5.VOLUMES if self.fifth else level4.VOLUMES,
              watches.PLACE: struct.pack("<3f", *(self.pos if not self.seat else (0.0, 0.0, 0.3))),
              watches.FACING: struct.pack("<3f", math.cos(y) * math.cos(p), math.sin(y) * math.cos(p), math.sin(p)),
@@ -470,11 +481,11 @@ class ToyRide:
             self.t, self.tick = self.t + self.TICK, self.tick + 1.0
             if self.t >= read:
                 read = self.t + 0.05
-                ToyAim.lines(self, self.t)
+                ToyAim.schedule_lines(self, self.t)
             for step in sorted(self.steps):
                 if step[0] <= self.t and step in self.steps:
                     self.steps.remove(step)
-                    self.make(step)
+                    self.apply_step(step)
             self.turn_view()
             if self.hold and self.tick >= self.hold - 10:           # (held long enough: into the seat, or out of it)
                 self.hold = None
@@ -492,8 +503,8 @@ class ToyRide:
                 return True
         return until is None
 
-    def make(self, step):
-        """One step of the script."""
+    def apply_step(self, step):
+        """Apply one vehicle command, including a timed hold to board or leave."""
         _, line, w = step
         if w[0] == "drop":
             self.steps = [q for q in self.steps if q[1] > line]
@@ -508,7 +519,7 @@ class ToyRide:
 
     def turn_view(self):
         side, up = (math.copysign(self.look.turn(k, v, self.TICK, 0.0), v) * (self.share if self.seat else 1.0)
-                    for k, v in enumerate(ToyAim.stretched(self.d, *self.stick)))
+                    for k, v in enumerate(ToyAim.stretched(*self.stick)))
         self.yaw, self.pitch = self.yaw - side, max(-85.0, min(85.0, self.pitch + up))
 
     def out(self):
@@ -554,6 +565,7 @@ class MadeUpMap:
     self.frame gives the starting position and facing in world coordinates."""
 
     BASE, FAR = 0x80060000, 0x81000000
+    SCENARIO, MACHINE, MODEL, COLLISION = 0x73636e72, 0x6d616368, 0x686c6d74, 0x636f6c6c
 
     def __init__(self):
         self.frame = Frame((10.0, 20.0, 5.0), math.radians(90.0))
@@ -573,12 +585,12 @@ class MadeUpMap:
         nodes = self.put(self.tags, self.BASE, b"".join(
             struct.pack("<I4h3f4f", 0, *(a + b + c)).ljust(0x5c, b"\0") for a, b, c in rows))
         model = bytearray(0x100)
-        struct.pack_into("<2I", model, 8, 0x636f6c6c, 3)
+        struct.pack_into("<2I", model, 8, self.COLLISION, 3)
         struct.pack_into("<iI", model, 0x78, 2, nodes)
         hlmt = self.put(self.tags, self.BASE, model)
         kind = bytearray(0xc0)
         struct.pack_into("<f", kind, 4, 2.5)
-        struct.pack_into("<2I", kind, 52, 0x686c6d74, 2)
+        struct.pack_into("<2I", kind, 52, self.MODEL, 2)
         mach = self.put(self.tags, self.BASE, kind)
         # the level: a machine turned a quarter in the start's frame, one type, three volumes, one structure
         level = bytearray(0x400)
@@ -591,7 +603,7 @@ class MadeUpMap:
             1.0, 1.0, 1.0))).ljust(0x44, b"\0") for k in range(3))
         far = self.structure()
         size = len(self.near)
-        for at, n, data in ((0xa8, 1, machine), (0xb0, 1, struct.pack("<2I", 0x6d616368, 1).ljust(0x28, b"\0")),
+        for at, n, data in ((0xa8, 1, machine), (0xb0, 1, struct.pack("<2I", self.MACHINE, 1).ljust(0x28, b"\0")),
                             (0x90, 2, b"".join(struct.pack("<2hI3f", k, n, 0, *self.frame.world(q)).ljust(0x54, b"\0")
                                                for k, n, q in ((1, -1, (3.0, -1.0, 0.2)), (0, 9, (30.0, 0.0, 0.0))))),
                             (0x108, 3, boxes),
@@ -599,8 +611,8 @@ class MadeUpMap:
             struct.pack_into("<iI", level, at, n, self.put(self.tags, self.BASE, data))
         level[0x300:0x30c] = b"a map's name"
         scenario = self.put(self.tags, self.BASE, level)
-        for i, (group, address) in enumerate(((0x73636e72, scenario), (0x6d616368, mach), (0x686c6d74, hlmt),
-                                              (0x636f6c6c, coll))):
+        groups = ((self.SCENARIO, scenario), (self.MACHINE, mach), (self.MODEL, hlmt), (self.COLLISION, coll))
+        for i, (group, address) in enumerate(groups):
             struct.pack_into("<4I", self.tags, entries - self.BASE + 16 * i, group, i, address, 0)
         struct.pack_into("<IiIi", self.tags, 0, self.BASE + 0x20, 0, entries, 0)
         struct.pack_into("<2I", self.near, 0, 0, far)
@@ -617,7 +629,8 @@ class MadeUpMap:
         return at
 
     def mesh(self, where, base, faces):
-        """Append the mesh to where and return its 0x40-byte header. Each face has edges and corners of its own."""
+        """Append the mesh to where and return its 0x40-byte header.
+        Each input face must have four corners. Each face gets its own edges and corners."""
         planes, rows, edges, points = b"", b"", b"", b""
         for i, face in enumerate(faces):
             a, b, c = face[:3]

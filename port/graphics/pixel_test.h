@@ -1,5 +1,7 @@
-/* port/graphics/pixel_test.h: what pixel_test.cpp's parts share: the test's own copy of the frame, and drawing the way
-   the game draws its text, its flat quads and its stencil marks. */
+/* port/graphics/pixel_test.h supplies the frame checks and drawing helpers shared by the pixel tests.
+   Start with drawn_as_expected to see how the test compares a frame with its own copy.
+   Start with set_text_registers to see how it draws text and flat quads as the game does.
+   The rest includes stencil modes, texture coordinates and expected texels for cube maps and volumes. */
 #ifndef PORT_GRAPHICS_PIXEL_TEST_H
 #define PORT_GRAPHICS_PIXEL_TEST_H
 
@@ -86,15 +88,20 @@ static bool far_from_expected(DWORD read, DWORD expected)
 	return false;
 }
 
-/* The lighter way's comparison of g_read with the test's copy. The copy then takes over what was drawn, so that a fault
-   fails the check it belongs to and none after it */
+/* Compare g_read with the test's copy for the lighter way of shading.
+   Return true if at most LIGHT_PIXELS pixels differ by more than LIGHT_STEPS in any channel.
+   Replace the copy with what was drawn even if the check fails, so a fault fails only its own check. */
 static bool nearly_expected(void)
 {
 	DWORD const *read = (DWORD const *)g_read;
 	DWORD far = 0, first = 0;
 	for (DWORD i = 0; i < g_width * g_height; i++)
-		if (far_from_expected(read[i], g_expected[i]) && !far++)
-			first = i;
+		if (far_from_expected(read[i], g_expected[i]))
+		{
+			if (far == 0)
+				first = i;
+			far++;
+		}
 	if (far)
 		printf("note the lighter way: %lu pixels more than %d steps off, the first at %lu, %lu: %08lx, expected %08lx\n",
 			(unsigned long)far, LIGHT_STEPS, (unsigned long)(first % g_width), (unsigned long)(first / g_width),
@@ -222,19 +229,9 @@ static void clear(DWORD color)
    shader's own scale, with every offset 0 */
 static void set_text_registers(float scale_u, float scale_v)
 {
-	float window[48];
-	for (int i = 0; i < 48; i++)
-		window[i] = 0.0f;
-	window[40] = (float)g_width * 0.5f;
-	window[41] = (float)g_height * -0.5f;
-	window[42] = 16777215.0f;
-	window[44] = (float)g_width * 0.5f + 0.5f;
-	window[45] = (float)g_height * 0.5f + 0.5f;
-	D3DDevice_SetVertexShaderConstant(-96, window, 12);
+	set_window_constants(g_width, g_height, DEPTH_STEPS);
 	float inverse_x = 1.0f / (float)g_width, inverse_y = 1.0f / (float)g_height;
-	float transform[20];
-	for (int i = 0; i < 20; i++)
-		transform[i] = 0.0f;
+	float transform[20] = {};
 	transform[0] = inverse_x * 2.0f;
 	transform[3] = 0.0f - (inverse_x + 1.0f);
 	transform[5] = inverse_y * -2.0f;
@@ -244,9 +241,7 @@ static void set_text_registers(float scale_u, float scale_v)
 	transform[16] = scale_u;
 	transform[17] = scale_v;
 	transform[19] = 1.0f;
-	float constants[24];
-	for (int i = 0; i < 24; i++)
-		constants[i] = 0.0f;
+	float constants[24] = {};
 	constants[5] = 1.0f;
 	constants[7] = 1.0f;
 	constants[9] = 1.0f;
@@ -321,8 +316,6 @@ static void text_program(DWORD color0)
 	g_program.PSConstant0[0] = color0;
 	g_program.PSConstant1[0] = 0xffffffffu;
 	g_program.PSConstant0[1] = 0xffffffffu;
-	for (int i = 4; i < 8; i++)
-		g_program.PSConstant0[i] = 0;
 	g_program.PSRGBOutputs[0] = 0x89;
 	g_program.PSAlphaOutputs[0] = 0x89;
 	g_program.PSRGBInputs[0] = 0x8010902;
@@ -341,12 +334,7 @@ static void text_program(DWORD color0)
    stage, only the final combiner's D and G */
 static void plain_program(DWORD texture_modes, DWORD reg)
 {
-	memset(&g_program, 0, sizeof(g_program));
-	g_program.PSTextureModes = texture_modes;
-	g_program.PSCombinerCount = 0x11100;
-	g_program.PSFinalCombinerInputsABCD = reg;
-	g_program.PSFinalCombinerInputsEFG = (0x10 | reg) << 8;
-	D3DDevice_SetPixelShaderProgram(&g_program);
+	show_register(&g_program, texture_modes, reg);
 }
 
 /* the font's texture, as font_render_cache_initialize makes it: 256 x 256, linear, four bits a channel (0x1d) */
@@ -413,13 +401,18 @@ static void slanted_quad(float x0, float y0, float x1, float y1, float w_left, f
 	D3DDevice_End();
 }
 
+/* Send one coordinate set to each of the four inputs used by textures_program. */
+static inline __attribute__((always_inline)) void set_texture_coordinates(float const sets[4][4])
+{
+	for (int i = 0; i < 4; i++)
+		D3DDevice_SetVertexData4f(textures_program[i].from, sets[i][0], sets[i][1], sets[i][2], sets[i][3]);
+}
+
 /* a flat quad whose four texture coordinate sets are the same at every corner (registers 8, 10, 11 and 12, which the
    stages' frame's program sends to the four texture outputs) */
 static void coordinate_quad(float x0, float y0, float x1, float y1, float const sets[4][4])
 {
-	static int const registers[4] = { 8, 10, 11, 12 };
-	for (int i = 0; i < 4; i++)
-		D3DDevice_SetVertexData4f(registers[i], sets[i][0], sets[i][1], sets[i][2], sets[i][3]);
+	set_texture_coordinates(sets);
 	quad(x0, y0, x1, y1, 1000.0f, 1000.0f, 0xffffffff);
 }
 
@@ -480,17 +473,13 @@ static DWORD level_texel(DWORD face, DWORD level)
 static void edge_quad(float x0, float y0, float x1, float y1, float w_left, float w_right, float const left[4][4],
 	float const right[4][4])
 {
-	static int const registers[4] = { 8, 10, 11, 12 };
 	D3DDevice_Begin(D3DPT_QUADLIST);
-	for (int i = 0; i < 4; i++)
-		D3DDevice_SetVertexData4f(registers[i], left[i][0], left[i][1], left[i][2], left[i][3]);
+	set_texture_coordinates(left);
 	corner(x0, y0, w_left, 0xffffffff);
-	for (int i = 0; i < 4; i++)
-		D3DDevice_SetVertexData4f(registers[i], right[i][0], right[i][1], right[i][2], right[i][3]);
+	set_texture_coordinates(right);
 	corner(x1, y0, w_right, 0xffffffff);
 	corner(x1, y1, w_right, 0xffffffff);
-	for (int i = 0; i < 4; i++)
-		D3DDevice_SetVertexData4f(registers[i], left[i][0], left[i][1], left[i][2], left[i][3]);
+	set_texture_coordinates(left);
 	corner(x0, y1, w_left, 0xffffffff);
 	D3DDevice_End();
 }

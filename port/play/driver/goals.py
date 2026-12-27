@@ -1,4 +1,5 @@
-"""From goal to goal: what a sample of the play is spent on, and when a goal is passed."""
+"""Choose what the driver does at each sample and when it advances to the next goal.
+Start with Goals.play and Goals.act for the order of actions. Goals.passed records a completed goal and starts the next."""
 import math
 
 from driver import levels, look
@@ -17,14 +18,13 @@ class Goals:
     in their order, each by its own sign: a stand in a volume, or a state of a script or a device."""
 
     def play(self, seconds, tick, reads, scripts, pos, fw):
-        """One sample of the play. The first thing on the list below that has a use for it takes it; the walk to the
-        goal gets what is left."""
+        """One sample of the play: what is seen and felt is taken note of, then act decides."""
         s = self.s
         if pos is None or fw is None or not self.has_frame(seconds, tick, pos, fw):
             return
         self.look_round(seconds, tick, reads, scripts, pos)
         self.on_moving_ground(seconds, tick, reads, pos)
-        self.kills(tick, reads, pos)
+        self.kills(tick, reads)
         self.pace(seconds, tick, pos, fw)
         self.read_view(seconds, reads)
         if self.look is None:
@@ -38,16 +38,25 @@ class Goals:
         passive = self.only_counts(seconds, tick, pos)
         goal = self.goal
         volume = box(reads, goal % 1000) if isinstance(goal, int) else None
-        self.actors(seconds, tick, reads, pos, fw)
+        self.actors(tick, reads, pos, fw)
         if passive:
             self.count_goal(seconds, tick, reads, pos, goal, volume)
             return
+        self.act(seconds, tick, reads, pos, fw, goal, volume)
+        # (last, whatever took the sample: this short press of the action button would end a long one at a control)
+        self.load_in_a_lull(tick, reads, pos)
+
+    def act(self, seconds, tick, reads, pos, fw, goal, volume):
+        """What the sample is used for: the first thing on this list that has a use for it takes it, and the walk to the
+        goal gets what is left."""
+        s = self.s
         if (self.passed_by_script(seconds, tick, pos, goal)
                 or self.save_asked_for(seconds, tick, pos, goal)
                 or self.shut_in(seconds, tick, pos, goal)
                 or self.off_foot(seconds, tick, reads, pos, fw)
                 or self.in_a_jump(tick)
                 or self.on_top_floor(seconds, tick, reads, pos, fw, goal)
+                or self.off_the_lip(tick, pos, fw, goal)
                 or not s.get("restored") and self.board(tick, reads, pos, fw)
                 or self.in_danger(seconds, tick, pos, fw, goal, volume)
                 or self.restored(seconds, tick, pos)
@@ -62,7 +71,7 @@ class Goals:
                   or self.fetch(tick, reads, pos)
                   or self.head_of_stair(tick, pos, fw, goal)
                   or self.waits_for_door(seconds, tick, pos, fw, goal)):
-            self.walk_to_volume(seconds, tick, reads, pos, fw, goal, volume)
+            self.walk_to_volume(seconds, tick, pos, fw, goal, volume)
 
     # ---- before the goal
 
@@ -87,7 +96,7 @@ class Goals:
         return True
 
     def on_moving_ground(self, seconds, tick, reads, pos):
-        """Whether the unit is on the fifth level's platform or on the seventh one's lift."""
+        """Update the platform and boarding state on level five or the lift and floor state on level seven."""
         if self.level == 5:
             self.platform(tick, reads, pos)
             self.deck(seconds, tick, pos)
@@ -145,10 +154,13 @@ class Goals:
                 jump["t0"] <= tick < jump["t0"] + max(jump["n"] + 5, 50 if jump.get("up") else 0)
 
     def in_danger(self, seconds, tick, pos, fw, goal, volume):
-        """The runs, retreats and fights, in the order of who may break off whom."""
-        s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a.team)]
+        """Decide whether danger interrupts the walk to the goal. Return True if another action takes
+        this sample. A run suppresses fighting and retreat but lets the caller continue toward the goal."""
+        s, foes = self.s, self.foes()
         hit = tick - s.get("hit_at", -10000) <= 100
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)
+        if runs and s.get("vitality"):
+            self.record_trail(pos, s["vitality"].shield)        # (the way back from where the run ends)
         # (a retreat strikes first at one at the unit's side after a recent hit. While the hit is recent
         # the fight has first turn with any within step_away)
         side = self.o["step_away"] if (s.get("fight") or {}).get("on") else 1.5
@@ -239,7 +251,7 @@ class Goals:
         # (to the foot of the ramp before it)
         return s.get("search", {}).get("goal") != goal and self.frame(pos)[2] > -5.7
 
-    def walk_to_volume(self, seconds, tick, reads, pos, fw, goal, volume):
+    def walk_to_volume(self, seconds, tick, pos, fw, goal, volume):
         """The walk into a volume, and the stand in it until its wait counts as passed."""
         s = self.s
         if "search" in s and s["search"].get("goal") != goal:
@@ -278,7 +290,9 @@ class Goals:
         with a sign of their own."""
         since = tick - self.s["inside_since"]
         passed = self.wait_is_over(goal, tick, since)
-        if since >= levels.DWELL.get(goal, 100) if passed is None else passed:
+        if passed is None:
+            passed = since >= levels.DWELL.get(goal, 100)
+        if passed:
             self.passed(seconds, tick, pos, "inside %d ticks" % since)
 
     def passed_at(self, none=None):
@@ -307,8 +321,11 @@ class Goals:
         goal = self.goal
         s["passed"].append((goal, tick))
         s["goal"] += 1
-        if "rush" in s and s["goal"] < len(self.goals) and self.goal in levels.FIGHT_FOR:
-            self.log("t%d the run is over: the way to volume %s is fought for" % (tick, self.goal))
+        fought = s["goal"] < len(self.goals) and self.goal in levels.FIGHT_FOR
+        behind = "rush_for" in s and goal in levels.ARMOURED and self.goal not in levels.ARMOURED
+        if "rush" in s and (fought or behind):
+            self.log("t%d the run is over: the way to volume %s is fought for" % (tick, self.goal) if fought else
+                     "t%d the run is over: the strong ones are behind the unit" % tick)
             s.pop("rush")
             s.pop("rush_for", None)
         elif "rush" in s:

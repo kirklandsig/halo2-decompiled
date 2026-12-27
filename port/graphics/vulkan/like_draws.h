@@ -46,7 +46,7 @@ static void port_vk_reduce(struct port_pixel_state const *pixel, struct port_pix
 /* the texture modes that read a texel */
 static int port_vk_mode_reads(DWORD mode)
 {
-	return mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 9 || mode == 11 || mode == 12;
+	return mode == 1 || mode == 2 || mode == PORT_VK_BUMP_ENV_MAP || port_pixel_mode_looks_up(mode);
 }
 
 /* the pipeline's states of a draw, but for its shader. pass: 0 the colour
@@ -57,7 +57,18 @@ static int port_vk_mode_reads(DWORD mode)
 static void port_vk_states_of(struct port_pixel_state const *pixel, int pass, VkFlags write, int over_w,
 	struct port_vulkan_pipeline_key *key)
 {
-	static uint32_t const reversed_compare[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };
+	/* Indexed by the Vulkan comparison from port_vk_compare. */
+	enum { never, less, equal, less_equal, greater, not_equal, greater_equal };
+	static uint32_t const reversed_compare[] = {
+		[never] = never,
+		[less] = greater,
+		[equal] = equal,
+		[less_equal] = greater_equal,
+		[greater] = less,
+		[not_equal] = not_equal,
+		[greater_equal] = less_equal,
+		[VK_COMPARE_OP_ALWAYS] = VK_COMPARE_OP_ALWAYS
+	};
 	memset(key, 0, sizeof(*key));
 	key->pass = pass;
 	key->write = pass == 3 ? 1 : write;  /* (the bytes are the only channel, the first) */

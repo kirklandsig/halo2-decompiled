@@ -67,9 +67,9 @@ class Plugs:
     def pull(self, pad, place, asks, held=6, pauses=False):
         """Unplug PAD and check whether a dialog appears as ASKS predicts.
         Wait another HELD seconds, check for a pause if requested, then reconnect and answer the dialog."""
-        word = "pad %d " % pad if pad > 1 else ""
+        prefix = self.pad_prefix(pad)
         tick = self.game.tick
-        self.say("+0 %sunplug" % word)
+        self.say("+0 %sunplug" % prefix)
         came = yield from self.answered(lambda: pad in self.asked_for(), 10 if asks else held)
         yield from self.wait(held)
         self.note("PULLED pad %d %s: %s, ticks %s to %s" % (pad, place, self.state_words(), tick, self.game.tick))
@@ -81,7 +81,7 @@ class Plugs:
             yield from self.wait(3)
             if self.game.tick != held_at:
                 self.fault("the level goes on with its gamepad gone")
-        self.say("+0 %splug" % word)
+        self.say("+0 %splug" % prefix)
         if not (yield from self.answered(lambda: self.game.pads[pad - 1], 10)):
             self.fault("the game did not see gamepad %d come back" % pad)
         yield from self.wait(3)
@@ -104,8 +104,8 @@ class Plugs:
 
     def quick(self, pad, place):
         """Reconnect after four milliseconds to try to fit both events between gamepad reads."""
-        word = "pad %d " % pad if pad > 1 else ""
-        self.say("+0 %sunplug" % word, "+0.004 %splug" % word)
+        prefix = self.pad_prefix(pad)
+        self.say("+0 %sunplug" % prefix, "+0.004 %splug" % prefix)
         yield from self.wait(4)
         self.note("QUICK pad %d %s: %s" % (pad, place, self.state_words()))
         if self.asked_for():

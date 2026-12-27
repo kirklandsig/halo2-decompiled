@@ -280,7 +280,7 @@ static int jump(void)
         b[i] = i ? buffer(last_sound, last_frames) : buffer(first_sound, first_frames);
         if (!b[i])
             return 1;
-        IDirectSoundBuffer_Play(b[i], 0, 0, i != 0);
+        IDirectSoundBuffer_Play(b[i], 0, 0, i ? play_looping : 0);
     }
     advance(10);
     DirectSoundDoWork();
@@ -294,7 +294,8 @@ static int jump(void)
     IDirectSoundBuffer_GetStatus(b[0], &once);
     IDirectSoundBuffer_GetStatus(b[1], &round);
     printf("JUMP %llu %llu %lu %lu %llu\n", (unsigned long long)(after - before),
-           (unsigned long long)(sound_device.frame - after), (unsigned long)once & 1, (unsigned long)round & 1,
+           (unsigned long long)(sound_device.frame - after), (unsigned long)once & DSBSTATUS_PLAYING,
+           (unsigned long)round & DSBSTATUS_PLAYING,
            (unsigned long long)took);
     for (unsigned i = 0; i < voices; ++i)
         IDirectSoundBuffer_Release(b[i]);
@@ -389,7 +390,7 @@ int main(int argc, char **argv)
             return code;
 #endif
     } else {
-        printf("usage: clock_test play PAUSES | rooms | jump\n");
+        printf("usage: clock_test play PAUSES | rooms HIGHS RATIO | jump\n");
         return 2;
     }
     printf("DONE\n");

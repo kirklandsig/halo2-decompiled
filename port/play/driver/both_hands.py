@@ -37,10 +37,11 @@ class BothHands:
                     and s.get("on_deck") is None and self.goal not in ("platform5", "aboard5"))
 
     def begin_take_left(self, tick, pos):
-        """A short trip to a weapon for the left hand, or None."""
+        """A short trip to a weapon for the left hand, or None. None while an enemy is near: it can be one that the unit
+        has just run past."""
         s = self.s
         near = [x for x in s.get("beside", ()) if 0 <= tick - x[1] <= 60 and flat(x[0], pos) <= NEAR and
-                self.can_fetch(x[0], pos)] if self.wants_left(tick) else ()
+                self.can_fetch(x[0], pos)] if self.wants_left(tick) and self.alone(pos) else ()
         if not near:
             return None
         place, _ = min(near, key=lambda x: flat(x[0], pos))
@@ -51,8 +52,9 @@ class BothHands:
         return self.new_take(tick, place, left=True)
 
     def with_both_triggers(self, lines):
-        """Lines for the right trigger, and the same for the left one while that hand holds a weapon."""
+        """Lines for the right trigger, and the same for the left one while that hand holds a weapon. Once it holds none,
+        the left one is let go of: the lines that would have done so are taken back by these."""
         if not self.s.get("left"):
-            return lines
+            return lines + [(0, "up left-trigger")] * self.s.pop("left_trigger", False)
         self.s["left_trigger"] = True
         return lines + [(at, line.replace("right-trigger", "left-trigger")) for at, line in lines]

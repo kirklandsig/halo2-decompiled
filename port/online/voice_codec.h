@@ -52,8 +52,9 @@ struct port_voice_decoder
 
 /* makes it ready for a first frame */
 void port_voice_decoder_start(struct port_voice_decoder *decoder);
-/* frame NULL: the frame was lost; the samples then go on from the last
-   one's, and fade out over the next lost ones */
+/* Decodes one nine-byte frame into PORT_VOICE_CODEC_SAMPLES samples.
+   Pass NULL for a lost frame. The decoder continues the previous sound
+   and fades it out as more frames are lost. */
 void port_voice_decode(struct port_voice_decoder *decoder, const unsigned char *frame, short *samples);
 
 /* ---- the game's voice mask ----

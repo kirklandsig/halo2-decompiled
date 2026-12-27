@@ -17,6 +17,7 @@ import collections
 import math
 
 from winplay.driver_rules import Rule, at_arm, goal_now, stand_still, step_at
+from winplay.driver_rules.arms import forget_trail
 from winplay.geometry import flat
 
 # what is read of the game's request
@@ -44,6 +45,7 @@ NEAR_AND_SEES = 15.3            # if it sees the unit now
 STOP_STEPS = (None, "stand", "wait")            # it stops at these steps of a level's list, not on a ship or at a car,
 BUSY = ("seat", "ride", "restored", "retreat")  # not while the driver's state has one of these,
 SHIELD_LOW = 0.35               # and not with less of its shield than this: a depleted shield holds up the save
+PENDING_GRACE = 5               # extra ticks for the pending move to finish before the next retreat step
 BACK_SPEED = 0.06               # how far it walks back in a tick
 TRAIL_BESIDE = 1.2              # places of the trail so near each other are beside each other
 WORTH_FARTHER = 1.0             # a place back there is worth the way if it is so much farther from everybody
@@ -95,8 +97,9 @@ def way_back(trail, pos, foes, most):
             break
         at = trail[i]
         path.append(at)
-        if clear(at) >= far:
-            far, best = clear(at), len(path)
+        clearance = clear(at)
+        if clearance >= far:
+            far, best = clearance, len(path)
     return path[:best]
 
 
@@ -114,17 +117,13 @@ class Checkpoint(Rule):
             self.note_carried(tick, pos)
         return super().later_sample(seconds, tick, reads, scripts, pos, fw)
 
-    def forget_trail(self):
-        for k in ("trail", "trail_healed"):
-            self.s.pop(k, None)
-
     def note_carried(self, tick, pos):
         """When something last carried the unit: a lift, a fall, or a car, whose ride ends every way back. So does a lift or a
         fall: the driver looks at its trail from above only, and would go on trying to reach a place under its feet."""
         s = self.s
         newest = (s.get("trail") or [pos])[-1]
         if not s.get("retreat") and abs(pos[2] - newest[2]) > max(OFF_TRAIL, flat(pos, newest)):
-            self.forget_trail()
+            forget_trail(self)
         (last, height), (since, mark) = s.get("height") or (tick, None), s.get("ride_mark") or (None, None)
         if 0 < tick - last < 60 and abs(pos[2] - height) >= CARRIED_RISE * (tick - last):
             s["carried_at"] = tick
@@ -132,7 +131,7 @@ class Checkpoint(Rule):
         long = tick - since if mark else -1
         if CARRIED_OVER <= long < 2 * CARRIED_OVER and flat(pos, mark) >= CARRIED_SPEED * long:
             s["carried_at"] = tick
-            self.forget_trail()
+            forget_trail(self)
         if not 0 <= long < CARRIED_OVER:
             s["ride_mark"] = (tick, pos)
 
@@ -165,7 +164,9 @@ class Checkpoint(Rule):
             "has made its checkpoint, or waits no more", tick - k["since"], self.where(pos)))
 
     def keeps(self, seconds, tick, pos, fw):
-        """The rule for one sample: whether the unit does nothing else for it."""
+        """Manage the wait for a checkpoint and any retreat to a safer place.
+        Return True when waiting or retreating takes the unit's turn.
+        Return False when the driver can act normally again."""
         s = self.s
         if (s.get("keeping") or {"since": tick})["since"] > tick:
             s.pop("keeping")                    # (the level was set back since)
@@ -199,7 +200,7 @@ class Checkpoint(Rule):
             self.end_keeping(tick, pos)         # (there is no better place, and a stand among them wins nothing)
             return False
         pend = s.get("pending")
-        if not (pend and tick < pend["t0"] + pend["n"] + 5) and s.get("retreat_path"):
+        if not (pend and tick < pend["t0"] + pend["n"] + PENDING_GRACE) and s.get("retreat_path"):
             s.pop("pending", None)
             self.retreat_step(tick, pos, fw)
         return True

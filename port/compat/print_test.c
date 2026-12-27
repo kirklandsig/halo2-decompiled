@@ -62,7 +62,9 @@ static int next_line(char *line)
 	}
 }
 
-/* _vsnprintf can fill the buffer without terminating it. */
+/* Write length bytes to standard output and return 1 if all are written.
+   Return 0 on a write error, a negative length or a length of TEXT_SIZE
+   or more. _vsnprintf can fill the buffer without terminating it. */
 static int write_text(const char *text, int length)
 {
 	if (length < 0 || length >= TEXT_SIZE)

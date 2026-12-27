@@ -1,13 +1,15 @@
 """port/winplay/player/sight.py: which enemies the unit can see, and which it may fight.
 
-The planner is asked, some times a second, which of the enemies near a line from the view reaches without a surface of the
-level's mesh in between. One that is hidden is not fought and keeps nobody from going back. In a stand for a squad's end
-the hunt can ask for a planned way to it."""
+read_sight() asks the planner which nearby enemies the level's surfaces hide from view.
+in_sight() also counts very close enemies at a similar height and recent sightings.
+An enemy that fails this check cannot prevent a retreat. The unit can still hunt it
+when a script waits for a squad to die."""
 
 import math
 
 from winplay.geometry import bearing, flat, off
 from winplay.player.common import LEVEL_FIGHT_LEAST, PLAN_WAIT
+from winplay.player.riding import OBJECT_BIPED
 
 FIGHT_HIGH = 1.6                # an enemy this much higher or lower stands on another floor, and is not fought
 FIGHT_SEEN, FIGHT_STEEP = 5.0, 1.5  # unless it is seen: then up to this much, and so many times its distance
@@ -32,7 +34,8 @@ class Sight:
 
     def enemy(self, o):
         """Whether the fight may take on the unit O by all but its height."""
-        return o["kind"] == 0 and not o["peace"] and (o["body"] >= LEVEL_FIGHT_LEAST or o["index"] in self.finish) and \
+        return o["kind"] == OBJECT_BIPED and not o["peace"] and \
+            (o["body"] >= LEVEL_FIGHT_LEAST or o["index"] in self.finish) and \
             not (o.get("rides") and o["distance"] > RIDER_NEAR) and \
             not self.let_be.get(o["index"], 0.0) > self.last_second
 
@@ -40,14 +43,14 @@ class Sight:
         """The units the fight may take on, on the unit's floor or seen from it, the nearest first."""
         return [o for o in self.others if self.enemy(o) and (abs(o["height"]) <= FIGHT_HIGH or self.seen_off_floor(o))]
 
-    def plain(self, o):
-        """Whether the planner said just now that the unit sees O."""
+    def seen_recently(self, o):
+        """Whether the planner saw O within SIGHT_KEPT seconds, even if a later check missed it."""
         got = self.sight.get(o["index"])
         return got is not None and self.last_second - got["seen"] <= SIGHT_KEPT
 
     def seen_off_floor(self, o):
         """Whether O, on another floor than the unit, is seen, and not so steeply that the view could not be brought to it."""
-        return self.plain(o) and abs(o["height"]) <= min(FIGHT_SEEN, FIGHT_STEEP * o["distance"])
+        return self.seen_recently(o) and abs(o["height"]) <= min(FIGHT_SEEN, FIGHT_STEEP * o["distance"])
 
     def in_sight(self, o):
         """Whether the enemy O counts as seen. One close by at nearly the same height always does.
@@ -57,8 +60,8 @@ class Sight:
         if o["distance"] <= SIGHT_NEAR and abs(o["height"]) <= SIGHT_LEVEL:
             return True
         if self.deck is not None and self.planner is not None and self.planner.problem is None:
-            return self.plain(o)
-        return got is None or got["sees"] or self.last_second - got["at"] > SIGHT_OLD or self.plain(o)
+            return self.seen_recently(o)
+        return got is None or got["sees"] or self.last_second - got["at"] > SIGHT_OLD or self.seen_recently(o)
 
     def read_sight(self, second, r):
         """The planner's last answer taken, and the next question asked."""

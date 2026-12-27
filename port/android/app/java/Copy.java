@@ -54,7 +54,9 @@ final class Copy {
             throw new IOException();
     }
 
-    // A process kill can fall between the two directory renames. Keep the
+    // Recover an interrupted game or map pack installation and return the game
+    // folder's path. The folder may not exist yet.
+    // Android can kill the process between two directory renames. Keep the
     // previous copy until its replacement and any inherited packs are in place.
     File installed() throws IOException {
         if (old.exists()) {

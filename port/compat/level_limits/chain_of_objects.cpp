@@ -23,7 +23,9 @@ long __fastcall object_get_damage_info(long object_index)
 	return 0;
 }
 
-/* Hits the innermost of so many objects. Returns how many are reached, from the outermost of them to that one. */
+/* Hits the innermost object and returns the number of objects the damage reaches. Skip the initial lookup
+   of the object that takes the hit. Return NONE if the visits do not run from the outermost object reached
+   back to the one that takes the hit. */
 static long reached_of(long count, dword flags)
 {
 	s_damage_event event;

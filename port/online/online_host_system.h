@@ -4,9 +4,10 @@
    network cards (online_host_cards.c); one part for each kind of
    host (online_host_posix.c, online_host_windows.c) carries the socket calls
    out and knows the host's error numbers, its interfaces and its random
-   source; the headset is voice_headset.c. Host code; besides those files only
-   their Windows test (online_windows_test.c) and the PC check
-   (port/runtime/windows/pc_check_network.c) include this.
+   source. The headset is in voice_headset.c. This is host code.
+   The two tests online_windows_test.c and network_cards_test.c also
+   include this header, as does the PC check
+   (port/runtime/windows/pc_check_network.c).
 
    The host's part defines these calls of online_host.h directly:
    open, connect, send and receive on a stream, the options, shutdown,
@@ -50,7 +51,8 @@ void port_voice_read_settings(void);
    the host's own two while it is on ---- */
 
 void port_net_lag_read_settings(void);
-/* also 1 while something that was kept under an earlier setting waits */
+/* Returns 1 if delay, jitter or loss is on or if any datagram is still
+   waiting under an earlier setting. Otherwise returns 0. */
 int port_net_lag_on(void);
 /* drops what is kept for a socket that is being closed */
 void port_net_lag_forget(int s);
@@ -78,8 +80,9 @@ void port_net_host_error_text(int detail, char *text, int size);
 /* closes the host's socket: 0, or -1 with the failure recorded */
 int port_net_host_close(int s);
 
-/* with choosing (a fresh socket that tries a base) the port must be this
-   socket's alone */
+/* Binds the socket to address. Returns 0 on success or -1 with the
+   failure recorded. Set choosing when a fresh socket tests a candidate
+   port base. In that case the socket must have the port to itself. */
 int port_net_host_bind(int s, const struct port_net_address *address, int choosing);
 
 /* a datagram with the port's header in front (online_host.h's
@@ -180,9 +183,12 @@ struct port_net_card_list
    of a list but its look. */
 const struct port_net_card_list *port_net_newest_cards(void);
 void port_net_ask_for_cards(struct port_net_card_list *list);
-/* the PC's own part of the machine's name, the same for the whole run: made of
-   the hardware addresses of its cards. The first list with a card in it brings
-   it, so that the game does not wait for these either; 0 before that */
+/* Returns the PC's part of the machine's name. It is 0 until the first
+   list with a card arrives and stays the same for the rest of the run.
+   The thread that gets the list also gets the hardware addresses so the
+   game need not wait for them separately. If their hashes add up to 0,
+   the port uses a random number or, if that fails, the process ID and
+   the clock. */
 unsigned long long port_net_hardware_sum(void);
 /* the address of the best card, 0 with it (4 bytes, network order), -1 with
    none; and the card that holds an address, or NULL */
@@ -221,10 +227,11 @@ static __inline int port_net_host_ipv4(const char *text, unsigned char *address)
 }
 
 #ifdef _WIN32
-/* for tests (online_windows_test.c): one of the socket library's calls this
-   host's part makes, by the library's name for it, handed to a stand-in of
-   the test's from now on; the pointer it had goes to was (when given). 1
-   when the call is one of them */
+/* Replaces a socket library function with call for subsequent calls
+   from this host code. online_windows_test.c supplies the library's
+   name for the function. If was is nonnull, it receives the previous
+   function pointer. Returns 1 on replacement or 0 if the library is
+   unavailable or this host code has no function by that name. */
 int port_net_host_stand_in(const char *name, void *call, void *was);
 #endif
 

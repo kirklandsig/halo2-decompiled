@@ -8,18 +8,11 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-/* calls itself until the stack is used up */
-static int port_test_deep(int n)
-{
-	volatile char frame[1024];
-	memset((char *)frame, n, sizeof(frame));
-	if (n > 1000000)
-		return 0;
-	return port_test_deep(n + 1) + frame[n & 1023];
-}
+#include "threadstack_test.h"
+
 void port_test_deep_stack(void)
 {
-	port_test_deep(1);
+	port_test_consume_stack(1);
 }
 void port_test_null_write(void)
 {
@@ -31,7 +24,7 @@ static void *port_test_thread(void *unused)
 	(void)unused;
 	write(2, "port test: thread ready\n", 24);
 	usleep(500000);
-	port_test_deep(1);
+	port_test_consume_stack(1);
 	return 0;
 }
 void port_test_thread_overflow(void)

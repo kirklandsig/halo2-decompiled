@@ -33,8 +33,11 @@ def levels_of(compiler, source):
 
 
 def playlist_name_lives(compiler, folder):
-    """Check that the widget copies the hopper name before its 32-byte buffer goes out of scope.
-    The bytes can survive on the stack, so check LLVM's lifetime marker directly."""
+    """Check that the widget copies the playlist name before its 32-byte buffer goes out of scope.
+    Treat the last indirect thiscall in bind_item_row as the widget's copy.
+    Return True if that call follows matchmaking_hopper_get_name and precedes
+    LLVM's marker for the end of the buffer's lifetime. Check the marker directly
+    because the bytes can survive on the stack."""
     command = compiler.command("src/settings_and_options_screens.cpp", folder, plain_floats=True)
     code = game_tests.run(command + ["-O2", "-S", "-emit-llvm", "-o", "-"]).stdout
     row = re.search(r"^define [^\n]*bind_item_row@c_playlist_saved_game_file_list.*?^}", code, re.M | re.S)

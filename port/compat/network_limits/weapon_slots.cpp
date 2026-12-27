@@ -7,7 +7,9 @@
 
 bool simulation_object_read_update(dword *, long, s_bitstream *, c_object_type_definition const *) { return true; }
 
-/* The fields up to the last bit, with the message's end behind them or right before that bit. */
+/* takes returns true if the game accepts the update and reads both weapon slots back unchanged.
+   The last bit says whether a camouflage update follows. If whole is true, the message ends just
+   after that bit. Otherwise it ends just before it. */
 enum { BEFORE_THE_WEAPONS = 3, BEHIND_THEM = 2 * k_unit_weapon_slot_count + 1, BYTES = 8 };
 static s_unit_entity_update update;
 

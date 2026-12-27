@@ -15,7 +15,6 @@
 #include "host_windows.h" /* the same calls on Windows */
 #else
 #define _GNU_SOURCE
-#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
@@ -27,6 +26,7 @@
 #endif
 
 #include "runtime.h"
+#include "host_player.h"
 #include "monotonic.h"
 #include "save_folders.h"
 
@@ -90,41 +90,56 @@ void port_save_end(void)
 
 /* ---- a save by its name ---- */
 
-/* the folder name of the save with that display name; 0 when none, -1
-   (errno set) when it may be one that could not be read: "none" would then
-   let a second save of the name be made. Should two folders hold the same
-   name (a player has just copied one there, or an unfinished save left two;
-   the next search gives the second another: save_names.c), the first in the
-   search's order (by folder name) is the one, whatever the host's order. */
-static int port_save_find(const char *host_root, const WCHAR *name, char *folder_name, size_t size)
+/* Whether the game can list a save in a folder of this name under ROOT. It asks for no other. */
+static int port_save_is_listed(const char *root, const char *folder_name)
 {
-	DIR *directory = opendir(host_root);
-	struct dirent *entry;
-	int found = 0, unread = 0;
-	if (!directory)
+	char directory[PORT_SAVE_DIRECTORY_KEPT + 1];
+	return folder_name[0] != '.' && port_save_directory(root, folder_name, directory, sizeof(directory)) == 0;
+}
+
+/* Finds a save by its display name: 1 with its folder in FOLDER_NAME, even if another name cannot be read; 0 where none has
+   it; or -1 with errno set where that cannot be told now, since the root or the name of the save in FOLDER_NAME (empty for
+   the root) cannot be read. With 0 in that case the game could make a second save of one name.
+   SKIP: a folder to pass over, or NULL.
+
+   A copied or unfinished save can leave two folders with the same display
+   name. Choose the first by folder name, regardless of the host's order.
+   The next start of the game tries to rename the second save (save_names.c). */
+static int port_save_find(const char *root, const char *host_root, const WCHAR *name, const char *skip, char *folder_name,
+	size_t size)
+{
+	char *const names = port_folder_names(host_root), unread[PORT_SAVE_DIRECTORY_KEPT + 1];
+	const char *entry;
+	int found = 0, fault = 0;
+	folder_name[0] = 0;
+	if (!names)
 		return -1;
-	while ((entry = readdir(directory)) != NULL)
+	for (entry = names; *entry; entry = port_next_name(entry))
 	{
 		char folder[PORT_PATH_SIZE + 256];
 		WCHAR stored[PORT_SAVE_NAME_LENGTH];
 		int named;
-		if (entry->d_name[0] == '.' || strlen(entry->d_name) >= size ||
-			(found && strcmp(entry->d_name, folder_name) >= 0))
+		if (!port_save_is_listed(root, entry) || (skip && strcmp(entry, skip) == 0) ||
+			(found && strcmp(entry, folder_name) >= 0))
 			continue;
-		snprintf(folder, sizeof(folder), "%s/%s", host_root, entry->d_name);
+		snprintf(folder, sizeof(folder), "%s/%s", host_root, entry);
 		named = port_save_name(folder, stored, PORT_SAVE_NAME_LENGTH);
 		if (named > 0 && port_save_same_name(stored, name))
 		{
-			strcpy(folder_name, entry->d_name);
+			snprintf(folder_name, size, "%s", entry);
 			found = 1;
 		}
-		else if (named < 0 && port_save_folder_named(entry->d_name))
-			unread = errno;
+		else if (named < 0)
+		{
+			fault = errno;
+			snprintf(unread, sizeof(unread), "%s", entry);
+		}
 	}
-	closedir(directory);
-	if (found || !unread)
+	free(names);
+	if (found || !fault)
 		return found;
-	errno = unread;
+	snprintf(folder_name, size, "%s", unread);
+	errno = fault;
 	return -1;
 }
 
@@ -153,7 +168,7 @@ static DWORD port_save_make(const char *host_root, const WCHAR *name, char *fold
 			return port_error_from_errno(errno, 1);
 	}
 	port_save_made_note(folder_name);
-	if (port_save_name_write(folder, PORT_SAVE_NAME_FILE, name) != 0)
+	if (port_save_file_make(folder, PORT_SAVE_NAME_FILE, name, port_save_name_length(name) * sizeof(WCHAR)) != 0)
 	{
 		/* a save without its name is none: nothing of it stays */
 		const int fault = errno;
@@ -179,7 +194,7 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 		return PORT_ERROR_INVALID_PARAMETER;
 	if (port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return ERROR_PATH_NOT_FOUND;
-	exists = port_save_find(host_root, name, folder_name, sizeof(folder_name));
+	exists = port_save_find(root, host_root, name, NULL, folder_name, sizeof(folder_name));
 	if (exists < 0)
 		return port_error_from_errno(errno, 1);
 	switch (creation_disposition)
@@ -208,7 +223,7 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 		if (result != ERROR_SUCCESS)
 			return result;
 	}
-	else if (port_save_folder_named(folder_name))
+	else
 	{
 		char folder[PORT_PATH_SIZE + 64];
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
@@ -217,6 +232,14 @@ static DWORD port_save_create(const char *root, const WCHAR *name, DWORD creatio
 	if (path && port_save_directory(root, folder_name, path, path_size) != 0)
 		return PORT_ERROR_INVALID_PARAMETER;
 	return ERROR_SUCCESS;
+}
+
+/* The new save that this thread could not make a moment ago: its name, or an empty one. */
+static __thread WCHAR port_save_not_made[PORT_SAVE_NAME_LENGTH];
+
+void port_save_not_made_forget(void)
+{
+	port_save_not_made[0] = 0;
 }
 
 PORT_EXPORT(XCreateSaveGame, "_XCreateSaveGame@24");
@@ -233,20 +256,49 @@ DWORD WINAPI port_XCreateSaveGame(const char *root, const WCHAR *name, DWORD cre
 		port_drive_fault(port_path_drive(root), errno, PORT_DRIVE_WRITE); /* the game gives no reason, or a wrong one */
 	port_save_end();
 	port_writing_end(1); /* its files come next */
+	port_save_not_made_forget();
+	if (result != ERROR_SUCCESS && creation_disposition == CREATE_NEW && name && port_save_name_length(name) < PORT_SAVE_NAME_LENGTH)
+		memcpy(port_save_not_made, name, (port_save_name_length(name) + 1) * sizeof(WCHAR));
 	return result;
+}
+
+/* Whether a delete of the save in FOLDER_NAME, which has this name, may go on. The game names no folder, so two cases
+   would cost the player another save than the one it means. It deletes a new save that it could not make, right after that
+   (saved_game_file_copy_finish): the one that has the name is an older one. And of two saves of one name it may mean
+   either. The player reads in the log why the save is still there. */
+static int port_save_delete_is_sure(const char *root, const char *host_root, const WCHAR *name, const char *folder_name,
+	int not_made)
+{
+	char other[64], line[512];
+	const int twin = not_made ? 0 : port_save_find(root, host_root, name, folder_name, other, sizeof(other));
+	if (!not_made && !twin)
+		return 1;
+	if (twin < 0)
+		snprintf(line, sizeof(line), "the game asked to delete a save by its name, and the name of the save in the folder %s "
+			"cannot be read now. It could be the same one, so nothing is deleted. Try it again when no other program uses that "
+			"folder.", *other ? other : "of all saves");
+	else
+		snprintf(line, sizeof(line), "%s", not_made ? "the game could not give a save its new name and asked to delete what has "
+			"that name. That is another save, so it stays, and the change is not saved. The next start of the game puts the "
+			"names right." : "the game asked to delete a save by its name, and another save has the same one. So both stay. The "
+			"next start of the game gives the second a number behind its name.");
+	port_host_player_note("port runtime: saves: ", line);
+	return 0;
 }
 
 PORT_EXPORT(XDeleteSaveGame, "_XDeleteSaveGame@8");
 void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 {
 	char host_root[PORT_PATH_SIZE], folder_name[64], folder[PORT_PATH_SIZE + 64];
+	const int not_made = name && *name && port_save_same_name(name, port_save_not_made);
 	int found, fault = 0;
+	port_save_not_made_forget();
 	if (!name || port_save_root(root, host_root, sizeof(host_root)) != 0)
 		return;
 	port_writing_begin(1);
 	port_save_begin(root);
-	found = port_save_find(host_root, name, folder_name, sizeof(folder_name));
-	if (found > 0)
+	found = port_save_find(root, host_root, name, NULL, folder_name, sizeof(folder_name));
+	if (found > 0 && port_save_delete_is_sure(root, host_root, name, folder_name, not_made))
 	{
 		snprintf(folder, sizeof(folder), "%s/%s", host_root, folder_name);
 		fault = port_save_put_away(folder);
@@ -261,58 +313,61 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 
 /* ---- all saves of a root ---- */
 
-/* At startup, sets aside room for a campaign when possible and removes bare save folders after a day.
+/* At startup, sets aside room for a campaign when possible, removes bare save folders after a day and gives each save a
+   name of its own.
    An interrupted save can leave a named folder that the game never lists, so the player cannot delete it.
    Only folders named with eight uppercase hex digits and without player data qualify (port_save_is_bare). */
 void port_saves_start(void)
 {
-	char host_root[PORT_PATH_SIZE];
-	DIR *directory;
-	struct dirent *entry;
+	char host_root[PORT_PATH_SIZE], *names;
+	const char *name;
 	port_save_begin("u:\\");
-	if (port_save_folder != -1 && port_save_root("u:\\", host_root, sizeof(host_root)) == 0 &&
-		(directory = opendir(host_root)) != NULL)
+	if (port_save_folder != -1 && port_save_root("u:\\", host_root, sizeof(host_root)) == 0)
 	{
 		port_save_room_keep(host_root);
-		while ((entry = readdir(directory)) != NULL)
+		names = port_folder_names(host_root);
+		for (name = names; names && *name; name = port_next_name(name))
 		{
 			char folder[PORT_PATH_SIZE + 64];
-			if (!port_save_folder_named(entry->d_name))
+			if (!port_save_folder_named(name))
 				continue;
-			snprintf(folder, sizeof(folder), "%s/%.8s", host_root, entry->d_name);
+			snprintf(folder, sizeof(folder), "%s/%.8s", host_root, name);
 			if (port_save_is_bare(folder))
-				port_save_remove(folder, PORT_SAVE_NAME_FILE);
+				port_save_delete(folder);
 		}
-		closedir(directory);
+		free(names);
+		port_save_search_start(host_root);
 	}
 	port_save_end();
 }
 
-unsigned long port_saves_count(const char *folder, uint64_t *bytes)
+long port_saves_count(const char *folder, uint64_t *bytes)
 {
-	DIR *directory = opendir(folder), *save;
-	struct dirent *entry, *file;
-	unsigned long count = 0;
+	char *const names = port_folder_names(folder);
+	const char *name, *file;
+	long count = 0;
 	*bytes = 0;
-	while (directory && (entry = readdir(directory)) != NULL)
+	if (!names)
+		return port_is_there(-1);
+	for (name = names; *name; name = port_next_name(name))
 	{
-		char path[PORT_PATH_SIZE + 64], file_path[PORT_PATH_SIZE + 64 + 256];
+		char path[PORT_PATH_SIZE + 64], file_path[PORT_PATH_SIZE + 64 + 256], *files;
 		struct stat status;
-		if (!port_save_folder_named(entry->d_name))
+		if (!port_save_folder_named(name))
 			continue;
-		snprintf(path, sizeof(path), "%s/%.8s", folder, entry->d_name);
-		if ((save = opendir(path)) == NULL)
+		snprintf(path, sizeof(path), "%s/%.8s", folder, name);
+		files = port_folder_names(path);
+		if (!files)
 			continue;
 		count++;
-		while ((file = readdir(save)) != NULL)
+		for (file = files; *file; file = port_next_name(file))
 		{
-			snprintf(file_path, sizeof(file_path), "%s/%s", path, file->d_name);
+			snprintf(file_path, sizeof(file_path), "%s/%s", path, file);
 			if (stat(file_path, &status) == 0 && S_ISREG(status.st_mode))
 				*bytes += (uint64_t)status.st_size;
 		}
-		closedir(save);
+		free(files);
 	}
-	if (directory)
-		closedir(directory);
+	free(names);
 	return count;
 }

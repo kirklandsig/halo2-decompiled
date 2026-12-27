@@ -1,6 +1,9 @@
 /* Format narrow and 16-bit text with Microsoft's argument and buffer
-   rules. Count all characters even after the buffer fills. An exact
-   fit has no terminator and only an overflow returns -1.
+   rules. Start at port_format. It counts all characters even after
+   the buffer fills. An exact fit has no terminator and only an
+   overflow returns -1.
+   On AArch64, port_values_fscanf also unpacks the game's destination
+   addresses for the host's fscanf.
    Part of msvc_runtime.c. */
 
 struct port_output {
@@ -42,7 +45,16 @@ static int port_has_flag(const struct port_spec *spec, char c)
 	return strchr(spec->flags, c) != NULL;
 }
 
-/* Zero padding follows the sign, even for infinity and NaN. */
+/* Append a flag once, leaving the next byte of the zeroed array as the terminator. */
+static void port_add_flag(struct port_spec *spec, int *count, char flag)
+{
+	if (*count < (int)sizeof(spec->flags) - 1 && !port_has_flag(spec, flag))
+		spec->flags[(*count)++] = flag;
+}
+
+/* Write the formatted floating-point number with padding to the
+   requested width. Zero padding follows the sign, even for infinity
+   and NaN. */
 static void port_put_float(struct port_output *out, const struct port_spec *spec, const char *text)
 {
 	int length = (int)strlen(text);
@@ -59,7 +71,8 @@ static void port_put_float(struct port_output *out, const struct port_spec *spec
 		port_pad(out, ' ', pad);
 }
 
-/* Build digits backwards. Precision sets the minimum digit count
+/* Write an integer with its sign or prefix and field padding.
+   Build the digits backward. Precision sets the minimum digit count
    and overrides zero padding. The sign or hex prefix precedes zeros. */
 static void port_put_integer(struct port_output *out, const struct port_spec *spec,
                              unsigned int conversion, unsigned long long magnitude, int negative)
@@ -223,8 +236,7 @@ static inline size_t port_read_spec(const void *format, int wide, size_t i, port
 		c = port_format_unit(format, wide, i);
 		if (c != '-' && c != '+' && c != ' ' && c != '#' && c != '0')
 			break;
-		if (flag_count < (int)sizeof(spec->flags) - 1 && !strchr(spec->flags, (int)c))
-			spec->flags[flag_count++] = (char)c;
+		port_add_flag(spec, &flag_count, (char)c);
 		i++;
 	}
 	if (port_format_unit(format, wide, i) == '*') {
@@ -232,8 +244,7 @@ static inline size_t port_read_spec(const void *format, int wide, size_t i, port
 		/* A negative width implies the '-' flag. Cap it before negating. */
 		if (spec->width < 0) {
 			spec->width = spec->width < -PORT_MOST_WIDTH ? PORT_MOST_WIDTH : -spec->width;
-			if (flag_count < (int)sizeof(spec->flags) - 1 && !strchr(spec->flags, '-'))
-				spec->flags[flag_count++] = '-';
+			port_add_flag(spec, &flag_count, '-');
 		}
 		spec->width = port_most_width(spec->width);
 		i++;
@@ -288,7 +299,8 @@ static void port_convert_character(struct port_output *out, struct port_spec *sp
 	}
 }
 
-/* d, i, o, u, x and X: 64 bits for I64 and ll, 16 for h, 32 for any other size */
+/* Read and write an integer argument for d, i, o, u, x or X.
+   Use 64 bits for I64 and ll, 16 for h and 32 for any other size. */
 static void port_convert_integer(struct port_output *out, struct port_spec *spec, port_values *arguments)
 {
 	const int is_signed = spec->conversion == 'd' || spec->conversion == 'i';

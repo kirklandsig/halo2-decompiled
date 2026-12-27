@@ -1,5 +1,6 @@
 /* Test the port's C runtime from a caller compiled like the game.
    msvc_runtime_test.py builds this program and checks the output.
+   Start at main for the choice of run and the list of ordinary tests.
    The ordinary run prints each failed check and returns a nonzero
    status if any fail. Text and sorting have separate test headers.
 
@@ -101,12 +102,12 @@ extern "C" size_t __cdecl port_operator_new_blocks(void);
    so port/compat's stdlib.h does not declare it */
 extern "C" char *__cdecl getenv(const char *name);
 
-/* The second mode: an object constructed in a pool (static storage here,
-   as the game's pools are blocks of its own) is released with delete, as
-   a class does whose deleting destructor reaches operator delete instead
-   of the pool's release. The runtime's operator delete must refuse the
-   address and stop the program; a return from it is the failure. The
-   object's address is printed first, to be found in the message. */
+/* Test that operator delete refuses an object in a pool and stops the
+   program. A return from operator delete means the test fails.
+   The game owns its pool storage. This test uses static storage and
+   calls delete to reproduce what happens when a class's destructor
+   calls operator delete instead of returning the object to the pool.
+   Print the address first so the driver can check it in the message. */
 static int delete_pool_object(void)
 {
 	static long pool[64];
@@ -215,7 +216,7 @@ __declspec(noinline) static float sum_of_vectors(__m128 const *vectors)
 }
 #endif
 
-/* the third mode: an __assume(0) reached with HALO2_PORT_ASSUME_STOP=1
+/* In assume-stop mode, an __assume(0) reached with HALO2_PORT_ASSUME_STOP=1
    must not return */
 static int reach_assume(void)
 {
@@ -358,8 +359,8 @@ struct global_object
 };
 static global_object the_global_object;
 
-/* The fifth mode. A structure of 6 bytes handed to a function that fills 16:
-   on the console the first 8 lie in the structure's own stack slots, here
+/* In stack-check mode a function writes 16 bytes to a 6-byte structure.
+   On the console the first 8 lie in the structure's own stack slots. Here
    the bytes after the 6 are the caller's frame. */
 struct stack_check_short
 {
@@ -429,18 +430,23 @@ __asm__(".pushsection .text\n"
 /* the control word of the x87 unit: the game's two calls */
 static void test_float_unit(void)
 {
-	unsigned int saved = _control87(0, 0);
-	int result = (int)_control87(0x9001f, 0x8001f);
-	CHECK((result & 0x8001f) == 0x8001f);
-	result = (int)_control87(0x9001f, 0xfffff);
-	CHECK(result == 0x9001f);
+	const unsigned ms_exceptions = 0x8001f, ms_control_mask = 0xfffff;
+	const unsigned ms_53_bits_masked = 0x10000 | ms_exceptions;
+	unsigned saved = _control87(0, 0);
+	unsigned result = _control87(ms_53_bits_masked, ms_exceptions);
+	CHECK((result & ms_exceptions) == ms_exceptions);
+	result = _control87(ms_53_bits_masked, ms_control_mask);
+	CHECK(result == ms_53_bits_masked);
 #if defined(__i386__)
-	CHECK((x87_control_word() & 0x1f3f) == 0x023f);
+	const unsigned x87_exceptions = 0x3f, x87_control_mask = 0x1f3f;
+	const unsigned x87_53_bits_masked = 0x200 | x87_exceptions;
+	const unsigned ms_divide_by_zero = 0x08;
+	CHECK((x87_control_word() & x87_control_mask) == x87_53_bits_masked);
 	x87_divide_by_zero();
-	CHECK(_clearfp() & 0x08);
+	CHECK(_clearfp() & ms_divide_by_zero);
 	CHECK(_clearfp() == 0);
 #endif
-	_control87(saved, 0xfffff);
+	_control87(saved, ms_control_mask);
 }
 
 static void test_compiler_support(void)
@@ -520,7 +526,7 @@ static void test_many_blocks(void)
    it again each time new hands it out would grow the table without limit. */
 static void test_blocks_freed_past_delete(void)
 {
-	size_t before = port_operator_new_blocks(), kinds = 0;
+	size_t before = port_operator_new_blocks(), distinct_addresses = 0;
 	for (long i = 0; i < 2000; i++) {
 		long k = 0;
 		many[i] = new constructed;
@@ -530,10 +536,10 @@ static void test_blocks_freed_past_delete(void)
 		}
 		while (k < i && many[k] != many[i])
 			k++;
-		kinds += k == i;
+		distinct_addresses += k == i;
 		free(many[i]);
 	}
-	CHECK(port_operator_new_blocks() - before == kinds);
+	CHECK(port_operator_new_blocks() - before == distinct_addresses);
 }
 #endif
 

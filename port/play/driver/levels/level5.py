@@ -157,9 +157,11 @@ ARMS.update(dict.fromkeys((2105, 2076), ((((1023.8, 698.2, -7.17),), (1022.5, 10
 ARMS.update(dict.fromkeys((2089, 2066), ((((1021.8, 664.0, -7.17),), (1021.0, 1024.6, 656.0, 672.0)),)))
 # Run through the yard after volume 23 with both weapons dry or after three retreats.
 # In the hall before volume 29, run to the east wall's niche even with ammunition. The galleries are out of reach.
+# The same on the way to volume 23, which marksmen and the walking platform look down on.
 RUSH_DRY = (2024, 2025, 2039)
 TURNED_BACK = RUSH_DRY
-RUSH = {2024: 60.0, 2025: 60.0, 2039: 60.0, 2041: 32.0, 2029: 45.0}
+RUSH = {2023: 70.0, 2024: 60.0, 2025: 60.0, 2039: 60.0, 2041: 32.0, 2029: 45.0}
+FIGHT_FOR = (2024,)                         # the run to volume 23 ends at the yard, which is fought for with rounds in hand
 NO_BACK = (2041, 2029, 2032)                # where nobody turns back to rest: it would be through that hall
 # where the unit stands in cover during a wait: the niche's north end, behind its wall's edge and a crate
 SHELTER = {2032: ((986.9, 713.0, -18.37), (987.45, 714.5, -18.37))}
@@ -175,15 +177,19 @@ AMBUSH = {"aboard5": (1072.0, 1077.7, 637.0, 642.0, -7.9, -6.4)}
 
 
 def door2061(driver):
-    """The doors before volume 61: script 298 unlocks them once 287 has set global 33, some time after 291 has seen
-    the unit in 31 and 33."""
+    """Check whether the unit can proceed through the doors before volume 61.
+    The first result is True if global 33 is set or unread. Goals.hold then ends the wait for this goal.
+    Script 298 unlocks the doors when script 287 sets global 33, some time after script 291
+    sees the unit in volumes 31 and 33."""
     told = driver.script_global(33)
     return told is None or bool(told), 6000, "global 33 not set, the doors shut (%d of at most %d ticks)", 600
 
 
 def door2032(driver):
-    """The door behind volume 29: script 299 opens it once 301 has set global 26, when the hall's two groups are dead or
-    after some 7,000 ticks."""
+    """Check whether the unit can proceed through the door behind volume 29.
+    The first result is True if global 26 is set or unread. Goals.hold then ends the wait for this goal.
+    Script 299 opens the door when script 301 sets global 26. That happens when both groups in the hall
+    are dead or after about 7,000 ticks."""
     told = driver.script_global(26)
     return told is None or bool(told), 9000, "global 26 not set, the door shut (%d of at most %d ticks)", 600
 
@@ -205,7 +211,8 @@ class Level5:
         return "after the fourth (tick %d before)" % last_tick if over else None
 
     def goal5(self, seconds, tick, reads, pos, fw, goal):
-        """The goals of this level that are no walk into a volume: the platform's last place, and the fight on it."""
+        """Wait for the platform to stop, then board it and fight its crew.
+        Return True for either platform goal, even while waiting. Return False for other goals."""
         if goal == "platform5":
             if self.script_global(18):
                 self.passed(seconds, tick, pos, "global 18 set: the platform has come to its last place")

@@ -9,7 +9,7 @@
 #include "../../../src/animation_node_sampling.cpp"
 #include "../network_limits/limits.h"
 
-enum { NODES = 40, CODEC = 2, PACKED = 16, FLAGS = (NODES + 31) / 32 * 4 };
+enum { NODES = 40, UNCOMPRESSED_ANIMATED_CODEC = 2, PACKED = 16, FLAGS = NODE_FLAGS_SIZE(NODES) };
 
 s_animation_output *g_animation_decode_output;
 long g_animation_rotation_channel_index, g_animation_translation_channel_index, g_animation_scale_channel_index;
@@ -30,7 +30,7 @@ void animation_codec_uncompressed_scale_sample() { g_animation_decode_output->sc
 
 static s_animation animation;
 static s_animation_data_sizes sizes;
-static byte packed[PACKED + 3 * FLAGS];
+static byte packed[PACKED + k_animation_component_count * FLAGS];
 
 s_animation *animation_graph_resolve_and_request(s_graph_tag *, c_animation_in_graph) { return &animation; }
 void animation_graph_get_codec_input(s_animation_data *data, s_graph_tag *, c_animation_in_graph)
@@ -76,8 +76,8 @@ static bool aims(byte type, real share, bool other_body)
 
 static void port_test(void)
 {
-	packed[0] = CODEC;
-	memset(packed + PACKED, 0xff, 3 * FLAGS);
+	packed[0] = UNCOMPRESSED_ANIMATED_CODEC;
+	memset(packed + PACKED, 0xff, k_animation_component_count * FLAGS);
 	memset(every_node, 0xff, FLAGS);
 	for (long i = 0; i < NODES; i++)
 		other_numbers[i] = (short)(NODES - 1 - i);

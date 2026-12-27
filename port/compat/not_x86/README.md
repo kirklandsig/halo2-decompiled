@@ -51,8 +51,8 @@ game data.
 | | Step | What it shows | First look when it fails |
 | --- | --- | --- | --- |
 | 1 | `python3 port/compat/x86_in_c_test.py --arm` | that every number is the PC's: the 19 groups of C bodies that stand for the game's blocks, and 125 comparisons of vector calls, a million inputs each at two optimisation levels, by a sum of all answers | the sums' names: each is one body or one call. A difference in "not a number" alone is ARM's other sign for a result there is none of |
-| 2 | `python3 port/compat/float_unit_test.py --arm` | that a float is rounded where the console rounds it: 162 patterns on both kinds of ARM, held against checksums of what the console's compiler makes of them | the pattern's name, then what `console_floats.py` makes of its text |
-| 3 | `python3 port/probe.py --compiler clang --target arm --objects` | that all 1,872 game files compile and keep Microsoft's sizes | the first error of the file, by kind |
+| 2 | `python3 port/compat/float_unit_test.py --arm` | that a float is rounded where the console rounds it: small functions on both kinds of ARM, held against checksums of what the console's code makes of them | the pattern's name, then what `console_floats.py` makes of its text |
+| 3 | `python3 port/probe.py --compiler clang --target arm --objects` | that every file of the game compiles and keeps Microsoft's sizes | the first error of the file, by kind |
 | 4 | `python3 port/compat/not_x86/same_answers.py --kinds arm` | that the game's own functions answer as on a PC, each by itself ([more](docs/same_answers.md)) | `--show NAME TRIAL` for a function in the list `differ-arm.tsv` |
 | 5 | `python3 port/runtime/arm_test.py` | that a game object and the port's C code agree on how to call each other: numbers, 64-bit numbers, structures, text, threads, files | a family at a time, beginning with `clock_threads` and `files` |
 | 6 | `python3 port/link.py --compiler clang --game-opt 2 --port-opt 3 --tag TAG`, then `python3 port/compat/not_x86/link_arm.py --pc TAG` | that nothing is missing | `build/port/arm/link.log`: a name with an x86 convention's letters or `@N` belongs to a port file that does not take its names from `symbol_names.h` |
@@ -70,11 +70,14 @@ The emulator is slow: the first level begins some minutes after the start. Draw 
 (`HALO2_PORT_DRAW_FRAMES=20s`) and leave 35 seconds between two presses in the menus. With every frame drawn no press
 meets its screen.
 
-The level's state is the PC's. When a run on a PC and one on 64-bit ARM, with one script, are compared tick by tick ([Two
-builds compared](../../checks/docs/two_builds.md)), the random seed, the objects and their places are equal in every one.
-Lights, effects, particles, trails and sounds differ, as they do between two runs of one PC program. The actors' records
-part early in the level, as they do between two PC programs optimized at different levels; which field it is has not been
-looked for.
+The state of a level is the PC's. When a run on a PC and one on 64-bit ARM, with one script, are compared tick by tick ([Two
+builds compared](../../checks/docs/two_builds.md)), the random seed, the objects and their places are equal in every one:
+through the first 400 ticks of all 15 levels of the campaign, with a player who walks, turns and shoots. These differ:
+
+- lights, effects, particles, trails and sounds, as they do between two runs of one PC program;
+- a few bytes in the records of actors and of the places they fire from, for the same reason: a place on a path has two
+  bytes behind its first number that the game never sets or reads;
+- antennas and the surfaces of liquids. Only a drawn picture moves them, and the emulator draws fewer.
 
 ## What is surprising here
 
@@ -87,8 +90,10 @@ looked for.
 
 ## Not done
 
-- A network game between an ARM build and a PC. Their sums now agree to the last digit, but nobody
-  has tried it.
+- A network game between an ARM device and a PC. In the emulator the 64-bit program has played whole games with a PC's on one
+  computer, as host and as guest, and both ended with the same scores. [The test](../../online/docs/tests.md#the-full-house-test)
+  has no setting for an ARM copy; its program was linked by hand.
+- A level on ARM from its start to its end.
 - A real 32-bit ARM processor. On 32-bit ARM the vertex programs run as plain loops, and the software path draws four
   pixels at once, not eight.
 - The second view of the graphics memory lies at 0xf3145000. A 32-bit kernel gives a program nothing above about

@@ -258,7 +258,9 @@ void port_system_size(unsigned *width, unsigned *height);
 void port_system_size_came(uintptr_t kind);
 void port_system_display_changed(void);
 void port_system_density_came(const struct port_system_rect *to);
-/* the window without its frame over the whole of its display, or as it was before that */
+/* Enter full screen without a frame or restore the previous window.
+   Return 0 if entering full screen requires window or display bounds that
+   we cannot get. Return 1 otherwise, even if the requested mode is already on. */
 int port_system_fullscreen_here(int on);
 /* after the messages: full screen kept over its display, or a size asked for again that the system cut */
 void port_system_place_turn(void);

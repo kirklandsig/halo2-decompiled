@@ -25,10 +25,10 @@ def parser(summary):
     ap.add_argument("--pace", type=float, help="play copies of the scripts (under build/menus/scripts/) with every "
                     "wait times FACTOR (%g to 1), for a game that keeps its own pace: with --draw-frames (README)"
                     % PACE_LEAST)
-    ap.add_argument("--ready", type=float, metavar="SECONDS", help="make each step from here, a press once the screen "
-                    "and row its comment names are up (waiting up to SECONDS, %g to %g) and as a tap, the copies of a "
-                    "game on one clock that stands still meanwhile, and end the run after the last step: for a "
-                    "machine so loaded that presses come too early (README)" % (READY_LEAST, READY_MOST))
+    ap.add_argument("--ready", type=float, metavar="SECONDS", help="Wait up to SECONDS (%g to %g) for the screen and "
+                    "row named in each press's comment. Pause the clock shared by all copies of the game during the "
+                    "wait. Send the press as a tap. End the run after the group's last step. Use this on a busy "
+                    "machine where presses come too early (README)." % (READY_LEAST, READY_MOST))
     ap.add_argument("--draw-frames", metavar="N|SECONDSs", help="have the graphics device draw one frame in N, or one "
                     "every so many seconds (1s): the game plays every frame, and a loaded machine keeps its pace")
     ap.add_argument("--times", action="store_true", help="count the frames from each press to its finished screen, and "

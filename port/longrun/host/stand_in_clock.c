@@ -50,7 +50,8 @@ static int (*own_wait)(pthread_cond_t *, pthread_mutex_t *, const struct timespe
 static int (*own_clockwait)(pthread_cond_t *, pthread_mutex_t *, clockid_t, const struct timespec *);
 static int (*own_clocklock)(pthread_mutex_t *, clockid_t, const struct timespec *);
 
-/* also called by whoever comes before the constructors have run */
+/* Find the C library's clock and wait functions.
+   The wrappers also call this directly if they run before the constructor. */
 __attribute__((constructor)) static void start(void)
 {
 	*(void **)&own_read = dlsym(RTLD_NEXT, NAME_READ);

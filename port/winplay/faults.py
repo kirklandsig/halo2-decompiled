@@ -30,8 +30,19 @@ EXCEPTIONS = {"c0000005": "an access violation", "c000001d": "an illegal instruc
               "c000013a": "the console's interrupt"}
 IMAGE_MOST = 0x4000000          # an address this far over the image's base is none of its
 FUNCTION_MOST = 0x100000        # and one this far over the name before it is in no function
+# Byte offsets from the start of the file, the PE signature and the optional header.
+PE_OFFSET = 0x3c
+PE_SIGNATURE = b"PE\0\0"
+PE_SECTION_COUNT, PE_OPTIONAL_SIZE, PE_OPTIONAL_HEADER = 6, 20, 24
+PE_IMAGE_BASE, PE_IMAGE_SIZE = 28, 56
+# A section's virtual size, address, file size and file offset are four consecutive 32-bit fields.
+SECTION_SIZE, SECTION_VIRTUAL_SIZE, SECTION_FLAGS = 40, 8, 36
 CODE_FLAGS = 0x20000020         # a section of the image that holds code
+DIRECT_CALL, DIRECT_CALL_BYTES = 0xe8, 5
+# For x86 opcode FF, bits 3 to 5 of the ModR/M byte select the operation.
+INDIRECT_OPCODE, MODRM_OPERATION_MASK, INDIRECT_CALL = 0xff, 0x38, 2 << 3
 CALL_LENGTHS = (2, 3, 4, 6, 7)  # the bytes of an indirect call
+CALL_BYTES_MAX = max(DIRECT_CALL_BYTES, *CALL_LENGTHS)
 
 
 class ErrorReader:
@@ -122,21 +133,23 @@ class ImageCode:
         try:
             with open(image, "rb") as f:
                 data = f.read()
-            pe, = struct.unpack_from("<I", data, 0x3c)
-            if data[pe:pe + 4] != b"PE\0\0":
+            pe, = struct.unpack_from("<I", data, PE_OFFSET)
+            if not data.startswith(PE_SIGNATURE, pe):
                 return
-            count, = struct.unpack_from("<H", data, pe + 6)
-            optional, = struct.unpack_from("<H", data, pe + 20)
-            self.base, = struct.unpack_from("<I", data, pe + 24 + 28)
+            count, = struct.unpack_from("<H", data, pe + PE_SECTION_COUNT)
+            optional_size, = struct.unpack_from("<H", data, pe + PE_OPTIONAL_SIZE)
+            optional = pe + PE_OPTIONAL_HEADER
+            self.base, = struct.unpack_from("<I", data, optional + PE_IMAGE_BASE)
             for i in range(count):
-                size, start, filed, at = struct.unpack_from("<IIII", data, pe + 24 + optional + 40 * i + 8)
-                flags, = struct.unpack_from("<I", data, pe + 24 + optional + 40 * i + 36)
+                section = optional + optional_size + SECTION_SIZE * i
+                size, start, filed, at = struct.unpack_from("<IIII", data, section + SECTION_VIRTUAL_SIZE)
+                flags, = struct.unpack_from("<I", data, section + SECTION_FLAGS)
                 self.sections.append((start, min(size or filed, filed), at, max(size, filed), bool(flags & CODE_FLAGS)))
             self.data = data
         except (OSError, struct.error):
             self.sections = []
 
-    def before(self, address, count=7):
+    def before(self, address, count=CALL_BYTES_MAX):
         """The code before ADDRESS."""
         at = address - self.base
         for start, size, place, _, code in self.sections:
@@ -149,14 +162,18 @@ class ImageCode:
         at = address - self.base
         if any(start <= at < start + memory and not code for start, _, _, memory, code in self.sections):
             return False
-        b = self.before(address)
-        if len(b) < 7:
+        code = self.before(address)
+        if len(code) < CALL_BYTES_MAX:
             return None
-        return b[-5] == 0xe8 or any(b[-n] == 0xff and (b[-n + 1] >> 3) & 7 == 2 for n in CALL_LENGTHS)
+        if code[-DIRECT_CALL_BYTES] == DIRECT_CALL:
+            return True
+        return any(code[-n] == INDIRECT_OPCODE and (code[1 - n] & MODRM_OPERATION_MASK) == INDIRECT_CALL
+                   for n in CALL_LENGTHS)
 
 
 def crash_stop(c, places, code):
-    """The stop of a crash line, C its match: the faulting place, and the callers among the stack's words."""
+    """Return the crash details, fault location and possible callers from the crash line matched by C.
+    Keep a possible return address unless the image's code rules it out."""
     base, at = int(c.group(3), 16), int(c.group(2), 16)
     own = [int(w, 16) - base + IMAGE_BASE for w in (c.group(6) or "").split() if 0 <= int(w, 16) - base < IMAGE_MOST]
     callers = [a for a in own if code is None or code.after_call(a) is not False]
@@ -171,8 +188,10 @@ def crash_stop(c, places, code):
 
 
 def find_stop(status, outs, errs, places, seconds, harness_stop=None, code=None, record=None):
-    """Where a run stopped: a crash, a missing function, the time limit, or its exit status. HARNESS_STOP: why it was stopped
-    from here; RECORD: the host's record of the fault (fault_record.py)."""
+    """Return the reason the run stopped and its exit status.
+    Check for a crash, a missing function, a stop requested by the harness and the time limit, in that order.
+    Otherwise report the exit itself. HARNESS_STOP gives the harness's reason for stopping the run.
+    Include the host's fault record from fault_record.py if RECORD is supplied."""
     both = outs + "\n" + errs
     stop = {"status": status, "started": STARTED_TEXT in both}
     crash, missing = CRASH_RE.search(both), MISSING_RE.search(both)

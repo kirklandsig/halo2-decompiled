@@ -18,16 +18,17 @@ class BlockedSaves:
         yield from self.begin(kept)
         yield from self.some_level(kept)
         yield from self.quit_campaign()                 # a whole save, with room for it
-        kept.place = self.progress.out and (self.level, self.progress.out[1])
+        pending_resume = self.progress.pending_resume
+        kept.place = pending_resume and (self.level, pending_resume[1])
         self.note("KEPT with room: %s" % (kept.place,))
         yield from self.some_level(kept)
         before, _ = saves(self.run.drives)
         self.run.block(True)
         self.note("the folder is %s from here" % BLOCKED[self.run.case])
         yield from self.quit_blocked()
-        if self.run.case in ("folder-no-new", "folder-marked") and self.progress.out:
+        if self.run.case in ("folder-no-new", "folder-marked") and self.progress.pending_resume:
             # The existing save can be written over, and the runtime takes a mark off the files it writes.
-            kept.place = self.level, self.progress.out[1]
+            kept.place = self.level, self.progress.pending_resume[1]
         self.run.told.append("left with the folder %s: the game shows %s" % (BLOCKED[self.run.case], self.game.seen()))
         self.stop("after the save in the blocked folder")
         yield from self.settings_blocked()
@@ -39,12 +40,16 @@ class BlockedSaves:
         yield from self.after_blocked(kept)
         yield from self.close_the_window()
 
-    def some_level(self, kept):
-        """A level, played for some seconds."""
-        yield from self.to_level(kept)
+    def play_level(self):
+        """Wait for play to start, skip scenes and walk for twelve seconds without firing."""
         yield from self.in_level()
         yield from self.played()
         yield from self.walk(12, [1], fire=False)
+
+    def some_level(self, kept):
+        """A level, played for some seconds."""
+        yield from self.to_level(kept)
+        yield from self.play_level()
 
     def settings_blocked(self):
         """Change the look speed while the folder restrictions apply and record what the game shows."""
@@ -74,7 +79,7 @@ class BlockedSaves:
     def goes_on(self):
         """The campaign gone on with: (map, tick) it begins at, or None."""
         # Let judge_folder or judge_found check the resumed position against the last complete save.
-        self.progress.out = None
+        self.progress.pending_resume = None
         yield from self.main_row(0, screens.CAMPAIGN_OPTIONS)
         yield from self.row(0)
         self.tap("a-button")
@@ -88,15 +93,13 @@ class BlockedSaves:
         yield from self.begin(kept)
         if kept.place:
             yield from self.goes_on_at(kept.place)
-            yield from self.in_level()
-            yield from self.played()
-            yield from self.walk(12, [1], fire=False)
+            yield from self.play_level()
         else:
             yield from self.some_level(kept)
         if moment is None:
             yield from self.wait(left_too_young(self.run.drives, time.time()))
             yield from self.quit_campaign()
-            kept.place = self.level, self.progress.out[1]
+            kept.place = self.level, self.progress.pending_resume[1]
             return (yield from self.close_the_window())
         kept.before, _ = saves(self.run.drives)
         kept.newer = self.place_of()

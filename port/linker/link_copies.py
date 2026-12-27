@@ -68,7 +68,8 @@ class Copy(collections.namedtuple("Copy", "source path record renames weak local
             return False
 
     def make(self, tool):
-        """Has objcopy make it; returns whether it is there."""
+        """Make the copy with objcopy. Return True if the command succeeds and the copy exists.
+        Only then write the record for reuse."""
         self.record.unlink(missing_ok=True)
         self.path.unlink(missing_ok=True)
         words = ["--weaken-symbol=" + name for name in self.weak] + ["--localize-symbol=" + name for name in self.local]

@@ -1,14 +1,17 @@
 /* port/graphics/host/vulkan_watch_submit.c: the Vulkan watch checks command buffers and fences
-   and tracks which submissions have finished. submission_recorded is the number being recorded.
-   Numbers above submission_finished and below submission_recorded are still in flight. */
+   and tracks which submissions have finished. Start at vkQueueSubmit to see how the watch
+   checks and numbers a submission. A successful fence check or wait tells the watch which
+   submissions have finished. WATCH_LAZY delays sending submissions to the driver.
+   submission_recorded is the number being recorded. Numbers above submission_finished
+   and below submission_recorded are still in flight. */
 
 #include "vulkan_watch.h"
 
 enum
 {
 	NOT_READY = 1,                       /* VK_NOT_READY: a fence whose work is not over */
-	REFUSED = -3,                        /* VK_ERROR_INITIALIZATION_FAILED: the answer to a call that does not go on */
 	BEGUN = 1, ENDED = 2,                /* a command buffer's state (its flags) */
+	SUBMISSION_BUFFERS = 2,
 	HELD_BACK_MOST = 16, ASKED_MOST = 40 /* WATCH_LAZY: so many submissions, and so many questions after their fences */
 };
 
@@ -59,7 +62,7 @@ void leave_commands(void)
 static struct
 {
 	VkQueue queue;
-	VkCommandBuffer commands[2];
+	VkCommandBuffer commands[SUBMISSION_BUFFERS];
 	uint32_t count;
 	VkFence fence;
 } held_back[HELD_BACK_MOST];
@@ -123,9 +126,9 @@ static int submission_refused(uint32_t n, VkSubmitInfo const *s, VkFence fence)
 	uint32_t const buffers = n ? s->commandBufferCount : 0;
 	uint32_t k;
 	int refused = !check_there(FENCE, fence, "a submission");
-	if (n > 1 || buffers > 2 || (n && !buffers))
+	if (n > 1 || buffers > SUBMISSION_BUFFERS || (n && !buffers))
 		report("a submission of no command buffer or of more than two (not followed)");
-	for (k = 0; k < buffers && k < 2; k++)
+	for (k = 0; k < buffers && k < SUBMISSION_BUFFERS; k++)
 	{
 		struct object *o;
 		if (!check_there(COMMANDS, (uintptr_t)s->pCommandBuffers[k], "a submission"))
@@ -164,7 +167,7 @@ static void submission_out(uint32_t n, VkSubmitInfo const *s, VkFence fence)
 		/* With no new work, the fence covers everything submitted so far. */
 		o->submission = n ? submission_recorded : submission_recorded - 1;
 	}
-	for (k = 0; k < buffers && k < 2; k++)
+	for (k = 0; k < buffers && k < SUBMISSION_BUFFERS; k++)
 	{
 		o = object_find(COMMANDS, (uintptr_t)s->pCommandBuffers[k]);
 		o->pending = 1;
@@ -185,7 +188,7 @@ static void submission_hold_back(VkQueue q, uint32_t n, VkSubmitInfo const *s, V
 	if (held_back_count == HELD_BACK_MOST)
 		submissions_let_go();
 	held_back[held_back_count].queue = q;
-	for (k = 0; k < buffers && k < 2; k++)
+	for (k = 0; k < buffers && k < SUBMISSION_BUFFERS; k++)
 		held_back[held_back_count].commands[k] = s->pCommandBuffers[k];
 	held_back[held_back_count].count = k;
 	held_back[held_back_count++].fence = fence;
@@ -264,17 +267,26 @@ EXPORT void vkDestroyFence(VkDevice d, VkFence f, const void *a)
 	real_vkDestroyFence(d, f, a);
 }
 
+/* Return 0 at the first missing fence and report the operation. The caller holds watch_lock. */
+static int check_fences(uint32_t n, const VkFence *f, char const *operation)
+{
+	uint32_t i;
+	for (i = 0; i < n; i++)
+		if (!check_there(FENCE, f[i], operation))
+			return 0;
+	return 1;
+}
+
 EXPORT VkResult vkResetFences(VkDevice d, uint32_t n, const VkFence *f)
 {
 	uint32_t i;
 	FAIL_IF_ASKED(vkResetFences);
 	pthread_mutex_lock(&watch_lock);
-	for (i = 0; i < n; i++)
-		if (!check_there(FENCE, f[i], "a fence taken back"))
-		{
-			pthread_mutex_unlock(&watch_lock);
-			return REFUSED;
-		}
+	if (!check_fences(n, f, "a fence taken back"))
+	{
+		pthread_mutex_unlock(&watch_lock);
+		return REFUSED;
+	}
 	for (i = 0; i < n; i++)
 	{
 		struct object *o = object_find(FENCE, f[i]);
@@ -305,12 +317,11 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 		return VK_TIMEOUT;
 	}
 	pthread_mutex_lock(&watch_lock);
-	for (i = 0; i < n; i++)
-		if (!check_there(FENCE, f[i], "a wait"))
-		{
-			pthread_mutex_unlock(&watch_lock);
-			return REFUSED;
-		}
+	if (!check_fences(n, f, "a wait"))
+	{
+		pthread_mutex_unlock(&watch_lock);
+		return REFUSED;
+	}
 	pthread_mutex_unlock(&watch_lock);
 	call_slow("vkWaitForFences");
 	pthread_mutex_lock(&watch_lock);
@@ -379,7 +390,7 @@ EXPORT void vkDestroyCommandPool(VkDevice d, VkCommandPool p, const void *a)
 	/* its command buffers go with it, and what was being recorded in them was never given */
 	submissions_end(submission_recorded);
 	submission_recorded++;
-	for (i = 0; i < 65536; i++)
+	for (i = 0; i < OBJECT_BUCKETS; i++)
 		for (o = object_table[i]; o; o = next)
 		{
 			next = o->next;

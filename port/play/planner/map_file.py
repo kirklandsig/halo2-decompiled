@@ -8,23 +8,45 @@ import struct
 import menu_fight
 from driver.watches import BOX_FIELDS, VOLUME_SIZE, box_spec
 
-# the map file's header (include/map_tags_and_load_progress.h, s_cache_header): where the tags are in the file, the size
+# A tag is a data record such as a model or a collision shape. The map file's header
+# (include/map_tags_and_load_progress.h, s_cache_header) gives the location of the tags, the size
 # of their two parts, and the size of the memory they are read into, the second part at its end
 TAG_PLACE = 0x10
 TAGS_HEADER = 0x20      # the tags' own header; its first word points just past it
 INSTANCE = 16           # a tag's entry: its group, its number, its address, its size
+INSTANCE_ADDRESS = 8
+LIST_COUNT_LIMIT = 100000      # reject counts at or above this value
 # the scenario's lists (count, address): the machines, their types, the trigger volumes, the structures
 # (src/scenario_structure_change.cpp), and the sizes of an entry of each
 MACHINES, MACHINE_SIZE, TYPES, TYPE_SIZE = 0xa8, 0x48, 0xb0, 0x28
+TYPE_TAG_INDEX = 4
 WEAPONS, WEAPON_SIZE = 0x90, 0x54       # (a placed one begins as a machine does: type, script object, flags, place)
 VOLUMES = 0x108
 STRUCTURES, STRUCTURE_SIZE = 0x210, 0x44
+# Placement fields shared by machines and weapons (include/scenario_object_placement.h).
+OBJECT_POSITION, OBJECT_YAW = 0x08, 0x14
+STRUCTURE_MASK, ORIGIN_STRUCTURE, STRUCTURE_POLICY = 0x26, 0x2c, 0x30
+USE_STRUCTURE_MASK, ALL_STRUCTURES = 2, 0xffff
+# A machine adds power and position groups, device flags and its own flags (src/devices.cpp,
+# src/machine_object_type.cpp). The two flag words use the same bit for different purposes.
+DEVICE_GROUPS, DEVICE_FLAGS, MACHINE_FLAGS = 0x34, 0x38, 0x3c
+DEVICE_INITIALLY_OPEN, MACHINE_NOT_AUTOMATIC = 1, 1
 # a model's nodes: each one's parent, place and turn at rest (src/object_transforms.cpp reads the parents there)
 NODES, NODE_SIZE = 0x78, 0x5c
+# Bytes to search for the machine's model reference and the model's collision reference.
+MACHINE_MODEL_SPAN, MODEL_COLLISION_SPAN = 0xc0, 0x100
+COLLISION_REGIONS, REGION_SIZE, MESH_SIZE = 0x1c, 0xc, 0x44
+REGION_VARIANTS, VARIANT_MESHES, MESH_POLYGONS = 4, 4, 4
 
 
 class MapFile:
-    """A map file read as the game's memory: its tags at their own addresses, and one structure at its own."""
+    """Read map data by the addresses the game uses in memory.
+    at reads a file offset. bytes translates a game address to a file offset using the two tag sections
+    and the current structure. Calling structure replaces the previous structure's mapping."""
+
+    def instance_entry(self, index):
+        """Locate the tag's table entry by the low 16 bits of its index."""
+        return self.instances + (index & 0xffff) * INSTANCE
 
     def __init__(self, path):
         self.file = open(path, "rb", buffering=0)
@@ -32,7 +54,7 @@ class MapFile:
         self.base = struct.unpack("<I", self.at(place, 4))[0] - TAGS_HEADER
         self.parts = [(self.base, first, place), (self.base + whole - second, second, place + first)]
         _, _, self.instances, scenario = struct.unpack("<IiIi", self.bytes(self.base, 16))
-        self.scenario = self.word(self.instances + (scenario & 0xffff) * INSTANCE + 8)
+        self.scenario = self.word(self.instance_entry(scenario) + INSTANCE_ADDRESS)
         self.symbols = {}
 
     def close(self):
@@ -62,7 +84,7 @@ class MapFile:
     def list(self, address):
         """(count, address) of a list, (0, 0) for none."""
         n, a = self.get(address, "<iI") or (0, 0)
-        return (n, a) if 0 < n < 100000 else (0, 0)
+        return (n, a) if 0 < n < LIST_COUNT_LIMIT else (0, 0)
 
     def structure(self, index):
         """Has structure INDEX read at its own address, as the game does when it switches to it."""
@@ -102,68 +124,85 @@ class MapFile:
         script can open it either."""
         at = self.machine_at(index)
         kind, name = self.get(at, "<hh")
-        return kind, name, self.get(at + 8, "<3f"), self.get(at + 0x14, "<f")[0], self.word(at + 0x3c)
+        position = self.get(at + OBJECT_POSITION, "<3f")
+        yaw = self.get(at + OBJECT_YAW, "<f")[0]
+        return kind, name, position, yaw, self.word(at + MACHINE_FLAGS)
 
     def looks_shut(self, index):
         """Whether a placed machine looks shut for good: not automatic, no script object number, no device
         group, and not placed open. A melee hit may still open it."""
         at, (_, name, _, _, flags) = self.machine_at(index), self.machine(index)
-        return bool(flags & 1) and name < 0 and not self.word(at + 0x38) & 1 and self.get(at + 0x34, "<hh") == (-1, -1)
+        return (bool(flags & MACHINE_NOT_AUTOMATIC) and name < 0
+                and not self.word(at + DEVICE_FLAGS) & DEVICE_INITIALLY_OPEN
+                and self.get(at + DEVICE_GROUPS, "<hh") == (-1, -1))
 
     def stands_in(self, at):
         """A bit for each structure the planner puts a placed object without a number in:
         its mask, where its policy is 2, else the one it was made for, or all."""
-        mask, origin, policy = self.get(at + 0x26, "<H")[0], self.get(at + 0x2c, "<h")[0], self.get(at + 0x30, "<b")[0]
-        return mask if policy == 2 else 0xffff if origin == -1 else 1 << origin
+        mask = self.get(at + STRUCTURE_MASK, "<H")[0]
+        origin = self.get(at + ORIGIN_STRUCTURE, "<h")[0]
+        policy = self.get(at + STRUCTURE_POLICY, "<b")[0]
+        if policy == USE_STRUCTURE_MASK:
+            return mask
+        return ALL_STRUCTURES if origin == -1 else 1 << origin
 
     def weapons(self):
         """[(type, script object number, place)] of the weapons the level keeps."""
         n, a = self.list(self.scenario + WEAPONS)
-        return [self.get(a + i * WEAPON_SIZE, "<hh") + (self.get(a + i * WEAPON_SIZE + 8, "<3f"),) for i in range(n)]
+        entries = (a + i * WEAPON_SIZE for i in range(n))
+        return [self.get(at, "<hh") + (self.get(at + OBJECT_POSITION, "<3f"),) for at in entries]
 
     def tag_of(self, address, group, span):
         """The address of the first tag of GROUP that the SPAN bytes at ADDRESS refer to, or 0."""
         want, raw = struct.unpack(">I", group)[0], self.bytes(address, span) or b""
         for o in range(0, len(raw) - 7, 4):
             got, index = struct.unpack_from("<2I", raw, o)
-            entry = self.instances + (index & 0xffff) * INSTANCE
-            if got == want and index != 0xffffffff and self.word(entry) == want:
-                return self.word(entry + 8)
+            if got != want or index == 0xffffffff:
+                continue
+            entry = self.instance_entry(index)
+            if self.word(entry) == want:
+                return self.word(entry + INSTANCE_ADDRESS)
         return 0
 
     def type_tag(self, kind):
+        """Return the tag address for an entry in the scenario's list of machine types."""
         _, first = self.list(self.scenario + TYPES)
-        index = self.word(first + kind * TYPE_SIZE + 4)
-        return self.word(self.instances + (index & 0xffff) * INSTANCE + 8)
+        index = self.word(first + kind * TYPE_SIZE + TYPE_TAG_INDEX)
+        return self.word(self.instance_entry(index) + INSTANCE_ADDRESS)
 
     def shape(self, index):
-        """A placed machine's own collision surfaces in the world, [(corners, the way up)]: the first look of each
-        region where the model's nodes first are (an animation may move it)."""
+        """Return the machine's collision surfaces as (corners, outward face normal) pairs in world coordinates.
+        Use the first variant of each region with the model's nodes at rest. Animation may move them."""
         kind, _, place, yaw, _ = self.machine(index)
-        model = self.tag_of(self.type_tag(kind), b"hlmt", 0xc0)
-        shape = self.tag_of(model, b"coll", 0x100) if model else 0
+        model = self.tag_of(self.type_tag(kind), b"hlmt", MACHINE_MODEL_SPAN)
+        shape = self.tag_of(model, b"coll", MODEL_COLLISION_SPAN) if model else 0
         if not shape:
             return []
         n, a = self.list(model + NODES)
         nodes = [self.get(a + k * NODE_SIZE, "<4x4h3f4f") for k in range(n)]
         cos, sin = math.cos(yaw), math.sin(yaw)
 
-        def out(node, v, moved=1.0):
+        def to_world(node, v, translate=True):
+            """Rotate through the node's parents and the machine, translating points only."""
             while 0 <= node < len(nodes):       # (a node's parent comes before it in the list)
                 parent, _, _, _, x, y, z, *turn = nodes[node]
-                v = [a + moved * b for a, b in zip(turned(turn, v), (x, y, z))]
+                v = [a + translate * b for a, b in zip(turned(turn, v), (x, y, z))]
                 node = parent if parent < node else -1
-            return [moved * place[0] + cos * v[0] - sin * v[1], moved * place[1] + sin * v[0] + cos * v[1],
-                    moved * place[2] + v[2]]
+            return [translate * place[0] + cos * v[0] - sin * v[1], translate * place[1] + sin * v[0] + cos * v[1],
+                    translate * place[2] + v[2]]
+
         got = []
-        regions, a = self.list(shape + 0x1c)
+        regions, first_region = self.list(shape + COLLISION_REGIONS)
         for r in range(regions):
-            looks, b = self.list(a + r * 0xc + 4)
-            meshes, c = self.list(b + 4) if looks else (0, 0)       # (the first look only)
+            variants, first_variant = self.list(first_region + r * REGION_SIZE + REGION_VARIANTS)
+            if not variants:
+                continue
+            meshes, first_mesh = self.list(first_variant + VARIANT_MESHES)
             for k in range(meshes):
-                node = self.get(c + k * 0x44, "<h")[0]
-                for corners, normal in menu_fight.Mesh.polygons(self, c + k * 0x44 + 4):
-                    got.append(([out(node, p) for p in corners], out(node, normal, 0.0)))
+                mesh = first_mesh + k * MESH_SIZE
+                node = self.get(mesh, "<h")[0]
+                for corners, normal in menu_fight.Mesh.polygons(self, mesh + MESH_POLYGONS):
+                    got.append(([to_world(node, p) for p in corners], to_world(node, normal, translate=False)))
         return got
 
 

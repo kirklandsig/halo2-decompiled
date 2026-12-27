@@ -22,10 +22,14 @@
    works", has what the text file may hold, what the check does to the PC,
    and the settings for its test.
 
-   Its files. This one has the program, the list of the parts and the text;
-   pc_check_base.c what every part needs; the other pc_check_*.c files
-   have the parts and the test's stand-ins;
-   pc_check.h what they share. */
+   Start at main. For a normal check, run_parts goes through the list of
+   parts and collects their results. With --part, do_part runs the named
+   check in this process.
+
+   This file also holds the list of parts and builds the text of the check.
+   pc_check_base.c supplies the functions the parts share. The other
+   pc_check_*.c files hold the parts and the test's stand-ins. pc_check.h
+   holds their shared declarations. */
 
 #include "pc_check.h"
 #include "../host_memory.h"
@@ -106,6 +110,7 @@ static int do_part(const char *name)
    started. text grows while the part runs */
 int run_part(const char *name, char *text, size_t size, unsigned long *status, int seconds)
 {
+	enum { PORT_O_BINARY = 0x8000 };
 	static const char option[] = "\" --part ";
 	port_wide program[1024], line[1200];
 	struct port_start_up start;
@@ -117,7 +122,7 @@ int run_part(const char *name, char *text, size_t size, unsigned long *status, i
 	text[0] = 0;
 	*status = 0;
 	length = GetModuleFileNameW(NULL, program, 1024);
-	if (!length || length >= 1024 || _pipe(ends, 0x10000, 0x8000 | O_CLOEXEC) != 0)
+	if (!length || length >= 1024 || _pipe(ends, 0x10000, PORT_O_BINARY | O_CLOEXEC) != 0)
 		return -1;
 	errors = open("NUL", O_WRONLY);
 	line[0] = '"';
@@ -256,9 +261,10 @@ static void add_aloud(const char *text)
 static void tell(char kind, const char *text)
 {
 	static const char *const labels[] = {"passed", "DID NOT PASS", "to know", "not checked"};
-	const char *place = strchr("PFNS", kind);
+	static const char codes[] = {PASSED, FAILED, TO_KNOW, NOT_CHECKED};
+	const char *place = memchr(codes, kind, sizeof(codes));
 	size_t before = report_used;
-	int which = place ? (int)(place - "PFNS") : 2;
+	int which = place ? (int)(place - codes) : 2;
 	counts[which]++;
 	add_wrapped(report, sizeof(report), &report_used, labels[which], text);
 	if (kind == FAILED)
@@ -278,14 +284,18 @@ static void tell_part(const struct part *part, char *text, int answer, unsigned 
 		end = strchr(at, '\n');
 		if (end)
 			*end = 0;
-		if (!strncmp(at, RESULT_MARK, sizeof(RESULT_MARK) - 1) && strlen(at) > sizeof(RESULT_MARK) + 1 &&
-			at[sizeof(RESULT_MARK) - 1] == NEEDLESS)
-			spared |= 1ul << (atoi(at + sizeof(RESULT_MARK) + 1) & 31);
-		else if (!strncmp(at, RESULT_MARK, sizeof(RESULT_MARK) - 1) && at[sizeof(RESULT_MARK) - 1] == ALOUD)
-			add_aloud(at + sizeof(RESULT_MARK) + 1);
-		else if (!strncmp(at, RESULT_MARK, sizeof(RESULT_MARK) - 1) && strlen(at) > sizeof(RESULT_MARK) + 1 &&
-			at[sizeof(RESULT_MARK) - 1] != AGAIN)
-			tell(at[sizeof(RESULT_MARK) - 1], at + sizeof(RESULT_MARK) + 1);
+		if (!strncmp(at, RESULT_MARK, sizeof(RESULT_MARK) - 1))
+		{
+			/* A code and one space precede the message. Only ALOUD can be empty. */
+			const char *code = at + sizeof(RESULT_MARK) - 1;
+			const char *message = *code && code[1] ? code + 2 : "";
+			if (*code == ALOUD)
+				add_aloud(message);
+			else if (*message && *code == NEEDLESS)
+				spared |= 1ul << (atoi(message) & 31);
+			else if (*message && *code != AGAIN)
+				tell(*code, message);
+		}
 		at = end ? end + 1 : NULL;
 	}
 	if (answer < 0)
@@ -323,7 +333,7 @@ static void note_again(const char *text)
 		times = atoi(kind + 2);
 		who = strchr(kind + 2, ' ');
 		end = strchr(kind, '\n');
-		if (!taken_at_first.starts++ && who && end > who)
+		if (!taken_at_first.starts++ && who && end && end > who)
 			snprintf(taken_at_first.who, sizeof(taken_at_first.who), "%.*s", (int)(end - who - 1), who + 1);
 		if (times > taken_at_first.most)
 			taken_at_first.most = times;
@@ -344,8 +354,10 @@ static void *start_once(void *argument)
 	return NULL;
 }
 
-/* nine more starts, side by side: each process has a layout of its own.
-   The first failure of all ten is told in full */
+/* Runs nine more memory checks in parallel and reports how many of the ten
+   starts succeed. Each process has its own memory layout. The caller already
+   reports the first start and passes a nonzero first if it succeeds.
+   Only the first failure of the ten gets a full report. */
 static void ten_starts(const struct part *part, int first)
 {
 	static struct one_start starts[9];

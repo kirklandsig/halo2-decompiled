@@ -5,7 +5,8 @@
     python3 port/link/player_folder_test.py game --program FILE --data COPY [--xbe FILE] [--only NAME,NAME]
 
 By default, all parts except game run with stand-ins and made-up game files. The first-start tests use the small
-program from first_start_test.py, which includes the game's own code for finding the player's copy.
+program from first_start_test.py. It links the port's first_start.c, disc_image.c and data_folder.c to find
+and check the player's copy.
 Only game needs a program built by port/link.py and the player's own files. No test opens a window.
 Commands that run different parts can run at the same time.
 
@@ -63,6 +64,7 @@ def load(name):
 
 
 first, maker = load("first_start_test"), load("player_folder")
+import whole  # noqa: E402
 OUT = ROOT / "build" / "port" / "player-folder-test"         # (a folder in it for each part: main)
 COMMIT = types.SimpleNamespace(name="0123456789" * 4, time=1800000000, changes=[])
 WINDOWS_FILES = {"halo2-port.exe", "play.cmd", "check-pc.exe", "by-hand.txt", "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt",
@@ -80,10 +82,11 @@ def refused(call, *words):
     return False
 
 
-def windows_program(stamp, more=b""):
+def windows_program(stamp):
     """the head of a Windows program with the linker's time in it"""
-    return b"MZ".ljust(0x3c, b"\0") + struct.pack("<I", 0x80) + bytes(0x40) + b"PE\0\0" + struct.pack("<HHI", 0x14c, 3, stamp) + \
-        bytes(200) + more
+    header = 0x80
+    dos = b"MZ".ljust(0x3c, b"\0") + struct.pack("<I", header)
+    return dos.ljust(header, b"\0") + b"PE\0\0" + struct.pack("<HHI", 0x14c, 3, stamp) + bytes(200)
 
 
 def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code=b"code"):
@@ -91,27 +94,34 @@ def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code
     The value of turn sets both the 20-byte build ID and the debug file checksum."""
     names = b"\0.names\0.note.gnu.build-id\0.gnu_debuglink\0"
     needs = b"\0" + b"".join(x.encode() + b"\0" for x in libraries) + b"GLIBC_2.4\0GLIBC_2.%d\0" % version
-    parts = [(0, b""), (1, names), (8, struct.pack("<3I", 4, 20, 3) + b"GNU\0" + bytes([turn] * 20)),
-             (27, b"a.debug\0" + struct.pack("<I", turn)), (0, code), (0, needs),
-             (0, b"".join(struct.pack("<II", 1, needs.index(x.encode() + b"\0")) for x in libraries) + bytes(8))]
-    head = bytearray(b"\x7fELF\x01\x01\x01".ljust(52, b"\0"))
+    build_id = struct.pack("<3I", 4, 20, 3) + b"GNU\0" + bytes([turn] * 20)
+    debug_link = b"a.debug\0" + struct.pack("<I", turn)
+    dynamic = b"".join(struct.pack("<II", maker.DT_NEEDED, needs.index(x.encode() + b"\0")) for x in libraries) + bytes(8)
+    parts = [(0, b""), (names.index(b".names"), names), (names.index(b".note.gnu.build-id"), build_id),
+             (names.index(b".gnu_debuglink"), debug_link), (0, code), (0, needs), (0, dynamic)]
+    name_table, strings, loader = 1, 5, 6
+    head = bytearray(b"\x7fELF\x01\x01\x01".ljust(whole.ELF_HEADER_SIZE, b"\0"))
     body, table = b"", b""
     for i, (name, data) in enumerate(parts):
-        table += struct.pack("<10I", name, 6 if i == 6 else 1, 0, 0, 52 + len(body), len(data), 5 if i == 6 else 0, 0, 4, 0)
+        kind, link = (whole.ELF_DYNAMIC, strings) if i == loader else (1, 0)
+        table += whole.ELF_SECTION_HEADER.pack(name, kind, 0, 0, len(head) + len(body), len(data), link, 0, 4, 0)
         body += data
-    struct.pack_into("<H", head, 18, 3)
-    struct.pack_into("<I", head, 0x20, 52 + len(body))
-    struct.pack_into("<3H", head, 0x2e, 40, len(parts), 1)
+    struct.pack_into("<H", head, whole.ELF_MACHINE_OFFSET, whole.ELF_I386)
+    struct.pack_into("<I", head, whole.ELF_SECTION_TABLE_OFFSET, len(head) + len(body))
+    struct.pack_into("<3H", head, whole.ELF_SECTION_STRIDE_OFFSET, whole.ELF_SECTION_HEADER.size, len(parts), name_table)
     return bytes(head) + body + table
 
 
 def written_folders(base):
-    """{system: [(the folder, the one file beside it, {name: bytes}), the same made once more]}"""
+    """Build each system's folder twice. Return a dictionary keyed by system.
+    Each value is a list of two triples (folder path, archive bytes, {file name: file bytes})."""
     made = {}
+    base.mkdir(parents=True, exist_ok=True)
+    (base / "make-report.cmd").write_bytes(b"@rem a line\r\n")
     for turn in (1, 2):
         # another time of the linker's, another folder of the machine's
         files = {"windows": maker.windows_files(windows_program(turn), windows_program(turn + 5), b"list\r\n", COMMIT, "a command",
-                                                report={"make-report.cmd": b"@rem a line\r\n"}),
+                                                report=maker.report_files(base)),
                  "linux": maker.linux_files(linux_program(turn), {}, COMMIT, "a command")}
         for system in files:
             folder = base / str(turn) / ("halo2 " + system)
@@ -164,7 +174,8 @@ def check_what_is_in(check, made):
 
 def check_windows_folder(check, folder, packed, files):
     texts = [n for n in WINDOWS_FILES if not n.endswith((".exe", ".json"))]
-    check("windows: line ends", all(files[n].count(b"\n") == files[n].count(b"\r\n") > 0 for n in texts))
+    check("windows: line ends", files["make-report.cmd"] == b"@rem a line\r\n" and
+          all(files[n].count(b"\n") == files[n].count(b"\r\n") > 0 for n in texts))
     # the launcher starts the start file with the folder it puts the copy in and the saves' given, and nobody at a keyboard
     launcher = json.loads(files["recomplauncher.json"])
     begins, drives = launcher["start"], launcher["start"]["env"].get("HALO2_PORT_ROOT", "")
@@ -266,21 +277,25 @@ def check_command(check):
     built = OUT / "built"
     tag = built.relative_to(ROOT / "build" / "port").as_posix()
     built.mkdir(parents=True, exist_ok=True)
+
+    def run(folder):
+        """Ask the folder maker to package the Linux program already built under this tag."""
+        command = [sys.executable, "-B", str(ROOT / "port" / "link" / "player_folder.py")]
+        return subprocess.run(command + ["--built", tag, "--linux", str(folder)], cwd=str(ROOT), capture_output=True, text=True)
+
     for case, code, name, status, words in (
             ("clean", b"code", "clean", 0, "is ready"), ("the home folder", str(Path.home()).encode() + b"/x.c", "home", 1, "halo2-port has the home folder in it"),
             ("the user's name", b"\0" + Path.home().name.encode("utf-16-le") + b"\0\0", "user", 1, "halo2-port has the home folder's name in it"),
             ("a folder called after the user", b"code", "for " + Path.home().name, 1, "has the home folder's name in it")):
         (built / "image-run.elf").write_bytes(linux_program(code=code))
         folder = OUT / "command" / name
-        q = subprocess.run([sys.executable, "-B", str(ROOT / "port" / "link" / "player_folder.py"), "--built", tag, "--linux", str(folder)],
-                           cwd=str(ROOT), capture_output=True, text=True)
+        q = run(folder)
         there = folder.exists(), maker.archive_name(folder, "linux").exists()
         check("the command: %s" % case, q.returncode == status and words in q.stdout + q.stderr and there == (not status,) * 2, q, there)
     # one that was linked before the source changed: the folder would name a commit it is not of
     os.utime(built / "image-run.elf", (1, 1))
     folder = OUT / "command" / "older"
-    q = subprocess.run([sys.executable, "-B", str(ROOT / "port" / "link" / "player_folder.py"), "--built", tag, "--linux", str(folder)],
-                       cwd=str(ROOT), capture_output=True, text=True)
+    q = run(folder)
     check("the command: a program older than the source", q.returncode == 1 and not folder.exists() and
           "image-run.elf was linked before " in q.stderr and "Link it again" in q.stderr, q)
 
@@ -291,6 +306,8 @@ SYSTEMS = {
     "Fedora": 'ID=fedora\nVERSION_ID=43\nPRETTY_NAME="Fedora Linux 43 (Workstation Edition)"\n',
     "Arch": 'ID=arch\nPRETTY_NAME="Arch Linux"\n',
     "openSUSE": 'ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"\nPRETTY_NAME="openSUSE Tumbleweed"\nVERSION_ID="20261220"\n'}
+PCI_DISPLAY_CONTROLLER = "0x030000\n"
+PCI_VENDOR_AMD = "0x1002\n"
 APT = "    sudo dpkg --add-architecture i386\n    sudo apt update\n    sudo apt install "
 # (the C library's packages, then the others', of a PC with an AMD card)
 PACKAGES = {
@@ -302,7 +319,8 @@ PACKAGES = {
 
 def check_needs(check):
     """what the Linux program needs, and what the folder's own check says on a PC that lacks it"""
-    check("needs: read", maker.linux_needs(linux_program()) == ({"libc.so.6", "libm.so.6"}, 34), maker.linux_needs(linux_program()))
+    needs = maker.linux_needs(linux_program())
+    check("needs: read", needs == ({"libc.so.6", "libm.so.6"}, 34), needs)
     for what, program, words in (
             ("another library", linux_program(libraries=("libc.so.6", "libSDL2-2.0.so.0")), "linked with libSDL2-2.0.so.0"),
             ("a newer C library", linux_program(version=38), "version 2.38 of it")):
@@ -319,8 +337,8 @@ def check_needs(check):
             for path in (root / "etc", root / "lib", root / "usr" / "lib32", card, folder, pc / "home", pc / "bin"):
                 path.mkdir(parents=True)
             (root / "etc" / "os-release").write_text(release)
-            (card / "class").write_text("0x030000\n")
-            (card / "vendor").write_text("0x1002\n")
+            (card / "class").write_text(PCI_DISPLAY_CONTROLLER)
+            (card / "vendor").write_text(PCI_VENDOR_AMD)
             if not bare:
                 # what the C library's package brings: the loader, which starts here, and the mathematical part
                 script(root / "lib" / "ld-linux.so.2", "exit 0\n")
@@ -761,7 +779,6 @@ class Start:
         self.home.mkdir()
         maker.write(self.folder, maker.linux_files(linux_program(), {}, COMMIT, "a command"), "linux", COMMIT.time)
         self.words = [shutil.which(shell)] + (["sh"] if shell == "busybox" else []) + [str(self.folder / "play.sh")]
-        self.game("exit 0")
 
     def game(self, last):
         script(self.folder / "halo2-port", "env | grep '^HALO2_PORT_' | sort > '%s'\necho to the player\necho \"line of $PORT_TEST_GAME\" >&2\n%s\n"
@@ -811,7 +828,7 @@ def check_settings(check, s, said):
         "HALO2_PORT_DRIVE_D", "HALO2_PORT_WINDOW", "HALO2_PORT_GRAPHICS", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_WINDOW_SCALE"} and
           s.settings["HALO2_PORT_WINDOW_SCALE"] == "auto", s.settings)
     mine = {"HALO2_PORT_WINDOW_SCALE": "3", "HALO2_PORT_GRAPHICS": "software", "HALO2_PORT_LANGUAGE": "1", "HALO2_PORT_DRIVE_D": str(s.copy)}
-    p = s.play(**mine)
+    s.play(**mine)
     check(said + "the player's own settings are left alone and not named, the others are made", mine.items() <= s.settings.items() and
           set(s.settings.get(FIRST, "").split()) == set(s.settings) - set(mine) - {FIRST} and s.settings["HALO2_PORT_WINDOW"] == "1", s.settings)
     p = s.play(env={"HOME": str(s.home)})
@@ -903,25 +920,38 @@ static void *thread(void *p) { return p; }
 int main(int c, char **v) { pthread_t t; (void)v; pthread_create(&t, 0, thread, 0); pthread_join(t, 0);
 	puts(getenv("HALO2_PORT_DRIVE_D") ? "a start" : "a start with no folder"); return exp(c) < 0; }
 """
-C_PACKAGES = ("libc6:i386", "glibc.i686", "lib32-glibc", "glibc-32bit")
-SDL_PACKAGES = ("libsdl2-2.0-0:i386", "libSDL2-2.0.so.0", "lib32-sdl2-compat", "libSDL2-2_0-0-32bit")
-PULSE_PACKAGES = ("libpulse0:i386", "pulseaudio-libs.i686", "lib32-libpulse", "libpulse0-32bit")
-# a thing a PC can lack: the files, the check's sentence, its package on Debian and Ubuntu, Fedora, Arch, openSUSE
+
+
+def package_names(*, debian, fedora, arch, opensuse):
+    """Map each simulated system to the package named by its PC check."""
+    return {"Debian": debian, "Ubuntu": debian, "Fedora": fedora, "Arch": arch, "openSUSE": opensuse}
+
+
+C_PACKAGES = package_names(debian="libc6:i386", fedora="glibc.i686", arch="lib32-glibc", opensuse="glibc-32bit")
+SDL_PACKAGES = package_names(debian="libsdl2-2.0-0:i386", fedora="libSDL2-2.0.so.0",
+                             arch="lib32-sdl2-compat", opensuse="libSDL2-2_0-0-32bit")
+PULSE_PACKAGES = package_names(debian="libpulse0:i386", fedora="pulseaudio-libs.i686",
+                               arch="lib32-libpulse", opensuse="libpulse0-32bit")
+VULKAN_PACKAGES = package_names(debian="libvulkan1:i386", fedora="vulkan-loader.i686",
+                                arch="lib32-vulkan-icd-loader", opensuse="libvulkan1-32bit")
+DECODER_PACKAGES = package_names(debian="libavcodec6", fedora="libavcodec-free.i686",
+                                 arch="lib32-ffmpeg", opensuse="libavcodec62-32bit")
+# Each case gives the files missing, the check's sentence and the packages it should suggest.
 LACKING = {
-    "nothing": ((), None, ()),
+    "nothing": ((), None, {}),
     "every 32-bit library": (("*",), "This system has no 32-bit programs' C library", C_PACKAGES),
     "the C library's mathematics": (("libm.so*", "libm-*"), "does not start without this library in its 32-bit form: libm.so.6", C_PACKAGES),
     "the window library": (("libSDL2*",), "The window library (SDL 2) is not here in its 32-bit form", SDL_PACKAGES),
     "the window library's own needs": (("libX11.so*",), "The 32-bit window library (SDL 2) is here, but not what it needs in turn: "
                                        "libX11.so.6", SDL_PACKAGES),
     "the graphics loader": (("libvulkan.so*",), "The graphics drivers' loader (Vulkan) is not here in its 32-bit form",
-                            ("libvulkan1:i386", "vulkan-loader.i686", "lib32-vulkan-icd-loader", "libvulkan1-32bit")),
-    "every graphics driver": (("libvulkan_*", "libGLX_nvidia*"), "No graphics card's driver is here in its 32-bit form", ()),
+                            VULKAN_PACKAGES),
+    "every graphics driver": (("libvulkan_*", "libGLX_nvidia*"), "No graphics card's driver is here in its 32-bit form", {}),
     "the desktop's sound library": (("libpulse.so*",), "The sound card's library (ALSA) is here in its 32-bit form; the desktop's",
                                     PULSE_PACKAGES),
     "both sound libraries": (("libpulse.so*", "libasound.so*"), "No sound library is here in its 32-bit form", PULSE_PACKAGES),
     "the music's decoder": (("libavcodec*",), "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form",
-                            ("libavcodec6", "libavcodec-free.i686", "lib32-ffmpeg", "libavcodec62-32bit")),
+                            DECODER_PACKAGES),
 }
 
 
@@ -1000,7 +1030,7 @@ def one_pc(what, system, folder):
     pc = PC("%s, %s" % (system, what), lacks, folder, system)
     p = pc.run("sh", pc.FOLDER + "/check-pc.sh")
     text = " ".join(p.stdout.split())
-    package = packages[{"Debian": 0, "Ubuntu": 0, "Fedora": 1, "Arch": 2, "openSUSE": 3}[system]] if packages else ""
+    package = packages[system] if packages else ""
     good = not p.stderr and p.returncode in (0, 1) and p.stdout.startswith((pc.base / "own" / "pc-check.txt").read_text())
     others = [other for name, (_, other, _) in LACKING.items() if other and other != sentence and other in text]
     if sentence:
@@ -1034,12 +1064,17 @@ KDE_RULES = """\
 # generated by port/link/player_folder_test.py: starts a menu's entry as KDE's desktop reads it (KIO::DesktopExecParser)
 import ctypes, os, sys
 P = ctypes.c_void_p
+OBJECT_BYTES = 256
+# Fields in the 64-bit Qt 5 QByteArray header.
+LENGTH_OFFSET, DATA_OFFSET = 4, 16
+QT_VERSION = 0x050f00  # 5.15.0
 core, service, kio = (ctypes.CDLL(n, ctypes.RTLD_GLOBAL) for n in ("libQt5Core.so.5", "libKF5Service.so.5", "libKF5KIOCore.so.5"))
 def call(library, name, *words):
     function = getattr(library, name)
     function.restype = None
     function(*words)
-room = lambda: ctypes.create_string_buffer(256)
+def room():
+    return ctypes.create_string_buffer(OBJECT_BYTES)
 def text(words):
     data, string = words.encode(), room()
     call(core, "_ZN7QString15fromUtf8_helperEPKci", string, data, len(data))
@@ -1048,9 +1083,11 @@ def words(string):
     data = room()
     call(core, "_ZN7QString13toUtf8_helperERKS_", data, string)
     at = P.from_buffer(data).value
-    return ctypes.string_at(at + ctypes.c_ssize_t.from_address(at + 16).value, ctypes.c_int.from_address(at + 4).value).decode()
+    offset = ctypes.c_ssize_t.from_address(at + DATA_OFFSET).value
+    length = ctypes.c_int.from_address(at + LENGTH_OFFSET).value
+    return ctypes.string_at(at + offset, length).decode()
 count, names, program, entry, none, parser, given, line = ctypes.c_int(1), (ctypes.c_char_p * 2)(b"desktop", None), *(room() for _ in range(6))
-call(core, "_ZN16QCoreApplicationC1ERiPPci", program, ctypes.byref(count), names, 0x050f00)
+call(core, "_ZN16QCoreApplicationC1ERiPPci", program, ctypes.byref(count), names, QT_VERSION)
 call(service, "_ZN8KServiceC1ERK7QString", entry, text(sys.argv[1]))
 P.from_buffer(none).value = ctypes.addressof(ctypes.c_char.in_dll(core, "_ZN9QListData11shared_nullE"))
 call(kio, "_ZN3KIO17DesktopExecParserC1ERK8KServiceRK5QListI4QUrlE", parser, entry, none)

@@ -1,6 +1,8 @@
-"""The host outputs (the table in output.c, host_output.c, alsa.c, pulse.c and output_windows.c), by outputs_test.c and the
-mixer's own fixtures, each against a stand-in of its host's library (outputs_test_host.h). No check needs a sound card or
-a sound server."""
+"""Test the host outputs in output.c, host_output.c, alsa.c, pulse.c and output_windows.c.
+Start with linux_outputs or windows_outputs. Both use outputs_test.c and the mixer's recordings
+with stand-ins for the host libraries (outputs_test_host.h). See installed_library for the system's
+ALSA library and wine_devices for Wine's wave calls. No check needs a sound card or a sound server.
+"""
 from pathlib import Path
 import struct
 import time
@@ -14,6 +16,7 @@ from test_queue import (
     minute_runs, queue_setting, reported, sent_in_order, short_hold, slow_host)
 from test_reference import INSTALL, check_game_capture
 from test_runs import first_difference
+from test_speakers import ALSA_PAIR_OPENED, PULSE_PAIR_OPENED, WINDOWS_PAIR_OPENED
 from test_windows import NO_DRIVER
 
 NO_WAY = ", as no way to the speakers opened: check-pc, beside the program, says what is missing"
@@ -22,12 +25,13 @@ FILES = ("output", "wave_file", "host_output", "clock_follow", "pulse", "alsa", 
 WRAPS = {"linux": ("__clock_gettime64",), "windows": ("port_host_nanosleep",)}
 # it ends by itself after so many seconds, from a thread that runs before anything else starts
 LIMIT = ("limit", "300")
+WINDOWS_REPLAYS = (("mix-check.wav", ()), ("game-impulse.wav", ("paced",)))
 WHOLE_QUEUE_MS = "2000"     # for the game's capture, which brings up to 1.03 s at once
 
 # The calls of a whole run: the open, and the end with the frames taken
-OPENED = {"alsa": ["open default 0 1", "wait 0", "shape 2 3 2 48000 1 100000"],
-          "pulse": ["play Halo 2|-|Game sound 3 48000 2 - 19200 2000"],
-          "windows": ["open 4294967295 1 2 48000 192000 4 16 0 0 0 0"]}
+OPENED = {"alsa": ["open default 0 1", "wait 0", ALSA_PAIR_OPENED],
+          "pulse": [PULSE_PAIR_OPENED + " 2000"],
+          "windows": ["open 4294967295 " + WINDOWS_PAIR_OPENED + " 0 0 0"]}
 ENDED = {"alsa": ["drain", "close {}"], "pulse": ["drain", "free {}"], "windows": ["reset", "close {}"]}
 MISSING = {"alsa": "sound: ALSA unavailable, using silence" + INSTALL,
            "pulse": "sound: PulseAudio unavailable, using silence" + INSTALL,
@@ -120,7 +124,9 @@ def auto_takes(runs, wanted, **settings):
 
 
 def linux_outputs(bench, check):
-    """Gives what checks the long runs once they are done"""
+    """Start the long Linux runs and perform the short checks.
+    Call the returned function to collect and check the clock and output runs that are still in progress.
+    """
     bench.program("outputs_test", FILES, WRAPS["linux"])
     bench.program("follow_test", ("clock_follow",))
     retry = bench.start("follow_test", ["retry"]).finish().value("RETRY")
@@ -146,16 +152,17 @@ def linux_outputs(bench, check):
     auto_takes(runs, "alsa", HALO2_PORT_SOUND_PULSE_LIBRARY=NO_LIBRARY)
     auto_takes(runs, "alsa", SOUND_STAND_IN_REFUSE="pulse")
     auto_takes(runs, "silence", HALO2_PORT_SOUND_PULSE_LIBRARY=NO_LIBRARY, HALO2_PORT_SOUND_ALSA_LIBRARY=NO_LIBRARY)
-    run = runs.run("off", "burst", "480")
-    check("off is silence, and nothing is said of it", (["said " + " | ".join(run.stderr)] if run.stderr else []) +
-          ([] if run.value("ACTIVE") == ["0"] else ["an output opened"]))
+    off = runs.run("off", "burst", "480")
+    off_said = "said " + " | ".join(off.stderr)
+    off_problems = [off_said] if off.stderr else []
+    if off.value("ACTIVE") != ["0"]:
+        off_problems.append("an output opened")
+    check("off is silence, and nothing is said of it", off_problems)
     run = runs.run("nowhere", "burst", "480")
     check("an output that does not exist", [] if run.stderr == [
         "sound: no output named nowhere, using silence. HALO2_PORT_SOUND_OUTPUT takes auto, pulse or alsa"]
           else ["said " + " | ".join(run.stderr)])
-    run = runs.run("off", "burst", "480")
-    check("the setting \"off\": silence, and nothing to say", [] if not run.stderr and run.value("ACTIVE") == ["0"]
-          else ["said " + " | ".join(run.stderr)])
+    check("the setting \"off\": silence, and nothing to say", [off_said] if off_problems else [])
     for text, ms in QUEUE_SETTINGS:
         check(*queue_setting(runs.run("alsa", "burst", SETTING_FRAMES, HALO2_PORT_SOUND_QUEUE_MS=text,
                                       SOUND_STAND_IN_HOLD="0:300"), "alsa", text, ms))
@@ -168,15 +175,23 @@ def linux_outputs(bench, check):
     return rest
 
 
+def replay_problems(run, kind, wanted):
+    """Compare the recorded frames and the host's open and close calls with the stereo wave data."""
+    problems = []
+    if run.data != wanted:
+        problems.append(f"other frames from {first_difference(run.data, wanted)} on")
+    calls = run.plain_calls()
+    if calls != [call.format(len(wanted) // 4) for call in OPENED[kind] + ENDED[kind]]:
+        problems.append(f"calls {calls}")
+    return problems
+
+
 def mixer_through(bench, check, kind):
     """The mixer's own spans through an output, held against the wave file's, and the game's capture checked separately"""
     run = bench.start("mixer_test", [], HALO2_PORT_SOUND_OUTPUT=kind).finish()
     wanted = (OUT / "mix-check.wav").read_bytes()[WAVE_HEADER_BYTES[2]:]
     problems = reported(run, kind) + ([] if "OUTPUT 0 1" in run.stdout else ["the output is not open"])
-    if run.data != wanted:
-        problems.append(f"other frames from {first_difference(run.data, wanted)} on")
-    if run.plain_calls() != [call.format(len(wanted) // 4) for call in OPENED[kind] + ENDED[kind]]:
-        problems.append(f"calls {run.plain_calls()}")
+    problems += replay_problems(run, kind, wanted)
     check(f"{kind}: the mixer's spans ({len(wanted) // 4} frames)", problems)
     run = bench.start("game_test", ["capture"], HALO2_PORT_SOUND_OUTPUT=kind, HALO2_PORT_SOUND_QUEUE_MS=WHOLE_QUEUE_MS).finish()
     found = []
@@ -188,9 +203,11 @@ def mixer_through(bench, check, kind):
 
 
 def installed_library(runs):
-    """This PC's own kernel sound library. First its default device is the way to a sound server, and the library's part for
-    that is not installed: no wait brings it. Then a device that does not exist: the output waits for one, with a look a
-    second that loads the library again, and what it read has to go with it"""
+    """Check how the installed ALSA library handles a missing plugin and a missing device.
+    A missing plugin for the sound server cannot appear by waiting for a device.
+    For a missing device the output retries once a second and reloads the library each time.
+    Check that the process does not keep accumulating memory as it retries.
+    """
     settings = {"HALO2_PORT_SOUND_ALSA_LIBRARY": "", "HALO2_PORT_SOUND_ALSA_DEVICE": "port_test_no_such_device"}
     devices = runs.bench.folder / "no_such_bridge.conf"
     devices.write_text("pcm.!default { type port_test_no_such_bridge }\n")
@@ -213,18 +230,16 @@ def installed_library(runs):
 
 
 def windows_outputs(bench, check):
-    """Gives what checks the long runs once they are done"""
+    """Start the long Windows runs and perform the short checks under Wine.
+    Call the returned function to check the long runs and then repeat the short playback test.
+    """
     bench.program("outputs_test", FILES, WRAPS["windows"])
     runs = Runs(bench, check)
     long_runs(runs, "windows")
-    for name, pace in (("mix-check.wav", []), ("game-impulse.wav", ["paced"])):
+    for name, pace in WINDOWS_REPLAYS:
         run = runs.run("windows", "replay", f"{bench.drive}{OUT / name}", *pace)
         wanted = (OUT / name).read_bytes()[WAVE_HEADER_BYTES[2]:]
-        problems = reported(run, "windows")
-        if run.data != wanted:
-            problems.append(f"other frames from {first_difference(run.data, wanted)} on")
-        if run.plain_calls() != [call.format(len(wanted) // 4) for call in OPENED["windows"] + ENDED["windows"]]:
-            problems.append(f"calls {run.plain_calls()}")
+        problems = reported(run, "windows") + replay_problems(run, "windows", wanted)
         check(f"windows: the mixer's {name} {'at its own pace' if pace else 'at once'} ({len(wanted) // 4} frames)", problems)
     short_runs(runs, "windows")
     six_on_two_speakers(runs, "windows")
@@ -269,7 +284,7 @@ def wine_devices(runs):
     config = runs.bench.folder / "null-device.conf"
     config.write_text(NULL_DEVICE_CONFIG)
     device = dict(NULL_DEVICE, ALSA_CONFIG_PATH=str(config))
-    for name, pace in (("mix-check.wav", []), ("game-impulse.wav", ["paced"])):
+    for name, pace in WINDOWS_REPLAYS:
         frames = ((OUT / name).stat().st_size - WAVE_HEADER_BYTES[2]) // 4
         run = runs.run("windows", "silent", "replay", f"{runs.bench.drive}{OUT / name}", *pace, **device)
         problems = reported(run, "windows") + run.write_problems()

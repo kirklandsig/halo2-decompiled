@@ -15,6 +15,8 @@ DRAWING_FILES = ["graphics_%s.c" % name for name in (
     "triangles", "triangles_cut", "triangles_named", "planes", "raster", "raster_plain", "raster_list", "raster_hidden",
     "queue", "bands", "meets", "threads", "census", "pixel", "samplers", "texel_reads", "pixel_colour", "plan",
     "plan_colour", "plan_levels", "plan_unchanged", "wide", "combiners", "combiners_eight", "kept", "texels")]
+# and the one of the device's other files that it takes a hash from
+SHARED_FILES = ["graphics_files.c"]
 # its steps for several pixels at once, which two of those files take in
 DRAWING_LANES = ["graphics_raster_lanes.h", "graphics_pixel_lanes.h"] + [
     "graphics_pixel_lanes_%s.h" % name for name in ("reads", "flat", "levels", "dots", "passes")]
@@ -81,7 +83,7 @@ def drawing_objects(host):
     """The drawing's files and the stand-ins, as objects. Each is compiled once per host. Tests link the ones they need."""
     with OBJECTS_LOCK:
         if host.name not in OBJECTS:
-            OBJECTS[host.name] = compile_all(host, [os.path.join(GRAPHICS, name) for name in DRAWING_FILES] +
+            OBJECTS[host.name] = compile_all(host, [os.path.join(GRAPHICS, name) for name in DRAWING_FILES + SHARED_FILES] +
                                              [os.path.join(SOURCES, STAND_INS)], scratch("objects-" + host.name))
     return OBJECTS[host.name]
 
@@ -110,9 +112,13 @@ def numbers_in(line):
 
 
 def host_test(what, source, forms, name=None, words=(), host=None, without=()):
-    """Builds a host test as the port is built (with the compiler's WORDS, and none of the drawing's files WITHOUT names)
-    and runs it in each of FORMS side by side: a form is its arguments, then its name in FORMS or (a name, settings).
-    Their Runs, none after a check that WHAT did not build. Take the last line beginning with the test's name."""
+    """Build the host test with the port's compiler settings and run the requested forms in parallel.
+    WORDS adds compiler options. WITHOUT names drawing files to leave out of the link.
+    Each entry in forms contains the program arguments followed by a key in the FORMS settings
+    table or a (name, settings) pair.
+    Return a list of Run records in input order. Each uses the last output line that starts
+    with the test's name and a colon, or an empty string if no line matches.
+    If the build fails, record a failed check for WHAT and return an empty list."""
     host, title = host or CHOSEN[0], source[:-len("_test.c")]
     program, said = built(host, source, name or title, words, without)
     if not os.path.exists(program):
@@ -127,7 +133,7 @@ def host_test(what, source, forms, name=None, words=(), host=None, without=()):
     runs = []
     for label, p in going:
         text = p.communicate()[0]
-        line = ([x for x in text.splitlines() if x.startswith(title + ":")] or [""])[-1]
+        line = next((line for line in reversed(text.splitlines()) if line.startswith(title + ":")), "")
         runs.append(Run(label, p.returncode, line, numbers_in(line), text))
     return runs
 

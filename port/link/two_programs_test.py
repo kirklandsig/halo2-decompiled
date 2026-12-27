@@ -6,6 +6,8 @@ For example, it can turn pow(2.0, x) into exp2(x) on just one system. Different 
 players' games drift apart over a network.
 
 Compare the Linux and Windows objects from a --windows build, one game function at a time.
+Start with compare for the checks across files. read_pair compares one pair of objects.
+main runs the examples first and decides whether the build passes.
 
   calls  Compare the external functions each game function calls. Allow for the port's library names,
          operations the compiler can write out directly (WRITTEN_OUT), and calls moved into a function
@@ -44,8 +46,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+import whole
+
 ROOT = Path(__file__).resolve().parents[2]
 SAME_AT_LEAST = 0.98
+ELF_RESERVED_SECTION = 0xff00      # first section index reserved for special meanings
+IMAGE_REL_I386_REL32 = 20          # distance from the end of a four-byte field
 # compat's headers give these calls a name of the port's own, on Linux alone or on both systems: see
 # port/compat/docs/c_library.md, "The host's C library"
 OWN_NAME = re.compile(r"PORT_(?:WIDE|MICROSOFT|RUNTIME)\((\w+)\)")
@@ -65,10 +71,6 @@ void *plant_to(void *); void *plant_from(void *);
 void plant_copy(void *a, size_t size) { memcpy(plant_to(a), plant_from(a), size); }
 void plant_copy_in_steps(void *a, size_t size) { void *from = plant_from(a); memcpy(plant_to(a), from, size); }
 """
-
-
-def text_at(data, at):
-    return data[at:data.index(b"\0", at)].decode("latin1")
 
 
 def plain(name):
@@ -92,39 +94,38 @@ def elf_functions(path):
     found maps names to (code with relocation fields cleared, names in PC-relative relocations). filled and
     left_open map each function's offsets to possible targets of calls and jumps resolved in the object or
     left to the linker."""
-    data = Path(path).read_bytes()
-    table, = struct.unpack_from("<I", data, 32)
-    size, count = struct.unpack_from("<HH", data, 46)
-    heads = [struct.unpack_from("<10I", data, table + size * i) for i in range(count)]
-    symtab = next(h for h in heads if h[1] == 2)
-    names = heads[symtab[6]][4]
-    symbols = []
-    for at in range(symtab[4], symtab[4] + symtab[5], 16):
-        name, value, length, info, _, section = struct.unpack_from("<IIIBBH", data, at)
-        symbols.append((text_at(data, names + name) if name else "", value, length, info & 15, section))
+    elf = whole.Elf(Path(path).read_bytes(), encoding="latin1")
     fields = collections.defaultdict(list)
-    for head in heads:
-        if head[1] == 9:                                    # SHT_REL
-            for at in range(head[4], head[4] + head[5], 8):
-                place, info = struct.unpack_from("<II", data, at)
-                fields[head[7]].append((place, info & 255, info >> 8))
+    for table in elf.sections:
+        if table.kind == whole.ELF_REFERENCES:
+            fields[table.of].extend(elf.references(table))
     begins = collections.defaultdict(set)
-    for name, value, _, kind, section in symbols:
-        if kind == 2 and name:
-            begins[section, value].add(name)
+    for name, symbol in elf.named_symbols():
+        if symbol.type == whole.STT_FUNC and name:
+            begins[symbol.section, symbol.value].add(name)
     found, filled, left_open = {}, {}, {}
-    for name, value, length, kind, section in symbols:
-        if kind != 2 or not length or not 0 < section < 0xff00:
+    for name, symbol in elf.named_symbols():
+        section, value, length = symbol.section, symbol.value, symbol.size
+        if symbol.type != whole.STT_FUNC or not length or not 0 < section < ELF_RESERVED_SECTION:
             continue
-        start = heads[section][4] + value
-        mine = [(place - value, how, symbols[which]) for place, how, which in fields[section]
-                if value <= place < value + length]
-        calls = {s[0] for _, how, s in mine if how in (2, 4) and s[0]}      # R_386_PC32 and R_386_PLT32
-        code = data[start:start + length]
-        open_ = {m[0] for m in mine}
-        # a call of a function that only this file has may be written as a distance into its section
-        left_open[name] = {place: {s[0]} if s[0] else begins[s[4], s[1] + 4 + struct.unpack_from("<i", code, place)[0]]
-                           for place, how, s in mine if how in (2, 4)}
+        start = elf.sections[section].start + value
+        code = elf.data[start:start + length]
+        calls, open_, left_open[name] = set(), set(), {}
+        for at, index, kind, added in fields[section]:
+            if not value <= at < value + length:
+                continue
+            place = at - value
+            open_.add(place)
+            if kind not in whole.ELF_DISTANCES:
+                continue
+            target = elf.names[index]
+            if target:
+                calls.add(target)
+                left_open[name][place] = {target}
+            else:
+                # A local call can name a section and give the distance from the end of the four-byte field.
+                local = elf.symbols[index]
+                left_open[name][place] = begins[local.section, local.value + 4 + added]
         filled[name] = {}
         for place in range(1, length - 3):
             if code[place - 1] in (0xe8, 0xe9) and place not in open_:      # call and jmp, by a distance
@@ -139,42 +140,31 @@ def coff_functions(path, lengths):
     """Reads each function's code and call targets from a Windows object.
     Returns a found map in the same form as elf_functions and a map of relative relocation targets by
     function name and offset. Uses the Linux function lengths to trim recognized padding between symbols."""
-    data = Path(path).read_bytes()
-    _, sections, _, symtab, count, optional, _ = struct.unpack_from("<HHIIIHH", data, 0)
-    strings = symtab + 18 * count
-    heads = [struct.unpack_from("<IIIIIIHHI", data, 20 + optional + 40 * i + 8) for i in range(sections)]
-    symbols, i = {}, 0
-    while i < count:
-        at = symtab + 18 * i
-        raw = data[at:at + 8]
-        name = text_at(data, strings + struct.unpack_from("<I", raw, 4)[0]) if raw[:4] == bytes(4) \
-            else raw.rstrip(b"\0").decode("latin1")
-        value, section, kind, _, more = struct.unpack_from("<IhHBB", data, at + 8)
-        symbols[i] = (name, value, section, kind)
-        i += 1 + more
+    coff = whole.Coff(Path(path).read_bytes(), encoding="latin1")
     starts = collections.defaultdict(set)
-    for name, value, section, kind in symbols.values():
-        if section > 0:
-            starts[section].add(value)
+    for symbol in coff.symbols.values():
+        if symbol.section > 0:
+            starts[symbol.section].add(symbol.value)
     found, named = {}, {}
-    for name, value, section, kind in symbols.values():
-        if section <= 0 or kind != 0x20:
+    for symbol in coff.symbols.values():
+        if symbol.section <= 0 or symbol.type != whole.COFF_FUNCTION:
             continue
-        _, _, held, begin, relocations, _, number, _, flags = heads[section - 1]
-        after = [v for v in starts[section] if v > value]
-        length = (min(after) if after else held) - value
-        name = plain(name)
+        section = coff.sections[symbol.section]
+        value = symbol.value
+        after = (v for v in starts[symbol.section] if v > value)
+        length = min(after, default=section.length) - value
+        name = plain(symbol.name)
         known = lengths.get(name)
-        if known and known <= length and FILLING.fullmatch(data, begin + value + known, begin + value + length):
+        start = section.start + value
+        if known and known <= length and FILLING.fullmatch(coff.data, start + known, start + length):
             length = known
-        mine = []
-        for at in range(relocations, relocations + 10 * number, 10):
-            place, which, how = struct.unpack_from("<IIH", data, at)
-            if value <= place < value + length:
-                mine.append((place - value, how, symbols[which]))
-        named[name] = {place: plain(s[0]) for place, how, s in mine if how == 20}       # IMAGE_REL_I386_REL32
-        found[name] = (without_addresses(data[begin + value:begin + value + length], [m[0] for m in mine]),
-                       frozenset(named[name].values()))
+        places, named[name] = [], {}
+        for at, index, kind in coff.references(section):
+            if value <= at < value + length:
+                places.append(at - value)
+                if kind == IMAGE_REL_I386_REL32:
+                    named[name][at - value] = plain(coff.symbols[index].name)
+        found[name] = without_addresses(coff.data[start:start + length], places), frozenset(named[name].values())
     return found, named
 
 
@@ -323,7 +313,9 @@ def plant():
 
 
 def plant_results():
-    """a plain link, an optimised one, and one whose results.json is damaged or not there"""
+    """Return True if order_left_out gives the expected answer for every sample link.
+    Check call order for a plain build and skip it for an optimized build.
+    A missing or damaged results.json must give NO_COMMAND, which fails the test."""
     wanted = {'{"command": ["clang++", "-O0"]}': None, '{"command": ["clang++", "-O2"]}': OPTIMISED,
               "{": NO_COMMAND, None: NO_COMMAND}
     wrong = []
@@ -339,7 +331,7 @@ def plant_results():
 
 
 def plant_filling():
-    """the room behind a function, as three compilers fill it, and code there"""
+    """Return True if FILLING accepts all three compilers' padding samples and rejects every code sample."""
     filled = ["cc" * 7, "90" * 15, "00" * 3, "6666662e0f1f840000000000" + "0f1f4000" + "90", "0f1f00" + "0f1f440000" + "0f1f8000000000"]
     code = ["c3", "90c3", "0f1f4000" + "31c0", "0f1f84", "558bec5dc3"]
     wrong = [text for text in filled + code if bool(FILLING.fullmatch(bytes.fromhex(text))) != (text in filled)]

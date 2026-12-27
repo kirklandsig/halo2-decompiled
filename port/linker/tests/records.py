@@ -1,12 +1,13 @@
-"""Globals that lie inside another object's record, and places past a variable's end."""
+"""Test how the linker handles globals inside records and references outside variables.
+Start with check_inside to see when a global shares storage with a field of a record.
+Start with check_past to see which out-of-bounds references the linker reports."""
 
 import collections
-import os
 import re
-import shutil
 import struct
 
 import inside
+import whole
 
 from .case import ROOT, failed, fresh, options_with, passed, rel, source, verdict
 
@@ -143,12 +144,12 @@ long *port_test_past_nowhere = &port_test_past_elsewhere[9];
 
 
 def check_past(link, compile_cmd, out):
-    """The places past a variable's end (port/link/past.py): the made-up files' four are listed, each with its distance and
-    its file. The same files with those four places in bounds give none. A place in a variable no object defines is not
-    judged, nor what the code of a file marked as C names. An object that cannot be read is said."""
-    pdir, bad = out / "past", []
-    shutil.rmtree(pdir, ignore_errors=True)
-    pdir.mkdir(parents=True)
+    """Check which out-of-bounds references port/link/past.py reports.
+    The test files contain two in code and two in initializers. Each report gives the file and byte offset.
+    Moving all four references in bounds clears the report. A variable with no definition is skipped.
+    For files marked as C, the check skips code but still examines initializers.
+    The summary counts unreadable objects."""
+    pdir, bad = fresh(out / "past"), []
 
     def lines(suffix, defines, more=(), ending=".cpp"):
         """Compile both files and return the summary and sorted (variable, size, offset, file) rows from past.tsv."""
@@ -156,17 +157,16 @@ def check_past(link, compile_cmd, out):
         for name, text in (("home", PAST_HOME), ("names", PAST_NAMES)):
             src, obj = pdir / (name + ".cpp"), pdir / (name + suffix)
             src.write_text(text)
-            q = link.run(list(compile_cmd) + defines + ["-c", "-o", os.path.relpath(obj, ROOT),
-                                                       os.path.relpath(src, ROOT)])
+            q = link.run(list(compile_cmd) + defines + ["-c", "-o", rel(obj), rel(src)])
             if q.returncode != 0:
                 raise RuntimeError("%s does not compile: %s" % (name, q.stderr[-500:]))
-            built.append({"object": os.path.relpath(obj, ROOT), "file": name + ending})
+            built.append({"object": rel(obj), "file": name + ending})
         table = pdir / "past.tsv"
         said, places = link.past_places(built, table, 1)
         rows = [r.split("\t") for r in table.read_text().splitlines()[1:]] if table.exists() else []
         if len(rows) != len(places) or len(said) != 1 + len(rows):
             bad.append("the list has %d rows, the lines %d, the places %d" % (len(rows), len(said) - 1, len(places)))
-        return said[0], sorted((re.search(r"port_test_past_\w+?(?=@|$|\b)", r[0]).group(0)[15:], r[2], r[3], r[4])
+        return said[0], sorted((re.search(r"port_test_past_(\w+)", r[0]).group(1), r[2], r[3], r[4])
                                for r in rows)
     try:
         said, rows = lines("-past.o", ["-DPORT_TEST_PAST"])
@@ -179,7 +179,7 @@ def check_past(link, compile_cmd, out):
             bad.append("the two places of optimised files: %s %s" % (said, rows))
         broken = pdir / "broken.o"
         broken.write_bytes(b"\x7fELF")
-        said, rows = lines("-in.o", [], [{"object": os.path.relpath(broken, ROOT), "file": "broken.cpp"}])
+        said, rows = lines("-in.o", [], [{"object": rel(broken), "file": "broken.cpp"}])
         if rows or ": none of the " not in said or "1 objects not read" not in said:
             bad.append("no place outside: %s %s" % (said, rows))
     except (RuntimeError, AttributeError) as e:
@@ -188,6 +188,21 @@ def check_past(link, compile_cmd, out):
         return failed("past: %s" % "; ".join(bad)[:1500])
     return passed("past: a place past a variable's end or before its start is listed with its file, in code and in a start "
                   "value; places in their variables, in one no object defines and in an optimised file's code are not")
+
+
+COFF_ALIGN_SHIFT = 20
+COFF_ALIGN_MASK = 0xf
+PE32_IMAGE_BASE_OFFSET = 52    # relative to the PE signature
+
+
+def section_alignment(obj, section):
+    """Return the byte alignment of an ELF or COFF section. COFF numbers sections from one."""
+    if isinstance(obj, inside.Elf):
+        return whole.ElfSection(*obj.heads[section]).alignment
+    flags = whole.CoffSection(*obj.heads[section - 1]).flags
+    # COFF stores one plus the base-two logarithm of the alignment.
+    encoded = (flags >> COFF_ALIGN_SHIFT) & COFF_ALIGN_MASK
+    return 1 << (encoded - 1)
 
 
 class InsideCase:
@@ -243,7 +258,9 @@ class InsideCase:
         return self.planned(self.build(*defines, suffix="-other.o"), known)[1]
 
     def answer(self, objects, tables, rows, name):
-        """What the program says, linked with the rows joined (None: with the names apart), and the names off their places."""
+        """Link and run the program. Return its output and a list of joined names missing or at the wrong address.
+        Pass None for rows to keep the globals separate from their records.
+        If the link fails, return the error message and an empty list."""
         link, keys, paths = self.link, list(objects), list(objects.values())
         names, unlink = link.link_name_map(tables) if self.case.ms_names else ({}, {})
         if names:
@@ -266,9 +283,11 @@ class InsideCase:
         self.expect(got == INSIDE_WANTED, "the verdicts: %s" % sorted(set(got.items()) ^ set(INSIDE_WANTED.items())))
 
     def apart_and_joined(self):
-        """Runs the program with the globals separate from their records and joined to them, and checks what each sees.
-        Only the joined globals see the records' writes and contribute their own initial values to the records' sum.
-        The separate link gives g_600018 a definition so the program can read it safely."""
+        """Run the program with separate and joined globals and check which writes each run sees.
+        With separate storage, only the initial values tested by bits 4, 6 and 7 match (0d0).
+        The record sum stays at 1 + 0 + 3 + 11 + 0 = 15. The separate link defines g_600018 so it is safe to read.
+        With shared storage, all 11 bits match (7ff). The globals supply 2 and 6, so the sum starts at 23.
+        Writes through the globals change the sum to 1 + 20 + 3 + 30 + 60 = 114."""
         lacked = self.case.compiled(self.folder, "lacked.cpp", "long g_600018;\n")
         apart = dict(self.objects, **{rel(lacked): lacked})
         self.before, _ = self.answer(apart, self.read(apart), None, "before.elf")
@@ -346,7 +365,8 @@ class InsideCase:
                         "a table's alignment, %s: %s" % (more, why))
 
     def other_constant(self):
-        """A constant that says another thing than the object's is not joined, and said."""
+        """Check that the linker reports a constant whose value differs from the value in the record.
+        The constant stays separate from the record."""
         rows = self.rows_with("PORT_TEST_WRONG_CONSTANT")
         self.expect([r.ident for r in rows if "DIFFER" in r.why] == ["g_600604"] and
                     "THAT DIFFER: g_600604 in g_600600" in self.link.inside_lines(rows, [])[0],
@@ -383,7 +403,7 @@ class InsideCase:
                 seen.add((value % 64 != 0 and "alignment" in str(e), "refused"))
                 continue
             obj = kind(paths[list(objects).index(r.record_home)].read_bytes())
-            given = obj.heads[section][8] if kind is inside.Elf else 1 << (obj.heads[section - 1][9] >> 20 & 15) - 1
+            given = section_alignment(obj, section)
             seen.add((given == 64 and value % 64 == 0, "given"))
         self.expect(seen == {(True, "refused"), (True, "given")}, "an alignment asked for in %s objects: "
                                                                   "%s" % (kind.__name__, seen))
@@ -427,7 +447,8 @@ class InsideCase:
     def start_words(self, image, at, name, count):
         """The first numbers of a variable's start value in a Windows program."""
         data = image.read_bytes()
-        base = struct.unpack_from("<I", data, struct.unpack_from("<I", data, 0x3c)[0] + 52)[0]
+        pe, = struct.unpack_from("<I", data, self.link.PE_HEADER_OFFSET)
+        base, = struct.unpack_from("<I", data, pe + PE32_IMAGE_BASE_OFFSET)
         where = dict((inside.ident_of(n) or inside.plain_of(n), a) for n, a in at.items())[name]
         return struct.unpack("<%dI" % count, self.link.pe_reader(image)(where - base, 4 * count))
 

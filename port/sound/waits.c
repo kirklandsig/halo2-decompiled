@@ -14,7 +14,7 @@ extern void sound_game_update_waiting(void) __attribute__((weak));
 /* The game's thread plays, or it waits, or it waits and the clock thread is
    in the game's routine. Only the game's thread leaves and enters the first,
    only the clock thread the last. */
-enum { game_plays, game_waits, game_kept };
+enum { game_plays, game_waits, clock_updating_sound };
 static int state;
 static unsigned entered;    /* how often the game's thread went into a wait: tells one long wait from many short ones */
 static unsigned depth;      /* how many pairs it is in, one in another; no other thread touches this */
@@ -45,7 +45,7 @@ static int on_game_thread(void)
 void sound_waits_here(void)
 {
     /* the routine makes the work call as well, and that does not make the clock's thread the game's */
-    if (__atomic_load_n(&state, __ATOMIC_ACQUIRE) == game_kept || on_game_thread())
+    if (__atomic_load_n(&state, __ATOMIC_ACQUIRE) == clock_updating_sound || on_game_thread())
         return;
     __atomic_store_n(&game, this_thread(), __ATOMIC_RELAXED);
     __atomic_store_n(&game_known, 1, __ATOMIC_RELEASE);
@@ -76,8 +76,9 @@ void sound_game_back(void)
 void sound_waits_tick(unsigned ms)
 {
     static unsigned seen, waited;
-    /* The state first: a wait counts itself before it says that it waits. The other way round, the start of a
-       wait could be taken for a long one that is over. */
+    /* Read the state before the wait count. The game increments the count before it announces a wait.
+       Reading the count first could pair the old count with a new wait and give it the previous wait's
+       elapsed time. */
     int waiting = __atomic_load_n(&state, __ATOMIC_ACQUIRE) == game_waits;
     unsigned now = __atomic_load_n(&entered, __ATOMIC_RELAXED);
     if (!waiting || now != seen) {
@@ -91,7 +92,7 @@ void sound_waits_tick(unsigned ms)
     waited = long_wait_ms;
     pthread_mutex_lock(&keeping);
     int waits = game_waits;
-    if (__atomic_compare_exchange_n(&state, &waits, game_kept, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+    if (__atomic_compare_exchange_n(&state, &waits, clock_updating_sound, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
         sound_game_update_waiting(); /* it leaves at once when its last turn is less than a tick of the game ago */
         ++kept;
         __atomic_store_n(&state, game_waits, __ATOMIC_RELEASE);

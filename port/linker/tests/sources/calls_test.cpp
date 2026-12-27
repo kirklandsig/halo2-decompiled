@@ -1,11 +1,15 @@
-/* The program of the checks of the stand-ins and of the handler for faults (../faults.py,
-   ../samples.py). It calls functions that nobody has written, one of each kind the game
-   makes, and reads the stack pointer before and after each: a stand-in that takes off too
-   much or too little shows so. With an argument it does something it must not instead, or
-   goes on until the time limit (port_test_main).
+/* This program tests stand-ins for missing functions, fault handling and sampling
+   (../faults.py, ../samples.py). Start at port_test_main to see how it selects a test.
+   With no arguments it calls a missing function of each kind the game uses. It checks
+   the stack pointer around each call to catch a stand-in that removes too many or too
+   few bytes.
 
-   Built without optimisation, which would use one call's place for arguments for the
-   next. */
+   Other modes trigger faults, read missing globals or run until the time limit.
+   In "deep" mode, port_test_scripts sets up a script thread and three scripts.
+   The sampler reads them, the call chain and the globals set up for --watch.
+
+   Build without optimization. Otherwise the compiler can reuse the space for one
+   call's arguments for the next call. */
 struct port_test_class
 {
 	long member(long a, long b, long c);
@@ -107,6 +111,9 @@ long port_test_place_index = 0x56780001;
 long port_test_none_index = -1;
 double port_test_double = 2.25;
 
+/* Flags of s_hs_expression_node. A global reference is also a value. */
+enum { node_function_call = 0, node_value = 1, node_script_call = 2, node_global = 4 };
+
 /* writes one node */
 static void port_test_node(int index, short index_or_type, unsigned char flags, long next, long value)
 {
@@ -138,22 +145,22 @@ static void port_test_scripts(void)
 	*(long *)(t + 0x1c) = 2;
 	for (int level = 0; level < 6; level++)
 	{
-		port_test_node(2 + 2 * level, 3, 0, -1, 1 + 2 * level);           /* a call; its name node */
-		port_test_node(1 + 2 * level, 3, 1, level < 5 ? 4 + 2 * level : 13, 0); /* the name; the argument */
+		port_test_node(2 + 2 * level, 3, node_function_call, -1, 1 + 2 * level); /* a call; its name node */
+		port_test_node(1 + 2 * level, 3, node_value, level < 5 ? 4 + 2 * level : 13, 0); /* the name; the argument */
 	}
-	port_test_node(13, 0, 1, -1, 7);     /* a value, the last argument */
+	port_test_node(13, 0, node_value, -1, 7);     /* a value, the last argument */
 	/* the three scripts: 0 is the calls from node 2; 1 is a call of function 3
 	   (its name node 15) with a real 0.5 (type 6), a boolean true (5), a short -2
 	   (7), the global 0x8003 and a call of script 0 (its name node 21); 2 has no
 	   root node */
-	port_test_node(14, 3, 0, -1, 15);
-	port_test_node(15, 3, 1, 16, 0);
-	port_test_node(16, 6, 1, 17, 0x3f000000);
-	port_test_node(17, 5, 1, 18, 1);
-	port_test_node(18, 7, 1, 19, 0xfffe);
-	port_test_node(19, 0, 5, 20, 0x8003);
-	port_test_node(20, 0, 2, -1, 21);
-	port_test_node(21, 0, 1, -1, 0);
+	port_test_node(14, 3, node_function_call, -1, 15);
+	port_test_node(15, 3, node_value, 16, 0);
+	port_test_node(16, 6, node_value, 17, 0x3f000000);
+	port_test_node(17, 5, node_value, 18, 1);
+	port_test_node(18, 7, node_value, 19, 0xfffe);
+	port_test_node(19, 0, node_value | node_global, 20, 0x8003);
+	port_test_node(20, 0, node_script_call, -1, 21);
+	port_test_node(21, 0, node_value, -1, 0);
 	*(long *)(port_test_scenario + 0x1b8) = 3;
 	*(unsigned char **)(port_test_scenario + 0x1bc) = port_test_script_block;
 	static const long roots[3] = {0x00720002, 0x007e000e, -1};
@@ -256,7 +263,10 @@ enum
 	does_chain              /* writes through a null pointer under a large frame */
 };
 
-/* returns a bit for each kind of call that moved the stack pointer or failed the float result check */
+/* Run the test selected by what. In does_calls mode, return a mask with one bit set
+   for each call that moves the stack pointer or fails the float result check.
+   does_missing_global returns the sum of two reads. The other modes trigger a fault,
+   stop the program or keep it running until the time limit. */
 static int __attribute__((noinline)) port_test_calls(int what)
 {
 	int bad = 0;
@@ -292,30 +302,42 @@ static int __attribute__((noinline)) port_test_calls(int what)
 	}
 	if (what != does_calls)
 		return (int)(port_test_global + port_test_array[5]);
-	PORT_TEST_SP(before); port_test_c(1); PORT_TEST_SP(after); bad |= (before != after) << 0;
-	PORT_TEST_SP(before); port_test_std(1, 2, 3); PORT_TEST_SP(after); bad |= (before != after) << 1;
-	PORT_TEST_SP(before); port_test_fast(1, 2, 3, 4); PORT_TEST_SP(after); bad |= (before != after) << 2;
-	PORT_TEST_SP(before); port_test_cpp_std(1, 2.0f, 3.0); PORT_TEST_SP(after); bad |= (before != after) << 3;
-	PORT_TEST_SP(before); port_test_cpp_fast(1, 2.0f, 3, 4); PORT_TEST_SP(after); bad |= (before != after) << 4;
-	PORT_TEST_SP(before); float f = port_test_cpp_float(1, 2, 3); PORT_TEST_SP(after);
+
+#define PORT_TEST_STACK_CALL(bit, call) \
+	do { \
+		PORT_TEST_SP(before); \
+		call; \
+		PORT_TEST_SP(after); \
+		bad |= (before != after) << (bit); \
+	} while (0)
+	PORT_TEST_STACK_CALL(0, port_test_c(1));
+	PORT_TEST_STACK_CALL(1, port_test_std(1, 2, 3));
+	PORT_TEST_STACK_CALL(2, port_test_fast(1, 2, 3, 4));
+	PORT_TEST_STACK_CALL(3, port_test_cpp_std(1, 2.0f, 3.0));
+	PORT_TEST_STACK_CALL(4, port_test_cpp_fast(1, 2.0f, 3, 4));
+	PORT_TEST_SP(before);
+	float f = port_test_cpp_float(1, 2, 3);
+	PORT_TEST_SP(after);
 	bad |= (before != after || (PORT_TEST_FLOAT_RESULT && f != 0.0f)) << 5;
-	PORT_TEST_SP(before); object.member(1, 2, 3); PORT_TEST_SP(after); bad |= (before != after) << 6;
-	PORT_TEST_SP(before); object.std_member(1, 2); PORT_TEST_SP(after); bad |= (before != after) << 7;
-	PORT_TEST_SP(before); object.fast_member(1, 2); PORT_TEST_SP(after); bad |= (before != after) << 8;
-	PORT_TEST_SP(before); port_test_wide(1, 2, 3); PORT_TEST_SP(after); bad |= (before != after) << 9;
-	PORT_TEST_SP(before); port_test_small(true, 2, 3); PORT_TEST_SP(after); bad |= (before != after) << 10;
+	PORT_TEST_STACK_CALL(6, object.member(1, 2, 3));
+	PORT_TEST_STACK_CALL(7, object.std_member(1, 2));
+	PORT_TEST_STACK_CALL(8, object.fast_member(1, 2));
+	PORT_TEST_STACK_CALL(9, port_test_wide(1, 2, 3));
+	PORT_TEST_STACK_CALL(10, port_test_small(true, 2, 3));
 	void *made = 0;
-	PORT_TEST_SP(before); port_test_make(1, (port_test_class **)&made, 3); PORT_TEST_SP(after);
-	bad |= (before != after) << 11;
-	PORT_TEST_SP(before); port_test_cpp_make(1, 2, &made); PORT_TEST_SP(after); bad |= (before != after) << 12;
-	PORT_TEST_SP(before); port_test_reg_make(&made, 2); PORT_TEST_SP(after); bad |= (before != after) << 13;
+	PORT_TEST_STACK_CALL(11, port_test_make(1, (port_test_class **)&made, 3));
+	PORT_TEST_STACK_CALL(12, port_test_cpp_make(1, 2, &made));
+	PORT_TEST_STACK_CALL(13, port_test_reg_make(&made, 2));
+#undef PORT_TEST_STACK_CALL
 	port_test_c(2);
 	return bad;
 }
 
-/* The first letter of an argument says what to do (faults.py and samples.py write the
-   whole word). With any other word the number of arguments does. Without one the status is
-   the number of the first call that fails the stack or float check, 0 where none does. */
+/* Select a test by the first letter of the first argument. faults.py and samples.py
+   pass the whole word. For any other word, the argument count selects the test.
+   First return PORT_TEST_SAME_STATUS if the two classes' same methods do not give
+   their separate results. With no arguments, then return the number of the first
+   call that fails the stack or float check, or 0 if all pass. */
 extern "C" int __cdecl port_test_main(int argc, char **argv)
 {
 	port_test_left left;

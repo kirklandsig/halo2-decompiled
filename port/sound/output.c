@@ -1,7 +1,8 @@
-/* Where the mixer's frames go, by the settings: into a wave file, to one of
-   the system's sound outputs, or nowhere; and for how many speakers. The
-   system's outputs are asked and opened on the queue's thread
-   (host_output.c), so that none can hold the game up for long. */
+/* Chooses where the mixer's frames go and how many speakers they use.
+   Start at sound_output_open. It selects a wave file, a system output or
+   silence from the settings. For a system output, open_host runs open_wanted
+   on the queue's thread (host_output.c). That thread asks about the speakers
+   and opens the output so neither call can hold up the game for long. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include "wave_file.h"
@@ -60,9 +61,9 @@ void sound_tell_folded(const char *output)
         fprintf(stderr, "sound: %s output: the device takes no six channels, playing them as two\n", output);
 }
 
-/* The system's outputs, in the order auto tries them (host_output.h has what
-   each call does). A Linux program can be built without one of its two: the
-   names are then NULL, and the entry is skipped. */
+/* Lists the system outputs in the order auto tries them. See host_output.h
+   for what each call does. A Linux build can omit either output. Its name
+   stays in the table, but its open function is NULL, so the search skips it. */
 struct output_entry {
     const char *name;               /* in HALO2_PORT_SOUND_OUTPUT */
     const struct sound_host *host;
@@ -140,10 +141,10 @@ static unsigned ask_speakers(const struct output_entry *output)
     return output->speakers ? output->speakers() : 0;
 }
 
-/* auto, with another output to turn to, asks each host before the open: one
-   that took the connection and says nothing would hold up the open, and with
-   it the way to the others. Whether SPEAKERS, its answer, is that; said once
-   a process. */
+/* Returns true if the server accepts the connection but fails to answer
+   the speaker query in time. Reports this once per process. When auto has
+   other outputs to try, it checks first because opening a silent server
+   can hold up the search for the others. */
 static int turn_from(const struct output_entry *output, unsigned speakers)
 {
     static int told;
@@ -178,10 +179,12 @@ static const struct sound_sink *opened;
    on the queue's thread.
    - Where the host is asked for its speakers, each output tried is asked
      first, and opens with what it answers.
-   - None opens, but a library is there: no sound card or server yet, a server
-     that does not answer, or another program has the card. The output wanted,
-     or for auto the first with a library, then starts all the same, with the
-     pair, and waits for its host; auto takes whichever comes first.
+   - If a library is available but no device opens, the queue starts and
+     waits for a host. The card or server may be absent, the server may
+     fail to answer, or another program may have the card. The queue keeps
+     the requested channel count or uses stereo for automatic detection.
+     It starts with the requested output or, for auto, the first available
+     library. Auto then takes the first output that opens.
    - No library: nothing is opened, and there is silence for the whole run. */
 static void open_wanted(const char *wanted)
 {
@@ -202,10 +205,10 @@ static void open_wanted(const char *wanted)
         }
         if (ask)
             __atomic_store_n(&detected, speakers == 6 ? 6 : 2, __ATOMIC_RELAXED);
-        int came = tried->open();
-        if (came > 0)
+        int open_result = tried->open();
+        if (open_result > 0)
             opened = sound_host_start(tried->host, tried->open);
-        else if (!came && !waits)
+        else if (!open_result && !waits)
             waits = tried;
         if (!opened && ask)
             __atomic_store_n(&detected, 2, __ATOMIC_RELAXED);

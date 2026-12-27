@@ -1,10 +1,13 @@
-/* The game's main in the checks of the threads' stacks (ThreadStacks, ../endings.py). What
-   it does is told by the environment:
-   - nothing set: a thread of threadstack_host_test.c uses its stack up;
-   - PORT_TEST_LIBRARY_THREAD, a library's file: a thread of that library does;
-   - PORT_TEST_CENSUS: threads of each kind wait, until the time limit;
-   - PORT_TEST_EXIT_FAULT: waits for the time limit, and a function registered for the end
-     then crashes: "null" writes through a null pointer, "deep" uses the stack up. */
+/* This is the game's main program for the thread stack tests in ThreadStacks
+   (../endings.py). It checks the environment in this order.
+
+   - PORT_TEST_EXIT_FAULT registers a function that crashes at exit and waits
+     for the time limit. "null" writes through a null pointer. "deep" uses up
+     the stack.
+   - PORT_TEST_CENSUS starts threads that wait until the time limit. If
+     PORT_TEST_LIBRARY_THREAD names a library, the census includes its thread.
+   - Otherwise a thread uses up its stack. It comes from the library named by
+     PORT_TEST_LIBRARY_THREAD or from threadstack_host_test.c if that is unset. */
 extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
 extern "C" char *__cdecl getenv(const char *name);

@@ -1,6 +1,9 @@
-/* port: the system link game test: players who get into vehicles: which
-   vehicles a try for a seat may use, beside which one the host puts whom, and
-   how the tries are counted. full_house_test.cpp includes it too. */
+/* port: This file helps the system link game test check whether players
+   can get into vehicles. Start with seat_try_frame in system_link_game_test_map.h.
+   It calls the helpers here to choose vehicles, place players beside them,
+   turn players toward them and count the tries.
+   This file also finds the first local player and turns that player toward
+   a vehicle during the vehicle fire test. full_house_test.cpp includes it too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEATS_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_SEATS_H
 
@@ -21,7 +24,8 @@
      miss. */
 enum
 {
-	SEAT_FIRST_PLACES = 64
+	SEAT_FIRST_PLACES = 64,
+	TRY_NUMBERS_PER_WINDOW = 16	/* ten tries per seat window or fire cycle, with six numbers unused */
 };
 #define SEAT_HOME 3.0f		/* how far a vehicle may be from its first place */
 #define SEAT_RAISED 2.0f	/* how far above the lowest vehicle's first place a low one may start */
@@ -49,6 +53,27 @@ static real vehicle_uprightness(const byte *object)
 	return ((const s_object_common_datum *)object)->up.k;
 }
 
+/* the number of a vehicle's first place, or NONE */
+static long first_place_of(long vehicle)
+{
+	for (long k = 0; k < first_count; k++)
+		if (first_vehicles[k] == vehicle)
+			return k;
+	return NONE;
+}
+
+/* the player riding a vehicle, or NONE */
+static long vehicle_rider(long vehicle)
+{
+	for (long i = 0; i < SAMPLED_PLAYERS; i++)
+	{
+		long parent = NONE;
+		if (player_unit(i, &parent) != NONE && parent == vehicle)
+			return i;
+	}
+	return NONE;
+}
+
 /* notes where this copy first saw each vehicle */
 static void note_vehicle_places(void)
 {
@@ -56,10 +81,7 @@ static void note_vehicle_places(void)
 	long count = find_vehicles(vehicles);
 	for (long v = 0; v < count; v++)
 	{
-		bool known = false;
-		for (long k = 0; k < first_count && !known; k++)
-			known = first_vehicles[k] == vehicles[v];
-		if (known || first_count >= SEAT_FIRST_PLACES)
+		if (first_place_of(vehicles[v]) != NONE || first_count >= SEAT_FIRST_PLACES)
 			continue;
 		point3f centre;
 		object_get_world_position(vehicles[v], &centre);
@@ -94,17 +116,10 @@ static long seat_vehicles(long *out)
 	real lowest = lowest_first_place();
 	for (long v = 0; v < count; v++)
 	{
-		long k = 0;
-		while (k < first_count && first_vehicles[k] != vehicles[v])
-			k++;
-		if (k == first_count || first_places[k][2] > lowest + SEAT_RAISED)
+		long k = first_place_of(vehicles[v]);
+		if (k == NONE || first_places[k][2] > lowest + SEAT_RAISED)
 			continue;
-		bool ridden = false;
-		for (long i = 0; i < SAMPLED_PLAYERS && !ridden; i++)
-		{
-			long parent = NONE;
-			ridden = player_unit(i, &parent) != NONE && parent == vehicles[v];
-		}
+		bool ridden = vehicle_rider(vehicles[v]) != NONE;
 		point3f centre;
 		object_get_world_position(vehicles[v], &centre);
 		real dx = centre.x - first_places[k][0], dy = centre.y - first_places[k][1], dz = centre.z - first_places[k][2];
@@ -126,18 +141,6 @@ static bool seat_vehicle_free(long vehicle)
 		if (vehicles[k] == vehicle)
 			return true;
 	return false;
-}
-
-/* the player riding a vehicle, or NONE */
-static long vehicle_rider(long vehicle)
-{
-	for (long i = 0; i < SAMPLED_PLAYERS; i++)
-	{
-		long parent = NONE;
-		if (player_unit(i, &parent) != NONE && parent == vehicle)
-			return i;
-	}
-	return NONE;
 }
 
 /* the vehicles given to a player in the seat try under way. The host deals them
@@ -163,15 +166,6 @@ static long unentered_tries;		/* the tries set apart in this game, */
 static long unentered_windows;		/* the windows that had some, */
 static long unentered_vehicle = NONE;	/* and the first vehicle of such a try */
 static long unentered_counted;		/* the tries at a vehicle nobody got into that count */
-
-/* the number of a vehicle's first place, or NONE */
-static long first_place_of(long vehicle)
-{
-	for (long k = 0; k < first_count; k++)
-		if (first_vehicles[k] == vehicle)
-			return k;
-	return NONE;
-}
 
 /* the host's line for each vehicle at the end of a game's seat tries */
 static void seat_vehicles_report(void)
@@ -289,74 +283,65 @@ static void close_seat_window(void)
 	memset(window_tries_at, 0, sizeof(window_tries_at));
 }
 
-/* in a seat try: turns this copy's own player towards the nearest vehicle that
-   a try may use, within SEAT_NEAR of it; that vehicle, or NONE */
-static long face_seat_vehicle(long own, long local_index)
+/* Returns true while X is down, t milliseconds into one seat try. */
+static bool seat_try_presses_x(unsigned int t)
 {
-	long vehicles[MAXIMUM_VEHICLES];
-	long count = seat_vehicles(vehicles), chosen = NONE;
+	return t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
+}
+
+struct s_vehicle_facing
+{
+	long vehicle;
+	real distance;
+	vector3f forward;
+};
+
+/* Finds the nearest candidate strictly within SEAT_NEAR on the horizontal
+   plane. Keep the first on a tie and skip one too close to face. */
+static s_vehicle_facing nearest_vehicle_from(const real *position, const long *vehicles, long count)
+{
+	s_vehicle_facing best = {NONE, SEAT_NEAR, {}};
+	for (long k = 0; k < count; k++)
+	{
+		point3f centre;
+		object_get_world_position(vehicles[k], &centre);
+		real d = horizontal_step(centre.n, position);
+		if (d < best.distance && d > 0.01f)
+		{
+			best.distance = d;
+			best.forward.i = (centre.x - position[0]) / d;
+			best.forward.j = (centre.y - position[1]) / d;
+			best.vehicle = vehicles[k];
+		}
+	}
+	return best;
+}
+
+/* Turns the local player toward the nearest candidate and returns its index,
+   or NONE if the player cannot face one. */
+static long face_nearest_vehicle(long own, long local_index, const long *vehicles, long count)
+{
 	real position[3];
 	if (own == NONE || local_index == NONE || !player_unit_position(own, position))
 		return NONE;
-	real best = SEAT_NEAR;
-	vector3f forward;
-	for (long k = 0; k < count; k++)
-	{
-		point3f centre;
-		object_get_world_position(vehicles[k], &centre);
-		real dx = centre.x - position[0], dy = centre.y - position[1];
-		real d = (real)sqrt((double)(dx * dx + dy * dy));
-		if (d < best && d > 0.01f)
-		{
-			best = d;
-			forward.i = dx / d;
-			forward.j = dy / d;
-			forward.k = 0.0f;
-			chosen = vehicles[k];
-		}
-	}
-	if (chosen != NONE)
-		player_control_point_view(local_index, &forward);
-	return chosen;
+	s_vehicle_facing best = nearest_vehicle_from(position, vehicles, count);
+	if (best.vehicle != NONE)
+		player_control_point_view(local_index, &best.forward);
+	return best.vehicle;
 }
 
-/* in the vehicle fire: turns this copy's own player towards the nearest vehicle
-   within SEAT_NEAR; armed: of those the fire uses (find_vehicles) */
-static void face_nearest_vehicle(long own, long local_index, bool armed)
+/* Turns toward the nearest vehicle eligible for a seat try, or returns NONE. */
+static long face_seat_vehicle(long own, long local_index)
 {
 	long vehicles[MAXIMUM_VEHICLES];
-	long count = find_vehicles(vehicles, armed);
-	real position[3];
-	if (count > vehicles_seen)
-		vehicles_seen = count;
-	if (own == NONE || local_index == NONE || !player_unit_position(own, position))
-		return;
-	real best = SEAT_NEAR;
-	vector3f forward;
-	bool found = false;
-	for (long k = 0; k < count; k++)
-	{
-		point3f centre;
-		object_get_world_position(vehicles[k], &centre);
-		real dx = centre.x - position[0], dy = centre.y - position[1];
-		real d = (real)sqrt((double)(dx * dx + dy * dy));
-		if (d < best && d > 0.01f)
-		{
-			best = d;
-			forward.i = dx / d;
-			forward.j = dy / d;
-			forward.k = 0.0f;
-			found = true;
-		}
-	}
-	if (found)
-		player_control_point_view(local_index, &forward);
+	long count = seat_vehicles(vehicles);
+	return face_nearest_vehicle(own, local_index, vehicles, count);
 }
 
-/* this copy's own player, the first of its local ones, as an index into the
-   players, or NONE while there is none. local_index, if given, gets its number
-   among the local ones. The game keeps a player's index with a check number in
-   the high half, which goes here */
+/* Returns the index of this copy's first local player, or NONE if it has none.
+   If given, local_index gets the player's local slot, or NONE.
+   The game stores a check number in the high half of the index. This function
+   discards that half and returns the low half. */
 static long own_player(long *local_index = NULL)
 {
 	if (local_index)

@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
-"""port/link/player_folder.py: makes the folder a player gets, one for each
-system, from this tree in one command.
+"""Build a player folder and its archive for Windows, Linux or both.
+
+Start at main near the end of this file. It checks the options and builds
+the programs. For each system, folder_files collects the files and
+make_folder checks them for names from this machine before writing them.
+The long section headed "the page for the player" supplies the instructions
+that go into READ ME FIRST.txt.
 
     python3 port/link/player_folder.py --windows DIR
     python3 port/link/player_folder.py --linux DIR
@@ -69,6 +74,11 @@ import zipfile
 
 sys.dont_write_bytecode = True
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+# Some tests load this script by path from another folder.
+if str(ROOT / "port" / "link") not in sys.path:
+    sys.path.append(str(ROOT / "port" / "link"))
+import whole  # noqa: E402
+
 SOURCE = "https://github.com/kirklandsig/halo2-decompiled"
 TAG = "player-folder"
 LINK = ["--compiler", "clang", "--reuse", "--game-opt", "2", "--port-opt", "3", "--online-native", "--no-loops", "--short"]
@@ -591,19 +601,19 @@ def settled(image):
     """Remove the build directory's influence on the Linux program's bytes.
     Clear the checksum of the separate debug file, which the player does
     not receive. Recompute the build ID from the program with both fields zeroed."""
-    if image[:5] != b"\x7fELF\x01" or image[18:20] != b"\x03\x00" or len(image) < 52:
+    if len(image) < whole.ELF_HEADER_SIZE or image[:5] != b"\x7fELF\x01" or \
+            struct.unpack_from("<H", image, whole.ELF_MACHINE_OFFSET)[0] != whole.ELF_I386:
         raise Refused("The link's program for Linux is no 32-bit program.")
-    at, size, count, names = struct.unpack_from("<I", image, 0x20)[0], *struct.unpack_from("<3H", image, 0x2e)
     image, number = bytearray(image), None
-    sections = [struct.unpack_from("<10I", image, at + i * size) for i in range(count)]
-    for name, _, _, _, place, length, _, _, _, _ in sections:
-        start = sections[names][4] + name
-        name = bytes(image[start:image.index(b"\0", start)])
-        if name == b".note.gnu.build-id":
-            number = slice(place + 16, place + length)
-            image[number] = bytes(length - 16)
-        elif name == b".gnu_debuglink":
-            image[place + length - 4:place + length] = bytes(4)
+    sections = whole.elf_sections(image)
+    for name, section in zip(whole.elf_titles(image, sections), sections):
+        end = section.start + section.length
+        if name == ".note.gnu.build-id":
+            # The note starts with three words and the four-byte name GNU.
+            number = slice(section.start + 16, end)
+            image[number] = bytes(number.stop - number.start)
+        elif name == ".gnu_debuglink":
+            image[end - 4:end] = bytes(4)
     if number:
         image[number] = hashlib.sha256(image).digest()[:number.stop - number.start]
     return bytes(image)
@@ -621,18 +631,22 @@ def with_settings(image, settings):
     return image[:at] + words + image[at + len(words):]
 
 
+DT_NEEDED = 1       # a dynamic entry naming a required library
+
+
 def linux_needs(image):
     """Return (linked library names, highest N in GLIBC_2.N), with N defaulting to zero."""
-    at, size, count = struct.unpack_from("<I", image, 0x20)[0], *struct.unpack_from("<2H", image, 0x2e)
-    sections = [struct.unpack_from("<10I", image, at + i * size) for i in range(count)]
+    sections = whole.elf_sections(image)
     libraries, versions = set(), {0}
-    for _, kind, _, _, place, length, link, _, _, _ in sections:
-        if kind != 6:                                            # the loader's list
+    for section in sections:
+        if section.kind != whole.ELF_DYNAMIC:
             continue
-        names = image[sections[link][4]:sections[link][4] + sections[link][5]]
+        strings = sections[section.link]
+        names = image[strings.start:strings.start + strings.length]
         versions |= {int(v) for v in re.findall(rb"\0GLIBC_2\.(\d+)", names)}
+        entries = image[section.start:section.start + section.length]
         libraries |= {names[value:names.index(b"\0", value)].decode() for tag, value in
-                      struct.iter_unpack("<II", image[place:place + length]) if tag == 1}
+                      struct.iter_unpack("<II", entries) if tag == DT_NEEDED}
     return libraries, max(versions)
 
 
@@ -698,8 +712,10 @@ def machine_in(files, places, names, known=in_the_source):
 
 
 def report_files(folder):
-    """what makes the one file to send on Windows, from the program that makes the check of the PC"""
-    return {name: (folder / name).read_bytes() for name in ("make-report.cmd",)}
+    """Return the name and bytes of make-report.cmd in a dictionary.
+    The Windows PC check build supplies this script. It makes report.txt."""
+    script = folder / "make-report.cmd"
+    return {script.name: script.read_bytes()}
 
 
 def version_file(commit):
@@ -915,7 +931,9 @@ def main():
     try:
         settings, commit = settings_of(args.set), Commit()
         command = command_again(args, more, systems, settings)
-        windows_start(args.build_name), linux_start(settings, args.build_name)      # a changed start file is said before the build
+        # Report a changed start file before the build.
+        windows_start(args.build_name)
+        linux_start(settings, args.build_name)
         films = films_of(demo_module(), args.film_decoder)
         for system, folder in asked:
             print("player folder: for %s, %s and %s" % (system.capitalize(), folder, archive_name(folder, system).name))

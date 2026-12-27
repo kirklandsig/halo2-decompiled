@@ -2,6 +2,11 @@
    (PORT_TEST_BOARD 1). full_house_test.cpp and full_house_plans_test.cpp
    include this file.
 
+   Start at board_frame. It calls board_host_frame to advance the host's
+   plan and records changes on every copy. board_pad controls each local
+   player. board_ends writes the records and checks the results. The driving
+   test also uses the seat helpers and the records.
+
    Some of a vehicle's seats are only for who attacks the rider of another seat
    (vehicle_boarding_seats.cpp). The host picks an upright vehicle and
    puts a player of one machine at the entry marker of its driver's seat. That
@@ -33,6 +38,7 @@
 
 #include "full_house_test_pad.h"
 #include "player_interaction.h"	/* what X does: e_interaction_kind */
+#include "units.h"
 #include "unit_object_type.h"	/* the bits of a seat's flags */
 
 bool vehicle_is_overturned(long object_index);
@@ -50,46 +56,51 @@ enum
 	BOARD_TURNS = 7000,	/* and has so long to turn it over: the game turns it for two seconds at most, and it can fall back */
 	BOARD_SHARED = 1024,	/* the table's places */
 	BOARD_VEHICLE = 100,	/* the keys of the vehicles in the list begin here */
+	BOARD_SEAT_STRIDE = 64,	/* the low six bits of a rider's value hold the seat */
 	BOARD_NOTES = 8000
 };
 
 static const real BOARD_CLEAR = 0.85f;	/* at least so far from a vehicle's middle a player stands beside it */
-static const long BOARD_BALL = 0x30;	/* of an object: the middle of the ball around it, and its radius */
 static bool board_asked;		/* PORT_TEST_BOARD */
 static bool board_roofs_only;		/* at 2: nothing but vehicles on their roofs */
-static struct { unsigned int clock; long player; long value; } board_notes[BOARD_NOTES];
+static struct { unsigned int clock; long key; long value; } board_notes[BOARD_NOTES];
 static long board_note_count;
 static long board_was[PLAYERS];		/* what was written down last of each player, */
 static bool board_known;		/* once each has a line */
 static signed char board_roof[BOARD_SHARED];	/* each vehicle: 1 on its wheels, 2 on its roof, 0 not looked at yet */
 static unsigned int board_seen_until;	/* the shared clock when this copy last looked */
 
-/* the number that all copies know a vehicle by (s_object_view's network_entity_index) */
+/* The replication index identifies the same vehicle on every copy. */
 static long board_number(const byte *object)
 {
-	return *(const long *)(object + 0xd4);
+	return ((const s_object_common_datum *)object)->replication_entity_index;
 }
 
 /* the seat that a unit rides in */
 static short board_seat_under(long unit)
 {
-	return *(const short *)(object_data(unit) + 0x1fc);
+	return unit_data(unit)->parent_seat_index;
 }
 
-/* the number of a vehicle's seat for the driver, or of the one that attacks the
-   driver's (it names the seat it attacks at 0x3e); NONE where it has none */
+/* Read the seat fields from the vehicle tag returned by the system link test. */
+static const s_unit_seat_definition *board_seat_definition(const byte *object, long seat)
+{
+	return (const s_unit_seat_definition *)seat_definition(object, seat);
+}
+
+/* Return the driver's seat or the boarding seat that targets it, or NONE if absent. */
 static long board_seat_of(const byte *object, bool driver)
 {
 	long count = vehicle_seats(object), drives = NONE;
 	for (long k = 0; k < count && drives == NONE; k++)
-		if (*(const dword *)seat_definition(object, k) >> _seat_steer_bit & 1)
+		if (board_seat_definition(object, k)->flag_bits >> _seat_steer_bit & 1)
 			drives = k;
 	if (driver)
 		return drives;
 	for (long k = 0; k < count && drives != NONE; k++)
 	{
-		const byte *seat = seat_definition(object, k);
-		if ((*(const dword *)seat >> _seat_boarding_bit & 1) && *(const short *)(seat + 0x3e) == drives)
+		const s_unit_seat_definition *seat = board_seat_definition(object, k);
+		if ((seat->flag_bits >> _seat_boarding_bit & 1) && seat->boarding_target_seat == drives)
 			return k;
 	}
 	return NONE;
@@ -107,32 +118,51 @@ static long board_rider(long vehicle, long seat)
 	return NONE;
 }
 
+/* True for an upright vehicle with a driver's seat and no riders. */
+static bool board_vehicle_is_free(long vehicle, const byte *object)
+{
+	if (!object || vehicle_is_overturned(vehicle) || board_seat_of(object, true) == NONE)
+		return false;
+	for (long seat = 0; seat < vehicle_seats(object); seat++)
+		if (board_rider(vehicle, seat) != NONE)
+			return false;
+	return true;
+}
+
+/* Find the places where a player can enter this seat, returning zero for a missing seat. */
+static short board_entry_markers(long vehicle, const s_unit_seat_definition *seat, s_object_marker *markers)
+{
+	return seat ? object_find_markers(vehicle, seat->entry_marker_name, markers, SEAT_ENTRY_MARKERS, false) : 0;
+}
+
 /* a place on the ground where an entry marker of the seat would let a player
    in who looks at it (seat_marker_test) */
 static bool board_place(long vehicle, long seat_index, real *place)
 {
 	byte *object = object_data(vehicle);
-	const byte *seat = object ? seat_definition(object, seat_index) : NULL;
+	const s_unit_seat_definition *seat = object ? board_seat_definition(object, seat_index) : NULL;
 	s_object_marker markers[SEAT_ENTRY_MARKERS];
-	short found = seat ? object_find_markers(vehicle, *(const long *)(seat + 0xc), markers, SEAT_ENTRY_MARKERS, false) : 0;
+	short found = board_entry_markers(vehicle, seat, markers);
 	point3f middle;
 	object_get_world_position(vehicle, &middle);
+	enum { DIRECTIONS = 8, DISTANCES = 3 };
+	static const double angle_step = 0.2617994;	/* 15 degrees in radians */
+	static const int turns[DIRECTIONS] = {0, 1, -1, 2, -2, 3, -3, 4};
+	static const real fractions[DISTANCES] = {0.6f, 0.8f, 0.4f};
 	for (short m = 0; m < found; m++)
-		for (long k = 0; k < 24; k++)
+		for (long k = 0; k < DIRECTIONS * DISTANCES; k++)
 		{
-			/* on the side the marker looks to, at three distances */
-			static const int turns[8] = {0, 1, -1, 2, -2, 3, -3, 4};
 			const vector3f &out = markers[m].matrix.forward;
 			const point3f &at = markers[m].matrix.position;
-			double angle = atan2((double)out.j, (double)out.i) + turns[k % 8] * 0.2617994;
-			real reach = *(const real *)(seat + 0x98), apart = reach * (k < 8 ? 0.6f : k < 16 ? 0.8f : 0.4f);
+			double angle = atan2((double)out.j, (double)out.i) + turns[k % DIRECTIONS] * angle_step;
+			real apart = seat->entry_distance * fractions[k / DIRECTIONS];
 			place[0] = at.x + apart * (real)cos(angle);
 			place[1] = at.y + apart * (real)sin(angle);
 			/* a marker can lie in the vehicle's middle: who is put into its body is pushed away */
 			real clear = sqrtf((place[0] - middle.x) * (place[0] - middle.x) + (place[1] - middle.y) * (place[1] - middle.y));
 			if (clear < BOARD_CLEAR || !ground_at(place[0], place[1], at.z, &place[2]) || kill_volume_at(place) != NONE)
 				continue;
-			real eye[3] = {place[0], place[1], place[2] + 0.62f}, way[3] = {at.x - eye[0], at.y - eye[1], at.z - eye[2]};
+			real eye[3] = {place[0], place[1], place[2] + EYES}, way[3] = {at.x - eye[0], at.y - eye[1], at.z - eye[2]};
 			real length = sqrtf(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
 			if (length < 0.05f)
 				continue;
@@ -140,7 +170,7 @@ static bool board_place(long vehicle, long seat_index, real *place)
 			way[1] /= length;
 			way[2] /= length;
 			s_seat_marker_test test;
-			seat_marker_test(seat, seat_index, &markers[m], eye, way, &test);
+			seat_marker_test((const byte *)seat, seat_index, &markers[m], eye, way, &test);
 			if (test.failed)
 				continue;
 			/* and the clear line that the game asks for (vehicle_seat_can_take_unit, 0xc92c0) */
@@ -164,9 +194,9 @@ static bool board_place(long vehicle, long seat_index, real *place)
    (player_interaction_consider_vehicle 0x151430) */
 static real board_reach(long unit, long vehicle, real *reach)
 {
-	const real *a = (const real *)(object_data(unit) + BOARD_BALL), *b = (const real *)(object_data(vehicle) + BOARD_BALL);
-	*reach = a[3] + b[3] + 0.2f;
-	return separation(a, b);
+	const s_unit_record *a = unit_data(unit), *b = unit_data(vehicle);
+	*reach = a->bounds_radius + b->bounds_radius + 0.2f;
+	return separation(a->bounds_center.n, b->bounds_center.n);
 }
 
 /* the vehicle within 4 that a unit at a place goes for: the nearest one on
@@ -195,10 +225,10 @@ static long board_nearest(long unit, const real *at)
 /* what X would do for a player now (e_interaction_kind) */
 static short board_offers(long player)
 {
-	struct { short kind; byte more[0x1e]; } offer;
+	s_player_action_target offer;
 	memset(&offer, 0, sizeof(offer));
 	player_find_interaction_target(player, &offer);
-	return offer.kind;
+	return offer.reference.kind;
 }
 
 /* X, held for 0.6 of each 0.9 seconds since it asks */
@@ -227,13 +257,14 @@ static void board_turns_over(long player, unsigned int asks, s_pad_state *pad)
 /* a player beside a vehicle turns to the nearest entry marker of a seat and
    takes it; what the game offers it (board_offers), and how far the marker is
    from its eyes */
-static short board_takes_seat(long local, long player, long unit, long vehicle, const byte *seat, unsigned int asks, s_pad_state *pad, real *marker)
+static short board_takes_seat(long local, long player, long unit, long vehicle, const s_unit_seat_definition *seat,
+	unsigned int asks, s_pad_state *pad, real *marker)
 {
 	s_object_marker markers[SEAT_ENTRY_MARKERS];
-	short found = seat ? object_find_markers(vehicle, *(const long *)(seat + 0xc), markers, SEAT_ENTRY_MARKERS, false) : 0;
+	short found = board_entry_markers(vehicle, seat, markers);
 	point3f eye;
 	unit_get_eye_position(unit, &eye);
-	vector3f along = {1.0f, 0.0f, 0.0f};
+	vector3f along = {{1.0f, 0.0f, 0.0f}};
 	real nearest = 100.0f;
 	for (short m = 0; m < found; m++)
 	{
@@ -339,7 +370,7 @@ static void board_pad(long local, s_pad_state *pad)
 		return;
 	}
 	long driver = board_seat_of(object, true);
-	const byte *seat = seat_definition(object, board_rider(best, driver) == NONE ? driver : board_seat_of(object, false));
+	const s_unit_seat_definition *seat = board_seat_definition(object, board_rider(best, driver) == NONE ? driver : board_seat_of(object, false));
 	board_local[local].offered = board_takes_seat(local, player, unit, best, seat, asks, pad, &board_local[local].marker);
 }
 
@@ -429,15 +460,17 @@ static bool board_puts_other(void)
 	return objective_put(board_plan.other, place);
 }
 
-/* the number of this vehicle on its roof: the next vehicle, player and side of the
-   vehicle have their turn by it. (board_turn goes on by two between two roofs, and
-   would pass by every second vehicle) */
+/* Returns the number of roof trials so far. It sets the starting vehicle,
+   player and side for this trial. In the mixed test board_turn advances
+   twice between roof trials and would skip every other vehicle. */
 static long board_roof_turn(void)
 {
 	return board_roofs_only ? board_rounds : board_rounds / 3;
 }
 
-/* a free vehicle that stands on its wheels is laid on its roof where it is */
+/* Turns an empty upright vehicle upside down and returns its object number,
+   or NONE if no vehicle qualifies. It lifts the vehicle 0.8 units above
+   its current position and gives it a downward push. */
 static long board_overturn(void)
 {
 	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles);
@@ -445,13 +478,10 @@ static long board_overturn(void)
 	{
 		long vehicle = vehicles[(board_roof_turn() + k) % count];
 		byte *object = object_data(vehicle);
-		bool free = object && !vehicle_is_overturned(vehicle);
-		for (long seat = 0; free && seat < vehicle_seats(object); seat++)
-			free = board_rider(vehicle, seat) == NONE;
-		if (!free || board_seat_of(object, true) == NONE)
+		if (!board_vehicle_is_free(vehicle, object))
 			continue;
 		point3f place;
-		vector3f down = {0.0f, 0.0f, -1.0f}, forward = *(const vector3f *)(object + 0x70);
+		vector3f down = {{0.0f, 0.0f, -1.0f}}, forward = ((const s_unit_record *)object)->forward;
 		object_get_world_position(vehicle, &place);
 		place.z += 0.8f;
 		real across = sqrtf(forward.i * forward.i + forward.j * forward.j);
@@ -461,7 +491,7 @@ static long board_overturn(void)
 		forward.j /= across;
 		forward.k = 0.0f;
 		object_set_position_and_axes(vehicle, &place, &forward, &down, NULL, false);
-		vector3f push = {0.0f, 0.0f, -0.5f};
+		vector3f push = {{0.0f, 0.0f, -0.5f}};
 		object_change_velocities_and_wake(vehicle, &push, NULL);
 		return vehicle;
 	}
@@ -472,30 +502,33 @@ static long board_overturn(void)
    (board_reach) to turn it over: not on a ledge above it */
 static bool board_beside(long unit, long vehicle, real *place)
 {
-	const byte *object = object_data(unit);
-	const real *middle = (const real *)(object_data(vehicle) + BOARD_BALL), *ball = (const real *)(object + BOARD_BALL);
-	real height = ball[2] - *(const real *)(object + 0x6c);		/* of its ball's middle over its feet */
-	for (long k = 0; k < 32; k++)
+	enum { DIRECTIONS = 16, DISTANCES = 2 };
+	static const double angle_step = 0.3926991;	/* 22.5 degrees in radians */
+	static const real distances[DISTANCES] = {1.1f, 0.9f};
+	const s_unit_record *player = unit_data(unit), *car = unit_data(vehicle);
+	const real *middle = car->bounds_center.n;
+	real height = player->bounds_center.z - player->position.z;
+	for (long k = 0; k < DIRECTIONS * DISTANCES; k++)
 	{
-		double angle = (double)((board_roof_turn() * 3 + k) % 16) * 0.3926991;
-		real apart = k < 16 ? 1.1f : 0.9f;
+		double angle = (double)((board_roof_turn() * 3 + k) % DIRECTIONS) * angle_step;
+		real apart = distances[k / DIRECTIONS];
 		place[0] = middle[0] + apart * (real)cos(angle);
 		place[1] = middle[1] + apart * (real)sin(angle);
 		if (!ground_at(place[0], place[1], middle[2], &place[2]) || kill_volume_at(place) != NONE)
 			continue;
 		real there[3] = {place[0], place[1], place[2] + height};
-		if (separation(there, middle) < ball[3] + middle[3] + 0.1f)
+		if (separation(there, middle) < player->bounds_radius + car->bounds_radius + 0.1f)
 			return true;
 	}
 	return false;
 }
 
-/* whether the game turns the vehicle that somebody is to turn over (its flags at
-   0x348, bit 6: vehicle_update_flip_recovery 0xef870), and how near who it is
-   came */
+/* Counts each time the game starts to turn the vehicle upright. Keeps the
+   player's closest distance and the reach allowed at that point.
+   vehicle_update_flip_recovery (0xef870) updates the flipping flag. */
 static void board_watch_turn(const byte *object)
 {
-	bool turning = (*(const word *)(object + 0x348) >> 6 & 1) != 0;
+	bool turning = (((const s_vehicle_record *)object)->driving_flags & k_vehicle_flipping) != 0;
 	board_plan.turns += turning && !board_plan.turning;
 	board_plan.turning = turning;
 	long unit = player_unit(board_plan.other, NULL);
@@ -570,7 +603,7 @@ static void board_seats_a_driver(void)
 		byte *object = object_data(vehicle);
 		long driver_seat = board_seat_of(object, true), seat = board_seat_of(object, false);
 		real place[3];
-		if (driver_seat == NONE || seat == NONE || ((const real *)(object + 0x7c))[2] < SEAT_UPRIGHT || !board_place(vehicle, seat, place) ||
+		if (driver_seat == NONE || seat == NONE || ((const s_unit_record *)object)->up.k < SEAT_UPRIGHT || !board_place(vehicle, seat, place) ||
 			(driver = board_player(board_turn % players, NONE)) == NONE ||
 			(other = board_player((board_turn + 1 + board_turn / players) % players, driver)) == NONE ||
 			!board_puts(driver, vehicle, driver_seat))
@@ -607,7 +640,7 @@ static void board_sends_who_boards(const byte *object)
 	}
 	board_tries++;
 	board_moving[0] += board_plan.speed > 0.3f;
-	board_limit = *(const real *)(seat_definition(object, board_seat_of(object, false)) + 0xa4);
+	board_limit = board_seat_definition(object, board_seat_of(object, false))->maximum_relative_speed;
 	board_plan.seat = NONE;
 	board_plan.too_fast = false;
 	board_next(PLAN_BOARDS);
@@ -636,7 +669,7 @@ static void board_waits_for_boarding(const byte *object, unsigned int since)
 	board_plan.too_fast = board_plan.too_fast || (board_plan.seat == NONE && board_speed(board_plan.vehicle, along) > board_limit);
 	if (sits != NONE && sits != driver_seat && board_plan.seat == NONE)
 		board_got_on(sits);
-	bool takes = board_plan.seat != NONE && (*(const dword *)seat_definition(object, board_plan.seat) >> _seat_take_target_bit & 1);
+	bool takes = board_plan.seat != NONE && (board_seat_definition(object, board_plan.seat)->flag_bits >> _seat_take_target_bit & 1);
 	bool out = board_rider(board_plan.vehicle, driver_seat) != board_plan.driver;
 	if (board_plan.seat != NONE && out && (takes ? sits == driver_seat : sits == NONE))
 	{
@@ -701,6 +734,15 @@ static void board_host_frame(void)
 	}
 }
 
+/* Record a change of seat or vehicle orientation at this frame's shared time. */
+static void record_ride(long key, long value)
+{
+	board_notes[board_note_count].clock = board_seen_until;
+	board_notes[board_note_count].key = key;
+	board_notes[board_note_count].value = value;
+	board_note_count++;
+}
+
 /* every copy: who sits where, and which vehicles lie on their roofs */
 static void board_frame(void)
 {
@@ -714,20 +756,18 @@ static void board_frame(void)
 		long parent = NONE, unit = player_unit(i, &parent), value = NONE;
 		byte *vehicle = unit != NONE && parent != NONE ? object_data(parent) : NULL;
 		if (vehicle)
-			value = (board_number(vehicle) & 0xffff) * 64 + board_seat_under(unit);
+			value = (board_number(vehicle) & 0xffff) * BOARD_SEAT_STRIDE + board_seat_under(unit);
 		if ((board_known && board_was[i] == value) || board_note_count >= BOARD_NOTES)
 			continue;
 		board_was[i] = value;
-		board_notes[board_note_count].clock = board_seen_until;
-		board_notes[board_note_count].player = i;
-		board_notes[board_note_count++].value = value;
+		record_ride(i, value);
 	}
 	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles);
 	for (long k = 0; k < count; k++)
 	{
 		const byte *object = object_data(vehicles[k]);
 		long shared = board_number(object), slot = shared & (BOARD_SHARED - 1);
-		real up = *(const real *)(object + 0x84);
+		real up = ((const s_unit_record *)object)->up.k;
 		/* between the two it is on its way, or leans on something: one that
 		   hangs at the very line would be over it on one copy and under it on
 		   another */
@@ -735,9 +775,7 @@ static void board_frame(void)
 		if (shared == NONE || !lies || lies == board_roof[slot] || board_note_count >= BOARD_NOTES)
 			continue;
 		board_roof[slot] = lies;
-		board_notes[board_note_count].clock = board_seen_until;
-		board_notes[board_note_count].player = BOARD_VEHICLE + slot;
-		board_notes[board_note_count++].value = lies - 1;
+		record_ride(BOARD_VEHICLE + slot, lies - 1);
 	}
 	board_known = true;
 }
@@ -749,7 +787,7 @@ static void board_ends(const char *directory)
 	static char text[(BOARD_NOTES + 1) * 40];
 	int at = 0;
 	for (long i = 0; i < board_note_count; i++)
-		at += sprintf(text + at, "%u 0 %ld %ld\n", board_notes[i].clock, board_notes[i].player, board_notes[i].value);
+		at += sprintf(text + at, "%u 0 %ld %ld\n", board_notes[i].clock, board_notes[i].key, board_notes[i].value);
 	at += sprintf(text + at, "%u 0 -1 0\n", board_seen_until);
 	char file[1024];
 	path(file, directory, house_file("rides"));

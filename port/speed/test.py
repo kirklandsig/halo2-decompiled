@@ -96,8 +96,10 @@ def main():
     missing = [tool for tool in ("clang", "nm", "addr2line") if not common.have(tool)]
     if missing:
         sys.exit("speed test: missing: %s" % ", ".join(missing))
-    if args.arm and programs.lacks_arm():
-        sys.exit("speed test: --arm: %s (port/compat/not_x86/README.md names the packages)" % programs.lacks_arm())
+    if args.arm:
+        missing_arm = programs.lacks_arm()
+        if missing_arm:
+            sys.exit("speed test: --arm: %s (port/compat/not_x86/README.md names the packages)" % missing_arm)
     test_settings.own(common.scratch("root"))
     try:
         run_checks(args.arm, args.k)

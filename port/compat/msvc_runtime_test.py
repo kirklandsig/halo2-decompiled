@@ -50,26 +50,34 @@ def everything_passes(status, output, errors):
         return "exit %d: %s" % (status, output.strip()[-3000:]), ""
     said = re.search(r"__assume\(0\) places reached: (\d+)", output)
     places = [m.groups()[:3] for m in type_reports.ASSUME.finditer(errors) if "goes on with the next" in m.group(4)]
-    wrong = "" if said and places and len(places) == len(set(places)) == int(said.group(1)) and \
-        all(Path(file).name == Path(TEST).name for file, _, _ in places) else \
-        "the test reached %s places with __assume(0), the runtime named %s" % (said and said.group(1), places)
+    reports_match = (said and places and len(places) == len(set(places)) == int(said.group(1)) and
+                     all(Path(file).name == Path(TEST).name for file, _, _ in places))
+    wrong = "" if reports_match else "the test reached %s places with __assume(0), the runtime named %s" % (
+        said and said.group(1), places)
     return wrong, "%s; each reported once (%s)" % (
         output.strip().replace("\n", "; "), ", ".join("%s line %s" % (name, line) for _, line, name in places))
 
 
 def stops_at_assume(status, output, errors):
     said = type_reports.ASSUME.search(output + "\n" + errors)
-    wrong = "the program went on past the place" if "__assume(0) returned" in output or not status else \
-        "no message of the runtime" if not said or "Stopping" not in said.group(4) else ""
+    wrong = ""
+    if "__assume(0) returned" in output or not status:
+        wrong = "the program went on past the place"
+    elif not said or "Stopping" not in said.group(4):
+        wrong = "no message of the runtime"
     return wrong, "the program stops at the place (exit %d)" % status
 
 
 def refuses_delete(status, output, errors):
     """Check that the runtime stops an attempt to delete a pool object and reports the address the test printed."""
     address, said = output.split("\n")[0].strip(), REFUSAL_RE.search(output + "\n" + errors)
-    wrong = "the delete returned" if "operator delete returned" in output or not status else \
-        "no message of the runtime" if not said else \
-        "the message names 0x%s, the object is at 0x%s" % (said.group(1), address) if said.group(1) != address else ""
+    wrong = ""
+    if "operator delete returned" in output or not status:
+        wrong = "the delete returned"
+    elif not said:
+        wrong = "no message of the runtime"
+    elif said.group(1) != address:
+        wrong = "the message names 0x%s, the object is at 0x%s" % (said.group(1), address)
     return wrong, "the message names the object, and the program stops (exit %d)" % status
 
 
@@ -290,7 +298,8 @@ def main():
 
     def say(library, shows, wrong, seen):
         print("%s %s%s: %s" % ("FAIL" if wrong else "PASS", shows, " (%s)" % library if library else "", wrong or seen))
-        failed.append(shows) if wrong else None
+        if wrong:
+            failed.append(shows)
 
     on_windows = args.compiler == "clang" and args.target == "msvc"
     builds = []

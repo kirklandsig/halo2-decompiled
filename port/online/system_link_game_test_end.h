@@ -1,6 +1,8 @@
-/* port: the system link game test: the end of a game and the way back to the
-   lobby, a machine that goes without a word in the middle of a game, and one that
-   joins a game that is on.
+/* The system link game test checks how a game ends and how the players
+   return to the lobby. Start at end_of_game and then to_the_lobby.
+   without_the_vanished tests what happens when a machine stops without
+   warning during a game. For a client that joins a game in progress, start
+   at late_comer_arrives on the other machines and arrive_late on the client.
    Part of system_link_game_test.cpp. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_END_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_END_H
@@ -82,10 +84,11 @@ static void end_of_game(const char *directory)
 		c_network_game_session *s = session();
 		long ticks_left = g_current_game && g_current_game->finish_countdown_started ? g_current_game->finish_ticks_left : -1;
 		bool counting = (ticks_left > 0) != (last_left > 0);
-		if ((s && (s->state != last_state || s->session_mode != last_session_mode)) || g_session_lifecycle_state.state != last_owner || counting ||
-			port_link_test_milliseconds() - shown >= 5000)
+		bool state_changed = (s && (s->state != last_state || s->session_mode != last_session_mode)) ||
+			g_session_lifecycle_state.state != last_owner;
+		if (state_changed || counting || port_link_test_milliseconds() - shown >= 5000)
 		{
-			if ((s && (s->state != last_state || s->session_mode != last_session_mode)) || g_session_lifecycle_state.state != last_owner)
+			if (state_changed)
 				step("the session's state changes");
 			last_state = s ? s->state : -1;
 			last_session_mode = s ? s->session_mode : -1;
@@ -156,33 +159,50 @@ static void vanish(const char *directory)
 	port_link_test_exit(failures != 0);
 }
 
-/* the others: true when the game they were in goes on, or, with only one player
-   left, when it has ended by itself */
-static bool after_a_vanish(const char *directory)
+/* The two clocks can disagree. gone and noticed are milliseconds on this
+   machine, while the game counts ticks and may restart after a host change. */
+struct s_machine_loss
 {
-	unsigned int start = port_link_test_milliseconds(), gone = 0, noticed = 0, shown = 0;
-	long last_state = -1, last_owner = -1, last_count = -1, longest = 0;
-	long time_before = g_game_time_globals ? g_game_time_globals->game_time : -1, time_noticed = -1;
-	/* the ticks the clock ran after the session noticed, and how often it went
-	   back: a client that joins the new host's world begins the map again, and
-	   its clock with it. main_restart_current_map (0x18e700) runs the map
-	   initializers again, including game_time_globals_initialize (0x1465b0).
-	   The world's block numbers continue across the restart */
-	long time_last = -1, ran_on = 0, restarts = 0;
+	unsigned int gone, noticed;
+	long longest;		/* longest frame in milliseconds */
+	long time_before, time_noticed, time_last;
+	long ran_on, restarts;
+};
 
-	/* the frames */
+/* Counts ticks since the session dropped the missing member. A client joining
+   the new host's world restarts the map and clock (main_restart_current_map
+   calls game_time_globals_initialize). The world's block numbers continue. */
+static void count_ticks_after_loss(s_machine_loss &loss, long time)
+{
+	if (loss.time_last >= 0)
+	{
+		if (time < loss.time_last)
+			loss.restarts++;
+		else
+			loss.ran_on += time - loss.time_last;
+	}
+	loss.time_last = time;
+}
+
+/* Runs frames until the session notices the loss and plays on, or time runs out. */
+static void play_after_loss(const char *directory, s_machine_loss &loss)
+{
+	unsigned int start = port_link_test_milliseconds(), shown = 0;
+	long last_state = -1, last_owner = -1, last_count = -1;
+	loss.time_before = g_game_time_globals ? g_game_time_globals->game_time : -1;
+	loss.time_noticed = loss.time_last = -1;
 	step("a machine goes: frames until the game notices");
 	while (port_link_test_milliseconds() - start < VANISH_LIMIT)
 	{
 		unsigned int before = port_link_test_milliseconds();
 		frame();
 		long took = (long)(port_link_test_milliseconds() - before);
-		if (took > longest)
-			longest = took;
+		if (took > loss.longest)
+			loss.longest = took;
 		pace();
 		unsigned int now = port_link_test_milliseconds();
-		if (!gone && file_there(directory, "vanished"))
-			gone = now;
+		if (!loss.gone && file_there(directory, "vanished"))
+			loss.gone = now;
 		c_network_game_session *s = session();
 		if (s && (s->state != last_state || g_session_lifecycle_state.state != last_owner || s->member_count != last_count || now - shown >= 5000))
 		{
@@ -191,53 +211,60 @@ static bool after_a_vanish(const char *directory)
 			last_count = s->member_count;
 			shown = now;
 			printf("%safter the machine went (%u ms): session state %ld, members %ld, this one %ld, owner state %ld, game time %ld, map '%.48s'\n",
-				who, gone ? now - gone : 0, s->state, s->member_count, s->local_member_index, g_session_lifecycle_state.state,
+				who, loss.gone ? now - loss.gone : 0, s->state, s->member_count, s->local_member_index, g_session_lifecycle_state.state,
 				g_game_time_globals ? g_game_time_globals->game_time : -1L, g_current_game ? g_current_game->map_path : "");
 			world_status("after the machine went");
 		}
-		if (!noticed && gone && s && s->member_count == members_expected - 1 &&
+		if (!loss.noticed && loss.gone && s && s->member_count == members_expected - 1 &&
 			(s->state == _network_session_state_hosting || s->state == _network_session_state_established))
 		{
-			noticed = now;
-			time_noticed = g_game_time_globals ? g_game_time_globals->game_time : -1;
+			loss.noticed = now;
+			loss.time_noticed = g_game_time_globals ? g_game_time_globals->game_time : -1;
 			step("the session has one member less");
 		}
-		if (noticed && g_game_time_globals)
-		{
-			long time = g_game_time_globals->game_time;
-			if (time_last >= 0 && time < time_last)
-				restarts++;
-			else if (time_last >= 0)
-				ran_on += time - time_last;
-			time_last = time;
-		}
-		if ((noticed && now - noticed >= VANISH_AFTER) || (g_session_lifecycle_state.state != _session_manager_state_in_game && now - start > 1000))
+		if (loss.noticed && g_game_time_globals)
+			count_ticks_after_loss(loss, g_game_time_globals->game_time);
+		if ((loss.noticed && now - loss.noticed >= VANISH_AFTER) ||
+			(g_session_lifecycle_state.state != _session_manager_state_in_game && now - start > 1000))
 			break;
 	}
+}
 
-	/* what came of it */
+/* Checks membership, progress and restarts and lowers the expected member
+   count. Returns true if the session can proceed to the end of the game. */
+static bool check_machine_loss(const s_machine_loss &loss)
+{
 	c_network_game_session *s = session();
 	long time_after = g_game_time_globals ? g_game_time_globals->game_time : -1;
 	session_status("after the machine went, at the end");
 	status("after the machine went, at the end");
 	printf("%sthe machine that went: noticed after %u ms; game time %ld when it went, %ld when noticed, %ld at the end (%ld ticks run since, the clock started over %ld times); the longest frame %ld ms\n", who,
-		noticed && gone ? noticed - gone : 0, time_before, time_noticed, time_after, ran_on, restarts, longest);
-	if (!noticed)
+		loss.noticed && loss.gone ? loss.noticed - loss.gone : 0, loss.time_before, loss.time_noticed, time_after, loss.ran_on, loss.restarts, loss.longest);
+	if (!loss.noticed)
 		printf("%sstop: the session does not leave out the machine that went (members %ld, session state %ld, owner state %ld)\n", who,
 			s ? s->member_count : -1L, s ? s->state : -1L, g_session_lifecycle_state.state);
-	check(noticed != 0, "the session leaves out the machine that went (one member less, this one its host or a client)");
+	check(loss.noticed != 0, "the session leaves out the machine that went (one member less, this one its host or a client)");
 	bool alone = members_expected == 2;
 	if (alone)
 		printf("%sone player is left: the game %s by itself\n", who, g_session_lifecycle_state.state == _session_manager_state_post_game ? "ended" : "did not end");
-	check(g_session_lifecycle_state.state == (alone ? _session_manager_state_post_game : _session_manager_state_in_game) && ran_on >= VANISH_TICKS,
+	check(g_session_lifecycle_state.state == (alone ? _session_manager_state_post_game : _session_manager_state_in_game) && loss.ran_on >= VANISH_TICKS,
 		"the game goes on without it (the game time advances), and ends by itself when one player is left");
-	check(restarts == 0 || (vanish_asked == VANISH_HOST && restarts == 1 && s && s->state == _network_session_state_established),
+	check(loss.restarts == 0 || (vanish_asked == VANISH_HOST && loss.restarts == 1 && s && s->state == _network_session_state_established),
 		"the clock starts over only on a client that joins the new host's world");
 	if (s && s->state == _network_session_state_hosting && !this_is_the_host())
 		printf("%sthis machine is the session's host now\n", who);
 	members_expected--;
 	return g_session_lifecycle_state.state == _session_manager_state_in_game ||
 		(alone && g_session_lifecycle_state.state == _session_manager_state_post_game);
+}
+
+/* Runs the remaining copies after a loss. Returns true in game, or in the
+   post-game state with one player left. Failed checks are recorded separately. */
+static bool after_a_vanish(const char *directory)
+{
+	s_machine_loss loss = {};
+	play_after_loss(directory, loss);
+	return check_machine_loss(loss);
 }
 
 /* every copy, before the first game's end: the machine that is to go goes,
@@ -422,21 +449,8 @@ static void late_one_walks(const char *directory)
    host had them; have: the host's samples came */
 static void late_one_compares(long own, bool have)
 {
-	long all_common = 0, all_near = 0, together = 0;
-	for (long i = 0; have && i < SAMPLED_PLAYERS; i++)
-	{
-		long common = 0, near = 0;
-		real worst = 0.0f;
-		compare_with_host(i, &common, &near, &worst);
-		if (common)
-		{
-			together++;
-			printf("%splayer %ld against the host: %ld samples with a unit on both, %ld within 0.25 of the host's path, the farthest %.3f\n",
-				who, i, common, near, worst);
-		}
-		all_common += common;
-		all_near += near;
-	}
+	long all_common = 0, all_near = 0;
+	long together = have ? compare_player_paths(&all_common, &all_near) : 0;
 	check(together == members_expected, "the late client has a unit for every player the host has one for");
 	check(all_common > 0 && all_near * 10 >= all_common * 9,
 		"the late client has the players where the host has them (within 0.25 of the host's path, a quarter second either side, at nine in ten samples)");
@@ -452,8 +466,10 @@ static void late_one_compares(long own, bool have)
 		"the late client's player walks with its stick, here and on the host (more than 1 across on the ground)");
 }
 
-/* the late client from its join to the end of its walk: true when it is in the
-   game */
+/* Runs the late client's checks from joining the game through its walk.
+   Returns true if the client reaches the in-game state with the map loaded.
+   This can be true even if its player never gets a unit. In that case the
+   unit check fails and the client skips the walk. */
 static bool arrive_late(const char *directory)
 {
 	bool in_map = false;

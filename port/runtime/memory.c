@@ -2,8 +2,13 @@
    memory, its physical memory at a fixed address, the default heap, how much is
    free), and one block seen at two addresses for the graphics memory
    (host_memory.h). The game's code has some of these addresses in it, so the
-   program holds them from its start, before a driver can take them. How the
-   host maps pages is in memory_linux.h and memory_windows.h. */
+   program holds them from its start, before a driver can take them.
+
+   Start with port_places_hold and port_places_start. They reserve the
+   fixed addresses and identify the part the game shares with the first
+   graphics view. port_host_map_twin maps the graphics memory.
+   port_XPhysicalAlloc gives the game its physical memory.
+   The host maps pages in memory_linux.h and memory_windows.h. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows, and its pages */
@@ -211,7 +216,6 @@ static int port_place_in_use[PORT_PLACES];
 
 /* the times the program started again before this start, and what sat in
    the way the first time */
-#define PORT_PLACE_LINE 700
 static int port_again_count;
 static char port_again_holder[PORT_PLACE_HOLDER];
 
@@ -250,6 +254,8 @@ static void port_place_say(const char *line)
 	else
 		fprintf(stderr, "port runtime: %s\n", line);
 }
+
+#define PORT_PLACE_MESSAGE_SIZE 700
 
 /* what a player can do where something else has one of those places */
 #ifdef _WIN32
@@ -299,8 +305,10 @@ void port_places_tried(int count, const char *holder)
 	snprintf(port_again_holder, sizeof(port_again_holder), "%s", holder);
 }
 
-/* the start before this one's words, taken out of the environment: a
-   program this one starts has a start of its own. Whether there was one */
+/* Reads the retry count and the description of what blocked the first
+   start from PORT_AGAIN_SETTING. Returns 1 if the setting is present
+   and 0 otherwise. Removes it from the environment so a program we
+   start keeps its own count. */
 int port_places_before(void)
 {
 	const char *before = port_setting(PORT_AGAIN_SETTING);
@@ -378,7 +386,7 @@ __attribute__((constructor(101))) static void port_app_start(void)
 		port_settings_say();
 	if (port_places_hold(0))
 	{
-		char holder[PORT_PLACE_HOLDER], line[PORT_PLACE_LINE];
+		char holder[PORT_PLACE_HOLDER], line[PORT_PLACE_MESSAGE_SIZE];
 		while (port_places[i].held)
 			i++;
 		port_host_place_holder(port_places[i].start, port_places[i].length, holder, sizeof(holder));
@@ -390,7 +398,9 @@ __attribute__((constructor(101))) static void port_app_start(void)
 	port_places_start();
 }
 #else
-/* the Linux C library passes a start-up function the program's arguments */
+/* Sets up the Linux launch, settings, log and fixed memory ranges before
+   the game starts. The Linux C library passes the program's arguments
+   and environment to this function so it can hand them to port_start_beside. */
 __attribute__((constructor(101))) static void port_linux_start(int argc, char **argv, char **envp)
 {
 	if (port_start_beside)
@@ -433,11 +443,12 @@ static uintptr_t port_reservation_page(uintptr_t address)
 	return address;
 }
 
-/* pages of the reservation given to the game, in place, in each part:
-   below the tail's boundary committed in the reservation; above it
-   committed in the tail's own reservation, or, when the twin block holds
-   the tail, the block's pages zero-filled and given the protection
-   where possible (a shared 16 KB page stays writable). Whether it worked. */
+/* Gives the game pages at their reserved addresses. Returns 1 if every
+   part of the request succeeds and 0 otherwise.
+   Below the tail boundary, commits pages in the game's reservation.
+   Above it, commits pages in the tail's reservation if it still exists.
+   If the twin block holds the tail, clears those bytes and applies the
+   requested protection where possible. A shared 16 KB page stays writable. */
 static int port_reservation_commit(uintptr_t address, size_t length, int protection)
 {
 	uintptr_t end = address + length, split = port_tail_split(address, end);
@@ -450,11 +461,15 @@ static int port_reservation_commit(uintptr_t address, size_t length, int protect
 		pthread_mutex_lock(&port_twin_lock);
 		if (!port_tail_in_twin)
 			result = port_pages_in_reservation((void *)split, end - split, protection) == (void *)split;
-		else if ((result = port_pages_protect((void *)split, end - split, PORT_HOST_READ_WRITE) == 0) != 0)
+		else
 		{
-			memset((void *)split, 0, end - split);
-			if (protection != PORT_HOST_READ_WRITE)
-				result = port_pages_protect((void *)split, end - split, protection) == 0;
+			result = port_pages_protect((void *)split, end - split, PORT_HOST_READ_WRITE) == 0;
+			if (result)
+			{
+				memset((void *)split, 0, end - split);
+				if (protection != PORT_HOST_READ_WRITE)
+					result = port_pages_protect((void *)split, end - split, protection) == 0;
+			}
 		}
 		pthread_mutex_unlock(&port_twin_lock);
 		if (!result && split > address)
@@ -501,7 +516,7 @@ static int port_physical_protect(uintptr_t address, size_t length, int protectio
 static __attribute__((noreturn)) void port_physical_refused(uintptr_t start, size_t length)
 {
 	unsigned long low = (unsigned long)start, high = (unsigned long)(start + length);
-	char line[PORT_PLACE_LINE], holder[PORT_PLACE_HOLDER];
+	char line[PORT_PLACE_MESSAGE_SIZE], holder[PORT_PLACE_HOLDER];
 	port_host_place_holder((const void *)start, length, holder, sizeof(holder));
 	snprintf(line, sizeof(line), "the game's memory (0x%08lx to 0x%08lx) could not be had: %s; the game "
 		"cannot run without it. " PORT_PLACE_HELP, low, high, holder);
@@ -665,7 +680,7 @@ static void port_twin_place_close(int place)
    then ends the program */
 static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 {
-	char line[PORT_PLACE_LINE], holder[PORT_PLACE_HOLDER], starts[60] = "";
+	char line[PORT_PLACE_MESSAGE_SIZE], holder[PORT_PLACE_HOLDER], starts[60] = "";
 	if (__atomic_exchange_n(&port_twin_lacking, 1, __ATOMIC_ACQ_REL))
 		return;
 #ifdef _WIN32
@@ -691,7 +706,7 @@ static void port_twin_say_taken(uintptr_t from, uintptr_t to)
 /* the same where the places are free and the system gives no memory for them */
 static void port_twin_say_refused(int error)
 {
-	char line[PORT_PLACE_LINE];
+	char line[PORT_PLACE_MESSAGE_SIZE];
 	if (__atomic_exchange_n(&port_twin_lacking, 1, __ATOMIC_ACQ_REL))
 		return;
 	snprintf(line, sizeof(line), "the system gave no memory for the graphics (%s); the game cannot run without it. "
@@ -729,7 +744,8 @@ static int port_twin_overlaps(uintptr_t from, uintptr_t to)
 	return 0;
 }
 
-/* whether a view that did not come has no place that is held for it */
+/* Returns true if the view has no assigned place or the runtime no
+   longer holds that place. */
 static int port_twin_lacks_place(int place)
 {
 	return place < 0 || !port_places[place].held;

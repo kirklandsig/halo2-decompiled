@@ -56,7 +56,10 @@ class GuestSteps:
             self.guest = [guest, "asked", t, 1]
 
     def guest_picks(self, t, screens, history, settled, make, home):
-        """The list is there: a saved profile, or with MAKE a new one."""
+        """Wait for the profile list and retry the opening press if needed.
+        With make set, move up to "create new profile" if the entry and
+        the focus are both known. Otherwise accept the item in focus.
+        Close an empty list without signing in."""
         guest, _, at, presses = self.guest
         if PROFILE_LIST not in screens:
             if t - at < CHANGE_WAIT:

@@ -83,7 +83,8 @@ static void sleeps(int i, uint64_t until)
 	threads[i].turn = ++turns;
 }
 
-/* Under the lock, which is given back while the thread waits. */
+/* Wait until the scheduler selects this thread to run.
+   The caller holds the lock on entry and return. The wait releases it temporarily. */
 static void wait_for_turn(void)
 {
 	while (threads[me].place != running)

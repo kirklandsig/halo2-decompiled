@@ -76,12 +76,16 @@ class LevelChanges:
         script has its own spare ones."""
         s = self.s
         if not (self.o["skip"] and self.o["menus"]) or pos is None or tick is None or tick < 60 or "play" in s or \
-                self.o["resume"] != -1:
+                not self.through_opening():
             return
         if count == 0 and s.get("menus_done"):
             self.press_through(seconds, tick, FIRST_SCENE)
         elif count == level3.VOLUMES and s.get("level_seen_at") is not None and seconds > s["level_seen_at"] + 2:
             self.press_through(seconds, tick, OPENING)
+
+    def through_opening(self):
+        """Whether play begins behind the third level's opening scene: after the levels before it, or by the level list."""
+        return self.o["resume"] in (-1, level3.GOALS[0])
 
     def begin_after_scene(self, seconds, tick, prev_tick, count, reads):
         """The third level's play, once its opening scene is over: the tick goes back then. Skipped in its first ticks,
@@ -104,13 +108,14 @@ class LevelChanges:
             for k in WALK + ("origin", "moved_once"):
                 s.pop(k, None)
             s.update(play=seconds, max_tick=tick, goal=0, passed=[], fixed=level3.level5_ticks(self.script()))
-            self.log("%.1f s: the play begins (tick %d, was %d); the script's own steps take %s ticks" % (
-                seconds, tick, prev_tick, s["fixed"]))
+            self.log("%.1f s: the play begins (tick %d, was %d)%s" % (
+                seconds, tick, prev_tick,
+                "" if s["fixed"] is None else "; the script's own steps take %d ticks" % s["fixed"]))
 
     def begin_from_save(self, seconds, tick, prev_tick, count, reads, pos):
-        """The play from the goal that the resume option names: in the sixth and seventh level from their start,
-        whose play begins as after the level before; else from a kept save, once the ticks run on from the save's
-        and the unit is there."""
+        """Start play at the goal named by the resume option. For the first goal of level six or seven,
+        use the same opening checks as after the previous level. For other goals, wait for the unit to
+        appear and the ticks to advance from the saved game."""
         s, goal = self.s, self.o["resume"]
         for level, begins in ((level6, self.opening6), (level7, self.opening7)):
             if goal == level.GOALS[0]:

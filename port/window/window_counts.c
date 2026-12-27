@@ -1,11 +1,15 @@
-/* port/window/window_counts.c: what the window did and what that cost, added up by part, so
-   that a measurement of the frame rate can leave the window out
-   (docs/scripts_and_counts.md, "The window's own cost"). port_window_read_status gives the
-   sums since the window opened. With HALO2_PORT_WINDOW_COUNTS=N the log has them every N
-   frames, as they grew since the last such lines.
+/* port/window/window_counts.c counts the window's work and measures the time
+   each part takes so a frame rate measurement can exclude the window's cost
+   (docs/scripts_and_counts.md, "The window's own cost").
 
-   The window's other files and the system's calls tell what happened, on any thread.
-   The sums are updated under the lock. */
+   Start with port_window_count_frame for the totals for each frame.
+   port_window_counts_status supplies the totals since opening to
+   port_window_read_status. With HALO2_PORT_WINDOW_COUNTS=N,
+   port_window_counts_lines logs running totals and measurements since
+   the previous report every N frames shown.
+
+   Other window files and system calls report work from any thread.
+   The lock protects updates to the sums. */
 
 #include <pthread.h>
 #include <stdio.h>
@@ -240,8 +244,9 @@ void port_window_on_thread(void)
 	pthread_mutex_unlock(&port_window_counts_lock);
 }
 
-/* The time the system's own loops took is not the handling's: a loop runs inside the
-   handling of the message that began it, and the messages it hands on are inside it too */
+/* Counts a message on the window's own thread and adds its handling time.
+   Subtract the time in system loops because each loop runs inside the handler
+   that starts it. The loop also dispatches messages of its own during that time. */
 void port_window_on_thread_message(int kind, double seconds)
 {
 	pthread_mutex_lock(&port_window_counts_lock);

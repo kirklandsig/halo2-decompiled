@@ -1,6 +1,7 @@
 """Reset the driver's state after a checkpoint restore and decide when to resume walking."""
 from driver import levels
 from driver.geometry import bearing, half_turn
+from driver.runs import RUNS_WITH
 
 QUICK = 400                 # fewer ticks lost on a repeat restore count as a short life
 # Maximum wait for the shield and usual minimum wait from the second restore of a save onward, in ticks.
@@ -46,13 +47,15 @@ class SetBacks:
 
     def restored(self, seconds, tick, pos):
         """Return True while waiting for the shield or turning toward the suspected attacker.
-        Skip both on routes that avoid combat. Otherwise wait for a full shield up to STAND_MOST ticks.
+        Skip both on routes that avoid combat, and in a run with at least RUNS_WITH of the shield.
+        Otherwise wait for a full shield up to STAND_MOST ticks.
         Repeat restores normally require at least STAND_MORE ticks and a turn toward the last hit.
-        A shield that falls during the wait, to below 0.7, ends it and cancels the turn."""
+        End the wait and cancel the turn if the shield drops below 0.7 and falls more than SHIELD_STEP
+        from its highest reading during the wait."""
         s, r, fw = self.s, self.s.get("restored"), self.s.get("facing")
         if not r:
             return False
-        if levels.DASH.get(self.goal, (0.0,))[0] < 0.0:
+        if levels.DASH.get(self.goal, (0.0,))[0] < 0.0 or "rush" in s and self.shield_now() >= RUNS_WITH:
             s.pop("restored")
             return False
         vitality, since = s.get("vitality"), tick - r["tick"]
@@ -86,4 +89,6 @@ class SetBacks:
                 return True
             self.log("t%d the view at where the one stood that hit the unit, %s" % (tick, self.where(s["hit_by"])))
         s.pop("restored", None)
+        if "rush" in s:
+            s["rush"] = tick                # (a run's time begins with the walk)
         return False

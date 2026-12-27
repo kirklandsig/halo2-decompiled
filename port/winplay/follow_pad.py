@@ -1,9 +1,10 @@
 """port/winplay/follow_pad.py: the gamepad played by port/runtime's own script reader, to whose script lines are added as the
 run goes (--pad follow).
 
-With FOLLOW_SETTING the reader reads its file again some times a second, from the end of its last whole line. An action
-gives one step, a press two. A "+" time counts from the action before, or from the moment the lines were read. So nothing
-is written into the run's process, and every step is made on the game's own gamepad path. The rounds of a second script
+With FOLLOW_SETTING the reader checks the file several times a second and resumes at the end of the last complete line.
+An action gives one step, a press two. A "+" time on the first action in a new batch counts from when the reader reads
+the batch. On later actions it counts from the previous action. The harness writes nothing into the running process.
+Every step goes through the game's own gamepad code. The rounds of a second script
 (--then) are added one at a time, each after the previous round's last action line is noted, and the answers' steps as
 they choose them."""
 
@@ -13,7 +14,7 @@ import re
 import time
 
 from winplay.pad_notes import PAD_STEP_RE
-from winplay.pad_scripts import round_lines
+from winplay.pad_scripts import line_words, round_lines
 from winplay.paths import ROOT
 
 FOLLOW_SETTING = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"
@@ -72,9 +73,11 @@ class FollowPad:
         """The script's own second."""
         return None if self.began is None else (time.time() if now is None else now) - self.began
 
-    def attach(self, pid, now, run_second):
+    def read_script_header(self, now, run_second):
         """Whether the runtime has said that it reads the copy."""
-        for when, text in self.lines[self.seen:] if self.began is None else ():
+        if self.ready:
+            return True
+        for when, text in self.lines[self.seen:]:
             m = PAD_HEAD_RE.match(text)
             if m:
                 self.began, self.found_at = when, run_second - (now - when)
@@ -127,8 +130,8 @@ class FollowPad:
         first = self.append(lines)
         if self.rounds == 2:
             self.later_line = first
-        steps = [(first + k, words[1:2] == ["press"]) for k, words in enumerate(
-            line.partition("#")[0].split() for line in lines) if words]
+        steps = [(first + k, words[1:2] == ["press"])
+                 for k, (words, _) in enumerate(map(line_words, lines)) if words]
         self.steps_added += len(steps)
         self.wait = steps[-1] if steps else (first, False)
 

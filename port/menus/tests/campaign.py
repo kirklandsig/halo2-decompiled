@@ -1,17 +1,21 @@
-"""The steps of the campaign against made-up levels."""
+"""The steps of the campaign against made-up levels.
+
+Start with the subtitle check for player preferences and the save checks for level changes.
+PlayedGame needs a lobby variant to build its memory. The campaign steps ignore that variant.
+"""
 import os
 import re
 import zlib
 
 from measures.campaign import LINE, LINE_AT, SCENE_AT, TEXT, campaign_state, campaign_step, spoken_lines
-from measures.game import CAMPAIGN, STATE_AT
+from measures.game import CAMPAIGN, SLAYER, STATE_AT
 from measures.layout import (
     DIFFICULTY, LANGUAGE, MAP_GLOBALS, MAP_LANGUAGE, MAP_NAME, PROFILE, STORE, STORE_SAVED, STORE_TIME)
 from measures.probe import Probe
 from measures.profile import SUBTITLES_AT
 from measures.words import measurement_faults
 from runner import ROOT
-from runner.session import PLAYER_SLOTS, SLOT_SIZE
+from runner.session import PLAYER_SLOTS, SLOT_FLAGS, SLOT_SIGNED_IN, SLOT_SIZE
 from runner.source_numbers import source_in_numbers
 from tests.common import check, place_read, read_file, replaced
 from tests.made_up import PlayedGame, walking_sticks
@@ -36,19 +40,23 @@ def a_scenes_lines_are_held_to_the_profiles():
                         source_in_numbers(controls)).group(1)
     assert place_read(controls, playing, "s_cutscene_globals") == SCENE_AT, playing
 
+    # Text records start with font, flags, style and alignment, followed by alpha and RGB.
+    subtitle = (9, 1, -1, 2, 1.0, *colour)
+    ordinary = (2, 0, 0, 0, 1.0, 1.0, 1.0, 1.0)
+
     def said(choices, drawn, language=0, spoken=0, lines=(5, 6, 7)):
-        game = PlayedGame(2, {})
-        slots, world, line = 0x4000, 0x140, 0x180
+        game = PlayedGame(SLAYER, {})
+        map_globals, line = 0xd4, 0x180
         game.raw += bytes(4 * SLOT_SIZE)
         slots = game.SIZE
-        game.names.update({PLAYER_SLOTS: slots, LANGUAGE: 0x110, MAP_GLOBALS: 0x114, LINE: 0x118, TEXT: 0x11c + 4})
-        game.put(0x110, "<I", language)
-        game.put(0x114, "<I", world - 0xac + 0x40)
-        game.put(world - 0xac + 0x40 + MAP_LANGUAGE, "<I", spoken)
-        game.put(0x118, "<I", line)
+        game.names.update({PLAYER_SLOTS: slots, LANGUAGE: 0x110, MAP_GLOBALS: 0x114, LINE: 0x118, TEXT: 0x120})
+        game.put(game.names[LANGUAGE], "<I", language)
+        game.put(game.names[MAP_GLOBALS], "<I", map_globals)
+        game.put(map_globals + MAP_LANGUAGE, "<I", spoken)
+        game.put(game.names[LINE], "<I", line)
         for pad, choice in enumerate(choices):
             if choice is not None:
-                game.put(slots + pad * SLOT_SIZE, "<I", 0x10)
+                game.put(slots + pad * SLOT_SIZE + SLOT_FLAGS, "<I", SLOT_SIGNED_IN)
             game.put(slots + pad * SLOT_SIZE + PROFILE + SUBTITLES_AT, "<B", choice or 0)
         probe = Probe(None, game.names.get, lambda mem: None)
         probe.mem, probe.tick, probe.now = game, 0, 0.0
@@ -56,12 +64,14 @@ def a_scenes_lines_are_held_to_the_profiles():
             probe.now = look / 10.0
             spoken_now = lines[look // 30 % len(lines)] if lines and look % 30 > 5 else 0
             game.put(line + LINE_AT, "<I", spoken_now)
-            game.put(0x120, "<4i4f",
-                     *((9, 1, -1, 2, 1.0, *colour) if drawn and spoken_now else (2, 0, 0, 0, 1.0, 1.0, 1.0, 1.0)))
+            record = subtitle if drawn and spoken_now else ordinary
+            game.put(game.names[TEXT], "<4i4f", *record)
         return measurement_faults(probe.results)
     for choices, wants, languages in (((0,), False, (0, 0)), ((1,), True, (0, 0)), ((0, 1), True, (0, 0)),
-                                      ((2,), False, (3, 0)), ((0,), True, (3, 0)), ((0, None, 2), False, (3, 3))):
-        assert not said(choices, wants, *languages), (choices, languages, said(choices, wants, *languages))
+                                      ((2,), False, (3, 0)), ((0,), True, (3, 0)), ((0, None, 2), False, (3, 3)),
+                                      ((2, None, None, 1), True, (0, 0)), ((0,), False, (0, 9))):
+        wrong = said(choices, wants, *languages)
+        assert not wrong, (choices, languages, wrong)
         assert said(choices, not wants, *languages), (choices, languages)
     assert said((0,), False, lines=())
 
@@ -73,8 +83,7 @@ def a_campaigns_steps_are_held_to_its_saves():
 
     def said(steps):
         """STEPS: [what is asked, the tick, the save's tick or None, the level]: the verdicts that are wrong."""
-        game = PlayedGame(2, {})
-        game.names[STORE] = 0x200
+        game = PlayedGame(SLAYER, {})
         game.raw += bytes(0x1000)
         store = game.names[STORE] = game.SIZE - 0x2000
         game.put(game.OPTIONS + STATE_AT, "<I", CAMPAIGN)
@@ -103,9 +112,30 @@ def a_campaigns_steps_are_held_to_its_saves():
         assert said([("saved",) + before + ("a",), ("resumed",) + after + ("a",)]) == ["resumed"], (before, after)
     assert said([("saved", 400, 200, "a"), ("resumed", 230, 200, "b")]) == ["resumed"]
     assert said([("saved", 400, 200, "a"), ("restarted", 1000, None, "a")]) == ["restarted"]
+    # After a walk, leave the map for another game and resume at the tick when the walk ended.
+    probe = Probe(lambda line: None, None, None)
+    with replaced(feet=walking_sticks, campaign_state=lambda mem, address: mem):
+        for step, level, ticks in (("walk", (1, 2, False, 0), (100, 100, 160, 165)),
+                                   ("plays 2", (2, 2, False, 0), (5, 5)),
+                                   ("resumed", (1, 2, True, 165), (170, 170))):
+            probe.done("campaign " + step)
+            for tick in ticks:
+                probe.look(level, tick, 0)
+            assert not probe.active, step
+    assert probe.kept["left"]["tick"] == 165 and not measurement_faults(probe.results)
     # another game played in between is not the one that was left
     assert said([("saved", 400, 200, "a"), ("plays 2", 50, None, "b"), ("resumed", 230, 200, "a")]) == []
     assert said([("saved", 400, 200, "a"), ("plays 2", 50, None, "b"), ("resumed", 230, 200, "b")]) == ["resumed"]
+
+
+def make_campaign_level():
+    """Return a game on campaign map A and the address of its empty save area."""
+    game = PlayedGame(SLAYER, {})
+    game.names[STORE] = game.SIZE
+    game.raw += bytes(0x3000)
+    game.put(game.OPTIONS + STATE_AT, "<I", CAMPAIGN)
+    game.put(game.OPTIONS + MAP_NAME, "<4s", b"a")
+    return game, game.names[STORE]
 
 
 @check
@@ -114,15 +144,11 @@ def a_scene_is_skipped_when_the_clock_goes_back_or_the_level_changes():
     the next level; a scene that takes no A, one that plays to its end, and a level without one are named."""
 
     def skips(takes=0, ends=None, next_level=False, scene=True):
-        game = PlayedGame(2, {})
-        store = game.names[STORE] = game.SIZE
-        game.raw += bytes(0x3000)
+        game, store = make_campaign_level()
         line = 0x180
         game.names[LINE] = 0x118
-        game.put(0x118, "<I", line)
+        game.put(game.names[LINE], "<I", line)
         game.put(line + SCENE_AT, "<B", scene)
-        game.put(game.OPTIONS + STATE_AT, "<I", CAMPAIGN)
-        game.put(game.OPTIONS + MAP_NAME, "<4s", b"a")
         game.put(store + STORE_SAVED, "<B", 1)
         pressed = []
         probe = Probe(None, game.names.get, lambda mem: None)
@@ -153,11 +179,7 @@ def a_checkpoint_is_the_levels_own_new_save():
     was there before, one with a tick the level has not reached and none at all are not it."""
 
     def walks(made=None, before=None, most=400.0, scene=None):
-        game = PlayedGame(2, {})
-        store = game.names[STORE] = game.SIZE
-        game.raw += bytes(0x3000)
-        game.put(game.OPTIONS + STATE_AT, "<I", CAMPAIGN)
-        game.put(game.OPTIONS + MAP_NAME, "<4s", b"a")
+        game, store = make_campaign_level()
         game.put(store + STORE_SAVED, "<B", before is not None)
         game.put(store + STORE_TIME, "<i", before or 0)
         lines = []
@@ -174,6 +196,7 @@ def a_checkpoint_is_the_levels_own_new_save():
                     game.put(store + STORE_SAVED, "<B", 1)
                     game.put(store + STORE_TIME, "<i", made[1])
         assert lines[-2:] == ["stick left 0 0", "stick right 0 0"], lines[-2:]
+        assert probe.kept["left"]["save"] == probe.kept["save"]
         return not measurement_faults(probe.results), probe.kept["save"]
     with replaced(feet=walking_sticks):
         assert walks((1600, 1590)) == (True, 1590) and walks((1600, 1590), before=200) == (True, 1590)

@@ -9,10 +9,13 @@
 
 /* ---- a level's shapes (graphics_level.c) ---- */
 
+/* Keep each saved stage the size of the table the game sees (graphics_push.h). */
+#define PORT_TEXTURE_STATE_COUNT (sizeof(D3D__TextureState[0]) / sizeof(D3D__TextureState[0][0]))
+
 /* the device's states that a pass is set in, kept and put back */
 struct port_level_saved
 {
-	DWORD render[PORT_RENDER_STATE_COUNT], stages[PORT_TEXTURE_STAGES][32];
+	DWORD render[PORT_RENDER_STATE_COUNT], stages[PORT_TEXTURE_STAGES][PORT_TEXTURE_STATE_COUNT];
 	struct D3DBaseTexture *textures[PORT_TEXTURE_STAGES];
 	D3DPIXELSHADERDEF program;
 	int has_program;
@@ -38,9 +41,11 @@ int port_shapes_wanted(void);
 /* Read records of size bytes and open the file for appending. Keep up to room distinct records,
    favoring the most recent runs. Discard excess records from the file. Return the number kept, or 0 if none. */
 int port_shapes_open(size_t size, int room);
-/* Record i, starting at 0, or NULL past the end. Newest runs come first, in order of use within each run. */
+/* Return record i from the last open, counting from zero, or NULL for an invalid index.
+   Newest runs come first, in order of use within each run. The pointer stays valid
+   until port_shapes_close or the next port_shapes_open. Appends leave this list unchanged. */
 void const *port_shapes_at(int i);
-/* a record this run uses, given once, the first time */
+/* Append a record to the file for this run. The caller supplies each record only on its first use. */
 void port_shapes_add(void const *record);
 void port_shapes_close(void);
 
@@ -72,7 +77,9 @@ int port_code_wanted(void);
 void port_code_folder(void);
 /* Check that the cache fits the file, has a matching driver header and contains data after the header. */
 int port_code_whole(struct port_code_card const *card, void const *bytes, size_t size);
-/* The bytes kept for this card and driver, the caller's to free. NULL with none. Delete invalid or mismatched files. */
+/* Return the saved cache bytes for this card and driver and set *size to their length.
+   The caller frees the bytes. On failure return NULL and set *size to zero.
+   Delete invalid or mismatched files. Keep the file if allocation fails. */
 void *port_code_read(struct port_code_card const *card, size_t *size);
 /* Replace the cache file with these bytes. Return 0 on failure and leave the old file in place. */
 int port_code_write(struct port_code_card const *card, void const *bytes, size_t size);

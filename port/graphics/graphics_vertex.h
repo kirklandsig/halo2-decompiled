@@ -35,7 +35,9 @@ static inline size_t port_program_bytes(DWORD const *program)
 {
 	return (1 + 4 * (size_t)((program[0] >> 16) & 0xffu)) * sizeof(*program);
 }
-/* D3DDevice_SelectVertexShaderDirect's address */
+/* Selects the start of the vertex program at the address supplied by
+   D3DDevice_SelectVertexShaderDirect. An address outside program memory
+   selects address 0. */
 void port_program_select(DWORD address);
 /* whether the selected start lies below the end of program memory loaded so far */
 int port_program_ready(void);
@@ -52,9 +54,9 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
    constant, all its operations are known, and no setting asks for one vertex at
    a time. Call before running fours or blocks to prepare them */
 int port_program_four_ready(void);
-/* n vertices, 1 to 4, at once: lane l reads inputs[l] and fills outs[l]. The
-   caller gives the lanes from n on lane 0's inputs, and places whose results it
-   does not use */
+/* Runs n vertices at once, from 1 to 4. Lane l reads inputs[l] and
+   fills outs[l]. Supply all four lanes. For each unused lane, supply
+   lane 0's inputs and a writable output whose result you ignore. */
 int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4], int n);
 
 /* n vertices, up to PORT_PROGRAM_BLOCK, in groups of four: each comes out bit for

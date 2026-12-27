@@ -1,4 +1,9 @@
-"""The scripts that start a game, or come to a lobby where one could be started: none starts one it does not mean to."""
+"""Check that menu scripts start games only when they mean to.
+
+Start with LobbyRules for the effect of each press on the lobby.
+game_start_scripts checks the level mark, later presses and the cache for each game.
+native_network_stays_on_loopback checks the network address and port bases.
+"""
 import os
 import re
 import tempfile
@@ -40,7 +45,8 @@ class LobbyRules:
         self.problems.append((press["line"], why))
 
     def follow(self, press):
-        """Goes on by one PRESS of the script."""
+        """Update the lobby focus and sign-in state for one script press.
+        Record unsafe presses in self.problems."""
         screen, button, pad = expected_screen(press["note"]), press["words"][0], press.get("pad", 1)
         if pad != 1:
             self.other_gamepad(press, screen, button, pad)
@@ -299,7 +305,8 @@ def later_lobby_press(mine):
 
 
 def starts_here(steps, lines):
-    """Whether one of LINES is an A on a lobby's start entry."""
+    """Return True if a press on one of LINES names the lobby's start entry.
+    The caller supplies the line numbers of the first gamepad's A presses on the lobby or games list."""
     return any(expected_screen(s["note"]) == 0xe and "start entry" in s["note"] for s in presses(steps)
                if s["line"] in lines)
 

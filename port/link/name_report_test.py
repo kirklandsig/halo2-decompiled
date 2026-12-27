@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""port/link/name_report_test.py: name_report.py on made-up reports of a made-up program, linked for both systems.
+"""Check how name_report.py finds the function that crashed and its callers on Linux and Windows.
+
+Start at main for the checks. CALLS describes the functions and calls in the small program
+that the test links for both systems. The test makes up crash reports from their addresses.
+It also checks which reports and programs name_report.py refuses.
 
     python3 port/link/name_report_test.py
 
@@ -17,6 +21,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import name_report  # noqa: E402
+from check_results_test import CheckResults  # noqa: E402
 
 # The functions start 16 bytes apart in this order. A direct call returns
 # at offset 5, a call through %eax at offset 2. The nop and the jumps make no call.
@@ -29,14 +34,10 @@ CALLS = (("made_crashes", "nop"), ("made_middle", "call {made_crashes}"), ("made
          ("made_stub", "jmp *_made_table"), ("made_calls_library", "call {made_stub}"),
          ("made_library_user", "call {made_calls_library}"))
 LINUX_CODE, WINDOWS_CODE = 0x08049000, 0x00401000
+WINDOWS_IMAGE_BASE = 0x00400000
 MOVED = 0x00a50000                  # how far Windows had moved the program in the made-up reports
 BUILD = "Source: 0123456789 of 2026-01-02\nThe game's program: halo2-port.exe, 4096 bytes, checksum 1 (cksum)\n"
-fails = []
-
-
-def check(name, good, *seen):
-    print("%s %s%s" % ("ok  " if good else "FAIL", name, "" if good else ": %s" % (seen,)))
-    fails.extend([] if good else [name])
+check = CheckResults()
 
 
 def run(*command):
@@ -45,15 +46,15 @@ def run(*command):
 
 def programs(folder):
     """(the Linux program, the Windows one with its map beside it)"""
-    made = []
+    linux, windows = folder / "image-run.elf", folder / "image.exe"
     # name_report.Program translates the Linux symbols' ~ back to @.
     for target, sign, link_command in (
             ("i686-linux-gnu", "~",
              ("ld.lld", "-m", "elf_i386", "-Ttext=0x%x" % LINUX_CODE,
-              "-e", "_made_entry", "-o", folder / "image-run.elf")),
+              "-e", "_made_entry", "-o", linux)),
             ("i686-pc-windows-msvc", "@",
              ("lld-link", "/subsystem:console", "/nodefaultlib", "/safeseh:no", "/entry:made_entry",
-              "/map:%s" % (folder / "image.map"), "/out:%s" % (folder / "image.exe")))):
+              "/map:%s" % windows.with_suffix(".map"), "/out:%s" % windows))):
         names = {name: '"?%s%s%sYGXXZ"' % (name, sign, sign) for name, _ in CALLS}
         source, made_object = folder / (target + ".s"), folder / (target + ".o")
         source.write_text("".join(".balign 16\n.globl {0}\n{0}:\n{1}\nret\n".format(names[name], call.format(**names))
@@ -62,8 +63,7 @@ def programs(folder):
                           ".data\n_made_table:\n.long 0\n")
         run("clang", "--target=" + target, "-c", "-o", made_object, source)
         run(*link_command, made_object)
-        made.append(Path(link_command[-1]) if sign == "~" else folder / "image.exe")
-    return made
+    return [linux, windows]
 
 
 def place(name, behind=0, code=WINDOWS_CODE + MOVED):
@@ -85,7 +85,7 @@ def ask(folder, program, text):
     return status, [line.strip() for line in said.getvalue().splitlines()]
 
 
-def crash_line(at, stack, how="reading 0x00000010", base=0x400000 + MOVED):
+def crash_line(at, stack, how="reading 0x00000010", base=WINDOWS_IMAGE_BASE + MOVED):
     return "port windows: crash: exception 0xc0000005 at %s (image base 0x%08x); %s; stack: %s\n" % (
         at, base, how, " ".join(stack))
 
@@ -95,10 +95,10 @@ def words_line(at, where):
         "(the line \"port windows: crash:\" further up has its callers)\n" % (where, at)
 
 
-def thread_line(number, at, words, left_out=3):
+def thread_line(number, at, words):
     return "port windows: thread 0x%08x at %s (image base 0x%08x); stack pointer 0x0019f000, top 0x001a0000; stack words:%s " \
-        "(%d that are no place in the program are left out)\n" % (
-            number, at, 0x400000 + MOVED, "".join(" " + word for word in words), left_out)
+        "(3 that are no place in the program are left out)\n" % (
+            number, at, WINDOWS_IMAGE_BASE + MOVED, "".join(" " + word for word in words))
 
 
 OLD = place("made_over_long_ago", 5)
@@ -119,7 +119,7 @@ def check_windows(folder, program):
     check("Windows: the build stands first", ask(folder, program, BUILD + crash_line(INSIDE, []))[1][:2] == BUILD.splitlines())
     # This report uses the linker's image base, with no relocation.
     by_pointer = place("made_by_pointer", 2, WINDOWS_CODE)
-    got = ask(folder, program, crash_line("0x00000000", [by_pointer], "running 0x00000000", 0x400000))
+    got = ask(folder, program, crash_line("0x00000000", [by_pointer], "running 0x00000000", WINDOWS_IMAGE_BASE))
     check("Windows: a call to no code", got[0] == 0 and "in 0x00000000, outside the program" in got[1] and
           "perhaps from made_by_pointer+0x2" in got[1][-1], got)
     # made_jumps_on jumps to made_crashes without leaving a return address.
@@ -149,7 +149,9 @@ def check_windows_library(folder, program):
 
 
 def check_windows_frames(folder, program):
-    """From the first frame on the frame pointers tell the callers, whatever older calls left on the stack."""
+    """Check that the frame pointers identify the callers from the first recorded frame outward.
+    Closer to the crash, the stack can supply callers that keep no frame pointer.
+    Old return addresses on the stack must not displace the recorded callers."""
     left_over = [place(name, 5) for name in ("made_calls_the_jump", "made_start", "made_earlier", "made_first")]
     frames = "port windows: the frames at the crash: %s %s\n" % (place("made_by_pointer", 2), place("made_leftover", 5))
     got = ask(folder, program, crash_line(INSIDE, left_over + [place("made_by_pointer", 2)]) + frames)
@@ -262,8 +264,7 @@ def main():
         check_linux(folder, linux)
         check_links_lines(folder, linux)
         check_refused(folder, linux, windows)
-    print("FAILED: %d" % len(fails) if fails else "all checks passed")
-    return 1 if fails else 0
+    return check.finish()
 
 
 if __name__ == "__main__":

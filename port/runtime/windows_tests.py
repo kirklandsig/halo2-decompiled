@@ -1,4 +1,7 @@
-"""port/runtime/windows_tests.py: the runtime's tests as Windows programs, for test.py --windows.
+"""port/runtime/windows_tests.py builds and checks the runtime's Windows programs for test.py --windows.
+
+Start with run_all(). WindowsBuild prepares the objects and import libraries. With --wine, run_parts() builds
+and runs the selected families, host layer tests and startup tests.
 
 Every program is linked with lld-link, the port's own Windows start (windows/start.c and the part for one of Windows's
 two C libraries) and import libraries made from the DLLs' lists of names. In those the system calls carry the size of
@@ -9,8 +12,9 @@ runtime's very name. The port's objects stand before the import libraries on the
 - a host object that imports one of them has to stop the link ("duplicate symbol"), so that no wrong one passes unseen;
 - a program without the runtime has to get Windows's own, which shows that the test can tell the two apart.
 
-Under Wine then run the tests of each family, the host layer's (port/runtime/windows/host_layer_test.c) and the start's
-(windows_start_tests.py), side by side, since most of a run is waiting. Each has a folder of its own."""
+Under Wine the family tests, the host layer tests (port/runtime/windows/host_layer_test.c) and the startup tests
+(windows_start_tests.py) run side by side because most of a run is waiting. The family tests share a build folder.
+Each family and each host layer program gets a separate folder for its drives."""
 
 import concurrent.futures
 import os
@@ -19,6 +23,7 @@ import re
 import shutil
 import time
 
+import map_pack_checks
 import output_checks
 import pc_check
 import saves_test
@@ -38,6 +43,7 @@ FAMILIES = [
     ("console", "console_test.cpp"),
     ("map packs", "map_packs_test.cpp"),
     ("files", "files_test.cpp"),
+    ("the copies of the maps", "map_copies_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
     ("a save cut off", "saves_test.cpp"),
@@ -89,7 +95,7 @@ def pads(shows, mode, **more):
 RUNS = {
     "gamepad_first_test.cpp": output_checks.FIRST_RUNS,
     "drives_test.cpp": output_checks.DRIVES_RUNS,
-    "map_packs_test.cpp": output_checks.PACK_RUNS,
+    "map_packs_test.cpp": map_pack_checks.PACK_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "log_test.cpp": output_checks.LOG_RUNS_WINDOWS,
     "places_test.cpp": output_checks.PLACES_RUNS_WINDOWS,
@@ -119,6 +125,7 @@ RUNS = {
         pads("a PlayStation pad in the maker's own form", "playstation-form"),
         pads("PlayStation pads without a cable", "playstation-wireless",
              SDL_GAMECONTROLLER_IGNORE_DEVICES="0x28de/0x11ff,0x057e/0x2009"),
+        pads("three PlayStation pads, there from the start", "playstation-order"),
         pads("a PlayStation pad that a launcher keeps", "playstation-kept",
              SDL_GAMECONTROLLER_IGNORE_DEVICES="0x28de/0x11ff,0x054c/0x0ce6"),
         pads("a PlayStation pad's motor stop at a crash", "playstation-crash"),
@@ -130,6 +137,8 @@ RUNS = {
         pads("a Switch Pro Controller's motor stop at the end", "switch-end"),
         pads("a Switch Pro Controller's motor stop at a crash", "switch-crash"),
         pads("gamepads in two halves", "halves"),
+        pads("two pairs of halves, there from the start", "halves-together"),
+        pads("pairs beside a half that never answers", "halves-mute"),
         pads("halves in the charging grip, and one that does not do as it is told", "halves-grip"),
         pads("two halves that Windows shows as an Xbox pad too", "halves-beside"),
         pads("the crash report's motor stop", "crash"),
@@ -155,6 +164,10 @@ RUNS = {
         ("under a folder named in Cyrillic, with a space", {"HALO2_PORT_ROOT": "LETTERS", "HALO2_PORT_GAMEPADS": "0"}),
         ("for a user Windows names no folder for", {"HALO2_PORT_TEST_MODE": "no-user-folder", "HALO2_PORT_GAMEPADS": "0"}),
     ],
+    "map_copies_test.cpp": [
+        (None, {}),
+        ("under a folder named in Cyrillic, with a space", {"HALO2_PORT_ROOT": "LETTERS", "HALO2_PORT_GAMEPADS": "0"}),
+    ],
     # (a fault the fix-up leaves, with no handler of the test's, ends in the start's crash report)
     "sse_fixup_test.cpp": [
         (None, {}),
@@ -173,8 +186,9 @@ LETTERS = "with a space \u0418\u0433\u0440\u044b"
 LETTERS_LOCALE = "C.UTF-8"
 # the exit status of a mode, where it is not 0: the crash report gives 3, the time limit 5, an event of the text window the
 # system's 0xc000013a
-STATUS = {"low": 2, "endless": 3, "interrupt": 0xC000013A, "crash": 3, "nowhere": 3, "playstation-crash": 3, "switch-crash": 3, "timed": 5,
-          "overflow": 3, "overflow-thread": 3, "interrupt-twice": 0xC000013A, "close": 0xC000013A,
+STATUS = {"low": 2, "endless": 3, "interrupt": windows_start_tests.CONSOLE_EVENT_STATUS, "crash": 3, "nowhere": 3,
+          "playstation-crash": 3, "switch-crash": 3, "timed": 5, "overflow": 3, "overflow-thread": 3,
+          "interrupt-twice": windows_start_tests.CONSOLE_EVENT_STATUS, "close": windows_start_tests.CONSOLE_EVENT_STATUS,
           **output_checks.DRIVES_STATUS, **output_checks.PLACES_STATUS, **output_checks.FINISH_STATUS}
 # the modes in which Ctrl+C is typed: the line of the output it waits for, and how many times
 PRESSES = {"interrupt-twice": ("waiting for Ctrl+C", 2), "interrupt": ("waiting for Ctrl+C", 1)}
@@ -201,7 +215,7 @@ HOST_TEST_LIBRARY = ("port_host_layer_library.dll", "-DPORT_HOST_LAYER_LIBRARY",
 STRICT = ("windows/strict_system.h", "-DPORT_STRICT_SYSTEM", "windows/strict_system.c")
 STRICT_LINK = ["/IGNORE:4217"]
 # the calls a test puts its own in place of: log_test.cpp makes the one that cuts the log slow, files_test.cpp has Windows
-# name no folder for the user and a disk that has no room
+# name no folder for the user, map_copies_test.cpp a disk that is slow, fails or has no room
 CLOCK_WRAPS = ["/WRAP:port_host_clock_gettime", "/WRAP:port_host_nanosleep"]     # test_clock.h
 WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS, "gamepad_windows_test.cpp": CLOCK_WRAPS,
          "saves_test.cpp": ["/WRAP:" + call for call in saves_test.WINDOWS_WRAPS],
@@ -209,9 +223,9 @@ WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS, "gamepad_windows_test.cpp": CLO
          "times_test.cpp": ["/WRAP:port_host_localtime_r"],
          "drives_test.cpp": ["/WRAP:port_host_unlink", "/WRAP:port_player_say_end"],
          "settings_file_test.cpp": ["/WRAP:_commit", "/WRAP:_close", "/WRAP:port_host_ftruncate"],
-         "files_test.cpp": ["/WRAP:_write", "/WRAP:port_host_user_folder", "/WRAP:_commit", "/WRAP:port_host_clock_gettime",
-                            "/WRAP:port_host_opendir", "/WRAP:port_host_ftruncate",
-                            "/WRAP:port_host_disk_fills_room", "/WRAP:port_copies_fit"]}
+         "files_test.cpp": ["/WRAP:port_host_user_folder", "/WRAP:port_host_opendir"],
+         "map_copies_test.cpp": ["/WRAP:_write", "/WRAP:_commit", "/WRAP:port_host_clock_gettime", "/WRAP:port_host_ftruncate",
+                                 "/WRAP:port_host_disk_fills_room", "/WRAP:port_copies_fit"]}
 # the C library's calls that take a file's name as bytes, or have a fault of their own (host_windows_files.c, "names"): no file of
 # the runtime's may call one
 PLAIN_FILE_CALLS = ("fopen", "remove", "rename", "_open", "_unlink", "_mkdir", "_rmdir", "_chsize", "_chsize_s",
@@ -259,8 +273,10 @@ class WindowsBuild:
     """The runtime's Windows objects and all that a test program is linked with."""
 
     def __init__(self, args, lists):
-        """args: test.py's options. lists: test.py, for its lists of the runtime's Windows files and flags.
-        Clears the chosen Windows build folder before building."""
+        """Builds the Windows objects and import libraries for the tests.
+        Clears the chosen Windows build folder first. args holds the options
+        from test.py. lists is the test.py module, which supplies the runtime's
+        Windows files and compiler flags."""
         self.lists, self.library, self.log = lists, args.windows_library, []
         self.probe = tools.load_probe()
         self.out = tools.OUT / ("windows" if self.library == "msvcrt" else "windows-" + self.library)
@@ -286,7 +302,7 @@ class WindowsBuild:
         return obj
 
     def host_object(self, source, more=(), name=None):
-        """a C file of the runtime's"""
+        """Compiles a C file under port/runtime/ and returns the path to its object file."""
         return self.compile([*self.lists.WINDOWS_CC, *more], "port/runtime/" + source, name or pathlib.Path(source).stem)
 
     def game_object(self, source, name, more=(), log=None):
@@ -401,7 +417,8 @@ def check_names(build, part):
 def link_namesakes(build, part):
     """The test of the names, linked: each has to be the port's own in the link map, and none imported."""
     test = build.game_object("port/runtime/" + NAMESAKES_TEST, "namesakes_test")
-    program = build.link([test, build.online, *build.runtime, *build.start_files()], build.out / "namesakes_test.exe")
+    objects = [test, build.online, *build.runtime, *build.start_files()]
+    program = build.link(objects, build.out / "namesakes_test.exe")
     defined_by = {}
     for line in program.with_suffix(".map").read_text(errors="replace").splitlines():
         words = line.split()
@@ -415,7 +432,7 @@ def link_namesakes(build, part):
              "imported: %s" % (build.library, ", ".join(WINDOWS_SYSTEM), len(symbols) - len(wrong), len(symbols),
                                " (not: %s)" % ", ".join(wrong) if wrong else "", ", ".join(pulled) or "none"),
              bool(wrong or pulled))
-    return program, [test, build.online, *build.runtime, *build.start_files()]
+    return program, objects
 
 
 def plain_object(build, name, text):
@@ -476,6 +493,14 @@ def run_namesakes(build, part, program):
 # ---------------------------------------------------------------------------
 # A family's test
 
+def report_wine_run(part, name, code, results, notes=()):
+    """Add a family or host test's counts, notes and individual failures to the Windows report."""
+    part.say("%s under Wine (exit %s): %d of %d checks pass; %d calls pass all theirs (%s)%s%s"
+             % (name, code, results.passed, results.count, len(results.good), ", ".join(results.good),
+                "; failing: " + ", ".join(results.bad) if results.bad else "", "".join("; " + note for note in notes)))
+    part.lines += results.failures()
+
+
 class FamilyTest:
     """One of FAMILIES: its program, and its runs one after another except in the test of a save cut off."""
 
@@ -531,12 +556,10 @@ class FamilyTest:
         root.mkdir()
         tools.make_kept_times(root, self.stem)
         output_checks.make_drives_folders(root, self.stem)
-        if mode == "look":
-            output_checks.make_pack_folder(root, self.stem)
         env = self.environment(extra, root, small, letters)
         settings_run = output_checks.SettingsRun(extra, root, "Z:") if self.test == output_checks.SETTINGS_TEST else None
         out_path = self.build.out / (self.stem + (".%s" % mode if mode else ".letters" if letters else "") + ".out")
-        program = self.program_for(mode, root, part.log)
+        program = map_pack_checks.make_pack_folder(self.program_for(mode, root, part.log), root, mode, "Z:")
         if settings_run:
             program = settings_run.program(program)
         output, errors, code, problems = self.start(program, mode, env, out_path, part.log)
@@ -550,7 +573,8 @@ class FamilyTest:
             results.add(output_checks.ERROR_CHECKS[self.test](output, errors, mode))
         if self.test in output_checks.FILE_CHECKS:
             results.add(output_checks.FILE_CHECKS[self.test](root, output, mode))
-        self.report(part, name, code, results, output)
+        notes = [line[len("NOTE "):] for line in output.splitlines() if line.startswith("NOTE ")]
+        report_wine_run(part, name, code, results, notes)
         part.judge(name, results, output, code, STATUS.get(mode, 0) & 0xff, problems)   # (Linux sees a status's lowest byte)
         for folder in filter(None, (root, small)):
             shutil.rmtree(folder)
@@ -597,13 +621,6 @@ class FamilyTest:
             time.sleep(output_checks.PLACES_LATE.get(mode, 0))
         return output, pathlib.Path(str(out_path) + ".err").read_text(errors="replace"), code, problems
 
-    def report(self, part, name, code, results, output):
-        notes = [line[len("NOTE "):] for line in output.splitlines() if line.startswith("NOTE ")]
-        part.say("%s under Wine (exit %s): %d of %d checks pass; %d calls pass all theirs (%s)%s%s"
-                 % (name, code, results.passed, results.count, len(results.good), ", ".join(results.good),
-                    "; failing: " + ", ".join(results.bad) if results.bad else "", "".join("; " + note for note in notes)))
-        part.lines += results.failures()
-
 
 # ---------------------------------------------------------------------------
 # The host layer's test
@@ -641,11 +658,9 @@ class HostLayerTest:
         results.read(output)
         results.add([tools.host_stdout_check(output)])
         results.add(self.build.refusals(program, stem, part.log, LC_ALL=LETTERS_LOCALE))
-        part.say("the host layer's C and POSIX calls%s under Wine (exit %s): %d of %d checks pass; %d calls pass all theirs (%s)%s"
-                 % (shows, code, results.passed, results.count, len(results.good), ", ".join(results.good),
-                    "; failing: " + ", ".join(results.bad) if results.bad else ""))
-        part.lines += results.failures()
-        part.judge("the host layer's C and POSIX calls" + shows, results, output, code)
+        name = "the host layer's C and POSIX calls" + shows
+        report_wine_run(part, name, code, results)
+        part.judge(name, results, output, code)
         shutil.rmtree(root)
         return part
 
@@ -728,19 +743,21 @@ def build_pc_check(whole, windows_dlls):
 def run_parts(build, whole, families, with_host, with_start):
     """Builds the tests one after another and runs them beside one another, the start's after all its programs are built.
     The report has them in their order."""
-    pools = [concurrent.futures.ThreadPoolExecutor(count) for count in (4, 3, 4)]
+    family_pool = concurrent.futures.ThreadPoolExecutor(4)
+    host_pool = concurrent.futures.ThreadPoolExecutor(3)
+    pool_at_start = concurrent.futures.ThreadPoolExecutor(4)
     going = []
     for family, test in families:
         try:
-            going.append(pools[0].submit(FamilyTest(build, family, test).run))
+            going.append(family_pool.submit(FamilyTest(build, family, test).run))
         except tools.BuildFailed as failed:
             whole.say("%s: %s" % (family, failed), True)
     try:
-        going += [pools[1].submit(part) for part in (HostLayerTest(build).parts() if with_host else ())]
+        going += [host_pool.submit(part) for part in (HostLayerTest(build).parts() if with_host else ())]
     except tools.BuildFailed as failed:
         whole.say("the host layer: %s" % failed, True)
     programs = windows_start_tests.programs(build, whole) if with_start else []
-    starts = [pools[2].submit(program.run) for program in programs]
+    starts = [pool_at_start.submit(program.run) for program in programs]
     for one in going + starts:
         whole.add(one.result())
     if with_start:

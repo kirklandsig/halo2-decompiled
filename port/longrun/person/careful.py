@@ -81,7 +81,7 @@ class Careful(Player):
         """Move look speed by one row and return to the controller page.
         The slot still shows the saved settings, so calculate the new settings in words_of format.
         Return None if the old speed is unreadable."""
-        look, *rest = (self.words_of(self.game.slots[0]) or "").split("/")
+        look, *rest = self.words_of(self.game.slots[0]).split("/")
         yield from self.choose(2, screens.LOOK_SPEED)
         down = (self.focus() or 0) < 5
         self.tap("dpad-down" if down else "dpad-up")
@@ -96,7 +96,7 @@ class Careful(Player):
         if kept.place:
             where, tick = kept.place
             # Kept stores a map key across runs. Progress compares the letters assigned in this run.
-            self.progress.out = self.game.letters.setdefault(where, chr(65 + len(self.game.letters))), tick, True
+            self.progress.pending_resume = self.game.letter_for(where), tick, True
             yield from self.row(0)
         else:
             yield from self.to_difficulty()

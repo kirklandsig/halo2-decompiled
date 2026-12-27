@@ -177,7 +177,9 @@ void __cdecl port_rcpss_xmm0_from(void);   /* rcpss xmm0, a real in memory */
 #define max(a, b) (((a) > (b)) ? (a) : (b))
 #endif
 
-/* (with the console's roundings the C body stands in the block's own place) */
+/* Give real_truncate in include/real_math_types.h the portable version
+   of the x86 conversion instruction. With PORT_CONSOLE_FLOATS, its own
+   C code converts the rounded float to long instead. */
 #if defined(PORT_X86_IN_C_H) && !defined(PORT_CONSOLE_FLOATS)
 #define PORT_TRUNCATE(x) x86_cvttss2si(x)
 #endif

@@ -1,8 +1,10 @@
-/* port: the host side of the native networking test
-   (online_native_test.cpp): what the test needs and the game never does
-   itself. Here is what every host shares: a base whose ports are free, the
-   check of the voice decoder, and the sound headset's files, made and
-   compared. Host code, built like online_host.c.
+/* port: This file supplies the host calls that online_native_test.cpp
+   needs and the game never makes itself. It builds like online_host.c.
+   Start with port_test_free_base for network ports, port_test_codec_recovers
+   for the voice decoder and port_test_clock for control of time.
+   port_test_speech starts the group that makes and compares headset
+   recordings. port_test_thread_stacks checks the space that headset
+   threads have for reporting faults.
 
    What differs is in online_native_test_host_posix.h and
    online_native_test_host_windows.h: free ports, the far end of a TCP
@@ -21,6 +23,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "online_bytes.h"
 #include "online_host.h"
 #include "voice_codec.h"
 
@@ -39,12 +42,13 @@ int PORT_TEST_CALL port_test_free_udp_port(unsigned short *port);
 #include "online_native_test_host_posix.h"
 #endif
 
-/* a port base under which the game's ports, 1000 to 1006, are all free, and
-   none of them one of the last base's: a check that takes two gives each to
-   a copy of its own. 0 when found */
+/* The game uses seven ports, 1000 through 1006. */
 #define PORT_TEST_PORTS 7
 
-/* Finds a base whose game ports are all free and do not overlap the previous base's ports. */
+/* Find a base that leaves all seven game ports free. Store it in *base
+   and return 0 on success. Return -1 if the search fails. Consecutive
+   bases must share no ports because a test can give them to two copies
+   that run together. */
 int PORT_TEST_CALL port_test_free_base(unsigned int *base)
 {
 	static unsigned int last;
@@ -76,9 +80,11 @@ int PORT_TEST_CALL port_test_send_raw(unsigned short port, const void *data, int
 	return port_test_send_from(0x7f000001u, port, data, length, 1);
 }
 
-/* a voice decoder given a minute of the same frame, the one that adds the
-   most to itself, then a tone as an encoder makes it, beside a decoder
-   that only gets the tone: 1 when the two end up about as loud */
+/* Check whether a voice decoder recovers after a minute of the frame
+   that adds the most to its own output. Feed the same encoded tone to
+   this decoder and a fresh one. Return 1 if the fresh decoder produces
+   sound and the energy of the other decoder's output in the last second
+   is more than half and less than twice that of the fresh decoder. */
 int PORT_TEST_CALL port_test_codec_recovers(void)
 {
 	static struct port_voice_encoder encoder;
@@ -208,7 +214,7 @@ int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 	double place[3] = { 730, 1090, 2440 }, memory[3][2], phase = 0, before = 0, most = 1e-9;
 	unsigned char header[44] = { 'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
 		0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 16, 0, 'd', 'a', 't', 'a' };
-	unsigned int numbers[4];
+	const unsigned int sample_bytes = 2 * (unsigned int)count;
 	FILE *file;
 	int i, j, word;
 	memset(memory, 0, sizeof(memory));
@@ -245,24 +251,16 @@ int PORT_TEST_CALL port_test_speech(const char *name, int rate)
 	file = fopen(name, "wb");
 	if (!file)
 		return -1;
-	numbers[0] = 36 + 2 * (unsigned int)count;
-	numbers[1] = (unsigned int)rate;
-	numbers[2] = 2 * (unsigned int)rate;
-	numbers[3] = 2 * (unsigned int)count;
-	for (i = 0; i < 4; i++)
-	{
-		header[4 + i] = (unsigned char)(numbers[0] >> 8 * i);
-		header[24 + i] = (unsigned char)(numbers[1] >> 8 * i);
-		header[28 + i] = (unsigned char)(numbers[2] >> 8 * i);
-		header[40 + i] = (unsigned char)(numbers[3] >> 8 * i);
-	}
+	port_write_le32(header + 4, 36 + sample_bytes);  /* RIFF size excludes the first eight bytes */
+	port_write_le32(header + 24, (unsigned int)rate);
+	port_write_le32(header + 28, 2 * (unsigned int)rate);
+	port_write_le32(header + 40, sample_bytes);
 	fwrite(header, 1, sizeof(header), file);
 	for (i = 0; i < count; i++)
 	{
 		int value = (int)floor(sound[i] / most * 12000 + 0.5);
 		unsigned char bytes[2];
-		bytes[0] = (unsigned char)value;
-		bytes[1] = (unsigned char)(value >> 8);
+		port_write_le16(bytes, (unsigned int)value);
 		fwrite(bytes, 1, sizeof(bytes), file);
 	}
 	return fclose(file) ? -1 : 0;
@@ -283,34 +281,59 @@ static int port_test_sound(const char *name, int skip, short *samples, int room)
 	return count;
 }
 
-/* how a word of a spoken file came out in a heard one (its header skip
-   bytes long): the milliseconds it came later, how alike the two waves
-   are there (in hundredths, 100 the same), and how loud (in hundredths of
-   the spoken word). 0, or -1 without the files */
+/* Sum the squared samples once for a stretch compared at many delays. */
+static double port_test_energy(const short *samples, int count)
+{
+	double energy = 0;
+	int i;
+	for (i = 0; i < count; i++)
+		energy += (double)samples[i] * samples[i];
+	return energy;
+}
+
+/* Return the normalized correlation of two stretches. The first energy
+   is already known. Start the second at one so silence in it gives a
+   zero correlation with a spoken word. Keep it for the loudness test. */
+static double port_test_correlation(const short *a, const short *b, int count, double own, double *other)
+{
+	double across = 0, energy = 1;
+	int i;
+	for (i = 0; i < count; i++)
+	{
+		across += (double)a[i] * b[i];
+		energy += (double)b[i] * b[i];
+	}
+	if (other)
+		*other = energy;
+	return across / sqrt(own * energy);
+}
+
+/* Find the best match for a spoken word in the heard file after its
+   header of skip bytes. Report the delay in milliseconds, the similarity
+   in hundredths (100 for identical waves) and the loudness in hundredths
+   of the spoken word's loudness. Return -1 if either file cannot open or
+   the spoken file ends before the word does. Otherwise return 0. If no
+   whole word fits in the heard file, set alike to -200 and both later
+   and loud to 0. */
 int PORT_TEST_CALL port_test_heard(const char *spoken, const char *heard, int skip, int word, int *later, int *alike, int *loud)
 {
 	static short a[PORT_TEST_RATE * 8], b[PORT_TEST_RATE * 12];
 	int count_a = port_test_sound(spoken, 44, a, PORT_TEST_RATE * 8), count_b = port_test_sound(heard, skip, b, PORT_TEST_RATE * 12);
 	int from = port_test_words[word][0] * (PORT_TEST_RATE / 1000), to = port_test_words[word][1] * (PORT_TEST_RATE / 1000);
-	double best = -2, own = 0;
-	int lag, i;
+	double best = -2, own;
+	int lag;
 	if (count_a < to || count_b < 0)
 		return -1;
-	for (i = from; i < to; i++)
-		own += (double)a[i] * a[i];
+	own = port_test_energy(a + from, to - from);
 	*later = 0;
 	*loud = 0;
 	for (lag = 0; lag < PORT_TEST_RATE * 3 / 2 && to + lag <= count_b; lag++)
 	{
-		double across = 0, other = 1;
-		for (i = from; i < to; i++)
+		double other;
+		double correlation = port_test_correlation(a + from, b + from + lag, to - from, own, &other);
+		if (correlation > best)
 		{
-			across += (double)a[i] * b[i + lag];
-			other += (double)b[i + lag] * b[i + lag];
-		}
-		if (across / sqrt(own * other) > best)
-		{
-			best = across / sqrt(own * other);
+			best = correlation;
 			*later = lag * 1000 / PORT_TEST_RATE;
 			*loud = (int)(100 * sqrt(other / own));
 		}
@@ -329,20 +352,13 @@ int PORT_TEST_CALL port_test_pitch(const char *name, int skip)
 	const int piece = PORT_TEST_RATE * 60 / 1000, shortest = PORT_TEST_RATE / 260, longest = PORT_TEST_RATE / 38;
 	for (at = 0; at + piece + longest <= count && pieces < PORT_TEST_RATE; at += piece)
 	{
-		double alike[PORT_TEST_RATE / 38 + 1], own = 0, most = 0;
-		for (i = 0; i < piece; i++)
-			own += (double)b[at + i] * b[at + i];
+		double alike[PORT_TEST_RATE / 38 + 1], most = 0;
+		double own = port_test_energy(b + at, piece);
 		if (own < 1.0e6 * piece)
 			continue;
 		for (j = shortest; j <= longest; j++)
 		{
-			double across = 0, other = 1;
-			for (i = 0; i < piece; i++)
-			{
-				across += (double)b[at + i] * b[at + i + j];
-				other += (double)b[at + i + j] * b[at + i + j];
-			}
-			alike[j] = across / sqrt(own * other);
+			alike[j] = port_test_correlation(b + at, b + at + j, piece, own, NULL);
 			if (alike[j] > most)
 				most = alike[j];
 		}

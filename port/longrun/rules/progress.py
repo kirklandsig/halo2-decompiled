@@ -6,6 +6,11 @@ from person.reading import CAMPAIGN
 STORE = "g_game_state_globals"       # Begins with s_game_state_globals (include/game_state_memory.h).
 STORE_SAVED, STORE_TIME = 0x2, 0x2518
 
+# Allow up to twice the game's 30 ticks per second between samples, plus a fixed margin.
+ALLOWED_TICKS_PER_SECOND = 60
+TICK_MARGIN = 15
+EXTRA_TICKS_WITHOUT_CHECKPOINT = 90
+
 
 def last_save(memory):
     """(whether the level has a save, the game time it was made at), from the game's memory."""
@@ -27,8 +32,8 @@ class Progress:
 
     def __init__(self, note):
         self.note, self.last, self.counts, self.faults = note, None, {}, 0
-        self.out = None             # Expected on resume (map, tick to resume at, whether a save existed).
-        self.back = None            # Pending tick decrease (report, fault, map, tick before the decrease).
+        self.pending_resume = None     # Expected on resume (map, tick to resume at, whether a save existed).
+        self.pending_setback = None    # Pending tick decrease (report, fault, map, tick before the decrease).
 
     def tell(self, what, words, fault=None):
         self.counts[what] = self.counts.get(what, 0) + 1
@@ -44,9 +49,9 @@ class Progress:
             return
         left = self.set_back(was, now)
         if state != CAMPAIGN:
-            if was.state == CAMPAIGN and self.out is None:
+            if was.state == CAMPAIGN and self.pending_resume is None:
                 self.leaves(was)
-        elif self.out is not None:
+        elif self.pending_resume is not None:
             if tick:                        # (0 until a saved level is read back)
                 self.comes_back(was, now)
         elif was.state != CAMPAIGN:
@@ -59,16 +64,16 @@ class Progress:
     @staticmethod
     def room(was, now):
         """The ticks that can have passed since the last look, at the most."""
-        return (now.seconds - was.seconds) * 60 + 15
+        return (now.seconds - was.seconds) * ALLOWED_TICKS_PER_SECOND + TICK_MARGIN
 
     def set_back(self, was, now):
         """Resolve a tick decrease from the previous sample. At a level boundary the tick can reset
         one sample before the map changes. In that case return the tick before the reset.
         Otherwise report the setback, if any, and return the previous sample's tick."""
-        if not self.back:
+        if not self.pending_setback:
             return was.tick
-        words, wrong, there, left_at = self.back
-        self.back = None
+        words, wrong, there, left_at = self.pending_setback
+        self.pending_setback = None
         if now.state == CAMPAIGN and now.where != there:
             return left_at
         self.tell("SET BACK", words, wrong)
@@ -77,20 +82,22 @@ class Progress:
     def leaves(self, was):
         """Record the tick we expect game_state_save_to_profile to keep: the last save's tick if one exists,
         otherwise the current tick."""
-        self.out = was.where, was.at if was.saved else was.tick, bool(was.saved)
+        self.pending_resume = was.where, was.at if was.saved else was.tick, bool(was.saved)
         self.tell("LEFT", "map %s at tick %s, its last save at %s" % (
             was.where, was.tick, was.at if was.saved else "none yet"))
 
     def comes_back(self, was, now):
         """Compare the first nonzero tick on return with the expected resume tick. Every run goes on with the campaign it
         left, so another map is a fault. With a zero expected tick the level begins."""
-        place, kept, had = self.out
-        self.out = None
+        place, kept, had_checkpoint = self.pending_resume
+        self.pending_resume = None
         if now.where != place or not kept:
             self.tell("BEGAN", "map %s at tick %s" % (now.where, now.tick),
                       None if now.where == place else "the profile had map %s at tick %s" % (place, kept))
             return
-        latest = kept + self.room(was, now) + (0 if had else 90)
+        latest = kept + self.room(was, now)
+        if not had_checkpoint:
+            latest += EXTRA_TICKS_WITHOUT_CHECKPOINT
         self.tell("WENT ON", "map %s at tick %s, the profile had %s" % (now.where, now.tick, kept),
                   None if kept <= now.tick <= latest else "the game went on at %s" % now.tick)
 
@@ -101,7 +108,7 @@ class Progress:
                 self.tell("BEGUN AGAIN", "map %s from tick %s to %s, with no save" % (now.where, was.tick, now.tick))
                 return
             wrong = None if was.at <= now.tick <= was.at + self.room(was, now) else "the save is of tick %s" % was.at
-            self.back = "map %s from tick %s to %s, the save at %s: %d ticks lost" % (
+            self.pending_setback = "map %s from tick %s to %s, the save at %s: %d ticks lost" % (
                 now.where, was.tick, now.tick, was.at, was.tick - now.tick), wrong, now.where, was.tick
         if now.at != was.at or (now.saved and not was.saved):
             wrong = None if min(was.tick, now.tick) - 1 <= now.at <= now.tick else \

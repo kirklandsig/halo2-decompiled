@@ -18,11 +18,14 @@ from .source_index import SOURCE_RECORD, SourceIndex
 
 
 def game_compile(objdir, syntax_cmd, compile_cmd, reuse):
-    """The two questions kept_or_built asks for a game file: what an earlier link left for it, or None; its compile now. Each
-    gives {"file", "status": built, codegen (the probe takes the file and the object's compile fails) or probe (the probe
-    refuses it too)}, with the object or the errors. With reuse an object is kept while its command is the same and it was
-    made of the texts and compilers that are there now (made_of), and so is the answer of a compiler that refused the file
-    for its source. A file's time says nothing: one unpacked from an archive is older than the object of its other text."""
+    """Return two functions for kept_or_built. keep_one looks up an earlier result or returns None.
+    build_one compiles the file. Each result is a dictionary with the file name, a status and the object or errors.
+    'built' means the object compiled. 'codegen' means compilation failed but the syntax probe passed.
+    'probe' means the syntax probe failed too.
+
+    With reuse, keep an object or a rejection due to the source if the command matches and made_of
+    finds the same source, headers and compilers. A timestamp cannot establish this. A file unpacked
+    from an archive can be older than an object compiled from different text."""
     tools_state(), headers_state()                # read before the first compile, on one thread
 
     def places(src):
@@ -80,7 +83,7 @@ def compile_files(link):
     args, record = link.args, link.out / SOURCE_RECORD
     delete_leftovers(link.out / "obj", game_names(link.files))
     delete_leftovers(link.out / "obj" / "port", port_names())
-    reading = None if args.reuse and SourceIndex.record_counts(record) else SourceIndex.scan_beside(record)
+    reading = None if args.reuse and SourceIndex.record_matches_scanner(record) else SourceIndex.scan_beside(record)
     keep, build = game_compile(link.out / "obj", link.syntax_cmd, link.compile_cmd, args.reuse)
     port = None
     with concurrent.futures.ThreadPoolExecutor(1) as beside, Compiles(args.jobs) as compiles:

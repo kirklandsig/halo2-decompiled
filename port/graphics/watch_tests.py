@@ -1,5 +1,11 @@
-"""The backend over a long time and under trouble: a card lost and opened again, memory running out, the room for textures,
-counts that come round, frames left out and frames handed on while the drawing is behind."""
+"""Test how the graphics backend handles failures, long runs and delays in drawing.
+
+Start with the four functions that test.py calls.
+run_watch_test checks command order, device loss and recovery, and counters that wrap.
+run_room_test checks timing, texture storage and shortages of device memory.
+run_frames_test checks skipped frames and visibility results.
+run_behind_test checks the frames sent to a file or window while drawing falls behind.
+"""
 
 import concurrent.futures
 import os
@@ -18,12 +24,11 @@ from graphics_tools import (
     run_built, run_test, run_test_program)
 from shape_tests import LEVELS_DRAWN, LEVELS_OWN, LEVELS_SHAPES, LEVELS_TEST, OWN_PASSES, OWN_TEST
 
-# the frames handed on while the drawing threads are behind (behind_test.cpp), on the headless device with one drawing
-# thread: once with the frame file's frames (every one the writer can take: no interval) and once with the window on
-# (its driver that shows nothing) and the window's frame BEHIND_WINDOW_FRAME written. The file left must be a frame of
-# the test's second pass (from BEHIND_FIRST on: drawn with no lock, each present at once after the draws are queued),
-# byte for byte: a copy handed on before it is whole holds another frame's pixels. The test's own checks say that a
-# present did wait
+# behind_test.cpp checks the frames handed off while one drawing thread falls behind on the headless device.
+# One run saves every frame the writer can take, with no interval. The other uses a dummy window driver
+# and saves BEHIND_WINDOW_FRAME. The saved size and checksum must match a frame from the second pass.
+# That pass starts at BEHIND_FIRST. It queues the draws and presents at once without a lock.
+# An incomplete copy can contain pixels from another frame. The program also checks that a present waits.
 BEHIND_TEST = "behind_test.cpp"
 BEHIND_FIRST = 5
 BEHIND_WINDOW_FRAME = 5
@@ -48,9 +53,10 @@ WATCH_FULL = (1.0, 8.0, 12.2, 12.7, 20.2, 20.7)     # the full part's room, in M
 # the stop part's waits that take long: a lock's, a present's two submissions back, a new pipeline's
 WATCH_STOPS = (("lock", "vkWaitForFences:1200"), ("fence", "vkWaitForFences:1200"), ("make", "vkCreateGraphicsPipelines:1200"))
 WATCH_LOST = (2, 5, 9)           # the submission the device is lost at
-# devices lost and opened again (the again part): its words (how many are lost, opened again, whether the
-# backend is on at the end, a rest a frame while there is none) and the watch's settings; the lines the log must have.
-# (The device here is the software one unless HALO2_PORT_VULKAN_DEVICE names another)
+# Each case gives a name, arguments for the again test, watch settings and required log messages.
+# The arguments give the expected losses, reopenings and final backend state (1 for on).
+# The optional fourth argument gives milliseconds to sleep per frame while the device is lost
+# or a replacement card is in use. The software device runs unless HALO2_PORT_VULKAN_DEVICE names another.
 WATCH_AGAIN = (
     ("none", "0 0 1", {}, ()),
     ("early", "1 1 1", {"WATCH_LOST": "3"}, ("the processor's own graphics driver was lost", "the processor's own graphics driver is open again")),
@@ -59,7 +65,10 @@ WATCH_AGAIN = (
     ("twice", "2 2 1", {"WATCH_LOST": "7,12", "WATCH_LAZY": "1"}, ("driver is open again",)),
     ("gone", "1 1 1 200", {"WATCH_LOST": "9", "WATCH_GONE": "2"}, ("cannot be opened yet", "at try 3")),
     ("five", "5 4 0", {"WATCH_LOST": "6,6,6,6,6"}, ("that was the 5th time",)),
-    # first said by a call that makes something or begins or ends a command buffer
+    # These cases first report device loss while creating an object or starting or ending a command buffer.
+    # WATCH_FAIL uses call:first:count:result. Calls start at 1. Starting at first, the watch returns
+    # result for count calls. Here -4 means device loss. Other cases use -2 for exhausted device
+    # memory and -3 for failed initialization.
     ("image", "1 1 1", {"WATCH_FAIL": "vkCreateImage:1:1:-4"}, ("driver is open again",)),
     ("made", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4"}, ("driver is open again",)),
     ("begun", "1 1 1", {"WATCH_FAIL": "vkBeginCommandBuffer:6:1:-4"}, ("driver is open again",)),
@@ -109,10 +118,15 @@ WATCH_QUITS = 6
 # levels_test.cpp's parts that want a slow or refusing host device
 WATCH_THREADS = 8                # the most threads that make a level's shapes
 WATCH_REFUSED = 6
+# In levels_test.cpp, late_part pauses before each search for unused pipelines (LOOK).
+FRAMES_PER_SEARCH = 16
+LATE_SEARCH_INTERVALS = 3
 WATCH_LEVELS = (
     ("late", ["late", 150], {"WATCH_SLOW": "vkCreateGraphicsPipelines:120", "HALO2_PORT_VULKAN_PIPELINES": "20,0"}),
     ("left", ["left", 2], {"WATCH_SLOW": "vkCreateGraphicsPipelines:120", "HALO2_PORT_LEVEL_SHAPES": "0.15"}),
     ("refused", ["refused"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:%d:-2" % (LEVELS_SHAPES + WATCH_REFUSED), "HALO2_PORT_OWN_SHAPES": "0"}),
+    # (the shaders themselves, after the three that every draw shares)
+    ("shaders", ["refused"], {"WATCH_FAIL": "vkCreateShaderModule:4:%d:-2" % (LEVELS_SHAPES + WATCH_REFUSED), "HALO2_PORT_OWN_SHAPES": "0"}),
     ("place", ["place"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-2", "HALO2_PORT_OWN_SHAPES": "0",
                           "HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_VULKAN_PIPELINES": "1,0"}),
     ("ends", ["ends"], {"WATCH_SLOW": "vkCreateGraphicsPipelines:150", "WATCH_LOST": "12", "HALO2_PORT_VULKAN_AGAIN": "0",
@@ -208,11 +222,12 @@ WATCH_AT_ONCE = 4
 WATCH_PROGRAMS = ("frame_test.cpp", "draw_test.cpp", "pixel_test.cpp", "merge_test.cpp", "stipple_test.cpp", "frames_test.cpp",
                   "outside_test.cpp", "water_test.cpp")
 
-# the frames left out and the visibility tests answered without a wait (frames_test.cpp): its parts on the headless
-# device, on the backend and there with the check; then plain frames with one in FRAMES_EVERY drawn, for the frame file
-# (every drawn frame the writer can take: the file left must be a drawn one after the first, byte for byte), for the
-# numbered frame (FRAMES_NUMBER, one that would be left out, an even number of presents after the last one drawn) and for
-# the window's frame (FRAMES_WINDOW, a drawn one), on both
+# frames_test.cpp checks skipped frames and visibility results returned without waiting.
+# Run its parts on the headless device, on Vulkan and on Vulkan with the software comparison enabled.
+# On both paths, draw one frame in FRAMES_EVERY for the file, numbered frame and window tests.
+# The writer takes every drawn frame it can. The last file must match the size and checksum of a drawn
+# frame after the first. FRAMES_NUMBER would normally be skipped. It falls an even number of presents
+# after the last drawn frame. FRAMES_WINDOW is a drawn frame.
 FRAMES_TEST = "frames_test.cpp"
 FRAMES_EVERY = 5
 FRAMES_NUMBER = 10
@@ -226,54 +241,79 @@ FRAMES_RUNS = (("headless", ("parts", "file", "number", "window")),
 FrameRun = namedtuple("FrameRun", "backend kind mode frame_file env")
 
 
-def run_room_test(objs, log, report):
-    """room_test.cpp in each of ROOM_RUNS through the stand-in for the host's loader; returns 0 when every
-    part passes, the stand-in found nothing wrong, and with too little room the picture is the same;
-    also returns 0 without Vulkan"""
-    folder = build_watch("room", log, report)
-    if folder is None:
-        return 1
-    clock, help_objs = str(OUT / "room_test_vulkan.o"), [str(OUT / (pathlib.Path(name).stem + ".o")) for name in ROOM_HELP]
-    with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        made = list(pool.map(lambda job: run(RUNTIME_CC + job, log).returncode == 0, [
-            ["-DPORT_VK_CLOCK=port_test_clock", "-c", str((GRAPHICS / "graphics_vulkan.c").relative_to(ROOT)), "-o", clock]] + [
-            ["-c", str((GRAPHICS / name).relative_to(ROOT)), "-o", obj] for name, obj in zip(ROOM_HELP, help_objs)]))
-    # (the backend that asks the program's clock in the place of the other)
-    parts = [clock if pathlib.Path(o).name == "graphics_vulkan.o" else o for o in objs]
-    exe = build_test(ROOM_TEST, [ROOM_WINDOW] + help_objs + parts, log) if all(made) else None
-    if exe is None:
-        report.append("%s: did not build" % ROOM_TEST)
-        return 1
-
-    def one(job, room=None):
-        name, part, watch = job
-        env = dict((n, v) for n, v in test_settings.fresh().items() if not n.startswith("WATCH_"))
-        kept = folder / ("%s.log" % name)
-        kept.unlink(missing_ok=True)
-        env.update(HALO2_PORT_GRAPHICS="vulkan", HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0", WATCH_LOG=str(kept), **watch)
+def watch_environment(folder, name, watch):
+    """Clear the previous log and return a clean environment and log path. None runs headless."""
+    env = {n: v for n, v in test_settings.fresh().items() if not n.startswith("WATCH_")}
+    env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
+    kept = folder / ("%s.log" % name)
+    kept.unlink(missing_ok=True)
+    if watch is not None:
+        env.update(HALO2_PORT_GRAPHICS="vulkan", WATCH_LOG=str(kept), **watch)
         env.setdefault("LP_NUM_THREADS", "2")
         env["LD_LIBRARY_PATH"] = str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-        if room is not None:
-            env["WATCH_MB"] = "%.1f" % room
         if "WATCH_CARDS" not in watch:
             env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+    return env, kept
+
+
+def read_watch_log(path):
+    """Read the faults, peak MB, allocations and failed calls written by vulkan_watch.c's write_log."""
+    lines = path.read_text(errors="replace").splitlines() if path.exists() else []
+    faults = [line for line in lines if line.startswith("REPORT ")]
+    total = next((line for line in lines if line.startswith("TOTAL ")), "")
+    # The room tests can use the peak even if the program stopped while writing the rest of the line.
+    peak = re.search(r"\((\d+) MB\)", total)
+    counts = re.search(r"made (\d+), failed calls (\d+)", total)
+    most = float(peak[1]) if peak else 0.0
+    if not peak or not counts:
+        return faults, most, None
+    return faults, most, (int(counts[1]), int(counts[2]))
+
+
+def build_room_test(objs, log):
+    """Build the backend with the test clock and link it with the window stubs. Return None on failure."""
+    clock = str(OUT / "room_test_vulkan.o")
+    help_objs = [str(OUT / (pathlib.Path(name).stem + ".o")) for name in ROOM_HELP]
+    backend = str((GRAPHICS / "graphics_vulkan.c").relative_to(ROOT))
+    jobs = [["-DPORT_VK_CLOCK=port_test_clock", "-c", backend, "-o", clock]]
+    jobs.extend(["-c", str((GRAPHICS / name).relative_to(ROOT)), "-o", obj] for name, obj in zip(ROOM_HELP, help_objs))
+    with concurrent.futures.ThreadPoolExecutor(len(jobs)) as pool:
+        made = list(pool.map(lambda job: run(RUNTIME_CC + job, log), jobs))
+    if any(p.returncode for p in made):
+        return None
+    parts = [clock if pathlib.Path(o).name == "graphics_vulkan.o" else o for o in objs]
+    return build_test(ROOM_TEST, [ROOM_WINDOW] + help_objs + parts, log)
+
+
+def run_room_jobs(folder, exe, log):
+    """Run ordinary cases, then short waits, then cases limited by earlier peaks. Return None without Vulkan."""
+    def one(job, room=None):
+        name, part, watch = job
+        env, kept = watch_environment(folder, name, watch)
+        if room is not None:
+            env["WATCH_MB"] = "%.1f" % room
         result = run_built(exe, log, env, name, words=part.split())
-        found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
-        most = next((float(m.group(1)) for m in (re.search(r"\((\d+) MB\)", line) for line in found) if m), 0.0)
-        return dict(result, faults=[line for line in found if line.startswith("REPORT ")], most=most)
-    # (those with a short wait for the card come before ROOM_SMALL: the driver behind it compiles as it draws, and
-    # the earlier runs have drawn the same by then, so that its code is there)
+        faults, most, _ = read_watch_log(kept)
+        return dict(result, faults=faults, most=most)
+
+    # The driver compiles as it draws. Let it cache the code before testing short waits.
     got = {}
+    limited = dict(ROOM_SMALL)
+    by_name = {job[0]: job for job in ROOM_RUNS}
     for short in (False, True):
+        jobs = [job for job in ROOM_RUNS if job[0] not in limited and ("HALO2_PORT_VULKAN_WAIT" in job[2]) == short]
         with concurrent.futures.ThreadPoolExecutor(WATCH_AT_ONCE) as pool:
-            jobs = [job for job in ROOM_RUNS if job[0] not in dict(ROOM_SMALL) and ("HALO2_PORT_VULKAN_WAIT" in job[2]) == short]
             got.update(zip([job[0] for job in jobs], pool.map(one, jobs)))
     if "\nbackend vulkan" not in "\n" + got["submit"]["output"]:
-        report.append("time and too little memory (%s): NOT RUN: no Vulkan here" % ROOM_TEST)
-        return 0
+        return None
     for name, enough in ROOM_SMALL:
-        got[name] = one(next(job for job in ROOM_RUNS if job[0] == name), got[enough]["most"] - WATCH_SHORT)
-    wrong, good = [], 0
+        got[name] = one(by_name[name], got[enough]["most"] - WATCH_SHORT)
+    return got
+
+
+def check_room_runs(got, wrong):
+    """Count passes and report failed checks, watch faults and incomplete runs in test order."""
+    good = 0
     for name, _, _ in ROOM_RUNS:
         result = got[name]
         checks = [check for calls in result["calls"].values() for check in calls]
@@ -282,7 +322,11 @@ def run_room_test(objs, log, report):
         wrong += ["%s: %s" % (name, line) for line in result["faults"]]
         if result["status"] != 0 or not result["done"] or (name != "exit" and not checks):
             wrong.append("%s: ended with %s after %d checks" % (name, result["status"], len(checks)))
-    # the frame of the new material: named in the log with its cause, the longest first, and summed up at the end; or not
+    return good
+
+
+def check_room_diagnostics(got, wrong):
+    """Check the cause and final summary of slow frames, the address warning and the quiet setting."""
     told = [line[len("stderr: "):] for line in got["told"]["output"].splitlines()
             if line.startswith("stderr: graphics: ") and "slow frame" in line]
     named = re.compile(r"graphics: a slow frame, \d+:\d\d into the run: \d{3,} ms, those before it \d+\. (\d+) ms the card's driver "
@@ -295,12 +339,40 @@ def run_room_test(objs, log, report):
         wrong.append("addresses-few: the log does not say why the shapes were not made")
     if "slow frame" in got["told-off"]["output"]:
         wrong.append("told-off: a line about a slow frame, and none was asked for")
+
+
+def picture_hashes(lines):
+    """Keep the picture hashes in drawing order, including repeated pictures."""
+    return [line for line in lines if line.startswith("hash ")]
+
+
+def check_room_pictures(got, wrong):
+    """Each pair of runs must print the same nonempty sequence of picture hashes."""
     for names in ROOM_SMALL + (("corners", "corners-none"), ("corners-full", "corners-none"), ("parts", "parts-one"),
                                ("parts", "parts-software"), ("many", "many-software"), ("blocks", "blocks-off"),
                                ("blocks-little", "blocks-off"), ("addresses-few", "addresses")):
-        pictures = [[line for line in got[name]["output"].splitlines() if line.startswith("hash ")] for name in names]
+        pictures = [picture_hashes(got[name]["output"].splitlines()) for name in names]
         if not pictures[0] or pictures[0] != pictures[1]:
             wrong.append("%s: another picture than %s: %s" % (names + (pictures,)))
+
+
+def run_room_test(objs, log, report):
+    """Check timing and memory shortages under the watch. Return 0 on success or without Vulkan."""
+    folder = build_watch("room", log, report)
+    if folder is None:
+        return 1
+    exe = build_room_test(objs, log)
+    if exe is None:
+        report.append("%s: did not build" % ROOM_TEST)
+        return 1
+    got = run_room_jobs(folder, exe, log)
+    if got is None:
+        report.append("time and too little memory (%s): NOT RUN: no Vulkan here" % ROOM_TEST)
+        return 0
+    wrong = []
+    good = check_room_runs(got, wrong)
+    check_room_diagnostics(got, wrong)
+    check_room_pictures(got, wrong)
     report.append("time and too little memory (%s, %s): %d runs, %d checks pass, %d wrong" % (
         ROOM_TEST, WATCH_FILE, len(got), good, len(wrong)))
     report.extend("  FAIL room: %s" % line for line in wrong)
@@ -338,20 +410,15 @@ def build_watch_programs(objs, log):
 
 
 def run_watched(folder, programs, job):
-    """one run of a program of build_watch_programs: job is its name, its words, and the watch's settings or None for the
-    headless device. Returns the status, the output's lines, the watch's faults and its totals"""
+    """Run one test and return its exit status, output lines, watch faults and totals.
+
+    The job gives the run name, command arguments and watch settings. None selects the headless device.
+    The run name identifies the output files. If the first argument names a built program, run it
+    with the remaining arguments. Otherwise pass all arguments to the watch program. Use the late
+    build for hours and days and the soon build for other runs whose names start with soon-.
+    """
     name, words, watch = job
-    env = dict((n, v) for n, v in test_settings.fresh().items() if not n.startswith("WATCH_"))
-    env.update(HALO2_PORT_RASTER_THREADS="2", HALO2_PORT_SHAPES="0")
-    kept = folder / ("%s.log" % name)
-    if kept.exists():
-        kept.unlink()
-    if watch is not None:
-        env.update(HALO2_PORT_GRAPHICS="vulkan", WATCH_LOG=str(kept), **watch)
-        env.setdefault("LP_NUM_THREADS", "2")
-        env["LD_LIBRARY_PATH"] = str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-        if "WATCH_CARDS" not in watch:
-            env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+    env, kept = watch_environment(folder, name, watch)
     if words[0] in programs:
         command = [programs[words[0]]] + words[1:]
     else:
@@ -372,12 +439,12 @@ def run_watched(folder, programs, job):
         output, errors, status = run_test_program(command, env)
         output += "".join("stderr: " + line + "\n" for line in errors.splitlines())
     (folder / ("%s.out" % name)).write_text(output)
-    lines = kept.read_text(errors="replace").splitlines() if kept.exists() else []
-    total = next((line for line in lines if line.startswith("TOTAL ")), "")
-    numbers = [float(n) for n in re.findall(r"[0-9.]+", total)]
-    return {"status": status, "lines": output.splitlines(), "faults": [l for l in lines if l.startswith("REPORT ")],
-            "most": numbers[3] if len(numbers) > 5 else 0.0, "made": int(numbers[4]) if len(numbers) > 5 else 0,
-            "failed": int(numbers[5]) if len(numbers) > 5 else 0}
+    faults, most, counts = read_watch_log(kept)
+    # Only complete totals count towards the watch's allocation and failure checks.
+    if counts is None:
+        most, counts = 0.0, (0, 0)
+    made, failed = counts
+    return dict(status=status, lines=output.splitlines(), faults=faults, most=most, made=made, failed=failed)
 
 
 def watch_jobs(listed, waited, lost):
@@ -470,14 +537,14 @@ def check_watch_levels(got, check):
     # (frames, drawn with an open one at first, of them at the end, made at a draw, given back undrawn: the level's
     # that it does not draw)
     late = numbers("late", "late")
-    check(late and late[0][0] > 3 * 16 and late[0][1] >= LEVELS_DRAWN and late[0][2] == late[0][3] == 0 and
-          late[0][4] <= LEVELS_SHAPES - LEVELS_DRAWN,
+    check(late and late[0][0] > LATE_SEARCH_INTERVALS * FRAMES_PER_SEARCH and late[0][1] >= LEVELS_DRAWN and
+          late[0][2] == late[0][3] == 0 and late[0][4] <= LEVELS_SHAPES - LEVELS_DRAWN,
           "levels-late: a shape made at its draw, or given back before it, or never made: %s" % late)
     left = numbers("left", "left")
     check(left and left[0][1] < 2 * left[0][0] - 2 * WATCH_THREADS and left[0][2] <= left[0][1] + 2 * WATCH_THREADS,
           "levels-left: more made of levels that were left than what was in hand: %s" % left)
     # (the draws of a frame that the host device drew, before and after)
-    for name in ("refused", "place"):
+    for name in ("refused", "shaders", "place"):
         there = numbers(name, "refused")
         check(there and there[0][0] < there[0][1] == LEVELS_DRAWN, "levels-%s: what was refused once is not made: %s" % (name, there))
     # (the fewest draws of a frame that the host device drew, and the pipelines it refused)
@@ -530,8 +597,6 @@ def check_watch_lost(got, check):
 def check_watch_work(got, check):
     """the random work has the headless run's pictures, whatever memory there was; returns how many runs with less
     memory were refused some"""
-    def hashes(result):
-        return [line for line in result["lines"] if line.startswith("hash ")]
     refused = 0
     for name, result in got.items():
         if not name.startswith("work-") or name.endswith("headless"):
@@ -539,7 +604,7 @@ def check_watch_work(got, check):
         seed = name.split("-")[1]
         if "work-%s-headless" % seed not in got:
             continue
-        want, have = hashes(got["work-%s-headless" % seed]), hashes(result)
+        want, have = picture_hashes(got["work-%s-headless" % seed]["lines"]), picture_hashes(result["lines"])
         at = next((i for i, (a, b) in enumerate(zip(want, have)) if a != b), min(len(want), len(have)))
         check(want and want == have, "%s: %d lines read, %d in the headless run, the first other: %s" % (
             name, len(have), len(want), have[at] if at < len(have) else "none"))
@@ -596,9 +661,22 @@ def run_watch_test(objs, log, report):
     return 1 if wrong else 0
 
 
+# Remove both the previous picture and its notes before a run.
+def remove_frame_files(frame_file):
+    for path in (frame_file, pathlib.Path(str(frame_file) + ".txt")):
+        if path.exists():
+            path.unlink()
+
+
+# Save every frame the writer can take without waiting between files.
+def prepare_frame_file(env, frame_file):
+    env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
+    env["HALO2_PORT_FRAME_FILE_SECONDS"] = "0"
+
+
 # Give the dummy window a private runtime folder and ask for the frame handed to it.
-def prepare_frame_window(env, mode, frame_file):
-    runtime_dir = OUT / "window-runtime" / ("frames_test-" + mode)
+def prepare_frame_window(env, folder, frame_file, number):
+    runtime_dir = OUT / "window-runtime" / folder
     if runtime_dir.exists():
         shutil.rmtree(runtime_dir)
     runtime_dir.mkdir(parents=True, mode=0o700)
@@ -606,7 +684,7 @@ def prepare_frame_window(env, mode, frame_file):
         env.pop(name, None)
     env.update(HALO2_PORT_WINDOW="1", HALO2_PORT_WINDOW_DRIVER=WINDOW_DRIVER, SDL_VIDEODRIVER=WINDOW_DRIVER,
                XDG_RUNTIME_DIR=str(runtime_dir), HALO2_PORT_GAMEPADS="0",
-               HALO2_PORT_WINDOW_FRAME_FILE=str(frame_file), HALO2_PORT_FRAME_NUMBER=str(FRAMES_WINDOW))
+               HALO2_PORT_WINDOW_FRAME_FILE=str(frame_file), HALO2_PORT_FRAME_NUMBER=str(number))
 
 
 # Prepare one run's settings and remove its old picture and notes.
@@ -619,19 +697,21 @@ def prepare_frame_run(clean, backend, kind):
     if backend == "vulkan-check":
         env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
     frame_file = OUT / ("frames_test-%s.bmp" % mode)
-    for leftover in (frame_file, pathlib.Path(str(frame_file) + ".txt")):
-        if leftover.exists():
-            leftover.unlink()
+    remove_frame_files(frame_file)
     if kind != "parts":
         env["HALO2_PORT_DRAW_FRAMES"] = str(FRAMES_HEAVY if kind == "behind" else FRAMES_EVERY)
     if kind in ("file", "behind", "number"):
-        env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
-        env["HALO2_PORT_FRAME_FILE_SECONDS"] = "0"
+        prepare_frame_file(env, frame_file)
     if kind == "number":
         env["HALO2_PORT_FRAME_NUMBER"] = str(FRAMES_NUMBER)
     if kind == "window":
-        prepare_frame_window(env, mode, frame_file)
+        prepare_frame_window(env, "frames_test-" + mode, frame_file, FRAMES_WINDOW)
     return FrameRun(backend, kind, mode, frame_file, env)
+
+
+# The dummy driver may be unavailable even when the drawing backend started.
+def window_unavailable(lines):
+    return any(line.startswith("stderr: port window") and "no window" in line for line in lines)
 
 
 # Report a skip if the requested backend or window was unavailable.
@@ -640,13 +720,14 @@ def skip_unavailable_frame_run(run, lines, title, report):
     if run.backend != "headless" and not name.startswith("vulkan"):
         report.append("%s (%s, %s): NOT RUN: no Vulkan here" % (title, FRAMES_TEST, run.mode))
         return True
-    if run.kind == "window" and any(line.startswith("stderr: port window") and "no window" in line for line in lines):
+    if run.kind == "window" and window_unavailable(lines):
         report.append("%s (%s, %s): NOT RUN: no window here" % (title, FRAMES_TEST, run.mode))
         return True
     return False
 
 
-# Check that the program finished with every expected check passing.
+# Return the frame checks, the number that pass and whether the run succeeds.
+# Success requires a clean exit, a completion message and exactly the expected checks, all passing.
 # A numbered frame has a check of its own.
 def check_all_frame_tests_passed(run, result):
     checks = result["calls"].get("frames", [])
@@ -656,7 +737,9 @@ def check_all_frame_tests_passed(run, result):
     return checks, good, fine
 
 
-# Report the frame and visibility counts and check that Vulkan matched the software path.
+# Return the pass flag and a summary of frame and visibility counts.
+# Only vulkan-check adds a requirement to the incoming flag. It must compare at least
+# 30 frames with the software path and find no differences.
 def check_vulkan_frames_match_software(backend, lines, fine):
     said = "; ".join([next((line for line in lines if line.startswith("frames: ")), "no count")] +
                      [line for line in lines if line.startswith("visibility reads: ")])
@@ -675,23 +758,32 @@ def check_file_is_later_drawn_frame(run, picture, frames):
     return held, number, how
 
 
+# Index each frame's width, height and checksum by its number.
+def parse_frame_lines(lines):
+    frames = {}
+    for line in lines:
+        match = re.fullmatch(r"frame (\d+) (\d+) (\d+) ([0-9a-f]{8})", line)
+        if match:
+            frames[int(match[1])] = (int(match[2]), int(match[3]), int(match[4], 16))
+    return frames
+
+
 # Check the size and checksum of the frame requested by number or handed to the window.
-def check_picture_matches_requested_frame(kind, picture, frames):
-    number, how = FRAMES_NUMBER if kind == "number" else FRAMES_WINDOW, ""
-    held = picture is not None and number in frames and frames[number][:2] == picture[:2] and \
-        frames[number][2] == checksum(picture[2])
-    return held, number, how
+def check_picture_matches_requested_frame(number, picture, frames):
+    return (picture is not None and number in frames and frames[number][:2] == picture[:2] and
+            frames[number][2] == checksum(picture[2]))
 
 
 # Compare the saved picture with the program's frame lines and describe the result.
 def check_saved_frame(run, lines, fine):
-    frames = dict((int(f[1]), (int(f[2]), int(f[3]), int(f[4], 16))) for f in (line.split() for line in lines
-                  if re.match(r"^frame \d+ \d+ \d+ [0-9a-f]{8}$", line)))
+    frames = parse_frame_lines(lines)
     picture = picture_rows(run.frame_file)
     if run.kind in ("file", "behind"):
         held, number, how = check_file_is_later_drawn_frame(run, picture, frames)
     else:
-        held, number, how = check_picture_matches_requested_frame(run.kind, picture, frames)
+        number = int(run.env["HALO2_PORT_FRAME_NUMBER"])
+        held = check_picture_matches_requested_frame(number, picture, frames)
+        how = ""
     fine = fine and held
     if held:
         said = "%s frame %d, a drawn one, byte for byte" % (
@@ -749,49 +841,37 @@ def run_frames_test(objs, log, report):
 
 
 def run_behind_test(objs, log, report):
-    """behind_test.cpp twice (BEHIND_TEST above); returns 0 when its checks pass and the file each run leaves is
-    the frame it names, byte for byte, skipping the window run without a window"""
+    """Run behind_test.cpp once for the frame file and once for the window.
+    Return 0 if the checks pass and each saved picture matches the expected frame's size and checksum.
+    Skip the window run if no window is available. See BEHIND_TEST above for the two passes.
+    """
     status = 0
     for mode in ("file", "window"):
         frame_file = OUT / ("behind_test-%s.bmp" % mode)
-        for leftover in (frame_file, pathlib.Path(str(frame_file) + ".txt")):
-            if leftover.exists():
-                leftover.unlink()
+        remove_frame_files(frame_file)
         env = test_settings.fresh()
         env["HALO2_PORT_RASTER_THREADS"] = "1"
         if mode == "file":
-            env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
-            env["HALO2_PORT_FRAME_FILE_SECONDS"] = "0"
+            prepare_frame_file(env, frame_file)
         else:
-            runtime_dir = OUT / "window-runtime" / "behind_test"
-            if runtime_dir.exists():
-                shutil.rmtree(runtime_dir)
-            runtime_dir.mkdir(parents=True, mode=0o700)
-            for name in WINDOW_CLEARED:
-                env.pop(name, None)
-            env.update(HALO2_PORT_WINDOW="1", HALO2_PORT_WINDOW_DRIVER=WINDOW_DRIVER, SDL_VIDEODRIVER=WINDOW_DRIVER,
-                       XDG_RUNTIME_DIR=str(runtime_dir), HALO2_PORT_GAMEPADS="0",
-                       HALO2_PORT_WINDOW_FRAME_FILE=str(frame_file),
-                       HALO2_PORT_FRAME_NUMBER=str(BEHIND_WINDOW_FRAME))
+            prepare_frame_window(env, "behind_test", frame_file, BEHIND_WINDOW_FRAME)
         result = run_test(BEHIND_TEST, objs, log, env=env, tag=mode)
         if result is None:
             report.append("%s: did not build" % BEHIND_TEST)
             return 1
         lines = result["output"].splitlines()
-        if mode == "window" and any(line.startswith("stderr: port window") and "no window" in line for line in lines):
+        if mode == "window" and window_unavailable(lines):
             report.append("frames handed on while the drawing is behind (%s, window): NOT RUN: no window here" %
                           BEHIND_TEST)
             continue
-        frames = dict((int(f[1]), (int(f[2]), int(f[3]), int(f[4], 16))) for f in (line.split() for line in lines
-                      if re.match(r"^frame \d+ \d+ \d+ [0-9a-f]{8}$", line)))
+        frames = parse_frame_lines(lines)
         picture = picture_rows(frame_file)
         if mode == "file":
             held, number, how = frame_file_known(frame_file, picture, frames, {})
             held = held and number >= BEHIND_FIRST
         else:
             number = BEHIND_WINDOW_FRAME
-            held = picture is not None and number in frames and frames[number][:2] == picture[:2] and \
-                frames[number][2] == checksum(picture[2])
+            held = check_picture_matches_requested_frame(number, picture, frames)
             how = "" if held else "FAILS (%s)" % ("no file" if picture is None else "%08x, its frame line %08x" % (
                 checksum(picture[2]), frames.get(number, (0, 0, 0))[2]))
         checks = result["calls"].get("behind", [])

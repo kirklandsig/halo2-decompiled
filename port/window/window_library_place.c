@@ -1,7 +1,14 @@
-/* port/window/window_library_place.c: the size and the place of the window on Linux and
-   macOS, through SDL 2 ("the library" from here on; window_library.h): the window made,
-   full screen and the way back from it, and a display that goes away. docs/desktops.md, "A player's first hour", has what each
-   desktop does here. */
+/* port/window/window_library_place.c creates and positions the SDL 2 window on
+   Linux and macOS. It also handles full screen and the loss of a display.
+   SDL 2 is "the library" here (window_library.h).
+
+   Start with port_library_make_window for the initial size and position.
+   port_library_fullscreen starts a switch, and port_library_place_turn
+   checks what remains to do before each batch of events.
+   port_library_keep_displays and port_library_watch_displays guard against
+   the library freeing a display's record twice.
+
+   See docs/desktops.md, "A player's first hour", for what each desktop does. */
 
 #ifndef _WIN32
 
@@ -84,27 +91,28 @@ void port_library_size(unsigned *width, unsigned *height)
 static struct
 {
 	int x, y, width, height; /* as full screen began */
-	int kept;                /* they are a place to come back to: the window was not maximised */
-	double from, until;      /* when it is compared with them; FROM is 0 with nothing to do */
+	int position_valid;      /* only a window that was not maximised has a position to restore */
+	double check_after;      /* first time to check the position, or 0 if no check is pending */
+	double deadline;         /* stop waiting for the old size at this time */
 } port_library_before;
 
 static void port_library_place_back(void)
 {
 	int x = 0, y = 0, width = 0, height = 0;
 	double now;
-	if (!port_library_before.from)
+	if (!port_library_before.check_after)
 		return;
 	now = port_window_clock();
-	if (now < port_library_before.from)
+	if (now < port_library_before.check_after)
 		return;
 	port_library.get_size(port_library_window, &width, &height);
 	if (width != port_library_before.width || height != port_library_before.height)
 	{
-		if (now >= port_library_before.until)
-			port_library_before.from = 0;
+		if (now >= port_library_before.deadline)
+			port_library_before.check_after = 0;
 		return;
 	}
-	port_library_before.from = 0;
+	port_library_before.check_after = 0;
 	port_library.get_place(port_library_window, &x, &y);
 	x -= port_library_before.x;
 	y -= port_library_before.y;
@@ -138,18 +146,18 @@ int port_library_fullscreen(int on)
 {
 	const int places = port_library.get_place && port_library.set_place;
 	int done;
-	if (on && places && !port_library_before.from) /* else the place kept is still the one to come back to */
+	if (on && places && !port_library_before.check_after) /* else the place kept is still the one to come back to */
 	{
 		port_library.get_place(port_library_window, &port_library_before.x, &port_library_before.y);
 		port_library.get_size(port_library_window, &port_library_before.width, &port_library_before.height);
-		port_library_before.kept = !(port_library.window_flags(port_library_window) & PORT_LIBRARY_MAXIMISED);
+		port_library_before.position_valid = !(port_library.window_flags(port_library_window) & PORT_LIBRARY_MAXIMISED);
 	}
 	done = port_library.set_fullscreen(port_library_window, on ? PORT_LIBRARY_FULLSCREEN_DESKTOP : 0) == 0;
-	port_library_before.from = 0;
-	if (!on && done && places && port_library_before.kept)
+	port_library_before.check_after = 0;
+	if (!on && done && places && port_library_before.position_valid)
 	{
-		port_library_before.from = port_window_clock() + PORT_LIBRARY_BACK_FROM;
-		port_library_before.until = port_window_clock() + PORT_LIBRARY_BACK_UNTIL;
+		port_library_before.check_after = port_window_clock() + PORT_LIBRARY_BACK_FROM;
+		port_library_before.deadline = port_window_clock() + PORT_LIBRARY_BACK_UNTIL;
 	}
 	if (done && port_library.displays && port_library.hide_window && port_library.show_window)
 	{
@@ -165,13 +173,17 @@ int port_library_fullscreen(int on)
 
 /* On a Wayland desktop a display goes when it is unplugged, or when a monitor drops
    its line as it falls asleep. Version 2.30.0 of the library then gives the display's
-   record back, reads it, and gives it back once more, unless it was the last display
-   of its list: the program ended there, with the level's progress. The library tells
+   record back, reads it, and gives it back once more, unless it is the last display
+   in its list. This can end the game and lose the level's progress. The library tells
    of the display before it does so, and lets a program put its own calls in the place
-   of the ones that take and give back memory. So what is given back from that event
-   to the next look at the events is kept for a while, and the second time is left
-   out. Only the window's thread is held up so. What is kept is some hundred bytes a
-   display, and the oldest goes when the places are used up. */
+   of the ones that take and give back memory.
+
+   From that event until the next batch of events starts, the window thread
+   saves each block the library tries to free. It ignores a second request
+   for the same block. Other threads free memory as usual.
+   The next batch stops this collection. The saved blocks stay in memory,
+   a few hundred bytes per display. Once the list is full, each new block
+   replaces and frees the oldest one. */
 #define PORT_LIBRARY_DISPLAY_EVENT 0x150u /* SDL_DISPLAYEVENT */
 #define PORT_LIBRARY_DISPLAY_GONE 3       /* SDL_DISPLAYEVENT_DISCONNECTED */
 #define PORT_LIBRARY_PIECES 256

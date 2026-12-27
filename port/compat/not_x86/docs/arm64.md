@@ -183,4 +183,5 @@ to the folder containing `maps` and `default.xbe`. Add
 settings after `env -i`. Allow more than the 60 seconds of the empty-drive test.
 The [script](../../../runtime/docs/gamepad_script.md) creates a profile and
 takes both programs through the menus to the opening scene. The pictures
-of that scene have yet to be compared frame by frame with a PC's.
+of that scene have yet to be compared frame by frame with a PC's; the
+[state of the levels](../README.md#how-far-it-comes) has been, tick by tick.

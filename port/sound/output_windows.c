@@ -1,6 +1,8 @@
 /* Plays the mixer's stereo or six-channel sound through Windows' wave output.
+   Start at sound_windows_open for setup and wave_play for each block.
    The runtime loads the wave calls (port/runtime/host_wave.h).
-   A separate COM query finds the default device's speaker layout. */
+   sound_windows_speakers uses a separate COM query to find the default
+   device's speaker layout. */
 #ifdef _WIN32
 #include "host_output.h"
 #include "wave_file.h"
@@ -57,13 +59,28 @@ static int finished(const struct port_wave_block *block)
     return (*(const volatile unsigned long *)&block->flags & PORT_WAVE_DONE) != 0;
 }
 
+/* True while Windows still holds an unfinished block at INDEX. */
+static int block_pending(unsigned index)
+{
+    return set->handed[index] && !finished(&set->blocks[index]);
+}
+
+/* Count pending blocks except SKIP. Pass wave_blocks to count them all. */
+static unsigned count_pending(unsigned skip)
+{
+    unsigned count = 0;
+    for (unsigned i = 0; i < wave_blocks; ++i)
+        count += i != skip && block_pending(i);
+    return count;
+}
+
 /* Takes a block back once the system is done with it, looking every
    millisecond; 0 when the patience runs out first. */
 static int take_back(unsigned index)
 {
     const struct timespec pause = {0, 1000000};
     uint64_t before = port_monotonic_ms();
-    for (unsigned long waited = 0; set->handed[index] && !finished(&set->blocks[index]);) {
+    for (unsigned long waited = 0; block_pending(index);) {
         if (waited >= wave_patience_ms)
             return 0;
         nanosleep(&pause, NULL);
@@ -115,14 +132,9 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
         return device_lost();
 
     /* Check whether the device ran dry before this write. */
-    if (started && !paused) {
-        int playing = 0;
-        for (unsigned i = 0; i < wave_blocks; ++i)
-            playing |= set->handed[i] && !finished(&set->blocks[i]);
-        if (!playing) {
-            sound_host_underrun();
-            paused = !wave->out_pause(device);
-        }
+    if (started && !paused && !count_pending(wave_blocks)) {
+        sound_host_underrun();
+        paused = !wave->out_pause(device);
     }
     if (device_channels == sound_output_channels())
         memcpy(set->samples[next], frames_in, frames * device_channels * sizeof(*frames_in));
@@ -147,19 +159,14 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
            If no earlier block remains, count an underrun and pause to
            rebuild the reserve. Otherwise a slow writer could keep the
            device just one block ahead of silence. */
-        int earlier = 0;
-        for (unsigned i = 0; i < wave_blocks; ++i)
-            earlier |= i != submitted_index && set->handed[i] && !finished(&set->blocks[i]);
-        if (!earlier) {
+        if (!count_pending(submitted_index)) {
             sound_host_underrun();
             paused = !wave->out_pause(device);
         }
     }
     if (paused) {
         /* the blocks waiting to play (a paused device finishes none) */
-        unsigned out = 0;
-        for (unsigned i = 0; i < wave_blocks; ++i)
-            out += set->handed[i] && !finished(&set->blocks[i]);
+        unsigned out = count_pending(wave_blocks);
         if (out == wave_blocks && wave->out_restart(device))
             return device_lost();
         paused = out < wave_blocks;
@@ -167,13 +174,14 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
     return 1;
 }
 
-/* A driver can give blocks back before the sound is heard. Count that
-   extra delay when the device reports its position in samples. */
+/* Estimates how many frames Windows has accepted but has yet to play.
+   A driver can return blocks before the sound is heard. Count that extra
+   delay when the device reports its position in samples. */
 static unsigned wave_holding(void)
 {
     unsigned frames = 0;
     for (unsigned i = 0; i < wave_blocks; ++i)
-        if (set->handed[i] && !finished(&set->blocks[i]))
+        if (block_pending(i))
             frames += set->blocks[i].length / (2 * device_channels);
     struct port_wave_position position = {PORT_WAVE_SAMPLES, 0, 0};
     if (wave->out_position && !wave->out_position(device, &position, sizeof(position)) &&
@@ -360,8 +368,11 @@ static int open_device(void)
 const struct sound_host sound_windows_host = {"windows", wave_play, wave_finish, 0, wave_blocks * sound_host_period,
                                               wave_holding};
 
-/* HALO2_PORT_SOUND_WINDOWS_LIBRARY names another library with the same
-   calls to load in its place (the sound test's stand-in). */
+/* Opens the default Windows wave output. Returns 1 if the device opens
+   and pauses, 0 if the attempt fails and can be retried, or -1 if the
+   library or a required call is missing.
+   HALO2_PORT_SOUND_WINDOWS_LIBRARY selects a replacement library with
+   the same calls for the sound test. */
 int sound_windows_open(void)
 {
     wave = port_host_wave_calls(port_setting("HALO2_PORT_SOUND_WINDOWS_LIBRARY"));

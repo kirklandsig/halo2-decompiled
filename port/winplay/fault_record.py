@@ -25,8 +25,9 @@ FAULT_SIGNALS = {4: "an instruction that is none", 6: "the process's own abort",
                  15: "an end asked for from outside"}
 OWN_FAULTS, BAD_MEMORY = (4, 7, 8, 11), 11      # the signals a fault of the thread's own raises
 NOTE_STATUS, NOTE_TABLE, NOTE_SIGNAL, NOTE_FILES = 1, 6, 0x53494749, 0x46494c45
-# the host always keeps its own pages: the page its calls go through, by the process's start-up table, and a few under it; in a
-# 64-bit process also its one old call page
+# The host always keeps some of its own pages. Entry TABLE_CALL_PAGE in the process's startup table gives the address
+# of the page used for system calls. Count ranges that start there or up to HOST_PAGES bytes below it as host pages.
+# In a 64-bit process, also count the old system call page at HOST_OLD_PAGE.
 TABLE_CALL_PAGE, HOST_PAGES, HOST_OLD_PAGE = 33, 0x10000, 0xffffffffff600000
 # Register names follow the host's order in each thread's status note.
 # MACHINES maps a machine number to (register offset, thread ID offset, format, names, IP register, SP register).
@@ -39,6 +40,7 @@ GENERAL = ("eax", "ebx", "ecx", "edx", "esi", "edi", "ebp",
            "rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15")
 SMALL = 0x10000                 # a register under this is told as a number; one that points nowhere is not kept: it may be data
 WINE_SIGNAL = 1 << 9            # the signal Wine stops its own threads with: every thread Wine made leaves it open
+FOLDER_EVERY = 1.0              # seconds between checks of the process's working directory
 NAMES_EVERY, NAMES_MOST = 10.0, 4096    # seconds between two reads of the threads' names, and how many are kept
 
 
@@ -111,8 +113,9 @@ def file_note(elf, data):
 # ---- its words
 
 def fault_words(record, image, places, base=None, hide=(), names=None):
-    """A record as the report's dictionary: its numbers, and the lines that say where the faulting thread was. NAMES: {a
-    thread's id: (the host's name of it, the signals it blocks)}, as read while the process ran."""
+    """Return a dictionary of fault counts and report lines that describe where the faulting thread stopped.
+    The caller must first reject records that contain process memory.
+    NAMES maps each thread ID to (host thread name, blocked signals) as read during the run."""
     at, threads, signal = FaultPlaces(record, image, places, base, hide), record["threads"], record["signal"]
     own = (record["code"] or 0) > 0             # Treat a positive code as a signal raised by the host.
     out = {"signal": signal, "code": record["code"], "threads": len(threads), "ranges": len(record["ranges"]),
@@ -213,7 +216,8 @@ def register_words(regs, at):
 # ---- the run's record
 
 class FaultRecord:
-    """The record of one run: let on once its process is known, and read after the run."""
+    """Manage core files for one run. Call poll() during the run to enable recording once the process is known.
+    Call take_report() after the run to read the record and remove the core file."""
 
     def __init__(self, run_dir):
         self.inside = os.path.realpath(run_dir)
@@ -277,7 +281,7 @@ class FaultRecord:
             return
         if self.pid is None:
             self.problem = self.begin(pid, now)
-        elif now - self.checked >= 1.0:
+        elif now - self.checked >= FOLDER_EVERY:
             self.checked = now
             folder = self.own_folder(pid)
             if folder is None:

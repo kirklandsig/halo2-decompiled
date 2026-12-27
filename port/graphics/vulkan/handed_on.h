@@ -36,15 +36,13 @@ unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
 			physical < (uint64_t)image->physical + (uint64_t)image->pitch * image->height)
 		{
 			/* a parked image holds nothing: it goes uncounted */
-			if (image->parked)
+			if (!image->parked)
 			{
-				port_vk_image_destroy(image);
-				continue;
+				if (image->image_newer)
+					port_target_counts.images_dropped_newer++;
+				dropped++;
 			}
-			if (image->image_newer)
-				port_target_counts.images_dropped_newer++;
 			port_vk_image_destroy(image);
-			dropped++;
 		}
 	}
 	/* what was carried for that memory is dropped with it */

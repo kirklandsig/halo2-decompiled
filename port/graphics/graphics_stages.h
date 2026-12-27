@@ -122,6 +122,9 @@ enum port_form port_form(void);
 int port_snap_fast(void);
 long port_snap_library(float steps);
 
+/* Exclusive bound in pixels before conversion to fixed-point raster steps. */
+#define PORT_RASTER_COORDINATE_LIMIT 1048576.0f
+
 /* a place in the window to the fixed-point step: the centre at the whole
    step; 0 when it is too far out (or NaN) to work on. FAST as
    port_snap_fast gives it, taken once a draw's band by the rasteriser: the
@@ -130,7 +133,7 @@ long port_snap_library(float steps);
 static inline __attribute__((always_inline)) int port_snap_with(float value, long *out, int fast)
 {
 	float offset, steps;
-	if (!(fabsf(value) < 1048576.0f))
+	if (!(fabsf(value) < PORT_RASTER_COORDINATE_LIMIT))
 		return 0;
 	/* in single precision, then to a whole step with the rounding
 	   in force (normally to the nearest, ties to even) */
@@ -169,8 +172,11 @@ static inline float const *port_part(struct port_triangle const *triangle, int c
 	return &triangle->texture[corner][(part - 4) / 4][(part - 4) % 4];
 }
 
-/* the planes of port_triangle_lod_planes, with the stages SPREADS among them
-   (port_pixel_spreads: those that take several reads) on any triangle */
+/* Build the planes used to find the texture level of detail at each pixel.
+   Return 1 if any planes are needed, 0 otherwise. In addition to the stages
+   covered by port_triangle_lod_planes, include the stages marked in SPREADS
+   on every triangle. port_pixel_spreads marks stages that take several
+   texture samples. */
 int port_triangle_planes(struct port_triangle const *triangle, struct port_pixel_state const *state,
 	struct port_lod_planes *planes, unsigned spreads);
 

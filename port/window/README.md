@@ -44,7 +44,7 @@ checkpoint. In a system link session with other machines it first tells them it 
 | `window_library.c`, with `window_library_draw.c`, `window_library_place.c`, `window_library_calls.c`, `window_library.h` | Linux: the backend on the SDL library, version 2: the window, its events and its mouse; a frame; size, place, full screen and a display that goes away; the library loaded at run time (`libSDL2-2.0.so.0`) and its calls taken in; what these share |
 | `window_system.c`, with `window_system_input.c`, `window_system_place.c`, `window_system_draw.c`, `window_system_calls.c`, `window_system.h` | Windows: the backend on the system's own window calls: the window, its messages and its thread; the keys, the mouse and the hold on the pointer; size, place and full screen; a frame; the system's calls taken in, with a test's stand-ins; what these share |
 | `window_room.c` | the watch on the addresses and the closes that save a level or leave a session |
-| `mouse_look.cpp` | aiming with the mouse itself, the half that knows the game; built as a game file is |
+| `mouse_look.cpp` | aiming with the mouse itself or by tilting a phone, the half that knows the game; built as a game file is |
 | `demo.py`, with `demo_library.py`, `demo_cards.py`, `demo_sound.py`, `demo_drives.py`, `demo_run.py`, `demo_log.py` | the one command, and the folder for a Windows PC; the window library, the graphics devices, the sound, the kept drives, the link's run, what a run's log tells |
 | `host/vulkan_devices.c` | the list of graphics devices for `demo.py`; no part of the game |
 | `test.py`, `wine_test.py`, `test_tools.py`, `demo_test.py`, `demo_run_test.py`, `demo_log_test.py` | the tests' scripts: the command and the Linux runs, the Windows program under Wine, what all share; the checks of `demo.py`: what it sets, what it does around a run, what it reads out of a log |
@@ -99,6 +99,8 @@ The test makes a Wine folder of its own from that prefix in its build folder, so
 
 Look for `0 failing` in the last count and check what was skipped.
 `build/port/window/summary.txt` keeps the counts and `build.log` keeps the commands and their output.
+On Linux the test takes the system's SDL 2. To test with another one, put its folder in `LD_LIBRARY_PATH`.
+For an SDL 2 made on SDL 3 ([where it differs](docs/desktops.md)) the test says so as it starts.
 
 To check a frame of your own, first keep one from a [run of `link.py`](../link/docs/running.md)
 with `--tag try --frame 200 --keep-run-files`. Once that run has reached frame 200, use
@@ -118,7 +120,7 @@ and `windows-map`. Without the 32-bit window library the modes that need it are 
 | `frames`, `identical`, `resize`, `renderer`, `filter`, `lost` | every pixel of what is drawn, against the rule worked out again: both formats, scales 1 to 4, the player's sizes with bars, both ways to draw, each filter, a renderer that fails |
 | `fullscreen`, `scale` | the full-screen keys and settings, the way back; the scale `auto` chooses |
 | `input`, `late-input`, `map`, `changes`, `walk` | keys, buttons, motion, wheel and focus as the game reads them; taps; a whole map; a line of changes; the walk key's part |
-| `aim` | aiming with the mouse itself: the angle against the counts at 30 and 60 pictures a second, from a slow and a quick hand, zoomed and not; when the view may not turn; the scripts' part; and the mouse as a stick when it is off |
+| `aim` | aiming with the mouse itself: the angle against the counts at 30 and 60 pictures a second, from a slow and a quick hand, zoomed and not; when the view may not turn; the scripts' part; a phone's tilt beside it; and the mouse as a stick when it is off |
 | `beside`, `beside-first`, `beside-four`, `script` | a real gamepad, four of them, and a scripted one beside the keyboard |
 | `keys` | the key script against the runtime's gamepad script, read for read, and with `--wine` against the Windows program |
 | `close`, `quit`, `close-handler`, `quit-handler` | the close: the line, the way the program ends, the mouse let go and nothing held |

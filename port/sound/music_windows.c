@@ -1,6 +1,10 @@
 /* Decodes WMA blocks for music.c with Windows' wmadmod.dll.
-   Loads DllGetClassObject at run time and asks the factory for a decoder.
-   Each COM object starts with its method table pointer and is the first argument to its methods. */
+   Start at load, which finds DllGetClassObject at run time and tests
+   whether the factory can create a decoder. open_decoder sets the
+   formats for one piece. decode sends blocks and collects samples.
+   The port supplies the reference-counted buffers in bytes_object.
+   Each COM object starts with its method table pointer and is the
+   first argument to its methods. */
 #ifdef _WIN32
 #include "music.h"
 #include <dlfcn.h>
@@ -149,7 +153,9 @@ static void *try_decoder(void)
     return decoder;
 }
 
-/* Wine's decoder needs COM on the thread that opens the piece.
+/* Creates a decoder or returns NULL. If the first attempt fails,
+   initialize COM on this thread and try again if initialization succeeds.
+   Wine's decoder needs COM on the thread that opens the piece.
    During a long draw that can be the sound clock's thread. */
 static void *make_decoder(void)
 {
@@ -230,9 +236,12 @@ static void close_decoder(void *made)
     free(d);
 }
 
-/* Submit one block, or signal the end of input when BYTES is NULL.
+/* Submits one block, or signals the end of input when BYTES is NULL.
    A block can produce several output buffers. Append their samples as
-   stereo pairs, repeating a mono channel on both sides. */
+   stereo pairs, repeating a mono channel on both sides.
+   Return 1 when there are no pairs or the decoder requests no further
+   output buffer. Return 0 if allocation, block submission or an output
+   call fails. Pairs already appended stay in SOUND. */
 static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound_music_pairs *sound)
 {
     struct decoder *d = made;

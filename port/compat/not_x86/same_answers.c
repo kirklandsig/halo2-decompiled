@@ -1,6 +1,8 @@
-/* Calls game functions with the same inputs on a PC and on ARM for same_answers.py
-   to compare their results and memory changes. A child runs successive trials of
-   one function. After a crash the parent starts a fresh child for any further trials. */
+/* Call game functions with the same inputs on a PC and on ARM so same_answers.py
+   can compare their results and memory changes. Start at work for the choice
+   between a batch and a single call. write_answers runs the batch for one function.
+   A child runs successive trials. After a crash the parent starts a fresh child
+   for any further trials. run_trial records one call and show prints it in detail. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fenv.h>
@@ -8,6 +10,7 @@
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,8 +21,10 @@
 #include <ucontext.h>
 #include <unistd.h>
 
+typedef void trial_call(const uint32_t *in, uint32_t *out);
+
 struct row {
-	void (*call)(const uint32_t *in, uint32_t *out);
+	trial_call *call;
 	const char *kinds; /* One type code per argument, from SPELLED in same_answers.py. */
 };
 extern const struct row rows[];
@@ -32,6 +37,7 @@ extern const uint32_t __start_game_starts[] __attribute__((weak)), __stop_game_s
 #define STACK_SIZE 0x100000u
 #define MEMORY 0x60000000u
 #define MEMORY_WORDS 0x1000u
+#define MEMORY_BYTES (MEMORY_WORDS * sizeof(uint32_t))
 #define KEPT 200 /* changed words written down one by one */
 enum { VALUES = 16, LIMIT_MS = 150, MAX_TRIALS = 250, CHILD_SECONDS = 60, SIGNAL_STACK_SIZE = 65536 };
 
@@ -75,24 +81,43 @@ static uint32_t small_number(uint64_t *state)
 
 static uint32_t place(uint64_t *state)
 {
-	return MEMORY + (next(state) % (MEMORY_WORDS / 2) & ~3u) * 4;
+	return MEMORY + (next(state) % (MEMORY_WORDS / 2) & ~3u) * sizeof(uint32_t);
 }
 
-/* Fills trial memory with floats, integers, a mix of both with pointers,
-   pointers alone, or mostly zeros with a few floats, according to the trial number. */
-static void fill(uint32_t *memory, int kind, uint64_t *state)
+enum memory_pattern {
+	FLOATS, SMALL_INTEGERS, MIXED, POINTERS, MOSTLY_ZERO, PATTERN_COUNT
+};
+
+/* Fill trial memory from the same random sequence on every processor.
+   Each word consumes the first draw even when the pattern ignores it. */
+static void fill(uint32_t *memory, enum memory_pattern pattern, uint64_t *state)
 {
 	for (uint32_t i = 0; i < MEMORY_WORDS; i++) {
 		uint32_t r = next(state) % 8;
-		memory[i] = kind == 0 ? float_bits(state) : kind == 1 ? small_number(state) :
-			kind == 2 ? (r < 4 ? float_bits(state) : r < 6 ? small_number(state) : place(state)) :
-			kind == 3 ? place(state) : r ? 0 : float_bits(state);
+		switch (pattern) {
+		case FLOATS:
+			memory[i] = float_bits(state);
+			break;
+		case SMALL_INTEGERS:
+			memory[i] = small_number(state);
+			break;
+		case MIXED:
+			memory[i] = r < 4 ? float_bits(state) : r < 6 ? small_number(state) : place(state);
+			break;
+		case POINTERS:
+			memory[i] = place(state);
+			break;
+		case MOSTLY_ZERO:
+		default:
+			memory[i] = r ? 0 : float_bits(state);
+			break;
+		}
 	}
 }
 
 /* Replaces a word in the program or stack address range with a marker for that range.
    The addresses can differ between builds. */
-static uint32_t plain(uint32_t word)
+static uint32_t normalize_address_word(uint32_t word)
 {
 	return word - PROGRAM < STACK - PROGRAM ? 0xc0de0000u : word - STACK < 2 * STACK_SIZE ? 0x57ac0000u : word;
 }
@@ -242,18 +267,19 @@ static int make_values(const char *kinds, uint64_t *state, uint32_t *in)
 	return k;
 }
 
-/* the values, and the first words of the memory that a pointer among them leads to */
+/* Print the arguments and a preview of trial memory at each aligned pointer. */
 static void print_values(const char *kinds, const uint32_t *in, int count, const uint32_t *memory)
 {
+	enum { preview_words = 8 };
 	printf("%s:", kinds);
 	for (int i = 0; i < count; i++)
 		printf(" %08x", in[i]);
 	printf("\n");
 	for (int i = 0; i < count; i++)
-		if (in[i] - MEMORY < MEMORY_WORDS * 4 - 32 && !(in[i] & 3)) {
+		if (in[i] - MEMORY < MEMORY_BYTES - preview_words * sizeof(*memory) && in[i] % sizeof(*memory) == 0) {
 			printf("  at %08x:", in[i]);
-			for (int w = 0; w < 8; w++)
-				printf(" %08x", memory[(in[i] - MEMORY) / 4 + w]);
+			for (int w = 0; w < preview_words; w++)
+				printf(" %08x", memory[(in[i] - MEMORY) / sizeof(*memory) + w]);
 			printf("\n");
 		}
 	fflush(stdout);
@@ -268,9 +294,9 @@ static void note_changes(struct answer *a, const uint32_t *memory)
 		uint32_t word = memory[i];
 		if (word == before[i])
 			continue;
-		word = plain(word);
+		word = normalize_address_word(word);
 		if (a->changed < KEPT) {
-			a->words[a->changed][0] = i * 4;
+			a->words[a->changed][0] = i * sizeof(word);
 			a->words[a->changed][1] = word;
 			a->words[a->changed][2] = before[i];
 		}
@@ -280,10 +306,26 @@ static void note_changes(struct answer *a, const uint32_t *memory)
 	}
 }
 
+/* Return the signal that interrupted the call, or zero on success.
+   The frame holding sigsetjmp must stay active until the call finishes. */
+static int guard_call(trial_call *call, const uint32_t *in, uint32_t *out)
+{
+	stopped = 0;
+	if (sigsetjmp(back, 1) == 0) {
+		processor_state();
+		limit(LIMIT_MS);
+		calling = 1;
+		call(in, out);
+		calling = 0;
+	}
+	limit(0);
+	return stopped;
+}
+
 /* Runs one trial of a game function and records its result and memory changes.
    The row and trial determine the inputs so a replay gets the same values.
    A caught signal leaves its number in status and no result or memory changes. */
-static void one(int number, int trial, struct answer *a, int print)
+static void run_trial(int number, int trial, struct answer *a, int print)
 {
 	uint32_t *memory = (uint32_t *)(uintptr_t)MEMORY, in[2 * VALUES], out[2] = { 0, 0 };
 	uint64_t state = (uint64_t)number * 1000003u + (uint64_t)trial * 7919u + 17;
@@ -291,28 +333,27 @@ static void one(int number, int trial, struct answer *a, int print)
 	memset(a, 0, sizeof *a);
 	a->row = (uint32_t)number;
 	a->trial = (uint32_t)trial;
-	fill(memory, trial % 5, &state);
-	memcpy(before, memory, MEMORY_WORDS * 4);
+	fill(memory, trial % PATTERN_COUNT, &state);
+	memcpy(before, memory, MEMORY_BYTES);
 	count = make_values(rows[number].kinds, &state, in);
 	if (print)
 		print_values(rows[number].kinds, in, count, memory);
-	stopped = 0;
-	if (sigsetjmp(back, 1) == 0) {
-		clear_stack();
-		processor_state();
-		limit(LIMIT_MS);
-		calling = 1;
-		rows[number].call(in, out);
-		calling = 0;
-	}
-	limit(0);
+	/* Only trials need repeatable stack contents and a clean float state for recording the result. */
+	clear_stack();
+	a->status = (uint32_t)guard_call(rows[number].call, in, out);
 	processor_state();
-	a->status = (uint32_t)stopped;
-	if (stopped)
+	if (a->status)
 		return;
-	a->result[0] = plain(out[0]);
+	a->result[0] = normalize_address_word(out[0]);
 	a->result[1] = out[1];
 	note_changes(a, memory);
+}
+
+/* Call the constructor at the four-byte address in the game_starts table. */
+static void call_constructor(const uint32_t *entry, uint32_t *unused)
+{
+	(void)unused;
+	((void (*)(void))(uintptr_t)*entry)();
 }
 
 /* Runs the game constructors before the trials and counts those that return normally.
@@ -323,34 +364,26 @@ static int starts(void)
 	for (const uint32_t *f = __start_game_starts; f && f < __stop_game_starts; f++) {
 		if (!*f)
 			continue; /* Skip zero padding between object files. */
-		stopped = 0;
-		if (sigsetjmp(back, 1) == 0) {
-			processor_state();
-			limit(LIMIT_MS);
-			calling = 1;
-			((void (*)(void))(uintptr_t)*f)();
-			calling = 0;
-		}
-		limit(0);
-		count += stopped == 0;
+		if (!guard_call(call_constructor, f, NULL))
+			count++;
 	}
 	return count;
 }
 
-/* one call, with everything that is known of it */
+/* Replay one trial and print its inputs, result, any fault and the saved changes. */
 static void show(int number, int trial)
 {
 	struct answer *a = &shared->answers[0];
 	showing = 1;
 	alarm(CHILD_SECONDS);
-	one(number, trial, a, 1);
+	run_trial(number, trial, a, 1);
 	printf("status %u, result %08x %08x, %u words changed, sum %08x\n", a->status, a->result[0], a->result[1],
 		a->changed, a->sum);
 	if (a->status)
 		printf("stopped at %08lx, called from %08lx, on the address %lx\n",
 			(unsigned long)stop_place, (unsigned long)stop_caller, (unsigned long)stop_address);
 	for (uint32_t i = 0; i < a->changed && i < KEPT; i++)
-		printf("  %04x: %08x -> %08x\n", a->words[i][0], before[a->words[i][0] / 4], a->words[i][1]);
+		printf("  %04x: %08x -> %08x\n", a->words[i][0], a->words[i][2], a->words[i][1]);
 }
 
 /* Runs one function's remaining trials in a child until a trial stops or all finish.
@@ -366,7 +399,7 @@ static int call_in_a_process(int number, int trial, int trials)
 		alarm(CHILD_SECONDS);
 		for (int i = trial; i < trials; i++) {
 			struct answer *a = &shared->answers[i];
-			one(number, i, a, 0);
+			run_trial(number, i, a, 0);
 			shared->completed = i + 1;
 			if (a->status)
 				break;
@@ -383,15 +416,19 @@ static int call_in_a_process(int number, int trial, int trials)
 	return how;
 }
 
-/* The reader in same_answers.py expects seven words followed by
+/* Write one answer and return true only if the entire record is written.
+   The reader in same_answers.py expects seven words followed by
    triples of offset, new value and original value. */
 static int write_answer(FILE *out, const struct answer *a)
 {
-	size_t count = 7 + 3 * (a->changed < KEPT ? a->changed : KEPT);
+	size_t kept = a->changed < KEPT ? a->changed : KEPT;
+	size_t count = (offsetof(struct answer, words) + kept * sizeof(a->words[0])) / sizeof(uint32_t);
 	return fwrite(a, sizeof(uint32_t), count, out) == count;
 }
 
-/* Runs one function's trials and writes their answers, stopping early after repeated crashes or timeouts. */
+/* Run one function's trials and write their answers. Return zero on a
+   process, timer or write error. Return one on success, even when
+   repeated crashes or timeouts end the trials early. */
 static int write_answers(int number, int trials, FILE *out)
 {
 	int crashes = 0, slow = 0;
@@ -497,8 +534,8 @@ int main(int argc, char **argv)
 	/* Leave zeros above the stack for calls that read past their frame.
 	   Every build must see the same addresses and initial bytes. */
 	void *stack = mmap((void *)(uintptr_t)STACK, 2 * STACK_SIZE, PROT_READ | PROT_WRITE, flags, -1, 0);
-	void *memory = mmap((void *)(uintptr_t)MEMORY, MEMORY_WORDS * 4, PROT_READ | PROT_WRITE, flags, -1, 0);
-	before = malloc(MEMORY_WORDS * 4);
+	void *memory = mmap((void *)(uintptr_t)MEMORY, MEMORY_BYTES, PROT_READ | PROT_WRITE, flags, -1, 0);
+	before = malloc(MEMORY_BYTES);
 	shared = mmap(NULL, sizeof *shared, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
 	if (!before || stack != (void *)(uintptr_t)STACK || memory != (void *)(uintptr_t)MEMORY || shared == MAP_FAILED) {
 		fprintf(stderr, "cannot allocate the fixed stack, trial memory or answers\n");

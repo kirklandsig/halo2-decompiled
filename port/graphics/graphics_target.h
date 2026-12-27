@@ -125,7 +125,8 @@ enum port_download_why
 void port_target_present(void);
 /* the device is released: discard all the backend's target images and carried bytes */
 void port_target_forget_all(void);
-/* a block of video memory goes */
+/* Discards every active or parked backend image that covers this address, along with its carried bytes.
+   The game is freeing the block of video memory. */
 void port_target_forget(void const *memory);
 
 /* ---- what the target layer has done so far ---- */

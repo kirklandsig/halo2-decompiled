@@ -11,8 +11,8 @@
 /* ---- words to the player, and the log (player.c) ---- */
 
 void port_host_player_say(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
-void port_host_player_note(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
-void port_player_say_end(const char *prefix, const char *text) { fprintf(stderr, "%s%s\n", prefix, text); }
+void port_host_player_note(const char *prefix, const char *text) { port_host_player_say(prefix, text); }
+void port_player_say_end(const char *prefix, const char *text) { port_host_player_say(prefix, text); }
 void port_player_settings(void) {}
 void port_player_keep(void) {}
 const char *port_settings_place(void) { return 0; }
@@ -76,7 +76,8 @@ long port_mac_write(int file, const void *bytes, unsigned long size) { return wr
 
 /* The game's block writer (src/zlib_deflate_block.cpp) asks for these two missing calls. Both return an error.
    The port's own block writer (port/library/encode.c) takes its place. */
+enum { DEFLATE_STREAM_ERROR = -2 }; /* _zlib_stream_error in include/zlib_inflate_streams.h */
 long port_no_deflate_initialize(void) __asm__("?zlib_deflate_stream_initialize@@YAJPAUs_deflate_stream@@JJJJJPBDJ@Z");
-long port_no_deflate_initialize(void) { return -2; }
+long port_no_deflate_initialize(void) { return DEFLATE_STREAM_ERROR; }
 long port_no_deflate_compress(void) __asm__("?zlib_deflate_stream_compress@@YAJPAUs_deflate_stream@@J@Z");
-long port_no_deflate_compress(void) { return -2; }
+long port_no_deflate_compress(void) { return DEFLATE_STREAM_ERROR; }

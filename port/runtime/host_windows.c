@@ -196,7 +196,9 @@ int port_host_fprintf(FILE *stream, const char *format, ...)
 	return needed;
 }
 
-/* For stderr return 0 even if the write fails. */
+/* Writes text to the stream without adding a newline. For stderr it
+   returns 0 even if the write fails. For other streams it returns
+   the C library's fputs result. */
 int port_host_fputs(const char *text, FILE *stream)
 {
 	if (stream != stderr)
@@ -220,16 +222,14 @@ char *port_host_strtok_r(char *text, const char *separators, char **next)
 	char *word;
 	if (!text)
 		text = *next;
-	while (*text && strchr(separators, *text))
-		text++;
+	text += strspn(text, separators);
 	if (!*text)
 	{
 		*next = text;
 		return NULL;
 	}
 	word = text;
-	while (*text && !strchr(separators, *text))
-		text++;
+	text += strcspn(text, separators);
 	if (*text)
 		*text++ = 0;
 	*next = text;
@@ -241,6 +241,13 @@ char *port_host_strtok_r(char *text, const char *separators, char **next)
 unsigned long port_host_process_id(void)
 {
 	return GetCurrentProcessId();
+}
+
+/* Release the caller's or worker's share of a line or message. The second to finish frees it. */
+static void port_release_shared(volatile int *done, void *block)
+{
+	if (__atomic_exchange_n(done, 1, __ATOMIC_ACQ_REL))
+		free(block);
 }
 
 /* a line for the player in the program's text window, when it has one and
@@ -261,8 +268,7 @@ static void __cdecl port_console_line_write(void *data)
 	unsigned long written;
 	WriteConsoleW(line->window, line->text, line->length, &written, NULL);
 	NtClose(line->window);
-	if (__atomic_exchange_n(&line->done, 1, __ATOMIC_ACQ_REL))
-		free(line);
+	port_release_shared(&line->done, line);
 }
 
 /* Writes the line to the console when standard error goes elsewhere.
@@ -298,8 +304,7 @@ void port_host_console_say(const char *line)
 	}
 	for (waited = 0; waited < 500 && !__atomic_load_n(&copy->done, __ATOMIC_ACQUIRE); waited++)
 		SleepEx(1, 0);
-	if (__atomic_exchange_n(&copy->done, 1, __ATOMIC_ACQ_REL))
-		free(copy);
+	port_release_shared(&copy->done, copy);
 }
 
 /* The game's window uses this title with an optional build name (port/window/window_backend.h). */
@@ -335,8 +340,7 @@ static void __cdecl port_message_show(void *data)
 	if (library)
 		FreeLibrary(library);
 	pthread_mutex_unlock(&one);
-	if (__atomic_exchange_n(&message->done, 1, __ATOMIC_ACQ_REL))
-		free(message);
+	port_release_shared(&message->done, message);
 }
 
 void port_host_message(const char *text, int seconds)
@@ -361,8 +365,7 @@ void port_host_message(const char *text, int seconds)
 	}
 	while ((now.tv_sec - began.tv_sec) * 1000LL + (now.tv_nsec - began.tv_nsec) / 1000000 < seconds * 1000LL &&
 		!__atomic_load_n(&message->done, __ATOMIC_ACQUIRE));
-	if (__atomic_exchange_n(&message->done, 1, __ATOMIC_ACQ_REL))
-		free(message);
+	port_release_shared(&message->done, message);
 }
 
 /* ---- memory ---- */
@@ -477,7 +480,10 @@ static int port_host_folder_given(const unsigned short *name, char *folder, size
 	return length > 0 && !lost ? 0 : -1;
 }
 
-/* asked for by name, in a library only this needs */
+/* Writes the path of the user's local application data folder into
+   folder. Returns 0 on success or -1 if the path cannot be obtained
+   or converted to fit. This is the only call that needs shell32.dll,
+   so it looks up SHGetFolderPathW by name. */
 int port_host_user_folder(char *folder, size_t size)
 {
 	unsigned short name[PORT_HOST_WIDE_SIZE];
@@ -586,13 +592,15 @@ int port_host_shared_close(void *block)
 
 /* ---- libraries loaded at run time ---- */
 
-/* A library that cannot be loaded gives NULL and nothing else. Without the
-   error mode, Windows may show a window for a library it finds but cannot
-   load (one of that library's own libraries missing, or a file that is
-   not a library of this kind) and wait for a click there, which a run
-   without a desktop would never get. The mode is the calling thread's
-   own, and is put back after the load. POSIX's NULL name, for the program
-   itself, is not given. */
+/* Loads the named library and returns its handle, or NULL on failure.
+   Each successful load needs a matching port_host_dlclose. The flags
+   have no effect. A NULL name returns NULL. POSIX uses that name for
+   the program itself.
+   Windows can ask for a click when it finds a library but cannot load
+   it because a dependency is missing or the file is the wrong kind.
+   A program without a desktop could wait forever. This call suppresses
+   those error windows for the calling thread and restores its previous
+   error mode after the load. */
 void *port_host_dlopen(const char *name, int flags)
 {
 	unsigned long before;
@@ -635,7 +643,7 @@ struct port_input_device
 	unsigned long kind; /* 2: neither a mouse nor a keyboard */
 };
 
-struct port_input_device_told
+struct port_input_device_info
 {
 	unsigned long size, kind;
 	unsigned long maker, model, version;
@@ -644,10 +652,20 @@ struct port_input_device_told
 };
 
 #define PORT_INPUT_NAME 0x20000007u
-#define PORT_INPUT_TOLD 0x2000000bu
+#define PORT_INPUT_INFO 0x2000000bu
 
 typedef unsigned int (__stdcall *port_input_list_call)(struct port_input_device *, unsigned int *, unsigned int);
-typedef unsigned int (__stdcall *port_input_tell_call)(void *, unsigned int, void *, unsigned int *);
+typedef unsigned int (__stdcall *port_input_info_call)(void *, unsigned int, void *, unsigned int *);
+
+/* Return true if this library supplies both calls for enumerating raw input devices. */
+static int port_find_input_calls(void *library, port_input_list_call *list, port_input_info_call *get_info)
+{
+	if (!library)
+		return 0;
+	*list = (port_input_list_call)port_host_dlsym(library, "GetRawInputDeviceList");
+	*get_info = (port_input_info_call)port_host_dlsym(library, "GetRawInputDeviceInfoA");
+	return *list && *get_info;
+}
 
 static int port_input_known_to_library(const char *name)
 {
@@ -684,49 +702,40 @@ static struct port_input_device *port_input_devices(port_input_list_call list, u
    Look for the device queries in a test library first, then in user32.dll. */
 int port_host_other_gamepads(void *library, struct port_host_pad *pads, int most)
 {
-	port_input_list_call list = NULL;
-	port_input_tell_call tell = NULL;
+	port_input_list_call list;
+	port_input_info_call get_info;
 	struct port_input_device *devices;
 	unsigned int count, i;
 	int found = 0;
-	if (library)
-	{
-		*(void **)&list = port_host_dlsym(library, "GetRawInputDeviceList");
-		*(void **)&tell = port_host_dlsym(library, "GetRawInputDeviceInfoA");
-	}
-	if (!list || !tell)
+	if (!port_find_input_calls(library, &list, &get_info))
 	{
 		/* (loaded once: the search asks every second) */
 		static void *system;
 		if (!system)
 			system = port_host_dlopen("user32.dll", RTLD_NOW);
-		if (!system)
-			return 0;
-		*(void **)&list = port_host_dlsym(system, "GetRawInputDeviceList");
-		*(void **)&tell = port_host_dlsym(system, "GetRawInputDeviceInfoA");
-		if (!list || !tell)
+		if (!port_find_input_calls(system, &list, &get_info))
 			return 0;
 	}
 	devices = port_input_devices(list, &count);
 	for (i = 0; devices && i < count; i++)
 	{
-		struct port_input_device_told told;
+		struct port_input_device_info info;
 		char name[PORT_HOST_PAD_NAME];
-		unsigned int size = sizeof(told);
+		unsigned int size = sizeof(info);
 		if (devices[i].kind != 2)
 			continue;
-		memset(&told, 0, sizeof(told));
-		told.size = sizeof(told);
-		if ((int)tell(devices[i].device, PORT_INPUT_TOLD, &told, &size) <= 0 ||
-			told.page != 1 || (told.use != 4 && told.use != 5))
+		memset(&info, 0, sizeof(info));
+		info.size = sizeof(info);
+		if ((int)get_info(devices[i].device, PORT_INPUT_INFO, &info, &size) <= 0 ||
+			info.page != 1 || (info.use != 4 && info.use != 5))
 			continue;
 		memset(name, 0, sizeof(name));
 		size = sizeof(name) - 1;
-		if ((int)tell(devices[i].device, PORT_INPUT_NAME, name, &size) <= 0 || port_input_known_to_library(name))
+		if ((int)get_info(devices[i].device, PORT_INPUT_NAME, name, &size) <= 0 || port_input_known_to_library(name))
 			continue;
 		if (found < most)
 		{
-			pads[found].model = (told.maker & 0xffff) << 16 | (told.model & 0xffff);
+			pads[found].model = (info.maker & 0xffff) << 16 | (info.model & 0xffff);
 			memcpy(pads[found].name, name, sizeof(name));
 		}
 		found++;
@@ -820,8 +829,12 @@ const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *li
 				/* a function's address into its place: bytes, since C has no
 				   conversion between the two kinds of pointer */
 				memcpy((char *)calls + port_wave_names[i].offset, &call, sizeof(call));
-				if (call && i < PORT_WAVE_INPUT_CALLS + PORT_WAVE_OUTPUT_CALLS)
-					*(i < PORT_WAVE_INPUT_CALLS ? &found_in : &found_out) += 1;
+				if (!call)
+					continue;
+				if (i < PORT_WAVE_INPUT_CALLS)
+					found_in++;
+				else if (i < PORT_WAVE_INPUT_CALLS + PORT_WAVE_OUTPUT_CALLS)
+					found_out++;
 			}
 			calls->input = found_in == PORT_WAVE_INPUT_CALLS;
 			calls->output = found_out == PORT_WAVE_OUTPUT_CALLS;
@@ -841,13 +854,16 @@ const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *li
    is left to exp */
 double port_host_exp2(double x)
 {
+	const double ln2 = 0.693147180559945309417;
 	double whole = floor(x);
 	if (!(whole > -2000.0 && whole < 2000.0))
-		return exp(x * 0.693147180559945309417);
-	return ldexp(exp((x - whole) * 0.693147180559945309417), (int)whole);
+		return exp(x * ln2);
+	return ldexp(exp((x - whole) * ln2), (int)whole);
 }
 
-/* here, where the compiler cannot see a 2 for x (host_windows.h) */
+/* Returns x raised to the power y as a float. Keeping the definition
+   outside host_windows.h hides a constant base of 2 from the compiler.
+   Otherwise it can replace pow with exp2, which msvcrt.dll lacks. */
 float port_host_powf(float x, float y)
 {
 	return (float)pow(x, y);

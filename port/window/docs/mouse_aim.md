@@ -24,6 +24,10 @@ vehicle the view turns and the vehicle follows, as with the stick. The look inve
 the game's menu counts, its look sensitivity does not. Being stunned slows the
 mouse's turn as it does the stick's.
 
+**A tilted phone** turns the view through the same place
+([the phone's turn](../../android/docs/app_calls.md#the-phones-turn)). It has a speed and
+an inversion of its own, and its player keeps the help with the aim.
+
 **No help with the aim.** The game finds a target near the crosshair and does three things
 with it for a player with a stick: the view slows down on it, the view turns along with
 it, and a shot bends towards it. A player who aims with the mouse gets none of the three:

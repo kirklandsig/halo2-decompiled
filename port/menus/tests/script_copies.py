@@ -1,4 +1,9 @@
-"""The copies of the scripts with other waits, and the commands that play them."""
+"""Check the script copies and commands the runner prepares for Linux and Windows.
+
+Start with dry_run_commands for the commands and pace_shortens_every_wait_alike for the waits.
+Other checks cover the clock shared by copies of a game, cache preferences, build options
+and the choice of free network ports. the_windows_commands checks the Windows commands and exit reports.
+"""
 import json
 import os
 import re
@@ -15,7 +20,7 @@ from runner.groups import game_groups
 from runner.port_bases import SHIFTS, bases_of, free_shift, moved
 from runner.ready import ready_times
 from runner.run_report import PLAY_PREFERENCES, play_preferences
-from runner.script_copies import PACE_ROOM, pace_copy
+from runner.script_copies import PACE_ROOM, pace_copy, pace_line
 from runner.scripts import PREFERENCES, check_script, level_offsets, read_steps, script_settings
 from runner.table_text import table_text
 from runner.windows_program import (
@@ -77,16 +82,31 @@ level mark                    # [any]: this copy's first level (at 412 s)
         assert game_groups([pair[0], alone, pair[1]]) == [pair, [alone]]
         times = ready_times(PLAY, pair)
         assert [list(t.values()) for t in times] == [[60, 88, 100, 150, 200, 400, 488], [60, 300, 412, 542]], times
+        # Joining while the first game is still running starts the guest's level 12 seconds after joining.
+        written(pair[1], guest.replace("300   tap", "120   tap"))
+        assert list(ready_times(PLAY, pair)[1].values()) == [60, 120, 132, 262]
+        # If there is no later game, a join after the results uses the same delay.
+        written(pair[1], guest.replace("300   tap", "500   tap"))
+        assert list(ready_times(PLAY, pair)[1].values()) == [60, 500, 512, 642]
+
+
+@check
+def only_the_last_loopback_setting_supplies_port_bases():
+    """An absent or empty list supplies no ports. Keep the script's own base first."""
+    assert bases_of({}) == bases_of({"--online-loopback": []}) == []
+    assert bases_of({"--online-loopback": ["50000", "50200,50100"]}) == [50200, 50100]
 
 
 @check
 def pace_shortens_every_wait_alike():
-    """--pace plays copies of the scripts, line for line the scripts, with every wait times the factor: each step's
-    second and each step's seconds after the level mark, so that the copies of a group keep their order, whatever it is.
-    A hold is shortened too but never below PACE_HOLD (nor is a shorter one made longer), a time counted in the game's
-    reads or ticks stays, and the time limit keeps PACE_ROOM for the waits that are the game's own; a path that walks in
-    its game keeps the whole of it. On every script here: the same steps, comments, rows and level mark, and nothing the
-    format check says no to."""
+    """Check that --pace scales waits in seconds and preserves the order of steps across copies.
+    This includes times after the level mark. A hold can shrink to PACE_HOLD, and a shorter hold stays
+    as it is. Times in game reads or ticks stay the same. The scaled time limit includes PACE_ROOM
+    for the game's own waits. A script that walks in the game keeps its full time limit only when
+    the runner makes the readings. Every copy must pass the format check and keep the original
+    steps, comments, rows and level mark."""
+    assert pace_line("8  pad\t2   press   a-button  6 # A\n", 0.5) == "4     pad 2 press a-button 3  # A\n"
+    assert pace_line("+0   release\n", 0.5) == "+0    release\n"
     text = textwrap.dedent("""\
         # a script with waits in seconds and reads
         # menus: --seconds 900 --game-start --cache c
@@ -159,7 +179,7 @@ def a_kept_cache_is_held_for_a_windows_run():
         for mode, before, after in (("reset", "p", None), ("reset", None, None), ("kept", "p", "p"),
                                     ("frozen", "p", "p"), ("frozen", "q", "p")):
             if before:
-                written(os.path.join(folder, "z", "preferences.dat"), before)
+                written(kept, before)
             held = HeldCache(PLAY, folder, mode)
             assert held.did.startswith(mode) and os.path.isdir(folder + ".lock"), (mode, held.did)
             found = None
@@ -203,14 +223,14 @@ def kept_cache_preferences_through_port_play():
         body = ("1     press start-button 8    # split screen lobby [0xe]: start\n"
                 "level mark                    # [any]: the level begins\n"
                 "+60   tap start-button        # in the game [any]: start\n")
-        written(os.path.join(d, "start.txt"),
+        written(script,
                 "# a test path\n# menus: --game-start --cache test-game --preferences frozen\n" + body)
         out = run_py("--dry-run", script, "--preferences", "reset", "--menus-out", os.path.join(d, "menus"))
         assert out.returncode == 0 and freeze in out.stdout and forget not in out.stdout, out.stdout + out.stderr
         for text, words in (("--game-start --cache test-game --preferences sometimes\n" + body, "--preferences takes"),
                             ("--preferences frozen\n1     press start-button 8    # title screen [0x9]: start\n",
                              "goes with --cache")):
-            written(os.path.join(d, "start.txt"), "# a test path\n# menus: " + text)
+            written(script, "# a test path\n# menus: " + text)
             out = run_py("--dry-run", script)
             assert out.returncode == 1 and words in out.stdout, out.stdout + out.stderr
         # port/play's own words, from its report's settings
@@ -254,7 +274,7 @@ def a_call_moves_its_copies_to_free_ports():
         with free_shift(PLAY, bases) as first, free_shift(PLAY, bases) as second:
             assert [first, second] == [0, 10], (first, second)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
-            other.bind(("0.0.0.0", bases[1] + 1006))
+            other.bind(("0.0.0.0", bases[1] + PLAY.network.GAME_PORTS[-1]))
             with free_shift(PLAY, bases) as shift:
                 assert shift == 10, shift
         with free_shift(PLAY, bases) as shift, replaced(SHIFTS=(0,)), free_shift(PLAY, bases) as none:
@@ -300,4 +320,5 @@ def the_windows_commands():
             ({"kind": "exit", "status": 0}, "the program ended by itself with status 0"),
             ({"kind": "missing", "missing": "n", "group": "x", "called from": {"text": "f"}},
              "a missing function, n (x), called from f")):
-        assert stop_text(stop) == words, stop_text(stop)
+        shown = stop_text(stop)
+        assert shown == words, shown

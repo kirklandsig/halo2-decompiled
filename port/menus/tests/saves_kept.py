@@ -149,24 +149,29 @@ def every_step_of_a_save_is_judged():
         assert sum("LOST" in x for x in lines) == lost
 
         # Replay the library's snapshots as successive polls. watch() should keep only changes.
-        states = [saves_in(at("all.keep", "%04d" % n)) for n in range(1, 23)]
+        last_snapshot = 22
+        states = [saves_in(at("all.keep", "%04d" % n)) for n in range(1, last_snapshot + 1)]
         looks, times = iter(states), dict((s[0], s[5]) for s in read_log(at("all.log")))
         seen = watch("", lambda: False, lambda: next(looks, states[-1]), 0)
         assert [s for _, s in seen] == [s for s, before in zip(states, [None] + states) if s != before], seen
         table, caught = watched_table([(times[n], s) for n, s in enumerate(states, 1) if n == 1 or s != states[n - 2]])
         assert caught == sum("LOST" in x for x in table) >= 1 and "neither the old nor the new one" in "".join(
                 table), table
-        status, said = run("full", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_FULL="4")
+
+        # The disk fills from the named step onward. A stop interrupts the step before it runs.
+        close_name, set_profile_length, write_profile = "4", "6", "6"
+        status, said = run("full", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_FULL=close_name)
         assert status == 0 and said[:2] == ["0", "0"] and said[2] == "No space left on device", said
-        assert [s for s, _, _ in saves_in(at("full")).values()] == ["no file"], saves_in(at("full"))
+        full = saves_in(at("full"))
+        assert [s for s, _, _ in full.values()] == ["no file"], full
         # (the length itself takes none: only the room asked for after it is missing)
-        status, said = run("room", make("1", "name-a") + ["room 1/profile"], HALO2_MENUS_DISK_FULL="6")
+        status, said = run("room", make("1", "name-a") + ["room 1/profile"], HALO2_MENUS_DISK_FULL=set_profile_length)
         assert status == 0 and said == ["0", "0", "No space left on device"], said
         assert [(s[1], s[4]) for s in read_log(at("room.log"))[-4:]] == [
             ("open or make", "0"), ("set length", "0"), ("take room", "No space left on device"), ("close", "0")]
-        status, said = run("stop", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_STOP="6")
-        assert status == -signal.SIGKILL and [s for s, _, _ in saves_in(at("stop")).values()] == ["damaged"], (
-            status, said, saves_in(at("stop")))
+        status, said = run("stop", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_STOP=write_profile)
+        stopped = saves_in(at("stop"))
+        assert status == -signal.SIGKILL and [s for s, _, _ in stopped.values()] == ["damaged"], (status, said, stopped)
 
 
 @check
@@ -195,6 +200,14 @@ def saves_are_copied_and_damaged_for_a_test():
             states = [s for s, _, _ in now.values()]
             assert states == ["whole"] * 29 + [{"gone": "no file", "unnamed": "no name"}.get(kind, "damaged")], (
                     kind, states)
+        # A twin gets a free number beside folders that a player or another system named.
+        for named, free in (("00000001 - Copy", "0000001F"), ("0000001f", "00000020"), ("FFFFFFFF", "00000001")):
+            odd = os.path.join(d, "odd " + free)
+            os.makedirs(os.path.join(odd, "u"))
+            for own in ("00000010", "0000001E", named):
+                shutil.copytree(os.path.join(d, "b", "u", "00000001"), os.path.join(odd, "u", own))
+            harm(odd, odd + " twin", "twin")
+            assert set(saves_in(odd + " twin")) - set(saves_in(odd)) == {free}, (named, saves_in(odd + " twin"))
         # A valid .new or .port-new copy must leave the damaged profile classified as damaged.
         hurt = os.path.join(d, "cut", "u", "%08X" % 30)
         for side in ("profile.port-new", "profile.port-new-0000abcd", "profile.new"):
@@ -248,3 +261,41 @@ def saves_are_copied_and_damaged_for_a_test():
             assert "no saves to damage" in str(e), e
         else:
             raise AssertionError("no saves were damaged")
+
+
+@check
+def damage_an_empty_save_without_flipping_a_bit():
+    """Cutting, emptying or zeroing an empty file needs no middle byte."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        source = os.path.join(d, "source")
+        os.makedirs(os.path.join(source, "1"))
+        written(os.path.join(source, "1", NAME_FILE), "a")
+        written(os.path.join(source, "1", "profile"), "")
+        for kind in ("cut", "empty", "zero"):
+            target = os.path.join(d, kind)
+            harm(source, target, kind)
+            assert os.path.getsize(os.path.join(target, "1", "profile")) == 0
+
+
+@check
+def save_reports_split_only_after_the_action_gap():
+    """Each report must catch a lost save at the gap limit and start a new action one millisecond beyond it."""
+    with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        log = os.path.join(d, "steps.log")
+        seen, lines = [], []
+        for number, ms in enumerate((0, ACTION_MS + 1, 2 * ACTION_MS + 1, 3 * ACTION_MS + 1), 1):
+            folder = os.path.join(d, "%04d" % number)
+            os.makedirs(os.path.join(folder, "1"))
+            written(os.path.join(folder, "1", NAME_FILE), "a")
+            if number != 3:
+                with open(os.path.join(folder, "1", "profile"), "wb") as f:
+                    f.write(sign(b"old" + bytes(20)))
+            seen.append((ms, saves_in(folder)))
+            lines.append("%d\twrite\t1/profile\t1\t0\t%d\n" % (number, ms))
+        written(log, "".join(lines))
+        for report, lost in (steps_table(d, log), watched_table(seen)):
+            assert "in 2 actions" in report[-1], report
+            assert lost == 1 and "LOST: 1 other save lost" in report[-3], report
+        written(log, "")
+        for report, lost in (steps_table(d, log), watched_table([])):
+            assert "in 0 actions" in report[-1] and not lost, report

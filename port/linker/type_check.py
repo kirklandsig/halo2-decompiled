@@ -61,8 +61,9 @@ def function_clashes(link):
                 continue
             what = "inline definition" if kind in WEAK_TYPES else "definition" if kind in STRONG_TYPES else \
                 "declaration" if kind in UNDEF_TYPES else None
-            if what and linux_key(plain):
-                named[linux_key(plain)][plain][link.file_of(obj)] = what
+            key = linux_key(plain) if what else None
+            if key:
+                named[key][plain][link.file_of(obj)] = what
     clashes = []
     for key, forms in sorted(named.items()):
         if len(forms) > 1:
@@ -95,7 +96,11 @@ def list_type_clashes(link):
         link.tell("types", "type check: not made (a Linux name carries no type; the port's compiler's link has it)")
         return
     used = globals_used(link)
-    clashes = [(name, global_clash(uses), uses) for name, uses in sorted(used.items()) if global_clash(uses)]
+    clashes = []
+    for name, uses in sorted(used.items()):
+        difference = global_clash(uses)
+        if difference:
+            clashes.append((name, difference, uses))
     clashes += function_clashes(link)
     rows = []
     for name, what, uses in clashes:

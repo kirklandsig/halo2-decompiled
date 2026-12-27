@@ -47,7 +47,9 @@ static inline int test_root_marked(const char *folder)
 #endif
 }
 
-/* a folder below the root, by its name; one that goes up again is not */
+/* Return true if the folder name starts with the root followed by a slash
+   or backslash and the remaining text contains no pair of consecutive dots.
+   This checks the name alone and rejects even two dots within a filename. */
 static inline int test_root_holds(const char *root, const char *folder)
 {
 	while (*root && *root == *folder)

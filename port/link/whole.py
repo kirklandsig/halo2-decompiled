@@ -24,7 +24,8 @@ DOUBLED_FILE = "port/link/doubled_known.tsv"
 MISSING_FILE = "port/link/missing_known.tsv"
 
 GAME, PORT = "game", "port"
-# what doubled_known.tsv may say of a name: the rule's two answers, and the port's whatever the game's calls
+# doubled_known.tsv records whether the rule chooses the game or the port (RULED_PORT).
+# ALWAYS_PORT tells the rule to keep the port's definition even when the game's is whole.
 RULED_PORT, ALWAYS_PORT = "port until the game's is whole", "port"
 SIDES = (GAME, RULED_PORT, ALWAYS_PORT)
 REACHED, NOT_REACHED = "reached", "not reached"
@@ -76,35 +77,98 @@ class Pieces:
 
 # the headers of a section and of a symbol, in each format's own order
 ElfSection = collections.namedtuple("ElfSection", "title kind flags address start length link of alignment entry")
-ElfSymbol = collections.namedtuple("ElfSymbol", "title value size info other section")
 CoffSection = collections.namedtuple("CoffSection", "title size address length start references lines reference_count line_count flags")
-CoffSymbol = collections.namedtuple("CoffSymbol", "name value section kind of_a_section fallback")
+CoffSymbol = collections.namedtuple("CoffSymbol", "name value section type kind of_a_section fallback")
 
-ELF_SYMBOLS, ELF_WITH_ADDED, ELF_NO_BYTES, ELF_REFERENCES = 2, 4, 8, 9      # kinds of sections
-ELF_IN_PROGRAM, ELF_CODE = 2, 4                                             # flags of a section
-ELF_WEAK, ELF_SECTION, ELF_FILE = 2, 3, 4                                   # how a symbol is seen, and two kinds
-ELF_DISTANCES = (2, 4)                                                      # kinds of references
-COFF_GROUP, COFF_CODE = 0x1000, 0x20                                        # flags of a section
-COFF_EXTERNAL, COFF_STATIC, COFF_WEAK = 2, 3, 105                           # kinds of symbols
+# ELF headers give both the start of the section table and the stride between its entries.
+ELF_HEADER_SIZE = 52
+ELF_MACHINE_OFFSET = 18
+ELF_I386 = 3
+ELF_SECTION_TABLE_OFFSET = 32
+ELF_SECTION_STRIDE_OFFSET = 46
+ELF_TITLE_TABLE_OFFSET = 50
+ELF_SECTION_HEADER = struct.Struct("<10I")
+ELF_SYMBOL = struct.Struct("<IIIBBH")
+ELF_REL = struct.Struct("<II")
+ELF_RELA = struct.Struct("<IIi")
+
+ELF_SYMBOLS, ELF_WITH_ADDED, ELF_DYNAMIC, ELF_NO_BYTES, ELF_REFERENCES = 2, 4, 6, 8, 9
+ELF_IN_PROGRAM, ELF_CODE, ELF_MERGE, ELF_STRINGS = 2, 4, 0x10, 0x20   # flags of a section
+ELF_WEAK = 2                                                         # symbol binding
+STT_NOTYPE, STT_OBJECT, STT_FUNC, ELF_SECTION, ELF_FILE = 0, 1, 2, 3, 4
+ELF_DISTANCES = (2, 4)                                               # R_386_PC32 and R_386_PLT32
+
+COFF_HEADER = struct.Struct("<HHIIIHH")
+COFF_SECTION_HEADER = struct.Struct("<8sIIIIIIHHI")
+COFF_SYMBOL = struct.Struct("<8sIhHBB")
+COFF_REFERENCE = struct.Struct("<IIH")
+COFF_GROUP, COFF_CODE = 0x1000, 0x20                                  # flags of a section
+COFF_EXTERNAL, COFF_STATIC, COFF_WEAK = 2, 3, 105                     # storage classes
+COFF_FUNCTION = 0x20                                                 # symbol type
+
+
+class ElfSymbol(collections.namedtuple("ElfSymbol", "title value size info other section")):
+    """The info byte holds the symbol's type in its low four bits and its binding in the high four."""
+
+    __slots__ = ()
+
+    @property
+    def type(self):
+        return self.info & 0xf
+
+    @property
+    def binding(self):
+        return self.info >> 4
+
+
+def elf_sections(data):
+    """Read the section headers of a 32-bit ELF object or program in file order."""
+    start, = struct.unpack_from("<I", data, ELF_SECTION_TABLE_OFFSET)
+    stride, count = struct.unpack_from("<HH", data, ELF_SECTION_STRIDE_OFFSET)
+    return [ElfSection(*ELF_SECTION_HEADER.unpack_from(data, start + i * stride)) for i in range(count)]
+
+
+def elf_string(data, table, offset):
+    """Return the bytes of a string in an ELF string table, without the terminating zero."""
+    start = table.start + offset
+    return data[start:data.index(b"\0", start)]
+
+
+def elf_titles(data, sections):
+    """Yield each section's name from the string table named in the ELF header."""
+    table, = struct.unpack_from("<H", data, ELF_TITLE_TABLE_OFFSET)
+    for section in sections:
+        yield elf_string(data, sections[table], section.title).decode("utf-8", "replace")
+
+
+def read_elf_symbols(data, table):
+    """Yield the symbols in one ELF symbol table, including the unnamed first entry."""
+    for fields in ELF_SYMBOL.iter_unpack(data[table.start:table.start + table.length]):
+        yield ElfSymbol(*fields)
 
 
 class Elf:
     """A 32-bit ELF object's headers, with the names read."""
 
-    def __init__(self, data):
+    def __init__(self, data, encoding="utf-8"):
         self.data = data
-        at, = struct.unpack_from("<I", data, 32)
-        self.count, titles = struct.unpack_from("<HH", data, 48)
-        self.sections = [ElfSection(*struct.unpack_from("<10I", data, at + 40 * i)) for i in range(self.count)]
-        self.titles = [self.text(titles, section.title) for section in self.sections]
-        table = next((section for section in self.sections if section.kind == ELF_SYMBOLS), None)
-        self.symbols = [ElfSymbol(*fields) for fields in struct.iter_unpack(
-            "<IIIBBH", data[table.start:table.start + table.length])] if table else []
-        self.names = [self.text(table.link, symbol.title) if symbol.title else "" for symbol in self.symbols]
+        self.sections = elf_sections(data)
+        self.count = len(self.sections)
+        self.titles = list(elf_titles(data, self.sections))
+        self.table = next((section for section in self.sections if section.kind == ELF_SYMBOLS), None)
+        self.symbols = list(read_elf_symbols(data, self.table)) if self.table else []
+        self.names = [elf_string(data, self.sections[self.table.link], symbol.title).decode(encoding, "replace")
+                      if symbol.title else "" for symbol in self.symbols]
 
-    def text(self, table, offset):
-        at = self.sections[table].start + offset
-        return self.data[at:self.data.index(b"\0", at)].decode("utf-8", "replace")
+    def named_symbols(self):
+        """Pair names with symbols in table order. Object comparisons require a symbol table."""
+        if self.table is None:
+            raise StopIteration
+        return zip(self.names, self.symbols)
+
+    def body(self, section):
+        """Return the section's bytes, empty for storage allocated only when the program loads."""
+        return b"" if section.kind == ELF_NO_BYTES else self.data[section.start:section.start + section.length]
 
     def has(self, number):
         """Whether the number is that of a section which a program holds."""
@@ -113,12 +177,18 @@ class Elf:
     def references(self, table):
         """Yield (offset, symbol index, relocation type, addend) for each reference.
         Read the addend from the table if present, otherwise from the referenced field."""
-        with_added, body = table.kind == ELF_WITH_ADDED, self.sections[table.of]
-        step = 12 if with_added else 8
-        for at in range(table.start, table.start + table.length // step * step, step):
-            place, info = struct.unpack_from("<II", self.data, at)
-            there = at + 8 if with_added else body.start + place if body.kind != ELF_NO_BYTES else None
-            yield place, info >> 8, info & 255, 0 if there is None else struct.unpack_from("<i", self.data, there)[0]
+        body = self.sections[table.of]
+        record = ELF_RELA if table.kind == ELF_WITH_ADDED else ELF_REL
+        for i in range(table.length // record.size):
+            fields = record.unpack_from(self.data, table.start + i * record.size)
+            place, info = fields[:2]
+            if record is ELF_RELA:
+                added = fields[2]
+            elif body.kind == ELF_NO_BYTES:
+                added = 0
+            else:
+                added, = struct.unpack_from("<i", self.data, body.start + place)
+            yield place, info >> 8, info & 255, added
 
 
 def elf_pieces(data):
@@ -129,20 +199,19 @@ def elf_pieces(data):
     for number, section in enumerate(elf.sections):
         if elf.has(number):
             got.add_section(number, elf.titles[number], section.flags & ELF_CODE)
-    for name, symbol in zip(elf.names, elf.symbols):
+    for name, symbol in elf.named_symbols():
         # Section zero means this object does not define the symbol.
-        if symbol.info & 15 in (ELF_SECTION, ELF_FILE) or not name or not symbol.section:
+        if symbol.type in (ELF_SECTION, ELF_FILE) or not name or not symbol.section:
             continue
         if elf.has(symbol.section):
             got.cut(symbol.section, symbol.value, name)
-        if symbol.info >> 4:
-            got.defines.append((name, symbol.info >> 4 != ELF_WEAK, symbol.section if symbol.section < elf.count else None,
+        if symbol.binding:
+            got.defines.append((name, symbol.binding != ELF_WEAK, symbol.section if symbol.section < elf.count else None,
                                 symbol.value))
     covered = elf_references(got, elf)
     for number in got.code:
         section = elf.sections[number]
-        if section.kind != ELF_NO_BYTES:
-            got.near_calls(number, bytes(data[section.start:section.start + section.length]), covered[number])
+        got.near_calls(number, bytes(elf.body(section)), covered[number])
     return got
 
 
@@ -155,12 +224,12 @@ def elf_references(got, elf):
         for at, number, kind, added in elf.references(table):
             covered[table.of].add(at)
             symbol = elf.symbols[number]
-            if symbol.info >> 4:                                 # a name other files see
+            if symbol.binding:                                 # a name other files see
                 got.refs.append((table.of, at, elf.names[number], None, 0, True))
             elif symbol.section and elf.has(symbol.section):
                 if kind in ELF_DISTANCES:                        # from the end of its four bytes
                     added += 4
-                exact = symbol.info & 15 != ELF_SECTION
+                exact = symbol.type != ELF_SECTION
                 got.refs.append((table.of, at, None, symbol.section, symbol.value + (0 if exact else added), exact))
     return covered
 
@@ -168,13 +237,14 @@ def elf_references(got, elf):
 class Coff:
     """A 32-bit COFF object's headers, with the names read. Its sections are counted from 1."""
 
-    def __init__(self, data):
+    def __init__(self, data, encoding="utf-8"):
         self.data = data
-        _, count, _, self.table, self.symbol_count, optional, _ = struct.unpack_from("<HHIIIHH", data, 0)
-        self.strings = data[self.table + 18 * self.symbol_count:]
-        self.sections = dict((i + 1, CoffSection(*struct.unpack_from("<8sIIIIIIHHI", data, 20 + optional + 40 * i)))
-                             for i in range(count))
-        self.symbols = dict(self.read_symbols())
+        _, count, _, self.table, self.symbol_count, optional, _ = COFF_HEADER.unpack_from(data)
+        self.strings = data[self.table + COFF_SYMBOL.size * self.symbol_count:]
+        start = COFF_HEADER.size + optional
+        self.sections = {i + 1: CoffSection(*COFF_SECTION_HEADER.unpack_from(data, start + COFF_SECTION_HEADER.size * i))
+                         for i in range(count)}
+        self.symbols = dict(self.read_symbols(encoding))
 
     def string(self, at):
         return self.strings[at:self.strings.index(b"\0", at)]
@@ -183,17 +253,23 @@ class Coff:
         name = section.title.rstrip(b"\0")
         return (self.string(int(name[1:])) if name.startswith(b"/") else name).decode("latin-1")
 
-    def read_symbols(self):
-        """(its number, a CoffSymbol) of each symbol: of_a_section, whether the name is a section's own; fallback, the number of
-        the symbol that a weak one stands for."""
+    def read_symbols(self, encoding):
+        """Yield (index, symbol) pairs, skipping auxiliary records in the index.
+        A weak symbol's first auxiliary record names its fallback by index."""
         i = 0
         while i < self.symbol_count:
-            at = self.table + 18 * i
-            raw, value, section, _, kind, more = struct.unpack_from("<8sIhHBB", self.data, at)
-            name = self.string(struct.unpack_from("<I", raw, 4)[0]) if raw[:4] == b"\0\0\0\0" else raw.rstrip(b"\0")
-            yield i, CoffSymbol(name.decode("utf-8", "replace"), value, section, kind, kind == COFF_STATIC and more and not value,
-                                struct.unpack_from("<I", self.data, at + 18)[0] if kind == COFF_WEAK else None)
+            at = self.table + COFF_SYMBOL.size * i
+            raw, value, section, symbol_type, kind, more = COFF_SYMBOL.unpack_from(self.data, at)
+            name = self.string(struct.unpack_from("<I", raw, 4)[0]) if raw[:4] == bytes(4) else raw.rstrip(b"\0")
+            of_a_section = kind == COFF_STATIC and more and not value
+            fallback = struct.unpack_from("<I", self.data, at + COFF_SYMBOL.size)[0] if kind == COFF_WEAK else None
+            yield i, CoffSymbol(name.decode(encoding, "replace"), value, section, symbol_type, kind, of_a_section, fallback)
             i += 1 + more
+
+    def references(self, section):
+        """Yield (offset, symbol index, relocation type) for the references in one COFF section."""
+        for i in range(section.reference_count):
+            yield COFF_REFERENCE.unpack_from(self.data, section.references + COFF_REFERENCE.size * i)
 
 
 def coff_pieces(data):
@@ -223,8 +299,7 @@ def coff_pieces(data):
 def coff_references(got, coff, number):
     """Adds what the references of one section of a COFF object name; returns their places."""
     covered, section = set(), coff.sections[number]
-    for i in range(section.reference_count):
-        at, index, _ = struct.unpack_from("<IIH", coff.data, section.references + 10 * i)
+    for at, index, _ in coff.references(section):
         covered.add(at)
         symbol = coff.symbols.get(index)
         if symbol is None:
@@ -247,10 +322,10 @@ class Program:
     spell translates names in the linker's object copies to the names used for lookup."""
 
     def __init__(self, objects, spell=lambda name: name):
-        self.keys, self.first, self.where, self.name = [], [], [], []
+        self.keys, self.where, self.name = [], [], []
         self.leads, self.asks = collections.defaultdict(set), collections.defaultdict(set)
         self.strong, self.weak = collections.defaultdict(list), collections.defaultdict(list)     # name -> [(key, piece)]
-        self.default, self.roots, self.named = {}, set(), set()
+        self.roots, self.named = set(), set()
         for key, data in objects:
             self._add(key, pieces(data), spell)
 
@@ -266,8 +341,13 @@ class Program:
 
         def piece(section, at):
             return first[section] + max(0, bisect.bisect_right(starts[section], at) - 1)
+
+        def section_pieces(section):
+            """Return the indices of all pieces in this section."""
+            return range(first[section], first[section] + len(starts[section]))
+
         for section in got.roots:
-            self.roots.update(range(first[section], first[section] + len(starts[section])))
+            self.roots.update(section_pieces(section))
         for name, strong, section, value in got.defines:
             (self.strong if strong else self.weak)[spell(name)].append(
                 (key, piece(section, value) if section in starts else None))
@@ -281,16 +361,11 @@ class Program:
             if name is not None:
                 self.asks[here].add(spell(name))
                 self.named.add(spell(name))
-            elif target in got.code or sure or offset in got.starts[target]:
+            elif target in got.code or sure:
                 self.leads[here].add(piece(target, offset))
-                if not sure and target not in got.code:
-                    self._whole(here, first[target], starts[target])
             else:
-                # a place inside a table, or before one the code counts up from: every piece of that section
-                self._whole(here, first[target], starts[target])
-
-    def _whole(self, here, first, starts):
-        self.leads[here].update(range(first, first + len(starts)))
+                # An offset into a table can lead to any entry, even when it lands on a symbol.
+                self.leads[here].update(section_pieces(target))
 
     def definition(self, name, taken=()):
         """Return the piece index for name. Prefer the object key in taken if it defines the name.
@@ -332,24 +407,25 @@ class Program:
             if to not in came:
                 came[to] = here
                 reach.append(to)
+
+        def follow_name(name, here):
+            """Visit the definition or remember the first reference to an undefined name."""
+            at = self.definition(name, taken)
+            if at is None:
+                open_.setdefault(name, here)
+            elif at != ():
+                go(at, here)
+
         for piece in sorted(self.roots):
             go(piece, None)
         for name in starts:
-            at = self.definition(name, taken)
-            if at is None:
-                open_.setdefault(name, None)
-            elif at != ():
-                go(at, None)
+            follow_name(name, None)
         while reach:
             here = reach.popleft()
             for to in sorted(self.leads.get(here, ())):
                 go(to, here)
             for name in sorted(self.asks.get(here, ())):
-                at = self.definition(name, taken)
-                if at is None:
-                    open_.setdefault(name, here)
-                elif at != ():
-                    go(at, here)
+                follow_name(name, here)
         return open_, came
 
     def way(self, came, piece, most=4):
@@ -394,10 +470,7 @@ def choose(program, starts, doubles, missing, known, settled=None):
     and keep it if no additional name in missing becomes reachable from starts or the root sections.
 
     An empty state means the choice agrees with the list. Other states identify new or changed choices."""
-    taken = {name: port for name, (game, port, placeholder) in doubles.items() if not placeholder}
-    for name, (game, port, placeholder) in doubles.items():
-        if placeholder:
-            taken[name] = game
+    taken = {name: game if placeholder else port for name, (game, port, placeholder) in doubles.items()}
 
     def lacks():
         return set(program.walk(starts, taken)[0]) & set(missing)

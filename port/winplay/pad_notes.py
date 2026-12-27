@@ -23,12 +23,16 @@ def pad_seconds(lines):
 
     Subtract the runtime timestamp from the time the harness reads the note. The smallest difference
     nearby gives the clock offset with the least reading delay. Estimate it locally because the clocks drift."""
-    steps = [(k, when, float(m.group(1))) for k, when, m in (
-        (k, when, PAD_STEP_RE.match(text)) for k, (when, text) in enumerate(lines)) if m]
+    steps = []
+    for k, (when, text) in enumerate(lines):
+        match = PAD_STEP_RE.match(text)
+        if match:
+            steps.append((k, when, float(match.group(1))))
     # Keep the pairs in increasing order of offset. The first is the minimum.
-    got, soonest, upto = {}, [], 0      # (soonest: ClockPairs)
+    got, soonest, upto = {}, collections.deque(), 0      # (soonest: ClockPairs)
     for k, _, own in steps:
-        for _, when, second in steps[upto:]:
+        while upto < len(steps):
+            _, when, second = steps[upto]
             if second > own + PAD_CLOCK_SPAN:
                 break
             while soonest and soonest[-1].offset >= when - second:
@@ -36,7 +40,7 @@ def pad_seconds(lines):
             soonest.append(ClockPair(second, when - second))
             upto += 1
         while soonest[0].second < own - PAD_CLOCK_SPAN:
-            soonest.pop(0)
+            soonest.popleft()
         got[k] = soonest[0].offset + own
     return got
 
@@ -105,15 +109,18 @@ def frames_while_down(progress, down, up):
     return [second for second, _ in progress if down < second <= up + PRESS_SLACK]
 
 
-def first_press_lost(progress, down, up, title):
-    """Why the title screen cannot have taken the first press, or None when it can have. The game takes a press as it goes
-    down, at the first frame drawn while the button is down."""
-    seen = frames_while_down(progress, down, up)
+def lost_reason(seen, title):
+    """Explain a missed press or return None. The game takes a press at the first frame while the button is down."""
     if not seen:
         return "no frame was drawn while it was down"
     if seen[0] < title.ready:
         return "it went down before the title screen was ready, and the game takes a press as it goes down"
     return None
+
+
+def first_press_lost(progress, down, up, title):
+    """Why the title screen cannot have taken the first press, or None when it can have."""
+    return lost_reason(frames_while_down(progress, down, up), title)
 
 
 def note_presses(summary, progress, pressed, title):
@@ -134,7 +141,7 @@ def note_presses(summary, progress, pressed, title):
         seen, first = frames_while_down(progress, down, up), title and i == 0
         told = {"frames while down": sum(1 for s in seen if not first or s >= title.ready)}
         if first:
-            told["lost"] = summary["title"]["lost"] = first_press_lost(progress, down, up, title)
+            told["lost"] = summary["title"]["lost"] = lost_reason(seen, title)
         counted.append(dict({"line": line, "down": down, "up": up}, **told))
         for p in summary.get("gamepad") or []:
             if p.get("line") == line and abs(p.get("run second", -1) - down) < 1e-6:

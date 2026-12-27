@@ -1,8 +1,9 @@
-/* A sound's way from its samples to the sums of a block: the speakers', the
-   rooms' and those of the input buffers. A route is one line of the voice's
-   list, a bin and a level. A placed sound's levels come from where it stands,
-   and a level that moves glides to its new value (docs/mixing.md, "Levels and
-   the way to the speakers" and "Placed sounds"). */
+/* Routes a block of samples to speakers, rooms and input buffers.
+   Start at sound_route_paths for the source's level and position.
+   Then follow route_one to the destination of each route. A route is one
+   entry in the voice's list, with a bin and a level. A placed sound's
+   position sets its levels. Each changing level glides to its new value.
+   See docs/mixing.md, "Levels and the way to the speakers" and "Placed sounds". */
 #include "routing.h"
 #include <float.h>
 #include <math.h>
@@ -354,7 +355,9 @@ static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
    in add_sends or voice_observer_compute_mix_bins. With no front or no rear corner listed,
    both scales are zero and fold supplies the shares.
 
-   Both bins carry the same samples. Adding their levels can give up to 1.21 times the sound's level.
+   Both bins carry the same samples. For a placed sound directly to one side,
+   the front and rear shares are each the square root of one half. Adding them
+   gives about 1.41 times the sound's level.
    The scale brings each side's sum to the square root of the sum of squares, as sound_driver_channel_update
    measures the level across four speakers. On two speakers add_source_mixbins moves a rear sound to the
    front at full level, and add_effect_sends_split omits the rear sends.
@@ -364,6 +367,7 @@ static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
 static struct sound_pair front_and_rear(const struct voice_settings *v, const struct front_rear *split)
 {
     double front[2] = {0, 0}, rear[2] = {0, 0};
+    enum { front_listed = 1u << 0, rear_listed = 1u << 1 };
     unsigned listed = 0;
     for (unsigned i = 0; i < v->count; ++i) {
         DWORD bin = v->pairs[i].dwMixBin;
@@ -377,7 +381,7 @@ static struct sound_pair front_and_rear(const struct voice_settings *v, const st
         listed |= 1u << behind;
     }
     double scale[2] = {0, 0};
-    for (unsigned side = 0; side < 2 && listed == 3; ++side) {
+    for (unsigned side = 0; side < 2 && listed == (front_listed | rear_listed); ++side) {
         double sum = front[side] + rear[side];
         scale[side] = sum > 0 ? sqrt(front[side] * front[side] + rear[side] * rear[side]) / sum : 1;
     }
@@ -393,7 +397,7 @@ struct route_block {
     int positional;         /* a 3D source that the port places; the next four are spatial_gains' answers */
     struct sound_pair pan;
     struct front_rear split;
-    double whole, distance;
+    double whole, beyond_near;
     struct sound_pair fold_scale; /* front_and_rear's answer */
     struct sound_glide *glide;
     uint32_t known, routed; /* the paths that the block before had, and this one's: a bit for each */
@@ -419,7 +423,7 @@ static void route_to_rooms(struct route_block *block, unsigned route, enum outpu
     for (unsigned room = 0; room < sound_rooms; ++room) {
         if (!sound_device.image->rooms[room])
             continue;
-        double scale = 1 / (1 + sound_room_rolloff(room) * block->distance);
+        double scale = 1 / (1 + sound_room_rolloff(room) * block->beyond_near);
         struct sound_pair wet = {gain.left * scale, gain.right * scale};
         struct path_gain path = block_gain(block, route_paths * route + 1 + room, wet);
         accumulate_path(block->mix->send[room], block->room, block->frames, &path, channel);
@@ -523,12 +527,12 @@ void sound_route_paths(struct sound_mix *mix, const struct route_source *input,
     };
     if (source && (source->flags & DSBCAPS_CTRL3D)) {
         block.positional = sound_device.places_and_glides;
-        block.pan = spatial_gains(&source->spatial, &block.distance, block.positional ? &block.split : NULL,
+        block.pan = spatial_gains(&source->spatial, &block.beyond_near, block.positional ? &block.split : NULL,
                                   &block.whole);
     }
     struct sound_pair shaped[2][sound_block_frames];
     if (source && source->spatial.environment_set) {
-        sound_room_shape(&source->spatial, input->bands, block.distance, direct, room, shaped, frames);
+        sound_room_shape(&source->spatial, input->bands, block.beyond_near, direct, room, shaped, frames);
         block.direct = shaped[0];
         block.room = shaped[1];
     }

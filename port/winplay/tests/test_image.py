@@ -40,10 +40,10 @@ def link_patterns():
 
 @check
 def left_out_images():
-    """A port file that does not compile for Windows: a link that refuses the image without --allow-left-out stops the
-    harness with the link's own line and the flag named, before Wine runs; with the flag the link is asked for the image, the
-    build's note keeps it (the image is built anew when the flag is dropped), and the report calls it a scratch one and names
-    the file, not a file left out by rule."""
+    """Check how the harness handles a port file that fails to compile for Windows.
+    Without --allow-left-out, the harness stops before Wine runs and shows the linker's error and the flag.
+    With the flag, it requests the image and records the flag in the build note. The report calls this a
+    scratch image and names the failed file. It omits files excluded by rule. Dropping the flag forces a rebuild."""
     with Stage() as stage:
         env = dict(stage.env(), FAKE_LEFT_OUT="port/library/example.c")
         status, o, err = capture(stage.argv("--no-data", "--name", "refused"), env)
@@ -122,10 +122,11 @@ def link_refusals():
 
 @check
 def names_missing():
-    """Names the link left with no definition in the image (its list beside the image): the report says how many and which
-    files refer to them, only the rows missing with the run's C library; a crash in a file that refers to one is tied to
-    them, by the faulting place or by a caller on its stack; a crash elsewhere and a run that ends at its time limit are not;
-    an image with no such list says nothing."""
+    """Check how the report lists names with no definition and identifies a possible cause of a crash.
+    The list beside the image supplies the names and the files that refer to them. The report counts only
+    names missing with the run's C library. It links them to a crash if the fault or a caller on the stack
+    is in a file that refers to one. It makes no such link for other crashes or a time limit.
+    Without the list, the report says nothing about missing names."""
     with Stage() as stage:
         mine = "src/%s.cpp" % stage.source
         env = dict(stage.env("crash"), FAKE_NAMES_MISSING=mine)

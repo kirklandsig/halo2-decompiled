@@ -1,6 +1,7 @@
 """Build the Windows sound tests and run them under Wine with its sound drivers disabled by default."""
 import argparse
 import itertools
+from pathlib import Path
 import subprocess
 
 import probe            # port/probe.py: how the port builds for Windows
@@ -59,7 +60,7 @@ class WindowsBench:
             raise RuntimeError(" ".join(map(str, command[:1] + command[-3:])) + ": " + (p.stdout + p.stderr)[-3000:])
 
     def compile(self, source, command=None):
-        made = self.folder / (source.rsplit("/", 1)[-1][:-2] + ".obj")
+        made = self.folder / (Path(source).stem + ".obj")
         if not made.exists():
             self.build((command or self.port_cc) + ["-c", source, "-o", made])
         return made

@@ -25,21 +25,25 @@
    stream that never runs dry (/dev/zero) must not hold the backend's other
    pads up, the search must open each device that is no gamepad once,
    and last it must take two pads in number order (pty slaves stand in
-   for them). */
+   for them).
+
+   Start at main for the order of the tests. When HALO2_PORT_TEST_MODE
+   is set to a nonempty string, run_lines tests a mapping file or a pad
+   with no matching line. In the main run, write_lines sets up the maps
+   that the tests use. */
 
 #include "test.h"
 #include "test_root.h"
+#include "test_event.h"
+#include "test_gamepad_state.h"
 #include "host_input.h"
 
 /* the host's own calls */
-extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
 extern "C" int __cdecl close(int fd);
 extern "C" int __cdecl open(const char *path, int flags, ...);
-extern "C" int __cdecl setenv(const char *name, const char *value, int overwrite);
 extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl symlink(const char *target, const char *path);
 extern "C" long __cdecl readlink(const char *path, char *buffer, unsigned long size);
-extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
 extern "C" unsigned int __cdecl alarm(unsigned int seconds);
 extern "C" int __cdecl unlink(const char *path);
 extern "C" int __cdecl fcntl(int fd, int command, ...);
@@ -49,27 +53,11 @@ extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
 #define HOST_O_RDWR 02
 #define HOST_O_NOCTTY 0400
 #define HOST_O_NONBLOCK 04000
-#define HOST_AF_UNIX 1
-#define HOST_SOCK_STREAM 1
 #define HOST_O_WRONLY 01
 #define HOST_O_CREAT 0100
 #define HOST_O_TRUNC 01000
 
-/* the kernel's input event, its device
-   identity and an axis's information (linux/input.h), and the codes the
-   test uses (linux/input-event-codes.h) */
-#include "test_event.h"
-
-struct host_input_id
-{
-	unsigned short bustype, vendor, product, version;
-};
-
-struct host_absinfo
-{
-	long value, minimum, maximum, fuzz, flat, resolution;
-};
-
+/* The event codes used here come from linux/input-event-codes.h. */
 enum
 {
 	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3,
@@ -107,7 +95,8 @@ static int g_pad_count;
    opens and does not know gets one */
 static volatile int g_strangers_asked;
 /* the files of the first of them, in the order asked */
-static char g_stranger_files[100][64];
+enum { STRANGER_LIMIT = 100 };
+static char g_stranger_files[STRANGER_LIMIT][64];
 
 static stand_in *new_pad(const char *file, unsigned short vendor, unsigned short product, unsigned short version,
 	const char *name)
@@ -116,7 +105,7 @@ static stand_in *new_pad(const char *file, unsigned short vendor, unsigned short
 	test_fill(pad, 0, sizeof(*pad));
 	pad->fd = -1;
 	pad->file = file;
-	pad->id.bustype = 3;
+	pad->id.bustype = HOST_BUS_USB;
 	pad->id.vendor = vendor;
 	pad->id.product = product;
 	pad->id.version = version;
@@ -195,7 +184,7 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 	{
 		if (number == 0x4502)
 		{
-			if (g_strangers_asked < 100)
+			if (g_strangers_asked < STRANGER_LIMIT)
 				file_of(fd, g_stranger_files[g_strangers_asked]);
 			g_strangers_asked = g_strangers_asked + 1;
 		}
@@ -244,45 +233,13 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 }
 #endif
 
-static void send_event(int fd, unsigned short type, unsigned short code, long value)
-{
-	host_input_event event;
-	test_fill(&event, 0, sizeof(event));
-	event.type = type;
-	event.code = code;
-	event.value = value;
-	write(fd, &event, sizeof(event));
-}
-
-static XINPUT_STATE g_state;
-
-/* reads the gamepad until the change counter moves past what it was, at
-   most two seconds */
-static bool next_state(HANDLE pad, DWORD *counter)
-{
-	for (long i = 0; i < 2000; i++)
-	{
-		if (SUCCEEDED(XInputGetState(pad, &g_state)) && g_state.port_unknown00 != *counter)
-		{
-			*counter = g_state.port_unknown00;
-			return true;
-		}
-		Sleep(1);
-	}
-	return false;
-}
-
-/* the events, a report, and the state it hands over */
+/* Sends SYN_REPORT to finish the events already sent. Returns true if
+   the gamepad's change counter changes within 2000 tries. On success,
+   g_state holds the new state and *counter holds its change counter. */
 static bool report(int fd, HANDLE pad, DWORD *counter)
 {
 	send_event(fd, EV_SYN, SYN_REPORT, 0);
 	return next_state(pad, counter);
-}
-
-static bool analog_only(BYTE a0, BYTE a1, BYTE a2, BYTE a3, BYTE a4, BYTE a5, BYTE a6, BYTE a7)
-{
-	const BYTE *b = g_state.Gamepad.bAnalogButtons;
-	return b[0] == a0 && b[1] == a1 && b[2] == a2 && b[3] == a3 && b[4] == a4 && b[5] == a5 && b[6] == a6 && b[7] == a7;
 }
 
 /* waits for the game to see the next device change, at most two seconds */
@@ -301,15 +258,15 @@ static bool device_change(DWORD *insertions, DWORD *removals)
    port, -2 while waiting for one, or -1 on failure. *other is the test's end. */
 static int attach(stand_in *pad, int *other)
 {
-	int pair[2];
-	socketpair(HOST_AF_UNIX, HOST_SOCK_STREAM, 0, pair);
+	const int fd = open_event_stream(other);
+	if (fd < 0)
+		return -1;
 	/* the number may have been that of a pad taken out since */
 	for (int k = 0; k < g_pad_count; k++)
-		if (g_pads[k].fd == pair[0])
+		if (g_pads[k].fd == fd)
 			g_pads[k].fd = -1;
-	pad->fd = pair[0];
-	*other = pair[1];
-	return port_evdev_attach(pair[0]);
+	pad->fd = fd;
+	return port_evdev_attach(fd);
 }
 
 /* A alone is down among the analog buttons, within a second: what a new pad
@@ -375,7 +332,7 @@ static visit visit_begin(stand_in *pad)
 	v.handle = XInputOpen(XDEVICE_TYPE_GAMEPAD, 3, XDEVICE_NO_SLOT, NULL);
 	test_fill(&g_state, 0x55, sizeof(g_state));
 	v.plugged = v.plugged && SUCCEEDED(XInputGetState(v.handle, &g_state));
-	v.counter = g_state.port_unknown00;
+	v.counter = g_state.port_change_count;
 	return v;
 }
 
@@ -393,13 +350,13 @@ static bool triggers(BYTE left, BYTE right)
 	return g_state.Gamepad.bAnalogButtons[6] == left && g_state.Gamepad.bAnalogButtons[7] == right;
 }
 
-/* takes stand-ins out by closing the test's ends, and waits until the game
-   has seen every one go (ports, a bit each) */
-static bool unplug(stand_in *const *pads, const int *ends, int count, DWORD ports)
+enum { PORTS_1_AND_2 = (1u << 1) | (1u << 2) };
+
+/* waits until the pads of these ports are gone from the game, at most two seconds */
+static bool take_out(DWORD ports)
 {
-	DWORD insertions, removals, gone = 0;
-	for (int i = 0; i < count; i++)
-		close(ends[i]);
+	DWORD insertions, removals;
+	DWORD gone = 0;
 	for (long i = 0; i < 2000 && gone != ports; i++)
 	{
 		if (XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals))
@@ -407,9 +364,19 @@ static bool unplug(stand_in *const *pads, const int *ends, int count, DWORD port
 		else
 			Sleep(1);
 	}
+	return gone == ports;
+}
+
+/* takes stand-ins out by closing the test's ends, and waits until the game
+   has seen every one go (ports, a bit each) */
+static bool unplug(stand_in *const *pads, const int *ends, int count, DWORD ports)
+{
+	for (int i = 0; i < count; i++)
+		close(ends[i]);
+	const bool gone = take_out(ports);
 	for (int i = 0; i < count; i++)
 		pads[i]->fd = -1;
-	return gone == ports;
+	return gone;
 }
 
 /* waits until the search has asked this many devices who they are, at most
@@ -437,8 +404,11 @@ static const char *join(char *buffer, const char *folder, const char *name)
 	return buffer;
 }
 
-/* one line as editors of Windows save a file: with a mark in front, or WIDE, with
-   16 bits a letter behind another mark */
+/* Writes one mapping line with a byte order mark and a Windows line ending.
+   With wide set, it writes the little-endian UTF-16 mark and adds a zero
+   after each byte of the line. This widens the two UTF-8 bytes in the
+   pad's name separately. Otherwise it writes the UTF-8 mark and the line
+   as it stands. */
 static void write_as_an_editor(const char *path, bool wide)
 {
 	static const char line[] = "03000000777700000100000000000000,Pad \xc3\xa9,a:b1,b:b0,platform:Linux,\r\n";
@@ -624,7 +594,9 @@ static void plain_buttons(int plain_end, HANDLE pad, DWORD *counter)
 		analog_only(0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff));
 }
 
-/* (the buttons of plain_buttons are down as it begins) */
+/* Checks Back, Start, both stick buttons and the four directions of the
+   hat. The shoulder and trigger buttons from plain_buttons are still down
+   when this test starts. */
 static void plain_hat(int plain_end, HANDLE pad, DWORD *counter)
 {
 	send_event(plain_end, EV_KEY, BTN_TOP2, 0);
@@ -703,7 +675,7 @@ static void test_plain_pad(int *plain_end)
 	device_change(&insertions, &removals);
 	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
 	XInputGetState(pad, &g_state);
-	counter = g_state.port_unknown00;
+	counter = g_state.port_change_count;
 	plain_buttons(*plain_end, pad, &counter);
 	plain_hat(*plain_end, pad, &counter);
 	plain_sticks(*plain_end, pad, &counter);
@@ -806,7 +778,10 @@ static void halves_buttons(int halves_end, HANDLE second, DWORD *second_counter)
 		g_state.Gamepad.sThumbRY == -32768);
 }
 
-/* halves and the rest. *halves_end: its other end, which stays open */
+/* Checks how the map splits an axis between triggers, reverses an axis
+   and maps buttons to axes and axes to buttons. It also checks how the
+   map numbers the hat and the axes after it. *halves_end receives the
+   test's end of the socket pair, which stays open. */
 static void test_halves_pad(int *halves_end)
 {
 	DWORD insertions, removals, second_counter;
@@ -815,7 +790,7 @@ static void test_halves_pad(int *halves_end)
 	device_change(&insertions, &removals);
 	HANDLE second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
 	XInputGetState(second, &g_state);
-	second_counter = g_state.port_unknown00;
+	second_counter = g_state.port_change_count;
 	halves_triggers(*halves_end, second, &second_counter);
 	halves_sticks(*halves_end, second, &second_counter);
 	halves_buttons(*halves_end, second, &second_counter);
@@ -862,7 +837,7 @@ static void test_no_line()
 	send_event(other, EV_KEY, BTN_A, 1);
 	DWORD none_counter = 0;
 	XInputGetState(handle, &g_state);
-	none_counter = g_state.port_unknown00;
+	none_counter = g_state.port_change_count;
 	bool seen_a = report(other, handle, &none_counter) && g_state.Gamepad.bAnalogButtons[0] == 0xff;
 	TEST_CHECK("port_evdev_attach", "a pad with no line keeps the kernel's layout: its BTN_A event is the game's A", plugged && seen_a);
 	XInputClose(handle);
@@ -968,19 +943,18 @@ static void test_wild_pad()
 	visit_end(wild, &v);
 }
 
-/* waits until the pads of these ports are gone from the game, at most two seconds */
-static bool take_out(DWORD ports)
+/* Connect two pads in ports 1 and 2, then check their ports on return in
+   reverse order. Leave them connected so the caller can test removals. */
+static void check_reverse_order(stand_in *const *pads, int *ends, int *ports, const char *what)
 {
 	DWORD insertions, removals;
-	DWORD gone = 0;
-	for (long i = 0; i < 2000 && gone != ports; i++)
-	{
-		if (XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals))
-			gone |= removals;
-		else
-			Sleep(1);
-	}
-	return gone == ports;
+	const bool order = attach(pads[0], &ends[0]) == 1 && attach(pads[1], &ends[1]) == 2;
+	device_change(&insertions, &removals);
+	const bool gone = unplug(pads, ends, 2, PORTS_1_AND_2);
+	ports[1] = attach(pads[1], &ends[1]);
+	ports[0] = attach(pads[0], &ends[0]);
+	device_change(&insertions, &removals);
+	TEST_CHECK("port_evdev_attach", what, order && gone && ports[1] == 2 && ports[0] == 1);
 }
 
 /* the port a pad comes back to: ports 1, 2 and 3 are free */
@@ -993,26 +967,22 @@ static void test_twins_come_back()
 	new_one->serial = "00:00:5e:00:53:03";
 	one->place = two->place = new_one->place = "the same radio";
 	stand_in *pads[3] = { one, two, new_one };
-	int ends[3];
-	bool order = attach(one, &ends[0]) == 1 && attach(two, &ends[1]) == 2;
-	device_change(&insertions, &removals);
-	bool gone_both = unplug(pads, ends, 2, 6);
-	int two_port = attach(two, &ends[1]), one_port = attach(one, &ends[0]);
-	device_change(&insertions, &removals);
-	TEST_CHECK("port_evdev_attach", "two pads of one kind that go together and come back in the other order keep their ports",
-		order && gone_both && two_port == 2 && one_port == 1);
-	bool gone_one = unplug(&pads[0], &ends[0], 1, 1u << (one_port & 3));
-	bool gone_two = unplug(&pads[1], &ends[1], 1, 1u << (two_port & 3));
-	two_port = attach(two, &ends[1]);
+	int ends[3] = {-1, -1, -1}, ports[2];
+	check_reverse_order(pads, ends, ports,
+		"two pads of one kind that go together and come back in the other order keep their ports");
+	/* Remove the twins separately so the second can return on its own. */
+	bool gone_one = unplug(&pads[0], &ends[0], 1, 1u << (ports[0] & 3));
+	bool gone_two = unplug(&pads[1], &ends[1], 1, 1u << (ports[1] & 3));
+	int two_port = attach(two, &ends[1]);
 	device_change(&insertions, &removals);
 	TEST_CHECK("port_evdev_attach", "the second player's pad comes back to the second player's port while the first's is away",
 		gone_one && gone_two && two_port == 2);
 	int new_port = attach(new_one, &ends[2]);
-	one_port = attach(one, &ends[0]);
+	int one_port = attach(one, &ends[0]);
 	device_change(&insertions, &removals);
 	TEST_CHECK("port_evdev_attach", "a pad not seen before takes the lowest free port, and one whose port is taken the next",
 		new_port == 1 && one_port == 3);
-	unplug(pads, ends, 3, 14);
+	unplug(pads, ends, 3, PORTS_1_AND_2 | (1u << 3));
 }
 
 /* pads of the kernel's layout whose drivers name X and Y by position: the left button (0x134) is X there; the setting
@@ -1027,7 +997,7 @@ static void test_buttons_by_position()
 		{0x045e, 0x02ea, "1", true, "HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps an Xbox pad's"},
 	};
 	setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "", 1);
-	for (int k = 0; k < 5; k++)
+	for (unsigned k = 0; k < sizeof(kinds) / sizeof(kinds[0]); k++)
 	{
 		stand_in *kind = new_pad(0, kinds[k].vendor, kinds[k].product, 1, "Position pad");
 		static const int face[] = {BTN_A, BTN_B, BTN_X, BTN_Y};
@@ -1038,7 +1008,7 @@ static void test_buttons_by_position()
 		DWORD count = 0;
 		HANDLE handle = port >= 0 ? XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL) : 0;
 		bool right = handle && SUCCEEDED(XInputGetState(handle, &g_state));
-		count = g_state.port_unknown00;
+		count = g_state.port_change_count;
 		send_event(end, EV_KEY, BTN_Y, 1);
 		right = right && report(end, handle, &count) &&
 			(kinds[k].left_is_x ? analog_only(0, 0, 0xff, 0, 0, 0, 0, 0) : analog_only(0, 0, 0, 0xff, 0, 0, 0, 0));
@@ -1054,24 +1024,24 @@ static void test_buttons_by_position()
 	setenv("HALO2_PORT_GAMEPAD_SWAP_XY", "1", 1);
 }
 
+/* Check the two wired pads and return true once both have left again. */
+static bool check_wired_pair(stand_in *first, stand_in *second, const char *what)
+{
+	stand_in *pads[] = {first, second};
+	int ends[2] = {-1, -1}, ports[2];
+	check_reverse_order(pads, ends, ports, what);
+	return unplug(pads, ends, 2, PORTS_1_AND_2);
+}
+
 /* no number of their own: told apart by where they are plugged in */
 static void test_wired_pads()
 {
-	DWORD insertions, removals;
 	stand_in *left = plain_layout(6, "Wired pad"), *right = plain_layout(6, "Wired pad");
 	left->place = "usb-1/input0";
 	right->place = "usb-2/input0";
 	right->serial = ""; /* some drivers give an empty one */
-	stand_in *wired[2] = { left, right };
-	int ends[2];
-	bool order = attach(left, &ends[0]) == 1 && attach(right, &ends[1]) == 2;
-	device_change(&insertions, &removals);
-	bool gone_both = unplug(wired, ends, 2, 6);
-	int right_port = attach(right, &ends[1]), left_port = attach(left, &ends[0]);
-	device_change(&insertions, &removals);
-	TEST_CHECK("port_evdev_attach", "two wired pads with no number of their own keep their ports by where they are plugged in",
-		order && gone_both && right_port == 2 && left_port == 1);
-	unplug(wired, ends, 2, 6);
+	check_wired_pair(left, right,
+		"two wired pads with no number of their own keep their ports by where they are plugged in");
 }
 
 /* pads whose maker gave each one the same number */
@@ -1082,29 +1052,22 @@ static void test_same_numbers()
 	first->place = "usb-1/input0";
 	second->place = "usb-2/input0";
 	first->serial = second->serial = "0000000001";
-	stand_in *same[2] = { first, second };
-	int ends[2];
-	bool order = attach(first, &ends[0]) == 1 && attach(second, &ends[1]) == 2;
-	device_change(&insertions, &removals);
-	bool gone_both = unplug(same, ends, 2, 6);
-	int second_port = attach(second, &ends[1]), first_port = attach(first, &ends[0]);
-	device_change(&insertions, &removals);
-	TEST_CHECK("port_evdev_attach", "two pads with one and the same number keep their ports by where they are plugged in",
-		order && gone_both && second_port == 2 && first_port == 1);
-	gone_both = unplug(same, ends, 2, 6);
+	bool gone_both = check_wired_pair(first, second,
+		"two pads with one and the same number keep their ports by where they are plugged in");
+	int ends[2] = {-1, -1};
 	stand_in *one = plain_layout(5, "Twin pad");
 	one->serial = "00:00:5e:00:53:04";
 	one->place = "usb-1/input0";
-	order = attach(first, &ends[0]) == 1 && attach(one, &ends[1]) == 2;
+	bool order = attach(first, &ends[0]) == 1 && attach(one, &ends[1]) == 2;
 	device_change(&insertions, &removals);
 	stand_in *pads[2] = { first, one };
-	gone_both = gone_both && unplug(pads, ends, 2, 6);
+	gone_both = gone_both && unplug(pads, ends, 2, PORTS_1_AND_2);
 	one->place = "usb-3/input0";
 	int one_port = attach(one, &ends[1]);
 	device_change(&insertions, &removals);
 	TEST_CHECK("port_evdev_attach", "a pad with a number of its own keeps its port in another socket too",
 		order && gone_both && one_port == 2);
-	unplug(&pads[1], &ends[1], 1, 4);
+	unplug(&pads[1], &ends[1], 1, 1u << 2);
 }
 
 /* a stream that never runs dry (/dev/zero: an empty report, again and again) must not hold the backend up: another pad
@@ -1122,7 +1085,7 @@ static void test_flood(bool gone, int *after_end)
 	HANDLE late = XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL);
 	DWORD late_counter = 0;
 	XInputGetState(late, &g_state);
-	late_counter = g_state.port_unknown00;
+	late_counter = g_state.port_change_count;
 	send_event(*after_end, EV_KEY, BTN_A, 1);
 	TEST_CHECK("port_evdev_attach", "and is read: its BTN_A reaches the game",
 		report(*after_end, late, &late_counter) && g_state.Gamepad.bAnalogButtons[0] == 0xff);
@@ -1131,22 +1094,30 @@ static void test_flood(bool gone, int *after_end)
 	XInputClose(late);
 }
 
-/* the search's list of devices that are no gamepads: more of them than it once held, each opened once; and one whose node
-   went and came again is looked at again */
+/* Build the path of device i, starting at event100, in the caller's buffer. */
+static const char *stranger_path(char *path, const char *input, int i)
+{
+	char name[] = "event100";
+	name[6] = (char)('0' + i / 10);
+	name[7] = (char)('0' + i % 10);
+	return join(path, input, name);
+}
+
+/* Checks that the search opens 70 devices that are not gamepads once
+   each, in number order. It must check a device again when its entry
+   disappears and comes back. */
 static void test_strangers(const char *input)
 {
 	char path[512];
 	enum { STRANGERS = 70 };
-	char name[16] = "event100", slave[64];
+	char slave[64] = {0};
 	static char slaves[STRANGERS][64];
 	int made = 0, asked_before = g_strangers_asked, in_order = 0;
 	for (int i = 0; i < STRANGERS; i++)
 	{
 		int master = open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
-		name[6] = (char)('0' + i / 10);
-		name[7] = (char)('0' + i % 10);
 		if (master >= 0 && unlockpt(master) == 0 && ptsname_r(master, slave, sizeof(slave)) == 0 &&
-			symlink(slave, join(path, input, name)) == 0)
+			symlink(slave, stranger_path(path, input, i)) == 0)
 			made++;
 		test_copy(slaves[i], slave);
 	}
@@ -1158,23 +1129,18 @@ static void test_strangers(const char *input)
 	printf("strangers: %d made, %d opened at first, %d after\n", made, first_look, later - first_look);
 	TEST_CHECK("port_evdev_attach", "the search opens each of 70 devices that are no gamepads once, not every second",
 		made == STRANGERS && first_look >= STRANGERS && later == first_look);
-	for (int i = 0; i < STRANGERS && asked_before + i < 100; i++)
+	for (int i = 0; i < STRANGERS && asked_before + i < STRANGER_LIMIT; i++)
 		in_order += test_same(g_stranger_files[asked_before + i], slaves[i]);
 	TEST_CHECK("port_evdev_attach", "and takes them by their numbers, so of two pads there at the start the one plugged in first "
 		"gets the lower port", in_order == STRANGERS);
 	for (int i = 0; i < STRANGERS; i++)
-	{
-		name[6] = (char)('0' + i / 10);
-		name[7] = (char)('0' + i % 10);
-		unlink(join(path, input, name));
-	}
+		unlink(stranger_path(path, input, i));
 	Sleep(1500);
-	name[6] = name[7] = '0';
-	symlink(slave, join(path, input, name));
+	symlink(slave, stranger_path(path, input, 0));
 	wait_for_strangers(later + 1);
 	TEST_CHECK("port_evdev_attach", "a device that went and came again is looked at again (its number may be another's now)",
 		g_strangers_asked == later + 1);
-	unlink(join(path, input, name));
+	unlink(path);
 }
 
 /* two pads the search finds at once, whose names' letters sort the other way: event9 gets the lower of the two ports still
@@ -1185,7 +1151,8 @@ static void test_two_found_together(const char *input)
 	char path[512];
 	static const char *const names[2] = {"event9", "event10"};
 	static char slaves[2][64];
-	bool right = device_change(&insertions, &removals) && removals == 4;
+	const DWORD ports = (1u << 2) | (1u << 3);
+	bool right = device_change(&insertions, &removals) && removals == (1u << 2);
 	for (int k = 0; k < 2; k++)
 	{
 		int master = open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
@@ -1197,7 +1164,7 @@ static void test_two_found_together(const char *input)
 	for (int k = 0; k < 2; k++)
 		symlink(slaves[k], join(path, input, names[k]));
 	DWORD in = 0;
-	for (long i = 0; i < 4000 && in != 12; i++)
+	for (long i = 0; i < 4000 && in != ports; i++)
 	{
 		if (XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &insertions, &removals))
 			in |= insertions;
@@ -1211,7 +1178,7 @@ static void test_two_found_together(const char *input)
 		right = right && handle && next_state(handle, &first_state) && g_state.Gamepad.sThumbRX == 1000 + k;
 		XInputClose(handle);
 	}
-	TEST_CHECK("port_evdev_attach", "two pads found together: event9 gets the lower port, event10 the next", right && in == 12);
+	TEST_CHECK("port_evdev_attach", "two pads found together: event9 gets the lower port, event10 the next", right && in == ports);
 }
 
 int main()
@@ -1246,7 +1213,7 @@ int main()
 	test_wild_pad();
 	close(plain_end);
 	close(halves_end);
-	bool gone = take_out(6);
+	bool gone = take_out(PORTS_1_AND_2);
 	test_twins_come_back();
 	test_buttons_by_position();
 	test_wired_pads();

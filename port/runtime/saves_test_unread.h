@@ -1,0 +1,367 @@
+/* port/runtime/saves_test_unread.h: part of the test of the saves
+   (saves_test.cpp): what cannot be read just now is taken neither for
+   missing nor for damaged. unread() plays every state of the saves' folder
+   below through two starts of the game. At the first, one file or folder is
+   out of reach, each in turn and in each of the ways that g_ways names. At
+   the second nothing is. In the end all has to be as if nothing had ever
+   been out of reach. */
+
+/* ---- the states ---- */
+
+static const s_namesake g_one = {"u:\\00000001", L"Profile: One", L"Profile: One"};
+static const s_namesake g_two = {"u:\\00000002", L"Profile: Two", L"Profile: Two"};
+static const char *const g_waiting = "profile.port-new-00000abc", *const g_whole = "profile.port-whole";
+
+/* a file of a save, signed, with NUMBER and the save's name in it */
+static void signed_file(const s_namesake &save, const char *name, DWORD number)
+{
+	own_bytes(save, number, save.copied);
+	make_file_in(save, name, g_data, own_file_size(save) + MARK);
+}
+
+/* a campaign of a few bytes */
+static void small_campaign(const s_namesake &save, const char *name, DWORD number)
+{
+	fill(number, PROFILE);
+	sign(g_data, PROFILE, g_data + PROFILE);
+	make_file_in(save, name, g_data, PROFILE + MARK);
+}
+
+/* the file of a new save as the game begins it: its full length, and all zeros */
+static void file_of_zeros(const s_namesake &save)
+{
+	memset(g_data, 0, PROFILE + MARK);
+	make_file_in(save, "profile", g_data, PROFILE + MARK);
+}
+
+/* the display name of the first save put away for one that takes its place, or for none (NEXT all zeros) */
+static void put_away(const char *next)
+{
+	char name[64];
+	sprintf(name, "savename.old-%s", next);
+	DeleteFileA(file_in(g_one, "savename.port"));
+	make_file_in(g_one, name, g_one.copied, words_length(g_one.copied) * sizeof(wchar_t));
+}
+
+static void two_of_one_name()
+{
+	copied_save(g_first, 1);
+	copied_save(g_second, 2);
+}
+
+/* the number that the second of two would get is taken by a third */
+static void a_number_that_is_taken()
+{
+	static const s_namesake three[3] = {{"u:\\00000001", L"Profile: Halo0001", NULL}, {"u:\\00000002", L"Profile: Halo0001", NULL},
+		{"u:\\00000003", L"Profile: Halo0001 2", NULL}};
+	for (int i = 0; i < 3; i++)
+		copied_save(three[i], i + 1);
+}
+
+static void two_names_that_differ() { numbered_beside_alone(2); }
+
+static void a_newer_file_waits()
+{
+	copied_save(g_one, 1);
+	signed_file(g_one, g_waiting, 2);
+}
+
+/* a save with its second name, and a newer one that never got that far */
+static void two_newer_files_wait()
+{
+	copied_save(g_one, 1);
+	signed_file(g_one, g_whole, 2);
+	signed_file(g_one, g_waiting, 3);
+}
+
+/* a save whose second name could not go after the next save was in place */
+static void an_older_whole_file()
+{
+	char host[1100];
+	copied_save(g_one, 2);
+	signed_file(g_one, g_whole, 1);
+	port_host_path(file_in(g_one, g_whole), host, sizeof(host));
+	host_age(host, 1000000000);
+}
+
+static void a_first_file_waits()
+{
+	copied_save(g_one, 1);
+	make_file_in(g_one, "profile", "", 0);
+	signed_file(g_one, g_waiting, 1);
+}
+
+static void a_delete_cut_off()
+{
+	copied_save(g_one, 1);
+	put_away("00000000");
+	copied_save(g_two, 2);
+}
+
+/* the old save of a new name, and the new one begun */
+static void a_new_name_begun()
+{
+	copied_save(g_one, 1);
+	small_campaign(g_one, "auxilary.bin", 5);
+	copied_save(g_two, 2);
+	small_campaign(g_two, "auxilary.bin", 5);
+	file_of_zeros(g_two);
+	put_away("00000002");
+}
+
+static void a_new_name_done()
+{
+	a_new_name_begun();
+	signed_file(g_two, "profile", 2);
+}
+
+static void a_new_name_waits()
+{
+	a_new_name_begun();
+	signed_file(g_two, g_waiting, 2);
+}
+
+/* the same begun for a save whose own first file still waits */
+static void a_new_name_for_a_waiting_file()
+{
+	a_first_file_waits();
+	copied_save(g_two, 2);
+	file_of_zeros(g_two);
+	put_away("00000002");
+}
+
+/* a profile that was never written, with a campaign of its own that still waits over a copy of another's */
+static void a_campaign_waits()
+{
+	copied_save(g_one, 1);
+	small_campaign(g_one, "auxilary.bin", 5);
+	copied_save(g_two, 2);
+	file_of_zeros(g_two);
+	small_campaign(g_two, "auxilary.bin", 5);
+	small_campaign(g_two, "auxilary.bin.port-whole", 6);
+}
+
+static void a_save_never_written()
+{
+	copied_save(g_one, 1);
+	copied_save(g_two, 2);
+	make_file_in(g_two, "profile", "", 0);
+}
+
+/* outcome: a part of describe_u's text after the two starts.
+   old: the folders are to look as if they had been left days ago */
+static const struct s_state { const char *what; void (*make)(); const char *outcome; bool old; } g_states[] = {
+	{"two saves of one name", two_of_one_name,
+		"Copy is Profile: Halo0001 2, inside too", false},
+	{"two saves of one name, whose number is taken", a_number_that_is_taken,
+		"00000003 is Profile: Halo0001 2, inside too", false},
+	{"a save whose two names differ", two_names_that_differ,
+		"Copy is Profile: Halo0001 2, inside too", false},
+	{"a newer file that waits for its name", a_newer_file_waits,
+		"/profile=2", false},
+	{"two newer files that wait", two_newer_files_wait,
+		"/profile=3", false},
+	{"an older file with the second name", an_older_whole_file,
+		"/profile=2", false},
+	{"a first file that waits", a_first_file_waits,
+		"/profile=1", true},
+	{"a delete that was cut off", a_delete_cut_off,
+		"\n /00000002=0 /00000002/profile=2", false},
+	{"a new name that was cut off at its start", a_new_name_begun,
+		"\n /00000001=0 /00000001/auxilary.bin=5 /00000001/profile=1 /00000001/savename.port=0", true},
+	{"a new name that was cut off at its end", a_new_name_done,
+		"\n /00000002=0 /00000002/auxilary.bin=5 /00000002/profile=2", true},
+	{"a new name whose file waits", a_new_name_waits,
+		"\n /00000002=0 /00000002/auxilary.bin=5 /00000002/profile=2", true},
+	{"a new name for a save whose first file waits", a_new_name_for_a_waiting_file,
+		"\n /00000001=0 /00000001/profile=1 /00000001/savename.port=0", true},
+	{"a campaign that waits beside a profile of zeros", a_campaign_waits,
+		"/00000002/auxilary.bin=6", true},
+	{"a save that was never written", a_save_never_written, "00000001 is Profile: One, inside too", true}};
+enum { STATES = sizeof(g_states) / sizeof(g_states[0]) };
+
+/* ---- the two starts ---- */
+
+/* Writes down the saves as the game lists them, each with the word on its name inside, and behind a line's end each path in
+   u: with the number in a file that is whole. */
+static void describe_u(char *text)
+{
+	XGAME_FIND_DATA data;
+	static t_names paths;
+	HANDLE find = XFindFirstSaveGame("u:\\", &data);
+	bool more = find != INVALID_HANDLE_VALUE;
+	while (more)
+	{
+		s_namesake save = {data.szSaveGameDirectory, data.szSaveGameName, data.szSaveGameName};
+		char path[300];
+		text += sprintf(text, "%s is ", data.wfd.cFileName);
+		for (const wchar_t *letter = data.szSaveGameName; *letter; letter++)
+			*text++ = (char)*letter;
+		sprintf(path, "%sprofile", data.szSaveGameDirectory);
+		const bool inside = read_back(path, PROFILE) && same_words(seen_part(save.listed), name_in(save, g_back));
+		text += sprintf(text, inside ? ", inside too; " : "; ");
+		more = XFindNextSaveGame(find, &data);
+	}
+	if (find != INVALID_HANDLE_VALUE)
+		XFindClose(find);
+	text += sprintf(text, "\n ");
+	const int count = paths_in_u(paths);
+	for (int i = 1; i < count; i++)
+	{
+		char path[300];
+		sprintf(path, "u:%s", paths[i]);
+		text += sprintf(text, "%s=%lu ", paths[i], read_back(path, PROFILE));
+	}
+}
+
+/* Whether two descriptions tell of the same saves. On Windows GOT may have files that WANTED lacks: an unfinished save is
+   removed a day after its folder was changed, and there the test cannot date a folder back. */
+static bool same_saves(const char *wanted, const char *got)
+{
+#ifndef __ELF__
+	char word[NAME_SIZE + 24];
+	while (*wanted && *wanted == *got && *wanted != '\n')
+	{
+		wanted++;
+		got++;
+	}
+	while (*wanted == '\n' && *got)
+	{
+		int length = 0;
+		for (wanted += 2; *wanted; wanted++)
+		{
+			word[length++] = *wanted;
+			word[length] = 0;
+			if (*wanted != ' ' || wanted[1] != '/')
+				continue;
+			if (!strstr(got, word))
+				return false;
+			length = 0;
+		}
+		return !length || strstr(got, word);
+	}
+#endif
+	return strcmp(wanted, got) == 0;
+}
+
+/* ---- the two starts ---- */
+
+enum e_way { WAY_NONE, WAY_HELD, WAY_HELD_FAST, WAY_NEITHER, WAY_UNTOLD, WAY_UNLISTED, WAY_LIST_ENDS, WAY_LISTED_ONCE, WAYS };
+static const char *const g_ways[WAYS] = {"", "cannot be opened", "is held", "can neither be opened nor told of", "cannot be told of",
+	"cannot be listed", "cannot be listed to its end", "can be listed only once"};
+
+static void out_of_reach(const char *path, int way)
+{
+	if (way >= WAY_HELD && way <= WAY_NEITHER)
+		g_held = path;
+	g_held_fast = way == WAY_HELD_FAST;
+	if (way == WAY_NEITHER || way == WAY_UNTOLD)
+		g_untold = path;
+	if (way >= WAY_UNLISTED)
+		g_unlisted = path;
+	g_lists_left = way == WAY_LISTED_ONCE;
+	g_list_ends = way == WAY_LIST_ENDS ? 3 : -1; /* (two of them are "." and "..") */
+}
+
+/* The start of the game, which has not looked at u: before: how many saves it finds. */
+static int start_anew()
+{
+	other_drive();
+	port_saves_start();
+	return list();
+}
+
+/* Makes a state anew and starts the game twice, the first time with PATH out of reach. Writes down in TEXT what is there
+   then, and in LISTED how many saves the first start lists, and then its next search, with nothing out of reach any more. */
+static void two_starts(const s_state &state, const char *path, int way, char *text, int listed[2])
+{
+	empty_u();
+	state.make();
+	if (state.old)
+	{
+#ifdef __ELF__
+		char host[1100];
+		for (int i = 1; i <= 2; i++)
+			if (port_host_path(i == 1 ? g_one.folder : g_two.folder, host, sizeof(host)) == 0)
+				host_age(host, 1000000000);
+#else
+		Sleep(PAST_MAKING_MS); /* (Windows's C library sets no folder's time) */
+#endif
+	}
+	out_of_reach(path, way);
+	listed[0] = start_anew();
+	unwatch();
+	listed[1] = list();
+	start_anew();
+	describe_u(text);
+}
+
+/* Whether a save that is there may be missing from the list for the moment: its name is out of reach, or the folder of all,
+   or a folder in which the name is put away. */
+static bool may_be_unlisted(const char *path, int way)
+{
+	char name[300];
+	if (test_same(path, "/u") || strstr(path, "/savename."))
+		return true;
+	sprintf(name, "u:%s\\savename.port", path);
+	return way >= WAY_UNLISTED && !is_there(name);
+}
+
+/* The folder of all saves has the longest path in which the game can still open a campaign: a newer file beside it, whose
+   path is longer, is found all the same. (saves_test.py makes the folder) */
+static void longest_path()
+{
+	copied_save(g_one, 1);
+	small_campaign(g_one, "auxilary.bin", 1);
+	small_campaign(g_one, "auxilary.bin.port-new-00000abc", 2);
+	signed_file(g_one, g_waiting, 2);
+	port_saves_start();
+	TEST_CHECK("XFindFirstSaveGame", "newer files that wait are found where the paths are as long as they can be", list() == 1 &&
+		read_back(file_in(g_one, "profile"), PROFILE) == 2 && read_back(file_in(g_one, "auxilary.bin"), PROFILE) == 2);
+}
+
+/* Every STATE_ROWS-th state from the state ROW on, so that three programs can share them. */
+enum { STATE_ROWS = 3 };
+
+static void unread(int row)
+{
+	static char wanted[8000], got[8000];
+	static t_names paths;
+	for (int i = row; i < STATES; i += STATE_ROWS)
+	{
+		int wrong = 0, tried = 0;
+		bool unlisted[MOST_NAMES][WAYS];
+		empty_u();
+		g_states[i].make();
+		const int count = paths_in_u(paths);
+		for (int at = 0; at < count; at++)
+			for (int way = 0; way < WAYS; way++)
+				unlisted[at][way] = may_be_unlisted(paths[at], way);
+		int all[2], now[2];
+		two_starts(g_states[i], "", WAY_NONE, wanted, all);
+		if (!strstr(wanted, g_states[i].outcome))
+		{
+			wrong++;
+			printf("UNREAD %s: with nothing out of reach: %s\n    wanted %s\n", g_states[i].what, wanted, g_states[i].outcome);
+		}
+		for (int at = 0; at < count; at++)
+			for (int way = WAY_NONE + 1; way < WAYS; way++)
+			{
+				const bool folder = !strstr(paths[at] + 1, "/");
+				if (folder ? way < WAY_UNTOLD : way > WAY_UNTOLD)
+					continue;
+				two_starts(g_states[i], paths[at], way, got, now);
+				const bool hidden = (now[0] < all[0] && !unlisted[at][way]) || now[1] < all[1];
+				tried++;
+				if (!hidden && same_saves(wanted, got))
+					continue;
+				wrong++;
+				printf("UNREAD %s: %s %s: %s%s\n    wanted %s\n", g_states[i].what, paths[at], g_ways[way],
+					hidden ? "a save is hidden; " : "", got, wanted);
+			}
+		printf("%s XFindFirstSaveGame %s: what cannot be read at one start costs nothing at the next (%d of %d)\n",
+			wrong ? "FAIL" : "PASS", g_states[i].what, tried - (wrong < tried ? wrong : tried), tried);
+		test_failures += wrong != 0;
+	}
+	empty_u();
+}

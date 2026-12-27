@@ -7,19 +7,19 @@ extern "C" int printf(const char *format, ...);
 
 static void keep(test_values *out, TEST_VALUES)
 {
-	out->narrow[0] = a;
-	out->narrow[1] = b;
-	out->real4 = c;
-	out->narrow[2] = d;
-	out->narrow[3] = e;
-	out->whole8 = f;
-	out->narrow[4] = g;
-	out->real8 = h;
-	out->whole = i;
-	out->count = j;
-	out->address = k;
-	out->before_last = l;
-	out->last = m;
+	out->narrow[0] = flag;
+	out->narrow[1] = signed_byte;
+	out->real4 = real4;
+	out->narrow[2] = unsigned_byte;
+	out->narrow[3] = signed_short;
+	out->whole8 = whole8;
+	out->narrow[4] = unsigned_short;
+	out->real8 = real8;
+	out->whole = whole;
+	out->count = count;
+	out->address = address;
+	out->before_last = before_last;
+	out->last = last;
 }
 
 SIDE int memcmp(const void *, const void *, unsigned);
@@ -28,8 +28,12 @@ SIDE int game_compare(const void *a, const void *b, unsigned long long count)
 	return memcmp(a, b, (unsigned)count);
 }
 
-SIDE int game_pointer_and_record_sizes() { return sizeof(void *) + 16 * sizeof(test_record); }
-SIDE void game_take(test_values *out, TEST_VALUES) { keep(out, a, b, c, d, e, f, g, h, i, j, k, l, m); }
+SIDE int game_pointer_and_record_sizes() { return pack_test_sizes(sizeof(void *), sizeof(test_record)); }
+SIDE void game_take(test_values *out, TEST_VALUES)
+{
+	keep(out, flag, signed_byte, real4, unsigned_byte, signed_short, whole8, unsigned_short, real8, whole, count,
+		address, before_last, last);
+}
 
 /* the same values the other way, straight and through a pointer that the C side gave */
 SIDE void c_take(test_values *out, TEST_VALUES);
@@ -86,15 +90,28 @@ SIDE test_ten game_ten(int first)
 	return r;
 }
 
-/* any number of values */
+/* Reads the extra arguments in the order given by kinds.
+   'i' selects an int, 'd' a double and 'l' a long long.
+   Other codes select the first character of a string.
+   Each step multiplies the running total by three and adds the next value.
+   The result is the total converted to int. */
 SIDE int game_values(const char *kinds, ...)
 {
 	char *at;
 	double sum = 0;
 	__builtin_va_start(at, kinds);
 	for (; *kinds; kinds++)
-		sum = sum * 3 + (*kinds == 'i' ? __builtin_va_arg(at, int) : *kinds == 'd' ? __builtin_va_arg(at, double) :
-			*kinds == 'l' ? (double)__builtin_va_arg(at, long long) : *__builtin_va_arg(at, const char *));
+	{
+		double value;
+		switch (*kinds)
+		{
+		case 'i': value = __builtin_va_arg(at, int); break;
+		case 'd': value = __builtin_va_arg(at, double); break;
+		case 'l': value = (double)__builtin_va_arg(at, long long); break;
+		default: value = *__builtin_va_arg(at, const char *); break;
+		}
+		sum = sum * 3 + value;
+	}
 	__builtin_va_end(at);
 	return (int)sum;
 }
@@ -121,7 +138,8 @@ static int g_order = c_dirty_byte(200);
 SIDE c_test *game_object() { return &g_object; }
 SIDE int game_order() { return g_order; }
 
-/* what C++ leaves open and a PC answers */
+/* Tests the x86 results for shifts and float conversions that C++ leaves
+   undefined, and reads and writes volatile values at odd addresses. */
 SIDE int game_shift(int value, int count) { return (value << count) ^ (value >> count); }
 SIDE int game_float_to_int(float value) { return (int)value; }
 SIDE unsigned int game_float_to_unsigned(float value) { return (unsigned int)value; }

@@ -1,4 +1,7 @@
-/* port/graphics/vulkan/window_frames.h: the present, and the frame for the window.
+/* port/graphics/vulkan/window_frames.h submits each frame and supplies its pixels to the window.
+   Start at port_vulkan_present, which can record a copy for the window.
+   port_vulkan_window_frame returns 1 when it supplies a frame. The pixels stay valid
+   until the caller calls port_vulkan_window_shown, which must follow each success.
    Part of graphics_vulkan.c. */
 
 /* ---- the window's frame without a wait ----

@@ -60,8 +60,10 @@ struct route_source {
     int own_samples;                /* a buffer's own: its glides begin with its first level that is heard */
 };
 
-/* Skipping a side with zero gain leaves the sum bit for bit unchanged with
-   SSE2 double arithmetic. Wider x87 registers can change the last bits. */
+/* Adds FRAMES from IN to DEST after applying GAIN to each side.
+   CH selects which input channel each side takes. Skipping a side with
+   zero gain leaves the sum bit for bit unchanged with SSE2 double
+   arithmetic. Wider x87 registers can change the last bits. */
 void sound_accumulate(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
                       struct sound_pair gain, enum output_side ch);
 void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,

@@ -114,6 +114,8 @@ int port_format_linear(DWORD format);       /* unswizzled (bitmap_format_from_su
    (bitmap_get_swizzled_offsets's order; graphics_texel_reads.c): the textures' reads and
    the swizzled colour targets' copies (graphics_target.c) */
 DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height);
+/* row ROW of a swizzled image of 32-bit texels, both its sides powers of two, copied to PIXELS or, with BACK, from there */
+void port_swizzled_row(DWORD *image, DWORD row, DWORD width, DWORD height, DWORD *pixels, int back);
 DWORD port_format_linear_of(DWORD format);  /* the linear twin of a swizzled format, or itself */
 /* a level of a pixel container as the device lays it out */
 struct port_level
@@ -130,8 +132,10 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 DWORD port_container_bytes(struct D3DPixelContainer const *container);
 /* the size word of a linear container */
 DWORD port_linear_size_word(DWORD width, DWORD height, DWORD pitch);
-/* a header the device made (its bookkeeping sits after the header, which
-   the game sees); NULL for a header the game made itself */
+/* A device-created resource starts with the header the game sees.
+   The device keeps its bookkeeping after the header.
+   port_resource_lookup returns the enclosing resource for a registered
+   device header and NULL for a header the game makes itself. */
 struct port_resource
 {
 	union
@@ -228,12 +232,19 @@ static inline struct port_device_words *port_device_words(void)
 	return (struct port_device_words *)port_graphics.device;
 }
 
-/* (graphics_state.c) the render state index a simple state's method word gives, unchecked against the table size */
+/* Returns the render state index encoded in a simple state's method word.
+   Returns -1 if the address is below the first method or falls between
+   methods. The caller must check the index against the table size.
+   See graphics_state.c. */
 int port_simple_state(DWORD method);
-/* the push buffer (graphics_push.c): a pointer with room for that many words, which
-   the game fills and hands back through the device's push pointer */
+/* Reserves room for the requested number of words in the push buffer.
+   Returns NULL if the device or buffer is absent or the buffer cannot grow.
+   The game writes the words and sets the device's push pointer just past
+   them. See graphics_push.c. */
 DWORD *port_push_reserve(DWORD words);
-/* the push buffer at the size the game asked for (or the default) */
+/* Creates the push buffer at the requested size or the default size.
+   Increases it if needed to hold at least two segments and the extra
+   space past the limit. Returns 1 on success and 0 if allocation fails. */
 int port_push_create(void);
 void port_push_destroy(void);
 /* the push words the game wrote itself (graphics_push.c): those written
@@ -278,8 +289,10 @@ int port_addresses_left(unsigned megabytes);
 /* (graphics_files.c) the path of a file of this name in the port's own folder, which need not exist.
    0 when the path does not fit */
 int port_own_file(char *out, size_t room, char const *name);
-/* a file that was written whole beside another takes its name and its place, so that a run stopped
-   before leaves the old one; where it cannot, it goes. 1 when it is there */
+/* Replaces path with the completed temporary file written beside it.
+   Writing that file first keeps the old file intact if the program stops
+   before the replacement. Returns 1 on success. If the rename fails,
+   tries to remove the temporary file and returns 0. */
 int port_file_replace(char const *written, char const *path);
 /* sums over bytes, going on from the one given: FNV-1a, a byte at a time, and a faster one of its kind, eight at a time */
 #define PORT_HASH32 2166136261u

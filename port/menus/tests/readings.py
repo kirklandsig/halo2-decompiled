@@ -1,4 +1,10 @@
-"""What the runner reads of the menus: offsets against the source, values out of a stand-in's memory."""
+"""Check how the runner identifies menu screens and reads the game's memory.
+
+The source checks cover screen names, button order, record layouts and game rules.
+Other checks cover symbol lookup and the names that Windows games use from run.py.
+Start with the_row_with_the_focus_from_a_stand_in_memory for menu selection
+or facts_from_a_stand_in_memory for a session and its report.
+"""
 import os
 import re
 import shutil
@@ -14,7 +20,8 @@ from runner.facts import (
     TAG_SIZE, TIME_ACTIVE, TIME_GLOBALS, TIME_TICK, VARIANT_BITS, VARIANT_BIT_MASK, VARIANT_ENGINE, VARIANT_FLAGS,
     builtins_words, facts_key, facts_words, finish_lines, read_builtins, read_facts)
 from runner.gamepads import (
-    ANALOG_FRAMES, BUTTON_FRAMES, INPUT, INPUT_STATES, INPUT_STATE_SIZE, READ_BUTTONS, dpad_moves)
+    ANALOG_FRAMES, BUTTON_FRAMES, INPUT, INPUT_PADS, INPUT_STATES, INPUT_STATE_SIZE, READ_BUTTONS, dpad_moves,
+    read_counts)
 from runner.linux_program import symbol_address
 from runner.screen_names import screen_names
 from runner.screens import (
@@ -27,11 +34,11 @@ from runner.session import (
     PROPERTIES_HANDICAP, PROPERTIES_TEAM, SESSION_COUNTDOWN, SESSION_HOST_MEMBER, SESSION_LEADER_MEMBER,
     SESSION_MANAGER, SESSION_MEMBERS, SESSION_OWN_MEMBER, SESSION_PLAYERS, SESSION_PLAYER_MASK,
     SESSION_PLAYER_RECORDS, SESSION_STATE, SLOT_FLAGS, SLOT_OWNER, SLOT_PROFILE, SLOT_SESSION_USER, SLOT_SIGNED_IN,
-    SLOT_SIZE, guard_words, session_players_words, session_start)
+    SLOT_SIZE, guard_words, read_session, session_players_words, session_start)
 from runner.source_numbers import named_numbers, source_in_numbers
 from tests.common import (
-    PLAY, Skip, check, hold_places, not_built, place_read, read_file, scratch_root, scripts, variant_setting_fields,
-    written)
+    PLAY, Skip, build_stand_in, check, hold_places, place_read, read_file, scratch_root, scripts,
+    variant_setting_fields, written)
 from tests.made_up import FakeMemory
 
 
@@ -91,8 +98,8 @@ enum e_screen
                                    ("either", "k_screen_either", ""), ("unknown", "_screen_nowhere", "")):
             text += "\nc_%s::c_%s(long channel) :\n\tc_ui_screen(%s, channel)\n{\n%s}\n" % (name, name, number, body)
         written(os.path.join(source, "made_up.cpp"), text)
-        assert screen_names(source) == {0x40: "c_first", 0x41: "c_second", 0x42: "c_second", 0x50: "c_last",
-                                        0x44: "c_plain"}, screen_names(source)
+        names = screen_names(source)
+        assert names == {0x40: "c_first", 0x41: "c_second", 0x42: "c_second", 0x50: "c_last", 0x44: "c_plain"}, names
 
 
 MEMBERS = {"0": "priority_dialog_window", "1.4": "dialog_windows[4]", "1.0": "dialog_windows[0]", "2": "keyboard_window",
@@ -130,7 +137,6 @@ def read_buttons_follow_the_games_order():
     runtime's names put A, B, X, Y first among the analog buttons and the
     d-pad up, down, left, right, start and back at bits 0x01 to 0x20."""
     text = read_file(os.path.join(ROOT, "src", "input_gamepads.cpp"))
-    import re
     analog = [int(x, 0) for x in re.search(r"g_input_analog_button_index_table\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(
         1).split(",")]
     masks = [int(x, 0) for x in re.search(r"g_input_digital_button_mask_table\[[^]]*\]\s*=\s*\{([^}]*)\}", text).group(
@@ -166,21 +172,18 @@ def run_py_has_what_the_windows_games_take_from_it():
 
 @check
 def image_symbols_come_from_one_nm():
-    """The runner reads an image's symbols with one nm, whatever the number of names it looks up (eleven a run before,
-    which on a busy machine put the first reading seconds late), keeps two images' apart (--parallel reads several), and
-    reads an image linked again afresh."""
+    """Check that the runner calls nm once per image, however many names it looks up.
+    Repeated calls can delay the first reading by seconds on a busy machine.
+    Parallel runs read several images, so each image needs its own symbols.
+    The runner reads the symbols again when the image is linked again."""
     clang = shutil.which("clang")
     if not clang:
         raise Skip("no clang")
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         def link(name, pad):
-            source, image = os.path.join(d, name + ".c"), os.path.join(d, name + ".elf")
-            written(source, "char before[%d] = {1}; char %s[16] = {1}; char %s[16] = {1};\n"
-                    "int main(void) { return before[0]; }\n" % (pad, MANAGER, INPUT))
-            p = subprocess.run([clang, "-m32", "-no-pie", "-O0", "-o", image, source], capture_output=True, text=True)
-            if p.returncode:
-                not_built(clang, p)
-            return image
+            source = ("char before[%d] = {1}; char %s[16] = {1}; char %s[16] = {1};\n"
+                      "int main(void) { return before[0]; }\n" % (pad, MANAGER, INPUT))
+            return build_stand_in(os.path.join(d, name + ".elf"), source, clang)
 
         def direct(image, name):
             out = subprocess.run(["nm", image], capture_output=True, text=True).stdout
@@ -206,6 +209,10 @@ def image_symbols_come_from_one_nm():
         assert symbol_address(images[0], INPUT) == direct(images[0], INPUT) != want[images[0]][1]
 
 
+# Sample session states inside and just beyond the live range (3 through 8).
+LIVE_SESSION, INACTIVE_SESSION = 5, 9
+
+
 @check
 def session_start_words():
     """The guard's session rule: a start is the countdown flag of a live session, or the manager starting or running
@@ -214,7 +221,7 @@ def session_start_words():
     assert session_start((None, None, None)) is None
     assert session_start((1, 3, 0)) is None
     assert session_start((1, None, None)) is None
-    assert session_start((1, 9, 1)) is None
+    assert session_start((1, INACTIVE_SESSION, 1)) is None
     assert "countdown" in session_start((1, 3, 1))
     for state in (2, 3, 7, 8):
         assert session_start((state, 3, 0)), state
@@ -299,11 +306,10 @@ def team_bits_from_the_source():
     settings = variant_setting_fields()
     for index, want in ((0x16, 6), (0xd, 5)):
         assert settings[index] == ("bit", VARIANT_FLAGS, want), (index, settings[index])
-    defaults = read_file(os.path.join(ROOT, "include", "game_variant_validation.h"))
     assert ("result.rule_flags = (result.rule_flags & k_variant_default_keep_mask) | "
-            "k_variant_default_rules;") in defaults
-    keep = int(re.search(r"#define k_variant_default_keep_mask (0x[0-9a-f]+)", defaults).group(1), 16)
-    rules = int(re.search(r"k_variant_default_rules = (0x[0-9a-f]+)", defaults).group(1), 16)
+            "k_variant_default_rules;") in header
+    keep = int(re.search(r"#define k_variant_default_keep_mask (0x[0-9a-f]+)", header).group(1), 16)
+    rules = int(re.search(r"k_variant_default_rules = (0x[0-9a-f]+)", header).group(1), 16)
     assert (keep, rules) == (0xffff8f9b, 0xf9a)
     assert keep & 0x60 == 0 and rules & 0x60 == 0
     assert re.search(r"#define k_game_finish_countdown_seconds 7\.0f",
@@ -333,8 +339,7 @@ def session_player_records_in_the_consoles_layout():
         ("offsetof(c_network_game_session, host_member_index)", SESSION_HOST_MEMBER),
         ("offsetof(c_network_game_session, local_member_index)", SESSION_OWN_MEMBER),
         ("offsetof(c_network_game_session, leader_index)", SESSION_LEADER_MEMBER),
-        ("offsetof(c_window_manager, edited_variant)", EDITED_VARIANT),
-        ("offsetof(s_game_variant, rule_flags)", VARIANT_FLAGS)])
+        ("offsetof(c_window_manager, edited_variant)", EDITED_VARIANT)])
     session = read_file(os.path.join(ROOT, "src", "network_session_host_and_peers.cpp"))
     # the leader: the pause list's end game asks whether this copy's member is the leader's, and removing the leader's
     # member makes member 0 the leader
@@ -368,7 +373,7 @@ def session_player_records_in_the_consoles_layout():
     body = body[:body.index("\n}")]
     assert "record->handicap = (char)controller->handicap;" in body and \
         "team = controller->team;" in body, body
-    # The host tests the teams bit in the rule flags checked against the layout above.
+    # The host tests the teams bit in the rule flags located by team_offsets_in_the_consoles_layout.
     assert VARIANT_FLAGS == 0x48
     host = source_in_numbers("src/session_local_users.cpp")
     body = host[host.index("void network_session_interface_update_player_properties("):]
@@ -429,29 +434,37 @@ def the_row_with_the_focus_from_a_stand_in_memory():
     # the list scrolled to its end: the middle item shows its fifth row
     for item, i in zip(items, (33, 34, 36)):
         mem.put(item + ITEM_DATUM, (0x8100 + i) << 16 | i)
-    assert focus(items[1]) == [window, 0xce, 5, 6], focus(items[1])
+    row = focus(items[1])
+    assert row == [window, 0xce, 5, 6], row
     # a widget inside the item (a pane's text) is that item's row too
     widget(other, 6, items[2])
-    assert focus(other) == [window, 0xce, 6, 6], focus(other)
+    row = focus(other)
+    assert row == [window, 0xce, 6, 6], row
     # the datum's entry used again by another datum: a list being rebuilt
     mem.put(data + 8 * 34, 0x8200, 2)
-    assert focus(items[1]) is None, focus(items[1])
+    row = focus(items[1])
+    assert row is None, row
     mem.put(items[1] + ITEM_DATUM, 0xffffffff)
-    assert focus(items[1]) == [window, 0xce, 0, 6], focus(items[1])
-    assert focus(lst) == focus(screen) == focus(0) == [window, 0xce, 0, None], (focus(lst), focus(screen), focus(0))
+    row = focus(items[1])
+    assert row == [window, 0xce, 0, 6], row
+    rows = focus(lst), focus(screen), focus(0)
+    assert rows == ([window, 0xce, 0, None],) * 3, rows
     # buttons: the second of two, with a text between them
     widget(items[0], 3, screen, 0, other)
     widget(other, 6, screen, 0, items[2])
     widget(items[2], 3, screen)
     mem.put(screen + WIDGET_CHILD, items[0])
-    assert focus(items[2]) == [window, 0xce, 2, 2], focus(items[2])
+    row = focus(items[2])
+    assert row == [window, 0xce, 2, 2], row
     # a focus left on a screen that is no longer the window's
     widget(items[2], 3, 0xa000)
-    assert focus(items[2]) is None, focus(items[2])
+    row = focus(items[2])
+    assert row is None, row
     # a window over it takes the reading
     mem.put(base + dict(WINDOWS)["1.4"], 0xa000)
     mem.put(0xa000 + SCREEN_ID, 7)
-    assert read_focus(mem, base) == ["1.4", 7, 0, None], read_focus(mem, base)
+    row = read_focus(mem, base)
+    assert row == ["1.4", 7, 0, None], row
 
 
 SESSION, WINDOW_SCREEN = 0x20000, 0x60000          # where session_in_memory puts the session, and the screen on top
@@ -464,7 +477,7 @@ def session_in_memory():
     addrs = {SESSION_MANAGER: 0x100, PLAYER_SLOTS: 0x1000, GAME_OPTIONS: 0x200, TIME_GLOBALS: 0x210, MANAGER: 0x8000,
              TAGS: 0x220, SAVED_CACHE: 0x230}
     window, off = WINDOWS[3]
-    for at, value in ((0x100 + MANAGER_SESSION, SESSION), (SESSION + SESSION_STATE, 5),
+    for at, value in ((0x100 + MANAGER_SESSION, SESSION), (SESSION + SESSION_STATE, LIVE_SESSION),
                       (SESSION + SESSION_VARIANT + VARIANT_ENGINE, 1),
                       (SESSION + SESSION_VARIANT + VARIANT_FLAGS, 0xf9b),
                       (0x1000 + SLOT_SIZE + SLOT_FLAGS, SLOT_SIGNED_IN), (0x1000 + SLOT_SIZE + SLOT_TEAM, 0xffffffff),
@@ -532,7 +545,7 @@ def the_countdown_gives_a_new_reading_at_zero(facts):
 
 # Check that the reader ignores the variant and player records still in memory after the session ends.
 def an_inactive_session_yields_no_variant_or_players(mem, addrs):
-    mem.put(SESSION + SESSION_STATE, 9)
+    mem.put(SESSION + SESSION_STATE, INACTIVE_SESSION)
     facts = read_facts(mem, addrs)
     assert facts["variant"] is None and facts["session players"] is None, facts
 
@@ -562,9 +575,11 @@ def a_copys_own_players_the_hosts_and_the_leaders_are_marked():
         mem.put(SESSION + SESSION_HOST_MEMBER, host)
         players = read_facts(mem, addrs)["session players"]
         assert (players["own"], players["host"], players["leader"]) == (own, host, 0), players
-        assert session_players_words(players) == words, session_players_words(players)
+        shown = session_players_words(players)
+        assert shown == words, shown
     del players["leader"]
-    assert session_players_words(players) == "0 0.0 1/3 | 2 1.0 none>0/2 *h", session_players_words(players)
+    shown = session_players_words(players)
+    assert shown == "0 0.0 1/3 | 2 1.0 none>0/2 *h", shown
 
 
 @check
@@ -572,7 +587,7 @@ def the_variant_under_edit_is_read_while_it_is_edited():
     """The variant that the settings edit is read while one of the editing screens is on top and no session is live: not
     under a lobby's options screen, and not in a session, which has a variant of its own."""
     mem, addrs, _ = session_in_memory()
-    mem.put(SESSION + SESSION_STATE, 9)
+    mem.put(SESSION + SESSION_STATE, INACTIVE_SESSION)
     mem.put(0x8000 + EDITED_VARIANT + VARIANT_ENGINE, 1)
     mem.put(0x8000 + EDITED_VARIANT + VARIANT_FLAGS, 0xf9b)
     assert read_facts(mem, addrs)["edited variant"] is None
@@ -584,7 +599,7 @@ def the_variant_under_edit_is_read_while_it_is_edited():
     assert edited["edited variant"] == [1, 0x41], edited
     assert facts_key(edited) != facts_key(dict(edited, **{"edited variant": [1, 1]}))
     assert "variant under edit engine 1, teams + team changes" in facts_words((3.0, edited)), edited
-    mem.put(SESSION + SESSION_STATE, 5)
+    mem.put(SESSION + SESSION_STATE, LIVE_SESSION)
     assert read_facts(mem, addrs)["edited variant"] is None
 
 
@@ -596,8 +611,33 @@ def the_finish_countdown_has_its_lines():
     rows = [(second, dict(facts, finish=finish, tick=tick)) for second, finish, tick in (
         (1.0, [0, 0], 10), (2.0, [1, 208], 1234), (9.0, [1, 0], 1444), (11.0, [0, 0], 0))]
     began = "finish countdown: on at 2.0 s (tick 1234, 208 ticks left), "
-    assert finish_lines(rows) == [began + "ran out at 9.0 s (tick 1444): 7.0 s"], finish_lines(rows)
-    assert finish_lines(rows[:2]) == [began + "still on at the last reading"], finish_lines(rows[:2])
+    lines = finish_lines(rows)
+    assert lines == [began + "ran out at 9.0 s (tick 1444): 7.0 s"], lines
+    lines = finish_lines(rows[:2])
+    assert lines == [began + "still on at the last reading"], lines
+
+
+@check
+def button_counts_need_a_complete_read_of_all_pads():
+    """The first and last pads have separate counts. A short read loses the whole reading."""
+    base = 16
+    mem = FakeMemory(base + INPUT_STATES + INPUT_PADS * INPUT_STATE_SIZE)
+    mem.put(base + INPUT_STATES + ANALOG_FRAMES, 255, 1)
+    mem.put(base + INPUT_STATES + 3 * INPUT_STATE_SIZE + BUTTON_FRAMES, 7, 1)
+    counts = read_counts(mem, base)
+    assert len(counts) == 64 and counts[0, "a-button"] == 255 and counts[3, "dpad-up"] == 7
+    assert counts[0, "dpad-up"] == counts[3, "a-button"] == 0
+    mem.data.pop()
+    assert read_counts(mem, base) is None
+
+
+@check
+def the_session_state_has_a_sign():
+    """The session's state includes the signed value for no state."""
+    mem, addrs, _ = session_in_memory()
+    for value, expected in ((0, 0), (0x7fffffff, 2147483647), (0x80000000, -2147483648), (0xffffffff, -1)):
+        mem.put(SESSION + SESSION_STATE, value)
+        assert read_session(mem, addrs[SESSION_MANAGER])[1] == expected
 
 
 @check
@@ -615,8 +655,14 @@ def the_built_in_variants_are_read():
         mem.put(entry + BUILTIN_DATA + VARIANT_FLAGS, flags)
     got = read_builtins(mem, addrs)
     assert got == [[7, 1, 0x41], [1, 2, 0], [7, 1, 1]], got
-    assert builtins_words(got) == (
+    words = builtins_words(got)
+    assert words == (
         "3 built-in variants; engine 1: 2 (teams 1,2; no-team entry none; team changes 1); engine 2: 1 (teams none; "
-        "no-team entry none; team changes none)"), builtins_words(got)
+        "no-team entry none; team changes none)"), words
     mem.put(0xa0000 + BUILTIN_COUNT, BUILTIN_MAX + 1)
+    assert read_builtins(mem, addrs) is None
+    # A profile is skipped only after its whole entry has been read.
+    mem.put(0xa0000 + BUILTIN_COUNT, 1)
+    assert read_builtins(mem, addrs) == []
+    del mem.data[0xa0000 + BUILTIN_FILES + BUILTIN_DATA + VARIANT_FLAGS:]
     assert read_builtins(mem, addrs) is None

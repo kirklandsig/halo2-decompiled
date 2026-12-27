@@ -31,6 +31,16 @@ enum port_time_part
 	PORT_TIME_SECOND,   /* the game's thread waiting for the second one's calls (graphics_second.h) */
 	PORT_TIME_PARTS
 };
+
+enum port_time_counted
+{
+	PORT_COUNT_PASSES,
+	PORT_COUNT_SWITCHES,
+	PORT_COUNT_BARRIERS,
+	PORT_COUNT_COPIES,
+	PORT_COUNT_KINDS
+};
+
 struct port_time_totals
 {
 	uint64_t ns[PORT_TIME_PARTS];      /* each part's own time */
@@ -44,16 +54,10 @@ struct port_time_totals
 	/* what the backend recorded (port_time_pass and port_time_count):
 	   render passes begun, framebuffer switches (the first framebuffer
 	   counts), pipeline barriers, copies of buffers and images */
-	unsigned long counts[4];
-	unsigned long counts_at_frame[4];
+	unsigned long counts[PORT_COUNT_KINDS];
+	unsigned long counts_at_frame[PORT_COUNT_KINDS];
 };
-enum port_time_counted
-{
-	PORT_COUNT_PASSES,
-	PORT_COUNT_SWITCHES,
-	PORT_COUNT_BARRIERS,
-	PORT_COUNT_COPIES
-};
+
 /* a render pass begun on this framebuffer (a handle's bits), a barrier or
    a copy recorded (graphics_vulkan.c) */
 void port_time_pass(uint64_t framebuffer);
@@ -124,10 +128,13 @@ struct port_slow_rest
 struct port_slow_rest port_slow_rest(struct port_slow_frame const *frame);
 uint64_t port_slow_over(void);           /* the nanoseconds a frame may take, 0 never too many */
 void port_slow_count(int what, unsigned long number);
-/* keeps the pointer, even across frames */
+/* Sets the reason for the next wait for the graphics card. The timing code
+   keeps the pointer, even across frames. Keep the text valid. */
 void port_slow_waits_for(char const *words);
 void port_slow_waited(uint64_t ns);
-/* updates *usual even for a slow frame */
+/* Returns 1 if the frame takes longer than the limit and more than one and
+   a half times the usual time. With *usual at zero, the first frame sets
+   the usual time and returns 0. Every frame updates *usual, even a slow one. */
 int port_slow_judge(uint64_t *usual, uint64_t frame_ns, uint64_t limit);
 void port_slow_text(char *out, size_t room, struct port_slow_frame const *frame);
 void port_slow_frame(struct port_slow_frame *frame);

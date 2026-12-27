@@ -11,6 +11,9 @@
    each call, and a comment beside each number of the library's its name there. The
    other PORT_LIBRARY_ numbers, such as times and sizes, are the port's own.
 
+   Newer Linux systems have an SDL 2 that is only a layer over SDL 3 and behaves differently in
+   a few places (docs/desktops.md). The comments call it a library made on version 3.
+
    A function here is for the presenting thread alone. */
 #ifndef PORT_WINDOW_LIBRARY_H
 #define PORT_WINDOW_LIBRARY_H
@@ -96,6 +99,9 @@ struct port_library_calls
 	int (*set)(const char *name, const char *value);
 	void (*version)(struct port_library_version *version);
 	const char *(*driver)(void);
+	/* optional, both: OpenGL loaded for that driver, 0 when it is there, and let go again */
+	int (*load_opengl)(const char *file);
+	void (*leave_opengl)(void);
 	/* the window */
 	void *(*create_window)(const char *title, int x, int y, int width, int height, uint32_t flags);
 	void (*destroy_window)(void *window); /* optional */
@@ -117,7 +123,8 @@ struct port_library_calls
 	/* its events and its mouse */
 	int (*next_event)(union port_library_event *event);
 	int (*relative_mouse)(int on);
-	void (*stop_text)(void); /* optional */
+	uint32_t (*mouse_place)(int *x, int *y); /* optional: the pointer's place in the window; gives the buttons held */
+	void (*stop_text)(void);                 /* optional */
 	/* optional, all three: whether the library lets the display go to its rest, and the calls that let it and do not */
 	int (*saver_allowed)(void);
 	void (*saver_on)(void);
@@ -180,9 +187,12 @@ void port_library_choose_drawing(void);
 void port_library_stop_drawing(void);
 /* whether a graphics card draws, as far as the driver tells */
 int port_library_card_draws(void);
-/* a frame: where it went, in *PICTURE */
+/* Draws a frame in the window. Returns 1 with its position and size in *picture,
+   or 0 if the frame is not drawn. */
 int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture);
+/* the wait for the display's refresh, where the player asked for one: off for a while, and on again */
+void port_library_refresh_wait(int on);
 /* the graphics device was lost, and the textures with it */
 void port_library_device_lost(void);
 
@@ -195,7 +205,9 @@ int port_library_make_window(int own_pixels);
 int port_library_is_scaled(void);
 void port_library_resize(unsigned width, unsigned height);
 void port_library_size(unsigned *width, unsigned *height);
-/* the whole display the window is on, in the desktop's own mode, or the window as it was before */
+/* Switches full screen on or off. Returns 1 if SDL accepts the change.
+   Full screen uses the whole display in the desktop's own mode.
+   Turning it off restores the window's previous size and position. */
 int port_library_fullscreen(int on);
 /* before the events: what the way back from full screen still needs */
 void port_library_place_turn(void);

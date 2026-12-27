@@ -52,18 +52,24 @@ def effect(line):
     found = [{FULL[name] for name in REGISTER.findall(o)} for o in operands]
     if word == "call":
         return set(), {"eax", "ecx", "edx"} | {"xmm%d" % i for i in range(8)}
+    if word == "rdtsc":
+        return set(), {"eax", "edx"}
+    if word == "cdq":
+        return {"eax"}, {"edx"}
     # Ignore a push that saves a register for a later pop.
-    if word in ("rdtsc", "cdq", "push"):
-        return ({"eax"} if word == "cdq" else set()), (
-            {"eax", "edx"} if word == "rdtsc" else {"edx"} if word == "cdq" else set())
-    reads, writes = set().union(*found[1:]) if found else set(), set()
+    if word == "push":
+        return set(), set()
+    reads, writes = set().union(*found[1:]), set()
     if found and ("[" in operands[0] or READS.match(word)):
         reads |= found[0]
     elif found:
         writes |= found[0]
         # With identical operands, these instructions produce a result independent of the old value.
         same = len(operands) == 2 and operands[0] == operands[1] and re.match(r"(p?xor\w*|sub\w*|pcmpeq\w)$", word)
-        reads = set() if same else reads if WRITES.match(word) else reads | found[0]
+        if same:
+            reads.clear()
+        elif not WRITES.match(word):
+            reads |= found[0]
     if word in ("mul", "div", "idiv") or word == "imul" and len(operands) == 1:
         reads, writes = reads | {"eax"} | ({"edx"} if "div" in word else set()), {"eax", "edx"}
     return reads, writes
@@ -146,15 +152,17 @@ def last_writer(register, before):
 
 
 def judge(listing):
-    """(function, register, what is wrong or None, the block) for each register that a block reads before it has set it.
-    Two are left out: what a function's first block reads, and the compiler's own pointer to the variables in esi."""
+    """Check each register that an assembly block reads before setting it.
+    Return (function, register, problem) for each check. A problem of None means the value survived.
+    Skip a block if it is the first row of the function. Skip esi if an earlier
+    compiler instruction sets it to esp as a pointer to the local variables."""
     got = []
     for function, rows in functions(listing).items():
         for i, (what, block) in enumerate(rows):
             if what != "block" or not i:
                 continue
             frame = ("own", "mov esi, esp") in rows[:i]
-            got += [(function, register, last_writer(register, rows[:i]), "; ".join(block))
+            got += [(function, register, last_writer(register, rows[:i]))
                     for register in unset(block) if not (frame and register == "esi")]
     return got
 
@@ -171,7 +179,7 @@ def main():
                                   capture_output=True, text=True, errors="replace")
         plant = Path(folder) / "plant.cpp"
         plant.write_text(PLANT)
-        if not any(wrong for _, _, wrong, _ in judge(compiled(str(plant), None, compiler.levels["-O2"]).stdout)):
+        if not any(wrong for _, _, wrong in judge(compiled(str(plant), None, compiler.levels["-O2"]).stdout)):
             print("FAIL the check itself: it does not see a register that the compiler writes")
             return 1
         runs = [(source, system, level, pool.submit(compiled, source, target, flags)) for source in candidates()
@@ -182,7 +190,7 @@ def main():
                 uncompiled += 1
                 print("FAIL %s, %s, %s: does not compile\n%s" % (source, system, level, done.stderr[-1000:]))
                 continue
-            for function, register, wrong, block in judge(done.stdout):
+            for function, register, wrong in judge(done.stdout):
                 total += 1
                 failed += bool(wrong)
                 if wrong or "-v" in sys.argv[1:]:

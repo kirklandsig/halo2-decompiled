@@ -239,7 +239,8 @@ def saves_with_a_kept_cache():
     r = SavesRuns("saves-cache")
     preferences = os.path.join(r.play, "cache", "c", "z", "preferences.dat")
     os.makedirs(os.path.dirname(preferences))
-    for more, there in ((["--saves-from", "first"], False), ([], True)):
+    for more, there in ((["--saves-from", "first"], False), ([], True),
+                        (["--saves-from", "first", "--freeze-preferences"], True)):
         with open(preferences, "w") as f:
             f.write("made up")
         r.run("cached", "--cache", "c", *more)

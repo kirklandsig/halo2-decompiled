@@ -148,8 +148,11 @@ void port_handle_drop(HANDLE handle)
 		taken.close(taken.object);
 }
 
-/* closes a handle of one kind, or with PORT_HANDLE_FREE of any. An object
-   that a call still holds is closed by the last port_handle_drop */
+/* Closes a handle of the requested kind. PORT_HANDLE_FREE accepts any
+   open kind. Returns TRUE when new calls can no longer use the handle.
+   If a call still holds the object, the last port_handle_drop closes it.
+   Returns FALSE and sets the last error for an invalid handle or a
+   handle of the wrong kind. */
 static BOOL port_handle_free(HANDLE handle, enum port_handle_kind kind)
 {
 	struct port_handle_entry taken = {PORT_HANDLE_FREE, NULL, NULL, 0};

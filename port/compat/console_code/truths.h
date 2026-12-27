@@ -1,7 +1,7 @@
 /* Find likely bool fields in generated inputs. Clang assumes a bool holds 0 or 1,
    while the console reads the stored byte. Other values can cause spurious differences. */
 
-static int apart_with(struct function const *f, struct trial const *input)
+static int compare_with_best_way(struct function const *f, struct trial const *input)
 {
 	unsigned kinds;
 	return compare(f, &best.way, input, &kinds);
@@ -19,17 +19,17 @@ static int is_truth(struct function const *f, struct trial *input, unsigned char
 	for (i = 0; good && i < 2; i++)
 	{
 		*byte = (unsigned char)i;
-		good = apart_with(f, input) == SAME;
+		good = compare_with_best_way(f, input) == SAME;
 	}
 	for (i = 0; good && i < sizeof(even); i++)
 	{
 		*byte = even[i];
-		good = apart_with(f, input) != SAME;
+		good = compare_with_best_way(f, input) != SAME;
 	}
 	for (i = 0; good && i < sizeof(odd); i++)
 	{
 		*byte = odd[i];
-		agree += apart_with(f, input) == SAME;
+		agree += compare_with_best_way(f, input) == SAME;
 	}
 	*byte = was;
 	return good && (agree == 0 || agree == sizeof(odd));
@@ -41,7 +41,7 @@ static void limit_to_truths(struct trial *input, int to)
 	int i;
 	for (i = 0; i < to; i++)
 		if (shape.kind[i] == NUMBER)
-			input->words[i] &= 0x01010101;
+			input->words[i] &= BOOL_BYTE_MASK;
 }
 
 /* Find the shortest stretch from the start whose limiting makes the results agree. Several bools can cause
@@ -53,14 +53,14 @@ static int learn_truth(struct function const *f, struct trial const *input)
 	int differ = 0, agree = shape.blocks * NUMBERS, byte;
 	memcpy(&limited, input, trial_size());
 	limit_to_truths(&limited, agree);
-	if (apart_with(f, &limited) != SAME)
+	if (compare_with_best_way(f, &limited) != SAME)
 		return 0;
 	while (agree - differ > 1)
 	{
 		const int middle = (differ + agree) / 2;
 		memcpy(&limited, input, trial_size());
 		limit_to_truths(&limited, middle);
-		if (apart_with(f, &limited) == SAME)
+		if (compare_with_best_way(f, &limited) == SAME)
 			agree = middle;
 		else
 			differ = middle;

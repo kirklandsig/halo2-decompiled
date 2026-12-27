@@ -1,9 +1,16 @@
-/* port/link/game_runtime.c: the C library functions the game's objects call by
-   their plain names, for the Linux program. Each is named port_game_NAME and
-   hands the call to the PC's own NAME; port/link.py points the game's objects at
-   it, and the port's own code calls the PC's library itself (port/link/docs/names.md,
-   "The game's C runtime calls"). What means something else on a PC than on the
-   console (rand, fopen, qsort, the wide text) is not here but in port/compat.
+/* port/link/game_runtime.c: passes the game's library calls to the host
+   libraries on Linux. Start with the PORT_GAME macros below. They show how
+   each function prepares a call from the game's stack.
+
+   For a plain C library name, port/link.py directs the game's calls to
+   port_game_NAME, which calls the PC's NAME. The port's own code calls
+   the PC's library directly (port/link/docs/names.md, "The game's C runtime
+   calls"). port/compat handles functions whose behavior differs on the
+   console, including rand, fopen, qsort and the wide text functions.
+
+   The PORT_GAME_RUNTIME_LINUX_NAMES section at the end supplies extra
+   calls for game objects with Linux names. These include C++ allocation
+   and cleanup, initialization of static variables and 64-bit division.
 
    Why the calls come through here: the game's code keeps the stack aligned to 4
    bytes, and the PC's library may count on 16. Each function aligns the stack

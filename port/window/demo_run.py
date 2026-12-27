@@ -1,4 +1,5 @@
-"""port/window/demo_run.py: start port/link.py, watch for the game's window and report the run's outcome.
+"""Start port/link.py, watch for the game's window and report the run's outcome.
+Start with run_link to follow the running game or report_run to read its logs and reports.
 
 The link runs in a separate session so demo.py receives the terminal's Ctrl+C first.
 LinkRun.hand_on decides which processes to signal. A window that fails to open also requests a stop."""
@@ -12,8 +13,8 @@ import time
 
 from demo_library import WINDOW_LIBRARY_ADVICE
 from demo_log import (
-    FRAMES_FILE, frame_rows, frame_table, frames_file_text, level_lines, log_text, run_end, run_end_lines,
-    run_lines, run_logs, run_reports, stretch_table)
+    FRAMES_FILE, frame_rows, frame_table, frames_file_text, level_lines, log_text, print_restored_streams,
+    run_end, run_end_lines, run_lines, run_logs, run_reports, stretch_table)
 
 # At the first frame window.c writes "open: " and the opening message or "none: " and the reason.
 # NO_WINDOW_STATUS is demo.py's exit status for the latter.
@@ -154,7 +155,9 @@ class LinkRun:
         self.ends_by_group = False      # the link's process group gets them; a game on Wine's desktop may be outside it
 
     def look(self):
-        """What the next window says, printed once. False: it could not open. Remove the file for the next program."""
+        """Print the next window's message once and return whether to keep running.
+        Return True while waiting for a complete message or if the window opens.
+        Return False if it fails to open. Remove the file for the next program."""
         said = window_state(self.state) if self.state is not None and self.waiting else None
         if not said:
             return True
@@ -176,10 +179,17 @@ class LinkRun:
         return opened
 
     def hand_on(self, count):
-        """The interrupt number COUNT. A game that takes one gets the first and ends as when its window is closed.
-        A game that ignores it leaves it to the link, which ends the run as at its time limit. With a Windows game or
-        no game yet, signal the link's process group. A second interrupt goes to the link or group as before, otherwise
-        the group gets a termination signal."""
+        """Send a signal to stop the run. COUNT is the number of stop requests so far.
+        A failed window also counts as a request.
+
+        On the first request, send an interrupt to a game that accepts it.
+        The game ends as it does when its window closes. If the game ignores
+        interrupts, send one to the link, which ends the run as at its time limit.
+        For a Windows game or no game yet, signal the link's process group.
+
+        On the second request, repeat the interrupt if the link or the Windows
+        game's group received the first one. Otherwise send the group a termination
+        signal. Further requests also send the group a termination signal."""
         self.handled = count
         first = count == 1
         game = running_game(self.link.pid, self.out) if first else None
@@ -246,6 +256,15 @@ def run_link(command, tree, env, out, state=None, window=None, images=("linux",)
             signal.signal(number, handler)
 
 
+def print_folder_lines(lines, prefix, heading):
+    """Print matching folder messages under one heading, decoding the original bytes as UTF-8."""
+    messages = [line[len(prefix):] for line in lines if line.startswith(prefix)]
+    if messages:
+        print(heading)
+        print("\n".join("  " + message.encode("latin-1", "replace").decode("utf-8", "replace")
+                        for message in messages))
+
+
 def report_run(out, began, sound):
     """Summarise logs and reports in out written since began.
     Print window and frame data, graphics and file diagnostics, physics
@@ -255,8 +274,7 @@ def report_run(out, began, sound):
         text, read = log_text(log, began)
         window, said = run_lines(text)
         print("the window's own lines in the run's log (%s):" % log)
-        for whole in read:
-            print("  (its stream read whole from %s: the log keeps only its last part)" % whole)
+        print_restored_streams(read)
         print("\n".join("  " + line for line in window) or "  none: the window did not open")
         rows = frame_rows(text)
         if rows:
@@ -283,21 +301,13 @@ def report_run(out, began, sound):
             if drawn.group(1) == "off":
                 print("  so no graphics device drew it: the game drew with its own software path, on the processor, "
                       "its slowest (--cards lists the devices here)")
-        data = [line for line in text.splitlines() if line.startswith(DATA_LINE)]
-        if data:
-            # the game's own words on its data's folder: a missing map
-            # file's black picture has no other sign
-            print("what is wrong with the folder of the game's data (the game's own lines in the run's log):")
-            # the log is read as single bytes; a folder's name is UTF-8
-            print("\n".join("  " + line[len(DATA_LINE):].encode("latin-1", "replace").decode("utf-8", "replace")
-                            for line in data))
-        drives = [line for line in text.splitlines() if line.startswith(DRIVES_LINE)]
-        if drives:
-            # a full disk, a folder that may not be written to, a second
-            # copy: the game's own screens give other reasons for them
-            print("what is wrong with the folders the game's drives are on (the game's own lines in the run's log):")
-            print("\n".join("  " + line[len(DRIVES_LINE):].encode("latin-1", "replace").decode("utf-8", "replace")
-                            for line in drives))
+        # A missing map can give only a black picture. The game's screens can give other reasons for
+        # a full disk, an unwritable folder or a second copy of the game.
+        lines = text.splitlines()
+        print_folder_lines(lines, DATA_LINE,
+                           "what is wrong with the folder of the game's data (the game's own lines in the run's log):")
+        print_folder_lines(lines, DRIVES_LINE,
+                           "what is wrong with the folders the game's drives are on (the game's own lines in the run's log):")
         level = level_lines(text)
         if level:
             # the start-up values were not found: the first level then stops at its first physics step

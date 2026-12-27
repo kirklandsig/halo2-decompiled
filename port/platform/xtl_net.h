@@ -1,8 +1,8 @@
 /* port: the networking part of the console's system services header, as
    the game uses it: sockets, the secure network layer (addresses, key
-   exchange, connections) and quality-of-service probes. The calls are made
-   in the files that port/online/online_native.h names and in
-   port/online/online_offline.cpp, which answers them all without the native network.
+   exchange, connections) and quality-of-service probes. The files named
+   in port/online/online_native.h implement the native calls.
+   port/online/online_offline.cpp answers them all without the native network.
    xtl.h includes this file at its end.
 
    Every layout and constant here was read from the game's own code: field
@@ -384,9 +384,10 @@ typedef struct port_xnqos
    0x7b4c0, qos_service_lookup 0x7b5e0); XNetQosListen fails, so
    session_listing_update_probe_reply leaves listening off. XNetQosRelease returns 0.
 
-   Natively, XNetQosServiceLookup (the online service's probe; there is
-   no service) returns 0 with a result that is already complete: one
-   target, not contacted, nothing pending. A nonzero return would leave
+   Natively, XNetQosServiceLookup returns 0 with a completed result for
+   one target. There is no online service, so the target is not contacted
+   and nothing is pending. The call returns 1 if the result pointer is
+   missing or the port cannot allocate a result. A nonzero return would leave
    the handle at NONE, and online_logon_update_qos_probe 0x2bb04e would start the probe
    again every frame of a connected sign-in; with this answer the game
    reads it as done, takes no measurement from it (qos_target_result
@@ -396,12 +397,14 @@ typedef struct port_xnqos
    listener per key: flag 1 starts it (0 even if the port is busy;
    session_listing_update_probe_reply needs 0), 4 sets the data to answer with (its 5, up
    to cfgQosDataLimitDiv4 0xff times 4 = 0x3fc bytes, its buffer's size),
-   8 the rate (its 9), 0x10 stops it. XNetQosLookup sends each target the
-   probes asked for (8 from network_observer_channel_probe 0x77480), one
-   after another over most of a second; for none (session_state_joining_update_lookup
-   0x6f4b0, which wants only the data) it asks again until the target
-   sends the data or says it has none. It returns
-   0 with a result whose fields fill in as the answers are read (each time
+   8 the rate (its 9), 0x10 stops it. XNetQosLookup schedules up to 16
+   probes per target over most of a second. network_observer_channel_probe
+   0x77480 asks for 8. A request for zero probes asks for data alone
+   (session_state_joining_update_lookup 0x6f4b0). The port repeats that
+   request until the target sends the data, says it has none or times out.
+   If the lookup cannot start, the call returns 1 and clears the result
+   pointer if supplied. On success it returns 0 with a result whose
+   fields fill in as the answers are read (each time
    the game polls XNetGetEthernetLinkStatus, every frame): a target
    completes if the first send fails, when all probes are answered or
    the data request is settled, or after 2 seconds,

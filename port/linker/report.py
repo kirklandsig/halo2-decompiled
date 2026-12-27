@@ -66,9 +66,19 @@ def end_status(link, left_out_fails):
     missing_fails covers missing names and cases where the program keeps the wrong definition of a name."""
     missing_fails = link.lack_refused or bool(link.doubled_wrong) or not link.args.allow_missing and (
         bool(link.windows_missing) or bool(link.windows_lacking) and link.must_be_whole)
-    return missing_fails, LEFT_OUT_STATUS if left_out_fails else MISSING_STATUS if missing_fails else \
-        APART_STATUS if join_refused(link) else WINDOWS_STATUS if link.windows_not_made else \
-        DIFFER_STATUS if link.differ else 0
+    if left_out_fails:
+        status = LEFT_OUT_STATUS
+    elif missing_fails:
+        status = MISSING_STATUS
+    elif join_refused(link):
+        status = APART_STATUS
+    elif link.windows_not_made:
+        status = WINDOWS_STATUS
+    elif link.differ:
+        status = DIFFER_STATUS
+    else:
+        status = 0
+    return missing_fails, status
 
 
 def say_ending(link, status):

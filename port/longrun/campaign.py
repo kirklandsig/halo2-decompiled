@@ -40,6 +40,7 @@ from person import addresses                                                    
 from person.reading import CAMPAIGN, NAMES, Game, Memory, symbols                                           # noqa: E402
 from rules.progress import STORE, Progress, last_save                                                       # noqa: E402
 
+CLOSE_RETRY_DELAY_SECONDS = 3600    # Added to the usual wait for the profile write after a close request.
 NO_UNIT = (None, 0xffffffff, -1)            # the driver's watch of the first player's unit, while there is none
 
 
@@ -65,7 +66,7 @@ class Leave:
         elif seconds - self.out > 15:           # (the profile is written behind the progress screen)
             self.note("CLOSES the game from the menu")
             os.kill(pid, signal.SIGTERM)
-            self.out = seconds + 3600
+            self.out = seconds + CLOSE_RETRY_DELAY_SECONDS
         return True
 
 
@@ -101,7 +102,7 @@ class Beside:
         if os.environ.get("HALO2_LONGRUN_KEPT"):
             with open(os.environ["HALO2_LONGRUN_KEPT"]) as f:
                 key, kept = f.read().split()
-            self.progress.out = self.game.letters.setdefault(key, "A"), int(kept), True
+            self.progress.pending_resume = self.game.letter_for(key), int(kept), True
 
     def sample(self, view):
         self.now = view.seconds
@@ -124,13 +125,13 @@ class Beside:
 
     def keep(self):
         """What the profile must hold once a level is left, for --kept of a later run."""
-        out = self.progress.out
+        pending_resume = self.progress.pending_resume
         if self.game.state == CAMPAIGN:
             self.place = self.game.map_key
-        elif out and self.place and out != self.wrote:
-            self.wrote = out
+        elif pending_resume and self.place and pending_resume != self.wrote:
+            self.wrote = pending_resume
             with open(os.path.join(self.folder, "kept.tsv"), "w") as f:
-                f.write("%s\t%s\n" % (self.place, out[1]))
+                f.write("%s\t%s\n" % (self.place, pending_resume[1]))
 
     def measure(self, pid):
         taken, free = addresses.room(addresses.pieces(pid))

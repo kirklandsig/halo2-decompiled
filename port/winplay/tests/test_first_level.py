@@ -1,5 +1,6 @@
-"""port/winplay/tests/test_first_level.py: the first two levels: the tutorial's control, and the volumes one after
-another."""
+"""port/winplay/tests/test_first_level.py checks how the automated player uses the tutorial control and
+enters trigger volumes in the first two levels. Start with device_answer_world for the control and
+volume_world_run for the walk back, the lift and the choice of the next volume."""
 
 import json
 import math
@@ -9,6 +10,14 @@ from winplay.player import device, view, volume
 from winplay.tests.support import capture, check
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, VOLUME_COLS, VolumeWorld, volume_box
+
+
+@check
+def answer_columns():
+    """Only a successful look test names how the player answered."""
+    assert [player_report.answered(v) for v in (None, False, True)] == ["-", "no", "yes"]
+    assert [player_report.answered(v, "up") for v in (None, False, True)] == ["-", "no", "yes (up)"]
+    assert player_report.answered(True, "") == "yes"
 
 
 class DeviceWatcher:
@@ -49,6 +58,11 @@ def device_answer_world(limit=400.0, inverted=False, gone_at=None, **world):
     return w, a
 
 
+def answer_lines(answer):
+    """The report's lines for a run's answer."""
+    return "\n".join(player_report.answer_text(dict(answer.summary(), **{"walks from run second": 1.0})))
+
+
 @check
 def device_answer():
     """The device answer (--answer-device) against a stand-in level: the spiral stops near the flag, the player walks to the
@@ -74,7 +88,7 @@ def device_answer():
         assert s["group first read"] == 0.0 and s["group highest"] == 1.0 and s["group indices"] == (151, 6), s
         assert s["power group value"] == 1.0 and s["usable from run second"] is not None, s
         assert d.watcher.asked[:2] == ["g_device_groups->0x44->0x718:f32", "g_device_groups->0x44->0x716:u16"], d.watcher.asked[:2]
-        text = "\n".join(player_report.answer_text(dict(a.summary(), **{"walks from run second": 1.0})))
+        text = answer_lines(a)
         assert "the group set at run second" in text and "| Run second | What | Answered | Turned |" in text, text
         assert "The device answer (--answer-device, object 79, group 6)" in text, text
     return "; ".join(notes)
@@ -130,23 +144,55 @@ def device_watches():
     for role, spec in (("flag", "g_scenario->0x1e4->0x5c:f32x3"), ("group", "g_device_groups->0x44->0x4c:f32"),
                        ("centre", "g_object_headers->0x44->0x3bc->0x30:f32x3"), ("type", "g_object_headers->0x44->0x3b7:u8")):
         assert specs[role] == spec, (role, specs[role])
+    assert specs["group flags"] == device.group_spec(0x10006, 2, "u16") == "g_device_groups->0x44->0x4a:u16"
+    assert device.device_specs(group=0x10006)["group"] != device.group_spec(0x10006)
+    assert all(device.group_spec(h) is None for h in (None, -1, 0xffffffff))
     got, bad = memory.watch_specs(list(specs.values()))
     assert not bad and len(got) == len(specs), bad
 
 
+@check
+def device_round_step():
+    """With the stand point directly opposite, aim one step round the control."""
+    d, turns = device.DeviceAnswer(dict(DEVICE_COLS)), []
+    d.stand_point = lambda r: [-1, 0, 0]
+    d._turn = lambda view, pad, now, second, r, want, why: turns.append(want)
+    r = {"centre": [0, 0, 0], "point": [1, 0, 0], "direction": [1, 0, 0]}
+    assert d.go(None, None, 0.0, 0.0, r)
+    assert len(turns) == 1 and abs(turns[0] + 120.0) < 1e-6, turns
+
+
+@check
+def device_blocked():
+    """Check the two group flags together, the device bit alone and the number of rows after a restart."""
+    d = device.DeviceAnswer(dict(DEVICE_COLS))
+    assert d.summary()["row count"] == 0 and d.usable({}) is None
+    d.restart(1.0)
+    assert d.summary()["row count"] == 1
+    d.power = 1.0
+    for flags in range(4):
+        for dev in range(4):
+            assert d.usable({"group flags": flags, "device flags": dev}) == (flags != 3 and dev < 2)
+
+
 def volume_others(n):
     """The other volumes' columns for a VolumeWorld with N more volumes: volume 0 the main one, volume K its (K-1)th more."""
-    got = {0: dict((role, VOLUME_COLS[role]) for role in ("volume object", "volume forward", "volume up",
-                                                         "volume position", "volume extents"))}
+    roles = ("volume object", "volume forward", "volume up", "volume position", "volume extents")
+    got = {0: {role: VOLUME_COLS[role] for role in roles}}
+    first_extra = VOLUME_COLS["hint global"] + 1
     for k in range(1, n + 1):
-        at = 22 + 5 * (k - 1)
-        got[k] = {"volume object": at, "volume forward": at + 1, "volume up": at + 2, "volume position": at + 3,
-                  "volume extents": at + 4}
+        at = first_extra + len(roles) * (k - 1)
+        got[k] = {role: at + offset for offset, role in enumerate(roles)}
     return got
 
 
+def walk_samples(distance):
+    """Count half-second samples for a walk at 0.3 units per second."""
+    return math.ceil(distance / 0.15)
+
+
 def volume_world_run(limit=400.0, path=((0.0, 0.0), (5.0, 0.0), (5.0, 5.0)), before=((50.0, 50.0),),
-                     global_index=43, wait_most=600.0, walked=True, next_=False, **world):
+                     global_index=43, wait_most=600.0, walked=True, next_=False, change_after=None, **world):
     """The view answer with its device answer done, and the volume answer, polled against a VolumeWorld. First the player
     walks PATH (0.3 a second, a read every 0.5 s) after standing at the places BEFORE (read before the walk test, not part of
     its path); then the device test is answered and the volume answer takes over: (world, answer)."""
@@ -156,19 +202,27 @@ def volume_world_run(limit=400.0, path=((0.0, 0.0), (5.0, 0.0), (5.0, 5.0)), bef
         w.eye = [q[0], q[1], 1.6]
         t += 0.5
         samples.append((t, w.values()))
+    before_walk = t
     walked_at = t + 0.5
-    for a_, b in zip(path, path[1:]):
-        n = max(1, int(math.ceil(math.hypot(b[0] - a_[0], b[1] - a_[1]) / 0.15)))
+    length = 0.0
+    for start, end in zip(path, path[1:]):
+        segment = math.hypot(end[0] - start[0], end[1] - start[1])
+        length += segment
+        n = max(1, walk_samples(segment))
         for i in range(1, n + 1):
-            w.eye = [a_[0] + (b[0] - a_[0]) * i / n, a_[1] + (b[1] - a_[1]) * i / n, 1.6]
+            w.eye = [start[0] + (end[0] - start[0]) * i / n, start[1] + (end[1] - start[1]) * i / n, 1.6]
             t += 0.5
             samples.append((t, w.values()))
     w.t = t
+    if change_after is not None:
+        # The script timer rounds the whole walk once and allows two extra reads.
+        # The camera above samples every corner, even if a segment takes less than one read.
+        w.changes_at = before_walk + 0.5 * (walk_samples(length) + 2) + change_after
     w.yaw = math.degrees(math.atan2(path[-1][1] - path[-2][1], path[-1][0] - path[-2][0]))
     d = device.DeviceAnswer(dict(DEVICE_COLS))
     d.state, d.set_at = "done", t
     v = volume.VolumeAnswer(dict(VOLUME_COLS), global_index=global_index, wait_most=wait_most,
-                         others=volume_others(len(w.more)) if next_ else None)
+                            others=volume_others(len(w.more)) if next_ else None)
     a = view.ViewAnswer(0.0, camera=(0, 1), device=d)
     a.volume = v
     a.phase, a.next_at = "device", 1e9
@@ -183,11 +237,6 @@ def volume_world_run(limit=400.0, path=((0.0, 0.0), (5.0, 0.0), (5.0, 5.0)), bef
             next_read = round(w.t + 0.5, 3)
         a.poll(w, w.t, w.t, samples)
     return w, a
-
-
-def answer_lines(answer):
-    """The report's lines for a run's answer."""
-    return "\n".join(player_report.answer_text(dict(answer.summary(), **{"walks from run second": 1.0})))
 
 
 @check
@@ -210,23 +259,17 @@ def volume_answer():
     volume, and stands there; a loop of the path is left out, and two blocked walks make a step aside."""
     notes = []
     for name, kw in (("an L round a block, the wait's global changing at 40 s",
-                      {"changes_at": "+40", "box": [1.0, 1.0, 4.5, 4.4]}),
-                     ("the turn stick the other way", {"changes_at": "+20", "turn": 6.0,
+                      {"change_after": 40.0, "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("the turn stick the other way", {"change_after": 20.0, "turn": 6.0,
                                                        "box": [1.0, 1.0, 4.5, 4.4]}),
-                     ("a slow walk", {"changes_at": "+20", "walk": 0.03, "box": [1.0, 1.0, 4.5, 4.4]}),
-                     ("a loop in the path", {"changes_at": "+10", "path": ((0.0, 0.0), (4.0, 0.0), (4.0, 2.0),
+                     ("a slow walk", {"change_after": 20.0, "walk": 0.03, "box": [1.0, 1.0, 4.5, 4.4]}),
+                     ("a loop in the path", {"change_after": 10.0, "path": ((0.0, 0.0), (4.0, 0.0), (4.0, 2.0),
                                                                           (2.0, 2.0), (2.0, -2.0), (5.0, -2.0))}),
                      ("no global to wait for: at once", {"global_index": -1, "box": [1.0, 1.0, 4.5, 4.4]}),
                      ("the global never changing: at the wait's end", {"wait_most": 30.0,
                                                                       "box": [1.0, 1.0, 4.5, 4.4]}),
                      ("no path read: straight to the box", {"walked": False, "path": ((3.0, 3.0), (3.0, 3.1)),
                                                             "before": (), "global_index": -1})):
-        kw = dict(kw)
-        if isinstance(kw.get("changes_at"), str):
-            # seconds after the device test (the end of the path's walk)
-            path = kw.get("path", ((0.0, 0.0), (5.0, 0.0), (5.0, 5.0)))
-            walk = sum(math.hypot(b[0] - a_[0], b[1] - a_[1]) for a_, b in zip(path, path[1:]))
-            kw["changes_at"] = 0.5 * (1 + int(math.ceil(walk / 0.15)) + 2) + float(kw["changes_at"][1:])
         w, a = volume_world_run(**kw)
         v = a.volume
         s = v.summary()
@@ -238,9 +281,9 @@ def volume_answer():
             b = kw["box"]
             assert not (b[0] <= w.eye[0] <= b[2] and b[1] <= w.eye[1] <= b[3]), name
             assert s["way points"] >= 5 and s["path points"] >= 10, (name, s)
-        if kw.get("changes_at") is not None:
-            assert s["began at run second"] >= kw["changes_at"] - 0.6 and "global 43 changed from 0" in \
-                s["began why"], (name, kw["changes_at"], s["began at run second"], s["began why"])
+        if w.changes_at is not None:
+            assert s["began at run second"] >= w.changes_at - 0.6 and "global 43 changed from 0" in \
+                s["began why"], (name, w.changes_at, s["began at run second"], s["began why"])
         if kw.get("global_index") == -1:
             assert s["began why"] == "at once" and s["began at run second"] - s["device answered at run second"] < 1
         if kw.get("wait_most"):

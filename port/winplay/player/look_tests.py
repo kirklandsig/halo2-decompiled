@@ -17,17 +17,32 @@ LOOK_ORDER = (1, -1, 1, -1)     # the four tests' view directions: up, down, up,
 LOOK_NORMAL_AT = 2              # global 17 at this or more after the four: the normal path (18 so: inverted)
 LOOK_DEFLECT = 0.75             # the look stick's deflection for a tap
 LOOK_RATE, TURN_RATE = 10.0, 8.0    # degrees a read of a tap, and of a turn, until they are learnt
+PUSH_RATE_MIN = 0.5             # minimum degrees per read when computing a push length
+LEARN_RATE_MIN = 1.0            # minimum learned degrees per read on either axis
+LOOK_RATE_MAX, TURN_RATE_MAX = 40.0, 60.0   # maximum learned degrees per read for pitch and yaw
+LOOK_PITCH_LIMIT = 80.0         # ignore pitch rates at or beyond this angle in degrees
+LOOK_QUIET_DRIFT = 0.05         # camera movement in world units that breaks the quiet before a tap
+TURN_MIN_DEGREES = 0.5          # smallest turn used to learn the rate and direction
+TURN_READ_LIMIT = 12            # maximum reads for the turn between walk tries
 LOOK_APPROACH, LOOK_TAP_MOST = 8.0, 3   # a tap of more than one read only while the view is short of this the asked way
 LOOK_HOLD = 30.0                # the view this far the asked way: no tap, the count is waited for
 LOOK_TAP_GAP = 0.5              # seconds between a tap's judging and the next
 LOOK_STILL, LOOK_HELD = 0.6, 1.0    # the player's own view: its point moves less than this as it tilts (a scene's camera
                                 # flies), and it holds still when nothing turns it, within so many degrees
 LOOK_TAP_MOVED = 1.0            # degrees a tap must tilt the view to count as moving it
-# and to show which way the stick goes: so many, the camera still for so many seconds before, in so many taps in a row, for a
-# scene's camera moves too. Once a test has passed the normal way that is known
+# To learn whether the stick is inverted, require at least LOOK_WAY_MOVED degrees of tilt
+# after LOOK_TAP_QUIET seconds of quiet. A scene's camera can move too.
+# Change the assumed direction after LOOK_WAY_TAPS qualifying taps in a row contradict it.
+# Once a test passes the normal way, keep that direction.
 LOOK_WAY_MOVED, LOOK_TAP_QUIET, LOOK_WAY_TAPS = 3.0, 1.0, 2
 WALKED = 0.5                    # the camera's point moved this far in a try: the player walks
 WALK_TRY_READS, WALK_TRY_TURN = 12, 90.0    # the reads of a try, and the degrees turned between two
+
+
+def learn_turn_rate(previous, degrees, reads, maximum):
+    """Give the previous and observed rates equal weight, then clamp the result in degrees per read."""
+    rate = 0.5 * previous + 0.5 * abs(degrees) / reads
+    return max(LEARN_RATE_MIN, min(maximum, rate))
 
 
 class LookTests:
@@ -39,13 +54,14 @@ class LookTests:
         self.begin_look_tests()
 
     def begin_look_tests(self):
-        """From the first look test on, at the start and after a set back."""
+        """Resets the counts seen, pending actions and direction checks for a new attempt.
+        Keeps the learned rates, turn direction and record of earlier attempts."""
         self.seen_counts = None     # globals 17 and 18 as last read
         self.branch = None          # after the four: "normal", "inverted" or "other"
         self.tap = None             # the tap, turn or walk try that is out
         self.need_turn = False      # a walk try moved nothing: a turn comes next
         self.holding = False        # whether the view is held for the count
-        self.unanswered_taps = 0       # taps in a row with no clear answer, twice for one that moved nothing
+        self.short_tap = False      # limit the next tap to one read and lengthen the pause
         self.against = 0            # clean taps in a row that moved it against the stick's way taken
         self.way_known = False      # a test passed the normal way
 
@@ -83,7 +99,9 @@ class LookTests:
     # ---- the pushes
 
     def answer_tests(self, pad, now, second, samples):
-        """One look at the tests, or at the walk tries after them."""
+        """Advances the look tests and the walking attempts by one poll.
+        Finish a pending push first. When the delay ends and a view is available,
+        tap the look stick, try walking or turn after a failed walk."""
         if self.tap is not None:
             self.tap_over(pad, now, second, samples)
             return
@@ -99,7 +117,7 @@ class LookTests:
         if r is None:
             return
         if self.need_turn:
-            reads = reads_for(WALK_TRY_TURN, max(self.turn_rate, 0.5), 12)
+            reads = reads_for(WALK_TRY_TURN, max(self.turn_rate, PUSH_RATE_MIN), TURN_READ_LIMIT)
             self.need_turn, x = False, self.turn_sign * LOOK_DEFLECT
             self.give_tap(pad, now, second, r, "turn", held("right", ["%.2f" % x, "0"], reads), reads, x,
                           "a turn right of %d reads between two walk tries" % reads)
@@ -138,8 +156,8 @@ class LookTests:
             self.next_at = second + LOOK_TAP_GAP * self.pace
             return
         self.holding = False
-        reads = 1 if there >= LOOK_APPROACH or self.unanswered_taps else \
-            max(1, min(LOOK_TAP_MOST, int((LOOK_APPROACH - there) / max(self.look_rate, 0.5))))
+        reads = 1 if there >= LOOK_APPROACH or self.short_tap else \
+            max(1, min(LOOK_TAP_MOST, int((LOOK_APPROACH - there) / max(self.look_rate, PUSH_RATE_MIN))))
         y = want * (-1 if self.inverted else 1) * LOOK_DEFLECT
         self.give_tap(pad, now, second, r, "look", held("right", ["0", "%.2f" % y], reads), reads, y,
                       "look test %d: the view %s, a tap of %d reads" % (self.answers + 1, word, reads),
@@ -148,7 +166,7 @@ class LookTests:
     def camera_quiet(self, samples, second):
         """Whether the camera held still before SECOND, by two reads at least."""
         got = self.window(samples, second - max(LOOK_TAP_QUIET * self.pace, 2.0 * self.frame_time), second)
-        return len(got) >= 2 and all(distance(got[0].point, read.point) < 0.05 and
+        return len(got) >= 2 and all(distance(got[0].point, read.point) < LOOK_QUIET_DRIFT and
                                      max(abs(a) for a in turn(got[0].direction, read.direction)) < LOOK_HELD for read in got)
 
     # ---- what a push did
@@ -175,7 +193,8 @@ class LookTests:
         self.next_at = second + gap * self.pace
 
     def judge_look(self, t, after, row):
-        """What a tap of the look stick did; the seconds until the next."""
+        """Records whether the tap answered a look test and learns from the camera when available.
+        Returns the delay in seconds before tap_over scales it by the player's pace."""
         row["what"] = "look test %d: the view %s, %d reads" % (t["answers"] + 1, "up" if t["want"] > 0 else "down", t["reads"])
         row["answered"] = self.answers > t["answers"]
         if row["answered"]:
@@ -185,8 +204,8 @@ class LookTests:
         if row["answered"] and "normal" in row["way"]:
             self.way_known = True
         else:
-            self.unanswered_taps += 1
-        return 2.0 * LOOK_TAP_GAP + self.frame_time if self.unanswered_taps else LOOK_TAP_GAP
+            self.short_tap = True
+        return 2.0 * LOOK_TAP_GAP + self.frame_time if self.short_tap else LOOK_TAP_GAP
 
     def learn_look(self, t, after, row):
         """Which way the stick tilts the view, and by how much a read, from the camera before and AFTER the tap T."""
@@ -194,9 +213,9 @@ class LookTests:
         moved, turned = distance(t["before"].point, after.point), abs(turn(t["before"].direction, after.direction)[1])
         row.update({"up-down change": round(change, 1), "moved": round(moved, 2), "turned": round(turned, 1)})
         if moved >= LOOK_STILL or abs(change) < LOOK_TAP_MOVED:
-            self.unanswered_taps += 1
+            self.short_tap = True
             return
-        self.unanswered_taps = 0
+        self.short_tap = False
         if abs(change) < LOOK_WAY_MOVED or turned >= LOOK_HELD or not t["quiet"]:
             return
         way = (change > 0) != (t["stick"] > 0)
@@ -208,8 +227,8 @@ class LookTests:
                     "the stick's way %s" % ("inverted" if way else "normal")])
         else:
             self.against = 0
-        if way == self.inverted and abs(angles(after.direction)[0]) < 80.0:
-            self.look_rate = max(1.0, min(40.0, 0.5 * self.look_rate + 0.5 * abs(change) / t["reads"]))
+        if way == self.inverted and abs(angles(after.direction)[0]) < LOOK_PITCH_LIMIT:
+            self.look_rate = learn_turn_rate(self.look_rate, change, t["reads"], LOOK_RATE_MAX)
 
     def judge_turn(self, t, after, row):
         """What a turn between two walk tries did."""
@@ -217,14 +236,15 @@ class LookTests:
         if after is not None:
             got = turn(t["before"].direction, after.direction)[1]
             row["turned"] = round(got, 1)
-            if abs(got) >= 0.5:
+            if abs(got) >= TURN_MIN_DEGREES:
                 if got > 0:
                     self.turn_sign = -self.turn_sign
-                self.turn_rate = max(1.0, min(60.0, 0.5 * self.turn_rate + 0.5 * abs(got) / t["reads"]))
+                self.turn_rate = learn_turn_rate(self.turn_rate, got, t["reads"], TURN_RATE_MAX)
         return LOOK_TAP_GAP
 
     def judge_try(self, t, after, row):
-        """Whether the player walked."""
+        """Records whether the player walked and returns the delay before the next action.
+        A failed attempt calls for a turn. A successful one starts the walk phase immediately."""
         moved = distance(t["before"].point, after.point) if after is not None else 0.0
         walked = moved >= WALKED
         row.update({"what": "a walk tried (%d reads)" % t["reads"], "answered": walked, "moved": round(moved, 2)})

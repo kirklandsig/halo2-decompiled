@@ -12,14 +12,16 @@
 3. float_returns.txt: each name in it is a function of the game that returns a float. What it is for has a test with the
    game's own code, port/compat/console_results/first_shot_delay.cpp.
 
-On ARM the same rules stand between other steps (not_x86/console_floats.py), and the checksums have to be the same.
+Start at main below the checksum table and the test program. It calls results to run the patterns,
+left_alone to compare machine code and not_of_the_game to check the names in float_returns.txt.
+
+On ARM the same rules run between other steps (not_x86/console_floats.py). The checksums must be the same.
 
 Needs clang for 32-bit Linux, --arm also what not_x86/README.md names; no game data. The exit status is 0 when everything
 agrees."""
 
 import argparse
 import concurrent.futures
-import importlib.util
 import os
 import re
 import subprocess
@@ -27,12 +29,15 @@ import sys
 import tempfile
 from pathlib import Path
 
+import game_tests
+
 ROOT = Path(__file__).resolve().parents[2]
 HERE = ROOT / "port" / "compat"
 FLAGS = ["--target=i686-pc-windows-msvc-elf", "-fms-compatibility-version=13.10", "-msse", "-msse2", "-std=gnu++11",
          "-fms-extensions", "-fms-compatibility", "-fno-exceptions", "-fno-rtti", "-fwrapv",
          "-fno-strict-aliasing", "-w", "-DGAME_BUILD=1", "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", "-Iinclude"]
-# pattern: (a file with SSE, one without), as the console's compiler's code gives them
+# pattern: (a file with SSE, one without), as the console's compiler's code gives them. Those from "differences_ahead_of_a_branch" on
+# are worked out by hand after that code of a function of the game with the same steps; None where the game has no such function
 EXPECTED = {
     "root_times": ("8c977ad0", "8c977ad0"),
     "root_and_root": ("5f84b49b", "5f84b49b"),
@@ -197,6 +202,23 @@ EXPECTED = {
     "results_of_two_calls": ("7ce18002", "9cf89531"),
     # (by hand, step by step as the console's code of the game's c_havok_motion_force_view::interpolate_sweep has it)
     "product_through_a_vector_root": ("077fa5f3", "caf306f9"),
+    "differences_ahead_of_a_branch": ("c955faec", None),
+    "quotient_in_double": ("98b1a733", "98b1a733"),
+    "difference_against_a_double": ("ed3dca48", "ed3dca48"),
+    "doubled_under_a_root": ("57b206f4", "57b206f4"),
+    "remainder_and_a_call": ("b5ea8648", None),
+    "product_beside_a_root": ("52741865", "52741865"),
+    "half_an_edge_under_a_root": ("63f12dfd", None),
+    "record_shortened_in_an_arm": ("95a7dacd", None),
+    "own_vector_shortened": ("08431eda", None),
+    "products_through_a_vector": ("2cb4d435", None),
+    "four_products_of_columns": ("0463c41d", None),
+    "four_squares_of_a_blend": ("7cb65eb4", None),
+    "four_squares_read_again": ("9b4f087e", None),
+    "fields_of_a_copied_record": ("5e345e0b", None),
+    "vector_shortened_in_an_arm": ("6c871cdc", None),
+    "root_with_a_sign": ("f7e38993", "f7e38993"),
+    "total_beside_a_vector": ("c31b658c", "c31b658c"),
 }
 PROGRAM = r"""
 #include <pthread.h>
@@ -212,8 +234,11 @@ static unsigned state;
 static float next(void) { state = state * 1664525u + 1013904223u; return (float)((state >> 8) / 16777216.0 * 3.0 + 0.01); }
 extern "C" void test_fill(float *p) __asm__("?fill@@YAXPAUv3@@@Z");
 extern "C" void test_fill(float *p) { p[0] = next(); p[1] = next(); p[2] = next(); }
+extern "C" void test_keep(float const *p, float *o) __asm__("?keep@@YAXPBUv3@@PAM@Z");
+extern "C" void test_keep(float const *p, float *o) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; }
 static unsigned sum;
-/* (the root of a number below 0 is NaN, and only an x86 gives that a sign) */
+/* Give each NaN in the output array the negative sign that x86 gives the square root
+   of a negative number. The checksum includes the sign bit. */
 static void as_on_a_pc(float *o) {
 #ifndef __i386__
 	for (int i = 0; i < 24; i++) if (o[i] != o[i]) o[i] = -__builtin_nanf("");
@@ -231,8 +256,8 @@ MAIN = r"""
 static char stack[1 << 20] __attribute__((aligned(4096)));
 int main() {
 #ifdef __i386__
-	unsigned short word = 0x27f;
-	__asm__("fldcw %0" : : "m"(word));
+	unsigned short x87_53_bits_all_masked = 0x27f;
+	__asm__("fldcw %0" : : "m"(x87_53_bits_all_masked));
 #endif
 	pthread_attr_t own;
 	pthread_t thread;
@@ -249,15 +274,29 @@ def patterns():
             for m in re.finditer(r"^([TR]) (\w+)\(([^)]*)\) \{", text, re.M)]
 
 
-def program(prefix=""):
+def pattern_argument(kind, numbers):
+    """Select the input or output buffer for a pointer and consume one number for each scalar."""
+    if kind == "float *":
+        return "o"
+    if kind == "v3 *":
+        return "(v3 *)o"
+    if kind == "s_fields *":
+        return "(s_fields *)(o + 8)"
+    if kind == "float const *":
+        return "in"
+    if kind == "double":
+        return next(numbers) + " * 1.000000123"
+    return next(numbers)
+
+
+def program():
     """The program that runs the patterns. A float comes back on the float unit, so it is read as the double it is there."""
     declared, calls = [], []
     for kind, name, types in patterns():
         numbers = iter("abcd")
-        values = ["o" if t == "float *" else "(v3 *)o" if t == "v3 *" else "(s_fields *)(o + 8)" if t == "s_fields *" else "in" if t == "float const *" else
-                  next(numbers) + " * 1.000000123" if t == "double" else next(numbers) for t in types]
-        declared.append('extern "C" %s %s(%s) __asm__("%s%s");' % ("double" if kind == "R" else "void", name, ", ".join(types),
-                                                                  prefix, name))
+        values = [pattern_argument(t, numbers) for t in types]
+        result = "double" if kind == "R" else "void"
+        declared.append('extern "C" %s %s(%s) __asm__("%s");' % (result, name, ", ".join(types), name))
         calls.append("\tRUN(%s, %s%s(%s))" % (name, "r = " if kind == "R" else "", name, ", ".join(values)))
     return PROGRAM + "\n".join(declared) + "\nstatic void *all(void *) {\n" + "\n".join(calls) + "\n\treturn 0; }\n" + MAIN
 
@@ -291,7 +330,8 @@ def on_arm(folder):
 
 def results_on_arm(folder, kind, sse):
     """{pattern: checksum} of the patterns in objects for one kind of ARM, made as port/probe.py makes the game's"""
-    answers, probe = module("same_answers", "not_x86/same_answers.py"), module("port_probe", "../probe.py")
+    answers = game_tests.load("same_answers", HERE / "not_x86/same_answers.py")
+    probe = game_tests.load("port_probe", HERE / "../probe.py")
     _, flags, link, start = answers.KINDS[kind]
     # (a file in a folder src counts as one of the game's, and its line of flags says whether the console used SSE)
     folder = folder / ("%s-%d" % (kind, sse))
@@ -313,13 +353,6 @@ def results_on_arm(folder, kind, sse):
     return dict(line.split() for line in done.stdout.splitlines()) if not done.returncode else {}
 
 
-def module(name, path):
-    spec = importlib.util.spec_from_file_location(name, HERE / path)
-    loaded = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(loaded)
-    return loaded
-
-
 def left_alone(folder):
     """Commands whose disassembly has to match clang's own. [(what, whether it does)]"""
     plain = folder / "plain.cpp"
@@ -329,18 +362,20 @@ def left_alone(folder):
                        "\t*a = _mm_mul_ss(_mm_add_ss(_mm_add_ss(*a, *b), *b), _mm_sqrt_ss(*b)); }\n")
     out = []
     checks = "# +-fsanitize=%s +-Wno-unused-command-line-argument"      # (as clang takes them from CCC_OVERRIDE_OPTIONS)
-    for what, source, step, level in (("a file that is not the game's", plain, [], ["-O2"]),
-                                      ("a file without optimisation", plain, ["--whole"], ["-O0"]),
-                                      ("a file whose floats are to be clang's own", plain, ["--whole"], ["-O2", "-DPORT_PLAIN_FLOATS"]),
-                                      ("a file with checks of memory that the environment asks for", plain, ["--whole"], ["-O2"]),
-                                      ("a file with other checks that the environment asks for", plain, ["--whole"], ["-O2"]),
-                                      ("the vector calls", vectors, ["--whole"], ["-O2"])):
+    cases = (
+        ("a file that is not the game's", plain, [], ["-O2"], None),
+        ("a file without optimisation", plain, ["--whole"], ["-O0"], None),
+        ("a file whose floats are to be clang's own", plain, ["--whole"], ["-O2", "-DPORT_PLAIN_FLOATS"], None),
+        ("a file with checks of memory that the environment asks for", plain, ["--whole"], ["-O2"], "address"),
+        ("a file with other checks that the environment asks for", plain, ["--whole"], ["-O2"], "null,bounds"),
+        ("the vector calls", vectors, ["--whole"], ["-O2"], None),
+    )
+    for what, source, step, level, sanitizer in cases:
+        env = dict(os.environ, CCC_OVERRIDE_OPTIONS=checks % sanitizer) if sanitizer else None
         made = []
         for before in ([], [sys.executable, HERE / "float_unit.py"] + step):
             target = folder / "alone.o"
-            done = run(before + ["clang++"] + FLAGS + level + ["-c", "-o", target, source],
-                       env=dict(os.environ, CCC_OVERRIDE_OPTIONS=checks % ("address" if "memory" in what else "null,bounds"))
-                       if "environment" in what else None)
+            done = run(before + ["clang++"] + FLAGS + level + ["-c", "-o", target, source], env=env)
             text = run(["objdump", "-d", "--no-show-raw-insn", target]).stdout if not done.returncode else done.stderr
             made.append([line for line in text.splitlines() if "file format" not in line])
         out.append((what, made[0] == made[1] and len(made[0]) > 5))
@@ -368,6 +403,7 @@ def not_of_the_game():
 
 def judge(what, names, which, got):
     """Says how many patterns have the console's checksums; the number of those that have not"""
+    names = [name for name in names if EXPECTED.get(name, ("", ""))[which] is not None]
     wrong = [name for name in names if got.get(name) != EXPECTED.get(name, ("", ""))[which]]
     print("%s, a file %s SSE: %d of %d as the console's compiler has them%s" % (
         what, ("with", "without")[which], len(names) - len(wrong), len(names), ": not " + ", ".join(wrong) if wrong else ""))

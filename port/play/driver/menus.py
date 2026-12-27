@@ -11,18 +11,19 @@ MENU_LEVELS = ("easy", "normal", "heroic", "legendary")
 # list opens on; the campaign for new players on one copy, as many as the players option says; and the same for kept
 # profiles
 MENU_WAYS = ("new", "saved", "levels", "shared", "shared-kept")
+TITLE, PROFILES, KEYBOARD, MAIN_MENU, SIGN_IN, NEW_PROFILE, LOBBY, SETTINGS, LEVEL_LIST, DIFFICULTIES, WAIT = \
+    0x9, 0xa, 0xa7, 0x6, 0x1e, 0x26, 0xe, 0x17, 0xb, 0xc, 0xd1
 # Single-player screens by number. Each entry gives the screen name, button and target rows.
 # A tuple gives the rows for "new", "saved" and "levels", in that order. "difficulty" selects the requested
 # difficulty. None leaves the focus where the screen opens.
-MENUS = {0x9: ("title screen", "start-button", None), 0xa: ("choose profile", "a-button", (0, 1, 1)),
-         0xa7: ("profile name keyboard", "start-button", None), 0x6: ("main menu", "a-button", (0, 0, 0)),
-         0xda: ("campaign options", "a-button", (0, 0, 1)), 0xb: ("select level", "a-button", None),
-         0xc: ("choose difficulty", "a-button", "difficulty"), 0xd1: ("the campaign's wait", "a-button", None),
+MENUS = {TITLE: ("title screen", "start-button", None), PROFILES: ("choose profile", "a-button", (0, 1, 1)),
+         KEYBOARD: ("profile name keyboard", "start-button", None), MAIN_MENU: ("main menu", "a-button", (0, 0, 0)),
+         0xda: ("campaign options", "a-button", (0, 0, 1)), LEVEL_LIST: ("select level", "a-button", None),
+         DIFFICULTIES: ("choose difficulty", "a-button", "difficulty"),
+         WAIT: ("the campaign's wait", "a-button", None),
          0x7: ("a dialog", "a-button", None), 0x8: ("a dialog", "a-button", None), 0xf0: ("a dialog", "a-button", None),
          # (where the program has its network ports: the first row offers offline play if nobody is online)
          0x14: ("the question whether to sign in", "a-button", None)}
-TITLE, PROFILES, KEYBOARD, MAIN_MENU, SIGN_IN, NEW_PROFILE, LOBBY, SETTINGS, LEVEL_LIST, DIFFICULTIES, WAIT = \
-    0x9, 0xa, 0xa7, 0x6, 0x1e, 0x26, 0xe, 0x17, 0xb, 0xc, 0xd1
 SHARED_NAMES = {SIGN_IN: "sign-in", NEW_PROFILE: "the new profile", LOBBY: "lobby", SETTINGS: "lobby's settings"}
 # Split-screen campaign steps in order, each (screen, gamepad, button, target row).
 # Skip the "difficulty" steps unless a difficulty is requested. Skip the "level" steps unless resume names a level.

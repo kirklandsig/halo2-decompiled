@@ -1,9 +1,11 @@
-/* port/graphics/host/vulkan_watch.c: a stand-in for the host's Vulkan loader (libvulkan.so.1) for the backend's
-   tests, by the public specification. Calls normally go on to the host's own loader, and what breaks one of the
-   specification's rules on the way is reported. It can also play cards this PC has not, and lose, slow or refuse
-   what it is asked to. README.md has the rules it holds and its settings.
+/* port/graphics/host/vulkan_watch.c supplies a stand-in for the host's Vulkan loader (libvulkan.so.1)
+   for the backend's tests. The watch normally forwards calls to the host's loader and reports violations
+   of the public Vulkan specification. It can simulate other cards, device loss, delays and failed calls.
+   README.md lists the rules it checks and the settings.
 
-   This file has the settings, the report, the faults asked for, and the library's start and end. */
+   Start with watch_start to see how the library opens the loader and reads the settings.
+   This file also handles the report, simulated failures and shutdown. While a test runs, it can
+   query the watch with watch_ask, request failures with watch_fail and signal shutdown with watch_ended. */
 
 #include "vulkan_watch.h"
 
@@ -163,20 +165,21 @@ int call_fails(char const *name, int *result)
 	return hit;
 }
 
-/* the rest that WATCH_SLOW has before a call of this name */
+/* Sleep for the simulated delay, resuming the remaining time after an interruption. */
+void sleep_milliseconds(long ms)
+{
+	struct timespec rest = { ms / 1000, ms % 1000 * 1000000 };
+	while (nanosleep(&rest, &rest))
+		;
+}
+
+/* Sleep for the number of milliseconds in WATCH_SLOW if it names this call. */
 void call_slow(char const *name)
 {
 	char const *v = getenv("WATCH_SLOW");
 	size_t n = strlen(name);
-	struct timespec rest;
-	long ms;
-	if (!v || strncmp(v, name, n) || v[n] != ':')
-		return;
-	ms = atol(v + n + 1);
-	rest.tv_sec = ms / 1000;
-	rest.tv_nsec = ms % 1000 * 1000000;
-	while (nanosleep(&rest, &rest))
-		;
+	if (v && !strncmp(v, name, n) && v[n] == ':')
+		sleep_milliseconds(atol(v + n + 1));
 }
 
 int device_hangs, device_given_up;
@@ -276,33 +279,33 @@ __attribute__((constructor)) static void watch_start(void)
 	/* where hosts keep a 32-bit program's loader (opened by its whole path: the bare name is this library's) */
 	static char const *const places[] = { "/usr/lib/i386-linux-gnu/", "/usr/lib32/", "/lib/i386-linux-gnu/",
 		"/usr/lib/", "/lib/" };
-	void *l = NULL;
+	void *loader = NULL;
 	char *v;
 	unsigned k;
-	for (k = 0; !l && k < sizeof(places) / sizeof(places[0]); k++)
+	for (k = 0; !loader && k < sizeof(places) / sizeof(places[0]); k++)
 	{
 		char path[80];
 		snprintf(path, sizeof(path), "%slibvulkan.so.1", places[k]);
-		l = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+		loader = dlopen(path, RTLD_NOW | RTLD_LOCAL);
 	}
-	if (!l)
+	if (!loader)
 	{
 		/* (vkCreateInstance then says that there is no driver) */
 		fprintf(stderr, "vulkan_watch: no loader of the host's own found\n");
 		no_loader = 1;
 		return;
 	}
-#define X(name, result, arguments) real_##name = (result (*) arguments)dlsym(l, #name);
+#define X(name, result, arguments) real_##name = (result (*) arguments)dlsym(loader, #name);
 	PORT_VULKAN_CALLS(X)
 #undef X
-	real_version = (VkResult (*)(uint32_t *))dlsym(l, "vkEnumerateInstanceVersion");
-	*(void **)&real_layers = dlsym(l, "vkEnumerateInstanceLayerProperties");
-	real_props2 = (void (*)(VkPhysicalDevice, port_vk_physical_device_properties2 *))dlsym(l,
+	real_version = (VkResult (*)(uint32_t *))dlsym(loader, "vkEnumerateInstanceVersion");
+	*(void **)&real_layers = dlsym(loader, "vkEnumerateInstanceLayerProperties");
+	real_props2 = (void (*)(VkPhysicalDevice, port_vk_physical_device_properties2 *))dlsym(loader,
 		"vkGetPhysicalDeviceProperties2");
-	*(void **)&real_features2 = dlsym(l, "vkGetPhysicalDeviceFeatures2");
-	*(void **)&real_image_most = dlsym(l, "vkGetPhysicalDeviceImageFormatProperties");
-	*(void **)&real_flush = dlsym(l, "vkFlushMappedMemoryRanges");
-	*(void **)&real_invalidate = dlsym(l, "vkInvalidateMappedMemoryRanges");
+	*(void **)&real_features2 = dlsym(loader, "vkGetPhysicalDeviceFeatures2");
+	*(void **)&real_image_most = dlsym(loader, "vkGetPhysicalDeviceImageFormatProperties");
+	*(void **)&real_flush = dlsym(loader, "vkFlushMappedMemoryRanges");
+	*(void **)&real_invalidate = dlsym(loader, "vkInvalidateMappedMemoryRanges");
 	/* the settings (README.md) */
 	option_lazy = getenv("WATCH_LAZY") != NULL;
 	option_one_lock = getenv("WATCH_LOCK") != NULL;
@@ -420,7 +423,9 @@ EXPORT long watch_ask(char const *what)
 	return !strcmp(what, "mb") ? (long)megabytes_live : -1;
 }
 
-/* the next COUNT calls of this name fail with this result; with a COUNT of 0 no more of them do */
+/* Set the first matching entry to fail the next COUNT calls with this result.
+   A count of zero cancels failures from that entry. Other entries for the same name still apply.
+   If the name is new, add an entry unless the table is full. */
 EXPORT void watch_fail(char const *name, long count, int result)
 {
 	int i;

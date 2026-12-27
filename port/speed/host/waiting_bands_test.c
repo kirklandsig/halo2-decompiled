@@ -1,6 +1,12 @@
-/* port/speed/host/waiting_bands_test.c: draws that wait for earlier ones,
-   handed to the bands all the same ("bands that wait" in graphics_bands.c), a
-   host C test of port/speed/test.py's. It takes the queue's files in whole.
+/* port/speed/host/waiting_bands_test.c checks that the queue can assign
+   draws to bands while they still wait for earlier draws. See "bands that
+   wait" in graphics_bands.c. This host C test for port/speed/test.py
+   includes the queue's source files directly.
+
+   Start at main. It calls test_fast_ones to check which processors count
+   toward the drawing thread limit. It then calls test_scene twice with
+   the same starting memory and random seed, first with the queue off
+   and then with it on.
 
    Each scene is one memory and a long row of draws, clears and copies in it.
    Targets, depth buffers and textures are places in that memory, in two
@@ -31,6 +37,7 @@
 #include "../../graphics/graphics_bands.c"
 #include "../../graphics/graphics_meets.c"
 #include "../../graphics/graphics_threads.c"
+#include "../../graphics/graphics_plan.h"
 #include "test_random.h"
 #include "test_target.h"
 
@@ -40,7 +47,6 @@
 #define TEST_DRAWS 240
 #define TEST_COPIES 6
 #define TEST_MESH 24
-#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_texel_reads.c) */
 
 struct test_memory
 {
@@ -83,12 +89,12 @@ static void test_texture(struct port_sampler *s, DWORD *words, struct test_place
 {
 	memset(s, 0, sizeof(*s));
 	s->on = 1;
-	s->kind = TEST_KIND;
+	s->kind = PORT_TEXEL_ARGB8888;
 	s->format = 0x12;
 	s->linear = 1;
 	s->mip_levels = 1;
-	s->mag_filter = s->min_filter = test_next(2) ? 2 : 1;
-	s->address_u = s->address_v = test_next(3) ? 3 : 1;
+	s->mag_filter = s->min_filter = test_next(2) ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+	s->address_u = s->address_v = test_next(3) ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;
 	s->bits = (BYTE *)(words + p.at);
 	s->width = p.width;
 	s->height = p.height;
@@ -132,8 +138,9 @@ static void test_own_write(struct test_memory *m)
 	struct test_place p = test_place(0);
 	DWORD *to = m->words + p.at + test_next(TEST_BLOCK / 2), word = test_next(0x10000) * 65521u;
 	unsigned k;
-	port_raster_wait_memory(to, 4000);
-	for (k = 0; k < 1000; k++)
+	unsigned const words = 1000;
+	port_raster_wait_memory(to, words * sizeof(*to));
+	for (k = 0; k < words; k++)
 		to[k] = word + k * 257u;
 	port_memory_epoch++;
 }
@@ -186,7 +193,7 @@ static void test_random_state(struct test_memory *m, struct port_pixel_state *p,
 		if (d.pitch == target.pitch)
 		{
 			p->depth = 1;
-			p->depth_function = test_next(2) ? 0x203 : 0x207;
+			p->depth_function = test_next(2) ? D3DCMP_LESSEQUAL : D3DCMP_ALWAYS;
 			p->writes_depth = test_next(3) != 0;
 			test_depth_in(p, m->words + d.at, d.width, d.height);
 		}
@@ -304,7 +311,8 @@ static void *test_waits(void *argument)
 	return NULL;
 }
 
-/* the processors counted for drawing: those at least half as fast as the fastest */
+/* Check four groups of processors. Return true if each count includes
+   exactly those processors at least half as fast as the fastest one. */
 static int test_fast_ones(void)
 {
 	static long const alike[4] = { 1024, 1024, 1024, 1024 }, phone[8] = { 290, 290, 290, 290, 780, 780, 780, 1024 };
@@ -327,15 +335,16 @@ int main(int argc, char **argv)
 			test_before.words[k] = k >= (TEST_BLOCKS - 2) * TEST_BLOCK ? 0x00c00000u + k * 977u % 0x400000u : k * 2654435761u;
 		state = test_state;
 		/* a draw after the other, no queue */
-		port_raster_queue_mode = 1;
+		port_raster_queue_mode = PORT_QUEUE_OFF;
 		test_scene(&test_after[0], state);
-		port_raster_queue_mode = 3;
+		port_raster_queue_mode = PORT_QUEUE_ON;
 		test_scene(&test_after[1], state);
 		if (memcmp(&test_after[1], &test_after[0], sizeof(test_after[0])) != 0 && wrong++ < 5)
 		{
-			for (k = 0; k < sizeof(test_after[0]) / 4 && ((DWORD *)&test_after[1])[k] == ((DWORD *)&test_after[0])[k]; k++)
+			BYTE const *immediate = (BYTE const *)&test_after[0], *queued = (BYTE const *)&test_after[1];
+			for (k = 0; k < sizeof(test_after[0]) && immediate[k] == queued[k]; k++)
 				;
-			fprintf(stderr, "waiting_bands: scene %u differs through the queue, first at word %u\n", s, k);
+			fprintf(stderr, "waiting_bands: scene %u differs through the queue, first at word %u\n", s, (unsigned)(k / sizeof(DWORD)));
 		}
 		test_state = state;
 		for (k = 0; k < 7; k++)

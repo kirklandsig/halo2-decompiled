@@ -1,25 +1,14 @@
-/* port/graphics/host/stream_test.c: the vertex streams' attributes read
-   straight into the vertex stage's rows (graphics_streams.c's
-   port_stream_rows_fill), a host C test of test.py's (one
-   folder down, so port/link.py, which looks one level under port/
-   and skips tests by name, never takes it into the game). Two parts:
+/* Test vertex streams and the rows of inputs a vertex program reads. Start with main.
 
-   - random attribute tables (every type the device reads, every count,
-     vertex sizes one or several, any indices) over random bytes, NaNs
-     among the floats, each block of 4 to 16 vertices read into the rows
-     and a vertex at a time (port_stream_rows_try): every part of every
-     register must be the same bits, those no attribute gives too. Half of
-     the attributes end, at their last vertex, on the last byte before
-     memory that cannot be read, so a read past an attribute's own bytes
-     stops the test;
-   - random vertex programs run in blocks of 1 to 16 vertices whose inputs
-     the test fills into the rows itself (port_program_run_filled), only
-     the registers asked for, the others' rows spoiled, against the same
-     block given as registers (port_program_run_block): every vertex must
-     be the same bits.
+   test_block compares port_stream_rows_fill with reading one vertex at a time.
+   It checks every register bit for bit, including defaults for missing attributes.
+   The blocks have 4 to 16 vertices, random indices, mixed strides and random bytes
+   including NaNs. About half the attributes end at an unreadable page, so reading
+   even one byte too far stops the test.
 
-   Each check prints "PASS stream <what>" or "FAIL stream <what>"; the
-   counts follow on a line of their own. */
+   test_vertices runs random programs on 1 to 16 vertices. port_program_run_filled
+   gets the requested registers as rows, with all other rows spoiled. Its output
+   must match port_program_run_block on the full registers bit for bit. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -30,6 +19,7 @@
 #include <sys/mman.h>
 
 #include "../graphics.h"
+#include "../graphics_draw_internal.h"
 
 #define TEST_NAME "stream"
 #include "host_test.h"
@@ -76,7 +66,7 @@ static void test_fill(void const *what, int lanes, DWORD wanted, float *rows)
 			for (l = 0; l < lanes; l++)
 			{
 				float *to = &rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l];
-				/* a register the program does not read: spoiled */
+				/* Spoil every register the program did not request. */
 				if (wanted & (1u << r))
 					*to = inputs->registers[l][r][i];
 				else
@@ -86,11 +76,25 @@ static void test_fill(void const *what, int lanes, DWORD wanted, float *rows)
 	inputs->asked += (unsigned long)__builtin_popcount(wanted);
 }
 
+/* A colour or packed attribute occupies one word regardless of its component count. */
+static struct
+{
+	DWORD type, component_bytes, fixed_bytes;
+} const test_attribute_types[] = {
+	{ PORT_ATTRIBUTE_COLOR,  0, 4 },
+	{ PORT_ATTRIBUTE_SIGNED, 2, 0 },
+	{ PORT_ATTRIBUTE_FLOATS, 4, 0 },
+	{ PORT_ATTRIBUTE_BYTES,  1, 0 },
+	{ PORT_ATTRIBUTE_SHORTS, 2, 0 },
+	{ PORT_ATTRIBUTE_PACKED, 0, 4 }
+};
+enum { TEST_ATTRIBUTE_TYPES = sizeof(test_attribute_types) / sizeof(test_attribute_types[0]) };
+
 /* what the two checks count */
 static struct
 {
 	unsigned long attributes, at_end;     /* attributes made; of them those that end where the memory does */
-	unsigned long kinds[6][5];            /* of each type and count of parts */
+	unsigned long kinds[TEST_ATTRIBUTE_TYPES][5];   /* of each type and count of parts */
 	unsigned long lanes_read, different;
 	unsigned long programs, vertices, out_different;
 } counts;
@@ -112,24 +116,24 @@ static BYTE *test_bytes(void)
 	return bytes;
 }
 
-/* sixteen random attributes in the bytes, two in three of them there, that the vertices up to MOST can read */
-static void test_attributes(BYTE const *bytes, UINT most, BYTE const *first[16], DWORD stride[16], DWORD format[16],
-	DWORD one_stride)
+/* Builds a random attribute table for 16 registers. Each register has a two in three
+   chance of getting an attribute. The bytes must hold every vertex through index most.
+   Half the time the last attribute byte for that index touches the unreadable page. */
+static void test_attributes(BYTE const *bytes, UINT most, BYTE const *first[PORT_VERTEX_REGISTERS],
+	DWORD stride[PORT_VERTEX_REGISTERS], DWORD format[PORT_VERTEX_REGISTERS], DWORD one_stride)
 {
-	static DWORD const types[6] = { 0, 1, 2, 4, 5, 6 };
 	int r;
-	for (r = 0; r < 16; r++)
+	for (r = 0; r < PORT_VERTEX_REGISTERS; r++)
 	{
-		DWORD const type = test_next() % 6, count = 1 + test_next() % 4;
-		DWORD const size = types[type] == 2 ? 4 * count : types[type] == 4 ? count :
-			types[type] == 1 || types[type] == 5 ? 2 * count : 4;
+		DWORD const type = test_next() % TEST_ATTRIBUTE_TYPES, count = 1 + test_next() % 4;
+		DWORD const size = test_attribute_types[type].fixed_bytes + count * test_attribute_types[type].component_bytes;
 		DWORD room;
-		format[r] = 2;
+		format[r] = PORT_ATTRIBUTE_FLOATS;
 		first[r] = NULL;
 		stride[r] = 0;
 		if (test_next() % 3 == 0)
 			continue;
-		format[r] = types[type] | (count << 4);
+		format[r] = test_attribute_types[type].type | (count << 4);
 		stride[r] = test_next() % 4 ? one_stride : test_next() % 65;
 		room = TEST_BYTES - most * stride[r] - size;
 		if (test_next() & 1)
@@ -145,8 +149,8 @@ static void test_attributes(BYTE const *bytes, UINT most, BYTE const *first[16],
 /* a block of random vertices read into the rows and one by one */
 static void test_block(BYTE const *bytes)
 {
-	BYTE const *first[16];
-	DWORD stride[16], format[16], one_stride = 16 + test_next() % 41;
+	BYTE const *first[PORT_VERTEX_REGISTERS];
+	DWORD stride[PORT_VERTEX_REGISTERS], format[PORT_VERTEX_REGISTERS], one_stride = 16 + test_next() % 41;
 	UINT index[PORT_PROGRAM_BLOCK], most = 0;
 	int lanes = 4 * (1 + (int)(test_next() % (PORT_PROGRAM_BLOCK / 4))), r, i, l;
 	DWORD span = 1u << (test_next() % 12), base = test_next() % 1024;
@@ -165,7 +169,21 @@ static void test_block(BYTE const *bytes)
 	counts.lanes_read += (unsigned long)lanes;
 }
 
-/* a random program of up to 24 instructions and random constants, selected; 0 where it does not run in blocks */
+/* The largest encoded count must read only four shorts, even at the end of readable memory. */
+static void test_short_limit(BYTE const *bytes)
+{
+	BYTE const *last = bytes + TEST_BYTES - 4 * sizeof(int16_t);
+	BYTE const *first[PORT_VERTEX_REGISTERS] = { last, last };
+	DWORD stride[PORT_VERTEX_REGISTERS] = { 0 };
+	DWORD format[PORT_VERTEX_REGISTERS] = { (15 << 4) | PORT_ATTRIBUTE_SIGNED, (15 << 4) | PORT_ATTRIBUTE_SHORTS };
+	UINT index[4] = { 0, 0, 0, 0 };
+	test_check("normalised and raw shorts stop at four parts and zero counts read nothing",
+		port_stream_rows_try(first, stride, format, index, 4) == 0);
+}
+
+/* Select up to 24 random instructions and random constants. Return true if the program can run in blocks.
+   This test draws operand bits before the vector operation. program_test.c draws
+   them in the opposite order, so the same seed gives different instructions. */
 static int test_program(void)
 {
 	static DWORD words[1 + 4 * 24];
@@ -175,8 +193,10 @@ static int test_program(void)
 	for (n = 0; n < count; n++)
 	{
 		DWORD *w = &words[1 + 4 * n];
+		DWORD const operands = test_next() & 0x0fffffffu & ~(0xfu << 21);
+		DWORD const vector_op = test_next() % 14;
 		w[0] = 0;
-		w[1] = (test_next() & 0x0fffffffu & ~(0xfu << 21)) | ((test_next() % 14) << 21);
+		w[1] = operands | (vector_op << 21);
 		w[2] = test_next();
 		w[3] = (test_next() & ~1u) | (1u << 11);
 		if (test_next() % 3 == 0)
@@ -235,7 +255,8 @@ int main(void)
 	}
 	for (i = 0; i < TEST_BLOCKS; i++)
 		test_block(bytes);
-	for (i = 0; i < 6; i++)
+	test_short_limit(bytes);
+	for (i = 0; i < TEST_ATTRIBUTE_TYPES; i++)
 		for (k = 1; k < 5; k++)
 			all_kinds &= counts.kinds[i][k] > 0;
 	test_check("random attributes of every type and count: every register of every vertex read into the rows the "
@@ -249,6 +270,8 @@ int main(void)
 		for (k = 0; k < TEST_ROUNDS; k++)
 			test_vertices(&inputs);
 	}
+	/* The total shows that some registers went unrequested. Matching outputs
+	   check the effect of spoiling them, but cannot show that every request was needed. */
 	test_check("random programs in blocks of 1 to 16 vertices with their inputs filled into the rows: each vertex "
 		"the same bits as from the registers, a register the program does not read never asked for or used",
 		counts.programs > TEST_PROGRAMS / 2 && inputs.filled == counts.programs * TEST_ROUNDS && inputs.asked > 0 &&

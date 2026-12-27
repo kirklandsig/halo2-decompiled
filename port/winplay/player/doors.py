@@ -1,9 +1,13 @@
-"""port/winplay/player/doors.py: the doors near the unit, and what else can stand in its way.
+"""Find doors and other obstacles near the player and decide how to get past them.
 
-A door opens by itself for a living unit allowed to open it, which the game looks for every few ticks, and takes about a
-second to. Some do not (DOOR_NOT_ITSELF: a script opens them), and some open from one side only. It stays open while such
-a unit is in its reach, and a script may wait for the shut door behind the player: then the unit itself goes on into the
-box, and an enemy that holds the door open is gone for."""
+Start with read_doors for the door states and things_on for loose objects. door_wait decides when
+to stop at a shut door. leave_door and door_hunt handle a script that may be waiting for a door
+behind the player to close.
+
+The game checks every few ticks for a living unit allowed to open a door. The door takes about
+a second to open and stays open while such a unit is in reach. Some doors open only by script
+(DOOR_NOT_ITSELF). Others open from one side only. To let a door close, the player moves farther
+into the trigger volume or hunts enemies near the door."""
 
 import collections
 import math
@@ -15,7 +19,8 @@ from winplay.player.common import (
     DOOR_KEPT_MOST, LEVEL_FIGHT_LEAST, LEVEL_HUNT_AFTER, MACHINE_AT, OBJECT_MACHINE, OBJECT_TEAM, OBJECT_VITALITY,
     PLAYER_UNIT_HANDLE, TEAMS, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT, THING_LEAST, THING_MOST, THING_ROUND, WAY_AT, WAY_HIGH)
 
-OBJECT_THINGS = (1, 6, 8, 11)   # what can lie loose on a way, by the object headers' types: a vehicle, scenery, a control, a crate
+OBJECT_BIPED, OBJECT_VEHICLE = 0, 1     # unit types in the object headers
+OBJECT_THINGS = (OBJECT_VEHICLE, 6, 8, 11)   # loose obstacles on a way include vehicles, scenery, controls and crates
 THING_SIZE = 0x40               # the bytes of one that are read
 STANDS_NEAR, STANDS_HIGH, STANDS_ACROSS = 1.8, 1.6, 0.8     # a unit this near the walk to a place stands in its way
 MACHINE_SIZE = 0x1d4            # the bytes of a machine that are read
@@ -61,7 +66,8 @@ class Doors:
     # ---- what is read
 
     def door_kind(self, index, handle):
-        """What a machine's definition says: {type, radius, seconds}, read once; None where it cannot be read."""
+        """Return the machine's handle, type, radius and opening time in seconds, or None if the read fails.
+        Reuse the definition for this object index until its handle changes."""
         kind = self.door_kinds.get(index)
         if kind is None or kind["handle"] != handle:
             at = self.watcher.record("!", handle)
@@ -137,7 +143,7 @@ class Doors:
     def stands_there(self, u, goal):
         """What stands between the unit at U and GOAL, in words: the units first, then the things."""
         got = ["%s %.2f away, %+.2f high, body %.2f, shield %.2f" % (
-            ("a vehicle" if o["kind"] == 1 else "one of its own" if o["peace"] else "an enemy") +
+            ("a vehicle" if o["kind"] == OBJECT_VEHICLE else "one of its own" if o["peace"] else "an enemy") +
             (" that rides" if o.get("rides") else ""), o["distance"], o["height"], o["body"], o["shield"])
             for o in self.others if o["distance"] <= STANDS_NEAR and abs(o["height"]) <= STANDS_HIGH and
             off_leg(o["at"], u, goal) <= STANDS_ACROSS]
@@ -295,6 +301,7 @@ class Doors:
         is not marked dead. [{index, kind, body, peace, from door}], the nearest first."""
         w, got, mine = self.watcher, [], self.watch_value(PLAYER_UNIT_HANDLE)
         own = (self.vital or {}).get("team")
+        # Door holders include units with no body strength, which read_others can skip.
         peace = self.watch_value(TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * own)) \
             if own is not None and 0 <= own < TEAMS else None
         for index, kind, obj in w.objects():
@@ -313,8 +320,9 @@ class Doors:
         return sorted(got, key=lambda o: o["from door"])
 
     def leave_door(self, view, pad, now, second, r):
-        """In a volume's box whose wait goes on, with the unit itself in the reach of an open door: whether it goes on into
-        the box, out of that reach. A place that two pushes bring it no nearer to is passed over."""
+        """Move farther into the trigger volume to let a door close while the script still waits.
+        Return True if the unit takes a step or skips a place after two pushes fail to bring it
+        close enough to that place. Return False if this action leaves the turn to the caller."""
         u, went = r["unit centre"], self.leaves.setdefault(self.target, {"pushes": 0, "by": None, "at": 0, "last": None})
         if self.inside_since is None or r["second"] - self.inside_since < DOOR_LEAVE_AFTER or went["pushes"] >= DOOR_LEAVES:
             return False
@@ -361,8 +369,10 @@ class Doors:
         return places[:end + 1] if end is not None else []
 
     def door_hunt(self, view, pad, now, second, r):
-        """In a volume's box whose wait goes on: whether the unit hunts enemies while somebody holds a nearby door open.
-        The box may be left for the hunt, and is gone back to when the hunt is over."""
+        """Return True while a hunt by an open door takes the player's turn.
+        The hunt starts if another unit holds a nearby door open during a long wait in the box.
+        Once it starts, the hunt uses time and recent activity to decide when to stop.
+        The player may leave the box for the hunt and returns to it afterward."""
         if self.door_hunted is not None and self.door_hunted["target"] != self.target:
             self.door_hunted, self.finish = None, set()
         if self.door_hunted is None and not self.begin_door_hunt(second, r):
@@ -392,7 +402,7 @@ class Doors:
         if door is None:
             return False
         self.door_hunted = {"target": self.target, "from": second, "moved": second}
-        foes = [o for o in who if not o["peace"] and o["kind"] == 0]
+        foes = [o for o in who if not o["peace"] and o["kind"] == OBJECT_BIPED]
         self.finish = set(o["index"] for o in foes if o["body"] < LEVEL_FIGHT_LEAST)
         self.begin_hunt(second - LEVEL_HUNT_AFTER, r["unit centre"])
         self._row(second, "%.0f s in volume %d's box and the wait goes on, a door (object %d) %.2f away held open by %s%s" % (

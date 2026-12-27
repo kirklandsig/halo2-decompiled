@@ -1,5 +1,7 @@
-"""port/winplay/tests/test_runs.py: whole runs against the stand-ins: how each ends, what its report says, and two of them
-compared."""
+"""Test how the Windows harness runs the stand-ins, reports each stop and compares two runs.
+
+Start with whole_run_to_the_limit for a complete run. The first checks also verify the names other programs
+import and the messages and exit statuses in the Windows startup source."""
 
 import ast
 import glob
@@ -19,7 +21,8 @@ from winplay.tests.stage import Stage
 
 
 def start_up_text():
-    """The source of the Windows start-up: start.c's parts and itself; none where it is not there."""
+    """Return the text of the Windows start_*.h files in name order, followed by start.c.
+    Return an empty string if none of these files exist."""
     paths = sorted(glob.glob(os.path.join(ROOT, "port", "runtime", "windows", "start_*.h")))
     text = ""
     for path in paths + glob.glob(os.path.join(ROOT, "port", "runtime", "windows", "start.c")):
@@ -113,6 +116,21 @@ def start_up_lines():
     return "the start-up's line before main, its crash line's pieces, the time limit's line and both statuses"
 
 
+def dry_run_fields(out):
+    """Read the labelled lines of a single dry run, keeping any further colons in each value."""
+    return dict(line.split(": ", 1) for line in out.splitlines() if ": " in line)
+
+
+@check
+def frame_requests():
+    """Both report sections recognise every way to request frames and ignore empty selections."""
+    for option in ({"frames": [1]}, {"every": 2}, {"at": [0.0]}, {"frames": [], "every": 0, "at": []}, {}):
+        lines = report.reached_text(dict(option, script="test", data=True), {"reached": {"frames": 7}})
+        counted = any(option.values())
+        assert ("reached: frame 7 " in lines[0]) == counted, lines
+        assert ("the frame notes show no pause" in lines[1]) == counted, lines
+
+
 @check
 def dry_run():
     """The commands and the environment of a run, with nothing built or started: no display, the harness's own prefix, the
@@ -123,7 +141,7 @@ def dry_run():
                                               stage.data, "--env", "HALO2_PORT_LANGUAGE=1", "--script-delay", "0"),
                                    stage.env())
         assert status == 0, err
-        lines = dict(l.split(": ", 1) for l in out.splitlines() if ": " in l)
+        lines = dry_run_fields(out)
         assert "--windows" in lines["build (no image yet)"] and "--define A=1" in lines["build (no image yet)"] \
             and "--port-opt 3" in lines["build (no image yet)"], out
         assert "--run" not in lines["build (no image yet)"] and "--windows-run" not in lines["build (no image yet)"]
@@ -142,7 +160,7 @@ def dry_run():
         status, out, err = capture(stage.argv("--dry-run", "--script", "title", "--name", "dry", "--data",
                                               stage.data), stage.env())
         assert status == 0, err
-        lines = dict(l.split(": ", 1) for l in out.splitlines() if ": " in l)
+        lines = dry_run_fields(out)
         play = paths.load_play()
         first = title_times.first_press(play.read_script(play.find_script("title"))[0])
         want = title_times.auto_delay(first, [])[0]
@@ -178,11 +196,12 @@ def whole_run_to_the_limit():
         assert status == 0, err + out
         written, text, run = stage.report("one"), stage.text("one"), os.path.join(stage.out, "one")
         summary = written["summary"]
+        assert summary["output"]["standard output lines"] == 1, summary["output"]
         calls = stage.link_calls()
         assert len(calls) == 1 and "--windows" in calls[0], calls
         check_wine_environment(stage, script)
         stop = summary["stop"]
-        assert stop["kind"] == "time limit" and stop["status"] == 5 and stop["started"], stop
+        assert stop["kind"] == "time limit" and stop["status"] == faults.TIME_STATUS and stop["started"], stop
         assert summary["reached"]["frames"] == 9 and "still going at the time limit of 2 s" in text, summary["reached"]
         check_kept_frames(written["frames"])
         assert "pixels that differ from the kept frame before" in text
@@ -273,7 +292,7 @@ def stop_at_a_crash():
         status, out, err = capture(stage.argv("--no-data", "--name", "crash"), stage.env("crash"))
         assert status == 0, err + out
         stop = stage.report("crash")["summary"]["stop"]
-        assert stop["kind"] == "crash" and stop["status"] == 3 and stop["exception"] == "0xc0000005", stop
+        assert stop["kind"] == "crash" and stop["status"] == faults.CRASH_STATUS and stop["exception"] == "0xc0000005", stop
         assert stop["at"]["offset"] == "0x63" and "function_example" in stop["at"]["function"], stop["at"]
         assert stop["at"]["source"] == "src/%s.cpp" % stage.source, stop["at"]
         assert stop["access"] == "writing 0x00000010"
@@ -321,6 +340,12 @@ def both_libraries():
     return "2 runs and their comparison"
 
 
+def check_wine_gone(stage):
+    """Check that no process still runs this stage's stand-in Wine."""
+    assert subprocess.run(["pgrep", "-f", stage.wine], capture_output=True).returncode != 0, \
+        "the stand-in program is still there"
+
+
 @check
 def outlives_its_limit():
     """A program that does not end itself is stopped by the harness, by its own process group, and the report says so."""
@@ -334,8 +359,7 @@ def outlives_its_limit():
         stop = stage.report("hang")["summary"]["stop"]
         assert stop["kind"] == "stopped by the harness" and "after its time limit" in stop["why"], stop
         assert not os.path.exists(os.path.join(stage.out, "hang", "root"))
-        assert subprocess.run(["pgrep", "-f", stage.wine], capture_output=True).returncode != 0, \
-            "the stand-in program is still there"
+        check_wine_gone(stage)
     return "stopped 2 s after its limit"
 
 
@@ -358,8 +382,7 @@ def stopped_from_outside():
         proc.send_signal(signal.SIGTERM)
         proc.wait(60)
         assert not os.path.exists(root), "the scratch root was left"
-        assert subprocess.run(["pgrep", "-f", stage.wine], capture_output=True).returncode != 0, \
-            "the stand-in program is still there"
+        check_wine_gone(stage)
     return "the run and its scratch root gone"
 
 
@@ -372,7 +395,7 @@ def comparison():
                 "crc": crc, "why": "test"}
     windows = {"settings": {"name": "w"}, "frames": [frame(1, "aa"), frame(5, "bb"), frame(9, "cc")],
                "summary": {"reached": {"frames": 9, "frames_last_changed": 2.0},
-                           "stop": {"kind": "time limit", "seconds": 2, "status": 5, "started": True}}}
+                           "stop": {"kind": "time limit", "seconds": 2, "status": faults.TIME_STATUS, "started": True}}}
     linux = {"settings": {"name": "l"}, "frames": [frame(1, "aa"), frame(5, "xx", 11), frame(12, "cc")],
              "summary": {"reached": {"frames": 12, "frames_last_changed": 3.0, "seconds": 3.0},
                          "stop": {"signal": 11, "at": {"text": "function_example+0x63 (src/example.cpp)"},
@@ -386,7 +409,7 @@ def comparison():
     assert "     10 pixels: frames 1,5,9 | 1,12: the same picture (colours 2,2,2 | 2,2)" in text, text
     assert "l: frame 12 (last change at 3.0 s); stopped: signal 11 at function_example+0x63" in text
     assert "w: frame 9 (last change at 2.0 s); stopped: still going at the time limit of 2 s" in text
-    # the time limit's own end, and one a signal ended after the runtime's lines (once in 13 runs)
+    # After the runtime reports the time limit, the program either exits on its own or ends on a signal.
     limit = windows["summary"]["stop"]
     assert report.stop_text(limit) == ["stopped: still going at the time limit of 2 s (the program ended itself, "
                                     "exit status 5)"], report.stop_text(limit)

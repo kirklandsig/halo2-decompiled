@@ -1,7 +1,8 @@
-/* port: the native networking's sockets (docs/how_it_works.md):
-   the console's socket addresses and the host's, the header in front of
-   every datagram, how much is read at once, what goes to everybody, and the
-   game's socket calls. */
+/* port: implements the game's socket calls on the host (docs/how_it_works.md).
+   Start with sendto and recvfrom to follow a datagram. sendto chooses a
+   peer, a broadcast or a host address. port_judge_datagram decides which
+   incoming datagrams reach the game. The helpers above the socket calls
+   convert addresses, build and check headers, and limit reads and broadcasts. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -112,8 +113,9 @@ void port_frame_start(port_net_frame *frame, int kind, const XNKID *kid, const X
 		memcpy(frame->kid, kid, sizeof(frame->kid));
 }
 
-/* whether a datagram begins with the port's header. One of another state
-   of the port, with another header, is told of */
+/* Returns true if all four bytes of the header signature match.
+   If only the first three match, reports a different version of the port
+   when the sender has an IPv4 address. */
 bool port_frame_ours(const port_net_frame *frame, const port_net_address *from)
 {
 	if (memcmp(frame->magic, port_frame_magic, sizeof(frame->magic)) == 0)
@@ -220,7 +222,8 @@ struct port_read_budget
 static port_read_budget port_read_budgets[port_read_budget_room];
 static int port_read_budget_count;
 
-/* the socket's, or NULL when it was read enough for now */
+/* Finds or starts the socket's read budget. Returns NULL while the
+   socket has to wait before the game can read it again. */
 static port_read_budget *port_read_budget_of(long s)
 {
 	unsigned now = port_net_milliseconds();
@@ -264,7 +267,8 @@ static bool port_is_broadcast(const port_net_address *plain)
 	return plain->family == PORT_NET_FAMILY_IPV4 && memcmp(plain->address, all, 4) == 0;
 }
 
-/* a yes uses one of the allowance */
+/* Returns true and uses one unit if the allowance has any left.
+   It holds at most most units and regains one every time milliseconds. */
 bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
 {
 	unsigned now = port_net_milliseconds(), back = (now - allowance->since) / time;
@@ -460,6 +464,13 @@ int __stdcall bind(long s, const struct sockaddr *address, int length)
 	return -1;
 }
 
+/* Returns true for IPv4 destinations that require a peer lookup.
+   This includes 0.0.0.0, which the lookup rejects as unreachable. */
+static bool port_needs_peer(const port_net_address *address)
+{
+	return address->family == PORT_NET_FAMILY_IPV4 && address->address[0] == 0;
+}
+
 /* streams (transport_endpoint_begin_connection 0xb51b0) carry no header and
    take the port as it is; a peer's secure address goes to the peer's host
    address, and an unknown one has no route */
@@ -468,7 +479,7 @@ int __stdcall connect(long s, const struct sockaddr *address, int length)
 	port_net_address plain;
 	if (!port_address_from_console(address, length, &plain))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	if (plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0)
+	if (port_needs_peer(&plain))
 	{
 		port_association *entry = port_find_secure(port_stored_address(&plain));
 		port_net_address ways[port_way_room];
@@ -538,7 +549,7 @@ int __stdcall sendto(long s, const char *buffer, int length, int flags, const st
 	port_net_address plain;
 	if (flags || !port_address_from_console(to, to_length, &plain))
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-	if (plain.family == PORT_NET_FAMILY_IPV4 && plain.address[0] == 0)
+	if (port_needs_peer(&plain))
 		return port_send_to_peer((int)s, buffer, length, &plain);
 	port_net_frame frame;
 	port_frame_start(&frame, PORT_NET_FRAME_PLAIN, NULL, NULL);
@@ -675,18 +686,18 @@ static int port_milliseconds(long seconds, long microseconds)
 {
 	if (seconds < 0 || microseconds < 0)
 		return -2;
-	if (seconds > 2000000)
-		return 2000000000;
+	const long max_seconds = 2000000;
+	if (seconds > max_seconds)
+		return max_seconds * 1000;
 	return (int)(seconds * 1000 + (microseconds + 999) / 1000);
 }
 
-/* the console's sets (xtl_net.h) */
-int __stdcall port_fd_isset(long s, fd_set *set)
+const DWORD port_fd_capacity = sizeof(fd_set().port_sockets) / sizeof(fd_set().port_sockets[0]);
+
+/* Returns the number of members that fit in the console's socket array. */
+static DWORD port_fd_members(const fd_set *set)
 {
-	for (DWORD i = 0; i < set->port_count; i++)
-		if (set->port_sockets[i] == s)
-			return 1;
-	return 0;
+	return set->port_count < port_fd_capacity ? set->port_count : port_fd_capacity;
 }
 
 /* each set keeps only its ready sockets; the result is how many are left
@@ -696,15 +707,15 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 	(void)ignored;
 	fd_set *sets[3] = { read_set, write_set, error_set };
 	static const BYTE bits[3] = { PORT_NET_READ, PORT_NET_WRITE, PORT_NET_ERROR };
-	int sockets[3 * 64];
-	BYTE wanted[3 * 64];
-	BYTE ready[3 * 64];
+	int sockets[3 * port_fd_capacity];
+	BYTE wanted[3 * port_fd_capacity];
+	BYTE ready[3 * port_fd_capacity];
 	int count = 0;
 	for (int k = 0; k < 3; k++)
 	{
 		if (!sets[k])
 			continue;
-		DWORD members = sets[k]->port_count < 64 ? sets[k]->port_count : 64;
+		DWORD members = port_fd_members(sets[k]);
 		for (DWORD i = 0; i < members; i++)
 		{
 			int s = (int)sets[k]->port_sockets[i];
@@ -729,7 +740,7 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 	{
 		if (!sets[k])
 			continue;
-		DWORD members = sets[k]->port_count < 64 ? sets[k]->port_count : 64;
+		DWORD members = port_fd_members(sets[k]);
 		DWORD kept = 0;
 		for (DWORD i = 0; i < members; i++)
 		{

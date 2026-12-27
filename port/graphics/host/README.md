@@ -5,7 +5,10 @@
 
 The tests in `port/graphics` are written as the game calls the device: C++ in the game's own calling
 conventions. The files here are plain C for the host. They call the port's own functions, or stand
-between the port and the host's Vulkan loader. `python3 port/graphics/test.py` builds and runs them all.
+between the port and the host's Vulkan loader. `python3 port/graphics/test.py` runs these tests except
+three. [storage_test.c](storage_test.c), a standalone test, and [watch_limits_test.c](watch_limits_test.c), which
+checks the stand-in without a driver, give their own build commands. `vulkan_test.c` runs on 64-bit Linux with
+`python3 -B port/graphics/host/vulkan_test.py`.
 
 `port/link.py` looks for C and C++ files one folder below `port/` and skips names containing
 `_test.` or `_test_`. Keeping the other helpers here keeps them out of the game too.
@@ -18,7 +21,9 @@ between the port and the host's Vulkan loader. `python3 port/graphics/test.py` b
 | `program_test.c` | random vertex programs: every faster way of the vertex stage gives the bits of the words' interpreter |
 | `stream_test.c` | a vertex stream's attributes read straight into the vertex stage's rows |
 | `limits_test.c` | the device at its limits: a vertex past the end of memory, a primitive longer than the room, no memory or thread to be had, a texture released while it is set, thousands of resets |
+| `boundaries_test.c` | when a push vertex ends, which texture levels fit in memory and when a queued draw must copy its inputs |
 | `decode_test.c` | a texture's texels as bytes against the same texels as values |
+| `stages_test.c` | texture headers, depth ramps, queued copies, channel rounding, texture levels and state counters |
 | `fraction_test.c` | every depth word to a depth buffer's fraction and back; the shaders' exact inverse and square root |
 | `half_test.c` | which of the lighter way's shaders may work in half precision, what goes wrong in the fog's ramps and in a mean of two colors where a chip works so, and how many of the game's own passes are worked out in full |
 | `wide_test.c` | the backend's record of a triangle, written four numbers at a time and one at a time, and the lighter corners against their full rule; that no pixel lies before its corners' own depth |

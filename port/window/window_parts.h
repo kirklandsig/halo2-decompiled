@@ -82,10 +82,13 @@ struct port_window_map
 	char name[64];
 };
 
-/* the player's map: the port's own, and what HALO2_PORT_WINDOW_MAP_FILE and
-   HALO2_PORT_WINDOW_MAP change in it or put in its place (docs/controls.md, "Your
-   own keys"). own_key: the key the window keeps for the full screen, which no
-   button can have. Whatever cannot be used gets a line in the log */
+/* Builds the player's map from the default map, HALO2_PORT_WINDOW_MAP_FILE
+   and HALO2_PORT_WINDOW_MAP, in that order. Each can change or replace the
+   map before it (docs/controls.md, "Your own keys").
+   own_key is the full-screen key, or PORT_WINDOW_KEYS if none is set.
+   The player's lines cannot bind that key. A default binding can remain
+   in the map, but the window takes the key before it reaches the gamepad.
+   The log reports what the map reader cannot use. */
 void port_window_map_read(struct port_window_map *map, unsigned own_key);
 
 /* a key, a mouse button, a notch of the wheel or the mouse's motion by its
@@ -99,9 +102,10 @@ int port_window_named(const char *text, size_t length, const char *name);
 
 /* the file of HALO2_PORT_WINDOW_KEY_SCRIPT read, as the window opens */
 void port_window_script_read(void);
-/* the steps whose time has come, on the presenting thread: seconds since the
-   window opened, and the game's reads of the window's port so far. 1 while there
-   is a script */
+/* Runs the script steps that are due. Call on the presenting thread with
+   the seconds since the window opened and the number of times the game
+   has read the window's port. Returns 1 if the script is running and at
+   least one step has been read, even after the last step runs. */
 int port_window_script_run(double seconds, unsigned long reads);
 /* the steps read (-1: the file could not be read), those made, and the lines left
    out. Any thread may ask */

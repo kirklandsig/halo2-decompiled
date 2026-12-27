@@ -19,9 +19,10 @@ enum { sound_mixer_priority = 2, sound_card_priority = 15 }; /* Windows' own num
 
 #ifdef _WIN32
 #include <dlfcn.h>
-/* For the calling thread. The system's call is looked up by name, since the
-   game calls one of the same name, which the runtime answers
-   (port/runtime/host_windows.h). */
+/* Tries to set the calling thread's priority. Looks up the Windows function
+   by name because the runtime answers a game call of the same name
+   (port/runtime/host_windows.h). If the lookup fails, the priority stays
+   as it is. */
 static void sound_thread_first(int priority)
 {
     void *system = dlopen("kernel32.dll", RTLD_NOW | RTLD_LOCAL);

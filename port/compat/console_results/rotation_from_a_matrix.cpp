@@ -35,48 +35,50 @@ static unsigned long const port_matrices[][32] =
 	  0x3c54f8cd, 0x3dcf667b, 0x3de65881, 0x3fadec9d, 0x3f7727b2, 0x3e8c9c8d, 0x3daf3ffa, 0xbec2fd60 }
 };
 
+/* Convert three columns of four floats and copy the four quaternion components to the result. */
+static void port_convert_matrix(float const *elements, float *result)
+{
+	__attribute__((aligned(16))) hkRotation matrix;
+	__attribute__((aligned(16))) c_component_rotation quaternion;
+
+	memcpy(&matrix, elements, sizeof(matrix));
+	quaternion.set(matrix);
+	memcpy(result, &quaternion, sizeof(quaternion));
+}
+
 static void port_test(void)
 {
-	int wrong = 0, rows = sizeof(port_matrices) / sizeof(port_matrices[0]);
+	int const rows = NUMBEROF(port_matrices);
+	int wrong = 0;
 
 	for (int n = 0; n < rows; n++)
 	{
-		__attribute__((aligned(16))) hkRotation matrix;
-		__attribute__((aligned(16))) c_component_rotation quaternion;
 		float in[16], elements[12], out[16];
 		unsigned int word;
 
 		memcpy(in, port_matrices[n], sizeof(in));
-		memcpy(&matrix, in, 48);
-		quaternion.set(matrix);
-		memcpy(out, &quaternion, 16);
+		port_convert_matrix(in, out);
 
-		for (int i = 0; i < 12; i++)
+		for (int i = 0; i < NUMBEROF(elements); i++)
 			elements[i] = in[i] * 0.125f;
-		memcpy(&matrix, elements, 48);
-		quaternion.set(matrix);
-		memcpy(out + 4, &quaternion, 16);
+		port_convert_matrix(elements, out + 4);
 
 		/* Keep the scaled off-diagonal entries and restore the original diagonal magnitudes. */
-		for (int i = 0; i < 12; i += 5)
+		for (int i = 0; i < NUMBEROF(elements); i += k_havok_rotation_diagonal_stride)
 			elements[i] = in[i] < 0.0f ? 0.0f - in[i] : in[i];
-		memcpy(&matrix, elements, 48);
-		quaternion.set(matrix);
-		memcpy(out + 8, &quaternion, 16);
+		port_convert_matrix(elements, out + 8);
 
 		/* Raise one diagonal entry by two and lower the other two by one. */
-		for (int i = 0; i < 12; i++)
+		for (int i = 0; i < NUMBEROF(elements); i++)
 			elements[i] = in[i + 4] * 0.25f;
-		memcpy(&word, &in[12], 4);
-		elements[(word >> 3) % 3 * 5] += 3.0f;
-		elements[0] -= 1.0f;
-		elements[5] -= 1.0f;
-		elements[10] -= 1.0f;
-		memcpy(&matrix, elements, 48);
-		quaternion.set(matrix);
-		memcpy(out + 12, &quaternion, 16);
+		memcpy(&word, &in[12], sizeof(word));
+		int const axis = (word >> 3) % k_havok_matrix_columns;
+		elements[axis * k_havok_rotation_diagonal_stride] += 3.0f;
+		for (int i = 0; i < NUMBEROF(elements); i += k_havok_rotation_diagonal_stride)
+			elements[i] -= 1.0f;
+		port_convert_matrix(elements, out + 12);
 
-		wrong += memcmp(out, &port_matrices[n][16], sizeof(out)) != 0;
+		wrong += memcmp(out, &port_matrices[n][NUMBEROF(in)], sizeof(out)) != 0;
 	}
 	printf("%d of %d rows of rotations from a matrix otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a rotation set from a matrix");

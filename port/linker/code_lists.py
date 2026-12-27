@@ -126,15 +126,22 @@ def reach_key(kind, file, function, variable):
     return (kind, file, bare_name(function), variable)
 
 
+def read_known_rows(path):
+    """Read tab-separated rows after the heading, ignoring comments and blank lines. Return None for an absent list."""
+    path = ROOT / path
+    if not path.exists():
+        return None
+    lines = [line for line in path.read_text().splitlines() if line.strip() and not line.startswith("#")]
+    return [line.split("\t") for line in lines[1:]]
+
+
 def read_reach_known(path=None):
     """REACH_KNOWN_FILE: {reach_key: (size, reached, why)}, or None when the tree has no list."""
-    p = ROOT / (path or REACH_KNOWN_FILE)
-    if not p.exists():
+    rows = read_known_rows(path or REACH_KNOWN_FILE)
+    if rows is None:
         return None
-    lines = [l for l in p.read_text().splitlines() if l.strip() and not l.startswith("#")]
     known = {}
-    for line in lines[1:]:
-        c = line.split("\t")
+    for c in rows:
         known[tuple(c[:4])] = (int(c[4]), int(c[5]), c[6] if len(c) > 6 else "")
     return known
 

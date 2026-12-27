@@ -1,4 +1,8 @@
-"""The threads of a running program, read from /proc: where each is, and whose it is."""
+"""Find where each Linux thread is running, who starts it and which fault signals it blocks.
+
+Start with thread_snapshot for registers and stacks and thread_census for thread origins
+and signal masks. The link checks tell whether the program intercepts thread creation.
+The census combines the program's thread table, when available, with readings from /proc."""
 
 import collections
 import os
@@ -24,15 +28,22 @@ WAIT_WORDS = {240: "waiting (a futex)", 422: "waiting (a futex)", 267: "sleeping
               29: "paused"}
 
 
+def thread_ids(pid):
+    """Return the process's thread IDs in order, or an empty list if /proc cannot supply them."""
+    try:
+        return sorted(int(t) for t in os.listdir("/proc/%d/task" % pid))
+    except (OSError, ValueError):
+        return []
+
+
 def thread_snapshot(pid, nbytes=THREAD_STACK_BYTES):
     """Read the child's threads from /proc. Each row holds
     (thread id, is main, system call number, stack pointer, instruction pointer, stack bytes).
     For a running thread the three numbers after is main are None and the stack is empty.
     nbytes is a byte count or a function of (is main, stack pointer) that returns one."""
     snaps = []
-    try:
-        tids = sorted((int(t) for t in os.listdir("/proc/%d/task" % pid)))
-    except (OSError, ValueError):
+    tids = thread_ids(pid)
+    if not tids:
         return snaps
     try:
         mem = os.open("/proc/%d/mem" % pid, os.O_RDONLY)
@@ -40,7 +51,8 @@ def thread_snapshot(pid, nbytes=THREAD_STACK_BYTES):
         mem = None
     for tid in tids:
         try:
-            sc = open("/proc/%d/task/%d/syscall" % (pid, tid)).read().split()
+            with open("/proc/%d/task/%d/syscall" % (pid, tid)) as f:
+                sc = f.read().split()
         except OSError:
             continue
         if len(sc) < 3 or sc[0] == "running":
@@ -96,14 +108,19 @@ THREAD_LIBRARY_LABELS = ("threads the host's libraries started", "of those given
 THREAD_EXPORT_FLAG = "-Wl,--export-dynamic-symbol=" + THREAD_WRAP
 
 
+def defines_symbol(tables, name):
+    """Return whether any object has a strong definition of name."""
+    return any(n == name and kind in STRONG_TYPES for symbols in tables.values() for n, kind, _ in symbols)
+
+
 def thread_wrap_on(tables):
     """Whether an object of the link defines THREAD_ENTRY, so that THREAD_WRAP is wrapped. tables: {object: its symbols}."""
-    return any(n == THREAD_ENTRY and t in STRONG_TYPES for syms in tables.values() for n, t, size in syms)
+    return defines_symbol(tables, THREAD_ENTRY)
 
 
 def thread_library_on(tables):
     """Whether an object of the link defines THREAD_WRAP itself, which the program then exports for the libraries' starts."""
-    return any(n == THREAD_WRAP and t in STRONG_TYPES for syms in tables.values() for n, t, size in syms)
+    return defines_symbol(tables, THREAD_WRAP)
 
 
 def image_exports(image, name):
@@ -166,23 +183,22 @@ def thread_census(pid, table=None):
                     rows[tid] = what
         except (OSError, ValueError, OverflowError, struct.error):
             taken, rows = None, {}
-    threads = {}
-    try:
-        tids = sorted(int(t) for t in os.listdir("/proc/%d/task" % pid))
-    except (OSError, ValueError):
-        tids = []
+
     def faults_blocked(tid):
         try:
-            status = open("/proc/%d/task/%d/status" % (pid, tid)).read()
+            with open("/proc/%d/task/%d/status" % (pid, tid)) as f:
+                status = f.read()
         except OSError:
             return None
         m = re.search(r"^SigBlk:\s*([0-9a-fA-F]+)", status, re.M)
         mask = int(m.group(1), 16) if m else 0
         return set(n for n, _ in CENSUS_FAULT_SIGNALS if mask >> (n - 1) & 1)
 
-    for tid in tids:
+    threads = {}
+    for tid in thread_ids(pid):
         try:
-            name = open("/proc/%d/task/%d/comm" % (pid, tid)).read().strip()
+            with open("/proc/%d/task/%d/comm" % (pid, tid)) as f:
+                name = f.read().strip()
         except OSError:
             continue
         first = faults_blocked(tid)
@@ -204,6 +220,11 @@ def thread_census(pid, table=None):
         t["passing"] = [n for n, _ in CENSUS_FAULT_SIGNALS if n in seen and n not in t["blocked"]]
         t["blocked"] = [n for n, _ in CENSUS_FAULT_SIGNALS if n in t["blocked"]]
     return {"pid": pid, "threads": threads, "taken": taken, "read": len(rows)}
+
+
+def startup_signals(what):
+    """Name the fault signals blocked when the thread started, in table order."""
+    return ", ".join(name for i, (_, name) in enumerate(CENSUS_FAULT_SIGNALS) if what & (THREAD_BLOCKED << i))
 
 
 def census_thread_words(census, tid):
@@ -230,8 +251,7 @@ def census_thread_words(census, tid):
             else "the port's code's"
         stack = "the runtime's alternate stack" if what & THREAD_GIVEN else "no alternate stack"
     if what is not None and what & THREAD_OPENED:
-        blocked += " (started blocking %s; its beginning let them in)" % ", ".join(
-            w for i, (n, w) in enumerate(CENSUS_FAULT_SIGNALS) if what & THREAD_BLOCKED << i)
+        blocked += " (started blocking %s; its beginning let them in)" % startup_signals(what)
     return "%s, named %s; %s; %s" % (whose, t["name"] or "(none)", stack, blocked)
 
 
@@ -269,8 +289,7 @@ def census_summary(census):
             parts.append("%d %s, %d with the runtime's alternate stack%s" % (
                 n, words[k], given, ", %d blocking a fault signal" % blocked if blocked else ""))
     opened = [t["what"] for t in threads.values() if t["what"] is not None and t["what"] & THREAD_OPENED]
-    shapes = collections.Counter(", ".join(w for i, (n, w) in enumerate(CENSUS_FAULT_SIGNALS)
-                                           if what & THREAD_BLOCKED << i) for what in opened)
+    shapes = collections.Counter(startup_signals(what) for what in opened)
     taken = census.get("taken")
     passing = sum(1 for t in threads.values() if t.get("passing"))
     return "%d threads at the time limit: %s; %d started with a fault signal blocked and let in at their " \
@@ -316,11 +335,10 @@ def stop_and_snapshot(pid, snap):
         return snap
     try:
         stand_still(pid)
-        again = dict((t[0], t) for t in thread_snapshot(pid))
+        again = {t[0]: t for t in thread_snapshot(pid) if t[2] is not None}
     finally:
         try:
             os.kill(pid, signal.SIGCONT)
         except OSError:
             pass
-    return [again.get(t[0], t) if t[2] is None and again.get(t[0], (0, 0, None))[2] is not None else t
-            for t in snap]
+    return [again.get(t[0], t) if t[2] is None else t for t in snap]

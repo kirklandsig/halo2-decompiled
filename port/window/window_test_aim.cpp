@@ -2,8 +2,10 @@
    mode: the made-up records of one player, and mouse_look.cpp at work on
    them. The rules for the scripts are the game's own
    (player_control_update_action_flags, linked from
-   src/player_control_view.cpp). */
+   src/player_control_view.cpp). A phone's tilt is made up too, since the
+   runtime of a PC has none. */
 
+#define port_gamepad_tilt aim_test_tilt
 #include "mouse_look.cpp"
 
 static s_player_datum g_test_player;
@@ -13,16 +15,18 @@ static s_game_time_globals g_test_time;
 static real g_test_magnification;
 static bool g_test_flies;
 /* the player's unit and the tag with the players' rules, as far as they are read */
-static struct { byte unknown00[8]; byte *record; } g_test_object_header;
+static s_object_header_datum g_test_object_header;
 static s_record_pool g_test_objects;
-static byte g_test_unit[0x2e8], g_test_globals[0x138], g_test_player_globals[0x80];
+static s_unit_record g_test_unit;
+static s_tag_header_globals g_test_globals;
+static s_mouse_look_player_rules g_test_player_rules;
 
 s_record_pool *g_player_records = &g_test_pool;
 s_player_control_globals_view *g_player_control_globals = &g_test_control;
 s_game_time_globals *g_game_time_globals = &g_test_time;
-byte g_input_gamepad_globals[0x1bc];
+byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
 s_record_pool *g_object_headers = &g_test_objects;
-s_tag_header_globals *g_globals_tag = (s_tag_header_globals *)g_test_globals;
+s_tag_header_globals *g_globals_tag = &g_test_globals;
 
 real unit_zoom_level_scale(long unit_index, short zoom_level)
 {
@@ -37,8 +41,8 @@ bool input_is_using_flight_controls(long gamepad_index)
 /* how stunned the player is, 0 to 1, and how much of the turn that takes at most */
 void aim_test_stun(real amount, real most)
 {
-	*(real *)(g_test_unit + 0x2e4) = amount;
-	*(real *)(g_test_player_globals + 0x7c) = most;
+	g_test_unit.stun_strength = amount;
+	g_test_player_rules.turn_slowdown = most;
 }
 
 /* the player of this gamepad, who may turn freely: a game that runs, no
@@ -54,9 +58,9 @@ void aim_test_player(long port)
 	g_test_time.active = true;
 	memset(g_input_gamepad_globals, 0, sizeof(g_input_gamepad_globals));
 	g_test_flies = false;
-	g_test_object_header.record = g_test_unit;
+	g_test_object_header.object = &g_test_unit;
 	g_test_objects.data = (byte *)&g_test_object_header;
-	*(byte **)(g_test_globals + 0x134) = g_test_player_globals;
+	g_test_globals.player_information = (byte *)&g_test_player_rules;
 	aim_test_stun(0, 0);
 }
 
@@ -72,7 +76,36 @@ void aim_test_zoom(real magnification)
 	g_test_magnification = magnification;
 }
 
-/* or a player of another PC */
+/* The turn of a phone that comes with the next picture, in radians, and whether the last picture was asked for while the
+   player was zoomed in. */
+static real g_test_tilt_right, g_test_tilt_down;
+static bool g_test_tilt_zoomed;
+
+/* Turns the phone by these angles before the next picture. */
+void aim_test_phone(real right, real down)
+{
+	g_test_tilt_right = right;
+	g_test_tilt_down = down;
+}
+
+/* Whether the game asked for the last picture's turn as that of a player who is zoomed in. */
+bool aim_test_phone_zoomed()
+{
+	return g_test_tilt_zoomed;
+}
+
+/* Stands in for port_gamepad_tilt: gives the phone's turn to the first gamepad's player, once. */
+int aim_test_tilt(int port, int may_turn, int zoomed, float *right, float *down)
+{
+	bool turns = port == 0 && may_turn && (g_test_tilt_right != 0 || g_test_tilt_down != 0);
+	*right = turns ? g_test_tilt_right : 0;
+	*down = turns ? g_test_tilt_down : 0;
+	g_test_tilt_right = g_test_tilt_down = 0;
+	g_test_tilt_zoomed = zoomed != 0;
+	return turns;
+}
+
+/* Marks the test player as a player on another PC by setting the local user index to NONE. */
 void aim_test_far_player()
 {
 	g_test_player.user_index = NONE;
@@ -86,8 +119,9 @@ void aim_test_pause(bool paused)
 /* the player's own setting: up and down turned round always, or in flight */
 void aim_test_invert(long port, bool always, bool in_flight, bool flies)
 {
-	g_input_gamepad_globals[port * 0x1c + 0x1a] = always;
-	g_input_gamepad_globals[port * 0x1c + 0x1b] = in_flight;
+	s_player_gamepad_storage *gamepads = (s_player_gamepad_storage *)g_input_gamepad_globals;
+	gamepads->preferences[port].is_look_inverted = always;
+	gamepads->preferences[port].is_flight_look_inverted = in_flight;
 	g_test_flies = flies;
 }
 

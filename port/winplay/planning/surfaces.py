@@ -15,6 +15,7 @@ SIGHT_ENDS = (0.05, 0.25)       # distances to trim from the eye and target ends
 # Follow the object definition to its model. Search the first SHAPE_IN bytes for SHAPE_GROUP
 # followed by the collision model's handle. Read the first look of each region.
 # Each mesh names the node whose matrix places it in the world (see carriers.py).
+TAG_ENTRY_BYTES, TAG_DEFINITION_AT = 16, 8   # entry size and offset of its definition pointer
 SHAPE_GROUP, SHAPE_IN = 0x636f6c6c, 0x100
 SHAPE_REGIONS, SHAPE_REGION, SHAPE_LOOKS, SHAPE_MESHES, SHAPE_MESH, SHAPE_POLYGONS = 0x1c, 0xc, 4, 4, 0x44, 4
 SHAPE_MOST = 256
@@ -129,6 +130,11 @@ class Surfaces:
         self.key, self.lots = key, [(p, m, bounds(p, m)) for p, m in lots if p]
         return None
 
+    def definition_address(self, tags, handle):
+        """Read the definition pointer for a handle whose low half indexes the tag table."""
+        index = handle & 0xffff
+        return self.memory.word(tags + TAG_ENTRY_BYTES * index + TAG_DEFINITION_AT)
+
     def shape(self, data, tags):
         """The collision meshes of the object whose definition's data is at DATA: [(node, polygons, their surfaces in the
         node's frame)]."""
@@ -139,7 +145,7 @@ class Surfaces:
             return max(0, min(count, SHAPE_MOST)) if first else 0, first
 
         def tag(handle):
-            return memory.word(tags + 16 * (handle & 0xffff) + 8) if handle not in (0, 0xffffffff) else 0
+            return self.definition_address(tags, handle) if handle not in (0, 0xffffffff) else 0
         model = tag(memory.word(data + CARRIER_MODEL))
         head, got = memory.bytes(model, SHAPE_IN) if model else None, []
         words = struct.unpack("<%dI" % (SHAPE_IN // 4), head) if head else ()
@@ -162,7 +168,7 @@ class Surfaces:
         surfaces in the node's frame)]."""
         memory, (obj, tags) = self.memory, on
         handle = memory.word(obj)
-        data = memory.word(tags + 16 * (handle & 0xffff) + 8) if handle else 0
+        data = self.definition_address(tags, handle) if handle else 0
         if not data:
             return []
         if data not in self.shapes:
@@ -201,7 +207,8 @@ class Surfaces:
         return self.near
 
     def sees(self, req):
-        """Which of the places AT can be seen from the EYE. Only nearby level surfaces are tested."""
+        """Return which points in AT are visible from EYE.
+        Test nearby level surfaces and the moving objects listed in ON."""
         why = self.level()
         if why is not None:
             return {"id": req.get("id"), "sees": None, "why": why}

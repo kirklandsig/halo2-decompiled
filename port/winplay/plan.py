@@ -37,6 +37,10 @@ A third request asks what can be seen from a place:
 The reply gives "id" and one boolean in "sees" per target, in order. A clear line of sight gives true.
 If the level mesh is unavailable, "sees" is null and "why" gives the reason.
 
+If the planner raises an exception on any request, the reply gives "id", "way" set to null,
+"whole" set to false and the error in "why". This reply has no "sees" field.
+The planner discards its state and continues with the next request.
+
 The level mesh excludes doors and other machines. Any request can add object surfaces with
 "on" [object address, definition table address] or a list of such pairs.
 The planner uses the object's node positions for both routes and sight lines."""
@@ -51,6 +55,7 @@ PORT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PORT not in sys.path:
     sys.path.append(PORT)
 
+from winplay.memory import read_exact  # noqa: E402
 from winplay.paths import load_script  # noqa: E402
 from winplay.planning.search import Planner  # noqa: E402
 from winplay.planning.way_check import check_file  # noqa: E402
@@ -66,12 +71,7 @@ class Memory:
         self.symbols = dict((n, a + moved) for n, a in symbols.items())
 
     def bytes(self, address, size):
-        try:
-            self.file.seek(address)
-            data = self.file.read(size)
-        except (OSError, ValueError, OverflowError):
-            return None
-        return data if len(data) == size else None
+        return read_exact(self.file, address, size)
 
     def get(self, address, form):
         data = self.bytes(address, struct.calcsize(form))

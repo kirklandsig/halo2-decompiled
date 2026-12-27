@@ -20,6 +20,8 @@ MOST, REST = 450, 200
 NO_USE = 150                # ticks without harm, the shield at least 0.8, after which a fight may be left
 # ticks a target counts as seeing the unit after it last did, and ticks a new one is kept
 KEEP_SIGHT, KEEP_TARGET = 40, 60
+# On level three, fight the undying squads at range once either door opens this far.
+UNDYING_DOORS, DOOR_OPENING = (445, 446), 0.3
 # what one fight leaves for the next
 KEPT = ("target", "picked", "target_at", "on_it", "worked", "sight_at", "burst", "aside", "slow", "left_at",
         "rest_until", "ended")
@@ -32,9 +34,9 @@ class Fight:
     much, "dry" those since it lost anything, and "on_it" those while it stood still."""
 
     def fight(self, seconds, tick, pos, fw, stand=False):
-        """One sample of the fight, or of the choice to begin one: the walk stops, the view goes to an enemy
-        near and the trigger is held. With stand, at a retreat's end, there is no rest between two fights. True
-        while it has the sample."""
+        """Start or continue a fight for this sample. Return True if the caller should skip the other actions.
+        The unit stops walking, aims at a nearby enemy and fires when it can. At the end of a retreat,
+        stand lets the unit start another fight without resting."""
         s = self.s
         if not self.o["fight"] or s.get("team") is None:
             return False
@@ -85,9 +87,9 @@ class Fight:
         return math.dist(a.place, self.s.get("left_alone", {}).get(a.record, (1e9, 0.0, 0.0))) <= 0.5
 
     def fight_with(self, tick, pos, f):
-        """The enemies a fight would be with, nearest first (those that see the unit before the others, unless one is at
-        arm's length), and those of them that see it, both as (distance, actor); and how many are passed over, a wall
-        between them and the unit."""
+        """Return the possible targets, those that see the unit, and the number excluded by the sight test.
+        Both lists contain (distance, actor) pairs in order of distance. In the first list, enemies that see
+        the unit come first unless an enemy is within arm's reach. A wall often explains a loss of sight."""
         s, goal, arm = self.s, self.goal, self.o["step_away"]
         reach, high = FAR if self.early() else self.o["fight_range"], levels.HIGH.get(goal, 3.0)
         if goal == "aboard5":
@@ -102,7 +104,7 @@ class Fight:
         ambush = self.ambush(pos)
         hidden = [x for x in foes if not (ambush and x.away <= AMBUSH_REACH) and self.hidden(x.actor, x.away, tick)]
         no_use = tuple(levels.ARMOURED.get(goal, ()))
-        if goal in level3.UNDYING and not any((self.device(n) or 0.0) >= 0.3 for n in (445, 446)):
+        if goal in level3.UNDYING and not any((self.device(n) or 0.0) >= DOOR_OPENING for n in UNDYING_DOORS):
             no_use += tuple(level3.UNDYING_SQUADS)
         foes = [x for x in foes if x not in hidden and (x.away <= arm or x.actor.squad not in no_use)]
         if goal in levels.DASH:
@@ -115,7 +117,9 @@ class Fight:
         return foes, seeing, len(hidden)
 
     def target(self, tick, f, foes, seeing, near):
-        """The enemy that is aimed at, as a Near: the last one, unless another is much nearer."""
+        """Choose a target and return (distance, actor). Keep the previous target if it still qualifies and
+        is close enough to the first choice. On the fifth level's platform, a wounded enemy nearby can
+        take priority beyond arm's reach."""
         s, arm, (first_away, _) = self.s, self.o["step_away"], foes[0]
         d, a = foes[0]
         for far, foe in seeing if seeing and first_away > arm else foes:
@@ -175,7 +179,8 @@ class Fight:
         return tick - hit_at <= 150 or first_away <= near or len(seeing) >= CROWD
 
     def begin_fight(self, seconds, tick, pos, f, foes):
-        """The walk's steps not made yet are dropped."""
+        """Start a fight and return its state. Keep the fields in KEPT from the previous fight.
+        Release the controls and cancel the remaining steps of the walk."""
         s = self.s
         f = s["fight"] = dict({k: f[k] for k in KEPT if k in f}, on=True, since=tick, bursts=0, pushes=0, none=0,
                               at_it=0, blows=0, steps=0, dodges=0, foes0=len(self.foes()))
@@ -188,7 +193,8 @@ class Fight:
         return f
 
     def fight_done(self, tick, f, foes, near):
-        """Why the fight ends now, or None. One that takes of its target lasts up to three times as long."""
+        """Return the reason to end the fight now, or None to continue.
+        The time limit triples if enemies remain and the unit has damaged a target within 120 ticks."""
         s, long, first_away = self.s, tick - f["since"], foes[0].away if foes else 1e9
         good = bool(foes) and tick - f.get("harm_at", -10000) <= 120
         if long > MOST * (3 if good else 1):

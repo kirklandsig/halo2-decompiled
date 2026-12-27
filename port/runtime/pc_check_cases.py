@@ -1,5 +1,9 @@
-"""port/runtime/pc_check_cases.py: the cases of pc_check_test.py, and the
-lines check-pc.exe must say in them and in a run without a fault."""
+"""port/runtime/pc_check_cases.py defines the cases that pc_check_test.py runs
+and the messages it expects from check-pc.exe.
+
+Start with GOOD for the messages that normally pass. Each entry in CASES
+says what to change, which messages to expect and which of GOOD to leave out.
+"""
 
 # the stand-ins' names: the gamepad library, the films' decoder under the names of its two files, and the file that sits in the
 # graphics memory's place
@@ -77,11 +81,17 @@ LOG_KEYS = "port window: map: \"lefttriger:f\" is left out: the part before the 
 LOG_KEYS_FILE = "port window: map: the file C:\\Users\\@USER@\\keys.txt cannot be read, so its keys do not count.\n"
 LOG_FAULT = "port windows: crash: exception 0xc0000005 at 0x00401000 in C:\\Users\\@USER@\n"
 
-# the cases: name, what is put in (settings, "folder": what is done to the
-# made folders, "data": the folder given), the lines that must come with
-# "DID NOT PASS" (or another label before a colon), and GOOD's lines that
-# must not come. What does not meet is put into one run together: each has
-# a line of its own that must come
+CARD_NAME_OMITTED = "to know:Vulkan offers a graphics card: (its name is left out)."
+
+# Each case gives a name, changes to the test setup, expected messages and
+# the keys of GOOD whose passing messages must be absent.
+# The setup includes settings, changes to the test folders ("folder") and
+# the folder given to the check ("data").
+# Each expected message is part of a "DID NOT PASS" line unless a label
+# before a colon says otherwise. "spared" gives the exact list of by-hand.txt
+# item numbers the report says to skip. The runner adds item 17 on a PC
+# with one display.
+# Independent changes share a run when each has its own expected message.
 CASES = [
     ("as it is", {}, ["not checked:No game was played from this folder yet."], []),
     ("a PC in order, after a good game", {"build": ("test build 5", "test build 5"), "settings": IN_ORDER, "log": LOG_START + LOG_CARD, "window": "open: 640 x 480\n",
@@ -316,13 +326,13 @@ CASES = [
     ("a graphics driver that does not come back", {"PORT_PC_CHECK_CARD": "hang", "PORT_PC_CHECK_SECONDS": "25"},
      ["This part did not come back in 25 s"], ["card"]),
     ("a card named after the user", {"PORT_PC_CHECK_CARD": "Card of @USER@"},
-     ["to know:Vulkan offers a graphics card: (its name is left out)."], []),
+     [CARD_NAME_OMITTED], []),
     ("a card named after the computer", {"PORT_PC_CHECK_CARD": "@COMPUTER@ card"},
-     ["to know:Vulkan offers a graphics card: (its name is left out)."], []),
+     [CARD_NAME_OMITTED], []),
     ("a card with an address in its name", {"PORT_PC_CHECK_CARD": "Card at 192.0.2.7"},
-     ["to know:Vulkan offers a graphics card: (its name is left out)."], []),
+     [CARD_NAME_OMITTED], []),
     ("a card with a folder in its name", {"PORT_PC_CHECK_CARD": "Card C:\\Players\\somebody"},
-     ["to know:Vulkan offers a graphics card: (its name is left out)."], []),
+     [CARD_NAME_OMITTED], []),
     ("no gamepad library", {"HALO2_PORT_GAMEPAD_LIBRARY": "port_no_such_library.dll"},
      ["Windows's gamepad library is not here"], ["pad"]),
     ("no gamepad", {"PORT_PC_CHECK_PC": "pad-none"}, ["not checked:No gamepad is plugged in or switched on."], ["pad"]),

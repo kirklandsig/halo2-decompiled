@@ -1,6 +1,7 @@
 /* Infer how a console function receives arguments and returns a float.
    Try register and stack assignments against the port's results. Keep the
-   highest-scoring assignment and the score of the runner-up.
+   highest-scoring assignment and the score of the runner-up. The search stops
+   once both of these scores are perfect.
    Part of test.c. */
 
 enum { TRIES = 600, FIRST_MISSES = 6, TRIES_PER_MISS = 6 };
@@ -14,10 +15,10 @@ static int both_nan(unsigned a, unsigned b)
 }
 
 /* Accept zero and plausible float exponents for the approximate comparison in near_word. */
-static int is_number(unsigned a)
+static int has_plausible_float_exponent_or_zero(unsigned a)
 {
-	const unsigned size = a >> 23 & 0xff;
-	return !(a << 1) || (size > 60 && size < 190);
+	const unsigned exponent = a >> 23 & 0xff;
+	return !(a << 1) || (exponent > 60 && exponent < 190);
 }
 
 static int near_word(unsigned a, unsigned b)
@@ -25,7 +26,8 @@ static int near_word(unsigned a, unsigned b)
 	float x, y;
 	memcpy(&x, &a, 4);
 	memcpy(&y, &b, 4);
-	return is_number(a) && is_number(b) && fabsf(x - y) <= 1e-3f * (fabsf(x) + fabsf(y)) + 1e-4f;
+	return has_plausible_float_exponent_or_zero(a) && has_plausible_float_exponent_or_zero(b) &&
+		fabsf(x - y) <= 1e-3f * (fabsf(x) + fabsf(y)) + 1e-4f;
 }
 
 static int show; /* so many differences are still to be told */
@@ -50,13 +52,13 @@ static int compare(struct function const *f, struct way const *console, struct t
 	int i, worst = SAME;
 	if (!run(f, NULL, input, &a))
 		return NO_INPUT;
-	memcpy(&ours, left, trial_size());
+	memcpy(&ours, working_trial, trial_size());
 	if (!run(f, console, input, &b))
 		return NO_ANSWER;
 	*kinds = a;
 	for (i = -1; i < words; i++)
 	{
-		const unsigned x = i < 0 ? a : ours.words[i], y = i < 0 ? b : left->words[i];
+		const unsigned x = i < 0 ? a : ours.words[i], y = i < 0 ? b : working_trial->words[i];
 		if (i >= 0 && x != input->words[i])
 			*kinds = *kinds * 31 + x;
 		/* Two NaNs count as equal in memory or in a float result. An integer result
@@ -97,16 +99,17 @@ static void score(struct function const *f, struct trial const *tests, struct wa
 			variety += i && kinds != last;
 			last = kinds;
 		}
+		const int candidate_score = equal * 2 - far;
 		if (i < TRIES)
 			continue;
-		if (equal * 2 - far <= best.score)
+		if (candidate_score <= best.score)
 		{
-			if (equal * 2 - far > best.next)
-				best.next = equal * 2 - far;
+			if (candidate_score > best.next)
+				best.next = candidate_score;
 			continue;
 		}
 		best.next = best.score;
-		best.score = equal * 2 - far;
+		best.score = candidate_score;
 		best.variety = variety;
 		best.far = far;
 		best.way = *console;
@@ -117,8 +120,8 @@ static void score(struct function const *f, struct trial const *tests, struct wa
    cannot tell this from the same argument on the stack. */
 static int leaves_out_the_end(struct way const *way, int count)
 {
-	while (count && way->where[count - 1] != 'S')
-		if (way->where[--count] == 'N')
+	while (count && way->where[count - 1] != STACK_ARGUMENT)
+		if (way->where[--count] == LEFT_OUT)
 			return 1;
 	return 0;
 }
@@ -137,7 +140,9 @@ static void try_ways(struct search const *s, struct way *console, int i, unsigne
 {
 	struct function const *f = s->f;
 	const char kind = f->arguments[i];
-	const int first = kind == 'f' ? 8 : 0, count = kind == 'f' ? VECTORS : REGISTERS;
+	enum { FIRST_VECTOR_BIT = 8 };
+	const int first = kind == 'f' ? FIRST_VECTOR_BIT : 0;
+	const int count = kind == 'f' ? VECTOR_REGISTERS : REGISTERS;
 	int r;
 	if (best.next == 2 * TRIES)
 		return;
@@ -150,24 +155,25 @@ static void try_ways(struct search const *s, struct way *console, int i, unsigne
 	}
 	if (on_stack < f->on_stack || f->convention == 'A')
 	{
-		console->where[i] = 'S';
+		console->where[i] = STACK_ARGUMENT;
 		try_ways(s, console, i + 1, taken, on_stack + 1, spare);
 	}
 	for (r = 0; r < count; r++)
 		if ((s->free & ~taken) >> (first + r) & 1)
 		{
-			console->where[i] = kind == 'f' ? 'X' + r : r;
+			console->where[i] = kind == 'f' ? FIRST_VECTOR_REGISTER + r : r;
 			try_ways(s, console, i + 1, taken | 1u << (first + r), on_stack, spare);
 		}
 	if (spare > 0)
 	{
-		console->where[i] = 'N';
+		console->where[i] = LEFT_OUT;
 		try_ways(s, console, i + 1, taken, on_stack, spare - 1);
 	}
 }
 
-/* Finds the way that the console's function is called: first with the registers that its code reads, then, if none of
-   those ways fits, with any. */
+/* Try calling conventions on the same set of inputs and record the best score in best: first with the
+   registers that the function's code reads, then, if none of those ways fits, with any.
+   The caller checks for a positive score. is_doubtful in test.c compares it with the runner-up's. */
 static void find_way(struct function const *f)
 {
 	struct way console = {{0}, 0};

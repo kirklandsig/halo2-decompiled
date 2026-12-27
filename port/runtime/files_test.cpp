@@ -1,16 +1,19 @@
-/* port/runtime/files_test.cpp: tests of the file, directory, attribute,
-   free-space and search calls through the game's declarations, with the
-   results and error values the game's callers test (files.cpp,
-   file_search.cpp, async_file_tasks.cpp, saved_game_file_tasks.cpp,
-   saved_game_storage_blocks.cpp). test.py runs it with HALO2_PORT_ROOT set to a folder
-   that holds the three files of y/times, whose times it set, and its
-   mark. The test writes on d: too, so it starts only in a marked
-   folder (test_root.h). */
+/* port/runtime/files_test.cpp: Tests the file, directory, attribute,
+   free-space and search calls through the game's declarations.
+   It checks the results and errors the game uses in files.cpp,
+   file_search.cpp, async_file_tasks.cpp, saved_game_file_tasks.cpp
+   and saved_game_storage_blocks.cpp.
+
+   Start at main for the order of the tests. map_copies_test.cpp tests
+   what is different about the game's copies of the maps.
+
+   test.py sets HALO2_PORT_ROOT to a folder that holds its mark and
+   three files in y/times whose timestamps it sets. The test writes
+   on d: too, so it starts only in a marked folder (test_root.h). */
 
 #include "test.h"
 #include "test_root.h"
 #include "host_paths.h"
-#include "host_waits.h"
 
 /* the host's own calls, to look at where the console paths landed
    (setenv is test.h's) */
@@ -61,116 +64,17 @@ static bool host_same_path(const char *a, const char *b)
 }
 #endif
 
-/* the host's flush, counted, and made to fail when asked (the linker puts it
-   in the runtime's way). The runtime calls it on two threads */
-static volatile LONG g_flushes, g_flushes_here, g_flushes_done; /* all, those on the game's own thread, successful simulated flushes */
-static volatile bool g_fail_flush;
-static volatile int g_flush_ms = -1; /* what a flush takes, in place of the host's own */
-static volatile bool g_flush_held;   /* and one beside the game that takes until this is taken back, */
-static volatile bool g_held_fails;   /* and then fails */
-static volatile LONG g_written, g_on_disk; /* megabytes: written, and written before a flush that is done began */
-static DWORD g_game_thread;
-enum { HOST_FAILS = 5 }; /* EIO on both */
-#ifdef __ELF__
-#define HOST_WRITE(prefix) prefix##write
-#define HOST_FLUSH(prefix) prefix##fsync
-static void host_fails() { *__errno_location() = HOST_FAILS; }
-#else
-#define HOST_WRITE(prefix) prefix##_write
-#define HOST_FLUSH(prefix) prefix##_commit
-extern "C" unsigned long *__cdecl __doserrno(void);
-static void host_fails()
-{
-	*_errno() = HOST_FAILS;
-	*__doserrno() = 0;
-}
-#endif
-#ifdef PORT_ARM64_32
-typedef long long host_write_result;
-#else
-typedef int host_write_result;
-#endif
-static bool g_fail_write;
-extern "C" host_write_result __cdecl HOST_WRITE(__real_)(int file, const void *bytes, unsigned int size);
-extern "C" host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsigned int size)
-{
-	if (!g_fail_write)
-		return HOST_WRITE(__real_)(file, bytes, size);
-	host_fails();
-	return -1;
-}
-
-extern "C" int __cdecl HOST_FLUSH(__real_)(int file);
-extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
-{
-	const LONG covers = g_written;
-	_InterlockedIncrement(&g_flushes);
-	const bool beside = GetCurrentThreadId() != g_game_thread;
-	if (!beside)
-		_InterlockedIncrement(&g_flushes_here);
-	if (!g_fail_flush && g_flush_ms >= 0)
-	{
-		if (g_flush_ms)
-			Sleep(g_flush_ms);
-		while (beside && g_flush_held)
-			Sleep(1);
-		if (beside && g_held_fails)
-		{
-			g_held_fails = false;
-			host_fails();
-			return -1;
-		}
-		if (covers > g_on_disk)
-			g_on_disk = covers;
-		_InterlockedIncrement(&g_flushes_done);
-		return 0;
-	}
-	if (!g_fail_flush)
-		return HOST_FLUSH(__real_)(file);
-#ifdef __ELF__
-	host_fails();
-#else
-	/* A flush denied by Windows comes back as a bad handle. */
-	*_errno() = 9;
-	*__doserrno() = 5;
-#endif
-	return -1;
-}
-
-/* the calendar's clock is an hour ahead if read during the write, and right
-   from then on: a wait by that clock would run an hour longer */
-static bool g_clock_set_back;
-#ifdef PORT_ARM64_32
-#define HOST_CLOCK(prefix) prefix##clock_gettime
-#elif defined(__ELF__)
-#define HOST_CLOCK(prefix) prefix##__clock_gettime64
-#else
-#define HOST_CLOCK(prefix) prefix##port_host_clock_gettime
-#endif
-extern "C" int __cdecl HOST_CLOCK(__real_)(int clock, long *time);
-extern "C" int __cdecl HOST_CLOCK(__wrap_)(int clock, long *time)
-{
-	enum { CALENDAR = 0 }; /* CLOCK_REALTIME on both */
-	const int result = HOST_CLOCK(__real_)(clock, time);
-	if (g_clock_set_back && clock == CALENDAR)
-	{
-		time[0] += 3600; /* its seconds */
-		g_clock_set_back = false;
-	}
-	return result;
-}
-
 /* how often the runtime listed a folder */
 static int g_listings;
 #ifdef __ELF__
-enum { HOST_DENIED = 13 }; /* EACCES */
+enum { HOST_FAILS = 5, HOST_DENIED = 13 }; /* EIO, EACCES */
 static int g_list_error;
 extern "C" void *__cdecl __real_readdir64(void *directory);
 extern "C" void *__cdecl __wrap_readdir64(void *directory)
 {
 	if (g_list_error == HOST_FAILS)
 	{
-		host_fails();
+		*__errno_location() = g_list_error;
 		return NULL;
 	}
 	return __real_readdir64(directory);
@@ -191,50 +95,6 @@ extern "C" void *__cdecl HOST_LIST(__wrap_)(const char *folder)
 	}
 #endif
 	return HOST_LIST(__real_)(folder);
-}
-
-/* a disk that writes the room of a longer length out, as a memory stick's
-   file system does (the linker puts these in the runtime's way too), and the
-   longest length a file was given */
-static bool g_fills_room;
-static long long g_longest_length;
-#ifdef __ELF__
-extern "C" int __cdecl fallocate64(int file, int mode, long long offset, long long size);
-extern "C" int __cdecl __real_ftruncate64(int file, long long size);
-extern "C" int __cdecl __wrap_ftruncate64(int file, long long size)
-{
-	const int result = __real_ftruncate64(file, size);
-	if (size > g_longest_length)
-		g_longest_length = size;
-	if (g_fills_room && !result && size)
-		fallocate64(file, 0, 0, size);
-	return result;
-}
-#else
-static bool g_little_room; /* less than all copies of the maps may take */
-extern "C" int __cdecl __wrap_port_host_disk_fills_room(int)
-{
-	return g_fills_room;
-}
-extern "C" int __cdecl __wrap_port_copies_fit(void)
-{
-	return !g_little_room;
-}
-extern "C" int __cdecl __real_port_host_ftruncate(int file, long long size);
-extern "C" int __cdecl __wrap_port_host_ftruncate(int file, long long size)
-{
-	if (size > g_longest_length)
-		g_longest_length = size;
-	return __real_port_host_ftruncate(file, size);
-}
-#endif
-
-/* lets the held flush go on, three tenths of a second later */
-static DWORD WINAPI disk_goes_on(void *)
-{
-	Sleep(300);
-	g_flush_held = false;
-	return 0;
 }
 
 #ifndef __ELF__
@@ -321,134 +181,15 @@ static void disks_and_folders()
 	TEST_CHECK("port_make_folders", "a folder in a new folder, named as the host names it", access(made, 0) == 0);
 }
 
-static HANDLE create(const char *path, DWORD access_mode, DWORD disposition, DWORD flags)
-{
-	return CreateFileA(path, access_mode, 0, NULL, disposition, flags, NULL);
-}
-
-static bool bytes_are(const char *bytes, long count, char value)
-{
-	while (count > 0 && *bytes == value)
-	{
-		bytes++;
-		count--;
-	}
-	return count == 0;
-}
-
-static bool sized(HANDLE file, DWORD length)
-{
-	return SetFilePointer(file, (LONG)length, NULL, FILE_BEGIN) == length && SetEndOfFile(file);
-}
-
-/* The file of a map's copy, as the game opens it (cache_files_open_slots,
-   cache_file_reads.cpp): its whole length first, then as many bytes as a map
-   has, its header last. */
-enum { WHOLE = 0x5000000, MAP = 0x180000, HEADER = 0x800 };
-static const char g_copy[] = "n:\\cache003.map";
-static char g_page[0x1000]; /* what is read back of it */
-
-static HANDLE open_unbuffered(const char *name)
-{
-	return create(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
-}
-
-/* reads ASKED bytes from POSITION on into g_page, which held 'k' before: whether COUNT of them came */
-static bool page_at(HANDLE file, DWORD position, DWORD asked, DWORD count)
-{
-	DWORD done = 0;
-	test_fill(g_page, 'k', sizeof(g_page));
-	return SetFilePointer(file, (LONG)position, NULL, FILE_BEGIN) == position && ReadFile(file, g_page, asked, &done, NULL) && done == count;
-}
-
-/* on a disk that writes empty room out, as a stick does, only what was written goes to it */
-static void copy_on_a_stick()
-{
-	static char piece[0x80000];
-	static const long header[3] = {0x68656164, 8, HEADER + MAP};
-	DWORD count = 0;
-	g_longest_length = 0;
-	HANDLE file = open_unbuffered(g_copy);
-	bool good = GetFileSize(file, NULL) == 0 && sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE;
-	TEST_CHECK("SetEndOfFile", "a map's copy on a disk that writes empty room out: it has the length, and the disk is not given it",
-		good && g_longest_length <= 0x200000);
-	test_fill(piece, 'm', sizeof(piece));
-	SetFilePointer(file, 0, NULL, FILE_BEGIN);
-	WriteFile(file, piece, HEADER, &count, NULL);
-	good = page_at(file, 0, 0x1000, 0x1000) && bytes_are(g_page, HEADER, 'm') && bytes_are(g_page + HEADER, 0x800, 0) &&
-		SetFilePointer(file, 0, NULL, 1) == 0x1000;
-	TEST_CHECK("ReadFile", "there, across what was written: zeros after it, and the position goes on", good);
-	good = page_at(file, WHOLE - 0x10, 0x20, 0x10) && bytes_are(g_page, 0x10, 0) && bytes_are(g_page + 0x10, 0x10, 'k') &&
-		ReadFile(file, g_page, 0x20, &count, NULL) && count == 0;
-	TEST_CHECK("ReadFile", "there, across the length the game gave: no more than that", good);
-	SetFilePointer(file, HEADER, NULL, FILE_BEGIN);
-	for (int at = 0; at < MAP; at += sizeof(piece))
-		WriteFile(file, piece, sizeof(piece), &count, NULL);
-	SetFilePointer(file, 0, NULL, FILE_BEGIN);
-	WriteFile(file, header, sizeof(header), &count, NULL);
-	CloseHandle(file);
-
-	g_longest_length = 0;
-	file = open_unbuffered(g_copy);
-	good = GetFileSize(file, NULL) == WHOLE && g_longest_length <= HEADER + MAP + 0x100000 && page_at(file, 0, HEADER, HEADER) &&
-		*(long *)g_page == header[0] && g_page[HEADER - 1] == 'm';
-	TEST_CHECK("GetFileSize", "such a copy at the next start: the whole length, and the map is in it", good);
-	CloseHandle(file);
-}
-
-/* the copy that the stick had, on another disk */
-static void copy_on_any_other_disk()
-{
-	g_longest_length = 0;
-	HANDLE file = open_unbuffered(g_copy);
-	bool good = GetFileSize(file, NULL) == WHOLE && !g_longest_length;
-	TEST_CHECK("GetFileSize", "a short copy on any other disk, where a folder was moved to: the whole length too", good);
-	good = sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE && g_longest_length == WHOLE;
-	TEST_CHECK("SetEndOfFile", "a map's copy on any other disk: it gets the whole length", good);
-#ifndef __ELF__
-	good = sized(file, HEADER + MAP);
-	g_little_room = true;
-	g_longest_length = 0;
-	good = good && sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE && !g_longest_length;
-	g_little_room = false;
-	TEST_CHECK("SetEndOfFile", "a Windows disk with too little room for all copies: it is not given the length", good);
-#endif
-	sized(file, HEADER);
-	CloseHandle(file);
-
-	file = open_unbuffered(g_copy);
-	TEST_CHECK("GetFileSize", "a copy that is shorter than its own map: its length as it is, so the game makes it anew", GetFileSize(file, NULL) == HEADER);
-	CloseHandle(file);
-	DeleteFileA(g_copy);
-}
-
-/* Tests the lengths the game sees and the disk receives for map copies and ordinary files. */
-static void copy_lengths()
-{
-	g_fills_room = true;
-	copy_on_a_stick();
-	g_fills_room = false;
-	copy_on_any_other_disk();
-
-	g_fills_room = true;
-	HANDLE file = open_unbuffered("z:\\test\\other.bin");
-	g_longest_length = 0;
-	const bool good = sized(file, WHOLE / 16) && GetFileSize(file, NULL) == WHOLE / 16 && g_longest_length == WHOLE / 16;
-	TEST_CHECK("SetEndOfFile", "any other file on a disk that writes empty room out has its length on it", good);
-	CloseHandle(file);
-	DeleteFileA("z:\\test\\other.bin");
-	g_fills_room = false;
-}
-
 /* a file of four bytes that may only be read, as one from a backup can be, and the game's open of it */
 static HANDLE open_marked(const char *name, const char *host_name)
 {
 	DWORD count;
-	HANDLE file = create(name, GENERIC_WRITE, CREATE_ALWAYS, 0);
+	HANDLE file = test_open(name, GENERIC_WRITE, CREATE_ALWAYS);
 	WriteFile(file, "kept", 4, &count, NULL);
 	CloseHandle(file);
 	chmod(host_name, 0400);
-	return open_unbuffered(name);
+	return test_open(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
 }
 
 static void marked_files()
@@ -469,12 +210,12 @@ static void marked_files()
 static void *held_by_another(const char *name, const char *host_name)
 {
 	unsigned short wide[1100];
-	CloseHandle(create(name, GENERIC_WRITE, CREATE_ALWAYS, 0));
+	CloseHandle(test_open(name, GENERIC_WRITE, CREATE_ALWAYS));
 	port_host_wide_name(host(host_name), wide, 1100);
-	return CreateFileW(wide, 0x80000000ul, 1 /* reading */, NULL, 3, 0, NULL);
+	return CreateFileW(wide, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
 }
 
-enum { HELD_FILES = 3 };
+enum { HELD_COPY = 2, HELD_FILES = 3 }; /* the map's copy among them, which the game opens unbuffered */
 
 static DWORD WINAPI let_go_later(void *held)
 {
@@ -487,15 +228,17 @@ static DWORD WINAPI let_go_later(void *held)
 static void held_files()
 {
 	/* what the game opens once, as it starts */
-	static const char *const names[HELD_FILES] = {"z:\\preferences.dat", "n:\\savegame0.bin", g_copy};
+	static const char *const names[HELD_FILES] = {"z:\\preferences.dat", "n:\\savegame0.bin", "n:\\cache003.map"};
 	void *held[HELD_FILES] = {held_by_another(names[0], "z/preferences.dat"), held_by_another(names[1], "n/savegame0.bin"),
 		held_by_another(names[2], "n/cache003.map")};
 	HANDLE thread = CreateThread(NULL, 0, let_go_later, held, 0, NULL);
-	HANDLE files[HELD_FILES] = {create(names[0], GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, 0),
-		create(names[1], GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, 0), open_unbuffered(names[2])};
+	HANDLE files[HELD_FILES];
+	for (int i = 0; i < HELD_FILES; i++)
+		files[i] = test_open(names[i], GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS,
+			i == HELD_COPY ? FILE_FLAG_NO_BUFFERING : FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("CreateFileA", "the settings that another program reads just now: opened when that is done", files[0] != INVALID_HANDLE_VALUE);
 	TEST_CHECK("CreateFileA", "a level's checkpoints", files[1] != INVALID_HANDLE_VALUE);
-	TEST_CHECK("CreateFileA", "a map's copy", files[2] != INVALID_HANDLE_VALUE);
+	TEST_CHECK("CreateFileA", "a map's copy", files[HELD_COPY] != INVALID_HANDLE_VALUE);
 	WaitForSingleObject(thread, INFINITE);
 	CloseHandle(thread);
 	for (int i = 0; i < HELD_FILES; i++)
@@ -509,7 +252,7 @@ static void held_files()
 	void *reader = held_by_another(list, "z/player_configuration_cache.dat");
 	const DWORD begun = GetTickCount();
 	TEST_CHECK("CreateFileA", "a list the game writes as it plays is not waited for",
-		create(list, GENERIC_WRITE, OPEN_ALWAYS, 0) == INVALID_HANDLE_VALUE && GetTickCount() - begun < 5000);
+		test_open(list, GENERIC_WRITE, OPEN_ALWAYS) == INVALID_HANDLE_VALUE && GetTickCount() - begun < 5000);
 	NtClose(reader);
 	DeleteFileA(list);
 }
@@ -520,7 +263,7 @@ static char g_bytes[1000], g_back[1000]; /* what the tests write, and read back 
 static void made_folders()
 {
 	/* a missing folder: path not found (file_ref_open) */
-	HANDLE file = create("z:\\test\\a.bin", GENERIC_WRITE, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL);
+	HANDLE file = test_open("z:\\test\\a.bin", GENERIC_WRITE, CREATE_ALWAYS);
 	TEST_CHECK("CreateFileA", "fails with INVALID_HANDLE_VALUE in a missing folder", file == INVALID_HANDLE_VALUE);
 	TEST_CHECK("CreateFileA", "a missing folder is ERROR_PATH_NOT_FOUND", GetLastError() == ERROR_PATH_NOT_FOUND);
 
@@ -534,7 +277,7 @@ static void made_folders()
 static void written_file()
 {
 	DWORD count;
-	HANDLE file = create("z:\\test\\a.bin", GENERIC_WRITE, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL);
+	HANDLE file = test_open("z:\\test\\a.bin", GENERIC_WRITE, CREATE_ALWAYS);
 	TEST_CHECK("CreateFileA", "CREATE_ALWAYS makes a file", file != INVALID_HANDLE_VALUE && file != NULL);
 	TEST_CHECK("WriteFile", "writes every byte", WriteFile(file, g_bytes, 1000, &count, NULL) != 0 && count == 1000);
 	DWORD high = 5;
@@ -556,13 +299,11 @@ static void written_file()
 static void read_file()
 {
 	DWORD count;
-	HANDLE file = create("z:\\test\\a.bin", GENERIC_READ, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN);
+	HANDLE file = test_open("z:\\test\\a.bin", GENERIC_READ, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN);
 	TEST_CHECK("CreateFileA", "OPEN_EXISTING opens a file", file != INVALID_HANDLE_VALUE);
 	test_fill(g_back, 0, sizeof(g_back));
-	bool same = ReadFile(file, g_back, 50, &count, NULL) != 0 && count == 50;
-	for (long i = 0; i < 50; i++)
-		same = same && g_back[i] == g_bytes[i];
-	TEST_CHECK("ReadFile", "reads what was written", same);
+	TEST_CHECK("ReadFile", "reads what was written", ReadFile(file, g_back, 50, &count, NULL) != 0 &&
+		count == 50 && memcmp(g_back, g_bytes, 50) == 0);
 	count = 12345;
 	TEST_CHECK("ReadFile", "at the end: success with a short count", ReadFile(file, g_back, 100, &count, NULL) != 0 && count == 50);
 	TEST_CHECK("ReadFile", "past the end: success with 0", ReadFile(file, g_back, 100, &count, NULL) != 0 && count == 0);
@@ -581,394 +322,29 @@ static void read_file()
 static void two_handles()
 {
 	DWORD count;
-	HANDLE writer = create("z:\\test\\shared.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS, 0);
-	HANDLE reader = create("z:\\test\\shared.bin", GENERIC_READ, OPEN_EXISTING, 0);
+	HANDLE writer = test_open("z:\\test\\shared.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
+	HANDLE reader = test_open("z:\\test\\shared.bin", GENERIC_READ, OPEN_EXISTING);
 	TEST_CHECK("CreateFileA", "opens one file twice, as two handles",
 		writer != INVALID_HANDLE_VALUE && reader != INVALID_HANDLE_VALUE && writer != reader);
 	test_fill(g_back, 0, sizeof(g_back));
-	/* method 1: from the current position (the platform layer has no name
-	   for it: the game does not use it) */
 	bool own = WriteFile(writer, g_bytes, 300, &count, NULL) && count == 300 &&
 		ReadFile(reader, g_back, 100, &count, NULL) && count == 100 &&
-		SetFilePointer(writer, 0, NULL, 1) == 300 && SetFilePointer(reader, 0, NULL, 1) == 100;
+		SetFilePointer(writer, 0, NULL, FROM_CURRENT_POSITION) == 300 &&
+		SetFilePointer(reader, 0, NULL, FROM_CURRENT_POSITION) == 100;
 	TEST_CHECK("SetFilePointer", "two handles to one file keep positions of their own", own);
-	bool same = true;
-	for (long i = 0; i < 100; i++)
-		same = same && g_back[i] == g_bytes[i];
-	TEST_CHECK("ReadFile", "reads at once, through a second handle, what the first wrote", same);
+	TEST_CHECK("ReadFile", "reads at once, through a second handle, what the first wrote", memcmp(g_back, g_bytes, 100) == 0);
 	test_fill(g_back, 0, sizeof(g_back));
 	bool again = SetFilePointer(writer, 200, NULL, FILE_BEGIN) == 200 &&
 		WriteFile(writer, g_bytes + 500, 100, &count, NULL) && count == 100 &&
 		SetFilePointer(writer, 200, NULL, FILE_BEGIN) == 200 && ReadFile(writer, g_back, 100, &count, NULL) && count == 100;
-	for (long i = 0; i < 100; i++)
-		again = again && g_back[i] == g_bytes[500 + i];
-	TEST_CHECK("ReadFile", "reads back at once, through the same handle, what it wrote over older bytes", again);
+	TEST_CHECK("ReadFile", "reads back at once, through the same handle, what it wrote over older bytes",
+		again && memcmp(g_back, g_bytes + 500, 100) == 0);
 	test_fill(g_back, 0, sizeof(g_back));
 	again = SetFilePointer(reader, 200, NULL, FILE_BEGIN) == 200 && ReadFile(reader, g_back, 100, &count, NULL) && count == 100;
-	for (long i = 0; i < 100; i++)
-		again = again && g_back[i] == g_bytes[500 + i];
-	TEST_CHECK("ReadFile", "and the second handle reads the new bytes too", again);
+	TEST_CHECK("ReadFile", "and the second handle reads the new bytes too", again && memcmp(g_back, g_bytes + 500, 100) == 0);
 	CloseHandle(reader);
 	CloseHandle(writer);
 	DeleteFileA("z:\\test\\shared.bin"); /* (searches counts the folder's files) */
-}
-
-/* a map's copy: opened unbuffered, written 1 MB at a time and flushed at
-   its end. On the console the bytes are on the disk as they are written;
-   here a thread of the runtime's flushes them 4 MB and more at a time
-   beside the game's, which reads the textures and sounds too. The write
-   that begins a flush waits for its end where the disk is quick about it.
-   On a slow disk a write waits a moment once 16 MB more are behind, and
-   for the flush only at 32. A file opened the usual way is flushed when
-   the game asks, and not before */
-
-/* a quick disk, any other file on it, a slow disk, and one that is held up for as long as the test likes */
-enum copy_disk { QUICK, OTHER, SLOW, STOPPED, DISKS };
-enum { BEGINS = 4, MOST = 32 }; /* megabytes: a flush's least, and a write's wait for its end */
-enum { WAITED = 500 };
-
-struct copy_run
-{
-	int beside, here, last, left; /* flushes beside the game's thread, on it, at the game's own flush; megabytes behind the disk after that */
-	DWORD longest;                /* milliseconds of the longest write; one of WAITED waits for the disk */
-	bool wrote;
-};
-static int g_begun_by_a_write, g_done_with_it; /* flushes on the quick disk; those that were done when the write returned */
-static unsigned char g_piece[1 << 20];
-
-static HANDLE open_copy(DWORD way)
-{
-	return create("z:\\test\\copy.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, way);
-}
-
-static bool write_copy(HANDLE file, DWORD size)
-{
-	DWORD count;
-	return WriteFile(file, g_piece, size, &count, NULL) && count == size;
-}
-
-/* the megabytes of a copy, and the game's flush at its end */
-static void fill_copy(HANDLE file, int disk, copy_run *run)
-{
-	/* (the held disk: up to the last write that may go on without it) */
-	const int pieces = disk == STOPPED ? BEGINS + MOST - 1 : 30;
-	g_flushes = g_flushes_here = g_flushes_done = g_written = g_on_disk = 0;
-	g_flush_ms = disk == SLOW ? 600 : disk == QUICK ? 20 : 0;
-	g_flush_held = disk == STOPPED;
-	run->longest = 0;
-	run->wrote = true;
-	for (int i = 0; i < pieces; i++)
-	{
-		const DWORD begun = GetTickCount();
-		const LONG before = g_flushes;
-		_InterlockedIncrement(&g_written);
-		g_clock_set_back = disk == SLOW;
-		run->wrote = write_copy(file, sizeof(g_piece)) && run->wrote;
-		if (GetTickCount() - begun > run->longest)
-			run->longest = GetTickCount() - begun;
-		if (disk == QUICK && g_flushes != before)
-		{
-			g_begun_by_a_write++;
-			g_done_with_it += g_flushes_done == g_flushes;
-		}
-	}
-	run->here = g_flushes_here;
-	run->beside = g_flushes - run->here;
-	g_flush_held = g_clock_set_back = false;
-	FlushFileBuffers(file);
-	run->last = g_flushes_here - run->here;
-	run->left = g_written - g_on_disk;
-	g_flush_ms = -1;
-}
-
-/* a flush that fails on the way, on the other thread: one of the next writes tells it */
-static void failed_flush_on_the_way(HANDLE file)
-{
-	g_fail_flush = true;
-	for (int i = 0; i < BEGINS; i++)
-		write_copy(file, sizeof(g_piece));
-	bool failed = false;
-	for (int i = 0; i < 12000 && !failed; i++)
-	{
-		Sleep(5);
-		failed = !write_copy(file, 0x800);
-	}
-	g_fail_flush = false;
-	FlushFileBuffers(file);
-	write_copy(file, 0x800);
-	TEST_CHECK("WriteFile", "an unbuffered file: a flush on the way that fails makes a later write fail", failed);
-}
-
-/* the header that calls a map's copy whole comes after a flush the game does not ask the result of */
-static void failed_flush_before_the_header(HANDLE file, int disk)
-{
-	g_fail_flush = true;
-	FlushFileBuffers(file);
-	g_fail_flush = false;
-	const bool first = write_copy(file, 0x800), second = write_copy(file, 0x800);
-	if (disk <= OTHER)
-		TEST_CHECK("WriteFile", disk == QUICK ? "an unbuffered file: after a flush that failed the next write fails, and the one after it does not"
-			: "any other file: a flush that failed fails no later write", first == (disk == OTHER) && second);
-}
-
-static void copies_on_each_disk()
-{
-	copy_run runs[DISKS];
-	bool wrote = true;
-	g_game_thread = GetCurrentThreadId();
-	for (int disk = 0; disk < DISKS; disk++)
-	{
-		HANDLE file = open_copy(disk == OTHER ? FILE_FLAG_SEQUENTIAL_SCAN : FILE_FLAG_NO_BUFFERING);
-		fill_copy(file, disk, &runs[disk]);
-		/* (a busy PC may hold up one write in a copy: a runtime that waits does so in each) */
-		for (int again = 0; again < 4 && disk >= SLOW && runs[disk].wrote && runs[disk].longest >= WAITED; again++)
-			fill_copy(file, disk, &runs[disk]);
-		wrote = wrote && runs[disk].wrote;
-		if (disk == QUICK)
-			failed_flush_on_the_way(file);
-		failed_flush_before_the_header(file, disk);
-		CloseHandle(file);
-		TEST_CHECK("DeleteFileA", "the file of a copy, closed right after its last flush", DeleteFileA("z:\\test\\copy.bin"));
-	}
-	const copy_run &quick = runs[QUICK], &other = runs[OTHER], &slow = runs[SLOW], &stopped = runs[STOPPED];
-	printf("     30 MB: %d flushes beside the game on a quick disk, %d on a slow one; the longest write %lu, %lu and %lu ms on one that is held up\n",
-		quick.beside, slow.beside, quick.longest, slow.longest, stopped.longest);
-	TEST_CHECK("WriteFile", "30 MB into an unbuffered file: flushed on the way, and never by the thread that writes",
-		wrote && quick.beside >= 5 && slow.beside >= 1 && stopped.beside == 1 && !quick.here && !slow.here && !stopped.here);
-	/* (more than half: a busy PC may make a quick flush a slow one) */
-	TEST_CHECK("WriteFile", "a quick disk: the write that begins a flush returns when that is done", g_begun_by_a_write >= 5 && 2 * g_done_with_it > g_begun_by_a_write);
-	TEST_CHECK("WriteFile", "no write waits for a slow disk's flush, also when the calendar's clock is set back, nor for one that never ends", slow.longest < WAITED && stopped.longest < WAITED);
-	TEST_CHECK("FlushFileBuffers", "the game's own flush: once more, and nothing is behind the disk after it",
-		quick.last == 1 && slow.last == 1 && stopped.last == 1 && !quick.left && !slow.left && !stopped.left);
-	TEST_CHECK("WriteFile", "30 MB into any other file: flushed when the game asks alone", other.beside + other.here == 0 && other.last == 1);
-}
-
-/* 31 MB ahead of a disk that is held up: the next write waits for it */
-static void copy_ahead_of_its_disk()
-{
-	HANDLE file = open_copy(FILE_FLAG_NO_BUFFERING);
-	bool wrote = true;
-	g_flush_ms = 0;
-	g_flush_held = true;
-	for (int i = 0; i < BEGINS + MOST - 1; i++)
-		wrote = write_copy(file, sizeof(g_piece)) && wrote;
-	const DWORD begun = GetTickCount();
-	HANDLE disk = CreateThread(NULL, 0, disk_goes_on, NULL, 0, NULL);
-	wrote = write_copy(file, sizeof(g_piece)) && wrote;
-	TEST_CHECK("WriteFile", "32 MB ahead of a disk that is held up: the next write waits until it goes on", wrote && !g_flush_held && GetTickCount() - begun >= 250);
-	WaitForSingleObject(disk, INFINITE);
-	CloseHandle(disk);
-	FlushFileBuffers(file); /* and none of this file's runs on into the next check */
-	CloseHandle(file);
-	DeleteFileA("z:\\test\\copy.bin");
-}
-
-/* the game's flush comes while one runs beside it that will fail */
-static void flush_beside_a_failing_one(bool write_fails)
-{
-	HANDLE file = open_copy(FILE_FLAG_NO_BUFFERING);
-	g_flushes = 0;
-	g_flush_ms = 0;
-	g_flush_held = g_held_fails = true;
-	for (int i = 0; i < BEGINS; i++)
-		write_copy(file, sizeof(g_piece));
-	for (int i = 0; i < 1000 && !g_flushes; i++)
-		Sleep(1);
-	if (write_fails)
-	{
-		g_fail_write = true;
-		const bool wrote = write_copy(file, sizeof(g_piece));
-		g_fail_write = false;
-		TEST_CHECK("WriteFile", "the map write failed during the flush", !wrote);
-	}
-	HANDLE disk = CreateThread(NULL, 0, disk_goes_on, NULL, 0, NULL);
-	FlushFileBuffers(file);
-	const bool header = write_copy(file, 0x800), again = write_copy(file, 0x800);
-	if (write_fails)
-		TEST_CHECK("WriteFile", "a late failure of the same copy does not cost another try", header && again);
-	else
-		TEST_CHECK("FlushFileBuffers", "the last flush waits for the one beside it and its failure prevents the header", !header && again);
-	WaitForSingleObject(disk, INFINITE);
-	CloseHandle(disk);
-	g_flush_held = g_held_fails = false;
-	g_flush_ms = -1;
-	CloseHandle(file);
-	DeleteFileA("z:\\test\\copy.bin");
-}
-
-/* ---- the game waits for its file thread (game_waits.c) ---- */
-
-static volatile bool g_file_work_begun, g_file_work_done;
-static volatile bool g_flush_left;      /* write_a_copy_that_flushes ended before the one flush it had begun, */
-static volatile DWORD g_write_ms;       /* and after so many milliseconds */
-
-static DWORD WINAPI write_a_copy_that_flushes(void *file)
-{
-	const DWORD begun = GetTickCount();
-	g_file_work_begun = true;
-	for (int i = 0; i < BEGINS; i++)
-		write_copy((HANDLE)file, sizeof(g_piece));
-	g_flush_left = g_flushes == 1 && !g_flushes_done;
-	g_write_ms = GetTickCount() - begun;
-	g_file_work_done = true;
-	return 0;
-}
-
-static DWORD WINAPI read_for_a_while(void *file)
-{
-	const DWORD begun = GetTickCount();
-	DWORD count;
-	g_file_work_begun = true;
-	while (GetTickCount() - begun < 100)
-	{
-		SetFilePointer((HANDLE)file, 0, NULL, FILE_BEGIN);
-		ReadFile((HANDLE)file, g_piece, sizeof(g_piece), &count, NULL);
-	}
-	g_file_work_done = true;
-	return 0;
-}
-
-static DWORD WINAPI read_after_a_while(void *file)
-{
-	g_file_work_begun = true;
-	Sleep(150);
-	return read_for_a_while(file);
-}
-
-static DWORD WINAPI no_file_work(void *)
-{
-	g_file_work_begun = true;
-	Sleep(60);
-	g_file_work_done = true;
-	return 0;
-}
-
-/* the game's loop round SwitchToThread until WORK is done; which kind of wait
-   the runtime counted most, and whether it counted at least half the time and no more than the wait */
-static int waited_for(DWORD (WINAPI *work)(void *), HANDLE file, bool *whole)
-{
-	port_game_waits before, after;
-	int most = 0;
-	unsigned long long sum = 0;
-	port_host_game_waits(&before);
-	g_file_work_begun = g_file_work_done = false;
-	HANDLE thread = CreateThread(NULL, 0, work, file, 0, NULL);
-	/* (a busy PC may begin the thread late) */
-	while (!g_file_work_begun)
-		Sleep(1);
-	const DWORD begun = GetTickCount();
-	while (!g_file_work_done)
-		SwitchToThread();
-	const DWORD waited = GetTickCount() - begun;
-	WaitForSingleObject(thread, INFINITE);
-	CloseHandle(thread);
-	port_host_game_waits(&after);
-	for (int i = 0; i < PORT_WORKS; i++)
-	{
-		after.ns[i] -= before.ns[i];
-		sum += after.ns[i];
-		if (after.ns[i] > after.ns[most])
-			most = i;
-	}
-	/* (a tick more on each side; a busy PC stops the thread between two turns, too) */
-	*whole = sum <= (waited + 2) * 1000000ull && 2 * sum >= waited * 1000000ull;
-	return most;
-}
-
-/* whether the runtime counts it as KIND; a busy PC may stop either thread for long in the middle, so with some tries. A
-   flush that an earlier one left has to be over, or the next begins none to wait for */
-static bool waited_for_kind(DWORD (WINAPI *work)(void *), HANDLE file, int kind, bool *whole)
-{
-	for (int i = 0; i < 10; i++)
-	{
-		if (file)
-			FlushFileBuffers(file);
-		if (waited_for(work, file, whole) == kind)
-			return true;
-	}
-	return false;
-}
-
-static void game_waits()
-{
-	bool whole[4];
-	port_game_waits before, after;
-	HANDLE checkpoint = create("n:\\savegame1.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, 0);
-	HANDLE copy = create("z:\\cache001.map", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
-	write_copy(checkpoint, sizeof(g_piece));
-	port_host_game_waits(&before);
-	TEST_CHECK("SwitchToThread", "a wait for the checkpoint is counted as one", waited_for_kind(read_for_a_while, checkpoint, PORT_WORK_CHECKPOINT, &whole[0]));
-	g_flush_ms = 100;
-	TEST_CHECK("SwitchToThread", "a wait behind a map's copy that goes to the disk", waited_for_kind(write_a_copy_that_flushes, copy, PORT_WORK_COPY, &whole[1]));
-	g_flush_ms = -1;
-	TEST_CHECK("SwitchToThread", "a wait for a map's data", waited_for_kind(read_for_a_while, copy, PORT_WORK_LEVEL, &whole[2]));
-	TEST_CHECK("SwitchToThread", "a wait with no file in anybody's hand", waited_for_kind(no_file_work, NULL, PORT_WORK_NONE, &whole[3]));
-	TEST_CHECK("SwitchToThread", "each wait is counted whole, and once", whole[0] && whole[1] && whole[2] && whole[3]);
-	TEST_CHECK("SwitchToThread", "a wait that begins before the file thread does has its file's name", waited_for_kind(read_after_a_while, copy, PORT_WORK_LEVEL, &whole[2]));
-	port_host_game_waits(&after);
-	/* (Windows counts a thread's time in steps of 16 ms: one too many for each of the five waits) */
-	TEST_CHECK("port_host_game_waits", "the processor time of the waits is no longer than they are",
-		after.own_ns - before.own_ns <= after.ns[0] + after.ns[1] + after.ns[2] + after.ns[3] + after.ns[4] + after.ns[5] + 80000000);
-	/* two calls with work between them are no wait */
-	before = after;
-	const DWORD begun = GetTickCount();
-	for (int i = 0; i < 4; i++)
-	{
-		SwitchToThread();
-		Sleep(20);
-	}
-	const DWORD all = GetTickCount() - begun;
-	port_host_game_waits(&after);
-	TEST_CHECK("SwitchToThread", "what lies between two waits is not counted",
-		after.ns[PORT_WORK_NONE] - before.ns[PORT_WORK_NONE] + 80000000 <= (all + 1) * 1000000ull);
-	FlushFileBuffers(copy);
-	CloseHandle(copy);
-	CloseHandle(checkpoint);
-	DeleteFileA("z:\\cache001.map");
-	DeleteFileA("n:\\savegame1.bin");
-}
-
-/* the longest that a write waits for the flush it began, in milliseconds (map_copies.c, PORT_FLUSH_WAIT_MS) */
-enum { MOST_WAIT = 150 };
-
-/* a map's copy waits for its flush, and the game for the file thread: the game goes first */
-static void copy_gives_way_to_the_game()
-{
-	HANDLE copy = create("z:\\cache001.map", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
-	bool whole;
-	DWORD alone;
-	/* nobody waits: the write that begins the flush stays for it */
-	g_flushes_done = g_flushes = 0;
-	g_flush_ms = 60;
-	DWORD begun = GetTickCount();
-	write_a_copy_that_flushes(copy);
-	alone = GetTickCount() - begun;
-	/* the game waits, on a disk that takes almost as long as a write waits at most. One that comes back sooner than
-	   either has gone on for the game. (A busy PC may hold it up for longer than that: with many tries) */
-	bool went_on = false;
-	for (int i = 0; i < 60 && !went_on; i++)
-	{
-		FlushFileBuffers(copy);
-		g_flushes_done = g_flushes = 0;
-		g_flush_ms = MOST_WAIT - 10;
-		waited_for(write_a_copy_that_flushes, copy, &whole);
-		went_on = g_flush_left && g_write_ms < MOST_WAIT;
-	}
-	printf("     a write that begins a flush of 60 ms: %lu ms; one of %d ms with the game waiting: %lu ms\n", alone, MOST_WAIT - 10, g_write_ms);
-	TEST_CHECK("WriteFile", "the write that begins a flush waits for it while the game does not wait", alone >= 55);
-	TEST_CHECK("WriteFile", "and goes on without it when the game stands and waits", went_on);
-	/* the flush runs to its end, and the game's own waits for all of it */
-	FlushFileBuffers(copy);
-	TEST_CHECK("FlushFileBuffers", "the flush that was left goes to its end, and the last one waits for it", g_flushes_done == g_flushes && g_flushes == 2);
-	/* no slow disk for that: the next write waits again */
-	g_flush_ms = 60;
-	begun = GetTickCount();
-	write_a_copy_that_flushes(copy);
-	TEST_CHECK("WriteFile", "after a flush left for the game the next one is waited for", GetTickCount() - begun >= 55);
-	g_flush_ms = -1;
-	FlushFileBuffers(copy);
-	CloseHandle(copy);
-	DeleteFileA("z:\\cache001.map");
 }
 
 #ifdef __ELF__
@@ -1005,7 +381,7 @@ static void missing_names()
 	}
 	/* (a few more on a busy PC: a list serves for a second) */
 	TEST_CHECK("DeleteFileA", "forty missing names on two drives in turn: the folders are not listed for each", missing && g_listings <= 10);
-	CloseHandle(create("z:\\test\\Cache000.map", GENERIC_WRITE, CREATE_NEW, 0));
+	CloseHandle(test_open("z:\\test\\Cache000.map", GENERIC_WRITE, CREATE_NEW));
 	TEST_CHECK("GetFileAttributesA", "a name that was missing a moment ago and is made in another case: found in both",
 		GetFileAttributesA("z:\\test\\cache000.map") == FILE_ATTRIBUTE_NORMAL && GetFileAttributesA("z:\\test\\CACHE000.MAP") == FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("DeleteFileA", "deletes a name in another case", DeleteFileA("z:\\TEST\\cache000.MAP") &&
@@ -1021,20 +397,20 @@ static void missing_names()
 static void open_errors()
 {
 	/* names that differ only in case */
-	HANDLE file = create("Z:\\TEST\\A.BIN", GENERIC_READ, OPEN_EXISTING, 0);
+	HANDLE file = test_open("Z:\\TEST\\A.BIN", GENERIC_READ, OPEN_EXISTING);
 	TEST_CHECK("CreateFileA", "finds a name without regard to case", file != INVALID_HANDLE_VALUE);
 	CloseHandle(file);
 
 	/* the errors file_ref_open tells apart */
 	TEST_CHECK("CreateFileA", "a missing file is ERROR_FILE_NOT_FOUND",
-		create("z:\\test\\missing.bin", GENERIC_READ, OPEN_EXISTING, 0) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
+		test_open("z:\\test\\missing.bin", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_NOT_FOUND);
 	TEST_CHECK("CreateFileA", "a missing folder is ERROR_PATH_NOT_FOUND (open)",
-		create("z:\\nothing\\missing.bin", GENERIC_READ, OPEN_EXISTING, 0) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
+		test_open("z:\\nothing\\missing.bin", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("CreateFileA", "CREATE_NEW fails on a file that exists",
-		create("z:\\test\\a.bin", GENERIC_WRITE, CREATE_NEW, 0) == INVALID_HANDLE_VALUE);
+		test_open("z:\\test\\a.bin", GENERIC_WRITE, CREATE_NEW) == INVALID_HANDLE_VALUE);
 	TEST_CHECK("CreateFileA", "a folder does not open as a file (access denied)",
-		create("z:\\test", GENERIC_READ, OPEN_EXISTING, 0) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED);
-	file = create("z:\\test\\new.bin", GENERIC_READ, OPEN_ALWAYS, 0);
+		test_open("z:\\test", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED);
+	file = test_open("z:\\test\\new.bin", GENERIC_READ, OPEN_ALWAYS);
 	TEST_CHECK("CreateFileA", "OPEN_ALWAYS makes a missing file (saved_game_file_tasks.cpp)", file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == 0);
 	CloseHandle(file);
 }
@@ -1043,7 +419,7 @@ static void open_errors()
 static void long_positions()
 {
 	DWORD count;
-	HANDLE file = create("z:\\test\\big.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS, 0);
+	HANDLE file = test_open("z:\\test\\big.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	LONG position_high = 1;
 	DWORD low = SetFilePointer(file, 0x10, &position_high, FILE_BEGIN);
 	TEST_CHECK("SetFilePointer", "takes and returns a 64-bit position", low == 0x10 && position_high == 1);
@@ -1099,8 +475,7 @@ static void exact_times()
 		test_fill(&kept, 0, sizeof(kept));
 		exact = GetFileAttributesExA(names[i], GetFileExInfoStandard, &kept) != 0 && exact;
 		read[i] = kept.ftLastWriteTime;
-		unsigned __int64 value = ((unsigned __int64)read[i].dwHighDateTime << 32) | read[i].dwLowDateTime;
-		exact = exact && value == times[i];
+		exact = exact && as_number(read[i]) == times[i];
 		WIN32_FIND_DATA found;
 		HANDLE find = FindFirstFileA(names[i], &found);
 		searched = searched && find != INVALID_HANDLE_VALUE && CompareFileTime(&found.ftLastWriteTime, &read[i]) == 0;
@@ -1122,17 +497,19 @@ static void deleted_files()
 	TEST_CHECK("DeleteFileA", "fails on a missing file", DeleteFileA("z:\\test\\new.bin") == 0 && GetLastError() == ERROR_FILE_NOT_FOUND);
 
 	TEST_CHECK("CreateFileA", "refuses a way of opening it does not know, and makes no file",
-		create("z:\\test\\new.bin", GENERIC_WRITE, 0, 0) == INVALID_HANDLE_VALUE &&
+		test_open("z:\\test\\new.bin", GENERIC_WRITE, 0) == INVALID_HANDLE_VALUE &&
 		GetFileAttributesA("z:\\test\\new.bin") == 0xFFFFFFFF);
 
 	/* delete on close (file_ref_open's _file_open_flag_delete_on_close) */
-	HANDLE file = create("z:\\test\\temporary.bin", GENERIC_WRITE, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE);
+	HANDLE file = test_open("z:\\test\\temporary.bin", GENERIC_WRITE, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE);
 	TEST_CHECK("CreateFileA", "a delete-on-close file exists while open", GetFileAttributesA("z:\\test\\temporary.bin") != 0xFFFFFFFF);
 	CloseHandle(file);
 	TEST_CHECK("CreateFileA", "a delete-on-close file is gone after CloseHandle", GetFileAttributesA("z:\\test\\temporary.bin") == 0xFFFFFFFF);
 }
 
-/* searches (file_search_next: folder + "\\" + pattern, skipping . and ..) */
+/* Checks that a search returns every name, including . and ..
+   The game's file_search_next joins the folder and pattern with "\\"
+   and skips those two names. */
 static void every_name()
 {
 	WIN32_FIND_DATA found;
@@ -1190,7 +567,7 @@ static void searches()
 	CreateDirectoryA("z:\\test\\sub", NULL);
 	TEST_CHECK("DeleteFileA", "leaves a folder alone", DeleteFileA("z:\\test\\sub") == 0 &&
 		GetLastError() == ERROR_ACCESS_DENIED && GetFileAttributesA("z:\\test\\sub") != 0xFFFFFFFF);
-	HANDLE file = create("z:\\test\\b.txt", GENERIC_WRITE, CREATE_ALWAYS, 0);
+	HANDLE file = test_open("z:\\test\\b.txt", GENERIC_WRITE, CREATE_ALWAYS);
 	CloseHandle(file);
 	every_name();
 	TEST_CHECK("FindFirstFileA", "matches a pattern without regard to case", matches("z:\\test\\*.BIN", "a.bin", &there) == 2 && there);
@@ -1213,6 +590,7 @@ static void free_space()
 	available.QuadPart = total.QuadPart = free_bytes.QuadPart = 0;
 	TEST_CHECK("GetDiskFreeSpaceExA", "succeeds on a drive", GetDiskFreeSpaceExA("u:\\", &available, &total, &free_bytes) != 0);
 	TEST_CHECK("GetDiskFreeSpaceExA", "gives the space", available.QuadPart > 0 && total.QuadPart >= available.QuadPart && free_bytes.QuadPart >= available.QuadPart);
+	/* The cluster size must divide the game's 0x4000-byte block size. */
 	DWORD cluster = XGetDiskClusterSize("u:\\");
 	TEST_CHECK("XGetDiskClusterSize", "is a power of two the game's 0x4000 blocks divide", cluster != 0 && (cluster & (cluster - 1)) == 0 && 0x4000 % cluster == 0);
 	XMountSecondaryUtilityDrive();
@@ -1227,13 +605,13 @@ static void drives_and_paths()
 	CreateDirectoryA("e:\\made", NULL);
 	setenv("HALO2_PORT_DRIVE_Q", other, 1);
 	CreateDirectoryA("d:\\", NULL);
-	HANDLE file = create("q:\\x.bin", GENERIC_WRITE, CREATE_ALWAYS, 0);
+	HANDLE file = test_open("q:\\x.bin", GENERIC_WRITE, CREATE_ALWAYS);
 	CloseHandle(file);
 	TEST_CHECK("CreateFileA", "HALO2_PORT_DRIVE_Q puts drive q: in its own folder", access(host("elsewhere/x.bin"), 0) == 0);
-	file = create("nodrive.bin", GENERIC_WRITE, CREATE_ALWAYS, 0);
+	file = test_open("nodrive.bin", GENERIC_WRITE, CREATE_ALWAYS);
 	CloseHandle(file);
 	TEST_CHECK("CreateFileA", "a path without a drive is on d:", access(host("d/nodrive.bin"), 0) == 0);
-	file = create("d:\\..\\..\\up.bin", GENERIC_WRITE, CREATE_ALWAYS, 0);
+	file = test_open("d:\\..\\..\\up.bin", GENERIC_WRITE, CREATE_ALWAYS);
 	CloseHandle(file);
 	TEST_CHECK("CreateFileA", "\"..\" stops at the drive's folder", access(host("d/up.bin"), 0) == 0);
 }
@@ -1247,7 +625,7 @@ static void host_names()
 	char mapped[1024];
 	char line[64];
 	void *stream;
-	HANDLE file = create("d:\\launch.txt", GENERIC_WRITE, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL);
+	HANDLE file = test_open("d:\\launch.txt", GENERIC_WRITE, CREATE_ALWAYS);
 	const char *text = "first\r\nsecond\r\nscript\r\n";
 	WriteFile(file, text, test_length(text), &count, NULL);
 	CloseHandle(file);
@@ -1272,7 +650,7 @@ static void host_names()
 	TEST_CHECK("port_host_path", "a file the host's fopen writes (\"wb\") is the one CreateFileA reads",
 		port_host_path("z:\\written.bin", mapped, sizeof(mapped)) == 0 && (stream = fopen(mapped, "wb")) != NULL &&
 		fputs("abc", stream) >= 0 && fclose(stream) == 0 &&
-		(file = create("z:\\written.bin", GENERIC_READ, OPEN_EXISTING, 0)) != INVALID_HANDLE_VALUE &&
+		(file = test_open("z:\\written.bin", GENERIC_READ, OPEN_EXISTING)) != INVALID_HANDLE_VALUE &&
 		ReadFile(file, line, 3, &count, NULL) != 0 && count == 3 && line[0] == 'a' && line[2] == 'c');
 	CloseHandle(file);
 }
@@ -1280,30 +658,31 @@ static void host_names()
 /* every handle, or every file the host gives, held while an open is tried: it fails, empties no file and makes none */
 static void open_without_room(bool host_files)
 {
-	static HANDLE held[9000];
+	enum { attempts = 9000 };
+	static HANDLE held[attempts];
 	WIN32_FIND_DATA found;
 	long made = 0;
 	if (host_files)
 		test_few_files(true);
-	while (made < 9000)
+	while (made < attempts)
 	{
-		held[made] = host_files ? create("z:\\full.bin", GENERIC_READ, OPEN_EXISTING, 0) : CreateSemaphoreA(NULL, 0, 1, NULL);
+		held[made] = host_files ? test_open("z:\\full.bin", GENERIC_READ, OPEN_EXISTING) : CreateSemaphoreA(NULL, 0, 1, NULL);
 		if (!held[made] || held[made] == INVALID_HANDLE_VALUE)
 			break;
 		made++;
 	}
 	SetLastError(0);
-	bool refused = made < 9000 && create("z:\\full.bin", GENERIC_WRITE, CREATE_ALWAYS, 0) == INVALID_HANDLE_VALUE && GetLastError() != 0;
+	bool refused = made < attempts && test_open("z:\\full.bin", GENERIC_WRITE, CREATE_ALWAYS) == INVALID_HANDLE_VALUE && GetLastError() != 0;
 	SetLastError(0);
-	refused = refused && create("z:\\never.bin", GENERIC_WRITE, OPEN_ALWAYS, 0) == INVALID_HANDLE_VALUE && GetLastError() != 0 &&
-		create("z:\\never.bin", GENERIC_WRITE, CREATE_NEW, 0) == INVALID_HANDLE_VALUE;
+	refused = refused && test_open("z:\\never.bin", GENERIC_WRITE, OPEN_ALWAYS) == INVALID_HANDLE_VALUE && GetLastError() != 0 &&
+		test_open("z:\\never.bin", GENERIC_WRITE, CREATE_NEW) == INVALID_HANDLE_VALUE;
 	if (!host_files)
 		refused = refused && FindFirstFileA("z:\\*", &found) == INVALID_HANDLE_VALUE;
 	for (long i = 0; i < made; i++)
 		CloseHandle(held[i]);
 	if (host_files)
 		test_few_files(false);
-	HANDLE file = create("z:\\full.bin", GENERIC_READ, OPEN_EXISTING, 0);
+	HANDLE file = test_open("z:\\full.bin", GENERIC_READ, OPEN_EXISTING);
 	bool kept = file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == 4;
 	CloseHandle(file);
 	TEST_CHECK("CreateFileA", host_files ? "no room for the host's file: an open fails, empties no file and makes none"
@@ -1315,7 +694,7 @@ static void open_without_room(bool host_files)
 static void opens_without_room()
 {
 	DWORD count;
-	HANDLE file = create("z:\\full.bin", GENERIC_WRITE, CREATE_ALWAYS, 0);
+	HANDLE file = test_open("z:\\full.bin", GENERIC_WRITE, CREATE_ALWAYS);
 	WriteFile(file, "kept", 4, &count, NULL);
 	CloseHandle(file);
 	open_without_room(false);
@@ -1342,13 +721,6 @@ int main()
 	written_file();
 	read_file();
 	two_handles();
-	copies_on_each_disk();
-	copy_ahead_of_its_disk();
-	game_waits();
-	copy_gives_way_to_the_game();
-	flush_beside_a_failing_one(false);
-	flush_beside_a_failing_one(true);
-	copy_lengths();
 	marked_files();
 #ifndef __ELF__
 	held_files();

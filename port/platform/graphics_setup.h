@@ -141,8 +141,10 @@ typedef enum port_d3dresourcetype
 extern "C" {
 #endif
 
-/* out of line in the game's build: the creation call takes six words, of
-   which the build passes three; Reset and SetViewport take one */
+/* CreateDevice writes the device pointer to *device, or NULL on failure.
+   The game compiles these calls out of line. Of the six arguments to
+   CreateDevice it passes only the flags, the presentation block and
+   the address of the result. Reset and SetViewport take one each. */
 void WINAPI Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void *window, DWORD flags,
 	D3DPRESENT_PARAMETERS *parameters, PORT_ADDRESS(struct D3DDevice *) *device);
 void WINAPI D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters);

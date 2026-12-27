@@ -24,14 +24,15 @@ static void port_test(void)
 		  0xc0e3453c, 0xbf64e890, 0xc063fe74, 0x43028b89 }
 	};
 	static int const allowed[] = { 1, 3, 1, 2, 1, 1 };
+	int const rows = NUMBEROF(distances);
 	int wrong = 0;
 
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < rows; i++)
 	{
 		real squared = point_to_segment_distance_squared((point3f const *)distances[i],
 			(point3f const *)&distances[i][3], (vector3f const *)&distances[i][6]);
 		wrong += !port_same(&squared, (real const *)&distances[i][9], &allowed[i], 1);
 	}
-	printf("%d of 6 distances otherwise than the console's\n", wrong);
+	printf("%d of %d distances otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a point's distance from a segment");
 }

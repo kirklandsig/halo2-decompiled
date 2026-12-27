@@ -39,7 +39,7 @@ everyone who did it.
   puts native code in the place of the console's libraries (the Xbox SDK's, the
   movie player and so on, which are not decompiled). The port is the original
   game only, as it was on the console: campaign, split screen, system link and
-  films. [Four settings](port/README.md#how-it-differs-from-the-original-and-why)
+  films. [Five settings](port/README.md#how-it-differs-from-the-original-and-why)
   change the game itself, and each is off until you ask.
 - **It is for you to build on.** Better graphics, new platforms, mods, online
   play, tools, research: all of that belongs in projects of your own. Fork the
@@ -654,6 +654,8 @@ People who took part without a merged pull request of their own:
   shield led to a fault in our shaders (#2387, #2401).
 - [kgrao18](https://github.com/kgrao18): ran the Mac app on an M1, and their
   log led to two faults in it (#2458), both mended in the build after.
+- [dongdongdingding64-creator](https://github.com/dongdongdingding64-creator):
+  asked for aiming by tilting the phone (#2497), which the next Android build has.
 
 If you took part and are not named here, or your entry leaves something out,
 open an issue and it will be put right.

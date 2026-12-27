@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""port/compat/not_x86/same_answers.py: the game's own functions on ARM beside a PC, answer by answer.
+"""Compare the results and memory changes of game functions on ARM and a PC.
+
+Start at main to see how the programs share a list of functions. Program.calls builds the code that calls them.
+Program.answers reads the records from same_answers.c. compare classifies the differences and writes the reports.
 
     python3 port/compat/not_x86/same_answers.py [--kinds arm,arm64-32] [--trials 10] [--jobs 6] [--only TEXT]
     python3 port/compat/not_x86/same_answers.py --show NAME TRIAL      # the first row with that name in every program
@@ -16,10 +19,10 @@ The summary counts the functions that gave an answer to one trial at least, and 
   last places      floats differ by at most 16 steps, or double results by at most one part in a million
   sign of no number  all that differs is the sign or the bits of a NaN
   division by zero  a PC stops with SIGFPE and ARM gives an answer
-  made up          the second PC program, optimized at another level and with the files in another order, gives a different
-                   answer or leaves no record of the call. The values may lead it past a table's end, to an unset variable
-                   or to a bool that is neither 0 nor 1
-  other            anything left over, including some calls that crash on one side alone: to be looked at one by one
+  made up          a difference that otherwise falls under "other" also gives a different answer or no record on the
+                   second PC program. That program uses another optimization level and reverses the file order.
+                   The inputs may lead it past a table's end, to an unset variable or to a bool that is neither 0 nor 1
+  other            any remaining difference, including some calls that crash on one side alone. Inspect these one by one
 Floats are rounded where the console does it, as in the game (../float_unit.py, console_floats.py); with --plain-floats at
 each step, in every program.
 
@@ -32,21 +35,29 @@ import argparse
 import collections
 import concurrent.futures
 import importlib.util
+import math
 import os
 import random
 import re
+import signal
 import struct
 import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[3]
 HERE = "port/compat/not_x86"
 OUT = ROOT / "build" / "port" / "same-answers"
 sys.dont_write_bytecode = True
 ENV = dict(os.environ, LC_ALL="C", LANG="C")
-KEPT = 200  # as in same_answers.c
+# write_answer in same_answers.c follows each header with up to KEPT changed words.
+HEADER = struct.Struct("<7I")
+CHANGE = struct.Struct("<3I")  # byte offset, new word, original word
+KEPT = 200
+FLOAT_STEP_LIMIT = 16
+DOUBLE_TOLERANCE = 1e-6
 ARM64_ROOT, ARM_ROOT = "/usr/aarch64-linux-gnu", "/usr/arm-linux-gnueabihf"
 
 
@@ -69,8 +80,9 @@ KINDS = {
 
 
 def one_processor():
-    """in front of an emulator that runs several threads: QEMU 8.2 lets a read pass the strict write before it, which ARM
-    forbids. A thread then misses its call, and one start of the game in five stands still. One processor keeps the order"""
+    """Return a taskset command prefix that runs an emulator on one available host CPU.
+    With several threads, QEMU 8.2 can let a read pass a preceding write that ARM requires it to follow.
+    A thread then misses its call and about one game start in five stalls. One CPU preserves the order."""
     return ["taskset", "-c", str(random.choice(sorted(os.sched_getaffinity(0))))]
 
 
@@ -120,8 +132,9 @@ def letter(kind):
 
 
 def signature(text):
-    """(convention, result, values, name) of a function from its C++ name's plain form, or None when a record goes by value,
-    the number of values is open, or it is no plain function"""
+    """Return the calling convention, result code, argument codes and name from a readable C++ declaration.
+    Include the object pointer for a member call. Return None for a declaration we cannot call, including
+    a record passed by value, a variable argument list or more than 14 explicit arguments."""
     m = re.match(r"(?:\[thunk\]: )?(?:(public|private|protected): )?(static |virtual )?(.*?)\b__(fastcall|cdecl|thiscall|stdcall) "
                  r"(.*)$", text)
     if not m or text.startswith("[thunk]") or "`" in text:
@@ -141,11 +154,10 @@ def signature(text):
         return None
     member = convention == "thiscall" or (m.group(1) and (how or "").strip() != "static")
     kinds = [] if values == "void" else [letter(value) for value in parts(values)]
-    last = name.split("::")
     result = result.strip()
     if not result:  # a constructor hands its object back; what a destructor leaves is nothing to read
         kind = "v"
-        if not (len(last) > 1):
+        if "::" not in name:
             return None
     else:
         kind = letter(result)
@@ -165,6 +177,19 @@ def plain_names(names, undname):
         if at + 1 < len(lines) and lines[at + 1] != "error: Invalid mangled name":
             out[name] = lines[at + 1]
     return out
+
+
+class Answer(NamedTuple):
+    status: int
+    result: tuple
+    changed: int
+    checksum: int
+    after: dict
+    before: dict
+
+    def summary(self):
+        """Return the fields compared for equality, even when only some changes were saved."""
+        return self.status, self.result, self.changed, self.checksum
 
 
 class Program:
@@ -199,12 +224,12 @@ class Program:
 
     def names(self, pool):
         nm = self.link.tool("llvm-nm")
-        self.own = OUT / self.kind / "runtime.o"
+        self.own = self.out / "runtime.o"
         self.run(["clang"] + self.cc + ["-std=gnu99", "-O1", "-w", "-c", "port/compat/msvc_runtime.c", "-o", self.own])
         chunks = [self.files[i::16] for i in range(16)]
 
         def read(files):
-            found, one = {}, None
+            found = {}
             for line in self.run([nm, "-P", "-A"] + files).splitlines():
                 path, rest = line.split(": ", 1)
                 word = rest.split()
@@ -217,8 +242,8 @@ class Program:
         self.table[str(self.own)] = [(name, "T") for name in self.runtime if "@" in name]
         self.defined = {name for names in self.table.values() for name, kind in names if kind in "TDBRVWC"} | self.runtime
         self.used = {name for names in self.table.values() for name, kind in names if kind == "U"}
-        self.functions = [name for name in sorted({name for names in self.table.values() for name, kind in names
-                                                   if kind in "TW" and name.startswith("?")})]
+        self.functions = sorted({name for names in self.table.values() for name, kind in names
+                                 if kind in "TW" and name.startswith("?")})
 
     def new_name(self, name):
         if name not in REACHES_OUT and (name in self.defined or name in C_LIBRARY or COMPILER.match(name)):
@@ -226,8 +251,9 @@ class Program:
         return "missing~" + name.replace("@", "~")
 
     def copies(self, pool):
-        """the objects under names that a linker takes, the missing ones apart from the C library's own, and the game
-        constructors under a name that the program finds itself"""
+        """Return copies of the game and runtime objects with names the linker accepts.
+        Give missing symbols separate names so they stay distinct from C library symbols.
+        Move the game constructors to game_starts so the test program can run them itself."""
         objcopy = self.link.tool("llvm-objcopy")
 
         def copy(path):
@@ -242,33 +268,53 @@ class Program:
             return new
         return list(pool.map(copy, self.files + [self.own]))
 
+    def make_caller(self, number, names, signature):
+        """Generate a declaration and a wrapper that reads arguments and saves results as 32-bit words."""
+        how, result, kinds, _ = signature
+        convention = "__" + how + " " if self.target == "msvc-elf" else ""
+        spelled = ", ".join(SPELLED[k] for k in kinds) or "void"
+        # console_floats.py explains why ARM functions return a float as a double.
+        back = "double" if result == "f" and self.target != "msvc-elf" else SPELLED[result]
+        declaration = 'extern "C" %s %sg%d(%s) __asm__("%s");' % (
+            back, convention, number, spelled, self.new_name(names[self.kind]))
+
+        at, values = 0, []
+        for kind in kinds:
+            if kind in "dl":
+                reader = "real8" if kind == "d" else "whole8"
+                values.append("%s(in + %d)" % (reader, at))
+                at += 2
+            else:
+                word = "in[%d]" % at
+                if kind == "f":
+                    values.append("real4(%s)" % word)
+                elif kind == "p":
+                    values.append("address(%s)" % word)
+                else:
+                    values.append("(%s)%s" % (SPELLED[kind], word))
+                at += 1
+
+        call = "g%d(%s)" % (number, ", ".join(values))
+        body = {
+            "v": call + ";",
+            "f": "union { float f; unsigned u; } v; v.f = (float)%s; out[0] = v.u;" % call,
+            "d": "union { double d; unsigned u[2]; } v; v.d = %s; out[0] = v.u[0]; out[1] = v.u[1];" % call,
+            "l": "unsigned long long v = %s; out[0] = (unsigned)v; out[1] = (unsigned)(v >> 32);" % call,
+            "p": "out[0] = (unsigned)(__UINTPTR_TYPE__)%s;" % call,
+        }.get(result, "out[0] = (unsigned)%s;" % call)
+        wrapper = 'extern "C" void c%d(const unsigned *in, unsigned *out) { %s }' % (number, body)
+        return declaration, wrapper
+
     def calls(self, rows, pool):
-        """the table and its calls: ordinary C++ code of this kind's own compiler"""
-        convention = (lambda word: "__" + word + " ") if self.target == "msvc-elf" else (lambda word: "")
+        """Build and return the object files that call the game functions and record their answers.
+        Use the target's C++ compiler for the calls. Build the function table and the test driver too.
+        Supply a trap for missing functions and zeroed storage for missing data."""
         cc = ["clang++"] + (["--target=i686-pc-windows-msvc-elf", "-msse2"] if self.target == "msvc-elf" else self.cc)
         size, jobs = 1500, []
         for first in range(0, len(rows), size):
             lines = []
-            for number, (names, (how, result, kinds, _)) in enumerate(rows[first:first + size], first):
-                spelled = ", ".join(SPELLED[k] for k in kinds) or "void"
-                # (console_floats.py says why a float comes back from ARM's functions as a double)
-                back = "double" if result == "f" and self.target != "msvc-elf" else SPELLED[result]
-                lines.append('extern "C" %s %sg%d(%s) __asm__("%s");' % (
-                    back, convention(how), number, spelled, self.new_name(names[self.kind])))
-                at, values = 0, []
-                for k in kinds:
-                    if k in "dl":
-                        values.append("%s(in + %d)" % ({"d": "real8", "l": "whole8"}[k], at))
-                        at += 2
-                        continue
-                    values.append({"f": "real4(in[%d])", "p": "address(in[%d])"}.get(k, "(%s)in[%%d]" % SPELLED[k]) % at)
-                    at += 1
-                call = "g%d(%s)" % (number, ", ".join(values))
-                lines.append('extern "C" void c%d(const unsigned *in, unsigned *out) { %s }' % (number, {
-                    "v": call + ";", "f": "union { float f; unsigned u; } v; v.f = (float)%s; out[0] = v.u;" % call,
-                    "d": "union { double d; unsigned u[2]; } v; v.d = %s; out[0] = v.u[0]; out[1] = v.u[1];" % call,
-                    "l": "unsigned long long v = %s; out[0] = (unsigned)v; out[1] = (unsigned)(v >> 32);" % call,
-                    "p": "out[0] = (unsigned)(__UINTPTR_TYPE__)%s;" % call}.get(result, "out[0] = (unsigned)%s;" % call)))
+            for number, (names, signature) in enumerate(rows[first:first + size], first):
+                lines.extend(self.make_caller(number, names, signature))
             jobs.append((self.out / ("calls%d" % (first // size)), lines))
         head = """typedef __UINTPTR_TYPE__ whole;
 static inline void *address(unsigned u) { return (void *)(whole)u; }
@@ -317,7 +363,7 @@ static inline long long whole8(const unsigned *u) { return (long long)((unsigned
         env = dict(ENV, HALO2_PORT_RECIPROCAL="table")
         jobs = self.args.jobs
 
-        def one(shard):
+        def run_shard(shard):
             out = self.out / "answers" / ("%d" % shard)
             done = subprocess.run(["timeout", "-k", "5", "300"] + self.start + [str(self.program), str(out), str(shard), str(jobs),
                                    str(self.args.trials)], env=env, cwd=self.out / "empty", capture_output=True, text=True)
@@ -327,22 +373,25 @@ static inline long long whole8(const unsigned *u) { return (long long)((unsigned
         for old in (self.out / "answers").iterdir():
             old.unlink()
         began = time.monotonic()
-        said = list(pool.map(one, range(jobs)))[0]
+        said = list(pool.map(run_shard, range(jobs)))[0]
         said = " ".join(line for line in said.splitlines() if "starting values" in line)
         print("%s: %s, %d s" % (self.kind, said, time.monotonic() - began), flush=True)
 
     def answers(self):
-        """{(function, trial): what the program wrote down of it}"""
+        """Read the answers by function number and trial, including each saved memory change."""
         answers = {}
         for part in (self.out / "answers").iterdir():
             data, at = part.read_bytes(), 0
             while at < len(data):
-                row, trial, status, r0, r1, changed, total = struct.unpack_from("<7I", data, at)
-                kept = min(changed, KEPT)
-                words = struct.unpack_from("<%dI" % (3 * kept), data, at + 28)
-                at += 28 + 12 * kept
-                answers[row, trial] = (status, (r0, r1), changed, total, dict(zip(words[::3], words[1::3])),
-                                       dict(zip(words[::3], words[2::3])))
+                row, trial, status, r0, r1, changed, checksum = HEADER.unpack_from(data, at)
+                at += HEADER.size
+                after, before = {}, {}
+                for _ in range(min(changed, KEPT)):
+                    offset, new, old = CHANGE.unpack_from(data, at)
+                    at += CHANGE.size
+                    after[offset] = new
+                    before[offset] = old
+                answers[row, trial] = Answer(status, (r0, r1), changed, checksum, after, before)
         return answers
 
 
@@ -360,40 +409,45 @@ def no_number(u):
 
 
 def kind_of_difference(pc, arm, result):
-    """what two answers of one call differ in"""
-    if pc[0] != arm[0]:
-        return "division by zero" if pc[0] == 8 else "other"
-    if max(pc[2], arm[2]) > KEPT:
+    """Classify a difference in the return value or the words changed by one call."""
+    if pc.status != arm.status:
+        return "division by zero" if pc.status == signal.SIGFPE else "other"
+    if max(pc.changed, arm.changed) > KEPT:
         return "other"  # past the words written down one by one
-    old = {**pc[5], **arm[5]}  # original values of words that either side changed
-    values = [(pc[4].get(w, old[w]), arm[4].get(w, old[w])) for w in sorted(old)]
-    values = [pair for pair in values if pair[0] != pair[1]]
-    if pc[1] != arm[1]:
+    # A word changed on only one side kept its original value on the other.
+    original = {**pc.before, **arm.before}
+    values = []
+    for offset, old in original.items():
+        a, b = pc.after.get(offset, old), arm.after.get(offset, old)
+        if a != b:
+            values.append((a, b))
+    kinds = set()
+    if pc.result != arm.result:
         if result == "f":
-            values.append((pc[1][0], arm[1][0]))
+            values.append((pc.result[0], arm.result[0]))
         elif result == "d":
-            a, b = (struct.unpack("<d", struct.pack("<II", *side[1]))[0] for side in (pc, arm))
-            if a != a and b != b:
-                values.append((0x7fc00000, 0xffc00000))
-            elif a == a and b == b and abs(a - b) <= 1e-6 * max(abs(a), abs(b)):
-                values.append((0x3f800000, 0x3f800001))
+            a, b = (struct.unpack("<d", struct.pack("<II", *side.result))[0] for side in (pc, arm))
+            if math.isnan(a) and math.isnan(b):
+                kinds.add("sign of no number")
+            elif abs(a - b) <= DOUBLE_TOLERANCE * max(abs(a), abs(b)):
+                kinds.add("last places")
             else:
                 return "other"
         else:
             return "other"
-    kinds = set()
     for a, b in values:
         if no_number(a) and no_number(b):
             kinds.add("sign of no number")
-        elif steps(a, b) is not None and steps(a, b) <= 16:
-            kinds.add("last places")
-        else:
+            continue
+        distance = steps(a, b)
+        if distance is None or distance > FLOAT_STEP_LIMIT:
             return "other"
+        kinds.add("last places")
     return "last places" if "last places" in kinds else "sign of no number"
 
 
 def compare(kinds, programs, names, trials):
-    """the summary and the lists; 1 when a function is in "other\""""
+    """Write the summaries and difference lists. Return 1 if any function falls under 'other'."""
     answers = {program.kind: program.answers() for program in programs}
     results = [row.split("\t")[2] for row in (OUT / "rows.tsv").read_text().splitlines()]
     bad = 0
@@ -402,14 +456,17 @@ def compare(kinds, programs, names, trials):
         order = ("equal", "sign of no number", "last places", "division by zero", "made up", "other")
         for number, key in enumerate(names):
             worst, first, any_answer = "equal", None, False
+            crash = False
             for trial in range(trials):
                 pc, arm, control = (answers[k].get((number, trial)) for k in ("pc", kind, "pc-other"))
-                slow = 26  # SIGVTALRM: the time was up, which says nothing
-                if pc is None or arm is None or slow in (pc[0], arm[0]) or (pc[0] and arm[0]):
+                # The crash column covers even skipped trials. A missing record has no signal.
+                if (pc.status if pc else 0) != (arm.status if arm else 0):
+                    crash = True
+                if pc is None or arm is None or signal.SIGVTALRM in (pc.status, arm.status) or (pc.status and arm.status):
                     continue
                 any_answer = True
-                same = "equal" if pc[:4] == arm[:4] else kind_of_difference(pc, arm, results[number])
-                if same == "other" and (control is None or control[:4] != pc[:4]):
+                same = "equal" if pc.summary() == arm.summary() else kind_of_difference(pc, arm, results[number])
+                if same == "other" and (control is None or control.summary() != pc.summary()):
                     same = "made up"
                 calls[same] += 1
                 if order.index(same) > order.index(worst):
@@ -417,16 +474,13 @@ def compare(kinds, programs, names, trials):
             if any_answer:
                 count[worst] += 1
                 if worst != "equal":
-                    listed.append("%s\t%d\t%s\t%s\n" % (worst, first, names[number], "crash" if any(
-                        (answers["pc"].get((number, t)) or (0,))[0] != (answers[kind].get((number, t)) or (0,))[0]
-                        for t in range(trials)) else ""))
+                    listed.append("%s\t%d\t%s\t%s\n" % (worst, first, key, "crash" if crash else ""))
         (OUT / ("differ-%s.tsv" % kind)).write_text("".join(sorted(listed)))
         total = sum(count.values())
         print("%s: %d of %d functions answer, %d calls: %s" % (kind, total, len(names), sum(calls.values()), ", ".join(
             "%s %d" % (word, count[word]) for word in order)))
         bad += count["other"]
     return 1 if bad else 0
-
 
 
 def main():

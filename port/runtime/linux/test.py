@@ -35,11 +35,13 @@ def main():
     wrong = text_problems()
     for what, good in [] if names else older_linux_checks():
         print("%s: %s" % ("ok" if good else "FAIL", what))
-        wrong += [] if good else [what]
+        if not good:
+            wrong.append(what)
     for shell in shells:
         found, count = check_pc_checks(shell, names)
         checks = [] if names else play_checks(shell) + report_checks(shell)
-        wrong += ["%s: %s" % (shell, what) for what in found + [what for what, good in checks if not good]]
+        found.extend(what for what, good in checks if not good)
+        wrong.extend("%s: %s" % (shell, what) for what in found)
         print("%s: check-pc.sh on %d PCs, play.sh and make-report.sh %d checks" % (shell, count, len(checks)))
     for what in wrong:
         print("FAIL: " + what)

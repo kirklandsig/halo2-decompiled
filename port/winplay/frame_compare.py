@@ -19,6 +19,7 @@ def pixels_changed(rows, other):
     changed = 0
     for a, b in zip(rows, other):
         if a != b:
+            # XOR the row once so each pixel needs only one three-byte slice.
             mixed = (int.from_bytes(a, "little") ^ int.from_bytes(b, "little")).to_bytes(len(a), "little")
             changed += sum(1 for i in range(0, len(mixed), 4) if mixed[i:i + 3] != b"\0\0\0")
     return changed

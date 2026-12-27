@@ -81,6 +81,8 @@ def main():
         trial.after("a header's header with another text, though an older time", 1)
         trial.write("second/inner.h", FILES["second/inner.h"])
         trial.after("and with the first text again", 0)
+        # Adding a header in an earlier -I directory changes the cache key.
+        # The quoted include in second/outer.h still finds second/inner.h beside it.
         trial.write("first/inner.h", "#define NUMBER 7.0f\n")
         trial.after("a new header ahead of it in the search", 1)
         (trial.tree / "first/inner.h").unlink()

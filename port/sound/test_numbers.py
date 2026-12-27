@@ -1,8 +1,12 @@
-"""What comes out for the numbers the game gives the device: how loud a full mix is, how loud and how even the rooms' echo
-comes back, and each pitch, level, filter and time by itself. All on the test clock, into wave files."""
+"""Check the sound the device produces for the numbers the game gives it.
+Start with full_scale_part for the loudest mix, echo_part for the level and evenness of the rooms' echoes,
+and numbers_part for individual pitches, levels, filters and times. All use the test clock and record wave files.
+"""
 import cmath
 import math
 import operator
+
+from test_speakers import first_nonzero
 
 # loud_test.c: 24 looped voices of one 1 kHz sine, of which 12 are just under full scale together. Every sample must be the
 # voices' sum, cut flat where 16 bits do not hold it, each speaker by itself: the right one is 6 dB under the left.
@@ -20,9 +24,9 @@ def full_scale_part(bench, check):
         for c, side, share in ((0, "left", 1), (1, "right", 10 ** (-600 / 2000))):
             speaker = recording.channel(c)
             wanted = [min(32767, max(-32768, round(sine[i % 48] * count * share))) for i, count in enumerate(voices)]
-            wrong = [i for i, (a, b) in enumerate(zip(speaker, wanted)) if a != b]
+            wrong = sum(a != b for a, b in zip(speaker, wanted))
             if wrong or len(speaker) != len(wanted):
-                problems.append(f"{len(wrong)} of {len(speaker)} frames of the {side} speaker are not the sum")
+                problems.append(f"{wrong} of {len(speaker)} frames of the {side} speaker are not the sum")
             flat.append(sum(value in (32767, -32768) for value in speaker))
         check(f"{name}: {LOUD_FIRST} voices just under full scale, {LOUD_VOICES} at twice that and {LOUD_FIRST} again, every "
               f"sample the voices' sum, cut flat where 16 bits do not hold it ({flat[0]:,} frames on the left, {flat[1]:,} on "
@@ -78,7 +82,7 @@ def echo_part(bench, check):
         recording = echo(6, kind, 1500)
         delay = int(next(line for line in recording.lines if line.startswith("ECHO ")).split()[1 + place])
         speakers = [recording.channel(c) for c in FRONT + REAR]
-        starts = [next((i for i, v in enumerate(heard) if v), len(heard)) for heard in speakers]
+        starts = [first_nonzero(heard) for heard in speakers]
         worst = max(max(v * v for v in heard) / max(1, sum(v * v for v in heard)) for heard in speakers)
         # Each speaker's first return must fall between the programmed delay and 5 ms later.
         problems = [f"the speakers begin at frames {starts}, not at {delay}"] if min(starts) < delay or \
@@ -89,6 +93,13 @@ def echo_part(bench, check):
     check(*late_field_density(speakers, delay))
 
 
+def count_returns(heard, delay):
+    """Count returns above a tenth of this speaker's peak in the first ECHO_FIRST_MS milliseconds."""
+    first = [abs(v) for v in heard[delay:delay + ECHO_FIRST_MS * 48]]
+    threshold = max(first, default=0) / 10
+    return sum(v > threshold for v in first)
+
+
 def late_field_density(speakers, delay):
     """Check that a click's late field is dense from the start and differs between speakers.
     Look for an isolated peak, too few early returns or too much correlation between speakers."""
@@ -96,8 +107,7 @@ def late_field_density(speakers, delay):
     most = max(range(len(loud)), key=loud.__getitem__)
     around = loud[max(0, most - 10):most] + loud[most + 1:most + 11]
     over = level_db(loud[most], sum(around) / len(around))
-    first = [[abs(v) for v in heard[delay:delay + ECHO_FIRST_MS * 48]] for heard in speakers]
-    returns = min(sum(v > max(heard) / 10 for v in heard) for heard in first)
+    returns = min(count_returns(heard, delay) for heard in speakers)
     likeness = max(abs(sum(map(operator.mul, a, b))) / math.sqrt(sum(v * v for v in a) * sum(v * v for v in b))
                    for i, a in enumerate(speakers) for b in speakers[:i])
     return (f"a click's late field is dense from its start: its loudest millisecond is {over:+.1f} dB over those around it, "
@@ -133,13 +143,14 @@ def tone_level(heard, hz, first=9600, count=9600):
     return 2 * total / count
 
 
-def tone_pitch(heard, near, first, count=4800):
-    """The frequency of a tone near NEAR, by how far its phase turns between two stretches of 0.1 s.
-    The calculation assumes COUNT is 4,800 frames.
-    """
-    a, b = (tone_level(heard, near, start, count) for start in (first, first + count))
-    turned = (cmath.phase(b / a) - 2 * math.pi * near / 10 + math.pi) % (2 * math.pi) - math.pi
-    return near + turned / (2 * math.pi) * 10
+def tone_pitch(heard, near, first):
+    """Estimate the frequency near NEAR from the phase change between two 0.1 s intervals."""
+    frames = 4800
+    intervals_per_second = 48000 / frames
+    a, b = (tone_level(heard, near, start, frames) for start in (first, first + frames))
+    expected = 2 * math.pi * near / intervals_per_second
+    turned = (cmath.phase(b / a) - expected + math.pi) % (2 * math.pi) - math.pi
+    return near + turned / (2 * math.pi) * intervals_per_second
 
 
 def decay_time(heard, hz):
@@ -182,7 +193,10 @@ class Numbers:
         return tone_level(self.heard(what, 48000, hz, *numbers, ms=ms), hz, **stretch)
 
     def compare(self, name, unit, most, rows):
-        """ROWS: what was given, what it stands for and what came out"""
+        """Report measurements whose error exceeds MOST and write all measurements to the bench log.
+        Each row gives the input, the expected value and the measured value.
+        For Hz and seconds, measure error as a fraction of the expected value. Use absolute error otherwise.
+        """
         errors = [abs(got - wanted) / (abs(wanted) if unit in IN_PARTS else 1) for _, wanted, got in rows]
         told = f"{100 * max(errors):.2g}%" if unit in IN_PARTS else f"{max(errors):.2g} {unit}"
         self.check(f"{name} ({len(rows)} values, {rows[0][0]} to {rows[-1][0]}): within {told}",
@@ -280,7 +294,7 @@ def room(numbers):
         rows = []
         for ms in (7, 11, 30, 100, 300):
             heard = numbers.heard("room", 48000, 0, 0, 0, 1490, 1000, *sends(ms), 0, 100, 5000, ms=ms + 60)
-            rows.append((ms, ms, next((i for i, v in enumerate(heard) if v), len(heard)) / 48))
+            rows.append((ms, ms, first_nonzero(heard) / 48))
         numbers.compare(name, "ms", WITHIN_MS, rows)
     rows = []
     for decay, ratio in ((1000, 830), (1490, 590), (3000, 690), (4240, 330), (5240, 330)):

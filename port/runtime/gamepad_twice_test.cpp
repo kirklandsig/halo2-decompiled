@@ -1,11 +1,16 @@
 /* port/runtime/gamepad_twice_test.cpp: one gamepad that is there twice, as
    itself and as a device a program made, on the Linux backend
    (gamepad_evdev_twice.c). No real pad is needed. A stand-in's input events
-   come through a socket, or it is a pty in the folder that the backend
+   come through a socket, or it is a pseudo-terminal (pty) in the folder that the backend
    searches, and this test answers what the backend asks of it by ioctl
    (test.py has the linker's --wrap hand those calls over, HOST_IOCTL). The
    test chooses the time that each event carries, so no result depends on how
    busy the PC is.
+
+   Start at main for the order of the checks. The first run tests the
+   device search, then uses timed presses to tell a copy from another
+   player's pad. Some checks leave pads connected for the next check.
+   The backend also remembers which ports the pads had.
 
    A second run ("taken", HALO2_PORT_TEST_MODE) has a program's pad beside the
    real one, which the program has closed to everybody else. test.py then looks
@@ -37,6 +42,8 @@ extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
 extern "C" int __cdecl creat(const char *path, unsigned int mode);
 extern "C" int __cdecl access(const char *path, int mode);
 
+/* Linux socket types and open flags. */
+enum { HOST_AF_UNIX = 1, HOST_SOCK_STREAM = 1, HOST_O_RDWR = 02, HOST_O_NOCTTY = 0400 };
 enum { EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, BTN_A = 0x130, BTN_B = 0x131, ABS_X = 0, ABS_HAT0Y = 0x11, WAITS = -2 };
 
 #include "test_event.h"
@@ -111,7 +118,7 @@ static stand_in *make(unsigned short vendor, unsigned short product)
 static int plug(stand_in *pad)
 {
 	int pair[2];
-	socketpair(1, 1, 0, pair);
+	socketpair(HOST_AF_UNIX, HOST_SOCK_STREAM, 0, pair);
 	for (int k = 0; k < g_pad_count; k++)
 		if (g_pads[k].fd == pair[0])
 			g_pads[k].fd = -1;
@@ -135,8 +142,10 @@ static void send(stand_in *pad, unsigned short type, unsigned short code, long v
 	write(pad->end, events, sizeof(events));
 }
 
-/* the ports the game is told of within so many milliseconds; it stops early
-   once it has WANT_IN and WANT_OUT, unless both are zero */
+/* Collects insertions in g_in and removals in g_out for up to MOST
+   milliseconds. Returns true if both masks match WANT_IN and WANT_OUT
+   exactly. Stops at the first match unless both wanted masks are zero.
+   The caller can inspect both masks even when the result is false. */
 static DWORD g_in, g_out;
 static bool told(DWORD want_in, DWORD want_out, long most)
 {
@@ -213,7 +222,7 @@ static void made_folders(const char *root)
 static void lay_down(const char *root, stand_in *pad, const char *name, const char *place)
 {
 	char path[300];
-	pad->end = open("/dev/ptmx", 0402);
+	pad->end = open("/dev/ptmx", HOST_O_RDWR | HOST_O_NOCTTY);
 	unlockpt(pad->end);
 	ptsname_r(pad->end, pad->file, sizeof(pad->file));
 	snprintf(path, sizeof(path), "%s/sys/class/input/%s", root, name);
@@ -236,8 +245,11 @@ static void searched(const char *root)
 		lay_down(root, make(0x045e, (unsigned short)(0x1000 + k)), kinds[k].name, kinds[k].place);
 }
 
-/* event5 as a gamepad that this user may not read, by a device that no plain
-   user may; whether there is one */
+/* Sets up event5 as a gamepad this user cannot read. Returns false if
+   /dev/mem is missing or this user can read it. Otherwise it writes the
+   gamepad's capabilities, links event5 to /dev/mem and returns true.
+   This test needs a real device even on ARM64. Only gamepad_test.cpp
+   links the stat wrapper that makes a file look like one. */
 static bool closed(const char *root)
 {
 	static const char *const parts[] = {"", "/device", "/device/capabilities"};
@@ -342,6 +354,16 @@ static void check_another_pad(stand_in *pad, stand_in *copy)
 	told(0, 1, 3000);
 }
 
+/* Send one matching press and collect any port changes before the next.
+   The copy keeps only one press waiting for a match. */
+static void matching_press(stand_in *pad, stand_in *copy, long start, int round, DWORD &in, DWORD &out)
+{
+	both(pad, copy, start + round * 200, 6 + round % 4);
+	told(0, 0, 8);
+	in |= g_in;
+	out |= g_out;
+}
+
 /* two pads that play in the first two ports: friends, or one pad and its copy */
 static void check_distances(stand_in *pad, stand_in *copy)
 {
@@ -350,13 +372,8 @@ static void check_distances(stand_in *pad, stand_in *copy)
 		both(pad, copy, t + i * 200, i * 37 % 140);
 	TEST_CHECK(g_call, "two players who press together, now closer and now further apart, stay two", a_in(0, false) && nothing_told());
 	DWORD in = 0, out = 0;
-	for (int i = 0; i < 200 && !(in == 2 && out == 3); i++) /* (one by one: the copy keeps only one press waiting for a match) */
-	{
-		both(pad, copy, t + 10000 + i * 200, 6 + i % 4);
-		told(0, 0, 8);
-		in |= g_in;
-		out |= g_out;
-	}
+	for (int i = 0; i < 200 && !(in == 2 && out == 3); i++)
+		matching_press(pad, copy, t + 10000, i, in, out);
 	TEST_CHECK(g_call, "but many presses in a row at one distance: it is the same pad, which goes on in the player's port", in == 2 && out == 3);
 	send(pad, EV_KEY, BTN_A, 1, now());
 	TEST_CHECK(g_call, "and is read there", a_in(1, true) && !plays(0));
@@ -462,10 +479,7 @@ static void check_friend(void)
 			send(friends, EV_KEY, BTN_A, 1, t + i * 200 + 3);
 			send(friends, EV_KEY, BTN_A, 0, t + i * 200 + 83);
 		}
-		both(pad, copy, t + i * 200, 6 + i % 4);
-		told(0, 0, 8);
-		in |= g_in;
-		out |= g_out;
+		matching_press(pad, copy, t, i, in, out);
 	}
 	TEST_CHECK(g_call, "a friend who presses just then too keeps the port, and the player's own pad has the player's",
 		ready && in == first && out == (first | 1u << third) && plays(second));

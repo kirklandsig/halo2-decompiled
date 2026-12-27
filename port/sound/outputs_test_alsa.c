@@ -43,9 +43,9 @@ static void device_setting(struct stand_in_shape *shape)
 int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, int mode)
 {
     char line[256];
+    snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
     if (mode & own_channels) {
         const char *setting = speakers_setting();
-        snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
         asked(line);
         stall("ask");
         if (refused("alsa") || (setting && !strcmp(setting, "fail")))
@@ -54,7 +54,6 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
         return 0;
     }
     setup();
-    snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
     note(line);
     stall("open");
     if (refused("alsa") || (still_gone() && !lose_shape)) {
@@ -154,8 +153,9 @@ void snd_pcm_free_chmaps(struct stand_in_offered **maps)
     free(maps);
 }
 
-/* The playback device's own map: the offered one of its channels (listed
-   in the device's calls), or NULL. */
+/* Returns a copy of the first offered map with the playback device's
+   channel count, or NULL if none matches or allocation fails.
+   Records the matching map in the device's list of calls. */
 struct stand_in_map *snd_pcm_get_chmap(struct stand_in_stream *s)
 {
     struct stand_in_shape shape;

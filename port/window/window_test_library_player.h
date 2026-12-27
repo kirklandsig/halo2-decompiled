@@ -1,7 +1,11 @@
-/* port/window/window_test_library_player.h: part of window_test_library.c.
-   Checks how taps reach game updates, mouse capture, focus changes, gamepads
-   sharing a port with the keyboard, and scripted input, with a simulated
-   SDL 2 ("the library"). */
+/* port/window/window_test_library_player.h checks what input reaches the
+   game through the simulated SDL 2 library of window_test_library.c.
+
+   Start at part_tap() for short presses and updated_picture() for the
+   game's reads and updates. part_late_mouse() begins the mouse capture
+   tests. part_focus() checks input as focus changes. part_pads() begins
+   the tests of gamepads sharing a port with the keyboard. part_script()
+   checks scripted input without focus. */
 
 /* ---- taps, as the game takes them in a level ---- */
 
@@ -57,20 +61,11 @@ static void updated_picture(double seconds, int analog, unsigned button)
 #define KEY_LCTRL 224
 #define LEFT_STICK_IN 0x40u
 
-static void tap(unsigned key)
-{
-	push_key(key, 1);
-	push_key(key, 0);
-}
-
-static void part_tap(void)
+/* Check that the game sees each tap once at every tested frame rate. */
+static void check_tap_rates(void)
 {
 	static const double tap_rates[] = {20, 30, 45, 60, 75, 144, 240};
 	unsigned r;
-	level_time = time_record;
-	time_record[0] = 1;
-	read_picture(1.0 / 60);
-	read_picture(1.0 / 60);
 	for (r = 0; r < sizeof(tap_rates) / sizeof(tap_rates[0]); r++)
 	{
 		const double rate = tap_rates[r];
@@ -92,69 +87,98 @@ static void part_tap(void)
 		snprintf(line, sizeof(line), "none is made long by it (%.1f updates a tap)", hands.updates[0] / 100.0);
 		check("tap", line, hands.updates[0] <= 100 * (rate < 30 ? 4 : 3));
 	}
+}
+
+/* Two quick taps must still leave an update with the key released. */
+static void check_close_taps(void)
+{
+	int r, k;
 	memset(&hands, 0, sizeof(hands));
 	for (r = 0; r < 50; r++)
 	{
-		int k;
 		tap(KEY_SPACE);
 		for (k = 0; k < 8; k++)
 			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
 		tap(KEY_SPACE);
-		for (k = 0; k < 50 + (int)r % 5; k++)
+		for (k = 0; k < 50 + r % 5; k++)
 			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
 	}
 	check("tap", "50 times two taps 56 ms apart: 100 presses, the up between them seen too", hands.presses[0] == 100);
+}
+
+/* Check how many presses remain when the wheel reverses direction. */
+static void check_wheel_notches(void)
+{
+	int r, k;
 	memset(&hands, 0, sizeof(hands));
 	for (r = 0; r < 20; r++)
 	{
-		int k;
 		push_wheel(1);
 		push_wheel(1);
 		push_wheel(-1);
 		push_wheel(1);
-		for (k = 0; k < 80 + (int)r % 5; k++)
+		for (k = 0; k < 80 + r % 5; k++)
 			updated_picture(1.0 / 144, 3, LEFT_STICK_IN);
 	}
 	check("tap", "the wheel's notches (two that count of four, there and back again) are a press each",
 		hands.presses[0] == 40);
-	memset(&hands, 0, sizeof(hands));
-	{
-		int k;
-		push_key(KEY_SPACE, 1);
-		for (k = 0; k < 144; k++)
-			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
-		push_key(KEY_SPACE, 0);
-		for (k = 0; k < 30; k++)
-			updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
-		check("tap", "a key held for a second is one press of a second", hands.presses[0] == 1 && hands.updates[0] >= 29 &&
-			hands.updates[0] <= 32);
-	}
-	{
-		/* no update comes: the tap ends all the same */
-		int k, shown = 0;
-		tap(KEY_SPACE);
-		for (k = 0; k < 144; k++)
-		{
-			read_picture(1.0 / 144);
-			shown += pad.analog[0] != 0;
-		}
-		check("tap", "in a game whose time goes on without an update a tap lasts a tenth of a second",
-			shown >= 13 && shown <= 16);
-
-		time_record[1] = 1;
-		shown = 0;
-		tap(KEY_SPACE);
-		for (k = 0; k < 20; k++)
-		{
-			read_picture(1.0 / 144);
-			shown += pad.analog[0] != 0;
-		}
-		check("tap", "in a pause, where the menus take each picture's read, it lasts one", shown == 1);
-	}
 }
 
-/* a Wayland desktop holds the pointer only for a mouse that is there when
-   the capture is made */
+/* Check the length and number of presses for one second with Space held. */
+static void check_held_key(void)
+{
+	int k;
+	memset(&hands, 0, sizeof(hands));
+	push_key(KEY_SPACE, 1);
+	for (k = 0; k < 144; k++)
+		updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+	push_key(KEY_SPACE, 0);
+	for (k = 0; k < 30; k++)
+		updated_picture(1.0 / 144, 0, LEFT_STICK_IN);
+	check("tap", "a key held for a second is one press of a second", hands.presses[0] == 1 && hands.updates[0] >= 29 &&
+		hands.updates[0] <= 32);
+}
+
+/* Count the frames that report a single tap while no game updates run. */
+static int frames_with_tap(int count)
+{
+	int shown = 0;
+	tap(KEY_SPACE);
+	while (count-- > 0)
+	{
+		read_picture(1.0 / 144);
+		shown += pad.analog[0] != 0;
+	}
+	return shown;
+}
+
+/* Check that a tap expires even without updates and lasts one read in a paused menu. */
+static void check_tap_without_updates(void)
+{
+	int shown = frames_with_tap(144);
+	check("tap", "in a game whose time goes on without an update a tap lasts a tenth of a second",
+		shown >= 13 && shown <= 16);
+	time_record[1] = 1;
+	check("tap", "in a pause, where the menus take each picture's read, it lasts one", frames_with_tap(20) == 1);
+}
+
+/* Start a level and compare the game's updates with the player's presses. */
+static void part_tap(void)
+{
+	level_time = time_record;
+	time_record[0] = 1;
+	read_picture(1.0 / 60);
+	read_picture(1.0 / 60);
+	check_tap_rates();
+	check_close_taps();
+	check_wheel_notches();
+	check_held_key();
+	check_tap_without_updates();
+}
+
+/* Check when the window captures the mouse again after a period of rest
+   or a change of focus. A Wayland desktop holds the pointer only for a
+   mouse that is present when the window captures it. */
 static void part_late_mouse(void)
 {
 	unsigned long taken, again;
@@ -217,16 +241,17 @@ static int view_turns(int across)
 	return pad.right_x != 0 || pad.right_y != 0;
 }
 
-/* a switch to full screen, or back, as a Wayland desktop makes it: the new size, then, with the next motion, the place the
-   captured pointer has in the window by then, which the library tells as a motion */
+/* Switch to full screen or back and return true if the view turns.
+   Simulate the order of events on Wayland. The new size arrives first.
+   With the next mouse movement, the library reports the captured
+   pointer's new position in the window as if the mouse moved that far. */
 static int switch_and_leap(const char *driver, double pause)
 {
 	int leapt;
 	driver_name = driver;
-	push_key(KEY_F11, 1);
-	push_key(KEY_F11, 0);
+	tap(KEY_F11);
 	present();
-	push_window(6);
+	push_window(SIZE_CHANGED);
 	frames(pause);
 	push_motion(376, 209);
 	leapt = view_turns(1);
@@ -278,6 +303,64 @@ static void part_pointer_back(void)
 	check("placed-pointer", "on X11 the first motion counts", away_and_leap("x11"));
 }
 
+/* A mouse that is plugged in again on a Wayland desktop. A library made on version 3 tells no motion of it before the window
+   takes it again, but the pointer's place changes. */
+static void loose_mouse_moves(void)
+{
+	library.mouse_x += 40;
+	present();
+}
+static void part_mouse_plugged_in(void)
+{
+	unsigned long taken;
+	driver_name = "wayland";
+	library.patch = 70;
+	library.mouse_x = 300;
+	present();
+	check("late-mouse", "a library made on version 3: a pointer somewhere in the window as it opens is taken once",
+		library.taken == 1);
+	view_turns(3);
+	taken = library.taken;
+	frames(90);
+	view_turns(3);
+	check("late-mouse", "a mouse that rests or is held is not let go and taken again",
+		library.taken == taken);
+	loose_mouse_moves();
+	check("late-mouse", "a mouse that is plugged in again: its first motion, which is not told, takes it",
+		library.taken == taken + 1 && library.captured);
+	loose_mouse_moves();
+	check("late-mouse", "and not each one after that", library.taken == taken + 1);
+	frames(0.3);
+	loose_mouse_moves();
+	check("late-mouse", "but the next one a quarter of a second later, where that was too early", library.taken == taken + 2);
+	push_focus(0);
+	present();
+	loose_mouse_moves();
+	check("late-mouse", "without the focus the mouse is left alone", library.taken == taken + 2);
+	frames(0.3);
+	library.mouse_x += 40;
+	push_focus(1);
+	present();
+	check("late-mouse", "the focus back, with the pointer elsewhere: the mouse is taken once", library.taken == taken + 3);
+}
+
+/* The mouse is let go, and cannot be taken just then. A mouse that nobody holds tells its motions again. */
+static void part_mouse_plugged_in_fails_once(void)
+{
+	driver_name = "wayland";
+	library.patch = 70;
+	library.fails = "SDL_SetRelativeMouseMode";
+	library.fails_after = 2; /* the capture as the window opens, and the letting go */
+	library.fails_for = 1;
+	present();
+	loose_mouse_moves();
+	frames(0.3);
+	push_motion(3, 0);
+	library.mouse_x += 3;
+	present();
+	check("late-mouse", "a mouse plugged in again that could not be taken, once: its next motion takes it", library.captured);
+}
+
 /* Checks that motion or a click can recapture the mouse after one failed
    attempt. SDL_SetRelativeMouseMode succeeds at startup and on release,
    then fails on the first attempt to recapture the mouse. */
@@ -303,18 +386,25 @@ static void part_capture_fails_once(void)
 		library.captured);
 }
 
+/* Set the SDL timestamp of the event just queued, in milliseconds. */
+static void set_event_time(unsigned milliseconds)
+{
+	library.events[(library.next_event - 1) % EVENT_CAPACITY][EVENT_TIME] = milliseconds;
+}
+
 /* Checks that the click that brings the player back to the window fires no shot,
    but the next click does. Losing and regaining focus in the same batch of
    opening events must still let the first click through. */
 static void part_return_click(void)
 {
+	const unsigned focus_at_start = 60000, regained_focus = 70000;
 	present();
 	push_focus(1);
 	push_focus(0);
 	push_focus(1);
-	library.events[(library.next_event - 1) % 64][1] = 60000;
+	set_event_time(focus_at_start);
 	push_button(1, 1);
-	library.events[(library.next_event - 1) % 64][1] = 60002;
+	set_event_time(focus_at_start + 2);
 	present();
 	read_pad();
 	check("return-click",
@@ -326,16 +416,16 @@ static void part_return_click(void)
 	push_focus(0);
 	present();
 	push_focus(1);
-	library.events[(library.next_event - 1) % 64][1] = 70000;
+	set_event_time(regained_focus);
 	push_button(1, 1);
-	library.events[(library.next_event - 1) % 64][1] = 70004;
+	set_event_time(regained_focus + 4);
 	present();
 	read_pad();
 	check("return-click", "the click that brings the player back to the window fires no shot", nothing_held());
 	push_button(1, 0);
-	library.events[(library.next_event - 1) % 64][1] = 70090;
+	set_event_time(regained_focus + 90);
 	push_button(1, 1);
-	library.events[(library.next_event - 1) % 64][1] = 70300;
+	set_event_time(regained_focus + 300);
 	present();
 	read_pad();
 	check("return-click", "the next one does", pad.analog[7] == 255);
@@ -404,6 +494,9 @@ static const char *file_of(const char *text)
 	return name;
 }
 
+/* port_gamepad_claim gives the keyboard port zero in these tests. */
+enum { ALL_PORTS = 0xf, PORTS_EXCEPT_KEYBOARD = ALL_PORTS & ~1u };
+
 /* Checks which gamepads the window tells the runtime to ignore as it loses
    and regains focus and closes. Each bit in pads_away marks an ignored port.
    The keyboard's own port is exempt here. */
@@ -414,12 +507,12 @@ static void part_pads(void)
 	push_focus(0);
 	present();
 	check("pads", "another program in front: the player is away from every gamepad but the window's own port, whose keys "
-		"are let go", pads_away == 14 && nothing_held());
+		"are let go", pads_away == PORTS_EXCEPT_KEYBOARD && nothing_held());
 	push_focus(1);
 	present();
 	check("pads", "in front again: they are the game's again", pads_away == 0);
 	port_window_end();
-	check("pads", "closed: none is, until the run has ended", pads_away == 14);
+	check("pads", "closed: none is, until the run has ended", pads_away == PORTS_EXCEPT_KEYBOARD);
 }
 
 static void part_pads_beside(void)
@@ -428,7 +521,7 @@ static void part_pads_beside(void)
 	present();
 	push_focus(0);
 	present();
-	check("pads", "the keyboard beside the first gamepad: the player is away from that one too", pads_away == 15);
+	check("pads", "the keyboard beside the first gamepad: the player is away from that one too", pads_away == ALL_PORTS);
 }
 
 static void part_pads_fourth(void)
@@ -444,7 +537,7 @@ static void part_pads_fourth(void)
 	present();
 	push_focus(0);
 	present();
-	check("pads", "from then on the player is away from that gamepad too", pads_away == 15 && lent == before);
+	check("pads", "from then on the player is away from that gamepad too", pads_away == ALL_PORTS && lent == before);
 }
 
 static void part_pads_no_focus(void)
@@ -459,7 +552,7 @@ static void part_pads_no_focus(void)
 	present();
 	push_focus(0);
 	present();
-	check("pads", "and from its first focus on it counts", pads_away == 14);
+	check("pads", "and from its first focus on it counts", pads_away == PORTS_EXCEPT_KEYBOARD);
 }
 
 static void part_script(void)

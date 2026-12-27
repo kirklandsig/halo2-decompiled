@@ -1,0 +1,162 @@
+/* port/runtime/gamepad_reports_halves.c: a gamepad in two halves on Windows.
+   Each of Nintendo's Joy-Con is a device of its own, with a thread of its
+   own, and the game needs both sticks. So a left and a right half play as one
+   gamepad. New halves pair in the order of the system's list, returning halves
+   with their last partners. A half alone waits, in no port. The left one's
+   record has the port and the presses that are looked at. When a half goes, the
+   game sees its gamepad go, and the other half waits again. */
+
+#ifdef _WIN32
+
+#include "host_windows.h"
+
+#include "runtime.h"
+#include "gamepad_reports.h"
+
+struct port_report_pad *port_report_front(struct port_report_pad *pad)
+{
+	return pad->half == PORT_REPORT_RIGHT_HALF && pad->other_half ? pad->other_half : pad;
+}
+
+void port_report_tell_half(const struct port_report_pad *pad, int not_its)
+{
+	const int left = pad->half == PORT_REPORT_LEFT_HALF;
+	fprintf(stderr, "port runtime: gamepads: the %s half of a gamepad is there (%04lx:%04lx). It plays once the %s one is there too.%s\n",
+		left ? "left" : "right", pad->model >> 16, pad->model & 0xffff, left ? "right" : "left",
+		not_its ? " To join halves that played with others, hold L and R on them at once." : "");
+}
+
+void port_report_forget_half(struct port_report_pad *pad)
+{
+	if (pad->last_half)
+		pad->last_half->last_half = NULL;
+	pad->last_half = NULL;
+}
+
+/* whether a half's shoulder button is held: L on the left one, R on the right one */
+static int port_report_bumper(const struct port_report_pad *pad)
+{
+	return pad->share.analog[pad->half == PORT_REPORT_LEFT_HALF ? PORT_ANALOG_WHITE : PORT_ANALOG_BLACK] != 0;
+}
+
+/* whether a half has not told yet which one it is. Table locked */
+static int port_report_half_begins(void)
+{
+	const struct port_report_pad *pad;
+	for (pad = port_report_pads; pad < port_report_pads + PORT_REPORT_PADS; pad++)
+		if (port_report_begins(pad) && pad->kind->half)
+			return 1;
+	return 0;
+}
+
+/* how many new halves of one side wait in the places before END, which are in
+   the order of the system's list. Table locked */
+static int port_report_new_halves(enum port_report_half side, const struct port_report_pad *end)
+{
+	const struct port_report_pad *other;
+	int count = 0;
+	for (other = port_report_pads; other < end; other++)
+		count += other->half == side && !other->other_half && !other->last_half;
+	return count;
+}
+
+/* how well a half goes with a new one, or 0. New halves of the two sides go
+   together one by one in their order, and one that has played before gets
+   only a new one that is left over then. Table locked */
+static int port_report_fit_new(const struct port_report_pad *pad, const struct port_report_pad *fresh)
+{
+	const int place = port_report_new_halves(fresh->half, fresh);
+	if (pad->last_half)
+		return place >= port_report_new_halves(pad->half, port_report_pads + PORT_REPORT_PADS) ? 2 : 0;
+	return place == port_report_new_halves(pad->half, pad) ? 2 : 0;
+}
+
+/* how well two halves that wait go together, or 0: each has another one that
+   it played with and that is away, or a new one is another's. Table locked */
+static int port_report_fit(const struct port_report_pad *pad, const struct port_report_pad *other)
+{
+	if (other == pad->last_half)
+		return 3;
+	if (!other->last_half)
+		return port_report_fit_new(pad, other);
+	return !pad->last_half || (port_report_bumper(pad) && port_report_bumper(other));
+}
+
+/* the half that goes best with PAD, the first of equals, or NULL. NOT_ITS: one
+   waits, but for the one it played with. Table locked */
+static struct port_report_pad *port_report_partner(const struct port_report_pad *pad, int *not_its)
+{
+	struct port_report_pad *other, *best = NULL;
+	int best_fit = 0;
+	*not_its = 0;
+	for (other = port_report_pads; other < port_report_pads + PORT_REPORT_PADS; other++)
+	{
+		int fit;
+		if (other->half == PORT_REPORT_WHOLE || other->half == pad->half || other->other_half)
+			continue;
+		fit = port_report_fit(pad, other);
+		if (!fit && other->last_half)
+			*not_its = 1;
+		if (fit > best_fit)
+		{
+			best = other;
+			best_fit = fit;
+		}
+	}
+	return best;
+}
+
+/* Looks for the other half of one that waits. Each half is ready when its own
+   thread is, so those of two players that come together, as at the program's
+   start, are ready in any order: all have told which one they are before two go
+   together that have not played together. */
+static void port_report_match(struct port_report_pad *pad)
+{
+	struct port_report_pad *best;
+	int all_told, not_its, tells = 0;
+	pthread_mutex_lock(&port_report_lock);
+	if (pad->half == PORT_REPORT_WHOLE)
+	{
+		pad->half = pad->kind->half(pad);
+		pad->told_alone = 0;
+	}
+	all_told = !port_report_half_begins();
+	best = port_report_partner(pad, &not_its);
+	if (best && (all_told || best == pad->last_half))
+	{
+		port_report_forget_half(pad);
+		port_report_forget_half(best);
+		pad->other_half = pad->last_half = best;
+		best->other_half = best->last_half = pad;
+		pad->in_line = best->in_line = 0;
+	}
+	else
+	{
+		pad->in_line = !all_told;
+		tells = all_told && !pad->told_alone;
+		pad->told_alone |= tells;
+	}
+	pthread_mutex_unlock(&port_report_lock);
+	if (tells)
+		port_report_tell_half(pad, not_its);
+}
+
+struct port_report_pad *port_report_join(struct port_report_pad *pad, struct port_report_state *state)
+{
+	const struct port_report_state *other;
+	int i;
+	pad->share = *state;
+	if (!pad->other_half)
+		port_report_match(pad);
+	if (!pad->other_half)
+		return NULL;
+	other = &pad->other_half->share;
+	state->buttons |= other->buttons;
+	for (i = 0; i < PORT_ANALOG_COUNT; i++)
+		state->analog[i] |= other->analog[i];
+	for (i = 0; i < 4; i++)
+		state->stick[i] |= other->stick[i];
+	return port_report_front(pad);
+}
+
+#endif

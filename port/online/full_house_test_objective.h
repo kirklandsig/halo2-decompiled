@@ -4,6 +4,11 @@
    helps the players to it, and every copy writes down what its own game says
    of it. full_house_test.cpp includes this file and nothing else does.
 
+   Start at objective_frame for what each copy records. It calls
+   objective_host_frame on the host to move players. objective_pad controls
+   each local player. In the lobby, objective_take_teams assigns the local
+   players to teams.
+
    The help. Players who only run about never carry a flag home. So the host
    puts one of them where the kind of game wants a player, again and again: at
    a ball or a flag that lies free; who carries one, at the place it goes to; on
@@ -280,10 +285,11 @@ static long objective_fights(long player, const real *at, real margin, real *apa
 		point3f place;
 		object_get_world_position(things[i].object_index, &place);
 		real there[3] = {place.x, place.y, place.z};
-		if (separation(at, there) >= radius + margin)
+		real distance = separation(at, there);
+		if (distance >= radius + margin)
 			continue;
 		if (apart)
-			*apart = separation(at, there) / radius;
+			*apart = distance / radius;
 		return i;
 	}
 	return NONE;
@@ -302,8 +308,11 @@ static void objective_says_what_holds(void)
 				g_ctf_objective_table->flags[things[i].objective_slot] & k_ctf_slot_away_from_home_flag ? "away" : "at home",
 				g_ctf_objective_table->flags[things[i].objective_slot], things[i].carrier_player_index == NONE ? -1L : things[i].carrier_player_index & 15);
 	for (long i = 0; count && objective_kind != KIND_BALL && i < PLAYERS; i++)
-		if (player_unit_position(i, at) && objective_fights(i, at, 0.0f, &apart) != NONE)
-			printf(" player %ld is at %.2f of the reach of thing %d;", i, apart, things[objective_fights(i, at, 0.0f, NULL)].objective_slot);
+	{
+		long thing = player_unit_position(i, at) ? objective_fights(i, at, 0.0f, &apart) : NONE;
+		if (thing != NONE)
+			printf(" player %ld is at %.2f of the reach of thing %d;", i, apart, things[thing].objective_slot);
+	}
 	printf("\n");
 }
 
@@ -351,10 +360,20 @@ static bool objective_opponents(long player, long other)
 	return player != other && ((juggernauts >> player | juggernauts >> other) & 1);
 }
 
-/* these kinds go by kills, and players who shoot as they run hit nobody: a
-   player turns to the nearest opponent in sight and in reach, and fires or
-   strikes a blow. True while it faces one */
-static bool objective_duel(long local, long player, const real *at, unsigned int now, s_pad_state *pad)
+/* ---- the gamepads ---- */
+
+/* Centre both sticks and release the analog buttons. Digital buttons stay as they are. */
+static void objective_stand_still(s_pad_state *pad)
+{
+	pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
+	memset(pad->analog, 0, sizeof(pad->analog));
+}
+
+/* Turns the player toward the nearest opponent in sight and in reach,
+   stops the player and fires or strikes a blow. These games score kills,
+   and players who shoot as they run hit nobody. If there is no such
+   opponent, the gamepad stays as it is. */
+static void objective_duel(long local, long player, const real *at, unsigned int now, s_pad_state *pad)
 {
 	real there[3], best = OBJECTIVE_DUEL;
 	vector3f along, facing;
@@ -369,26 +388,15 @@ static bool objective_duel(long local, long player, const real *at, unsigned int
 		facing = along;
 	}
 	if (best >= OBJECTIVE_DUEL)
-		return false;
+		return;
 	real length = sqrtf(facing.i * facing.i + facing.j * facing.j + facing.k * facing.k);
 	facing.i /= length;
 	facing.j /= length;
 	facing.k /= length;
 	player_control_point_view(local, &facing);
-	pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
-	memset(pad->analog, 0, sizeof(pad->analog));
+	objective_stand_still(pad);
 	if (now % 1000 < 800)
 		pad->analog[best < 0.9f ? PAD_BLOW : PAD_FIRE] = 255;
-	return true;
-}
-
-/* ---- the gamepads ---- */
-
-/* a stick at rest and no button down */
-static void objective_stand_still(s_pad_state *pad)
-{
-	pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
-	memset(pad->analog, 0, sizeof(pad->analog));
 }
 
 /* the place of the thing in the list that a player carries, or NONE */
@@ -417,8 +425,10 @@ static bool objective_takes(long player, const real *at, const s_game_engine_obj
 	return false;
 }
 
-/* a player's gamepad where there are balls, flags or bombs: still, whether it is
-   to stand still, and take, to hold X there. False when that is all it does */
+/* Sets the player's controls for a ball, flag or bomb. Returns true when
+   the caller should use still to decide whether to stop and take to decide
+   whether to hold X. Returns false when the controls are complete for
+   this frame. */
 static bool objective_things_pad(long local, long player, const real *at, unsigned int now, s_pad_state *pad, bool *still, bool *take)
 {
 	s_game_engine_object_entry *things;
@@ -530,11 +540,6 @@ static bool objective_put(long player, const real *target)
 	return true;
 }
 
-static bool objective_takes_duel(long player, long what)
-{
-	return objective_opponents(player, what);
-}
-
 /* puts one player at the target: the next, after the last one that was put,
    whom takes accepts (what is for it alone). The turn goes round, so every
    machine's players get theirs */
@@ -542,10 +547,11 @@ static void objective_put_somebody(const real *target, bool (*takes)(long player
 {
 	static long last;
 	unsigned int now = port_link_test_milliseconds();
+	unsigned int rest = takes == objective_opponents ? OBJECTIVE_REST / 2 : OBJECTIVE_REST;
 	for (long k = 1; k <= PLAYERS; k++)
 	{
 		long player = (last + k) % PLAYERS;
-		if (objective_put_at[player] && now - objective_put_at[player] < (takes == objective_takes_duel ? OBJECTIVE_REST / 2 : OBJECTIVE_REST))
+		if (objective_put_at[player] && now - objective_put_at[player] < rest)
 			continue;
 		if (takes && !takes(player, what))
 			continue;
@@ -561,19 +567,22 @@ static bool objective_takes_thing(long player, long what)
 {
 	s_game_engine_object_entry *things;
 	long count = objective_things(&things);
-	for (long i = 0; i < count; i++)
-		if (things[i].carrier_player_index != NONE && (things[i].carrier_player_index & 15) == player)
-			return false;
-	return what < count && objective_may_take(player, &things[what]);
+	return objective_carried_by(player, things, count) == NONE && what < count && objective_may_take(player, &things[what]);
 }
+
+/* Both the objective and switch searches use the same rounded angles. */
+enum { SEARCH_DIRECTIONS = 16 };
+static const double SEARCH_FULL_TURN = 6.2831856;
+static const double SEARCH_ANGLE = SEARCH_FULL_TURN / SEARCH_DIRECTIONS;
 
 /* a place on the ground so far from another, and not much higher or lower, in
    sight of it and not in a place that kills */
 static bool objective_in_sight(const real *middle, long turn, real apart, real height, real *place)
 {
-	for (long k = 0; k < 16; k++)
+	enum { START_STRIDE = 5 };  /* advance the starting direction each turn */
+	for (long k = 0; k < SEARCH_DIRECTIONS; k++)
 	{
-		double angle = (double)((turn * 5 + k) % 16) * 0.3926991;
+		double angle = (double)((turn * START_STRIDE + k) % SEARCH_DIRECTIONS) * SEARCH_ANGLE;
 		vector3f along;
 		place[0] = middle[0] + apart * (real)cos(angle);
 		place[1] = middle[1] + apart * (real)sin(angle);
@@ -614,7 +623,8 @@ static void objective_nobody_fights(void)
 
 static bool objective_takes_territory(long player, long what)
 {
-	return objective_holder(what) == NONE || objective_team(objective_holder(what)) != objective_team(player);
+	long holder = objective_holder(what);
+	return holder == NONE || objective_team(holder) != objective_team(player);
 }
 
 /* one frame on the host: every OBJECTIVE_EVERY milliseconds it looks for
@@ -661,13 +671,13 @@ static void objective_host_frame(void)
 		real middle[3];
 		for (long i = 0; turn % 2 == 0 && i < PLAYERS; i++)
 			if ((*(word *)objective_state() >> i & 1) && player_unit_position(i, middle) && objective_beside(middle, turn, place))
-				objective_put_somebody(place, objective_takes_duel, i);
+				objective_put_somebody(place, objective_opponents, i);
 	}
 	else if (objective_kind == KIND_SLAYER)
 	{
 		real middle[3];
 		if (turn % 2 == 0 && player_unit_position(turn / 2 % PLAYERS, middle) && objective_beside(middle, turn, place))
-			objective_put_somebody(place, objective_takes_duel, turn / 2 % PLAYERS);
+			objective_put_somebody(place, objective_opponents, turn / 2 % PLAYERS);
 	}
 	else if (objective_kind == KIND_HILL)
 	{

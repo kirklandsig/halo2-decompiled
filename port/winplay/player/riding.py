@@ -1,15 +1,19 @@
-"""port/winplay/player/riding.py: into a vehicle and through the air in it, by the way file's "board" and "fly" lines.
+"""Board a vehicle and fly the route in the way file's "board" and "fly" lines.
 
-A vehicle that nobody drives, upright, whole, open to the player and standing still is walked to, and its seat taken from
-behind. In the air the move stick is held ahead and the view kept on the next place, the way such a vehicle flies; over the
-last place the unit gets out."""
+Start with board_step() on foot. The unit approaches an upright, intact, stationary vehicle
+that has no driver and is open to the player. It first tries to board from behind.
+Some scripts wait for a flight destination only after the unit boards. air_step() handles
+boarding before such a request.
+
+In the vehicle, fly_step() steers by pointing the view at the next waypoint and pushing the
+move stick forward. The unit gets out near the last waypoint."""
 
 import math
 import struct
 
 from winplay.geometry import bearing, flat, frame_to_world, off, off_leg
-from winplay.memory import UNIT_CENTRE
-from winplay.player.common import OBJECT_PARENT, PLAYER_UNIT_HANDLE, USE_WAIT
+from winplay.memory import OBJECT_UNIT_TYPES, UNIT_CENTRE
+from winplay.player.common import OBJECT_PARENT, PLAYER_UNIT_HANDLE, USE_WAIT, VOLUME_COUNT_SPEC
 
 NOTES_KEPT = 40                 # the flights the report keeps
 FLY_FROM = 9.0                  # a vehicle this near a place of the "board" line is one to take
@@ -27,9 +31,20 @@ FLY_ASK = 6.0                   # seconds in a seat with nothing asked for until
 FLY_AWAY = 20.0                 # this near its end the flight is over; on foot from there the way file's way is walked
 FLY_TOLD = 2.0                  # seconds between two rows about a flight
 FLY_FAR, FLY_MID = 20.0, 8.0    # at the last two places, full ahead this far off, then less, and less again
+
+# Object types and links shared with the vehicle report in vitals.py.
+OBJECT_BIPED, OBJECT_VEHICLE = OBJECT_UNIT_TYPES
+NEXT_CHILD, FIRST_CHILD = 0x0c, 0x10    # handles in the object record, followed by the parent handle
+CHILD_LIMIT = 16                        # stop even if a chain loops
 UNIT_SEAT, VEHICLE_READ_SIZE = 0x1fc, 0x138
 VEHICLE_FACING, VEHICLE_UP, VEHICLE_VELOCITY = 0x70, 0x7c, 0x88
 VEHICLE_WRECK, VEHICLE_CLOSED = (0x10a, 4), (0x135, 0x10)   # flags: (the byte, its bit)
+
+
+def vehicle_flag(raw, flag):
+    """Return whether the specified bit is set in a vehicle record."""
+    offset, bit = flag
+    return bool(raw[offset] & bit)
 
 
 class Riding:
@@ -60,7 +75,7 @@ class Riding:
         me = w.object_address(self.watch_value(PLAYER_UNIT_HANDLE))
         raw = w.read_at(me + OBJECT_PARENT, 4) if me else None
         parent = struct.unpack("<i", raw)[0] if raw else -1
-        if parent == -1 or w.object_type(parent) != 1:
+        if parent == -1 or w.object_type(parent) != OBJECT_VEHICLE:
             return None
         seat, obj = w.read_at(me + UNIT_SEAT, 2), w.object_address(parent)
         return {"index": parent & 0xffff, "address": obj, "seat": struct.unpack("<h", seat)[0]} if seat and obj else None
@@ -68,12 +83,12 @@ class Riding:
     def driven(self, child):
         """Whether one of the units in a vehicle, from the object CHILD on, sits in its first seat."""
         w = self.watcher
-        for _ in range(16):
+        for _ in range(CHILD_LIMIT):
             inner = w.object_address(child) if child != -1 else None
-            link, seat = (w.read_at(inner + 0xc, 4), w.read_at(inner + UNIT_SEAT, 2)) if inner else (None, None)
+            link, seat = (w.read_at(inner + NEXT_CHILD, 4), w.read_at(inner + UNIT_SEAT, 2)) if inner else (None, None)
             if link is None:
                 return False
-            if w.object_type(child) == 0 and seat is not None and struct.unpack("<h", seat)[0] == 0:
+            if w.object_type(child) == OBJECT_BIPED and seat is not None and struct.unpack("<h", seat)[0] == 0:
                 return True
             child, = struct.unpack("<i", link)
         return False
@@ -82,15 +97,16 @@ class Riding:
         """The vehicles by one of the places NEAR that a player could take: [{"index", "at", "facing", "place" (which of
         NEAR), "off"}], those of the first place first."""
         got = []
-        for index, _, obj in self.watcher.objects((1,)):
+        for index, _, obj in self.watcher.objects((OBJECT_VEHICLE,)):
             raw = self.watcher.read_at(obj, VEHICLE_READ_SIZE)
             if raw is None or len(raw) != VEHICLE_READ_SIZE:
                 continue
             at, facing, up, velocity_vector = (struct.unpack_from("<3f", raw, o) for o in (
                 UNIT_CENTRE, VEHICLE_FACING, VEHICLE_UP, VEHICLE_VELOCITY))
-            child, parent = struct.unpack_from("<2i", raw, 0x10)
+            child, parent = struct.unpack_from("<2i", raw, FIRST_CHILD)
             if parent != -1 or up[2] <= 0.5 or math.hypot(*velocity_vector) >= 0.05 or \
-                    any(raw[o] & bit for o, bit in (VEHICLE_WRECK, VEHICLE_CLOSED)) or any(x != x for x in at + facing):
+                    vehicle_flag(raw, VEHICLE_WRECK) or vehicle_flag(raw, VEHICLE_CLOSED) or \
+                    any(x != x for x in at + facing):
                 continue
             away, place = min((flat(at, q), k) for k, q in enumerate(near))
             if away <= FLY_FROM and not self.driven(child):
@@ -107,12 +123,13 @@ class Riding:
         for vol, (to, _) in self.rules("onwards").items():
             if to in self.ways["flies"] and to not in self.flown and (u is None or (
                     vol in [v for _, v in self.passed] or to in self.on_again) and
-                    self.way_near(to, self.read_box(to).get("volume count"), u) is not None):
+                    self.way_near(to, self.watch_value(VOLUME_COUNT_SPEC), u) is not None):
                 return to
         return None
 
     def air_step(self, view, pad, now, second, r):
-        """No wait gone for and no way walked: into the vehicle for a flight that no script asks for yet."""
+        """Try to board for a flight before a script asks for it, while the unit has no wait or route to follow.
+        Return True if retreating or boarding takes this step."""
         to = self.air_asked(r["unit centre"]) if self.kept is None and self.ways and self.ways["flies"] else None
         return to is not None and self.fight is None and (
             self.retreat_step(view, pad, now, second, r) or self.board_step(view, pad, now, second, r, to))
@@ -173,7 +190,9 @@ class Riding:
     # ---- in the air
 
     def fly_step(self, view, pad, now, second, r):
-        """Whether the unit sits in a vehicle, and this has it."""
+        """Handle the flight, including steering, backing up and getting out.
+        Return True while the flight controls this step or waits for a position or view reading.
+        A seated unit can still return False while it waits for a script to request a flight."""
         if not self.ways or self.ways_off or not self.ways["flies"]:
             return False
         seat = self.seat_now()
@@ -214,15 +233,19 @@ class Riding:
     def begin_flight(self, seat, at, second, r):
         """The unit sits in a vehicle: the flight to the volume gone for, or the one the seat was taken for, or, after a set
         back into a seat, the one an "onward" line leads to. False while there is time for the scripts to ask for one."""
-        _, vol = self.target or (None, None)
-        if self.fly_way(vol) is None and self.boarding is not None:
+        _, requested = self.target or (None, None)
+        vol = requested
+        way = self.fly_way(vol)
+        if way is None and self.boarding is not None:
             vol = self.boarding["volume"]
-        elif self.fly_way(vol) is None and vol is None:
-            self.seated = second if self.seated is None else self.seated
+        elif way is None and vol is None:
+            if self.seated is None:
+                self.seated = second
             if second - self.seated < FLY_ASK:
                 return False
             vol = self.air_asked()
-        way = self.fly_way(vol)
+        if vol != requested:
+            way = self.fly_way(vol)
         note = {"volume": vol, "from": round(second, 1), "to": None, "ended": None, "seat": seat["seat"]}
         if len(self.flights) < NOTES_KEPT:
             self.flights.append(note)

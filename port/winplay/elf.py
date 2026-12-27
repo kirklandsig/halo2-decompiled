@@ -1,6 +1,22 @@
 """port/winplay/elf.py: read ELF segments, function names from shared libraries and notes from core files."""
 
+import collections
 import struct
+
+# Byte offsets in the ELF identification and header.
+ELF_MAGIC = b"\x7fELF"
+EI_CLASS, EI_DATA, E_TYPE = 4, 5, 16
+ELFCLASS64, ELFDATA2LSB = 2, 1  # 64-bit words and little-endian byte order
+# The two table positions are adjacent, as are their entry sizes and counts.
+# An extended program header count is stored in the first section's sh_info.
+Layout = collections.namedtuple("Layout", "header_bytes table_positions table_sizes section_count_position")
+ELF32 = Layout(52, 28, 42, 28)
+ELF64 = Layout(64, 32, 54, 44)
+EXTENDED_COUNT = 0xffff
+SECTION_BYTES_MAX = 64
+ST_TYPE_MASK = 0xf
+STT_FUNC, STT_GNU_IFUNC = 2, 10  # function or indirect function
+NOTE_HEADER = struct.Struct("<III")
 
 LOADED, NOTES = 1, 4            # the kinds of a file's parts: mapped memory, and notes
 CORE = 4                        # the kind of file that a fault's record is
@@ -13,16 +29,17 @@ class ElfFile:
 
     def __init__(self, f):
         self.f = f
-        head = f.read(64)
-        if len(head) < 52 or head[:4] != b"\x7fELF" or head[5] != 1:
+        head = f.read(ELF64.header_bytes)
+        if len(head) < ELF32.header_bytes or not head.startswith(ELF_MAGIC) or head[EI_DATA] != ELFDATA2LSB:
             raise ValueError("no such file")
-        self.wide = head[4] == 2
-        self.kind, self.machine = struct.unpack_from("<HH", head, 16)
+        self.wide = head[EI_CLASS] == ELFCLASS64
+        self.layout = ELF64 if self.wide else ELF32
+        self.kind, self.machine = struct.unpack_from("<HH", head, E_TYPE)
         self.word, self.step = ("<Q", 8) if self.wide else ("<I", 4)
         self.parts_at, self.sections_at = struct.unpack_from(
-            "<QQ" if self.wide else "<II", head, 32 if self.wide else 28)
+            "<QQ" if self.wide else "<II", head, self.layout.table_positions)
         self.part_size, self.part_count, self.section_size, self.section_count = struct.unpack_from(
-            "<HHHH", head, 54 if self.wide else 42)
+            "<HHHH", head, self.layout.table_sizes)
 
     def read(self, at, size):
         self.f.seek(at)
@@ -31,9 +48,9 @@ class ElfFile:
     def parts(self):
         """The file's parts: [(kind, flags, place in the file, address, bytes in the file, bytes in memory)]."""
         count = self.part_count
-        if count == 0xffff and self.sections_at:
-            # (more than the head can say: the first section's own record has the count)
-            count = struct.unpack_from("<I", self.read(self.sections_at, 64), 44 if self.wide else 28)[0]
+        if count == EXTENDED_COUNT and self.sections_at:
+            first = self.read(self.sections_at, SECTION_BYTES_MAX)
+            count = struct.unpack_from("<I", first, self.layout.section_count_position)[0]
         table, got = self.read(self.parts_at, self.part_size * count), []
         for i in range(count):
             if self.wide:
@@ -47,15 +64,17 @@ class ElfFile:
         """Yield (name, kind, bytes) for each note. The name and payload each occupy a multiple of four bytes."""
         for kind, _, at, _, filed, _ in self.parts():
             raw, p = self.read(at, filed) if kind == NOTES else b"", 0
-            while p + 12 <= len(raw):
-                name_size, size, what = struct.unpack_from("<III", raw, p)
-                name = raw[p + 12:p + 12 + name_size].rstrip(b"\0")
-                p += 12 + (name_size + 3 & ~3)
+            while p + NOTE_HEADER.size <= len(raw):
+                name_size, size, what = NOTE_HEADER.unpack_from(raw, p)
+                p += NOTE_HEADER.size
+                name = raw[p:p + name_size].rstrip(b"\0")
+                p += (name_size + 3) & ~3
                 yield name, what, raw[p:p + size]
-                p += size + 3 & ~3
+                p += (size + 3) & ~3
 
     def sections(self):
-        """The file's sections: [(kind, place in the file, bytes, the section it goes with, bytes an entry)]."""
+        """Return one tuple per section (type, file offset, size in bytes, link, bytes per entry).
+        For a symbol table, link is the index of the section that holds its names."""
         form = "<IIQQQQIIQQ" if self.wide else "<10I"
         table = self.read(self.sections_at, self.section_size * self.section_count)
         rows = [struct.unpack_from(form, table, i * self.section_size) for i in range(self.section_count)]
@@ -75,7 +94,7 @@ class ElfFile:
                     name, info, _, where, address, length = struct.unpack_from("<IBBHQQ", table, k)
                 else:
                     name, address, length, info, _, where = struct.unpack_from("<IIIBBH", table, k)
-                if info & 0xf in (2, 10) and where and address:
+                if (info & ST_TYPE_MASK) in (STT_FUNC, STT_GNU_IFUNC) and where and address:
                     word = text[name:text.find(b"\0", name)]
                     if word:
                         got.add((address, length, word.decode("ascii", "replace")))

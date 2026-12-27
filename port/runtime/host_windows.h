@@ -8,7 +8,13 @@
    host_windows_files.c the files and folders, host_windows_threads.c the
    clocks and threads, host_windows.c all else.
 
-   Why the second rule matters. 41 calls the runtime gives the game
+   Start with the section for the call you need. The declarations run
+   from the C library and streams through files, time, threads, memory,
+   the floating-point environment and libraries loaded at run time.
+   The last two sections cover gamepads that the Windows gamepad library
+   misses and the math calls.
+
+   Why the port avoids certain Windows imports. 41 calls the runtime gives the game
    (CreateFileA, ReadFile, CloseHandle, Sleep, GetTickCount,
    VirtualAlloc ...) are also exported by Windows's kernel32.dll under the
    same names, with other behaviour (the console's paths, handles and
@@ -85,8 +91,10 @@ void *__cdecl memchr(const void *block, int value, size_t size);
 char *__cdecl strrchr(const char *text, int c);
 char *__cdecl _strdup(const char *text);
 int __cdecl _stricmp(const char *a, const char *b);
+int __cdecl _strnicmp(const char *a, const char *b, size_t count);
 #define strdup _strdup
 #define strcasecmp _stricmp
+#define strncasecmp _strnicmp
 char *__cdecl strncpy(char *to, const char *from, size_t size);
 char *__cdecl strerror(int number);
 double __cdecl strtod(const char *text, char **end);
@@ -260,8 +268,9 @@ int port_host_disk_fills_room(int handle);
    file, port~saves.lock, which goes with it, however the program ends */
 int port_host_folder_take(const char *folder, intptr_t *lock);
 void port_host_folder_let_go(intptr_t lock);
-/* what a folder is, whatever name it is given: 0, or -1 when the system
-   does not say */
+/* Writes the folder's identity into two 64-bit words. Compare both words
+   to tell whether two paths name the same folder. Returns 0 on success
+   or -1 if the system cannot supply the identity. */
 int port_host_folder_identity(const char *folder, uint64_t identity[2]);
 unsigned long port_host_process_id(void);
 /* a line in the program's text window too, when the standard error goes
@@ -428,7 +437,7 @@ typedef struct
 } pthread_mutex_t;
 #define PTHREAD_MUTEX_INITIALIZER {0, 0, 0, 0}
 /* every mutex here may be taken again by its owner */
-#define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP {0, 0, 0, 0}
+#define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP PTHREAD_MUTEX_INITIALIZER
 typedef struct
 {
 	int type;
@@ -688,7 +697,7 @@ static inline float port_host_log10f(float x) { return (float)log10(x); }
 double port_host_exp2(double x);
 static inline float port_host_exp2f(float x) { return (float)port_host_exp2(x); }
 static inline double port_host_log2(double x) { return log(x) * 1.44269504088896340736; }
-static inline float port_host_log2f(float x) { return (float)(log(x) * 1.44269504088896340736); }
+static inline float port_host_log2f(float x) { return (float)port_host_log2(x); }
 static inline double port_host_fmin(double x, double y) { return x != x ? y : y != y ? x : x < y ? x : y; }
 static inline double port_host_fmax(double x, double y) { return x != x ? y : y != y ? x : x > y ? x : y; }
 static inline float port_host_fmaxf(float x, float y) { return x != x ? y : y != y ? x : x > y ? x : y; }

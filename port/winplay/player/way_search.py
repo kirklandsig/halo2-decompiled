@@ -14,6 +14,7 @@ SEARCH_REACH = 48               # the grid reaches so many cells each way from t
 SEARCH_DOUBT = 2.0              # extra cost per distinct failed approach on the wide grid
 SEARCH_SIDES = 3                # failed approaches needed to mark an unvisited place solid on the wide grid
 SEARCH_MARGIN = 0.5             # inset for goal cell centres, capped at a quarter of each box dimension
+GOAL_HEIGHT_MARGIN = 0.1        # vertical inset from the bottom and top of the box
 FLOOR_HIGH = 1.0                # default distance between floors
 SEARCH_FLOORS = 12              # floors to check above and below the origin for the goal
 SEARCH_CLIMB = 1.0              # extra cost for a possible change of floor on an unexplored step
@@ -95,10 +96,12 @@ class WaySearch:
         if abs(up[2]) < 0.5:
             return [0]
         at = volume_local([self.middle[0], self.middle[1], self.height], position, forward, up)[2]
+        bottom = GOAL_HEIGHT_MARGIN
+        top = max(bottom, extents[2] - GOAL_HEIGHT_MARGIN)
         got = []
         for k in range(-SEARCH_FLOORS, SEARCH_FLOORS + 1):
             low, high = sorted(at + (k + half) * self.floor * up[2] for half in (-0.5, 0.5))
-            if low < max(0.1, extents[2] - 0.1) and high > 0.1:
+            if low < top and high > bottom:
                 got.append(k)
         return got
 

@@ -44,6 +44,7 @@ extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 /* the mouse's buttons, which stand behind the keys in the list of presses */
 #define PORT_WINDOW_BUTTONS 8
 #define PORT_WINDOW_PRESSES (PORT_WINDOW_KEYS + PORT_WINDOW_BUTTONS)
+#define PORT_WINDOW_WHEEL_LIMIT 4 /* most notches waiting in either direction */
 /* the game's own dead zone of a thumbstick, on each axis (input_gamepads.cpp,
    input_thumbstick_dead_zone) */
 #define PORT_WINDOW_DEAD_ZONE 9000
@@ -66,6 +67,7 @@ extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
    as in a level's loading (seconds) */
 #define PORT_WINDOW_AWAY 1.0
 #define PORT_WINDOW_FOURTH 3 /* the port of the fourth gamepad */
+#define PORT_WINDOW_ALL_PORTS ((1u << (PORT_WINDOW_FOURTH + 1)) - 1u)
 static const char port_window_shares[] = "four gamepads are plugged in: the last one and the keyboard are one player's";
 
 /* what the game's reads had last, kept until an update has seen it
@@ -192,13 +194,15 @@ static void port_window_press_read(struct port_window_press *press)
 	press->paid = 0;
 }
 
-/* a key or mouse button goes down or comes up. A press counts for itself, so one
-   that is over before the next hand-over still reaches the game, and so does the
-   second of two. The game is owed the press it has not seen and one more, no longer
-   a row. A release shorter than a frame of the console's 30 a second is none (a worn
-   contact does that while the key is held), where the system says when it was: not
-   by the moment it is handled, as a busy PC has a release and the next press handled
-   at once. scripted: a step of the key script, which has no time */
+/* Record a key or mouse button going down or coming up. A tap that ends
+   before the next hand-over still reaches the game. Up to two presses
+   can wait, or one if the game's last read already shows the button down.
+
+   If the game still sees a press or one is waiting, ignore a release
+   shorter than one frame at 30 frames a second. A worn contact can cause
+   one while the player holds the key. Use the system's event times when
+   both are available. A busy PC can handle a release and the next press
+   at the same instant. A scripted event has no system time. */
 static void port_window_pressed(struct port_window_press *press, int down, int scripted)
 {
 	const int timed = port_window_player.message_timed && !scripted;
@@ -228,13 +232,14 @@ struct port_window_ticks
 	double now;
 };
 
-/* Whether what the game's reads had last has to stay as it is. The game reads its
-   gamepads once a picture and acts on them in its updates, 30 a second: a picture may
-   have no update, and a press that was over by the next read did nothing. So down
-   stays down, and up stays up, until an update has seen it. Two reads must have had
-   it, as the game takes an analog button's press at the read after the one that
-   brought it. A key held longer than that goes down and comes up when it does, with
-   nothing added */
+/* Return 1 if the next read must repeat the last state, whether down or up.
+   The game reads its gamepads once per picture but acts on them in updates
+   at 30 a second. A picture can have no update, so a short press can go unseen.
+   The game also takes an analog button's press one read after it arrives.
+
+   While game time runs, keep the state for two reads and until the update
+   count changes after the second read. Stop waiting at PORT_WINDOW_KEEP
+   seconds from the first read. A longer hold needs no extra time. */
 static int port_window_kept(const struct port_window_keep *keep, const struct port_window_ticks *ticks)
 {
 	return ticks->runs && keep->reads && (keep->reads < 2 || keep->tick == ticks->count) &&
@@ -258,15 +263,16 @@ static void port_window_keep_note(struct port_window_keep *keep, int shown, cons
 	}
 }
 
-/* whether a key or button is shown as held at this hand-over, in its press.
-   seen: the game has read the last one, so what that showed is over; away: the game
-   had read nothing for over a second before that (a level's loading), and of all that
-   was pressed one press is left.
+/* Set shown to the key or button state for this hand-over. Set paid if
+   reading that state consumes a waiting press. If seen is true, the game
+   has read the previous state. If away is true, more than a second has
+   passed without a known read, as during loading. Keep at most one waiting
+   press in that case. ticks is null outside a read.
 
-   Once the last read's state need no longer stay, a key with no press owed is shown
-   as it is. A press owed is shown until the game has read it, unless the game's last
-   read had the key down: it would take the second press for the first one still held,
-   so the key is shown let go first. ticks: null for a hand-over that is not a read's */
+   Once the previous state can change, show the actual state if no press
+   waits. Otherwise show a press until the game reads it. If the last read
+   already shows the key down, show it up first so the game can tell the
+   two presses apart. */
 static void port_window_show(struct port_window_press *press, int seen, int away, const struct port_window_ticks *ticks)
 {
 	if (seen)
@@ -366,7 +372,8 @@ struct port_window_pad
 	double turn[2];                 /* and as a turn of the view itself, right and down */
 };
 
-/* one of the map's bindings */
+/* Apply one binding to the gamepad state. Combine button presses and
+   add mouse motion to a stick axis or directly to the turn of the view. */
 static void port_window_bind(const struct port_window_binding *binding, int wheel, struct port_window_pad *pad)
 {
 	const struct port_window_input *input = &binding->input;
@@ -468,10 +475,11 @@ static void port_window_hand_over(const struct port_window_pad *pad)
 
    A press (port_window_pressed) must reach one read of the game's. What a hand-over
    shows holds until the game has read it: at once for a read's own hand-over, later for
-   a frame's (port_gamepad_state_read). In a frame of more than half a second the events
-   are taken again and again (port_window_answer), and a tap that ended at the second of
-   these hand-overs never reached the game. The wheel's notch waits for the reads the
-   same way, so three notches in such a frame are three presses. */
+   a frame's (port_gamepad_state_read). In a frame of more than half a second,
+   port_window_answer can take events several times before the game reads
+   the port. A tap must survive those hand-overs even if the key comes up
+   between them. Wheel notches also wait for reads, so three notches in
+   such a frame give three presses. */
 static void port_window_give_state(int from_read)
 {
 	const double now = port_window_clock();
@@ -610,7 +618,8 @@ static void port_window_pads_away(int away)
 	unsigned ports = 0;
 	pthread_mutex_lock(&port_window_player_lock);
 	if (away && port_window_player.had_focus)
-		ports = 15u & ~(port_window_player.port >= 0 && !port_window_player.beside ? 1u << port_window_player.port : 0);
+		ports = PORT_WINDOW_ALL_PORTS &
+			~(port_window_player.port >= 0 && !port_window_player.beside ? 1u << port_window_player.port : 0);
 	pthread_mutex_unlock(&port_window_player_lock);
 	if (port_gamepad_away)
 		port_gamepad_away(ports);
@@ -741,7 +750,11 @@ void port_window_wheel(int steps, int scripted)
 	if (port_window_mouse_counts(scripted))
 	{
 		steps += port_window_player.wheel_waiting;
-		port_window_player.wheel_waiting = steps > 4 ? 4 : steps < -4 ? -4 : steps;
+		if (steps < -PORT_WINDOW_WHEEL_LIMIT)
+			steps = -PORT_WINDOW_WHEEL_LIMIT;
+		if (steps > PORT_WINDOW_WHEEL_LIMIT)
+			steps = PORT_WINDOW_WHEEL_LIMIT;
+		port_window_player.wheel_waiting = steps;
 	}
 	pthread_mutex_unlock(&port_window_player_lock);
 }

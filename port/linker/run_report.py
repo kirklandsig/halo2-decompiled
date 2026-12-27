@@ -1,4 +1,7 @@
-"""run.txt: how a run ended and what it reached."""
+"""Write run.txt to show how a run ends and what it reaches.
+
+Start with Report.say_end. The other say methods add findings to the report.
+Report.write writes the summary and rows and returns the summary."""
 
 import re
 import shutil
@@ -9,7 +12,6 @@ from .common import from_root, plural
 from .fault_report import (
     FAULT_RE, RUNTIME_STOP_RE, fault_description, frame_chain, runtime_overflow_words, runtime_overflows, short_place
 )
-from .objects import symbol_at
 from .progress import progress_summary
 from .run_endings import SIGNAL_END_LINE_RE, STOP_EXIT, TIME_GRACE, TIME_LINE_RE, TIME_SIGNAL, TIME_STATUS
 from .run_files import companion_file, drive_summary, files_summary, frame_numbers, remove_run_files, traced_files, write_run_log
@@ -110,9 +112,8 @@ class Report:
         """Yield possible callers from stack words that look like return addresses.
         The byte before a return address belongs to the call. Some addresses may be stale."""
         for word in words:
-            name, offset = symbol_at(self.names.syms, word - 1)
-            if name is not None and offset < 0x100000 and not name.startswith("port_link_") and \
-                    any(low < word <= high for low, high in self.names.ranges):
+            name = self.names.caller_symbol(word)
+            if name is not None and not name.startswith("port_link_"):
                 yield self.where(word - 1)
 
     def say_missing(self):
@@ -205,8 +206,7 @@ class Report:
             short = doing
             if place is not None:
                 doing += " at %s" % self.where(place)
-                name, offset = symbol_at(self.names.syms, place)
-                above = self.host_frames(words) if name is None or offset >= 0x100000 else []
+                above = [] if self.names.in_code(place) else self.host_frames(words)
                 short = doing + (", from %s" % " <- ".join(above[:2]) if above else "")
                 doing += ", from %s" % " <- ".join(above) if above else ""
             self.row("thread", "%d%s" % (thread, " (main)" if is_main else ""), doing, " <- ".join(frames[:24]),
@@ -241,9 +241,9 @@ class Report:
             words += "; first through exit (port/link/time_limit.c), so the exit-time functions registered after main started ran"
         refused = list(RUNTIME_STOP_RE.finditer(self.run.err))
         if refused:
-            what, of, caller = refused[-1].groups()
+            what, object_address, caller = refused[-1].groups()
             words += "; the port runtime refused %s of %s, called from %s" % (
-                what, self.names.data_where(int(of, 16)), self.where(int(caller, 16) - 1))
+                what, self.names.data_where(int(object_address, 16)), self.where(int(caller, 16) - 1))
         if self.overflows:
             words += "; the port runtime wrote a stack overflow's line first: %s (run.txt's overflow rows)" % (
                 runtime_overflow_words(self.overflows[-1], self.where))

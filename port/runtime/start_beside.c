@@ -20,10 +20,15 @@
 
 #include "runtime.h"
 
-/* memory.c's start-up function calls this before anything else. A separate
-   constructor of the same priority would leave the order up to the linker.
-   Behind port_player_start, play.sh would get a file in memory for its standard
-   error, take it for one that somebody reads, and show no message window */
+/* Replace this process with /bin/sh running the neighboring play.sh
+   if HALO2_PORT_DRIVE_D is unset or empty. Pass on the arguments after
+   the program name. Return if the setting names a copy of the game or
+   the script cannot be started.
+
+   The startup function in memory.c must call this first. A separate
+   constructor of the same priority leaves the order up to the linker.
+   After port_player_start, play.sh would inherit a file in memory as
+   standard error, assume somebody reads it and show no message window. */
 void port_start_beside(int argc, char **argv, char **envp)
 {
 	char place[4096], *name;

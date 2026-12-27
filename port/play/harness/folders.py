@@ -1,12 +1,12 @@
-"""What runs keep between them under build/play: the locks, the game's cache drives with its preferences, the saved
-games; and the clean-up."""
+"""Manage run locks, cache drives, preferences and saved games under build/play.
+Start with Held for the locks a run needs and clean for what cleanup removes."""
 import json
 import os
 import shutil
 import struct
 
 from harness import PLAY_OUT, ROOT
-from harness.script_copy import DIFFICULTY_DEFAULT
+from harness.script_copy import DIFFICULTIES, DIFFICULTY_DEFAULT
 
 # the game's copies of the maps on both, and on z: its preferences and fonts (src/cache_file_cleanup.cpp)
 CACHE_DRIVES = ("z", "n")
@@ -78,7 +78,8 @@ def run_lock_paths(out_root, name, tag):
 
 
 def run_locks(out_root, name, tag):
-    """Takes both, or neither."""
+    """Take the run name and build tag locks and return their paths.
+    Release the name lock if the tag lock is refused."""
     name_lock, tag_lock = run_lock_paths(out_root, name, tag)
     take_lock(name_lock,
               "--name %s is in use by process %%d (a run going now); two runs at once need names of their own" % name)
@@ -100,10 +101,11 @@ class Held:
     """The locks of one run, given back however it ends."""
 
     def __init__(self, out_root, name, tag, cache):
-        self.words, self.cache, self.locks = (out_root, name, tag), cache, []
+        self.run_lock_args = out_root, name, tag
+        self.cache, self.locks = cache, []
 
     def __enter__(self):
-        self.locks = run_locks(*self.words)
+        self.locks = run_locks(*self.run_lock_args)
         if self.cache:
             try:
                 self.locks.append(cache_lock(self.cache))
@@ -150,7 +152,8 @@ def remembered_difficulty(args):
         data = f.read(PREFERENCES_SIZE + 1)
     if len(data) != PREFERENCES_SIZE:
         return DIFFICULTY_DEFAULT
-    return max(0, min(3, struct.unpack_from("<i", data, PREFERENCES_DIFFICULTY)[0]))
+    difficulty, = struct.unpack_from("<i", data, PREFERENCES_DIFFICULTY)
+    return max(0, min(len(DIFFICULTIES) - 1, difficulty))
 
 
 def forget_preferences(folder):
@@ -240,7 +243,7 @@ def remove(path):
 
 
 def clean_caches(caches):
-    """The kept cache drives but for those that a run going now holds."""
+    """Delete caches that no other live process holds. Return the number of cache folders removed."""
     gone = live = 0
     for name in sorted(os.listdir(caches)) if os.path.isdir(caches) else ():
         path = os.path.join(caches, name)

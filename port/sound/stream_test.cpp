@@ -1,6 +1,7 @@
-/* The streams' calls as the game makes them: the queue of two packets, a
-   function that hands on the next packet, the pitch, both kinds of flush, the
-   settings, and a stream that plays into a buffer. */
+/* Test the stream calls the game makes. Start with queue_checks for the
+   two-packet queue, the callback that submits another packet, pauses and
+   both kinds of flush. Then see voice_checks for pitch, voice settings
+   and a stream that plays into a buffer. */
 #include "checks.h"
 
 /* The state's bit for a stream that has not played out (stream.c). */
@@ -46,7 +47,9 @@ static void work_after(DWORD ms)
     DirectSoundDoWork();
 }
 
-/* A stream with no room for a packet is refused. The queue's own is made. */
+/* Check that the device refuses a stream with no room for a packet.
+   Then open the queue's stream and prepare its refill packet. Return
+   true if the queue's stream opens. */
 static bool open_queue(LPDIRECTSOUND sound, queue *q)
 {
     WAVEFORMATEX wave = {WAVE_FORMAT_PCM, 2, 1000, 4000, 4, 16, 0};
@@ -107,10 +110,10 @@ static void pause_and_refill(queue *q)
     CHECK(IDirectSoundStream_Pause, q->log.count == 1);
     work_after(1);
     CHECK(stream.Process, q->log.count == 2 && q->log.tokens[1] == (HANDLE)2 && q->log.refill_ok &&
-          state[2] == XMEDIAPACKET_STATUS_PENDING && state[1] == 0 && done[1] == 400);
+          state[2] == XMEDIAPACKET_STATUS_PENDING && state[1] == XMEDIAPACKET_STATUS_SUCCESS && done[1] == 400);
     work_after(100);
     CHECK(stream.Discontinuity, q->log.count == 3 && q->log.tokens[2] == (HANDLE)3 && done[2] == 400 &&
-          state[2] == 0 && stream_status(s) == DSSTREAMSTATUS_READY && q->samples[0] == 7);
+          state[2] == XMEDIAPACKET_STATUS_SUCCESS && stream_status(s) == DSSTREAMSTATUS_READY && q->samples[0] == 7);
 }
 
 /* A flush gives the packet back at once with what it played. */
@@ -179,7 +182,7 @@ static void change_pitch(LPDIRECTSOUNDSTREAM s)
     work_after(20);
     CHECK(IDirectSoundStream_SetPitch, !size && state == XMEDIAPACKET_STATUS_PENDING);
     work_after(1);
-    CHECK(IDirectSoundStream_SetPitch, size == 3600 && state == 0);
+    CHECK(IDirectSoundStream_SetPitch, size == sizeof(samples) && state == XMEDIAPACKET_STATUS_SUCCESS);
 
     CHECK(stream.GetStatus, stream_status(s) == (DSSTREAMSTATUS_READY | stream_playing));
     s->Discontinuity();
@@ -194,18 +197,20 @@ static void set_voice(LPDIRECTSOUNDSTREAM s)
     s->SetMixBins(&bins);
     pairs[2].dwMixBin = 5;
     DSVOICEPROPS props;
+    enum { pair_count, first_bin, first_volume, second_bin, second_volume, third_bin, third_volume,
+           last_word = sizeof(props.port_unknown00) / sizeof(props.port_unknown00[0]) - 1 };
     s->GetVoiceProperties(&props);
-    CHECK(IDirectSoundStream_SetMixBins, props.port_unknown00[0] == 3 && props.port_unknown00[5] == 11 &&
-          (LONG)props.port_unknown00[6] == -3);
+    CHECK(IDirectSoundStream_SetMixBins, props.port_unknown00[pair_count] == 3 && props.port_unknown00[third_bin] == 11 &&
+          (LONG)props.port_unknown00[third_volume] == -3);
     DSMIXBINVOLUMEPAIR level = {11, -7200};
     bins = (DSMIXBINS){1, &level};
     IDirectSoundStream_SetMixBinVolumes(s, &bins);
     memset(&props, 0xff, sizeof(props));
     s->GetVoiceProperties(&props);
-    CHECK(IDirectSoundStream_SetMixBinVolumes, (LONG)props.port_unknown00[2] == -7200 &&
-          (LONG)props.port_unknown00[6] == -7200 && (LONG)props.port_unknown00[4] == -600);
-    CHECK(IDirectSoundStream_GetVoiceProperties, props.port_unknown00[0] == 3 &&
-          props.port_unknown00[3] == 4 && props.port_unknown00[22] == 0);
+    CHECK(IDirectSoundStream_SetMixBinVolumes, (LONG)props.port_unknown00[first_volume] == -7200 &&
+          (LONG)props.port_unknown00[third_volume] == -7200 && (LONG)props.port_unknown00[second_volume] == -600);
+    CHECK(IDirectSoundStream_GetVoiceProperties, props.port_unknown00[pair_count] == 3 &&
+          props.port_unknown00[second_bin] == 4 && props.port_unknown00[last_word] == 0);
     s->SetVolume(-6400);
     CHECK(IDirectSoundStream_SetVolume, test_stream_voice(s)->volume == -6400);
     IDirectSoundStream_SetHeadroom(s, 5);
@@ -251,7 +256,9 @@ static void play_into_buffer(LPDIRECTSOUND sound, LPDIRECTSOUNDSTREAM s)
 
 static void voice_checks(LPDIRECTSOUND sound)
 {
-    XBOXADPCMWAVEFORMAT format = {{WAVE_FORMAT_XBOX_ADPCM, 1, 44100, 36 * 689, 36, 4, 2}, 64};
+    enum { rate = 44100, frames_per_block = 64, block_bytes = 36 };
+    XBOXADPCMWAVEFORMAT format = {{WAVE_FORMAT_XBOX_ADPCM, 1, rate, block_bytes * (rate / frames_per_block),
+                                   block_bytes, 4, sizeof(WORD)}, frames_per_block};
     LPDIRECTSOUNDSTREAM s = open_stream(sound, &format.wfx, 2);
     if (!s)
         return;

@@ -58,35 +58,42 @@ static void random_quad(void)
 static D3DTexture *textures[2], *small_texture[2];
 static D3DSurface *small_level[2], *back, *depth;
 
+static D3DVIEWPORT8 whole_view = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f }, part_view = { 100, 80, 40, 30, 0.0f, 1.0f };
+static D3DVIEWPORT8 upper_view = { 0, 0, WIDTH, HEIGHT / 2, 0.0f, 1.0f }, little_view = { 0, 0, SMALL, SMALL, 0.0f, 1.0f };
+
 /* the texture's stage: read with this filter, to its edges */
 static void read_with(DWORD filter)
 {
 	stage_states(filter, D3DTADDRESS_CLAMP);
 }
 
+/* Multiply the texture by the vertex colour, add a constant and keep the vertex alpha. */
+static inline __attribute__((always_inline)) void init_texture_program(D3DPIXELSHADERDEF &program, DWORD mode, DWORD added)
+{
+	program.PSTextureModes = mode;
+	program.PSCombinerCount = 0x11100;
+	program.PSFinalCombinerInputsABCD = 0x08040001;
+	program.PSFinalCombinerInputsEFG = 0x1400;
+	program.PSFinalCombinerConstant0 = added;
+}
+
 /* one part of the state set to its first value or its second (0, 1) */
 static void set_part(int part, int value)
 {
-	/* the final combiner's sum: the texture's colour times the vertex
-	   colour, plus the constant; its alpha the vertex colour's (V0) */
 	static D3DPIXELSHADERDEF program[2];
 	switch (part)
 	{
 	case PART_VIEWPORT:
 	{
-		D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f }, inner = { 40, 30, 500, 400, 0.0f, 1.0f };
-		D3DDevice_SetViewport(value ? &inner : &whole);
+		D3DVIEWPORT8 inner = { 40, 30, 500, 400, 0.0f, 1.0f };
+		D3DDevice_SetViewport(value ? &inner : &whole_view);
 		break;
 	}
 	case PART_TEXTURE:
 		D3DDevice_SetTexture(0, textures[value]);
 		break;
 	case PART_PROGRAM:
-		program[value].PSTextureModes = 1;
-		program[value].PSCombinerCount = 0x11100;
-		program[value].PSFinalCombinerInputsABCD = 0x08040001;
-		program[value].PSFinalCombinerInputsEFG = 0x1400;
-		program[value].PSFinalCombinerConstant0 = value ? 0xff081830 : 0xff000000 | ADDED;
+		init_texture_program(program[value], 1, value ? 0xff081830 : 0xff000000 | ADDED);
 		D3DDevice_SetPixelShaderProgram(&program[value]);
 		break;
 	case PART_FILTER:
@@ -94,7 +101,7 @@ static void set_part(int part, int value)
 		break;
 	case PART_BLEND:
 		D3DDevice_SetRenderState(D3DRS_SRCBLEND, value ? D3DBLEND_CONSTANTCOLOR : D3DBLEND_SRCALPHA);
-		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? 0x8002 /* one less that colour */ : D3DBLEND_INVSRCALPHA);
+		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? 0x8002 /* one minus the constant color */ : D3DBLEND_INVSRCALPHA);
 		break;
 	case PART_BLEND_COLOUR:
 		D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, value ? 0x40a06020 : 0xc02060a0);
@@ -141,7 +148,7 @@ static void counted_quad(DWORD index)
 	D3DDevice_EndVisibilityTest(index);
 }
 
-/* and its count */
+/* Return the visibility test's pixel count, or 0xfffffffe if the call fails. */
 static UINT count_of(DWORD index)
 {
 	UINT pixels = 0xffffffffu;
@@ -155,18 +162,16 @@ static int scene(DWORD number, DWORD *counted)
 {
 	int state[PARTS], alike = 0;
 	bool after = false;   /* the draw before is one a like draw goes into */
-	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	seed = 0x9e3779b9u + number * 7919u;
 	*counted = 2166136261u;
 	for (int t = 0; t < 2; t++)
 	{
-		D3DVIEWPORT8 view = { 0, 0, SMALL, SMALL, 0.0f, 1.0f };
 		D3DDevice_SetRenderTarget(small_level[t], NULL);
-		D3DDevice_SetViewport(&view);   /* (the clear stays in it) */
+		D3DDevice_SetViewport(&little_view);   /* (the clear stays in it) */
 		D3DDevice_Clear(0, NULL, 0xf0, 0xff203040, 1.0f, 0);
 	}
 	D3DDevice_SetRenderTarget(back, depth);
-	D3DDevice_SetViewport(&whole);
+	D3DDevice_SetViewport(&whole_view);
 	D3DDevice_Clear(0, NULL, 0xf3, 0xff203040, 1.0f, 0);
 	load_own_program(texture_program, 1);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
@@ -200,11 +205,10 @@ static int scene(DWORD number, DWORD *counted)
 		{
 			/* Draw a different quad into each texture. Changing the target
 			   must prevent merging even when the other draw state matches. */
-			D3DVIEWPORT8 view = { 0, 0, SMALL, SMALL, 0.0f, 1.0f };
 			for (int t = 0; t < 2; t++)
 			{
 				D3DDevice_SetRenderTarget(small_level[t], NULL);
-				D3DDevice_SetViewport(&view);
+				D3DDevice_SetViewport(&little_view);
 				quad(8.0f + 4 * t, 8, 40, 40, 0.5f, 0x60000000u | (next() >> 8));
 			}
 			D3DDevice_SetRenderTarget(back, depth);
@@ -224,6 +228,7 @@ static int scene(DWORD number, DWORD *counted)
 	return alike;
 }
 
+/* Hash colour or depth and stencil words, counting those unlike the first pixel. */
 static DWORD checksum(D3DSurface *surface, int *drawn)
 {
 	int changed = 0;
@@ -244,6 +249,22 @@ static DWORD checksum(D3DSurface *surface, int *drawn)
 	return sum;
 }
 
+/* an opaque texel of a random color */
+static inline __attribute__((always_inline)) DWORD random_texel(void)
+{
+	return 0xff000000u | (next() & 0x7f7f7f);
+}
+
+/* Fill a 4 by 4 texture of 32-bit texels with one color. */
+static inline __attribute__((always_inline)) void paint(D3DTexture *texture, DWORD color)
+{
+	D3DLOCKED_RECT locked;
+	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
+	for (int i = 0; i < 16; i++)
+		((DWORD *)locked.pBits)[i] = color;
+	D3DTexture_UnlockRect(texture, 0);
+}
+
 /* Draw count single-colour textures, up to frame per present, into 2 by 2
    squares of small_texture[target] starting at square first. Large draws
    keep the host busy. Check the top-left pixel of each square against the
@@ -253,29 +274,25 @@ static bool many_textures(int target, int first, int count, int frame)
 	enum { ACROSS = SMALL / 2 };
 	static D3DTexture *many[1024];
 	static DWORD colors[1024];
-	D3DVIEWPORT8 view = { 0, 0, SMALL, SMALL, 0.0f, 1.0f }, whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	D3DLOCKED_RECT locked;
 	bool right = true;
 	for (int i = 0; i < count; i++)
 	{
 		many[i] = D3DDevice_CreateTexture2(4, 4, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
-		colors[i] = 0xff000000u | (next() & 0x7f7f7f);
-		D3DTexture_LockRect(many[i], 0, &locked, NULL, 0);
-		for (int k = 0; k < 16; k++)
-			((DWORD *)locked.pBits)[k] = colors[i];
-		D3DTexture_UnlockRect(many[i], 0);
+		colors[i] = random_texel();
+		paint(many[i], colors[i]);
 	}
 	for (int i = 0; i < count; i += frame)
 	{
 		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 		D3DDevice_SetRenderTarget(back, depth);
-		D3DDevice_SetViewport(&whole);
+		D3DDevice_SetViewport(&whole_view);
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
 		D3DDevice_SetTexture(0, textures[0]);
 		for (int q = 0; q < 200; q++)
 			quad(0, 0, WIDTH, HEIGHT, 0.5f, 0x60123456u + q);
 		D3DDevice_SetRenderTarget(small_level[target], NULL);
-		D3DDevice_SetViewport(&view);
+		D3DDevice_SetViewport(&little_view);
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 		for (int k = i; k < i + frame && k < count; k++)
 		{
@@ -302,12 +319,6 @@ static bool many_textures(int target, int first, int count, int frame)
 
 /* the sampled squares: how many, a side of one, how many in a row of them, and their textures' levels */
 enum { SQUARES = 96, SQUARE_SIZE = 46, SQUARES_ACROSS = 13, LEVELS = 4 };
-
-/* an opaque texel of a random color */
-static DWORD random_texel(void)
-{
-	return 0xff000000u | (next() & 0x7f7f7f);
-}
 
 /* Creates the mipmapped volume the squares sample and fills every level with random opaque texels. */
 static D3DVolumeTexture *random_volume(void)
@@ -373,9 +384,18 @@ static void square_sampler(int i, bool of_rows)
 	}
 }
 
+/* Locate the top left pixel of square i, leaving three pixels between squares. */
+static inline __attribute__((always_inline)) void square_origin(int i, int &left, int &top)
+{
+	left = i % SQUARES_ACROSS * (SQUARE_SIZE + 3) + 1;
+	top = i / SQUARES_ACROSS * (SQUARE_SIZE + 3) + 1;
+}
+
 static void sampled_square(int i, bool of_rows)
 {
-	float const left = (float)(i % SQUARES_ACROSS * (SQUARE_SIZE + 3) + 1), top = (float)(i / SQUARES_ACROSS * (SQUARE_SIZE + 3) + 1);
+	int x, y;
+	square_origin(i, x, y);
+	float const left = (float)x, top = (float)y;
 	float const xs[4] = { left, left + SQUARE_SIZE, left + SQUARE_SIZE, left };
 	float const ys[4] = { top, top, top + SQUARE_SIZE, top + SQUARE_SIZE };
 	float const far_w = i % 5 ? 4.0f : 1.0f;
@@ -398,11 +418,13 @@ static void sampled_square(int i, bool of_rows)
 static bool squares_have_transitions(void)
 {
 	D3DLOCKED_RECT locked;
+	enum { MIN_CHANGES = 61 };
 	bool right = true;
 	D3DSurface_LockRect(back, &locked, NULL, 0);
 	for (int i = 0; i < SQUARES; i++)
 	{
-		int const left = i % SQUARES_ACROSS * (SQUARE_SIZE + 3) + 1, top = i / SQUARES_ACROSS * (SQUARE_SIZE + 3) + 1;
+		int left, top;
+		square_origin(i, left, top);
 		int changes = 0;
 		for (int y = top; y < top + SQUARE_SIZE; y++)
 			for (int x = left + 1; x < left + SQUARE_SIZE; x++)
@@ -410,10 +432,10 @@ static bool squares_have_transitions(void)
 				DWORD const *at = (DWORD const *)((BYTE const *)locked.pBits + y * locked.Pitch) + x;
 				changes += at[0] != at[-1];
 			}
-		if (changes <= 60)
+		if (changes < MIN_CHANGES)
 			printf("square %d: %d changes of color, its corner %08lx\n", i, changes,
 				(unsigned long)((DWORD const *)((BYTE const *)locked.pBits + top * locked.Pitch))[left]);
-		right = right && changes > 60;
+		right = right && changes >= MIN_CHANGES;
 	}
 	D3DSurface_UnlockRect(back);
 	return right;
@@ -429,17 +451,12 @@ static bool sampled_squares(void)
 {
 	/* (set_part's first pixel program, with a volume's texture mode) */
 	static D3DPIXELSHADERDEF volumes;
-	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	D3DVolumeTexture *volume = random_volume();
 	D3DTexture *mipped = random_mipped(), *rows = random_rows();
-	volumes.PSTextureModes = 2;
-	volumes.PSCombinerCount = 0x11100;
-	volumes.PSFinalCombinerInputsABCD = 0x08040001;
-	volumes.PSFinalCombinerInputsEFG = 0x1400;
-	volumes.PSFinalCombinerConstant0 = 0xff000000 | ADDED;
+	init_texture_program(volumes, 2, 0xff000000 | ADDED);
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
-	D3DDevice_SetViewport(&whole);
+	D3DDevice_SetViewport(&whole_view);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000u, 1.0f, 0);
 	for (int i = 0; i < SQUARES; i++)
@@ -483,8 +500,8 @@ static bool small_triangles(void)
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetTexture(0, noise);
 	read_with(D3DTEXF_POINT);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, 1);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, 1);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 	D3DDevice_Begin(D3DPT_TRIANGLELIST);
 	for (int i = 0; i < ACROSS * DOWN; i++)
 		for (int k = 0; k < 3; k++)
@@ -533,16 +550,6 @@ static unsigned long passes_since(void)
 	return begun;
 }
 
-/* Fill a 4 by 4 texture of 32-bit texels with one color. */
-static void paint(D3DTexture *texture, DWORD color)
-{
-	D3DLOCKED_RECT locked;
-	D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
-	for (int i = 0; i < 16; i++)
-		((DWORD *)locked.pBits)[i] = color;
-	D3DTexture_UnlockRect(texture, 0);
-}
-
 /* Textures filled before the frame, each uploaded for the draw that reads
    it first, without breaking the draws' one pass. The last is then written
    anew, and the draw before that must keep the old color */
@@ -577,10 +584,9 @@ static void filled_and_passes(bool counts)
 
 /* places in the frame of clears_and_passes: one that no draw reaches, and one inside part_view */
 enum { FAR_X = 630, FAR_Y = 470, IN_X = 110, IN_Y = 90 };
-static D3DVIEWPORT8 whole_view = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f }, part_view = { 100, 80, 40, 30, 0.0f, 1.0f };
-static D3DVIEWPORT8 upper_view = { 0, 0, WIDTH, HEIGHT / 2, 0.0f, 1.0f }, little_view = { 0, 0, SMALL, SMALL, 0.0f, 1.0f };
-
-/* (counts, here and below: whether the passes are the drawing's own, and not the check's as well) */
+/* Check a clear before the first draw and full and partial clears between draws.
+   Here and below, counts means the pass totals include only the drawing itself.
+   The software comparison can add passes of its own. */
 static void clears_among_draws(bool counts)
 {
 	unsigned long begun;
@@ -703,11 +709,14 @@ static void clears_of_other_targets(void)
 		word_at(depth, FAR_X, FAR_Y) == 0xffffff05 && word_at(depth, 5, 5) < 0x80000100 && word_at(depth, SMALL, 5) == 0xffffff05);
 }
 
-/* Clears and draws in turn. A driver that draws tile by tile loads and stores
-   the whole target at a pass's start and end, so neither a clear nor a counted
-   draw has a pass of its own: the passes of each case (but with the check, which
-   reads the images back in between), and what its clears left, inside the
-   rectangle of part_view and outside it, away from the draws */
+/* Check what clears and draws leave in the targets and how many render passes they use.
+   Check the clear values inside part_view and outside it, away from the draws.
+
+   A driver that draws tile by tile loads and stores the whole target at the start
+   and end of a pass. A separate pass for a clear or a counted draw costs extra.
+   Check pass counts only when Vulkan runs without the software comparison,
+   which reads the images back between operations. For counted draws, also
+   require precise visibility queries before checking for a single pass. */
 static void clears_and_passes(void)
 {
 	bool const counts = port_vulkan_on() && !port_vulkan_checking();
@@ -799,13 +808,12 @@ static void scene_both_ways(int number)
 static void textures_let_go(void)
 {
 	enum { TEXTURE_DRAIN = 7 };   /* PORT_DRAIN_TEXTURE in vulkan/queries.h */
-	bool const vulkan = port_backend_name()[0] == 'v';
+	bool const vulkan = port_vulkan_on();
 	port_vulkan_waits before, after;
-	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	for (int part = 0; part < PARTS; part++)
 		set_part(part, 0);
-	D3DDevice_SetViewport(&whole);
+	D3DDevice_SetViewport(&whole_view);
 	D3DResource_Release(back);
 	port_vulkan_waits_of(&before);
 	bool right = many_textures(0, 0, 420, 60);

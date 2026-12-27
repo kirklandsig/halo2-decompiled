@@ -8,8 +8,9 @@
      saves_test_game.h     the game's steps for a save
      saves_test_steps.h    the mode steps
      saves_test_scanner.h  the mode scanner
-     saves_test_names.h    two saves of one name: a part of the mode broken, and the mode names
      saves_test_folder.h   the mode broken
+     saves_test_names.h    the modes names and names ended
+     saves_test_unread.h   the modes unread and long path
 
    The test makes the campaign's save and the player's profile with the
    game's own steps (signed_file_write_work and saved_game_file_write,
@@ -26,14 +27,16 @@
      servers' folders), "full" (no room for a second file but what the
      runtime keeps for that), "no room" (nor that) or "in the save" (the
      same, ended in the write into the save itself, whatever its number);
-     "first": the campaign has no save yet; "power" and "power names": the
-     PC's power goes with the program, and "first power" both;
+     "first": the campaign has no save yet; "copied": the save lies in a
+     folder that Windows named as a copy; "power" and "power names": the PC's
+     power goes with the program, and "first power" both;
    - rename: looks at the save there is, which must be the only one listed,
      then gives it another name with the game's own steps
      (saved_game_file_copy_update) and ends at the host call
      HALO2_PORT_TEST_STEP; with the host "filled" the disk is full from that
      call on instead, and the program goes on; with "power" the PC's power
-     goes with the program; with "end" it makes the first save or only looks
+     goes with the program; with "copied" the save's folder first gets the
+     name that Windows gives a copy; with "end" it makes the first save or only looks
      at what is there (saves_test.py ages the folders two days for the last look);
    - kill: looks at the save there is, then makes one after another and ends
      at a moment that HALO2_PORT_TEST_STEP (a seed) chooses;
@@ -45,10 +48,17 @@
      one gets no second name either;
    - after: starts on a disk that power_cut.py made of such a record, says
      what it finds, and makes the next save;
-   - names: looks at two saves that had one name when the program ended in the
-     search that gives the second another, then makes the two again and ends
-     at the host call HALO2_PORT_TEST_STEP of that search; with "power" the
-     PC's power goes with the program;
+   - names: saves of one name, and saves whose two names differ;
+   - names ended: looks at two saves that had one name when the program ended
+     in the start that gives the second another, then makes the two again and
+     ends at the host call HALO2_PORT_TEST_STEP of that start; with "power" and
+     "power names" the PC's power goes with the program; with "filled" the disk
+     is full from that call on instead, and the program goes on;
+   - unread: each file and folder of the saves in turn out of reach at one
+     start of the game, and what the next start makes of it, for a third of
+     the states (HALO2_PORT_TEST_STEP: 0 to 2);
+   - long path: the same for one file, where the folder of the saves has the
+     longest path (HALO2_PORT_DRIVE_U);
    - broken: what an end, a disk or a player's own copying can leave in the
      folder of the saves, and that a new profile can still be made there;
    - scanner: a new file that another program holds against reads and renames,
@@ -65,6 +75,7 @@ extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl atoi(const char *text);
 extern "C" int __cdecl fflush(void *stream);
 extern "C" int __cdecl memcmp(const void *a, const void *b, unsigned int size);
+extern "C" int __cdecl strcmp(const char *a, const char *b);
 extern "C" char *__cdecl strstr(const char *text, const char *part);
 extern "C" int __cdecl sprintf(char *text, const char *format, ...);
 extern "C" void __cdecl port_saves_start(void); /* save_folders.c: the game's start */
@@ -72,13 +83,39 @@ extern "C" void __cdecl port_saves_start(void); /* save_folders.c: the game's st
 /* longer than a save without files counts as one that is being made (save_contents.c, PORT_SAVE_MAKING_MS) */
 enum { PAST_MAKING_MS = 250 };
 
+/* A numbered side file left by another program. */
+static const char g_other_suffix[] = ".port-new-00000abc";
+
 #include "saves_test_host.h"
 #include "saves_test_watch.h"
 #include "saves_test_game.h"
 #include "saves_test_steps.h"
 #include "saves_test_scanner.h"
-#include "saves_test_names.h"
 #include "saves_test_folder.h"
+#include "saves_test_names.h"
+#include "saves_test_unread.h"
+
+/* The four words of told.bin, in the order tell() and look() use in saves_test_game.h. */
+enum { CAMPAIGN_BEGUN, CAMPAIGN_DONE, PROFILE_BEGUN, PROFILE_DONE };
+
+/* Write the first campaign and profile in the open folder and record both as complete. */
+static void write_initial_saves()
+{
+	CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+	save_campaign(1);
+	save_profile(1);
+	tell(CAMPAIGN_BEGUN, 1);
+	tell(CAMPAIGN_DONE, 1);
+	tell(PROFILE_BEGUN, 1);
+	tell(PROFILE_DONE, 1);
+}
+
+/* Report what survived the previous run for both files. */
+static void report_saves()
+{
+	look("campaign", g_campaign, CAMPAIGN, CAMPAIGN_BEGUN);
+	look("profile", g_profile, PROFILE, PROFILE_BEGUN);
+}
 
 /* ---- a new name, ended at a call ---- */
 
@@ -97,24 +134,17 @@ static int new_name(const char *host, int step)
 		to = g_name;
 	}
 	told_open();
-	if (!g_told[0])
+	if (!g_told[CAMPAIGN_BEGUN])
 	{
 		if (!open_save(CREATE_NEW, from))
 			return 2;
-		CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
-		save_campaign(1);
-		save_profile(1);
-		tell(0, 1);
-		tell(1, 1);
-		tell(2, 1);
-		tell(3, 1);
+		write_initial_saves();
 	}
 	else
 	{
 		if (!open_save(OPEN_EXISTING, from))
 			g_profile[0] = g_campaign[0] = 'q'; /* no save has either name */
-		look("campaign", g_campaign, CAMPAIGN, 0);
-		look("profile", g_profile, PROFILE, 2);
+		report_saves();
 		WIN32_FIND_DATA data;
 		int folders = 0;
 		HANDLE find = FindFirstFileA("u:\\0*", &data);
@@ -130,16 +160,18 @@ static int new_name(const char *host, int step)
 	fflush(NULL);
 	if (!end)
 	{
-		tell(2, g_told[2] + 1);
+		if (host && test_same(host, "copied") && !copied_by_windows())
+			return 2;
+		tell(PROFILE_BEGUN, g_told[PROFILE_BEGUN] + 1);
 		watch();
 		if (filled)
 			g_fill_at = step;
 		else
 			g_last_call = step;
 		g_power = host && test_same(host, "power");
-		const bool good = rename_save(from, to, g_told[2]);
+		const bool good = rename_save(from, to, g_told[PROFILE_BEGUN]);
 		if (good)
-			tell(3, g_told[2]);
+			tell(PROFILE_DONE, g_told[PROFILE_BEGUN]);
 		unwatch();
 		printf("CALLS %d, %s\n", g_calls, good ? "made" : "refused");
 		if (g_power)
@@ -151,8 +183,10 @@ static int new_name(const char *host, int step)
 
 /* ---- the power cut ---- */
 
-/* a save made as the game does it: the profile's file empty, then the
-   profile, then a campaign */
+/* Record the disk calls as the game creates, changes, renames and deletes a save.
+   Start with an empty profile file, then write the profile and the campaign.
+   Return true if the record opens and the checked save operations succeed.
+   The result does not include the final deletion. */
 static bool record(const char *path, bool refused, bool held)
 {
 	g_body = SMALL_BODY;
@@ -162,33 +196,33 @@ static bool record(const char *path, bool refused, bool held)
 	g_record = HOST_OPEN(__real_)(path, HOST_NEW_FILE, 0644);
 	if (g_record < 0)
 		return false;
-	tell(2, 1);
+	tell(PROFILE_BEGUN, 1);
 	bool good = open_save(CREATE_NEW);
 	CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
 	good = good && save_profile(1);
-	tell(3, 1);
+	tell(PROFILE_DONE, 1);
 	for (DWORD number = 1; number <= 3; number++)
 	{
 		if ((refused || held) && number > 1)
 			g_refuse_name = -1;
 		g_refuse_whole = held && number > 1 ? -1 : 0;
-		tell(0, number);
+		tell(CAMPAIGN_BEGUN, number);
 		good = good && save_campaign(number);
-		tell(1, number);
+		tell(CAMPAIGN_DONE, number);
 	}
-	tell(2, 2);
+	tell(PROFILE_BEGUN, 2);
 	good = good && save_profile(2);
-	tell(3, 2);
+	tell(PROFILE_DONE, 2);
 	g_refuse_name = g_refuse_whole = 0;
-	tell(2, 3);
+	tell(PROFILE_BEGUN, 3);
 	good = good && rename_save(g_name, g_other_name, 3);
-	tell(3, 3);
-	tell(0, 4);
+	tell(PROFILE_DONE, 3);
+	tell(CAMPAIGN_BEGUN, 4);
 	good = good && open_save(OPEN_EXISTING, g_other_name) && save_campaign(4);
-	tell(1, 4);
+	tell(CAMPAIGN_DONE, 4);
 	/* from here on nothing is promised: whole, or not there */
-	tell(1, 0);
-	tell(3, 0);
+	tell(CAMPAIGN_DONE, 0);
+	tell(PROFILE_DONE, 0);
 	XDeleteSaveGame("u:\\", g_other_name);
 	HOST_CLOSE(__real_)(g_record);
 	g_record = -1;
@@ -269,21 +303,10 @@ static bool saves_there()
 	if (!open_save(OPEN_ALWAYS))
 		return false;
 	told_open();
-	if (g_told[0])
-	{
-		look("campaign", g_campaign, CAMPAIGN, 0);
-		look("profile", g_profile, PROFILE, 2);
-	}
+	if (g_told[CAMPAIGN_BEGUN])
+		report_saves();
 	else
-	{
-		CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
-		save_campaign(1);
-		save_profile(1);
-		tell(0, 1);
-		tell(1, 1);
-		tell(2, 1);
-		tell(3, 1);
-	}
+		write_initial_saves();
 	fflush(NULL);
 	return true;
 }
@@ -291,12 +314,14 @@ static bool saves_there()
 /* one more save, ended at its call number LAST_CALL, or by what HOST says of the PC */
 static int cut_mode(const char *host, int last_call)
 {
+	if (host && test_same(host, "copied") && !copied_by_windows())
+		return 2;
 	if (host && strstr(host, "first"))
 	{
 		DeleteFileA(g_campaign);
-		tell(1, 0);
+		tell(CAMPAIGN_DONE, 0);
 	}
-	tell(0, g_told[0] + 1);
+	tell(CAMPAIGN_BEGUN, g_told[CAMPAIGN_BEGUN] + 1);
 	watch();
 	g_last_call = last_call;
 	g_power = host && strstr(host, "power") != NULL;
@@ -307,8 +332,8 @@ static int cut_mode(const char *host, int last_call)
 	g_end_in_the_save = host && test_same(host, "in the save");
 	if (g_end_in_the_save || (host && (test_same(host, "full") || test_same(host, "no room"))))
 		g_room = 0;
-	if (save_campaign(g_told[0]))
-		tell(1, g_told[0]);
+	if (save_campaign(g_told[CAMPAIGN_BEGUN]))
+		tell(CAMPAIGN_DONE, g_told[CAMPAIGN_BEGUN]);
 	unwatch();
 	printf("CALLS %d\ndone ok\n", g_calls);
 	if (g_power)
@@ -316,28 +341,32 @@ static int cut_mode(const char *host, int last_call)
 	return 0;
 }
 
+/* Advance the campaign number and record completion only if the write succeeds. */
+static void save_next_campaign()
+{
+	tell(CAMPAIGN_BEGUN, g_told[CAMPAIGN_BEGUN] + 1);
+	if (save_campaign(g_told[CAMPAIGN_BEGUN]))
+		tell(CAMPAIGN_DONE, g_told[CAMPAIGN_BEGUN]);
+}
+
 /* saves without an end, until another thread ends the program at a moment that STEP chooses */
 static int kill_mode(int step)
 {
 	/* (a longer time where a save takes longer) */
-	double begun = seconds_now();
+	const double begun = seconds_now();
 	DWORD chosen = (DWORD)step * 2654435761u + 12345u;
-	tell(0, g_told[0] + 1);
-	if (save_campaign(g_told[0]))
-		tell(1, g_told[0]);
-	begun = seconds_now() - begun;
+	save_next_campaign();
+	const double save_seconds = seconds_now() - begun;
 	chosen = (chosen ^ (chosen >> 15)) * 2246822519u;
 	chosen ^= chosen >> 13;
-	g_end_at = seconds_now() + begun * 2.5 * (chosen % 10007) / 10007.0;
+	g_end_at = seconds_now() + save_seconds * 2.5 * (chosen % 10007) / 10007.0;
 	CreateThread(NULL, 0, ender, NULL, 0, NULL);
 	for (;;)
 	{
-		tell(2, g_told[2] + 1);
-		if (save_profile(g_told[2]))
-			tell(3, g_told[2]);
-		tell(0, g_told[0] + 1);
-		if (save_campaign(g_told[0]))
-			tell(1, g_told[0]);
+		tell(PROFILE_BEGUN, g_told[PROFILE_BEGUN] + 1);
+		if (save_profile(g_told[PROFILE_BEGUN]))
+			tell(PROFILE_DONE, g_told[PROFILE_BEGUN]);
+		save_next_campaign();
 	}
 }
 
@@ -370,7 +399,20 @@ int main()
 		return done(!test_failures);
 	}
 	if (test_same(mode, "names"))
-		return names_mode(host, number);
+	{
+		names();
+		return done(!test_failures);
+	}
+	if (test_same(mode, "unread") || test_same(mode, "long path"))
+	{
+		if (test_same(mode, "unread"))
+			unread(number);
+		else
+			longest_path();
+		return done(!test_failures);
+	}
+	if (test_same(mode, "names ended"))
+		return names_ended(host, number);
 	if (test_same(mode, "steps"))
 		return over_a_save(steps);
 	if (test_same(mode, "scanner"))

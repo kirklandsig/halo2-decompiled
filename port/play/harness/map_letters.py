@@ -82,9 +82,12 @@ class MapLetters:
         with open(self.path) as f:
             for line in f:
                 label, _, name = line.rstrip("\n").partition("\t")
-                if name and "\t" not in name and label_index(label) >= 0:
+                if not name or "\t" in name:
+                    continue
+                index = label_index(label)
+                if index >= 0:
                     self.key.setdefault(name, label)
-                    self.last = max(self.last, label_index(label))
+                    self.last = max(self.last, index)
 
     def letter(self, name):
         """Return a label such as "map A". Ignore the directory and the case of the file name."""

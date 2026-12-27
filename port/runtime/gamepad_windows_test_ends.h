@@ -1,9 +1,14 @@
-/* port/runtime/gamepad_windows_test_ends.h: part of the Windows gamepad test
-   (gamepad_windows_test.cpp): the program ends with a gamepad's motors
-   running, by a crash, the time limit or the console's events. The
-   start-up (windows/start.c) stops the motors itself each time, and the
-   stand-in library hears the zero speeds: the test writes "done ok"
-   from the library's call. */
+/* port/runtime/gamepad_windows_test_ends.h tests that the Windows startup
+   code (windows/start.c) stops running gamepad motors as the program ends.
+   It is part of gamepad_windows_test.cpp.
+
+   Start at run_way_out for a crash, a stack overflow or the time limit.
+   The overflow tests also check the reserved stack space and which thread
+   stops the motors. Start at run_console_event for two presses of Ctrl+C
+   or a console window closing.
+
+   The test writes "done ok" from the stand-in library's callback when
+   it receives zero speeds and the checks pass. */
 
 /* ---- a crash, a stack overflow, the time limit ---- */
 

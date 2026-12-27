@@ -1,6 +1,7 @@
 /* Supplies the body_step_*.cpp tests with cases and a shared check of a rigid body's sweep distance in one step.
    The distance is stored in the fourth component alongside the previous center. */
 
+static real const port_seconds_per_step = 1.0f / 30.0f;
 unsigned long const g_havok_motion_xyz_mask[4] = { 0xffffffff, 0xffffffff, 0xffffffff, 0 };
 
 /* The sweep calculation needs no rotation result. */
@@ -17,24 +18,25 @@ void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_q
 	v = _mm_setzero_ps();
 }
 
-/* Each row holds the sweep radius, three angular velocity components and the console's sweep distance.
-   turn advances the motion by 1/30 second at that angular velocity. */
-template <class t_motion>
-static void port_check_steps(unsigned long const (*steps)[5],
+/* Check the sweep distance after one step against the console's result for each row.
+   Each row holds the sweep radius, three angular velocity components and the console's sweep distance.
+   The supplied turn function advances the motion by 1/30 second at that angular velocity. */
+template <class t_motion, int rows>
+static void port_check_steps(unsigned long const (&steps)[rows][5],
 	void (*turn)(t_motion *motion, unsigned long const *speed))
 {
-	static __m128 room[sizeof(t_motion) / 16 + 1];
+	alignas(t_motion) static byte room[sizeof(t_motion)];
 	t_motion *motion = (t_motion *)room;
 	int wrong = 0;
 
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < rows; i++)
 	{
 		memset(room, 0, sizeof(room));
-		memcpy(&motion->sweep_radius, &steps[i][0], 4);
+		memcpy(&motion->sweep_radius, &steps[i][0], sizeof(motion->sweep_radius));
 		turn(motion, &steps[i][1]);
-		wrong += memcmp((real *)&motion->previous_centre_and_sweep + 3, &steps[i][4], 4) != 0;
+		wrong += memcmp(&motion->angular_sweep_distance, &steps[i][4], sizeof(motion->angular_sweep_distance)) != 0;
 	}
-	printf("%d of 6 steps otherwise than the console's\n", wrong);
+	printf("%d of %d steps otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "the length a rigid body turned in a step");
 }
 

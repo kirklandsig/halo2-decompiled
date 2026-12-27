@@ -100,7 +100,8 @@ def summarise(run_dir, settings, places, letters, script_steps, status, harness_
             told(when - origin, line)
 
     # Standard output has no timestamps.
-    for line in outs.splitlines():
+    stdout_lines = outs.splitlines()
+    for line in stdout_lines:
         if SAID_RE.match(line):
             told(None, line)
     changed_at, frames = progress[-1] if progress else (None, 0)
@@ -111,7 +112,7 @@ def summarise(run_dir, settings, places, letters, script_steps, status, harness_
            "gamepad": pad, "said": said[:SAID_KEPT],
            "start-up values": "not found" if LOADER_MISSING_TEXT in errs + outs else
            "asked for" if settings.get("xbe") else "not asked for",
-           "output": {"standard output lines": len(outs.splitlines()), "standard error lines": len(errs.splitlines())}}
+           "output": {"standard output lines": len(stdout_lines), "standard error lines": len(errs.splitlines())}}
     threads = thread_lines([(when - origin, line) for when, line in reader_lines])
     if threads["rows"]:
         got["threads"] = threads

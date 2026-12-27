@@ -33,7 +33,8 @@ def main():
     like = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
     command = build_test.compile_command(build_test.load_probe(ROOT), like, source)
     made, program = os.path.join(out, NAME + ".o"), os.path.join(out, NAME)
-    # DIR first, and this folder for what DIR lacks. No warnings: the three files hold more than the checks use
+    # Search DIR first, then this folder for missing headers.
+    # Suppress warnings because the test headers define more than these checks use.
     for step in (command[:-1] + ["-iquote", os.path.abspath(args.online), "-iquote", HERE, "-w", command[-1], "-o", made],
                  ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", made, "-o", program, "-lm"]):
         p = subprocess.run(step, cwd=ROOT, capture_output=True, text=True)

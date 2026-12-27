@@ -39,9 +39,8 @@ and many lights (330 to 390 ms) and its last scene (260 to 270 ms, half of it
 glass and fog over the whole view). In the other levels they are the places
 where many draws of glass, fog and light lie over each other (240 to 330 ms).
 No single kind of draw stands out in them: walls, and what is laid over them,
-are the work. Water costs about as much as walls: in a late level four frames
-that look down on the sea took 135 to 184 ms, drawn on one thread, and a frame
-without it 143 ms.
+are the work. Water is not among them: in a late level by the sea, four frames
+of 73 to 806 draws took 97 to 152 ms, drawn on one thread.
 
 **The main thread** took 16 to 20 ms a frame in the levels and 30 ms in
 the busiest tenth of their frames. More drawing threads cannot share that
@@ -112,7 +111,9 @@ used above.
 Even with the stand-in, two processors fell short of 30 frames a second
 in the standing scene. In the opening scenes the vertex programs alone
 took 10 to 12 ms a frame on the main thread. With software drawing,
-four processors fell short of 30 in both scenes. The load matters too.
+four processors fell short of 30 in both scenes. Walking by the sea in a late
+level, they gave 16 and 21 frames a second in two runs, at 155 ms of work a
+frame. The load matters too.
 Drawing the same steady frame on one thread took 107 ms undisturbed
 and 142 to 153 ms under load.
 

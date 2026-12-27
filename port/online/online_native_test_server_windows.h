@@ -1,10 +1,11 @@
-/* port: the stand-in for the wave devices of Windows's multimedia library: the 13
-   calls that voice_sound_windows.c makes, and the pause and restart that port/sound's
-   output makes besides. So one copy of it can serve the headset and the sound
-   output of a program at once. A thread of each device's own marks a block as done when its time
-   has come, as the system does.
-   online_native_test_server.c includes this file and nothing else does, and says
-   what the settings do. */
+/* port: This file stands in for the wave devices in the Windows multimedia
+   library. It provides the 13 calls that voice_sound_windows.c makes and
+   the pause and restart calls that port/sound also uses. One copy can serve
+   the headset and the game's sound output at the same time.
+   Start with wave_open. wave_hand_over queues a block. Each device runs
+   wave_thread to mark blocks done when their time comes, as Windows does.
+   See wave_gone for tests of devices that disappear or hang.
+   Only online_native_test_server.c includes this file. It explains the settings. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_WINDOWS_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_WINDOWS_H
 
@@ -57,13 +58,14 @@ struct wave_device
 /* the library's own reasons for a failure */
 enum { WAVE_NO_DEVICE = 2, WAVE_NO_DRIVER = 6, WAVE_STILL_PLAYING = 33 };
 
-/* What the test makes of the devices (PORT_TEST_WAVE_GONE). With either word no
-   device opens.
-   - refuse: a device that is open refuses the next block.
-   - stuck: a device that is open gives no block back, and the reset, the unprepare
-     and the close fail. The blocks it kept are written to and marked as done once
-     the setting is cleared, long after its user let it go. A user that had freed
-     them shows it so. */
+/* PORT_TEST_WAVE_GONE simulates two device failures. Either setting prevents
+   new devices from opening.
+   - "refuse" makes an open device reject the next block.
+   - "stuck" makes an open device keep its blocks and fail to reset.
+     The caller cannot unprepare a block the device holds or close the device
+     while it holds blocks. Once the caller tries to close it and the setting
+     clears, the device writes to those blocks and marks them done. This late
+     write exposes a caller that frees the blocks too soon. */
 enum { wave_there, wave_refuses, wave_stuck };
 
 static int wave_gone(void)
@@ -93,7 +95,8 @@ static unsigned long wave_due(const struct wave_device *device)
 		(long long)device->rate / 1000000000);
 }
 
-/* called with the lock held */
+/* Returns true when the device is running and its clock has reached the
+   end of the oldest queued block. The caller must hold the device lock. */
 static int wave_next_is_due(const struct wave_device *device)
 {
 	return device->count && !device->paused &&
@@ -111,6 +114,12 @@ static int wave_waits(void *stream)
 	return waits;
 }
 
+/* Mark a returned block done without losing its prepared flag. */
+static void wave_mark_done(struct wave_block *block)
+{
+	block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
+}
+
 /* gives the oldest block back, as done; called with the lock held */
 static void wave_give_back(struct wave_device *device)
 {
@@ -126,7 +135,7 @@ static void wave_give_back(struct wave_device *device)
 	for (i = 1; i < device->count; i++)
 		device->waiting[i - 1] = device->waiting[i];
 	device->count--;
-	block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
+	wave_mark_done(block);
 }
 
 /* the device's own thread: a block is done when the clock has passed its end */
@@ -144,7 +153,7 @@ static void *wave_thread(void *argument)
 			{
 				struct wave_block *block = device->waiting[--device->count];
 				memset(block->data, 0x5a, block->length);
-				block->flags = (block->flags & ~(unsigned long)WAVE_OUT) | WAVE_DONE;
+				wave_mark_done(block);
 			}
 		}
 		while (!device->stuck && wave_next_is_due(device))
@@ -241,10 +250,7 @@ static unsigned int wave_reset(struct wave_device *device)
 		return WAVE_NO_DRIVER;
 	pthread_mutex_lock(&device->lock);
 	while (device->count)
-	{
-		device->waiting[--device->count]->flags &= ~(unsigned long)WAVE_OUT;
-		device->waiting[device->count]->flags |= WAVE_DONE;
-	}
+		wave_mark_done(device->waiting[--device->count]);
 	pthread_mutex_unlock(&device->lock);
 	return 0;
 }

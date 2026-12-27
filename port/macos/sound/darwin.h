@@ -14,5 +14,4 @@
    lacks the leading underscore every C reference and dlsym expect */
 #define PORT_SYMBOL_NAMES_H
 #define PORT_SYMBOL(name, symbol)
-#define PORT_CC(letter) "A"
 #endif

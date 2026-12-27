@@ -79,7 +79,9 @@ On Linux `HALO2_PORT_WINDOW_RENDERER` (`--renderer`) chooses how SDL shows the f
 frame. The default, `auto`, tries `accelerated` first and falls back to `surface`.
 
 - **SDL's 2-D renderer** takes the frame into a texture at its own size. With
-  `accelerated` the graphics card scales it. With `software` the processor does.
+  `accelerated` the graphics card scales it. With `software` the processor does. The
+  software renderer of an SDL 2 made on SDL 3 misses the window's first change of size, so
+  there it gives way to the surface at that change, with one line.
 - **The window's surface** (`surface`) lets `window_draw.c` write each pixel,
   8 MB a frame in full screen at 1920 x 1080, 33 MB at 3840 x 2160.
 
@@ -98,7 +100,9 @@ display is sending the one before: a line across the picture while the view turn
 If it cannot, the log says so.
 It costs up to a refresh a frame, on the game's own thread. Wayland, a composed desktop and
 Windows show each picture whole and need nothing; the surface and Windows's own calls have
-no wait and say so.
+no wait and say so. A Wayland desktop tells no refresh to a window that nobody sees, and SDL
+would hold the game to 18 frames a second there. So on Wayland the window waits only while
+it has the focus.
 
 ## The frame rate in the title
 

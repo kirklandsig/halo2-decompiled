@@ -5,8 +5,9 @@
    with a random pattern of 32 words. A pixel whose bit is set must have the
    first draw's bytes, colour, depth and stencil; a hole must have what was there
    before. The word is the pixel's row on the target modulo 32, the bit 31 less
-   its column modulo 32. Where the draw gives its count of pixels, it must be the
-   first draw's without the holes'.
+   its column modulo 32. For an immediate draw of one triangle, the pixel
+   counts through the pattern and its inverse must add up to the count
+   without the pattern.
 
    The draws are a few triangles in many states (test_plain_draws.h), one in
    eight of them with no pixel stage, as those go through the pattern too.
@@ -19,7 +20,10 @@
    Argument 1: how many draws.
 
    Prints "stipple: <draws> draws at once, <pixels> pixels, <holes> holes;
-   <draws> queued, <pixels> pixels, <holes> holes; <wrong> wrong". */
+   <draws> queued, <pixels> pixels, <holes> holes; <wrong> wrong".
+   The printed pixel and hole totals count words that change without the
+   pattern. A pixel contributes twice if both its color and depth words
+   change. */
 
 #define TEST_WIDTH 208
 #define TEST_HEIGHT 112
@@ -43,7 +47,7 @@ static void test_pattern(DWORD rows[32])
 	unsigned k, kind = test_next(6), few = test_next(17);
 	static unsigned char const cells[16] = { 0, 10, 8, 2, 5, 15, 7, 13, 4, 14, 3, 9, 1, 11, 12, 6 };
 	for (k = 0; k < 32; k++)
-		rows[k] = kind == 0 ? 0 : kind == 1 ? ~0u : (test_next(65536) << 16) | test_next(65536);
+		rows[k] = kind == 0 ? 0 : kind == 1 ? ~0u : test_word();
 	if (kind == 0)
 		rows[test_next(32)] = 1u << test_next(32);
 	else if (kind == 1)

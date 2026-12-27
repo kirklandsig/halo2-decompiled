@@ -1,4 +1,7 @@
-"""The driver's finished code kept from one start to the next (graphics_code.c, vulkan/driver_code.h)."""
+"""Test how the port saves compiled pipelines and reuses them on the next start.
+Start with run_code_test. CodeRuns.store checks the host driver's cache folder.
+The other tests use a simulated driver's Vulkan pipeline cache.
+The port implements these paths in graphics_code.c and vulkan/driver_code.h."""
 
 import concurrent.futures
 import os
@@ -106,7 +109,8 @@ class CodeRuns:
                 "status": status}
 
     def root(self, name, make=True):
-        """Remove the old folder even when make is false."""
+        """Return the root path for this test. Remove the old folder even when make is false.
+        Create a new folder only when make is true."""
         path = self.folder / ("root-" + name)
         shutil.rmtree(path, ignore_errors=True)
         if make:
@@ -199,7 +203,8 @@ class CodeRuns:
                        "much: %s, %d bytes" % (name, got["code"], size))
 
     def slow(self):
-        """the driver takes long over its bytes: the program's end waits for them, no frame does"""
+        """Check that a first start compiles pipelines and leaves a cache file
+        even when the driver takes 1.5 seconds to return the cache data."""
         home = self.root("slow")
         self.first_of("slow", self.go(home, "slow", WATCH_SLOW="vkGetPipelineCacheData:1500"))
         self.check((home / CODE_FILE).exists(), "slow: nothing written")
@@ -239,7 +244,8 @@ class CodeRuns:
     def store(self):
         """Test the host driver's cache folder, including damaged files and the player's settings.
         Return the number of files other than the index after the first run, or None if Vulkan is unavailable."""
-        home, place = self.root("store"), self.root("store") / CODE_FOLDER
+        home = self.root("store")
+        place = home / CODE_FOLDER
 
         def files():
             return sorted(p for p in place.rglob("*") if p.is_file() and p.name != "index")
@@ -283,7 +289,11 @@ def run_code_test(objs, log, report):
     code = CodeRuns(folder, programs)
     chains = (code.store, code.off, code.damaged, code.cards, code.killed, code.most, code.slow, code.lost, code.lost_last)
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
-        kept = [chain.result() for chain in [pool.submit(chain) for chain in chains]][0]
+        futures = [pool.submit(chain) for chain in chains]
+        # Only store returns a count. Check every other chain for exceptions too.
+        kept = futures[0].result()
+        for future in futures[1:]:
+            future.result()
     if kept is None:
         report.append("the driver's code kept: NOT RUN: no Vulkan here")
         return 0

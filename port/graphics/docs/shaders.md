@@ -88,6 +88,9 @@ programs can bear it. Two kinds are worked out in full (`graphics_shader_light.c
   rounded to half precision, a thin bright line would stand at the fog's start, always at
   the same distance from the eye.
 
+The first rule costs little: 12 of the game's own 220 passes, and in a level's list 4 to 6 of
+some 500 different shaders.
+
 A single value halfway between two steps may go either way in the other programs. Nothing
 adds up there. A PC's driver works out every program in full, so its pictures cannot show
 such a fault. `host/half_test.c` reads the shaders' marks, and the stand-in for the loader

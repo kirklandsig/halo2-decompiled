@@ -10,7 +10,7 @@ from winplay.geometry import flat
 from winplay.memory import UNIT_CENTRE
 from winplay.player.arms import WEAPON_ROUNDS, rounds_of
 from winplay.player.common import (
-    LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_ARMS_PUSHES, LEVEL_FIGHT_RANGE, LEVEL_SHIELD_FULL, OBJECT_WEAPON_TYPES, PLAN_WAIT,
+    LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_ARMS_PUSHES, LEVEL_FIGHT_RANGE, LEVEL_SHIELD_FULL, OBJECT_WEAPON_TYPES,
     WAY_HIGH, WAY_HOPS, WAY_JOIN)
 from winplay.player.weapons import lies_free, weapon_barred, weapon_charge, weapon_kind, weapon_kinds
 
@@ -117,7 +117,8 @@ class Pickups:
             sum(rounds_of(x) for x in held) <= ARMS_FEW or min(rounds_of(x) for x in held) <= ARMS_LEAST)
 
     def arm_near(self, second, u):
-        """The weapon to walk to: a LyingArm, the one that is gone for before any other; None for none."""
+        """Return the LyingArm to walk to, or None if none qualifies.
+        Keep the current target if it still qualifies. Otherwise choose the nearest one."""
         least = rounds_of(self.least_held())
         lying = [x for x in self.lying_arms(u, [x["index"] for x in self.held_arms()])
                  if x.rounds > least + ARMS_MORE and x.away <= ARMS_FAR and abs(x.place[2] - u[2]) <= WAY_HIGH and
@@ -126,7 +127,8 @@ class Pickups:
         return (same or lying or [None])[0]
 
     def arm_step(self, view, pad, now, second, r):
-        """One push toward a weapon that lies near, a change of weapon, or the action button held over it."""
+        """Walk toward a nearby weapon, switch weapons or hold the action button to pick it up.
+        Return True if one of these actions uses this step."""
         a, mine = self.arm, dict((x["index"], x) for x in self.held_arms())
         if a is not None and a["index"] in mine:
             a["note"]["taken"] = round(second, 1)
@@ -233,13 +235,13 @@ class Pickups:
         return True
 
     def begin_fetch(self, second, r):
-        """The planner's answer taken, and the way to the weapon begun. With no way, or a long one, it is left alone."""
+        """Check the planner's answer and start the walk to the weapon.
+        Return True while waiting or when the walk starts. Return False if the route is missing,
+        incomplete, too long or stale. A stale answer lets the unit try this weapon again."""
         f, note = self.fetch, self.fetch["note"]
-        a = self.planner.answer(f["id"])
+        a = self.plan_reply(f["id"], f["asked"], second)
         if a is None:
-            if second - f["asked"] < PLAN_WAIT and self.planner.problem is None:
-                return True
-            a = {}
+            return True
         way = a.get("way")
         if way and self.stale(("weapon", f["index"]), f["from"], r):
             self.fetch = None
@@ -291,7 +293,9 @@ class Pickups:
         return self.fetch_take(view, pad, now, second, r, away)
 
     def fetch_take(self, view, pad, now, second, r, away):
-        """Over the weapon: the held one with least in hand, then the action button."""
+        """Try to pick up the weapon. First switch to the held weapon with the fewest rounds if needed.
+        Return True when requesting a switch or pressing the action button. Return False when the
+        weapon is gone, too far away or out of tries."""
         u, f, held = r["unit centre"], self.fetch, self.held_arms()
         lies = [x for x in self.lying_arms(u, ()) if x.index == f["index"]]
         if away > 2.0 * LEVEL_ARMS_AT or f["tries"] >= ARMS_TRIES or not lies:
@@ -299,6 +303,7 @@ class Pickups:
                 self.brim.update((x["kind"], rounds_of(x)) for x in held if x.get("kind") in f["kinds"])
             return self.end_fetch(second, r, "the weapon was %s" % (
                 "not taken" if f["tries"] else "gone" if not lies else "not come to (%.2f from it)" % away))
+        # A planned fetch allows one switch for the whole detour, independent of the normal switch delay.
         hand, least = self.in_hand(), self.least_held()
         if len(held) > 1 and hand is not None and hand is not least and not f.get("swapped"):
             f["swapped"] = True

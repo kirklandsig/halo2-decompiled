@@ -1,7 +1,11 @@
-/* The PC's own C library functions, which runtime_game_test.cpp compares those of
-   port/link/game_runtime.c with. Built as the port's C files are, so that a plain name here
-   is the PC's. The printf, sprintf and fscanf calls pass their arguments on as they are.
-   game_runtime.c passes them on as an argument list. */
+/* This file gives runtime_game_test.cpp the PC's own results to compare with
+   port/link/game_runtime.c. It builds like the port's C files, so a plain
+   function name here calls the PC's library.
+   The printf, sprintf and fscanf calls pass their arguments on as they are.
+   game_runtime.c passes them on as an argument list.
+
+   Builds with Linux names also compare floorf, C++ allocation and deletion,
+   64-bit division and the exit status of a child that calls __cxa_pure_virtual. */
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>

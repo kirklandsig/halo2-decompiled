@@ -1,4 +1,7 @@
-"""Test sampling and address resolution, and check the exports of the stand-in Vulkan libraries."""
+"""Test the sampler, the names it finds for addresses and the stand-in Vulkan libraries.
+Start with sampler for the sampling tests and quiet_card for the Vulkan tests.
+The C programs below give the sampler known work and exercise the stand-in card.
+quiet_card_windows checks the Windows library's exports without running it."""
 import os
 import re
 import shutil
@@ -114,11 +117,11 @@ int main(void)
 	return 0;
 }
 """
-# A program whose disk is full from the first look at the maps on: a write of a
-# map comes back with an error, as the C library gives it when the file is closed.
-# The first look finds room, the second none. The sampler's thread is held where it
-# would wait for its next look, and then the program ends: an end in the middle of a
-# later look would leave that one's temporary file.
+# Test that a full disk leaves the last complete map of the program's code in place.
+# The first map closes normally. Starting with the second map, fclose reports a
+# write error, as the C library can do when it closes a file on a full disk.
+# Hold the sampler's thread where it waits for its next look, then end the program.
+# Ending it in the middle of a later look could leave that map's temporary file.
 FULL_PROGRAM = r"""
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -127,14 +130,14 @@ FULL_PROGRAM = r"""
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
-static int maps;           /* closed so far */
-static int looked;         /* the look with the cut map is over */
-static __thread int looks; /* this thread writes the maps */
+static int maps_closed;
+static int failed_map_finished;
+static __thread int writes_maps;
 int nanosleep(struct timespec const *wait, struct timespec *left)
 {
-	if (looks && maps >= 2)
-		__sync_fetch_and_add(&looked, 1);
-	while (looks && maps >= 2)
+	if (writes_maps && maps_closed >= 2)
+		__sync_fetch_and_add(&failed_map_finished, 1);
+	while (writes_maps && maps_closed >= 2)
 		pause();
 	return (int)syscall(SYS_nanosleep, wait, left);
 }
@@ -148,8 +151,8 @@ int fclose(FILE *file)
 	path[length > 0 ? length : 0] = 0;
 	if (!strstr(path, ".maps.tmp"))
 		return real(file);
-	looks = 1;
-	if (__sync_fetch_and_add(&maps, 1) == 0)
+	writes_maps = 1;
+	if (__sync_fetch_and_add(&maps_closed, 1) == 0)
 		return real(file);
 	if (ftruncate(fileno(file), 0) == 0)
 		real(file);
@@ -159,7 +162,7 @@ int main(void)
 {
 	const struct timespec moment = {0, 1000000};
 	int left = 300000; /* for a sampler that never looks again */
-	while (__sync_fetch_and_add(&looked, 0) == 0 && left--)
+	while (__sync_fetch_and_add(&failed_map_finished, 0) == 0 && left--)
 		nanosleep(&moment, NULL);
 	return left < 0;
 }
@@ -254,6 +257,15 @@ def sampled(program, name, *arguments, only=None):
     return p, samples
 
 
+def read_test_run(samples, program, description):
+    """Open the sampled run or record the failed check and return None."""
+    try:
+        return run_files.KeptRun(os.path.dirname(samples), program)
+    except (OSError, ValueError) as e:
+        check(description, False, str(e))
+        return None
+
+
 def sampler():
     folder = scratch("sampler")
     try:
@@ -274,10 +286,8 @@ def sampler():
           "exit %d %s" % (p.returncode, p.stdout.strip()[:200]))
     _, other = sampled(program, "not-sampled", "again", only=folders.PROGRAM)
     check("a program not named HALO2_SPEED_EXE is not sampled", not os.path.exists(other))
-    try:
-        run = run_files.KeptRun(os.path.dirname(samples), program)
-    except (OSError, ValueError) as e:
-        check("the samples file reads", False, str(e))
+    run = read_test_run(samples, program, "the samples file reads")
+    if run is None:
         return
     check("the samples file reads (the run after the restart)", run.samples and run.header["dropped"] == 0,
           "%d samples, %d dropped" % (len(run.samples), run.header["dropped"]))
@@ -312,10 +322,8 @@ def last_samples():
     p, samples = sampled(program, "sampled-end")
     check("a program that ends itself with _exit under the sampler keeps its status", p.returncode == 7,
           "exit %d %s" % (p.returncode, p.stdout.strip()[:200]))
-    try:
-        run = run_files.KeptRun(os.path.dirname(samples), program)
-    except (OSError, ValueError) as e:
-        check("its last samples reach the file", False, str(e))
+    run = read_test_run(samples, program, "its last samples reach the file")
+    if run is None:
         return
     named, _ = run.names(run.samples)
     last = sum(1 for _, _, address in run.samples if named[address][1] == "speed_test_last")

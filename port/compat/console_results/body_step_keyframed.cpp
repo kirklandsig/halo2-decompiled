@@ -6,10 +6,10 @@
 
 static void port_turn(c_havok_keyframed_motion *motion, unsigned long const *speed)
 {
-	real step = 1.0f / 30.0f;
+	s_havok_motion_step const step = { port_seconds_per_step };
 
-	memcpy(&motion->world_angular_velocity, speed, 12);
-	motion->c_havok_keyframed_motion::integrate((s_havok_motion_step const *)&step);
+	memcpy(&motion->world_angular_velocity, speed, 3 * sizeof(real));
+	motion->c_havok_keyframed_motion::integrate(&step);
 }
 
 static void port_test(void) { port_check_steps(port_steps, port_turn); }

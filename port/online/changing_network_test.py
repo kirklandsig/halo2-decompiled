@@ -31,7 +31,8 @@ this machine and the host's network settings stay unchanged.
 The last three measure time and run one at a time. The others run alongside
 them. Needs Linux with user namespaces, the ip command and the port's compiler.
 Output goes to build/port/changing-network/.
-Exit status 0 when every part passes."""
+Exit status 0 when no selected part fails. The two tunnel tests count
+as passes if the system cannot open a tunnel."""
 import argparse
 import concurrent.futures
 import os

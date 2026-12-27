@@ -77,10 +77,12 @@ static void fire_cycle_begins(long k, long shooter)
    On foot it also turns the shooter towards the nearest armed vehicle */
 static bool shooter_presses_x(long own, long local_index, bool seated, unsigned int t, bool another_try)
 {
-	bool pressed = t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
+	bool pressed = seat_try_presses_x(t);
 	if (!seated)
 	{
-		face_nearest_vehicle(own, local_index, true);
+		long vehicles[MAXIMUM_VEHICLES];
+		long count = armed_vehicles_for_fire(vehicles);
+		face_nearest_vehicle(own, local_index, vehicles, count);
 		return pressed;
 	}
 	return pressed && another_try && !in_gunner_seat(player_unit(own, NULL));
@@ -145,9 +147,11 @@ static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
 		cycle->hurt = port_link_test_shared_milliseconds();
 }
 
-/* half a second after the fire: a vehicle whose gunner held the trigger for the
-   whole fire and hurt nobody is left out from now on, unless it is the last one
-   the shooters can choose. Each copy judges by its own record */
+/* Decides whether to leave a vehicle out of later cycles. Each copy uses
+   its own record half a second after firing ends. The shooter must be the
+   vehicle's gunner at the start and occupy a seat in every firing frame.
+   If nobody takes damage, the copy leaves the vehicle out provided the
+   shooters have another choice and the exclusion list has room. */
 static void judge_the_fire(s_fire_cycle *cycle)
 {
 	cycle->judged = 1;
@@ -176,9 +180,9 @@ static void pad_fire(bool hosting, s_pad_state *pad)
 		kill_edge_move();
 	if (ticks < FIRST_CYCLE_TICK || players < 2 || players > SAMPLED_PLAYERS)
 		return;
-	long cycle_ticks = FIRE_CYCLE * 30 / 1000;
+	long cycle_ticks = FIRE_CYCLE * TICKS_A_SECOND / 1000;
 	long k = (ticks - FIRST_CYCLE_TICK) / cycle_ticks;
-	unsigned int c = (unsigned int)((ticks - FIRST_CYCLE_TICK) % cycle_ticks) * 1000 / 30;
+	unsigned int c = (unsigned int)((ticks - FIRST_CYCLE_TICK) % cycle_ticks) * 1000 / TICKS_A_SECOND;
 	long shooter = k % players;
 	long local_index = NONE, parent = NONE;
 	long own = own_player(&local_index);
@@ -201,7 +205,7 @@ static void pad_fire(bool hosting, s_pad_state *pad)
 		if (hosting && !places_surveyed)
 			survey_places(true, players - 1);
 		if (hosting)
-			place_by_vehicles(1000 + k * 16 + (long)(c / VARIED_TRY), shooter, true);
+			place_by_vehicles(FIRST_FIRE_TRY + k * TRY_NUMBERS_PER_WINDOW + (long)(c / VARIED_TRY), shooter);
 		if (own == shooter && shooter_presses_x(own, local_index, seated, c % VARIED_TRY, c + VARIED_TRY < FIRE_SEAT_TO))
 			pad->analog[_gamepad_button_x] = 255;
 		return;

@@ -40,7 +40,7 @@ static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port
 }
 
 /* Snaps a window coordinate to the software rasterizer's grid of PORT_RASTER_STEP steps per pixel,
-   with a pixel center at step zero (port_raster_snap). Multiplying by w and dividing again on the card
+   with a pixel center at step zero (port_raster_snap_corners). Multiplying by w and dividing again on the card
    can change the last bit. Starting on the grid keeps that rounding from moving an edge to the next step. */
 static float port_vk_on_step(float value)
 {
@@ -60,15 +60,6 @@ static inline float port_vk_from_step(float value, long step)
 	return (float)step / (float)PORT_RASTER_STEP + 0.5f;
 }
 
-/* a colour word to four parts, as graphics_plan.h's port_word_color */
-static void port_vk_word_color(DWORD word, float out[4])
-{
-	out[0] = (float)((word >> 16) & 0xff) / 255.0f;
-	out[1] = (float)((word >> 8) & 0xff) / 255.0f;
-	out[2] = (float)(word & 0xff) / 255.0f;
-	out[3] = (float)(word >> 24) / 255.0f;
-}
-
 /* Does the shader read four colour bytes per texel? This includes target images,
    their snapshots and depth words read as colour. Raw depth textures hold floats. */
 static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
@@ -77,13 +68,16 @@ static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
 		(texture->depth_copy && !texture->raw_depths));
 }
 
+enum { PORT_VK_BUMP_ENV_MAP = 6 };    /* PORT_U_PUSH holds this stage's bump environment matrix. */
+
 /* Fills one uniform slot with the draw's shader constants. Each PORT_U_ offset in graphics_shader.h
    counts vectors of four floats. It uses the texture images' channel divisors when available and 255 otherwise. */
 static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct port_vulkan_texture *const textures[],
 	float *uniforms)
 {
 	static float const bytes[4] = { 255.0f, 255.0f, 255.0f, 255.0f };
-	int k;
+	DWORD matrices[PORT_TEXTURE_STAGES][4];
+	int have_matrices = 0, k;
 	memset(uniforms, 0, PORT_VULKAN_UNIFORM_SLOT);
 	for (k = 0; k < 8; k++)
 	{
@@ -123,11 +117,14 @@ static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct 
 			textures[k]->texel_bytes == PORT_VK_FOURS) ? textures[k]->divisors : bytes, uniforms);
 		uniforms[4 * PORT_U_DEPTH + k] = sampler->volume ? (float)(sampler->depth ? sampler->depth : 1) : 1.0f;
 		uniforms[4 * PORT_U_ADDRESS_W + k] = (float)sampler->address_w;
-		if (pixel->texture_modes[k] == 6)
+		if (pixel->texture_modes[k] == PORT_VK_BUMP_ENV_MAP)
 		{
-			DWORD words[PORT_TEXTURE_STAGES][4];
-			port_pixel_push_words(words);
-			memcpy(uniforms + 4 * (PORT_U_PUSH + k), words[k], sizeof(words[k]));
+			if (!have_matrices)
+			{
+				port_pixel_push_words(matrices);
+				have_matrices = 1;
+			}
+			memcpy(uniforms + 4 * (PORT_U_PUSH + k), matrices[k], sizeof(matrices[k]));
 		}
 	}
 }

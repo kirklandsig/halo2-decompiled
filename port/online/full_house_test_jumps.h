@@ -14,9 +14,10 @@
    simulation_object_move_at_once 0xaab40). A vehicle it moves at once too, and
    draws where it is.
 
-   DIR/NAME-jumps has a line for each jump. The last line has how many ticks the
-   copy looked at a player of another machine, at one of its own, at another's
-   driver, and at one of its own drivers. */
+   DIR/NAME-jumps has a line for each jump. The last line counts comparisons
+   for players on foot on other machines, players on foot on this machine,
+   drivers on other machines and drivers on this machine, in that order.
+   A comparison counts once even if several ticks pass between looks. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_JUMPS_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_JUMPS_H
 

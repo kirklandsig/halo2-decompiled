@@ -1,15 +1,24 @@
-"""port/winplay/tests/test_way_rules.py: which way is walked, and how: ways that lead on, that are run or dashed along, that have
-another beside them, that an object carries, and the way back from a fall."""
+"""port/winplay/tests/test_way_rules.py checks how the player chooses and follows recorded ways.
+
+Start with level_way_first for the choice between waits and level_reread for changes to the way file.
+The onward checks follow one way into another. level_run and level_dash check speed and stops.
+level_look_walk checks how the player steers between camera updates. level_other_way checks alternate routes.
+level_carried follows a box on a moving object. level_go_back checks when a fall sends the player back
+to a checkpoint."""
 
 import math
 import os
 import struct
-import tempfile
 
-from winplay import carriers, geometry, image, player_report
+from winplay import carriers, geometry, image
 from winplay.player import aim, doors, level, progress, way_files
-from winplay.tests.support import HERE, check, put_back, scratch_folder
-from winplay.tests.worlds import DeviceWorld, VolumeWorld
+from winplay.player.common import LEVEL_SLEEP_UNTIL
+from winplay.player.scripts_read import LEVEL_BLOCK
+from winplay.tests.support import check, put_back, scratch_folder
+from winplay.tests.test_goals import way_text
+from winplay.tests.worlds import (
+    DEFAULT_BOXES, PLAYER_UNITS, TICKS_PER_SECOND, VOLUME_HAS_ANY, DeviceWorld, VolumeWorld,
+    level_report_text, script_volume_test, stand_in_ways)
 from winplay.tests.level_worlds import LevelWatcher, LevelWorld, SaveWorld, StandWorld, WallWorld, level_world_run
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, FireWorld, UnitWatcher, fire_world_run
 
@@ -21,15 +30,15 @@ def level_way_first():
     way is near the unit. Of two waits with ways, the one whose way leads to the other's goes first."""
     boxes = {9: ((2.5, -1.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
              12: ((-3.0, 4.0, 0.8), 0.0, (1.2, 1.2, 2.0), 0xffff)}
-    ways = {"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "first.txt", "holds": {}, "avoid": {},
-            "stands": {}, "ways": {12: [[0.5, 0.5, 0.0], [-1.0, 2.0, 0.0], [-2.5, 3.5, 0.0]]}}
+    places = [[0.5, 0.5, 0.0], [-1.0, 2.0, 0.0], [-2.5, 3.5, 0.0]]
+    ways = stand_in_ways({12: places}, start=(0.0, 0.0, 1.0, 0.0), file="first.txt", stands={})
     w, a = level_world_run(200.0, boxes=boxes, waits=(12,), also=(42, 9), ways=ways)
     lv = a.level
     hops = [h["index"] for h in lv.hops]
     assert hops[:1] == [12] and [p[0] for p in w.passed] == [12], (hops, w.passed)
     assert lv.summary()["way first"] == [[40, 12]], lv.summary()["way first"]
     assert sum(1 for r in lv.rows if "goes first: the way file has a way to it near the unit" in r["what"]) == 1
-    text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
+    text = level_report_text(lv.summary(), lv.rows)
     assert "script 40's wait for volume 12 went first" in text, text
     # only the wait's own way counts: way 5 leads into way 12, whose own places are all beyond WAY_JOIN
     linked = dict(ways, ways={5: [[0.5, 0.5, 0.0], [-1.5, 2.5, 0.0], [-2.2, 3.0, 0.0]],
@@ -39,7 +48,7 @@ def level_way_first():
     assert [h["index"] for h in a3.level.hops][:1] == [9] and a3.level.summary()["way first"] == [], (
         [h["index"] for h in a3.level.hops], a3.level.summary()["way first"])
     # Both waits with a way near, 12's leading to 9's: 12 first, though 9 is nearer
-    led = dict(ways, ways={12: [[0.5, 0.5, 0.0], [-1.0, 2.0, 0.0], [-2.5, 3.5, 0.0]],
+    led = dict(ways, ways={12: places,
                            9: [[-2.5, 3.5, 0.0], [0.0, 1.5, 0.0], [2.5, -1.0, 0.0]]})
     assert level.LevelAnswer.linked_way(9, led)[1] == [9, 12]
     w4, a4 = level_world_run(200.0, boxes=boxes, waits=(12,), also=(42, 9), ways=led)
@@ -66,7 +75,7 @@ def level_way_first():
 def level_reread():
     """A way file that changes during the run is read again before the next wait is gone for, and its new way walked; one
     that is no way file any more leaves the ways as they were."""
-    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((0.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
+    boxes = {9: DEFAULT_BOXES[9], 12: ((0.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
     with scratch_folder(prefix="winplay-ways-") as folder:
         path = os.path.join(folder, "ways.txt")
         first, second = "start 0 0 0.9 0\nway 9  1.0 0.6 0.0  2.0 1.4 0.0\n", "way 12  2.4 2.6 0.0  1.2 3.8 0.0\n"
@@ -90,7 +99,7 @@ def level_reread():
         s = a.level.summary()["way file"]
         assert [p[0] for p in w.passed] == [9, 12] and [n["volume"] for n in s["walked"]] == [9, 12] and \
             len(s["read again"]) == 1 and s["read again"][0][1] == [12], (w.passed, s)
-        text = "\n".join(player_report.level_text(dict(a.level.summary(), rows=a.level.rows)))
+        text = level_report_text(a.level.summary(), a.level.rows)
         assert "read again at" in text and "(ways new or changed: 12)" in text, text
         w2, a2 = run_with("no way file\n")
         s2 = a2.level.summary()["way file"]
@@ -120,8 +129,7 @@ AT_ONCE = {9: (25, 0.0)}
 def onward_run(onwards, waits=(9, "machine", 15), limit=120.0, kind=DoorWorld, boxes=ONWARD_BOXES, ways=None, goals=None, **kw):
     """A level of volume 9, a machine and volume 15, by a way file with ONWARDS and, unless WAYS says other, a way to 25: the
     world, the level answer, and how each way of the file that was walked ended, as (volume, end)."""
-    file = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "onwards": onwards,
-            "ways": ways or {25: ONWARD_WAY}}
+    file = stand_in_ways(ways or {25: ONWARD_WAY}, onwards=onwards)
     if goals is not None:
         file["goals"] = goals
     w, a = level_world_run(limit=limit, boxes=boxes, waits=waits, kind=kind, ways=file, **kw)
@@ -226,7 +234,8 @@ def level_onward_chain():
             StandWorld.read(self)
 
         def threads(self):
-            other = (0x002a0002, 42, 33, ("call", 33, None, [("value", 5, 15), ("call", 28, None, [])]), 0, [33, 21, 0])
+            test = script_volume_test(15, objects=PLAYER_UNITS)
+            other = (0x002a0002, 42, VOLUME_HAS_ANY, test, 0, [VOLUME_HAS_ANY, LEVEL_SLEEP_UNTIL, LEVEL_BLOCK])
             return [other] + StandWorld.threads(self)
     stuck = dict(limit=160.0, waits=(9, "machine"), kind=StuckWorld, ways={**chain, 15: [[5.5, -0.5, 0.0], [8.0, -3.0, 0.0]]})
     _, lv2, _ = onward_run(links, **stuck)
@@ -265,14 +274,21 @@ def level_onward_moving_floor():
 
 @check
 def level_onward_in_a_fight():
-    """A wait is seen gone while the way on is still walked, its script's reads counted under a push too, and the wait of that
-    way's end gone for."""
-    ways = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "onwards": {9: (12, 0.0)}, "runs": {12},
-            "ways": {12: [[3.0, 2.0, 0.0], [1.0, 2.5, 0.0], [-1.0, 3.5, 0.0], [-3.0, 4.5, 0.0], [-5.0, 5.5, 0.0],
-                          [-6.0, 6.0, 0.0]]}}
+    """Check that the player notices the end of volume 9's wait during a fight on the way to volume 12.
+    Reads of the script count even while the player pushes the stick. The player must notice within
+    12 seconds and answer the wait at volume 12."""
+    places = [[3.0, 2.0, 0.0], [1.0, 2.5, 0.0], [-1.0, 3.5, 0.0], [-3.0, 4.5, 0.0], [-5.0, 5.5, 0.0],
+              [-6.0, 6.0, 0.0]]
+    ways = stand_in_ways({12: places}, onwards={9: (12, 0.0)}, runs={12})
     w, lv = fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=1e9, fight=True, foe=(3.0, 5.2, 1.0), ways=ways)
     assert [p[0] for p in w.passed] == [9, 12] and [h["index"] for h in lv.hops] == [9, 12] and \
         lv.hops[0]["passed at"] <= w.passed[0][1] + 12.0 and w.deaths == 0, (w.passed, lv.hops)
+
+
+def run_places():
+    """Return the nine places common to the run and the longer dash."""
+    return [[2.4, 2.6, 0.0], [1.8, 3.4, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0],
+            [-2.0, 5.2, 0.0], [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]
 
 
 @check
@@ -280,12 +296,12 @@ def level_run():
     """A way that is run (a way file's run line): its pushes go on over several places, no fight and no retreat begins on it
     though enemies are near and the unit is hit, all but at most the last place are reached and the unit is there sooner
     than by the same way walked. It begins with a full shield."""
-    way = lambda runs: {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "runs": runs,
-                        "ways": {12: [[2.4, 2.6, 0.0], [1.8, 3.4, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0],
-                                      [-1.0, 5.2, 0.0],
-                                      [-2.0, 5.2, 0.0], [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]}}
-    go = lambda runs, **kw: fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=1e9, wall=True, fight=True,
-                                           shield=0.05, body=0.01, ways=way(runs), walk=0.15, **kw)
+    def go(runs):
+        """Follow the same route under fire, running the marked volumes."""
+        ways = stand_in_ways({12: run_places()}, runs=runs)
+        return fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=1e9, wall=True, fight=True,
+                              shield=0.05, body=0.01, ways=ways, walk=0.15)
+
     w, lv = go({12})
     s = lv.summary()
     n = s["way file"]["walked"][0]
@@ -293,14 +309,15 @@ def level_run():
         n["reached"] >= n["places"] - 1, (w.passed, n)
     while_run = [f for f in s["vitality"]["fights"] if n["run from"][0] <= f["run second"] <= (n["to"] or 1e9)]
     assert not while_run and not s["vitality"]["retreats"] and w.lowest > 0.0 and w.deaths == 0, (while_run, w.lowest)
-    text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
+    text = level_report_text(s, lv.rows)
     assert "run to 12" in text and "in one push" in text and "the way is run from place" in text, text
     w2, lv2 = go(set())
     n2 = lv2.summary()["way file"]["walked"][0]
     assert not n2.get("chained") and (not w2.passed[1:] or w.passed[1][1] < w2.passed[1][1] - 5.0), (
         w.passed, w2.passed)
     # a place out of sight beside it: gone to with the shield low, the enemy near fought from there, and the way run on once the shield is whole
-    cover = dict(way({12}), covers=[{"volume": 12, "box": [-1.5, 1.4, 3.0, 6.0], "places": [[0.6, 3.6, 0.0], [1.4, 2.8, 0.0]]}])
+    cover = stand_in_ways({12: run_places()}, runs={12}, covers=[
+        {"volume": 12, "box": [-1.5, 1.4, 3.0, 6.0], "places": [[0.6, 3.6, 0.0], [1.4, 2.8, 0.0]]}])
     w3, lv3 = fire_world_run(watcher=FightWatcher, kind=FightWorld, foe_until=1e9, fight=True, shield=0.2, body=0.002,
                              foe_shield=0.0, ways=cover, walk=0.15)
     s3 = lv3.summary()["vitality"]
@@ -319,43 +336,45 @@ def level_dash():
     """A way file's dash line: a run way whose move stick stays over from one push to the next. All but at most the last
     place are reached, the unit is there sooner than by the same way only run, the stick is let go at the way's end,
     and no size of a step is learned from a push that keeps the stick over."""
-    places = [[2.4, 2.6, 0.0], [1.8, 3.4, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
-              [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0], [-7.5, 6.6, 0.0], [-9.0, 7.6, 0.0],
-              [-10.4, 8.8, 0.0], [-11.6, 10.2, 0.0], [-12.6, 11.8, 0.0]]
-    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-12.6, 11.8, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
-    way = lambda dash: {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "runs": {12},
-                        "dashes": {12} if dash else set(), "ways": {12: places}}
-    go = lambda dash: fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=0.0, fight=True, walk=0.15,
-                                     ways=way(dash))
-    (w, lv), (w2, lv2) = go(True), go(False)
-    s, n, n2 = lv.summary(), lv.summary()["way file"]["walked"][0], lv2.summary()["way file"]["walked"][0]
+    places = run_places() + [[-7.5, 6.6, 0.0], [-9.0, 7.6, 0.0], [-10.4, 8.8, 0.0],
+                             [-11.6, 10.2, 0.0], [-12.6, 11.8, 0.0]]
+    boxes = {9: DEFAULT_BOXES[9], 12: ((-12.6, 11.8, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+
+    def go(dashes):
+        """Follow the run to volume 12, keeping the stick held on marked dashes."""
+        ways = stand_in_ways({12: places}, runs={12}, dashes=dashes)
+        return fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=0.0,
+                              fight=True, walk=0.15, ways=ways)
+
+    (w, lv), (w2, lv2) = go({12}), go(set())
+    s = lv.summary()
+    n, n2 = s["way file"]["walked"][0], lv2.summary()["way file"]["walked"][0]
     assert [p[0] for p in w.passed] == [9, 12] == [p[0] for p in w2.passed], (w.passed, w2.passed, n, n2)
     spent = lambda q: q["to"] - q["run from"][0]
     assert n.get("dashed", 0) >= 3 and not n2.get("dashed") and n["reached"] >= n["places"] - 1 and \
         spent(n) < spent(n2) - 1.0, (n, n2)
     assert not lv.left_on and w.sticks["left"] == (0.0, 0.0), w.sticks
-    assert s["way file"]["dashes"] == [12] and "dash to 12" in "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
-    folder = os.path.join(HERE, "..", "..", "build", "winplay")
-    os.makedirs(folder, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", dir=folder, suffix=".txt") as f:
-        f.write("way 12: 1 2 0, 2 3 0\ndash 12\nrest 12 2 3 0\nway 9: 0 0 0, 1 1 0\nrun 9\n")
-        f.flush()
-        got = way_files.read_ways(f.name)
+    assert s["way file"]["dashes"] == [12] and "dash to 12" in level_report_text(s, lv.rows)
+    got = way_text("way 12: 1 2 0, 2 3 0\ndash 12\nrest 12 2 3 0\nway 9: 0 0 0, 1 1 0\nrun 9\n")
     assert got["dashes"] == {12} and got["runs"] == {9, 12} and got["rests"] == {12: [[2.0, 3.0, 0.0]]}, got
     # a place to rest at (its rest line): hit on the way there, the unit stands at it with the stick let go until its
     # shield is whole, and dashes on
+    def dash_with_rest():
+        """Mark a rest at the twelfth place on the dash."""
+        return stand_in_ways({12: places}, runs={12}, dashes={12}, rests={12: [[-10.4, 8.8, 0.0]]})
+
     w3, lv3 = fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=1e9, wall=True, fight=True,
                              walk=0.15, foe=(-3.0, 7.4, 1.0), reach=6.4, shield=0.4, body=0.02,
-                             ways=dict(way(True), rests={12: [[-10.4, 8.8, 0.0]]}))
+                             ways=dash_with_rest())
     n3 = lv3.summary()["way file"]["walked"][0]
     assert [p[0] for p in w3.passed] == [9, 12] and w3.deaths == 0 and len(n3.get("rested") or []) == 1 and \
         n3["rested"][0][1] - n3["rested"][0][0] > 1.0 and n3["rested"][0][2] == 12 and n3["dashed"] >= 3, (w3.passed, n3)
-    text = "\n".join(player_report.level_text(dict(lv3.summary(), rows=lv3.rows)))
+    text = level_report_text(lv3.summary(), lv3.rows)
     assert "a rest at place 12 of the way" in text and "rests on the way to 12" in text, text
     # struck where it rests, it goes on at once, not after RUN_REST seconds of it
     w4, lv4 = fire_world_run(boxes=boxes, watcher=FightWatcher, kind=FightWorld, foe_until=1e9, wall=True, fight=False, retreat=False,
                              walk=0.15, foe=(-3.0, 7.4, 1.0), reach=8.2, shield=0.09, body=0.02,
-                             ways=dict(way(True), rests={12: [[-10.4, 8.8, 0.0]]}))
+                             ways=dash_with_rest())
     n4 = lv4.summary()["way file"]["walked"][0]
     assert [p[0] for p in w4.passed] == [9, 12] and n4.get("struck at rest") == 1 and len(n4["rested"]) == 1 and \
         n4["rested"][0][1] - n4["rested"][0][0] < 4.0, (w4.passed, n4)
@@ -422,9 +441,9 @@ def level_look_far():
 
     def go(record):
         world = type("LateFire", (FireWorld,), {"record": record})
+        places = [[3.0 - k, 2.0 + 0.5 * k, 0.0] for k in range(1, 9)]
         w, lv = fire_world_run(watcher=with_look_record(UnitWatcher), kind=world, foe_until=0.0, walk=0.2,
-                               ways={"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {},
-                                     "avoid": {}, "ways": {12: [[3.0 - k, 2.0 + 0.5 * k, 0.0] for k in range(1, 9)]}})
+                               ways=stand_in_ways({12: places}, start=(0.0, 0.0, 1.0, 0.0)))
         assert [p[0] for p in w.passed] == [9, 12], w.passed
         return w.passed[1][1], sum(1 for r in lv.rows if "in one push" in r["what"])
 
@@ -445,8 +464,7 @@ def level_other_way():
     """A way file's "or" line lets the unit take another way to the volume when the first way's door stays shut.
     Without the line the unit does not get there."""
     boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}
-    ways = {"ways": {9: [[1.0, 0.0, 0.0], [2.2, 0.0, 0.0], [3.5, 0.0, 0.0], [5.2, 0.0, 0.0], [7.0, 0.0, 0.0]]},
-            "holds": {}, "avoid": {}, "level": None, "start": None, "file": "a way"}
+    places = [[1.0, 0.0, 0.0], [2.2, 0.0, 0.0], [3.5, 0.0, 0.0], [5.2, 0.0, 0.0], [7.0, 0.0, 0.0]]
     worlds, flags = [], {}
     other = [[2.2, 0.0, 0.0], [2.4, -3.0, 0.0], [5.5, -3.0, 0.0], [6.0, -1.0, 0.0], [7.0, 0.0, 0.0]]
 
@@ -465,29 +483,31 @@ def level_other_way():
         def __init__(self, *args, **kw):
             worlds.append(self)
             WallWorld.__init__(self, *args, **kw)
-    got = []
+
+    def run_with_doors(**more):
+        """Try the route past the shut door with the supplied way file rules."""
+        ways = stand_in_ways({9: list(places)}, file="a way", **more)
+        return level_world_run(limit=240.0, boxes=boxes, waits=(9,), kind=World, cell=0, fine=0,
+                               walls=(((4.0, -1.5), (4.0, 30.0)),), ways=ways)
+
     with put_back():
         level.LevelAnswer.read_doors = read_doors
-        for more in ({"ors": {9: [list(other)]}}, {}):
-            got.append(level_world_run(limit=240.0, boxes=boxes, waits=(9,), kind=World, cell=0, fine=0, walls=(
-                ((4.0, -1.5), (4.0, 30.0)),), ways=dict(ways, ways={9: list(ways["ways"][9])}, **more)))
-    (w, a), (x, b) = got
+        w, a = run_with_doors(ors={9: [list(other)]})
+        x, _ = run_with_doors()
     s = a.level.summary()
     assert [q[0] for q in w.passed] == [9] and s["other ways"] == {"9": 1}, (w.passed, s["other ways"], [q["what"] for q in a.level.rows][-12:])
-    assert "The way to volume 9 was changed for another of the file's at a shut door, 1 time" in "\n".join(
-        player_report.level_text(dict(s, rows=a.level.rows)))
+    text = level_report_text(s, a.level.rows)
+    assert "The way to volume 9 was changed for another of the file's at a shut door, 1 time" in text, text
     assert not x.passed, x.passed
     # a door that opens for nobody who comes near: the other way from the start, with no stand at it
     flags.update({5: doors.DOOR_NOT_ITSELF, 6: 0})
     with put_back():
         level.LevelAnswer.read_doors = read_doors
-        for both in (0, doors.DOOR_NOT_ITSELF):
-            flags[6] = both
-            got.append(level_world_run(limit=240.0, boxes=boxes, waits=(9,), kind=World, cell=0, fine=0, walls=(
-                ((4.0, -1.5), (4.0, 30.0)),), ways=dict(ways, ways={9: list(ways["ways"][9])}, ors={
-                    # (it begins past the first way's door, for a unit that turns back from there)
-                    9: [[[5.2, 0.0, 0.0], [3.5, 0.0, 0.0]] + other]})))
-    (y, c), (z, d) = got[2:]
+        # The alternate route begins beyond the first door for a player turning back there.
+        alternate = [[5.2, 0.0, 0.0], [3.5, 0.0, 0.0]] + other
+        y, c = run_with_doors(ors={9: [list(alternate)]})
+        flags[6] = doors.DOOR_NOT_ITSELF
+        _, d = run_with_doors(ors={9: [list(alternate)]})
     assert [q[0] for q in y.passed] == [9] and y.passed[0][1] < w.passed[0][1] - 20.0 and not c.level.other_ways and any(
         "does not open by itself: another of the file's ways" in q["what"] for q in c.level.rows), (
             y.passed, w.passed, [q["what"] for q in c.level.rows][-12:])
@@ -502,6 +522,12 @@ class CarrierWatcher(LevelWatcher):
     NAMES, TAGS, SCENARIO, VOLUMES = 0x10000, 0x20000, 0x30000, 0x40000
     MODEL, NODES, THING, DEFINITION = 0x50000, 0x60000, 0x70000, 0x80000
 
+    # Keep the simulated layout independent of the reader in carriers.py.
+    VOLUME_TABLE, VOLUME_SIZE, VOLUME_NODE_NAME = 0x10c, 0x44, 8
+    NAME_SIZE, TAG_SIZE, TAG_DEFINITION = 4, 16, 8
+    MODEL_HANDLE, NODE_COUNT, NODE_TABLE, NODE_SIZE = 0x38, 0x78, 0x7c, 0x5c
+    MATRIX_OFFSET_FIELD, MATRIX_OFFSET, MATRIX_SIZE = 0x116, 0x200, 0x34
+
     def __init__(self, world):
         LevelWatcher.__init__(self, world)
         self.addresses = {"g_object_indices_by_name": 0x1000, "g_tag_instances": 0x1004, "g_scenario": 0x1008}
@@ -511,17 +537,23 @@ class CarrierWatcher(LevelWatcher):
 
     def read_at(self, address, size):
         w = self.world
+        volume = self.VOLUMES + self.VOLUME_SIZE * 9
         known = {0x1000: ("<I", self.NAMES), 0x1004: ("<I", self.TAGS), 0x1008: ("<I", self.SCENARIO),
-                 self.SCENARIO + 0x10c: ("<I", self.VOLUMES), self.VOLUMES + 0x44 * 9 + 8: ("<i", 0x1234),
-                 self.NAMES + 4 * 102: ("<i", 0x120007), self.NAMES + 4 * 103: ("<i", -1),
-                 self.THING: ("<I", 0xe1230005), self.THING + 0x116: ("<h", 0x200),
-                 self.TAGS + 16 * 5 + 8: ("<I", self.DEFINITION), self.DEFINITION + 0x38: ("<i", 0x770006),
-                 self.TAGS + 16 * 6 + 8: ("<I", self.MODEL), self.MODEL + 0x78: ("<i", 2), self.MODEL + 0x7c: ("<I", self.NODES),
-                 self.NODES: ("<i", 0x99), self.NODES + 0x5c: ("<i", 0x1234)}
+                 self.SCENARIO + self.VOLUME_TABLE: ("<I", self.VOLUMES),
+                 volume + self.VOLUME_NODE_NAME: ("<i", 0x1234),
+                 self.NAMES + self.NAME_SIZE * 102: ("<i", 0x120007),
+                 self.NAMES + self.NAME_SIZE * 103: ("<i", -1),
+                 self.THING: ("<I", 0xe1230005),
+                 self.THING + self.MATRIX_OFFSET_FIELD: ("<h", self.MATRIX_OFFSET),
+                 self.TAGS + self.TAG_SIZE * 5 + self.TAG_DEFINITION: ("<I", self.DEFINITION),
+                 self.DEFINITION + self.MODEL_HANDLE: ("<i", 0x770006),
+                 self.TAGS + self.TAG_SIZE * 6 + self.TAG_DEFINITION: ("<I", self.MODEL),
+                 self.MODEL + self.NODE_COUNT: ("<i", 2), self.MODEL + self.NODE_TABLE: ("<I", self.NODES),
+                 self.NODES: ("<i", 0x99), self.NODES + self.NODE_SIZE: ("<i", 0x1234)}
         if address in known:
             raw = struct.pack(*known[address])
             return raw if len(raw) == size else None
-        if address == self.THING + 0x200 + 0x34 and size == 0x34:
+        if address == self.THING + self.MATRIX_OFFSET + self.MATRIX_SIZE and size == self.MATRIX_SIZE:
             # half the size again, turned a quarter to the left
             return struct.pack("<13f", 1.5, 0, 1, 0, -1, 0, 0, 0, 0, 1, *w.carrier())
         return None
@@ -548,7 +580,7 @@ def level_carried():
     """A box placed on an object is where the object's node has it now, as the game works it out. The walk to it begins
     when it stands and ends when it moves far enough off. One whose object is not in the level is left alone."""
     # its middle 0.25 to each side of the node (the game scales the box's place, not its extents)
-    carried = {9: ((0.0, 0.0, 0.5), 0.0, (1.0, 1.0, 2.0), 102), 12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
+    carried = {9: ((0.0, 0.0, 0.5), 0.0, (1.0, 1.0, 2.0), 102), 12: DEFAULT_BOXES[12]}
     w, a = level_world_run(kind=CarrierWorld, boxes=carried, waits=(9, 12), limit=260.0)
     gone, b = level_world_run(kind=CarrierWorld, boxes={9: carried[9][:3] + (103,), 12: carried[12]}, waits=(9, 12),
                               limit=80.0)
@@ -581,7 +613,7 @@ class PitWorld(SaveWorld):
         if self.passed and self.save is None:
             self.save = list(self.eye), self.game_time()
         if left and self.left_at is None:
-            self.eye, self.base = list(self.save[0]), self.t - self.save[1] / 30.0
+            self.eye, self.base = list(self.save[0]), self.t - self.save[1] / TICKS_PER_SECOND
         elif self.pit(was):
             if not self.pit(self.eye):
                 self.eye = was
@@ -603,11 +635,9 @@ def pit_run(limit=400.0, on=True, **pit):
         self.stuck_on, self.keep_saves = on, lambda v: copies.append(v) or ("stand-in", 1)
     with put_back():
         level.LevelAnswer.__init__ = noted
-        w, a = level_world_run(limit=limit, kind=type("OnePit", (PitWorld,), pit), cell=0.0, ways={
-            "level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {},
-            "ways": {12: [[2.0, 3.0, 0.0], [1.0, 3.5, 0.0], [0.0, 4.0, 0.0], [-1.0, 4.0, 0.0], [-2.0, 4.0, 0.0]]}},
-            boxes={9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
-                   12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)})
+        places = [[2.0, 3.0, 0.0], [1.0, 3.5, 0.0], [0.0, 4.0, 0.0], [-1.0, 4.0, 0.0], [-2.0, 4.0, 0.0]]
+        ways = stand_in_ways({12: places}, start=(0.0, 0.0, 1.0, 0.0))
+        w, a = level_world_run(limit=limit, kind=type("OnePit", (PitWorld,), pit), cell=0.0, ways=ways)
     return w, a.level, [n for n in a.level.summary()["saves"] if n.get("back")], copies
 
 
@@ -620,7 +650,7 @@ def level_go_back():
     s = lv.summary()
     assert w.fell == 1 and w.passed[-1][0] == 12 and len(back) == 1 and "dropped" in back[0]["back"] and \
         not s["set back"] and not copies and back[0]["kept as"] is None, (w.fell, w.passed, back, s["set back"], copies)
-    text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
+    text = level_report_text(s, lv.rows)
     assert "back to the level's own checkpoint, stuck: 1 time" in text and "no way leads up again" in text, text
     # a hole that is too shallow for a fall and is left by nothing but the checkpoint: the clock finds it
     held, _, late, _ = pit_run(deep=1.7, limit=600.0)
@@ -636,8 +666,9 @@ def level_go_back():
 
 @check
 def level_fall_forgotten():
-    """A drop with a wait passed after it led on, as the third level's last way does: it is forgotten, not gone back for. In a
-    stand, whose wait has passed, a fall is gone back for too, but the clock alone sends nobody back."""
+    """Check that the player forgets a fall if another wait passes after it.
+    Such a drop leads onward on the third level's last way. While the player stands after a wait passes,
+    a new fall can still send the player back to the checkpoint. Time alone cannot."""
     _, lv, _, _ = pit_run()
     fell, below, above = {"second": 0.0, "height": 9.0, "volume": 12}, [0.0, 0.0, 0.0], [0.0, 0.0, 9.0]
     lv.stuck_on, lv.saving, lv.stuck_tries, lv.kept, lv.planned, lv.gain_at = True, None, 0, None, None, 100.0

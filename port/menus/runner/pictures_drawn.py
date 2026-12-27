@@ -3,6 +3,8 @@ import os
 import re
 import struct
 
+from runner.screens import state_at
+
 # --draw-frames: port/graphics' setting for which frames are drawn (port/graphics/docs/measuring.md),
 # and the longest time between two drawn frames the runner takes
 DRAW_FRAMES, DRAW_FRAMES_MOST = "HALO2_PORT_DRAW_FRAMES", 5.0
@@ -99,13 +101,8 @@ def frames_presented(path):
 
 def frame_at(rows, second):
     """The frames presented by SECOND (None before the first row)."""
-    found = None
-    for s, n in rows:
-        if s <= second:
-            found = n
-        else:
-            break
-    return found
+    row = state_at(rows, second)
+    return row[1] if row is not None else None
 
 
 def frame_intervals(rows, after=0.0):
@@ -113,7 +110,7 @@ def frame_intervals(rows, after=0.0):
     times, prev = [], None
     for s, n in rows:
         if prev is not None and n > prev and s >= after:
-            times += [s] * (n - prev)
+            times.append(s)
         prev = n
     return [b - a for a, b in zip(times, times[1:]) if b > a]
 

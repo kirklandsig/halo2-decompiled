@@ -40,7 +40,6 @@ static void cut_slowly()
 }
 
 #ifdef __ELF__
-extern "C" long __cdecl write(int file, const void *bytes, unsigned long length);
 extern "C" long __cdecl lseek(int file, long offset, int origin);
 extern "C" int __cdecl chmod(const char *path, unsigned int mode);
 extern "C" void *stderr;
@@ -88,8 +87,7 @@ static void own_log()
 		path[length++] = (unsigned char)(*root == '/' ? '\\' : *root);
 	for (int i = 0; i < (int)sizeof(name); i++)
 		path[length++] = (unsigned char)name[i];
-	/* to write; others may read (1); made anew (2) */
-	g_log = CreateFileW(path, 0x40000000, 1, NULL, 2, 0x80, NULL);
+	g_log = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
 	_dup2(_open_osfhandle((int)g_log, 0x4000 /* text, as the standard error is */), 2);
 }
 static void put(const char *text) { port_host_error_text(text); }
@@ -98,10 +96,12 @@ static void open_root() {}
    the middle of a cut that would be the old place again) */
 static long length_now()
 {
-	unsigned long words[13];
-	words[9] = 0;
+	/* BY_HANDLE_FILE_INFORMATION, as in host_windows_files.c. */
+	enum { FILE_INFO_WORDS = 13, SIZE_LOW_WORD = 9 };
+	unsigned long words[FILE_INFO_WORDS];
+	words[SIZE_LOW_WORD] = 0;
 	GetFileInformationByHandle(g_log, words);
-	return (long)words[9];
+	return (long)words[SIZE_LOW_WORD];
 }
 #endif
 
@@ -152,6 +152,13 @@ static DWORD WINAPI one_of_two(void *who)
 	return 0;
 }
 
+/* Tell the runner that the checks are complete before the deliberate fault. */
+static void announce_crash()
+{
+	printf("done ok\n");
+	fflush(NULL);
+}
+
 int main()
 {
 	test_own_root();
@@ -160,8 +167,8 @@ int main()
 	if (mode_is("endless"))
 	{
 		lines('a', 1, 11000);
-		printf("done ok\n");
-		fflush(NULL);
+		announce_crash();
+		/* This cut never finishes, so wait only for it to start. */
 		for (int i = 0; i < 5000 && !g_cutting; i++)
 			Sleep(1);
 		*(volatile long *)8 = 1;
@@ -189,8 +196,8 @@ int main()
 		lines('a', 30011, 60000);
 		if (mode_is("crash"))
 		{
-			printf("done ok\n");
-			fflush(NULL);
+			announce_crash();
+			/* A normal cut may already have finished before we see g_cutting. */
 			for (int i = 0; i < 5000 && !g_cutting && length_now() > most; i++)
 				Sleep(1);
 			*(volatile long *)8 = 1;

@@ -20,7 +20,8 @@ static s_bitstream *message_read_to(long position, long mode)
 	return &stream;
 }
 
-/* What the reader of a packet's messages leaves of it, for a packet that a skipped reader goes through. */
+/* Returns true if the packet reader starts at bit position and stops at bit read_to.
+   In skip mode it advances past each message fragment without saving it. */
 static bool packet_ends(long position, long read_to)
 {
 	static long reader[sizeof(c_network_message_stream) / sizeof(long)];
@@ -33,12 +34,14 @@ static bool packet_ends(long position, long read_to)
 
 static void port_test(void)
 {
-	enum { END = BYTES * k_stream_bits_per_byte };
+	enum { END = BYTES * k_stream_bits_per_byte, FRAGMENT_PREFIX_BITS = 2, FINAL_FRAGMENT_FLAG_BITS = 1 };
 
 	limit_check(bitstream_read_flag(message_read_to(END - 1, _bitstream_mode_reading)), "the last bit of a message is read");
 	limit_check(stream_read_bit(message_read_to(END - 1, _bitstream_mode_reading)), "by the short form too");
 	limit_check(!bitstream_read_flag(message_read_to(END, _bitstream_mode_reading)), "the first one behind it is 0");
 	limit_check(!stream_read_bit(message_read_to(END, _bitstream_mode_reading)), "by the short form too");
-	limit_check(packet_ends(END, END + 2), "a packet without the end of its list ends the list");
-	limit_check(packet_ends(END - 2, END + 1 + k_stream_fragment_bits + 2), "and one that ends before a piece of a message");
+	limit_check(packet_ends(END, END + k_fragment_end_bits), "a packet without the end of its list ends the list");
+	/* The last two ones start a fragment. The missing final flag reads as zero, so the reader skips a full block. */
+	limit_check(packet_ends(END - FRAGMENT_PREFIX_BITS, END + FINAL_FRAGMENT_FLAG_BITS + k_stream_fragment_bits + k_fragment_end_bits),
+		"and one that ends before a piece of a message");
 }

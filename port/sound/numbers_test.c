@@ -5,8 +5,9 @@
 
      numbers_test WHAT RATE HZ MS [NUMBER ...]
 
-   One voice plays a sine of HZ, sampled RATE times a second, for MS. WHAT
-   names the number and NUMBER is its value, as the game hands it over:
+   One voice plays a sine of HZ, sampled RATE times a second. The test
+   rounds MS up to a whole 10 ms step. WHAT names the number and NUMBER
+   is its value, as the game hands it over:
 
      pitch P                      a stream's pitch
      volume V | bus V | send BIN V | headroom H
@@ -103,7 +104,10 @@ static int room_on(void)
     return 1;
 }
 
-/* What the number asks of the voice, before its first frame. */
+/* Applies the requested settings before the voice's first frame.
+   Returns 1 if WHAT names a known test and any required input buffer
+   and room are ready. The test measures the effect of the settings
+   without checking each setter's return value. */
 static int ask(const char *what, LPDIRECTSOUNDSTREAM s)
 {
     LPDIRECTSOUNDBUFFER b = NULL;

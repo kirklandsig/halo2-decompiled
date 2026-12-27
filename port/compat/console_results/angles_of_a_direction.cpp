@@ -16,14 +16,15 @@ static void port_test(void)
 		{ 0xbf5ea602, 0xbecb6885, 0x3e532b56, 0x3e5984dd },
 		{ 0xbec29a63, 0x3f2314cd, 0xbd1dbc45, 0xbd54721e }
 	};
+	int const rows = NUMBEROF(directions);
 	int wrong = 0;
 
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < rows; i++)
 	{
 		vector2f angles;
 		vector3f_get_yaw_and_pitch(&angles, (vector3f const *)directions[i]);
-		wrong += memcmp(&angles.j, &directions[i][3], 4) != 0;
+		wrong += memcmp(&angles.j, &directions[i][3], sizeof(angles.j)) != 0;
 	}
-	printf("%d of 6 angles otherwise than the console's\n", wrong);
+	printf("%d of %d angles otherwise than the console's\n", wrong, rows);
 	port_check(!wrong, "a direction's angle above the horizon");
 }

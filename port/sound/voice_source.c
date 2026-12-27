@@ -1,6 +1,9 @@
 /* Queues decoded speech and voice mail from the voice engine and mixes them
-   into the device's output. Each talker is resampled and takes the same
-   routes as a mono game sound (voice_source.h). */
+   into the device's output. Start at sound_voice_feed to see how samples
+   enter a queue and at mix_talker to see how they play. start_when_ready
+   sets the starting time and catch_up trims delays in live speech.
+   Each talker is resampled and follows the same routes as a mono game
+   sound (voice_source.h). */
 #include "state.h"
 #include "voice_source.h"
 #include <stdlib.h>
@@ -34,16 +37,21 @@ enum {
     voice_window = 6000 * voice_ms,
     voice_spare = 80 * voice_ms,
     voice_too_late = 600 * voice_ms,
+    voice_speech_cut_interval = 4 * voice_block, /* 80 ms between cuts during speech */
     voice_join = 5 * voice_ms,  /* two pieces run into one another over this */
     voice_tail = 10 * voice_ms, /* what a word that breaks off fades over */
     voice_step = sound_output_rate / sound_voice_rate, /* frames a sample */
     voice_silent = -10000 /* the game's least volume (voice_observer_compute_mix_bins) */
 };
 
+/* Speech must clear the noise floor and exceed a quarter of the recent peak.
+   The peak falls by one fiftieth per block, including a final partial block. */
+enum { noise_floor = 60, speech_peak_divisor = 4, peak_decay_divisor = 50 };
+
 struct talker {
     int on, playing, broken;   /* enabled, playing, last word cut short */
     unsigned first, held;      /* index of the oldest sample and number of queued samples */
-    unsigned waits;            /* extra samples of lead above voice_lead_least */
+    unsigned extra_lead_samples;
     unsigned peak;             /* decaying peak of the blocks' mean absolute sample values */
     unsigned window, least;    /* elapsed samples and minimum queue depth in this window */
     unsigned late;             /* samples to be left out of its pauses */
@@ -97,7 +105,13 @@ static unsigned loudness(const struct talker *t, unsigned index, unsigned count)
    how loud the talk gets, and more than the hiss of a room. */
 static int spoken(const struct talker *t, unsigned level)
 {
-    return level > 60 && level * 4 > t->peak;
+    return level > noise_floor && level * speech_peak_divisor > t->peak;
+}
+
+/* Subtracts samples from a queue count without wrapping below zero. */
+static inline __attribute__((always_inline)) unsigned subtract_to_zero(unsigned count, unsigned samples)
+{
+    return count > samples ? count - samples : 0;
 }
 
 /* Lets a late talker catch up by skipping a block in a pause or, if very late,
@@ -105,18 +119,18 @@ static int spoken(const struct talker *t, unsigned level)
    block into the start of the following block. */
 static void catch_up(struct talker *t, unsigned frames)
 {
-    unsigned spare = voice_spare + t->waits, passed = frames / voice_step + 1;
-    t->next_cut -= t->next_cut < passed ? t->next_cut : passed;
+    unsigned spare = voice_spare + t->extra_lead_samples, passed = frames / voice_step + 1;
     t->window += passed;
     if (t->held < t->least)
         t->least = t->held;
     if (t->window >= voice_window) {
-        t->late = t->least > spare ? t->least - spare : 0;
+        t->late = subtract_to_zero(t->least, spare);
         t->window = 0;
         t->least = t->held;
-        t->waits -= t->waits < voice_change ? t->waits : voice_change;
+        t->extra_lead_samples = subtract_to_zero(t->extra_lead_samples, voice_change);
     }
     unsigned at = (unsigned)(t->phase / frame_unit);
+    t->next_cut = subtract_to_zero(t->next_cut, passed);
     if (t->next_cut || (t->late < voice_block && t->held <= voice_too_late) || t->held < at + voice_block + voice_spare)
         return;
     int quiet = !spoken(t, loudness(t, at, voice_block));
@@ -127,9 +141,9 @@ static void catch_up(struct talker *t, unsigned frames)
         *after = (int16_t)(sample(t, at + i) + (*after - sample(t, at + i)) * (int)i / voice_join);
     }
     drop_oldest(t, voice_block);
-    t->late -= t->late < voice_block ? t->late : voice_block;
-    t->least -= t->least < voice_block ? t->least : voice_block;
-    t->next_cut = quiet ? voice_join : 4 * voice_block;
+    t->late = subtract_to_zero(t->late, voice_block);
+    t->least = subtract_to_zero(t->least, voice_block);
+    t->next_cut = quiet ? voice_join : voice_speech_cut_interval;
 }
 
 /* The queue is dry. In the middle of a word its last 10 ms are played
@@ -139,15 +153,15 @@ static void run_dry(struct talker *t, uint64_t now)
 {
     t->broken = spoken(t, loudness(t, t->held + voice_capacity - voice_block, voice_block));
     if (t->broken) {
-        t->waits += voice_change;
-        if (t->waits > voice_lead_most - voice_lead_least)
-            t->waits = voice_lead_most - voice_lead_least;
+        t->extra_lead_samples += voice_change;
+        if (t->extra_lead_samples > voice_lead_most - voice_lead_least)
+            t->extra_lead_samples = voice_lead_most - voice_lead_least;
         for (unsigned i = 0; i < voice_tail; ++i)
             t->tail[i] = (int16_t)(sample(t, t->held + voice_capacity - 1 - i) *
                                    (int)(voice_tail - i) / (voice_tail + 1));
         t->tail_left = voice_tail * voice_step;
     } else {
-        t->waits -= t->waits < voice_change ? t->waits : voice_change;
+        t->extra_lead_samples = subtract_to_zero(t->extra_lead_samples, voice_change);
     }
     t->playing = 0;
     t->dry_at = now;
@@ -178,19 +192,17 @@ void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmix
     sound_lock_and_mix();
     struct voice_settings *voice = &talkers[talker].voice;
     DSMIXBINVOLUMEPAIR pairs[8];
-    DWORD used = 0, at, given = bins && PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)
-                                ? bins->dwMixBinCount : 0;
+    const DSMIXBINVOLUMEPAIR *incoming = bins ? PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs) : NULL;
+    DWORD used = 0, at, given = incoming ? bins->dwMixBinCount : 0;
     int fits = voice->routed && given > 0 && given <= 8;
     for (DWORD i = 0; fits && i < voice->count; ++i) {
         pairs[used] = voice->pairs[i];
-        pairs[used++].lVolume = listed(PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs),
-                                      given, voice->pairs[i].dwMixBin, &at)
-                              ? PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)[at].lVolume
-                              : voice_silent;
+        pairs[used].lVolume = listed(incoming, given, pairs[used].dwMixBin, &at) ? incoming[at].lVolume : voice_silent;
+        ++used;
     }
     for (DWORD i = 0; fits && i < given; ++i) {
-        const DSMIXBINVOLUMEPAIR *pair = &PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs)[i];
-        if (listed(PORT_LOAD(DSMIXBINVOLUMEPAIR *, bins->lpMixBinVolumePairs), i, pair->dwMixBin, &at))
+        const DSMIXBINVOLUMEPAIR *pair = &incoming[i];
+        if (listed(incoming, i, pair->dwMixBin, &at))
             fits = 0;
         else if (!listed(voice->pairs, voice->count, pair->dwMixBin, &at)) {
             if (used == 8) {
@@ -246,7 +258,7 @@ void SOUND_VOICE_CALL sound_voice_feed(unsigned talker, const int16_t *samples, 
             t->waited_from = sound_device.frame;
         for (unsigned i = 0; i < count; i += voice_block) {
             unsigned here = count - i < voice_block ? count - i : voice_block, level = loudness(t, t->held + i, here);
-            t->peak -= t->peak / 50;
+            t->peak -= t->peak / peak_decay_divisor;
             if (level > t->peak)
                 t->peak = level;
         }
@@ -266,8 +278,9 @@ unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker)
 }
 
 /* Gives the engine the milliseconds of queued sound left to play, including the startup wait.
-   A recent mid-word break gives 0 until playback resumes, even with new samples waiting to play.
-   An inactive or invalid talker gives -1. */
+   For half a second after a mid-word break, returns 0 while playback has yet to resume,
+   even with new samples waiting. Otherwise an empty queue gives -1.
+   A disabled or invalid talker also gives -1. */
 int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
 {
     if (talker >= sound_voice_talkers)
@@ -279,7 +292,7 @@ int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
     if (t->on && t->broken && !t->playing && now - t->dry_at < voice_apart) {
         left = 0;
     } else if (t->on && t->held) {
-        unsigned lead = voice_lead_least + t->waits;
+        unsigned lead = voice_lead_least + t->extra_lead_samples;
         uint64_t starts = t->waited_from + (uint64_t)lead * voice_step;
         left = (int)(t->held / voice_ms);
         if (!t->playing && t->held < lead && starts > now && t->waited_from <= now)
@@ -311,7 +324,7 @@ static unsigned mix_tail(struct talker *t, struct sound_pair *rendered, unsigned
    waited that long. */
 static unsigned start_when_ready(struct talker *t, uint64_t now, unsigned frames)
 {
-    unsigned from = 0, lead = voice_lead_least + t->waits;
+    unsigned from = 0, lead = voice_lead_least + t->extra_lead_samples;
     if (t->waited_from > now + frames)
         t->waited_from = now; /* the device's clock started again */
     if (t->broken && t->waited_from - t->dry_at < voice_apart)

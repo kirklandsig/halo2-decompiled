@@ -1,8 +1,12 @@
 /* Loads the embedded AArch64 game executable below 4 GB so its addresses fit in four bytes.
+   Start with port_load for the app or main for the standalone program.
+   Both call map_image to reserve space and copy the segments. Then prepare_image
+   fixes the addresses, sets page permissions and finds the constructors.
    The host executable or app library can load anywhere. The build supplies the ELF image,
    its section headers and the relocations retained by lld's --emit-relocs. No player file is read. */
 
 #define _GNU_SOURCE
+#include "app_internal.h"
 #include <dlfcn.h>
 #include <elf.h>
 #include <stdint.h>
@@ -27,7 +31,6 @@
 #endif
 
 #ifdef PORT_APP
-#include "app_internal.h"
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif
@@ -39,7 +42,7 @@ static const Elf64_Ehdr *header;
 static const Elf64_Shdr *sections;
 static const Elf64_Phdr *parts;
 static uintptr_t base, limit, slide;
-static unsigned imports, words, pointers;
+static unsigned imports, relocated_abs32, relocated_abs64;
 
 #define PAGE 0x4000ul
 #define FLOOR(a) ((a) & -PAGE)
@@ -52,7 +55,7 @@ static _Noreturn void fail(const char *why)
 #ifdef PORT_APP
 	port_load_failed(why);
 #else
-	exit(125);
+	exit(PORT_APP_FAILURE);
 #endif
 }
 
@@ -80,8 +83,10 @@ static void *low(uintptr_t address, size_t size)
 	return (void *)(address + slide);
 }
 
-/* An ordinary hint is safe also on kernels that do not understand
-   MAP_FIXED_NOREPLACE. Never replace a neighbour, even in the test. */
+/* Return 1 if mmap reserves size inaccessible bytes at exactly at.
+   Release any mapping elsewhere and return 0 on failure.
+   An address hint works even on kernels that lack MAP_FIXED_NOREPLACE.
+   Never replace a neighboring mapping, even in the test. */
 static int reserve(uintptr_t at, size_t size)
 {
 	void *room = mmap((void *)at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -99,8 +104,9 @@ extern const struct port_import
 	void *address;
 } port_imports[];
 
-/* Bionic chooses a library namespace by the return address of dlopen.
-   Keep that address in libgame.so. The low image is unknown to Bionic. */
+/* Call dlopen from libgame.so and keep its return address there.
+   Bionic uses that address to choose a library namespace.
+   It does not know about the low image. */
 __attribute__((disable_tail_calls))
 static void *app_dlopen(const char *name, int flags)
 {
@@ -117,8 +123,10 @@ static void *import_address(const char *name)
 	return NULL;
 }
 #else
-/* RTLD_NEXT needs a caller known to the system linker. The low image
-   has its own exit and pthread_create but neither is in the link map. */
+/* Look up the name with RTLD_DEFAULT in place of RTLD_NEXT.
+   Pass other handles through unchanged. RTLD_NEXT needs a caller known
+   to the system linker. The low image has its own exit and pthread_create,
+   but neither appears in the linker's list of loaded objects. */
 static void *lookup(void *handle, const char *name)
 {
 	return dlsym(handle == RTLD_NEXT ? RTLD_DEFAULT : handle, name);
@@ -164,9 +172,9 @@ static void move_address(uintptr_t at, size_t size)
 	value = (uintptr_t)low(value, 1);
 	memcpy(slot, &value, size);
 	if (size == 4)
-		words++;
+		relocated_abs32++;
 	else
-		pointers++;
+		relocated_abs64++;
 }
 
 static void relocate(const Elf64_Shdr *section)
@@ -196,7 +204,8 @@ static void relocate(const Elf64_Shdr *section)
 			move_address(rel->r_offset, 8);
 			break;
 		/* Moving by whole pages leaves both distances and the low
-		   twelve bits unchanged. Calls out go through the local PLT. */
+		   twelve bits unchanged. External calls go through the local
+		   procedure linkage table (PLT). */
 		case R_AARCH64_NONE:
 		case R_AARCH64_PREL32:
 		case R_AARCH64_CALL26:
@@ -323,8 +332,8 @@ static const Elf64_Shdr *prepare_image(void)
 		const char *name = text_at(names, section->sh_name);
 		if (!strcmp(name, ".init_array"))
 			starts = section;
-		/* lld itself fills the local GOT slots without emitting
-		   relocations for them. Imported slots are still zero here. */
+		/* lld fills local entries in the global offset table (GOT) without
+		   emitting relocations for them. Imported slots are still zero here. */
 		if (!strcmp(name, ".got"))
 		{
 			uintptr_t *got = low(section->sh_addr, section->sh_size);
@@ -336,7 +345,7 @@ static const Elf64_Shdr *prepare_image(void)
 	for (i = 0; i < header->e_shnum; i++)
 		if (sections[i].sh_type == SHT_RELA)
 			relocate(&sections[i]);
-	if (!starts || !words || !pointers || !imports || starts->sh_size % sizeof(void *))
+	if (!starts || !relocated_abs32 || !relocated_abs64 || !imports || starts->sh_size % sizeof(void *))
 		fail("missing constructors or relocations");
 
 	/* Flush the instruction cache before making code executable.
@@ -363,10 +372,13 @@ static const Elf64_Shdr *prepare_image(void)
 }
 
 #ifdef PORT_APP
-/* Failure jumps back to launch in app.c. */
+/* Load the game and return its entry point. Put the constructor array in
+   *starts and its length in *count. The caller decides when to run the
+   constructors. The addresses remain valid until port_unload.
+   Failure jumps back to launch in app.c. */
 port_entry port_load(port_init **starts, size_t *count)
 {
-	base = limit = slide = imports = words = pointers = 0;
+	base = limit = slide = imports = relocated_abs32 = relocated_abs64 = 0;
 	map_image();
 	const Elf64_Shdr *list = prepare_image();
 	*starts = low(list->sh_addr, list->sh_size);
@@ -399,7 +411,7 @@ int main(int count, char **args)
 	int (*start)(int, char **) = low(header->e_entry, 1);
 	fprintf(stderr,
 		"port loader: PIE %p, low %#lx..%#lx, slide %#lx, %u words, %u pointers, %u imports, %lu starts\n",
-		port_image, base + slide, limit + slide, slide, words, pointers, imports,
+		port_image, base + slide, limit + slide, slide, relocated_abs32, relocated_abs64, imports,
 		starts->sh_size / sizeof(*init));
 	for (i = 0; i < starts->sh_size / sizeof(*init); i++)
 		init[i](count, args, environ);

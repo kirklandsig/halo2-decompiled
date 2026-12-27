@@ -29,15 +29,19 @@ def drive_folders(proot):
 
 
 def traced_files(trace, proot):
-    """Summarizes file open attempts from the strace log by console drive path and counts distinct other host paths.
-    Returns (rows, count) in order of first completed call, including paths that never opened successfully.
+    """Summarize the file open attempts that TRACE_RE recognizes by console drive path.
+    The pattern requires a directory argument before the path, so ordinary open and creat calls do not count.
+    Return (rows, count), where count is the number of distinct other host paths. Order rows by the first
+    completed call and include paths that never opened successfully.
     The columns are drive, relative path, attempts, failures, write attempts, first error, current size and kind."""
     # When drive folders overlap, the longest matching path identifies the drive.
-    folders = sorted(drive_folders(proot).items(), key=lambda kv: -len(kv[1]))
+    folders = drive_folders(proot)
+    longest_first = sorted(folders.items(), key=lambda item: -len(item[1]))
     rows, order, other = {}, [], set()
     pending = {}
     try:
-        lines = open(trace, errors="replace").read().splitlines()
+        with open(trace, errors="replace") as calls:
+            lines = calls.read().splitlines()
     except OSError:
         return [], 0
     for line in lines:
@@ -57,11 +61,11 @@ def traced_files(trace, proot):
         full = os.path.normpath(os.path.join(ROOT, path)) if not path.startswith("/") else os.path.normpath(path)
         flags = m.group(4) or ""
         failed = int(m.group(5)) < 0
-        drive = next((d for d, f in folders if full == f or full.startswith(f + os.sep)), None)
+        drive = next((d for d, f in longest_first if full == f or full.startswith(f + os.sep)), None)
         if drive is None:
             other.add(full)
             continue
-        rel = os.path.relpath(full, dict(folders)[drive])
+        rel = os.path.relpath(full, folders[drive])
         key = (drive, rel)
         if key not in rows:
             rows[key] = [0, 0, 0, ""]
@@ -76,7 +80,7 @@ def traced_files(trace, proot):
     got = []
     for key in order:
         drive, rel = key
-        host = os.path.join(dict(folders)[drive], rel)
+        host = os.path.join(folders[drive], rel)
         try:
             size = os.stat(host).st_size
             kind = "folder" if os.path.isdir(host) else "file"
@@ -114,15 +118,20 @@ def files_summary(rows):
     return ", ".join(parts)
 
 
+def drive_directories(proot):
+    """List the one-character directory names under the run root in order, or none if the scan fails."""
+    try:
+        with os.scandir(proot) as entries:
+            return sorted(e.name for e in entries if e.is_dir() and len(e.name) == 1)
+    except OSError:
+        return []
+
+
 def drive_summary(proot):
     """What a run left in each console drive's folder under its root, in files and bytes; another folder's drive is only
     named."""
     parts = []
-    try:
-        letters = sorted(e.name for e in os.scandir(proot) if e.is_dir() and len(e.name) == 1)
-    except OSError:
-        return ""
-    for letter in letters:
+    for letter in drive_directories(proot):
         if os.environ.get("HALO2_PORT_DRIVE_" + letter.upper()):
             parts.append("%s: HALO2_PORT_DRIVE_%s" % (letter, letter.upper()))
             continue
@@ -139,6 +148,13 @@ def drive_summary(proot):
     return ", ".join(parts)
 
 
+def fresh_folder(folder):
+    """Delete the folder and its contents, then make it anew."""
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir()
+
+
 def run_root(port_root, rdir):
     """(the folder the console's drives lie in, the names it held before the run, how the report names it): --port-root's or a
     new one in the run's folder. One outside the tree is named by the option alone."""
@@ -150,11 +166,7 @@ def run_root(port_root, rdir):
 
 def run_made_folders(proot, before):
     """The drives' folders the run made under its root. One that was there before is the user's and is never touched."""
-    try:
-        now = sorted(e.name for e in os.scandir(proot) if e.is_dir() and len(e.name) == 1)
-    except OSError:
-        return []
-    return [n for n in now if n not in before and not os.environ.get("HALO2_PORT_DRIVE_" + n.upper())]
+    return [n for n in drive_directories(proot) if n not in before and not os.environ.get("HALO2_PORT_DRIVE_" + n.upper())]
 
 
 def companion_file(frame_file):
@@ -230,17 +242,26 @@ def remove_run_files(proot, before, extra=()):
         "%sthe frame file" % (" and " if gone else "") if files else "")
 
 
+BMP_HEADER_BYTES = 54
+# Byte offsets in the bitmap file, measured from its BM signature.
+BMP_PIXEL_OFFSET = 10
+BMP_WIDTH_OFFSET = 18
+BMP_HEIGHT_OFFSET = 22
+BMP_BITS_OFFSET = 28
+
+
 def frame_numbers(path):
     """(width, height, pixels not black, distinct colours) of the drawing layer's picture, a 32-bit bitmap; None without one."""
     try:
         data = Path(path).read_bytes()
     except OSError:
         return None
-    if len(data) < 54 or data[:2] != b"BM":
+    if len(data) < BMP_HEADER_BYTES or data[:2] != b"BM":
         return None
-    off, width, height, bits = struct.unpack_from("<I", data, 10)[0], struct.unpack_from(
-        "<i", data, 18)[0], struct.unpack_from("<i", data, 22)[0], struct.unpack_from("<H", data, 28)[0]
-    height = abs(height)
+    off = struct.unpack_from("<I", data, BMP_PIXEL_OFFSET)[0]
+    width = struct.unpack_from("<i", data, BMP_WIDTH_OFFSET)[0]
+    height = abs(struct.unpack_from("<i", data, BMP_HEIGHT_OFFSET)[0])
+    bits = struct.unpack_from("<H", data, BMP_BITS_OFFSET)[0]
     if bits != 32 or width <= 0 or len(data) < off + width * height * 4:
         return None
     px = struct.unpack_from("<%dI" % (width * height), data, off)

@@ -1,5 +1,7 @@
-/* port/runtime/windows/pc_check_base.c: what every part of check-pc.exe needs (pc_check.h): the results it tells, names
-   that the text file may hold, the game's folders, and Windows's settings, which are only read. */
+/* port/runtime/windows/pc_check_base.c supplies the functions that the parts of check-pc.exe share.
+   Start with result to see how a part sends its findings. The next sections cover names safe to
+   print in the report, the game's folders and read-only access to the Windows registry.
+   pc_check.h declares the shared functions. */
 
 #include "pc_check.h"
 
@@ -165,9 +167,10 @@ const char *outside_words(char *to, size_t size, const char *from)
 
 /* ---- folders ---- */
 
-/* the folder this program is in, in the process's own letters (UTF-8 with
-   the start-up's manifest on Windows 10 version 1903 and later); 0, or -1
-   when they lack one of its letters, as for the game */
+/* Writes the folder containing this program in the character encoding the game uses.
+   The startup manifest selects UTF-8 on Windows 10 version 1903 and later.
+   Returns 0 on success or -1 if the path cannot be read, does not fit or contains
+   a character the encoding cannot represent. */
 int own_folder(char *folder, size_t size)
 {
 	port_wide wide[1024];
@@ -183,9 +186,10 @@ int own_folder(char *folder, size_t size)
 	return 0;
 }
 
-/* the player's settings file, which the runtime reads before main: the one
-   game started by a player has, in that folder. This program's own words below, and
-   what is wrong with the file, are said by the parts */
+/* Returns the path to settings.txt in the saves folder the game uses when a player starts it.
+   Returns NULL if HALO2_PORT_ROOT is set or the path cannot be built. The runtime then
+   chooses the path itself. It reads the file before main. The individual checks report
+   their findings, including problems with the file. */
 const char *__cdecl port_settings_place(void)
 {
 	static char path[PATH_ROOM + 32];
@@ -208,7 +212,11 @@ int is_file(const char *path)
 
 int port_root_folder(char *folder, size_t size); /* port/runtime/paths.c */
 
-/* the kind, or -1 when the name is too long or has letters the process lacks */
+/* Writes the saves folder path and returns the source of that path.
+   SAVES_NAMED means HALO2_PORT_ROOT, SAVES_BESIDE means drives beside the program
+   and SAVES_USERS means the user's application data folder.
+   Returns -1 if the path cannot be obtained, is too long or contains a character
+   the process cannot represent. */
 int saves_folder(char *folder, size_t size)
 {
 	const char *set = port_setting("HALO2_PORT_ROOT");
@@ -299,6 +307,11 @@ int on_the_net(unsigned long marks) { return marks != NOT_THERE && (marks & 0x44
 
 /* ---- Windows's settings (the registry, read only) ---- */
 
+#define HKEY_LOCAL_MACHINE ((void *)(uintptr_t)0x80000002u)
+#define HKEY_CURRENT_USER ((void *)(uintptr_t)0x80000001u)
+enum { KEY_READ = 0x20019, KEY_WOW64_64KEY = 0x0100 };
+enum { REG_SZ = 1, REG_EXPAND_SZ = 2, REG_DWORD = 4 };
+
 struct settings_calls
 {
 	long (__stdcall *open)(void *root, const port_wide *key, unsigned long options, unsigned long access, void **opened);
@@ -335,9 +348,9 @@ static void widen(port_wide *to, size_t size, const char *from)
 static void *open_key(const struct settings_calls *calls, int of_pc, const char *key)
 {
 	port_wide wide[300];
-	void *opened = NULL;
+	void *root = of_pc ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, *opened = NULL;
 	widen(wide, 300, key);
-	return calls->open((void *)(uintptr_t)(of_pc ? 0x80000002u : 0x80000001u), wide, 0, 0x20119, &opened) == 0 ? opened : NULL;
+	return calls->open(root, wide, 0, KEY_READ | KEY_WOW64_64KEY, &opened) == 0 ? opened : NULL;
 }
 
 /* a value as text: words in narrow's letters, a number in decimal */
@@ -345,9 +358,9 @@ static void value_text(char *text, size_t size, unsigned long kind, const void *
 {
 	port_wide wide[SETTING_ROOM];
 	*text = 0;
-	if (kind == 4 && bytes >= 4)
+	if (kind == REG_DWORD && bytes >= sizeof(unsigned long))
 		snprintf(text, size, "%lu", *(const unsigned long *)data);
-	else if (kind == 1 || kind == 2)
+	else if (kind == REG_SZ || kind == REG_EXPAND_SZ)
 	{
 		if (bytes > sizeof(wide) - sizeof(wide[0]))
 			bytes = sizeof(wide) - sizeof(wide[0]);
@@ -357,8 +370,11 @@ static void value_text(char *text, size_t size, unsigned long kind, const void *
 	}
 }
 
-/* the values of a key, one after another: 1 even for a value too long to show,
-   0 past the last; name NULL, or the one value to read regardless of index */
+/* Reads a registry value into text. If name is NULL, reads the value at index.
+   Otherwise reads the named value and ignores index.
+   Returns 1 on success and 0 on failure or past the last value. When reading by
+   index, a value too large for the registry buffer also returns 1 with empty text,
+   so the caller can continue to the next value. */
 int setting_at(int of_pc, const char *key, const char *name, unsigned long index, char *text, size_t size)
 {
 	static unsigned char data[SETTING_ROOM * 2];
@@ -383,16 +399,14 @@ int setting_at(int of_pc, const char *key, const char *name, unsigned long index
 		while (file && !found && fgets(line, sizeof(line), file))
 		{
 			char *at = line + strlen(start), *end;
-			for (end = line; *end && *end != '\r' && *end != '\n'; end++)
-				;
-			*end = 0;
+			line[up_to(line, "\r\n")] = 0;
 			if (strncmp(line, start, strlen(start)) != 0 || !(end = strchr(at, '|')))
 				continue;
 			*end = 0;
 			if (name ? strcmp(at, name) != 0 : index-- != 0)
 				continue;
 			bytes = (unsigned long)MultiByteToWideChar(65001, 0, end + 1, -1, letters_of_line, SETTING_ROOM) * sizeof(port_wide);
-			value_text(text, size, 1, letters_of_line, bytes);
+			value_text(text, size, REG_SZ, letters_of_line, bytes);
 			found = 1;
 		}
 		if (file)

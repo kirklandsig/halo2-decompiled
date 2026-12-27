@@ -5,7 +5,17 @@ from measures.layout import HEADER_SIZE, OBJECTS, POOL_MAXIMUM, UNIT_GRENADES, U
 from runner.memory import read_block, read_word
 from runner.screens import POOL_DATA
 
-KINDS = {1: "vehicles", 2: "weapons", 3: "equipment"}   # the objects a variant's settings choose
+OBJECTS_MOST = 0x1000      # largest object pool accepted by the census
+WEAPON_SLOTS = struct.Struct("<4i")
+VEHICLE = 1
+KINDS = {VEHICLE: "vehicles", 2: "weapons", 3: "equipment"}   # the objects a variant's settings choose
+
+
+def weapon_indices(raw):
+    """Return the unit's weapon indices in slot order, skipping empty slots."""
+    if not raw:
+        return []
+    return [w for w in WEAPON_SLOTS.unpack_from(raw, UNIT_WEAPONS) if w != -1]
 
 
 def level_census(probe):
@@ -14,7 +24,7 @@ def level_census(probe):
     pool = read_word(probe.mem, probe.at(OBJECTS))
     count, data = ((read_word(probe.mem, pool + POOL_MAXIMUM), read_word(probe.mem, pool + POOL_DATA)) if pool
                    else (None, None))
-    raw = read_block(probe.mem, data, count * HEADER_SIZE) if count and count <= 0x1000 else None
+    raw = read_block(probe.mem, data, count * HEADER_SIZE) if count and count <= OBJECTS_MOST else None
     if raw is None:
         return None
     tags, kinds = {}, dict((name, {}) for name in KINDS.values())
@@ -27,9 +37,9 @@ def level_census(probe):
     out = dict((name, sorted([k, n] for k, n in found.items())) for name, found in kinds.items())
     unit = (probe.control() or (-1,))[0]
     at = unit != -1 and struct.unpack_from("<I", raw, (unit & 0xffff) * HEADER_SIZE + 8)[0]
-    life, held = read_block(probe.mem, at, UNIT_LIFE + 8), read_block(probe.mem, at, UNIT_GRENADES + 2)
-    if life and held:
-        out["life"] = [round(x, 2) for x in struct.unpack_from("<ff", life, UNIT_LIFE)]
-        out["carried"] = [tags.get(w & 0xffff) for w in struct.unpack_from("<4i", held, UNIT_WEAPONS) if w != -1]
+    held = read_block(probe.mem, at, UNIT_GRENADES + 2)
+    if held:
+        out["life"] = [round(x, 2) for x in struct.unpack_from("<ff", held, UNIT_LIFE)]
+        out["carried"] = [tags.get(w & 0xffff) for w in weapon_indices(held)]
         out["grenades"] = list(held[UNIT_GRENADES:UNIT_GRENADES + 2])
     return out

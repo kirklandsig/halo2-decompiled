@@ -10,7 +10,7 @@ static void reaches(long unit)
 {
 	if (unit == NONE)
 		return;
-	reached |= 1 << (unit & 0xffff);
+	reached |= 1 << slot_of(unit);
 	++calls;
 }
 
@@ -61,7 +61,7 @@ static void who_goes_along()
 	check(!hidden_units() && moved == 1 << 3, "an extra player acts alone");
 	script_places(0, 8);
 	script_places(1, 9);
-	check(moved == 15 && place_of(2) == 8 && place_of(3) == 9 && attempts == 5, "one companion per flag");
+	check(moved == k_all_players && place_of(2) == 8 && place_of(3) == 9 && attempts == 5, "one companion per flag");
 }
 
 /* Tries to move the script's two players to their respective flags in the requested order.
@@ -99,7 +99,7 @@ static void who_goes_along_when_somebody_is_missing()
 			campaign_begin(4);
 			refused = 1 << without_room;
 			script_places_both(first, 1 - first);
-			check(moved == (15 & ~refused) && players_without_unit() == refused,
+			check(moved == (k_all_players & ~refused) && players_without_unit() == refused,
 				"with no room for one of the four a script still takes all the others along");
 		}
 
@@ -120,10 +120,7 @@ static void two_script_calls_reach_all_four_players()
 	};
 	campaign_begin(4);
 	for (long i = 0; i < MOST_PLAYERS; ++i)
-	{
-		((s_object_common_datum *)&units[i])->parent_index = HANDLE(MACHINE);
-		units[i].parent_seat_index = 0;
-	}
+		ride(i, true);
 	for (long i = 0; i < sizeof(actions) / sizeof(actions[0]); ++i)
 	{
 		/* Marking a waypoint takes the unit as its second argument. The other actions take it first. */
@@ -135,14 +132,14 @@ static void two_script_calls_reach_all_four_players()
 			arguments[mark ? 1 : 0].long_integer = HANDLE(player);
 			script_calls(*actions[i]);
 		}
-		check(reached == 15 && calls == 4, "each player gets the script action once");
+		check(reached == k_all_players && calls == 4, "each player gets the script action once");
 	}
 	for (long player = 0; player < 2; ++player)
 	{
 		arguments[0].long_integer = HANDLE(player);
 		script_calls(g_hs_object_orientation_signature);
 	}
-	check(turned == 15 && !attempts, "and turns to a flag");
+	check(turned == k_all_players && !attempts, "and turns to a flag");
 	campaign_begin(4);
 	script_places(0, NONE);
 	check(!attempts && !turned, "neither player moves or turns for a missing flag");

@@ -26,17 +26,19 @@ static int const port_rounded_sines[][3] =
 
 /* Checks each direction computed by direct against the console's, bit by bit but for what allowed has for its numbers.
    direct reads yaw and pitch from given and writes all three direction components to out. */
-static void port_check_directions(void (*direct)(vector3f *out, real const *given), int const (*allowed)[3] = 0)
+static void port_check_directions(void (*direct)(vector3f *out, real const *given), int const (*allowed)[3] = 0,
+	char const *what = "a direction from two angles")
 {
 	static int const none[3] = { 0, 0, 0 };
+	int const rows = NUMBEROF(port_aims);
 	int wrong = 0;
 
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < rows; i++)
 	{
 		vector3f direction;
 		direct(&direction, (real const *)port_aims[i]);
 		wrong += !port_same(direction.n, (real const *)&port_aims[i][2], allowed ? allowed[i] : none, 3);
 	}
-	printf("%d of 6 directions otherwise than the console's\n", wrong);
-	port_check(!wrong, "a direction from two angles");
+	printf("%d of %d directions otherwise than the console's\n", wrong, rows);
+	port_check(!wrong, what);
 }

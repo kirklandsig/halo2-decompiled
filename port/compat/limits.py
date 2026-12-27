@@ -1,16 +1,22 @@
-"""What network_limits_test.py, file_limits_test.py and level_limits_test.py share.
+"""Build and run the tests for network_limits_test.py, file_limits_test.py and level_limits_test.py.
 
-Each file of their folders calls the game's own function with made-up data that says more than there is room for, and with
-right data. It runs as the port is built, where every check has to pass, and without the port's part (GAME_BUILD=0), where
-it has to fail: so a test that would not notice the missing check does not count as passed. A line "// @with FILE..." at
-its head names what else is linked, and "// @without passes: WHY" a test that no build without the port's part can fail.
+Each test calls a game function with valid data and with made-up data that exceeds a limit.
+By default, run each Linux test at -O0 and -O2, both with and without the port's checks.
+The test must pass with the checks and fail without them (GAME_BUILD=0). This catches tests
+that would miss the absence of a check.
 
-    --wine    the same as Windows programs, under Wine
-    --arm     the same for 32-bit and for 64-bit ARM, in an emulator
-    NAME      these files alone
+At the top of a test, "// @with FILE..." names the other files to link.
+"// @without passes: WHY" explains why the test must pass even without the port's checks.
 
-Those two run each test as the port is built, optimised. Needs clang with a 32-bit host C library; --wine needs lld-link and
-a Wine prefix, --arm Debian's cross libraries and qemu. No game data."""
+    --wine    run Windows programs under Wine
+    --arm     run both 32-bit and 64-bit ARM programs in an emulator
+    NAME      run only the named tests
+
+Selecting either or both platforms replaces the Linux runs. These platforms run only
+the optimized build with the port's checks.
+
+The tests need clang and a 32-bit host C library. --wine also needs lld-link and a Wine
+prefix. --arm needs Debian's cross libraries and qemu. No game data is needed."""
 
 import argparse
 import concurrent.futures
@@ -108,7 +114,8 @@ class Arm:
     forms = [("-O2", 1)]
 
     def __init__(self, compiler, folder, kind):
-        self.compiler, self.kind, self.name = compiler, kind, ", " + {"arm": "32-bit ARM", "arm64-32": "64-bit ARM"}[kind]
+        self.compiler = compiler
+        self.name = ", " + {"arm": "32-bit ARM", "arm64-32": "64-bit ARM"}[kind]
         answers = game_tests.load("same_answers", ARM + "/same_answers.py")
         self.own = game_tests.load("link_arm", ARM + "/link_arm.py")
         self.target, self.cc, self.link, self.start = answers.KINDS[kind]
@@ -117,13 +124,14 @@ class Arm:
         self.host = [HOST, RUNTIME] + ([ARM + "/low_memory.c"] if self.low else [])
 
     def linkable(self, obj):
-        """The object with ~ for the @ of its names, which a linker takes for a version. low_memory.c runs what the start
-        of a 64-bit program would run, on its low stack."""
+        """Prepare the object for linking in place. Replace @ with ~ in symbol names
+        because the linker treats @ as a version separator.
+        On 64-bit ARM, rename .init_array to game_starts so low_memory.c can run
+        the startup functions on its low stack."""
         names = sorted({line.split()[0] for line in must([self.nm, "-P", obj]).splitlines()})
         pairs = obj + ".names"
         Path(pairs).write_text("".join("%s %s\n" % (name, name.replace("@", "~")) for name in names if "@" in name))
         must([self.objcopy, "--redefine-syms=" + pairs] + ["--rename-section=.init_array=game_starts"] * self.low + [obj])
-        return obj
 
     def joined(self, objects, stem, *more):
         return run(["clang", self.cc[0], *self.link, "-no-pie", "-pthread", "-Wl,--error-limit=0", "-Wl,--no-demangle", *objects, *more] +
@@ -165,6 +173,19 @@ class Arm:
         return run(self.start + [stem])
 
 
+def requested_systems(args, compiler, folder):
+    """Prepare the requested systems in run order, defaulting to Linux."""
+    systems = []
+    if args.wine:
+        systems.append(Wine(compiler, folder))
+    if args.arm:
+        for kind in ("arm", "arm64-32"):
+            systems.append(Arm(compiler, folder, kind))
+    if not systems:
+        systems.append(Linux(compiler, folder))
+    return systems
+
+
 def main(folder, what, description):
     ap = argparse.ArgumentParser(description=description, epilog=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--wine", action="store_true", help="as Windows programs, under Wine")
@@ -179,9 +200,7 @@ def main(folder, what, description):
     failed = total = 0
     with tempfile.TemporaryDirectory() as made, concurrent.futures.ThreadPoolExecutor(4) as pool:
         try:
-            systems = [Wine(compiler, made)] if args.wine else []
-            systems += [Arm(compiler, made, kind) for kind in ("arm", "arm64-32")] if args.arm else []
-            systems = systems or [Linux(compiler, made)]
+            systems = requested_systems(args, compiler, made)
         except Failed as why:
             sys.exit("%s: %s" % (what, why))
         runs = []
@@ -195,7 +214,8 @@ def main(folder, what, description):
             try:
                 done = job.result()
                 status, words = "status %d" % done.returncode, done.stdout + done.stderr
-                good = (done.returncode == 0) == bool(on or game_tests.words_of(test, "without"))
+                expect_success = bool(on or game_tests.words_of(test, "without"))
+                good = (done.returncode == 0) == expect_success
             except Failed as why:
                 status, words, good = "not built", str(why), False
             total += 1

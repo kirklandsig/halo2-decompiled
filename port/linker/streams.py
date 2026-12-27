@@ -28,7 +28,7 @@ class StreamLines(threading.Thread):
                     self.stamps.append((time.monotonic() - self.t0, text))
         self.stream.close()
 
-    def text(self):
+    def joined_bytes(self):
         return b"".join(self.chunks)
 
 

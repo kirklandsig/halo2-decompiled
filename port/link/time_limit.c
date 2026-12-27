@@ -2,15 +2,19 @@
    port/link.py's time limit or by a signal (Ctrl+C, a termination request, the
    terminal's hang-up), and the program's own exit.
 
-   Such an end goes through exit like any other, so that what the port registered for
-   the end is done: a save that is being written gets finished, the sound's last samples
-   are played, the gamepads' motors stopped. A signal handler may not call exit: it
-   stops a thread anywhere, maybe while that holds a lock which the end needs. So
-   a thread of this file waits on a pipe. The handler writes one byte into it and
-   returns, the interrupted thread goes on, and the waiting thread calls exit.
+   Start at port_link_time_ready. It starts a thread that waits on a pipe
+   and installs port_link_signal_handler for signals it can take over.
+   At the time limit, the fault handler in port/linker/missing_code.s
+   calls port_link_time_end after writing its report.
 
-   Whoever does not want to wait for that ends the program at once: by a second
-   signal. On x86 the runtime gives exit 15 seconds (port_host_end_limit).
+   Both paths ask the waiting thread to call exit. This lets the port finish
+   a save in progress, play the last sound samples and stop the gamepad motors.
+   A signal handler cannot safely call exit. It may interrupt a thread that
+   holds a lock needed during shutdown. Writing one byte to the pipe lets
+   the handler return and the interrupted thread continue.
+
+   A second signal can end the process immediately. On x86 the runtime
+   gives exit 15 seconds (port_host_end_limit).
 
    On Windows the file is empty: the start-up there has all this itself
    (port/runtime/windows/start.c). */

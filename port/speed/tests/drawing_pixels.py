@@ -6,12 +6,16 @@ PLAIN_FORMS = ["as set", ("other draws", {}), "four", "each band both ways", "ei
                "by halves, each band both ways", "one thread"]
 
 
+def draw_forms(draws, extra):
+    """Build the fault-free runs, skipping 3000 random numbers for the second set of draws."""
+    return [(draws, 3 if index == 1 else 0, 0, form) for index, form in enumerate(PLAIN_FORMS + extra)]
+
+
 def alpha_kill():
     """Compare parallel and single-pixel shading when a texel's zero alpha discards a pixel.
     Check that the test catches both a missing stage and an extra one."""
     what = "the pixels an alpha of 0 leaves out"
-    forms = [(2000, 3 if n == 1 else 0, 0, form) for n, form in enumerate(PLAIN_FORMS + [
-        "no level kept", ("turned off", {"HALO2_PORT_PIXEL_KILL": "0"})])]
+    forms = draw_forms(2000, ["no level kept", ("turned off", {"HALO2_PORT_PIXEL_KILL": "0"})])
     runs = host_test(what, "alpha_kill_test.c", forms + [
         (2000, 0, 1, ("a stage forgotten", {})), (2000, 0, 2, ("a stage more", {}))])
     if not runs:
@@ -30,8 +34,8 @@ def unchanged_pixels():
     A zero colour at a corner or in one or two texels can leave a pixel unchanged.
     Check the single-pixel paths too, and verify that the test catches four deliberate faults."""
     what = "the pixels a draw leaves as they were"
-    forms = [(3000, 3 if n == 1 else 0, 0, form) for n, form in enumerate(PLAIN_FORMS + [
-        ("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}), ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"})])]
+    forms = draw_forms(3000, [("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}),
+                              ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"})])
     faults = ("the alpha forgotten", "another blend", "any program", "one of two")
     runs = host_test(what, "unchanged_pixels_test.c",
                      forms + [(3000, 0, n, (fault, {})) for n, fault in enumerate(faults, 1)])
@@ -47,7 +51,7 @@ def unchanged_pixels():
 
 
 def colour_programs():
-    """Compare eight-pixel colour programs with the plan's individual steps.
+    """Compare eight-pixel color programs with the plan's individual steps, over a pair's signed parts too.
     Test generated AVX2 or SSE4.1 code and lists of steps. ARM uses lists throughout."""
     what = "the colour programs"
     runs = host_test(what, "colour_program_test.c", [
@@ -57,18 +61,20 @@ def colour_programs():
         (40000, 8, ("a list by halves", {"HALO2_PORT_PIXEL_CODE": "0", "HALO2_PORT_PIXEL_WIDE": "halves"}))])
     if not runs or runs[0].numbers[:1] == [0]:
         return                  # (an x86 processor without SSE4.1 has no such programs)
-    # programs, choosing by the highest bit, by the lowest, lanes, wrong
-    check(what + ": every lane as the plan's own steps give it, in six runs", *right(runs, "", 5))
-    check(what + ": tens of thousands, many that choose between two sums", all(
-        len(r.numbers) == 5 and r.numbers[0] > 30000 and min(r.numbers[1:3]) > 10000 for r in runs), [r.numbers for r in runs])
+    # programs, choosing by the highest bit, by the lowest, reading a signed part, lanes, wrong
+    check(what + ": every lane as the plan's own steps give it, in six runs", *right(runs, "", 6))
+    check(what + ": tens of thousands, many that choose between two sums, thousands that read a signed part", all(
+        len(r.numbers) == 6 and r.numbers[0] > 30000 and min(r.numbers[1:3]) > 10000 and r.numbers[3] > 3000 for r in runs),
+          [r.numbers for r in runs])
 
 
 def vector_steps():
     """Compare the final checksums of the same vector operations on this PC and emulated 64-bit ARM.
     Skip the comparison if the ARM build or emulator tools are missing."""
     what = "the vector steps"
-    if lacks_arm():
-        print("%s: not compared, %s" % (what, lacks_arm()))
+    missing = lacks_arm()
+    if missing:
+        print("%s: not compared, %s" % (what, missing))
         return
     pairs = [host_test(what, "vector_steps_test.c", [("as set",)], host=host) for host in (PC, ARM)]
     if all(pairs):

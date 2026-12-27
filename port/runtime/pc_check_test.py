@@ -6,14 +6,23 @@
 
 builds them for each Windows C library and runs them with no display from
 folders made here, whose names and files hold words that must not come back.
-The check's cases are in pc_check_cases.py. Of each run of the check it checks the exit status,
-the lines the case must give and must not give, that the other lines of GOOD come
-as in the run without a fault, that the text file is plain, short and holds no
-user's or computer's name, no address, no folder and no word of the made
-files, that the screen said the same, that nothing of the check is left in the
-folder and that no process of it still runs. No sound device of the host is
-opened (a stand-in library answers, port/sound/outputs_test_wave.c) and no
-graphics driver of the host is loaded (pc_check_stand_ins.c).
+Start at main for the build and case selection. Suite.run schedules the tests.
+
+CaseRun runs the check for each case in pc_check_cases.py. It checks the exit
+status, the required and forbidden lines and the remaining lines of GOOD from
+a run without a fault. The text file must be plain and short. It must contain
+no user or computer name, address, folder path or word from the test files.
+The screen must show the same report. The check must leave no other files
+or processes behind.
+
+ReportRun runs make-report.cmd. It checks where the report goes, what it
+includes from the build, settings, logs and PC check, and which private
+details it leaves out. It also checks what happens when the check is missing
+or cannot start.
+
+No sound device of the host is opened (a stand-in library answers,
+port/sound/outputs_test_wave.c) and no graphics driver of the host is loaded
+(pc_check_stand_ins.c).
 
 It needs what pc_check.py needs, and Wine. No other Wine program should run
 beside it. Output: build/port/pc-check/.
@@ -167,7 +176,8 @@ class MadeFolders:
             (self.saves / "u" / "port~saves.room").write_bytes(BYTES_WORD)       # (room the game keeps for a save: save_full_disk.c)
         # (the game's copies of its maps, long and with nothing written in them)
         for i, size in enumerate((0xb400000, 0x20800000, 0x5000000, 0x5000000, 0x11800000, 0x11800000)[:changes.get("copies", 0)]):
-            copy = self.saves / "zn"[i > 1] / ("cache%03d.map" % i)
+            drive = "z" if i < 2 else "n"
+            copy = self.saves / drive / ("cache%03d.map" % i)
             copy.parent.mkdir(exist_ok=True)
             copy.touch()
             os.truncate(copy, size)
@@ -189,8 +199,12 @@ class MadeFolders:
             (self.folder / changes["sits"].replace("@USER@", getpass.getuser()).rstrip("*+")).write_bytes(BYTES_WORD * 100)
         with open(self.program, "ab") as f:
             if name:
-                # (across the end of a block of the reader's, after a name that is none and right after a word like its beginning)
-                f.write(b"port build: ?\0" + bytes(-(f.tell() + 24) % 65536) + b"port port build: %s\n" % name.encode())
+                # Split the real marker just after "port " at a block boundary in port_build_named.
+                block_bytes = 65536
+                invalid = b"port build: ?\0"
+                before_split = b"port port "  # a false start, then the beginning of the marker
+                padding = -(f.tell() + len(invalid) + len(before_split)) % block_bytes
+                f.write(invalid + bytes(padding) + before_split + b"build: %s\n" % name.encode())
             f.write(BYTES_WORD)
 
     def put_copy(self):
@@ -285,8 +299,9 @@ class CaseRun:
         self.report = (self.temporary if self.changes.get("temp") == "own" else self.made.own) / REPORT
 
     def run(self, images, wine, before_start):
-        """before_start: the host's address randomisation off, without which Wine's own host side sits in the graphics memory's
-        place in some starts"""
+        """Sets up one case, runs the check and records failures in self.problems.
+        before_start turns off address randomization on the host. Otherwise Wine
+        sometimes occupies the address range reserved for graphics memory."""
         data = self.made.make(images, self.changes)
         before = listing(self.made.own) + listing(self.made.local)
         env, command = self.environment(), self.command(wine, data)
@@ -444,7 +459,9 @@ class CaseRun:
             self.problems.append("exit status %s with %d failed" % (status, len(failed)))
 
     def check_folder(self, before):
-        """what it leaves"""
+        """Checks that the program and local data folders keep the same entries
+        and file sizes apart from the report. Also checks for processes whose
+        command lines still name the case folder."""
         after = [f for f in listing(self.made.own) if f[0] != REPORT] + listing(self.made.local)
         if after != before:
             self.problems.append("the folder is not as it was: %s" % sorted(set(after) ^ set(before)))
@@ -624,8 +641,10 @@ def ports_free(first):
 
 
 def claim_ports(first):
-    """keeps the seven ports from first on from other copies of this test on the PC, until this one ends: a name of the
-    system's, which one program has at a time. Its socket, or None where another copy has them"""
+    """Returns a socket that marks seven ports starting at first as claimed by this test.
+    Copies that choose alternate ports use the same Unix socket name for the same
+    range. Keep the socket open until the test ends. Return None if the name
+    cannot be claimed. The UDP ports themselves still need a separate check."""
     claim = socket.socket(socket.AF_UNIX)
     try:
         claim.bind("\0port-pc-check-test-%d" % first)
@@ -695,8 +714,10 @@ class Suite:
         raise RuntimeError("no seven free ports on this PC")
 
     def one(self, kind, library, case, first_port):
-        """a run of a case. On a very busy PC Wine takes longer to start a program than the check gives it: a run that tells of a
-        limit that the case does not ask for is made again. A program that does not come back is told of in every run"""
+        """Runs a case up to four times and returns the last attempt.
+        On a busy PC Wine can take longer to start a program than the check allows.
+        Retry when a recorded problem contains "did not come back". A program
+        that consistently fails to return still fails on the last attempt."""
         builder, images = self.built[library]
         for _ in range(4):
             run = kind(case, OUT / library, first_port)

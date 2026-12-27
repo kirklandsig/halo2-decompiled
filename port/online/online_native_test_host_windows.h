@@ -1,8 +1,10 @@
-/* port: the native networking test's host side on Windows: its sockets, the
-   settings, and a second process, which is this program started again.
-   online_native_test_host.c includes this file and nothing else does;
-   online_native_test_host_posix.h is its twin. No Windows header is used, and the
-   system's calls are looked up at run time (docs/how_it_works.md, "On Windows"). */
+/* port: This file supplies Windows sockets, settings and a second process
+   for the native networking test. Start with port_test_ready to see how
+   it finds system calls at run time without Windows headers. See
+   docs/how_it_works.md, "On Windows". Start with port_test_bound for
+   sockets and port_test_second for how the client runs this program again.
+   Only online_native_test_host.c includes this file.
+   online_native_test_host_posix.h is its POSIX counterpart. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_WINDOWS_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_WINDOWS_H
 
@@ -14,6 +16,7 @@
    host's order), the port (2, network order), the address (4), 8 unused */
 typedef uintptr_t port_test_socket;
 #define PORT_TEST_NONE (~(port_test_socket)0)
+#define PORT_TEST_WINSOCK_VERSION_2_2 0x0202
 #define PORT_TEST_IPV4 2
 #define PORT_TEST_STREAM 1
 #define PORT_TEST_DATAGRAM 2
@@ -85,7 +88,7 @@ static int port_test_ready(void)
 			return 0;
 		memcpy(test_calls[i].pointer, &found, sizeof(found));
 	}
-	if (test_startup(0x0202, &answer))
+	if (test_startup(PORT_TEST_WINSOCK_VERSION_2_2, &answer))
 		return 0;
 	state = 1;
 	return 1;
@@ -97,8 +100,7 @@ static void port_test_address(unsigned char *address, unsigned int host, unsigne
 	unsigned short family = PORT_TEST_IPV4;
 	memset(address, 0, 16);
 	memcpy(address, &family, 2);
-	address[2] = (unsigned char)(port >> 8);
-	address[3] = (unsigned char)port;
+	port_write_be16(address + 2, port);
 	address[4] = (unsigned char)(host >> 24);
 	address[5] = (unsigned char)(host >> 16);
 	address[6] = (unsigned char)(host >> 8);
@@ -129,7 +131,7 @@ static port_test_socket port_test_bound(int type, unsigned short *port)
 		test_close(s);
 		return PORT_TEST_NONE;
 	}
-	*port = (unsigned short)(address[2] << 8 | address[3]);
+	*port = (unsigned short)port_read_be16(address + 2);
 	return s;
 }
 

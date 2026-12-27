@@ -142,7 +142,7 @@ static void test_gamepad_first()
 	TEST_CHECK("XInputGetState", "the gamepad is the second from then on", next_reads_are(0, START) && port_gamepad_seat(g_gamepad) == 1);
 }
 
-static void test_same()
+static void test_first_gamepad_stays_first()
 {
 	plug_gamepad_in();
 	plug_keyboard_in();
@@ -233,7 +233,7 @@ int main()
 	else if (test_same(mode, "gamepad-first"))
 		test_gamepad_first();
 	else if (test_same(mode, "same"))
-		test_same();
+		test_first_gamepad_stays_first();
 	else if (test_same(mode, "away"))
 		test_away();
 	else if (test_same(mode, "alone"))

@@ -31,6 +31,7 @@ the last message to go out.
 | a second close after a frame has handled the first | ignored for the first half second after the first close. After that it ends the game at once, even during a save |
 | the level has not ended after 30 seconds or the session after 12 seconds | ends anyway. The log says whether the save was missed or the other machines may not have been told |
 | the user signs out of Windows or Windows shuts down | skips the save and session waits. Windows gets up to 4 seconds for the program's exit functions |
+| the user logs out of a Linux desktop, or the desktop itself ends | the window library ends the program at once, and nothing is saved |
 | Ctrl+C where the game was started | ends at once |
 | `HALO2_PORT_WINDOW_CLOSE=now` | ends at once everywhere |
 

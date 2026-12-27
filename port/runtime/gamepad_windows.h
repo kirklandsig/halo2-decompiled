@@ -76,10 +76,13 @@ int port_joypad_chosen(unsigned long model);
 /* whether the map of a model is a guess: the port does not know the model, and
    takes the usual order of pads with its buttons and sticks */
 int port_joypad_guessed(unsigned long model);
-/* the joystick calls' pad ID, when there is one of the COUNT MODELS with a
-   map: 1, *PAD filled and its state in *STATE. LIBRARY: where the calls are
-   looked for first, for a test's stand-in; NULL: only in the system.
-   The first lookup supplies the calls from then on. */
+/* Opens the joystick numbered ID and reads its first state.
+   Returns 1 if its model is among the COUNT entries in MODELS, it has
+   a map and the read succeeds. On success, fills *PAD and *STATE.
+   Returns 0 otherwise.
+   The first lookup checks LIBRARY first so a test can supply the calls.
+   With NULL it checks only the system library. All later calls use the
+   result of that first lookup. */
 int port_joypad_open(void *library, unsigned id, const unsigned long *models, int count, struct port_joypad *pad,
 	struct port_winpad_state *state);
 /* its state in the gamepad library's form: 0, or -1 when it is gone */

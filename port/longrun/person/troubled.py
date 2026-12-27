@@ -1,4 +1,4 @@
-"""Combine the player actions for trouble.py's window, cutscene, sleep, sound and save tests."""
+"""Combine the player actions for trouble.py's window, gamepad, cutscene, sleep, sound and save tests."""
 
 from person.blocked_saves import BlockedSaves
 from person.careful import Careful

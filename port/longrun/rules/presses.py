@@ -12,11 +12,13 @@ PAUSED = (screens.PAUSE, screens.SHARED_PAUSE)
 FULL = "w"                      # the press that gives the full speed the slow ones are held against
 # A walking key is held for 45 of the game's reads ("45r"), at least a second and a half of its own time. By the clock a
 # player on a slow machine would hardly set off. The way back undoes a turn.
+WALK_BACK = ("s", ["+0 press s 45r"], goes(-1, 0))
+LOOK_LEFT = ("mousex", ["+0 mouse -300 0", "+1.5 mouse 0 0"], looks(1, 0))
 MOVES = (
-    ("w", ["+0 press w 45r"], goes(1, 0)), ("s", ["+0 press s 45r"], goes(-1, 0)),
+    ("w", ["+0 press w 45r"], goes(1, 0)), WALK_BACK,
     ("a", ["+0 press a 45r"], goes(0, 1)), ("d", ["+0 press d 45r"], goes(0, -1)),
     ("lshift w", ["+0 down lshift", "+2r press w 45r", "+60r up lshift"], slower),
-    ("mousex", ["+0 mouse -300 0", "+1.5 mouse 0 0"], looks(1, 0)),
+    LOOK_LEFT,
     ("mousex", ["+0 mouse 300 0", "+1.5 mouse 0 0"], looks(-1, 0)),
     ("mousey", ["+0 mouse 0 -300", "+1.5 mouse 0 0"], looks(0, 1)),
     ("mousey", ["+0 mouse 0 300", "+1.5 mouse 0 0"], looks(0, -1)),
@@ -27,28 +29,32 @@ MOVES = (
     ("lctrl", ["+0 press lctrl 1.5"], acts(CROUCH, "crouch")),
     # The body is down by the 24th read.
     ("c w", ["+0 down c", "+24r press w 45r", "+60r up c"], slower))
+
+FIRE_RIGHT = ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False))
+RELOAD_RIGHT = ("r", ["+0 press r 0.3"], loads("right", True))
+THROW_GRENADE = ("mouseright", ["+0 press mouseright 0.3"], throws)
+ZOOM_KEY = ("z", ["+0 press z 0.3"], zooms)
+ZOOM_MIDDLE = ("mousemiddle", ["+0 press mousemiddle 0.3"], zooms)
 ARMS = (
-    ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False)), ("r", ["+0 press r 0.3"], loads("right", True)),
-    ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False)), ("e", ["+0 press e 0.3"], loads("right", True)),
-    ("z", ["+0 press z 0.3"], zooms), ("z", ["+0 press z 0.3"], zooms),
-    ("mousemiddle", ["+0 press mousemiddle 0.3"], zooms), ("mousemiddle", ["+0 press mousemiddle 0.3"], zooms),
-    ("q", ["+0 press q 1"], acts(STRIKE, "strike")), ("mouseright", ["+0 press mouseright 0.3"], throws))
+    FIRE_RIGHT, RELOAD_RIGHT,
+    FIRE_RIGHT, ("e", ["+0 press e 0.3"], loads("right", True)),
+    ZOOM_KEY, ZOOM_KEY, ZOOM_MIDDLE, ZOOM_MIDDLE,
+    ("q", ["+0 press q 1"], acts(STRIKE, "strike")), THROW_GRENADE)
+CHANGE_WEAPON = ("1", ["+0 press 1 0.3"], changes)
 TWO_CARRIED = (
-    ("1", ["+0 press 1 0.3"], changes),
+    CHANGE_WEAPON,
     ("wheelup", ["+0 wheel up"], changes), ("wheeldown", ["+0 wheel down"], changes),
-    ("1", ["+0 press 1 0.3"], changes))
-KINDS = (
-    ("g", ["+0 press g 0.3"], other_kind), ("mouseright", ["+0 press mouseright 0.3"], throws),
-    ("g", ["+0 press g 0.3"], other_kind),
-    ("mouseright", ["+0 press mouseright 0.3"], throws))
-LAMP = (("f", ["+0 press f 0.3"], lights), ("f", ["+0 press f 0.3"], lights))
+    CHANGE_WEAPON)
+KINDS = (("g", ["+0 press g 0.3"], other_kind), THROW_GRENADE) * 2
+LAMP = (("f", ["+0 press f 0.3"], lights),) * 2
+
+OPEN_PAUSE = ("escape", ["+0 press escape 0.3"], opens(*PAUSED))
 PAUSES = (
-    ("escape", ["+0 press escape 0.3"], opens(*PAUSED)),
+    OPEN_PAUSE,
     ("down", ["+0 tap down"], row(1)), ("up", ["+0 tap up"], row(-1)),
     ("backspace", ["+0 press backspace 0.3"], shuts))
 # The first row of the campaign pause menu resumes play.
-GOES_ON = (("escape", ["+0 press escape 0.3"], opens(*PAUSED)),
-           ("enter", ["+0 press enter 0.3"], shuts))
+GOES_ON = (OPEN_PAUSE, ("enter", ["+0 press enter 0.3"], shuts))
 LIST = (("tab", ["+0 press tab 3"], scores),)
 TAKES = (("1", ["+0 press 1 1.2"], takes_left),)
 TWO_HANDS = (
@@ -63,10 +69,10 @@ SWAPS = (("r", ["+0 tap r"], None), ("e", HELD_E, swaps))
 GETS_IN, GETS_OUT = ("e", HELD_E, gets_in), ("e", HELD_E, gets_out)
 DRIVES = (GETS_IN, ("w", ["+0 press w 75r"], drives), GETS_OUT)
 # The passenger fires the weapon in the player's right hand.
-SITS_BESIDE = (GETS_IN, ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False)), GETS_OUT)
+SITS_BESIDE = (GETS_IN, FIRE_RIGHT, GETS_OUT)
 AT_THE_GUN = (
     GETS_IN,
-    ("mousex", ["+0 mouse -300 0", "+1.5 mouse 0 0"], looks(1, 0)),
+    LOOK_LEFT,
     ("mouseleft", ["+0 press mouseleft 1.5"], shoots),
     GETS_OUT)
 UPRIGHT, TURNS = (("e", HELD_E, sets_upright),), (("e", HELD_E, switches),)
@@ -93,12 +99,13 @@ OWN_SETTINGS = \
 OWN_FILE = b"\xef\xbb\xbf# my keys\r\nlefttrigger:f, White : v, rightstick:mouseright\r\n\r\n" \
            b"a:k, a:enter\r\nleftstickup:up, lefttriger:g\r\n"
 AIM = 0.05                      # degrees a pixel of the mouse's motion, where it aims by itself
+ZOOM_RIGHT = ("mouseright", ["+0 press mouseright 0.3"], zooms)
 OWN = (
     ("f", ["+0 press f 0.3"], throws),
-    ("mouseright", ["+0 press mouseright 0.3"], zooms), ("mouseright", ["+0 press mouseright 0.3"], zooms),
+    ZOOM_RIGHT, ZOOM_RIGHT,
     ("v", ["+0 press v 0.3"], lights), ("k", ["+0 press k 0.4"], jumps),
-    ("up", ["+0 press up 45r"], goes(1, 0)), ("w", ["+0 press w 45r"], stands), ("s", ["+0 press s 45r"], goes(-1, 0)),
-    ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False)), ("r", ["+0 press r 0.3"], loads("right", True)))
+    ("up", ["+0 press up 45r"], goes(1, 0)), ("w", ["+0 press w 45r"], stands), WALK_BACK,
+    FIRE_RIGHT, RELOAD_RIGHT)
 # (the gamepad's lines are pads.py's)
 BY_PAD = (
     ("left trigger", ["+0 tap left-trigger"], throws),

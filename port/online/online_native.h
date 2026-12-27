@@ -53,7 +53,8 @@ DWORD port_mark_of(const XNADDR *address);
 DWORD port_loopback(void);
 const int port_address_others = 0x10;      /* abOnline: where a console address names the machine's other cards */
 
-/* the port base added to an address's port */
+/* Adds the base to the port in place and returns true. Port 0 stays 0.
+   If the sum exceeds 65535, returns false and leaves the port unchanged. */
 bool port_add_base(port_net_address *plain, unsigned base);
 
 /* a peer: a machine that the game sends to by a secure address of the port's */
@@ -130,7 +131,11 @@ void port_ports_anew(void);
 void port_probes_start(DWORD data_limit);
 void port_probes_end(void);
 
-/* every frame, and at listen and lookup too: what waits is read, and what is due is sent */
+/* port_probes_run reads waiting datagrams, completes targets and sends
+   probes that are due. The game polls the link every frame. A listen
+   update or a new lookup also runs this work.
+   port_hello sends this copy's announcement when due. The link poll
+   calls it while the transport is on. */
 void port_probes_run(void);
 void port_hello(void);
 

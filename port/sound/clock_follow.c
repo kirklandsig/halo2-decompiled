@@ -31,24 +31,29 @@ int sound_follow_change(struct clock_follow *f, unsigned queued)
         return 0;
     f->owed = fmax(-most, fmin(f->owed + f->rate * frames, most));
     int change = (int)fmax(-follow_most_per_write, fmin(f->owed, follow_most_per_write));
-    unsigned taken = (unsigned)(sound_host_period + change);
-    if (!change || (queued < taken ? queued : taken) <= (unsigned)abs(change))
+    /* Even the shortest corrected period exceeds the two-frame limit.
+       Only a short queue can leave too few input frames for gather. */
+    if (!change || queued <= (unsigned)abs(change))
         return 0;
     f->owed -= change;
     return change;
 }
 
-/* The end of a window: its mean level is held against the level to keep. The
-   first window finds that level. Where a host that stood still has filled the
-   queue meanwhile, the queue's part of it is the one from before, or the sound
-   would stay that much later for good. LEAD is what the queue keeps ahead: a
-   level that is START away from the one to keep is far from it. */
+/* Compares the mean number of frames in the queue and host with the
+   target and updates the correction rate. The first window sets the target.
+   If a stalled host lets the queue grow past the threshold in that window,
+   use the queue's early average instead. Otherwise the extra delay would
+   last for the rest of playback.
+   LEAD is the number of frames the queue keeps ahead. The threshold for
+   starting correction is a quarter of LEAD or one host write, whichever
+   is greater. */
 static void end_window(struct clock_follow *f, unsigned lead)
 {
-    double start = lead / 4.0 > sound_host_period ? lead / 4.0 : sound_host_period;
+    double start_threshold = lead / 4.0 > sound_host_period ? lead / 4.0 : sound_host_period;
     double jump = follow_jump * f->frames * follow_most_per_write / sound_host_period;
     struct follow_parts now = {f->queued / f->samples, f->held / f->samples};
-    double level = now.queued + now.held, grown = now.queued - f->first_queued;
+    double level = now.queued + now.held;
+    double queue_growth = now.queued - f->first_queued;
     f->queued = f->held = 0;
     f->samples = f->frames = 0;
     /* A device with another delay holds more frames or fewer than the one
@@ -59,8 +64,8 @@ static void end_window(struct clock_follow *f, unsigned lead)
         f->moved = f->known = 0;
     } else if (f->known) {
         const struct follow_parts *then = &f->past[2 - f->known];
-        double by = fabs(now.held - then->held);
-        if (by > jump && fabs(now.queued - then->queued) < by / 2) {
+        double host_change = fabs(now.held - then->held);
+        if (host_change > jump && fabs(now.queued - then->queued) < host_change / 2) {
             f->before = then->held;
             f->moved = 1;
             return;
@@ -70,25 +75,26 @@ static void end_window(struct clock_follow *f, unsigned lead)
     f->past[1] = now;
     f->known += f->known < 2;
     if (!f->settled) {
-        f->level = grown > start ? level - grown : level;
+        f->level = queue_growth > start_threshold ? level - queue_growth : level;
         f->settled = 1;
         return;
     }
-    double off = level - f->level, distance = off < 0 ? -off : off;
+    double level_error = level - f->level, distance = fabs(level_error);
     /* Two windows far away on one side start the following; it ends at half
        that distance, and is the slower the nearer the level is to that. */
     if (!f->active) {
-        int way = distance <= start ? 0 : off > 0 ? 1 : -1;
-        if (!way || (way > 0) != (f->strikes > 0))
-            f->strikes = way;
+        int direction = distance <= start_threshold ? 0 : level_error > 0 ? 1 : -1;
+        if (!direction || (direction > 0) != (f->strikes > 0))
+            f->strikes = direction;
         else
-            f->strikes += way;
+            f->strikes += direction;
         f->active = f->strikes >= 2 || f->strikes <= -2;
-    } else if (distance < start / 2) {
+    } else if (distance < start_threshold / 2) {
         f->active = f->strikes = 0;
         f->owed = 0;
     }
-    f->rate = f->active ? (off > 0 ? 1 : -1) * (distance - start / 2) * follow_gain / sound_output_rate : 0;
+    f->rate = f->active ? (level_error > 0 ? 1 : -1) * (distance - start_threshold / 2)
+                          * follow_gain / sound_output_rate : 0;
 }
 
 void sound_follow_look(struct clock_follow *f, unsigned lead, unsigned queued, unsigned held, unsigned frames)

@@ -1,4 +1,6 @@
-/* port/graphics/vulkan/state.h: what the whole backend shares: the open device, its command buffers and fences, the rings, the table of target images.
+/* port/graphics/vulkan/state.h: Declares the state shared by the Vulkan backend.
+   Start at PORT_VULKAN_SUBMITS to see when the backend can reuse a command buffer and its part of each ring.
+   The device and visibility queries come before it. Render passes, target images and drawing buffers follow.
    Part of graphics_vulkan.c. */
 
 static pthread_mutex_t port_vulkan_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -7,6 +9,8 @@ static pthread_mutex_t port_vulkan_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t port_vk_window_lock = PTHREAD_MUTEX_INITIALIZER;
 static int port_vulkan_state;            /* 0 not tried yet, 1 on, -1 off */
 static int port_vulkan_check;            /* HALO2_PORT_GRAPHICS_CHECK: the memory kept alongside and compared */
+/* Keep small helpers in the loops that record draws and write corners. */
+#define PORT_VK_INLINE static inline __attribute__((always_inline))
 /* a copy of a size fixed when compiled, made in line where the compiler can
    promise it (the triangle loop copies the planes of each stage that
    needs them), the same bytes as memcpy's */
@@ -123,10 +127,10 @@ static uint64_t port_vk_numbers[PORT_VULKAN_SUBMITS];      /* the number of each
 static uint64_t port_vk_draw_now;
 static uint64_t port_vk_draws_given[PORT_VULKAN_SUBMITS];
 static uint64_t port_vk_draws_given_last;
-/* in 64 bits too, with the queries' numbers above: 32 bits of
-   submissions come round after some 550 days, and a test was then read
-   before its commands were done. The tests start the count just below 2^32
-   (PORT_VK_GIVEN_FROM) */
+/* Submission numbers and the numbers stored with queries both use 64 bits.
+   A 32-bit count wraps after about 550 days. A new query can then look
+   finished before its commands run. The tests start the count just below
+   2^32 with PORT_VK_GIVEN_FROM. */
 #ifndef PORT_VK_GIVEN_FROM
 #define PORT_VK_GIVEN_FROM 0
 #endif

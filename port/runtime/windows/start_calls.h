@@ -108,7 +108,9 @@ static void port_say(const char *text)
 	_write(2, text, (unsigned int)length);
 }
 
-/* "0x" and eight hex digits at text */
+/* port_hex, port_text and port_decimal append text and return the next
+   free position. The caller supplies enough room and adds the terminating
+   zero after the last call. port_hex writes "0x" and eight hex digits. */
 static char *port_hex(char *text, unsigned long value)
 {
 	int i;

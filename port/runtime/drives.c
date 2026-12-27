@@ -18,8 +18,8 @@
      copy of the game has one of the same folders. Two would write over
      each other's maps and saved games (the console's game opens those files
      for itself alone, and the runtime does not enforce that), so the second
-     one ends. It also has the saves that were ended in the middle of their
-     making taken away (save_folders.c, port_saves_start), and the copy of the
+     one ends. It also has the saves made ready for the game
+     (save_folders.c, port_saves_start), and the copy of the
      menu's map and those whose headers differ from the player's maps emptied
      (map_copies.c, port_copies_start);
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
@@ -98,12 +98,15 @@ static uint32_t port_folder_number(const char *folder)
 	return number ? number : 1;
 }
 
-/* A folder that was there and has gone is not made again: its disk was
-   unplugged, and one made in its place would take what the game writes from
-   then on. The game's own disc is only ever read, so a folder that
-   $HALO2_PORT_DRIVE_D names is never made. A program that only looks
-   (HALO2_PORT_DATA_CHECK) makes none: a folder "drives" left beside a
-   player's start file would be taken for the one with the saves. */
+/* Create the drive's folder and its parents if needed and remember the
+   folder when found. Return 0 if it exists or matches the last folder
+   found for this drive. Otherwise return an errno value.
+   Leave a missing folder alone if it matches the last one found. Its disk
+   may be unplugged, and a replacement would receive the game's later writes.
+   The game only reads its own disc, so never create a folder named by
+   $HALO2_PORT_DRIVE_D. HALO2_PORT_DATA_CHECK creates no folders. A "drives"
+   folder left beside the player's start file would be mistaken for the
+   folder containing the saves. */
 int port_drive_make(char drive, const char *folder)
 {
 	const uint32_t number = port_folder_number(folder);
@@ -323,10 +326,16 @@ static void port_size_shown(uint64_t bytes, char *text, size_t size)
 		snprintf(text, size, "%lu MB", (unsigned long)(bytes / 1000000));
 }
 
-/* a small one: megabytes with a tenth, rounded down, or up for what is wanted */
-static void port_small_size_shown(uint64_t bytes, int up, char *text, size_t size)
+/* Return tenths of a decimal megabyte, rounding up for space needed and down for space available or used. */
+static unsigned long port_tenths_mb(uint64_t bytes, int round_up)
 {
-	unsigned long tenths = (unsigned long)((bytes + (up ? 99999 : 0)) / 100000);
+	const unsigned long unit = 100000;
+	return (unsigned long)((bytes + (round_up ? unit - 1 : 0)) / unit);
+}
+
+/* Format a size already rounded to tenths of a megabyte. */
+static void port_small_size_shown(unsigned long tenths, char *text, size_t size)
+{
 	snprintf(text, size, "%lu.%lu MB", tenths / 10, tenths % 10);
 }
 
@@ -383,7 +392,8 @@ int port_copies_fit(void)
 	return port_copies_room(shown, wants, room) != 0 || (room[0] >= wants[0] && room[1] >= wants[1]);
 }
 
-/* the line about it, at the start */
+/* Warn at startup if the remaining map copies may need more disk space
+   than is free. Give no warning if the available space is unknown. */
 static void port_look_at_room(void)
 {
 	char line[PORT_LINE_SIZE], shown[2][PORT_PATH_SIZE], free_text[32], wants_text[32];
@@ -419,11 +429,12 @@ static void port_look_at_room(void)
 void port_drives_want_room(char drive, unsigned long blocks)
 {
 	char folder[PORT_PATH_SIZE], nearest[PORT_PATH_SIZE], shown[PORT_PATH_SIZE], line[PORT_LINE_SIZE];
-	char free_text[32], wants_text[32], missing_text[32], saves_text[32], saves_words[96];
+	char free_text[32], wants_text[32], missing_text[32], saves_text[32], saves_words[96], count_text[24];
 	const uint64_t wants = (uint64_t)blocks * PORT_BLOCK_SIZE;
 	uint64_t room = 0, saves_size;
 	struct statvfs disk;
-	unsigned long saves;
+	unsigned long free_tenths, wanted_tenths;
+	long saves; /* -1 where the folder cannot be read: then no number is told */
 	int counted, trial;
 	if (drive < 'a' || drive > 'z' || port_drive_folder(drive, folder, sizeof(folder)) != 0)
 		return;
@@ -433,26 +444,31 @@ void port_drives_want_room(char drive, unsigned long blocks)
 	if (counted)
 		room = (uint64_t)disk.f_bavail * disk.f_frsize;
 	saves = port_saves_count(folder, &saves_size);
-	port_small_size_shown(room, 0, free_text, sizeof(free_text));
-	port_small_size_shown(wants, 1, wants_text, sizeof(wants_text));
-	port_small_size_shown(saves_size, 0, saves_text, sizeof(saves_text));
-	saves_words[0] = 0;
-	if (saves)
-		snprintf(saves_words, sizeof(saves_words), " (the %lu profile%s and other saves in that folder take %s)", saves,
+	free_tenths = port_tenths_mb(room, 0);
+	wanted_tenths = port_tenths_mb(wants, 1);
+	port_small_size_shown(free_tenths, free_text, sizeof(free_text));
+	port_small_size_shown(wanted_tenths, wants_text, sizeof(wants_text));
+	port_small_size_shown(port_tenths_mb(saves_size, 0), saves_text, sizeof(saves_text));
+	saves_words[0] = count_text[0] = 0;
+	if (saves > 0)
+	{
+		snprintf(saves_words, sizeof(saves_words), " (the %ld profile%s and other saves in that folder take %s)", saves,
 			saves == 1 ? "" : "s", saves_text);
+		snprintf(count_text, sizeof(count_text), ": %ld", saves);
+	}
 	if (counted && room < wants)
 	{
 		/* the difference of the two as they are shown: the reader's own sum */
-		port_small_size_shown((wants + 99999) / 100000 * 100000 - room / 100000 * 100000, 0, missing_text, sizeof(missing_text));
+		port_small_size_shown(wanted_tenths - free_tenths, missing_text, sizeof(missing_text));
 		snprintf(line, sizeof(line), "the disk of %s is full: the game wants %s for what it saves and %s are free there, so "
 			"%s are missing. The console had a page of its own for making room; a PC has none, so the game has ended. Make "
 			"room on that disk%s and start the game again, or take the page's other choice, which goes on without saving.", shown,
 			wants_text, free_text, missing_text, saves_words);
 	}
 	else if (!blocks)
-		snprintf(line, sizeof(line), "there are as many profiles and other saves in %s as the game can list: %lu. The console "
+		snprintf(line, sizeof(line), "there are as many profiles and other saves in %s as the game can list%s. The console "
 			"had a page of its own for deleting some; a PC has none, so the game has ended. Start it again and delete those you "
-			"no longer need in its own menus, or take the oldest folders out of that one.", shown, saves);
+			"no longer need in its own menus, or take the oldest folders out of that one.", shown, count_text);
 	else if ((trial = port_folder_trial(nearest)) != 0)
 		snprintf(line, sizeof(line), "the game cannot write in %s (%s), so it can keep no profile and no saved game, and it has "
 			"ended. Give your account the right to write there, or move the game's folder to a place of your own.", shown,
@@ -609,26 +625,25 @@ static void port_say_in_use(char drive, int ends)
 		port_say(line);
 }
 
-/* the folders themselves; the room only where they can be written to.
-   Without make a folder that is not there yet stays so, and the one it
-   would be made in is tried */
+/* Test whether the game can write to each drive folder and report failures.
+   With make set, create missing folders first. Otherwise test the nearest
+   existing parent of a missing folder. Check space for map copies only
+   if no write or creation test fails. */
 static void port_look_at_drives(int make)
 {
-	static const char drives[] = {'z', 'n', 'u'};
-	int faults = 0, e;
-	size_t i;
-	for (i = 0; i < sizeof(drives); i++)
+	int i, faults = 0, e;
+	for (i = 0; i < PORT_DRIVES_OWN; i++)
 	{
 		char folder[PORT_PATH_SIZE], nearest[PORT_PATH_SIZE];
-		if (port_drive_folder(drives[i], folder, sizeof(folder)) != 0)
+		if (port_drive_folder(port_drives_own[i], folder, sizeof(folder)) != 0)
 			continue;
-		e = make ? port_drive_make(drives[i], folder) : 0;
+		e = make ? port_drive_make(port_drives_own[i], folder) : 0;
 		port_nearest_folder(folder, nearest, sizeof(nearest));
 		if (!e)
 			e = port_folder_trial(nearest);
 		if (!e)
 			continue;
-		port_say_fault(port_group_of(drives[i]), e == ENOSPC ? PORT_KIND_FULL : e == EIO ? PORT_KIND_FAILS :
+		port_say_fault(port_group_of(port_drives_own[i]), e == ENOSPC ? PORT_KIND_FULL : e == EIO ? PORT_KIND_FAILS :
 			PORT_KIND_FORBIDDEN, folder, e, PORT_DRIVE_WRITE);
 		faults++;
 	}

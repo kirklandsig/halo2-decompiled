@@ -42,7 +42,8 @@ clears the port's settings and the variables that name the user's folders. To ru
 **Game code in the tests.** The file, input (with a stand-in pad) and async tests link the game's own layers.
 
 Beside `test.py`, `windows_tests.py` and `windows_start_tests.py` have the runs under Wine, `output_checks.py` the tests
-that start several times, `player_checks.py` the ways a desktop starts the program, and `test_tools.py` what they share.
+that start several times (`map_pack_checks.py` the one on map packs), `player_checks.py` the ways a desktop starts the
+program, and `test_tools.py` what they share.
 
 The Linux tests also run as Windows programs, but for the ones that need a Linux event device or a Linux desktop. Tests
 tell the systems apart by `__ELF__`: the game's msvc-elf target defines `_WIN32` on Linux too. A new check should be

@@ -2,6 +2,9 @@
 
 import os
 
+# Index from the first field after the process name's closing parenthesis in /proc/PID/stat.
+STAT_USER_TICKS, STAT_SYSTEM_TICKS = 11, 12
+CPU_TICKS_PER_SECOND = 100        # Assumed for the Linux hosts running these tests.
 SIZES = ((64 << 10, "to 64 KB"), (1 << 20, "to 1 MB"), (4 << 20, "to 4 MB"), (32 << 20, "to 32 MB"), (1 << 32, "more"))
 
 
@@ -18,9 +21,10 @@ def process(pid):
             stat = f.read().rsplit(")", 1)[1].split()
         with open("/proc/%d/maps" % pid) as f:
             maps = sum(1 for _ in f)
+        ticks = int(stat[STAT_USER_TICKS]) + int(stat[STAT_SYSTEM_TICKS])
         return [int(status["RssAnon"]) + int(status.get("VmSwap", 0)),
                 len(os.listdir("/proc/%d/fd" % pid)), int(status["Threads"]),
-                maps, (int(stat[11]) + int(stat[12])) // 100]
+                maps, ticks // CPU_TICKS_PER_SECOND]
     except (OSError, KeyError, IndexError, ValueError):
         return ["-"] * 5
 
@@ -56,7 +60,7 @@ def kinds(got):
         if name.startswith("["):
             kind = "the first heap" if name == "[heap]" else "the stack and the system's own"
         elif name:
-            kind = "libraries and programs" if name.split(".so")[0] != name or name.endswith(
+            kind = "libraries and programs" if ".so" in name or name.endswith(
                 (".dll", ".exe", ".elf", ".drv", ".sys")) \
                 else "shared memory" if name.startswith(("/dev/shm", "/memfd:", "/SYSV")) \
                 else "other files"

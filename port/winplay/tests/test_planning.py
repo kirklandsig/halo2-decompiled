@@ -1,4 +1,7 @@
-"""port/winplay/tests/test_planning.py: plan.py as a process, the surfaces of an object that moves, and the check of a way file."""
+"""Test route planning, visibility and way file checks.
+
+Start with plan_process for requests to plan.py. PLAN_STAND_IN supplies its floor and movement rules.
+Start with plan_carried for moving floors and walls, and way_file_check for checks on saved routes."""
 
 import json
 import math
@@ -6,6 +9,7 @@ import os
 import struct
 import subprocess
 import sys
+from types import SimpleNamespace
 
 from winplay import carriers, geometry
 from winplay.paths import PLAY
@@ -83,29 +87,41 @@ def plan_process():
                                       env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
             assert done.returncode == 0, done.stderr
             return [json.loads(l) for l in done.stdout.splitlines()]
-        a, b, c, d, e = plans(1, asked)
-        assert a["whole"] and a["length"] > 15.0 and any(q[1] > 9.0 for q in a["way"]) and \
-            geometry.volume_inside(a["way"][-1][:3], position, forward, up, [2.0, 2.0, 2.0])[0] and \
-            all(abs(q[2] - 0.5) < 0.01 for q in a["way"]), a
-        assert b["whole"] and b["length"] == 2.0 and len(b["way"]) == 1, b
-        assert c["way"] is None and c["why"] == "no floor at the place", c
-        assert d["whole"] and d["length"] > 2.0 and len(d["way"]) > 1, d
+        into_box, direct, unreachable, detour, via = plans(1, asked)
+        assert into_box["whole"] and into_box["length"] > 15.0 and any(q[1] > 9.0 for q in into_box["way"]) and \
+            geometry.volume_inside(into_box["way"][-1][:3], position, forward, up, [2.0, 2.0, 2.0])[0] and \
+            all(abs(q[2] - 0.5) < 0.01 for q in into_box["way"]), into_box
+        assert direct["whole"] and direct["length"] == 2.0 and len(direct["way"]) == 1, direct
+        assert unreachable["way"] is None and unreachable["why"] == "no floor at the place", unreachable
+        assert detour["whole"] and detour["length"] > 2.0 and len(detour["way"]) > 1, detour
         # (the way's third place has no floor at its height, its fourth none at all)
-        assert e["whole"] and e["via"] == 1 and geometry.flat(e["way"][-1], [3.75, 4.25]) < 0.3, e
-        # the same with "near": to the reachable place nearest to it
-        c = plans(1, [dict(asked[2], near=True)])[0]
-        assert c["way"] and not c["whole"] and c["why"] == "no floor at the place" and c["left"] == round(
-            geometry.flat(c["way"][-1], asked[2]["to"]), 2) and c["left"] < 37.75, c
+        assert via["whole"] and via["via"] == 1 and geometry.flat(via["way"][-1], [3.75, 4.25]) < 0.3, via
+        # Retry the destination that has no floor. With "near", the planner returns a route to the nearest reachable place.
+        nearest = plans(1, [dict(asked[2], near=True)])[0]
+        assert nearest["way"] and not nearest["whole"] and nearest["why"] == "no floor at the place" and nearest["left"] == round(
+            geometry.flat(nearest["way"][-1], asked[2]["to"]), 2) and nearest["left"] < 37.75, nearest
         none = plans(0, asked[:1])[0]
         assert none["way"] is None and "no collision mesh" in none["why"], none
         # what can be seen: through the floor, through its gap, over it, and from an eye far from the first
         look = [{"id": 7, "eye": [2.25, 2.25, 1.0], "at": [[2.75, 2.25, -1.0], [4.0, 2.25, 1.0], [2.25, 2.25, 0.1]]},
                 {"id": 8, "eye": [5.25, 2.25, 1.0], "at": [[5.25, 2.3, -1.0], [4.0, 2.25, -1.0]]},
                 {"id": 9, "eye": [-9.0, 2.25, 1.0], "at": [[-8.0, 2.25, -1.0]]}]
-        f, g, h = plans(1, look)
-        assert f["sees"] == [False, True, True] and g["sees"] == [True, False] and h["sees"] == [True], (f, g, h)
+        floor, gap, distant = plans(1, look)
+        assert floor["sees"] == [False, True, True] and gap["sees"] == [True, False] and distant["sees"] == [True], (
+            floor, gap, distant)
         assert plans(0, look[:1])[0]["sees"] is None
-    return "a way of %.1f into the box, %.1f round the place that held the unit" % (a["length"], d["length"])
+    return "a way of %.1f into the box, %.1f round the place that held the unit" % (into_box["length"], detour["length"])
+
+
+@check
+def search_no_goals():
+    """With no goal cell, search as far as the closest reachable point to the requested centre."""
+    planner = Planner(None, None)
+    points = [(0, 0, 0), (1, 0, 0), (2, 0, 2)]
+    planner.ways = SimpleNamespace(point=points.__getitem__, edge=lambda i: 0, worse={},
+                                   steps=lambda i: [(i + 1, 1.0, "walk")] if i < 2 else [])
+    assert planner.search(0, [], (2, 0, 0), []) == ([(0, None), (1, "walk")], False)
+    assert planner.search(0, [1, 2], (2, 0, 0), []) == ([(0, None), (1, "walk")], True)
 
 
 class CarrierMemory:
@@ -130,8 +146,11 @@ class CarrierMemory:
     def bytes(self, address, size):
         if address == self.MODEL:
             self.reads += 1
-            return struct.pack("<64I", *([0] * 10 + [surfaces.SHAPE_GROUP, 0xffffffff, 0, surfaces.SHAPE_GROUP, 0xe0000007] +
-                                         [0] * 49))
+            invalid_shape, valid_shape = 10, 13  # word offsets of the two group and handle pairs
+            model = [0] * (surfaces.SHAPE_IN // 4)
+            model[invalid_shape:invalid_shape + 2] = [surfaces.SHAPE_GROUP, 0xffffffff]
+            model[valid_shape:valid_shape + 2] = [surfaces.SHAPE_GROUP, 0xe0000007]
+            return struct.pack("<%dI" % len(model), *model)
         words = self.known.get(address)
         for node, turned in ((0, (1, 0, 0, 0, 1, 0)), (1, (0, 1, 0, -1, 0, 0))):
             if address == self.THING + 0x200 + carriers.CARRIER_MATRIX * node:
@@ -228,6 +247,7 @@ def way_file_check():
     world = way_check.world_ways(ways)
     assert max(abs(p - q) for p, q in zip(world[7][2], [10.0, 28.0, 1.0])) < 1e-6, world[7]
     lying = [(2, 72, (4.0, 0.5, -0.3)), (4, 20, (8.6, 3.0, -0.3)), (6, 8, (2.0, 7.0, -0.3)), (7, 32, (30.0, 30.0, 0.0))]
+    assert way_check.passed_by({7: places[:1]}, lying) == []
     got = way_check.passed_by(ways["ways"], lying)
     assert [(v, k, round(d, 2), one[0]) for v, k, d, one in got] == [(7, 1, 0.58, 2), (7, 4, 0.67, 4), (9, 1, 2.02, 6)], got
     assert got[0][2] < way_check.TAKEN_WITHIN < got[1][2]

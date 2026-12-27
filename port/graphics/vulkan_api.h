@@ -1338,10 +1338,13 @@ typedef struct VkQueryPoolCreateInfo
 	X(vkCmdCopyQueryPoolResults, void, (VkCommandBuffer, VkQueryPool, uint32_t, uint32_t, VkBuffer, VkDeviceSize, \
 		VkDeviceSize, VkFlags))
 
-/* what a card is asked before it is given something (vulkan/device.h,
-   vulkan/memory.h). Every loader has these, but not every stand-in for
-   one: without them the card is taken to make every image, and to have no
-   memory to keep in step */
+/* These calls check image support and make writes to mapped memory visible
+   to the processor or the card. Every loader has them. Some test stand-ins
+   omit them.
+
+   Without the image query, vulkan/device.h assumes the card supports every
+   image it asks about. If either memory call is missing, vulkan/memory.h
+   chooses memory for processor reads that needs no flush or invalidation. */
 #define PORT_VULKAN_CALLS_ASKED(ASKED) \
 	ASKED(vkGetPhysicalDeviceImageFormatProperties, VkResult, (VkPhysicalDevice, uint32_t, uint32_t, uint32_t, VkFlags, \
 		VkFlags, VkImageFormatProperties *)) \

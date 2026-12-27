@@ -28,19 +28,17 @@ static void port_test(void)
 		{ 0xbf5c9be3, 0x3f6ceaeb, 0xbf2e74bf, 0x3f3b5a55 },
 		{ 0xbe845f83, 0x3f90198f, 0xbe65334c, 0x3f798142 }
 	};
+	int const movement_count = NUMBEROF(sticks);
 	int wrong = 0;
 
-	port_players.data = port_player;
-	port_objects.data = port_header;
-	*(byte **)(port_header + 8) = port_unit;
-	((s_player_datum *)port_player)->unit_index = 0;
-	for (int i = 0; i < 6; i++)
+	port_make_player(0);
+	for (int i = 0; i < movement_count; i++)
 	{
 		vector3f movement = { 0.0f, 0.0f, 0.0f }, facing, scaled_movement;
-		memcpy(&movement, sticks[i], 8);
+		memcpy(&movement, sticks[i], sizeof(movement.xy));
 		player_align_facing_to_movement(0, &port_ahead, &movement, &facing, &scaled_movement);
-		wrong += memcmp(&scaled_movement, &sticks[i][2], 8) != 0;
+		wrong += memcmp(&scaled_movement, &sticks[i][2], sizeof(scaled_movement.xy)) != 0;
 	}
-	printf("%d of 6 movements otherwise than the console's\n", wrong);
+	printf("%d of %d movements otherwise than the console's\n", wrong, movement_count);
 	port_check(!wrong, "a player's movement held to full speed");
 }

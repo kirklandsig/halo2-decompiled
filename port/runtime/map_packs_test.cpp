@@ -3,12 +3,12 @@
    content_find_next, src/online_content.cpp; level_load_map_patch,
    src/multiplayer_map_packages.cpp). The packs, their maps and the shared map
    file beside them are made up: a record with the game's own sum, alone in a
-   patch.lvl or with others in a patch_v3.lvl, and a map that is a header with
-   a little padding behind it. What the log says of them is output_checks.py's to check.
+   patch.lvl or with others in a patch_v3.lvl, and a map with a header
+   and dummy data. map_pack_checks.py checks what the log says of them.
 
-   In a second run (HALO2_PORT_TEST_MODE look, with HALO2_PORT_DATA_CHECK) the
-   program only looks at the test's files: the search's lines come before main,
-   and before the game has a list of maps. */
+   In the runs with HALO2_PORT_TEST_MODE and HALO2_PORT_DATA_CHECK the program
+   only looks at the test's files: the search logs its results before main,
+   when the game has no list of maps. */
 
 #include "test.h"
 #include "test_root.h"
@@ -17,7 +17,28 @@
 enum
 {
 	PATCH_BYTES = 0x2d3fc,
+	PATCH_SUM = 0x4,
+	PATCH_KIND = 0x8,
+	PATCH_MAP_PATH = 0xc,
+	PATCH_MAP_ID = 0x10c,
+	PATCH_FLAGS = 0xc58,
+	PATCH_PICTURE = 0xc6c,
+	PATCH_TYPE = 2,
+	PATCH_NEW_MAP = 1,
+
 	MAP_BYTES = 0x1000,
+	MAP_LARGEST = 0x5000000, /* multiplayer */
+	MAP_VERSION = 0x4,
+	MAP_LENGTH = 0x8,
+	MAP_BUILD = 0x120,
+	MAP_TYPE = 0x140,
+	MAP_MULTIPLAYER = 1,
+	MAP_NEEDS_SHARED = 0x175,
+	MAP_MADE = 0x178,
+	MAP_SHARED_TIME = 0x188,
+	MAP_FOOTER = 0x7fc,
+	MAP_HEADER_BYTES = 0x800,
+	MAP_THIS_VERSION = 8,
 	LONGER_BYTES = PATCH_BYTES + 320, /* a record as no version is known to have it */
 	BUNDLE_MAP = 70002,
 	FIRST_MAP = 70001, /* 0x11171 */
@@ -71,7 +92,7 @@ struct made_patch
 
 static made_patch usual_patch(DWORD map_id, const char *map_path)
 {
-	made_patch patch = {2, 1, map_id, map_path, false, false, PATCH_BYTES};
+	made_patch patch = {PATCH_TYPE, PATCH_NEW_MAP, map_id, map_path, false, false, PATCH_BYTES};
 	return patch;
 }
 
@@ -79,12 +100,12 @@ static made_patch usual_patch(DWORD map_id, const char *map_path)
 static void make_record(const made_patch &made)
 {
 	test_fill(g_record, 0x5a, sizeof(g_record));
-	test_fill(g_record, 0, 0xc6c);
+	test_fill(g_record, 0, PATCH_PICTURE);
 	put_word(g_record, made.type);
-	put_word(g_record + 8, made.kind);
-	test_copy((char *)g_record + 0xc, made.map_path);
-	put_word(g_record + 0x10c, made.map_id);
-	g_record[0xc58] = made.hidden;
+	put_word(g_record + PATCH_KIND, made.kind);
+	test_copy((char *)g_record + PATCH_MAP_PATH, made.map_path);
+	put_word(g_record + PATCH_MAP_ID, made.map_id);
+	g_record[PATCH_FLAGS] = made.hidden;
 	DWORD sum = 0xffffffff;
 	for (DWORD i = 0; i < (made.size > PATCH_BYTES ? made.size : PATCH_BYTES); i++)
 	{
@@ -92,7 +113,7 @@ static void make_record(const made_patch &made)
 		for (int bit = 0; bit < 8; bit++)
 			sum = sum & 1 ? sum >> 1 ^ 0xedb88320 : sum >> 1;
 	}
-	put_word(g_record + 4, made.wrong_sum ? sum + 1 : sum);
+	put_word(g_record + PATCH_SUM, made.wrong_sum ? sum + 1 : sum);
 }
 
 static void add_record(const char *folder, const char *name, const made_patch &made)
@@ -117,7 +138,7 @@ struct made_map
 
 static made_map usual_map()
 {
-	made_map map = {8, MAP_BYTES, "02.09.27.09809", 7, MAP_BYTES};
+	made_map map = {MAP_THIS_VERSION, MAP_BYTES, "02.09.27.09809", 7, MAP_BYTES};
 	return map;
 }
 
@@ -126,16 +147,16 @@ static void make_map(const char *folder, const char *name, const made_map &made,
 	static BYTE map[MAP_BYTES];
 	test_fill(map, 0, sizeof(map));
 	test_copy((char *)map, "daeh");
-	put_word(map + 4, made.version);
-	put_word(map + 8, made.length);
-	test_copy((char *)map + 0x120, made.build);
-	map[0x140] = 1;
+	put_word(map + MAP_VERSION, made.version);
+	put_word(map + MAP_LENGTH, made.length);
+	test_copy((char *)map + MAP_BUILD, made.build);
+	map[MAP_TYPE] = MAP_MULTIPLAYER;
 	/* (the times' sixth bytes: a little more than a day each) */
-	map[0x175] = made.needs_shared != 0;
-	map[0x17d] = made_at;
-	map[0x18d] = made.needs_shared;
-	test_copy((char *)map + 0x7fc, "toof");
-	map[0x800] = 1;
+	map[MAP_NEEDS_SHARED] = made.needs_shared != 0;
+	map[MAP_MADE + 5] = made_at;
+	map[MAP_SHARED_TIME + 5] = made.needs_shared;
+	test_copy((char *)map + MAP_FOOTER, "toof");
+	map[MAP_HEADER_BYTES] = 1;
 	add_to_file(folder, name, map, made.size);
 }
 
@@ -196,14 +217,14 @@ static void make_packs()
 	map.needs_shared = 9;
 	make_pack("d:\\content\\other shared", 70014, map);
 	map = usual_map();
-	map.version = 9;
+	map.version = MAP_THIS_VERSION + 1;
 	make_pack("d:\\content\\other version", 70015, map);
 	make_pack("d:\\content\\Pack 1.0 (new)", FIRST_MAP, usual_map());
 	patch = usual_patch(70016, "made_up");
 	patch.size = 100;
 	make_patch("d:\\content\\short patch", patch);
 	map = usual_map();
-	map.length = 0x5000001;
+	map.length = MAP_LARGEST + 1;
 	make_pack("d:\\content\\too large", 70017, map);
 	patch = usual_patch(70018, "made_up");
 	patch.wrong_sum = true;
@@ -231,6 +252,23 @@ static bool opens(const char *path)
 	return true;
 }
 
+/* Each search also sees the packages made for the previous checks.
+   The initial refusals are the empty folder, wrong kind, short patch and wrong sum.
+   Packs z1 through z7 add maps and one refusal each for z2, z4, z5 and z6. */
+enum
+{
+	INITIAL_REFUSALS = 4,
+	INITIAL_PACKAGES = 8 + INITIAL_REFUSALS,
+	LATER_MAPS = 5 + 2 + 2 + 1 + 1 + 0 + 1,
+	LATER_REFUSALS = 4,
+	MISPLACED_MAPS = 2,
+	MISPLACED_REFUSALS = 2,
+	TOTAL_REFUSALS = INITIAL_REFUSALS + LATER_REFUSALS + MISPLACED_REFUSALS,
+	LATER_PACKAGES = INITIAL_PACKAGES + LATER_MAPS + LATER_REFUSALS + MISPLACED_MAPS + MISPLACED_REFUSALS,
+	EXTRA_PACKAGES = 40,
+	FINAL_PACKAGES = LATER_PACKAGES + EXTRA_PACKAGES
+};
+
 static void test_packs()
 {
 	long packs = 0, first = 0, bundle = 0;
@@ -255,7 +293,7 @@ static void test_packs()
 		while (XFindNextContent(find, &g_content));
 	}
 	TEST_CHECK("XFindNextContent", "ends with ERROR_NO_MORE_FILES (content_find_next)", GetLastError() == ERROR_NO_MORE_FILES);
-	TEST_CHECK("XFindNextContent", "gives the game every pack, those it will refuse too", packs == 12);
+	TEST_CHECK("XFindNextContent", "gives the game every pack, those it will refuse too", packs == INITIAL_PACKAGES);
 	TEST_CHECK("XFindNextContent", "names a pack by its map's number, and one map once", first == 1);
 	TEST_CHECK("XFindNextContent", "looks one folder deeper", bundle == 1);
 	TEST_CHECK("XFindNextContent", "gives names with no dot, at which the game would end the map's path", plain && short_enough);
@@ -302,9 +340,10 @@ static void add_later(const char *folder, const made_patch &made)
 
 static void make_later_packs()
 {
-	const char *folder = "d:\\content\\z1 five maps";
+	const char *folder = "d:\\content\\z1 five.map"; /* (a folder, and one more in it) */
 	made_patch patch;
 	begin_pack(folder, "abcde");
+	CreateDirectoryA("d:\\content\\z1 five.map\\notes.map", NULL);
 	for (char letter = 'a'; letter <= 'e'; letter++)
 		add_later(folder, map_of(letter));
 
@@ -354,17 +393,19 @@ static void make_later_packs()
 	add_record(folder, "PATCH_V3.LVL", map_of('q'));
 }
 
-/* a pack below folders that are none: as deep as one is looked for, and one deeper; one still packed into a file, in a
-   folder and beside the others; and one whose files lie in the folder content itself */
+/* a pack below folders that are none: as deep as one is looked for, and one deeper, both in folders that are called as
+   the ZIP file they came in; one still packed into a file, in a folder and beside the others; and one whose files lie in
+   the folder content itself */
 static void make_misplaced_packs()
 {
-	static const char *const folders[] = {"d:\\content\\z8 a drive", "d:\\content\\z8 a drive\\a", "d:\\content\\z8 a drive\\a\\b",
-		"d:\\content\\z9 too deep", "d:\\content\\z9 too deep\\a", "d:\\content\\z9 too deep\\a\\b", "d:\\content\\z9 too deep\\a\\b\\c"};
+	static const char *const folders[] = {"d:\\content\\z8 a drive.zip", "d:\\content\\z8 a drive.zip\\a",
+		"d:\\content\\z8 a drive.zip\\a\\b", "d:\\content\\z9 too deep", "d:\\content\\z9 too deep\\a",
+		"d:\\content\\z9 too deep\\a\\b.zip", "d:\\content\\z9 too deep\\a\\b.zip\\c"};
 	for (int i = 0; i < (int)(sizeof(folders) / sizeof(folders[0])); i++)
 		CreateDirectoryA(folders[i], NULL);
-	make_patch("d:\\content\\z8 a drive\\a\\b\\pack", map_of('s'));
-	make_map("d:\\content\\z8 a drive\\a\\b\\pack", "map_s.map", usual_map(), 1);
-	make_patch("d:\\content\\z9 too deep\\a\\b\\c\\pack", map_of('t'));
+	make_patch("d:\\content\\z8 a drive.zip\\a\\b\\pack", map_of('s'));
+	make_map("d:\\content\\z8 a drive.zip\\a\\b\\pack", "map_s.map", usual_map(), 1);
+	make_patch("d:\\content\\z9 too deep\\a\\b.zip\\c\\pack", map_of('t'));
 	CreateDirectoryA("d:\\content\\zip in a folder", NULL);
 	add_to_file("d:\\content\\zip in a folder", "A pack.ZIP", "PK", 2);
 	add_to_file("d:\\content", "beside.7z", "7z", 2);
@@ -372,7 +413,8 @@ static void make_misplaced_packs()
 	make_map("t:\\content", "map_u.map", usual_map(), 1);
 }
 
-/* what the game does with a package: it reads one patch.lvl's length and closes the file (level_load_map_patch) */
+/* Returns true if the first record of patch.lvl matches the expected record byte for byte.
+   Like level_load_map_patch, it reads one record and closes the file. */
 static bool gives_record(const char *directory, const made_patch &made)
 {
 	char path[MAX_PATH];
@@ -421,10 +463,8 @@ static void test_later_packs()
 		}
 		while (XFindNextContent(find, &g_content));
 	XFindClose(find);
-	/* the 12 from before; 5, 2, 2, 1, 1, 0 and 1 maps, and a refusal for four of the seven packs; of the misplaced
-	   ones two maps and two refusals */
-	TEST_CHECK("XFindNextContent", "gives the game each map of a pack with several", packages == 12 + 12 + 4 + 2 + 2);
-	TEST_CHECK("XFindNextContent", "and a package to refuse for a pack with a fault, once", refused == 4 + 4 + 2);
+	TEST_CHECK("XFindNextContent", "gives the game each map of a pack with several", packages == LATER_PACKAGES);
+	TEST_CHECK("XFindNextContent", "and a package to refuse for a pack with a fault, once", refused == TOTAL_REFUSALS);
 	TEST_CHECK("CreateFileA", "a package to refuse has no patch.lvl", !opened);
 	TEST_CHECK("XFindNextContent", "passes over the patch.lvl beside a patch_v3.lvl", nobodys == 0);
 
@@ -446,7 +486,7 @@ static void test_many_packs()
 	char folder[] = "t:\\content\\many 00";
 	HANDLE find = XFindFirstContent("t:\\", 0, &g_content);
 	XFindClose(find);
-	for (int i = 0; i < 40; i++)
+	for (int i = 0; i < EXTRA_PACKAGES; i++)
 	{
 		folder[16] = (char)('0' + i / 10);
 		folder[17] = (char)('0' + i % 10);
@@ -459,7 +499,7 @@ static void test_many_packs()
 			packs++;
 		while (XFindNextContent(find, &g_content));
 	XFindClose(find);
-	TEST_CHECK("XFindNextContent", "gives the game more packs than its list has places", packs == 72);
+	TEST_CHECK("XFindNextContent", "gives the game more packs than its list has places", packs == FINAL_PACKAGES);
 }
 
 int main()

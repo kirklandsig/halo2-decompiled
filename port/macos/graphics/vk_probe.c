@@ -24,34 +24,32 @@ typedef struct
 		triangleFans, vertexAttributeAccessBeyondStride;
 } PortSubset;
 
+#define PROBE_CALLS(X) \
+	X(vkCreateInstance) \
+	X(vkEnumerateInstanceVersion) \
+	X(vkEnumeratePhysicalDevices) \
+	X(vkGetPhysicalDeviceProperties2) \
+	X(vkGetPhysicalDeviceFeatures2) \
+	X(vkEnumerateDeviceExtensionProperties) \
+	X(vkGetPhysicalDeviceFormatProperties) \
+	X(vkGetPhysicalDeviceQueueFamilyProperties) \
+	X(vkGetPhysicalDeviceMemoryProperties)
+
 typedef struct
 {
-	PFN_vkCreateInstance vkCreateInstance;
-	PFN_vkEnumerateInstanceVersion vkEnumerateInstanceVersion;
-	PFN_vkEnumeratePhysicalDevices vkEnumeratePhysicalDevices;
-	PFN_vkGetPhysicalDeviceProperties2 vkGetPhysicalDeviceProperties2;
-	PFN_vkGetPhysicalDeviceFeatures2 vkGetPhysicalDeviceFeatures2;
-	PFN_vkEnumerateDeviceExtensionProperties vkEnumerateDeviceExtensionProperties;
-	PFN_vkGetPhysicalDeviceFormatProperties vkGetPhysicalDeviceFormatProperties;
-	PFN_vkGetPhysicalDeviceQueueFamilyProperties vkGetPhysicalDeviceQueueFamilyProperties;
-	PFN_vkGetPhysicalDeviceMemoryProperties vkGetPhysicalDeviceMemoryProperties;
+#define FIELD(name) PFN_##name name;
+	PROBE_CALLS(FIELD)
+#undef FIELD
 } Vulkan;
 
 /* Look up the probe's Vulkan calls in the library named on the command line. */
 static void load_vulkan_calls(void *lib, Vulkan *vk)
 {
-#define LOAD(name) vk->name = (PFN_##name)dlsym(lib, #name)
-	LOAD(vkCreateInstance);
-	LOAD(vkEnumerateInstanceVersion);
-	LOAD(vkEnumeratePhysicalDevices);
-	LOAD(vkGetPhysicalDeviceProperties2);
-	LOAD(vkGetPhysicalDeviceFeatures2);
-	LOAD(vkEnumerateDeviceExtensionProperties);
-	LOAD(vkGetPhysicalDeviceFormatProperties);
-	LOAD(vkGetPhysicalDeviceQueueFamilyProperties);
-	LOAD(vkGetPhysicalDeviceMemoryProperties);
+#define LOAD(name) vk->name = (PFN_##name)dlsym(lib, #name);
+	PROBE_CALLS(LOAD)
 #undef LOAD
 }
+#undef PROBE_CALLS
 
 /* Request a Vulkan 1.1 instance with properties2 and report the library's version and result. */
 static VkResult create_instance(const Vulkan *vk, int portability, VkInstance *instance)
@@ -71,11 +69,11 @@ static VkResult create_instance(const Vulkan *vk, int portability, VkInstance *i
 	return made;
 }
 
-/* Select the first physical device or report that none was found. */
+/* Store the first physical device in *device and return 1. If there is none, print a message and return 0. */
 static int find_first_device(const Vulkan *vk, VkInstance instance, VkPhysicalDevice *device)
 {
-	uint32_t count = 8;
 	VkPhysicalDevice devices[8];
+	uint32_t count = sizeof(devices) / sizeof(devices[0]);
 	vk->vkEnumeratePhysicalDevices(instance, &count, devices);
 	if (!count)
 	{
@@ -176,7 +174,7 @@ static void print_formats(const Vulkan *vk, VkPhysicalDevice device)
 static void print_queue_families(const Vulkan *vk, VkPhysicalDevice device)
 {
 	VkQueueFamilyProperties families[16];
-	uint32_t n = 16;
+	uint32_t n = sizeof(families) / sizeof(families[0]);
 	vk->vkGetPhysicalDeviceQueueFamilyProperties(device, &n, families);
 	printf("queue families %u; family 0 graphics %d compute %d\n", n, !!(families[0].queueFlags & VK_QUEUE_GRAPHICS_BIT),
 		!!(families[0].queueFlags & VK_QUEUE_COMPUTE_BIT));

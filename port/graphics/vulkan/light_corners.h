@@ -87,9 +87,11 @@ PORT_VK_WIDE void port_vk_light_store(struct port_vk_corners const *from, __m128
 	}
 }
 
-/* A draw by places has its x and y on the rasteriser's step already. For
-   three positive w within the depth range one test of the lanes suffices.
-   Leave a cut, the last depth word and a plane on z to the full rule. */
+/* Writes one triangle to out and returns 1 if the fast path can handle it.
+   Returns 0 without writing if the caller must use the full rule.
+   The vertices already have x and y on the rasterizer's grid. One test
+   checks all three positive w values against the depth range. The full
+   rule handles clipping, the last depth word and a depth plane on z. */
 PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, struct port_vk_corners const *from,
 	float *out)
 {

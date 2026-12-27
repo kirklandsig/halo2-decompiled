@@ -1,8 +1,8 @@
 /* Microsoft C++ new and delete for clang. Record addresses returned by
    new so delete stops the program on an unrecorded nonnull address.
-   A direct call to free leaves
-   the address in the table. If allocation or recording fails, new returns
-   null. The game checks for null before running a constructor.
+   A direct call to free leaves the address in the table. If allocation
+   or recording fails, new returns null. The game checks for null before
+   running a constructor.
    Part of msvc_runtime.c. */
 #if defined(__clang__)
 void *port_operator_new(size_t size) __asm__("??2@YAPAXI@Z");
@@ -17,19 +17,27 @@ static unsigned int port_heap_bits;    /* 0 before the first block */
 static size_t port_heap_blocks;        /* occupied slots */
 static volatile int port_heap_lock;
 
-/* Drop the three alignment bits before hashing the address. */
+/* Return the first table slot to search for this address.
+   Drop the three alignment bits before hashing it. */
 static size_t port_heap_home(const void *block, unsigned int bits)
 {
 	return (size_t)(((unsigned int)(size_t)block >> 3) * 2654435761u) >> (32 - bits);
 }
 
-/* Return one only for a new entry. */
-static int port_heap_put(void **table, unsigned int bits, void *block)
+/* Find the slot holding block or the first empty slot on its search path. */
+static size_t port_heap_slot(void *const *table, unsigned int bits, const void *block)
 {
 	size_t mask = ((size_t)1 << bits) - 1;
 	size_t i = port_heap_home(block, bits);
 	while (table[i] && table[i] != block)
 		i = (i + 1) & mask;
+	return i;
+}
+
+/* Return one only for a new entry. */
+static int port_heap_put(void **table, unsigned int bits, void *block)
+{
+	size_t i = port_heap_slot(table, bits, block);
 	if (table[i])
 		return 0;
 	table[i] = block;
@@ -59,17 +67,15 @@ static int port_heap_note(void *block)
 	return 1;
 }
 
-/* The caller holds the lock while the slot number is in use. */
+/* Return the slot that holds block, or -1 if the address is absent.
+   The caller holds the lock while the slot number is in use. */
 static long port_heap_find(const void *block)
 {
-	size_t mask, i;
+	size_t i;
 	if (!port_heap_bits || !block)
 		return -1;
-	mask = ((size_t)1 << port_heap_bits) - 1;
-	for (i = port_heap_home(block, port_heap_bits); port_heap_table[i]; i = (i + 1) & mask)
-		if (port_heap_table[i] == block)
-			return (long)i;
-	return -1;
+	i = port_heap_slot(port_heap_table, port_heap_bits, block);
+	return port_heap_table[i] ? (long)i : -1;
 }
 
 static int port_heap_forget(const void *block)
@@ -109,7 +115,9 @@ static int port_heap_forget(const void *block)
 #define PORT_HEAP_WHOLE(block) ((void *)(block))
 #endif
 
-/* Check ownership without releasing the block. */
+/* Return true if the address is still recorded for operator new.
+   Leave the block and the table unchanged. A direct call to free
+   leaves the address recorded. */
 int port_operator_new_owns(const void *block)
 {
 	int owns;

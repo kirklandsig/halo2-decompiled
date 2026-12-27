@@ -1,6 +1,10 @@
 /* port: a worse link than the host's own, for tests (PORT_ONLINE_LAG,
    online_host.h). Host code, shared by every host (online_host.c).
 
+   Start with port_net_lag_read_frame for a read and port_net_lag_wait
+   for a wait. Both use port_net_lag_take to put incoming datagrams in
+   one list for all sockets, in order of delivery time.
+
    Every datagram is taken from the host's socket as soon as the game
    looks, and kept until its time has come: the delay and a random part of
    the jitter, so a datagram can overtake an earlier one. Some are dropped.
@@ -79,7 +83,8 @@ void port_net_lag_read_settings(void)
 	port_net_lag_unlock();
 }
 
-/* also while something kept under an earlier setting still waits */
+/* Returns 1 if delay, jitter or loss is on or if any datagram is still
+   waiting under an earlier setting. Otherwise returns 0. */
 int port_net_lag_on(void)
 {
 	return __atomic_load_n(&port_net_lag_active, __ATOMIC_ACQUIRE);

@@ -1,6 +1,11 @@
 /* port/graphics/graphics_raster_hidden.c: skip parts of a triangle that
    lie entirely behind pixels already drawn.
 
+   Start with port_raster_coarse_box. It trims one triangle's box for
+   one band. Before the first triangle, port_raster_coarse_serves checks
+   whether the draw allows this shortcut and port_raster_coarse_begin
+   starts the band's depth cache for the draw.
+
    Test the depth buffer in 8 by 8 blocks. If the farthest stored depth
    is nearer than the nearest point on the triangle's plane in a block,
    no pixel there can pass. Trim hidden columns of blocks from both sides

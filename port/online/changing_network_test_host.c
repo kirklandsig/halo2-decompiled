@@ -102,11 +102,14 @@ int CALL cn_tunnel(const char *name)
 	return s;
 }
 
-/* a process that sends length bytes of data (at most 2048) to an address and port from
-   another address, rate a second for milliseconds; with number_at of 0 or
-   more a running number is written there (4 bytes, low first), and the
-   time in microseconds after it. place is where it counts those
-   that went out (cn_sent). The pid */
+/* Starts a sender and returns its process ID, or -1 if fork fails.
+   The sender tries to send rate datagrams per second for milliseconds
+   from the address from to the address to and port. Each datagram
+   contains length bytes of data, at most 2048.
+   If number_at is nonnegative, leave eight bytes there in the data.
+   The sender writes a four-byte sequence number followed by a four-byte
+   time in microseconds, both low byte first. cn_sent(place) gives the
+   number of datagrams the sender successfully sends. */
 int CALL cn_send(const char *from, const char *to, int port, const unsigned char *data, int length,
 	int number_at, int rate, int milliseconds, int place)
 {

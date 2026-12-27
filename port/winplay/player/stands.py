@@ -1,7 +1,8 @@
 """Choose where the unit waits and where it looks while a level script continues.
 
-The way file can specify a place to stand or a point to watch. Some scripts need the unit outside
-a trigger volume. Others wait for a squad to die even when no enemy is visible."""
+Start with stand_for_living() for a script that waits for a squad to die, even when no enemy is visible.
+stand_walk() takes the unit to a place named in the way file. look_there() faces a point named there.
+act_out() handles scripts that require the unit to stay outside a trigger volume."""
 
 import math
 
@@ -10,6 +11,7 @@ from winplay.player.common import (
     LEVEL_FIGHT_AIM, LEVEL_FIGHT_RANGE, LEVEL_LIVING, LEVEL_SLEEP_UNTIL, WAY_AT, WAY_HIGH, WAY_JOIN)
 from winplay.player.pushes import held, reads_for
 from winplay.player.scripts_read import expr_calls
+from winplay.player.volume import horizontal_box_distance
 
 # Look around during a long stand to bring more of the level into view.
 # Initial delay in seconds, interval in seconds and angle per turn in degrees.
@@ -50,8 +52,9 @@ class Stands:
                    for _, number, _, expr, _, chain in threads or [] if script is None or number == script)
 
     def stand_for_living(self, threads, second, r):
-        """With no wait near to go for, a stand for a script that waits for a squad's end, first for one seen at a volume
-        the player has passed."""
+        """Choose a script to stand for when no nearby wait gives the unit a destination.
+        Consider scripts waiting for a squad to die. Prefer one seen waiting at a volume the player has passed.
+        Leave the stand unchanged if no script qualifies."""
         went, found = [v for _, v in self.passed], []
         for script in [t.script for t in threads if self.for_the_living([t])]:
             seen = [v for w in self.waits if w["script"] == script for v in w["volumes"] if v in went]
@@ -99,7 +102,8 @@ class Stands:
             self.nobody_from, self.nobody_for = second, script
 
     def nobody(self, second):
-        """The seconds such a stand has found nobody; 0 in none."""
+        """Return the seconds spent waiting for a squad without contact or other activity.
+        Return zero when the timer is off."""
         return 0.0 if self.nobody_from is None else second - self.nobody_from
 
     # ---- the way file's places to stand at
@@ -260,8 +264,7 @@ class Stands:
             self.walk_to(view, pad, now, second, r, self.out_by_side(r["unit centre"], local),
                          "the level: out of volume %d ({reads}, {left} to its side)" % self.index, least=2)
             return
-        extents = self.extents
-        away = math.hypot(max(0.0, -local[0], local[0] - extents[0]), max(0.0, -local[1], local[1] - extents[1]))
+        away = horizontal_box_distance(local, self.extents)
         if not self.out_there and away > OUT_NEAR:
             self.state = "walk"
             self.act(view, pad, now, second, r)

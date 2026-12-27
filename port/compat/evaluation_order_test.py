@@ -10,9 +10,13 @@ parts conflict when one writes what the other reads or writes.
     python3 port/compat/evaluation_order_test.py            the whole source
     python3 port/compat/evaluation_order_test.py --files src/weapons.cpp
 
-It reads clang's syntax tree of every game file and builds nothing. First come
-a small file of its own with known answers, and two game files read without the
-port's own part (GAME_BUILD), where the order is known to matter. Memory is told
+It reads clang's syntax tree of every game file and builds nothing. Start at
+check_source. For each file, scan uses Reader to record what each function
+reads, writes and calls. In join, Program follows the calls and checks which
+parts of an expression conflict.
+
+The search first checks a small file of its own with known answers and two
+game files where the order matters without the port's own part (GAME_BUILD). Memory is told
 apart by a global's name, a field's name or the type read through a pointer, so
 a conflict can be a false one: those are in KNOWN, each with its reason. The exit
 status is 0 when all files read, the known answers come out and every conflict
@@ -76,6 +80,7 @@ long right_one(long a) { return a + bump(); }
 """
 
 LINE = re.compile(r"^([ |`-]*)([A-Z]\w+|<<<NULL>>>)(?: (0x[0-9a-f]+))?(.*)$")
+LOCATION_BRACKET_LIMIT = 60  # Look for the opening < of a source location only this far into the node text.
 PLACE = re.compile(r"(?:(<scratch space>|<built-in>|[\w./+\-]+?):(\d+):(\d+)|\bcol:(\d+)|<invalid sloc>)")
 QUOTED = re.compile(r"'((?:[^'\\]|\\.)*)'")
 NAMED = re.compile(r"(Var|Function|CXXMethod|ParmVar|EnumConstant|Binding) (0x[0-9a-f]+) '([^']*)' '")
@@ -104,8 +109,8 @@ def read_tree(text):
         if not m:
             continue
         depth, rest, start = len(m[1]) // 2, m[4] or "", None
-        at = rest.find("<")
-        if 0 <= at < 60:
+        at = rest.find("<", 0, LOCATION_BRACKET_LIMIT)
+        if at != -1:
             level = 0
             for end in range(at, len(rest)):
                 level += (rest[end] == "<") - (rest[end] == ">")
@@ -332,7 +337,7 @@ class Reader:
             found.add(self.parts(n, sign, n.kids))
         return True
 
-    def assign_and_add(self, n, found):
+    def compound_assignment(self, n, found):
         self.assign(n, next((q for q in QUOTED.findall(n.rest) if q.endswith("=")), "?="), found, True)
         return True
 
@@ -375,7 +380,7 @@ class Reader:
 
     SPECIAL = {"ImplicitCastExpr": value, "CallExpr": call, "CXXMemberCallExpr": call, "CXXOperatorCallExpr": call,
                "CXXConstructExpr": construct, "CXXTemporaryObjectExpr": construct, "BinaryOperator": two_sides,
-               "CompoundAssignOperator": assign_and_add, "UnaryOperator": one_side, "MemberExpr": member,
+               "CompoundAssignOperator": compound_assignment, "UnaryOperator": one_side, "MemberExpr": member,
                "ArraySubscriptExpr": subscript, "MSAsmStmt": assembly, "VarDecl": variable}
 
     def assign(self, n, sign, found, reads_first):
@@ -621,9 +626,17 @@ def join(results):
     return len(functions), len(pairs), found
 
 
+def format_place(whose, name):
+    """Describe one place that both parts of an expression access."""
+    if whose is None:
+        return name
+    if whose[0] == "local":
+        return "the variable " + whose[1] + name
+    return "what it is given, " + name
+
+
 def shown(places):
-    return ", ".join(sorted("%s%s" % ({"local": "the variable %s" % (p[0] or ("", ""))[1], "given": "what it is given, ",
-                                      "": ""}[p[0][0] if p[0] else ""], p[1]) for p in places)[:4])
+    return ", ".join(sorted(format_place(whose, name) for whose, name in places)[:4])
 
 
 def files_with_every_header(files):
@@ -676,7 +689,9 @@ def finds_what_the_port_answers(command, pool):
 
 
 def check_source(command, pool, files, every_file, list_known):
-    """Reads the game's files and prints new conflicts, or all if asked. A full scan must find every known one."""
+    """Read the game's files and print new conflicts, or all conflicts if asked.
+    Return True if clang reads every file and all conflicts are known.
+    A full scan must also find a conflict in every function in KNOWN."""
     cover = files_with_every_header(files)
     results = list(pool.map(scan, [(command(f), f, f in cover) for f in files], chunksize=4))
     unread = [r[4] for r in results if r[4]]

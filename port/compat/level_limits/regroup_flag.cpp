@@ -4,9 +4,9 @@
 
 #include "../../../src/player_creation.cpp"
 #include "../../../src/data_iterator.cpp"
-#include "../network_limits/limits.h"
+#include "record_pools.h"
 
-enum { PLAYERS = 2, WALKERS = 0, VEHICLES = 1, NOBODY_MOVES = -1000 };
+enum { PLAYERS = 2, WALKERS = 0, VEHICLES = 1, NO_DESTINATION = -1000 };
 
 s_record_pool *g_player_records;
 s_local_player_assignments *g_local_player_assignments;
@@ -43,28 +43,27 @@ void __stdcall player_relocate_on_bsp_switch(long player_index, long, point3f co
 {
 	moved = player_index;
 	walks_to = position->z;
-	drives_to = alternate ? alternate->z : (real)NOBODY_MOVES;
+	drives_to = alternate ? alternate->z : (real)NO_DESTINATION;
 }
 
-/* Moves the second player to the first, with the flags at these heights. */
-static void gathers(real walkers, real vehicles, real other_player)
+/* Records where the game asks the second player to regroup on foot and in a vehicle.
+   If the flag for players on foot is inside solid ground, the game tries the first player's position.
+   If that position is also inside solid ground, the game asks for no move. */
+static void gathers(real walkers, real vehicles, real first_player_height)
 {
 	flags[WALKERS].position.z = walkers;
 	flags[VEHICLES].position.z = vehicles;
-	center_height = other_player;
+	center_height = first_player_height;
 	globals.bsp_switch_trigger_index = 0;
 	globals.bsp_switch_player_index = first_player;
-	walks_to = drives_to = (real)NOBODY_MOVES;
+	walks_to = drives_to = (real)NO_DESTINATION;
 	players_relocate_after_bsp_load();
 }
 
 static void port_test(void)
 {
 	limit_seconds(3);
-	g_player_records = (s_record_pool *)memory_before_a_wall(
-		sizeof(s_record_pool) + sizeof(dword) + PLAYERS * sizeof(s_player_datum));
-	record_pool_initialize_in_place(g_player_records, "players", PLAYERS, sizeof(s_player_datum), 0, NULL);
-	record_pool_activate(g_player_records);
+	g_player_records = new_pool("players", PLAYERS, sizeof(s_player_datum));
 	first_player = record_pool_allocate(g_player_records);
 	long second_player = record_pool_allocate(g_player_records);
 	globals.player_count = PLAYERS;
@@ -84,8 +83,8 @@ static void port_test(void)
 	limit_check(walks_to == 5.0f && drives_to == 3.0f,
 		"with the first flag in the ground one on foot goes to the first player");
 	gathers(1.0f, -2.0f, 5.0f);
-	limit_check(walks_to == 1.25f && drives_to == NOBODY_MOVES, "with the second one in the ground no vehicle moves");
+	limit_check(walks_to == 1.25f && drives_to == NO_DESTINATION, "with the second one in the ground no vehicle moves");
 	gathers(-1.0f, -2.0f, -5.0f);
-	limit_check(walks_to == NOBODY_MOVES && globals.bsp_switch_trigger_index == NONE,
+	limit_check(walks_to == NO_DESTINATION && globals.bsp_switch_trigger_index == NONE,
 		"with no free place nobody moves");
 }
