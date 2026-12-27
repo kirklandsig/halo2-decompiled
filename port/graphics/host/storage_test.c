@@ -66,17 +66,76 @@ static void test_program(void)
 	DWORD modes[PORT_TEXTURE_STAGES] = {0};
 	plan.count = 1;
 	stage->need_sum = stage->need_cd = 1;
-	test_check("a sum needs both products", !port_mix_check_stage(stage));
+	test_check("a sum needs both products", !port_code_stage_valid(stage, PORT_MIX_REGISTERS));
 	stage->need_ab = 1;
 	stage->writes = 1;
 	stage->write[0].source = PORT_PLAN_SUM;
 	stage->write[0].slot = PORT_MIX_REGISTERS;
-	test_check("constants cannot be written", !port_mix_check_stage(stage));
+	test_check("constants cannot be written", !port_code_stage_valid(stage, PORT_MIX_REGISTERS));
+	test_check("the four-pixel compiler has room for the same destination",
+		port_code_stage_valid(stage, PORT_PLAN_SLOTS));
 	stage->write[0].slot = PORT_REG_R0;
+	stage->span[3][3].slot = PORT_PLAN_SLOTS;
+	test_check("a stage input past the last slot is refused", !port_code_stage_valid(stage, PORT_PLAN_SLOTS));
+	stage->span[3][3].slot = 0;
 	port_mix_make(&plan, modes, (unsigned char *)list, sizeof(list), &made, PORT_MIX_LIST);
 	test_check("a valid stage produces a list", made.bytes && list[made.bytes / sizeof(*list) - 1].work == PORT_DO_END);
 	port_mix_make(&plan, modes, (unsigned char *)list, sizeof(*list), &made, PORT_MIX_LIST);
 	test_check("a partial list is discarded", !made.bytes && !made.colours);
+	plan.g_lane = 4;
+	test_check("the final alpha lane must exist", !port_code_final_inputs_valid(&plan));
+	plan.g_lane = 3;
+	plan.final[5].slot = PORT_PLAN_SLOTS;
+	test_check("an unavailable final input needs a known value", !port_code_final_inputs_valid(&plan));
+	plan.final_known[5] = 1;
+	test_check("a known final input needs no slot", port_code_final_inputs_valid(&plan));
+}
+
+/* The first instruction must fit one byte at a time, even at the end of the region. */
+static void test_code_bytes(void)
+{
+	unsigned char const instruction[] = {0x8b, 0x44, 0x24, 0x04};
+	for (unsigned room = 0; room <= sizeof(instruction); room++)
+	{
+		unsigned char bytes[sizeof(instruction) + 1] = {0};
+		struct port_code code = {bytes, bytes + room, 0};
+		port_code_u32_le(&code, 0x0424448bu);
+		test_check("only the available instruction bytes are written in order",
+			code.failed == (room < sizeof(instruction)) && code.at == bytes + room &&
+			!memcmp(bytes, instruction, room) && bytes[room] == 0);
+	}
+}
+
+/* Compare keys after changing one value without changing the number of words. */
+static int key_changed(struct port_mix_key const *original, struct port_pixel_plan const *plan, DWORD const *modes)
+{
+	struct port_mix_key changed;
+	port_mix_key_of(&changed, plan, modes);
+	return original->count == changed.count &&
+		memcmp(original->word, changed.word, original->count * sizeof(original->word[0]));
+}
+
+/* Each section of the key must distinguish programs with different inputs. */
+static void test_program_key(void)
+{
+	static struct port_pixel_plan plan;
+	DWORD modes[PORT_TEXTURE_STAGES] = {1};
+	struct port_mix_key original;
+	plan.count = 1;
+	plan.alike = 1;
+	plan.final_known[5] = 1;
+	port_mix_key_of(&original, &plan, modes);
+	plan.fog_color[0] = 1;
+	test_check("the key includes fog colour", key_changed(&original, &plan, modes));
+	plan.fog_color[0] = 0;
+	plan.alike_value[0][1] = 1;
+	test_check("the key includes uniform texels", key_changed(&original, &plan, modes));
+	plan.alike_value[0][1] = 0;
+	plan.stages[0].span_bias[2][3][0] = 1;
+	test_check("the key includes stage input biases", key_changed(&original, &plan, modes));
+	plan.stages[0].span_bias[2][3][0] = 0;
+	plan.span_final[5][2][0] = 1;
+	test_check("the key includes known final inputs", key_changed(&original, &plan, modes));
 }
 
 static struct port_mix_set program_cache;
@@ -153,6 +212,8 @@ int main(void)
 	test_levels();
 	test_census();
 	test_program();
+	test_code_bytes();
+	test_program_key();
 	test_replacement();
 	test_window_rows();
 	return test_done();

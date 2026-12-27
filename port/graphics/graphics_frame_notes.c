@@ -255,6 +255,7 @@ static void port_frame_notes_waits(struct port_notes *file, unsigned long const 
 				used += (size_t)snprintf(steps + used, sizeof(steps) - used, "%s%s %lu (%lu long, %llu ms)",
 					used ? ", " : "", names[i], asked.waits[i], asked.longer[i],
 					asked.ns[i] / 1000000ull);
+		/* The 20 us threshold applies only to the count. The time includes every measured wait. */
 		PORT_NOTE(file, "time: waits for every queued draw by the step that asked (those of 20 us or more, their time)\t%s\n",
 			used ? steps : "none");
 		{

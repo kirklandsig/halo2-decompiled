@@ -28,6 +28,7 @@
 #include <xmmintrin.h>
 
 #include "graphics_calls_internal.h"
+#include "graphics_shapes.h"
 #include "graphics_target.h"
 #include "graphics_thread_id.h"
 #include "graphics_visibility.h"
@@ -81,7 +82,6 @@ static struct
 };
 
 void const *port_looked_of[PORT_PIECES];
-enum { PORT_CALL_STREAMS = sizeof(port_looked_streams) / sizeof(port_looked_streams[0]) };
 DWORD port_looked_streams[PORT_CALL_STREAMS][3];
 /* the pieces as they were sent last */
 static struct port_looked_at port_looked_sent;
@@ -101,11 +101,14 @@ void const *port_calls_header_of(void const *header)
 	return at < sizeof(port_looked_copy.textures) ? port_looked_textures[at / sizeof(port_looked_copy.textures[0])] : header;
 }
 
+/* As in graphics_streams.c, smaller values cannot point to a buffer header. */
+#define PORT_STREAM_HEADER_MIN 0x10000u
+
 /* a stream's three words: the first names its buffer's header, or nothing the device can read.
    Replace the header's address with the copy's */
 static void port_calls_stream(unsigned stream, DWORD words[3])
 {
-	void const *header = words[0] < 0x10000u ? NULL : (void const *)PORT_LOAD(void const *, words[0]);
+	void const *header = words[0] < PORT_STREAM_HEADER_MIN ? NULL : (void const *)PORT_LOAD(void const *, words[0]);
 	memcpy(port_looked_streams[stream], words, sizeof(port_looked_streams[stream]));
 	port_looked_of[PORT_PIECE_STREAM + stream] = header;
 	if (header)
@@ -178,7 +181,7 @@ static void port_calls_look(void)
 static struct
 {
 	DWORD render[PORT_RENDER_STATE_COUNT];
-	DWORD stage[PORT_TEXTURE_STAGES][32];
+	DWORD stage[PORT_TEXTURE_STAGES][PORT_TEXTURE_STATE_COUNT];
 	D3DVIEWPORT8 viewport;
 } port_calls_states;
 /* the visibility tests ended in calls that may still be queued, a bit each */
@@ -417,7 +420,7 @@ void WINAPI port_game_D3DDevice_SetTextureStageState(DWORD stage, D3DTEXTURESTAG
 	room->stage = stage;
 	room->state = (DWORD)state;
 	room->value = value;
-	if (stage < PORT_TEXTURE_STAGES && (DWORD)state < 32)
+	if (stage < PORT_TEXTURE_STAGES && (DWORD)state < PORT_TEXTURE_STATE_COUNT)
 		port_calls_states.stage[stage][state] = value;
 }
 
@@ -426,7 +429,8 @@ void WINAPI port_game_D3DDevice_GetTextureStageState(DWORD stage, D3DTEXTURESTAG
 	if (!port_calls_away)
 		port_D3DDevice_GetTextureStageState(stage, state, value);
 	else if (value)
-		*value = stage < PORT_TEXTURE_STAGES && (DWORD)state < 32 ? port_calls_states.stage[stage][state] : 0;
+		*value = stage < PORT_TEXTURE_STAGES && (DWORD)state < PORT_TEXTURE_STATE_COUNT ?
+			port_calls_states.stage[stage][state] : 0;
 }
 
 static void port_run_viewport(void const *at)
@@ -612,20 +616,20 @@ void WINAPI port_game_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFOR
 struct port_call_texture
 {
 	DWORD stage;
-	struct D3DBaseTexture *texture_or_palette;
+	void *header;
 };
 
 static void port_run_texture(void const *at)
 {
 	struct port_call_texture const *call = at;
-	port_graphics.textures[call->stage] = port_piece_copy(PORT_PIECE_TEXTURE + call->stage, call->texture_or_palette);
-	port_looked_textures[call->stage] = call->texture_or_palette;
+	port_graphics.textures[call->stage] = port_piece_copy(PORT_PIECE_TEXTURE + call->stage, call->header);
+	port_looked_textures[call->stage] = call->header;
 }
 
 static void port_run_palette(void const *at)
 {
 	struct port_call_texture const *call = at;
-	port_graphics.palettes[call->stage] = port_piece_copy(PORT_PIECE_PALETTE + call->stage, call->texture_or_palette);
+	port_graphics.palettes[call->stage] = port_piece_copy(PORT_PIECE_PALETTE + call->stage, call->header);
 }
 
 /* Sets up a texture or palette change for a stage. Returns 1 if the change
@@ -652,7 +656,7 @@ static int port_game_stage(unsigned first, DWORD stage, void *header, void (*run
 	}
 	room = port_second_call(run, sizeof(*room));
 	room->stage = stage;
-	room->texture_or_palette = header;
+	room->header = header;
 	port_looked_of[first + stage] = header;
 	return 1;
 }

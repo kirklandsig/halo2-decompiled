@@ -13,6 +13,7 @@
 
 #include "test.h"
 #include "globals.h"
+#include "device_push_words.h"
 #include "texture_creation.h"
 #include "bitmap_layout.h"
 #include "surface_resource_pairs.h"
@@ -205,10 +206,10 @@ static void push_buffer_space(void)
 	DWORD *words = (DWORD *)D3D__pDevice;
 	D3DDevice_EndPush((DWORD *)push + 0x2e);
 	/* at the limit, the game asks the device for the space itself */
-	words[0] = words[1] + 0x40 * 4;
+	words[_device_push_current] = words[_device_push_limit] + 0x40 * 4;
 	ok = push_buffer_reserve(&push, 0x7ff);
 	TEST_CHECK("push_buffer_reserve", "0x7ff words past the limit come from D3D::MakeRequestedSpace",
-		ok && push != NULL && (DWORD)push < words[1] && test_writable(push, 0x800 * 4, 2));
+		ok && push != NULL && (DWORD)push < words[_device_push_limit] && test_writable(push, 0x800 * 4, 2));
 	D3DDevice_EndPush((DWORD *)push + 0x7ff);
 	ok = push_buffer_reserve(&push, 0x800);
 	TEST_CHECK("push_buffer_reserve", "0x800 words is refused (null)", !ok && push == NULL);
@@ -272,10 +273,11 @@ static void push_recorder(void)
 		/* the recorder hands out the buffer's start + 0x80 words each
 		   time; without asking, the pointer would be past the last
 		   words written */
-		asked = ok && push != NULL && (DWORD)push == words[0] && (DWORD)push == words[1] + 0x80 * 4;
+		asked = ok && push != NULL && (DWORD)push == words[_device_push_current] &&
+			(DWORD)push == words[_device_push_limit] + 0x80 * 4;
 		if (asked)
 		{
-			push[0] = D3DPUSH_ENCODE(0x1a00, 4);
+			push[0] = D3DPUSH_ENCODE(k_push_four_reals, 4);
 			D3DDevice_EndPush((DWORD *)push + 5);
 		}
 	}

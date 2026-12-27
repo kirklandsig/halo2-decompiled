@@ -73,7 +73,7 @@ int port_vblank_fault_stack(void)
    call every blank is given, however long the frame. The device's own count
    (port_blanks, D3DDevice_Swap's pace) goes on by the clock. */
 static int port_stop_depth;                  /* calls of the device the game is in now */
-static unsigned long port_stop_given;        /* blanks inside these calls since the last present, including those held back */
+static unsigned long port_stop_blanks;       /* blanks inside these calls since the last present, including those held back */
 static struct port_stop_counts port_stop_counted;
 
 /* the sound goes on meanwhile (port/sound/waits.h); the tests of this
@@ -111,13 +111,13 @@ void port_stop_counts_get(struct port_stop_counts *out)
    Allow up to a quarter of a second's worth of blanks during those stops. */
 static int port_stop_blank(long period)
 {
-	unsigned long most = (unsigned long)(PORT_STOP_NANOSECONDS / period), given;
+	unsigned long most = (unsigned long)(PORT_STOP_NANOSECONDS / period), previous_blanks;
 	if (__atomic_load_n(&port_stop_depth, __ATOMIC_RELAXED) <= 0)
 		return 1;
-	given = __atomic_fetch_add(&port_stop_given, 1, __ATOMIC_RELAXED);
-	if (given < most)
+	previous_blanks = __atomic_fetch_add(&port_stop_blanks, 1, __ATOMIC_RELAXED);
+	if (previous_blanks < most)
 		return 1;
-	if (given == most)
+	if (previous_blanks == most)
 		port_stop_counted.stops++;
 	port_stop_counted.held++;
 	return 0;
@@ -632,7 +632,7 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_time_leave();
 	port_graphics.swaps++;
 	/* the next frame's own blanks inside the device's calls */
-	__atomic_store_n(&port_stop_given, 0, __ATOMIC_RELAXED);
+	__atomic_store_n(&port_stop_blanks, 0, __ATOMIC_RELAXED);
 	port_time_frame();
 #ifdef PORT_APP
 	/* (after the frame's times are counted: a pause or a stop can take the

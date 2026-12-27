@@ -48,6 +48,19 @@ static void bitmap_headers(void)
 	test_check("the second bitmap changes precision", port_level_other(0, 0) == 1);
 	second[0xc] = 10;
 	test_check("the same precision needs no other shape", port_level_other(0, 0) == PORT_LEVEL_NONE);
+	/* A 4 by 4 block is already the smallest compressed level. */
+	first[4] = first[6] = 4;
+	first[0xe] = 0;
+	first[0x14] = 2;
+	for (bitmap = 14; bitmap <= 16; bitmap++)
+	{
+		first[0xc] = (BYTE)bitmap;
+		test_check("a single compressed block has no smaller levels",
+			port_level_bitmap(0, 0, &format, &size) == 1 && ((format >> 16) & 15) == 1);
+	}
+	first[0xc] = 11;
+	test_check("an uncompressed bitmap of the same size has smaller levels",
+		port_level_bitmap(0, 0, &format, &size) == 2 && ((format >> 16) & 15) > 1);
 	first[0xc] = 24;
 	test_check("format past the table", !port_level_bitmap(0, 0, &format, &size));
 	first[0xc] = 10;
@@ -116,26 +129,90 @@ static void scheduled_formats(void)
 	struct port_pipe_draw draw = {0};
 	BYTE pixels[4], rows[4];
 	DWORD format;
+	draw.q = &q;
+	port_pipe_ranges_of(&draw);
+	test_check("empty reads and writes have inverted bounds", draw.read_from == (BYTE const *)~(size_t)0 &&
+		draw.write_from == draw.read_from && !draw.read_to && !draw.write_to);
 	q.target.bits = pixels;
 	q.target.format = 6;
 	q.target.swizzled = 1;
 	q.target.pitch = 4;
 	q.target.width = q.target.height = 1;
 	q.rows = rows;
-	draw.q = &q;
 	port_pipe_ranges_of(&draw);
 	format = draw.writes[0].format;
 	q.kind = PORT_QUEUED_SWIZZLE;
 	port_pipe_ranges_of(&draw);
 	test_check("swizzled write matches its row copy", format != 6 && draw.writes[0].format == format &&
 		draw.reads[0].format == format);
+	test_check("copy back reads rows and writes swizzled pixels", draw.read_count == 1 && draw.write_count == 1 &&
+		draw.read_from == rows && draw.read_to == rows + sizeof(rows) && draw.reads[0].banded &&
+		draw.write_from == pixels && draw.write_to == pixels + sizeof(pixels) && !draw.writes[0].banded);
 	q.kind = PORT_QUEUED_UNSWIZZLE;
 	port_pipe_ranges_of(&draw);
 	test_check("swizzled read matches its row copy", draw.writes[0].format == format && draw.reads[0].format == format);
+	test_check("copy into rows reverses the ranges", draw.read_count == 1 && draw.write_count == 1 &&
+		draw.read_from == pixels && draw.read_to == pixels + sizeof(pixels) && draw.reads[0].banded &&
+		draw.write_from == rows && draw.write_to == rows + sizeof(rows) && !draw.writes[0].banded);
 	q.kind = PORT_QUEUED_DRAW;
 	q.target.swizzled = 0;
 	port_pipe_ranges_of(&draw);
 	test_check("linear format unchanged", draw.writes[0].format == 6);
+}
+
+/* Two triangles in one screen band read separate texture bands. A varying divisor rules out that shortcut. */
+static void source_bands(void)
+{
+	struct port_raster_queued q = {0};
+	struct port_pipe_draw draw = {0};
+	struct port_triangle triangles[2] = {0};
+	struct port_sampler *s = &q.pixel.samplers[0];
+	unsigned const saved = port_pipe_band_count;
+	BYTE pixels[4 * PORT_RASTER_BAND_ROWS];
+	setenv("HALO2_PORT_RASTER_PASSES", "1", 1);
+	port_pipe_band_count = 4;
+	draw.q = &q;
+	draw.y1 = PORT_RASTER_BAND_ROWS;
+	q.triangles = triangles;
+	q.count = 2;
+	q.pixel_on = 1;
+	q.pixel.texture_modes[0] = 1;
+	s->bits = pixels;
+	s->width = s->pitch = 1;
+	s->size = s->height = sizeof(pixels);
+	s->on = s->linear = s->mip_levels = 1;
+	s->address_v = D3DTADDRESS_CLAMP;
+	for (int t = 0; t < 2; t++)
+	{
+		triangles[t].x[1] = triangles[t].y[2] = 8;
+		for (int i = 0; i < 3; i++)
+		{
+			triangles[t].texture[i][0][1] = (float)(2 * t * PORT_RASTER_BAND_ROWS + 4 + i);
+			triangles[t].texture[i][0][3] = 1;
+		}
+	}
+	port_pipe_ranges_of(&draw);
+	test_check("screen band zero reads bands zero and two", draw.reads[0].sourced &&
+		draw.sources[0][0] == ((1u << 0) | (1u << 2)) && !draw.sources[0][1]);
+	triangles[1].texture[2][0][3] = 2;
+	port_pipe_ranges_of(&draw);
+	test_check("an unbounded second triangle invalidates the whole stage", !draw.reads[0].sourced);
+	port_pipe_band_count = saved;
+}
+
+PORT_GFX_CALL(D3DDevice_SetVertexDataColor);
+PORT_GFX_CALL(D3DDevice_SetVertexData4ub);
+
+/* A packed colour and its separate bytes must agree even when a draw rounds down. */
+static void vertex_color(void)
+{
+	int const saved = fegetround();
+	fesetround(FE_DOWNWARD);
+	port_D3DDevice_SetVertexDataColor(9, 0x04010203);
+	port_D3DDevice_SetVertexData4ub(10, 1, 2, 3, 4);
+	fesetround(saved);
+	test_check("packed vertex colour follows the draw's rounding mode",
+		!memcmp(port_graphics.vertex_registers[9], port_graphics.vertex_registers[10], 4 * sizeof(float)));
 }
 
 /* At half a byte the dot mapping rounds up and the alpha test rounds to even. */
@@ -194,6 +271,8 @@ int main(void)
 	/* 68 ramps need more than three doublings. Only eight need none. */
 	test_check("first and final ramp doublings", counts.first_doubled == 68 && counts.last_doubled == 110);
 	scheduled_formats();
+	source_bands();
+	vertex_color();
 	channel_rounding();
 	texture_levels();
 	test_check("no report yet", empty_row(0, D3DTSS_ADDRESSU));

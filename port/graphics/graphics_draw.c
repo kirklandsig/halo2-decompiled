@@ -223,10 +223,16 @@ void WINAPI port_D3DDevice_SetVertexData4f(int index, float a, float b, float c,
 	port_vertex_data(index, a, b, c, d);
 }
 
+/* Divide under the draw's current rounding mode. The texel table uses the mode at startup. */
+static inline __attribute__((always_inline)) void port_vertex_bytes(int index, BYTE a, BYTE b, BYTE c, BYTE d)
+{
+	port_vertex_data(index, (float)a / 255.0f, (float)b / 255.0f, (float)c / 255.0f, (float)d / 255.0f);
+}
+
 PORT_GFX_CALL(D3DDevice_SetVertexData4ub);
 void WINAPI port_D3DDevice_SetVertexData4ub(int index, BYTE a, BYTE b, BYTE c, BYTE d)
 {
-	port_vertex_data(index, (float)a / 255.0f, (float)b / 255.0f, (float)c / 255.0f, (float)d / 255.0f);
+	port_vertex_bytes(index, a, b, c, d);
 }
 
 /* a colour word: red, green, blue and alpha (the word has alpha in its
@@ -234,6 +240,5 @@ void WINAPI port_D3DDevice_SetVertexData4ub(int index, BYTE a, BYTE b, BYTE c, B
 PORT_GFX_CALL(D3DDevice_SetVertexDataColor);
 void WINAPI port_D3DDevice_SetVertexDataColor(int index, D3DCOLOR color)
 {
-	port_vertex_data(index, (float)((color >> 16) & 0xff) / 255.0f, (float)((color >> 8) & 0xff) / 255.0f,
-		(float)(color & 0xff) / 255.0f, (float)(color >> 24) / 255.0f);
+	port_vertex_bytes(index, (BYTE)(color >> 16), (BYTE)(color >> 8), (BYTE)color, (BYTE)(color >> 24));
 }
