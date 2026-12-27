@@ -107,7 +107,9 @@ def steps_on_narrow_floors():
                              ((125.0, 6.0, 69.4), east, True), ((125.0, 5.4, 69.4), north, True),
                              ((140.3, 3.0, 64.5), east, False), ((140.3, 3.0, 64.5), north, True),
                              ((138.0, 1.2, 64.0), -north, False), ((138.0, 1.2, 64.0), east, True),
-                             ((130.0, 1.0, 64.5), north, True)):
+                             ((130.0, 1.0, 64.5), north, True), ((136.85, 6.28, 66.7), math.radians(60.0), False),
+                             ((138.2, 5.0, 66.0), -north, False), ((138.3, 4.7, 66.0), east, True),
+                             ((138.3, 6.2, 66.5), east, True)):
         assert d.footing(place, way, 0.8) == good, (place, way)
 
 

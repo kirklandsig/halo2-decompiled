@@ -96,13 +96,18 @@ of the same meaning in the part's file.
 **The shield.** Under 0.45 of it the unit goes back along the places it came by,
 to the latest where its shield was full, or to a place of `COVER` known to be
 out of sight, and stands until it is full. If it is still hit there it goes on
-to an older of those places. Some stretches are run instead, with no fight and
-no way back (`RUSH`): open ground where standing costs more than going on.
+to an older of those places. A lift or a fall ends the list of them, for there is
+no way back up. Some stretches are run instead, with no fight and no way back
+(`RUSH`): open ground where standing costs more than going on. On such a run
+each push of the stick takes over from the last one while that is still held,
+and the view does not turn first, so the unit never stands still between two
+looks at the game.
 
 **After the game restores a checkpoint** the driver takes up the goals again
 from that tick. It normally waits up to 600 ticks for a full shield. On a repeat
 restore it waits at least 300 ticks and turns toward the last hit if it knows
 where that came from. A shield below 0.7 during the wait ends it and cancels the turn.
+A unit that runs for it does not wait if it has 0.6 of its shield.
 
 After two repeat restores in a row that each lost fewer than 400 ticks, `early`
 drops the minimum wait. The unit can fight an enemy that sees it from 14 away
@@ -140,16 +145,21 @@ fires while it walks (`moving`). The move stick has the same dead zone on each a
 energy weapon. The game's own definition of each weapon tells it whether that is a
 blade, and whether it fires once a pull of the trigger and how soon again (`make_of`).
 Such a weapon is pulled as fast as it fires; any other is held. A dry one is changed for
-the other, and so is a blade. From the third to the seventh level the driver looks for a
+the other. A blade is carried and drawn only when nothing else is left to fire, and it
+strikes by the blow's button: the trigger's blow is a leap, which can end over an edge.
+From the third to the seventh level the driver looks for a
 weapon when both are dry, or in a lull when the spare is dry and the one in hand has 60
-rounds or fewer. It looks on the same floor within 7 and checks how much ammunition is
+rounds or fewer. A lull has no enemy within 9 on the same floor, for that one may be chasing
+the unit. It looks on the same floor within 7 and checks how much ammunition is
 left (`WORTH`). `ARMS` gives routes to weapons the level keeps; after two trips in vain
 to one the driver leaves it alone unless both weapons are dry. The driver holds fire
 with a weapon that bursts until the view is on the target and the target is at least 2
-away. With nothing left the unit runs on or goes in for blows.
+away. With nothing left the unit runs on or goes in for blows. While nobody is near it
+loads a magazine that is less than half full, for the game itself loads an empty one only,
+in the middle of a fight.
 
 **A weapon in each hand.** From the third to the seventh level an unhurt unit whose left
-hand is free takes a second weapon that lies within 3, if the game lets both be held
+hand is free takes a second weapon that lies within 3 in such a lull, if the game lets both be held
 together and both fire the same way for a pull of the trigger (`both_hands.py`). It then
 pulls both triggers together. The left trigger throws no grenade meanwhile, and a blow
 would drop the left weapon, so the unit fires at an enemy at arm's length too and strikes
@@ -182,7 +192,7 @@ the run. The ones a person may want:
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `resume` | none | the goal before which a kept save stands, by its number or its name (`cut7`), or a level's first goal to begin it by the level list: 1079 the fourth, 2003 the fifth, 3003 the sixth, 4013 the seventh, and for the later ones the first goal in `levels/later.py`'s lists (5008 the eighth) |
+| `resume` | none | the goal before which a kept save stands, by its number or its name (`cut7`), or a level's first goal to begin it by the level list: 27 the third, 1079 the fourth, 2003 the fifth, 3003 the sixth, 4013 the seventh, and for the later ones the first goal in `levels/later.py`'s lists (5008 the eighth) |
 | `menus` | set by `run.py` | the way through the menus and the difficulty: `new:easy`, `saved`, `levels:easy` |
 | `players` | 2 | how many play the campaign on one copy (`split-campaign`); 3 and 4 set `HALO2_PORT_CAMPAIGN_PLAYERS` |
 | `skip`, `level2` | 1, 1 | the closing scenes, and with `menus` the first and the third level's opening ones, skipped with the A button; the second level's tests, lift and volume 3 done by the driver |

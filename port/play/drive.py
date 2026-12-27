@@ -188,10 +188,10 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         elif tick is None:
             return
         elif "play" not in s:
-            if self.o["resume"] != -1:
-                self.begin_from_save(seconds, tick, prev_tick, count, reads, pos)
-            else:
+            if self.through_opening():
                 self.begin_after_scene(seconds, tick, prev_tick, count, reads)
+            else:
+                self.begin_from_save(seconds, tick, prev_tick, count, reads, pos)
         else:
             s["facing"] = fw
             self.play(seconds, tick, reads, scripts, pos, fw)

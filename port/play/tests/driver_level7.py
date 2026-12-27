@@ -124,13 +124,17 @@ def passage_is_held():
 
 @check
 def lift_in_the_shaft():
-    """Before it, onto the middle of its plate, and off below."""
+    """Before it, onto the middle of its plate, and off below. From the plate's side back to its middle every 40 ticks, and
+    at once after the level was set back."""
     w = Waits("lift7")
     pushed = []
     w.d.push = lambda pos, fw, to, *_: pushed.append(to)
     assert w.stands("lift7", (0.2, 93.0, 52.0), 800)
     assert w.wait("lift7", ON_LIFT, 900) and w.rested.pop() and not w.stood + w.passed + pushed
-    assert w.wait("lift7", (4.0, 83.0, 40.0), 950) and pushed.pop()[0] == 0.0 and not w.stood + w.passed
+    for tick, pushes in ((950, True), (970, False), (990, True), (700, True)):
+        assert w.wait("lift7", (4.0, 83.0, 40.0), tick) and bool(pushed) == pushes and not w.stood + w.passed, tick
+        assert not pushes or pushed.pop()[0] == 0.0, tick
+        w.rested.clear()
     assert w.passes("lift7", (0.5, 83.0, 22.0), 990) and not pushed and not w.wait(4018, ON_LIFT, 990)
     assert [w.d.in_shaft(q) for q in ((0.0, 83.0, 40.0), (-7.0, 82.0, 22.0), (-9.7, 82.0, 22.0),
                                       (0.0, 91.0, 52.0))] == [True, True, False, False]
@@ -143,6 +147,22 @@ def drop_behind_the_core():
     assert w.stands("fall7", (0.1, 13.1, 25.0)) and w.place == levels.WAYS["fall7"][-1]
     assert w.wait("fall7", (0.1, 14.6, 25.0), 210) and w.d.s["pending"]["why"] == "drop"
     assert w.passes("fall7", (0.1, 15.5, 14.8), 250)
+
+
+def off_the_lift_s_lip():
+    """While the lift goes, a jump off the lip round its plate, before anything else and not broken off. None from the middle,
+    none while the plate stands at the top or at the shaft's foot, none on another goal."""
+    d, jumps = Waits("lift7").d, []
+    d.push = lambda pos, fw, to, *_, jump=False: jumps.append((to[0], jump)) or d.s.update(pending={"t0": 900, "n": 16})
+    for goal, pos, made in (("lift7", (3.7, 81.1, 30.1), True), ("lift7", (0.0, 86.5, 30.1), True),
+                            ("lift7", (2.0, 83.0, 30.4), False), ("lift7", (3.7, 81.1, 51.5), False),
+                            ("lift7", (3.7, 81.1, 21.7), False), (4018, (3.7, 81.1, 30.1), False)):
+        assert d.off_the_lip(900, pos, 0.0, goal) == made == bool(jumps), (goal, pos)
+        if made:
+            assert jumps.pop() == (0.0, True) and d.in_a_jump(910)
+    d.s.update(max_tick=1000, restored={"tick": 990, "n": 3}, vitality=Vitality(1, 1, 1.0, 0.5))
+    d.play(9.0, 1010, {watches.VOLUMES: level7.VOLUMES}, None, (3.7, 81.1, 30.1), (0.0, 1.0, 0.0))
+    assert jumps == [(0.0, True)], "before the stand after a set back"
 
 
 @check

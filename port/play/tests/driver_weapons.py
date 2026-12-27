@@ -5,6 +5,7 @@ import math
 import struct
 
 from driver import objects, watches, weapons
+from driver.enemies import Actor
 from driver.levels import level3
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, check, fighter, framed, in_world, load_drive
@@ -130,12 +131,17 @@ def what_a_weapon_is():
 
 
 @check
-def blade_is_put_away():
+def blade_by_need():
     """With a blade in the hand the other weapon, if that has more than two rounds left; not while the blade is at work.
-    A blade counts as empty in the hand and out of it."""
+    The blade into the hand once the other is dry, but not on the later levels, nor beside one just taken that has not
+    shown its rounds yet. A blade counts as empty in the hand and out of it."""
     there = LyingAbout()
-    for held, spare, cutting, away in ((0, 40, 0, True), (0, 0, 0, False), (0, 40, 990, False), (1, 40, 0, False)):
+    for held, spare, cutting, away, more in (
+            (0, 40, 0, True, {}), (0, 0, 0, False, {}), (0, 40, 990, False, {}), (1, 40, 0, False, {}), (1, 1, 0, False, {}),
+            (1, 0, 0, True, {}), (1, 0, 0, False, {"later": 112}), (1, 0, 0, False, {"swapped": 900}),
+            (1, 0, 0, False, {"fresh": 0xe1000004}), (1, 40, 0, False, {"fresh": 0xe1000004})):
         d, sent, _ = fighter([])
+        d.s.update(more)
         d.memory, reads = there.memory, dict(there.reads, **{watches.HELD: 0xff00 + held})
         for i, (handle, both, kind) in enumerate(((0xe1000003, 0, 0xab0002), (0xe1000004, spare, 0xab0003))):
             reads.update(zip(watches.weapon_specs(i), (handle, both, as_read(0.0))))
@@ -145,6 +151,47 @@ def blade_is_put_away():
         assert d.s["blades"] == [0xe1000003] and d.single() == bool(held), d.s
         assert d.s["rounds"] == ((spare, 0) if held else (0, spare)), d.s["rounds"]
         assert sent == ["+0 " + weapons.OTHER_WEAPON] * away, (held, spare, cutting, sent)
+        assert ("fresh" in d.s) == ("fresh" in more and not spare), (spare, more)
+
+
+@check
+def loaded_in_a_lull():
+    """The weapon in hand, of 36 rounds a magazine, is loaded once it has fewer than 18 in it, rounds left and nobody near;
+    once in 150 ticks. Not a full one or one with nothing left, after a hit, in a run, on a trip to another weapon, at a
+    vehicle, or on the later levels."""
+    there, near = LyingAbout(), Actor(3, 60, 3, (6.0, 0.0, 0.0), 0, 2.0)
+    for left, loaded, more, presses in (
+            (90, 17, {}, 1), (90, 0, {}, 1), (90, 18, {}, 0), (0, 5, {}, 0), (90, 5, {"actors": [near]}, 0),
+            (90, 5, {"hit_at": 950}, 0), (90, 5, {"rush": 990}, 0), (90, 5, {"take": {"t0": 990}}, 0),
+            (90, 5, {"board": {}}, 0), (90, 5, {"later": 112}, 0), (90, 5, {"loads_at": 900}, 0), (90, 5, {"loads_at": 5000}, 1)):
+        d, sent, _ = fighter([])
+        d.s.update(more)
+        d.memory, reads = there.memory, dict(there.reads, **{watches.HELD: 0xff01})
+        reads.update(zip(watches.weapon_specs(1), (0xe1000003, left | loaded << 16, as_read(0.0))))
+        reads.update(zip(watches.magazine_specs(1), (0xab0000, 1, 36)))
+        for tick in (1000, 1007):
+            d.load_in_a_lull(tick, reads, ORIGIN)
+        assert sent == ["+0 " + weapons.LOAD] * presses, (left, loaded, more, sent)
+    d, asked = fighter([])[0], []
+    d.s.update(play=0.0, passed=[], max_tick=1000, moved_once=True, start_facing_settled=True, fixed=None)
+    d.load_in_a_lull = lambda tick, *_: asked.append(tick)
+    d.play(9.0, 1004, {}, None, ORIGIN, AHEAD)
+    assert asked == [1004], "asked at every sample of the play"
+
+
+@check
+def blade_strikes_by_the_button():
+    """With a blade in the hand an enemy at arm's length gets a blow, and nobody farther off a pull of the trigger, neither
+    in a fight nor on the way."""
+    for away, blow in ((1.0, True), (3.0, False)):
+        foe = Actor(3, 60, 3, (away, 0.0, 0.0), 2, 2.0)
+        d, _, _ = fighter([foe])
+        d.s.update(rounds=(0, 1), weapon=5, blades=[5])
+        lines = [line for _, line in d.hands({"at_it": 0, "blows": 0, "bursts": 0}, 1000, ORIGIN, away, foe, True, True, 0)]
+        assert ("press b-button 4t" in lines) == blow and not any("right-trigger" in line for line in lines), (away, lines)
+        assert d.passing_target(1000, ORIGIN, {}) is None
+        d.s.update(rounds=(40, 0), weapon=6)
+        assert d.passing_target(1000, ORIGIN, {}) == foe
 
 
 @check
@@ -213,7 +260,7 @@ def weapons_at_equal_distances():
 def second_weapon_is_changed():
     """With the second weapon dry and few rounds in the first, the dry one is taken into the hand before the action
     button, which changes the weapon in hand. With many rounds left, or a second that has some, nothing; nor with the
-    shield down or just hit."""
+    shield down, just hit, or an enemy near on the same floor."""
     for rounds, takes in (((30, 0), True), ((61, 0), False), ((30, 5), False), ((None, None), False)):
         d, sent, log = near_a_weapon(rounds)
         assert d.take(1000, BESIDE, AHEAD) == takes, rounds
@@ -228,6 +275,9 @@ def second_weapon_is_changed():
             assert sum("y-button" in l for l in sent) == 1, sent
     for hurt in ({"vitality": Vitality(30.0, 70.0, 1.0, 0.4)}, {"hit_at": 900}):
         assert not near_a_weapon((30, 0), **hurt)[0].take(1000, BESIDE, AHEAD), hurt
+    for rounds, up, takes in (((30, 0), 0.0, False), ((30, 0), 3.0, True), ((0, 0), 0.0, True)):
+        d, _, _ = near_a_weapon(rounds, actors=[Actor(3, 60, 3, (BESIDE[0] + 6.0, BESIDE[1], BESIDE[2] + up), 0, 2.0)])
+        assert d.take(1000, BESIDE, AHEAD) == takes, (rounds, up)
 
 
 @check

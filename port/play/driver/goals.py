@@ -43,12 +43,14 @@ class Goals:
         if passive:
             self.count_goal(seconds, tick, reads, pos, goal, volume)
             return
+        self.load_in_a_lull(tick, reads, pos)
         if (self.passed_by_script(seconds, tick, pos, goal)
                 or self.save_asked_for(seconds, tick, pos, goal)
                 or self.shut_in(seconds, tick, pos, goal)
                 or self.off_foot(seconds, tick, reads, pos, fw)
                 or self.in_a_jump(tick)
                 or self.on_top_floor(seconds, tick, reads, pos, fw, goal)
+                or self.off_the_lip(tick, pos, fw, goal)
                 or not s.get("restored") and self.board(tick, reads, pos, fw)
                 or self.in_danger(seconds, tick, pos, fw, goal, volume)
                 or self.restored(seconds, tick, pos)
@@ -151,6 +153,8 @@ class Goals:
         s, foes = self.s, self.foes()
         hit = tick - s.get("hit_at", -10000) <= 100
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)
+        if runs and s.get("vitality"):
+            self.record_trail(pos, s["vitality"].shield)        # (the way back from where the run ends)
         # (a retreat strikes first at one at the unit's side after a recent hit. While the hit is recent
         # the fight has first turn with any within step_away)
         side = self.o["step_away"] if (s.get("fight") or {}).get("on") else 1.5
@@ -311,8 +315,11 @@ class Goals:
         goal = self.goal
         s["passed"].append((goal, tick))
         s["goal"] += 1
-        if "rush" in s and s["goal"] < len(self.goals) and self.goal in levels.FIGHT_FOR:
-            self.log("t%d the run is over: the way to volume %s is fought for" % (tick, self.goal))
+        fought = s["goal"] < len(self.goals) and self.goal in levels.FIGHT_FOR
+        behind = "rush_for" in s and goal in levels.ARMOURED and self.goal not in levels.ARMOURED
+        if "rush" in s and (fought or behind):
+            self.log("t%d the run is over: the way to volume %s is fought for" % (tick, self.goal) if fought else
+                     "t%d the run is over: the strong ones are behind the unit" % tick)
             s.pop("rush")
             s.pop("rush_for", None)
         elif "rush" in s:

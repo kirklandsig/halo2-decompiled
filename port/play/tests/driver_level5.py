@@ -219,6 +219,15 @@ def shelter_of_the_fifth_level():
 
 
 @check
+def run_down_to_the_yard():
+    """The way to volume 23, on which marksmen look down, is run with rounds in hand too, but not with the shield low."""
+    at, box = at4(825.6, 836.1, -14.5), geometry.level_box(at4(826.5, 783.0, -20.0), (6.0, 8.0, 4.0))
+    for shield, begins in ((1.0, True), (0.4, False)):
+        d = on_level5(2023, vitality=Vitality(1, 1, 1.0, shield), actors=[], rounds=(150, 150))
+        assert bool(d.rush(1.0, 8000, at, 2023, box)) == begins, shield
+
+
+@check
 def run_through_the_hall():
     """The hall before volume 29 is run with any shield, for 1,800 ticks, and there is no way back for the shield's
     sake."""

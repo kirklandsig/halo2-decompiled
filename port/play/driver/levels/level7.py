@@ -8,6 +8,7 @@ level7_top.py handles the work at the top of the core's lift. flying.py handles 
 A numeric goal is THOUSAND plus the volume number. WORLD_WAYS uses world heights, as in level 6."""
 from driver.geometry import flat
 from driver.levels.level6 import START, lowered, weapon_way
+from driver.look import LET_GO
 
 NAME = "seventh"
 THOUSAND = 4000
@@ -182,7 +183,9 @@ RUN_DRY = ("lift7", 4018, 4019, 4020, "yard7", 4022)
 # its ramp the unit waits, and is shot at from right there and from the first landing, 1.5 up
 DASH = {4035: (1.2, 0.25), **dict.fromkeys(("ride7", "down7", "core8", 4049, "fall7", 4050, 4051) + UP, (-99.0, 0.0)),
         4068: (2.2, 0.0), 4067: (2.2, 0.0)}
-# and on these nothing is fired in passing: the view would follow the target, the feet follow the view, and there
+# goals before which more enemies come as long as the unit is on its way
+HURRY = (4035,) + UP
+# goals on whose way nothing is fired in passing: the view would follow the target, the feet follow the view, and there
 # is an edge beside the way
 NO_PASSING_SHOTS = ("ride7", "cut7", "down7", 4050, 4051)
 NEAR = {"boss7": 8.0}
@@ -308,11 +311,25 @@ class Level7:
             self.passed(seconds, tick, pos, "the lift is at the shaft's foot")
         elif height > 51.0 and flat(pos, LIFT) > 2.0:
             self.stand_in_tower("lift7", LIFT, seconds, tick, pos, fw, 1.0)
-        elif flat(pos, LIFT) > 2.5 and tick >= s.get("back7", 0):
-            s["back7"] = tick + 40          # (a fight's steps have taken it to the plate's side)
+        elif flat(pos, LIFT) > 2.5 and not 0 <= tick - s.get("back7", -1000) < 40:
+            s["back7"] = tick               # (a fight's steps have taken it to the plate's side)
             self.push(pos, fw, tuple(self.unframe(LIFT[:2])) + (pos[2],), 12, tick, "away")
         else:
             self.rest(fw, tick)
+
+    def off_the_lip(self, tick, pos, fw, goal):
+        """The shaft's lift has a lip round its plate, 0.3 lower and with nothing beside it. A unit that fights or heals
+        there drops off sooner or later, and a walk slides along the step. So before all that a jump toward the plate's
+        middle. True where it makes one."""
+        if goal != "lift7":
+            return False
+        x, y, z = self.frame(pos)
+        if not self.plated(x, y) or not 23.0 < z + START[2] < 51.0 or self.tower_footing(pos):
+            return False
+        self.send(LET_GO)
+        self.push(pos, fw, tuple(self.unframe(LIFT[:2])) + (pos[2],), 16, tick, "away", jump=True)
+        self.s["pending"]["jump"] = True    # (allowed to end before anything else, as every jump that has begun)
+        return True
 
     def in_yard(self, seconds, tick, pos, fw):
         """Wait through the hall's waves until the south door is free and the shield has recovered.
@@ -457,13 +474,18 @@ class Level7:
         self.s.pop("retreat", None)
         self.s["trail"], self.s["trail_healed"] = [], []
 
+    @staticmethod
+    def plated(x, y):
+        """Whether a place in the level's frame is over the plate of the shaft's lift, its lip included."""
+        return abs(x) <= 5.6 and 77.0 <= y <= 86.9
+
     def plate(self, tick, pos):
         """Discard the retreat trail when the unit boards the shaft's lift or drops to the hall floor.
         The lift moves with or without the unit. The hall floor lies 2.0 below the ledge.
         In either case the old route no longer leads back.
         Record the lift and floor states in s["plate7"] and s["floor7"]."""
         s, at = self.s, self.frame(pos)
-        on = self.goal == "lift7" and abs(at[0]) <= 5.6 and 77.0 <= at[1] <= 86.9
+        on = self.goal == "lift7" and self.plated(*at[:2])
         if on and not s.get("plate7"):
             self.log("t%d on the lift at %s: the trail before it dropped" % (tick, self.where(pos)))
             self.drop_trail()

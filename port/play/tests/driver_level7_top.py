@@ -212,28 +212,22 @@ def crew_is_awaited():
 
 @check
 def blows_at_the_crew():
-    """With the blade whoever stands near on the unit's own level is turned to and struck, once in 30 ticks. No
-    blow at one farther off or on another level, for the blow carries the unit to its mark. A gun is changed for
-    the blade first, and the blade for the gun, if more than two rounds are left, where the blow would carry the
-    unit over an edge."""
+    """With the blade whoever stands at arm's length on the unit's own level is turned to and struck, once in 30 ticks,
+    by the button: never by the trigger, whose blow is a leap. No blow at one farther off or on another level. A gun is
+    changed for the blade first, however many rounds it has, and the blade stays in hand when nobody is near."""
     w, at = Waits("cut7", vitality=Vitality(1, 1, 1.0, 0.5)), (0.0, 0.5, 92.1)
     w.slow_look(looks=1)
     for place in ((1.5, 0.5, 94.6), (3.0, 0.5, 92.1), (1.5, 0.5, 91.3)):
         w.d.s["actors"] = [Actor(7, 68, 4, place, 3, 1.0)]
-        assert not w.d.strike(2000, at, NORTH, True) and not w.looks, place
-    w.d.s["actors"] = [Actor(6, 69, 5, (0.5, 0.5, 94.0), 3, 1.0), Actor(7, 68, 4, (1.5, 0.5, 92.2), 3, 1.0),
-                       Actor(8, 68, 4, (-1.9, 0.5, 92.1), 3, 1.0)]
+        assert not w.d.strike(2000, at, NORTH, True) and not w.looks and w.d.s["cutting"] == 2000, place
+    w.d.s["actors"] = [Actor(6, 69, 5, (0.5, 0.5, 94.0), 3, 1.0), Actor(7, 68, 4, (0.7, 0.5, 92.2), 3, 1.0),
+                       Actor(8, 68, 4, (-0.9, 0.5, 92.1), 3, 1.0)]
     turned = []
     w.d.look_to = lambda place, *_: turned.append(place[:2]) or len(turned) == 1
     for tick, pulls in ((2000, 0), (2004, 1), (2008, 1), (2032, 1), (2036, 2)):
-        assert w.d.strike(tick, at, NORTH, True) and w.presses("right-trigger") == pulls, (tick, w.lines_sent)
-    assert set(turned) == {(1.5, 0.5)} and w.d.s["cutting"] == 2036, turned
+        assert w.d.strike(tick, at, NORTH, True) and w.presses("b-button") == pulls, (tick, w.lines_sent)
+    assert not w.presses("trigger") and set(turned) == {(0.7, 0.5)} and w.d.s["cutting"] == 2036, turned
     assert w.d.strike(2040, at, NORTH, False) and "y-button" in w.lines_sent[-1], w.lines_sent
-    neck, narrow = (0.0, 6.3, 92.1), [Actor(7, 68, 4, (1.3, 6.3, 92.1), 3, 1.0)]
-    for rounds, blade, press in (((0, 80), True, "y-button"), ((80, 0), False, "right-trigger 24t"),
-                                 ((0, 0), True, "right-trigger 6t"), ((0, 0), False, "y-button")):
-        w.d.s.update(actors=narrow, rounds=rounds, swapped=0, struck7=0)
-        assert w.d.strike(3000, neck, NORTH, blade) and press in w.lines_sent[-1], (rounds, blade, w.lines_sent[-1])
     mosts = []
     w.d.look_to = lambda *a: mosts.append(a[-1]) or True
     for what in ("a blow with the blade", "shots"):
@@ -285,7 +279,7 @@ def down_from_the_top_floor():
     w.d.s.update(blades=[0x50003], weapon=0x50003)
     w.d.s["actors"] = [Actor(7, 70, 4, (8.6, 6.0, 93.65), 3, 1.0)]
     w.d.down7(1.0, 1540, w.reads, (8.0, 6.0, 93.65), NORTH)
-    assert w.presses("press right-trigger") == 1 and not w.walked, (w.lines_sent, w.walked)
+    assert w.presses("press b-button") == 1 and not w.walked, (w.lines_sent, w.walked)
     w.d.s.update(actors=[Actor(7, 70, 4, (-8.0, 6.0, 93.65), 3, 1.0)], stand7=level7_top.STANDS[380][0])
     w.d.down7(1.0, 1550, w.reads, (8.0, 6.0, 93.65), NORTH)
     assert w.walked.pop() == "the last stand" and not w.walked

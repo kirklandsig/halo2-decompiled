@@ -157,9 +157,10 @@ ARMS.update(dict.fromkeys((2105, 2076), ((((1023.8, 698.2, -7.17),), (1022.5, 10
 ARMS.update(dict.fromkeys((2089, 2066), ((((1021.8, 664.0, -7.17),), (1021.0, 1024.6, 656.0, 672.0)),)))
 # Run through the yard after volume 23 with both weapons dry or after three retreats.
 # In the hall before volume 29, run to the east wall's niche even with ammunition. The galleries are out of reach.
+# The same on the way to volume 23, which marksmen and the walking platform look down on.
 RUSH_DRY = (2024, 2025, 2039)
 TURNED_BACK = RUSH_DRY
-RUSH = {2024: 60.0, 2025: 60.0, 2039: 60.0, 2041: 32.0, 2029: 45.0}
+RUSH = {2023: 70.0, 2024: 60.0, 2025: 60.0, 2039: 60.0, 2041: 32.0, 2029: 45.0}
 NO_BACK = (2041, 2029, 2032)                # where nobody turns back to rest: it would be through that hall
 # where the unit stands in cover during a wait: the niche's north end, behind its wall's edge and a crate
 SHELTER = {2032: ((986.9, 713.0, -18.37), (987.45, 714.5, -18.37))}

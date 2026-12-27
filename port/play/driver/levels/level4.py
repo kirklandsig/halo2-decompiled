@@ -202,7 +202,9 @@ ARMS = {"waves4": ARMS_YARD, "gate4": ARMS_YARD, 1016: ARMS_YARD,
 RUSH_DRY = (1052, 1053, 1002, 1055, 1056, 1057, 1096, 1058, 1097, 1054, 1061, 1060, 1098, 1084, 1063, 1069,
             1062, 1064, 1065)
 RUSH = dict.fromkeys(RUSH_DRY[1:], 60.0)
-RUSH.update({1052: 24.0, 1065: 110.0})
+# (from 1019 to 1029 marksmen stand round a crossing and in the passage behind it: a unit that stops there to fight loses
+# its shield to one shot)
+RUSH.update({1052: 24.0, 1065: 110.0, 1019: 5.0, 1023: 9.0, 1027: 7.0, 1021: 18.0, 1029: 13.0})
 # and those run for with rounds left too, once turned back three times
 TURNED_BACK = RUSH_DRY[RUSH_DRY.index(1098):]
 # (past this y, getting out of the vehicle starts a run toward volume 65)

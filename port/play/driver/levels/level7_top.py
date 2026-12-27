@@ -23,8 +23,9 @@ DAMAGE_FLAGS, INVULNERABLE = 0x10a, 1 << 7
 # mark, objects 93, 92 and 91. Three blades lie there. The floor itself is one object, 392 until the third cut and 393,
 # let down by 2.5, from then on; it swings by a point far over it
 PARTS, BLADES = {378: 93, 379: 92, 380: 91}, ((10.47, 2.66, 93.65), (-4.58, -6.70, 92.1), (-8.36, 5.46, 93.65))
-STRIKE, ARM = 2.2, 1.05                     # how near an enemy gets a blow with the blade, and a part from its stand
-LUNGE = 0.4                                 # so far past its enemy a blow carries the unit, at times twice as far
+# how near an enemy gets a blow with the blade, and a part from its stand. An enemy's is by the button: the trigger's is a
+# leap at it, which has carried the unit ten across the floor, over the edge
+STRIKE, ARM = 1.0, 1.05
 TOP_FLOOR, HANGS_BY = (392, 393), (0.0, 0.0, 114.8)
 TOP_OBJECTS = tuple(PARTS) + tuple(PARTS.values()) + TOP_FLOOR
 # (ways over it: from the plate to each side, and from side to side)
@@ -307,47 +308,36 @@ class Top:
 
     def blade_carried_and_in_hand(self):
         """Whether the unit carries a blade, and whether that is the weapon in its hand."""
-        blades = self.s.get("blades") or ()
-        return bool(blades), self.s.get("weapon") in blades
+        return bool(self.s.get("blades")), self.blade_in_hand()
 
     def swap(self, tick):
         """The other weapon into the hand, once the last change is over."""
         if tick - self.s.get("swapped", -1000) >= 60:
             self.change_weapon(tick)
 
-    def lunge_ends_well(self, pos, enemy):
-        """Whether there is floor all the way that a blow with the blade carries the unit: to its enemy and on."""
-        far = flat(pos, enemy)
-        on = (far + LUNGE) / max(far, 0.01)
-        return self.floor_to((pos[0] + on * (enemy[0] - pos[0]), pos[1] + on * (enemy[1] - pos[1]), pos[2]), pos)
-
     def strike(self, tick, pos, fw, ready):
         """With a blade the unit turns to the nearest enemy within STRIKE that stands on its own level and strikes.
-        None too far above or below it. The blow carries the unit to its mark, over whatever is between.
-        Where that would end over an edge it fires the other weapon if more than two rounds remain. True while
-        there is an enemy in reach."""
+        The blade stays in hand all the while, for a change of weapon takes 60 ticks. True while there is an enemy to
+        strike."""
         s, near = self.s, self.foes(pos, STRIKE, 0.6)
+        s["cutting"] = tick
         if not near:
             s.pop("strike7", None)
             return False
         a = min(near, key=lambda a: math.dist(a.place, pos))
-        gun = (s.get("rounds") or (0, 0))[1 if ready else 0] or 0           # (what is left in the other weapon)
-        fires = gun > 2 and not self.lunge_ends_well(pos, a.place)
-        if not fires:
-            s["cutting"] = tick             # (the blade stays in hand)
         if "strike7" not in s:
             s["strike7"] = tick
             self.reset_walk()
             self.send(LET_GO)
-        if ready == fires:
-            self.swap(tick)
+        if ready:
+            self.pull_at(a, "a blow with the blade", tick, pos, fw)
         else:
-            self.pull_at(a, "shots" if fires else "a blow with the blade", tick, pos, fw)
+            self.swap(tick)
         return True
 
     def pull_at(self, a, what, tick, pos, fw):
-        """The view turned to an enemy, for a blow the less exactly the nearer it is, and then a pull of the trigger
-        every 30 ticks: a long one for a gun that fires on."""
+        """The view turned to an enemy, for a blow the less exactly the nearer it is, and then, every 30 ticks, the
+        button for a blow, or a pull of the trigger for shots: a long one for a gun that fires on."""
         s, body = self.s, math.degrees(math.atan2(0.35, flat(a.place, pos)))
         most = 14.0 if what == "shots" else min(max(14.0, body), 40.0)
         if self.look_to((a.place[0], a.place[1], a.place[2] + 0.45), pos, fw, tick, most) or \
@@ -357,7 +347,8 @@ class Top:
         self.log("t%d %s (%d) at actor %d, %.1f away, its body and shield %s; the unit's shield %.2f" % (
             tick, what, s["strikes"], a.record, math.dist(a.place, pos), "%.2f" % a.left if a.left is not None else "-",
             self.shield_now()))
-        self.send(["+0 press right-trigger %dt" % (24 if what == "shots" and not self.single() else 6)])
+        self.send(["+0 press right-trigger %dt" % (6 if self.single() else 24) if what == "shots" else
+                   "+0 press b-button 4t"])
 
     def clears_landing(self, tick, pos, fw):
         """Stop and shoot nearby enemies on the landing under the core before they push the unit off.

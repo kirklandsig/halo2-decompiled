@@ -42,6 +42,31 @@ def walks_go_where_they_are_aimed():
 
 
 @check
+def pushes_of_a_run():
+    """In a run the next push takes over while the last one is still on, so that the unit does not stand between two; on
+    a calm walk it waits until the last one has ended, and on the way to a goal of HURRY no longer than that. A jump is
+    allowed to end in all of them. A run goes on sideways where a calm walk turns the view first."""
+    way = [(0.0, 0.0, 0.0), (20.0, 0.0, 0.0)]
+    for runs, jumped, again in ((True, False, 12), (False, False, 24), (True, True, 30), (False, True, 24)):
+        d, sent, _ = on_way(way, known_point=1, **({"rush": 1000} if runs else {}))
+        d.s["known_fails"] = int(jumped)
+        d.approach(9, FAR_BOX, ORIGIN, AHEAD, 1000, 1.0)
+        n, first = d.s["pending"]["n"], len(sent)
+        assert bool(jumps(sent)) == jumped and ("+0 drop" in sent) == runs, (runs, jumped, sent)
+        next_at = next(t for t in range(1001, 1100) if d.approach(9, FAR_BOX, (0.8, 0.0, 0.0), AHEAD, t, 1.0) or
+                       len(sent) > first) - 1000
+        assert next_at == again and (next_at < n) == (runs and not jumped), (runs, jumped, n, next_at)
+    for goal, wait in ((4035, 0), (4032, 10)):
+        d, _, _ = on_way(way, level=7)
+        d.s["goal"] = d.goals.index(goal)
+        assert d.push_lasts({"n": 20, "why": "hint"}) == 20 + wait, goal
+    for runs in (True, False):
+        d, sent, _ = on_way(way, known_point=1, level=4, **({"rush": 1000} if runs else {}))
+        d.approach(9, FAR_BOX, ORIGIN, (0.0, 1.0, 0.0), 1000, 1.0)
+        assert ("pending" in d.s) == runs and any("stick right" in l and not l.endswith(" 0 0") for l in sent) != runs, sent
+
+
+@check
 def run_up_is_come_to_exactly():
     """A jump's run-up counts as reached within 0.15, after eight short pushes within 0.45 like any other place."""
     for i, aims, near in ((0, 0, 0.45), (1, 0, 0.15), (2, 0, 0.45), (3, 0, 0.45), (1, 8, 0.45)):
@@ -133,6 +158,12 @@ def way_over_an_edge():
         d, sent, log = before_a_drop(y, from_z)
         d.approach(9, FAR_BOX, (0.0, 0.7, z), AHEAD, 1000, 1.0)
         assert (d.s.get("drops") == 1 and d.s["known_point"] == 1 and "slowly on to the edge" in log[-1]) == on, (d.s, log)
+    # (an edge that slopes: 0.3 lower the unit falls while its height changes, and stands once that stays the same)
+    for heights, pushes in (((-0.3, -0.5, -0.8), 0), ((-0.3, -0.3, -0.3), 1)):
+        d, sent, _ = before_a_drop(0.0, 0.0)
+        for n, z in enumerate(heights):
+            d.approach(9, FAR_BOX, (0.0, 0.7, z), AHEAD, 1000 + 6 * n, 1.0)
+        assert d.s.get("drops", 0) == pushes and len(sent) == 2 * pushes, (heights, sent)
         if on:
             assert math.dist(d.s["pending"]["target"][:2], (0.0, 0.9)) < 0.001, d.s["pending"]
             assert sent[-2:] == ["+0 stick left -0.500 0.000", "+8t stick left 0 0"], sent

@@ -13,6 +13,9 @@ from driver.walk import push_ticks
 from driver.watches import number
 
 OTHER_WEAPON = "press y-button 4t"          # the button that changes the weapon in hand
+LOAD = "press x-button 4t"  # and the one that loads the weapon in hand
+LOAD_UNDER, LOAD_AGAIN = 0.5, 150           # done under this share of a full magazine; ticks to the next try
+BLADE_FOR = 2               # a blade stays in hand beside a gun with so few rounds
 # rounds in both weapons at which the unit goes to those the level keeps, where the goal says no more
 ARMS_UNDER = 200
 TAKE_UNDER = 60             # and in one, the other dry, at which it goes to one that lies about
@@ -38,6 +41,8 @@ class Weapons:
         s["blades"] = [weapon for weapon, make in makes.items() if make and not make.fires]
         s["rounds"], s["weapon"] = self.rounds_now(reads, (s["blades"] or (None,))[0]), watches.weapon_held(reads)
         s["in_hand"] = makes.get(s["weapon"])
+        if s["rounds"][0] and s.get("fresh") == s["weapon"]:
+            s.pop("fresh")                  # (its rounds can be read: from now on 0 means none)
         self.left_hand(tick, reads, makes)
         if s["weapon"] is not None and s["weapon"] != s.get("weapon_said"):
             slot = reads[watches.HELD] & 0xff
@@ -48,7 +53,7 @@ class Weapons:
                 "a blade" if s["weapon"] in s["blades"] else "it fires from a charge" if s["energy"] else
                 "it has a magazine", ", a shot a pull, every %d ticks" % self.pull_ticks()[0] if self.single() else "",
                 "-" if spent is None else "%.2f" % spent)))
-        self.blade_away(tick)
+        self.blade_by_need(tick)
         held = reads.get(watches.GRENADES)
         s["grenades"] = tuple(b if b < 128 else 0
                               for b in struct.pack("<H", held & 0xffff)) if isinstance(held, int) else None
@@ -85,11 +90,16 @@ class Weapons:
                 got[handle] = self.make_of(kind, table)
         return got
 
-    def blade_away(self, tick):
-        """With a blade in the hand the other weapon, wherever that has more than two rounds left."""
+    def blade_in_hand(self):
+        """Whether a blade is in the hand. Its trigger is let be: that blow is a leap, over any edge."""
+        return self.s.get("weapon") in (self.s.get("blades") or ())
+
+    def blade_by_need(self, tick):
+        """A blade goes out of the hand wherever the other weapon has more than BLADE_FOR rounds, and into it once there is
+        nothing left to fire; the latter not on the later levels, where port/winplay's rules see to the weapons."""
         s, (_, other) = self.s, self.s["rounds"]
-        if s["weapon"] in s["blades"] and (other or 0) > 2 and not s.get("take") and \
-                not s.get("seat") and \
+        change = (other or 0) > BLADE_FOR if self.blade_in_hand() else s["blades"] and self.dry() and not s.get("later")
+        if change and not s.get("take") and not s.get("seat") and \
                 not 0 <= tick - s.get("cutting", -1000) < 60 and not 0 <= tick - s.get("swapped", -1000) < 150:
             self.change_weapon(tick)
 
@@ -98,6 +108,24 @@ class Weapons:
         undone."""
         self.s["swapped"] = tick
         self.send(["+0 " + OTHER_WEAPON])
+
+    def load_in_a_lull(self, tick, reads, pos):
+        """Loads the weapon in hand while no enemy is near and the magazine is less than half full: by itself the game
+        loads an empty one only, in the middle of a fight. Not on the later levels, where port/winplay's rules do it."""
+        s, held = self.s, reads.get(watches.HELD)
+        slot = held >> watches.RIGHT & 0xff if isinstance(held, int) else None
+        if slot not in range(4) or s.get("later") or any(k in s for k in ("rush", "board", "unseat")) or \
+                s.get("take") or s.get("seat") or 0 <= tick - s.get("hit_at", -10000) < 60:
+            return
+        both, most = reads.get(watches.weapon_specs(slot).rounds), reads.get(watches.magazine_specs(slot)[2])
+        if not isinstance(both, int) or not isinstance(most, int):
+            return
+        left, loaded = both & 0xffff, both >> 16 & 0xffff
+        if left and loaded < LOAD_UNDER * (most & 0xffff) and self.alone(pos) and \
+                not 0 <= tick - s.get("swapped", -1000) < 60 and not 0 <= tick - s.get("loads_at", -1000) < LOAD_AGAIN:
+            s["loads_at"] = tick
+            self.log("t%d nobody near: the weapon in hand is loaded, with %d in it and %d left" % (tick, loaded, left))
+            self.send(["+0 " + LOAD])
 
     def dry(self):
         """Whether the weapon in hand reads empty and no rounds are known in the other. One just taken may still fire, so
@@ -243,7 +271,10 @@ class Weapons:
                     tick, now + (other or 0), self.where(way[-1]), flat(way[-1], pos)))
                 return self.new_take(tick, way[-1], via=way[:-1], back=s.pop("arms_back", ()), spare=now > (other or 0),
                                      had=now + (other or 0))
-        spare, bursts = self.spare(tick), self.blasts()
+        # (while an enemy is near, which can be one that the unit has just run past, it keeps the rounds it has; not so on
+        # the fifth level's platform, where some always are)
+        spare = self.spare(tick) and (s.get("on_deck") is not None or self.alone(pos))
+        bursts = self.blasts()
         near = [(place, seen) for place, seen in s.get("weapons_lying", []) if seen <= tick and
                 self.can_fetch(place, pos)] if spare or self.dry() else ()
         if not near:

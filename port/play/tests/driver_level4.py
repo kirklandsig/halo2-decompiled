@@ -249,12 +249,19 @@ def runs_of_the_fourth_level():
         d, logs = by_gate(*foes, shield=shield)
         assert bool(d.rush(1.0, 1000, at4(17.0, 17.6, -1.6), 1016, None)) == runs == ("rush" in d.s), \
                 (foes, shield, logs)
+        assert not runs or d.s["rush_for"] >= 900, "it reaches the places behind them"
     # to volume 52 at a run from less than 24 off with both weapons dry, with rounds in hand at a walk
     box52 = level_box(at4(19.0, 263.0, -9.0), (3.0, 3.0, 4.0))
     for rounds, x, runs in (((0, 0), 40.0, True), ((60, 0), 40.0, False), ((0, 0), 60.0, False)):
         d, sent, logs = at_goal(1052, at4(x, 257.0, -8.2), origin=level4.START, start_facing=0.0, rounds=rounds,
                                 vitality=Vitality(30.0, 70.0, 1.0, 1.0))
         assert bool(d.rush(1.0, 1000, at4(x, 257.0, -8.2), 1052, box52)) == runs, (rounds, x, logs)
+    # past the marksmen round the crossing behind volume 20 with rounds in hand too
+    for goal in (1019, 1023, 1027, 1021, 1029):
+        near = level_box(at4(3.0, 0.0, 0.0), (1.0, 1.0, 2.0))
+        d, _, logs = at_goal(goal, at4(0.0, 0.0, 0.0), origin=level4.START, start_facing=0.0, rounds=(60, 60),
+                             vitality=Vitality(30.0, 70.0, 1.0, 1.0))
+        assert d.rush(1.0, 1000, at4(0.0, 0.0, 0.0), goal, near), (goal, logs)
     # in the third structure with rounds left: a run once it was turned back three times before one goal, not before
     for turned, shield, runs in ((3, 0.8, True), (2, 0.8, False), (3, 0.4, False)):
         d, sent, logs = at_goal(1064, at4(-115.0, 927.0, -17.4), origin=level4.START, start_facing=0.0, rounds=(45, 0),

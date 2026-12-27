@@ -138,13 +138,14 @@ def slow_view_is_turned_away():
 
 @check
 def sampling_interval():
-    """Sample more often during a fight or soon after a hit. The run's configured interval is always the
+    """Sample more often during a fight, soon after a hit or while the unit runs for it. The run's configured interval is always the
     shortest allowed, even when it exceeds the usual limit for a fight."""
     drive = load_drive()
     d = drive.Driver(lambda l: None, lambda: "", lambda t: None)
     d.sampler = type("Sampler", (), {"every": 0.5})()
     for state, tick, want in (({}, 100, 1.0), ({"fight": {"on": True}}, 200, 0.5), ({"fight": {}}, 300, 1.0),
-                               ({"hit_at": 290}, 400, 0.5), ({"hit_at": 290}, 500, 1.0), ({}, None, 1.0)):
+                               ({"hit_at": 290}, 400, 0.5), ({"hit_at": 290}, 500, 1.0), ({}, None, 1.0),
+                               ({"rush": 600}, 600, 0.5)):
         d.s.update(state)
         d.sample_rate(tick)
         assert d.sampler.every == want, (state, tick, d.sampler.every)

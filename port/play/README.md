@@ -88,8 +88,8 @@ it, deletes the run's temporary `root` folder and writes no report. For a report
 
 ## How far a player gets today
 
-On easy the driver has reached the end of the seventh level without help, playing the seventh in parts from
-kept saves. The later levels needed test settings or extra rules from [port/winplay](../winplay/README.md).
+On easy the driver has reached the end of the seventh level without help, the seventh in one run from its start.
+The later levels needed test settings or extra rules from [port/winplay](../winplay/README.md).
 [How far each level was played](docs/levels.md#how-far-each-level-was-played) says what each run showed and
 where the driver still gets stuck.
 

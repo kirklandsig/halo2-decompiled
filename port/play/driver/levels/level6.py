@@ -54,8 +54,10 @@ RIM = (13.8, 134.6, 52.1)
 # back into the last room, and to the landing once it is set)
 LOOK_ROUND = FLIGHT[:5] + FLIGHT[:4][::-1] + ((114.6, 0.0, 27.4),)
 # narrow floors with nothing beside them: the box they are in with its lowest height, and the part of it a fight's step
-# may end on (the long ramp, the lane at its foot, and beside the hole west of that)
-NARROW = (((118.6, 137.0, 4.6, 7.6, 66.0), (118.6, 137.0, 5.6, 6.4)),
+# may end on (the long ramp and the first of the corner at its foot, the rest of that corner, which has a hole beside it,
+# the lane from there, and beside the hole's other side)
+NARROW = (((118.6, 137.6, 4.6, 7.6, 66.0), (118.6, 137.6, 5.6, 6.4)),
+          ((136.6, 139.7, 2.6, 5.3, 64.5), (136.6, 139.7, 4.4, 5.1)),
           ((138.9, 141.6, 2.0, 3.9, 63.5), (139.95, 140.6, 2.0, 3.9)),
           ((136.7, 139.6, -0.8, 2.6, 63.5), (136.7, 139.6, 0.85, 1.7)))
 # Walking routes by goal. A fourth field of "jump" marks a landing to jump up to.

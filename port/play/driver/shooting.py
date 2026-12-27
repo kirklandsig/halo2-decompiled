@@ -12,7 +12,7 @@ from driver.levels import level3
 from driver.look import move_stick
 from driver.steps import FRIEND_WAIT
 from driver.view import look_lines
-from driver.weapons import OTHER_WEAPON
+from driver.weapons import BLADE_FOR, OTHER_WEAPON
 
 PULL_UP = 3                 # ticks that the trigger is up between two pulls
 # ticks the trigger is held on after a sample, and at a stretch: a weapon that charges fires as it is let go
@@ -72,7 +72,7 @@ class Shooting:
         and from the push's end on where it will be, soon ticks from now."""
         s, fire = self.s, None              # (the ticks from now the trigger is held from)
         bursts = s.get("bursting") is not None and s["bursting"] == s.get("weapon")
-        no_shot = self.no_shot(f, pos, d, a, bursts)
+        no_shot = self.blade_in_hand() or self.no_shot(f, pos, d, a, bursts)
         self.weigh_harm(f, a)
         # (a blow goes over a small creature, and lets the left hand's weapon fall)
         fires_near = bool((s.get("left") or a.squad == SWARM) and (s.get("rounds") or (0,))[0])
@@ -175,7 +175,7 @@ class Shooting:
         s, (now, other) = self.s, self.s.get("rounds") or (None, None)
         if self.burster(tick):
             s["swapped"] = tick
-        elif now == 0 and other and due(s, "swapped", tick, 60):
+        elif now == 0 and (other or 0) > (BLADE_FOR if self.blade_in_hand() else 0) and due(s, "swapped", tick, 60):
             s["swapped"], f["at_it"] = tick, 0
             self.log("t%d the weapon in hand is dry, another has %d rounds: that one" % (tick, other))
         # (nor back to one whose rounds burst)
@@ -293,7 +293,7 @@ class Shooting:
                 (s.get("pending") or {}).get("careful") or \
                 s.get("retreat") is not None and s.get("retreat_stood") != tick or \
                 0 <= tick - s.get("aligning", -1000) <= ALIGNED or \
-                "rush" in s or s.get("take") or "climb" in s or self.dry():
+                "rush" in s or s.get("take") or "climb" in s or self.dry() or self.blade_in_hand():
             return None
         no_use = (*levels.ARMOURED.get(goal, ()), *(level3.UNDYING_SQUADS if goal in level3.UNDYING else ()))
         foes = [a for a in self.foes(pos, FAR if self.early() else self.o["fight_range"], levels.HIGH.get(goal, 3.0))

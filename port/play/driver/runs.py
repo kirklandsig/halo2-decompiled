@@ -4,8 +4,10 @@ from driver import levels
 from driver.geometry import centre, flat, local
 from driver.levels import level3
 
-RUN_FOR, RUN_FOR_NO_BACK = 900, 1800        # tick limits for ordinary goals and those in NO_BACK
+RUN_FOR, RUN_FOR_NO_BACK = 1200, 1800       # tick limits for ordinary goals and those in NO_BACK
+RUNS_WITH = 0.6                             # the shield that a run needs to begin
 RUN_AGAIN = 100                             # ticks from the end of one to the next
+STRONG_FOR = 900                            # and the limit of one past those whom nothing harms (ARMOURED)
 
 
 class Runs:
@@ -33,7 +35,7 @@ class Runs:
             s.pop("rush_for", None)
             return False
         shield, needed = self.shield_now(), \
-                0.0 if goal in levels.NO_BACK else 0.95 if s.get("retreat") else 0.6
+                0.0 if goal in levels.NO_BACK else 0.95 if s.get("retreat") else RUNS_WITH
         if not there or tick - s.get("rushed", -10000) < RUN_AGAIN or shield < needed:
             return False
         # Give a weapon pickup priority. RUSH_DRY goals require empty weapons except at level four's last volume.
@@ -88,7 +90,7 @@ class Runs:
                abs((x - pos[0]) * uy - (y - pos[1]) * ux) < 1.1
                for x, y, _ in hard):
             return False
-        self.run_for(seconds, tick, pos, "%d of the gate's strong ones near and none in the way" % len(hard), 500)
+        self.run_for(seconds, tick, pos, "%d of the gate's strong ones near and none in the way" % len(hard), STRONG_FOR)
         return True
 
     def turned_back_often(self, seconds, tick, pos, goal):
@@ -96,7 +98,7 @@ class Runs:
         s = self.s
         if goal not in levels.TURNED_BACK or s.get("turned_back", {}).get(goal, 0) < 3 or \
                 tick - s.get("rushed", -10000) < RUN_AGAIN or \
-                self.shield_now() < 0.6:
+                self.shield_now() < RUNS_WITH:
             return False
         s["turned_back"][goal] = 1
         self.run_for(seconds, tick, pos, "turned back three times before volume %d" % goal, RUN_FOR)

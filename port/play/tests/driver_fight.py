@@ -7,7 +7,7 @@ import struct
 
 from driver import fight, geometry, look, shooting, watches
 from driver.enemies import Actor
-from driver.levels import level3
+from driver.levels import level3, level7
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, check, facing, fighter, walk_of
 
@@ -446,6 +446,17 @@ def fight_goes_on_with_one_seen_again():
         assert d.hidden(Actor(0, 60, 3, (1.6, 0.0, 0.25), 0), 1.6, now) == over, (now, hit)
     d.s["blind"] = {0: 5000}
     assert not d.hidden(Actor(0, 60, 3, (3.0, 0.0, 0.25), 0), 3.0, 1300) and d.s["blind"] == {0: 1300}
+
+
+@check
+def one_waited_for_is_not_hidden():
+    """Whom the seventh level's end waits for is fought at arm's length though he has not seen the unit for long; not
+    from farther off, and nobody else."""
+    d, _, _ = fighter([], face=-1)
+    d.s.update(level=7, goal=level7.GOALS.index("boss7"), hit_at=0)
+    for squad, away, over in ((135, 1.0, False), (135, 1.8, True), (136, 1.0, True)):
+        d.s["blind"] = {0: 1000}
+        assert d.hidden(Actor(0, squad, 6, (away, 0.0, 0.25), 0), away, 5000) == over, (squad, away)
 
 
 @check

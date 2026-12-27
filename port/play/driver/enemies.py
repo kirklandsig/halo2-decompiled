@@ -141,9 +141,9 @@ class Enemies:
     def hidden(self, a, d, tick):
         """Whether the enemy a, d away, is one the fight passes over: it has not seen the unit for UNSEEN ticks, for a
         wall between them most often, and is not within step_away; one that near too, once that has been so for 150
-        ticks and nothing has hit the unit."""
+        ticks and nothing has hit the unit. Never one that the script waits for (ONLY) and the unit has gone up to."""
         blind = self.s.setdefault("blind", {})
-        if a.sight is None or a.sight > 0:
+        if a.sight is None or a.sight > 0 or d <= self.o["melee"] and a.squad in levels.ONLY.get(self.goal, ()):
             blind.pop(a.record, None)
             return False
         since = blind.setdefault(a.record, tick)
@@ -155,6 +155,10 @@ class Enemies:
     def calm(self, tick):
         """The shield up and no hit for 150 ticks."""
         return self.shield_now(1.0) >= 0.9 and tick - self.s.get("hit_at", -10000) > 150
+
+    def alone(self, pos):
+        """Whether no enemy is on this floor as near as a fight begins."""
+        return not self.foes(pos, self.o["fight_range"], 1.5)
 
     def ambush(self, pos):
         """Whether the unit is where it fires at enemies that do not see it too, as far as AMBUSH_REACH: in the box the

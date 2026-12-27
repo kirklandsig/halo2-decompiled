@@ -37,12 +37,13 @@ def second_weapon_taken():
 @check
 def second_weapon_left_lying():
     """None that is too far, needs both hands or fires in another way; and none for a unit that is hurt, has nothing in
-    its hand to fire, carries one that needs both hands, holds two, or wants its grenades."""
+    its hand to fire, carries one that needs both hands, holds two, wants its grenades, or has an enemy near."""
     far, both_hands, by_pulls = ((3.5, 0.0, 0.0),) + FITS[1:], FITS[:4] + (1,), FITS[:4] + (3,)
     for weapon, state in ((far, {}), (both_hands, {}), (by_pulls, {}), (FITS, {"in_hand": PULLS}),
                           (FITS, {"hit_at": 900}), (FITS, {"vitality": watches.Vitality(30.0, 70.0, 1.0, 0.4)}),
                           (FITS, {"rounds": (0, 40)}), (FITS, {"in_hand": TWO_HANDED}), (FITS, {"in_hand": None}),
-                          (FITS, {"left": HOLDS}), (FITS, {"on_deck": 500, "bursting": -1}), (FITS, {"later": 112})):
+                          (FITS, {"left": HOLDS}), (FITS, {"on_deck": 500, "bursting": -1}), (FITS, {"later": 112}),
+                          (FITS, {"actors": [ENEMY._replace(place=(8.0, 0.0, 0.0))]})):
         d, sent, _ = with_hands(weapon, **state)
         assert not d.take(1000, ORIGIN, AHEAD) and "+0 press y-button 25t" not in sent, (weapon, state, sent)
     assert with_hands(by_pulls, in_hand=PULLS)[0].take(1000, ORIGIN, AHEAD), "two that are pulled"

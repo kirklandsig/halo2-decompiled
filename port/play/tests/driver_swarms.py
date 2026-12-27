@@ -85,9 +85,13 @@ def grenade_beside_a_swarm():
 
 @check
 def swarm_is_not_hunted():
-    """It comes by itself: nobody goes to look for it, as for another enemy."""
-    d, _, _ = fighter(swarm((6.0, 0.0, 0.0)) + [ENEMY])
+    """It comes by itself: nobody goes to look for it, as for another enemy. A stand with no other enemy left tells of it."""
+    d, _, log = fighter(swarm((6.0, 0.0, 0.0)) + [ENEMY])
     assert d.to_hunt(ORIGIN, 20.0) == [ENEMY]
+    d.s["actors"] = swarm((6.0, 0.0, 0.0))
+    for tick in range(0, 1000, 50):
+        assert not d.hunt_when_healed(0.0, tick, ORIGIN, (1.0, 0.0, 0.0), 20.0)
+    assert any("nobody to go to" in line and "squad swarm" in line for line in log), log
 
 
 @check

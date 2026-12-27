@@ -15,6 +15,7 @@ BACK, FAR_BACK = 4.0, 9.0   # how far back to look first, and on the later level
 MAX_TRAIL_RISE = 1.0        # a higher trail point may be on a ledge the unit fell from
 TRAIL = 120                 # so many of the places the unit walked are kept
 OFF_TRAIL = 1.5             # so far above or below the newest of them, and steeper than a stair, it was lifted or fell
+FALL = 6                    # a fall shows against one of so many: places are noted in the air too
 # ticks a retreat may last, and those of a run with no way back after one that failed
 RETREAT_FOR, RUN_ON_FOR = 900, 500
 HURTS = 0.15                # the loss of body and shield at a retreat's end that sends the unit farther back
@@ -98,7 +99,8 @@ class Retreat:
         trail, full = s.setdefault("trail", []), s.setdefault("trail_healed", [])
         if s.get("retreat"):
             return
-        if trail and abs(pos[2] - trail[-1][2]) > max(OFF_TRAIL, flat(pos, trail[-1])):
+        if trail and abs(pos[2] - trail[-1][2]) > max(OFF_TRAIL, flat(pos, trail[-1])) or \
+                any(p[2] - pos[2] > max(OFF_TRAIL, flat(pos, p)) for p in trail[-FALL:]):
             trail.clear()
             full.clear()
         if not trail or flat(pos, trail[-1]) >= 0.5:
@@ -218,20 +220,25 @@ class Retreat:
 
     def no_use(self, seconds, tick, pos, vitality):
         """Whether the stand at the retreat's end is given up for the way on: after 60 ticks of it still hit by nobody
-        beside the unit, by squads that cannot die, or with the body falling while its bursts do no harm."""
+        beside the unit, by squads that cannot die, or with the body falling while its bursts do no harm. Where the goal
+        is no volume to run to but a fight or a wait, the unit fights on from there instead."""
         s = self.s
         if tick - s.get("retreat_from", tick) < 60 or tick - s.get("hit_at", -10000) > 60 or \
                 self.foes(pos, self.o["step_away"]):
             return False
-        if self.goal in level3.UNDYING and not (s.get("fight") or {}).get("on"):
-            self.log("%.1f s t%d: shield %.2f, still hit at %s by those that cannot die: on" % (
-                seconds, tick, vitality.shield, self.where(pos)))
+        falls = vitality.body <= s.get("stood_body", 0.0) - 0.15 and \
+                tick - (s.get("fight") or {}).get("harm_at", -10000) > 60
+        no_way = falls and not isinstance(self.goal, int)
+        if no_way or self.goal in level3.UNDYING and not (s.get("fight") or {}).get("on"):
+            self.log("%.1f s t%d: shield %.2f, still hit at %s%s" % (
+                seconds, tick, vitality.shield, self.where(pos),
+                ", and nowhere to run to: the fight goes on" if no_way else " by those that cannot die: on"))
             for k in ("retreat", "retreat_stood", "retreat_from", "retreat_back", "retreat_path", "return",
                       "known_point", "known_line"):
                 s.pop(k, None)
             s["run_on"] = tick
             return True
-        if vitality.body <= s.get("stood_body", 0.0) - 0.15 and tick - (s.get("fight") or {}).get("harm_at", -10000) > 60:
+        if falls:
             self.run_for(seconds, tick, pos, "body %.2f, still falling at the retreat's end" % vitality.body, 400)
             return True
         return False

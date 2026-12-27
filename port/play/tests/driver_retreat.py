@@ -7,7 +7,7 @@ import struct
 from driver import levels, watches
 from driver.enemies import Actor
 from driver.geometry import level_box
-from driver.levels import level3, level4
+from driver.levels import level3, level4, level7
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, box_reads, check, fighter, framed, in_world, load_drive
 
@@ -77,6 +77,12 @@ def retreat_after_a_lift():
             d.record_trail((float(x), 0.0, 0.0), 1.0)
         d.record_trail(pos, 1.0)
         assert len(d.s["trail"]) == len(d.s["trail_healed"]) == kept and d.s["trail"][-1] == pos, (name, d.s["trail"])
+    # (seen every few ticks, a fall from a step is itself a row of places; so many up by jumps of 1.0 are no fall)
+    for heights, first in (((0.0, -0.1, -0.8, -1.5, -2.6, -3.3), -2.6), ((0.0, 1.0, 1.0, 2.0, 2.0, 3.0), 0.0)):
+        d, _, _ = fighter([])
+        for n, height in enumerate(heights):
+            d.record_trail((0.55 * n, 0.0, height), 1.0)
+        assert d.s["trail"][0][2] == first and len(d.s["trail"]) == len(d.s["trail_healed"]), (heights, d.s["trail"])
 
 
 @check
@@ -257,6 +263,13 @@ def retreat_that_is_no_use():
         d.s.update(vitality=Vitality(30.0, 70.0, body, 0.0), hit_at=hit)
         assert d.shield(1.2, 1061, ORIGIN, AHEAD) != on == ("a run for it" in " ".join(log)), (body, log)
         assert d.rush(1.3, 1400, ORIGIN, 35, None) == on and not d.rush(1.4, 1470, ORIGIN, 35, None), d.s
+    # (the last fight of the seventh level is no way to anywhere: no run, but the fight again and no turning back)
+    d, log = low_on_shield(35, NEAR_ONE, [ORIGIN], vitality=Vitality(30.0, 70.0, 0.9, 0.0), retreat=950, retreat_path=[])
+    d.s.update(level=7, goal=level7.GOALS.index("boss7"))
+    assert d.shield(1.0, 1000, ORIGIN, AHEAD)
+    d.s.update(vitality=Vitality(30.0, 70.0, 0.7, 0.0), hit_at=1060)
+    assert not d.shield(1.2, 1061, ORIGIN, AHEAD) and "nowhere to run to" in log[-1] and "rush" not in d.s, log
+    assert "retreat" not in d.s and d.turn_back_at(1500) == 0.0 < d.turn_back_at(1600)
 
 
 @check
@@ -283,9 +296,9 @@ def ahead(off):
 @check
 def run_on_the_last_stretch():
     """The last stretch to volume 4 is run: from within 10 of it, no fight and no way back until the unit is there,
-    however low the shield gets, for 900 ticks. No start farther off, nor with less than 0.6 of the shield, or
-    from a retreat with less than 0.95 of it."""
-    for off, shield, later, runs in ((6.0, 0.96, 0, True), (6.0, 0.96, 300, True), (6.0, 0.96, 950, False),
+    however low the shield gets, for 1,200 ticks, which is enough for a way of 60. No start farther off, nor with less
+    than 0.6 of the shield, or from a retreat with less than 0.95 of it."""
+    for off, shield, later, runs in ((6.0, 0.96, 0, True), (6.0, 0.96, 1100, True), (6.0, 0.96, 1250, False),
                                      (12.0, 0.96, 0, False), (6.0, 0.9, 0, False)):
         d, sent, log = fighter([Actor(1, 61, 3, (1.5, 0.0, 0.0), 3, 2.0)], hints=0)
         in_play(d, 35, goal=level3.GOALS.index(4), hit_at=995, retreat=990)
@@ -336,9 +349,20 @@ def run_off_the_platform():
 
 
 @check
+def trail_goes_on_in_a_run():
+    """The places run through are on the trail too: the way back from where a run ends begins there."""
+    d, _, _ = fighter([])
+    d.s.update(rush=1000, rush_for=900, trail=[ORIGIN], trail_healed=[True], vitality=Vitality(30.0, 70.0, 1.0, 1.0))
+    for n in range(1, 8):
+        assert d.in_danger(1.0, 1000 + 8 * n, (0.6 * n, 0.0, 0.0), AHEAD, d.goal, None) is False
+    assert len(d.s["trail"]) == 8 and "rush" in d.s, d.s["trail"]
+
+
+@check
 def run_goes_on():
-    """A run that is on goes on over the goal passed, its time begun again, but not to one that is fought for."""
-    for goal, on in ((1031, True), (1037, False)):
+    """A run that is on goes on over the goal passed, its time begun again, but not to one that is fought for, nor where
+    those that the unit ran past (ARMOURED) are left behind."""
+    for goal, on in ((1031, True), (1037, False), (1017, True), (1018, False)):
         d, sent, logs = fighter([], face=-1)
         d.s.update({"level": 4, "goal": level4.GOALS.index(goal), "rush": 400, "rush_for": 500,
                      "passed": []})

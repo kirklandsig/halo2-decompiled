@@ -383,11 +383,11 @@ def third_level_begins():
 def third_level_begins_on_few_looks():
     """The third level's play begins after its opening scene however seldom the driver looks: by a tick that has gone
     back, or, where the looks are too far apart for that, once the A button was pressed and no scene has played for some
-    seconds; never in the scene."""
-    def begins(looks):
+    seconds; never in the scene. The level list (resume=27) begins it in the same way."""
+    def begins(looks, **options):
         """Return the first sample in play (or None) and the A-button commands sent through that sample.
         Each (tick, scene playing) pair is one second after the previous pair."""
-        d, sent, _ = a_driver(["menus=shared"])
+        d, sent, _ = a_driver(["menus=shared"] + ["%s=%s" % option for option in options.items()])
         d.memory, d.s["menus_done"] = lambda address, size: None, True
         d.play = lambda *more: None
         first_play_sample = None
@@ -402,8 +402,9 @@ def third_level_begins_on_few_looks():
         return first_play_sample, [line for line in sent if "a-button" in line]
 
     # (seen to go back)
-    n, pressed = begins([(10, True), (70, True), (95, True), (130, True), (20, False)])
-    assert n == 4 and len(pressed) == 1, (n, pressed)
+    for more in ({}, {"resume": 27}):
+        n, pressed = begins([(10, True), (70, True), (95, True), (130, True), (20, False)], **more)
+        assert n == 4 and len(pressed) == 1, (more, n, pressed)
     # (gone back too little to tell, from 70 to 40, or looked at first when it was past 70 again)
     for rest in ([40 + 30 * k for k in range(12)], [80 + 30 * k for k in range(12)]):
         n, pressed = begins([(10, True), (40, True), (70, True)] + [(t, False) for t in rest])
@@ -579,6 +580,11 @@ def set_back_stand():
     assert d.restored(1.0, 5001, ORIGIN)
     d.s["vitality"] = Vitality(1.0, 1.0, 1.0, 0.6)
     assert not d.restored(1.0, 5050, ORIGIN) and "falling" in logs[-1], logs
+    # (a unit that runs for it does not stand there before; with a low shield it does, and its run's time begins after that)
+    for shield, stood in ((0.7, 5001), (0.4, 5600)):
+        d, _ = set_back(3, shield, rush=5000)
+        assert next(t for t in range(5001, 5700) if not d.restored(1.0, t, ORIGIN)) == stood and "restored" not in d.s
+        assert d.s["rush"] == (stood if shield < 0.6 else 5000), (shield, d.s["rush"])
 
 
 @check
