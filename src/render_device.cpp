@@ -7269,7 +7269,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 		g_render_pixel_shader_definition.PSAlphaOutputs[2] = COMBINER_SUM_TO(_combiner_temporary0);
 		g_render_pixel_shader_definition.PSRGBInputs[2] =
 			PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one, _combiner_temporary0 | k_combiner_alpha, 0) |
-			(record->alternate_input ? _combiner_constant1 | k_combiner_signed_negated : _combiner_constant1);
+			(record->alternate_four_color_input ? _combiner_constant1 | k_combiner_signed_negated : _combiner_constant1);
 		g_render_pixel_shader_definition.PSRGBOutputs[2] = COMBINER_SUM_TO(_combiner_temporary0);
 		g_render_pixel_shader_definition.PSConstant0[3] = record->colors[2];
 		g_render_pixel_shader_definition.PSConstant1[3] = record->blend_color;
@@ -7427,7 +7427,7 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 				if (quad->second_stage_mode == _interface_quad_combine_difference)
 					g_render_pixel_shader_definition.PSRGBInputs[count] =
 						PS_COMBINERINPUTS(_combiner_temporary0, _combiner_constant0, _combiner_texture2, 0) |
-						(quad->alternate_input ? _combiner_vertex_color : _combiner_one);
+						(quad->alternate_difference_input ? _combiner_vertex_color : _combiner_one);
 				else
 					g_render_pixel_shader_definition.PSRGBInputs[count] =
 						PS_COMBINERINPUTS(_combiner_temporary0, _combiner_one, _combiner_texture2, _combiner_one);

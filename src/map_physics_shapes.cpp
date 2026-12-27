@@ -29,22 +29,22 @@ void map_construct_physics_shapes()
 		switch (g_tag_instances[(short)tag_index].group_tag)
 		{
 		case _tag_code_biped:
-			((s_part_table *)(g_tag_instances[tag_index & k_tag_index_mask].bytes +
-				(long)offsetof(s_biped_definition, biped.physics)))->construct_shapes();
+			((s_part_table *)&((s_biped_definition *)
+				g_tag_instances[tag_index & k_tag_index_mask].bytes)->biped.physics)->construct_shapes();
 			break;
 		case _tag_code_collision_model:
 			collision_model_construct_shapes(tag_index);
 			break;
 		case _tag_code_creature:
-			((s_part_table *)(g_tag_instances[tag_index & k_tag_index_mask].bytes +
-				(long)offsetof(s_creature_definition, physics)))->construct_shapes();
+			((s_part_table *)&((s_creature_definition *)
+				g_tag_instances[tag_index & k_tag_index_mask].bytes)->physics)->construct_shapes();
 			break;
 		case _tag_code_physics_model:
 			physics_model_construct_shapes(tag_index, false);
 			break;
 		case _tag_code_vehicle:
-			vehicle_construct_sphere_shapes(g_tag_instances[tag_index & k_tag_index_mask].bytes +
-				(long)offsetof(s_vehicle_tag_definition, physics));
+			vehicle_construct_sphere_shapes(
+				&((s_vehicle_tag_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->physics);
 			break;
 		}
 		tag_index = cache_list_find_next(&iterator);

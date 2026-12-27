@@ -13,6 +13,11 @@
 #include "normalize3d.h"
 #include "render_view_storage.h"
 
+#define k_light_vertical_sway_distance 0.03f
+#define k_light_sideways_sway_distance 0.025f
+#define k_light_near_fade_rate 0.025f
+#define k_light_near_fade_offset 0.0078125f
+
 // Builds the light's projection, falloff and colors from its shape and placement. unshifted_u_axis and unshifted_v_axis
 // receive the texture rows before the offset. The colors are limited to 0 to 1: they are halved once if the greatest
 // component is above 1, and twice if it is above 2. Parallel lights reuse the texture rows in result.
@@ -24,7 +29,7 @@ void light_build_projection_constants(
 	s_light_projection_definition *light_definition,
 	vector3f const *primary_color,
 	vector3f const *secondary_color,
-	real scale,
+	real light_intensity,
 	long *halving_count,
 	vector4f *unshifted_u_axis,
 	vector4f *unshifted_v_axis)
@@ -56,8 +61,10 @@ void light_build_projection_constants(
 		real vertical_sway = (real)((sin(g_render_view_storage.camera.position.x * 8.2f) *
 			sin(g_render_view_storage.camera.position.x) * cos(g_render_view_storage.camera.position.y * 7.8f) +
 			cos(g_render_view_storage.camera.position.y * 7.75f)) * 0.5f);
-		vector3f_add_scaled((vector3f const *)&light_origin, &frame_up, vertical_sway * 0.03f, (vector3f *)&light_origin);
-		vector3f_add_scaled((vector3f const *)&light_origin, &sway_axis, sideways_sway * 0.025f, (vector3f *)&light_origin);
+		vector3f_add_scaled((vector3f const *)&light_origin, &frame_up, vertical_sway * k_light_vertical_sway_distance,
+			(vector3f *)&light_origin);
+		vector3f_add_scaled((vector3f const *)&light_origin, &sway_axis, sideways_sway * k_light_sideways_sway_distance,
+			(vector3f *)&light_origin);
 		cross3f_staged(&frame_forward, &frame_up, &right);
 	}
 	else
@@ -116,16 +123,16 @@ void light_build_projection_constants(
 	}
 	else if (light_shape->kind != _light_kind_parallel)
 	{
-		vector3f r;
-		vector3f s;
-		cross3f_staged(&light_direction, &frame_up, &r);
-		cross3f_staged(&light_direction, &right, &s);
-		real r_scale = -1.0f / cone->slope_x;
-		vector3f_add_scaled(&frame_forward, &r, r_scale, &r);
-		real s_scale = -1.0f / cone->slope_y;
-		vector3f_add_scaled(&frame_forward, &s, s_scale, &s);
-		vector3f_scale(&r, depth_scale * 0.5f, &result->texture_u_axis);
-		vector3f_scale(&s, depth_scale * 0.5f, &result->texture_v_axis);
+		vector3f u_axis;
+		vector3f v_axis;
+		cross3f_staged(&light_direction, &frame_up, &u_axis);
+		cross3f_staged(&light_direction, &right, &v_axis);
+		real negative_inverse_u_slope = -1.0f / cone->slope_x;
+		vector3f_add_scaled(&frame_forward, &u_axis, negative_inverse_u_slope, &u_axis);
+		real negative_inverse_v_slope = -1.0f / cone->slope_y;
+		vector3f_add_scaled(&frame_forward, &v_axis, negative_inverse_v_slope, &v_axis);
+		vector3f_scale(&u_axis, depth_scale * 0.5f, &result->texture_u_axis);
+		vector3f_scale(&v_axis, depth_scale * 0.5f, &result->texture_v_axis);
 		result->texture_u_bias = 0.0f;
 		result->texture_v_bias = 0.0f;
 	}
@@ -156,12 +163,12 @@ void light_build_projection_constants(
 			}
 			else
 			{
-				real h = 0.5f * ((cone->far_distance - cone->near_distance) * 0.025f);
-				result->falloff_axis.i = result->depth_axis.i * h;
-				result->falloff_axis.j = result->depth_axis.j * h;
-				result->falloff_axis.k = result->depth_axis.k * h;
-				real bias = light_shape->origin_offset + 0.0078125f;
-				result->falloff_bias = bias * h * depth_scale + 0.5f;
+				real falloff_scale = 0.5f * ((cone->far_distance - cone->near_distance) * k_light_near_fade_rate);
+				result->falloff_axis.i = result->depth_axis.i * falloff_scale;
+				result->falloff_axis.j = result->depth_axis.j * falloff_scale;
+				result->falloff_axis.k = result->depth_axis.k * falloff_scale;
+				real bias = light_shape->origin_offset + k_light_near_fade_offset;
+				result->falloff_bias = bias * falloff_scale * depth_scale + 0.5f;
 			}
 		}
 		break;
@@ -182,16 +189,17 @@ void light_build_projection_constants(
 	}
 
 	// Save the original projection before shifting the light's texture.
+	// Each four-component row includes the bias immediately after its axis.
 	*unshifted_u_axis = *(vector4f *)&result->texture_u_axis;
 	*unshifted_v_axis = *(vector4f *)&result->texture_v_axis;
 	vector3f_add_scaled(&result->texture_u_axis, &result->depth_axis, light_frame->texture_offset_u, &result->texture_u_axis);
 	vector3f_add_scaled(&result->texture_v_axis, &result->depth_axis, light_frame->texture_offset_v, &result->texture_v_axis);
 
-	// The colors
+	// Both colors share the same intensity and halving count.
 	vector3f primary = *primary_color;
 	vector3f secondary = *secondary_color;
-	vector3f_scale(&primary, scale, &primary);
-	vector3f_scale(&secondary, scale, &secondary);
+	vector3f_scale(&primary, light_intensity, &primary);
+	vector3f_scale(&secondary, light_intensity, &secondary);
 	real primary_maximum = MAX(primary.i, MAX(primary.j, primary.k));
 	real secondary_maximum = MAX(secondary.i, MAX(secondary.j, secondary.k));
 	real maximum = MAX(primary_maximum, secondary_maximum);

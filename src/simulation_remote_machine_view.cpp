@@ -801,7 +801,7 @@ bool c_simulation_view::baseline_update(long id, long sequence, const s_game_res
 }
 
 void link_connection_callback_initialize(s_connection_callback *callback, c_connection_client *const *clients,
-	void *context, void (__stdcall *function)(void *), long count, const dword *types, bool active);
+	void *context, void (__stdcall *function)(void *), long count, const dword *client_flags, bool active);
 
 /* Makes a channel one of the three that fill the view's packets, and reserves the bits that it needs. */
 static __forceinline void view_add_child(c_replication_packet_client *packet_client, long index, c_view_replicator *child)

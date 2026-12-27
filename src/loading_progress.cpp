@@ -25,8 +25,9 @@ struct s_text_callback_state
 	bool disabled;
 	bool pending;
 	char text[k_loading_text_capacity];
-	long index;
-	long value;
+	// Each stage resets these two fields. Neither reaches the callbacks.
+	long unused_index;
+	long unused_value;
 };
 
 s_text_callback_state g_loading_progress_state;
@@ -55,13 +56,14 @@ void loading_progress_end()
 // @retail 0x1e95d0
 void __stdcall loading_progress_begin(const char *text)
 {
+	// The original reads the text argument through its address after ending the previous stage.
 	const char *const *text_reference = &text;
 	loading_progress_end();
 	g_loading_progress_state.pending = true;
 	strncpy(g_loading_progress_state.text, *text_reference, sizeof(g_loading_progress_state.text));
 	g_loading_progress_state.text[(long)sizeof(g_loading_progress_state.text) - 1] = 0;
-	g_loading_progress_state.index = NONE;
-	g_loading_progress_state.value = 0;
+	g_loading_progress_state.unused_index = NONE;
+	g_loading_progress_state.unused_value = 0;
 	if (!g_loading_progress_state.disabled)
 	{
 		if (g_loading_progress_state.override_begin)

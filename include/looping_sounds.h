@@ -215,12 +215,11 @@ bool __fastcall looping_sound_start_or_continue(
 	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);
 
-struct s_sound_source_location;
-
 /* Loops with the same owner share a controller, which lets their sounds start together.
    last_source_update_phase holds the low bit of the source update count from the last Doppler update.
-   synch_count counts sounds still waiting to queue their first chunk or stop. When the count reaches
-   zero, synch_playback distinguishes a group already started from one ready for a new start. */
+   synch_count counts sounds still waiting to queue their first chunk or stop. Queuing or stopping one
+   clears synch_playback. At zero the group starts together at frame end and sets the flag again.
+   On resuming after a pause only groups with the flag set and no sounds waiting restart. */
 class c_synchronized_sound_group
 {
 public:

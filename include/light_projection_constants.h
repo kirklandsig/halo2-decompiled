@@ -19,7 +19,7 @@ struct vector4f;
 void __fastcall light_build_projection_constants(
 	s_light_shape_view *light_shape, s_light_projection_constants *result, s_light_frame_view *light_frame,
 	s_light_projection_definition *light_definition,
-	vector3f const *primary_color, vector3f const *secondary_color, real scale, long *halving_count,
+	vector3f const *primary_color, vector3f const *secondary_color, real light_intensity, long *halving_count,
 	vector4f *unshifted_u_axis, vector4f *unshifted_v_axis);
 
 #endif

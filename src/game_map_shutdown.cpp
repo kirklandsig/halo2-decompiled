@@ -42,7 +42,7 @@ void main_unload_current_map(void)
 		scenario_release_and_structure();
 		break;
 	// State 4 has the same cleanup, though no map loader selects it.
-	case _main_map_unload_state_4:
+	case _main_map_unused_with_caches:
 		main_map_unload_caches();
 		scenario_release_and_structure();
 		break;

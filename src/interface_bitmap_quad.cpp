@@ -34,8 +34,9 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 	long bitmap_tag_index, long bitmap_index, long shader_tag_index)
 {
 	s_widget_bitmap_corner vertices[k_quad_corner_count];
-	s_bitmap_tag *tag = (s_bitmap_tag *)g_tag_instances[bitmap_tag_index & 0xffff].bytes;
+	s_bitmap_tag *tag = g_tag_instances[bitmap_tag_index & k_tag_index_mask].bitmap;
 	s_bitmap_element *bitmap = &tag->bitmaps[bitmap_index];
+	// Texture prediction takes the bitmap element through its opaque data type.
 	if (bitmap_predict_texture((s_bitmap_data *)bitmap))
 	{
 		// The prediction view reads the same flags as bitmap->flags. It keeps the compiler

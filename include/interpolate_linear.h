@@ -6,9 +6,10 @@
 
 #include "base_definitions.h"
 
-static inline real interpolate_linear(real lower, real upper, real interpolation)
+/* The result goes from first to second as interpolation goes from zero to one. */
+static inline real interpolate_linear(real first, real second, real interpolation)
 {
-	return lower + (upper - lower) * interpolation;
+	return first + (second - first) * interpolation;
 }
 
 #endif

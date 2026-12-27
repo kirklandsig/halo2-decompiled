@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
+#include <stddef.h>
 #include "input_gamepad_mapping.h"
 #include "input_gamepad_preferences.h"
 #include "gamepad_preferences.h"
@@ -104,8 +105,8 @@ void input_apply_layouts(void)
 				long button_index = (byte)settings->button_map[action_index];
 				mapped->button_frame_count[action_index] = sample->values[button_index];
 				mapped->button_hold_time[action_index] =
-					*(word *)((byte *)sample + button_index * 2 + (long)offsetof(s_input_state,
-					analog_button_msec_down));
+					*(word *)((byte *)sample + button_index * (long)sizeof(word) +
+					(long)offsetof(s_input_state, analog_button_msec_down));
 			}
 			mapped->left_trigger_pressure = sample->analog_buttons[_gamepad_button_left_trigger] * k_trigger_step;
 			mapped->right_trigger_pressure = sample->analog_buttons[_gamepad_button_right_trigger] * k_trigger_step;

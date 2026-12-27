@@ -3,7 +3,8 @@
    The selection can move to another widget or stay in place while the records move.
    A row keeps the datum of its record: the slot in the list's pool in the low 16 bits and above it the salt, which
    tells the successive records of a slot apart.
-   Start at list_move_selection. */
+   Start at list_move_selection for scrolling or list_layout_items for row placement.
+   The widget helpers count children and find a child by its position in the list. */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -654,6 +655,7 @@ void list_layout_items(c_ui_item_list *list, bool remove_extra)
 		s_widget_bounds bounds;
 		long i;
 
+		// The adjacent x and y fields give the first row's position as a single point.
 		// Place the next row below the children of the current one.
 		point = *(short_point2d const *)&definition->x;
 		for (i = 0; i < definition->item_count && item; i++)
@@ -749,7 +751,7 @@ void list_notify_focus(void *item, c_widget *widget)
 
 		if (datum != NONE)
 		{
-			delegate_broadcast_argument((s_list_head *)&list->focus_handlers, (long)&datum);
+			delegate_broadcast_argument(&list->focus_handlers, (long)&datum);
 		}
 	}
 }

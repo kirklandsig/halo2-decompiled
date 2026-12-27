@@ -27,6 +27,7 @@
 #include "render_filters_and_visibility.h"
 #include "liquids.h"
 #include "collision_queries.h"
+#include "collision_result.h"
 #include "material_impact_response.h"
 #include "vector3d_compression.h"
 #include "sound_play_requests.h"
@@ -196,22 +197,7 @@ struct s_noise_point
 };
 CHECK_SIZE(s_noise_point, 0x18);
 
-// This view of the trace result lets the sound inherit the trace's end location as an s_location.
-struct s_liquid_collision
-{
-	long type;
-	real t;
-	point3f point;
-	s_location start_location;
-	s_location end_location;
-	short material_type;
-	byte unknown26[2];
-	plane3f plane;
-	byte unknown38[0x5c - 0x38];
-};
-
 CHECK_SIZE(s_liquid_strip, 0x38);
-CHECK_SIZE(s_liquid_collision, 0x5c);
 
 extern short g_surface_material_none;
 long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
@@ -223,6 +209,7 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 // @retail 0x508d0
 void __stdcall liquid_draw(void *payload_data)
 {
+	// The draw queue passes every kind of payload through the same callback signature.
 	s_liquid_draw_payload *payload = (s_liquid_draw_payload *)payload_data;
 	if (payload->tag_index == NONE)
 		return;
@@ -257,7 +244,7 @@ void __stdcall liquid_draw(void *payload_data)
 	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 
 	s_noise_point points[k_liquid_maximum_arc_points];
-	s_liquid_collision collision;
+	s_collision_test_result collision;
 	s_sound_position sound_position;
 	long sound_tags[k_material_effect_tag_pair_count];
 	long effect_tags[k_material_effect_tag_pair_count];
@@ -358,7 +345,7 @@ void __stdcall liquid_draw(void *payload_data)
 					collision.material_type = NONE;
 					vector3d_from_points3d(&bases[_liquid_arc_start].position, &bases[_liquid_arc_end].position, &ray);
 					if (collision_trace_line(k_collision_liquid_mask, &bases[_liquid_arc_start].position, &ray,
-						liquid_get_object(payload->liquid_index), NONE, (s_collision_test_result *)&collision))
+						liquid_get_object(payload->liquid_index), NONE, &collision))
 					{
 						long material_effects_tag = arc->effect_tag_index;
 						fraction = collision.t;
@@ -419,7 +406,7 @@ void __stdcall liquid_draw(void *payload_data)
 						real along_strip = (real)k * step;
 						color4f color;
 						tag_function_get_color(&strip->color_curve,
-							tag_function_evaluate_fraction(&strip->color_curve, along_strip, 0.0f), (color3f *)&color.red);
+							tag_function_evaluate_fraction(&strip->color_curve, along_strip, 0.0f), &color.rgb);
 						color.alpha = alpha;
 						points[k].color = pack_color4f(&color);
 						points[k].half_width = tag_function_evaluate(&strip->half_width_curve, along_strip, 0.0f);

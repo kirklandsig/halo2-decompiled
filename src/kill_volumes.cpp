@@ -28,6 +28,7 @@ void kill_volumes_initialize(void)
 	globals->enabled = false;
 }
 
+// Drops the pointer to the kill volume state.
 // @retail 0x1ec470
 void kill_volumes_dispose(void)
 {
@@ -43,6 +44,7 @@ void kill_volumes_begin_map(void)
 	globals->enabled = true;
 }
 
+// Marks the map inactive without changing the switches for individual volumes.
 // @retail 0x1ec4b0
 void kill_volumes_end_map(void)
 {
@@ -65,7 +67,7 @@ void kill_volume_clear_disable_flag(long trigger_volume_index)
 }
 
 // Tests an object against one kill volume per tick, so a result of false says nothing about the others. The
-// tick and the object's index choose the volume. Volumes that are switched off are skipped.
+// tick and the object's pool slot choose the volume. Volumes that are switched off are skipped.
 // @retail 0x1ec500
 bool kill_volume_is_object_inside(long object_index)
 {
@@ -73,7 +75,7 @@ bool kill_volume_is_object_inside(long object_index)
 	bool result = false;
 	if (scenario->kill_volume_count > 0)
 	{
-		long index = (g_game_time_globals->game_time + (object_index & 0xffff)) % scenario->kill_volume_count;
+		long index = (g_game_time_globals->game_time + (object_index & k_record_pool_index_mask)) % scenario->kill_volume_count;
 		if (!(g_kill_volume_globals->bits[index >> k_kill_volume_word_shift] & (1 << (index & k_kill_volume_bit_mask))))
 		{
 			// Written this way to match the original's code. The trigger index is read unsigned, so NONE becomes

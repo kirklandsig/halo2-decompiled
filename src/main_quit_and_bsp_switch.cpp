@@ -79,6 +79,7 @@ static inline void *loop_allocate_with_retry(long size)
 	return pointer;
 }
 
+// Starts the save timer and returns the group with all request slots empty.
 static inline c_saved_game_request_group *quit_save_slots_construct(c_saved_game_request_group *object)
 {
 	object->start_time = g_window_manager_time_ms;
@@ -117,6 +118,7 @@ void main_perform_quit(void)
 	#pragma inline_depth()
 	parameters.channel = _window_channel_dialog;
 	parameters.window_slot = k_window_channel_shared_window;
+	// The progress screen starts with NONE in every saved focus entry.
 	memset(parameters.id, 0xff, sizeof(parameters.id));
 	parameters.load = progress_screen_load;
 	#pragma inline_depth(0)
