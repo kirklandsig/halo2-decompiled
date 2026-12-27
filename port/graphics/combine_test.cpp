@@ -174,7 +174,7 @@ int main()
 	fill_textures();
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	load_own_program(textures_program, 4);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);

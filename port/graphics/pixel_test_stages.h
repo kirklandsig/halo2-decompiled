@@ -125,7 +125,7 @@ static float const minus_z[4][4] = { { 0.5f, 0.25f, -1.0f, 1.0f } };
 static void set_stage_states(void)
 {
 	set_viewport(0, 0, g_width, g_height);
-	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 0);
 	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
 	set_text_registers(1.0f, 1.0f);
 	load_own_program(textures_program, 4);

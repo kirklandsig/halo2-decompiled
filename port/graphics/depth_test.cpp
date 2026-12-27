@@ -225,7 +225,7 @@ static D3DSurface *begin_frame(D3DSurface *depth)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, GROUND, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, GROUND, 1.0f, 0);
 	load_own_program(NULL, 0);
 	set_window_constants(WIDTH, HEIGHT, 1.0f);
 	return back;

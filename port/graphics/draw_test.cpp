@@ -419,7 +419,7 @@ static void write_mask(void)
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1000001);
 	quad(150, 230, 250, 280, 0xaabbccdd);
 	expect_rectangle(150, 230, 250, 280, 0xff0000ffu, 0xaabbccdd);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	TEST_CHECK("draw", "the write mask (0x10101 the colours without the alpha, one bit per byte) keeps the other bytes",
 		backend_holds_expected());
 }
@@ -678,7 +678,7 @@ static void fan_drawn_once(void)
 		vertex(ring[i + 1][0], ring[i + 1][1], 0xffffffff);
 		D3DDevice_End();
 	}
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	unsigned bytes = g_width * g_height * 4;
 	unsigned long covered = 0;
 	if (port_backend_read_back_buffer(g_read, bytes) == bytes)

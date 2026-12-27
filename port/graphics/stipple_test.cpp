@@ -47,7 +47,7 @@ static UINT scene(DWORD number)
 	ULONGLONG timestamp = 0;
 	seed = 0x9e3779b9u + number * 7919u;
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, CLEAR_ALL_BUFFERS, 0x20304050, 1.0f, INITIAL_STENCIL);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0x20304050, 1.0f, INITIAL_STENCIL);
 	set_viewport(LEFT, TOP, ACROSS, DOWN);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, plain ? 0 : number % 3);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, !plain && number % 4 < 2);

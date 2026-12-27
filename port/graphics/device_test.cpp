@@ -781,7 +781,7 @@ static void clear_in_the_viewport(void)
 	D3DVIEWPORT8 part = { 16, 8, 32, 4, 0.0f, 1.0f };
 	D3DDevice_SetRenderTarget(g_back, g_depth);
 	D3DDevice_SetViewport(&part);
-	D3DDevice_Clear(0, NULL, 0xf0, 0xff112233, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff112233, 1.0f, 0);
 	D3DDevice_SetViewport(&saved);
 	D3DLOCKED_RECT cleared;
 	D3DSurface_LockRect(g_back, &cleared, NULL, 0);
@@ -837,7 +837,7 @@ static void viewport_and_target(void)
 	TEST_CHECK("D3DDevice_SetRenderTarget", "returns", true);
 	TEST_CHECK("D3DDevice_SetRenderTargetFast", "returns", true);
 	IDirect3DDevice8_Clear(NULL, 0, 0, 0x80, 0, 1.0f, 0);
-	D3DDevice::Clear(0, NULL, 0xf0, 0, 1.0f, 0);
+	D3DDevice::Clear(0, NULL, CLEAR_COLOR, 0, 1.0f, 0);
 	TEST_CHECK("D3DDevice_Clear", "returns (and the interface and member forms)", true);
 	clear_in_the_viewport();
 	presentation_settings();

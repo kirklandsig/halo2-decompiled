@@ -132,7 +132,7 @@ static D3DSurface *case_begun(D3DSurface *depth, int cull, int front, int on)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, CLEAR_ALL_BUFFERS, CLEARED, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, CLEARED, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, cull);
 	D3DDevice_SetRenderState(D3DRS_FRONTFACE, front);
 	load_own_program(sides_program, 1);

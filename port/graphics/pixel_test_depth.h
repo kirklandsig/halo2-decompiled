@@ -14,7 +14,7 @@
 static void set_depth_states(void)
 {
 	set_viewport(0, 0, g_width, g_height);
-	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 0);
 	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
 	set_text_registers(1.0f, 1.0f);
 	load_own_program(NULL, 0);
@@ -343,7 +343,7 @@ static void test_stencils_drawn_as_colours(void)
 	static D3DSurface colour;
 	unsigned const bytes = g_width * g_height * 4;
 	unsigned long before[8], after[8];
-	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 7);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 7);
 	expect_rectangle(0, 0, g_width, g_height, 0xffffffffu, 0xff000000);
 	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
@@ -410,7 +410,7 @@ static void test_stencils_drawn_as_colours(void)
    of storing their reciprocals (port_vk_depth_kind). */
 static void test_sky_in_views(void)
 {
-	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
 	quad(300, 200, 340, 240, 1000, 1000, 0xffffffff);
@@ -422,7 +422,7 @@ static void test_sky_in_views(void)
 		long const left = view * 320;
 		DWORD const color = view ? 0xff4060a0 : 0xff80a0e0;
 		set_viewport(left, 0, 320, g_height);
-		D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, 0xff000000, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 0);
 		quad((float)left, 0, (float)left + 320.0f, (float)g_height, view ? 30000000.0f : 9000000.0f,
 			view ? 30000000.0f : 50000000.0f, color);
 		expect_rectangle(left, 0, left + 320, g_height, 0xffffffffu, color);

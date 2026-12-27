@@ -250,12 +250,13 @@ static inline void keep(D3DSurface *surface, DWORD *to, int width, int height)
 	D3DSurface_UnlockRect(surface);
 }
 
-/* Clear uses one bit per channel. COLORWRITEENABLE uses one bit per byte. */
+/* Clear takes one bit for each of the four color channels, one for depth and one for stencil.
+   COLORWRITEENABLE takes one bit in each byte. */
 enum
 {
-	CLEAR_ALL_CHANNELS = 0xf0, CLEAR_DEPTH_BUFFER = 1, CLEAR_STENCIL_BUFFER = 2,
-	CLEAR_ALL_BUFFERS = CLEAR_ALL_CHANNELS | CLEAR_DEPTH_BUFFER | CLEAR_STENCIL_BUFFER,
-	WRITE_ALL_CHANNELS = 0x01010101
+	CLEAR_COLOR = 0xf0, CLEAR_DEPTH = 1, CLEAR_STENCIL = 2,
+	CLEAR_ALL = CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL,
+	WRITE_ALL = 0x01010101
 };
 
 /* Common and Format words for two-dimensional images (graphics_core.h). */

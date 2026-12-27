@@ -22,9 +22,6 @@ enum
 	SWIZZLED = D3DFMT_A8R8G8B8, SWIZZLED_NO_ALPHA = 0x07, IN_ROWS = 0x12, IN_ROWS_NO_ALPHA = 0x1e
 };
 
-/* Clear and enable writes to all four colour channels. */
-enum { CLEAR_COLOR = 0xf0, WRITE_ALL = 0x1010101 };
-
 /* Indices in the array filled by port_backend_counts. */
 enum { BACKEND_DOWNLOADS = 4, BACKEND_FRAMES_CHECKED = 6, BACKEND_FRAMES_DIFFERENT = 7 };
 
@@ -40,7 +37,7 @@ static void use_pixel_program(DWORD stages, DWORD two, DWORD three, DWORD shown)
 {
 	static D3DPIXELSHADERDEF program;
 	/* show_register submits the program immediately. Water also needs the input stages set before submission. */
-	enum { BUMP_ENV_MAP = 6, MODE_BITS = 5, FIRST_TEXTURE_REGISTER = 8 };
+	enum { BUMP_ENV_MAP = 6, MODE_BITS = 5 };
 	DWORD modes = 1;
 	for (DWORD stage = 1; stage < 4; stage++)
 		if (stages & (1u << stage))

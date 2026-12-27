@@ -18,10 +18,8 @@ enum
 	   and give each stage its own C0 and C1 constants. */
 	MUX_ALPHA_MSB = 0x100, PER_STAGE_C0 = 0x1000, PER_STAGE_C1 = 0x10000,
 	COMBINER_FLAGS = MUX_ALPHA_MSB | PER_STAGE_C0 | PER_STAGE_C1,
-	/* D3DDevice_Clear's flags: the colour's four channels, the depth, the stencil */
-	CLEAR_COLOR = 0xf0, CLEAR_DEPTH = 1, CLEAR_STENCIL = 2,
-	/* D3DRS_COLORWRITEENABLE: all four channels, or all but the alpha */
-	WRITE_ALL = 0x1010101, WRITE_COLORS = 0x10101,
+	/* D3DRS_COLORWRITEENABLE: all channels but the alpha (WRITE_ALL has the four) */
+	WRITE_COLORS = 0x10101,
 	/* the registers plain_program shows: the vertex colour, the first stage's texel */
 	SHOW_VERTEX_COLOR = 4, SHOW_TEXEL = 8,
 	/* A texture header with one reference over memory supplied by the test. */

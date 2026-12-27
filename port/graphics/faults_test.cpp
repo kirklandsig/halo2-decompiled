@@ -33,8 +33,7 @@ enum
 {
 	WIDTH = 640, HEIGHT = 480,
 	ALPHA_KILL_ON = 4,
-	CLAMP_DEPTH = 0x10,
-	WRITE_RGBA = 0x1010101
+	CLAMP_DEPTH = 0x10
 };
 
 /* a corner at a window place (its w 1), its colour and its first stage's
@@ -88,7 +87,7 @@ static int start(void)
 	D3DDevice_SetRenderTarget(back, depth);
 	load_own_program(texture_program, 1);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_RGBA);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -100,7 +99,7 @@ static int start(void)
 static void clear_all(DWORD color)
 {
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, CLEAR_COLOR | CLEAR_DEPTH | CLEAR_STENCIL, color, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, color, 1.0f, 0);
 }
 
 static void read_back(void)
@@ -256,7 +255,7 @@ static void caster_part(void)
 		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 		depth_states(1, D3DCMP_LESSEQUAL, 1, 1);
 		sheet(100, 100, 420, 420, 0.25f, 0xffffffff, 0, 0, 64, 64);
-		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_RGBA);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 		read_back();
 		D3DSurface_LockRect(depth, &r, NULL, 0);

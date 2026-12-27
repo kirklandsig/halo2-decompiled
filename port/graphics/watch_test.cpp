@@ -80,7 +80,7 @@ static int start(void)
 	D3DDevice_SetRenderTarget(back, depth);
 	load_own_program(two_textures_program, 2);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL_CHANNELS);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -92,7 +92,7 @@ static int start(void)
 static void clear_all(DWORD color)
 {
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, CLEAR_ALL_BUFFERS, color, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, color, 1.0f, 0);
 }
 
 static void read_back(void)
@@ -148,7 +148,7 @@ static void fill(D3DSurface *s, DWORD size, DWORD color)
 {
 	D3DDevice_SetRenderTarget(s, NULL);
 	set_viewport(0, 0, size, size);
-	D3DDevice_Clear(0, NULL, CLEAR_ALL_CHANNELS, color, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, color, 1.0f, 0);
 }
 
 /* a texture drawn across a small target; the pixel three quarters down */
@@ -242,7 +242,7 @@ static void carry_part(void)
 	{
 		D3DDevice_SetRenderTarget(&wide, NULL);
 		set_viewport(0, 0, 64, 128);
-		D3DDevice_Clear(0, NULL, CLEAR_ALL_CHANNELS, 0xff010203 * (n + 1), 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff010203 * (n + 1), 1.0f, 0);
 		fill(&small, 64, 0xff0a0b0c + n);
 	}
 	D3DSurface_LockRect(&wide, &r, NULL, 0);
@@ -284,11 +284,11 @@ static void two_part(void)
 		D3DDevice_SetRenderTarget(&colour, &deep[i]);
 		set_viewport(0, 0, 128, 128);
 		/* a word's bytes: the stencil is the blue, the depth the rest */
-		D3DDevice_Clear(0, NULL, CLEAR_DEPTH_BUFFER | CLEAR_STENCIL_BUFFER, 0, i ? 0.25f : 0.75f, i ? 0x40 : 0xc0);
+		D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, i ? 0.25f : 0.75f, i ? 0x40 : 0xc0);
 	}
 	D3DDevice_SetRenderTarget(&colour, NULL);
 	set_viewport(0, 0, 128, 128);
-	D3DDevice_Clear(0, NULL, CLEAR_ALL_CHANNELS, 0, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0, 1.0f, 0);
 	for (int s = 0; s < 2; s++)
 	{
 		D3DDevice_SetTexture(s, &words[s]);
@@ -501,7 +501,7 @@ static void kill_part(void)
 		D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x201);
 		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 		draw_alpha_test_quad(0.25f);
-		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL_CHANNELS);
+		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 		D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 		draw_alpha_test_quad(0.5f);
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -522,7 +522,7 @@ static void kill_part(void)
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0);
 	draw_alpha_test_quad(0.25f);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL_CHANNELS);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 	D3DDevice_SetTextureStageState(1, D3DTSS_ALPHAKILL, 0);
 	D3DDevice_SetTexture(1, NULL);
@@ -575,7 +575,7 @@ static void full_part(void)
 		rows_header(&targets[n], LINEAR_ARGB, base + n * SIDE * SIDE * 4, SIDE, SIDE, SURFACE_ONE_REFERENCE);
 		D3DDevice_SetRenderTarget(&targets[n], NULL);
 		set_viewport(0, 0, SIDE, SIDE);
-		D3DDevice_Clear(0, NULL, CLEAR_ALL_CHANNELS, 0xff000000, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff000000, 1.0f, 0);
 		/* eight textures, a strip each, the next target's the next eight */
 		for (int i = 0; i < 8; i++)
 		{
@@ -1172,7 +1172,7 @@ static void work_clear(void)
 {
 	DWORD tw = targets[work_colour].w, th = targets[work_colour].h;
 	struct { long x1, y1, x2, y2; } rect;
-	DWORD flags = (work_depth >= 0 ? next() >> 9 & 3 : 0) | ((next() >> 9 & 3) ? CLEAR_ALL_CHANNELS : 0);
+	DWORD flags = (work_depth >= 0 ? next() >> 9 & 3 : 0) | ((next() >> 9 & 3) ? CLEAR_COLOR : 0);
 	int part_of = next() >> 9 & 1;
 	set_viewport(0, 0, tw, th);
 	rect.x1 = (next() >> 9) % tw;
@@ -1234,7 +1234,7 @@ static void work_states(void)
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, factors[(next() >> 9) % 10]);
 	D3DDevice_SetRenderState(D3DRS_DESTBLEND, factors[(next() >> 9) % 10]);
 	D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, next());
-	DWORD const channels = (next() >> 9 & 3) ? WRITE_ALL_CHANNELS :
+	DWORD const channels = (next() >> 9 & 3) ? WRITE_ALL :
 		(next() >> 9 & 1) ? WRITE_RGB_CHANNELS : WRITE_ALPHA_CHANNEL;
 	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, channels);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, next() >> 9 & 1);

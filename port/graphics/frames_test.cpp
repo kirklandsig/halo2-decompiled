@@ -40,22 +40,16 @@
       first frame drawn after the player turned to it; the flares' tests
       answer the last count known, 0 or not */
 
-#include "test_drawing.h"
+#include "test_scenes.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
 
 enum { WIDTH = 640, HEIGHT = 480, SLOT = 5, HEAVY_EVERY = 7 };
-enum { WRITE_RGBA = 0x1010101 };
 
-/* the built-in program, as draw_test.cpp's */
-static void use_game_program(void)
+/* Select the built-in program and set the window and quad constants that it reads. */
+static void begin_game_program(void)
 {
-	float rows[20];
-	D3DDevice_LoadVertexShaderProgram(game_program, 0);
-	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-	for (int i = 0; i < 20; i++)
-		rows[i] = (i % 5 == 0 && i < 16) ? 1.0f : 0.0f;
-	D3DDevice_SetVertexShaderConstant(81, rows, 5);
+	use_game_program(game_program);
+	set_window_registers(WIDTH, HEIGHT);
 }
 
 /* Loads a vertex program that writes or reads constant 20 so the test can
@@ -156,7 +150,7 @@ static void begin_frame(void)
 	}
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff800000u, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff800000u, 1.0f, 0);
 	quad(0, 0, WIDTH, HEIGHT, color_of(presented + 1));
 }
 
@@ -187,7 +181,7 @@ static bool visibility(DWORD index, UINT pixels, bool marks = false)
 	begin_pixel_count(D3D__pDevice);
 	quad(0, 0, (float)(pixels / 10), 10, 0xffffffff);
 	ended = D3DDevice_EndVisibilityTest(index) == S_OK;
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_RGBA);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	if (marks)
 		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
 	return ended;
@@ -375,7 +369,7 @@ static void constants_written(void)
 		begin_frame();   /* left out: the constant written there */
 		use_own_program(true);
 		(stream ? stream_quad : quad)(10, 10, 20, 20, color);
-		use_game_program();
+		begin_game_program();
 		present();
 		before = counts();
 		while (counts().drawn == before.drawn)
@@ -392,7 +386,7 @@ static void constants_written(void)
 			"a constant a vertex program writes in a frame left out is there in the next drawn one", got == color);
 		if (got != color)
 			printf("the constant's colour: %08lx\n", (unsigned long)got);
-		use_game_program();
+		begin_game_program();
 		present();
 	}
 }
@@ -424,7 +418,7 @@ static inline __attribute__((always_inline)) void clear_small_target(small_targe
 {
 	D3DDevice_SetRenderTarget(target.level, NULL);
 	set_viewport(0, 0, 64, 64);
-	D3DDevice_Clear(0, NULL, 0xf0, color, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, color, 1.0f, 0);
 }
 
 /* Leave the clear color on the right and draw over the left half. */
@@ -943,8 +937,8 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_RGBA);
-	use_game_program();
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
+	begin_game_program();
 	char const *every = getenv("HALO2_PORT_DRAW_FRAMES");
 	if (every)
 	{

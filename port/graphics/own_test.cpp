@@ -168,7 +168,7 @@ static void rectangle(float x, float y, float width, float height, float const s
 
 static void plain_states(void)
 {
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
@@ -252,7 +252,7 @@ static void pictures(void)
 		int const side = i == SURFACE ? SIDE : 64;
 		D3DDevice_SetRenderTarget(i == SURFACE_SWIZZLED ? level : &targets[i], NULL);
 		set_viewport(0, 0, side, side);
-		D3DDevice_Clear(0, NULL, 0xf0, 0xff102030, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff102030, 1.0f, 0);
 		colours(0.0f, 0.0f, (float)side, (float)side, i * 0x00301020);
 	}
 	D3DDevice_SetRenderTarget(back, depth);
@@ -344,7 +344,7 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 	for (int first = 0; first < pass_count; first += CELLS)
 	{
 		int const last = first + CELLS < pass_count ? first + CELLS : pass_count;
-		D3DDevice_Clear(0, NULL, 0xf3, 0xff203040, 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff203040, 1.0f, 0);
 		colours(0.0f, 0.0f, (float)WIDTH, (float)HEIGHT, 0);
 		for (int i = first; i < last; i++)
 		{
@@ -431,7 +431,7 @@ static bool prepare_device(bool skip_extra_draws)
 	D3DDevice_SetRenderTarget(back, depth);
 	use_own_program();
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff000000, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff000000, 1.0f, 0);
 	D3DDevice_Swap(0);
 	pictures();
 	return true;
@@ -523,10 +523,10 @@ static void load_next_level(void)
 	quiet(24);
 	s_tag_instance *tags = g_tag_instances;
 	g_tag_instances = NULL;
-	D3DDevice_Clear(0, NULL, 0xf3, 0, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0, 1.0f, 0);
 	D3DDevice_Swap(0);
 	g_tag_instances = tags;
-	D3DDevice_Clear(0, NULL, 0xf3, 0, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0, 1.0f, 0);
 	quiet(16);
 }
 

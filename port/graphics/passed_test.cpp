@@ -131,7 +131,7 @@ static void set_scene(void)
 	load_own_program(texture_program, 1);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
@@ -157,7 +157,7 @@ static void set_scene(void)
 /* Clear the scene and draw its first textured square with three unsupported states or values. */
 static void start_sample_scene(void)
 {
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_FILLMODE, 0x1b01);
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x309);
 	D3DDevice_SetTextureStageState(0, D3DTSS_COLORKEYOP, 1);
@@ -192,7 +192,7 @@ static void nothing_counted(void)
 static void three_kinds(void)
 {
 	TEST_CHECK("passed", "a read state with a value its reader knows: done", row_is(-1, D3DRS_CULLMODE, 1, 0, 0, 0, 0));
-	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, 0xff102030, 1.0f, 0);
 	TEST_CHECK("passed", "a clear is counted", totals_are(0, 1, 0, 0, 0, 0));
 	/* lighting off is what a device of vertex programs does anyway */
 	D3DDevice_SetRenderState(D3DRS_LIGHTING, 0);

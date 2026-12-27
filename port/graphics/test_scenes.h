@@ -6,8 +6,6 @@
 
 #include "test_drawing.h"
 
-enum { CLEAR_COLOR = 0xf0, CLEAR_DEPTH = 1, CLEAR_STENCIL = 2 };
-
 /* Advance the game's 32-bit random sequence, including wraparound. */
 static inline __attribute__((always_inline)) constexpr DWORD next_scene_seed(DWORD state)
 {

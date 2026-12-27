@@ -569,7 +569,7 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	load_own_program(textures_program, 4);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	for (DWORD kind = 0; kind < KINDS; kind++)

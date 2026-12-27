@@ -261,7 +261,7 @@ static void target_at(DWORD data, DWORD side)
 	surface_at(&surface, data, COLOR_SURFACE, side, side);
 	D3DDevice_SetRenderTarget(&surface, NULL);
 	set_viewport(0, 0, side, side);
-	D3DDevice_Clear(0, NULL, CLEAR_ALL_CHANNELS, 0xff102030, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_COLOR, 0xff102030, 1.0f, 0);
 	D3DDevice_SetRenderTarget(back, depth);
 }
 
@@ -919,7 +919,7 @@ static void plain_states(D3DPIXELSHADERDEF *program, bool blue)
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, blue ? 0x1 : WRITE_ALL_CHANNELS);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, blue ? 0x1 : WRITE_ALL);
 	show_register(program, 0, VERTEX_COLOR_REGISTER);
 }
 
@@ -978,7 +978,7 @@ static bool cover(D3DSurface *picture, D3DSurface *buffer, char const *refused)
 	surface_at(buffer, memory, DEPTH_SURFACE, COVER_WIDE, COVER_HIGH);
 	surface_at(&target, memory, COLOR_SURFACE, COVER_WIDE, COVER_HIGH);
 	set_target(picture, buffer, COVER_WIDE, COVER_HIGH);
-	D3DDevice_Clear(0, NULL, CLEAR_DEPTH_BUFFER | CLEAR_STENCIL_BUFFER, 0, 1.0f, 7);
+	D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, 1.0f, 7);
 	set_target(&target, buffer, COVER_WIDE, COVER_HIGH);
 	plain_states(&program, true);
 	/* (an alpha test that every pixel passes: a pipeline of its own, which is not there yet) */
@@ -1024,7 +1024,7 @@ static void coverage_part(void)
 	{
 		D3DDevice_SetRenderTarget(&picture, &buffers[i]);
 		set_viewport(100, 100, 160, 60);
-		D3DDevice_Clear(0, NULL, CLEAR_STENCIL_BUFFER, 0, 1.0f, 0x22);
+		D3DDevice_Clear(0, NULL, CLEAR_STENCIL, 0, 1.0f, 0x22);
 	}
 	port_calls_finish();
 	test_fail("vkAllocateMemory", 0, VK_ERROR_OUT_OF_DEVICE_MEMORY);

@@ -380,7 +380,7 @@ static void target_header_row(int row)
 		own = *drawn_on[cell & 1];
 		D3DDevice_SetRenderTarget(&own, NULL);
 		set_viewport(0, 0, SIDE, SIDE);
-		D3DDevice_Clear(0, NULL, CLEAR_ALL_CHANNELS, color_of(cell), 1.0f, 0);
+		D3DDevice_Clear(0, NULL, CLEAR_COLOR, color_of(cell), 1.0f, 0);
 		own = *drawn_on[~cell & 1];
 	}
 	D3DDevice_SetRenderTarget(back, depth);
@@ -440,7 +440,7 @@ static void begin_picture(void)
 {
 	D3DDevice_SetRenderTarget(back, depth);
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	D3DDevice_Clear(0, NULL, CLEAR_ALL_BUFFERS, CLEARED, 1.0f, 0);
+	D3DDevice_Clear(0, NULL, CLEAR_ALL, CLEARED, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
