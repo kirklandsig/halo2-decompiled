@@ -3,6 +3,9 @@
    expects. music_test_decoder.h describes the samples generated here. */
 #include "music_test_decoder.h"
 #include <dlfcn.h>
+enum { wma_tag = 0x161, pcm_tag = 1, wave_header_bytes = 18 };
+enum { block_whole = 1, more_output = 0x1000000 };
+
 /* The Windows side: a class object, then the decoder, each a pointer to a
    table of calls first. Places no one calls hold nothing. */
 struct object { void *const *calls; long holders; };
@@ -13,7 +16,7 @@ struct place { struct object *bytes; unsigned long state; long long at, lasts; }
    HELD and READY are block numbers, with -1 for an empty slot. */
 struct decoder {
     struct object object;
-    int channels, block, given, half;
+    int channels, block, input_type_accepted, half;
     long held, ready;
 };
 typedef long(__stdcall *contents_call)(void *, unsigned char **, unsigned long *);
@@ -24,7 +27,7 @@ static unsigned long __stdcall let_go(struct object *o)
 {
     if (--o->holders)
         return (unsigned long)o->holders;
-    if (((struct decoder *)o)->given)
+    if (((struct decoder *)o)->input_type_accepted)
         record_close();
     free(o);
     return 0;
@@ -34,13 +37,14 @@ static long __stdcall input_type(struct decoder *d, unsigned long stream,
                                  const struct media_type *t, unsigned long flags)
 {
     const unsigned char *f = t->format;
-    if (getenv("MUSIC_STAND_IN_REFUSE") || stream || flags || sound_le16(t->minor) != 0x161 || sound_le16(f) != 0x161 ||
-        t->bytes != 28 || sound_le16(f + 16) != settings_bytes)
+    if (getenv("MUSIC_STAND_IN_REFUSE") || stream || flags ||
+        sound_le16(t->minor) != wma_tag || sound_le16(f) != wma_tag ||
+        t->bytes != wave_header_bytes + settings_bytes || sound_le16(f + 16) != settings_bytes)
         return (long)0x80040205;
     d->channels = (int)sound_le16(f + 2);
     d->block = (int)sound_le16(f + 12);
-    record_open(d->channels, (int)sound_le32(f + 4), (int)sound_le32(f + 8), d->block, f + 18);
-    d->given = 1;
+    record_open(d->channels, (int)sound_le32(f + 4), (int)sound_le32(f + 8), d->block, f + wave_header_bytes);
+    d->input_type_accepted = 1;
     return 0;
 }
 
@@ -49,8 +53,8 @@ static long __stdcall output_type(struct decoder *d, unsigned long stream,
 {
     const unsigned char *f = t->format;
     int step = 2 * d->channels;
-    return stream || flags || !d->given ||
-           sound_le16(t->minor) != 1 || sound_le16(f) != 1 ||
+    return stream || flags || !d->input_type_accepted ||
+           sound_le16(t->minor) != pcm_tag || sound_le16(f) != pcm_tag ||
            (int)sound_le16(f + 2) != d->channels || (int)sound_le16(f + 12) != step ||
            sound_le32(f + 8) != sound_le32(f + 4) * (unsigned)step
                ? (long)0x80040205 : 0;
@@ -73,7 +77,7 @@ static long __stdcall input(struct decoder *d, unsigned long stream, struct obje
     /* held and let go, as the real one may keep it a while */
     ((hold_call)bytes->calls[1])(bytes);
     ((contents_call)bytes->calls[5])(bytes, &data, &length);
-    int good = !stream && flags == 1 && (int)length == d->block && data[4] != 255;
+    int good = !stream && flags == block_whole && (int)length == d->block && data[4] != 255;
     if (good) {
         d->ready = d->held;
         d->held = (long)sound_le32(data);
@@ -107,7 +111,7 @@ static long __stdcall output(struct decoder *d, unsigned long flags, unsigned lo
     if (d->half)
         d->ready = -1;
     else
-        place->state = 0x1000000;
+        place->state = more_output;
     d->half = !d->half;
     return 0;
 }
@@ -153,7 +157,7 @@ long __stdcall stand_in_class(const unsigned char *of, const unsigned char *kind
     if (getenv("MUSIC_TEST_OTHER_THREAD") && !thread_ready())
         return -1;
     /* The factory shares let_go with the decoder. Allocate the full
-       record so let_go can read given, which stays zero for a factory. */
+       record so let_go can read input_type_accepted, which stays zero for a factory. */
     struct decoder *factory = calloc(1, sizeof(*factory));
     *out = NULL;
     if (!factory || sound_le32(of) != 0x2eeb4adf || sound_le32(kind) != 1)

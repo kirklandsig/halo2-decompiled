@@ -24,6 +24,7 @@
 enum { header_least = 30, header_most = 65536, packet_most = 65536, block_most = 65536, object_head = 24,
        data_head = 50, silent_most = 65536 };
 enum { longest_quiet = 6 * 3600 * music_rate };
+enum { additional_pairs_limit = 1u << 24 }; /* exclusive, per allocation request */
 
 struct sound_music {
     port_wma_read_callback read;
@@ -64,7 +65,7 @@ int16_t (*sound_music_room(struct sound_music_pairs *sound, unsigned count))[2]
     /* room for one at least: a decoder may have nothing to give yet, which is no failure */
     if (!sound->pairs || count > sound->capacity - sound->count) {
         unsigned capacity = sound->count + count + !count;
-        void *grown = count < 1u << 24 ? realloc(sound->pairs, capacity * sizeof(*sound->pairs)) : NULL;
+        void *grown = count < additional_pairs_limit ? realloc(sound->pairs, capacity * sizeof(*sound->pairs)) : NULL;
         if (!grown)
             return NULL;
         sound->pairs = grown;
@@ -98,15 +99,20 @@ static void port_read_on_stack(void *argument)
 	r->got = r->music->read(r->music->context, r->offset, r->count, &data);
 	r->data = data;
 }
-
-static DWORD port_app_read(struct sound_music *m, DWORD offset, DWORD count, DWORD *data)
-{
-	struct port_read r = {m, offset, count};
-	port_app_callback(port_read_on_stack, &r);
-	*data = r.data;
-	return r.got;
-}
 #endif
+
+/* Ask the game once for COUNT bytes and return how many are available at *DATA. */
+static DWORD read_once(struct sound_music *m, DWORD offset, DWORD count, PORT_ADDRESS(void *) *data)
+{
+#ifdef PORT_APP
+    struct port_read r = {m, offset, count};
+    port_app_callback(port_read_on_stack, &r);
+    *data = r.data;
+    return r.got;
+#else
+    return m->read(m->context, offset, count, data);
+#endif
+}
 
 /* Copy up to COUNT bytes from OFFSET into OUT and return the number
    copied. The game's callback may supply only part of a packet per call. */
@@ -115,11 +121,7 @@ static unsigned take(struct sound_music *m, DWORD offset, uint8_t *out, unsigned
     unsigned done = 0;
     while (done < count) {
         PORT_ADDRESS(void *) data = 0;
-#ifdef PORT_APP
-		DWORD got = port_app_read(m, offset + done, count - done, &data);
-#else
-        DWORD got = m->read(m->context, offset + done, count - done, &data);
-#endif
+        DWORD got = read_once(m, offset + done, count - done, &data);
         if (!data || !got)
             break;
         if (got > count - done)
@@ -144,6 +146,9 @@ static const uint8_t audio_name[16] = {0x40, 0x9e, 0x69, 0xf8, 0x4d, 0x5b, 0xcf,
    the form the game's music has. */
 static int read_header(struct sound_music *m, const uint8_t *header, unsigned size)
 {
+    /* Sizes and offsets in bytes from the start of each object's body. */
+    enum { file_properties_bytes = 80, min_packet_offset = 68, max_packet_offset = 72,
+           stream_prefix_bytes = 54, wave_header_bytes = 18, wave_min_bytes = wave_header_bytes + music_settings_bytes };
     int file = 0, stream = 0;
     for (unsigned at = header_least; size - at >= object_head;) {
         const uint8_t *object = header + at, *body = object + object_head;
@@ -151,28 +156,30 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
         if (sound_le32(object + 20) || length < object_head || length > size - at)
             break;
         length -= object_head;
-        if (!memcmp(object, file_name, 16) && length >= 80) {
-            m->packet = sound_le32(body + 68);
+        if (!memcmp(object, file_name, 16) && length >= file_properties_bytes) {
+            m->packet = sound_le32(body + min_packet_offset);
             /* Subtract the lead-in (milliseconds) from the duration
                (100 ns units), then convert seconds to stereo pairs. */
             m->lasts = ((sound_le32(body + 40) + sound_le32(body + 44) * 4294967296.0) * 1e-7 -
                         (sound_le32(body + 56) + sound_le32(body + 60) * 4294967296.0) * 1e-3) * music_rate;
-            file = m->packet > 16 && m->packet <= packet_most && sound_le32(body + 72) == m->packet;
-        } else if (!memcmp(object, stream_name, 16) && length >= 54 + 28 && !memcmp(body, audio_name, 16) && !stream) {
-            const uint8_t *wave = body + 54;
+            file = m->packet > 16 && m->packet <= packet_most && sound_le32(body + max_packet_offset) == m->packet;
+        } else if (!memcmp(object, stream_name, 16) && length >= stream_prefix_bytes + wave_min_bytes &&
+                   !memcmp(body, audio_name, 16) && !stream) {
+            const uint8_t *wave = body + stream_prefix_bytes;
             unsigned long wave_bytes = sound_le32(body + 40), spread = sound_le32(body + 44);
             m->stream = sound_le16(body + 48) & 127;
             m->form.channels = sound_le16(wave + 2);
             m->form.rate = sound_le32(wave + 4);
             m->form.bytes_a_second = sound_le32(wave + 8);
             m->form.block = sound_le16(wave + 12);
-            memcpy(m->form.settings, wave + 18, sizeof(m->form.settings));
-            stream = wave_bytes >= 28 && wave_bytes <= length - 54 && sound_le16(wave) == music_kind &&
-                     sound_le16(wave + 16) >= music_settings_bytes && m->form.rate == music_rate &&
-                     (m->form.channels == 1 || m->form.channels == 2) && m->form.block && m->form.bytes_a_second &&
+            memcpy(m->form.settings, wave + wave_header_bytes, sizeof(m->form.settings));
+            stream = wave_bytes >= wave_min_bytes && wave_bytes <= length - stream_prefix_bytes &&
+                     sound_le16(wave) == music_kind && sound_le16(wave + 16) >= music_settings_bytes &&
+                     m->form.rate == music_rate && (m->form.channels == 1 || m->form.channels == 2) &&
+                     m->form.block && m->form.bytes_a_second &&
                      /* Reject a spread span above 1. Ordinary block fragments
                         across packets are handled separately by block_part. */
-                     (!spread || (spread <= length - 54 - wave_bytes && wave[wave_bytes] <= 1));
+                     (!spread || (spread <= length - stream_prefix_bytes - wave_bytes && wave[wave_bytes] <= 1));
         }
         at += object_head + length;
     }
@@ -346,14 +353,16 @@ static void next_packet(struct sound_music *m)
         return;
     }
     m->offset += m->packet;
-    if (*c.at & 0x80)
-        c.at += 1 + (*c.at & 15);
+    enum { error_correction = 0x80, correction_length_mask = 0x0f };
+    enum { packet_length_shift = 5, sequence_shift = 1, padding_shift = 3 };
+    if (*c.at & error_correction)
+        c.at += 1 + (*c.at & correction_length_mask);
     unsigned kinds = (unsigned)field(&c, 1), widths = (unsigned)field(&c, 1);
-    unsigned long length = field(&c, kinds >> 5);
-    field(&c, kinds >> 1);
-    unsigned long padding = field(&c, kinds >> 3);
-    field(&c, 3); /* its time and its length in time */
-    field(&c, 2);
+    unsigned long length = field(&c, kinds >> packet_length_shift);
+    field(&c, kinds >> sequence_shift);
+    unsigned long padding = field(&c, kinds >> padding_shift);
+    field(&c, 3); /* send time */
+    field(&c, 2); /* duration */
     if (!c.good)
         return;
     /* a packet shorter than the packets' size is filled up after its end */
@@ -387,11 +396,7 @@ struct sound_music *sound_music_start(port_wma_read_callback read, void *context
 static unsigned read_plain(struct sound_music *m, BYTE *out, unsigned bytes)
 {
     PORT_ADDRESS(void *) source = 0;
-#ifdef PORT_APP
-	DWORD got = port_app_read(m, m->offset, bytes, &source);
-#else
-    DWORD got = m->read(m->context, m->offset, bytes, &source);
-#endif
+    DWORD got = read_once(m, m->offset, bytes, &source);
     m->ended = !source || got < bytes;
     if (!source || !got)
         return 0;

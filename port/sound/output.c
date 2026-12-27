@@ -205,10 +205,10 @@ static void open_wanted(const char *wanted)
         }
         if (ask)
             __atomic_store_n(&detected, speakers == 6 ? 6 : 2, __ATOMIC_RELAXED);
-        int came = tried->open();
-        if (came > 0)
+        int open_result = tried->open();
+        if (open_result > 0)
             opened = sound_host_start(tried->host, tried->open);
-        else if (!came && !waits)
+        else if (!open_result && !waits)
             waits = tried;
         if (!opened && ask)
             __atomic_store_n(&detected, 2, __ATOMIC_RELAXED);

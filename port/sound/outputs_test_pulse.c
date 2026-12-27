@@ -5,6 +5,7 @@
    default output's speakers or handles playback requests. As in the real
    library, a request gets no answer until the main loop runs. */
 #include "outputs_test_host.h"
+#include "pulse_server.h"
 
 struct stand_in_spec { int format; uint32_t rate; uint8_t channels; };
 struct stand_in_buffer { uint32_t largest, target, start, request, fragment; };
@@ -145,13 +146,14 @@ static void describe_sink(void)
 {
     const char *setting = speakers_setting();
     struct stand_in_sink sink;
+    static const char front_left_and_right[] = "1,2";
     unsigned positions[8];
     memset(&sink, 0, sizeof(sink));
     sink.name = "stand-in";
     sink.description = "stand-in sink";
-    sink.spec.format = 3;
+    sink.spec.format = pulse_s16le;
     sink.spec.rate = rate;
-    sink.map.channels = (uint8_t)numbers(setting ? setting : "1,2", positions);
+    sink.map.channels = (uint8_t)numbers(setting ? setting : front_left_and_right, positions);
     for (unsigned i = 0; i < sink.map.channels; ++i)
         sink.map.map[i] = (int)positions[i];
     sink.spec.channels = sink.map.channels;

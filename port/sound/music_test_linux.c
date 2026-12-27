@@ -12,7 +12,10 @@ struct codec { const char *name, *full_name; int type, id; };
 struct form { int type, id; uint32_t tag; uint8_t *settings; int settings_bytes; };
 struct block { void *owner; int64_t shown, decoded; uint8_t *data; int size; };
 struct sound { uint8_t *data[8]; int line[8]; uint8_t **planes; int width, height, samples, kind; };
-enum { form_room = 256, block_room = 256, sound_room = 1024 };
+enum { form_room = 256, block_room = 256, sound_room = 1024, buffer_padding = 64 };
+/* The stand-in gives each channel a separate array from format 5 on,
+   even for format numbers the reader does not recognize. */
+enum { format_s16 = 1, format_float = 3, first_planar_format = 5, format_s16_planar = 6, format_float_planar = 8 };
 /* Its errors are the system's numbers below zero: EAGAIN, ENOMEM and EINVAL. */
 enum { no_sound_yet = -11, no_memory = -12, wrong_form = -22 };
 enum { music_kind = 0x161 }; /* the format's number in the music's header */
@@ -114,7 +117,7 @@ EXPORT void av_packet_free(struct block **b)
 
 EXPORT int av_new_packet(struct block *b, int size)
 {
-    b->data = calloc(1, (size_t)size + 64);
+    b->data = calloc(1, (size_t)size + buffer_padding);
     b->size = size;
     return b->data ? 0 : no_memory;
 }
@@ -151,9 +154,10 @@ EXPORT int avcodec_receive_frame(struct context *c, struct sound *s)
     empty(s);
     if (c->ready < 0)
         return no_sound_yet;
-    s->kind = kind ? atoi(kind) : 8;
+    s->kind = kind ? atoi(kind) : format_float_planar;
     s->samples = block_pairs;
-    int apart = s->kind > 4, floats = s->kind == 3 || s->kind == 8;
+    int apart = s->kind >= first_planar_format;
+    int floats = s->kind == format_float || s->kind == format_float_planar;
     for (int channel = 0; channel < c->channels; ++channel) {
         uint8_t **data = &s->data[apart ? channel : 0];
         if (!*data)

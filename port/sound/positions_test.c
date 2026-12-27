@@ -36,6 +36,7 @@
    calls and the frames of each), PACING (the work calls, their milliseconds
    and the moves) and DONE. It builds for Linux. */
 #include "checks.h"
+#include "routing.h"
 #include <float.h>
 #include <math.h>
 #include <stdio.h>
@@ -136,22 +137,31 @@ static int room_on(void)
     return 1;
 }
 
-/* The sound once at one position, with GAP milliseconds of silence after it.
-   With a FARTHEST distance other than the game's, FLT_MAX, the distance
-   counts. */
-static int play_at(const float *at, unsigned gap, float farthest)
+/* Make a mono 3D buffer on the game's four corners and room bin, or return NULL.
+   FLT_MAX keeps the sound at full level at every distance. */
+static LPDIRECTSOUNDBUFFER create_voice(float farthest)
 {
-    DSMIXBINVOLUMEPAIR pairs[5] = {{6, 0}, {8, 0}, {7, 0}, {9, 0}, {10, 0}};
-    DSMIXBINS bins = {5, pairs};
+    enum { front_left = 6, front_right = 7, rear_left = 8, rear_right = 9 };
+    DSMIXBINVOLUMEPAIR pairs[] = {{front_left, 0}, {rear_left, 0}, {front_right, 0}, {rear_right, 0}, {bin_rooms, 0}};
+    DSMIXBINS routes = {sizeof(pairs) / sizeof(pairs[0]), pairs};
     DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &mono, NULL, 0};
     LPDIRECTSOUNDBUFFER b = NULL;
     DirectSoundCreateBuffer(&desc, &b);
     if (!b)
-        return 0;
-    IDirectSoundBuffer_SetMixBins(b, &bins);
+        return NULL;
+    IDirectSoundBuffer_SetMixBins(b, &routes);
     IDirectSoundBuffer_SetMaxDistance(b, farthest, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetMinDistance(b, farthest == FLT_MAX ? FLT_MAX : 1, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetRolloffFactor(b, farthest != FLT_MAX, DS3D_IMMEDIATE);
+    return b;
+}
+
+/* Play once at one position, with GAP milliseconds of silence afterwards. */
+static int play_at(const float *at, unsigned gap, float farthest)
+{
+    LPDIRECTSOUNDBUFFER b = create_voice(farthest);
+    if (!b)
+        return 0;
     IDirectSoundBuffer_SetPosition(b, at[0], at[1], at[2], DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetBufferData(b, sound, sizeof(sound));
     IDirectSoundBuffer_Play(b, 0, 0, 0);
@@ -163,26 +173,33 @@ static int play_at(const float *at, unsigned gap, float farthest)
     return 1;
 }
 
+enum play_mode { fixed_source, room_echo, lost_sources, moving_source, turning_listener, restarting_sound,
+                 stopping_sound, pacing_source, invalid_mode };
+
+/* An omitted mode plays at each fixed position. Reject any unknown name. */
+static enum play_mode parse_mode(const char *name)
+{
+    if (!name) return fixed_source;
+    if (!strcmp(name, "room")) return room_echo;
+    if (!strcmp(name, "lost")) return lost_sources;
+    if (!strcmp(name, "moving")) return moving_source;
+    if (!strcmp(name, "turning")) return turning_listener;
+    if (!strcmp(name, "restarting")) return restarting_sound;
+    if (!strcmp(name, "stopping")) return stopping_sound;
+    if (!strcmp(name, "pacing")) return pacing_source;
+    return invalid_mode;
+}
+
 /* These four modes move the source, turn the listener, restart the sound
    or stop and resume it. In "turning" the voice stays at (1, 0, 2).
    The other modes start playback at positions[0].
    Moves occur between work calls, so a glide begins with the next work
    call's first block of 256 frames. */
-enum moving_kind { not_moving, moving_source, turning_listener, restarting_sound, stopping_sound };
-
-static int play_moving(LPDIRECTSOUND device, enum moving_kind kind)
+static int play_moving(LPDIRECTSOUND device, enum play_mode kind)
 {
-    DSMIXBINVOLUMEPAIR pairs[5] = {{6, 0}, {8, 0}, {7, 0}, {9, 0}, {10, 0}};
-    DSMIXBINS bins = {5, pairs};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &mono, NULL, 0};
-    LPDIRECTSOUNDBUFFER b = NULL;
-    DirectSoundCreateBuffer(&desc, &b);
+    LPDIRECTSOUNDBUFFER b = create_voice(FLT_MAX);
     if (!b)
         return 0;
-    IDirectSoundBuffer_SetMixBins(b, &bins);
-    IDirectSoundBuffer_SetMaxDistance(b, FLT_MAX, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetMinDistance(b, FLT_MAX, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetRolloffFactor(b, 0, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetPosition(b, 1, 0, 2, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetBufferData(b, long_sound, sizeof(long_sound));
     for (unsigned step = 0; step < move_steps + after_steps; ++step) {
@@ -218,10 +235,6 @@ static int play_moving(LPDIRECTSOUND device, enum moving_kind kind)
    call. */
 static int play_pacing(LPDIRECTSOUND device)
 {
-    DSMIXBINVOLUMEPAIR pairs[5] = {{6, 0}, {8, 0}, {7, 0}, {9, 0}, {10, 0}};
-    DSMIXBINS bins = {5, pairs};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_CTRL3D, 0, &mono, NULL, 0};
-    LPDIRECTSOUNDBUFFER b = NULL;
     unsigned at = 0, total = 0, moves = 0;
     for (unsigned step = 0; step < pace_steps; ++step) {
         total += pace[step].ms;
@@ -230,13 +243,9 @@ static int play_pacing(LPDIRECTSOUND device)
     printf("PACING %d %u %u\n", pace_steps, total, moves);
     if (total != pace_ms || sizeof(positions) / sizeof(positions[0]) != position_count)
         return 0;
-    DirectSoundCreateBuffer(&desc, &b);
+    LPDIRECTSOUNDBUFFER b = create_voice(FLT_MAX);
     if (!b)
         return 0;
-    IDirectSoundBuffer_SetMixBins(b, &bins);
-    IDirectSoundBuffer_SetMaxDistance(b, FLT_MAX, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetMinDistance(b, FLT_MAX, DS3D_IMMEDIATE);
-    IDirectSoundBuffer_SetRolloffFactor(b, 0, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetPosition(b, positions[0][0], positions[0][1], positions[0][2], DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetBufferData(b, pace_sound, sizeof(pace_sound));
     test_advance(gap_ms);
@@ -258,8 +267,10 @@ static int play_pacing(LPDIRECTSOUND device)
 
 /* One run on a new device. All sounds are the same samples, each as long as
    its mode needs it. */
-static int run(int light, int turned, int room, int lost, enum moving_kind moving, int pacing)
+static int run(int light, int turned, enum play_mode mode)
 {
+    int room = mode == room_echo || mode == lost_sources;
+    int fixed = mode == fixed_source || room;
     for (unsigned i = 0; i < frames; ++i)
         sound[i] = sample(i);
     for (unsigned i = 0; i < move_steps * step_frames; ++i)
@@ -290,19 +301,20 @@ static int run(int light, int turned, int room, int lost, enum moving_kind movin
         IDirectSound_SetOrientation(device, 1, 0, 0, 0, 1, 0, DS3D_IMMEDIATE);
     else
         IDirectSound_SetOrientation(device, 0, 0, 1, 0, 1, 0, DS3D_IMMEDIATE);
-    if (moving) {
+    if (mode == pacing_source) {
+        if (!play_pacing(device)) {
+            printf("FAIL no buffer\n");
+            return 1;
+        }
+    } else if (!fixed) {
         printf("MOVING %d %d\n", move_steps, step_frames);
-        if (!play_moving(device, moving)) {
+        if (!play_moving(device, mode)) {
             printf("FAIL no buffer\n");
             return 1;
         }
     }
-    if (pacing && !play_pacing(device)) {
-        printf("FAIL no buffer\n");
-        return 1;
-    }
     static const float nowhere[] = {HUGE_VALF, 0, 0}, near[] = {0, 0, 2}, here[] = {0, 0, 0};
-    if (lost) {
+    if (mode == lost_sources) {
         int played = play_at(nowhere, room_gap_ms, FLT_MAX) + play_at(near, room_gap_ms, HUGE_VALF);
         room_set(HUGE_VALF);
         played += play_at(here, room_gap_ms, FLT_MAX);
@@ -312,7 +324,7 @@ static int run(int light, int turned, int room, int lost, enum moving_kind movin
             return 1;
         }
     }
-    for (unsigned i = 0; !moving && !pacing && i < sizeof(positions) / sizeof(positions[0]); ++i) {
+    for (unsigned i = 0; fixed && i < sizeof(positions) / sizeof(positions[0]); ++i) {
         printf("POSITION %u %.9g %.9g %.9g\n", i, positions[i][0], positions[i][1], positions[i][2]);
         if (!play_at(positions[i], room ? room_gap_ms : gap_ms, FLT_MAX)) {
             printf("FAIL no buffer %u\n", i);
@@ -325,23 +337,16 @@ static int run(int light, int turned, int room, int lost, enum moving_kind movin
 
 int main(int argc, char **argv)
 {
+    enum play_mode mode = parse_mode(argc == 5 ? argv[4] : NULL);
     if ((argc != 4 && argc != 5) || strcmp(argv[1], "positions") ||
         (strcmp(argv[2], "light") && strcmp(argv[2], "plain")) ||
         (strcmp(argv[3], "ahead") && strcmp(argv[3], "turned")) ||
-        (argc == 5 && strcmp(argv[4], "room") && strcmp(argv[4], "lost") && strcmp(argv[4], "moving") &&
-         strcmp(argv[4], "turning") && strcmp(argv[4], "restarting") && strcmp(argv[4], "stopping") &&
-         strcmp(argv[4], "pacing"))) {
+        mode == invalid_mode) {
         printf("usage: positions_test positions light|plain ahead|turned "
                "[room|lost|moving|turning|restarting|stopping|pacing]\n");
         return 2;
     }
-    const char *more = argc == 5 ? argv[4] : "";
-    enum moving_kind moving = !strcmp(more, "moving") ? moving_source : !strcmp(more, "turning") ? turning_listener :
-                              !strcmp(more, "restarting") ? restarting_sound :
-                              !strcmp(more, "stopping") ? stopping_sound : not_moving;
-    int code = run(!strcmp(argv[2], "light"), !strcmp(argv[3], "turned"),
-                   !strcmp(more, "room") || !strcmp(more, "lost"), !strcmp(more, "lost"), moving,
-                   !strcmp(more, "pacing"));
+    int code = run(!strcmp(argv[2], "light"), !strcmp(argv[3], "turned"), mode);
     printf("DONE\n");
     fflush(stdout);
     return code;

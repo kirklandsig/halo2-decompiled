@@ -30,8 +30,9 @@ enum { answer_bad = 11, answer_playing = 33, answer_unprepared = 34 };
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t queued = PTHREAD_COND_INITIALIZER; /* a block written, or the pause ended */
-static struct stand_in_block *held[64];
-static uint64_t due[64];
+enum { max_blocks = 64 };
+static struct stand_in_block *held[max_blocks];
+static uint64_t due[max_blocks];
 static unsigned held_count;
 static int running;
 static pthread_t player;
@@ -40,7 +41,7 @@ static int token;
 
 /* the wave calls' answers, and the blocks a stuck device kept */
 enum { answer_no_device = 2, answer_allocated = 4, answer_no_driver = 6, answer_bad_format = 32 };
-static struct stand_in_block *kept[64], kept_as[64];
+static struct stand_in_block *kept[max_blocks], kept_as[max_blocks];
 static unsigned kept_count;
 static uint64_t kept_until;
 
@@ -174,7 +175,7 @@ unsigned __stdcall stand_in_unprepare(void *device, struct stand_in_block *block
 unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, unsigned size)
 {
     (void)device;
-    if (size != sizeof(*block) || held_count == 64)
+    if (size != sizeof(*block) || held_count == max_blocks)
         return answer_bad;
     if (!(block->state & block_prepared))
         return answer_unprepared;
@@ -208,16 +209,19 @@ unsigned __stdcall stand_in_write(void *device, struct stand_in_block *block, un
     return 0;
 }
 
+struct stand_in_position { uint32_t kind, samples, unused; };
+enum { position_in_samples = 2 };
+
 /* This device gives blocks back before the sound reaches the headset.
    The position counts only the frames already heard. */
-unsigned __stdcall stand_in_position(void *device, uint32_t *time, unsigned size)
+unsigned __stdcall stand_in_position(void *device, struct stand_in_position *time, unsigned size)
 {
     unsigned long later = headset_ms();
-    if (!later || device != &token || size != 12 || time[0] != 2)
+    if (!later || device != &token || size != sizeof(*time) || time->kind != position_in_samples)
         return answer_bad;
     pthread_mutex_lock(&lock);
     unsigned long pending = ahead() + later * (rate / 1000);
-    time[1] = taken > pending ? taken - pending : 0;
+    time->samples = taken > pending ? taken - pending : 0;
     pthread_mutex_unlock(&lock);
     return 0;
 }
@@ -398,8 +402,7 @@ static long __stdcall client_mix_format(struct stand_in_object *self, void **for
     if (mask) {
         bytes[16] = 22;
         bytes[18] = 32;
-        for (unsigned i = 0; i < 4; ++i)
-            bytes[20 + i] = (unsigned char)(mask >> (8 * i));
+        sound_put_le32(bytes + 20, mask);
     }
     ++formats_out;
     *format = bytes;
@@ -434,17 +437,21 @@ static long __stdcall list_default(struct stand_in_object *self, int flow, int r
     return 0;
 }
 
+/* Fill a component's common calls and reject every other call by default. */
+static void fill_table(void **calls, size_t count)
+{
+    calls[0] = (void *)object_question;
+    calls[1] = (void *)object_more;
+    calls[2] = (void *)object_less;
+    for (size_t i = 3; i < count; ++i)
+        calls[i] = (void *)not_asked;
+}
+
 static void stand_in_tables(void)
 {
-    void **tables[3] = {list_calls, device_calls, client_calls};
-    unsigned sizes[3] = {8, 7, 15};
-    for (unsigned t = 0; t < 3; ++t) {
-        tables[t][0] = (void *)object_question;
-        tables[t][1] = (void *)object_more;
-        tables[t][2] = (void *)object_less;
-        for (unsigned i = 3; i < sizes[t]; ++i)
-            tables[t][i] = (void *)not_asked;
-    }
+    fill_table(list_calls, sizeof(list_calls) / sizeof(list_calls[0]));
+    fill_table(device_calls, sizeof(device_calls) / sizeof(device_calls[0]));
+    fill_table(client_calls, sizeof(client_calls) / sizeof(client_calls[0]));
     list_calls[4] = (void *)list_default;
     device_calls[3] = (void *)device_activate;
     client_calls[8] = (void *)client_mix_format;

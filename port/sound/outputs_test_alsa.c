@@ -43,9 +43,9 @@ static void device_setting(struct stand_in_shape *shape)
 int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, int mode)
 {
     char line[256];
+    snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
     if (mode & own_channels) {
         const char *setting = speakers_setting();
-        snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
         asked(line);
         stall("ask");
         if (refused("alsa") || (setting && !strcmp(setting, "fail")))
@@ -54,7 +54,6 @@ int snd_pcm_open(struct stand_in_stream **out, const char *name, int direction, 
         return 0;
     }
     setup();
-    snprintf(line, sizeof(line), "open %s %d %d", name, direction, mode);
     note(line);
     stall("open");
     if (refused("alsa") || (still_gone() && !lose_shape)) {

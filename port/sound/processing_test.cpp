@@ -12,6 +12,7 @@
 #include "checks.h"
 #include "sound_mixbins.h"
 #include "sound_driver.h"
+#include "sound_effects_image.h"
 
 long sound_filter_eq_gain_coefficient(real decibels);
 void program_oscillators(LPDIRECTSOUNDSTREAM, bool, bool, bool);
@@ -38,7 +39,7 @@ static void render(const char *name, unsigned count)
     static const unsigned steps[] = {1, 17, 29, 64, 5, 101};
     unsigned part = 0;
     while (count) {
-        unsigned step = split_clock ? steps[part++ % 6] : count;
+        unsigned step = split_clock ? steps[part++ % NUMBEROF(steps)] : count;
         if (step > count) step = count;
         frame += step;
         test_at_frame(frame);
@@ -123,7 +124,7 @@ static void filters()
     XMEDIAPACKET packet = {data, 2, &done, &result, NULL, NULL};
     one->Process(&packet, NULL);
     render("stream_ring", 127);
-    CHECK(test.stream_ring, done == 2 && result == 0);
+    CHECK(test.stream_ring, done == 2 && result == XMEDIAPACKET_STATUS_SUCCESS);
     one->Release();
 
     DSBUFFERDESC bus = buffer_desc(NULL, 0);
@@ -210,16 +211,18 @@ static void modulation()
     s->Release();
 }
 
+enum { play_looping = 1 };
+static short alternating[] = {12000, 0};
+
 /* A source that is hidden, then behind a wall as well, then silent on the direct
    way. */
 static void environment()
 {
     WAVEFORMATEX wave = pcm(1);
-    short alternating[] = {12000, 0};
     LPDIRECTSOUNDBUFFER b = source(&wave, alternating, sizeof(alternating));
     DSI3DL2BUFFER e = {};
     IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
-    b->Play(0, 0, 1);
+    b->Play(0, 0, play_looping);
     e.lDirect = -600;
     e.Obstruction.lHFLevel = -2000;
     e.Occlusion.flLFRatio = .25f;
@@ -239,7 +242,7 @@ static void environment()
 
 static void load_image()
 {
-    DSEFFECTIMAGELOC location = {9, 10};
+    DSEFFECTIMAGELOC location = {_image_effect_first_reverb, _image_effect_crosstalk};
     LPDSEFFECTIMAGEDESC image = NULL;
     CHECK(XAudioDownloadEffectsImage, SUCCEEDED(XAudioDownloadEffectsImage("room", &location,
           XAUDIO_DOWNLOADFX_XBESECTION, &image)) && image);
@@ -271,7 +274,6 @@ struct room_scene {
     DSI3DL2BUFFER e;
     s_sound_driver_reverb room;
 };
-static short alternating[] = {12000, 0};
 
 /* The room's first returns, and the same with something in the sound's way. */
 static void early_returns(room_scene *scene)
@@ -280,21 +282,21 @@ static void early_returns(room_scene *scene)
     DSI3DL2BUFFER &e = scene->e;
     s_sound_driver_reverb &room = scene->room;
     load_image();
-    sound_driver_set_reverb(9, &room);
+    sound_driver_set_reverb(_image_effect_first_reverb, &room);
     b->Play(0, 0, 0);
     render("early_wet", 96);
 
     load_image();
     room.reflections_delay = 0;
     room.room_hf = -6;
-    sound_driver_set_reverb(9, &room);
+    sound_driver_set_reverb(_image_effect_first_reverb, &room);
     e.lRoom = -600;
     e.lRoomHF = -200;
     e.Occlusion.lHFLevel = -2000;
     e.Occlusion.flLFRatio = .25f;
     IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetCurrentPosition(b, 0);
-    b->Play(0, 0, 1);
+    b->Play(0, 0, play_looping);
     render("occluded_wet", 127);
     b->StopEx(0, 0);
 }
@@ -310,7 +312,7 @@ static void late_field(room_scene *scene)
     room.reflections = -100;
     room.reverb = 0;
     room.reverb_delay = .002f;
-    sound_driver_set_reverb(9, &room);
+    sound_driver_set_reverb(_image_effect_first_reverb, &room);
     e.lRoom = e.lRoomHF = e.Occlusion.lHFLevel = 0;
     IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetCurrentPosition(b, 0);
@@ -322,7 +324,7 @@ static void late_field(room_scene *scene)
     room.density = .4f;
     room.decay_time = .6f;
     room.decay_hf_ratio = .5f;
-    sound_driver_set_reverb(9, &room);
+    sound_driver_set_reverb(_image_effect_first_reverb, &room);
     b->Play(0, 0, 0);
     render("diffuse_tail", 24000);
 }
@@ -334,18 +336,18 @@ static void room_off_and_on(room_scene *scene)
     LPDIRECTSOUNDBUFFER b = scene->b;
     s_sound_driver_reverb &room = scene->room;
     room.room = -100;
-    sound_driver_set_reverb(9, &room);
-    CHECK(test.room_floor, test_effect(9)->I3DL2Reverb.lRoom == -6400);
-    b->Play(0, 0, 1);
+    sound_driver_set_reverb(_image_effect_first_reverb, &room);
+    CHECK(test.room_floor, test_effect(_image_effect_first_reverb)->I3DL2Reverb.lRoom == -6400);
+    b->Play(0, 0, play_looping);
     render("room_floor", 5000);
     b->StopEx(0, 0);
     room.room = 0;
-    sound_driver_set_reverb(9, &room);
+    sound_driver_set_reverb(_image_effect_first_reverb, &room);
     render("cleared_tail", 2300);
     b->Play(0, 0, 0);
     render("before_reload", 192);
     load_image();
-    sound_driver_set_reverb(9, &room);
+    sound_driver_set_reverb(_image_effect_first_reverb, &room);
     render("reloaded_tail", 2300);
 }
 
@@ -360,15 +362,16 @@ static void two_rooms(room_scene *scene)
     room.reflections = 0;
     room.reverb = -100;
     room.reflections_delay = .001f;
-    sound_driver_set_reverb(9, &room);
+    sound_driver_set_reverb(_image_effect_first_reverb, &room);
     room.reflections_delay = .002f;
-    sound_driver_set_reverb(8, &room);
-    LPDIRECTSOUNDBUFFER send = effect_return(25, 10);
-    LPDIRECTSOUNDBUFFER left = effect_return(15, 6);
-    LPDIRECTSOUNDBUFFER right = effect_return(20, 7);
+    sound_driver_set_reverb(_image_effect_second_reverb, &room);
+    enum { second_room_front_right = _mixbin_first_reverb_output + 5 };
+    LPDIRECTSOUNDBUFFER send = effect_return(_mixbin_reverb_send, _mixbin_reverb);
+    LPDIRECTSOUNDBUFFER left = effect_return(_mixbin_first_reverb_output, _mixbin_front_left);
+    LPDIRECTSOUNDBUFFER right = effect_return(second_room_front_right, _mixbin_front_right);
     left->SetVolume(-600);
     right->SetVolume(-2000);
-    route_to(b, 25);
+    route_to(b, _mixbin_reverb_send);
     e.lDirect = 0;
     IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
     e.lDirect = -6400;
@@ -394,14 +397,14 @@ static void room_distance(room_scene *scene)
     load_image();
     room.reflections_delay = 0;
     room.room_rolloff = 1;
-    sound_driver_set_reverb(9, &room);
+    sound_driver_set_reverb(_image_effect_first_reverb, &room);
     DSBUFFERDESC desc = buffer_desc(&wave, 0);
     desc.dwFlags = DSBCAPS_CTRL3D;
     device->CreateSoundBuffer(&desc, &b, NULL);
     IDirectSoundBuffer_SetBufferData(b, alternating, sizeof(alternating));
     b->SetMinDistance(1, DS3D_IMMEDIATE);
     IDirectSoundBuffer_SetPosition(b, 0, 0, 3, DS3D_IMMEDIATE);
-    route_to(b, 10);
+    route_to(b, _mixbin_reverb);
     e.flRoomRolloffFactor = .5f;
     IDirectSoundBuffer_SetI3DL2Source(b, &e, DS3D_IMMEDIATE);
     b->Play(0, 0, 0);
@@ -413,7 +416,7 @@ static void reverb()
 {
     WAVEFORMATEX wave = pcm(1);
     room_scene scene = {source(&wave, alternating, sizeof(alternating))};
-    route_to(scene.b, 10);
+    route_to(scene.b, _mixbin_reverb);
     scene.e.lDirect = -6400;
     scene.e.Obstruction.lHFLevel = -6400;
     IDirectSoundBuffer_SetI3DL2Source(scene.b, &scene.e, DS3D_IMMEDIATE);
@@ -430,6 +433,15 @@ static void reverb()
     room_distance(&scene);
 }
 
+/* Accept both endpoints of the rate's tolerance interval. */
+static constexpr bool rate_in_range(DWORD actual, DWORD expected, DWORD tolerance)
+{
+    return actual >= expected - tolerance && actual <= expected + tolerance;
+}
+
+static_assert(rate_in_range(99, 100, 1) && rate_in_range(101, 100, 1) &&
+              !rate_in_range(98, 100, 1) && !rate_in_range(102, 100, 1), "rate tolerance includes both endpoints");
+
 /* A sound the game leaves at its own pitch plays at its own rate, whichever of the three it has. */
 static void game_rates()
 {
@@ -442,9 +454,9 @@ static void game_rates()
         DWORD own = rates[format] * 4096, near_own = own / 10000;
         CHECK(test.own_rate, test_rate(s) == own);
         program_pitch(s, format, 0);
-        CHECK(test.asked_rate, test_rate(s) - (own - near_own) <= 2 * near_own);
+        CHECK(test.asked_rate, rate_in_range(test_rate(s), own, near_own));
         program_pitch(s, format, 1200);
-        CHECK(test.game_octave, test_rate(s) - 2 * (own - near_own) <= 4 * near_own);
+        CHECK(test.game_octave, rate_in_range(test_rate(s), 2 * own, 2 * near_own));
         s->Release();
     }
 }
@@ -477,12 +489,12 @@ static void game_environment()
     s_sound_driver_reverb room = {};
     room.reverb = -100;
     room.hf_reference = 5000;
-    sound_driver_set_reverb(9, &room);
+    sound_driver_set_reverb(_image_effect_first_reverb, &room);
     DSBUFFERDESC desc = buffer_desc(NULL, 0);
     desc.dwFlags = DSBCAPS_CTRL3D | DSBCAPS_MIXIN;
     LPDIRECTSOUNDBUFFER b = NULL;
     device->CreateSoundBuffer(&desc, &b, NULL);
-    DSMIXBINVOLUMEPAIR pair[] = {{0, 0}, {10, 0}};
+    DSMIXBINVOLUMEPAIR pair[] = {{_mixbin_direct_front_left, 0}, {_mixbin_reverb, 0}};
     DSMIXBINS bins = {2, pair};
     b->SetMixBins(&bins);
     program_voice_room(b);

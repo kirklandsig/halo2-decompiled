@@ -59,13 +59,28 @@ static int finished(const struct port_wave_block *block)
     return (*(const volatile unsigned long *)&block->flags & PORT_WAVE_DONE) != 0;
 }
 
+/* True while Windows still holds an unfinished block at INDEX. */
+static int block_pending(unsigned index)
+{
+    return set->handed[index] && !finished(&set->blocks[index]);
+}
+
+/* Count pending blocks except SKIP. Pass wave_blocks to count them all. */
+static unsigned count_pending(unsigned skip)
+{
+    unsigned count = 0;
+    for (unsigned i = 0; i < wave_blocks; ++i)
+        count += i != skip && block_pending(i);
+    return count;
+}
+
 /* Takes a block back once the system is done with it, looking every
    millisecond; 0 when the patience runs out first. */
 static int take_back(unsigned index)
 {
     const struct timespec pause = {0, 1000000};
     uint64_t before = port_monotonic_ms();
-    for (unsigned long waited = 0; set->handed[index] && !finished(&set->blocks[index]);) {
+    for (unsigned long waited = 0; block_pending(index);) {
         if (waited >= wave_patience_ms)
             return 0;
         nanosleep(&pause, NULL);
@@ -117,14 +132,9 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
         return device_lost();
 
     /* Check whether the device ran dry before this write. */
-    if (started && !paused) {
-        int playing = 0;
-        for (unsigned i = 0; i < wave_blocks; ++i)
-            playing |= set->handed[i] && !finished(&set->blocks[i]);
-        if (!playing) {
-            sound_host_underrun();
-            paused = !wave->out_pause(device);
-        }
+    if (started && !paused && !count_pending(wave_blocks)) {
+        sound_host_underrun();
+        paused = !wave->out_pause(device);
     }
     if (device_channels == sound_output_channels())
         memcpy(set->samples[next], frames_in, frames * device_channels * sizeof(*frames_in));
@@ -149,19 +159,14 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
            If no earlier block remains, count an underrun and pause to
            rebuild the reserve. Otherwise a slow writer could keep the
            device just one block ahead of silence. */
-        int earlier = 0;
-        for (unsigned i = 0; i < wave_blocks; ++i)
-            earlier |= i != submitted_index && set->handed[i] && !finished(&set->blocks[i]);
-        if (!earlier) {
+        if (!count_pending(submitted_index)) {
             sound_host_underrun();
             paused = !wave->out_pause(device);
         }
     }
     if (paused) {
         /* the blocks waiting to play (a paused device finishes none) */
-        unsigned out = 0;
-        for (unsigned i = 0; i < wave_blocks; ++i)
-            out += set->handed[i] && !finished(&set->blocks[i]);
+        unsigned out = count_pending(wave_blocks);
         if (out == wave_blocks && wave->out_restart(device))
             return device_lost();
         paused = out < wave_blocks;
@@ -176,7 +181,7 @@ static unsigned wave_holding(void)
 {
     unsigned frames = 0;
     for (unsigned i = 0; i < wave_blocks; ++i)
-        if (set->handed[i] && !finished(&set->blocks[i]))
+        if (block_pending(i))
             frames += set->blocks[i].length / (2 * device_channels);
     struct port_wave_position position = {PORT_WAVE_SAMPLES, 0, 0};
     if (wave->out_position && !wave->out_position(device, &position, sizeof(position)) &&

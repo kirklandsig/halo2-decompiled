@@ -390,17 +390,18 @@ void WINAPI IDirectSoundStream_Pause(LPDIRECTSOUNDSTREAM s, DWORD pause)
 /* A flush that lets the envelope fall first, for sound_stream_flush, which
    always gives time zero and both flags. The packets are given back when the
    fall is over, or at the next mix when there is none, and the game hears of
-   them at its work call. The envelope's lengths are in steps of 512 frames
-   (sound_stream_set_envelope). */
+   them at its work call. The release uses the same step as the attack
+   in modulation.c (sound_stream_set_envelope). */
 ENTRY(IDirectSoundStream_FlushEx, 16);
 void WINAPI IDirectSoundStream_FlushEx(LPDIRECTSOUNDSTREAM s, __int64 time, DWORD flags)
 {
     sound_lock_and_mix();
     s->end_of_segment = 1;
     if (s->first && !s->flushing) {
+        enum { envelope_frames = 512 };
         uint64_t ticks = flags & DSSTREAMFLUSHEX_ENVELOPE ? s->envelope.dwRelease : 0;
         s->release_gain = sound_attack_gain(s, s->age);
-        s->release_frames = ticks * 512;
+        s->release_frames = ticks * envelope_frames;
         s->flush_at = sound_device.frame + s->release_frames;
         s->flushing = 1;
         if (!ticks)

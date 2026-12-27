@@ -47,7 +47,7 @@
 #include <string.h>
 #include <time.h>
 
-enum { block = 256, long_write_us = 20000 };
+enum { block = 256, long_write_us = 20000, frames_per_ms = sound_output_rate / 1000 };
 
 /* The writes, the longest in microseconds, and those over 20 ms. */
 static unsigned long writes, longest_us, long_writes;
@@ -92,6 +92,14 @@ static void sleep_us(unsigned long us)
 {
     struct timespec pause = {(time_t)(us / 1000000), (long)(us % 1000000) * 1000};
     nanosleep(&pause, NULL);
+}
+
+/* Sleep once for the time left before DEADLINE on the steady clock. */
+static void sleep_until_us(uint64_t deadline)
+{
+    uint64_t now = now_us();
+    if (deadline > now)
+        sleep_us((unsigned long)(deadline - now));
 }
 
 /* The time limit's thread: running (said under the lock), then asleep. */
@@ -221,12 +229,8 @@ static int replay(const char *path, int paced)
     uint64_t start = now_us();
     size_t frames;
     while ((frames = fread(stereo, 4, block, file)) > 0) {
-        if (paced) {
-            uint64_t due = start + (uint64_t)(sent / 48) * 1000;
-            uint64_t now = now_us();
-            if (due > now)
-                sleep_us((unsigned long)(due - now));
-        }
+        if (paced)
+            sleep_until_us(start + (uint64_t)(sent / frames_per_ms) * 1000);
         put(stereo, (unsigned)frames);
         sent += frames;
     }
@@ -249,12 +253,16 @@ static void spread_numbered(unsigned long first, unsigned long count, unsigned l
         first += frames;
         count -= frames;
         ++done;
-        if (count && share_us) {
-            uint64_t due = start + (uint64_t)share_us * done, now = now_us();
-            if (due > now)
-                sleep_us((unsigned long)(due - now));
-        }
+        if (count && share_us)
+            sleep_until_us(start + (uint64_t)share_us * done);
     }
+}
+
+/* Count complete frames, splitting off whole milliseconds so even a
+   64-bit microsecond count fits when multiplied by the rate. */
+static unsigned long frames_for_elapsed_us(unsigned long elapsed)
+{
+    return elapsed / 1000 * frames_per_ms + elapsed % 1000 * frames_per_ms / 1000;
 }
 
 /* Each pass renders the time since the last one with numbered frames,
@@ -270,14 +278,12 @@ static void passes(unsigned long total, const char *lengths, unsigned long sprea
         unsigned long ms = strtoul(next, &end, 10);
         next = *end == ',' ? end + 1 : lengths;
         due += (uint64_t)(ms ? ms : 1) * 1000;
+        sleep_until_us(due);
         uint64_t now = now_us();
-        if (due > now)
-            sleep_us((unsigned long)(due - now));
-        now = now_us();
         if (now > due && now - due > late_us)
             late_us = (unsigned long)(now - due);
         unsigned long elapsed = (unsigned long)(now - start);
-        unsigned long frames = elapsed / 1000 * (48000 / 1000) + elapsed % 1000 * (48000 / 1000) / 1000;
+        unsigned long frames = frames_for_elapsed_us(elapsed);
         if (frames > total)
             frames = total;
         spread_numbered(sent, frames - sent, spread_ms * 1000);
@@ -334,11 +340,9 @@ static int steps(int count, char **step)
         } else if (!strncmp(step[i], "write:", 6)) {
             unsigned long first = sent;
             for (unsigned long ms = 0; ms < number; ms += 10) {
-                uint64_t due = start + (uint64_t)ms * 1000, now = now_us();
-                if (due > now)
-                    sleep_us((unsigned long)(due - now));
-                numbered(sent, 480);
-                sent += 480;
+                sleep_until_us(start + (uint64_t)ms * 1000);
+                numbered(sent, sound_host_period);
+                sent += sound_host_period;
             }
             printf("WROTE %lu %lu %lu %d\n", device, first, sent, sound_output_active());
         } else if (!strcmp(step[i], "behind")) {
