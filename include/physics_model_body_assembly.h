@@ -40,7 +40,8 @@ struct hkVector4;
 struct hkRotation;
 
 /* One rigid body in the physics model tag. Shape construction replaces its key with a pointer.
-   The active region permutation determines whether the object uses this body. */
+   The active region permutation (the model variant selected for that part) determines whether
+   the object uses this body. A phantom is a volume that tracks what overlaps it. */
 struct s_physics_rigid_body
 {
 	short node_index; /* NONE places the body relative to the object itself. */

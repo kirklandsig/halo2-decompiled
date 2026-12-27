@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* Lists and screens of the menus. In a list, attach_items or the constructor makes the rows, initialize focuses
    the present choice, bind_item_row fills in a row and handle_item acts on the chosen one.
+   In bind_item_row, item is the widget. In handle_item it points to the row record's index in the list pool.
    A game variant is a set of rules for a multiplayer game. Where to start for each subject:
    - emblem availability and bit vectors: player_emblem_get_available_mask
    - rules of a variant: variant_category_screen_open, then c_variant_category_options_list for the settings of

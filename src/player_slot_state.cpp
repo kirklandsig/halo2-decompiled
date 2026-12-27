@@ -80,11 +80,17 @@ struct s_controller_settings
 	dword invert_flight_controls : 1;
 	byte button_layout;
 	byte thumbstick_layout;
-	byte sensitivity;
+	byte look_sensitivity;
 	byte unknown007;
 };
 CHECK_OFFSET(s_controller_settings, button_layout, sizeof(dword));
-CHECK_LAYOUT(offsetof(s_player_profile, controller_flags) + offsetof(s_controller_settings, sensitivity) ==
+CHECK_OFFSET(s_player_profile_settings, controller_flags, offsetof(s_player_profile, controller_flags));
+CHECK_OFFSET(s_player_profile_settings, look_sensitivity, offsetof(s_player_profile, look_sensitivity));
+CHECK_LAYOUT(offsetof(s_player_profile, controller_flags) + offsetof(s_controller_settings, button_layout) ==
+	offsetof(s_player_profile_settings, button_layout));
+CHECK_LAYOUT(offsetof(s_player_profile, controller_flags) + offsetof(s_controller_settings, thumbstick_layout) ==
+	offsetof(s_player_profile_settings, thumbstick_layout));
+CHECK_LAYOUT(offsetof(s_player_profile, controller_flags) + offsetof(s_controller_settings, look_sensitivity) ==
 	offsetof(s_player_profile, look_sensitivity));
 
 // Gives the slot of a controller from 0 to 3, including its profile and online account.
@@ -128,7 +134,8 @@ __forceinline long controller_dialog_id(long index)
 	return dialog_id;
 }
 
-// The parts of XUID::dwUserFlags that the slots use. Guest zero is the account holder.
+// The Xbox Live user identifier (XUID) includes guest and voice flags in dwUserFlags.
+// Guest zero is the account holder.
 // logon_user_voice_allowed checks bit 16 for a voice restriction.
 struct s_online_user_flags
 {
@@ -137,6 +144,7 @@ struct s_online_user_flags
 	dword voice_not_allowed : 1;
 };
 
+// Returns the user ID or NULL for a missing user.
 inline XUID const *online_user_get_xuid(XONLINE_USER const *user)
 {
 	XUID const *xuid = NULL;
@@ -148,6 +156,7 @@ inline XUID const *online_user_get_xuid(XONLINE_USER const *user)
 	return xuid;
 }
 
+// Returns the online name or an empty string for a missing user.
 inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 {
 	char const *gamertag = "";
@@ -856,6 +865,7 @@ void player_slot_refresh_clan(long index)
 
 // Returns true on the first frame of a press or after the button has been held for 250 milliseconds.
 // Only the directional pad uses this test. controller_send_direction_event times subsequent repeats.
+// The separate declaration enables inlining in the menu input loop.
 inline bool controller_button_is_repeating(byte frames_down, word msec_down);
 
 // Tells whether a button was pressed in this frame or has been held long enough to act again.
@@ -871,11 +881,13 @@ bool controller_button_is_repeating(byte frames_down, word msec_down)
 	return result;
 }
 
+// Returns the distance from center on one axis. The full negative range fits in a long after negation.
 PRIVATE __forceinline long controller_direction_magnitude(short axis)
 {
 	return axis >= 0 ? axis : -axis;
 }
 
+// Returns 1 for right or up, -1 for left or down and 0 at center.
 PRIVATE __forceinline long controller_direction_sign(short axis)
 {
 	if (axis == 0)
@@ -1278,9 +1290,9 @@ void player_slot_apply_gamepad_settings(long index)
 
 	input_preferences_set_defaults(&preferences);
 	// Both tables start at sensitivity one. Each index is calculated separately to match the original's code.
-	vertical_index = PIN(settings->sensitivity, (long)k_lowest_look_sensitivity, (long)k_highest_look_sensitivity) -
+	vertical_index = PIN(settings->look_sensitivity, (long)k_lowest_look_sensitivity, (long)k_highest_look_sensitivity) -
 		(long)k_lowest_look_sensitivity;
-	horizontal_index = PIN(settings->sensitivity, (long)k_lowest_look_sensitivity, (long)k_highest_look_sensitivity) -
+	horizontal_index = PIN(settings->look_sensitivity, (long)k_lowest_look_sensitivity, (long)k_highest_look_sensitivity) -
 		(long)k_lowest_look_sensitivity;
 	preferences.look_sensitivity_vertical = g_player_slot_vertical_sensitivity_table[vertical_index];
 	preferences.look_sensitivity_horizontal = g_player_slot_horizontal_sensitivity_table[horizontal_index];
@@ -1493,6 +1505,7 @@ void player_slot_update_friends_status(long index)
 	if (!player_slot_is_guest(index) && online_is_logged_on())
 	{
 		s_player_slot_view *controller = controller_get(index);
+		// The online service takes the session ID bytes as an XNKID.
 		XNKID const *session_id = (XNKID const *)network_session_interface_get_listing_id();
 		// The low bit advertises online status. Voice availability is independent.
 		dword flags = !controller->profile.appear_offline;

@@ -176,10 +176,10 @@ void pending_message_request_finish(s_pending_request *request, long result)
 	{
 		transfer_succeeded = true;
 		if (request->last_operation == _pending_request_state_sending)
-			request->flags &= ~(_pending_request_service_error_5_flag | _pending_request_unread_flag);
+			request->flags &= ~(_pending_request_service_error_5_flag | _pending_request_clear_on_success_flag);
 		else if (request->last_operation == _pending_request_state_receiving)
 			request->flags = (request->flags & ~(_pending_request_service_error_5_flag | _pending_request_has_defaults_flag |
-				_pending_request_unread_flag)) | _pending_request_has_data_flag;
+				_pending_request_clear_on_success_flag)) | _pending_request_has_data_flag;
 	}
 	else if (request->last_operation == _pending_request_state_receiving && result == _pending_message_result_service_error_5)
 		request->flags |= _pending_request_service_error_5_flag;

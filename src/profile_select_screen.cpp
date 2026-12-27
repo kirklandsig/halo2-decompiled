@@ -374,9 +374,9 @@ bool online_user_requires_passcode(XONLINE_USER const *user);
 // Online sign-in may require an account or passcode and stops if the network is down.
 // A profile that cannot be read can be deleted.
 // @retail 0x24a30e
-void c_profile_selection_list_base::profile_list_on_selection(s_controller_reference **controller, long *item)
+void c_profile_selection_list_base::profile_list_on_selection(s_controller_reference **controller, long *datum_index)
 {
-	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(data, *item);
+	s_profile_list_datum *datum = (s_profile_list_datum *)record_pool_lookup(data, *datum_index);
 	if (datum)
 	{
 		/* the row for a new profile */
@@ -618,6 +618,7 @@ void c_profile_select_screen::update_tree()
 	{
 		if (!is_new_entry)
 		{
+			// Both progress queries take the file view of the cached menu settings.
 			long map_id, unused_difficulty;
 			player_profile_get_furthest_level((s_player_profile *)&entry->settings, &map_id, &unused_difficulty);
 			if (map_id != level_last_campaign_map(k_main_campaign_id))

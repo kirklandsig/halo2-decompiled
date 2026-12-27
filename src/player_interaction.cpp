@@ -4,6 +4,7 @@
    and power-ups. players_save_loadouts records the weapons and grenades players carry to the next level.
 
    A unit is a biped or vehicle. player_apply_unit_controls turns a player's action into controls for the unit.
+   Distributed clients send pickup and vehicle requests to the host. Synchronous clients handle them locally.
    players_add_visible_clusters collects the regions of the level (clusters) visible to players.
 
    For changes to players and their units, see player_leave_game, players_on_object_deleted
@@ -327,8 +328,8 @@ void player_reset_weapon_selection(long player_index)
 }
 
 // Records whether any player is dead and whether all players are dead.
-// A player waiting for an initial spawn still counts as alive. In the port, a player with only a kept unit
-// who is past the initial spawn counts as neither alive nor dead.
+// A player waiting for an initial spawn still counts as alive. In the port, a kept unit is a campaign unit
+// saved for a later spawn. After the initial spawn a player with only a kept unit counts as neither alive nor dead.
 // @retail 0x152340
 void players_update_dead_flags(void)
 {
@@ -987,7 +988,7 @@ bool player_interaction_flip_vehicle(long player_index, s_target_candidate *cand
 	return result;
 }
 
-// Returns true if the unit accepts the drop request or a client tries to send it to the host.
+// Returns true if the unit accepts the drop request or a distributed client tries to send it to the host.
 // The client returns true even if the unit is not under local control and no request goes out.
 // Returns false if the player has no unit or the chosen hand is empty.
 // @retail 0x151b80
@@ -1073,7 +1074,7 @@ bool player_put_away_hand_weapon(long player_index, bool primary)
 	return result;
 }
 
-// Returns true if the unit takes the target weapon or a client tries to request the pickup.
+// Returns true if the unit takes the target weapon or a distributed client tries to request the pickup.
 // The client returns true even if the unit is not under local control and no request goes out.
 // Nobody may hold the weapon. Checks the pickup options again for the chosen hand.
 // The hand adds the weapon if it can. Otherwise it swaps its own weapon for it if
@@ -1128,7 +1129,7 @@ done:
 
 // Returns true if the player tries to use a control or enter a seat, finds a seat
 // blocker or takes the other unit's weapon in a trade.
-// A client can return true even if the unit is not under local control and no request goes out.
+// A distributed client can return true even if the unit is not under local control and no request goes out.
 // An identified blocker counts even though the player does not enter the seat.
 // A trade succeeds here even if the other unit cannot take the player's weapon.
 // Distributed clients skip trades and return false for them.

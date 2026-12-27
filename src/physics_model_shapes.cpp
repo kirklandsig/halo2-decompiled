@@ -2,7 +2,7 @@
 // Constructs the collision shapes that lie inside a physics model's tag data and connects them to each other,
 // finds the material of a rigid body, and reports what enters and leaves the model's phantom shapes. A phantom is a
 // volume that tracks what overlaps it. A shape key selects a block of one kind of shape and an entry in it.
-// Tree queries here pass through to the physics library.
+// A MOPP is a collision tree stored as a sequence of commands. Tree queries here pass through to the physics library.
 // Start at physics_model_construct_shapes, at the end.
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"

@@ -175,7 +175,8 @@ long havok_component_select_collision_layer(s_havok_component *component, long m
 	return result;
 }
 
-/* physics_model_collect_linked_bodies is a member function to match the original's code. */
+/* The walk finds the bodies that still move as a group after damage.
+   physics_model_collect_linked_bodies is a member function to match the original's code. */
 struct s_physics_component_walk : s_havok_component
 {
 	void physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *motion_kinds,
@@ -406,7 +407,8 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
     {
         long first_index = body_indices[0];
         // A list keeps its shape trees only if the first body is fixed or keyframed.
-        bool preserve_wrapper = motion_kinds[first_index] == _havok_motion_kind_fixed || motion_kinds[first_index] == _havok_motion_kind_keyframed;
+        bool preserve_shape_trees = motion_kinds[first_index] == _havok_motion_kind_fixed ||
+            motion_kinds[first_index] == _havok_motion_kind_keyframed;
         c_havok_reference_counted *result;
         // Direct indexing changes the generated code at each of the three body lookups below.
         // The flags are read as a byte at their offset below to match the original's code.
@@ -441,7 +443,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             // If the first body moves freely, use the child inside the collision tree (MOPP).
             // Fixed and keyframed bodies keep the tree. The caller applies any anchor to the world
             // after this choice.
-            if (!preserve_wrapper && ((c_physics_shape_view *)shapes[0])->shape_kind() == _havok_shape_type_mopp)
+            if (!preserve_shape_trees && ((c_physics_shape_view *)shapes[0])->shape_kind() == _havok_shape_type_mopp)
                 shapes[0] = ((c_shape_reference *)shapes[0])->child;
             shapes[0]->reference_count++;
             if (first->phantom_flags & k_rigid_body_has_phantom_flag)
@@ -487,7 +489,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                 }
                 else
                     physics_mass_identity(&transform);
-                if (!preserve_wrapper && child->shape_kind() == _havok_shape_type_mopp)
+                if (!preserve_shape_trees && child->shape_kind() == _havok_shape_type_mopp)
                     child = (c_physics_shape_view *)((c_shape_reference *)child)->child;
                 if (transformed)
                 {

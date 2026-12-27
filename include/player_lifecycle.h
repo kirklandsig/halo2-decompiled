@@ -9,9 +9,9 @@
 #include "globals.h"
 #include "machine_address.h"
 
-/* What holds back a cooperative respawn, in s_players_globals::respawn_block_reason. The HUD has messages
-   for a blocking unit, enemies and an airborne teammate. It also has a message for _respawn_blocked_unused
-   (7), which the game never sets. */
+/* What holds back a cooperative respawn, in s_players_globals::respawn_block_reason. The heads-up display (HUD)
+   has messages for a blocking unit, enemies and an airborne teammate. It also has a message for _respawn_blocked_unused
+   (7), which the game never sets. The reason for that extra message is unknown. */
 enum e_respawn_block_reason
 {
 	_respawn_clear = 0,

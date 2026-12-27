@@ -33,7 +33,7 @@ enum e_pending_request_flag
 	_pending_request_has_data_flag = 0x2,         /* includes defaults and can outlast a borrowed buffer */
 	_pending_request_service_error_5_flag = 0x4,  /* set on download error 5 until an accepted success */
 	_pending_request_has_defaults_flag = 0x8,     /* the owner supplied a fallback */
-	_pending_request_unread_flag = 0x10           /* a success clears it, but nothing sets it. Its meaning is unknown. */
+	_pending_request_clear_on_success_flag = 0x10 /* Its purpose and setter are unknown. Rejection restores it. */
 };
 
 /* The two decisions are independent. An incomplete transfer can already be back in the queue

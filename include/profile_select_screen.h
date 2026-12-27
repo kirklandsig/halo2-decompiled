@@ -1,5 +1,5 @@
 /* The list of saved profiles, from which a controller signs in or picks a profile to edit, and the screen
-   that shows the focused profile's settings and appearance beside that list. */
+   that shows the focused profile's settings, appearance and campaign progress beside that list. */
 
 #ifndef PROFILE_SELECT_SCREEN_H
 #define PROFILE_SELECT_SCREEN_H
@@ -50,8 +50,9 @@ public:
 	   already signed in, the new profile opens for editing. */
 	bool profile_list_prompt_new_name(long controller);
 	/* Opens the keyboard to name a new profile, opens the selected profile's actions in edit mode
-	   or starts sign-in with the selected profile. Offers to delete an unreadable file. */
-	void profile_list_on_selection(s_controller_reference **controller, long *item);
+	   or starts sign-in with the selected profile. Offers to delete an unreadable file.
+	   datum_index identifies the row in the list pool. The row holds the profile's file index. */
+	void profile_list_on_selection(s_controller_reference **controller, long *datum_index);
 
 	byte requires_online_sign_in;
 	bool is_edit_mode;
