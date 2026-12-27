@@ -64,9 +64,11 @@
 #include "new_hud_warning_pulses.h"
 #include "multiplayer_starting_weapons.h"
 #include "hill_ring_drawing.h"
+#include "render_queue_sources.h"
 #include "player_hud_markers.h"
 #include "local_player_lookup.h"
 #include "player_datum.h"
+#include "player_queries.h"
 #include "game_loop.h"
 #include "hud_status.h"
 #include "game_variant_validation.h"
@@ -217,18 +219,6 @@ struct s_slot_object_header
 	s_slot_object *object;
 };
 
-/* What the flag and bomb rules read of s_player_datum. */
-struct s_player_view
-{
-	byte unknown00[0x2c];
-	long unit_index;
-	byte unknown30[0x88 - 0x30];
-	byte model;
-	byte unknown89[0xc0 - 0x89];
-	char team;
-	byte unknownc1[0x21c - 0xc1];
-};
-
 /* These are the settings that the flag and bomb rules read from g_current_game.
    This view reads ball_carrier_speed and ball_marker_mode in s_current_game (globals.h) as one carrier_speed.
    engine_flags has the bits of e_variant_engine_bit. reset_time gives the return time of a dropped item
@@ -269,19 +259,22 @@ struct s_ctf_options
 };
 CHECK_OFFSET(s_ctf_options, reset_time, 0x230);
 
+/* Returns the flag and bomb settings in the current game. */
 static inline s_ctf_options *ctf_options()
 {
 	return (s_ctf_options *)g_current_game;
 }
 
+/* Returns the unit or item in the object slot. Both use the offsets in s_slot_object. */
 static inline s_slot_object *slot_object_get(long object_index)
 {
 	return ((s_slot_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 }
 
-static inline s_player_view *ctf_player_get(long player_index)
+/* Returns the player at the slot in the low half of the index, without checking which player occupies it. */
+static inline s_player_datum *ctf_player_get(long player_index)
 {
-	return (s_player_view *)(g_player_records->data + (player_index & k_record_pool_index_mask) * sizeof(s_player_view));
+	return (s_player_datum *)(g_player_records->data + (player_index & k_record_pool_index_mask) * sizeof(s_player_datum));
 }
 
 /* Marks parts of the game's state as changed, so that the clients get them. The mask has the k_ctf_update_ bits. */
@@ -290,9 +283,6 @@ static inline void ctf_globals_changed(dword mask)
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
 		simulation_entity_mark_changed(g_multiplayer_match_state->globals_entity_index, mask);
 }
-
-long player_find_unit_item_of_type(long, long);
-bool player_iterator_next(long *iterator);
 
 bool object_change_color_store(long object_index, long tint_index, point3f const *color);
 bool game_decides_own_outcomes();
@@ -616,9 +606,9 @@ void ctf_compute_goal_bounds(long base_index)
 	}
 }
 
-/* The color of a goal marker for the player of the view: the second one for the player models 1 and 3. Nothing
-   calls it. ctf_get_marker_color below makes the same choice. */
-PRIVATE s_color_bits *marker_color()
+/* Returns a pointer to the goal marker's RGB color for this view. Player models 1 and 3 use
+   the alternate color. Nothing calls it. ctf_get_marker_color below makes the same choice. */
+PRIVATE color3f *marker_color()
 {
 	color4f *color = &g_hud_marker_style_colors[_hud_marker_style_default];
 
@@ -628,29 +618,31 @@ PRIVATE s_color_bits *marker_color()
 
 		if (player_index != NONE)
 		{
-			s_player_view *player = (s_player_view *)(g_player_records->data + (player_index & k_record_pool_index_mask) * (long)sizeof(s_player_view));
+			s_player_datum *player = (s_player_datum *)(g_player_records->data + (player_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
 
-			if (player->model == k_first_alternate_style_model || player->model == k_second_alternate_style_model)
+			if (player->settings.representation_byte == k_first_alternate_style_model ||
+				player->settings.representation_byte == k_second_alternate_style_model)
 				color = &g_hud_marker_style_colors[_hud_marker_style_alternate];
 		}
 	}
 
-	return (s_color_bits *)&color->rgb;
+	return &color->rgb;
 }
 
-/* The color of a goal marker for the player of the view, as in marker_color. Written out here and forced inline
+/* Returns a pointer to the same RGB color as marker_color. Written out here and forced inline
    to match the original's code. */
-PRIVATE __forceinline s_color_bits *ctf_get_marker_color()
+PRIVATE __forceinline color3f *ctf_get_marker_color()
 {
-	s_color_bits *color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_default].rgb;
+	color3f *color = &g_hud_marker_style_colors[_hud_marker_style_default].rgb;
 	if (g_render_view_storage.view_context.local_user != NONE)
 	{
 		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
 		if (player_index != NONE)
 		{
-			s_player_view *player = (s_player_view *)(g_player_records->data + (player_index & k_record_pool_index_mask) * (long)sizeof(s_player_view));
-			if (player->model == k_first_alternate_style_model || player->model == k_second_alternate_style_model)
-				color = (s_color_bits *)&g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
+			s_player_datum *player = (s_player_datum *)(g_player_records->data + (player_index & k_record_pool_index_mask) * (long)sizeof(s_player_datum));
+			if (player->settings.representation_byte == k_first_alternate_style_model ||
+				player->settings.representation_byte == k_second_alternate_style_model)
+				color = &g_hud_marker_style_colors[_hud_marker_style_alternate].rgb;
 		}
 	}
 	return color;
@@ -669,13 +661,13 @@ bool ctf_build_goal_marker(s_marker_list *list, point3f const *position)
 	list->maximum_lift = k_marker_default_maximum_lift;
 	list->screen_height_offset = 0.0f;
 	list->ignored_object_index = NONE;
-	list->primary_color = *ctf_get_marker_color();
-	list->secondary_color = *ctf_get_marker_color();
+	list->primary_color.rgb = *ctf_get_marker_color();
+	list->secondary_color.rgb = *ctf_get_marker_color();
 	list->alpha = 1.0f;
 	list->fill_fraction = 1.0f;
 	list->count = 1;
-	list->items[0].primary_color = *ctf_get_marker_color();
-	list->items[0].secondary_color = *ctf_get_marker_color();
+	list->items[0].primary_color.rgb = *ctf_get_marker_color();
+	list->items[0].secondary_color.rgb = *ctf_get_marker_color();
 	list->items[0].kind = _marker_icon_goal;
 	list->items[0].timer_fraction = 1.0f;
 	list->items[0].player_index = NONE;
@@ -719,18 +711,7 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, s_color_bi
 	return true;
 }
 
-/* Like s_player_iterator in player_queries.h, but the flag and bomb rules use s_player_view.
-   Matches the layout expected by player_iterator_next and player_iterator_next_with_unit. */
-struct s_ctf_player_iterator
-{
-	s_player_view *player;
-	s_record_pool *data;
-	long datum_index;
-	long index;
-};
-
-bool player_iterator_next_with_unit(long *iterator);
-
+/* Returns the squared distance to a goal for a carrier or a planted bomb. */
 static inline real distance_sq3f(point3f const *a, point3f const *b)
 {
 	vector3f v;
@@ -761,6 +742,7 @@ static inline bool ctf_team_is_active(long team)
 	return result;
 }
 
+/* Returns the address of the marker position in the loaded scenario. */
 static inline point3f *marker_position(long marker_index)
 {
 	s_marker_entry *entry = &g_scenario->marker_entries[marker_index];
@@ -858,7 +840,7 @@ void c_game_engine_markers::on_game_started()
 // @retail 0x240300
 void c_game_engine_markers::on_player_ready(long player_index)
 {
-	s_player_view *player = ctf_player_get(player_index);
+	s_player_datum *player = ctf_player_get(player_index);
 
 	// The volatile read keeps the original load of the team byte.
 	if (ctf_options()->simulation_mode != _simulation_distributed_client && *(volatile char const *)&player->team != NONE)
@@ -925,7 +907,7 @@ void c_game_engine_markers::on_player_kill(long killer, long victim, bool kill_u
 		player_find_unit_item_of_type(victim, _weapon_objective_flag_or_bomb) != NONE)
 	{
 		long absolute_index = killer & k_record_pool_index_mask;
-		s_player_view const *killer_player = ctf_player_get(killer);
+		s_player_datum const *killer_player = ctf_player_get(killer);
 
 		if (ctf_options()->engine_index == _match_engine_assault)
 		{
@@ -983,7 +965,7 @@ void c_game_engine_markers::on_objective_picked_up(long object_index, long unit_
 				if (player_index != NONE)
 				{
 					long absolute_index = player_index & k_record_pool_index_mask;
-					s_player_view *player = ctf_player_get(player_index);
+					s_player_datum *player = ctf_player_get(player_index);
 
 					// Taking a dropped item earns no grab credit.
 					if (!g_ctf_objective_table->flag_bits[slot].is_away_from_home)
@@ -1217,7 +1199,7 @@ bool c_game_engine_markers::can_pick_up_objective(long player_index, long object
 		result = false;
 	else if (player_index != NONE && object_index != NONE)
 	{
-		s_player_view *player = ctf_player_get(player_index);
+		s_player_datum *player = ctf_player_get(player_index);
 		long slot = slot_object_get(object_index)->slot;
 
 		if (weapon_get_special_kind(object_index) == _weapon_objective_flag_or_bomb && slot != NONE)
@@ -1329,7 +1311,7 @@ long ctf_create_objective(point3f const *spawn_position)
 }
 
 // Clears the slot's charge, timer and flags, creates its item at home and adds it to the list of flags and bombs.
-// The point is copied by parts to match the original's code.
+// Words 0, 1 and 2 hold the bits of x, y and z. Reading y first matches the original's code.
 // @retail 0x2422d0
 void ctf_slot_spawn_objective(long slot)
 {
@@ -1883,14 +1865,15 @@ bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 	object_get_world_position(object_index, &position);
 	if (slot != NONE)
 	{
-		s_ctf_player_iterator iterator;
+		// Both player iterators take the address of the first word of s_player_iterator.
+		s_player_iterator iterator;
 
 		iterator.data = g_player_records;
 		iterator.index = NONE;
 		iterator.datum_index = NONE;
 		while (player_iterator_next_with_unit((long *)&iterator))
 		{
-			s_player_view *player = iterator.player;
+			s_player_datum *player = iterator.player;
 			long player_team = player->team;
 			long unit_index = player->unit_index;
 
@@ -1918,6 +1901,7 @@ bool ctf_has_eligible_player_nearby(long object_index, long *player_index)
 }
 
 /* Copies the marker position and returns origin_x minus the marker's x coordinate.
+   The volatile reads copy the bits of x, y and z from words 0, 1 and 2.
    Written this way to match the original's code. */
 PRIVATE __forceinline real assault_get_site_x_offset(long marker_index, s_loaded_scenario const *scenario, point3f *result, real origin_x)
 {
@@ -1975,7 +1959,8 @@ bool assault_is_in_arming_zone(long team, long unit_index)
 	return result;
 }
 
-/* Copies the position of a marker, in this order to match the original's code. */
+/* Copies the position of a marker, in this order to match the original's code.
+   Words 0, 1 and 2 hold the bits of x, y and z. */
 PRIVATE __forceinline void ctf_get_home_position(long marker_index, s_loaded_scenario const *scenario, point3f *result)
 {
 	point3f const *marker_point = &scenario->marker_entries[marker_index].position;
@@ -2063,7 +2048,7 @@ void ctf_slot_select_top_scorer(long object_index)
 	long slot = slot_object_get(object_index)->slot;
 	long best_player_index = NONE;
 	long most_kills = k_ctf_initial_most_kills;
-	s_ctf_player_iterator iterator;
+	s_player_iterator iterator;
 
 	iterator.data = g_player_records;
 	iterator.index = NONE;
@@ -2177,6 +2162,7 @@ void __stdcall ctf_objective_update(long object_index)
 		}
 		game_engine_globals_mark_changed(k_ctf_update_slot_flags_mask);
 
+		// A pause leaves the remaining ticks of the current second intact.
 		short seconds_left = g_ctf_objective_table->seconds_left[slot_index];
 		if (seconds_left != NONE && ((ctf_options()->engine_index == _match_engine_assault && is_armed) || !has_player_nearby))
 		{
@@ -2316,7 +2302,7 @@ void c_game_engine_markers::update()
 // @retail 0x241900
 bool ctf_is_riding_with_carrier(long player_index)
 {
-	s_player_view *player = ctf_player_get(player_index);
+	s_player_datum *player = ctf_player_get(player_index);
 	long unit_index = player->unit_index;
 	bool result = false;
 
@@ -2326,7 +2312,7 @@ bool ctf_is_riding_with_carrier(long player_index)
 
 		if (vehicle_index != unit_index)
 		{
-			s_ctf_player_iterator iterator;
+			s_player_iterator iterator;
 
 			iterator.data = g_player_records;
 			iterator.index = NONE;
@@ -2572,8 +2558,8 @@ void render_queue_add_surface(short group, long tag, long unused_part_type, real
 /* Draws the ring around a goal for one pass of its material: 32 points, eight in each quadrant, at the radius
    of the goal. A base below 0 means the second goal of the base -1 - base_index. */
 // @retail 0x244470
-void __stdcall assault_draw_site_ring(long tag_index, long unused, long group, long stage,
-	long pass, long base_index, void *context)
+void __stdcall assault_draw_site_ring(long tag_index, long unused_render_context, long group, long stage,
+	long pass, long base_index, void *sort_record)
 {
 	s_marker_entry *entry;
 	point3f center;
@@ -2613,7 +2599,7 @@ void __stdcall assault_draw_site_ring(long tag_index, long unused, long group, l
 	}
 	real side_x = vertices[1].x - vertices[0].x;
 	real side_y = vertices[1].y - vertices[0].y;
-	hill_ring_draw(tag_index, group, stage, pass, context, vertices, k_site_ring_vertex_count, &center,
+	hill_ring_draw(tag_index, group, stage, pass, sort_record, vertices, k_site_ring_vertex_count, &center,
 		radius, (real)sqrt(side_x * side_x + side_y * side_y) * k_site_ring_vertex_count_real, g_color_rgb_white, k_site_ring_height);
 }
 
@@ -2625,18 +2611,19 @@ void __stdcall assault_on_site_ring_draw(void *submission)
 }
 
 // Puts the ring of a bomb site at a position into the render queue. base_index is as in
-// assault_draw_site_ring.
+// assault_draw_site_ring. The queue stores the draw function as a word and the base index as a pointer.
 // @retail 0x244630
 void assault_queue_site_ring(long base_index, point3f const *position)
 {
 	s_multiplayer_globals *multiplayer_globals = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->multiplayer_globals_tag_index & k_tag_index_mask].bytes;
 	s_multiplayer_globals_data *globals_block = multiplayer_globals->data;
 	s_map_item_constants *constants = globals_block->constants;
-	render_queue_add_surface(0, constants->ring_material_index, NONE, k_site_ring_screen_size,
+	render_queue_add_surface(_render_queue_view, constants->ring_material_index, NONE, k_site_ring_screen_size,
 		(t_record_fill)render_queue_fill_surface_record, (dword)assault_draw_site_ring, assault_on_site_ring_draw, (void *)base_index, position);
 }
 
-/* Copies the position of a marker, in this order to match the original's code. */
+/* Copies the position of a marker, in this order to match the original's code.
+   Words 0, 1 and 2 hold the bits of x, y and z. */
 PRIVATE __forceinline void ctf_marker_get_position(s_marker_entry const *entries, long marker_index, point3f *result)
 {
 	point3f const *marker_point = &entries[marker_index].position;
@@ -2654,7 +2641,7 @@ void c_game_engine_markers::draw_objective_markers(long player_index)
 	point3f position;
 	if (ctf_options()->engine_index == _match_engine_assault)
 	{
-		s_player_view *player = ctf_player_get(player_index);
+		s_player_datum *player = ctf_player_get(player_index);
 		if (ctf_options()->team_mode != _variant_neutral_objective)
 		{
 			if ((byte)player->team == k_no_team_byte)
@@ -2685,6 +2672,7 @@ void c_game_engine_markers::draw_objective_markers(long player_index)
 	}
 }
 
+/* Returns true if the active game engine treats the teams as enemies. */
 PRIVATE inline bool ctf_team_is_enemy(short team, short other_team)
 {
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
@@ -2700,7 +2688,7 @@ void c_game_engine_markers::draw_player_hud(long local_user_index)
 	s_marker_list marker_list;
 	s_marker_list item_marker_list;
 	long player_index = player_get_index(local_user_index);
-	s_player_view *own_player = ctf_player_get(player_index);
+	s_player_datum *own_player = ctf_player_get(player_index);
 	bool shows_own_goals = false;
 	bool shows_enemy_goals = false;
 	bool shows_defending_goal = false;
@@ -2731,7 +2719,8 @@ void c_game_engine_markers::draw_player_hud(long local_user_index)
 			bool neutral_is_dropped = !neutral_is_at_home && !neutral_is_carried;
 			bool neutral_carrier_is_friend = false;
 			bool neutral_is_armed = false;
-			s_color_bits neutral_color = *(s_color_bits *)g_color_rgb_gray;
+			s_color_bits neutral_color;
+			neutral_color.rgb = *g_color_rgb_gray;
 			if (neutral_is_carried && ctf_player_get(neutral_entry->carrier_player_index)->team == own_player->team)
 				neutral_carrier_is_friend = true;
 			if (ctf_options()->engine_index == _match_engine_assault && g_ctf_objective_table->flag_bits[_objective_slot_neutral].is_fully_charged)
@@ -2822,7 +2811,8 @@ void c_game_engine_markers::draw_player_hud(long local_user_index)
 				bool carrier_is_friend = false;
 				bool is_armed = false;
 				color3f team_color = team_get_color((short)team_index);
-				s_color_bits team_color_bits = *(s_color_bits *)&team_color;
+				s_color_bits team_color_bits;
+				team_color_bits.rgb = team_color;
 				if (is_carried && ctf_player_get(entry->carrier_player_index)->team == own_player->team)
 					carrier_is_friend = true;
 				if (ctf_options()->engine_index == _match_engine_assault && g_ctf_objective_table->flag_bits[team_index].is_fully_charged)
@@ -2882,11 +2872,11 @@ void c_game_engine_markers::draw_player_hud(long local_user_index)
 	/* Teammate markers show any flag or bomb the player carries. */
 	if (player_index != NONE)
 	{
-		s_player_view *player = ctf_player_get(player_index);
+		s_player_datum *player = ctf_player_get(player_index);
 
 		if (player->unit_index != NONE)
 		{
-			s_ctf_player_iterator iterator;
+			s_player_iterator iterator;
 			iterator.data = g_player_records;
 			iterator.index = NONE;
 			iterator.datum_index = NONE;
@@ -2907,11 +2897,11 @@ void c_game_engine_markers::draw_player_hud(long local_user_index)
 								{
 									s_color_bits item_color_bits;
 									if (item_slot == _objective_slot_neutral)
-										item_color_bits = *(s_color_bits *)g_color_rgb_gray;
+										item_color_bits.rgb = *g_color_rgb_gray;
 									else
 									{
 										color3f item_color = team_get_color((short)item_slot);
-										item_color_bits = *(s_color_bits *)&item_color;
+										item_color_bits.rgb = item_color;
 									}
 									ctf_marker_add_item_icon(&marker_list, carried_item_index, &item_color_bits);
 								}

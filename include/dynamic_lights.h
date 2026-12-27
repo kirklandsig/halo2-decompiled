@@ -71,7 +71,7 @@ bool __fastcall light_prepare_for_render(long light_index, s_light_shape *shape,
 /* Queues the lens flare and beam of a lit light allowed in this view, if defined.
    An attachment gets a flare at its first matching marker. Other lights get it at the light
    itself. The callback ignores the requested visibility flags. */
-void __stdcall light_submit_lens_flare(long light_index, long unused);
+void __stdcall light_submit_lens_flare(long light_index, long unused_requested_flags);
 
 /* Builds cameras to find the clusters visible from the light and writes their number to count.
    Provide space in entries for six cameras for a sphere, one for each face of a cube around it.

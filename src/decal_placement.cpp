@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Places decals on level surfaces. These are pictures such as marks left by hits. An effect or the level
-   itself supplies the placement. The tag decides whether a decal folds over edges and whether another
-   decal is chained to it. Start at decal_place_at_point, at the end. */
+   itself supplies the placement. The decal settings (tag) decide whether a decal folds over edges
+   and whether another decal is chained to it. Start at decal_place_at_point, at the end. */
 
 #include "collision_flags.h"
 #include "layout_checks.h"
@@ -119,18 +119,17 @@ struct s_decal_mesh_face
 };
 CHECK_SIZE(s_decal_mesh_face, 8);
 
-/* Writes the corner at (bounds[x], bounds[y]) in the plane of the matrix's forward and left axes.
-   Returns point. */
-PRIVATE inline real *decal_quad_get_corner(transform4x3f const *matrix, real const *bounds, long x, long y, real *point)
+/* Writes the corner at offsets x along the forward axis and y along the left axis. Returns point. */
+PRIVATE inline real *decal_quad_get_corner(transform4x3f const *matrix, real const &x, real const &y, real *point)
 {
-	point[0] = matrix->forward.i * bounds[x] + matrix->left.i * bounds[y] + matrix->position.x;
-	point[1] = matrix->left.j * bounds[y] + matrix->forward.j * bounds[x] + matrix->position.y;
-	point[2] = matrix->forward.k * bounds[x] + matrix->left.k * bounds[y] + matrix->position.z;
+	point[0] = matrix->forward.i * x + matrix->left.i * y + matrix->position.x;
+	point[1] = matrix->left.j * y + matrix->forward.j * x + matrix->position.y;
+	point[2] = matrix->forward.k * x + matrix->left.k * y + matrix->position.z;
 	return point;
 }
 
-/* leaves out the axis the plane faces: the other two coordinates, in the order of
-   g_projection_axis_order_table */
+/* Projects a point onto two axes by dropping the axis the plane faces.
+   The side of the plane determines their order in g_projection_axis_order_table. */
 inline void decal_flatten_point(real const *point, short axis, bool side, point2f *out)
 {
 	point2f_set(out, point[g_projection_axis_order_table[axis * (int)k_prism_projection_side_count + side][0]],
@@ -142,18 +141,22 @@ inline void decal_flatten_point(real const *point, short axis, bool side, point2
 // Builds the decal rectangle from bounds (x0, x1, y0, y1). The inverse determinant converts flattened
 // points to texture coordinates. It is zero if either flattened edge has squared length at most 0.0001.
 // @retail 0x17d9a0
-void decal_quad_build(transform4x3f const *matrix, real const *bounds, s_decal_projection_quad *quad)
+void decal_quad_build(transform4x3f const *matrix, box2f const *bounds, s_decal_projection_quad *quad)
 {
 	real point[k_real_axis_count];
 	quad->matrix = *matrix;
-	quad->bounds = *(box2f const *)bounds;
+	quad->bounds = *bounds;
 	plane3f_from_normal_and_point(&quad->plane, &matrix->up, &matrix->position);
 	quad->axis = vector3f_get_dominant_axis(&quad->plane.n);
 	quad->positive = quad->plane.n.n[quad->axis] > 0.0f;
-	decal_flatten_point(decal_quad_get_corner(matrix, bounds, 0, 2, point), quad->axis, quad->positive, &quad->corners[0]);
-	decal_flatten_point(decal_quad_get_corner(matrix, bounds, 1, 2, point), quad->axis, quad->positive, &quad->corners[1]);
-	decal_flatten_point(decal_quad_get_corner(matrix, bounds, 1, 3, point), quad->axis, quad->positive, &quad->corners[2]);
-	decal_flatten_point(decal_quad_get_corner(matrix, bounds, 0, 3, point), quad->axis, quad->positive, &quad->corners[3]);
+	decal_flatten_point(decal_quad_get_corner(matrix, bounds->x0, bounds->y0, point),
+		quad->axis, quad->positive, &quad->corners[0]);
+	decal_flatten_point(decal_quad_get_corner(matrix, bounds->x1, bounds->y0, point),
+		quad->axis, quad->positive, &quad->corners[1]);
+	decal_flatten_point(decal_quad_get_corner(matrix, bounds->x1, bounds->y1, point),
+		quad->axis, quad->positive, &quad->corners[2]);
+	decal_flatten_point(decal_quad_get_corner(matrix, bounds->x0, bounds->y1, point),
+		quad->axis, quad->positive, &quad->corners[3]);
 	vector2d_from_points2d(&quad->corners[0], &quad->corners[1], &quad->edges[0].xy);
 	vector2d_from_points2d(&quad->corners[0], &quad->corners[3], &quad->edges[1].xy);
 	if (quad->edges[0].i * quad->edges[0].i + quad->edges[0].j * quad->edges[0].j > k_decal_minimum_edge_squared &&
@@ -171,14 +174,14 @@ struct s_decal_mesh_edge
 	short faces[2];
 };
 
-// The level and each instance definition have a collision tree (BSP). The decal view of
-// s_collision_bsp_geometry indexes both ends of each edge by side.
+// The level and each instance definition have a collision tree (BSP). Clipping uses s_bsp3d to look up planes.
+// The decal view of s_collision_bsp_geometry indexes both ends of each edge by side.
 struct s_decal_mesh_view
 {
-	byte unknown00[8];
+	byte node_data[8];
 	long plane_count;
 	plane3f const *planes;
-	byte unknown10[0x18];
+	byte leaves_references_and_bsp2d[0x18];
 	long surface_count;
 	s_decal_mesh_face const *surfaces;
 	long edge_count;
@@ -675,7 +678,7 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 					matrix.position.y += start.y;
 					matrix.position.z += start.z;
 					matrix.scale = 1.0f;
-					decal_quad_build(&matrix, (real const *)&projection->bounds, &quad);
+					decal_quad_build(&matrix, &projection->bounds, &quad);
 					for (long k = 0; k < k_decal_normal_component_count; ++k)
 					{
 						real value = matrix.up.n[k];
@@ -1062,7 +1065,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 	}
 	if (result)
 	{
-		decal_quad_build(&preparation->projection.matrix, (real const *)&preparation->projection.bounds, &preparation->projection.quad);
+		decal_quad_build(&preparation->projection.matrix, &preparation->projection.bounds, &preparation->projection.quad);
 		preparation->projection.orientation_bounds[0].lo = preparation->projection.orientation_bounds[0].hi = preparation->projection.matrix.up.i;
 		preparation->projection.orientation_bounds[1].lo = preparation->projection.orientation_bounds[1].hi = preparation->projection.matrix.up.j;
 		preparation->projection.orientation_bounds[2].lo = preparation->projection.orientation_bounds[2].hi = preparation->projection.matrix.up.k;

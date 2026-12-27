@@ -1,8 +1,8 @@
 /* Defines the damage rules and the calls that apply hits, blasts and falls to objects.
    Start with damage_apply_to_object for a hit or damage_apply_in_radius for a blast.
-   s_damage_definition holds the tag settings. damage_event.h describes the incoming hit.
-   damage_report.h describes the result for each object. The calls below also handle shields,
-   body vitality, riders and breakable parts. */
+   s_damage_definition holds the settings for one kind of damage (its tag).
+   damage_event.h describes the incoming hit. damage_report.h describes the result for each
+   object. The calls below also handle shields, body vitality, riders and breakable parts. */
 
 #ifndef DAMAGE_H
 #define DAMAGE_H
@@ -321,9 +321,10 @@ void __stdcall object_get_damage_owner(long object_index, s_damage_owner *owner)
    Plays the effect if the object has a shield and damage settings. */
 void __fastcall object_mark_shield_depleted(long object_index);
 
-/* Marks body and shield depleted once. Except on distributed clients, destroys flagged regions with the given
-   owner and stage selection and kills seated bipeds in a dying vehicle. With notify_parent, the last
-   rider's death can also trigger a vehicle's deferred death. */
+/* Marks body and shield depleted once. A distributed client receives the outcome from the host.
+   Other machines destroy flagged regions with the given owner and stage selection and kill seated
+   bipeds in a dying vehicle. With notify_parent, the last rider's death can also trigger
+   a vehicle's deferred death. */
 void __stdcall object_mark_body_depleted(
 	long object_index, s_damage_owner const *owner, bool notify_parent, bool stage_selected);
 

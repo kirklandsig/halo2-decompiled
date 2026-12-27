@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* An effect starts on an object, at given markers or at an impact and plays the events of its tag in sequence.
-   Each event has a delay and a duration and can create parts and feed particle systems at markers,
+   The tag holds the effect's settings. Each event has a delay and a duration and can create parts
+   such as sounds, lights and decals. Events can also feed particle systems at markers,
    named positions and directions on a model or in the world.
    Start at effect_new_from_parameters for creation and effects_advance_tick for event updates.
    effects_advance_frame moves emitters and advances particles. effects_submit_visible_parts queues
@@ -999,6 +1000,7 @@ bool effect_has_free_event_slot(long effect_index)
 }
 
 // Pair the particle system with its definition in the first free slot.
+// A full table stays unchanged.
 // @retail 0x178b30
 void effect_add_event_slot(long effect_index, long definition_address, long particle_system_index)
 {
@@ -1587,7 +1589,7 @@ void effect_new_at_markers(
 	effect_new_from_parameters(&parameters);
 }
 
-// Tells whether a point suits a setting for where something may appear (e_effect_placement).
+// Returns whether the point passes the water test for the chosen placement (e_effect_placement).
 // @retail 0x178020
 bool effect_can_create_in_environment(short placement, point3f const *point, s_location const *location)
 {
@@ -1638,7 +1640,7 @@ static inline long effect_marker_find(s_effect_marker const *markers, long marke
 }
 
 // Build a list per tag location. A supplied marker takes priority over model markers.
-// The wildcard is the last resort.
+// A supplied wildcard (_string_id_any) is the last resort for an unmatched name.
 // @retail 0x178360
 void effect_create_locations(
 	long effect_index, long object_index, long user_index, s_effect_marker *markers, long marker_count, long node_index)
@@ -1697,6 +1699,7 @@ void effect_create_locations(
 					// Append weapon markers and remember which ones belong to the first person view.
 					if (user_index != NONE)
 					{
+						// First-person and world markers have the same fields and size.
 						long first_person_count = first_person_weapon_get_markers_internal(object_index, name,
 							(s_first_person_marker *)&object_markers[count],
 							(short)(k_effect_markers_per_location_limit - count));
@@ -1998,6 +2001,7 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(
 	{
 		s_effect_event_slot *slot = &effect->event_slots[j];
 
+		// The slot stores the address of the definition in the tag as a long.
 		if ((s_effect_particle_system_definition const *)slot->definition_address == definition)
 		{
 			particle_system = DATUM(g_particle_system_pool, s_particle_system_datum, slot->particle_system_index);
@@ -2329,6 +2333,7 @@ bool effect_hide_or_end_unseen(long effect_index)
 		else
 			hidden = !location_is_locally_visible(&effect->location);
 	}
+	// This form stands to match the original's code.
 	if (hidden != (((byte)effect->flags >> _effect_is_hidden_bit) & 1))
 	{
 		word *flags = &effect->flags;
@@ -2774,8 +2779,8 @@ static inline s_effect_location_datum *effect_particle_system_location_next(
 	return effect_location_next(effect, location_index, location_mode);
 }
 
-// Move emitters that follow the effect, refresh their tint and return the next system.
-// The whole record is there to match the original's code. Its location_index walks the particle locations in step
+// Moves emitters that follow the effect, refreshes their tint and returns the next system index.
+// The whole spawn record is there to match the original's code. Its location_index walks the particle locations in step
 // with the effect markers.
 // @retail 0x177040
 long __stdcall effect_move_particle_system(long particle_system_index, long effect_index)
@@ -2960,6 +2965,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				vector3f forward = location->matrix.forward;
 				vector3f up = location->matrix.up;
 				real scale = 1.0f;
+				// The flare takes the tint point as RGB. The beam takes RGB as a vector.
 				color3f color = g_color_argb_white->rgb;
 				if (part->a_scales & k_effect_scales_part_flag)
 					scale = effect->scale_a;

@@ -6,6 +6,7 @@
    it can stop early and how many points a candidate can still earn.
    The request and context share storage. Casts to the request read the full 16-bit search type
    or the target points. The context exposes only the low byte of the type.
+   Weapon and style accessors return untyped pointers to the character settings and AI style.
    firing_position_hash_owner_key and firing_position_is_same_key serve the separate table
    that records which actor owns each position. */
 
@@ -26,6 +27,7 @@
 #include "x87_round.h"
 #include "structure_cluster_visibility.h"
 #include "path_node_bindings.h"
+#include "path_sector_traces.h"
 #include "character_tag_accessors.h"
 #include "actor_behavior_target_search.h"
 #include "actor_styles.h"
@@ -111,7 +113,7 @@ enum e_aim_origin_mode
 };
 
 #define k_firing_position_cluster_lookup_flag 8
-#define k_pathfinding_edge_cover_flag 8
+#define k_pathfinding_edge_cover_flag 8 // Bit 3 of the high byte of the edge flags.
 #define k_character_movement_stay_near_allies_flag 4
 
 #define k_real_epsilon 0.0001f
@@ -145,6 +147,15 @@ enum e_aim_origin_mode
 #define k_preferred_range_margin 2.f
 #define k_ally_full_bonus_distance 3.f
 #define k_ally_proximity_limit 15.f
+#define k_exclusion_sphere_bonus 10.f
+#define k_search_direction_weight 15.f
+#define k_reposition_travel_bonus 8.f
+#define k_reposition_distance_bonus 10.f
+#define k_weapon_range_bonus 10.f
+#define k_preferred_range_bonus 10.f
+#define k_matching_binding_bonus 20.f
+#define k_squad_approach_minimum_weight 4.f
+#define k_leader_proximity_bonus 12.f
 #define k_flight_access_bonus 15.f
 #define k_concealment_maximum_bonus 15.f
 #define k_reposition_clear_view_bonus 10.f
@@ -165,11 +176,6 @@ struct firing_position_pre_evaluator
 s_firing_position_candidate *g_firing_position_candidate_table;
 extern firing_position_pre_evaluator g_firing_position_pre_evaluator_table[k_firing_position_pre_evaluator_count];
 
-// Read all 32 flag bits here. s_character_movement_view exposes only the low byte.
-struct s_character_movement_flags
-{
-	dword flags;
-};
 CHECK_OFFSET(s_character_definition, movement_settings, 0x5c);
 
 // Dynamic positions use the world transform of a cover marker.
@@ -326,10 +332,10 @@ void __stdcall firing_position_apply_common_scores(
 				}
 			}
 
-			real bonus = 10.f;
+			real bonus = k_exclusion_sphere_bonus;
 			if (1.f > nearest_ratio_squared)
 			{
-				bonus = (real)sqrt(nearest_ratio_squared) * 10.f;
+				bonus = (real)sqrt(nearest_ratio_squared) * k_exclusion_sphere_bonus;
 			}
 			position->score += bonus;
 		}
@@ -444,7 +450,7 @@ static __forceinline bool firing_position_cover_side(s_firing_position_search_co
 	s_firing_position_candidate *position,
 	point3f *point, vector3f *normal, char *side)
 {
-	s_object_marker *markers = (s_object_marker *)context->cover_markers;
+	s_object_marker *markers = context->cover_markers;
 
 	if (!markers)
 	{
@@ -503,8 +509,7 @@ void __stdcall firing_position_score_cover_edges(
 		{
 			s_pathfinding_data *pathfinding = pathfinding_get_current_block();
 			vector3f direction;
-			// This view of the trace buffer exposes the blocking edge index.
-			s_sector_trace_result trace;
+			s_path_trace_result trace;
 
 			if (!pathfinding)
 			{
@@ -515,7 +520,7 @@ void __stdcall firing_position_score_cover_edges(
 			direction.j = position->direct_target_direction.j * -1.f;
 			direction.k = position->direct_target_direction.k * -1.f;
 			if (!path_trace_sectors(position->definition->sector_index, &position->definition->position,
-					(s_path_trace_result *)&trace, pathfinding, &position->definition->position, NONE,
+					&trace, pathfinding, &position->definition->position, NONE,
 					&direction, k_cover_trace_distance, 0) ||
 				!trace.blocked || trace.edge_index == k_pathfinding_edge_none ||
 				!(pathfinding->edges[trace.edge_index].flag_bytes[1] & k_pathfinding_edge_cover_flag))
@@ -751,7 +756,7 @@ void __stdcall firing_position_score_search_area(
 						{
 							dot = 0.f;
 						}
-						direction_bonus = dot * 15.f;
+						direction_bonus = dot * k_search_direction_weight;
 					}
 					position->score += direction_bonus;
 				}
@@ -776,7 +781,7 @@ void __stdcall firing_position_score_search_area(
 						{
 							dot = 0.f;
 						}
-						position->score += dot * 15.f;
+						position->score += dot * k_search_direction_weight;
 					}
 				}
 			}
@@ -833,11 +838,11 @@ static inline real firing_position_travel_bonus(
 	}
 	if (context->minimum_travel_distance * 2.f > position->approach_length)
 	{
-		bonus = (position->approach_length - context->minimum_travel_distance) / context->minimum_travel_distance * 8.f;
+		bonus = (position->approach_length - context->minimum_travel_distance) / context->minimum_travel_distance * k_reposition_travel_bonus;
 	}
 	else if (context->travel_score_range > position->approach_length)
 	{
-		bonus = (context->travel_score_range - position->approach_length) * 8.f /
+		bonus = (context->travel_score_range - position->approach_length) * k_reposition_travel_bonus /
 			(context->travel_score_range - context->minimum_travel_distance * 2.f);
 	}
 	return bonus;
@@ -872,11 +877,11 @@ void __stdcall firing_position_score_reposition_distance(
 					position->target_distance_squared)
 				{
 					distance_bonus = (real)((sqrt(position->target_distance_squared) - context->minimum_target_distance) *
-						10.f / (context->preferred_target_distance - context->minimum_target_distance));
+						k_reposition_distance_bonus / (context->preferred_target_distance - context->minimum_target_distance));
 				}
 				else
 				{
-					distance_bonus = 10.f;
+					distance_bonus = k_reposition_distance_bonus;
 				}
 				position->score += distance_bonus;
 			}
@@ -1109,7 +1114,8 @@ void __stdcall firing_position_score_weapon_range(
 			{
 				real full_bonus_range = weapon->maximum_firing_range * k_weapon_full_range_fraction;
 
-				position->score += full_bonus_range > distance ? 10.f : 10.f * (full_bonus_range / distance);
+				position->score += full_bonus_range > distance ? k_weapon_range_bonus :
+					k_weapon_range_bonus * (full_bonus_range / distance);
 			}
 
 			// When a minimum applies, use the smaller margin to either end of the preferred range.
@@ -1129,19 +1135,19 @@ void __stdcall firing_position_score_weapon_range(
 				real bonus = 0.f;
 				if (margin > k_preferred_range_margin)
 				{
-					bonus = 10.f;
+					bonus = k_preferred_range_bonus;
 				}
 				else if (margin > 0.f)
 				{
-					bonus = 10.f * (margin / k_preferred_range_margin);
+					bonus = k_preferred_range_bonus * (margin / k_preferred_range_margin);
 				}
 				position->score += bonus;
 			}
 
 			// Matching path node bindings earn 20 points, including when both are NONE.
-			if (position->definition->binding_index == context->target_output_index)
+			if (position->definition->binding_index == context->target_binding_index)
 			{
-				position->score += 20.f;
+				position->score += k_matching_binding_bonus;
 			}
 		}
 
@@ -1231,11 +1237,11 @@ void __stdcall firing_position_score_squad_spacing(
 			}
 			else
 			{
-				weight = 4.f;
+				weight = k_squad_approach_minimum_weight;
 			}
-			if (!(weight > 4.f))
+			if (!(weight > k_squad_approach_minimum_weight))
 			{
-				weight = 4.f;
+				weight = k_squad_approach_minimum_weight;
 			}
 		}
 	}
@@ -1286,7 +1292,7 @@ void __stdcall firing_position_score_squad_spacing(
 				{
 					vector3f delta;
 					real distance;
-					real bonus = 12.f;
+					real bonus = k_leader_proximity_bonus;
 
 					vector3d_from_points3d(&origin, &geometry->position, &delta);
 					distance = magnitude3d(&delta);
@@ -1294,7 +1300,7 @@ void __stdcall firing_position_score_squad_spacing(
 					// At the outer distance it jumps back to 12, as in the original.
 					if (!(inner > distance) && outer > distance)
 					{
-						bonus = (1.f - (distance - inner) / (outer - inner)) * 12.f;
+						bonus = (1.f - (distance - inner) / (outer - inner)) * k_leader_proximity_bonus;
 					}
 					positions[i].score += bonus;
 				}
@@ -1380,6 +1386,7 @@ void __stdcall firing_position_score_squad_spacing(
 				long tag_index = actor->character_index;
 
 				// Inherit the first movement block defined by the character or a parent.
+				// The block address points to bytes. Its first field holds all 32 movement flags.
 				while (tag_index != NONE)
 				{
 					s_character_definition *character = (s_character_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
@@ -1387,7 +1394,7 @@ void __stdcall firing_position_score_squad_spacing(
 					if (character->movement_settings.count > 0)
 					{
 						if (character->movement_settings.address &&
-							(((s_character_movement_flags *)character->movement_settings.address)->flags &
+							(((s_path_radius_block *)character->movement_settings.address)->flags &
 								k_character_movement_stay_near_allies_flag) &&
 							k_ally_proximity_limit > nearest)
 						{
@@ -1466,7 +1473,7 @@ bool __stdcall firing_position_score_access(
 // With no candidate, returns false to prevent an early stop, even for followers.
 // @retail 0x25fc30
 bool __stdcall firing_position_score_search_visibility(
-	long unused,
+	long unused_actor_index,
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
@@ -1559,7 +1566,7 @@ use_full:
 // With no candidate, allows an early stop and counts up to 15 more points if there is a target point.
 // @retail 0x25fd50
 bool __stdcall firing_position_score_concealment(
-	long unused,
+	long unused_actor_index,
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
@@ -1640,7 +1647,7 @@ bool __stdcall firing_position_score_concealment(
 // With no candidate, allows an early stop and counts up to 10 more points if there is a target point.
 // @retail 0x25fe50
 bool __stdcall firing_position_score_reposition_visibility(
-	long unused,
+	long unused_actor_index,
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
@@ -1687,7 +1694,7 @@ bool __stdcall firing_position_score_reposition_visibility(
 // With no candidate, allows an early stop and counts up to 20 more points if there is a target point.
 // @retail 0x25fee0
 bool __stdcall firing_position_score_inspection_visibility(
-	long unused,
+	long unused_actor_index,
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {
@@ -1744,7 +1751,7 @@ bool __stdcall firing_position_score_inspection_visibility(
 // With no candidate, allows an early stop and counts the clear-view bonus if there is a target point.
 // @retail 0x25ff90
 bool __stdcall firing_position_score_combat_visibility(
-	long unused,
+	long unused_actor_index,
 	s_firing_position_search_context *context,
 	s_firing_position_candidate *position)
 {

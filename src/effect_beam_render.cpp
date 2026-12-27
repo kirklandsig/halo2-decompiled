@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Queues and draws effect beams as flat quads that extend from an effect location along a direction.
-   Start at effect_beam_queue_draw. The material's stages select the transparent queue, the render queue
-   or both. Both queues use effect_beam_draw_pass to draw the beam.
+   Each quad has four corners and carries a texture. Start at effect_beam_queue_draw.
+   The material's stages select the transparent queue, the render queue or both.
+   Both queues use effect_beam_draw_pass to draw the beam.
    Each pass group lists drawing stages for one level of detail. Beams use group zero, the highest
    level of detail, in both queues. Within a stage, entry selects one pass. */
 
@@ -9,6 +10,7 @@
 #include "angles.h"
 #include "layout_checks.h"
 #include "shader_pass_records.h"
+#include "shader_pass_state.h"
 #include "base_definitions.h"
 #include "particle_tag_views.h"
 #include "render_state_cache.h"
@@ -54,6 +56,7 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 // tag interface.
 static __forceinline long const *effect_beam_get_material_reference(long tag)
 {
+	// The group lookup uses the low half of the tag index as a signed slot.
 	dword group = g_tag_instances[(short)tag].group_tag;
 	if (group == _tag_code_particle_model || group == _tag_code_particle)
 		return particle_get_tag_interface(tag)->shader_reference();
@@ -198,14 +201,20 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	g_render_state_cache[_render_state_stipple_enabled] = 0;
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 	// Three rows of the identity matrix suffice because position and direction are in world space.
-	real matrix[12] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
-	D3DDevice_SetVertexShaderConstant(_vertex_constant_shape_transform, matrix, 3);
+	real matrix[k_real_axis_count * k_shader_vertex_slot_components] =
+	{
+		1.0f, 0.0f, 0.0f, 0.0f,
+		0.0f, 1.0f, 0.0f, 0.0f,
+		0.0f, 0.0f, 1.0f, 0.0f
+	};
+	D3DDevice_SetVertexShaderConstant(_vertex_constant_shape_transform, matrix, k_real_axis_count);
 
 	// The shader asks effect_beam_on_shader_input for this beam's event progress as its system age.
 	g_beam_shader_inputs.beam_index = beam_index;
 	shader_inputs_set_context(&g_beam_shader_inputs.beam_index);
 	shader_pass_set(definition->material_tag, pass_group_index, stage, entry, 0, k_shader_scale_for_full_detail);
 	texture_stages_apply();
+	// The binding cache stores the shader and its vertex stream descriptors as one s_shader_cache.
 	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, variant->program, _vertex_shader_variant_second_quad);
 	select_immediate_descriptor(_vertex_layout_effect_sprite);
 	effect_sprite_upload_shader_constants();
@@ -247,6 +256,7 @@ void effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4
 	// The transparent queue sorts beams by depth along the camera axis.
 	if (stage_mask & RENDER_MODE_FLAG(_render_mode_transparent))
 	{
+		// The material view of the queue item gives the draw callback a pointer to beam_index.
 		s_transparent_material_item *record = (s_transparent_material_item *)transparent_queue_new_item();
 		if (record)
 		{
