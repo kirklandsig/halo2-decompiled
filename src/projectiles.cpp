@@ -571,7 +571,8 @@ struct s_projectile_material_response
 {
 	word flags;
 	short response;
-	byte unknown04[0x10 - 0x4];
+	s_tag_reference response_effect;
+	byte unknown0c[4];
 	short material_index;
 	byte unknown12[2];
 	// A zero upper bound leaves that test out.
@@ -583,7 +584,7 @@ struct s_projectile_material_response
 		s_projectile_response_bounds angle;
 		s_projectile_response_bounds velocity;
 	} potential;
-	byte unknown2c[0x34 - 0x2c];
+	s_tag_reference potential_effect;
 	struct
 	{
 		short scale_effects_by;
@@ -591,7 +592,7 @@ struct s_projectile_material_response
 		real angular_noise;
 		real velocity_noise;
 	} effects;
-	byte unknown40[0x48 - 0x40];
+	s_tag_reference third_effect;
 	struct
 	{
 		real initial_friction;
@@ -608,6 +609,9 @@ struct s_projectile_material_response
    view_limits.cpp), so the projectile detonates. */
 s_projectile_material_response g_projectile_impact_fallback;
 CHECK_SIZE(s_projectile_material_response, 0x58);
+CHECK_OFFSET(s_projectile_material_response, response_effect, 0x04);
+CHECK_OFFSET(s_projectile_material_response, potential_effect, 0x2c);
+CHECK_OFFSET(s_projectile_material_response, third_effect, 0x40);
 
 /* Returns a projectile's response to a material. A material without one takes that of its parent. */
 // @retail 0xfd4c0
@@ -773,40 +777,43 @@ PRIVATE inline void projectile_impact_parameters_reset(s_effect_parameters *para
 
 // Selects effects and sounds for the kind of hit and the material struck.
 // The object part of the projectile tag supplies the material effects tag.
+// Its response table supplies the primary and secondary pairs. The hit material supplies the middle pair.
+// Each output is optional and receives NONE if there is no matching tag.
 // @retail 0xfd740
 void projectile_get_material_effects(point3f const *point, s_projectile_definition const *definition, long effect_slot,
-	short material_index,
-	long *effect0, long *effect1, long *effect2, long *sound0, long *sound1, long *sound2)
+	short material_index, long *primary_effect, long *material_effect, long *secondary_effect,
+	long *primary_sound, long *material_sound, long *secondary_sound)
 {
 	long effect_index = definition->object.footstep_effects.tag_index;
 
 	if (effect_index != NONE)
 	{
 		material_effects_select_tags(effect_index, false, point, c_surface_material_index(g_surface_material_none),
-			c_surface_material_index(material_index), effect_slot, k_projectile_material_variant, sound0, effect0,
-			sound1, effect1, sound2, effect2);
+			c_surface_material_index(material_index), effect_slot, k_projectile_material_variant,
+			primary_sound, primary_effect, material_sound, material_effect, secondary_sound, secondary_effect);
 		return;
 	}
-	if (effect0)
-		*effect0 = NONE;
-	if (effect1)
-		*effect1 = NONE;
-	if (effect2)
-		*effect2 = NONE;
-	if (sound0)
-		*sound0 = NONE;
-	if (sound1)
-		*sound1 = NONE;
-	if (sound2)
-		*sound2 = NONE;
+	if (primary_effect)
+		*primary_effect = NONE;
+	if (material_effect)
+		*material_effect = NONE;
+	if (secondary_effect)
+		*secondary_effect = NONE;
+	if (primary_sound)
+		*primary_sound = NONE;
+	if (material_sound)
+		*material_sound = NONE;
+	if (secondary_sound)
+		*secondary_sound = NONE;
 }
 
 // Selects effects and sounds for a projectile impact.
+// Each output is optional and receives NONE if there is no matching tag.
 // Replicated multiplayer projectiles bypass the camera distance test on the host.
 // @retail 0xfd7d0
-void projectile_select_collision_effects(long object_index, long *effect0, long *effect1, long *effect2, point3f const *point,
-	s_projectile_definition const *definition, long effect_slot, c_surface_material_index material_index, long *sound0,
-		long *sound1, long *sound2)
+void projectile_select_collision_effects(long object_index, long *primary_effect, long *material_effect,
+	long *secondary_effect, point3f const *point, s_projectile_definition const *definition, long effect_slot,
+	c_surface_material_index material_index, long *primary_sound, long *material_sound, long *secondary_sound)
 {
 	long effect_index = definition->object.footstep_effects.tag_index;
 
@@ -827,21 +834,21 @@ void projectile_select_collision_effects(long object_index, long *effect0, long 
 		}
 		material_effects_select_tags(effect_index, ignore_distance, point,
 			c_surface_material_index(g_surface_material_none), material_index, effect_slot, k_projectile_material_variant,
-			sound0, effect0, sound1, effect1, sound2, effect2);
+			primary_sound, primary_effect, material_sound, material_effect, secondary_sound, secondary_effect);
 		return;
 	}
-	if (effect0)
-		*effect0 = NONE;
-	if (effect1)
-		*effect1 = NONE;
-	if (effect2)
-		*effect2 = NONE;
-	if (sound0)
-		*sound0 = NONE;
-	if (sound1)
-		*sound1 = NONE;
-	if (sound2)
-		*sound2 = NONE;
+	if (primary_effect)
+		*primary_effect = NONE;
+	if (material_effect)
+		*material_effect = NONE;
+	if (secondary_effect)
+		*secondary_effect = NONE;
+	if (primary_sound)
+		*primary_sound = NONE;
+	if (material_sound)
+		*material_sound = NONE;
+	if (secondary_sound)
+		*secondary_sound = NONE;
 }
 
 /* Sticks the projectile to an object node or to the world if object_index is NONE. The hit
@@ -1104,7 +1111,7 @@ struct s_projectile_hit_view
 	long type;
 	real t;
 	point3f point;
-	byte unknown14[0x1c - 0x14];
+	s_location start_location;
 	s_location end_location;
 	short material_type;
 	byte unknown26[2];
@@ -1117,18 +1124,23 @@ struct s_projectile_hit_view
 			real d;
 		} plane;
 	};
-	byte unknown38[0x3c - 0x38];
+	long fog_plane_index;
 	long geometry_instance_index;
 	long struck_object_index;
 	short region_index;
 	short node_index;
-	byte unknown48[0x50 - 0x48];
+	// A binary space partition (BSP) divides space into leaves. The key selects a BSP of the object hit.
+	dword bsp_key;
+	// The three surface references follow the order in collision_result.h.
+	long leaf_reference;
 	long surface_index;
-	byte unknown54[0x58 - 0x54];
+	long oriented_plane_reference;
 	byte surface_flags;
 	byte breakable_index;
 	short bsp_material_index;
 };
+CHECK_SIZE(s_projectile_hit_view, 0x5c);
+CHECK_OFFSET(s_projectile_hit_view, surface_index, 0x50);
 #undef s_projectile_hit_view
 
 /* Tells whether the projectile hits something on the straight way to point and describes the hit in collision.

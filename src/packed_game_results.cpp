@@ -277,7 +277,7 @@ CHECK_SIZE(s_pcn_source, sizeof(s_player_properties));
 CHECK_OFFSET(s_pcn_source, playlist_access_level, offsetof(s_player_properties, access_level));
 CHECK_SIZE(s_pgd_source, sizeof(s_game_results_player_view));
 CHECK_SIZE(s_ppr_source, sizeof(s_player_profile));
-CHECK_OFFSET(s_ppr_source, controller_settings, offsetof(s_player_profile, type_flags));
+CHECK_OFFSET(s_ppr_source, controller_settings, offsetof(s_player_profile, controller_flags));
 CHECK_SIZE(s_packed_clc, (int)k_packed_level_result_size);
 
 /* Clear the controller settings and appearance records and give each its tags.

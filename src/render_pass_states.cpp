@@ -21,8 +21,6 @@
 #include "vertex_inputs.h"
 #include "bitmap_sequences.h"
 
-#define k_flat_bitmap_fallback_index 1
-
 /* Values of device states that only the shadow map needs */
 enum
 {
@@ -287,7 +285,7 @@ void texture_stage_set_sampler_flags(short stage, byte flags)
 // @retail 0x47fd0
 bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)
 {
-	bool result = tag != NONE ? texture_stage_try_typed_bitmap(stage, tag, _bitmap_type_flat, k_flat_bitmap_fallback_index, index) :
+	bool result = tag != NONE ? texture_stage_try_typed_bitmap(stage, tag, _bitmap_type_flat, k_default_flat_bitmap_index, index) :
 		texture_stage_try_tag_bitmap(render_globals_get()->round_spot.tag_index, stage, index);
 	if (!result)
 		texture_stage_set_sampler_flags(stage, flags);

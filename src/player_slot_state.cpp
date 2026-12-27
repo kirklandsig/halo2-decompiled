@@ -71,7 +71,7 @@ enum
 	k_highest_session_team = 16
 };
 
-// The controller settings in the middle of a profile, from profile.type_flags on. s_player_profile_settings in
+// The controller settings in the middle of a profile, from profile.controller_flags on. s_player_profile_settings in
 // screen_widgets.h shows them within the whole profile. The rumble code reads vibration_disabled separately.
 struct s_controller_settings
 {
@@ -84,7 +84,7 @@ struct s_controller_settings
 	byte unknown007;
 };
 CHECK_OFFSET(s_controller_settings, button_layout, sizeof(dword));
-CHECK_LAYOUT(offsetof(s_player_profile, type_flags) + offsetof(s_controller_settings, sensitivity) ==
+CHECK_LAYOUT(offsetof(s_player_profile, controller_flags) + offsetof(s_controller_settings, sensitivity) ==
 	offsetof(s_player_profile, look_sensitivity));
 
 // Gives the slot of a controller from 0 to 3, including its profile and online account.
@@ -1269,7 +1269,7 @@ void player_slot_apply_gamepad_settings(long index)
 {
 	// The pointer goes straight to the controller settings to match the original's code.
 	s_controller_settings *settings = (s_controller_settings *)((byte *)controller_get(index) +
-		(long)offsetof(s_player_slot_view, profile.type_flags));
+		(long)offsetof(s_player_slot_view, profile.controller_flags));
 	s_gamepad_preferences preferences;
 
 	short vertical_index;

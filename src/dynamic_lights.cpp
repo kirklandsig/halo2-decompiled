@@ -219,8 +219,8 @@ void light_shape_from_definition(s_light_settings const *definition, s_light_sha
 	shape->kind = definition->kind;
 	if ((short)shape->kind == _light_kind_sphere)
 	{
-		shape->sphere.radius_a = definition->radius_a;
-		shape->sphere.radius_b = definition->radius_b;
+		shape->sphere.primary_color_radius = definition->primary_color_radius;
+		shape->sphere.secondary_color_radius = definition->secondary_color_radius;
 	}
 	else
 	{
@@ -237,10 +237,10 @@ void light_shape_from_placement(s_light_placement const *placement, s_light_sett
 	shape->kind = placement->kind;
 	if ((short)shape->kind == _light_kind_sphere)
 	{
-		shape->sphere.radius_a = placement->cone.far_distance;
-		shape->sphere.radius_b = placement->cone.far_distance;
-		if (definition->radius_b != 0.0f)
-			shape->sphere.radius_b *= definition->radius_b / definition->radius_a;
+		shape->sphere.primary_color_radius = placement->cone.far_distance;
+		shape->sphere.secondary_color_radius = placement->cone.far_distance;
+		if (definition->secondary_color_radius != 0.0f)
+			shape->sphere.secondary_color_radius *= definition->secondary_color_radius / definition->primary_color_radius;
 	}
 	else
 	{
@@ -599,9 +599,10 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 
 	if ((short)shape->kind == _light_kind_sphere)
 	{
-		light_scale_sphere_radius(shape->sphere.radius_a, frame, &shape->sphere_render.radius_a);
-		light_scale_sphere_radius(shape->sphere.radius_b, frame, &shape->sphere_render.radius_b);
-		shape->sphere_render.radius = shape->sphere_render.radius_a > shape->sphere_render.radius_b ? shape->sphere_render.radius_a : shape->sphere_render.radius_b;
+		light_scale_sphere_radius(shape->sphere.primary_color_radius, frame, &shape->sphere_render.primary_color_radius);
+		light_scale_sphere_radius(shape->sphere.secondary_color_radius, frame, &shape->sphere_render.secondary_color_radius);
+		shape->sphere_render.radius = shape->sphere_render.primary_color_radius > shape->sphere_render.secondary_color_radius ?
+			shape->sphere_render.primary_color_radius : shape->sphere_render.secondary_color_radius;
 	}
 	else
 	{
@@ -892,8 +893,9 @@ void light_compute_bounding_sphere(long light_index)
 	if ((short)shape.kind == _light_kind_sphere)
 	{
 		// The sphere must reach as far as either color.
-		real radius = (definition->flags & k_light_without_second_color_flag) ? shape.sphere.radius_a :
-			(shape.sphere.radius_a > shape.sphere.radius_b ? shape.sphere.radius_a : shape.sphere.radius_b);
+		real radius = (definition->flags & k_light_without_second_color_flag) ? shape.sphere.primary_color_radius :
+			(shape.sphere.primary_color_radius > shape.sphere.secondary_color_radius ?
+				shape.sphere.primary_color_radius : shape.sphere.secondary_color_radius);
 		radius *= definition->radius_scale;
 		radius = radius > definition->minimum_radius ? radius : definition->minimum_radius;
 		if (light->frame.clip_distance > 0.0f)
@@ -1323,7 +1325,8 @@ long __stdcall light_create_from_placement(long tag_index, long placement_index,
 					direction = matrix.up;
 			}
 			if ((short)shape.kind == _light_kind_sphere)
-				distance = shape.sphere.radius_a > shape.sphere.radius_b ? shape.sphere.radius_a : shape.sphere.radius_b;
+				distance = shape.sphere.primary_color_radius > shape.sphere.secondary_color_radius ?
+					shape.sphere.primary_color_radius : shape.sphere.secondary_color_radius;
 			else
 				distance = light_direction_dot_product(forward, &direction) * shape.cone.far_distance;
 			light_offset_point(position, &direction, distance, &light->frame.endpoint);

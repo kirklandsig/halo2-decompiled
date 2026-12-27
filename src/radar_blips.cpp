@@ -110,12 +110,6 @@ struct s_sensor_object
 	long gunner_index;
 };
 
-struct s_sensor_object_header
-{
-	byte unknown00[8];
-	s_sensor_object *object;
-};
-
 // The fields of an object's tag that the sensor reads. Creatures and units store their blip size at
 // different places in it.
 struct s_sensor_definition
@@ -146,7 +140,8 @@ real g_motion_sensor_pulse_decay_scale = 1.1f;
 /* What the size class of a blip adds to its size. */
 real g_motion_sensor_blip_size_offset_table[k_sensor_blip_size_count] = { 0.0f, -0.75f, 1.0f };
 
-#define SENSOR_OBJECT(index) (((s_sensor_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
+// The sensor view extends the common object fields with the unit and creature fields used for blips.
+#define SENSOR_OBJECT(index) ((s_sensor_object *)OBJECT_DATUM_AT(index))
 #define SENSOR_PLAYER(index) (&((s_player_datum *)g_player_records->data)[(index) & k_record_pool_index_mask])
 #define SENSOR_DEFINITION(index) ((s_sensor_definition *)g_tag_instances[(index) & k_tag_index_mask].bytes)
 

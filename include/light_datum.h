@@ -155,8 +155,8 @@ struct s_light_shape
 	{
 		struct
 		{
-			real radius_a;
-			real radius_b;
+			real primary_color_radius;
+			real secondary_color_radius;
 		} sphere;
 		s_light_cone cone;
 	};
@@ -170,8 +170,8 @@ struct s_light_shape
 		struct
 		{
 			real unused;
-			real radius_a;
-			real radius_b;
+			real primary_color_radius;
+			real secondary_color_radius;
 			real radius;  /* Larger of the two scaled radii. */
 		} sphere_render;
 		s_render_cone cone_render;
@@ -208,8 +208,8 @@ struct s_light_settings
 	real shadow_size_bias;
 	short shadow_filter_mode;
 	byte unknown16[2];
-	real radius_a;
-	real radius_b;
+	real primary_color_radius;
+	real secondary_color_radius;
 	s_light_cone cone;
 	dword interpolation_flags;
 	byte unknown38[8];

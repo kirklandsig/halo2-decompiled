@@ -238,8 +238,8 @@ bool __fastcall render_project_sphere_to_screen(point3f const *point, real radiu
    computes the strength of that stretch and, when possible, the beam's direction on the screen for the later
    ones. Leaves outputs alone without stretch settings. */
 void __fastcall beam_get_facing_stretch(
-	byte const *group_data, byte const *request, bool is_first_sprite, real position, real cosine, real *strength,
-	real *horizontal, real *vertical, real *scales);
+	byte const *group_data, byte const *request, bool is_first_sprite, real position, real cosine,
+	real *stretch_weight, real *rotation_cosine, real *rotation_sine, real *size_scales);
 
 /* Moves each red, green and blue component toward the target by at most step on a scale from 0 to 1.
    Packing rounds the resulting components to bytes and clears the alpha byte. */

@@ -10,7 +10,14 @@
 
 #include "base_definitions.h"
 #include "vertex_inputs.h"
+#include "visible_geometry_list.h"
 #include <xtl.h>
+
+/* The high byte of a flare color holds its alpha. */
+#define k_flare_alpha_shift 24
+
+/* Lights and sprites fall back to this image in the default flat bitmap tag. */
+#define k_default_flat_bitmap_index 1
 
 /* Texture addressing, smoothing and mipmap selection (which size of the image to sample).
    Modes 5 through 7 repeat modes 1 through 3. */
@@ -149,10 +156,9 @@ void __fastcall view_stack_pop();
 
 /* Draws the scene once or draws the far layer followed by the near layer.
    Two layers require full-screen depth blur, a positive split distance, a screen copy target
-   and a frame mode that allows screen effects. Small views and skip_effects use a single pass.
-   skip_effects suppresses bloom, lens flares and depth blur. Scenario screen effects
-   have separate checks. */
-void __fastcall render_view_draw_scene(bool skip_effects);
+   and a frame mode that allows screen effects. Small views and skip_bloom_flares_and_depth_blur
+   use a single pass. Scenario screen effects have separate checks. */
+void __fastcall render_view_draw_scene(bool skip_bloom_flares_and_depth_blur);
 
 /* Uploads the projection, camera axes and position, and the scale and offset to pixels.
    Only _view_mode_small gets special handling. Some callers pass a render target as mode. */
@@ -364,6 +370,24 @@ void __fastcall light_pass_end(void);
 /* Visible geometry and transparent draws. A depth group collects parts of an object and its
    children that draw together for camouflage or an overlay. */
 
+/* The transparent queue passes one group and its selection flags to overlay_object_render. */
+struct s_overlay_draw_request
+{
+	long depth_group_index;
+	long selection_mask;
+};
+CHECK_OFFSET(s_overlay_draw_request, selection_mask, 4);
+CHECK_SIZE(s_overlay_draw_request, 8);
+
+/* transparent_objects_render draws groups with disjoint screen bounds over one copy of the scene. */
+struct s_merged_depth_groups
+{
+	byte count;
+	byte indices[k_depth_group_limit];
+};
+CHECK_OFFSET(s_merged_depth_groups, indices, 1);
+CHECK_SIZE(s_merged_depth_groups, 1 + k_depth_group_limit);
+
 /* Queues attachments and marked geometry for the view or, while a light is drawn, for that light. layer_mode
    is an e_depth_layer_mode. */
 void __fastcall render_queues_build(long layer_mode);
@@ -431,6 +455,13 @@ bool __fastcall transparent_queue_draw_and_empty(void);
    that is no longer valid after the call. */
 void __fastcall render_model_draw_with_nodes(long tag, transform4x3f const *nodes);
 
+/* A placement packs x and y into ten bits each and z into the remaining twelve.
+   Size, turn and each component of the ground direction use four bits apiece. */
+#define k_placement_xy_mask 0x3ff
+#define k_placement_y_shift 10
+#define k_placement_z_shift 20
+#define k_placement_four_bit_scale (1.0f / 15.0f)
+
 /* Draws the placed models one at a time, fading them with distance. */
 void __stdcall placement_draw_models(
 	long tag, long context, long group, long stage, long pass, dword handle, byte *material);
@@ -440,7 +471,7 @@ void __stdcall placement_draw_quads(
 	long tag, long context, long group, long stage, long pass, dword handle, byte *material);
 
 /* Draws a batch of _placement_quads_second, the same way as _placement_quads. */
-void __stdcall placement_draw_type_four_quads(
+void __stdcall placement_draw_second_quads(
 	long tag, long context, long group, long stage, long pass, dword handle, byte *material);
 
 /* Draws placed triangles or quads just above the surface. */
