@@ -167,6 +167,7 @@ short __stdcall actor_behavior_priority_high(long actor_index)
 	return k_actor_priority_high;
 }
 
+// Decides whether to rally, keep waiting or give up.
 // Once the joint behavior is running, the initiator signals a rally if another participant remains.
 // If alone, it gives up. Other participants wait for the rally or abort signal.
 // @retail 0x1adce0
@@ -287,7 +288,8 @@ PRIVATE __forceinline real actor_random_wait_duration(real minimum, real maximum
 	return (real)(minimum + (maximum - minimum) * AI_RANDOM_REAL());
 }
 
-// Draws the initial delay and maximum wait from character settings and resets the counters.
+// Starts the wait and returns true if the character has retreat settings.
+// Draws the initial delay and maximum wait from those settings and resets the counters.
 // @retail 0x1aded0
 bool __stdcall actor_behavior_retreat_wait_start(long actor_index, s_slot *slot)
 {
@@ -572,7 +574,8 @@ CHECK_SIZE(s_retreat_path_destination, 0x70);
 CHECK_OFFSET(s_retreat_path_destination, destination, 0x58);
 CHECK_OFFSET(s_retreat_path_destination, destination_radius, 0x6c);
 
-// Watch the threat's likely approach while waiting. Another retreat can interrupt even the initial delay.
+// Chooses whether to retreat again, try to rally or rest while waiting.
+// The actor watches the threat's likely approach. Another retreat can interrupt even the initial delay.
 // @retail 0x1adff0
 short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

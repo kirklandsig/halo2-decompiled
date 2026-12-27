@@ -68,10 +68,11 @@ static inline void havok_component_list_active_model_bodies(s_physics_node_body_
 	physics_model_build_node_body_lists(lists, object_index, false);
 }
 
-// Builds the bodies and joints of the component from its object's physics model. Returns the highest level
-// among the bodies, a rank that each has in the model, or zero if the model is unavailable. The level decides
-// which phantoms (volumes that track and push the objects in them) act on the object, and a crate's collision
-// layer.
+// Builds the component's bodies and joints from its object's physics model. Returns the highest level
+// among the model bodies used, or zero if the model is unavailable. Each model body has a level.
+// The highest level for the whole object helps decide which phantoms act on it. A phantom is a volume
+// that tracks and can push objects inside it. For a crate, each group's highest level helps select
+// that group's collision layer.
 // Bodies without a node come first. Each remaining group starts at a node no earlier group visited.
 // uses_sweep requests swept shapes for movable bodies when swept collision is enabled.
 // @retail 0x1d5940

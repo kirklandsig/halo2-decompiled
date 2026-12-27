@@ -1,4 +1,9 @@
-/* How actors rate firing positions by travel, cover, visibility and the needs of the current search. */
+/* Defines the records and rules for rating firing positions by travel, cover, visibility and
+   the needs of the current search. Start with s_firing_position_candidate for one position
+   and s_firing_position_search_context for the rules the search requests.
+   firing_position_score_candidates scores the list before sorting.
+   firing_position_finalize_candidate tests one position after sorting.
+   The owner table also uses the hash and key comparison declared here. */
 
 #ifndef FIRING_POSITION_SCORING_H
 #define FIRING_POSITION_SCORING_H
@@ -251,7 +256,8 @@ struct firing_position_post_evaluator
 extern s_firing_position_candidate *g_firing_position_candidate_table;
 extern firing_position_post_evaluator g_firing_position_post_evaluator_table[];
 
-/* Four times the reference's low byte selects one of the 0x400 owner buckets. */
+/* Returns the bucket index for a firing position in the owner table.
+   Four times the reference's low byte selects one of 0x400 buckets. */
 long __stdcall firing_position_hash_owner_key(long key);
 
 bool __stdcall firing_position_is_same_key(long first_key, long second_key);
@@ -261,7 +267,8 @@ void __fastcall firing_position_score_candidates(
 	long actor_index, short candidate_count, s_firing_position_search_context *context,
 	s_firing_position_candidate *positions);
 
-/* Applies the second table to one candidate. Returns false at the first rejection. */
+/* Applies the second table to one candidate and returns true if every applicable rule accepts it.
+   Returns false at the first rejection. */
 bool __fastcall firing_position_finalize_candidate(
 	long actor_index, s_firing_position_search_context *context, s_firing_position_candidate *position);
 

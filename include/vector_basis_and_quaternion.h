@@ -18,11 +18,12 @@ void __fastcall axes_from_forward_and_up(
 	vector3f const *forward_in, vector3f const *up_in,
 	vector3f *forward_out, vector3f *left_out, vector3f *up_out);
 
-/* Keeps a direction within a cone. A direction inside the cone or on its rim is copied to out and gives
-   false. For one outside, out receives the nearest direction on the rim and the result is true.
-   Both inputs are unit vectors, and either can hold the result. The sine and cosine give the cone half-angle.
-   If the cross product of the inputs is shorter than 0.0001, as for opposite directions, the way to the rim
-   is an arbitrary one. */
+/* Limits a direction to a cone and returns true if the direction lies outside the cone.
+   Copies a direction inside the cone or on its rim to out and returns false.
+   For an outside direction, writes the nearest direction on the rim to out unless the cross product
+   of the inputs is shorter than 0.0001. In that case, as for opposite directions, the choice on the rim
+   is arbitrary. Both inputs are unit vectors, and either can hold the result.
+   The sine and cosine give the cone half-angle. */
 bool __fastcall vector3f_limit_to_cone(
 	vector3f const *vector, vector3f *out, vector3f const *cone_axis, real sine, real cosine);
 
@@ -39,9 +40,10 @@ void __fastcall quaternion_make_unit(quaternionf *quaternion);
    quaternion itself may have nonunit length. */
 void __fastcall quaternion_from_two_directions(quaternionf *out, vector3f const *from, vector3f const *to);
 
-/* Returns the rotation angle in radians and its unit axis. For angles greater than half a turn,
-   gives the shorter turn about the opposite axis.
-   A vector part shorter than 0.0001 keeps its length and counts as zero in the angle calculation. */
+/* Writes the rotation angle in radians to angle and the rotation axis to axis.
+   For angles greater than half a turn, gives the shorter turn about the opposite axis.
+   Scales the axis to unit length unless the quaternion's vector part is shorter than 0.0001.
+   A shorter vector part keeps its length and counts as zero in the angle calculation. */
 void __fastcall quaternion_get_angle_and_axis(quaternionf const *quaternion, real *angle, vector3f *axis);
 
 /* Stores left times right in out, which may be either input. */

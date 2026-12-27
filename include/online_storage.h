@@ -40,12 +40,12 @@ struct _XUID;
    for either offline campaign stage. */
 void __stdcall online_result_upload_memory_initialize(long stage);
 
-/* If a buffer exists, closes the connection and forgets the buffer and pending data. */
+/* Closes the connection and discards the upload buffer and pending data if a buffer exists. */
 void __fastcall online_result_upload_memory_dispose(void);
 
-/* Requires a completed memory download whose task is still open. Reads its total and received byte
-   counts. Marks the task failed
-   if the counts are unavailable. Always returns zero. */
+/* Reads the total and received byte counts of a completed download to memory.
+   The task must still be open. Marks the task failed if the counts are unavailable.
+   Always returns zero. */
 long __fastcall online_storage_get_download_sizes(long task_index, dword *total_size, dword *received_size);
 
 /* Finds servers and advances the pending upload. A change in connectivity resets the connection,
@@ -77,9 +77,9 @@ long __fastcall online_storage_upload_from_memory(
    Ignores a failed start. */
 void __stdcall online_result_upload_game_results(byte *results);
 
-/* Accepts packed campaign or multiplayer results. Compresses size_in_bytes into the upload buffer
-   and copies the content type. Returns true once queued with a two-minute deadline. Returns false
-   without a buffer, during another upload, while blocked or if compression fails. */
+/* Returns true if it queues packed campaign or multiplayer results for upload.
+   Compresses size_in_bytes into the upload buffer, copies the content type and sets a two-minute
+   deadline. Returns false without a buffer, during another upload, while blocked or if compression fails. */
 bool __stdcall online_result_upload_start(byte const *data, long size_in_bytes, char const *content_type);
 
 #endif

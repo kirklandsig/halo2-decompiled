@@ -71,8 +71,9 @@ PRIVATE inline long hs_data_iterate_next(s_record_pool *pool, long index)
 	return data_datum_index(pool, record_pool_get_next_used_index(pool, next));
 }
 
-/* The scheduler checks each wake time against the same game tick and skips command scripts,
-   which the AI runs on demand. After the pass it frees object lists with a reference count of zero. */
+/* Runs the threads due on this tick, except for command scripts, which the AI runs on demand.
+   The scheduler checks every wake time against the same tick. After the pass it frees object
+   lists with a reference count of zero. */
 // @retail 0x209310
 void hs_scheduler_update(void)
 {
@@ -140,7 +141,8 @@ long __stdcall hs_thread_for_script_name(char const *name)
 
 void hs_temporary_data_release(void);
 
-/* The scenario owns the records, so disconnecting the pool leaves their storage intact. */
+/* Detaches the records from the pool and marks the pool invalid.
+   The scenario owns the records, so their storage stays intact. */
 PRIVATE __forceinline void hs_data_disconnect(s_record_pool *pool)
 {
 	if (!pool->is_disconnected)
@@ -151,8 +153,9 @@ PRIVATE __forceinline void hs_data_disconnect(s_record_pool *pool)
 	}
 }
 
-/* At map end the runtime clears temporary nodes before detaching the scenario's storage.
-   It then stops the scheduler and invalidates both object list pools. */
+/* Shuts down the script runtime for the current map. It clears temporary nodes before
+   detaching the scenario's storage. It then stops the scheduler and invalidates both
+   object list pools. */
 // @retail 0x20a7d0
 void hs_map_end(void)
 {
@@ -163,8 +166,8 @@ void hs_map_end(void)
 	g_object_list_references->valid = false;
 }
 
-/* An active scheduler drops pending external expression threads. Cleanup also frees
-   temporary syntax nodes even if the scheduler has already stopped. */
+/* Frees temporary expression nodes even if the scheduler has stopped.
+   If the scheduler is active, it first releases pending external expression threads. */
 // @retail 0x20a850
 void hs_temporary_data_release(void)
 {
@@ -193,9 +196,10 @@ void hs_temporary_data_release(void)
 
 extern long g_loaded_scenario_datum; /* NONE means no scenario is loaded. */
 
-/* At map start the node pool uses the scenario's own records. String binding turns source offsets
-   into pointers to scenario strings unless there are no scripts and block_1d0_count is positive.
-   The scheduler starts with empty object lists. */
+/* Sets up the script runtime for the map and starts the scheduler with empty object lists.
+   The node pool uses the loaded scenario's own records. String binding turns source offsets
+   into pointers to scenario strings. It skips this step if the scenario has no scripts
+   and block_1d0_count is positive. */
 // @retail 0x20a750
 void hs_map_begin(void)
 {

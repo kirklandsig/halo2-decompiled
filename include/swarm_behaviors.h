@@ -21,9 +21,10 @@ extern s_slot_action_handler g_actor_behavior_swarm_attack;
    The swarm goes on holding back while any such ally is less than 6 units from the target. */
 extern s_slot_action_handler g_actor_behavior_swarm_hold_distance;
 
-/* Sends a creature to take over the body of a dead ally. Chooses the unclaimed body whose upward revival
-   marker is nearest the actor, and the free creature nearest that body's origin. Does so only with AI
-   active and at most 13 actors awake. */
+/* Sends a creature to take over the body of a dead ally. A revival marker is a place on the body
+   where the creature can attach. Choose the usable, unclaimed body whose upward-facing marker
+   is nearest the actor. Choose the creature nearest that body's origin among those that have
+   no parent and no body assignment. Do this only with AI active and at most 13 actors awake. */
 extern s_slot_trigger_handler g_actor_behavior_swarm_claim_body;
 
 /* The group that a swarm actor runs. It chooses among the four behaviors above, a command script and holding

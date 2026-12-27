@@ -51,7 +51,8 @@ static __forceinline long pool_size_class(long size)
     return NONE;
 }
 
-/* Build a lookup for each byte size through 512 and each kilobyte through 8 KB.
+/* Initialize an empty page pool and its scratch stack.
+   Build a lookup for each byte size through 512 and each kilobyte through 8 KB.
    The last size recorded for each class is its block size.
    The pool's storage starts with the first 16 KB of the scratch stack, aligned to 16 bytes. The pages follow. */
 // @retail 0x22c3e0

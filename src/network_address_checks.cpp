@@ -9,7 +9,9 @@
 /* Gives the IPv4 address in network byte order and returns true if its first octet is zero, the form of the
    addresses that the console's library hands out for secure connections. A null or zero address or a length
    other than four returns false and writes nothing. Any other address is written before the test, so it
-   stands in the output even if the function returns false. */
+   stands in the output even if the function returns false.
+   To reverse the four bytes, the masks 0xff0000 and 0xff00 select the two middle bytes.
+   Each moves one place. The outer bytes move three places. */
 // @retail 0x7aec0
 bool transport_address_to_secure_xnet_ip(s_network_address_and_port const *address, dword *ipv4_address)
 {

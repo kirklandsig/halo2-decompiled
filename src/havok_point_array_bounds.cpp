@@ -13,8 +13,9 @@ inline float havok_point_bounds_min(float a, float b)
 	return a < b ? a : b;
 }
 
-// The first point must be readable even when the count is zero. Both corners keep a zero
-// in their fourth component.
+// Writes the minimum and maximum coordinates of the points along each axis.
+// The first point must be readable even when the count is zero.
+// Both corners keep a zero in their fourth component.
 // @retail 0x2fe730
 void __cdecl havok_compute_strided_point_bounds(
 	const void *points, long count, long stride, s_havok_bounds *output)

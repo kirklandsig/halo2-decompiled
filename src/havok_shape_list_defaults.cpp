@@ -11,7 +11,8 @@ struct s_havok_empty_list_description : s_havok_convex_description
 	s_havok_empty_shape_array child_filters;
 };
 
-// The caller supplies the memory for the description.
+// Constructs a shape list description in memory supplied by the caller.
+// The child shape and collision filter arrays start empty.
 // @retail 0x2fdea0
 void __cdecl havok_shape_list_init_description(void *memory)
 {

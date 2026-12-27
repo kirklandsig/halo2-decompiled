@@ -1,8 +1,9 @@
 // @flags /O2 /GL- /GX
 // The world groups connected entities into simulation islands. This file takes an entity out of its
 // island, which can leave the island empty, and adds actions to the world. An action is an object that
-// works on one or more entities: its island calls it in every step before the bodies move. All its
-// entities must share one island, so adding an action can make the world merge several.
+// works on one or more entities. Its island calls it in every step before the bodies move.
+// The action's movable entities must share one island, so adding an action can make the world
+// merge several islands. An action with only fixed entities joins no island.
 #include "havok_constraint_entities.h"
 #include "havok_growable_array.h"
 #include "havok_simulation_island.h"

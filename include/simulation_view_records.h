@@ -190,7 +190,8 @@ public:
 	/* Releases any synchronous client queue and removes the view from its world. */
 	void detach(void);
 
-	/* Fails the view if the client has stalled the host for at least two seconds. */
+	/* Records whether the client is holding up the host and when the stall begins.
+	   Fails the view if the client is still stalling after at least two seconds. */
 	void set_stalling(bool stalling);
 
 	/* True while sending is enabled and a required creation still needs acknowledgement. */
@@ -208,19 +209,20 @@ public:
 	   synchronization onward, even though the message counts as handled. */
 	bool update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys);
 
-	/* Once synchronized, sends the selected users' actions and acknowledges expected_tick_sequence
-	   minus one. Newer ticks may still be waiting in the queue. */
+	/* Sends the selected users' actions and acknowledges the tick before expected_tick_sequence.
+	   Sends nothing until the view is synchronized. Newer ticks may still be waiting in the queue. */
 	void send_player_update(dword user_mask, const struct s_simulation_player_state *states);
 
-	/* Takes the actions and the tick acknowledgement of a synchronous client. Returns false for
-	   a sequence that goes backwards or an acknowledgement of a future tick. Only a running world
-	   stores input. An out-of-sync report fails the view and counts as handled. */
+	/* Checks a synchronous client's actions and tick acknowledgment and returns true if the message
+	   counts as handled. Returns false if either sequence goes backward or the client acknowledges
+	   a future tick. Only a running world stores input. An out-of-sync report fails the view
+	   and counts as handled. */
 	bool handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
 		dword user_mask, const struct s_simulation_player_state *states);
 
-	/* Handles the state and ID announced by the other machine. The host leads and the client
-	   follows its ID. Records them even if the handshake has failed. Returns false without a
-	   world or connection. */
+	/* Records the other machine's state and ID and returns true even if the handshake fails.
+	   The host leads and the client follows its ID. Without a world or connection, returns false
+	   and records neither value. */
 	bool handle_establishment(long new_state, long new_id);
 
 	/* Starts receiving a save while joining. A synchronous client clears its tick queue and
@@ -232,10 +234,11 @@ public:
 	   in offset. Returns false outside a transfer or on failure. */
 	bool join_data_receive(long offset, const void *compressed_bytes, long size);
 
-	/* Applies an update of the game results to the view's baseline and loads it into the game.
-	   Older IDs return true without changes. Newer IDs return false. For the current ID,
-	   returns false unless receiving results. Sequence zero restarts numbering. Any other
-	   unexpected sequence returns false and marks the results stale for the next view check. */
+	/* Returns true if it applies the results update or ignores one with an older view ID.
+	   An applied update changes the view's baseline and loads the results into the game.
+	   Newer IDs return false. For the current ID, returns false unless receiving results.
+	   Sequence zero restarts numbering. Any other unexpected sequence returns false and
+	   marks the results stale for the next view check. */
 	bool baseline_update(long id, long sequence, const struct s_game_results_update *update);
 
 	bool established(void) const
@@ -569,17 +572,20 @@ inline bool world_receiving_join_data(c_simulation_world_state *world)
 /* Borrows 256 KiB from the texture cache. Success starts the incoming byte count at zero. */
 bool world_buffer_allocate(c_simulation_world_state *world);
 
-/* Returns true only when a positive byte count fits at the next offset during a transfer. */
+/* Appends the bytes to the incoming save and returns true if it copies them and advances the byte count.
+   A transfer must be in progress. The size must be positive, the offset must equal the number of bytes
+   already received and the new bytes must fit in the buffer. */
 bool world_buffer_append(c_simulation_world_state *world, long size, const void *data, long offset);
 
-/* Requires exactly size compressed bytes. Releases the complete buffer after trying to load it.
-   A bad save requests a map unload. Returns true only for a full game state. */
+/* Unpacks the incoming save into the game state and returns true only for a full game state.
+   Requires exactly size compressed bytes. Releases the complete buffer after trying to load it.
+   A bad save requests a map unload. */
 bool world_buffer_complete(c_simulation_world_state *world, long size);
 
 /* Frees queued ticks and resets the sequence range. */
 void simulation_world_update_queue_clear(c_simulation_world_state *world);
 
-/* Enabling catch-up runs available ticks immediately. */
+/* Turns catch-up on or off. Turning it on runs all available ticks immediately. */
 void simulation_world_set_catching_up(c_simulation_world_state *world, bool catch_up);
 
 #endif

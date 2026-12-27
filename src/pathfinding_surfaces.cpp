@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds sectors at collision hits, walks sector edges and checks for broken surfaces. Start at
-   pathfinding_find_contact_sector for the sector lookups. */
+/* Finds the sector at a collision hit, walks the edges of a sector, and tells which way it faces and whether the
+   surface under it is broken. A sector is a patch of the level's surface, and paths lead from one sector to the
+   next. Start at pathfinding_find_contact_sector for the sector lookups. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -58,8 +59,8 @@ struct s_tree2d
 	s_tree2d_node *nodes;
 };
 
-/* the sector that holds the point, found by walking the tree down from index (a child as in s_tree2d_node),
-   or NONE */
+/* Returns the index of the sector containing the point, or NONE if the search finds no sector.
+   Follows the 2D tree from index, which encodes a child as described in s_tree2d_node. */
 // @retail 0x1fa590
 long pathfinding_find_sector_leaf(long index, point2f const *point, s_tree2d const *tree)
 {
@@ -140,7 +141,7 @@ inline void pathfinding_get_sector_up(vector3f *vector, long flags)
 }
 
 // Checks whether the breakable surface that a sector lies on is broken. Only the first breakable surface
-// record in the sector's chain counts. Its object_index selects the instance's intact mask,
+// record in the sector's chain counts. Its linked_edge_or_instance_index selects the instance's intact mask,
 // or the structure's mask for NONE.
 // @retail 0x1fa6b0
 bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding, s_pathfinding_node const *node)
@@ -170,8 +171,9 @@ bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding
 	return result;
 }
 
-// Visits the edges in edge surface records before walking the sector's edge ring. The iterator gives
-// the direction and the vertex reached along each edge. Returns null at the end or after the step limit.
+// Moves on to the next edge of a sector and returns it, or null at the end or after the step limit. The edges in
+// the sector's surface records come first, then the ring of edges around it. The iterator gives the direction and
+// the vertex reached along each edge.
 // @retail 0x1fa720
 s_pathfinding_edge *pathfinding_edge_iterator_next(s_edge_iterator *iterator)
 {
@@ -287,7 +289,7 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 						else
 						{
 							result += surface_index;
-							if (result < 0 || result >= table->count)
+							if (result < 0 || result >= table->node_count)
 								result = NONE;
 						}
 						break;
@@ -312,7 +314,7 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 					else
 					{
 						result = first + surface_index;
-						if (result < 0 || result >= table->count)
+						if (result < 0 || result >= table->node_count)
 							result = NONE;
 					}
 				}

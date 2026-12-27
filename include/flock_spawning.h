@@ -3,8 +3,9 @@
 #ifndef FLOCK_SPAWNING_H
 #define FLOCK_SPAWNING_H
 
-/* Chooses an active source by weight, or with equal chances for a nonpositive total. Returns the
-   new object index or NONE if the creature tag is missing, the signed source mask is not positive,
+/* Creates a creature, links it to the flock and returns its object index.
+   It chooses an active spawn point by weight, with equal chances if the total is nonpositive.
+   Returns NONE if the creature tag is missing, the signed source mask is not positive,
    no source is chosen or the creature cannot be created and linked to the flock. */
 long __stdcall flock_spawn_member(long flock_datum_index);
 

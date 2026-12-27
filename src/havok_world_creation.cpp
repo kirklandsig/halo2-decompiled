@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The game creates a physics world for the loaded BSP before adding the level and object bodies.
+// The game creates a physics world for the loaded level section, called the BSP, before adding
+// the level and object bodies. Start with havok_world_create below the supporting records.
 // It sets up collision groups, contact handling and listeners for the world bounds and island activity.
 
 #include "havok_world_factory.h"
@@ -95,7 +96,7 @@ struct s_havok_axis_sweep_arrays
  s_havok_array axis_endpoints[3];
 };
 
-// The offset of c_havok_component_listener::reference, which havok_component_listener.h checks.
+// The offset of c_havok_component_listener::pair_filter, which havok_component_listener.h checks.
 #define k_component_listener_pair_filter_offset 0x1c
 
 // The library's default distances are in metres. A world unit is 3.048 metres long.
@@ -123,6 +124,7 @@ PRIVATE __forceinline bool havok_entity_has_property(hkEntity const *entity, dwo
  return false;
 }
 
+// Creates the physics world for the loaded BSP and stores it in g_physics_simulation_world.
 // The world starts with zero gravity and extends 64 world units past each face of the BSP bounds.
 // The game doubles the default solver iteration count and converts the contact distances to world units.
 // @retail 0x1c2d40

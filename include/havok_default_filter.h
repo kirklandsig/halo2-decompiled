@@ -17,7 +17,7 @@ public:
 	c_havok_filter_reference_base() : reference_count(1) {}
 	virtual c_havok_default_collision_filter *havok_default_filter_destroy(unsigned int flags) = 0;
 #if GAME_BUILD
-	/* The PC game uses the shared object name registry. Copy returns the full length.
+	/* Copy the filter's name from the shared PC object name registry and return its full length.
 	   A name of size bytes or more leaves no terminator. No name leaves the buffer untouched and returns zero. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
 	virtual void set_name(char const *name);

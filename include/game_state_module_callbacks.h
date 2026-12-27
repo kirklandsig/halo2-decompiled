@@ -1,4 +1,6 @@
-/* Saving and restoring the simulation, local players, sounds, movies, physics and decals around a checkpoint. */
+/* These functions prepare the simulation, local players, sounds, movies, physics and decals
+   for saves and loads. The last three set up the decal vertex cache and control which blocks
+   it can evict and which decals it removes. */
 
 #ifndef GAME_STATE_MODULE_CALLBACKS_H
 #define GAME_STATE_MODULE_CALLBACKS_H
@@ -19,7 +21,8 @@ extern s_record_pool *g_impacts;
 extern s_havok_body_observer_list *g_havok_bsp_rigid_body;
 extern void *g_havok_bsp_contact_listener;
 
-/* A profile load can turn a network game into a local one. Clear links to the old simulation. */
+/* Clear the links from objects, breakable surfaces and the game engine to the old simulation.
+   A profile load can turn a network game into a local one. */
 void objects_detach_simulation_entities(void);
 void breakable_surface_forget_groups(void);
 void game_engine_clear_simulation_entities(void);

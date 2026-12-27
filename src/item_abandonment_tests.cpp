@@ -57,8 +57,10 @@ bool object_has_approaching_player(long object_index)
 	return result;
 }
 
-/* Tests the item's carried position against the first kill plane. A zero height disables the test.
-   The item index check rejects zero, not NONE. */
+/* Returns true if the item's carried position is below the height at which the level
+   treats an item as lost. The first spawn settings entry gives this height, called
+   the kill plane. A zero height disables the test. The item index check rejects zero
+   and lets NONE through. */
 // @retail 0x162b90
 bool item_is_below_kill_plane(long item_index)
 {

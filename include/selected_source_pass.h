@@ -33,9 +33,10 @@ extern bool g_render_pass_before_lights_enabled;
 extern bool g_render_pass_after_lights_enabled;
 extern bool g_render_glow_pass_enabled;
 
-/* Decides whether a pass draws anything and, if so, sets up its target and drawing states. After true the
-   caller draws and calls render_mode_end, after false it does neither. The stencil setting follows the
-   requested mode in both cases. render_mode_begin_pass and the passes drawn inline share this setup. */
+/* Returns true when the pass is enabled and its target and drawing states are ready.
+   After true the caller draws and calls render_mode_end. After false it does neither.
+   The stencil setting follows the requested mode in both cases.
+   render_mode_begin_pass and the passes drawn inline share this setup. */
 PRIVATE __forceinline bool render_mode_begin(long mode)
 {
 	bool enabled = true;

@@ -1,5 +1,7 @@
-/* Actors start at squad placements or take over existing units. Each tick they sense nearby actors,
-   update their movement and react to combat. A death can leave equipment or spawn another actor. */
+/* Create actors, update them each tick and remove them on death.
+   Actors start at squad placements or take over existing units.
+   Search for nearby actors and handle damage, impulses, weapon trades and attached projectiles.
+   A death can leave equipment or spawn another actor. */
 
 #ifndef ACTOR_LIFECYCLE_H
 #define ACTOR_LIFECYCLE_H
@@ -72,8 +74,8 @@ s_actor_moving *__fastcall actor_find_next_nearby(s_actor_point_request *request
 void __fastcall actor_radius_iterator_initialize(
 	s_actor_point_request *request, short team, const point3f *point, short filter, real radius);
 
-/* Only an impulse above the character's threshold is saved. Normalize its direction,
-   using world forward for a zero vector. */
+/* Record the strength and direction of an impulse above the character's threshold.
+   Pass a valid direction pointer. Normalize the direction, using world forward for a zero vector. */
 void __fastcall actor_record_impulse(long actor_index, const vector3f *direction, real magnitude);
 
 /* Writes a normalized vector3f to direction_out, along the steering vector while moving or toward

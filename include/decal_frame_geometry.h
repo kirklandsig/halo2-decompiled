@@ -8,8 +8,8 @@
 struct s_decal_tag_settings;
 struct box2f;
 
-/* Writes the sprite's texture bounds and a rectangle with its pivot at the origin. Each pixel spans
-   scale / pixels_per_unit world units before optional height scaling.
+/* Returns true if it writes the sprite's texture bounds and a rectangle with its pivot at the origin.
+   Each pixel spans scale / pixels_per_unit world units before optional height scaling.
    The sequence, frame and sprite's bitmap indices must be nonnegative. Returns false without writing
    either rectangle for a missing bitmap tag or an index past its table. */
 bool __fastcall decal_compute_frame_rectangles(

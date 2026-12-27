@@ -14,7 +14,8 @@ struct s_projection_outline
 	point2f points[k_projection_outline_capacity];
 };
 
-/* The four corners of a rectangle, in order round it. */
+/* Writes the four corners of the rectangle into corners in order around its edges,
+   starting at (x0, y0) and continuing to (x1, y0). */
 static inline void rectangle_corners(box2f const *rectangle, point2f *corners)
 {
 	corners[0].x = rectangle->x0;

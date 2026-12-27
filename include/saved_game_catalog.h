@@ -66,10 +66,10 @@ void __fastcall saved_game_add_default_profile(void);
 /* Stores a game variant and its file type in the built-in file list if there is space. */
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant);
 
-/* Fills indices up to *capacity and replaces *capacity with the count, zero without a cache.
-   Checks the hard disk and the two mounted memory unit slots of the selected controller (0 to 3).
-   NONE and k_saved_game_no_controller skip memory units. Including built-ins sorts each group
-   by file index, with stored saves first. */
+/* Lists files of the requested type in indices up to *capacity and replaces *capacity with the count,
+   zero without a cache. Checks the hard disk and probes both memory unit slots of the selected
+   controller (0 to 3). Only the hard disk is mounted. NONE and k_saved_game_no_controller skip
+   memory units. Including built-ins sorts each group by file index, with stored saves first. */
 void __stdcall saved_game_list_by_type(
 	long controller, long type, word *capacity, long *indices, bool include_builtin);
 
@@ -92,25 +92,27 @@ void __stdcall saved_game_file_remove_from_storage(long file_index);
    removed. Leaves built-ins and indices without a cache unchanged. */
 long __fastcall saved_game_reindex_after_removal(long file_index, long removed_index);
 
-/* Queues a read of the auxiliary file in the save directory and a check of the signature that ends it. Sizes are
-   bytes. A null body keeps just the verified header.
+/* Returns true if it queues a read of the auxiliary file in the save directory and a check of its
+   final signature. Sizes are bytes. A null body keeps just the verified header.
    Returns false if the directory is unavailable or the job cannot be queued. */
 bool __stdcall saved_game_auxiliary_read_begin(
 	long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_file_task_view *task);
 
-/* Queues a write of the auxiliary file and its signature in the save directory. Sizes are bytes. A null header
-   reserves space only. Returns false if the directory is unavailable or the job cannot be queued. */
+/* Returns true if it queues a write of the auxiliary file and its signature in the save directory.
+   Sizes are bytes. A null header reserves space only.
+   Returns false if the directory is unavailable or the job cannot be queued. */
 bool __stdcall saved_game_auxiliary_write_begin(
 	long file_index, void const *header, long header_size, void const *body, long body_size,
 	s_saved_game_file_task_view *task);
 
-/* Reads a variant. Returns true if the read succeeds and a copy passes validation. A failed validation leaves the
-   settings as read. Returns false for file index NONE. */
+/* Reads a variant and returns true if the read succeeds and a copy passes validation.
+   A failed validation leaves the settings as read. Returns false for file index NONE. */
 bool __fastcall game_variant_load(long file_index, s_game_variant *variant);
 
-/* Searches disk and built-ins without regard to case. Tries only the first match of each file type.
-   With a variant buffer, a failed load continues the search at the next type. An empty name succeeds
-   only with a buffer, which gets Slayer defaults. The optional index receives NONE without a match. */
+/* Returns true if a name matches a disk or built-in variant and any requested load succeeds.
+   The search ignores case and tries only the first match of each file type. With a variant buffer,
+   a failed load continues the search at the next type. An empty name succeeds only with a buffer,
+   which gets Slayer defaults. The optional index receives NONE without a match. */
 bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *variant, long *file_index);
 
 /* Fills variant with a matchmaking preset: the defaults of its game type changed by the preset's own rules.

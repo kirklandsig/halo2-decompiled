@@ -21,9 +21,10 @@ struct s_unit_motion
 	real braking_duration;
 };
 
-/* Advance the supplied angle and speed by time in seconds. A completed plan or nonpositive time
-   copies both inputs unchanged. Returns true for a completed plan or time left after braking.
-   A step ending exactly at the end of braking returns false. */
+/* Advance the angle from the target and its angular velocity, returning true if the plan is
+   already complete or time remains after braking. Time is in seconds. A completed plan or
+   nonpositive time copies both inputs unchanged. A step ending exactly at the end of braking
+   returns false. */
 bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,
 	real *out_position);
 

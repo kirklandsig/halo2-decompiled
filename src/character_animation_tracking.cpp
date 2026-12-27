@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Moves a character along with its animation instead of by its controls (the physics modes 4 and 5): the
-   velocity that keeps the body where the animation has it, and the checks on how far it strays. */
+/* Moves a character along with its animation instead of by its controls, in the two animation modes of
+   e_biped_physics_mode: the velocity that keeps the body where the animation has it, and the checks on how far it
+   strays. character_physics_track_animation_motion at the end does the work of each tick. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,17 +15,11 @@
 #include "character_motion_input.h"
 #include "vector_magnitudes.h"
 
-enum
-{
-	k_character_root_rigid_body_index = 0,
-	_movement_direction_idle = 1,
-	_movement_direction_up = 0xa,
-	_movement_direction_down = 0xb
-};
+enum { k_character_root_rigid_body_index = 0 };
 
+/* Speeds in world units per second, the tolerance in world units */
 #define k_animation_exit_speed_threshold 1.0f
 #define k_animation_alignment_tolerance 0.1f
-#define k_physics_move_end_mode_flag 4
 #define k_animation_velocity_correction_speed 0.5f
 
 static inline void local_vector3d_from_havok(vector3f *vector, hkVector4 const *havok)
@@ -45,6 +40,7 @@ static inline void local_scale3d(vector3f const *vector, real scale, vector3f *r
 	result->k *= scale;
 }
 
+/* Gives the velocity of one of the component's bodies, or zero for a fixed one. */
 static inline void local_rigid_body_linear_velocity_get(long rigid_body_index, s_havok_component *component, vector3f *velocity)
 {
 	hkRigidBody *rigid_body = havok_component_rigid_body_get(rigid_body_index, component);
@@ -59,21 +55,20 @@ static inline void local_rigid_body_linear_velocity_get(long rigid_body_index, s
 	}
 }
 
-/* The state of physics modes 4 and 5: the position of the body, an offset to apply once, and the velocity and
-   the animation of the last update. is_vertical is set in mode 5. s_animation_driven_biped starts its
-   extension after point.x, which already lies in s_biped_record. */
+/* What the two animation modes remember between updates. It follows the header of the character's physics state.
+   s_animation_driven_biped in biped_airborne_and_motion.cpp describes the same fields as part of the biped. */
 struct s_tracked_point
 {
-	point3f point;
-	vector3f offset;
-	vector3f velocity;
-	c_animation_in_graph animation_id;
-	bool is_vertical;
+	point3f point; /* Position of the body. */
+	vector3f offset; /* Moves the character once, at the next update, if has_pending_offset is set. */
+	vector3f velocity; /* Of the animation at the last update. */
+	c_animation_in_graph animation_id; /* At the last update. */
+	bool is_vertical; /* Set in _biped_physics_vertical_animation. */
 	bool has_pending_offset;
 };
 
-// Start tracking at the object's world position, with no previous animation. Mode 5 also takes the movement direction
-// from the vertical control. The stores through volatile pointers match the original's code.
+// Starts tracking at the object's world position, with no previous animation. With is_vertical the vertical control
+// also chooses the movement direction. The stores through volatile pointers match the original's code.
 // @retail 0x1fc2f0
 void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3f const *point, bool is_vertical)
 {
@@ -86,7 +81,7 @@ void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3
 	*(volatile short *)&tracked->animation_id.index = NONE;
 }
 
-/* An unparented object takes its body's position when tracking ends. If the last animation speed
+/* Ends tracking. An object without a parent takes its body's position. If the last animation speed
    and the body's velocity component along that direction both exceed 1, the body loses the smaller
    of that component and the animation speed minus 1. */
 // @retail 0x1fc350
@@ -138,74 +133,55 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 	}
 }
 
-/* the end of s_tracked_point */
-struct s_tracking_source
-{
-	byte unknown00[0x28];
-	bool is_vertical;
-};
-
-/* the vertical control in the input of the character physics */
-struct s_tracking_target
-{
-	byte unknown00[0xe4];
-	real vertical_control;
-};
-
-/* the start of the move that the character physics computes */
-struct s_tracking_result
-{
-	long flags;
-	long direction;
-};
-
-// Vertical animations use the sign of the vertical control to choose up, down or idle.
+// Chooses the direction of the movement animation in a vertical mode: up, down or idle, by the sign of the
+// vertical control. In the other animation mode the direction stays as it was.
 // @retail 0x1fc620
-void character_physics_choose_vertical_direction(s_tracking_result *result,
-	s_tracking_source const *source, s_tracking_target const *target)
+void character_physics_choose_vertical_direction(s_biped_physics_move *move,
+	s_tracked_point const *tracked, s_biped_movement_input const *input)
 {
-	if (source->is_vertical)
+	if (tracked->is_vertical)
 	{
-		if (target->vertical_control < 0.0f)
-			result->direction = _movement_direction_down;
-		else if (target->vertical_control > 0.0f)
-			result->direction = _movement_direction_up;
+		if (input->control.k < 0.0f)
+			move->direction = _movement_direction_down;
+		else if (input->control.k > 0.0f)
+			move->direction = _movement_direction_up;
 		else
-			result->direction = _movement_direction_idle;
+			move->direction = _movement_direction_idle;
 	}
 }
 
-// Request the end of the mode if the same animation has drifted too far from the body.
-// A queued offset still applies once, relative to the object's world position.
+// Requests the end of the mode if the same animation goes on but has drifted too far from the body.
+// Also places the character once if an offset is pending, relative to the object's world position.
 // @retail 0x1fc660
 void character_physics_check_animation_alignment(s_tracked_point *tracked,
-	s_character_physics_motion_input const *state, s_biped_physics_move *output)
+	s_character_physics_motion_input const *input, s_biped_physics_move *output)
 {
-	if (tracked->animation_id.graph_index == state->animation_id.graph_index &&
-		tracked->animation_id.index == state->animation_id.index)
+	if (tracked->animation_id.graph_index == input->animation_id.graph_index &&
+		tracked->animation_id.index == input->animation_id.index)
 	{
 		vector3f delta;
 
-		vector3d_from_points3d(&state->target_position, &state->physics_origin, &delta);
+		vector3d_from_points3d(&input->target_position, &input->physics_origin, &delta);
 		if (length_sq3f(&delta) > k_animation_alignment_tolerance * k_animation_alignment_tolerance)
-			output->flags |= k_physics_move_end_mode_flag;
+			output->flags |= k_move_end_mode;
 	}
 	if (tracked->has_pending_offset)
 	{
-		output->placement.x = state->position.x + tracked->offset.i;
-		output->placement.y = state->position.y + tracked->offset.j;
-		output->placement.z = state->position.z + tracked->offset.k;
+		output->placement.x = input->position.x + tracked->offset.i;
+		output->placement.y = input->position.y + tracked->offset.j;
+		output->placement.z = input->position.z + tracked->offset.k;
 		output->placed = true;
 		tracked->has_pending_offset = false;
 	}
 }
 
-/* Aims the body at the animation's predicted position one tick ahead. If the animation is unchanged
-   and the required velocity differs from the animation velocity by at least 0.5 times the tick length
-   in seconds, the correction is exactly 0.5 units per second, even if less would do. */
+/* Computes the velocity that takes the body in one tick to where the animation will be at the next.
+   If the animation is unchanged and the required velocity differs from the animation velocity by at least 0.5
+   times the tick length in seconds, the correction is exactly 0.5 units per second, even if less would do.
+   The unchanged animation is the one that tracked still holds from the last update. */
 // @retail 0x1fc4b0
 void character_physics_track_animation_motion(s_tracked_point *tracked,
-	s_biped_physics_move *output, s_character_physics_motion_input const *state)
+	s_biped_physics_move *output, s_character_physics_motion_input const *input)
 {
 	vector3f velocity;
 	vector3f delta;
@@ -214,36 +190,36 @@ void character_physics_track_animation_motion(s_tracked_point *tracked,
 	// Check against the previous animation before recording this tick's animation below.
 	// Taking the address keeps the tracking pointer on the stack for the alignment check.
 	s_tracked_point *const *tracked_reference = &tracked;
-	character_physics_check_animation_alignment(*tracked_reference, state, output);
+	character_physics_check_animation_alignment(*tracked_reference, input, output);
 
 	// Find the velocity that would reach the next animation position in one tick.
 	real tick_seconds = g_game_time_globals->seconds_per_tick;
 	long ticks_per_second = g_game_time_globals->ticks_per_second;
-	vector3f_add_scaled((vector3f const *)&state->target_position, &state->target_velocity_vector, tick_seconds, &velocity);
-	vector3d_from_points3d(&state->physics_origin, (point3f const *)&velocity, &velocity);
+	vector3f_add_scaled((vector3f const *)&input->target_position, &input->target_velocity_vector, tick_seconds, &velocity);
+	vector3d_from_points3d(&input->physics_origin, (point3f const *)&velocity, &velocity);
 	local_scale3d(&velocity, (real)ticks_per_second, &velocity);
 
 	// For the same animation, a velocity error at or above the threshold gets a fixed correction.
-	vector3d_from_points3d((point3f const *)&state->target_velocity_vector, (point3f const *)&velocity, &delta);
+	vector3d_from_points3d((point3f const *)&input->target_velocity_vector, (point3f const *)&velocity, &delta);
 	(void)delta.i; /* Keep this otherwise unused read, to match the original's code. */
 	real length_squared = length_sq3f(&delta);
 	correction_threshold = g_game_time_globals->seconds_per_tick * k_animation_velocity_correction_speed;
 	if (!(correction_threshold * correction_threshold > length_squared) &&
-		tracked->animation_id.graph_index == state->animation_id.graph_index &&
-		tracked->animation_id.index == state->animation_id.index)
+		tracked->animation_id.graph_index == input->animation_id.graph_index &&
+		tracked->animation_id.index == input->animation_id.index)
 	{
 		real scale = correction_threshold / ((real)sqrt(length_squared) * g_game_time_globals->seconds_per_tick);
 
 		vector3f correction;
 		local_scale3d(&delta, scale, &correction);
-		output->velocity.i = state->target_velocity_vector.i + correction.i;
-		output->velocity.j = state->target_velocity_vector.j + correction.j;
-		output->velocity.k = state->target_velocity_vector.k + correction.k;
+		output->velocity.i = input->target_velocity_vector.i + correction.i;
+		output->velocity.j = input->target_velocity_vector.j + correction.j;
+		output->velocity.k = input->target_velocity_vector.k + correction.k;
 	}
 	else
 	{
 		output->velocity = velocity;
 	}
-	tracked->velocity = state->target_velocity_vector;
-	tracked->animation_id = state->animation_id;
+	tracked->velocity = input->target_velocity_vector;
+	tracked->animation_id = input->animation_id;
 }

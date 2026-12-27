@@ -12,14 +12,14 @@ c_contact_query_transform_volume::c_contact_query_transform_volume(c_contact_que
 {
 }
 
-// The result is the full length of the registered name. A full buffer has no terminator.
-// An unnamed volume returns zero and leaves the buffer untouched.
+// Copies the volume's registered name into the buffer and returns its full length.
+// A full buffer has no terminator. An unnamed volume returns zero and leaves the buffer untouched.
 unsigned int c_contact_query_transform_volume::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
-// A null name removes the volume from the name registry.
+// Sets the volume's registered name. A null name removes the volume from the name registry.
 void c_contact_query_transform_volume::set_name(char const *name)
 {
 	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);

@@ -34,9 +34,10 @@ dword __fastcall texture_pack_format(bool linear, bool is_depth, dword mipmap_co
    The bits alternate until the shorter dimension runs out, then the longer one supplies the rest. */
 void __fastcall bitmap_get_swizzled_offsets(short width, short column, short row, short height, dword *offsets);
 
-/* Pass width and height in pixels and depth in slices. Counts levels below full size, up to
-   maximum_levels. The largest dimension sets the count, using 4 by 4 blocks for compressed images.
-   Linear textures and dimensions that are not powers of two give zero. */
+/* Counts levels below full size, up to maximum_levels.
+   Pass width and height in pixels and depth in slices. The largest dimension sets the count,
+   using 4 by 4 blocks for compressed images. Linear textures and dimensions that are not powers
+   of two give zero. */
 short __fastcall bitmap_get_mipmap_count(
 	short width, short height, short depth, short format, bool linear, short maximum_levels);
 

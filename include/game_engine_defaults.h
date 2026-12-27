@@ -36,8 +36,8 @@ extern s_oddball_state *g_oddball_game_state;
 /* A teammate has no death marker at this position. */
 extern point3f g_game_engine_invalid_death_position;
 
-/* ball_index is an Oddball objective slot (0 to 2). Returns true only for an uncarried ball
-   more than half a world unit from its known home marker. */
+/* Returns true only for an uncarried ball more than half a world unit from its known home marker.
+   ball_index is an Oddball objective slot (0 to 2). */
 bool __fastcall ball_is_away_from_home(long ball_index);
 
 /* A callback that does nothing. */

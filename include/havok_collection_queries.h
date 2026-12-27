@@ -24,7 +24,8 @@ struct s_havok_collection_query_side;
 struct s_havok_collection_query_input;
 struct s_havok_early_out_collector;
 
-/* Each child that passes the filter uses the closest point query for the two shape types. */
+/* Finds closest points between each accepted child and the other body and sends them to the collector.
+   The two shape types select the query for each child. */
 void __cdecl havok_collection_query_closest_points(
 	s_havok_collection_query_side const *collection_body, s_havok_collection_query_side const *other_body,
 	s_havok_collection_query_input const *input, void *collector);

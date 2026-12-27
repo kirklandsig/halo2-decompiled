@@ -104,8 +104,9 @@ void localized_text_copy(long tag_index, long string_handle, word *buffer)
 	}
 }
 
-/* Reads the string references and text into fixed physical memory in whole sectors.
-   The allocator rounds each buffer up to a page boundary, leaving room for the final sector.
+/* Reads the string references and text into fixed physical memory and always returns true.
+   The reads cover whole sectors. The allocator rounds each buffer up to a page boundary,
+   leaving room for the final sector.
    The game marks the table as loaded without checking either read result. */
 // @retail 0x1a01e0
 bool string_table_load(s_string_table *table)

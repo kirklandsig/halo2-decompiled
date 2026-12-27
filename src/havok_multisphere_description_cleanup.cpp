@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
+// Release the sphere array's storage only if the description owns it.
 // The physics type system calls this function when it discards a sphere set description.
-// The array releases its storage only if the description owns it.
 
 #include "havok_multisphere_description_cleanup.h"
 

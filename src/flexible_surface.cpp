@@ -241,7 +241,8 @@ long __stdcall cloth_new(long tag_index, long object_index)
 	return result;
 }
 
-// After a dead biped is inactive for over ten seconds, deletes its first widget with this handle, regardless of type.
+// Deletes the owner's first widget with this handle if the owner is a dead biped inactive for over ten seconds.
+// The widget can be of any type.
 // @retail 0x117080
 void cloth_delete_if_owner_dead(long index)
 {
@@ -280,9 +281,10 @@ bool cloth_is_visible(long index)
 	return result;
 }
 
-// Sorts up to six markers along one axis and pairs them with vertices in the first column.
-// order holds indices before sorting. Its last two zeros make the fifth and sixth markers
-// in the original list share the first marker's position when the pins are updated.
+// Pairs markers with vertices in the first column and returns true if it finds at least one marker.
+// It sorts up to six markers along one axis. order holds their original indices.
+// Its last two zeros make the vertices paired with the fifth and sixth original markers
+// follow the first original marker when the pins are updated.
 // @retail 0x1171a0
 bool cloth_choose_attachments(long index)
 {
@@ -331,7 +333,9 @@ bool cloth_choose_attachments(long index)
 	return record->attachment_count > 0;
 }
 
-// Puts the rest shape of a new cloth at its object and lets it settle for five steps. False if a named marker is missing.
+// Returns true if it finds an attachment and places the new cloth on its object.
+// It starts with the rest shape and lets the cloth settle for five steps.
+// A missing named marker makes placement fail.
 // @retail 0x1173e0
 bool cloth_place_on_object(long object_index, long index)
 {
@@ -386,9 +390,9 @@ void cloth_update_normals(long index)
 			record->vertices[i].normal = *g_real_math_forward3d;
 }
 
-// Restores link lengths in 1 to 15 passes, with more passes at higher speeds. A free endpoint
-// moves twice as far if its partner is pinned. Each correction over 2 units before doubling
-// resets the cloth to its rest shape and adds another pass.
+// Adjusts the vertices toward their original link lengths. The initial pass count ranges from 1 to 15
+// and rises with the root object's speed. A free endpoint moves twice as far if its partner is pinned.
+// Each correction over 2 units before doubling resets the cloth to its rest shape and adds another pass.
 // @retail 0x117790
 void __stdcall cloth_solve_links(long index)
 {
@@ -450,8 +454,8 @@ void __stdcall cloth_solve_links(long index)
 	}
 }
 
-// Pins the attached vertices of a cloth to the markers of its object, and notes the object's place and speed.
-// After a jump of more than 0.4 units the whole cloth moves along and loses its own movement.
+// Pins the attached vertices to the owner's markers and records the owner's bounds center and the root object's speed.
+// If the bounds center moves more than 0.4 units, the whole cloth moves along and loses its own movement.
 // @retail 0x117a80
 void cloth_follow_object(long index)
 {
@@ -569,8 +573,8 @@ void cloth_get_wind(long index, vector3f *wind)
 }
 
 // Moves the loose vertices of a cloth by their own speed, less the damping, by gravity and by the wind.
-// tangent_drag takes away that share of the wind that blows along the surface. At an object speed of at least
-// 1.5 the vertices lose their own movement, so only the links pull the cloth along.
+// tangent_drag takes away that share of the wind that blows along the surface. When the root object's speed
+// reaches 1.5 world units per second, the vertices lose their own movement, so only the links pull the cloth along.
 // @retail 0x118140
 void cloth_move_vertices(long index)
 {

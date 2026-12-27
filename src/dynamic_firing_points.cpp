@@ -128,7 +128,9 @@ long dynamic_firing_points_allocate(long object_index, short type)
 	return result;
 }
 
-// Only objects whose first AI property allows cover get a set of marker slots.
+// Returns the index of a new set of 32 empty cover slots, or NONE if the set cannot be created.
+// The object's first AI property must allow cover. The root object must have a ground sector,
+// and the pool must have a free record.
 // @retail 0x26d500
 long dynamic_firing_points_create_cover(long object_index)
 {
@@ -148,9 +150,11 @@ long dynamic_firing_points_create_cover(long object_index)
 	return result;
 }
 
-// Checks the owner's ground point at most once per tick. It must still have a sector and be within
-// 0.05 units of the original point for cover or 0.2 for rings. For cover, the up and forward axes
-// must also stay within about 26 and 8 degrees of their original directions, respectively.
+// Returns true if the owner still exists and its firing points remain valid.
+// Checks at most once per tick. The root object's ground point must still have a sector and
+// be within 0.05 units of the original point for cover or 0.2 for rings. For cover, the owner's
+// up and forward axes must also stay within about 26 and 8 degrees of their original directions,
+// respectively.
 // @retail 0x26dc90
 bool dynamic_firing_set_is_valid(long record_index)
 {
@@ -357,6 +361,7 @@ CHECK_SIZE(s_dynamic_firing_position, 0x20);
 CHECK_OFFSET(s_dynamic_firing_position, flags, 0xe);
 CHECK_OFFSET(s_dynamic_firing_position, facing_angles, 0x18);
 
+// Returns true if the firing point slot is active.
 // These shifts use the unsigned high bit when the last marker is active.
 PRIVATE __forceinline bool location_entry_active(dword const *bits, long index)
 {
@@ -368,8 +373,9 @@ PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 	bits[index >> (long)k_bit_vector_dword_shift] |= 1UL << (index & (long)k_bit_vector_dword_mask);
 }
 
-// Puts a firing point into a slot. Returns false if the index is not valid or no cluster is found
-// 0.05 units above the point. A slot already in use counts as success.
+// Returns true if it adds the firing point or the slot is already in use.
+// Leaves an occupied slot unchanged. Returns false for an invalid index or if a new point
+// has no cluster 0.05 units above it.
 // @retail 0x26d9c0
 bool dynamic_firing_points_add_marker(long record_index, s_path_node_position const *point, short entry_index,
 	short pose, long sector_index, vector3f const *direction)

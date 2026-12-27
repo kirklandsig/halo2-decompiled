@@ -24,8 +24,9 @@ enum
 	k_trigger_volume_maximum_objects = 128
 };
 
-/* Gets the matrix from the volume's space to the world. Returns false when the object it is placed on does
-   not exist or has no such node. The object is looked up twice to match the original's code. */
+/* Writes the volume-to-world transform and returns true on success.
+   Returns false if the object that carries the volume is missing or has no such node.
+   The object is looked up twice to match the original's code. */
 // @retail 0x11c380
 bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 {

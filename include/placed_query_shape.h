@@ -1,5 +1,8 @@
-/* Box and shape queries in the physics world. Moving a volume changes which bodies overlap
-   its bounds. A placed shape can also test those bodies for contacts along a path. */
+/* Box and shape queries track bodies that overlap a volume in the physics world.
+   Start at c_havok_overlap_volume for the shared listeners and overlap updates.
+   c_havok_box_query_volume uses two corners. c_havok_placed_query_shape uses a shape
+   and a transform. Its derived class c_contact_query_transform_volume keeps the bodies
+   that the shape can test for contacts along a path. */
 
 #ifndef PLACED_QUERY_SHAPE_H
 #define PLACED_QUERY_SHAPE_H
@@ -127,12 +130,12 @@ public:
 	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)
 #if GAME_BUILD
 	/* The PC game needs these slots for calls from the world. */
-	/* Zero selects a box and one selects a placed shape. */
+	/* Returns the volume kind, zero for a box and one for a placed shape. */
 	virtual long kind() = 0;
 	virtual void get_bounds(__m128 *out) const = 0;
-	/* Listeners can reject an entering body. With duplicate checking on, they still hear
-	   about a duplicate but the volume skips insertion. Placed shapes ignore bodies without
-	   a shape on both entry and removal. */
+	/* Adds an entering body to the overlap list if the listeners accept it.
+	   With duplicate checking on, listeners still hear about a duplicate but the volume
+	   skips insertion. Placed shapes ignore bodies without a shape on both entry and removal. */
 	virtual void add_body(void *item, bool check_duplicates) = 0;
 	/* Notifies listeners even for an absent body. A box removes the first match and a placed
 	   shape removes the last. The last entry fills the gap. */

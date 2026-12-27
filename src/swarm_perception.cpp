@@ -31,8 +31,8 @@ __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_
 	return object;
 }
 
-// Samples the current motion of the creature whose cached position is nearest to the given point.
-// Returns false without changing sample if the swarm is empty.
+// Returns true when it writes a fresh motion sample for the creature whose cached position
+// is nearest to the given point. Returns false without changing sample if the swarm is empty.
 // The volatile pointer, which nothing reads, matches the original's code.
 // @retail 0x28fa60
 bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_actor_perception_origin *sample)

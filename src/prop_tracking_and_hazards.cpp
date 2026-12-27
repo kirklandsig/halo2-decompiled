@@ -399,7 +399,8 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 	else if (reference->type != prop->type && unit && prop->type == _prop_enemy_body &&
 		(real)(time - unit->death_time) * g_game_time_globals->seconds_per_tick > k_body_recognition_delay_seconds)
 		reference->type = _prop_enemy_body;
-	// Allies and projectiles without a tracking share one sample per tick.
+	// Update the actor's private observation when it has a tracking record.
+	// Otherwise allies and projectiles share one observation per tick across actors.
 	s_actor_object_observation *state = NULL;
 	if (reference->tracking_index != NONE)
 	{

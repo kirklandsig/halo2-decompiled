@@ -1,6 +1,7 @@
-/* The host sends changes to the lobby, matchmaking and game settings. Start with s_session_parameters_snapshot,
-   the settings that every machine keeps in full. s_message_parameters_update carries only the groups of settings
-   that changed, each with a flag that says it is there. A peer applies those groups to its own copy. */
+/* The host sends lobby, matchmaking and game settings to the other machines.
+   Start with s_session_parameters_snapshot, the settings that every machine keeps in full.
+   s_message_parameters_update carries a full update or the groups that changed since a specified
+   version. A flag marks each group present. A peer applies those groups to its own copy. */
 
 #ifndef SESSION_PARAMETERS_UPDATE_H
 #define SESSION_PARAMETERS_UPDATE_H

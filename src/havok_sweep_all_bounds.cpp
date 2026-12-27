@@ -3,7 +3,8 @@
 
 #include "havok_sweep_search.h"
 
-// The result includes the sentinel box at index zero and every grid cell box.
+// Replaces out with the world bounds of every box in element order.
+// This includes the sentinel box at index zero and every grid cell box.
 // @retail 0x2e1020
 void c_havok_axis_sweep::havok_sweep_get_all_bounds(s_havok_aabbs *out)
 {
@@ -18,6 +19,7 @@ void c_havok_axis_sweep::havok_sweep_get_all_bounds(s_havok_aabbs *out)
 	}
 }
 
+// Writes the world bounds of the owner's box to bounds.
 // The owner stores the current index, which can change when a batch of boxes is removed.
 // @retail 0x2e1090
 void c_havok_axis_sweep::havok_sweep_get_owner_bounds(long const *index, s_havok_bounds *bounds)

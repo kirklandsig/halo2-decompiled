@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
-/* Records what happens in a multiplayer game into its results: medals, statistics by kind of damage and
-   between two players, and a list of events with their places and times. Also reads the team, appearance
-   and level of a player from the final results. Counter updates take player slots, not full player indices. */
+/* Records medals, damage statistics, counts between players and events with their places and times.
+   Start at game_results_record_kill to follow an event from the damage code and player positions
+   to game_results_append_event. Counter updates take player slots, not full player indices.
+   The first three functions read a player's team, appearance and level from the final results. */
 
 #include "base_definitions.h"
 #include "layout_checks.h"
@@ -24,22 +25,6 @@ enum
 	_result_event_flag_score = 3,
 	k_no_other_player = 0xff,
 	k_holder_time_threshold_seconds = 3
-};
-
-// These reporting codes also select kill announcements and medals in game_engine_shared_rules.cpp.
-enum
-{
-	_damage_special_death = 1,
-	_damage_collision = 2,
-	_damage_melee_3 = 3,
-	_damage_sniper_medal_first = 0xd,
-	_damage_sniper_medal_second = 0xe,
-	_damage_melee_14 = 0x14,
-	_damage_sticky = 0x16,
-	_damage_melee_17 = 0x17,
-	_damage_melee_18 = 0x18,
-	_damage_unannounced_without_attacker = 0x19,
-	_damage_melee_1a = 0x1a
 };
 
 // Gets the team of a player from the final results, or -1.
@@ -119,7 +104,7 @@ long game_results_category_from_damage_type(byte damage_code)
 	case 0:
 		category = 0;
 		break;
-	case _damage_special_death:
+	case _damage_fatal_fall:
 		category = 1;
 		break;
 	case _damage_collision:
@@ -301,7 +286,8 @@ void game_results_record_kill(long killer_index, long victim_index, byte damage_
 	}
 }
 
-// A flag score records the carrier's position and the flag slot, including the neutral slot.
+// Records a flag score with the carrier's position and the flag slot, including the neutral slot.
+// Skips the event if the carrier's position is unavailable.
 // @retail 0x197210
 void game_results_record_flag_score(long player_index, long objective_type, long objective_index)
 {

@@ -364,8 +364,9 @@ bool actor_get_firing_direction(long actor_index, vector3f *direction)
 }
 #pragma inline_depth()
 
-// Each tick grants at most one path update and one tracking update. The first eligible actor
-// past both the time limit and last tick's longest unserved wait gets the update.
+// Decide whether this actor may update its path and tracking this tick.
+// Each tick grants at most one update of each kind across all actors.
+// The first eligible actor past both the time limit and last tick's longest unserved wait gets the update.
 // @retail 0x1e3790
 void actor_schedule_periodic_updates(long actor_index)
 {
@@ -1242,7 +1243,8 @@ enum
 	k_default_swarm_size = 3
 };
 
-// Spawns an actor at the given point in the dead unit's squad and tries to activate it immediately if unsquadded.
+// Spawn an actor at the given point and return its index, or NONE on failure.
+// Inherit the dead unit's squad. If the new actor has no squad, try to activate it immediately.
 // For swarms, a nonpositive count defaults to three creatures. If the dead biped
 // had stable support, the swarm gets the platform velocity as an impulse when available.
 // @retail 0x1e0fe0

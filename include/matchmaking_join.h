@@ -11,19 +11,23 @@ class c_session_state_matchmaking;
    join. The leader requests places for the whole party, so followers leave their levels and ratings at NONE. */
 void __fastcall matchmaking_follow_leader(c_session_state *context);
 
-/* Enters the match or its postgame screen, or lets the party host request the start, which requires that this
-   machine hosts the match too. Returns true for either, and when the party host reports that it does not host the
-   match. Other players keep following the leader while waiting. */
+/* Returns true when this machine requests entry to the match or its postgame screen, asks the match
+   to start or reports that the party host does not host the match.
+   The party host must also host the match to request the start.
+   Other players keep following the leader while waiting. */
 bool __stdcall matchmaking_update_match_start(c_session_state_matchmaking *state);
 
-/* The party host advances when the whole party appears on the match roster. On timeout or loss of the match it
-   marks the result as seen in any active search and resumes searching. Returns true on either mode change. */
+/* Returns true when the party host switches to waiting for the match to start or resumes searching.
+   The host makes the first change when the whole party appears on the match roster.
+   On timeout or loss of the match, it marks the match as seen if it is still among the active search's
+   measured results and resumes searching. */
 bool __fastcall matchmaking_update_party_transfer(c_session_state_matchmaking *state);
 
-/* Waits for the match host to start play. If this machine becomes the match host, it puts the match in departure
-   mode, which asks the members to leave it, unless the match is already departing, disbanding or changing hosts. The
-   party session survives, and on departure or loss of the match the party host resumes searching. Returns true on
-   entry to the match or its postgame screen, or on a change of mode. */
+/* Waits for the match host to start play and returns true on a request to enter the match or its
+   postgame screen, or on a change of mode.
+   If this machine becomes the match host, it puts the match in departure mode, which asks the members
+   to leave it, unless the match is already departing, disbanding or changing hosts.
+   The party session survives, and on departure or loss of the match the party host resumes searching. */
 bool __stdcall matchmaking_update_joined_wait(c_session_state_matchmaking *state);
 
 #endif

@@ -40,8 +40,8 @@ static inline s_player_slot_view *access_level_slot_get(long controller_index)
 	return &((s_player_slot_view *)g_player_slots)[controller_index];
 }
 
-// Restores the default access level after failure and sends a session record only if the setting
-// changes. Returning true tells the request code that the fallback succeeded.
+// Restores the default access level after failure and returns true to tell the request code to accept
+// the default and skip the usual retry. Sends a session record only if the level changes.
 // @retail 0x8c5b0
 bool __stdcall bungienet_user_access_level_reset(s_pending_request *request)
 {
@@ -57,7 +57,8 @@ bool __stdcall bungienet_user_access_level_reset(s_pending_request *request)
 	return true;
 }
 
-/* The availability flag can also mark default data after a failed download. */
+/* Returns true if the settings request has a kind other than NONE and its data flag is set.
+   The flag can also mark default data after a failed download. */
 static inline bool bungienet_block_available(void)
 {
 	if (g_bungienet_user_settings_request.kind != _pending_request_kind_none &&
@@ -81,7 +82,8 @@ static inline long bungienet_user_access_level(short result)
 	return level;
 }
 
-/* Gives the controller the access level of a finished request and announces the change, if there is one. */
+/* Applies the access level to the controller and returns true to accept the request result.
+   A failed download gives the default level. Sends a session record only if the level changes. */
 // @retail 0x8c5f0
 bool __stdcall bungienet_user_access_level_apply(s_pending_request *request)
 {
@@ -120,7 +122,7 @@ static inline XUID *user_settings_identity(XONLINE_USER *user)
 	return result;
 }
 
-/* the controller after index, or NONE after the last of the four */
+/* Returns the next controller index. NONE gives the first controller, and the last of the four gives NONE. */
 static __forceinline long user_settings_next_controller(long index)
 {
 	long result;

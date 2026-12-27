@@ -1,5 +1,5 @@
-/* Every multiplayer game type starts its network update with these five groups of match settings.
-   The host can send each group independently. */
+/* Defines the five groups of match settings that start every multiplayer game type's network update.
+   The host can send each group independently. Juggernaut adds a mask of the players who are juggernauts. */
 
 #ifndef GAME_ENGINE_GLOBALS_UPDATE_H
 #define GAME_ENGINE_GLOBALS_UPDATE_H
@@ -84,8 +84,8 @@ struct s_juggernaut_globals_update
 };
 CHECK_SIZE(s_juggernaut_globals_update, 0x26);
 
-/* Leaves reserve_bits free and adds the flags of the groups that fit to written.
-   Returns false if there is no room even for the presence bits. */
+/* Writes the requested match settings and returns true if the five presence bits fit with reserve_bits left free.
+   Adds the flags of the groups that fit to written. The function can succeed without sending any group. */
 bool game_engine_globals_write_update(
 	c_game_engine_entity_definition const *definition, long reserve_bits, dword requested, dword *written,
 	s_game_engine_globals_update const *update, s_bitstream *stream);

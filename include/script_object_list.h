@@ -44,8 +44,11 @@ long script_list_head_object(long list_index, long *reference_index);
 /* Returns the object at the current link and advances to the next link, or returns NONE at the end. */
 long object_list_advance_reference(long *reference_index);
 
-/* Does what script_list_head_object does, for the script functions where the original inlines it. They still
-   call object_list_advance_reference to read the first link. */
+/* Returns the first object index and leaves reference_index at the next link.
+   An empty list returns NONE and sets reference_index to NONE. A list_index of NONE
+   returns NONE and leaves reference_index untouched.
+   The original inlines script_list_head_object in these script functions.
+   They still call object_list_advance_reference to read the first link. */
 inline long object_list_get_first_inlined(long list_index, long *reference_index)
 {
 	long object_index = NONE;
@@ -59,8 +62,9 @@ inline long object_list_get_first_inlined(long list_index, long *reference_index
 	return object_index;
 }
 
-/* Does what object_list_advance_reference does, for the script loops where the original inlines it. It also
-   prefetches the next link while reading this one. */
+/* Returns the current object index and advances to the next link, or returns NONE at the end.
+   The original inlines object_list_advance_reference in these script loops.
+   It also prefetches the next link while reading this one. */
 inline long script_list_advance_reference(long *reference_index)
 {
 	long object_index;

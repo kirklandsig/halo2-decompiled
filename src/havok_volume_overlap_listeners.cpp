@@ -3,6 +3,7 @@
 // The newest listener receives each event first.
 #include "havok_volume_overlap_listeners.h"
 
+// Appends an overlap listener without checking for duplicates.
 // The first allocation holds one four-byte pointer. Each later allocation doubles the capacity.
 // @retail 0x315910
 void c_havok_overlap_volume_view::havok_volume_add_overlap_listener(void *listener)

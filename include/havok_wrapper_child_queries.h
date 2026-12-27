@@ -1,4 +1,5 @@
-/* Havok tests the other body for overlap with the tree inside the wrapper. */
+/* Havok tests the other body for overlap with the tree inside the wrapper.
+   A welder is the collision agent for this wrapped tree. It filters contacts between neighboring shapes. */
 
 #ifndef HAVOK_WRAPPER_CHILD_QUERIES_H
 #define HAVOK_WRAPPER_CHILD_QUERIES_H

@@ -2,7 +2,9 @@
 /* Adds collision shapes to a shape collection: prisms for surfaces, cylinders for edges, and spheres or
    upright capsules for vertices. The shapes are the level or an object grown by the size of the upright
    capsule that is to be tested against them (height between the centers of its ends, radius), so that a test
-   of the center of its lower end is enough. */
+   of the center of its lower end is enough.
+   Start at collision_add_polygon_prism for a face, collision_bsp_add_edge for an edge or
+   collision_bsp_build_vertex_capsule for a vertex. */
 
 #include "base_definitions.h"
 #include "matrix_transform.h"
@@ -30,7 +32,8 @@ enum
 #define k_bsp_plane_flipped_bit 15
 #define k_real_epsilon 0.0001f
 
-// Dropping the dominant axis gives the largest projection. The side keeps the winding consistent.
+// Projects a prism vertex onto the two remaining axes. Dropping the dominant axis gives
+// the largest projection. The side keeps the winding consistent.
 PRIVATE inline void collision_project_prism_vertex(point3f const *point, short axis,
 	byte side, point2f *out)
 {
@@ -81,7 +84,8 @@ PRIVATE __forceinline void collision_store_projected_face(real thickness, short 
 	}
 }
 
-// Each polygon prism keeps its source object, BSP key and surface properties.
+// Adds a prism for the polygon to the collection. The prism keeps its source object,
+// BSP key and surface properties.
 // @retail 0x245270
 void collision_add_polygon_prism(real thickness, short count, point3f const *points, plane3f const *plane,
 	real height, long object_index, long bsp_key, long surface_index, byte surface_flags,

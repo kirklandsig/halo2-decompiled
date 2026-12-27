@@ -18,8 +18,9 @@ enum
 };
 
 /* How physical_memory_allocator_reserve compares two runs of pages that both have room for a new block.
-   The blocks in the chosen run are freed. The most recently used block in a run gives the age of the
-   whole run. Free space counts as last used at time zero. */
+   The allocator frees blocks that overlap the requested pages at the start of the chosen run.
+   The most recently used block in a run gives the age of the whole run. Free space counts as last
+   used at time zero. */
 enum e_page_cache_choice
 {
 	_page_cache_frees_oldest,       /* The smaller run wins ties. */

@@ -1,5 +1,6 @@
-/* The main loop handles map changes, restarts, checkpoint and profile saves, and the opening movie. Pending
-   requests can cut a frame's game ticks short. A structure BSP is a section of the map that loads as a whole. */
+/* The main loop handles map changes, restarts, reverts, checkpoint and profile saves, and the opening movie.
+   Pending requests can cut a frame's game ticks short. A structure BSP is a section of the map that loads
+   as a whole. This file also declares the demo launch check and the cleanup before another program starts. */
 
 #ifndef MAIN_REQUESTS_H
 #define MAIN_REQUESTS_H
@@ -22,8 +23,9 @@ bool __fastcall main_has_pending_request(void);
 /* Restarts a running game unless its clock is active and paused. Otherwise leaves the request pending. */
 void __fastcall main_perform_level_restart(void);
 
-/* Always clears the player request. Returns true and schedules a revert if the cutscene allows it and any
-   required wait for the next map is over. An accepted request keeps revert sounds and drops cinematic music. */
+/* Checks the player's request and returns true if it schedules a revert.
+   The cutscene must allow the revert and any required wait for the next map must be over.
+   The player request is always cleared. An accepted request keeps revert sounds and drops cinematic music. */
 bool __fastcall main_start_player_revert(void);
 
 /* Records a load error and requests an unload without a replacement map. Resets the session manager during a
@@ -37,27 +39,30 @@ void __fastcall main_finish_background_work(void);
    if defined and tells every active local player that the game is saving. */
 void __fastcall main_request_checkpoint_save(void);
 
-/* If bsp_index names a valid BSP, it replaces the pending destination. Requesting the current BSP cancels
-   a pending switch and gives the first local campaign player the usual completion message. */
+/* Requests a switch to another BSP, replacing any pending destination. Invalid indices have no effect.
+   Requesting the current BSP cancels a pending switch and gives the first local campaign player
+   the usual completion message. */
 void __fastcall main_ask_to_change_bsp(short bsp_index);
 
-/* Repeated requests share one profile save and one notice for the first local campaign player. */
+/* Requests a profile save and tells the first local campaign player that saving has started.
+   Repeated requests share the pending save and its notice. */
 void __fastcall main_request_profile_save(void);
 
 /* Writes to the other checkpoint slot if the game is running, then clears the request. In a campaign
    every active local player gets the completion message even if the write was skipped. */
 void __fastcall main_perform_checkpoint_save(void);
 
-/* Only changed profiles are written. The first local campaign player gets the completion message. */
+/* Saves changed profiles and clears the pending request.
+   The first local campaign player gets the completion message. */
 void __fastcall main_perform_profile_save(void);
 
 /* Consumes a pending intro request and returns true if a movie is playing for the menu to wait on. The launch
    argument "xdemo" skips it. Case is ignored but a trailing space counts. */
 bool __fastcall main_play_intro_movie(void);
 
-/* A title launch with the payload "XDEMOS" appends as much of "xdemo " as fits in the launch
-   arguments. The trailing space matters because main_play_intro_movie tests for "xdemo".
-   Always returns true. */
+/* Checks for a demo launch and always returns true. A title launch with the payload "XDEMOS"
+   appends as much of "xdemo " as fits in the launch arguments. The trailing space matters
+   because main_play_intro_movie tests for "xdemo". */
 bool __fastcall launch_data_check_demo(void);
 
 #endif

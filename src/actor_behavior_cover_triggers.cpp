@@ -72,7 +72,8 @@ void __stdcall actor_behavior_search_area_control(long actor_index, s_slot *slot
 short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slot);
 short __stdcall actor_behavior_cover_passenger_trigger(long actor_index, s_slot *slot);
 
-// Remember the area already searched. Before choosing a point, one actor can
+// Start the area search and return true if the actor has a target.
+// Record the area already searched. Before choosing a point, one actor can
 // announce the search for the group.
 // @retail 0x1b6930
 bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
@@ -95,8 +96,11 @@ bool __stdcall actor_behavior_search_area_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Uses the last known position and direction to select another search point, at most 20 units away, or ends the
-// search if none is found. A temporary position (k_dynamic_firing_position_flag) does not count as found.
+// Choose the next search point and return true if the actor finds a permanent one.
+// Use the last known position and direction to search within 20 units.
+// A temporary position (k_dynamic_firing_position_flag) does not count.
+// If no point qualifies, end the search. If the tracking record is missing,
+// return false without ending the search.
 // @retail 0x1b69e0
 bool __stdcall actor_search_choose_next_point(long actor_index, long prop_ref_index)
 {
@@ -200,7 +204,7 @@ short __stdcall actor_behavior_search_area_evaluate(long actor_index, s_slot *sl
 	return result;
 }
 
-// A group ready to regroup has no time left in cover.
+// Return zero ticks of cover for a group ready to regroup.
 // Keep the local in the inline helper for the original compiler.
 PRIVATE __forceinline long actor_cover_finished_ticks(void)
 {
@@ -240,8 +244,9 @@ done:
 	return result;
 }
 
-// Outside aggressive pursuit, a stronger target can prompt cover if its attention is high.
-// A recent hit gives the target full attention even when it faces away.
+// Select cover against a stronger target that pays enough attention to the actor.
+// Aggressive pursuit prevents this choice. A recent hit gives the target full
+// attention even when it faces away.
 // @retail 0x1b6ef0
 short __stdcall actor_behavior_cover_outmatched_trigger(long actor_index, s_slot *slot)
 {
@@ -325,9 +330,9 @@ PRIVATE __forceinline byte actor_cover_is_enabled(long behavior_type)
 	return (g_actor_behavior_allowed_types[behavior_type >> k_behavior_type_word_shift] >> (behavior_type & k_behavior_type_bit_mask)) & 1;
 }
 
-// Outside aggressive pursuit, rolls for cover after cooldown if pressure (smoothed threat) reaches
-// the minimum and health and shields are at or below their limits. A visible target too close
-// to the actor rules out the roll.
+// Roll for cover when pressure (smoothed threat) reaches the minimum and health
+// and shields are at or below their limits. The actor must be past the cooldown.
+// Aggressive pursuit or a visible target too close to the actor rules out the roll.
 // The chance per tick depends on where pressure falls between the two configured thresholds.
 // A successful roll starts the cooldown immediately.
 // @retail 0x1b7210
@@ -428,9 +433,10 @@ short __stdcall actor_behavior_priority_zero(long actor_index)
 	return k_actor_priority_none;
 }
 
-// Losing the target or pursuing aggressively ends cover. Until ready to regroup, the group requires
-// an enemy target. Once ready, any target suffices. The actor switches to regroup if allowed
-// and ends cover otherwise.
+// Decide whether to continue cover, switch to regroup or end cover.
+// Losing the target or pursuing aggressively ends cover. Until ready to regroup,
+// the group requires an enemy target. Once ready, any target suffices.
+// The actor switches to regroup if allowed and ends cover otherwise.
 // @retail 0x1b75b0
 short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -460,7 +466,8 @@ short __stdcall actor_behavior_cover_group_evaluate(long actor_index, s_slot *sl
 	return result;
 }
 
-// Enters the cover group, leaves search mode and clears the four remembered positions.
+// Enter the cover group and return true on success. Aggressive pursuit prevents entry.
+// On entry, leave search mode and clear the four remembered positions.
 // @retail 0x1b7650
 bool __stdcall actor_behavior_cover_group_start(long actor_index, s_slot *slot)
 {

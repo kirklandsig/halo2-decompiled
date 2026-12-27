@@ -46,9 +46,10 @@ PRIVATE __forceinline real point_distance_squared(point3f const *first, point3f 
 	return offset.i * offset.i + offset.j * offset.j + offset.k * offset.k;
 }
 
-// Update the listener's prop from a report or from the object itself. The source prop reference
-// supplies the report. reference_actor_index is unused. Return false only if the listener's
-// reference cannot be found or created.
+// Update the listener's knowledge of an object and return true if it has a prop reference.
+// The observation can stay unchanged. Return false only if the reference cannot be found
+// or created. The source prop reference supplies the report. Without one, the listener
+// can sample the object itself. reference_actor_index is unused.
 // @retail 0x25d020
 bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long knowledge_type, long listener_prop_ref_index,
 	long reference_actor_index, long source_prop_ref_index)

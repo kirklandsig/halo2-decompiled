@@ -471,7 +471,8 @@ void c_dialog_choice_screen::on_loaded()
 	c_ui_screen::on_loaded();
 }
 
-// B and Back take the second choice even when the first has focus.
+// Returns true for B, Back and Y. B and Back take the second choice even when the first
+// has focus. The base dialog handles Y without choosing an item.
 // @retail 0x19bc8e
 bool c_dialog_choice_screen::handle_event(s_widget_event *event)
 {

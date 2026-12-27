@@ -9,14 +9,16 @@
 // The listener's deleting destructor releases the four-byte base object under tag 0x1c.
 // @retail 0x30c0e0 deleting c_havok_broadphase_pair_listener
 
-// An island records its allocation size in its reference count header.
+// Release the simulation island's block to the allocator.
+// The island records its allocation size in its reference count header.
 // @retail 0x30c110
 void __cdecl havok_simulation_island_free_block(s_havok_block_header *island)
 {
 	havok_allocator()->release(island, island->allocation_size, k_havok_island_memory_class);
 }
 
-// The 260-byte block holds 64 listener pointers and the default listener.
+// Release the pair dispatch table to the allocator.
+// Its 260-byte block holds 64 listener pointers and the default listener.
 // @retail 0x30c130
 void __cdecl havok_pair_dispatch_table_free(void *block)
 {

@@ -15,6 +15,7 @@
 #include "bit_vector.h"
 #include "sound_permutation_history.h"
 
+// The highest value that the timer's k_sound_cooldown_bit_count bits can hold.
 #define k_sound_cooldown_steps 31.0f
 
 // Sets or clears one bit of the timer, which occupies consecutive bits and can cross a word boundary.
@@ -23,6 +24,7 @@
 	((value) ? (((dword *)(vector))[(bit) >> k_bit_vector_dword_shift] |= (1 << ((bit) & k_bit_vector_dword_mask))) : \
 		(((dword *)(vector))[(bit) >> k_bit_vector_dword_shift] &= ~(1 << ((bit) & k_bit_vector_dword_mask))))
 
+// The compiler expands no call inside the function below, to match the original's code.
 #pragma inline_depth(0)
 /* Sets a sound's five-bit replay timer. Returns true if the timer was stored, even as zero, and false for
    NONE or a sound without exactly one pitch range and a place in the permutation history. The requested

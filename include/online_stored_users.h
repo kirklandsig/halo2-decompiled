@@ -15,7 +15,8 @@ enum { k_maximum_stored_users = 16 };
    k_maximum_stored_users entries. Returns the count, zero on error. */
 DWORD __fastcall online_get_users(XONLINE_USER *users);
 
-/* Guests never need a passcode, even when the account requires one. */
+/* Returns true if the account requires a passcode and the user is not a guest.
+   Guests never need a passcode. */
 bool __fastcall online_user_requires_passcode(XONLINE_USER const *user);
 
 #endif

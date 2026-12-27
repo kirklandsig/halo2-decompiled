@@ -1,6 +1,8 @@
 // @flags /O1 /Oi /Gr
-/* The online Y menu lists clan members and players who sent clan invitations. The empty row lets
-   the user invite a player or start a clan. The tab bar moves focus among visible tabs. */
+/* The online Y menu lists clan members and players who sent clan invitations. Start with update_tree
+   for assigning rows, bind_item_row for filling one and handle_item for selecting one.
+   The empty row lets the user invite a player or start a clan.
+   c_y_menu_tab_bar::handle_event moves focus among visible tabs. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -161,8 +163,10 @@ void c_y_menu_tab_bar::initialize()
 	((c_widget *)this)->widget_assign_tree_ids();
 }
 
-// Left and right wrap past hidden tabs. With focus set, at least one tab must be visible.
-// Both play the sound even if focus stays put.
+// Handles tab navigation and returns true if the tab bar or the base widget handles the event.
+// Left and right skip hidden tabs and wrap at the ends. With focus set, at least one tab must be visible.
+// Both directions play the sound and count as handled even if focus stays put.
+// The base widget handles other events.
 // @retail 0x2b41ea
 bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 {
@@ -244,7 +248,8 @@ void *c_y_menu_clan_list::get_items(long *count)
 	return screen->messages;
 }
 
-/* Only the current tab fills its rows. Hide the row's groups if its player reference no longer resolves. */
+/* Fill the row with the referenced player's details or the empty row's controls.
+   Only the current tab fills its rows. Hide the row's groups if its player reference no longer resolves. */
 // @retail 0x2b3fca
 void c_y_menu_clan_list::bind_item_row(c_ui_widget *item, long unused)
 {

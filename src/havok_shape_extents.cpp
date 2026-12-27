@@ -34,7 +34,8 @@ CHECK_OFFSET(s_extent_shape_data, half_extents, 0x10);
 CHECK_OFFSET(s_extent_shape_data, center, 0x20);
 CHECK_SIZE(s_extent_shape_data, 0x50);
 
-// Only x, y and z contribute to the distance, even when the fourth component holds a radius.
+// Return the length of the vector in three dimensions.
+// Ignore the fourth component, even when it holds a radius.
 PRIVATE __forceinline real extent_length(__m128 vector)
 {
 	__m128 square = _mm_mul_ps(vector, vector);

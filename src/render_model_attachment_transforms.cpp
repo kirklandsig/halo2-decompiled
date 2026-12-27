@@ -72,7 +72,8 @@ PRIVATE __forceinline void render_model_build_marker_transform(transform4x3f *ma
 	marker_matrix->position = *translation;
 }
 
-/* The cursor tracks the current marker by index and by byte offset within the group. */
+/* The cursor tracks the current marker by index and by byte offset within the group.
+   The address at marker_offset is also &marker_group->markers[marker_index]. */
 struct s_render_model_marker_cursor
 {
 	long marker_offset;
@@ -80,7 +81,7 @@ struct s_render_model_marker_cursor
 	long marker_index;
 };
 
-/* Kept as a function with this optimization off to match the original's code. */
+/* Negates the value in place. Kept as a function with this optimization off to match the original's code. */
 #pragma optimize("g", off)
 PRIVATE __forceinline void real_negate_in_place(real *value)
 {
@@ -163,8 +164,9 @@ long render_model_get_group_markers(long marker_group_index, long render_model_i
 		node_remapping, node_matrices, mirrored, markers, count);
 }
 
-/* Finds the marker group by name and places its visible markers as render_model_get_group_markers does.
-   Neither the model's node count nor the capacity of the matrix array limits the lookup.
+/* Finds the group by name, places its visible markers and returns the number written, up to count.
+   Placement follows render_model_get_group_markers. Neither the model's node count nor the capacity
+   of the matrix array limits the lookup.
    The parameters are read through pointers to match the original's code. */
 // @retail 0x1d90b0
 short render_model_get_named_markers(long render_model_index, long marker_name, byte const *region_permutations, long model_node_count,
@@ -185,10 +187,12 @@ short render_model_get_named_markers(long render_model_index, long marker_name, 
 		(s_object_marker *)*markers_reference, *count_reference);
 }
 
-/* Bends the grandparent and parent to bring the node's marker toward the target. Weight blends only the
-   target position. The node takes the full target rotation, and its descendants inherit the change.
-   The solver, two_bone_chain_reach_target, limits reach to 98% of the two bones' combined length. It changes
-   nothing if either bone or the way from the grandparent to the target is no longer than 0.01 units. */
+/* Bends the grandparent and parent to bring the node's marker toward the target.
+   Removes the marker's local transform to find the target pose for the node. Weight blends only the
+   node's position. The marker gets the full target rotation. The node's descendants inherit its change.
+   The solver, two_bone_chain_reach_target, limits reach to 98% of the two bones' combined length.
+   It changes nothing if either bone or the distance from the grandparent to the blended node target
+   is at most 0.01 units. */
 // @retail 0x1d90e0
 void render_model_reach_marker_target(long render_model_index, long node_index, transform4x3f *nodes, transform4x3f const *marker_matrix,
 	transform4x3f const *target_matrix, real weight, long node_count)

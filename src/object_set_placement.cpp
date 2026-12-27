@@ -16,9 +16,10 @@
 #define k_minimum_world_coordinate -32768.0f
 #define k_maximum_world_coordinate 32768.0f
 
-// Sets an object's position and orientation. A null position or forward preserves that part of the placement.
-// A new forward requires up. An out-of-bounds position on a parentless object returns false but leaves
-// the other updates in effect. Rejoining clusters can mark the object for deletion.
+// Sets an object's position and orientation and returns true if the position is accepted or omitted.
+// A null position or forward preserves that part of the placement. A new forward requires up.
+// An out-of-bounds position on a parentless object returns false but leaves the other updates in effect.
+// Rejoining clusters can mark the object for deletion.
 // @retail 0xb7430
 bool __stdcall object_set_placement(long object_index, point3f const *position, vector3f const *forward,
 	vector3f const *up, s_location const *location, bool update, bool physics, bool force, bool keep_partition)

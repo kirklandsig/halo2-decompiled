@@ -1,5 +1,6 @@
 /* The vehicle object type creates and places vehicles and updates their controls, physics and animations
-   each tick. */
+   each tick. This interface also covers ground contact, seat reservations, driving and the vehicles
+   that prevent a checkpoint. */
 
 #ifndef VEHICLES_H
 #define VEHICLES_H
@@ -55,20 +56,21 @@ bool __fastcall vehicle_is_disabled_by_damage(long vehicle_index);
 /* True while a trick is selected and its timer is short of its duration. */
 bool __fastcall vehicle_is_performing_trick(long vehicle_index);
 
-/* Marks one of the vehicle's seats as reserved by an actor, or free again. Returns false for a seat
-   outside 0 to 31. */
+/* Sets or clears an actor's seat reservation and returns true if the seat index is 0 through 31.
+   Other indices return false and leave the reservations unchanged. */
 bool __stdcall vehicle_set_seat_reservation(long vehicle_index, long seat_index, bool reserved);
 
 /* Returns how firmly the parking brake holds, 0 to 1. It sets in after 0.45 seconds of idle time and holds
    fully 0.8 seconds later, but not with a driver at 1.75 units per second or more. */
 real __fastcall vehicle_get_parking_brake_strength(long vehicle_index);
 
-/* Finds the first vehicle that is less than ten units from a player on foot and moves at 1 unit per second or more.
-   Returns whether there is one, which blocks a checkpoint, and writes its index only then. */
+/* Returns true if a vehicle moving at least 1 unit per second is less than ten units from a player on foot.
+   Such a vehicle blocks a checkpoint. Writes the first matching index only on success. */
 bool __stdcall vehicle_find_moving_near_player(long *vehicle_index);
 
-/* Finds the first wreck with delayed damage pending that is less than ten units from a player's unit. Such a wreck
-   blocks checkpoint_can_save. Skips that unit's parent and writes the index only on success. */
+/* Returns true if a wreck with delayed damage pending is less than ten units from a player's unit.
+   Such a wreck blocks checkpoint_can_save. Skips that unit's parent and writes the first matching
+   index only on success. */
 bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index);
 
 /* Scales the change in velocity from gravity by the tag's lift. Does nothing without driver power.

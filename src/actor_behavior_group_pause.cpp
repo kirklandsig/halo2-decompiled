@@ -101,7 +101,9 @@ static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iter
 	return member;
 }
 
-// Synchronize with the longest elapsed pause in the whole clump, including actors of other classes.
+// Start the pause and return true if the actor belongs to a clump.
+// Use the longest elapsed pause in the whole clump, including actors of other classes.
+// Start at zero if nobody else is pausing.
 // @retail 0x256150
 bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 {

@@ -161,7 +161,8 @@ long ai_index_resolve_actor(long ai_index)
 	return actor_index;
 }
 
-/* The squad's vehicle that was placed at a starting location, or NONE. */
+/* Returns the first squad vehicle whose starting location name matches the selected location,
+   or NONE if there is no match. */
 // @retail 0x272c90
 long ai_find_starting_location_vehicle(long ai_index)
 {
@@ -586,7 +587,8 @@ inline long ai_seconds_to_ticks_round(real seconds)
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 
-/* squad_advance_member_cursor, which the original has inline here */
+/* Returns the next actor in the list and advances the iterator. Returns NULL at the end
+   or while AI is inactive. The original inlines squad_advance_member_cursor here. */
 static inline s_actor_datum *squad_actor_iterator_next_inlined(s_squad_actor_iterator *iterator)
 {
 	s_actor_datum *actor = NULL;
@@ -1005,7 +1007,8 @@ void ai_attach_list_to_squad(long list_index, long squad_index)
 	}
 }
 
-/* squad_begin_member_walk, which the original has inline here */
+/* Starts a walk through the squad's actors while AI is active. NONE selects the unassigned
+   actors instead. The original inlines squad_begin_member_walk here. */
 static inline void squad_actor_iterator_new_inlined(s_squad_actor_iterator *iterator, long squad_index)
 {
 	if (g_ai_shared_state->active)
@@ -1564,7 +1567,8 @@ void ai_set_aggressive_pursuit(long ai_index, bool enable)
 	}
 }
 
-/* The sum of the spawn counts of the squads an ai index names. The casts match the original's code. */
+/* Returns the low 16 bits of the sum of the selected squads' spawn counts.
+   The casts match the original's code. */
 // @retail 0x275d70
 short ai_get_spawn_count(long ai_index)
 {
@@ -1586,7 +1590,8 @@ struct s_ai_script_seat_unit
 };
 CHECK_OFFSET(s_ai_script_seat_unit, blocked_seats, offsetof(s_slot_object_view, blocked_seats));
 
-// Block or reopen the first matching seat on the vehicle or its attachments.
+// Block or reopen the first vehicle seat with the given label and return true if one is found.
+// The search includes seats on attached vehicles.
 // @retail 0x275eb0
 bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool block_seat)
 {
@@ -1614,8 +1619,8 @@ bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool block_seat)
 	return result;
 }
 
-// Block or reopen all seats on each vehicle represented in the collected list.
-// Returns true for any vehicle index other than NONE, even if no seats were found.
+// Block or reopen all seats on each vehicle in the collected list and return true unless vehicle_index is NONE.
+// An empty seat list still counts as success.
 // @retail 0x275fc0
 bool ai_set_all_seats_reserved(long vehicle_index, bool block_seats)
 {
@@ -1698,7 +1703,8 @@ real ai_play_sound_and_wait(long actor_index, long script_index, long label, lon
 	return seconds;
 }
 
-// Only the first selected actor speaks. Hold fire during the line. Return its length in script ticks.
+// Play the line for the first selected actor and return its length in script ticks, or zero for silence.
+// The actor holds fire during the line.
 // @retail 0x276160
 short ai_play_vocalization(long ai_index, long line_name)
 {
@@ -1724,7 +1730,9 @@ struct s_ai_actor_prop_iterator
 	long next;
 };
 
-/* actor_prop_iterator_begin and actor_advance_contact_walk, which the original has inline here */
+/* Starts a walk through the actor's prop references. Each reference links the actor to its
+   group's record of an object or swarm. The original inlines actor_prop_iterator_begin
+   and actor_advance_contact_walk here. */
 static inline void actor_prop_iterator_new(long actor_index, s_ai_actor_prop_iterator *iterator)
 {
 	s_actor_view *actor = &((s_actor_view *)g_actors->data)[actor_index & k_record_pool_index_mask];
@@ -1746,7 +1754,8 @@ static inline s_prop_datum *actor_prop_iterator_next(s_ai_actor_prop_iterator *i
 	return reference;
 }
 
-// The first selected actor speaks, holds fire and looks at the highest rated player.
+// Play the line for the first selected actor and return its length in script ticks, or zero for silence.
+// The actor holds fire during the line and tries to look at the highest rated player.
 // Favor perceived or just-lost players, then give nearby players a distance bonus.
 // @retail 0x2761d0
 short ai_speak_to_player(long ai_index, long line_name)
@@ -1808,7 +1817,8 @@ short ai_speak_to_player(long ai_index, long line_name)
 	return (short)real_to_long(duration * k_script_ticks_per_second);
 }
 
-/* record_pool_iterator_step and its search for the next index in use, which the original has inline here */
+/* Returns the first occupied player slot at or after index, or NONE if none remains.
+   The original inlines record_pool_iterator_step and its search here. */
 static inline long player_data_next_index(s_record_pool *pool, long index)
 {
 	if (index >= 0 && index < pool->high_water_index)
@@ -1902,7 +1912,8 @@ long actor_find_player_to_watch(long actor_index)
 	return nearest_unit_index;
 }
 
-// A zeroed request returns a peeking unit to the corresponding cover pose.
+// Ask a peeking unit to return to the matching cover pose and return true if it accepts.
+// The request starts with all fields zero.
 PRIVATE inline bool unit_request_cover_from_peek(long unit_index)
 {
 	s_unit_request request;
@@ -1925,7 +1936,7 @@ bool ai_request_cover_pose(long ai_index)
 	return result;
 }
 
-/* Creates the flock with the given name if it belongs to the loaded level section. */
+/* Returns true if the named flock belongs to the loaded level section and creation succeeds. */
 // @retail 0x2763f0
 bool flock_create_by_name(long name)
 {
@@ -1974,8 +1985,8 @@ void ai_replace_command_scripts(long ai_index, short script_index)
 		command_script_replace_queue(iterator.actor_index, script_index, NONE);
 }
 
-/* Starts a command script shared by the first actors of two AI indices. False if either actor is missing.
-   Can succeed even if neither actor gets the script. */
+/* Returns true if the first actor of each of two selections is found and the shared command
+   script record and thread are created. The call can succeed even if neither actor gets the script. */
 // @retail 0x276500
 bool joint_command_script_start_pair(short script_index, long first_ai_index, long second_ai_index)
 {
@@ -1996,8 +2007,8 @@ bool joint_command_script_start_pair(short script_index, long first_ai_index, lo
 	return false;
 }
 
-/* Starts a command script shared by the first actors of three AI indices.
-   Can succeed even if no actor gets the script. */
+/* Returns true if the first actor of each of three selections is found and the shared command
+   script record and thread are created. The call can succeed even if no actor gets the script. */
 // @retail 0x276560
 bool joint_command_script_start_trio(short script_index, long first_ai_index, long second_ai_index, long third_ai_index)
 {
@@ -2433,7 +2444,8 @@ void command_script_approach_nearest_player(real stop_distance, real acquisition
 	}
 }
 
-/* The same test as ai_index_has_squad, inline in its caller. */
+/* Returns true if the observer selection names this squad or a group that contains it.
+   This is the same test as ai_index_has_squad, inline in its caller. */
 __forceinline bool ai_observer_selection_has_squad(long ai_index, long squad_index)
 {
 	bool result = false;

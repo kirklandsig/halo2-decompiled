@@ -532,8 +532,8 @@ PRIVATE long actor_choose_idle_look_duration(long actor_index, bool alternate_ra
 	return result;
 }
 
-// Airborne actors, bipeds in vertical animation, moving actors at alert activity or above
-// and actors blocked by an animation cannot choose a new idle direction.
+// Returns true if the actor can choose a new idle direction. Airborne actors, bipeds in vertical
+// animation, moving actors at alert activity or above and actors blocked by an animation cannot.
 // @retail 0x2982f0
 PRIVATE bool actor_can_choose_idle_direction(long actor_index)
 {
@@ -569,6 +569,7 @@ static inline real actor_looking_normalize3d(vector3f *vector)
 	return 0.f;
 }
 
+// Returns true if it finds and writes a direction with some clear space ahead.
 // Tries up to ten random directions within the yaw and pitch bounds. Takes the first clear 3-unit ray
 // or the one with the longest positive clear stretch. If none advances, or collision testing is off,
 // all ten are drawn and the function returns false without writing a direction.
@@ -1016,9 +1017,10 @@ PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direc
 	return result;
 }
 
-// When the way ahead is blocked within 1.25 units, finds the most open of eight directions, traced up to 5
-// units, with a preference for those near the facing. It gives a direction only when the best one is more
-// than about 45 degrees off the facing. Written this way to match the original's code.
+// Returns true if it finds and writes an open direction more than about 45 degrees from the facing.
+// If the way ahead is blocked within 1.25 units, it compares eight directions out to 5 units.
+// It favors directions near the facing and accepts only the best one.
+// Written this way to match the original's code.
 // @retail 0x297d30
 PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_specification *specification)
 {

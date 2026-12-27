@@ -16,9 +16,11 @@ struct s_havok_separating_plane
 	}
 };
 
-// Return a point in the first shape's frame. A single vertex there takes priority.
-// Otherwise project the second shape's vertex along the reversed normal, or use the
-// closest point on the first edge. The weight is the first body's share of the world point.
+// Fills in the contact: the plane's normal reversed, its signed distance, a point in the first shape's frame and a
+// weight. The weight is the first body's share of the world point.
+// The point is the first shape's closest vertex, if its closest feature is a single vertex. Otherwise a single
+// vertex of the second shape is projected along the reversed normal. If neither shape has one, the point is the
+// closest one on the first edge.
 // @retail 0x3032c0
 void c_havok_convex_contact_builder::havok_convex_extract_contact(void *unused, s_havok_separating_plane *plane, s_havok_convex_contact *out) const
 {

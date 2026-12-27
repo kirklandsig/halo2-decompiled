@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
 // Havok tests convex pairs for overlap and reports contacts within the query tolerance.
-// A pair agent saves the search state between calls.
+// A pair agent is the object that keeps what is known of two shapes from one call to the next, here the state of the
+// search and the contacts. The two free query functions work without an agent and start a fresh search each time.
+// havok_timer_try_append leaves marks for measuring time (havok_timer_marks.h).
 
 #include "havok_convex_pair.h"
 #include "havok_shape_type_names.h"
@@ -19,8 +21,8 @@ void *__cdecl havok_convex_agent_create(long first_side, long second_side, long 
 		(s_havok_transform_agent_side const *)second_side, contact_owner);
 }
 
-// Reuse the pair's search state. Report overlap if the search returns a nonzero status
-// or the distance is less than the sum of the two radii.
+// Reports the pair to the collector if the two shapes overlap: if the search returns a nonzero status or the
+// distance is less than the sum of the two radii. It reuses the pair's search state.
 // @retail 0x2ee3f0
 void c_havok_convex_pair_agent::havok_convex_cached_penetrations(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input, c_havok_convex_penetration_collector *collector)
 {
@@ -47,7 +49,8 @@ void c_havok_convex_pair_agent::havok_convex_cached_penetrations(s_havok_convex_
 	}
 }
 
-// This overlap test starts a fresh search, using all three corners if the second shape is a triangle.
+// Reports the pair to the collector if the two shapes overlap, without an agent. This starts a fresh search, using
+// all three corners if the second shape is a triangle.
 // @retail 0x2ee500
 void __cdecl havok_convex_query_penetrations(void const *first_side, void const *second_side, void const *input, void *collector_raw)
 {
@@ -80,15 +83,16 @@ void __cdecl havok_convex_query_penetrations(void const *first_side, void const 
 	}
 }
 
-// Skip the search while the bodies' motion leaves a positive gap along the cached normal.
+// Fills in out and returns true if the gap between the two surfaces is below the input's tolerance. The search is
+// skipped, and the answer is false, while the bodies' motion leaves a positive gap along the cached normal.
 // @retail 0x2ee610
 s_havok_convex_contact_result c_havok_convex_pair_agent::find_contact(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input, s_havok_convex_contact_candidate *out)
 {
 	return havok_convex_query_cached_contact(this, first_body, second_body, input, out);
 }
 
-// Start a fresh search and account for both radii. If the surfaces are within tolerance,
-// report the point on the second surface and the contact normal in world coordinates.
+// Finds the closest points of the two shapes without an agent. If the surfaces are within tolerance, both radii
+// included, the collector gets the point on the second surface and the contact normal in world coordinates.
 // @retail 0x2ee8b0
 void __cdecl havok_convex_query_closest_points(void const *first_side, void const *second_side, void const *input, void *collector)
 {

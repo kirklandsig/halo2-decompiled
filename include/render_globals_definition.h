@@ -67,7 +67,8 @@ CHECK_OFFSET(s_render_globals_definition, vertex_shaders, 0x5c);
 
 extern byte *g_render_globals_definition;
 
-/* Returns null after map teardown or when the map has no render globals. */
+/* Returns the current map's render globals. Returns null after map teardown or when the map
+   has no render globals. */
 inline s_render_globals_definition *render_globals_get()
 {
 	return (s_render_globals_definition *)g_render_globals_definition;

@@ -51,6 +51,7 @@ void *c_game_havok_memory::allocate(long size, long memory_class)
 	return result;
 }
 
+// Frees the allocation at address and ignores a null address.
 // All three deallocation methods choose the pool by address regardless of g_havok_memory_phase.
 // Any non-null address outside the first three pools goes to the physical pool.
 // @retail 0x147160

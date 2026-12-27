@@ -4,7 +4,8 @@
 #include "game_engine_shared_rules.h"
 #include "game_engine_team_lookup.h"
 
-/* A copy of game_engine_is_team_game (game_engine_state_queries.cpp), to match the original's code. */
+/* Returns true if a multiplayer engine is present and the game has teams.
+   This is a copy of game_engine_is_team_game (game_engine_state_queries.cpp) to match the original's code. */
 static inline bool game_has_teams()
 {
 	bool result = false;

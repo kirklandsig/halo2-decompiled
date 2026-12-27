@@ -285,8 +285,9 @@ long link_connection_send_capacity(s_link_connection *connection)
 	return result;
 }
 
-/* The initiator retries the connection request at the configured interval until the handshake
-   times out. The retry test checks handshake_count, but sending a request never increments it. */
+/* Queues the initiator's connection request when it is due or closes the connection if the
+   handshake times out. The configured interval sets the next retry time. The retry test checks
+   handshake_count, but sending a request never increments it. */
 // @retail 0x890b0
 void link_connection_update_handshake(s_link_connection *connection)
 {
@@ -380,6 +381,8 @@ public:
 	{
 		return 0;
 	}
+	/* Writes this client's part of the packet and returns true if the client has to defer data.
+	   bits is this client's reservation. remaining is reserved for later clients and the padding flag. */
 	virtual bool write_packet(long sequence, s_bitstream *stream, long bits, long remaining)
 	{
 		return false;
@@ -754,9 +757,9 @@ static inline void connection_add_handler(s_link_connection *connection, dword c
 	connection->handler_count++;
 }
 
-/* Prepares a free slot and claims the streams that flags requests. Returns false if a stream is unavailable, after
-   disposal has returned any slots already claimed. The requested streams handle packets first, followed by the
-   connection's own client. */
+/* Prepares a free connection slot and returns true if it acquires all the requested streams.
+   If a stream is unavailable, disposal returns any slots already claimed before the function returns false.
+   The requested streams handle packets first, followed by the connection's own client. */
 // @retail 0x88110
 bool link_connection_initialize(s_link_connection *connection, long id, dword flags, c_packet_link *packet_link,
 	void *out_of_band_gateway, c_session_message_dispatcher *message_dispatcher, s_connection_config const *config)
@@ -838,7 +841,8 @@ long link_connection_allocate(long unused_connection_name, dword flags)
 
 typedef void (__stdcall *connection_callback_function)(void *context);
 
-/* In the original, simulation_view_open_channel keeps the callback in a saved register across this call. */
+/* Sets up the simulation view's close callback and packet clients.
+   In the original, simulation_view_open_channel keeps the callback in a saved register across this call. */
 __declspec(noinline) void link_connection_callback_initialize(s_connection_callback *callback,
 	c_connection_client *const *clients, void *context, connection_callback_function function, long count,
 	const dword *types, bool active);

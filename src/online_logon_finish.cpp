@@ -87,7 +87,8 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			online_mutelists_refresh(users);
 			online_presence_clear(users);
 			voice_start_engine();
-			// The downloads below run for the first controller whose user is not a guest.
+			// The three shared files use the first signed-in controller whose user is not a guest.
+// The settings request checks each signed-in user separately.
 			controller = player_slot_find_online_user(users);
 			bungienet_user_settings_request_all();
 

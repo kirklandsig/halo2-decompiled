@@ -1,4 +1,5 @@
-/* Which part of the pathfinding data belongs to a placed piece of scenery or machine. */
+/* Lists scenery and machines in scenario order and identifies the pathfinding data each owns
+   in the current BSP. */
 
 #ifndef PATHFINDING_OBJECT_OWNERS_H
 #define PATHFINDING_OBJECT_OWNERS_H

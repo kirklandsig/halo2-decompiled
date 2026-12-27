@@ -37,10 +37,13 @@ void object_root_read_velocities(long object_index, vector3f *linear_velocity, v
 void __fastcall object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,
 	long *saved_permutations, long *choices);
 
-/* Copies the current RGB tint. An invalid tint index returns false and leaves the output untouched. */
+/* Copies the current RGB tint and returns true if the tint index is valid.
+   An invalid index returns false and leaves the output untouched. */
 bool __fastcall object_get_tint_color(long object_index, long tint_index, point3f *color);
 
-/* Returns NULL for a stale or missing index or an excluded type. A mask of NONE accepts all types, zero none. */
+/* Returns the live object if its index is valid and its type is in the mask.
+   Returns NULL for a stale or missing index or an excluded type. A mask of NONE accepts all types,
+   and zero accepts none. */
 s_object *__fastcall object_try_get(long object_index, dword type_mask);
 
 /* Gives the same result as object_try_get. The extra lower bound test always passes because the

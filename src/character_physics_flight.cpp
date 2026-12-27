@@ -1,5 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* How a flying character moves: its velocity, which way it turns and banks, and how it rights itself after a fall. */
+/* Computes a flying character's motion and chooses its movement animation.
+   Start at character_physics_compute_flight_velocity for speed and direction,
+   character_physics_steer_flight for turning and banking, and character_physics_orient_flyer
+   for the body's axes and recovery after a fall. */
 
 #include "angles.h"
 #include "base_definitions.h"
@@ -19,6 +22,7 @@
 #include "object_tag_definitions.h"
 
 #define k_flight_recovery_seconds 1.5f
+#define k_flight_turn_bank_scale 3.3333333f /* how strongly a requested turn counts toward the bank angle */
 #define k_pi 3.1415927f
 
 enum e_flight_direction
@@ -110,7 +114,7 @@ void character_physics_select_flight_direction(s_flight_control_input const *inp
 struct s_character_flight_recovery
 {
 	long ticks;
-	vector3f vector;
+	vector3f angular_velocity; /* the axis of the turn, its length in radians per second */
 };
 
 // Gives a flying character 1.5 seconds to right itself after a fall, starting without angular velocity.
@@ -118,16 +122,17 @@ struct s_character_flight_recovery
 void character_physics_start_flight_recovery(s_character_flight_recovery *timer)
 {
 	timer->ticks = real_to_long((real)g_game_time_globals->ticks_per_second * k_flight_recovery_seconds);
-	timer->vector = *g_real_math_zero_vector3d;
+	timer->angular_velocity = *g_real_math_zero_vector3d;
 }
 
 // The angular velocity limit for the flight rest test: 2 degrees a second, in radians.
 real g_character_physics_flight_rest_turn_rate = g_character_flight_rest_threshold;
 
-/* Turns a flying biped or creature toward the requested facing, adjusted for vertical input.
-   At near rest with negligible input, it targets its current heading if the facing dot product exceeds threshold.
+/* Steers a flying biped or creature, updates its bank angle and always returns true.
+   Vertical input adjusts the requested facing. At near rest with negligible input, the flyer
+   targets its current heading if the facing dot product exceeds threshold.
    Forward input banks the flyer into the requested turn. Sidestepping also banks it.
-   The last parameter holds the bank angle in radians, positive to the right. Always returns true. */
+   The last parameter holds the bank angle in radians, positive to the right. */
 // @retail 0x1faf80
 bool character_physics_steer_flight(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
 	real threshold, real *turn)
@@ -163,7 +168,7 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 	right.i = forward->j * up->k - ((s_object_common_datum *)object)->up.j * forward->k;
 	right.j = up->i * forward->k - up->k * forward->i;
 	right.k = up->j * forward->i - up->i * forward->j;
-	real bank_scale = (facing->k * right.k + facing->j * right.j + facing->i * right.i) * 3.3333333f;
+	real bank_scale = (facing->k * right.k + facing->j * right.j + facing->i * right.i) * k_flight_turn_bank_scale;
 	bank_scale *= control->i;
 	bank_scale -= control->j;
 	/* Only the right bank target is capped at 1.5 times the configured angle. */
@@ -212,7 +217,7 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
 		vector3f const *global_up = g_real_math_up3d;
 		s_biped_movement const *settings = ((s_biped_movement_input const *)state)->definition;
 		real limits[4] = { -k_pi, k_pi, -k_pi, k_pi };
-		vector3f *velocity = &((s_character_flight_recovery *)ticks)->vector;
+		vector3f *velocity = &((s_character_flight_recovery *)ticks)->angular_velocity;
 		unit_turn_direction_within_limits(NULL, up, global_up, g_game_time_globals->seconds_per_tick, velocity, limits,
 			settings->flying_physics.angular_velocity_maximum, settings->flying_physics.angular_acceleration_maximum);
 		vector3f axis = *velocity;

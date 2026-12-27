@@ -7,8 +7,8 @@
 union point3f;
 struct s_actor_perception_origin;
 
-/* Samples the motion of the creature nearest to point, so that the swarm can look or listen from there.
-   Compares the cached positions of the creatures, but the sample is taken anew.
+/* Returns true when it writes a fresh motion sample for the creature nearest to point.
+   Chooses the creature by its cached position so the swarm can look or listen from there.
    Returns false for an empty swarm and leaves sample alone. */
 bool __fastcall swarm_sample_nearest_creature(
 	long swarm_handle, point3f const *point, s_actor_perception_origin *sample);

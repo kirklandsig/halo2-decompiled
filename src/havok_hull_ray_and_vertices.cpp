@@ -35,7 +35,8 @@ public:
 	__m128 *havok_hull_get_vertices(__m128 *out) const;
 };
 
-// The fourth component of the plane supplies the offset for the signed distance.
+// Return the signed distance from the point to the plane.
+// The caller copies the plane's fourth component into offset.
 inline float havok_hull_plane_distance(__m128 const &plane, __m128 const &offset, __m128 const &point)
 {
 	__m128 const product = _mm_mul_ps(plane, point);
@@ -162,7 +163,8 @@ __m128 *c_havok_hull_geometry_view::havok_hull_get_vertices(__m128 *out) const
 	return out;
 }
 
-// The geometry view exposes the stored blocks and planes as typed arrays for both queries.
+// Return true if the ray enters the hull at or before the incoming hit fraction.
+// Both queries use the geometry view to read the stored blocks and planes as typed arrays.
 c_havok_hull_ray_result c_shape_array_members::cast_ray(s_havok_hull_ray const *ray, s_havok_collection_ray_hit *hit) const
 {
 	return ((c_havok_hull_geometry_view const *)this)->havok_hull_cast_ray(ray, hit);

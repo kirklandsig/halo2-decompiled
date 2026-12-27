@@ -13,7 +13,7 @@
 struct s_object_aim_target
 {
 	long target_object_index; /* NONE without a target */
-	long target_marker_index; /* Index in the target model's marker table, or NONE to aim at the object itself. */
+		long target_marker_index; /* Index in the model's array of s_model_target, or NONE to aim at the object itself. */
 	long aimed_player_index; /* player controlling the target, or NONE */
 	point3f target_point; /* Aim point in world coordinates when bit 1 is set. */
 	/* Bit 0 requires a target object. Bit 1 marks a valid point (k_aim_target_has_point_flag). Bit 2 exists only

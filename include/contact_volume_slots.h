@@ -18,9 +18,9 @@ void __cdecl havok_query_volume_free_block(s_havok_block_header *object);
    Bounds, casts and both pair queries require a world. A cast places the volume at start and
    refreshes its overlaps for the whole path to the destination in cast. */
 #define CONTACT_VOLUME_SLOTS \
-	/* Returns the full length. A name that fills the buffer leaves no terminator. An unnamed volume leaves it alone and returns zero. */ \
+	/* Copies up to size bytes of the volume's name and returns its full length. A name that fills the buffer leaves no terminator. An unnamed volume leaves the buffer alone and returns zero. */ \
 	virtual unsigned int copy_name(char *buffer, unsigned int size); \
-	/* A null name removes the registry entry. */ \
+	/* Registers a copy of the volume's name. A null name removes the registry entry. */ \
 	virtual void set_name(char const *name); \
 	virtual void *get_type_descriptor(); \
 	virtual void add_referenced_object(unsigned long unused); /* Empty on transform volumes. */ \
@@ -28,9 +28,9 @@ void __cdecl havok_query_volume_free_block(s_havok_block_header *object);
 	virtual long kind() { return k_transform_volume_kind; } \
 	/* Writes minimum and maximum corners expanded by the world tolerance. */ \
 	virtual void get_bounds(__m128 *out) const; \
-	/* Listeners may veto entry. With check_duplicates set, a duplicate triggers notification without insertion. */ \
+	/* Adds a body to the overlap list if it has a shape and the listeners accept it. With check_duplicates set, a duplicate triggers notification without insertion. */ \
 	virtual void add_body(void *item, bool check_duplicates); \
-	/* Ignores shapeless bodies. Otherwise notifies listeners even on a miss and removes the last match if present. */ \
+	/* Notifies listeners and removes the body's last occurrence from the overlap list. Shapeless bodies are ignored. Other bodies trigger notification even on a miss. */ \
 	virtual void remove_body(void *entry); \
 	virtual void empty_overlap_callback(); /* empty callback */ \
 	/* Casts from start. Reports path hits to collector and initial contacts to the optional start_collector. */ \
@@ -38,7 +38,7 @@ void __cdecl havok_query_volume_free_block(s_havok_block_header *object);
 		void *collector, void *start_collector); \
 	virtual void query_closest_points(long collector); \
 	virtual void query_penetrations(long collector); \
-	/* Refreshes overlaps if the volume already belongs to a world. */ \
+	/* Replaces the volume's query shape. Refreshes overlaps if the volume already belongs to a world. */ \
 	virtual void set_shape(c_havok_query_volume_shape *shape);
 
 #endif

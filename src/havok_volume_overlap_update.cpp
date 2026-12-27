@@ -3,7 +3,8 @@
 // The volume closes gaps in its listener list once the callbacks finish.
 #include "placed_query_shape.h"
 
-// Removing empty slots preserves registration order so the newest listener still runs first.
+// Removes empty slots from the listener list without changing registration order.
+// This keeps the newest listener first when the volume reports an overlap.
 // @retail 0x3158d0
 static void havok_volume_compact_overlap_listeners(s_havok_volume_pointer_array *array)
 {

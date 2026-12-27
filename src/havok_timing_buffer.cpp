@@ -19,7 +19,8 @@ c_havok_timing_buffer_owner::~c_havok_timing_buffer_owner()
 	g_havok_timing_buffer_limit = 0;
 }
 
-// Changing the size in bytes discards all marks. An unchanged size preserves the write position.
+// Sets the size of the shared timing buffer in bytes.
+// A change discards all marks. An unchanged size preserves the write position.
 // @retail 0x2d8910
 void __cdecl havok_timing_buffer_set_size(long size)
 {

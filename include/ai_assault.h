@@ -27,7 +27,7 @@ struct s_ai_assault_state
 	bool was_target_seen;
 	byte unknown11;
 	short speaker_delay_ticks[k_assault_speaker_count]; /* Each speaker counts down independently. Zero is idle. */
-	long speaker_actor_indices[k_assault_speaker_count]; /* NONE for an unused speaker slot. */
+	long speaker_actor_indices[k_assault_speaker_count]; /* NONE if unassigned. The index can remain after the call. */
 };
 
 CHECK_SIZE(s_ai_assault_state, 0x24);
@@ -41,7 +41,8 @@ CHECK_OFFSET(s_ai_assault_state, speaker_actor_indices, 0x18);
    The reset leaves unseen_ticks and was_target_seen untouched. */
 void __fastcall ai_assault_reset(void);
 
-/* Three counted losses start an assault. A gap of more than ten seconds breaks the run.
+/* Updates the assault phase and delivers scheduled calls as their delays expire.
+   Three counted losses start an assault. A gap of more than ten seconds breaks the run.
    The AI globals set the time limits for losing sight of the target and ending the assault.
    Without those timing settings the update does nothing. */
 void __fastcall ai_assault_update();

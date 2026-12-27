@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-// The movement of the creatures of a swarm: leaps, the orders of command scripts, alignment with the ground
-// and wandering. Also the position and motion that the swarm's actor takes from its creatures.
-// swarm_creature_steering.cpp decides which of these a creature does and calls the first three.
-// swarm_update calls swarm_creature_apply_wander after that.
+// Moves swarm creatures and updates the position and motion of their actor.
+// Start with swarm_creature_update_steering in swarm_creature_steering.cpp. It calls the functions
+// here that aim leaps, follow script orders and align creatures with the ground.
+// swarm_update then calls swarm_creature_apply_wander.
+// For the actor, start with swarm_refresh_actor_motion. It averages the creatures' positions
+// for the swarm center and samples the first creature for the actor's position and motion.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -35,8 +37,9 @@ enum
 #define k_cs_action_move_direction 1
 #define k_cs_action_swarm_go_to 0x40
 
-// Finds the launch velocity for a creature's leap to the target. If the first attempt fails and the
-// solver's minimum speed is positive and below maximum_speed, retries just above that minimum.
+// Returns true if it finds a leap to the target and writes its launch velocity to launch_velocity.
+// On failure, leaves launch_velocity untouched. If the first attempt fails and the solver's minimum
+// speed is positive and below maximum_speed, retries just above that minimum.
 // The retry can exceed maximum_speed.
 // @retail 0x2900b0
 bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed,
@@ -63,9 +66,10 @@ bool swarm_creature_solve_launch_velocity(long object_index, point3f const *targ
 	return is_solved;
 }
 
-// Gets the facing and movement of a swarm-controlled creature from a running command script, in which a level gives
-// an actor its orders. Follows a direction or approaches a point. Without a usable order, clears
-// movement_input and returns false.
+// Returns true if a running script supplies a facing and full forward movement for the creature.
+// Requires a swarm-controlled creature. A command script gives an actor orders from the level.
+// The creature follows a direction or approaches a point. Without a usable order, clears
+// movement_input, leaves forward unchanged and returns false.
 // The volatile result matches the original's code.
 // @retail 0x28f290
 bool swarm_creature_get_script_movement(long object_index, vector3f *forward, vector3f *movement_input)

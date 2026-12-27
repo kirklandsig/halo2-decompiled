@@ -21,7 +21,8 @@ void *c_havok_motion_deactivator::get_type_descriptor()
 	return &g_havok_motion_deactivator_type;
 }
 
-// After the base destructor runs, havok_deactivator_free returns the block under tag 0x26.
+// Destroys the motion deactivator. When the storage is released, havok_deactivator_free
+// returns the block to the physics allocator under tag 0x26 after the base destructor runs.
 // @retail 0x3146e0 deleting c_havok_motion_deactivator
 
 // Initializes the entity's motion deactivator with default sleep limits and fresh pose histories.

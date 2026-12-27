@@ -22,7 +22,8 @@ struct c_havok_text_stream_flush_view
 	char unknown0[0x8];
 	c_havok_flushable_stream *stream;
 
-	/* The buffered writer supplies no return value. Callers ignore the result. */
+	/* Asks the stream's destination to flush pending output.
+	   The buffered writer supplies no return value, so callers ignore the result. */
 	long havok_text_stream_flush_target();
 };
 

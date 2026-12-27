@@ -5,6 +5,7 @@
 #include "float_rounding.h"
 #endif
 
+// Writes the rotation of the quaternion into the three columns of the matrix, with zero in the fourth lane of each.
 // Volatile stores keep the matrix entries and padding in the order used by the original code.
 // @retail 0x372500
 void s_havok_motion_rotation_matrix::havok_rotation_from_quaternion(__m128 const *quaternion)

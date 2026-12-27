@@ -33,7 +33,8 @@ public:
 	bool has_hit;
 	s_havok_closest_hit hit;
 
-	/* The first hit sets early_out. Only a smaller separation replaces it, so the deepest overlap wins. */
+	/* Keeps the hit with the smallest signed separation, so the deepest overlap wins.
+	   The first hit sets early_out. Each closer hit replaces the stored hit and lowers early_out. */
 	virtual void add_hit(const s_havok_closest_hit *candidate);
 };
 

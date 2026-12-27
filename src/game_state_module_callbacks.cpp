@@ -93,7 +93,7 @@ s_sound_system_clock_view *g_sound_system_globals;
 s_record_pool *g_sound_sources;
 s_looping_sound_globals *g_object_looping_sound_globals;
 
-// Evicting a block removes every decal that shares its vertices.
+// Deletes every decal that shares the evicted vertex block and clears the block's owner entry.
 // @retail 0x43820
 void __stdcall decal_vertex_cache_on_block_delete(long index)
 {
@@ -105,7 +105,8 @@ void __stdcall decal_vertex_cache_on_block_delete(long index)
 	}
 }
 
-// Tells the vertex cache to keep a block if its group's first decal is protected or permanent.
+// Returns nonzero if the vertex cache must keep the block because the group's first decal
+// is protected or permanent.
 // @retail 0x43850
 long __stdcall decal_vertex_cache_block_is_busy(long index)
 {
@@ -394,8 +395,8 @@ void __stdcall sounds_after_load(dword flags)
 		looping_sounds_delete_all();
 }
 
-// With k_load_rebind_players_flag, matches loaded players to signed-in players and finds free controllers
-// for unmatched local players.
+// Matches loaded players to signed-in players and finds free controllers for unmatched local players.
+// Runs only when k_load_rebind_players_flag is set.
 // @retail 0x14b660
 void __stdcall players_rebind_after_load(dword flags)
 {
@@ -481,8 +482,8 @@ void __stdcall local_cameras_after_load(dword flags)
 		camera_observer_reset(&g_camera_observer_cameras[local_user]);
 }
 
-// Outside network modes, requests three frames of priority for textures and geometry, with a wait on
-// the last frame. Multiplayer ignores the request.
+// Requests three frames of priority for textures and geometry after a load, with a wait on the last frame.
+// Network simulation modes skip the request. Multiplayer ignores it even in a local game.
 // @retail 0x16f0c0
 void __stdcall resource_loading_wait_after_load(dword flags)
 {
@@ -627,7 +628,8 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 
 		if ((byte)definition->rate_limit_index != k_no_sound_rate_limit)
 		{
-			// Byte arithmetic keeps the same address calculation for the null check and all three stores.
+			// Select rate_limits[definition->rate_limit_index].
+// Byte arithmetic keeps the same address calculation for the null check and all three stores.
 			s_sound_rate_limit *entry = (s_sound_rate_limit *)((byte *)g_sound_globals_definition->rate_limits +
 				definition->rate_limit_index * (long)sizeof(s_sound_rate_limit));
 

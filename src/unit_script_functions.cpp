@@ -145,7 +145,8 @@ void object_set_health_and_shield(long object_index, real body_vitality, real sh
 	}
 }
 
-// Sets the same absolute health and shield values on every object in the list.
+// Sets the same absolute health and shield values on the objects in the list.
+// Objects whose bodies are already depleted keep their old values.
 // @retail 0x11a430
 void object_list_set_health_and_shield(long list_index, real body_vitality, real shield_vitality)
 {
@@ -785,8 +786,8 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 	return result;
 }
 
-/* Plays a scripted animation on every unit in a list. When one fails, the units after it are left out and the
-   result is false. */
+/* Try to start the scripted animation on each unit in the list and return true if all starts succeed.
+   The first failure makes the result false and prevents later units from starting. */
 // @retail 0x11a9a0
 bool unit_list_play_scripted_animation(long list_index, long animation_graph_index, long animation_name, bool interpolate)
 {
@@ -805,9 +806,9 @@ bool unit_list_play_scripted_animation(long list_index, long animation_graph_ind
 	return result;
 }
 
-/* Starts a scripted animation at the requested frame, counted at 30 frames per second.
-   The seek always applies to the base channel, even when the new animation is an overlay, one that plays
-   on top of the base animation. Success means playback started, whether or not the seek was possible. */
+/* Start a scripted animation and return true if playback starts, even if the frame cannot be set.
+   Then try to set the requested frame, counted at 30 frames per second, on the base channel.
+   This applies even when the new animation is an overlay that plays on top of the base animation. */
 // @retail 0x11b4a0
 bool unit_start_scripted_animation_at_frame(long unit_index, long animation_graph_index, long animation_name,
 	bool interpolate, short frame)

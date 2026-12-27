@@ -32,7 +32,7 @@ bool __fastcall online_messages_find_from(const XUID *sender, DWORD controller_i
 /* Tells whether the user has a friend request from the sender among the messages. */
 bool __fastcall online_messages_has_friend_request_from(const XUID *sender, DWORD controller_index);
 
-/* While connected, deletes a received message and optionally blocks its sender. */
+/* Deletes a received message and optionally blocks its sender. Does nothing while disconnected. */
 void __fastcall online_message_delete(DWORD controller_index, DWORD message_id, bool block_sender);
 
 /* Starts reading the message and marks it as read. Returns the task index or NONE. */

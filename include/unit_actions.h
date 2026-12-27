@@ -1,8 +1,11 @@
-/* The handlers of unit requests, which start weapon, vehicle and movement actions. unit_request_dispatch.cpp
-   picks them by the request's type. A start handler takes the request and reports success. While the action
-   is active, its update (the functions that take a request type and return a bool) runs each tick and returns
-   true to ask for another one. Returning false clears the active bit without calling the finish handler. An
-   animation can finish a request between updates.
+/* Declares the handlers for a unit's weapon, vehicle and movement requests, the animation callbacks,
+   and helpers for first-person weapons and biped physics.
+   Start at unit_request_dispatch in unit_request_dispatch.cpp. It picks a start handler by request type.
+   The handler takes the request and reports success. For actions that stay active, see
+   unit_action_advance_active_requests in unit_request_ticks.cpp. Each tick it calls the update handler
+   if there is one. Update handlers take a request type and return true to ask for another tick.
+   Returning false clears the active bit without calling the finish handler. An animation can finish
+   a request between updates.
    The names of an animation are a mode, such as crouched, flying or a seat's label, and an action within it.
    The primary event of an animation is the moment of a blow or a release. */
 
@@ -53,7 +56,8 @@ s_unit_pose_mode __fastcall unit_action_get_pose_mode(long unit_index);
    tag. A reload in several steps starts its own animation. */
 bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *request);
 
-/* Keeps the reload active while the selected magazine is reloading or chambering. */
+/* Returns true while the selected magazine is busy reloading or chambering a round.
+   This includes pauses between reload stages and the wait before chambering. */
 bool __stdcall unit_action_weapon_reload_update(long unit_index, long request_type);
 
 /* Stops all reloads in that hand. A single-stage reload past halfway to its load event still adds rounds.
@@ -65,9 +69,10 @@ void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long reque
    blend. Other offhand requests use the second channel. */
 bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request);
 
-/* Starts a biped's throw of the selected grenade and requests a drop of the offhand weapon. A held weapon can
-   block the throw. A boarding seat needs a grenade marker. An immediate throw supplies its own origin and
-   direction and returns false even on release. Only starting the timed throw returns true. */
+/* Attempts to throw the selected grenade and returns true only if a timed throw starts.
+   The biped requests a drop of the offhand weapon before throwing. A held weapon can block the throw.
+   A boarding seat needs a grenade marker. An immediate throw supplies its own origin and direction
+   and returns false even on release. */
 bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request);
 
 /* Creates the grenade on tick two and releases it on the first later tick at or past the animation event,
@@ -77,9 +82,10 @@ bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_ty
 /* Releases a grenade that is already in the hand when the throw is broken off. */
 void __stdcall unit_action_throw_grenade_interrupted(long unit_index, long request_type);
 
-/* Switches either hand to the weapon in its desired slot. The switch stays active while the old weapon is being
-   put away. An immediate switch skips this wait. If the new weapon is drawn in this call, a silent switch also
-   skips the draw delay. */
+/* Requests a weapon switch for either hand and returns true if the unit accepts the switch.
+   The switch stays active while the old weapon is being put away. An immediate switch skips this wait.
+   The hand can stay empty if the desired weapon cannot be drawn. If the new weapon is drawn in this
+   call, a silent switch also skips the draw delay. */
 bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *request);
 
 /* Waits until the old weapon is put away, then draws the new one. If the weapon in the hand has become the
@@ -100,8 +106,9 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
    an empty primary hand. Returns true only if the unit takes the weapon. */
 bool __stdcall unit_action_pickup_weapon(long unit_index, s_unit_request *request);
 
-/* Offers the unit's primary weapon to a player in exchange for the player's. Returns true if the player takes
-   it, even if the unit cannot take the player's weapon. On refusal, tries to put the offer back in hand. */
+/* Offers the unit's primary weapon to a player and returns true if the player takes it.
+   The trade succeeds even if the unit cannot take the player's weapon in exchange.
+   On refusal, the unit tries to put the offered weapon back in hand. */
 bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *request);
 
 /* Opens a vehicle or a weapon that has just been set up. Opening and closing succeed if the unit or any variant
@@ -125,8 +132,9 @@ bool __stdcall unit_action_melee(long unit_index, s_unit_request *request);
    grenade throw or a rough ride can block the attack. */
 bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request);
 
-/* Attempts the blow on the strike tick. The request can suppress damage to the target, as it does for a blow
-   from another machine. A lunge can lead into the strike before the motion ends. */
+/* Advances the attack and returns true while it or a follow-up continues.
+   The unit attempts the blow on the strike tick. The request can suppress damage to the target,
+   as it does for a blow from another machine. A lunge can lead into the strike before the motion ends. */
 bool __stdcall unit_action_melee_attack_update(long unit_index, long request_type);
 
 /* Forgets the strike so that the next attack starts a new combination. */
@@ -217,7 +225,8 @@ bool __stdcall unit_action_exit_pose(long unit_index, s_unit_request *request);
 /* Returns the unit to its normal idle stance when a pose or movement animation ends. */
 void __stdcall unit_action_pose_exit_finished(long unit_index, long request_type);
 
-/* Leaves a pose and requests flight for the end of the exit animation. */
+/* Requests flight after a pose and returns true if the exit animation starts.
+   Flight begins when that animation ends. An immediate exit leaves flight unrequested. */
 bool __stdcall unit_action_resume_flight(long unit_index, s_unit_request *request);
 
 /* Restores the flying pose and flight physics of a biped. Other units return to idle. */
@@ -228,8 +237,9 @@ void __stdcall unit_action_resume_flight_finished(long unit_index, long request_
    strikes on the second update. */
 bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request);
 
-/* Tries to damage the obstacle on the strike tick if it is still ahead. The blow points upward and in the
-   requested direction. A biped can also play its impact effect. */
+/* Counts down to the blow and returns true while a target is specified and the strike is still pending.
+   On the strike tick, tries to damage the obstacle if it is still ahead. The blow points upward
+   and in the requested direction. A biped can also play its impact effect. The attempt ends the action. */
 bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_type);
 
 /* Starts the vault at the requested point and facing. */
@@ -238,8 +248,10 @@ bool __stdcall unit_action_vault_obstacle(long unit_index, s_unit_request *reque
 /* Starts the climb at the requested point and facing. */
 bool __stdcall unit_action_climb_onto_obstacle(long unit_index, s_unit_request *request);
 
-/* Starts flight immediately or waits for the takeoff animation to end. If that animation fails to start, idle
-   takes its place and the request succeeds without starting flying physics. */
+/* Starts flight immediately or requests a takeoff pose and returns true if the requested animation
+   or its fallback starts. Animated takeoff waits for the clip to end before starting flying physics.
+   If the takeoff clip fails, the unit tries idle in flying mode. That fallback can succeed without
+   starting flying physics. */
 bool __stdcall unit_action_takeoff(long unit_index, s_unit_request *request);
 
 /* Ends any landing in progress and switches the biped to flight. */
@@ -278,7 +290,9 @@ void __stdcall unit_action_jump_preparation_finished(long unit_index, long reque
    hold animation. A nonpositive tick count gives a two-second hold. */
 bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request);
 
-/* Plays the release when the hold expires. Leaving both hold animations early ends the hold without a release. */
+/* Counts down the revival hold and returns true while the hold continues.
+   When the timer expires, tries to play the release and returns false.
+   Leaving both hold animations early ends the hold without a release. */
 bool __stdcall unit_action_revival_hold_update(long unit_index, long request_type);
 
 /* Starts to let a member of the requested squad out of a vehicle. If the vehicle's current animation is its
@@ -290,12 +304,16 @@ bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *re
    only if the vehicle's body is not depleted. */
 bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type);
 
-/* Starts a flinch and schedules the weapon check below for its event, or one third of the way through the
-   animation if it has no event. If neither animation starts, the check runs on the next update. */
+/* Schedules the weapon check below and always returns true.
+   The unit tries two flinch animations. The check falls on the animation event or one third
+   of the way through the clip if it has no event. If neither animation starts, the check
+   runs on the next update. */
 bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request);
 
-/* Counts a flinch down and then takes the primary weapon away, unless it is a melee weapon. The unit tries to
-   create a replacement from its actor's melee settings and drops the weapon if there is none. */
+/* Counts down to the weapon check and returns true while the check is pending.
+   The unit keeps a melee weapon. For any other primary weapon, it tries to create a replacement
+   from its actor's melee settings. It drops the original if there is no replacement or creation fails.
+   The check ends even if the unit cannot take the new weapon. */
 bool __stdcall unit_action_resolve_weapon_loss(long unit_index, long request_type);
 
 /* Plays the melee flurry, which actors use to taunt. Its event damages what is around the unit. */
@@ -304,7 +322,9 @@ bool __stdcall unit_action_melee_flurry(long unit_index, s_unit_request *request
 /* Starts the animation that sets up the primary weapon and turns toward the requested horizontal direction. */
 bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request);
 
-/* Sets the weapon up at the event of the animation. The action also ends if another animation replaces it. */
+/* Waits for the deployment event and returns true while the wait continues.
+   At the event, tries to set the weapon up and returns false even if the attempt fails.
+   A different animation also ends the wait. */
 bool __stdcall unit_action_plant_weapon_update(long unit_index, long request_type);
 
 /* Tries to set the weapon up at the end of the animation if its event has not already tried. A failed attempt at

@@ -97,7 +97,8 @@ struct s_decibels : s_decibel_constant
 		return value > other.value;
 	}
 
-	/* Takes the base type, so that a level can be compared with g_sound_silence_db. */
+	/* Returns true if this level is lower than the other. Takes the base type so that a level can be
+	   compared with g_sound_silence_db. */
 	bool operator<(s_decibel_constant const &other) const
 	{
 		return value < other.value;
@@ -105,10 +106,11 @@ struct s_decibels : s_decibel_constant
 };
 
 // What a channel of the sound driver asks the effect sends (c_sound_effects) to add to its list of mix bins.
-// The channel supplies either left and right send gains or four individual speaker gains.
-// sound_driver_channel_update builds the flags as a word (e_sound_send_bit) and copies all four speaker gains
-// together. It tests the first two flags and has_speaker_gains to choose which sends to add. The sends test
-// effect_sends again and read the other flags to choose the bins and levels.
+// The channel can supply four individual speaker gains or left and right send gains. If the source already
+// mixes the sound and there are no individual speaker gains, the channel supplies neither set.
+// sound_driver_channel_update builds the flags as a dword (e_sound_send_bit) and copies all four speaker gains
+// together when present. It tests the first two flags and has_speaker_gains to choose which sends to add.
+// The sends test effect_sends again and read the other flags to choose the bins and levels.
 struct s_sound_send_parameters
 {
 	union

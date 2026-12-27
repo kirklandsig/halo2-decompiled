@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* When a connection closes, link_remove_entry removes its route from the packet link's list.
-   The last route takes its place. */
+/* Removes the first route for a connection and returns true if it finds one.
+   Closing a connection calls this function. The last route takes the removed route's
+   place unless the removed route was already last. */
 
 #include "packet_link.h"
 #include "link_connection.h"

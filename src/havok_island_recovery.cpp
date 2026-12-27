@@ -64,7 +64,8 @@ struct s_havok_object_recovery_flags
 	long replication_entity_index;
 };
 
-// Cleanup fixes the motion of client copies and requests deletion of other selected objects.
+// Cleans up islands marked for recovery. It gives selected client copies fixed motion
+// and requests deletion of the other selected objects.
 // It returns any objects set aside for reinsertion to the physics world.
 // @retail 0x278f00
 void havok_recover_pending_islands()

@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Object placement and animation determine where an object and its nodes are in the world.
-   Cluster records let the game find nearby objects. This file also sets initial placement values
-   and updates velocities. Start at object_nodes_build_from_pose, at the end. */
+/* Where an object and its nodes, the joints of its model, are in the world. Start at object_nodes_build_from_pose, at
+   the end, which builds the matrices of the nodes from the animation, the object's place and its parent.
+   Before it stand the object's own matrix and velocities, taking it into physics and out again, the lists of
+   objects in each cluster (a region of the level) and the search for nearby objects through them, the defaults for a
+   new object, the lookup of an object that the scenario places, and animations that follow a value of the object. */
 
 #include "object_kinds.h"
 #include "model_tag.h"
@@ -101,12 +103,12 @@ transform4x3f *object_compute_world_transform(long object_index, transform4x3f *
 {
 	transform4x3f *const *matrix_reference = &matrix;
 	s_record_pool *objects = g_object_headers;
-	s_object_common_datum *object = ((s_object_header_datum *)objects->data)[object_index & 0xffff].object;
+	s_object_common_datum *object = ((s_object_header_datum *)objects->data)[object_index & k_object_pool_index_mask].object;
 
 	matrix4x3_from_position_and_axes(*matrix_reference, &object->position, &object->forward, &object->up);
 	if (object->parent_index != NONE)
 	{
-		s_object_common_datum *parent = ((s_object_header_datum *)objects->data)[object->parent_index & 0xffff].object;
+		s_object_common_datum *parent = ((s_object_header_datum *)objects->data)[object->parent_index & k_object_pool_index_mask].object;
 		transform4x3f *nodes = (transform4x3f *)((byte *)parent + parent->node_matrices_offset);
 
 		matrix4x3_concatenate(&nodes[object->attached_node_index], matrix, matrix);
@@ -137,7 +139,7 @@ static __forceinline dword object_velocity_write(s_object_common_datum *object, 
 void object_store_velocities(long object_index, vector3f const *linear_velocity,
 	vector3f const *angular_velocity, bool skip_update)
 {
-	object_index &= 0xffff;
+	object_index &= k_object_pool_index_mask;
 	s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[object_index].object;
 	dword update_mask = object_velocity_write(object, linear_velocity, angular_velocity);
 	if (!skip_update && update_mask)
@@ -168,7 +170,7 @@ void object_physics_remove_from_world(long object_index)
 	long component_index = object->havok_component_index;
 	if (component_index != NONE)
 	{
-		s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & 0xffff) * sizeof(s_havok_component));
+		s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & k_record_pool_index_mask) * sizeof(s_havok_component));
 		havok_component_remove_from_world(component);
 	}
 	object->rigid_body_flags_low &= ~k_rigid_body_physics_active_flag;
@@ -179,11 +181,11 @@ void object_physics_remove_from_world(long object_index)
 void __stdcall object_physics_add_to_world(long object_index)
 {
 	long const *index_reference = &object_index;
-	s_object_common_datum *object = (s_object_common_datum *)((s_object_header_datum *)g_object_headers->data)[*index_reference & 0xffff].object;
+	s_object_common_datum *object = (s_object_common_datum *)((s_object_header_datum *)g_object_headers->data)[*index_reference & k_object_pool_index_mask].object;
 	long component_index = object->havok_component_index;
 	if (component_index != NONE)
 	{
-		s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & 0xffff) * sizeof(s_havok_component));
+		s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & k_record_pool_index_mask) * sizeof(s_havok_component));
 		havok_component_add_to_world(component);
 	}
 	object->rigid_body_flags_low |= k_rigid_body_physics_active_flag;
@@ -199,20 +201,20 @@ struct s_object_attachment_definitions
 };
 CHECK_OFFSET(s_object_attachment_definitions, attachments, 0x98);
 
-// Returns the marker name of one attachment in an object's definition, or -1.
+// Returns the marker name of one attachment in an object's definition, or NONE.
 // @retail 0xb8c40
 long object_definition_attachment_marker(long object_index, short entry_index)
 {
 	long result = NONE;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_attachment_definitions *definition =
-		(s_object_attachment_definitions *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		(s_object_attachment_definitions *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	if (entry_index >= 0 && entry_index < definition->attachment_count)
 		result = definition->attachments[entry_index].marker_name;
 	return result;
 }
 
-// Returns the next cluster of a walk over the clusters an object is in, or -1. Like the other
+// Returns the next cluster of a walk over the clusters an object is in, or NONE. Like the other
 // walks here, it loads the following entry into the cache ahead of time.
 // @retail 0xb8b20
 short object_cluster_walk_advance(s_object_link_iterator *iterator)
@@ -257,7 +259,7 @@ inline void object_refresh_cluster_record(long object_index);
 // @retail 0xb8b70
 void object_refresh_cluster_record(long object_index)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	s_object_common_datum *object = header->object;
 	if ((header->flags & k_object_header_in_clusters) && (bool)((object->object_flags >> _object_is_collidable_bit) & 1))
 	{
@@ -285,11 +287,11 @@ static __forceinline long object_cluster_walk_next(s_record_pool *array, s_objec
 	{
 		long *size = &array->size;
 		byte **data = &array->data;
-		s_cluster_object_link *link = (s_cluster_object_link *)(*data + (iterator->next & 0xffff) * *size);
+		s_cluster_object_link *link = (s_cluster_object_link *)(*data + (iterator->next & k_record_pool_index_mask) * *size);
 		long next = link->next;
 		*record = (s_object_cluster_reference *)&link->record;
 		if (next != NONE)
-			_mm_prefetch((char const *)(*data + (next & 0xffff) * *size), _MM_HINT_T0);
+			_mm_prefetch((char const *)(*data + (next & k_record_pool_index_mask) * *size), _MM_HINT_T0);
 		iterator->next = next;
 		result = link->object_index;
 	}
@@ -300,7 +302,7 @@ static __forceinline long object_cluster_walk_next(s_record_pool *array, s_objec
 	return result;
 }
 
-// Starts a walk over the collidable objects in a cluster and returns the first, or -1.
+// Starts a walk over the collidable objects in a cluster and returns the first, or NONE.
 // @retail 0xb8940
 long cluster_first_collidable_object(long cluster_index, s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
@@ -308,14 +310,14 @@ long cluster_first_collidable_object(long cluster_index, s_object_cluster_refere
 	return object_cluster_walk_next((s_record_pool *)g_partition_colliding_storage.data_references, iterator, record);
 }
 
-// Returns the next collidable object of a cluster walk and its record, or -1.
+// Returns the next collidable object of a cluster walk and its record, or NONE.
 // @retail 0xb89b0
 long cluster_next_collidable_object(s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
 	return object_cluster_walk_next((s_record_pool *)g_partition_colliding_storage.data_references, iterator, record);
 }
 
-// Starts a walk over the objects without collision in a cluster and returns the first, or -1.
+// Starts a walk over the objects without collision in a cluster and returns the first, or NONE.
 // @retail 0xb8a10
 long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_reference **record, s_object_cluster_iterator *iterator)
 {
@@ -340,8 +342,8 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	placement->up = *g_real_math_up3d;
 	placement->scale = 1.0f;
 	placement->tint_mask = 0;
-	short *creature_ai_type = &placement->signed_controller_type; /* Keep the indirect store, to match the original's code. */
-	*creature_ai_type = NONE;
+	short *controller_type = &placement->signed_controller_type; /* Keep the indirect store, to match the original's code. */
+	*controller_type = NONE;
 	placement->bsp_policy = 0;
 	s_unit_record *object = (s_unit_record *)object_try_get(object_index, NONE);
 	placement->team = NONE;
@@ -377,11 +379,9 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	placement->has_location = 0;
 }
 
-/* where a placement in the scenario holds its identifier */
-enum { k_scenario_object_identifier_offset = 0x28 };
-
-// Finds a scenario placement and optionally writes its index. Source 0 includes the origin BSP in the key,
-// source 1 ignores it. Other sources and unmatched identifiers return NULL.
+// Finds a scenario placement by its identifier and optionally writes its index.
+// Source 0 also checks the origin BSP, the section of the map where the object originates.
+// Source 1 ignores it. Other sources and unmatched identifiers return NULL.
 // @retail 0xb7a40
 void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out)
 {
@@ -399,7 +399,9 @@ void *__stdcall scenario_find_placed_object(s_placement_identifier const *identi
 			for (long i = 0; i < block->count; i++)
 			{
 				byte *element = block->elements + i * size;
-				s_placement_identifier *current = (s_placement_identifier *)(element + k_scenario_object_identifier_offset);
+				// The identifier starts at the unique ID, whatever the type of the placement.
+				s_placement_identifier *current =
+					(s_placement_identifier *)(element + (long)offsetof(s_scenario_object_placement, unique_id));
 				if (placement_identifier_equal(current, identifier))
 				{
 					if (index_out)
@@ -554,7 +556,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 			{
 				if (!(type_mask & (1 << record->type)))
 					continue;
-				long index = object & 0xffff;
+				long index = object & k_object_pool_index_mask;
 				if (g_object_search_marks.marks[index] == g_object_search_marks.stamp)
 					continue;
 				g_object_search_marks.marks[index] = g_object_search_marks.stamp;
@@ -585,7 +587,7 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 			{
 				if (!(type_mask & (1 << record->type)))
 					continue;
-				long index = object & 0xffff;
+				long index = object & k_object_pool_index_mask;
 				if (g_object_search_marks.marks[index] == g_object_search_marks.stamp)
 					continue;
 				g_object_search_marks.marks[index] = g_object_search_marks.stamp;
@@ -613,6 +615,10 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 #include "channel_start_out_of_line.h"
 #include <math.h>
 struct s_render_model_default_nodes;
+
+/* The speed of an animation that repeats, in frames per second of game time. One of its frames lasts 30 seconds,
+   where other animations play k_animation_frames_per_second. */
+#define k_function_animation_frames_per_second 0.033333335f
 
 /* How a value of an object drives an animation */
 enum
@@ -655,7 +661,8 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
 		if (iterator.animation_id.index != NONE)
 			animation_graph_request_variants(graph, iterator.animation_id);
 		if (iterator.value_name && state->graph_tag_index != NONE &&
-			channel_start_out_of_line(state, &channel, iterator.animation_id, NONE, NONE, NONE, NONE, 0x7f))
+			channel_start_out_of_line(state, &channel, iterator.animation_id, NONE, NONE, NONE, NONE,
+				k_channel_usual_flags | k_channel_interpolates_flag))
 		{
 			s_animation *animation = 0;
 			if (channel.animation_id.index != NONE)
@@ -671,7 +678,7 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
 			else if (iterator.kind == _function_animation_value_is_weight)
 			{
 				real frame = fmod((real)(dword)(g_game_time_globals->game_time + object_index) *
-					g_game_time_globals->seconds_per_tick * 0.033333335f, (real)animation->frame_count);
+					g_game_time_globals->seconds_per_tick * k_function_animation_frames_per_second, (real)animation->frame_count);
 				channel.set_frame_position(frame);
 				channel.sample(render_model, value, (dword const *)node_mask, node_count,
 					(real_quaternion_transform *)orientations, 0, object_index);
@@ -688,7 +695,7 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	if (OBJECT_DATUM_AT(object_index)->orientations_offset == NONE)
 		return;
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	long model_index = definition->model_tag_index;
 	if (model_index == NONE)
 		return;
@@ -766,20 +773,21 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 	}
 }
 
-// Applies an impulse through the root of the attachment chain. Both objects need physics components.
-// Only a hit on the main body causes this function to wake the owner and store both velocities.
+// Changes the velocity and spin of an object through the bodies of its root, the outermost object it is attached
+// to. Both objects need physics components. Only a hit on the main body causes this function to wake the owner and
+// store both velocities.
 // @retail 0xb7880
 void __stdcall object_apply_impulse(long object_index, long node_index, point3f const *point,
-	vector3f const *impulse, vector3f const *spin)
+	vector3f const *velocity_change, vector3f const *spin)
 {
 	long result_object;
 	vector3f linear, angular;
-	if (havok_object_apply_impulse(object_index, node_index, point, impulse, spin,
+	if (havok_object_apply_impulse(object_index, node_index, point, velocity_change, spin,
 		&result_object, &linear, &angular))
 	{
-		s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[result_object & 0xffff].object;
+		s_object_common_datum *object = ((s_object_header_datum *)g_object_headers->data)[result_object & k_object_pool_index_mask].object;
 		/* by its offset, to match the original's code */
-		*((byte *)object + offsetof(s_object_common_datum, motion_state_flags)) &= ~1;
+		*((byte *)object + offsetof(s_object_common_datum, motion_state_flags)) &= ~(long)k_motion_at_rest;
 		object_wake_with_parents(result_object);
 		object_request_late_update(result_object);
 		object->linear_velocity = linear;
@@ -830,18 +838,21 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 }
 
 // Returns the node matrices for drawing. Each byte of region_sections selects a section for one model region
-// (0xff for none). If a selected section needs deferred nodes, the whole deferred set is sampled.
-// Unit overlays use a copy in g_overlay_node_matrices. Without overlays, updates go into input_matrices.
+// (0xff for none). An object that stores orientations can finish nodes left out of the last pose once it
+// has settled after creation. This skips objects that keep their existing orientations and bipeds in
+// ragdoll mode. If a selected section needs a deferred node, the whole deferred set is sampled into the
+// object's orientations. Unit overlays use a copy of the matrices in g_overlay_node_matrices.
+// Without overlays, matrix updates go into input_matrices.
 // @retail 0xbd610
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *region_sections,
 	transform4x3f const *input_matrices)
 {
 	transform4x3f const *result = input_matrices;
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	if (header->object->orientations_offset != NONE && !object_is_settling_after_creation(object_index))
 	{
 		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
 		{
@@ -925,8 +936,8 @@ real biped_ragdoll_get_node_offset(long object_index);
 void render_model_get_default_orientations(s_render_model_tag_view const *definition, rigid_transform_scaled *orientations);
 bool object_has_animation_state(long object_index);
 
-// This view of s_bit_vector in object_baked_lighting.cpp declares its methods without noinline, which only their
-// definitions need to match the original's code.
+// The mask of nodes that object_baked_lighting.cpp defines, declared once more. The methods lack the noinline of the
+// definitions, to match the original's code. The macro makes this s_bit_vector too, so both are one type.
 #define s_pose_bit_vector_view s_bit_vector
 struct s_pose_bit_vector_view
 {
@@ -950,9 +961,9 @@ bool simulation_object_get_smoothed_orientation(long index, vector3f *forward, v
 // @retail 0xbd090
 void __stdcall object_nodes_build_from_pose(long object_index)
 {
-	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+	s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 	s_object_common_datum *object = (s_object_common_datum *)header->object;
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	long node_count = (dword)object->node_matrices_size / sizeof(transform4x3f);
 	transform4x3f *matrices = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 	dword_flag_set(&object->object_flags, _object_has_deferred_nodes_bit, false);
@@ -966,7 +977,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	long component_index = object->havok_component_index;
 	if (component_index != NONE && (bool)((object->rigid_body_flags >> (long)_object_physics_active_bit) & 1))
 	{
-		byte *component = g_havok_components->data + (component_index & 0xffff) * sizeof(s_havok_component);
+		byte *component = g_havok_components->data + (component_index & k_record_pool_index_mask) * sizeof(s_havok_component);
 		real amount = ((1 << definition->object_type_low) & k_object_biped_flag) ? biped_ragdoll_get_node_offset(object_index) : 0.0f;
 		havok_component_update_node_matrices(component, mask, amount);
 	}
@@ -1026,6 +1037,7 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 					object_sample_animation_pose(object_index, (s_render_model_default_nodes *)render_model, state,
 						(long)sample_mask, node_count, (byte *)orientations);
 					dword_flag_set(&object->object_flags, _object_has_deferred_nodes_bit, sample_mask != 0);
+					// Bit 1 marks a clip that gives the root's place in the world, not one relative to the object.
 					if (state->graph_tag_index != NONE && animation_state_has_animation(state))
 						root_absolute = (bool)((state->channels[_animation_channel_base].animation_channel_get_clip()->
 							internal_flags >> 1) & 1);
@@ -1034,7 +1046,8 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 		}
 		if (!render_model->node_count)
 			orientations[0] = *(rigid_transform_scaled *)g_real_math_identity_transform;
-		// The matrix of the root: from the object's place, smoothed for an object of the network, or from the animation
+		// The matrix of the root: from the object's place, smoothed for an object of the network (bit 0 of
+		// smoothing_flags), or from the animation
 		if (!bit_vector_test(mask, 0))
 		{
 			if (root_absolute)

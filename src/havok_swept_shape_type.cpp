@@ -16,7 +16,8 @@ s_havok_swept_shape_type g_havok_swept_shape_type = {
 		(long)sizeof(s_havok_swept_shape_description), 0, 0, 0, 0)
 };
 
-// Returns the descriptor above, whose size is that of the settings a swept shape is made from.
+// Returns the shared type descriptor for swept shapes.
+// Its description_size field gives the size of the settings used to create a swept shape.
 // @retail 0x2dc140
 void *c_havok_swept_shape::get_type_descriptor()
 {

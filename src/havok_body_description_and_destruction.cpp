@@ -16,6 +16,8 @@ void __cdecl havok_body_description_initialize(void *memory)
 	new (memory) s_havok_body_description;
 }
 
+// This view lets the destructor identify the current motion kind. The unused methods hold their
+// places in the virtual table. c_motion_dispatch in havok_motion_base.h gives their full signatures.
 // A keyframed (6) or fixed (7) motion can own the dynamic motion it replaced.
 // havok_get_saved_dynamic_motion returns that saved motion, if any.
 class c_havok_body_motion_type

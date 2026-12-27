@@ -5,6 +5,7 @@
 #include "havok_shape_type_names.h"
 #include "single_contact_pair.h"
 
+// Release any contact ID the agent holds, then destroy the agent and free its memory.
 // An ID of 0xffff means the agent holds no contact.
 // @retail 0x2f0070
 void c_havok_single_contact_view::havok_single_contact_agent_cleanup()

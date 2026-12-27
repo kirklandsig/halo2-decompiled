@@ -97,8 +97,9 @@ real g_simulation_connection_rate_scale = 0.1f;
 // The barriers in this file keep the order of the original's code.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Rates connection statistics from 1 to quality_level_count, by the worst of the four measurements. Returns
-// whether the rating is to be shown: only in an online session that has a member list with more than one machine.
+// Writes the connection rating and returns true if the scoreboard should show it.
+// The worst of the four measurements sets the rating from 1 to quality_level_count.
+// Only an online session with a current member list and more than one machine shows it.
 // @retail 0x68a90
 bool simulation_connection_get_quality(s_player_connection_statistics *entry, long *quality)
 {
@@ -389,8 +390,8 @@ bool simulation_is_running(void)
 	return result;
 }
 
-// Tells whether the world waits for its connection, which it does in every state except running. A simulation that
-// has halted waits for nothing.
+// Returns true if an active world is waiting for its connection to reach the running state.
+// An unused world or a halted simulation waits for nothing.
 // @retail 0x68290
 bool simulation_is_waiting_to_run(void)
 {
@@ -1000,7 +1001,8 @@ static __forceinline void world_change_connection_state(c_simulation_world_state
 	world->connection_state = connection_state;
 }
 
-// The same as world_change_connection_state, for the places where the original's code has a call.
+// Changes the world's connection state. Calls world_change_connection_state here to match
+// the places where the original's code has a call.
 // @retail 0x6b160
 void world_set_connection_state(c_simulation_world_state *world, long connection_state)
 {
@@ -1059,8 +1061,9 @@ void simulation_world_authority_start_joining(c_simulation_world_state *world)
 	}
 }
 
-/* An inline copy of simulation_world_get_authority_view, for the places where the original's code has no
-   call. */
+/* Returns the client's view of the authority, or null if there is none.
+   This inline copy of simulation_world_get_authority_view matches the places where the original's code
+   has no call. */
 static inline c_simulation_view *world_get_authority_view(c_simulation_world_state *world)
 {
 	s_view_iterator iterator;
@@ -1145,7 +1148,7 @@ void simulation_world_send_player_acknowledge(c_simulation_world_state *world, b
 	}
 }
 
-// When the view of the authority becomes established, the client sends its player list.
+// Sends the client's player list when its view of the authority becomes established.
 // Establishing the view again, or for the first time after losing authority, requests a game restart.
 // @retail 0x6b090
 void simulation_world_view_established(c_simulation_world_state *world, c_simulation_view *view, bool established)

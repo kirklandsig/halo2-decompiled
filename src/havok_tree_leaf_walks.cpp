@@ -1,6 +1,10 @@
 // @flags /O2 /GL-
-// The first and the last leaf of a branch of the visibility tree, read from its command stream. A query that
-// holds the whole branch records only these two.
+// These walks find the first and last leaf offsets of a branch in the visibility tree.
+// A query that encloses the whole branch records the two offsets as an inclusive range.
+// Start with havok_tree_append_last_leaf. havok_tree_append_first_leaf follows the other side
+// of each split.
+// The warnings below about a single declared entry describe the console layout of
+// s_havok_tree_position. With GAME_BUILD set, values has room for all four slots.
 
 #include <xmmintrin.h>
 #include "havok_tree_visibility.h"
@@ -23,8 +27,8 @@ __forceinline s_havok_tree_position *havok_tree_get_writable_position(s_havok_tr
 #define HAVOK_LEAF_READ_THREE_BYTES(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
 #define HAVOK_LEAF_READ_FOUR_BYTES(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
-// Follow the last branch at each split. At the leaf, add its offset to the running offset
-// and append the sum to the list.
+// Appends the last leaf's offset to the list. The walk follows the last branch at each split
+// and adds the leaf's own offset to the running offset.
 // @retail 0x2ff210
 void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_position const *position, unsigned char const *commands)
 {
@@ -171,8 +175,9 @@ found:
 	offsets->append(position->offset + offset);
 }
 
-// Follow the first branch at each split. Only commands 0x10 through 0x1c and 0x20 through 0x25
-// can select different offsets from those used for the last leaf.
+// Appends the first leaf's offset to the list. The walk follows the first branch at each split
+// and adds the leaf's own offset to the running offset. Only the split commands 0x10 through 0x1c
+// and 0x20 through 0x25 can select different offsets from those used for the last leaf.
 // @retail 0x2ff570
 void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_position const *position, unsigned char const *commands)
 {

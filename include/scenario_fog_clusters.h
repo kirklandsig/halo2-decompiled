@@ -17,8 +17,8 @@ enum e_fog_source
 };
 
 /* One entry in the view's fog blend. The portal walk sets the cluster and distance and starts
-   ramped_entry_index at NONE. The ramp step can assign a modified entry. The blend step fills
-   source_kind, source_index and source_weight. */
+   ramped_entry_index at NONE. A fog ramp changes one fog into another over time. It can assign
+   a modified copy of the fog entry here. The blend step fills source_kind, source_index and source_weight. */
 struct s_fog_cluster_distance
 {
 	long cluster_index;

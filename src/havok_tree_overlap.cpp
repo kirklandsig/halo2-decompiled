@@ -15,8 +15,9 @@
 #include "havok_memory_pools.h"
 #include "havok_default_construction.h"
 
-// The getter for a tree's child collection, c_shape_reference::child in havok_tree_shape.h, has the same
-// code as s_node::get_link. Both read the pointer at offset 0xc, so the queries below call get_link on the tree.
+// The queries use s_node::get_link to read the tree's child collection.
+// The pointer at offset 0xc is next in s_node and child in c_shape_reference in havok_tree_shape.h.
+// The same instruction reads either pointer.
 #include "query_node.h"
 
 typedef unsigned char byte;

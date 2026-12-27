@@ -98,8 +98,9 @@ public:
 	/* Copy the entire playback state and return this channel. */
 	c_animation_channel *copy_from(c_animation_channel const *other);
 
-	/* Start at frame zero and rate 1, with the delay specified by flags.
-	   Return false and leave playback alone if the graph or clip index is NONE. */
+	/* Return true when the channel takes the requested clip at frame zero and rate 1,
+	   with the delay specified by flags. Return false and leave playback alone if the
+	   graph or clip index is NONE. */
 	bool set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long set_id, char item_index,
 		char animation_index, char source_kind);
 	/* Request the clip data and return its definition, or NULL for an empty channel. */
@@ -132,13 +133,15 @@ public:
 	__declspec(noinline) real get_duration() const;
 	/* Seconds to the first primary event from the start of the clip, or -1 if absent. */
 	real get_event_time() const;
-	/* An empty channel permits both blending in and transition offsets. */
+	/* allows_blend_in returns true if the pose can blend into this clip.
+	   allows_transition_offset returns true if the root can move toward the next clip's
+	   starting position during the transition. Both return true for an empty channel. */
 	bool allows_blend_in() const;
 	bool allows_transition_offset() const;
 
-	/* Read the current whole frame's position key and its change per second at this rate.
-	   Return true even without position keys, in which case both outputs are zero.
-	   Without a clip return false and leave both outputs alone. */
+	/* Return true when the channel has a graph and clip and write the current whole frame's
+	   position key and its change per second at this rate. Both outputs are zero if the clip
+	   has no position keys. Without a graph or clip return false and leave both outputs alone. */
 	bool velocity_get(vector3f *position_out, vector3f *velocity) const;
 	/* Read movement and turn in units and radians per second, both zero without a clip. */
 	void movement_rate_get(vector3f *velocity, real *turn_rate) const;

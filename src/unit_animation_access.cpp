@@ -3,7 +3,8 @@
    that lists them) has for a mode, a weapon and a set, and how long they take. Also chooses the mode for a
    stance and resets two layers of the animation control (unit_animation_access.h) for
    unit_animation_control.cpp. The mode, the weapon class, the weapon type and the set are string ids
-   (s_animation_names in animation_state.h). The set names the action, such as idle or a reload. */
+   (s_animation_names in animation_state.h). The set names the action, such as idle or a reload.
+   Start at unit_animation_get_elapsed_time for playback and unit_animation_mode_from_stance for mode selection. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -365,7 +366,8 @@ bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long 
 	return result;
 }
 
-/* The same as animation_channel_is_stopped, written out to match the original's code. */
+/* Returns true if playback has not started, is paused or has ended. This is the same test as
+   animation_channel_is_stopped, written out to match the original's code. */
 PRIVATE inline long channel_stopped(c_animation_channel const *channel)
 {
 	long playing = (channel->flags & k_channel_plays_flag) && !(channel->status_flags & k_channel_stands_still_mask);
@@ -390,9 +392,10 @@ bool unit_animation_state_finished(s_animation_state *state)
 	return result;
 }
 
-/* Gets the time in ticks and sums movement values to the primary event and to the end of an animation.
-   Tries an overlay in the current stance if the base lookup fails. Without a primary event,
-   event_ticks is NONE and event_distance is zero. */
+/* Returns true if it fills in the times in ticks and the requested movement sums to the primary event
+   and to the end of an animation. Tries an overlay in the current stance if the base lookup fails.
+   Without a primary event, event_ticks is NONE and event_distance is zero. A missing clip or an
+   unfinished awake countdown leaves the outputs alone. */
 // @retail 0x10fa80
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *event_distance,
 	short *duration_ticks, real *total_distance)

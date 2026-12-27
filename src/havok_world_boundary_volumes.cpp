@@ -35,6 +35,7 @@ public:
 };
 #undef c_contact_query_boundary_volume_view
 
+// Creates a boundary volume, attaches its listener and adds it to the world.
 // Adding a volume can report overlaps immediately, so the listener must be in place first.
 // The world keeps its own reference to the volume.
 PRIVATE __forceinline void havok_add_boundary_volume(c_havok_boundary_world_view *world,
@@ -46,6 +47,7 @@ PRIVATE __forceinline void havok_add_boundary_volume(c_havok_boundary_world_view
 	havok_reference_remove((c_havok_reference_counted *)volume);
 }
 
+// Registers the listener for world destruction and adds six boundary volumes that share it.
 // Each box starts at one face of the broad phase bounds and extends outward.
 // The listener detaches and drops its extra reference when the world is destroyed.
 // @retail 0x2784c0

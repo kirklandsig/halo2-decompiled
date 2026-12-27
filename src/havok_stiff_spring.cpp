@@ -7,6 +7,8 @@
 // @flags /O2 /arch:SSE /Gr
 
 // Store the pivots in body coordinates and measure their initial distance in world space.
+// The shuffle masks 0x55 and 0xaa select the squared y and z differences.
+// Adding them to the squared x difference gives the squared distance in three dimensions.
 // The component joint builder replaces that distance with the physics model's rest length.
 // @retail 0x1ce8d0
 void s_havok_spring_anchors::havok_spring_anchors_initialize(hkRigidBody *first_body, hkRigidBody *second_body, const __m128 *first_pivot, const __m128 *second_pivot)

@@ -698,8 +698,9 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.probe_reset_wait_time = k_probe_reset_wait_ms;
 }
 
-// The observer uses these thresholds to limit how many machines get the voice of this one directly. Up to one
-// recipient requires no minimum. More require the base and a fixed bandwidth for each recipient after the first.
+// Fill in the minimum upload rate in bits per second for each number of direct voice recipients.
+// The observer uses the table to limit how many machines receive this machine's voice directly.
+// Up to one recipient requires no minimum. More require the base and a fixed rate for each recipient after the first.
 __forceinline void voice_bandwidth_thresholds_initialize(s_voice_bandwidth_thresholds *thresholds, long base)
 {
 	thresholds->base = base;

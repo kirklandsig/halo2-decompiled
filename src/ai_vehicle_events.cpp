@@ -186,8 +186,9 @@ void ai_actor_vehicle_exited(long actor_index, long vehicle_index, long seat_ind
 	}
 }
 
+// Updates control of mounted turrets when the driver changes.
 // A mounted unit with a turret character gets an actor on the driver's team.
-// Release that actor if the driver leaves or the team changes.
+// Release the actor if the driver leaves or the team changes.
 // @retail 0x1bbdf0
 void ai_vehicle_driver_changed(long object_index)
 {

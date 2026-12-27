@@ -8,7 +8,8 @@
 #include "settings_and_options_screens.h"
 #include "async.h"
 
-// Starts to read the header of a saved game state and does not wait; task tells when it is done.
+// Starts a header read without waiting and returns true if the read is queued.
+// Wait for task->done before checking task->succeeded.
 // @retail 0x124360
 bool game_state_profile_begin_header_read(long profile_index, s_saved_game_header *header, s_saved_game_file_task_view *task)
 {
@@ -16,7 +17,8 @@ bool game_state_profile_begin_header_read(long profile_index, s_saved_game_heade
 		NULL, k_game_state_size - (long)sizeof(s_arena_header), task);
 }
 
-// Reads the header of a saved game state and waits for it. total_size is the size of the whole state.
+// Reads the saved game header, waits and returns true if the read and signature check succeed.
+// total_size is the size of the whole state.
 // @retail 0x124790
 bool game_state_profile_read_header(long profile_index, void *header, long header_size, long total_size)
 {
@@ -54,8 +56,9 @@ void game_state_profile_read(long profile_index, void *state, long size)
 #endif
 }
 
-// Writes a game state to a profile and waits for it. A NULL state reserves space for the state and its
-// signature, leaving a file that is already large enough alone.
+// Writes a game state to a profile, waits and returns true if the write or reservation succeeds.
+// A NULL state reserves space for the state and its signature. A file that is already large enough
+// stays unchanged.
 // @retail 0x124840
 bool game_state_profile_write(long profile_index, void const *state, long header_size, long total_size)
 {

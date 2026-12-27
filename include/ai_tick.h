@@ -3,8 +3,9 @@
 #ifndef AI_TICK_H
 #define AI_TICK_H
 
-/* Skip inactive AI and distributed clients. Count down the silence before speech resumes only
-   while AI is enabled. On the first disabled tick, clear actor controls once. */
+/* Run the AI for one game tick. Skip inactive AI and distributed clients.
+   Count down the silence before speech resumes only while AI is enabled.
+   On the first eligible tick after AI is disabled, clear actor controls once. */
 void __fastcall ai_run_tick();
 
 #endif

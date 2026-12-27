@@ -118,6 +118,7 @@ void network_memory_dispose(void)
 	g_network_memory_end = 0;
 }
 
+// Construct the simulation view in the slot just allocated.
 // The wrapper keeps the constructor call out of line to match the original code.
 #pragma inline_depth(0)
 static __forceinline void simulation_view_construct_allocated(s_simulation_view_initial_fields *fields)

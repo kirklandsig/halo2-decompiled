@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* Matchmaking searches for games a party can join. Hosts list their own sessions
-   and update the available slots as players come and go. */
+/* Searches for games a party can join and lists a host's session with the online service.
+   Start at online_match_search to find games or online_match_session_create to list one.
+   Hosts update the available slots as players come and go. The last two functions check
+   whether an online task has ended or failed. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -24,9 +26,9 @@ extern char const g_matchmaking_hopper_cache_filename[] = "multiplayer_hopper.da
 extern char const g_matchmaking_hopper_descriptions_path_literal[] = "multiplayer\\matchmaking_hopper_descriptions";
 extern wchar_t const g_matchmaking_hopper_download_filename[] = L"multiplayer_hopper.dat";
 
-// Examines at most the first *capacity search results. Only sessions with exactly seven attributes
-// that parse successfully count toward the returned *capacity. A rejected result can leave its key,
-// ID, host address and slot counts in the first unused output slot.
+// Copies matching sessions into output and writes the number copied to *capacity, or zero on failure.
+// Examines at most the first *capacity results. Only sessions with exactly seven readable attributes
+// count. A rejected result can leave its key, ID, host address and slot counts in the first unused slot.
 // @retail 0x8fb30
 void online_match_search_get_results(long task_index, s_online_match_session_info *output, word *capacity)
 {
@@ -144,8 +146,9 @@ done:
 	return created_task_index;
 }
 
-// Reads the key and id of a session once the task that lists it has ended, and adds this machine's address.
-// Returns false while the task is unfinished. Failure clears info. A missing task leaves it untouched.
+// Returns true when the caller can stop waiting for the session listing, even on failure or a missing task.
+// A successful task supplies the session key and ID. The game adds this machine's address.
+// Failure clears info. A missing task leaves it untouched. An unfinished task returns false.
 // @retail 0x8fd90
 bool online_match_session_get_info(long task_index, s_online_match_session_info *info)
 {

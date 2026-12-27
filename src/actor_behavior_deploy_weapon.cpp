@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* An actor carrying a deployable weapon goes to a marked deployment point or one given by its command
    script, sets up the weapon and tries to take the gunner seat. Start at actor_behavior_deploy_weapon_move
-   for the choice of position and actor_behavior_deploy_weapon_evaluate for deployment on arrival. */
+   for the choice of position and actor_behavior_deploy_weapon_evaluate for deployment on arrival.
+   Other behaviors also use actor_behavior_clear_matching_slot_index to forget a removed actor,
+   object or target reference. */
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -36,8 +38,8 @@ __forceinline s_scenario_script_point *scenario_script_point_get(long reference)
 
 real g_actor_behavior_deploy_max_range = k_deployment_maximum_range;
 
-/* The world position of a point target. A point with an output index is relative to a moving object; if it
-   cannot be converted, it is used as it is. */
+/* Write the target's world position. A point with an output index is relative to a moving object.
+   If conversion fails, copy the stored coordinates unchanged. */
 PRIVATE inline void actor_point_target_position(s_actor_point_target const *target, point3f *position)
 {
 	if (target->output_index == NONE || !path_node_point_to_world(target->output_index, &target->point, position))
@@ -46,8 +48,9 @@ PRIVATE inline void actor_point_target_position(s_actor_point_target const *targ
 	}
 }
 
-// Chooses a reachable deployment point in the loaded section with the target in front of it.
-// Scores the walk plus the range to the target, with a penalty for facing away from a direct shot.
+// Choose a reachable deployment point and return true if its position, sector and reference are written.
+// The point must be in the loaded section with the target in front of it.
+// Score the walk plus the range to the target, with a penalty for facing away from a direct shot.
 // @retail 0x1c0b80
 bool actor_choose_deployment_position(long actor_index, long const *excluded_positions, short excluded_count,
 	s_actor_point_target *destination_out, long *sector_index_out, long *reference_out)
@@ -212,7 +215,9 @@ void actor_deployment_set_script_point(s_deploy_weapon_slot_state *state, long r
 	}
 }
 
-// Automatic deployment needs a target and yields to close approach. A script can request deployment directly.
+// Give automatic deployment high priority if the actor carries a deployable weapon,
+// has a target and is outside close approach. Otherwise give it zero priority.
+// A script can request deployment directly.
 // @retail 0x1c10a0
 short __stdcall actor_behavior_deploy_weapon_priority(long actor_index)
 {
@@ -226,7 +231,8 @@ short __stdcall actor_behavior_deploy_weapon_priority(long actor_index)
 	return result;
 }
 
-// Resets movement and clears the deployed object, facing and list of rejected positions.
+// Initialize deployment and always return true. Reset movement and clear the deployed
+// object, facing and list of rejected positions. Keep any point supplied by the script.
 // @retail 0x1c10f0
 bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot)
 {
@@ -248,8 +254,10 @@ bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// The actor plants the weapon when facing the right way. Once free to act again,
-// it tries the first gunner seat and finishes even if someone occupies it.
+// Request deployment on arrival and continue until the actor no longer carries
+// the weapon and is free to act again. Wait for the required facing before asking
+// the unit to plant the weapon. Try the first gunner seat and finish even if
+// someone occupies it.
 // @retail 0x1c1160
 short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -334,8 +342,10 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Tries the script point or searches for a firing position. Only the search skips previously failed
-// goals, so a script point can be retried. No position or a fifth failed goal ends the behavior.
+// Try to reach the script point or a chosen deployment point and return true while
+// the behavior can continue. Only the search skips previously failed goals,
+// so a script point can be retried. The first four failed goals allow another try.
+// No position or a fifth failed goal ends the behavior.
 // @retail 0x1c1320
 bool __stdcall actor_behavior_deploy_weapon_move(long actor_index, s_slot *slot)
 {

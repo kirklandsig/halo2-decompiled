@@ -17,9 +17,10 @@
 #define BIPED_INTERACTION_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define BIPED_INTERACTION_OBJECT_GET(index) ((s_unit_record *)BIPED_INTERACTION_HEADER_GET(index)->object)
 
-// Applies the rider's weight at its position each tick for 0.2 seconds on entry, boarding or exit.
-// Only attached vehicles receive the push. Boarding uses the entry scale.
-// The body search can hang if the seat node and its parent both lack bodies.
+// Applies one tick of the rider's weight at the rider's position. The entry, boarding and exit
+// actions call this for the first 0.2 seconds. Boarding uses the entry scale.
+// Only a vehicle with a parent receives the push. The last rigid body with model bodies gets it.
+// The preliminary search can hang if the seat node has a parent and neither node has a body.
 // @retail 0xe5300
 void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 {

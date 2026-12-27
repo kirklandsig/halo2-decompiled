@@ -1,4 +1,5 @@
-/* Samples light at a surface or around an object and builds the lights used to draw it. */
+/* Samples light at a surface or around an object and builds the lights used to draw it. The level's own light is
+   baked, calculated when the level was made. It stands in the bitmaps of the lightmap or in vertex colors. */
 
 #ifndef OBJECT_SURFACE_LIGHTING_H
 #define OBJECT_SURFACE_LIGHTING_H
@@ -30,25 +31,30 @@ struct s_lighting_record;
 struct s_collision_test_result;
 struct color3f;
 
-/* Without tag settings the primary limit goes straight to cos. Only the fill angle converts from degrees. */
+/* For an object whose lighting no tag sets: how steeply its main light can fall, and how far its second light is
+   turned. Only the second converts from degrees. The first goes straight to cos. */
 extern real g_object_lighting_steepness_limit;
 extern real g_object_lighting_fill_turn_degrees;
 
-/* Returns an e_light_sample_result. Traces 10 units down, or along the vector at supplied_direction
-   if requested. The five-ray flag overrides both and stops at the first result other than
-   _light_sample_without_surface. Rays ignore object_index. They can hit scenery and machines even
-   with hits_objects false. Set it to include other object types with lightmap models. */
+/* Traces rays from point to find a lightmap triangle and returns an e_light_sample_result.
+   The trace can skip objects without lightmap models and retry a two-sided surface. It goes 10 units down
+   or follows the supplied vector if requested. The five-ray flag overrides both and stops at the first
+   result other than _light_sample_without_surface. Rays ignore object_index. They can hit scenery and
+   machines even with hits_objects false. Set it to include other object types with lightmap models. */
 long __stdcall surface_lighting_trace_rays(
 	long flags, long object_index, bool hits_objects, s_light_sample *sample, long supplied_direction,
 	point3f const *point);
 
-/* hit points to an s_collision_test_result. Returns an e_light_sample_result, or
-   _light_sample_without_surface if the collision supplies no triangle. */
+/* Samples the light at a collision and returns an e_light_sample_result. hit points to an
+   s_collision_test_result. For an object without lightmap models, the search tries the level within
+   one unit below the point. Scenery excluded by its lightmap policy skips that search too.
+   Returns _light_sample_without_surface if no triangle is found. */
 long __fastcall surface_lighting_sample_collision(void *hit, s_light_sample *sample);
 
-/* Samples at the bounds center. Returns one for a good sample or when there is no matching baked
-   lighting, in which case the sample stays untouched. After a failed five-ray test only a sky sample
-   can restore success, even if the fallback ray hits a lit surface. */
+/* Samples the light at the center of an object's bounds. Returns one for success and zero for failure, unlike the
+   e_light_sample_result above. Without matching baked lighting it returns one and leaves the sample untouched, as
+   does a surface that skips lightmapping when hits_objects is false. After a failed five-ray test only a sky
+   sample can restore success, even if the fallback ray hits a lit surface. */
 long __fastcall object_lighting_sample_environment(long object_index, bool hits_objects, s_light_sample *sample);
 
 /* Turns a light sample into the ambient color, the two lights and the shadow that an object is drawn with.

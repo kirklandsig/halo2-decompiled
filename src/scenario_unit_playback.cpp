@@ -67,6 +67,7 @@ void recorded_animation_map_end(void)
 	g_unit_recording_playbacks->valid = false;
 }
 
+// Advances to the next occupied slot and returns its recording, or null at the end.
 // The forward declaration lets the compiler inline the walk in recorded_animation_playing.
 PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *iterator, s_record_pool *pool);
 
@@ -191,7 +192,8 @@ inline void recorded_animation_object_set_flag(long object_index, long bit, bool
 		*flags &= ~FLAG(bit);
 }
 
-// Starts a scenario recording on a unit without active playback and initializes the appropriate decoder.
+// Starts a scenario recording and returns true when the recording takes control of the unit.
+// The unit must have no active playback. The recording's version selects the decoder to initialize.
 // @retail 0x1fb360
 bool recorded_animation_start(long unit_index, short recording_index, long flags)
 {

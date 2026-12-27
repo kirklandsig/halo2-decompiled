@@ -268,8 +268,8 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 	if (collection_kind)
 	{
 #if GAME_BUILD
-  /* The console build passes the buffer to get_child.
-     The PC build passes it to first_key instead. */
+  /* The whole-game build and native port pass the buffer to get_child.
+     The build that checks the original machine code passes it to first_key. */
   shape = shape->get_child(shape->first_key(), buffer);
 #else
   shape = shape->get_child(shape->first_key(buffer));

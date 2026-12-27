@@ -5,8 +5,10 @@
 
 struct s_havok_collision_dispatcher;
 
-/* The game registers these alternatives before installing the pair handlers.
-   Boxes can use convex handlers and MOPPs can use tree handlers. */
+/* Registers the default rules for sharing collision handlers between shape types.
+   The game calls this before installing the pair handlers.
+   Boxes can use convex handlers. A MOPP stores a collision tree as a sequence of commands
+   and can use tree handlers. */
 void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher *table);
 
 #endif

@@ -114,12 +114,14 @@ public:
 	virtual void havok_error_handler_report_level3(
 		char const *title, long id, char const *message, char const *file, long line);
 
-	/* Enabling an ID leaves location filters in force. The ID query checks only the ID list. */
+	/* Enable or disable reports with this ID. Enabling an ID leaves location filters in force. */
 	virtual void set_enabled(long id, bool enabled);
+	/* Return true if the ID is absent from the disabled ID list. This test ignores source locations. */
 	virtual s_havok_boolean_flag havok_error_handler_is_report_enabled(long id);
 
-	/* All three levels share the same count. A new location starts at one.
-	   Virtual table slots 6 through 8 share the increment operation. The suffixes identify the slots. */
+	/* Increment the suppression count for a source location. All three levels share the count.
+	   A new location starts at one. Virtual table slots 6 through 8 share this operation.
+	   The suffixes identify the slots. */
 	virtual void count_location(char const *file, long line);
 	virtual void count_location_7(char const *file, long line);
 	virtual void count_location_8(char const *file, long line);
@@ -131,7 +133,7 @@ public:
 	virtual void uncount_location_10(char const *file, long line);
 	virtual void uncount_location_11(char const *file, long line);
 
-	/* The handler flushes the error stream after each write. */
+	/* Write the text to the error stream and flush it immediately. */
 	virtual void havok_error_handler_write_text(char const *text) const;
 
 	/* Return a pointer into path after the last slash or backslash, or path itself if neither occurs. */
@@ -140,8 +142,9 @@ public:
 	/* True if either the ID or the file name and line have an entry. */
 	s_havok_boolean_flag is_silenced(char const *file, long line, long id);
 
-	/* Levels 0 through 3 pass the formatted report to functions that discard it.
-	   Other levels receive no text. The final flag has no effect. */
+	/* Format the report and call the output function for its level.
+	   Levels 0 through 3 receive the text and discard it. Other levels receive no text.
+	   The final flag has no effect. */
 	void show(
 		long level, char const *title, long id, char const *message, char const *file, long line,
 		s_havok_boolean_flag unused_flag);
@@ -150,7 +153,8 @@ public:
 /* The sign gives the string order after folding ASCII case. Equal strings return zero. */
 int __cdecl havok_string_compare_ignore_case(char const *left, char const *right);
 
-/* Write the formatted text and return its length without the terminator. The caller provides enough space. */
+/* Write the formatted text and return its length without the terminator, or a negative value on failure.
+   The caller provides enough space for the text and its terminating zero. */
 int __cdecl havok_string_format(char *buffer, char const *format, ...);
 
 #endif

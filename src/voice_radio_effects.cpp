@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// Handles the team radio for voice chat: White or D-pad up opens it for a time, and players on the same side
-// hear it, or everyone in a game without sides. voice_observer_update_local_talkers runs the radio of each
-// local player and lists its listeners. voice_observer_play_death_cutoff plays the sound of a talker who dies.
+// Handles the team radio for voice chat. White or D-pad up opens it for a time.
+// Start at voice_observer_update_local_talkers. It lists potential listeners for each local player.
+// They are remote players on the same side, or all remote players in the world in a game without sides.
+// voice_observer_play_death_cutoff plays the cutoff sound when a remote talker dies.
 // voice_observer_compute_mix_bins belongs to nearby chat, which needs no button. It gives the speaker
 // volumes for a voice from the talker's position relative to the listener.
 
@@ -240,9 +241,10 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 	}
 }
 
-// Runs the radio of each local talker and builds the mask of the remote players on the same side who hear it.
-// While the user interface has focus, the mask stays empty and the buttons are skipped. Nearby chat has
-// its own mask.
+// Runs each local talker's radio and builds a mask of remote players eligible to receive it.
+// The voice router decides whether each listener hears the talker.
+// While the user interface has focus, the mask stays empty and the buttons are skipped.
+// Nearby chat has its own mask.
 // @retail 0x57360
 void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 {

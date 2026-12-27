@@ -32,6 +32,7 @@ struct s_havok_world_id_counters
 	long next_fixed_id;
 };
 
+// Adds the entity to the world, assigns it an ID and an island, and returns the same entity.
 // The world stays locked while it updates the island and the broad phase. It restores the
 // previous lock state and takes a reference to the entity before notifying listeners.
 // @retail 0x30f2d0

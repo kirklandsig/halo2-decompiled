@@ -47,7 +47,8 @@ short __stdcall actor_behavior_shoot_obstacle_priority(long actor_index)
 	return result;
 }
 
-// Release the firing position while the actor clears its route.
+// Starts clearing the route and always returns true.
+// Releases the actor's firing position if it has one.
 // @retail 0x1be0b0
 bool __stdcall actor_behavior_shoot_obstacle_start(long actor_index, s_slot *slot)
 {
@@ -67,8 +68,9 @@ short __stdcall actor_behavior_shoot_obstacle_evaluate(long actor_index, s_slot 
 	return result;
 }
 
-// On a path update, checks for a clear shot at the obstacle and returns false if there is no longer
-// an obstacle marked for shooting. Between updates the previous clear shot result stands.
+// Returns true to continue unless a path update finds no obstacle marked for shooting.
+// On a path update, records separately whether the actor has a clear shot.
+// Between updates the previous clear shot result stands.
 // @retail 0x1be120
 bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot)
 {

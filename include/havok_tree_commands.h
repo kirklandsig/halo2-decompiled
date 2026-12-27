@@ -5,9 +5,9 @@
 #ifndef HAVOK_TREE_COMMANDS_H
 #define HAVOK_TREE_COMMANDS_H
 
-/* A cell spans 255 steps along an axis. The limits of a split are single bytes, so a split by two coordinates
-   stores half of each limit and a split by three stores a third. The parts of the span take account of the
-   coordinates that a split subtracts. */
+/* A cell spans 255 steps along an axis. Each split limit fits in one byte. To recover the limit,
+   multiply the byte by the number of coordinates in the split. Subtract 255 for each coordinate
+   that the split subtracts. For example, the limit for y - z is twice the byte minus 255. */
 #define k_havok_grid_cell_span 0xff
 #define k_havok_grid_third_cell_span 0x55
 #define k_havok_grid_two_thirds_cell_span 0xaa

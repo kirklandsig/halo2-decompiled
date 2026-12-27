@@ -1,5 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Script object lists share a pool of links to objects. */
+/* The storage of the object lists that level scripts work with. All lists take their links to objects from one
+   shared pool. Here the pools are allocated, links followed and removed, the survivors of a list counted and
+   lists freed that no script variable holds. */
 #include "base_definitions.h"
 #include <xmmintrin.h>
 #include "globals.h"
@@ -17,6 +19,7 @@ enum
 
 s_record_pool *g_object_list_references;
 
+// Returns the object at the current link and moves on to the next link, as object_list_advance_reference does.
 // With /Ob1 the survivor loop needs this forced inline form after its first out-of-line read.
 PRIVATE __forceinline long object_list_next_inlined(long *reference_index)
 {
@@ -25,11 +28,11 @@ PRIVATE __forceinline long object_list_next_inlined(long *reference_index)
 	{
 		long size = g_object_list_references->size;
 		byte *data = g_object_list_references->data;
-		s_script_object_reference *reference = (s_script_object_reference *)(data + (*reference_index & 0xffff) * size);
+		s_script_object_reference *reference = (s_script_object_reference *)(data + (*reference_index & k_record_pool_index_mask) * size);
 		long next = reference->next_reference_index;
 
 		if (next != NONE)
-			_mm_prefetch((const char *)(data + (next & 0xffff) * size), _MM_HINT_T0);
+			_mm_prefetch((const char *)(data + (next & k_record_pool_index_mask) * size), _MM_HINT_T0);
 
 		*reference_index = next;
 		object_index = reference->object_index;
@@ -47,10 +50,10 @@ long object_list_advance_reference(long *reference_index)
 	{
 		long size = g_object_list_references->size;
 		byte *data = g_object_list_references->data;
-		s_script_object_reference *reference = (s_script_object_reference *)(data + (*reference_index & 0xffff) * size);
+		s_script_object_reference *reference = (s_script_object_reference *)(data + (*reference_index & k_record_pool_index_mask) * size);
 		long next = reference->next_reference_index;
 		if (next != NONE)
-			_mm_prefetch((const char *)(data + (next & 0xffff) * size), _MM_HINT_T0);
+			_mm_prefetch((const char *)(data + (next & k_record_pool_index_mask) * size), _MM_HINT_T0);
 		*reference_index = next;
 		return reference->object_index;
 	}
@@ -68,7 +71,7 @@ short object_list_get_survivor_count(long list_index)
 	long count = 0;
 	if (list_index != NONE)
 	{
-		state.reference = ((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff].first_reference_index;
+		state.reference = ((s_script_object_list *)g_object_list_headers->data)[list_index & k_record_pool_index_mask].first_reference_index;
 		long object_index = object_list_advance_reference(&state.reference);
 		while (object_index != NONE)
 		{
@@ -94,7 +97,7 @@ void object_list_allocate_pools(void)
 // @retail 0x1dee00
 bool object_list_erase_reference(long list_index, long object_index)
 {
-	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff];
+	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_record_pool_index_mask];
 	bool result = false;
 	if (reference_list_has_key(&list->first_reference_index, g_object_list_references, object_index))
 	{
@@ -113,7 +116,7 @@ void object_lists_garbage_collect(void)
 	long index = data_datum_index(lists, record_pool_get_next_used_index(lists, 0));
 	while (index != NONE)
 	{
-		s_script_object_list *list = &((s_script_object_list *)lists->data)[index & 0xffff];
+		s_script_object_list *list = &((s_script_object_list *)lists->data)[index & k_record_pool_index_mask];
 		if (list->reference_count == 0 && index != NONE)
 		{
 			// Inlining is disabled here to match the original's code.
@@ -122,6 +125,6 @@ void object_lists_garbage_collect(void)
 			#pragma inline_depth()
 			record_pool_release(lists, index);
 		}
-		index = data_datum_index(lists, data_next_absolute_index_inlined(lists, index == NONE ? 0 : (index & 0xffff) + 1));
+		index = data_datum_index(lists, data_next_absolute_index_inlined(lists, index == NONE ? 0 : (index & k_record_pool_index_mask) + 1));
 	}
 }

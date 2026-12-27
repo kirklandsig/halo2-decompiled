@@ -24,7 +24,7 @@ struct s_havok_description_property_array
 	s_havok_description_property &operator[](int index) { return data[index]; }
 	s_havok_description_property const &operator[](int index) const { return data[index]; }
 
-	/* The caller must reserve space before appending a property. */
+	/* Append a copy of the property. The caller must reserve space first. */
 	void append_unchecked(s_havok_description_property const *property)
 	{
 		long index = size;
@@ -86,9 +86,10 @@ class c_havok_deactivator_kind_query;
 /* Entity settings carried in a rigid body description. */
 struct s_havok_entity_description : s_havok_world_object_description
 {
-	/* Material kind 1 requests a contact constraint, 2 only reports contacts and 3 ignores them.
-	   The defaults are 1 and a delay of -1. Between reports the manager skips the smaller of
-	   the two unsigned delays, so two default bodies report every 65,536 calls. */
+	/* Set the material kind to 1 and the contact report delay to -1.
+	   Kind 1 requests a contact constraint, 2 only reports contacts and 3 ignores them.
+	   Between reports the manager skips the smaller of the two unsigned delays,
+	   so two default bodies report every 65,536 calls. */
 	s_havok_entity_description();
 
 	unsigned char material_kind;

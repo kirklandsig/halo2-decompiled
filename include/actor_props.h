@@ -1,5 +1,7 @@
-/* A prop is an object or swarm known to a group of actors (a clump). Each actor has its own reference
-   to the prop and can track it, remember its last position and search for it. */
+/* Actors rate what they see and hear and react to objects and swarms.
+   A prop is an object or swarm known to a group of actors (a clump). Each actor has its own
+   reference to the prop and can track it, remember its last position and search for it.
+   This file also declares how an actor gives up a vehicle seat to a player. */
 
 #ifndef ACTOR_PROPS_H
 #define ACTOR_PROPS_H
@@ -32,8 +34,10 @@ extern s_actor_kind_definition *g_actor_types_table[];
    distance. */
 void __fastcall prop_announce_allegiance_change(long prop_ref_index, long actor_index);
 
-/* A hostile hit ends close approach. An unidentified hit can still surprise the actor.
-   Without a tracking direction, reverse a damage vector longer than half a unit to locate the source. */
+/* Handle surprise, close approach and the actor's look toward an attacker.
+   A hostile hit ends close approach. An unidentified hit can still surprise the actor.
+   Without a tracking direction, reverse a damage vector longer than half a unit to locate the source.
+   A known attacker gets a two-second look unless a higher priority override is active. */
 void __fastcall actor_react_to_attacker(
 	long actor_index, long prop_ref_index, vector3f const *damage_direction);
 
@@ -46,9 +50,10 @@ void __fastcall actor_look_at_event_source(long actor_index, long object_index);
 /* Updates what the actor knows about an exploding projectile and ends its close approach. */
 void __fastcall actor_on_projectile_detonation(long actor_index, long projectile_object_index);
 
-/* Ignore enemy deaths. Losing a leader or another actor of the same class within eight units
-   can prompt retreat. At any distance, losing one of the same class also prompts a check for
-   aggressive pursuit if the actor is the last of its class in the clump. */
+/* Queue the actor's reactions to an ally's death. Ignore enemy deaths.
+   Losing a leader or another actor of the same class within eight units can prompt retreat.
+   At any distance, losing one of the same class also prompts a check for aggressive pursuit
+   if the actor is the last of its class in the clump. */
 void __fastcall actor_on_ally_death(long actor_index, long dead_actor_index, long prop_ref_index);
 
 /* Creates the pools for 256 shared props, 1024 references of single actors and 100 tracking records. */
@@ -103,8 +108,9 @@ bool __fastcall prop_is_marked_unreachable(long prop_ref_index);
 /* Checks whether the actor has already examined the remembered position of a lost prop. */
 bool __fastcall prop_is_last_position_checked(s_prop_node_view *node);
 
-/* A tracked prop can be remembered unless its actor is a mounted weapon (class 15) or a passenger who is
-   not a gunner. An untracked prop must be a nonhostile player. */
+/* Return true if the actor can remember this prop.
+   A tracked prop qualifies unless its actor is a mounted weapon (class 15) or a passenger
+   who is not a gunner. An untracked prop must be a nonhostile player. */
 bool __fastcall prop_ref_can_be_remembered(s_prop_datum *datum);
 
 /* Return true if any tracking records were freed. First try actors asleep for over 15 seconds
@@ -112,12 +118,12 @@ bool __fastcall prop_ref_can_be_remembered(s_prop_datum *datum);
    then any sleeping actor. Do nothing until the next reclaim time passes. */
 bool __fastcall prop_tracking_reclaim_inactive();
 
-/* Before the clump spots an enemy, request line 0xd for a first notice or 0xf
-   for a prop the actor already knew about. */
+/* Request a line about a sound if the clump has yet to spot an enemy.
+   Use line 0xd for a first notice or 0xf for a prop the actor already knew about. */
 void __fastcall actor_announce_heard_prop(long prop_ref_index, long actor_index, bool is_first_notice);
 
-/* On entering memory, save a tracked prop's last position and start a 30-second timer.
-   Repeated calls leave the timer running. */
+/* Mark the prop as remembered. When a tracked prop first enters memory, save its last
+   position and start a 30-second timer. Repeated calls leave the timer running. */
 void __fastcall actor_remember_prop(long prop_ref_index);
 
 /* Returns true if the actor can test its own perception of the prop.
@@ -133,8 +139,9 @@ long __fastcall actor_find_known_prop(long actor_index, long object_index);
    to update perception in its clump may add it. Return NONE for the actor's own objects or on failure. */
 long __fastcall actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
-/* Call for a reference without a tracking record. Notice an unknown prop first, otherwise try
-   to allocate tracking at the requested priority. Return the tracking index or NONE. */
+/* Try to start tracking a prop and return its tracking index or NONE.
+   Supply a reference without a tracking record. Notice an unknown prop first.
+   For a known prop, try to allocate tracking at the requested priority. */
 long __fastcall prop_tracking_ensure(long actor_index, long prop_ref_index, short priority);
 
 /* Request an exit. If accepted, wait 15 seconds before reentry and reserve the seat
@@ -157,9 +164,11 @@ short __fastcall prop_rate_visibility(
 	long actor_index, long prop_ref_index, bool is_player, short perception_mode,
 	s_actor_perception_origin const *observer_sample, byte *prop_motion_bytes, long out_of_range);
 
-/* Only the current hazard changes whether the actor can dive. An attached hazard prevents a dive
-   and prompts line 0xae if the actor has a unit. Hostile or unassigned hazards other than units
-   and damaged vehicles use the character's dive chance. All other unattached hazards allow a dive. */
+/* Decide whether the actor can dive away from its current hazard.
+   Leave the decision unchanged for any other prop.
+   An attached hazard prevents a dive and prompts line 0xae if the actor has a unit.
+   Hostile or unassigned hazards other than units and damaged vehicles use the character's
+   dive chance. All other unattached hazards allow a dive. */
 void __fastcall actor_set_dive_eligibility(long actor_index, long prop_ref_index);
 
 /* Refreshes the state of a prop from its object, at most once per tick, and reports whether it did.
@@ -173,8 +182,9 @@ bool __fastcall prop_state_update_from_object(
    Always returns true. */
 bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short priority);
 
-/* End close approach. A hostile prop identifies the shooter. Otherwise the listener can
-   learn about the shooter's target. source_index is the firing actor or NONE. */
+/* Update what the listener knows about the shooter or the shooter's target and end close approach.
+   A hostile prop identifies the shooter. Otherwise the listener can learn about the shooter's target.
+   source_index is the firing actor or NONE. */
 void __fastcall actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long source_index);
 
 #endif

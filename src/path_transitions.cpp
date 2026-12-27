@@ -68,7 +68,7 @@ enum
 #define k_vertical_fallback_trace_distance 0.2f
 
 /* The character can use vault markers selected by bits 0 and 1, leap markers by bits 5 to 7 and climb
-   markers by bits 11 and 12. Only the low word of s_path_movement_properties::marker_flags is needed here.
+   markers by bits 11 and 12. Only the low word of s_character_movement_view::marker_flags is needed here.
    Bit 10 also allows a climb in path_collect_outgoing_links. */
 struct s_transition_character
 {
@@ -123,7 +123,7 @@ bool path_is_jump_feasible(short jump_type, point3f const *start, point3f const 
 	return result;
 }
 
-// The launch speed of a jump type (0 to 5), or 0 for any other type.
+// Returns the launch speed for jump types 0 to 5, or zero for any other type or missing AI globals.
 // @retail 0x26f290
 real path_get_jump_speed(short jump_type)
 {
@@ -136,8 +136,8 @@ real path_get_jump_speed(short jump_type)
 	return speed;
 }
 
-// Whether the height from start to end is within the range of a climb type that the settings allow. Only
-// types 1 and 2 (bits 11 and 12 of the marker flags) are tested; type 0 (bit 10) is masked out.
+// Returns true if the change in height from start to end is within the range of an allowed climb type.
+// Only types 1 and 2 (bits 11 and 12 of the marker flags) are tested. The mask excludes type 0 (bit 10).
 // @retail 0x26f2d0
 bool path_can_climb_height(point3f const *start, point3f const *end, s_path_settings const *settings)
 {
@@ -164,8 +164,8 @@ bool path_can_climb_height(point3f const *start, point3f const *end, s_path_sett
 	return result;
 }
 
-// Whether the height from start to end is within the range of a vault type that the settings allow (bits 0
-// and 1 of the marker flags).
+// Returns true if the end height minus the start height is within the range of an allowed vault type.
+// Bits 0 and 1 of the marker flags select the types to test.
 // @retail 0x26f360
 bool path_can_vault_height(point3f const *start, point3f const *end, s_path_settings const *settings)
 {
@@ -193,7 +193,7 @@ bool path_can_vault_height(point3f const *start, point3f const *end, s_path_sett
 	return result;
 }
 
-// Whether the marker's forward axis is within about 18 degrees of straight up.
+// Returns true if the marker's forward axis is within about 18 degrees of straight up.
 // @retail 0x26f8f0
 bool path_marker_is_upright(s_object_marker const *marker)
 {
@@ -268,9 +268,10 @@ static inline void point_along_vector(point3f const *point, vector3f const *vect
 	result->z = vector->k * t + point->z;
 }
 
-// The point of a marker's span nearest to a position. The span starts at the marker and runs along its up
-// axis for the length of its scale. The point keeps the margin from both ends if the span is longer than two
-// margins. Always returns true.
+// Writes the nearest allowed point on the marker's span to out and always returns true.
+// The span starts at the marker and runs along its up axis for the length of its scale.
+// A nonpositive scale gives the marker's position. The point keeps the margin from both ends
+// if the span is longer than twice the margin.
 // @retail 0x270130
 bool path_project_onto_marker(s_object_marker const *marker, point3f const *position, real margin, point3f *out)
 {

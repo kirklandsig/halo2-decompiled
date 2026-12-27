@@ -14,7 +14,7 @@ struct s_havok_collection_ray_body
 	s_havok_collection_ray_body const *parent;
 };
 
-// Combines the children's transformed boxes, each expanded by the tolerance, into one box.
+// Combine the children's transformed boxes into one box. Each child receives the requested tolerance.
 // An empty collection has both corners at the origin. The first child sets the initial box
 // and is queried again in the merge loop to match the original's code.
 // @retail 0x2fbcc0

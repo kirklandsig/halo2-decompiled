@@ -26,8 +26,10 @@ extern s_machine_type_definition g_object_type_machine;
    Does nothing without a physics component or bound transforms. */
 void __fastcall machine_keyframe_rigid_bodies(long machine_index, bool snap_immediately);
 
-/* Returns true for a recognized phantom function. Writes the active flag, speed ratio or activity level
-   as a real from 0 to 1 at value_address and a bool for whether it exceeds zero at positive_address.
+/* Returns true if the machine has a physics component and the key names a phantom function.
+   A phantom is a volume that tracks overlapping objects and can push them.
+   Writes the active flag, speed ratio or activity level as a real from 0 to 1 at value_address
+   and a bool for whether it exceeds zero at positive_address.
    An unknown key or absent physics component returns false and leaves both outputs untouched. */
 bool __stdcall machine_query_function_value(long object_index, long key, long value_address, long positive_address);
 

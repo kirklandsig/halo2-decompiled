@@ -40,8 +40,9 @@ PRIVATE __forceinline real actor_flight_clamp_value(real value, real minimum, re
 	return value;
 }
 
-// Turn strength starts at zero at the look-ahead distance and grows with the square root
-// of the fraction of that distance blocked by the obstacle.
+// Returns the turn angle for one ray and writes the strength of the push away from the obstacle.
+// The strength starts at zero at the look-ahead distance and grows with the square root
+// of the fraction of that distance blocked by the obstacle. The angle cannot exceed maximum_angle.
 PRIVATE __forceinline real actor_flight_compute_avoidance_angle(real hit_distance, real lookahead,
 	real maximum_angle, real *strength_out)
 {
@@ -57,7 +58,8 @@ PRIVATE __forceinline void actor_flight_rotate_direction(vector3f *direction, ve
 	rotate_direction(direction, axis, sine, cosine);
 }
 
-// Uses the object's vehicle settings to check clearance ahead and compute a push, speed scale and turn urgency.
+// Checks clearance ahead and returns true if the actor has room to continue or the lookahead is disabled.
+// The object's vehicle settings determine the push, speed scale and turn urgency.
 // Only uses_object_axes lets hits turn direction. Both modes give the push in object space.
 // Too little clearance returns false with no turn or push so actor_update_flight_movement can switch to hovering.
 // @retail 0x2922b0

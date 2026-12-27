@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* Finds objects: one by its index and type, all of some types one after another, the parents of one, and those
-   in a list of clusters. Also finds the point of an object's bodies closest to a place. */
+/* Finds objects by index, type, parent links or map cluster. Start at object_try_get for one object,
+   object_iterator_new for a walk over the object table or objects_find_in_clusters for a list of clusters.
+   object_get_controlling_parent follows links created by model variants. object_get_root follows all
+   parent links. object_find_surface_point finds the nearest point on an object's physics bodies. */
 
 #include "base_definitions.h"
 #include "object_datum.h"
@@ -107,8 +109,8 @@ s_object *object_advance_walk(s_object_table_cursor *iterator)
 
 __declspec(noinline) long object_get_controlling_parent(long object_index);
 
-// Climbs from an object to its parent as long as the object is one that the parent's model variant created,
-// and returns the object where that ends.
+// Returns the index of the first object in the parent chain that its parent's model variant did not create.
+// Starts with the object itself. Returns NONE if the chain runs out or the input is NONE.
 // @retail 0xbaf40
 long object_get_controlling_parent(long object_index)
 {
@@ -128,7 +130,8 @@ long object_get_controlling_parent(long object_index)
 
 __declspec(noinline) long object_get_root(long object_index);
 
-// Follow every parent link, including ordinary attachments. An unattached object is its own root.
+// Returns the index of the topmost parent, following ordinary attachments as well as links created by
+// model variants. An unattached object is its own root. NONE gives NONE.
 // @retail 0xbaf80
 long object_get_root(long object_index)
 {
@@ -156,7 +159,8 @@ void object_find_surface_point(long object_index, point3f const *origin, point3f
 	}
 }
 
-// Checks whether an object is another object or is attached somewhere below it.
+// Returns true if ancestor_index names object_index itself or any of its parents.
+// NONE never counts as an ancestor.
 // @retail 0xbafb0
 bool object_is_descendant_of(long ancestor_index, long object_index)
 {

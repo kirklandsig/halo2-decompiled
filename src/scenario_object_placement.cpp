@@ -250,7 +250,8 @@ s_scenario_palette_entry *scenario_get_placement_palette_entry(s_scenario_object
 }
 
 /* Translates the scenario's BSP policy into the object's policy. The default policy depends on placement
-   source and object type. Returns NONE for a policy or source outside the known ones. */
+   source and object type. Returns NONE for an unknown policy or for an unknown source under the default
+   policy. Explicit policies ignore the source. */
 // @retail 0xd5a70
 long object_placement_get_bsp_policy(s_scenario_object_placement const *record)
 {
@@ -335,7 +336,8 @@ bool object_placement_can_spawn_here(s_scenario_object_placement const *record, 
 }
 
 /* A trigger volume in which objects can cross between two BSPs. key holds the higher BSP index in its upper
-   half and the lower index in its lower half. Two binary searches select the range with a pair's key. */
+   half and the lower index in its lower half. Two binary searches select the references to test.
+   The reversed upper bound comparison can include other BSP pairs or leave the range empty. */
 struct s_bsp_transition_volume_reference
 {
 	long key;
@@ -354,8 +356,8 @@ bool __stdcall bsp_transition_reference_less_than_key(s_bsp_transition_volume_re
 	return reference->key < key;
 }
 
-/* The comparison for bsp_transition_upper_bound. Despite the reversed arguments, it also tests whether the
-   stored key is smaller. */
+/* Returns true if the stored key is smaller than the requested key. bsp_transition_upper_bound passes
+   the arguments in reverse order, but this comparison still tests the stored key against the requested key. */
 // @retail 0xd5370
 bool __stdcall bsp_transition_reference_less_than_key_reversed(long key, s_bsp_transition_volume_reference const *reference)
 {
@@ -631,9 +633,10 @@ void __stdcall object_placement_on_bsp_change(short bsp_index)
 	g_object_placement_globals->last_bsp_index = bsp_index;
 }
 
-// Builds the data for creating an object from its palette tag and the scenario's overrides.
+// Builds the object creation data from the palette tag and scenario overrides and returns true on success.
 // Returns false if creation is turned off or the placement has no usable palette entry or tag.
-// An entry with a missing tag still supplies the identifier, placement index and physics-at-rest flag.
+// If creation is enabled and the selected entry has no tag, the function still writes the identifier,
+// placement index and physics-at-rest flag.
 // @retail 0xd5060
 bool object_placement_build_from_scenario(s_scenario_block *palette, long type, long placement_index,
 	s_scenario_object_placement const *record, bool start_at_rest, s_object_placement_data *placement)

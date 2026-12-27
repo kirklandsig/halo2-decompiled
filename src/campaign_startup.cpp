@@ -14,9 +14,10 @@
 
 long player_slot_get_single_signed_in_slot(void);
 
-// In the campaign, records a non-NONE map in preferences and indexed profiles. A resume request
-// outside cooperative play tries to load the sole signed-in player's save. Without exactly one
-// signed-in player who has a stored profile, the loader receives NONE and loads nothing.
+// Records the campaign level and handles a request to resume a saved game.
+// A campaign map with an ID other than NONE goes into preferences and stored profiles.
+// Outside cooperative play, a resume request tries to load the sole signed-in player's save.
+// Without exactly one signed-in player who has a stored profile, the loader receives NONE and loads nothing.
 // @retail 0x18f0a0
 void __stdcall campaign_on_map_started(s_game_options const *options)
 {

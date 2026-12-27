@@ -42,7 +42,7 @@ long c_vehicle_type::get_entity_type()
 	return _simulation_entity_vehicle;
 }
 
-// Name shown for this entity type in simulation reports.
+// Returns the name that simulation reports use for a vehicle entity.
 // @retail 0xa09a0
 const char *c_vehicle_type::get_name()
 {

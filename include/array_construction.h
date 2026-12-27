@@ -5,7 +5,8 @@
 
 typedef void *(__fastcall *constructor_proc)(void *element);
 
-/* Advance by size bytes after each call. Ignore the return value. A zero count makes no calls. */
+/* Call constructor on each of count elements in order. Advance by size bytes after each call.
+   Ignore the constructor's return value. A zero count makes no calls. */
 void __stdcall vector_constructor_iterator(void *array, unsigned size, int count, constructor_proc constructor);
 
 #endif

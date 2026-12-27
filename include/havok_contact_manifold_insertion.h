@@ -8,10 +8,11 @@ struct s_havok_convex_contact_candidate;
 class c_havok_manifold_contact_owner;
 struct s_havok_contact_manifold_point;
 
-/* Among points whose normals differ by a vector shorter than 0.1, reuses the nearest ID if the
-   distance in body A's local space is strictly below the position tolerance. Otherwise asks for
-   a new ID. Rejection leaves the saved points alone.
-   A fifth accepted point triggers reduction back to four or fewer. */
+/* Updates a matching point in the manifold or asks the owner for a new ID.
+   Among points whose normals differ by a vector shorter than 0.1, the nearest keeps its ID
+   if the distance in body A's local space is strictly below the position tolerance.
+   Rejection leaves the saved points alone. A fifth accepted point triggers reduction
+   back to four or fewer. */
 void __cdecl havok_contact_manifold_insert(
 	void const *body_a, void const *body_b, void const *input, s_havok_convex_contact_candidate const *candidate,
 	c_havok_manifold_contact_owner *owner, s_havok_contact_manifold_point *points, int *count);

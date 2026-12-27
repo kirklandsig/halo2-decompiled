@@ -235,7 +235,7 @@ struct s_player_profile_settings
 	long voice_mask;
 	long voice_output;
 	byte appear_offline;
-	byte subtitles; /* Saved choices range from 0 to 2. */
+	byte subtitles; /* e_subtitle_setting in settings_menu_rows.h. 0 uses the default, 1 turns subtitles on and 2 turns them off. */
 	byte unknown152[k_saved_profile_size - 0x152];
 };
 CHECK_SIZE(s_player_profile_settings, k_saved_profile_size);
@@ -563,7 +563,8 @@ public:
 	c_ui_text_base();
 	virtual ~c_ui_text_base() {}
 
-	/* Both slots are pure virtual in the original table. */
+	/* Subclasses store the supplied string and return the address of their text buffer.
+	   Both slots are pure virtual in the original table. */
 	virtual void set_text(word *string) {}
 	virtual word *widget_get_text_buffer() { return 0; }
 
@@ -655,7 +656,8 @@ public:
 	virtual void focus_next_sibling();
 	virtual void focus_previous_sibling();
 
-	/* Passes unhandled input to the parent. */
+	/* Passes input to the parent and returns true if it handles the event.
+	   Without a parent, returns false. */
 	virtual bool handle_event(s_widget_event *event);
 
 	/* The channel lookup requires a screen. The slot lookup defaults to the shared window without one. */
@@ -675,7 +677,8 @@ public:
 		return user_interface_memory_allocate(size);
 	}
 
-	/* Only children allocated separately on the user interface heap need to be freed.
+	/* Clears the child list and recursively deletes the children of each widget in it.
+	   Only widgets allocated separately on the user interface heap are freed.
 	   Some children, such as a screen's title, are part of their parent. */
 	void delete_children();
 
@@ -861,8 +864,9 @@ public:
 	virtual void render(long screen_rect_address);
 	virtual long get_intro_delay();
 
-	/* A or Start runs the handlers. Up and Left go back, Down and Right go forward.
-	   Pass blocked directions and other input to the parent. */
+	/* Returns true for A, Start and unblocked directions, or the parent's result for other input.
+	   A or Start runs the handlers. Up and Left move focus back. Down and Right move it forward.
+	   Blocked directions go to the parent. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual c_ui_text_base *widget_get_text_buffer();
 
@@ -906,7 +910,8 @@ public:
 
 	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 
-	/* B and Back ask the window to go back. Pass other events to the parent. */
+	/* Returns true for B and Back after asking the window to go back.
+	   Other events go to the parent and give the parent's result. */
 	virtual bool handle_event(s_widget_event *event);
 
 	/* A screen under a tab bar must also be its selected tab to draw. */
@@ -949,7 +954,8 @@ public:
 	/* Accept a defined screen ID only before on_loaded. Return true if accepted. */
 	bool set_screen_id(long id);
 
-	/* A missing definition or an index outside either array gives 0. */
+	/* Returns the entry at index in the screen definition's value block at block_index.
+	   A missing definition or an index outside either array gives 0. */
 	long get_definition_value(long block_index, long index);
 
 	/* Set up the title and subtitle, then build the panes and shared widgets if the screen has a
@@ -1034,11 +1040,13 @@ public:
 	virtual void render(long screen_rect_address);
 	virtual long get_intro_delay();
 
-	/* Up and Down change the selection. A and Start activate the focused record
-	   unless another window is in front. */
+	/* Returns true for Up and Down and for A or Start when no window is in front.
+	   Up and Down change the selection. A and Start run the handlers for the focused row
+	   if there is one. They count as handled even without a focused row.
+	   Other events go to the parent and give its result. */
 	virtual bool handle_event(s_widget_event *event);
 
-	/* Passes focus to the first row and notifies the list's focus handlers. */
+	/* Passes focus to the first row and notifies the list's focus handlers if that row has a record. */
 	virtual void on_focus();
 
 	/* Attach the row widgets and give them the list's controller mask. The accessors supply
@@ -1292,11 +1300,14 @@ public:
 	   1 for rows before it and 2 for rows after it. */
 	virtual void update_tree();
 
-	/* The delay occupies the same offset as the screen's channel, so this accessor
+	/* Returns the row's opening delay in milliseconds.
+	   The delay occupies the same offset as the screen's channel, so this accessor
 	   shares its code with c_ui_screen::get_channel in the original. */
 	virtual long get_intro_delay() { return animation_delay_time; }
 
-	/* A or Start runs the row's handlers before passing the press to the list. */
+	/* Returns true for A or Start on a row in a list, regardless of the list's result.
+	   The row runs its own handlers before passing the press to the list.
+	   Other events go to the parent and give its result. */
 	virtual bool handle_event(s_widget_event *event);
 
 	/* Focus changes leave opening and closing animations alone. Otherwise the row plays
@@ -1353,12 +1364,14 @@ public:
 	/* Rebuilds the roster. The last pane can sort by team, matchmaking level or both. */
 	virtual void update_tree();
 
-	/* The original shares the row accessor with c_legalese_acceptance_list and the
+	/* Return the array of matchmaking rows and its count of sixteen.
+	   The original shares the row accessor with c_legalese_acceptance_list and the
 	   count with the other lists that have sixteen rows. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 
-	/* Player indices 0 through 15 identify players, 16 marks an open slot and NONE
+	/* Displays the player or slot named by the row's record.
+	   Player indices 0 through 15 identify players, 16 marks an open slot and NONE
 	   leaves the slot blank. */
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
@@ -1445,7 +1458,8 @@ void window_manager_remove_screen(c_ui_screen *screen);
 bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_item_text *table,
 	long text_index, long count);
 
-/* The direct children of a menu list are its row widgets. */
+/* Returns the widget as a list row without checking its type.
+   The caller must supply a row widget, such as a direct child of a menu list. */
 inline c_ui_list_entry *widget_item(c_ui_widget *widget)
 {
 	return (c_ui_list_entry *)widget;

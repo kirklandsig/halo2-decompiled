@@ -2,6 +2,8 @@
 /* The render queues hold visible parts of models and of the level, placed objects and other surfaces
    with their materials. Render modes that use a queue collect, sort and draw the records of their stage.
    Start at render_queue_add_visible_part for what goes into a queue and at render_mode_draw_queue for how it is drawn.
+   Transparent parts can also enter a separate queue sorted by type, plane and depth. Follow
+   visible_part_draw_transparent to see how their shader passes are drawn.
    A material's template has a group of shader passes for each level of detail (called pass here), in each group a list
    of passes for each stage (entry is the place in it), and for each shader pass its variants.
    The file also builds the camera for visibility searches, draws the water plane and requests textures ahead of use. */
@@ -95,7 +97,7 @@ CHECK_SIZE(s_water_shader_inputs, 0x78);
 
 extern s_water_shader_inputs g_water_shader_inputs;
 
-// Sets the ripple matrices and the vertex constants of the water plane.
+// Sets the water plane's ripple matrices and vertex constants and always returns true.
 // @retail 0x3bf00
 bool water_set_shader_constants(s_water_plane_view const *state)
 {
@@ -106,8 +108,9 @@ bool water_set_shader_constants(s_water_plane_view const *state)
 
 byte g_water_refraction_capture_checked;
 
-// Copies the screen to the texture through which the water shows what lies behind it, if the level has a water
-// plane. Only the first call after the capture flag is reset does so.
+// Captures the screen for water refraction and always returns true, even when it skips the copy.
+// Water uses this texture to show what lies behind it. Only the first call after the capture flag
+// is reset checks for a water plane and copies the screen if one exists.
 // @retail 0x3bea0
 bool water_capture_refraction(void)
 {
@@ -286,7 +289,8 @@ PRIVATE __forceinline s_shader_pass_program_view *material_get_pass_variants(lon
 // batches (placement_table.h). PLACEMENT_HANDLE_BATCH takes the number of the batch from the handle. The geometry of a
 // batch lies on a page that the geometry cache loads.
 
-// Fills the draw record of a batch of placed flat shapes. May wait for its geometry to load.
+// Builds a draw record for placed flat shapes and returns true if the batch has loaded geometry,
+// vertices and a usable vertex program. It may wait for the geometry to load.
 // The casts to void here and in the functions below are there to match the original's code.
 // @retail 0x4dfa0
 bool __stdcall placement_geometry_fill_record(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
@@ -319,8 +323,9 @@ bool __stdcall placement_geometry_fill_record(long tag, long context, long pass,
 	return false;
 }
 
-// Fills the draw record of a batch of placed models. May wait for the model and the batch to load.
-// They skip the offscreen stage.
+// Builds a draw record for placed models and returns true when the stage can draw the batch.
+// It skips the offscreen stage. Other stages require the model, the batch and the mesh vertex program.
+// It may wait for the model and the batch to load.
 // @retail 0x4de20
 bool __stdcall placement_model_fill_record(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
 {
@@ -404,8 +409,8 @@ static __forceinline s_shader_pass_program_view *material_get_pass_variants_by_r
 	return kept_definition->variants;
 }
 
-// Fills the draw record of a batch of placed quads. May wait for its geometry to load. The type chooses
-// the vertex program.
+// Builds a draw record for placed quads and returns true if the batch has loaded geometry, vertices
+// and the vertex program for its type. It may wait for the geometry to load.
 // @retail 0x4e0d0
 bool __stdcall placement_quads_fill_record(long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out)
 {
@@ -544,7 +549,8 @@ bool render_queue_stage_is_empty(long stage, s_record_sources const *sources)
 	return !result;
 }
 
-// Orders two draw records by shader block first, then by material, group and vertex program.
+// Returns true if the first record sorts after the second.
+// Compares shader block first, then material, group and vertex program.
 // @retail 0x3bb80
 bool __stdcall render_record_compare_shader(void const *a, void const *b, void const *context)
 {
@@ -569,7 +575,8 @@ bool __stdcall render_record_compare_shader(void const *a, void const *b, void c
 	return false;
 }
 
-// Orders two draw records by group, subkey, shader block, material, geometry and source index.
+// Returns true if the first record sorts after the second.
+// Compares group, subkey, shader block, material, geometry and source index in that order.
 // @retail 0x3bbd0
 bool __stdcall render_record_compare_group(void const *a, void const *b, void const *context)
 {
@@ -725,9 +732,9 @@ void render_mode_draw_queue(void)
 	g_render_queue_drawn_mode = NONE;
 }
 
-// Chooses the group of passes of a material for a size on the screen: the first whose limit the scaled size reaches,
-// or the last if it reaches none. _material_detail_always_best takes the first. Writes its number to out.
-// Always returns true, also for a material without groups.
+// Writes the chosen group of material passes to out and always returns true.
+// Takes the first group whose threshold the scaled size on the screen reaches, or the last if it
+// reaches none. _material_detail_always_best takes the first. With no groups, it writes -1.
 // @retail 0x1bf50
 bool material_choose_detail_pass(long level, long tag, real screen_size, long *out)
 {
@@ -1475,10 +1482,11 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 
 bool __stdcall geometry_draw_indexed(D3DPRIMITIVETYPE type, word const *indices, long count);
 
-// Draws the level's first water plane if rendering is enabled and the plane has a nonzero mesh angle, can be seen and
-// has its geometry. Requests its textures even if one of the last two fails. The flags of the shader ask for the screen
-// copy and the sky reflection. If no other water is queued, the clearing of alpha is left to this draw.
-// Always returns true, even when nothing draws.
+// Tries to draw the level's first water plane and always returns true, even when nothing draws.
+// With rendering enabled and a nonzero mesh angle, it requests the material's textures even if the
+// plane is out of sight or its geometry is unavailable. Drawing requires visibility, geometry and a
+// material. The shader flags request the screen copy and sky reflection. If no other water is queued,
+// the caller sets clear so this draw clears alpha.
 // @retail 0x3c3c0
 bool __stdcall water_render(bool render, bool clear)
 {
@@ -1582,8 +1590,9 @@ s_water_shader_inputs g_water_shader_inputs;
 struct s_render_transform_record;
 struct s_light_transfer_definition;
 
-/* The light directions that go with the colors of lightmap_get_vertex_color_stream, four bytes for each vertex.
-   Moves the shared stream's offsets to the first vertex. */
+/* Returns the shared stream of light directions for these vertices, or NULL if the resource has none.
+   Each direction takes four bytes and goes with a color from lightmap_get_vertex_color_stream.
+   Moves both offsets of the shared stream to the first vertex. */
 PRIVATE inline s_geometry_stream *lightmap_get_vertex_direction_stream(s_level_lightmap *lightmap, long index, bool is_instance, long section_index)
 {
 	s_geometry_stream *result = NULL;

@@ -1,4 +1,4 @@
-/* Gravity, air and water properties and the time until characters can stick to the ground again. */
+/* Gravity, air and water properties and the game tick when characters can stick to the ground again. */
 
 #ifndef PHYSICS_GLOBALS_H
 #define PHYSICS_GLOBALS_H

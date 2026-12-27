@@ -705,7 +705,7 @@ void c_game_engine_request_boot_player_event::encode(long data_size, void const 
 	stream_write_checked(stream, request->requesting_player, k_event_player_bits);
 }
 
-// Reads both slots. apply checks that they are occupied.
+// Reads both player slots and always returns true. apply checks that the slots are occupied.
 // @retail 0xa5820
 bool c_game_engine_request_boot_player_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -897,7 +897,7 @@ void c_projectile_attached_event::encode(long data_size, void const *payload, s_
 	bitstream_write_buffer(stream, event->location.bytes, k_world_location_bits);
 }
 
-// Reads where a projectile sticks. The node is NONE if none was sent.
+// Reads where a projectile sticks and always returns true. The node is NONE if none was sent.
 // @retail 0xa14d0
 bool c_projectile_attached_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -963,9 +963,10 @@ static bool event_group_has_responses(long group)
 }
 #endif
 
-// Reads the fields of s_event in their order. A bit of 1 stands for a player or team that is NONE. For the
-// count one such bit stands for 0 and a second one for 1. The territory number, sent plus one, comes only
-// with type 9 (Territories).
+// Reads a game event and returns true in GAME_BUILD only if the game has responses for its group.
+// The console decoder always returns true. The fields follow their order in s_event.
+// A bit of 1 stands for a player or team that is NONE. For the count one such bit stands for 0
+// and a second one for 1. The territory number, sent plus one, comes only with type 9 (Territories).
 // @retail 0xa5570
 bool c_game_engine_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1008,7 +1009,8 @@ bool c_game_engine_event::decode(long data_size, void *payload, s_bitstream *str
 /* the material index that means no surface */
 extern short g_surface_material_none;
 
-// Reads a projectile detonation event. Without a material effect the material is none and the normal points up.
+// Reads a projectile detonation event and always returns true. apply checks the projectile definition.
+// Without a material effect the material is none and the normal points up.
 // @retail 0xa1700
 bool c_projectile_effect_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -1053,8 +1055,8 @@ bool c_projectile_effect_event::apply(long entity_count, long const *entities, l
 	return true;
 }
 
-/* Gives the full index, with the salt, of the player at an absolute index, which is a slot without its salt. The result
-   is false when the index is out of range or no player is there. */
+/* Returns true if the slot is occupied and writes the player's full index, including its salt, to player_index.
+   The input is an absolute index, a slot without its salt. Returns false for an empty or out-of-range slot. */
 static inline bool event_absolute_player_to_datum_index(long index, long *player_index)
 {
 	if (index == NONE || index < 0 || index >= g_player_records->high_water_index)
@@ -1079,8 +1081,9 @@ static inline s_player_datum *event_used_datum_at(s_record_pool *pool, long inde
 	return result;
 }
 
-// Asks the game to remove a player's machine if both that player and the one who requests it are still in their slots.
-// Returns true if the call was made. Only the session host can boot the machine.
+// Returns true if it asks the game to remove the machine of the player now in the specified slot.
+// Both slots must be occupied. The request carries no salts to identify their original occupants.
+// Only the session host can boot the machine.
 // @retail 0xa5850
 bool c_game_engine_request_boot_player_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1242,7 +1245,8 @@ bool c_weapon_fire_event::decode(long data_size, void *payload, s_bitstream *str
 	return result;
 }
 
-// Requests a reload for both hands of a living unit. It calls the sender even if a request fails.
+// Returns true if it issues reload requests for both hands of a living unit.
+// It ignores the results of both requests and calls the sender even if a request fails.
 // The host or the controlling client can forward the event.
 // @retail 0xa2e90
 bool c_weapon_reload_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
@@ -1286,8 +1290,10 @@ bool c_device_touch_event::apply(long entity_count, long const *entities, long d
 	return false;
 }
 
-// Attaches an unparented projectile to the second entity or to the world if it has no object.
+// Returns true if it calls projectile_attach_at_impact for an unparented projectile.
+// The projectile attaches to the second entity's object or to the world if there is no such object.
 // The node flag must agree with the presence of a node index. This test does not check the target.
+// GAME_BUILD also checks that a target object has the specified node.
 // @retail 0xa1520
 bool c_projectile_attached_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1342,7 +1348,8 @@ bool c_weapon_put_away_event::apply(long entity_count, long const *entities, lon
 	return false;
 }
 
-// Makes a living unit drop the weapon in one hand, with the same test as for putting it away. Always returns false.
+// Requests that a living unit drop the weapon in one hand, with the same test as for putting it away.
+// Ignores the result of the request and always returns false.
 // @retail 0xa30b0
 bool c_weapon_drop_event::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1366,7 +1373,8 @@ bool c_weapon_drop_event::apply(long entity_count, long const *entities, long da
 	return false;
 }
 
-// Requests a pickup for a living unit if the weapon is uncarried and does not ignore the unit.
+// Returns true if unit_request_dispatch accepts the weapon pickup request.
+// The unit must be alive. The weapon must be uncarried and must not ignore the unit.
 // The weapon set revision and both hand slots must match the event, and
 // unit_get_weapon_pickup_options must still allow the requested mode.
 // @retail 0xa3420

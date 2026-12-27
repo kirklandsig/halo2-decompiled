@@ -17,7 +17,8 @@ PRIVATE __forceinline bool network_session_is_led_locally(const c_network_game_s
 	return is_leader;
 }
 
-// Leadership here always refers to the party, even while a match is in progress.
+// Returns true if the session manager is running and this machine leads a live party.
+// The test uses the party even while a match is in progress.
 // @retail 0x592f0
 bool network_session_manager_is_leader(void)
 {
@@ -27,7 +28,8 @@ bool network_session_manager_is_leader(void)
 	return result;
 }
 
-// The returned block belongs to the session. The optional outputs give the local and host indices.
+// Returns the session's membership block. The block belongs to the session.
+// The optional outputs give the member indices of this machine and the host.
 // @retail 0x5a680
 s_network_session_membership *network_session_get_membership_block(c_network_game_session *session,
 	long *local_member_index, long *host_member_index)

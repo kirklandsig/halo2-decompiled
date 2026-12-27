@@ -126,7 +126,8 @@ void player_name_update_target_fade(long player_index)
 }
 
 // Sets the activity shown on a player's marker or queues it behind the current one, except on distributed clients.
-// A third distinct activity replaces the queued one, which takes over immediately unless a hit is showing.
+// If a third distinct activity comes, the queued one is shown at once, unless a hit is showing, and the third one is
+// queued in its place.
 // Repeating the current activity refreshes its timer unless a hit is waiting behind it.
 // @retail 0x1628f0
 void player_marker_set_activity(long player_index, char state)

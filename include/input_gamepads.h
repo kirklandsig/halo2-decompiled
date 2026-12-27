@@ -115,11 +115,12 @@ CHECK_OFFSET(s_input_globals, suppressed_gamepad_state, 0x154);
 
 extern s_input_globals g_input_globals;
 
-/* gamepad_index selects a port from 0 to 3. Returns its last successful sample, a blank sample
-   while input is suppressed, or NULL if disconnected. */
+/* Returns the port's last successful sample, a blank sample while input is suppressed,
+   or NULL if disconnected. gamepad_index selects a port from 0 to 3. */
 s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_index);
 
-/* The same, put in line where the original has it so. */
+/* Returns the port's last successful sample, a blank sample while input is suppressed,
+   or NULL if disconnected. The function is inline where the original has it inline. */
 __forceinline s_input_state *input_current_buttons_and_sticks_inlined(short slot)
 {
 	s_input_state *result = NULL;
@@ -133,8 +134,8 @@ __forceinline s_input_state *input_current_buttons_and_sticks_inlined(short slot
 	return result;
 }
 
-/* Sets up gamepads and headsets, marks the utility drive mounted and takes the first sample.
-   Returns the initialized flag. */
+/* Sets up gamepads and headsets and returns true if input is initialized.
+   It marks the utility drive mounted and takes the first sample. */
 bool __fastcall input_open_devices(void);
 
 /* Closes all open gamepads and clears their handles. */
@@ -144,8 +145,8 @@ void __fastcall input_close_all(void);
    12 through 15 to input_on_gamepad_change. Memory unit changes only update their timestamp. */
 void __fastcall input_update_device_changes(void);
 
-/* Once initialized, clears input suppression, checks device changes, reads pads and sends rumble.
-   Each update adds at most 100 ms to button hold times. */
+/* Clears input suppression, checks device changes, reads pads and sends rumble.
+   It does nothing before initialization. Each update adds at most 100 ms to button hold times. */
 void __fastcall input_update_all(void);
 
 /* Returns the port's e_gamepad_type, or _gamepad_type_none for an absent or unrecognized pad. */

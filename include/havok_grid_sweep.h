@@ -97,7 +97,9 @@ public:
 	s_havok_tree_cast_input const *input;
 
 	float cell_scale() const { return world_units_per_grid_unit; }
-	/* Despite its const, the segment is clipped and rescaled in place. The caller passes a copy that it can lose. */
+	/* Walk the cells along the segment and test eligible leaves against the moving shape.
+	   The walk clips and rescales the segment in place despite its const declaration.
+	   The caller must pass a copy it can discard. */
 	void havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_segment const *segment);
 };
 

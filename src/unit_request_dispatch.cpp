@@ -14,7 +14,8 @@
 	{ (t_unit_request_proc)(perform), (t_unit_request_update_proc)(update), (t_unit_request_end_proc)(finished), \
 	(t_unit_request_end_proc)(interrupted) }
 
-// Only a completed ejection forces the rider out. An interruption leaves the rider in the seat.
+// Leave the rider in the seat when an ejection is interrupted.
+// Only a completed ejection forces the rider out.
 static void __stdcall unit_request_ignore(long unit_index, long type)
 {
 }

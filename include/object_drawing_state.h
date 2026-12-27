@@ -1,5 +1,6 @@
-/* The renderer keeps an object's light samples and shader inputs in the drawing cache. Each player's
-   view remembers its own detail level and model permutations. */
+/* The renderer keeps an object's light samples and shader inputs in the drawing cache.
+   Each player's view remembers its own detail level and which version of each model region
+   to draw. These choices are the model permutations. */
 
 #ifndef OBJECT_DRAWING_STATE_H
 #define OBJECT_DRAWING_STATE_H

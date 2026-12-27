@@ -1,4 +1,5 @@
-/* Melee lunges, and the motion and support of fallen bipeds. */
+/* Melee lunges, and the motion and support of fallen bipeds. A fallen biped moves as a single sphere until
+   its ragdoll starts, a body of jointed parts. Its support is the ground or the platform under it. */
 
 #ifndef BIPED_LUNGE_AND_RAGDOLL_H
 #define BIPED_LUNGE_AND_RAGDOLL_H
@@ -21,7 +22,8 @@ struct s_biped_ragdoll_state
 	byte contact_ticks; /* Contact can continue across a change of support. */
 	byte slow_ticks;
 	byte fast_ticks;
-	byte settled_ticks; /* Excess speed pauses this count. Losing support resets it. */
+	byte settled_ticks; /* Excess speed pauses this count. It resets if there are no contacts, a contact with
+	                       another moving body besides the carrier, or no main body. */
 	bool is_on_static_ground;
 	bool has_surface_velocity;
 	byte sphere_shape_index; /* Zero for the small shape. Expansion selects the last clear sphere. */
@@ -45,7 +47,8 @@ CHECK_OFFSET(s_biped_ragdoll_state, hit_node_index, 0x64);
 CHECK_OFFSET(s_biped_ragdoll_state, hit_direction, 0x68);
 CHECK_SIZE(s_biped_ragdoll_state, 0x74);
 
-/* Clears the target, timing and braking state on entering a lunge. */
+/* Clears the state of a biped that enters lunge mode, including the distance limit and the fast setting.
+   bipeds.cpp sets those two afterward. */
 void __fastcall biped_lunge_reset(s_biped_lunge_state *state);
 
 /* Rotates vector in place about a unit axis by the angle given as sine and cosine. */
@@ -56,9 +59,8 @@ void __fastcall rotate_direction(vector3f *vector, const vector3f *axis, real si
 void __fastcall biped_ragdoll_align_to_ground(
 	vector3f *forward, vector3f *up, s_biped_movement_input *input);
 
-/* Subtract the supporting platform's velocity from both the biped's and the target's velocities.
-   Limit the target's relative speed to 2.5 units per second, step the lunge and add the platform's
-   velocity back to the result. */
+/* Computes the biped's velocity for one tick of a lunge and asks for the end of lunge mode when it is over.
+   On a moving platform the lunge is relative to it. The target's speed counts only up to 2.5 units per second. */
 void __fastcall biped_lunge_update_velocity(s_biped_movement_input *input, s_biped_lunge_state *state, s_biped_physics_move *output);
 
 /* Sets the movement animation direction in s_biped_physics_move to forward if the input has a lunge
@@ -66,21 +68,24 @@ void __fastcall biped_lunge_update_velocity(s_biped_movement_input *input, s_bip
    For a melee target the distance is the horizontal gap between the nearest points on the bodies. */
 void __fastcall biped_lunge_set_step_direction(s_biped_movement_input *input, s_biped_physics_move *output);
 
-/* Called when a biped enters the mode of a fallen body. The ground normal starts as straight up. */
+/* Clears the state of a biped that enters fallen-body mode: the contact history, the platform attachment and
+   the saved hit. Selecting the mode again clears them too. The ground normal starts as straight up. */
 void __fastcall biped_ragdoll_reset(s_biped_ragdoll_state *state);
 
-/* Rises from 0 to 1 in the 1.25 seconds after the ragdoll started. biped_ragdoll_scale_joints widens the
-   joint limits by what is left. Returns 1 if no ragdoll has started. */
+/* Returns how far the ragdoll has settled. The fraction rises from 0 to 1 in the 1.25 seconds after the start.
+   biped_ragdoll_scale_joints widens the joint limits by what is left. Returns 1 if no ragdoll has started. */
 real __fastcall biped_ragdoll_get_settle_fraction(void *ragdoll);
 
-/* Falls from 1 to 0 in the first 0.15 seconds. Returns 0 before activation. */
+/* Returns the weight of the offset that places the animation nodes below the physics bodies as the ragdoll
+   starts. It falls from 1 to 0 in the first 0.15 seconds. Returns 0 if no ragdoll has started. */
 real __fastcall biped_ragdoll_node_offset_weight(void *ragdoll);
 
-/* Requires static ground with no surface velocity. The biped must be grounded and slow or have
-   settled for more than 0.2 seconds. */
+/* Tells whether the fallen biped lies still enough for its ragdoll to start. That takes static ground with no
+   surface velocity. The biped must be grounded and slow or have settled for more than 0.2 seconds. */
 bool __fastcall biped_ragdoll_can_start(void *ragdoll);
 
-/* Writes both outputs only for a hit within the last 0.1 seconds. Otherwise returns false. */
+/* Tells whether the fatal hit came within the last 0.1 seconds. Only then writes its direction and the node
+   it struck. */
 bool __fastcall biped_ragdoll_has_recent_hit(void *ragdoll, vector3f *direction, long *node_index);
 
 /* Releases a fallen biped from its platform. If its body left the physics world for the ride, it returns

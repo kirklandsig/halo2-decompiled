@@ -62,9 +62,10 @@ void __fastcall camera_observer_step_state(long user_index);
 /* True if all three coordinates are finite and in the range -50000 to 50000 inclusive. */
 bool __fastcall point3f_is_in_world_bounds(point3f const *point);
 
-/* Leaves a command that sets no view alone. Otherwise repairs the axes and velocity and limits
-   position, offset, distance and field of view. If the command still fails validation, resets it
-   to the default axes and field of view with no view requested. */
+/* Repairs an invalid camera command. Leaves a command that sets no view alone.
+   Otherwise repairs the axes and velocity and limits position, offset, distance and field of view.
+   If the command still fails validation, resets it to the default axes and field of view
+   with no view requested. */
 void __fastcall camera_command_make_valid(s_observer_command *command);
 
 /* Tests whether any assigned local camera is strictly inside the radius in world units.
@@ -88,11 +89,13 @@ void __stdcall visibility_find_clusters_through_portals(
 	long camera_count, s_planar_camera const *cameras, long cluster_index,
 	s_visible_cluster_collection *collection);
 
-/* On a hit, returns true and writes the fraction of the segment clear before impact. A miss leaves
-   fraction alone. The narrow test excludes fog planes. */
+/* Returns true if an obstruction blocks the camera's path from start to end.
+   A hit writes the fraction of the segment clear before impact. A miss leaves fraction unchanged.
+   The narrow test excludes fog planes. */
 bool __fastcall camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool narrow);
 
-/* Limits the channels, applies any object matrix and backs away from the target as far as walls
+/* Builds the local player's view from the blended camera channels.
+   Limits the channels, applies any object matrix and backs away from the target as far as walls
    allow unless the command ignores them. Predicts nearby resources when the view changes clusters. */
 void __stdcall camera_observer_build_view(long user_index);
 

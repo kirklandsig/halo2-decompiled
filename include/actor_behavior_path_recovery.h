@@ -1,5 +1,6 @@
-/* After repeated searches find no way out, the actor tries a short move toward the nearest clearly
-   visible prop it tracks, then tries up to eight headings from front to back. */
+/* Path recovery helps an actor whose searches repeatedly find no way out.
+   It tries a short move toward the nearest clearly visible object it tracks (a prop),
+   then tries up to eight headings from front to back. */
 
 #ifndef ACTOR_BEHAVIOR_PATH_RECOVERY_H
 #define ACTOR_BEHAVIOR_PATH_RECOVERY_H

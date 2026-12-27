@@ -456,7 +456,9 @@ void __stdcall unit_adjust_root_matrix(long unit_index, transform4x3f *matrix)
 	}
 }
 
-/* The same as matrix4x3_unapply_point. Written this way to match the original's code. */
+/* Converts a world point to the matrix's local coordinates and returns out. A zero scale gives
+   the origin. This is the same operation as matrix4x3_unapply_point. Written this way to match
+   the original's code. */
 PRIVATE inline point3f *transform_point_to_local_space(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	if (matrix->scale != 0.0f)
@@ -768,7 +770,8 @@ void unit_animation_lower_weapon(long unit_index, real seconds)
 	}
 }
 
-// Tells whether the slot's fade runs, or last ran, up or down. A completed fade still records its direction.
+// Returns true if the fade runs or last ran in the direction specified by counts_up.
+// A completed fade still records its direction. A disabled fade returns false for either direction.
 PRIVATE __forceinline bool animation_slot_last_faded_toward(s_unit_animation_slot const *slot, bool counts_up)
 {
 	return slot->duration_ticks && (slot->blend_flags & k_animation_blend_counts_up_flag) == counts_up;
@@ -1073,9 +1076,10 @@ void unit_animation_restore_model_graph(long unit_index)
 	}
 }
 
-// Changes the unit's base animation and updates the overlays for a new mode or set. Without a transition,
-// the same set keeps its progress and a mirrored set starts at one minus that fraction.
-// Passing _string_id_current for both mode and set succeeds without changing weapons.
+// Requests a base animation and returns true if the request succeeds. The flags can allow the names
+// alone to count as success. A new mode or set updates the overlays. Without a transition, the same
+// set keeps its progress and a mirrored set starts at one minus that fraction.
+// Passing _string_id_current for both mode and set succeeds without starting a clip or changing weapons.
 // @retail 0x10f430
 bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend,
 	bool force, long flags)
@@ -1217,7 +1221,7 @@ bool __stdcall unit_animation_play_name(long unit_index, long name, real blend, 
 	return false;
 }
 
-// Changes the mode and set of the unit's base animation and keeps its weapon.
+// Requests a base mode and set with the current weapon and returns true if unit_animation_base_change succeeds.
 // @retail 0x10f5c0
 bool unit_animation_set_mode(long unit_index, real blend, long flags, long mode, long set)
 {
@@ -1305,9 +1309,9 @@ bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_cl
 	return result;
 }
 
-// Plays a scripted animation from the requested graph as an action overlay or base animation,
-// according to the clip type. Only a base animation can hold the final pose.
-// A failed graph change can end the previous scripted animation.
+// Returns true if the requested scripted clip starts. Its type selects an action overlay or a base
+// animation. Only a base animation can hold the final pose. A failed graph change can end the
+// previous scripted animation.
 // @retail 0x1101e0
 bool unit_animation_play_from_graph(long animation_graph_index, long unit_index, long animation_name, bool loop, bool hold_last_pose)
 {
@@ -1534,10 +1538,10 @@ bool unit_animation_can_hold_weapon(long unit_index)
 	return result;
 }
 
-// Tells whether a new action must wait. A change of seat always blocks it, and so do the sets of the base
-// animation that are listed first. A listed action overlay then has the last word. Only a player can get past
-// a listed set early: past the first group in each switch at event 4 of the base animation, and past the
-// second group with a first weapon in hand and no time left on the state timer of either weapon.
+// Returns true if a new action must wait. A change of seat blocks it initially. Otherwise the base
+// set decides. A listed action overlay can override either decision. Only a player can interrupt a
+// listed set early. The first group in each switch allows it at event 4 of the base animation.
+// The second requires a primary weapon in hand and no time left on either weapon's state timer.
 // @retail 0x110ab0
 bool __stdcall unit_animation_blocks_new_action(long unit_index)
 {
@@ -1893,7 +1897,8 @@ PRIVATE __forceinline void unit_aim_fade_set_active(s_unit_animation_slot *slot,
 	animation_blend_counter_set((s_blend_counter *)slot, active, active ? k_action_blend_seconds : k_animation_half_blend_seconds);
 }
 
-/* whether an aiming pose changes anything: at full weight and with both angles at 0 it does not */
+/* Returns true if the aiming pose needs sampling. Skip it when both angles count as zero
+   and its weight is at least 0.9999. */
 PRIVATE __forceinline bool aim_pose_has_effect(real weight, bool centered)
 {
 	return weight < k_full_aim_weight || !centered;
@@ -2211,8 +2216,9 @@ bool unit_dialogue_request_entry(short entry_index, short fallback_index, long u
 	return unit_dialogue_submit_fallback_then_entry(fallback_index, entry_index, unit_index, priority, context);
 }
 
-// Selects an injury or death cry for the unit and queues it if allowed. Death cries bypass the injury
-// timers. A severe flinch that queues a line blocks further injury cries for two seconds.
+// Selects an injury or death cry and returns true if the unit accepts it for playback.
+// Death cries bypass the injury timers. A severe flinch that queues a line blocks further
+// injury cries for two seconds.
 // @retail 0x1147e0
 bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real recent_body_damage,
 	real recent_shield_damage, long definition_index, bool was_lethal)
@@ -2521,10 +2527,11 @@ static inline bool animation_channel_running(c_animation_channel const *channel)
 	return (channel->flags & k_channel_plays_flag) && !(channel->status_flags & (k_channel_is_paused_flag | k_channel_has_ended_flag));
 }
 
-// Advances the unit's animations by one tick: changes to the requested mode and set if the current ones allow
-// it, then moves on the base animation, the overlays and the layers. animation_request is described in the
-// header (k_animation_request_words). Returns true while any of them runs. The end of a death on the ground can
-// delete the unit.
+// Advances the unit's animations one tick and returns true if a channel, fade or layer reports activity.
+// Advances the fades and reads the request, then advances the base animation and handles its events.
+// The action that ends can choose what plays next. After trying the change, advances the overlays,
+// sound layer and channel blend. The header describes animation_request at k_animation_request_words.
+// The end of a death on the ground can delete the unit.
 // @retail 0x111650
 bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_request)
 {
@@ -2867,10 +2874,10 @@ static inline real channel_position_seconds(c_animation_channel const *channel)
 	return elapsed;
 }
 
-// Plays a flinch or death animation in response to a hit. An indexed animation has a clip for each side the hit
-// can come from and for each variant. Only such a clip reports a side and variant, and a change of the base set
-// alone also counts as success. Whatever plays on the flinch channel, a light flinch or a death that falls back
-// to it, waits until a hit reaction there has passed the light flinch interrupt time.
+// Returns true if a hit starts an indexed flinch or death clip or changes the base set alone.
+// An indexed animation has clips for the different sides of a hit and their variants. Only an indexed
+// clip reports a side and variant. A light flinch or a death that falls back to the flinch channel
+// returns false if the reaction there has not passed the light flinch interrupt time.
 // @retail 0x10ff40
 bool unit_animation_play_hit_reaction(long unit_index, long type, short side, short variant,
 	bool *played_indexed_animation, short *side_out, short *variant_out)

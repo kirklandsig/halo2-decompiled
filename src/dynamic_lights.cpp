@@ -246,8 +246,8 @@ void light_shape_from_placement(s_light_placement const *placement, s_light_sett
 	}
 }
 
-// The object function for the scripted light switch. It takes one second to go from 0 to 1 or back,
-// following the cosine transition curve.
+// Returns the scripted light switch's value for object functions, from 0 for off to 1 for on.
+// A change in either direction takes one second and follows the cosine transition curve.
 // @retail 0xc18e0
 real light_switch_get_fraction()
 {
@@ -430,8 +430,9 @@ static inline real light_segment_normalize_direction(vector3f *v)
 	return 0.f;
 }
 
-/* Steps along the segment from start to end until a point lies in a cluster of the level, and gets that point
-   and its distance from start. The steps double from 0.001 up to 0.1. */
+/* Returns true if a sample along the segment lies in a cluster of the level.
+   Writes the first such point to out and its distance from start to distance.
+   The search starts at start and stops before end. The steps double from 0.001 up to 0.1. */
 // @retail 0xc0840
 bool segment_find_first_point_in_map(point3f const *start, point3f const *end, point3f *out, real *distance)
 {
@@ -535,7 +536,7 @@ static inline real light_direction_dot_product(vector3f const *a, vector3f const
 	return a->k * b->k + a->j * b->j + a->i * b->i;
 }
 
-/* The cross product of first and second. The parameters are in the other order. */
+/* Writes the cross product of first and second to result. The parameters come in the opposite order. */
 static inline void light_shape_compute_right(vector3f const *second, vector3f const *first, vector3f *result)
 {
 	real k = first->i * second->j - first->j * second->i;
@@ -628,8 +629,9 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 
 #define k_engine_at_least_seven_players_bit 1
 
-/* With respect_engine set, reject lights in multiplayer games that started with at least seven
-   players. light_prepare_for_render skips this test for lights marked always enabled. */
+/* Returns true if the game permits dynamic lights or respect_engine is false.
+   With respect_engine set, multiplayer games that started with at least seven players suppress lights.
+   light_prepare_for_render skips this test for lights marked always enabled. */
 bool lights_engine_enabled(bool respect_engine)
 {
 	bool enabled = true;
@@ -677,8 +679,9 @@ bool light_prepare_for_render(long light_index, s_light_shape *shape, bool respe
 // The far distance of a shape that is a local, by its offset to match the original's code
 #define LIGHT_SHAPE_FAR_DISTANCE(shape) (*(real const *)((byte const *)&(shape) + (long)offsetof(s_light_shape, cone.far_distance)))
 
-// Gets four corners at the light and four at its far distance, for the sphere of the distance fades. They take no
-// account of the near distance and of the scale of the radius.
+// Returns true if the light can be prepared for drawing and writes eight corners for its distance fade sphere.
+// The first four are at the light and the last four are at its far distance.
+// The corners ignore the near distance and the radius scale. On failure, corners stays untouched.
 // @retail 0xc35a0
 bool light_get_volume_corners(long light_index, point3f *corners)
 {

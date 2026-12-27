@@ -14,8 +14,9 @@ extern char const g_matchmaking_hopper_cache_filename[];
 extern char const g_matchmaking_hopper_descriptions_path_literal[];
 extern wchar_t const g_matchmaking_hopper_download_filename[];
 
-/* Examines at most *capacity results. Sets *capacity to the count with exactly seven readable properties,
-   zero on failure. A rejected result can leave its key, ID, address and slot counts in the first unused slot. */
+/* Copies matching sessions into output and sets *capacity to the number copied, or zero on failure.
+   Examines at most the first *capacity results and accepts only those with exactly seven readable properties.
+   A rejected result can leave its key, ID, address and slot counts in the first unused slot. */
 void __fastcall online_match_search_get_results(long task_index, s_online_match_session_info *output, word *capacity);
 
 /* Starts a search for up to k_maximum_match_search_results games. Returns its task index or NONE.

@@ -24,7 +24,8 @@
 #include "view_projection_and_weather.h"
 #include "unit_animation_control.h"
 
-// Finds a clear grenade trajectory from the actor's head and saves the target, launch direction and speed.
+// Return true if the actor finds a clear grenade trajectory from its head and saves the throw.
+// Save the target, launch direction and speed and start a one-second attempt timer.
 // The collision test covers the first 90 percent of flight.
 // @retail 0x1ffa30
 bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_point, long actor_index, long prop_ref_index,
@@ -75,7 +76,8 @@ CHECK_OFFSET(s_animation_state, graph_tag_index, 0x68);
 CHECK_OFFSET(s_animation_state, stored_names.mode, 0x70);
 CHECK_OFFSET(s_animation_state, stored_names.weapon_type, 0x78);
 
-/* Forced inline to match the original's code. It returns NULL at the end or while AI is inactive. */
+/* Advances to the next clump, a group of nearby actors on the same team. Returns NULL at the end
+   or while AI is inactive. Forced inline to match the original's code. */
 PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterator)
 {
 	s_clump *clump = NULL;
@@ -106,9 +108,10 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 	return clump;
 }
 
-// Counts enemies inside enemy_radius and checks for nonhostile units inside the larger radius, including
-// the actor itself. Only clumps centered less than 6 units beyond that range qualify. If team 1 is not
-// an enemy, any player unit inside the larger radius also counts as a friend.
+// Return true if a nonhostile unit, including the actor itself, is inside the larger of the two radii.
+// Count enemies inside enemy_radius if the caller requests a count.
+// Only clumps centered less than 6 units beyond the larger radius qualify.
+// If the player team is not an enemy, any player unit inside that radius also counts as a friend.
 // @retail 0x255d60
 bool actor_has_friend_near_point(
 	long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count)
@@ -201,7 +204,8 @@ bool actor_has_friend_near_point(
 	return is_friend_near;
 }
 
-// Plan a throw only if the actor has a clump and a throw animation and the blast area is safe.
+// Return true if the actor saves a throw at the target point and starts the one-second attempt timer.
+// The actor needs a clump, a throw animation, a valid target, a safe blast area and a clear trajectory.
 // @retail 0x255b10
 bool actor_plan_grenade_throw(
 	long actor_index, s_path_node_position const *target_point, long prop_ref_index, bool tracks_target)
@@ -258,7 +262,8 @@ bool actor_plan_grenade_throw(
 	return result;
 }
 
-// Recheck the saved throw before requesting it. A successful plan renews the one-second attempt timer.
+// Return true if the saved throw passes a new check and its one-second attempt timer starts again.
+// The caller can then request the throw.
 // @retail 0x255ce0
 bool actor_refresh_grenade_throw(long actor_index)
 {

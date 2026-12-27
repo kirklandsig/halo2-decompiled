@@ -13,12 +13,13 @@ struct s_havok_convex_ray_input
 	__m128 to;
 };
 
+// The cross product of the first three components.
 __forceinline __m128 havok_triangle_raycast_cross3(__m128 const &a, __m128 const &b)
 {
-	__m128 const b_yzx = _mm_shuffle_ps(b, b, 0xc9);
-	__m128 const b_zxy = _mm_shuffle_ps(b, b, 0xd2);
-	__m128 const a_zxy = _mm_shuffle_ps(a, a, 0xd2);
-	__m128 const a_yzx = _mm_shuffle_ps(a, a, 0xc9);
+	__m128 const b_yzx = _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 0, 2, 1));
+	__m128 const b_zxy = _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 1, 0, 2));
+	__m128 const a_zxy = _mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 1, 0, 2));
+	__m128 const a_yzx = _mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 0, 2, 1));
 	__m128 const second = _mm_mul_ps(a_zxy, b_yzx);
 	return _mm_sub_ps(_mm_mul_ps(a_yzx, b_zxy), second);
 }
@@ -39,8 +40,8 @@ struct s_havok_triangle_hit_normal
 	__forceinline void scale_to_unit_length()
 	{
 		__m128 const squares = _mm_mul_ps(value, value);
-		__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-			_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+		__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, _MM_SHUFFLE(2, 2, 2, 2)),
+			_mm_add_ss(_mm_shuffle_ps(squares, squares, _MM_SHUFFLE(1, 1, 1, 1)), squares));
 		value = _mm_mul_ps(havok_triangle_raycast_inverse_sqrt(sum), value);
 	}
 };
@@ -52,7 +53,9 @@ struct s_havok_convex_ray_output
 	float fraction;
 };
 
-// Only a crossing closer than the current hit counts. A ray that starts on the plane and leaves it
+// Casts a ray against the triangle and returns whether it hits. A hit writes to output how far along the ray it lies,
+// as a fraction, the unit normal and NONE for the key.
+// Only a crossing closer than the hit already in output counts. A ray that starts on the plane and leaves it
 // can hit at fraction zero. A ray that ends on the plane or lies in it misses.
 // The unit normal faces the ray's start. A start on the plane gets the reversed face normal.
 // @retail 0x2fcc80

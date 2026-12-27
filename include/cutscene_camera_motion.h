@@ -40,9 +40,10 @@ void __fastcall camera_scripting_frame_request_resources(
 	long animation_graph_index, long animation_name, long object_index, short cutscene_flag_index,
 	long frame);
 
-/* Returns the cluster that holds the camera, or NONE. A cluster is a part of the level. The game looks up in the
-   level's tables which other clusters can be seen from it. Point mode uses the stored position without applying a
-   live object transform. A pan uses its destination. Animation and first-person modes use the current view. */
+/* Returns the cluster the game uses to determine visibility for the scripted camera, or NONE.
+   A cluster is a part of the level. The game looks up in the level's tables which other clusters
+   can be seen from it. Point mode uses the stored position without applying a live object transform.
+   A pan uses its destination. Animation and first-person modes use the current view. */
 long __fastcall camera_scripting_cluster_get(void);
 
 /* Builds the scripted view. While the game is paused the blend is held, except in first person. A missing point

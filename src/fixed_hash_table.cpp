@@ -55,8 +55,9 @@ hash_table *fixed_hash_table_allocate(const char *name, long data_size, long buc
 	return table;
 }
 
-// Adds a copy of the data under the supplied key, keeping the key pointer itself.
-// A duplicate key hides the older entry until the new one is removed. A full table rejects the insert.
+// Returns true if the table stores a copy of the data under the supplied key.
+// The table keeps the key pointer itself. A duplicate key hides the older entry
+// until the new one is removed. A full table rejects the insert and returns false.
 // @retail 0x13e270
 bool hash_table_insert_copy(hash_table *table, void *key, const void *data)
 {
@@ -90,7 +91,7 @@ hash_node *hash_table_lookup_node(hash_table *table, void *key)
 	return NULL;
 }
 
-// Return the first matching node to the free list.
+// Returns true if it removes the first matching node and puts it back on the free list.
 // @retail 0x13e320
 bool hash_table_remove(hash_table *table, void *key)
 {

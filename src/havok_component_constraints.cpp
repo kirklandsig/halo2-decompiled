@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Turns intact physics model joints into constraints between rigid bodies or between a body
-   and the fixed world. */
+   and the fixed world. Start with havok_component_build_constraints to see which joints qualify.
+   joint_constraint_create builds each kind of joint from its pivots, axes and limits. */
 #include "angles.h"
 #include "base_definitions.h"
 #include "havok_components.h"

@@ -20,6 +20,7 @@
 #include "player_control_view.h"
 #include "cutscene_points.h"
 
+// Returns the dot product of one matrix row and a direction.
 // Each row of the inverse transform gives one component of the view direction.
 // The products follow the original's order of evaluation.
 PRIVATE __forceinline real vector3d_dot_product_components(real left, real direction_y,

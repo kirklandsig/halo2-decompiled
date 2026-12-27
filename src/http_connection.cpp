@@ -2,6 +2,7 @@
 // The game uploads match results over HTTP. The connection can pause between updates
 // while it sends a multipart request or waits for the server's DONE reply.
 // Start at http_connection_update, at the end.
+// The string formatters near the beginning also serve other parts of the game.
 
 #include "http_upload_state.h"
 #include "base_definitions.h"
@@ -149,8 +150,8 @@ char *csprintf_16(char *buffer, char const *format, ...)
 }
 
 
-// A new upload has a default file name and content type but no data source yet.
-// Initialization leaves the request position unchanged.
+// Initializes the supplied upload and returns it. It starts with a default file name
+// and content type but no data source. The request position stays unchanged.
 // @retail 0xb62b0
 s_http_upload *http_upload_initialize(s_http_upload *upload)
 {
@@ -186,8 +187,8 @@ static __forceinline bool upload_file_seek(s_file_location *file)
 	return result;
 }
 
-// Goes back to the start of the request so that it can be sent again.
-// The request position resets even if the file fails to rewind. A failed seek returns false.
+// Rewinds the request for another send and returns true unless a file seek fails.
+// The request position resets even if the file fails to rewind.
 // @retail 0xb6570
 bool http_upload_rewind(s_http_upload *upload)
 {
@@ -274,8 +275,9 @@ bool http_response_check_done(char const *response, bool *complete)
 	return result;
 }
 
-/* Starts a connection to the upload server and saves the request path. The caller supplies the IPv4 address
-   and port in network byte order. A pending connection already counts in attempt_count until close.
+/* Returns true and saves the request path if the connection starts, even if it is still pending.
+   The caller supplies the IPv4 address and port in network byte order.
+   A pending connection already counts in attempt_count until close.
    use_connect_option asks the transport to set its connection data before connecting. */
 // @retail 0xb5d40
 bool s_http_connection::connect(long address, word port, char const *path, bool use_connect_option)
@@ -311,7 +313,8 @@ bool s_http_connection::connect(long address, word port, char const *path, bool 
 	return false;
 }
 
-// Closes the connection and prepares the upload for a retry. The connection closes even if the rewind fails.
+// Closes the connection for a retry and returns true unless the upload fails to rewind.
+// The connection closes even if the rewind fails. An idle connection needs no work.
 // @retail 0xb5e40
 bool __stdcall http_connection_close(void *context)
 {
@@ -337,8 +340,9 @@ bool __stdcall http_connection_on_transport_shutdown(void *context)
 void transport_register_transition_functions(transport_transition_function startup,
 	transport_transition_function shutdown, transport_transition_function reset, void *context);
 
-/* At startup g_online_result_upload_connection registers a shutdown callback to close
-   an unfinished upload. Transport initialization clears that registration. The connection starts idle. */
+/* Initializes an idle connection and registers a shutdown callback to close an unfinished upload.
+   At startup g_online_result_upload_connection registers this callback before transport initialization
+   clears the registration. */
 // @retail 0xb5cd0
 s_http_connection::s_http_connection()
 {
@@ -351,9 +355,9 @@ s_http_connection::s_http_connection()
 		this);
 }
 
-// Reads the server's reply and marks the upload complete when the body is DONE.
-// A read that would block leaves the upload pending. A different body or a buffer that fills
-// before the body is complete fails the upload.
+// Reads the server's reply and returns true while waiting for more data or on success.
+// Only a DONE body sets complete. A read that would block leaves the upload pending.
+// A different body or a buffer that fills before the body is complete fails the upload.
 // @retail 0xb60e0
 bool s_http_connection::receive(bool *complete)
 {
@@ -382,7 +386,8 @@ bool s_http_connection::receive(bool *complete)
 	return result;
 }
 
-/* Sends the multipart request in chunks and switches to receiving once the whole request is sent.
+/* Sends the multipart request in chunks and returns true if the send would block or the request is sent.
+   Once the whole request is sent, the connection switches to receiving.
    A short send retries from the first unsent byte in this loop, even if no bytes went out.
    A send that would block saves the start of the chunk for the next update. */
 // @retail 0xb6000
@@ -428,8 +433,9 @@ return_exit:
 	return result;
 }
 
-// Each update handles one phase of the upload. A true return with complete still false
-// means the caller should poll again. Failure and a DONE reply both close the connection.
+// Handles one phase of the upload and returns true if the upload is pending or complete.
+// If the result is true and complete is false, poll again.
+// Failure and a DONE reply both close the connection.
 // @retail 0xb5e90
 bool http_connection_update(s_http_connection *connection, bool *complete)
 {

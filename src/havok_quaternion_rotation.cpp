@@ -14,8 +14,8 @@ inline __m128 havok_vector_from_one_number(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// For unit quaternions, a times the conjugate of b rotates from b to a.
-// Its scalar part is the four-component dot product of a and b.
+// Stores the rotation from b to a for two unit quaternions. It multiplies a by the conjugate
+// of b. The scalar part is the four-component dot product of a and b.
 // The destination must be separate from both inputs.
 // @retail 0x2db630
 void s_havok_quaternion::havok_quaternion_get_difference(s_havok_quaternion const &a, s_havok_quaternion const &b)
@@ -54,7 +54,8 @@ void s_havok_quaternion::havok_quaternion_get_axis(s_havok_quaternion &out) cons
 	}
 }
 
-// For vector part q and scalar part w, the rotated vector is
+// Rotates the input vector v by a unit quaternion and stores the result here.
+// With vector part q and scalar part w, the result is
 // (2w^2 - 1) v + 2 (q . v) q + 2 w (q x v).
 // @retail 0x2db7a0
 void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_quaternion const &rotation, s_havok_quaternion_rotated_vector const &vector)

@@ -37,7 +37,7 @@ struct s_light_definition_defaults
 		short shader_switch_3;
 	};
 	real value84;
-	byte unknown88[6];  /* Includes external_index_2, shader switch 2, at 0x8a. */
+	byte unknown88[6];  /* Includes s_light_settings::shader_switch_2 at 0x8a. */
 	short projection_mode;  /* Mode 1 scales projection depth over the distance from the near to the far plane. */
 	long flare_reference[k_shadow_light_tag_words];  /* Lens flare tag and index. */
 	real minimum_radius;

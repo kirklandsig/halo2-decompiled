@@ -1,7 +1,10 @@
 /* The builders of joints and contacts describe each constraint to the physics solver by rows. A row is one direction
    in which two bodies act on each other. It tells how fast they move along it, how an impulse along it changes them,
    and how far they are from where they should be. Beside the rows the builders write a stream of operations, which
-   tell the solver how to use them. */
+   tell the solver how to use them.
+   Start with s_havok_angular_jacobian_row and s_havok_linear_jacobian_row for the two row layouts.
+   The operation codes and records follow them. The declarations at the end show which rows each joint
+   builder writes. */
 
 #ifndef HAVOK_SOLVER_ROWS_H
 #define HAVOK_SOLVER_ROWS_H
@@ -56,8 +59,9 @@ struct s_havok_solver_output_cursors
 #define k_havok_row_own_factor_lane 3 /* of b in a linear row that is solved together with another */
 
 /* A row that only turns the bodies. a and b are its axis in the coordinates of body A and, reversed, of body B.
-   Their fourth components hold two numbers of the row. In a: its mass, the impulse that changes the velocity along
-   the row by one. In b: its error, as the velocity that would make up for it in one iteration. */
+   The fourth component of a usually holds the row's mass, the impulse that changes the velocity along the
+   row by one. Angular limits use half that mass. Turning friction divides it by the contact radius.
+   The fourth component of b holds the error as the velocity that would make up for it in one iteration. */
 struct s_havok_angular_jacobian_row
 {
 	__m128 a;
@@ -284,15 +288,15 @@ CHECK_OFFSET(s_havok_callback_operation, data, 8);
 
 /* Each builder writes its rows at output->terms and its operation at output->operations, and moves both on. */
 
-/* One row that turns the bodies until the two error vectors stand at a right angle. */
+/* Write one row that turns the bodies until the two error vectors stand at a right angle. */
 void __cdecl havok_solver_add_angular_correction(s_havok_angular_alignment_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
 
-/* One row for each axis. They share the friction limit. */
+/* Write one angular friction row and one operation for each axis. Each operation uses the same friction limit. */
 void __cdecl havok_solver_add_angular_friction(s_havok_angular_friction_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
 
-/* Friction along one axis at a point that both bodies share. */
+/* Write one row that resists sliding along an axis at a point that both bodies share. */
 void __cdecl havok_solver_add_linear_friction(s_havok_linear_friction_input const *input,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
 
@@ -313,7 +317,7 @@ void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform co
 	s_havok_joint_body_transform const *transform_b, __m128 const *pivot_a, __m128 const *pivot_b,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
 
-/* The same for two pivots in the world's coordinates. */
+/* Write three rows along the world axes to hold two pivots together. Both pivots are in world coordinates. */
 void __cdecl havok_solver_constrain_world_pivots(__m128 const *point_a, __m128 const *point_b,
 	s_havok_constraint_row_input const *pair, s_havok_solver_output_cursors *output);
 

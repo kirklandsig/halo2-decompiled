@@ -15,7 +15,8 @@ PRIVATE inline long cache_file_get_loaded_size()
 	return 0;
 }
 
-// The address range includes both 0x80061000 and the address just past the tag data.
+// Returns true if the address falls in the range treated as part of the map's tag memory.
+// The range includes both 0x80061000 and the address just past the tag data.
 // With no map loaded, only the base address passes. The clamp repeats the size lookup above
 // the upper bound to match the original's code.
 // @retail 0x279740

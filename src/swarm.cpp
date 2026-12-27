@@ -76,7 +76,7 @@ void swarm_creature_reset_position(long object_index, s_object_ai_data *creature
 		creature->attached = false;
 }
 
-/* the swarm data of a creature, or NULL if something other than a swarm controls it */
+/* Returns the creature's swarm data, or NULL if something other than a swarm controls it. */
 inline s_object_ai_data *object_ai_data(s_handler_object_view *object)
 {
 	return object->controller_type ? NULL : (s_object_ai_data *)((byte *)object + object->ai_offset);
@@ -170,7 +170,8 @@ void swarm_request_creature_deaths(long swarm_handle, bool silent)
 	}
 }
 
-/* Hands out the velocity of a creature's pending leap, once. */
+/* Returns true if it copies a pending leap velocity to velocity and clears the pending flag.
+   Otherwise returns false and leaves velocity untouched. */
 // @retail 0x290190
 bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 {

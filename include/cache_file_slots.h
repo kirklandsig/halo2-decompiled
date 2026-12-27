@@ -45,7 +45,8 @@ long __fastcall cache_file_size_limit(long slot_index);
    others on drive n. path_size is the size of the buffer in bytes and must be positive. */
 void __fastcall cache_file_path_from_slot(long slot_index, char *path, long path_size);
 
-/* Reads the map header of a slot's file and waits for it. Returns false if the header is not valid. */
+/* Waits for the slot's header read and returns true only if the whole header arrives and passes
+   cache_header_verify. */
 bool __fastcall cache_file_header_read(long slot_index);
 
 /* Chooses the slot that a new map of an e_map_type is copied to. It must have room for map_size bytes and not hold

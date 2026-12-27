@@ -8,6 +8,7 @@
 #include "unicode_characters.h"
 #include <stdarg.h>
 #include <wchar.h>
+#include "multiplayer_starting_weapons.h"
 #include "scoreboard_cells.h"
 #include "new_hud_player_icon.h"
 #include "box3f_points_and_edges.h"
@@ -16,8 +17,6 @@
 
 enum
 {
-	_score_icon_player = 0,
-	_score_icon_dead = 1,
 	k_text_buffer_maximum_length = 0x4f,
 	k_connection_minimum_bars = 1,
 	k_connection_fair_bars = 2,
@@ -31,6 +30,10 @@ enum
 #define k_connection_first_bar_top_offset 3
 #define k_connection_bar_step 3
 
+/* The tag that an icon field of the runtime block names. The byte offset stands to match the original's code. */
+#define SCOREBOARD_ICON_TAG(runtime_globals, field) \
+	(*(long *)((runtime_globals) + (long)offsetof(s_multiplayer_globals_data, field.tag_index)))
+
 // Draws the icon in a scoreboard row with the opacity of the cell's text, in the colors of icon_player_index.
 // In text[0], _score_icon_player and _score_icon_dead each select a shader and bitmap from the multiplayer globals.
 // Other codes draw nothing. The cell's bounds are relative to the camera's rectangle.
@@ -40,18 +43,18 @@ void score_row_draw_icon(s_scoreboard_value_cell const *cell)
 	if (g_globals_tag && g_globals_tag->index != NONE && cell->valid)
 	{
 		s_bitmap_quad_bounds bounds = *(s_bitmap_quad_bounds const *)&cell->bounds;
-		byte *definition = g_tag_instances[g_globals_tag->index & 0xffff].bytes;
-		byte *runtime_globals = *(byte **)(definition + 0xc);
+		s_multiplayer_globals *definition = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & k_tag_index_mask].bytes;
+		byte *runtime_globals = (byte *)definition->data;
 		bounds.left += g_render_view_storage.camera.left;
 		bounds.right += g_render_view_storage.camera.left;
 		bounds.top += g_render_view_storage.camera.top;
 		bounds.bottom += g_render_view_storage.camera.top;
 		if (cell->text[0] == _score_icon_player)
-			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(runtime_globals + 0x54c),
-				*(long *)(runtime_globals + 0x554), 0, *(long *)cell->icon_player_index, cell->text_color.alpha);
+			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, SCOREBOARD_ICON_TAG(runtime_globals, player_icon_shader),
+				SCOREBOARD_ICON_TAG(runtime_globals, player_icon_bitmap), 0, *(long *)cell->icon_player_index, cell->text_color.alpha);
 		else if (cell->text[0] == _score_icon_dead)
-			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(runtime_globals + 0x55c),
-				*(long *)(runtime_globals + 0x564), 0, *(long *)cell->icon_player_index, cell->text_color.alpha);
+			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, SCOREBOARD_ICON_TAG(runtime_globals, dead_icon_shader),
+				SCOREBOARD_ICON_TAG(runtime_globals, dead_icon_bitmap), 0, *(long *)cell->icon_player_index, cell->text_color.alpha);
 	}
 }
 

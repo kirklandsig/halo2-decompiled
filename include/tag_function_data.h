@@ -87,8 +87,8 @@ struct s_function_data
 	long size; // Bytes including the header.
 	s_function_header *header;
 
-	/* Returns the largest value that the curve can give: the larger scalar endpoint, or 1 for color output.
-	   Requires a header. */
+	/* Returns an upper bound on the curve's output. This is the larger scalar endpoint or 1 for color output.
+	   The curve need not reach that bound. Requires a header. */
 	real get_range_maximum()
 	{
 		real minimum = (header->output_kind == _function_output_scalar) ? header->minimum : 0.0f;

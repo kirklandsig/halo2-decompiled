@@ -114,6 +114,7 @@ struct s_havok_volume_filter_owner
 	c_havok_volume_overlap_filter filter;
 };
 
+// Reads the broad phase handle stored as an address in a pair.
 // The volatile access keeps the handle reads separate to match the original's code.
 static inline s_havok_broadphase_overlap_entry *read_overlap_handle(long const &value)
 {

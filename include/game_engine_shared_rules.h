@@ -1,5 +1,9 @@
-/* The rules shared by multiplayer games, from assigning bases and starting a round to counting scores and wins.
-   The match also tracks respawns, objective items, map equipment and what each local player sees. */
+/* Declares the rules shared by multiplayer games, from assigning bases and starting a round to counting scores and
+   wins. The match also tracks respawns, objective items, map equipment and what each local player sees. Start with
+   s_game_engine_globals for the match record. game_engine_multiplayer_state returns that record. game_engine_get
+   returns the rules of one game type, such as Slayer. This is its game engine (c_game_engine_interface), "the engine"
+   below. game_engine_start_game starts the first round. A distributed client is a machine that takes the results of
+   these rules from the host. */
 
 #ifndef GAME_ENGINE_SHARED_RULES_H
 #define GAME_ENGINE_SHARED_RULES_H
@@ -9,7 +13,8 @@
 #include "game_engine_interface.h"
 #include "player_team_colors.h"
 
-/* Scores are addressed by short column. Only the columns shared with teams travel in updates. */
+/* The columns of the score table: the place of each field in the row of a player, counted in shorts. The row of a
+   team has the first nine of them. Only the columns shared with teams travel in updates. */
 enum
 {
 	k_round_score_field = offsetof(s_statborg_player, round_score) / sizeof(short),
@@ -63,8 +68,9 @@ struct s_event_name_buffer
 
 struct s_player_score_display;
 
-/* The marker countdown uses signed ticks here. s_game_engine_player_state stores them as words.
-   The next activity takes over when the current one expires. */
+/* What a player's markers show: where the player died, until the next life, and a short activity such as damage over
+   the head. The next activity takes over when the current one expires. The countdown uses signed ticks here.
+   s_game_engine_player_state stores them as words. */
 struct s_game_engine_player_info
 {
 	byte has_death_marker;
@@ -82,8 +88,9 @@ CHECK_SIZE(s_game_engine_player_info, 0x18);
 CHECK_OFFSET(s_game_engine_player_info, waypoint_action, 0x14);
 
 /* The shared rules use this view of g_multiplayer_match_state. Each map designator identifies a base.
-   The game type keeps its own state starting at stats. This view reads a signed clock and score rows
-   after a four-byte header. The network view in globals.h reads an unsigned clock. */
+   The game type keeps its own state starting at game_type_state. The score table, statborg, follows it.
+   Its player and team rows start after a four-byte header. This view reads a signed round clock.
+   The network view in globals.h reads an unsigned clock. */
 struct s_game_engine_globals
 {
 	enum
@@ -153,6 +160,7 @@ CHECK_OFFSET(s_game_engine_globals, item_lifetime_mode, 0xc0c);
 CHECK_OFFSET(s_game_engine_globals, match_size_flags, 0xc10);
 CHECK_OFFSET(s_game_engine_globals, objects, 0xc1c);
 
+/* Returns the state of the match in the view above. */
 static inline s_game_engine_globals *game_engine_multiplayer_state()
 {
 	return (s_game_engine_globals *)g_multiplayer_match_state;
@@ -164,6 +172,7 @@ static inline c_game_engine_interface *game_engine_get()
 	return g_game_engine_table[game_engine_multiplayer_state()->engine_index];
 }
 
+/* Tells whether a multiplayer game is played with teams. */
 static inline bool game_engine_is_team_variant()
 {
 	bool result = false;
@@ -193,10 +202,12 @@ s_statborg *game_engine_get_statborg();
 /* Moves an objective item to a point, first making the unit that holds it drop it. */
 void __fastcall game_engine_return_objective(point3f const *point, long object_index);
 
-/* In a team game the host or local game chooses teams if needed, assigns bases and updates membership. */
+/* Chooses teams if needed, assigns bases and updates team membership.
+   Runs only in a team game on the host or in a local game. */
 void __fastcall game_engine_refresh_teams(void);
 
-/* Gives each team in play a free team designator of the map, starting from the team the engine names. */
+/* Gives the teams in play the bases (team designators) of the map until none is free, starting from the team the engine
+   names. Reapplies the players' settings afterwards, which can kill a player who changes teams. */
 void __fastcall game_engine_assign_team_designators(void);
 
 /* Returns a bit for each team that a player may change to, or 0 without teams. */
@@ -212,8 +223,8 @@ long __fastcall statborg_get_team_score(long team);
 /* Writes the nonnegative clock in seconds and its type, 1 for elapsed time or 2 for time remaining. */
 void __fastcall game_engine_get_clock_for_summary(long *clock_type, long *seconds);
 
-/* For the player shield limit (2), applies the shield option and then the handicap.
-   A juggernaut needs its own option for triple shields. Other queries return 1. */
+/* Returns a player's maximum shield as a multiple of the usual one, by the shield option and then the handicap.
+   A juggernaut needs its own option for triple shields. limit_type 2 asks for the shield. All others give 1. */
 real __fastcall game_engine_get_maximum_shield(long player_index, long limit_type);
 
 /* Finds the team designator of the map that a team was given, or -1. */
@@ -222,7 +233,7 @@ short __fastcall game_engine_find_team_designator(long team);
 /* Tells whether a player is active on a team and has a unit or may still respawn. */
 bool __fastcall game_engine_player_is_in_play(long player_index);
 
-/* Hides the HUD only when the local scoreboard is fully open. */
+/* Tells whether a local player's HUD is visible. It is hidden only while that player's scoreboard is fully open. */
 bool __fastcall game_engine_hud_is_visible(long player_index);
 
 /* Returns 1 with the scoreboard closed, fading to 0 as the local scoreboard opens. */
@@ -237,7 +248,8 @@ bool __fastcall game_engine_bars_carrier_from_vehicles(void);
 /* Tells whether the game options let the carrier of an objective item take a vehicle seat with it. */
 bool __fastcall game_engine_carrier_can_use_vehicles(void);
 
-/* Tells whether the player is a juggernaut whose weapons use no rounds and never overheat. */
+/* Tells whether the player is a juggernaut with unlimited reserve ammunition and no battery drain.
+   Firing still uses loaded rounds and can overheat a weapon. */
 bool __fastcall game_engine_player_has_infinite_ammunition(long player_index);
 
 /* Tells whether a multiplayer game engine is selected, including between rounds. */
@@ -263,7 +275,7 @@ short __fastcall player_shot_log_add(long player_index, byte damage_type);
 /* Tells whether no player of a team has a unit or a life left, in a team game with limited lives. */
 bool __fastcall game_engine_team_is_eliminated(long team);
 
-/* On the host or in a local game, bars the player from entering vehicles for two seconds. */
+/* Bars the player from entering vehicles for two seconds. Runs on the host or in a local game. */
 void __fastcall player_block_vehicle_entry(long player_index);
 
 /* Notes again which player owns the unit that holds an objective item. */
@@ -294,11 +306,10 @@ void __fastcall game_engine_register_objective(long object_index, short objectiv
 /* Takes an item off the list of objective items, after noting that its holder lost it. */
 void __fastcall game_engine_unregister_objective(long object_index);
 
-/* Copies the objective list before removing entries, since each removal can move the last item into the
-   gap. */
+/* Takes every objective item off the list and requests its deletion. */
 void __fastcall game_engine_delete_all_objectives(void);
 
-/* Every three seconds, the host marks each player's connection statistics for transmission. */
+/* Marks each player's connection statistics for transmission every three seconds, except on distributed clients. */
 void __fastcall game_engine_refresh_connection_statistics(void);
 
 /* Rebuilds the placement list from live objects. The last object found wins a disputed placement. */
@@ -308,9 +319,10 @@ void __fastcall game_engine_rebind_map_items(s_netgame_entry_state *entries);
    Without an engine only an explicit inactive entry matches. */
 long __fastcall game_engine_type_list_find(long type, long count, short const *types);
 
-/* Adds delta to the player's round score, clamped to plus or minus k_statistic_limit.
-   A team adds the points or takes its lowest or highest player score, counting only increases in the
-   latter two modes. Reaching the score to win ends the round. Returns false without an active round or player. */
+/* Applies delta to the player's round score and returns true if the round accepts the change.
+   The score stays within plus or minus k_statistic_limit. Returns false without an active round or player.
+   A team adds the points or takes its lowest or highest player score. Only increases count in the latter
+   two modes, so the team score can stay unchanged. Reaching the score to win can end the round. */
 bool __fastcall game_engine_add_player_score(long delta, long player_index);
 
 /* Starts the unit's camouflage fade for active camouflage. Ignores other effects. */
@@ -353,7 +365,8 @@ void __fastcall game_engine_on_player_left(long player_index);
    flags marks. */
 void __fastcall game_engine_on_vehicle_boarded(long unit_index, long vehicle_index);
 
-/* Counts down and announces respawn during active play. After the first four ticks, a ready player
+/* Advances the respawn countdown and returns true if the player may spawn on this tick.
+   Announces the last seconds during active play. After the first four ticks of the round, a ready player
    can spawn only on the matching slot in a 32-tick cycle. Returns true without a multiplayer engine. */
 bool __fastcall game_engine_update_player_respawn(long player_index);
 
@@ -364,7 +377,7 @@ void __fastcall game_engine_check_round_survivors(void);
 /* Updates the teams after a known player came back, tells the engine and announces it. */
 void __fastcall game_engine_on_player_rejoined(long player_index);
 
-/* Drops each player to the new speed immediately. Increases take effect at 0.15 per second. */
+/* Moves the speed factor of each player to the one that the engine sets, down at once and up by 0.15 a second. */
 void __fastcall game_engine_update_player_speeds(void);
 
 /* Sets the damaged state shown for a player and tells the engine who did the damage. */
@@ -376,8 +389,10 @@ void __fastcall game_engine_update_respawn_holds(void);
 /* Updates teams, clears statistics, announces the new player and sets starting lives. */
 void __fastcall game_engine_on_player_joined(dword player_index);
 
-/* Writes a local player's notice or the end-of-round or game message. Size counts wide characters.
-   During play suppress_score hides standings. Returns false if no message was selected. */
+/* Writes the local player's status text and returns true if a message is selected.
+   The text can be a notice during play, a waiting message or the end-of-round or game message.
+   Size counts wide characters. During play suppress_score hides standings.
+   Returns false if no message is selected. */
 bool __fastcall game_engine_get_status_text(long player_index, word *buffer, long size, long suppress_score);
 
 /* Chooses the status message of each local player and looks up its texts when it changed. */
@@ -387,7 +402,8 @@ void __fastcall game_engine_update_status_messages(void);
    type. The high two bits mark a headshot (1), stealth kill or stuck grenade (2), or collision (3). */
 void __fastcall game_engine_player_death(long attacker_index, long victim_index, bool kill_uncredited, byte damage);
 
-/* Fills in the local player's score, best rival score, clock, charge and territories.
+/* Fills in the local player's score bar and returns true if the HUD can draw it.
+   Includes the player's score, best rival score, clock, charge and territories.
    The scores are rounds won if the score to win is 1. Returns false without a score table, a player or
    a team. */
 bool __fastcall game_engine_build_score_display(long local_index, s_player_score_display *display);
@@ -399,7 +415,7 @@ void __stdcall game_engine_update_player_timers(long player_index);
 /* Counts teams ahead in the current round, or in the whole game once the finish countdown starts. */
 long __fastcall game_engine_rank_team(long team);
 
-/* Tells whether all active teams share the first place. */
+/* Tells whether all teams that have taken part share the first place, also those whose players have left. */
 bool __fastcall game_engine_teams_are_all_tied();
 
 /* Tells whether all players share the first place. The answer is false for a player who is alone in the
@@ -410,17 +426,18 @@ bool __fastcall game_engine_players_are_all_tied();
    set. The starting limit is two of each kind, or one if the game started with at least nine players. */
 void __fastcall game_engine_give_starting_equipment(long unit_index);
 
-/* Outside distributed client mode, counts elapsed seconds in untimed rounds. In timed rounds, announces
-   changes at warning times and ends play on the last tick, even if the display reached zero earlier. */
+/* Updates the round clock, except on distributed clients. Counts elapsed seconds in untimed rounds. In timed rounds,
+   announces the time left at the warning times and ends play on the last tick, even if the display reached zero
+   earlier. */
 void __fastcall game_engine_update_round_clock();
 
-/* Outside distributed client mode, checks each unit, item and crate every 30 ticks.
-   An approaching player protects ordinary items except empty weapons. Objective weapons skip the
+/* Requests removal of abandoned items, bodies and debris, except on distributed clients. Checks each unit, item and
+   crate every 30 ticks. An approaching player protects ordinary items except empty weapons. Objective weapons skip the
    ordinary timer and stay if a player approaches or the game type refuses removal. */
 void __fastcall game_engine_remove_abandoned_objects(void);
 
-/* Records the starting tick and resets player life timers on entry to play.
-   Clears the map on entry to the waiting state. */
+/* Reacts to a new state of the round (e_match_round_state). On entry to play, records the starting tick and resets
+   player life timers. On entry to the waiting state, clears the map. */
 void __fastcall game_engine_on_round_state_changed(long round_state);
 
 /* Sets up the clock, map, respawns, items and scores for the round, then tells the engine. */
@@ -436,7 +453,8 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries);
 /* Starts the round with local views black and registers match, score and player entities as needed. */
 void __fastcall game_engine_start_game(void);
 
-/* The multiplayer rules' entries in the table of the parts of the game (game_subsystem_callbacks.cpp). */
+/* Allocate the match state, set up the rules for a new map and close them when the map ends.
+   game_subsystem_callbacks.cpp registers these three functions in that order. */
 void game_engine_state_allocate(void);
 void game_engine_set_up_for_map(void);
 void game_engine_close_for_map(void);

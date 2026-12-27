@@ -22,8 +22,9 @@
 struct s_clc_source;
 struct s_packed_clc;
 
-/* Room for the packed result of the level. The result takes the first k_packed_level_result_size (827) bytes, and only
-   those go to the server. */
+/* Holds the packed campaign level result (clc) that packed_clc_write builds from the game options
+   snapshot. The buffer has 832 bytes. Only the first k_packed_level_result_size (827) bytes
+   hold the result and go to the server. */
 struct s_campaign_result_buffer
 {
 	byte bytes[0x340];

@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
-/* The online tasks that read and write statistics, and those that register an online round, extend it and
-   report its results. A round is a game whose results the service arbitrates: each machine registers for it
-   and sends its own report. Each function that starts a task returns the task's index, or NONE. */
+/* Starts online tasks to read and write statistics and to register, extend and report rounds.
+   A round is a game whose results the service arbitrates. Each machine registers for it and sends
+   its own report. Each function that starts a task returns the task's index, or NONE.
+   Start at online_stats_read and online_stats_write for statistics, or online_round_register for a round. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -26,7 +27,8 @@ enum
 /* The error of the service that lets an extension be tried again. */
 #define k_online_error_extension_unavailable 0x8015b108
 
-// The forward declaration keeps the allocation inline in the statistics read below.
+// Reserves an online task while signed in, or returns NONE. The forward declaration keeps
+// the allocation inline in the statistics read below.
 static __forceinline long online_task_allocate_if_logged_on();
 
 // Starts a batch read of online statistics. Rejects the entire batch if any request names a guest
@@ -242,8 +244,8 @@ done:
 	return task_index;
 }
 
-/* Advances the task and checks for the extension error after which online_round_update keeps the round and tries
-   again. */
+/* Advances the task and returns true only if the service says the round extension is unavailable.
+   For this error, online_round_update keeps the round registered and tries again later. */
 // @retail 0x92750
 bool online_task_service_unavailable(long task_index)
 {

@@ -48,7 +48,8 @@ struct s_havok_island_collision_pair
 	long search_step;
 };
 
-// Pairs sort by the first endpoint's ID, with the second endpoint's ID breaking ties.
+// Returns true if the left pair comes before the right pair in ID order.
+// The first endpoint's ID decides the order. The second endpoint's ID breaks ties.
 inline bool havok_pair_is_earlier(s_havok_island_collision_pair const *left, s_havok_island_collision_pair const *right)
 {
 	s_havok_pair_body_id const *const left_first = left->first;
@@ -205,8 +206,10 @@ CHECK_OFFSET(c_havok_body_group_merge_view, index, 0x24);
 CHECK_OFFSET(c_havok_body_group_merge_view, active, 0x29);
 CHECK_OFFSET(c_havok_body_group_merge_view, bodies, 0x3c);
 
-// For distinct islands, the world activates both before the transfer and deletes the second
-// after removing it from the active list. The first island always survives.
+// Merges the second island into the first and returns the first island.
+// If both arguments name the same island, it returns that island unchanged.
+// Otherwise the world activates both before the transfer, removes the second
+// from the active list and deletes it.
 // @retail 0x30f030
 void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *other_)
 {

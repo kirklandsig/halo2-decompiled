@@ -6,8 +6,8 @@
 
 #define k_direction_distance_squared_limit 0.05f
 
-/* Equal indices always match. Otherwise the squared distance between the unpacked unit vectors
-   must be strictly less than 0.05. */
+/* Returns true if the packed directions have equal indices or their unpacked unit vectors
+   have a squared distance strictly less than 0.05. */
 // @retail 0x24f7b0
 bool vector3f::quantized_equal(vector3f const *other) const
 {

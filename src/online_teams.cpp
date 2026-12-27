@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
 /* The game manages clans through the online service's team requests. Each request needs a connected
-   user and returns a task index or NONE. Team lists can supply results while the task runs, but member
-   lists require successful completion. */
+   user and returns a task index or NONE. To list a user's clans, start with online_teams_enumerate
+   in online_teams_enumerate.cpp and read the results here with online_teams_enumerate_get_results.
+   To list one clan's members, start with online_team_members_enumerate here.
+   Team lists can supply results while the task runs, but member lists require successful completion. */
 
 #include "base_definitions.h"
 #include <string.h>

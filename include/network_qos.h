@@ -74,7 +74,8 @@ long __fastcall qos_lookup(long kind, long target_count, long bits_per_second, s
 /* Probe the online service. Returns a handle for a single target or NONE on failure. */
 long __fastcall qos_service_lookup(void);
 
-/* Return the slot even if the transport fails to release the probe. Ignore missing or stale handles. */
+/* End the lookup and give its slot back to the pool even if the transport fails to release
+   the probe. Ignore missing or stale handles. */
 void __fastcall qos_release(long handle);
 
 /* True when no targets are pending or the handle is missing or stale. */

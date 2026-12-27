@@ -28,6 +28,7 @@ static __forceinline void initialize_contact_array(s_havok_growable_array *array
 	array->capacity_and_flags = capacity | k_havok_array_unowned_flag;
 }
 
+// Initializes an empty contact constraint, its arrays and its shared friction state.
 // The constraint starts without bodies or points. The first eight words of solver_data are zero.
 // The next four set tangent_a in s_havok_contact_friction_state to (1, 2, 3, 3) divided by the
 // square root of 14.
@@ -69,10 +70,13 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 	property->bias = 0;
 }
 
-// The compiler makes the deleting destructor and the adjustor for the interface at +8.
+// Destroys the contact constraint and releases its owned array storage.
+// The compiler generates the deleting destructor and an adjustor for the interface at +8.
+// The adjustor moves the interface pointer back to the start of the constraint before destruction.
 // @retail 0x31c0d0 deleting c_havok_default_contact_constraint
 // @retail 0x31c0c0 adjustor c_havok_default_contact_constraint 8
 
+// Saves the manager's world and attaches its contact constraint to both bodies.
 // The constraint joins the world only with its first contact point. A remaining count of 1 makes the first
 // update of the contacts reach the listeners.
 // @retail 0x319110

@@ -1,5 +1,7 @@
-/* The swapped agent puts the multisphere first for collision tests.
-   Query collectors restore the original order, and the collision step flips the new contact normals. */
+/* The factories create multisphere collision agents for either body order. The standalone queries
+   run without a stored agent. When the multisphere comes second, both the swapped agent and the
+   standalone queries put it first for the sphere tests. Query collectors restore the original
+   order, and the collision step flips the new contact normals. */
 
 #ifndef HAVOK_MULTISPHERE_AGENTS_H
 #define HAVOK_MULTISPHERE_AGENTS_H
@@ -68,13 +70,15 @@ void __cdecl havok_multisphere_query_closest_points_swapped(
 	s_havok_child_query_body const *other_body, s_havok_transform_agent_side const *multisphere_body,
 	s_havok_dispatch *const *input, c_havok_collision_point_collector *collector);
 
-/* The sweep follows the opposite path. The optional start collector receives the initial contacts. */
+/* Cast the other body against the multisphere by moving the spheres along the opposite path.
+   The optional start collector receives the initial contacts. */
 void __cdecl havok_multisphere_query_linear_cast_swapped(
 	s_havok_child_query_body const *other_body, s_havok_transform_agent_side const *multisphere_body,
 	s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector,
 	c_havok_collision_point_collector *start_collector);
 
-/* The pair agent keeps each child agent the dispatcher supplies for a sphere. */
+/* Create a collision agent for a pair with the multisphere first.
+   The agent keeps each child agent the dispatcher supplies for a sphere. */
 c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create(
 	s_havok_transform_agent_side const *multisphere_body, s_havok_child_query_body const *other_body,
 	s_havok_dispatch *const *input, void *manager);

@@ -58,7 +58,8 @@ struct s_seat_definition_flags
 };
 CHECK_SIZE(s_seat_definition_flags, 4);
 
-/* One seat in the unit definition. Its label names the animation mode a rider needs. */
+/* One seat in the unit definition. Its label names the animation mode a rider needs unless
+   the rider is a vehicle. */
 struct s_unit_seat_definition
 {
 	union

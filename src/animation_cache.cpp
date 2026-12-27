@@ -440,7 +440,9 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 		g_animation_cache_physical_memory->time - g_animation_cache_priorities[priority].age;
 }
 
-// Waits for an unfinished read after requesting immediate priority. Returns true if it calls the wait function.
+// Returns true if it calls the wait function for an unfinished read.
+// Raises the read to immediate priority before waiting. Clears the handle even if the read
+// has already finished.
 // @retail 0x1237a0
 bool animation_cache_load_wait(s_animation_cache_load *load)
 {

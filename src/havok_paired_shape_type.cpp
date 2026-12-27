@@ -27,19 +27,22 @@ void *c_pair_shape::get_type_descriptor()
 	return &g_havok_paired_shape_type;
 }
 
-// The pair holds the first child by its reference header and queries it through its shape interface.
+// Ask the first child for the bounds of the pair.
+// The pair holds this child by its reference header and queries it through its shape interface.
 void c_pair_shape::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
 	((c_havok_shape_ray_query const *)bounding_volume)->bounds(transform, tolerance, out);
 }
 
-// The base descriptor belongs to the common shape header, which includes the user value.
+// Return the type descriptor shared by all shapes.
+// It describes the user value in the common shape header.
 void *c_shape_query_base::get_type_descriptor()
 {
 	return ((c_havok_shape_user_value *)this)->havok_shape_get_base_type();
 }
 
-// The bounds view supplies the projection along the requested direction.
+// Return the greatest dot product of a corner of the shape's local bounding box
+// with the requested direction. This gives an upper bound on the shape's reach.
 float c_shape_query_base::reach(__m128 const &direction) const
 {
 	return ((c_havok_bounded_shape const *)this)->havok_shape_reach_from_bounds(direction);

@@ -25,7 +25,7 @@ public:
 
 	void swap(short index0, short index1);
 
-	/* Leaves the last slot free. Returns false if there is no room before it. */
+	/* Adds an item and returns true if it fits before the reserved last slot. Otherwise returns false. */
 	bool add(long item_index, short flags, long unused_value, short cluster_mask_index);
 
 	/* Returns the first matching list position or NONE. */

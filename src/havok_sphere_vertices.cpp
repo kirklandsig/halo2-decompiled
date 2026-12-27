@@ -43,7 +43,8 @@ void c_havok_centered_sphere::havok_sphere_get_first_vertex(__m128 *out) const
 	*out = _mm_setzero_ps();
 }
 
-// The first corner gives the minimum and the second gives the maximum, including tolerance on each side.
+// Writes the sphere's world bounds with the tolerance added on each side.
+// The first corner gives the minimum and the second gives the maximum.
 // @retail 0x2ded60
 void c_havok_centered_sphere::get_bounds(const s_havok_sphere_placement *body, float tolerance, __m128 *out) const
 {

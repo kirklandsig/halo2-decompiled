@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-/* The memory in which the sound system notes which permutations of each sound have played. The game state
+/* The memory in which the sound system notes which permutations of each sound were tried. The game state
    counts its size and reserves room for it, but the notes are in an allocation of their own. */
 
 #include "base_definitions.h"
@@ -15,8 +15,9 @@ byte *g_sound_permutation_history;
 dword g_sound_permutation_history_saved_address;
 void *g_sound_permutation_history_allocation;
 
-// Includes the history size in the game state's allocation size and checksum and saves the address
-// of the reserved space. The history itself uses a separate allocation.
+// Allocates the sound permutation history separately from the game state.
+// Also reserves space for it in the game state, saves that address and includes the history size
+// in the game state's allocation size and checksum.
 // @retail 0x20aee0
 void sound_permutation_history_initialize(void)
 {

@@ -10,8 +10,9 @@
    position and release firing positions. On success, update the actor's and props' locations. */
 bool __fastcall actor_update_bsp_locations(long actor_index);
 
-/* An awake actor counts as engaged above _threat_search_complete for up to 20 seconds
-   of combat inactivity, unless it is running the retreat group. */
+/* Return true if the actor still counts as engaged in combat.
+   It must be awake and above _threat_search_complete, with at most 20 seconds
+   of combat inactivity. Running the retreat group rules out engagement. */
 bool __fastcall actor_is_engaged_in_combat(long actor_index);
 
 /* Request death for the unit or the whole swarm. Unless keep_actor is set, unlink the actor

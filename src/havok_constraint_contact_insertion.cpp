@@ -42,6 +42,7 @@ static __forceinline c_havok_keyframed_motion *havok_constraint_contact_get_moti
 	return (c_havok_keyframed_motion *)((c_havok_rigid_body const *)entity)->motion;
 }
 
+// Returns a reference to the float at the given byte offset in a contact property record.
 // Direct field access changes the code for the initial impulse. The byte offset keeps the
 // original sequence of floating-point operations while naming the field in the property record.
 static __forceinline float &havok_contact_get_property_float(s_havok_contact_property *property, long offset)

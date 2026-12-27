@@ -32,7 +32,7 @@ s_havok_multisphere_type g_havok_multisphere_type =
 		k_multisphere_description_size, 0, 0, (long)sphere_members, k_multisphere_member_count)
 };
 
-// All sphere sets share this descriptor.
+// Return the type descriptor shared by all sphere sets.
 // @retail 0x2fc540
 void *c_sphere_set_shape::get_type_descriptor()
 {

@@ -99,12 +99,14 @@ long __fastcall havok_component_select_collision_layer(
 	s_havok_component *component, long motion_kind, s_physics_model_owner *owner, long level,
 	long rigid_body_index);
 
-/* Builds the shape, mass and inertia of one group: the bodies of node_index (NONE for those without a node)
-   and of every node that intact links join to it. Writes their model body indices after any replacements.
-   The caller clears visited_nodes once for the model and starts each group at a node that is not in it yet.
-   The walk adds every node it reaches and follows no link to a node already there. It does not test the
-   starting node. motion_kinds has one entry per model body.
-   An intact link to the world sets anchored_to_world. The group can record impacts if any member can.
+/* Builds the shape, mass and inertia of the bodies that move together starting at node_index.
+   NONE selects bodies without a node. Writes the model body indices after any replacements.
+   The caller clears visited_nodes once for the model and starts each group at an unvisited node.
+   The walk marks each node with bodies it reaches. It skips visited neighbors and neighbors
+   whose first body is keyframed. It does not test the starting node. motion_kinds has one entry per model body.
+   A link without constraints joins nodes only if neither first body is fixed. A constrained link
+   needs a flagged constraint that is not loose and an intact constraint. These can be different.
+   Such a link to the world sets anchored_to_world. The group can record impacts if any member can.
    Returns a reference to the single shape or a new list. Mass, center and inertia use the first
    body's frame. An empty group returns NULL and leaves mass, center, inertia and highest_level alone.
    The caller clears has_phantom before the call. A phantom on any member sets it. */

@@ -32,7 +32,8 @@ long game_results_get_player_category_statistic(long player, long statistic, lon
 	return lookup_hit_value;
 }
 
-/* how many of one medal (0 to 31) a player earned, or -1 */
+/* Returns how many times the player earns the selected medal (0 through 31), or -1
+   until the results are valid and final. */
 // @retail 0x00196a10
 long game_results_get_player_medal_count(long player, long medal)
 {
@@ -45,7 +46,8 @@ long game_results_get_player_medal_count(long player, long medal)
 	return medal_count;
 }
 
-/* how often a player killed another one (statistic 0) or was killed by that one (statistic 1), or -1 */
+/* Returns the player's kills against this opponent (statistic 0) or deaths at this opponent's hands
+   (statistic 1). Returns -1 until the results are valid and final. */
 // @retail 0x00196a50
 long game_results_get_player_versus_statistic(long player, long opponent, long statistic)
 {
@@ -181,7 +183,8 @@ void *game_results_get_player_name(long player)
 	return name;
 }
 
-/* a player's identifier (an s_id_triplet), or null */
+/* Returns a pointer to the player's identifier (an s_id_triplet) in the final results,
+   or null if unavailable. */
 // @retail 0x00196ce0
 void *game_results_get_player_identifier(long player)
 {

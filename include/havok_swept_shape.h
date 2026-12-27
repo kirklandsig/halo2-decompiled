@@ -120,8 +120,9 @@ public:
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return _havok_shape_type_convex_sweep; }
 
-	/* If the owner belongs to a world, extends the child bounds by one step of linear motion
-	   regardless of the contact speed threshold. Otherwise returns the child bounds unchanged. */
+	/* Writes the child's bounding box to out. If the owner belongs to a world, the box also
+	   covers one step of linear motion regardless of the contact speed threshold.
+	   Otherwise the child's bounds stay unchanged. */
 	virtual void get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out);
 
 	/* Projects the support point onto a unit direction and adds the child radius. */
@@ -163,23 +164,26 @@ public:
 		}
 	}
 
-	/* These forwarding slots return words. c_convex_shape declares a layout result for the first
+	/* Forward the requests for the vertex layout and vertex list to the child unchanged.
+	   Both slots return words here. c_convex_shape declares a layout result for the first
 	   and passes the vertex buffer to the second. */
 	virtual long get_descriptor();
 	virtual long get_vertices();
 
-	/* Moves the support vertex only if the offset extends its reach along direction. */
+	/* Writes the child's support vertex to out, the vertex farthest along direction.
+	   Moves it by the sweep offset only if that extends its reach along direction. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 
-	/* The wrapper passes vertex_indices through unchanged. c_convex_shape::gather reads 16-bit IDs
-	   such as box corner tags or capsule byte offsets.
-	   Adds the offset to all count vertices and preserves their IDs in the fourth component. */
+	/* Looks up count child vertices by ID and adds the sweep offset to every result.
+	   Preserves each ID in the fourth component. The wrapper passes vertex_indices through
+	   unchanged. c_convex_shape::gather reads 16-bit IDs such as box corner tags or
+	   capsule byte offsets. */
 	virtual void gather_vertices(__m128 const *vertex_indices, int count, __m128 *out) const;
 
-	/* Returns the first child vertex without the offset. */
+	/* Writes the first child vertex to out without adding the sweep offset. */
 	virtual void get_first_vertex(__m128 *out) const;
 
-	/* A vertex limit of -1 lets the convex search add vertices without checking this shape's count. */
+	/* Returns -1 so the convex search can add vertices without checking this shape's count. */
 	virtual long vertex_limit() const { return -1; }
 
 	/* Forwards the ray to the child with the parent key, placement and collector. */
@@ -197,13 +201,16 @@ public:
 	c_havok_sweep_radius_base *child;
 	long owner_body; // Zero for shapes made from a description.
 
-	/* Applying settings keeps the existing child and radius. */
+	/* Updates the user value and both speeds and recomputes the squared speed limits.
+	   Keeps the existing child and radius. */
 	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
 
-	/* Starts with a speed reduction of 5 and no displacement. */
+	/* Wraps the child at wrapped_shape for the owning body and uses initial_speed_threshold.
+	   Starts with a speed reduction of 5 and no displacement. */
 	c_havok_swept_shape(long wrapped_shape, void *owner, float initial_speed_threshold);
 
-	/* Starts without a body or displacement and takes both speeds from info. */
+	/* Wraps info.child and takes both speeds from info.
+	   Starts without an owning body or displacement. */
 	c_havok_swept_shape(s_havok_swept_shape_description const &info);
 };
 

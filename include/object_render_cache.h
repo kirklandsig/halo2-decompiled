@@ -52,8 +52,9 @@ inline signed char cached_level_get(long object_index)
 	return level;
 }
 
-/* Returns false if this object or any parent is hidden or pending deletion. The optional output
-   is true only if the object passes that test and is the current first-person unit. */
+/* Returns true if the object can be drawn. It and all its parents must be neither hidden nor pending
+   deletion. The optional output is true only if the object passes that test and is the current
+   first-person unit. */
 bool __fastcall object_can_be_rendered(long object_index, bool *is_first_person_unit);
 
 /* Frees the draw lists and lets go of the cached object render states. */

@@ -174,9 +174,11 @@ void bitstream_read_direction_and_length(s_bitstream *stream, vector3f *out, rea
 		*out = *g_real_math_zero_vector3d;
 }
 
-// Tells whether two vectors agree within the precision of the direction and length encoding. Two lengths below
-// lo always match. Otherwise the directions must pass quantized_equal and the unclamped lengths must differ by
-// less than one logarithmic step. If only one length is below lo, the other must also be within one step of lo.
+// Tells whether two vectors agree within the precision of the direction and length encoding.
+// Two lengths below lo always match. Otherwise quantized_equal accepts identical direction indices
+// or unpacked directions less than about 13 degrees apart. The unclamped lengths must also differ
+// by less than one logarithmic step. If only one length is below lo, the other must also be within
+// one step of lo.
 // @retail 0x195370
 bool __fastcall vectors_match_when_encoded(vector3f const *first, vector3f const *second,
 	real lo, real hi, long length_bits)

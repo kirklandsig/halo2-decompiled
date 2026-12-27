@@ -10,7 +10,7 @@ struct s_havok_entity_allocation_header
     unsigned short size;
 };
 
-// Return the entity block with its stored size and tag 0x28.
+// Frees the entity's block through the game allocator using its stored size and allocation tag 0x28.
 // @retail 0x30c150
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block)
 {
@@ -25,23 +25,24 @@ struct s_havok_fixed_body_world
     unsigned char *fixed_body;
 };
 
-// A constraint that connects a body to the world uses this fixed body as its other endpoint.
+// Returns the world's fixed body without taking a reference.
+// A constraint that connects a body to the world uses this body as its other endpoint.
 // @retail 0x30c170
 unsigned char *__fastcall havok_world_get_fixed_body(hkWorld *world)
 {
     return ((s_havok_fixed_body_world *)world)->fixed_body;
 }
 
-// The world stores its final post-simulation listener at the same offset as a motion object's
-// saved dynamic motion. Both use this accessor.
+// Returns the saved dynamic motion on a motion object or the final post-simulation listener
+// on a world. Both objects store these addresses at the same offset.
 // @retail 0x30c180
 long s_havok_saved_motion_slot::havok_get_saved_dynamic_motion() const
 {
     return saved_dynamic_motion;
 }
 
-// When an island wakes, its listener uses dispatch and filter_object to build collision pairs.
-// This separate filter decides which pairs need a search for the time of first contact.
+// Returns the filter that selects pairs for a search for the time of first contact.
+// When an island wakes, its listener uses dispatch and filter_object separately to build collision pairs.
 // @retail 0x30c190
 c_havok_body_pair_filter *c_havok_collision_world_view::filter()
 {

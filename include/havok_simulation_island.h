@@ -137,7 +137,7 @@ struct s_havok_ordered_island_constraints
 		return NONE;
 	}
 
-	/* The index must be valid. Slide later entries down to preserve their order. */
+	/* Remove the constraint and slide later entries down to preserve their order. The index must be valid. */
 	void remove_at_ordered(int index)
 	{
 		size--;

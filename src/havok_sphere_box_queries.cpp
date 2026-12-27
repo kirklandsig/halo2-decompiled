@@ -60,7 +60,8 @@ __forceinline void havok_sphere_box_report_contact(void const *a, void const *b,
 	havok_timer_try_append("Et");
 }
 
-// The closest-point query of a pair that has an agent.
+// Report the closest point on the rounded box to the collector if the contact test succeeds.
+// This query serves a pair that has an agent.
 // @retail 0x2f1ea0
 void c_havok_sphere_box_closest_view::havok_sphere_box_agent_closest(
 	void const *sphere_body, void const *box_body, void const *input, void *collector)
@@ -68,7 +69,8 @@ void c_havok_sphere_box_closest_view::havok_sphere_box_agent_closest(
 	havok_sphere_box_report_contact(sphere_body, box_body, input, collector);
 }
 
-// The same query for a pair without an agent.
+// Report the closest point on the rounded box to the collector if the contact test succeeds.
+// This query serves a pair without an agent.
 // @retail 0x2f2130
 void __cdecl havok_sphere_box_closest_points(void const *sphere_body, void const *box_body, void const *input, void *collector)
 {

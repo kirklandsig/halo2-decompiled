@@ -11,9 +11,10 @@ struct s_havok_weld_limits
 	float alignment;
 };
 
-// Contacts with separation below -0.1 stay visible. Otherwise the ray hides the contact only if the
-// normals' dot product is below the alignment limit and the signed distance along the ray
-// is at most the distance limit.
+// Returns true if the other contact's ray leaves this contact visible.
+// Contacts with separation below -0.1 always stay visible. Otherwise the ray hides the contact
+// when the normals' dot product is below the alignment limit and the signed distance along
+// the ray is at most the distance limit.
 // @retail 0x2f97e0
 s_havok_welded_contact_answer c_havok_contact_welding_test::havok_weld_contact_is_visible(s_havok_welding_surface_ray const *ray, s_havok_weld_surface const *surface, s_havok_weld_limits const *limits)
 {

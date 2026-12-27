@@ -430,7 +430,7 @@ void session_search_collect_results(s_session_search *search)
 	}
 }
 
-/* the session ID in the listing, which identifies a result */
+/* Returns a pointer to the listing's session ID, which identifies the same result across queries. */
 static inline XNKID const *search_result_id(s_search_result const *result)
 {
 	return &result->listing.session_id;
@@ -963,9 +963,9 @@ static __forceinline long session_search_get_lowest_level(s_matchmaking_hopper *
 
 #pragma intrinsic(_ReadWriteBarrier)
 #pragma inline_depth(0)
-// Starts a search for a party. The first query uses the party's levels within the hopper's limits. The return
-// value is the active flag, which stays set if the query fails to start and stays unchanged if buffer allocation
-// fails. Both probe handles must start at NONE.
+// Starts a party search and returns true if the search's active flag is set. The first query uses the
+// party's levels within the hopper's limits. The flag stays set if the query fails to start and stays
+// unchanged if buffer allocation fails. Both probe handles must start at NONE.
 // @retail 0x90880
 bool session_search_start(s_session_search *search, long hopper_index, long party_size, long average_level,
 	long maximum_level, long minimum_level, long downstream_bandwidth, long upstream_bandwidth,

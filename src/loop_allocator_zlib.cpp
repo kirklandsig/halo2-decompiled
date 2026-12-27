@@ -19,7 +19,7 @@ void *__stdcall loop_allocator_zalloc(void *pool_address, long count, long size)
 	return pointer;
 }
 
-/* Returns a block to the temporary pool. The code of loop_free is written out here to match the original's. */
+/* Frees a block in the temporary pool. The code of loop_free is written out here to match the original's. */
 // @retail 0x24f880
 void __stdcall loop_allocator_zfree(void *pool_address, void *address)
 {

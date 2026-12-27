@@ -67,27 +67,29 @@ public:
 	__m128 first_point;
 	__m128 second_point;
 #if GAME_BUILD
-	/* The port calls through the shape's virtual table. The slots after the reference object
+	/* Returns the capsule's type descriptor.
+	   The port calls through the shape's virtual table. The slots after the reference object
 	   delegate to the capsule stored in a tag (c_physics_capsule_shape). */
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return _havok_shape_type_capsule; }
 	virtual void get_bounds(struct s_havok_shape_transform const &transform, float tolerance,
 		struct s_havok_shape_bounds &out) const;
 	virtual float reach(__m128 const *direction) const;
-	/* An entry hit writes the fraction along the segment and the outward normal.
+	/* Tests whether the segment enters the capsule and reports true on a hit.
+	   A hit writes the fraction along the segment and the outward normal.
 	   A segment starting inside the capsule misses. */
 	virtual struct s_havok_sphere_cast_answer cast_ray(
 		struct s_havok_segment const *segment, struct s_havok_sphere_ray_hit *hit) const;
 	virtual void collect_hit(void const *query, struct s_havok_hit_body_view const *body,
 		class c_havok_ray_hit_collector *collector) const;
 	virtual struct s_havok_shape_vertex_layout get_descriptor() const;
-	/* Both endpoints share one block regardless of index. */
+	/* Returns a pointer to the block that holds both endpoints, regardless of index. */
 	virtual long *get_vertex_storage(long index);
 	/* Selects the farther endpoint along direction, the second on a tie. The low 16 bits of the
 	   fourth lane give its byte offset from first_point for gather. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *offsets, int count, __m128 *out) const;
-	/* Returns the second endpoint. */
+	/* Writes the second endpoint to out. It occupies the first vertex's position in the shared layout. */
 	virtual void get_first_vertex(__m128 *out) const;
 	virtual long vertex_limit() const { return k_capsule_endpoint_count; }
 

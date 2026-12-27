@@ -82,8 +82,9 @@ void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, flo
 
 #include "havok_triangle_measures.h"
 
-// Capsule tests use the reciprocal length of the edge opposite each corner, in corner order.
-// One Newton step refines each estimate. The length of the cross product is twice the triangle's area.
+// Computes the reciprocal edge lengths, twice the triangle's area and its reciprocal for capsule tests.
+// Each length belongs to the edge opposite the corresponding corner. One Newton step refines each
+// reciprocal length estimate. The length of the cross product is twice the triangle's area.
 // @retail 0x308a50
 void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_havok_triangle_measures *measures)
 {
@@ -243,8 +244,9 @@ __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 #define k_havok_triangle_weight_margin 0.001f
 #define k_havok_triangle_weight_sum_with_margin 1.001f
 
-// A projection within the face tolerance gives the perpendicular distance and returns 0.
-// Otherwise the nearest point on the candidate edges gives the distance and the query returns 1.
+// Writes the distance and normal from the triangle to the point and returns 0 for a face projection
+// or 1 for an edge or corner. A projection within the face tolerance gives the perpendicular distance.
+// Otherwise the nearest point on the candidate edges gives the distance.
 // The normal faces the query point. At zero face distance the cross product keeps its sign.
 // @retail 0x308d90
 int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const *corners, float const *terms, s_havok_point_triangle_distance *out)

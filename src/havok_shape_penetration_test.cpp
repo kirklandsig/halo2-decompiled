@@ -8,7 +8,8 @@
 
 // Searches for the penetration direction, contact point and distance between two convex shapes.
 // Status 0 means success. Status 1 means the hull filled up but still supplied a contact.
-// Status 2 means the hull exhausted its retries or the simplex stalled, which can leave the output untouched.
+// Status 2 means the simplex stalls or the hull exhausts its retries.
+// A stalled simplex can leave the output untouched. Exhausted retries still give a contact from the last face.
 // @retail 0x30a6b0
 long __cdecl havok_shapes_compute_penetration(
 	long first_shape, long second_shape, s_havok_penetration_transform const *transform,

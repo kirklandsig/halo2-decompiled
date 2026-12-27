@@ -20,7 +20,8 @@ struct s_camera_kick_settings
 };
 CHECK_SIZE(s_camera_kick_settings, 0x18);
 
-/* The local camera mixes a periodic wave with random motion and fades both together. */
+/* The local camera moves and turns at random. A periodic wave changes the strength of that motion
+   as the shake fades. */
 struct s_camera_shake_settings
 {
 	enum { k_camera_shake_word_count = 7 };
@@ -38,7 +39,7 @@ struct s_camera_shake_settings
 			short wave_curve;
 			byte unknown12[2];
 			real wave_period;	/* in seconds */
-			real wave_share;	/* how much of the strength follows the wave, 0 to 1 */
+			real wave_share;	/* Fraction of the strength that the wave scales, from 0 to 1. */
 		};
 	};
 };

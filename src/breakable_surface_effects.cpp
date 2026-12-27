@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* What is seen and heard when a breakable surface shatters: particles over the whole surface that fly
-   away from the damage, and a sound. */
+/* Scatters particles across a shattered surface and plays its optional sound.
+   Start at breakable_surface_play_effects. It follows shared edges from the hit face, lays a grid on each
+   matching face and sends particles away from the damage. It places the sound at the center of the
+   combined bounds. */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -1091,8 +1091,8 @@ void shader_state_apply_samplers(s_render_reset_state const *state, word const *
 	}
 }
 
-// Sets the pixel shader for weather particles: textured points, or plain lines when alternate is set. The
-// result is always true.
+// Selects the pixel shader for weather particles and always returns true.
+// It draws plain lines when lines is set and textured points otherwise.
 // @retail 0x39780
 bool weather_particles_set_shader(bool alternate)
 {
@@ -1227,8 +1227,8 @@ void shader_state_build_combiners(s_render_reset_state *state)
 		(output < 1 ? 1 : output) | (long)(k_combiner_constants_per_stage | k_combiner_choose_by_high_bit);
 }
 
-// Sets the states and the pixel shader that turn the view into gray levels to measure its brightness: 0.30 of
-// the red, 0.59 of the green and 0.11 of the blue.
+// Sets up the brightness measurement and always returns true so the screen quad draws.
+// The pixel shader makes gray from 30 percent red, 59 percent green and 11 percent blue.
 // @retail 0x246a0
 bool __stdcall luminance_filter_set_states(void *context)
 {
@@ -1437,7 +1437,8 @@ void __stdcall render_filter_fade_saved_frame(real strength, real exponent)
 	}
 }
 
-// Gives one attribute of a vertex of a screen quad. render_filter_radial_blur passes null for the usual one.
+// Supplies one vertex attribute and returns true when the device should receive it.
+// render_filter_radial_blur passes null to use the default callback.
 typedef bool (__stdcall *t_screen_quad_vertex)(long, real const *, real const *, real *, long);
 void screen_grid_draw_radial(long target, real const *weights, long blend, dword color_write,
 	bool use_depth, bool depth_write, real depth, real low, real high,

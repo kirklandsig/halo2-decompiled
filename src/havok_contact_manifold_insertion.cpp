@@ -20,6 +20,7 @@ enum
 	k_manifold_reduction_point_count = 5
 };
 
+// Returns the squared length of the first three components.
 // The fourth lane carries a weight, ID or distance and does not contribute to the length.
 inline float havok_manifold_length_squared(__m128 vector)
 {

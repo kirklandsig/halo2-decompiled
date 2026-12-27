@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /GL-
-// Shutdown and reset invalidate the console's own address. transport_title_address_update clears
-// the old address bytes when it next attempts a lookup.
+// Invalidates the console's own network address on shutdown and reset by clearing both address flags.
+// transport_title_address_update clears the old address bytes when it next attempts a lookup.
 #include "transport_and_bandwidth.h"
 #include "transport_title_address_forget.h"
 

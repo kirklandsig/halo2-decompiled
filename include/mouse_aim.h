@@ -33,9 +33,10 @@ inline bool shot_tracks_only(long player_index, word flags)
 	return player_index != NONE && ((flags & k_aim_tracking_only) || port_mouse_aims(player_index));
 }
 
-/* Tells whether a shot sends its target to the other machines. Ordinary shots do. For tracking alone, either hand
-   needs a positive primary score and a barrel that tracks the aim target. barrel has no type because the two callers
-   work out the address of the s_weapon_barrel_definition in bytes. */
+/* Returns true if the shot may include its aim target in the data sent to other machines.
+   Ordinary shots always pass this test. For tracking alone, either hand needs a positive primary
+   aim strength and a barrel that tracks the aim target. barrel has no type because the two
+   callers work out the address of the s_weapon_barrel_definition in bytes. */
 inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_aim_target const *target)
 {
 	return !shot_tracks_only(player_index, target->aim_flags) ||
@@ -43,7 +44,9 @@ inline bool shot_target_is_sent(long player_index, void const *barrel, s_object_
 			target->primary_aim_strength > 0.0f);
 }
 
-/* Send the target entity but suppress both hands' aim correction for a tracking-only shot. */
+/* Prepares the shot's aim target for sending. The conversion leaves the result unchanged
+   unless an aim strength is positive and the object has a simulation entity.
+   A tracking-only shot then clears both strengths to suppress aim correction for both hands. */
 inline void send_shot_target(long player_index, s_object_aim_target *source, s_aim_target_result *result)
 {
 	simulation_aim_target_to_entity(source, result);

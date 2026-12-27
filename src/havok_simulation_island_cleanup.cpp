@@ -3,7 +3,8 @@
 // through its broadphase listener.
 #include "havok_simulation_island.h"
 
-// The seven array destructors release owned storage for entries of 4, 8 or 16 bytes.
+// Release the storage the island owns through its seven array destructors.
+// The arrays hold entries of 4, 8 or 16 bytes.
 // @retail 0x317280
 c_havok_simulation_island::~c_havok_simulation_island()
 {
@@ -13,16 +14,17 @@ c_havok_simulation_island::~c_havok_simulation_island()
 // The deleting destructor also accepts calls through the pair listener at offset 0x1c.
 // @retail 0x317270 adjustor c_havok_simulation_island 0x1c
 
-// Both handlers receive the listener at offset 0x1c. The first merges new pairs into the sorted list.
+// Merge the new pair into the sorted list of overlaps.
 // If the bodies belong to different islands, the selected island can defer insertion by queuing the pair.
+// Both pair handlers receive the listener at offset 0x1c in the island.
 void c_havok_simulation_island::pair_added(void const *pair)
 {
 	c_havok_broadphase_pair_listener &handler = *this;
 	((c_havok_overlap_pair_merger &)handler).havok_island_add_pair((s_havok_overlap_key_pair const *)pair);
 }
 
-// The second handler marks the island for a split check and ends the agent for a cached pair.
-// If the pair is still pending, it removes the pair from the queue.
+// Remove an overlap and mark the island for a split check.
+// End the agent for a cached pair or remove a pending pair from the queue.
 void c_havok_simulation_island::pair_removed(void const *pair)
 {
 	c_havok_broadphase_pair_listener &handler = *this;

@@ -35,8 +35,9 @@ void __fastcall texture_cache_initialize_for_new_map(void);
 /* Clears the texture that each cached bitmap remembers and restarts the frame count. */
 void __fastcall texture_cache_forget_recent_textures(void);
 
-/* Mark the full-size level used, or queue one request if there is room and no block yet.
-   Return true only for a resident full-size level. A closed request pool returns false. */
+/* Request a bitmap ahead of use and return true only for a resident full-size level.
+   Mark an existing full-size block as used. Otherwise queue one request if there is room.
+   A closed request pool returns false. */
 bool __fastcall texture_cache_bitmap_request(s_bitmap_data *bitmap);
 
 /* Remove the request and levels of a cached bitmap. Ignore other bitmaps. A pinned level makes the call
@@ -70,8 +71,9 @@ long __fastcall texture_cache_borrow_memory_with_timeout(
 /* Takes back a block lent by one of the two functions above, given the address that they returned. */
 void __fastcall texture_cache_take_back_block(long address);
 
-/* Loads the levels of a bitmap, waits for them and pins them until the map closes. Skips reduced levels of
-   1 KB or less. Returns false if any allocation fails, leaving successful allocations pinned. */
+/* Loads and pins the bitmap's eligible levels and returns true if every one has a cache block.
+   Waits for the reads and keeps the levels pinned until the map closes. Skips reduced levels of
+   1 KB or less. If any allocation fails, returns false and leaves successful allocations pinned. */
 bool __fastcall texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap);
 
 /* Returns the texture of a bitmap at the size that suits bias, loading it or waiting for it as the flags in

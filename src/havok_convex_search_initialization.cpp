@@ -1,9 +1,14 @@
 // @flags /O2 /GL-
-// Havok starts a closest-point search with support vertices from both convex shapes.
+// The start of a search for the closest points of two convex shapes. It gives the search its first vertices, which
+// havok_convex_feature_search.cpp then replaces by better ones. The support vertex of a shape is the one that lies
+// farthest along a direction.
+// s_havok_convex_search_state::start serves two shapes of any kind, and havok_convex_start_triangle_search
+// a shape and a triangle.
 
 #include <xmmintrin.h>
 #include "havok_query_transform.h"
 #include "havok_convex_search.h"
+#include "havok_shuffle_orders.h"
 #include "havok_text_stream.h"
 
 enum
@@ -29,7 +34,8 @@ union s_havok_tagged_support_vertex
 };
 
 // This view of c_havok_pair_support_shape in havok_convex_pair.h has the slots for support queries to match
-// the original's code.
+// the original's code. Only support, get_first_vertex and vertex_limit are called through it. The others hold the
+// places of the functions that c_convex_shape in convex_shape_queries.h declares with their arguments.
 #define c_havok_pair_support_query_view c_havok_pair_support_shape
 class c_havok_pair_support_query_view
 {
@@ -39,19 +45,19 @@ public:
 	virtual void set_name() {}
 	virtual void get_type_descriptor() {}
 	virtual void add_referenced_object() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
-	virtual void slot_7() {}
-	virtual void slot_8() {}
-	virtual void slot_9() {}
-	virtual void slot_10() {}
-	virtual void slot_11() {}
+	virtual void shape_kind() {}
+	virtual void get_bounds() {}
+	virtual void reach() {}
+	virtual void cast_ray() {}
+	virtual void collect_hit() {}
+	virtual void get_descriptor() {}
+	virtual void get_vertices() {}
 	virtual void support(__m128 const *direction, s_havok_tagged_support_vertex *out) const {}
-	virtual void slot_13() {}
-	// Slot 14 supplies the shape's first vertex. For a box this is the positive corner.
+	virtual void gather() {}
+	// Writes the shape's first vertex. For a box this is the positive corner.
 	virtual void get_first_vertex(__m128 *out) const {}
-	// The search uses a signed corner limit. A sphere returns 1, a capsule 2 and a triangle 3.
-	// A return value of -1 means there is no limit.
+	// Returns the maximum number of vertices the search can keep from this shape.
+	// A sphere returns 1, a capsule 2 and a triangle 3. A return value of -1 means there is no limit.
 	virtual signed char vertex_limit() const { return 0; }
 };
 #undef c_havok_pair_support_query_view
@@ -63,6 +69,7 @@ struct s_havok_pair_search_triangle
 	__m128 corners[k_triangle_corner_count];
 };
 
+// A corner of the triangle in the frame of the first shape.
 struct s_havok_transformed_triangle_corner
 {
 	__m128 value;
@@ -70,18 +77,19 @@ struct s_havok_transformed_triangle_corner
 	void set_transformed(c_query_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
-		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
-		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, 0x55));
-		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, 0x00));
+		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, k_shuffle_splat_z)), transform->position);
+		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, k_shuffle_splat_y));
+		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, k_shuffle_splat_x));
 		value = _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
 
+// Returns the cross product of the first three lanes.
 inline __m128 havok_convex_seed_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
+		_mm_mul_ps(_mm_shuffle_ps(a, a, k_shuffle_yzx), _mm_shuffle_ps(b, b, k_shuffle_zxy)),
+		_mm_mul_ps(_mm_shuffle_ps(a, a, k_shuffle_zxy), _mm_shuffle_ps(b, b, k_shuffle_yzx)));
 }
 
 // Starts the closest-point search with one support vertex from each shape.
@@ -140,8 +148,9 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	__m128 first_reference_vertex;
 	first->get_first_vertex(&first_reference_vertex);
 	__m128 const product = _mm_mul_ps(_mm_sub_ps(first_reference_vertex, corners[0].value), normal);
-	if (_mm_movemask_ps(_mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product))) & 1)
+	// A negative dot product means that the normal points away from the first shape.
+	if (_mm_movemask_ps(_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_y), product))) & 1)
 	{
 		normal = _mm_xor_ps(normal, *(__m128 const *)direction_sign_mask);
 	}

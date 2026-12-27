@@ -56,11 +56,14 @@ public:
 	s_havok_entity_attachment_array actions;
 };
 
-/* Before releasing the deactivator, visit listeners in reverse order, then constraints and actions
-   in forward order. Skip cleared slots. */
+/* Notifies listeners, constraints and actions that the entity is being destroyed.
+   Visits listeners in reverse order, then constraints and actions in forward order.
+   Skips cleared slots. The destructor releases the deactivator after these calls. */
 void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity);
 
-/* Use the same order for removal, after the world's listeners run and before the entity leaves its island. */
+/* Notifies listeners, constraints and actions that the entity is leaving the world.
+   Uses the same order as destruction. The world's listeners run first.
+   The entity still belongs to its island during these calls. */
 void __cdecl havok_entity_notify_removed(c_havok_entity_listener_view *entity);
 
 #endif

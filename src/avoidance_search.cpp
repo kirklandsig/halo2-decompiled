@@ -215,7 +215,8 @@ static __forceinline real avoidance_normalize2d(point2f *direction)
 	return distance;
 }
 
-// The sign shows which side of the other approach the new direction lies on.
+// Returns the 2D cross product of the other approach with direction.
+// A positive result puts direction to the left of the other approach.
 static __forceinline real avoidance_cross2d(point2f const *direction, real other_x, real other_y)
 {
 	return other_x * direction->y - other_y * direction->x;
@@ -471,9 +472,9 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 	return added;
 }
 
-/* Traces from the cheapest open node toward the goal. On a hit, tries detours around the obstacle
-   or retries the original blocker if a sector edge intervenes. Returns true if the search still
-   needs a goal node and has another open node to try. */
+/* Tries the cheapest open node and returns true if the search still needs a goal node and has
+   another open node to try. Traces straight toward the goal. On a hit, tries detours around
+   the obstacle or retries the original blocker if a sector edge intervenes. */
 // @retail 0x2c3d40
 bool avoidance_search_step(s_avoidance_search *search, s_pathfinding_data const *pathfinding, bool final_step)
 {
@@ -647,10 +648,11 @@ struct s_avoidance_cache
 	s_avoidance_search searches[k_actor_path_step_count];
 };
 
-/* Replaces open-ground steps with detours and copies link steps unchanged. The output holds four
-   steps in all. Truncation clears complete but returns true. A failed search returns false. On the last
-   input step it also signals a blocked goal if the goal lies strictly inside an obstacle expanded by the
-   actor's radius. A goal on the rim does not count. */
+/* Builds a route with detours for open-ground steps and returns true unless a detour search fails.
+   Copies link steps unchanged. The output holds four steps in all. Truncation clears complete
+   but still returns true. The route can also identify the first blocker and an action to handle it.
+   Only a failed search on the last input step signals a blocked goal. The goal must lie strictly
+   inside an obstacle expanded by the actor's radius. A goal on the rim does not count. */
 // @retail 0x2c41b0
 bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state *state, short count,
 	s_actor_point_entry const *steps, bool force_avoidance, short *step_count_out,

@@ -16,7 +16,8 @@ struct s_replicated_player_state;
 class c_game_engine
 {
 public:
-	/* Oddball inherits the default game type. Slayer inherits the default simulation entity type. */
+	/* Return the game type used to select equipment rules. The default is Oddball.
+	   Oddball inherits this method. Slayer inherits the default simulation entity type. */
 	virtual long get_type();
 	virtual bool initialize_for_map() { return false; }
 	virtual void dispose_from_map() {}
@@ -71,7 +72,8 @@ public:
 	   Nothing calls the method, so what a selector stands for is unknown. */
 	virtual bool accepts_selector(long selector) { return false; }
 
-	/* bonus_type is an e_player_bonus: camouflage, extra damage or damage resistance.
+	/* Return true if the player has the requested bonus.
+	   bonus_type selects camouflage, extra damage or damage resistance from e_player_bonus.
 	   The default reads the same variant rules for every player. */
 	virtual bool player_has_bonus(long player_index, long bonus_type);
 	virtual void on_round_state_changed(long round_state);
@@ -89,7 +91,8 @@ public:
 	/* Compare the groups selected by mask and add their changed bits to *changed. */
 	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings);
 
-	/* The game finished bit in mask starts the finish countdown regardless of the value sent. */
+	/* Apply the shared match settings selected by mask and return true.
+	   The game finished bit in mask starts the finish countdown regardless of the value sent. */
 	virtual bool apply_shared_settings(byte mask, s_engine_settings *settings);
 
 	virtual void initialize_mode_state(long state_size, s_engine_settings *update) {}
@@ -103,7 +106,8 @@ public:
 	virtual void build_player_update(
 		short player_slot, dword *mask, long state_size, s_replicated_player_state *state);
 
-	/* Reject the update if the player slot is empty. */
+	/* Apply the selected fields to the player and return true if the slot is occupied.
+	   An empty slot rejects the update. */
 	virtual bool apply_player_update(short player_slot, dword mask, long state_size, s_player_update *update);
 
 	/* Write a recognized event token and return the character count. The default returns zero. */
@@ -132,7 +136,8 @@ public:
 	virtual void on_player_index_changed(long old_player_index, long new_player_index);
 	virtual void draw_player_hud(long local_user_index);
 
-	/* The kill award and the bonus for killing a leader can both score. */
+	/* Apply Slayer points and penalties for a death.
+	   The kill award and the bonus for killing a leader can both score. */
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
 
 	/* Return true only for selector 1, as Juggernaut does. */
@@ -166,7 +171,8 @@ public:
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 
-	/* Carriers use the ball traits. Other players use the shared variant rules. */
+		/* Return true if the player has the requested bonus. Ball carriers use the carrier
+		   settings. Other players use the shared variant rules. */
 	virtual bool player_has_bonus(long player_index, long bonus_type);
 	virtual long get_player_status_message(long player_index, byte *allow_override);
 };
@@ -180,7 +186,8 @@ public:
 	virtual long get_simulation_entity_type() { return _simulation_entity_king_globals; }
 	virtual bool initialize_for_map();
 
-	/* A move interval of zero seconds keeps the hill in place. */
+		/* Select the initial hill, set the timer for its first move and return true.
+		   A move interval of zero seconds keeps the hill in place. */
 	virtual bool prepare_round();
 	virtual void on_player_ready(long player_index);
 	virtual void draw_objective_markers(long player_index);
@@ -195,7 +202,9 @@ public:
 	virtual void initialize_mode_state(long state_size, s_engine_settings *state_pointer);
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
 
-	/* Rebuild the boundary only when the hill index changes. */
+		/* Apply the selected hill settings on the client and return true if the shared
+		   settings succeed or none are requested. Update the hill and its occupants
+		   as requested. Rebuild the boundary only when the hill index changes. */
 	virtual bool apply_mode_update(dword flags, long state_size, long update_address);
 };
 

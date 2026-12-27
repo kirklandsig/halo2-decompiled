@@ -35,7 +35,9 @@ long c_page_heap::get_page_size()
 	return k_page_heap_page_size;
 }
 
-// The mask is one less than the alignment in bytes. Only powers of two from 4 KiB to 64 KiB work.
+// Reserves the first aligned run of free pages large enough for size bytes and returns its address.
+// Returns NULL if no run fits or the alignment is unsupported. The mask is one less than the
+// alignment in bytes. Only powers of two from 4 KiB to 64 KiB work.
 // @retail 0x1a1a90
 void *c_page_heap::allocate_pages(long alignment_mask, long size, long unused)
 {

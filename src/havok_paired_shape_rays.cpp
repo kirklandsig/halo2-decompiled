@@ -26,6 +26,8 @@ public:
 };
 
 // Only the two ray methods are called through this view of the shape.
+// Slots 0 through 4 stand for the destructor, copy_name, set_name, get_type_descriptor
+// and add_referenced_object. Slots 5 through 7 stand for shape_kind, get_bounds and reach.
 class c_havok_pair_ray_target
 {
 public:

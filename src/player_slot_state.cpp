@@ -102,7 +102,7 @@ inline long controller_next(long index)
 	return next;
 }
 
-// Dialog numbers identify the controller the player needs to reconnect.
+// Returns the ID of the dialog that asks the player to reconnect this controller.
 __forceinline long controller_dialog_id(long index)
 {
 	long dialog_id;
@@ -422,7 +422,8 @@ short player_slot_count_guests(long controller)
 	return count;
 }
 
-// For an account holder, signs out every other online slot with the same user ID.
+// Signs out every other online slot with the account holder's user ID.
+// Does nothing if the controller belongs to a guest.
 // @retail 0x190186
 void player_slot_sign_out_guests(long controller)
 {
@@ -674,8 +675,8 @@ long player_slot_get_campaign_level(long index)
 
 void player_profile_get_furthest_level(s_player_profile *profile, long *best_map_id, long *best_difficulty);
 
-/* Returns the furthest known campaign level and its difficulty. Without a profile index or a recognized
-   level the results are NONE and the normal difficulty. */
+/* Writes the furthest known campaign level to best_map_id and its difficulty to best_difficulty.
+   Without a profile index or a recognized level, writes NONE and the normal difficulty. */
 // @retail 0x19052c
 void player_slot_get_furthest_level(long index, long *best_map_id, long *best_difficulty)
 {
@@ -846,6 +847,7 @@ void player_slot_refresh_clan(long index)
 	}
 }
 
+// Returns true on the first frame of a press or after the button has been held for 250 milliseconds.
 // Only the directional pad uses this test. controller_send_direction_event times subsequent repeats.
 inline bool controller_button_is_repeating(byte frames_down, word msec_down);
 
@@ -1356,9 +1358,9 @@ void controller_flag_for_reconnect(long index)
 		((s_player_slots_storage *)g_player_slots)->reconnect[index] = false;
 }
 
-/* Decides whether the reconnect dialog closes when a player confirms it. Returns false while a signed-in slot
-   or a window still needs a missing controller. Otherwise returns true and clears the campaign pause until the
-   next dialog update. */
+/* Returns true to close the dialog on confirmation if every controller that a signed-in slot or
+   a window needs is connected. Otherwise returns false. On success, clears the campaign pause
+   until the next dialog update. */
 // @retail 0x191135
 bool __stdcall controller_reconnect_dialog_accepted(long controller_index)
 {
@@ -1407,7 +1409,7 @@ bool __stdcall controller_reconnect_dialog_on_update(c_ui_screen *screen, long d
 	return false;
 }
 
-/* Whether the dialog that asks for a controller is open or pending, for any of the four. */
+/* Returns true if a reconnect dialog is open or pending for any of the four controllers. */
 // @retail 0x18f973
 bool controller_reconnect_dialog_is_shown(void)
 {

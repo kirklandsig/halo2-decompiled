@@ -38,9 +38,9 @@ class c_havok_contact_event_listener
 {
 public:
 	virtual void havok_contact_slow_swept_bodies(void *contact) {}
-	// havok_world_notify_contact_removed passes one event argument to this empty callback.
+	// Ignores contact removal. havok_world_notify_contact_removed passes one event argument.
 	virtual void on_contact_removed(void *) {}
-	// The listener also ignores the event from havok_world_notify_contacts_processed.
+	// Ignores the notification from havok_world_notify_contacts_processed after contact processing.
 	virtual void on_contacts_updated(void *) {}
 };
 
@@ -104,7 +104,7 @@ void __cdecl havok_contact_speed_limiter_create(hkWorld *world)
 
 // @retail 0x2dace0 adjustor c_havok_contact_speed_limiter 0xc
 
-// Destruction also removes both subscriptions if the world still holds them.
+// Detaches the limiter's contact and world destruction listeners if it still has a world.
 // @retail 0x2daa60
 c_havok_contact_speed_limiter::~c_havok_contact_speed_limiter()
 {
@@ -149,9 +149,11 @@ static __forceinline float havok_velocity_length_squared(hkVector4 const &vector
 	return result;
 }
 
-// For each swept shape in an allowed pair, havok_contact_try_record_impact decides
-// whether to set the body's speed to the shape's limit minus its margin.
-// Both speed changes require contact properties to clear restitution. The simple manager supplies none.
+// Slows each swept body that records an impact and clears the contact's restitution.
+// The world's pair filter must allow the search for the time of first contact.
+// For each swept shape, a true result from havok_contact_try_record_impact sets the body's
+// speed to the shape's limit minus its margin. Either speed change requires contact properties
+// to clear restitution. The simple manager supplies none.
 // @retail 0x2daae0
 void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contact_)
 {

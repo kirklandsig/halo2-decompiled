@@ -17,13 +17,14 @@ extern long g_geometry_cache_wait_mode;  /* e_cache_wait_mode */
 /* Milliseconds at the last recovery. A new map or a requested loading wait resets it to zero. */
 extern long g_geometry_cache_last_recovery_time;
 
-/* Returns false for a null block, a nonpositive section size or a negative resource size.
-   Marks a linked block with a cache slot as used and returns true. For an unlinked block, queues a
+/* Marks a valid linked block with a cache slot as used and returns true. Returns false for
+   a null block, a nonpositive section size or a negative resource size. A linked block
+   without a cache slot loses its link and returns false. For an unlinked block, queues a
    prediction if possible and returns false, even when a profile load prompts an immediate read instead. */
 bool __fastcall geometry_block_touch_or_request(s_geometry_block_info *block);
 
-/* The cache holds 512 entries and 350 pending requests. The allocator gets its 4096-byte pages when
-   geometry_cache_memory_initialize runs. */
+/* Creates the tables for 512 cache entries and 350 pending requests and sets up the page allocator.
+   The allocator gets its 4096-byte pages when geometry_cache_memory_initialize runs. */
 void __fastcall geometry_cache_initialize(void);
 
 /* Releases the tables and page allocator if present. */
@@ -39,8 +40,8 @@ void __fastcall geometry_cache_dispose_from_old_map(void);
    for the tag without clearing their prediction flags. */
 void __fastcall geometry_cache_unload_tag_blocks(long tag_index);
 
-/* Each frame advances the cache clock and resets allocation limits before predicted reads and recovery
-   from failed loads. */
+/* Updates the geometry cache for one frame. Advances the cache clock and resets allocation
+   limits, then tries predicted reads and recovery from failed loads. */
 void __fastcall geometry_cache_update(void);
 
 #endif

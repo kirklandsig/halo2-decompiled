@@ -39,8 +39,8 @@ void __fastcall sound_choose_permutation(
    exactly one pitch range it returns 0 and leaves mask alone. The caller must ensure history exists. */
 short __fastcall sound_permutation_history_get_mask(long definition_index, dword *mask);
 
-/* Sets the used bits for up to the first 32 permutations. Returns false without exactly one pitch range.
-   The caller must ensure history exists. */
+/* Sets the used bits for up to the first 32 permutations and returns true if the sound has exactly
+   one pitch range. Otherwise returns false. The caller must ensure history exists. */
 bool __fastcall sound_permutation_history_set_mask(long definition_index, dword mask);
 
 /* Tells whether the replay timer of a sound still runs. True only for a sound with one pitch range and a nonzero

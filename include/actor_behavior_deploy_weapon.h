@@ -1,5 +1,7 @@
 /* The actor sets up its weapon at a marked deployment point or a point supplied by a command script.
-   It tries to enter the first seat that controls the weapon if that seat is empty. */
+   It tries to enter the first seat that controls the weapon if that seat is empty.
+   Several behaviors share the callback that clears an index when its actor, prop reference
+   or object disappears. */
 
 #ifndef ACTOR_BEHAVIOR_DEPLOY_WEAPON_H
 #define ACTOR_BEHAVIOR_DEPLOY_WEAPON_H

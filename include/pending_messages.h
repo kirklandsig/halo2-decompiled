@@ -63,7 +63,8 @@ enum e_pending_message_result
 
 enum { k_maximum_pending_messages = 32 };
 
-/* The request carries the owner's XUID. Shared game files use all zeros. */
+/* The request carries the owner's Xbox Live identifier (XUID), made up of a 64-bit ID and flags.
+   Shared game files use all zeros. */
 struct s_online_file_owner
 {
 	long id_low;
@@ -111,7 +112,7 @@ struct s_pending_request
 			word flags;                    /* e_pending_request_flag */
 			word retry_flags;              /* e_pending_request_retry_flag */
 		};
-		dword all_flags;                   /* how the flags of the matchmaking hoppers' request are tested */
+		dword all_flags;                   /* the combined flags tested for the list of matchmaking playlists (hoppers) */
 	};
 	short kind;                            /* an e_pending_request_kind */
 	short state;                           /* an e_pending_request_state */

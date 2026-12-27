@@ -9,7 +9,9 @@ public:
 	virtual void destroy(unsigned int flags) = 0; // The deleting destructor.
 };
 
-// Releases the child. A cached child keeps one reference even when the wrapper releases the last one.
+// Releases the child. The reference_count read through c_havok_referenced_object is the same
+// count the child inherits from c_sized_reference.
+// A cached child keeps one reference even when the wrapper releases the last one.
 // @retail 0x2dbc40
 c_havok_swept_shape::~c_havok_swept_shape()
 {

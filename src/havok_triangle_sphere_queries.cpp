@@ -8,8 +8,9 @@
 #include "havok_triangle_sphere_queries.h"
 #include "havok_sphere_triangle_penetrations.h"
 
-// The agent reuses the triangle's barycentric terms to test whether the centre is closer to
-// the triangle than the sum of the two collision radii.
+// Reports the pair if the sphere's center is closer to the triangle than the sum of the two
+// collision radii. The agent reuses the triangle's edge and area measures to compute the
+// three corner weights for the center's projection.
 // @retail 0x2f17d0
 void c_havok_triangle_sphere_agent::get_penetrations(void const *triangle_body, void const *sphere_body, void const *input, void *collector)
 {
@@ -17,7 +18,8 @@ void c_havok_triangle_sphere_agent::get_penetrations(void const *triangle_body, 
 	c_havok_sphere_triangle_agent::get_penetrations(sphere_body, triangle_body, input, &swapped);
 }
 
-// Without an agent, the overlap test computes the triangle's terms on each call.
+// Reports the pair if the sphere's center is closer to the triangle than the sum of the two radii.
+// Without an agent to cache them, the test computes the triangle's edge and area measures on each call.
 // @retail 0x2f1830
 void __cdecl havok_triangle_sphere_penetrations(void const *triangle_body, void const *sphere_body, void const *input, void *collector)
 {

@@ -8,8 +8,10 @@
 #include "vector_magnitudes.h"
 #include "layout_checks.h"
 
-/* Offset in world units. Clipping moves surviving corners along the face normal. Quad creation can
-   also move every vertex along a common normal when the projection normals are close enough. */
+/* Moves vertices away from the surface in the coordinates used for clipping. Clipping moves
+   surviving corners along the face normal. Quad creation can also move every vertex along a
+   common normal when the projection normals are close enough. An instance transform scales
+   these offsets along with the vertex positions. */
 #define k_decal_surface_offset 0.00390625f
 
 enum

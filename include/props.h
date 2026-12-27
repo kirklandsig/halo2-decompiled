@@ -1,6 +1,8 @@
-/* A group of AI actors (a clump) shares one prop per known object or swarm. Each actor links
-   its own references to those props from first_prop_ref_index and keeps a tracking record
-   for each object it follows closely. */
+/* These records describe what AI actors know about objects and swarms.
+   Start with s_prop_datum, one actor's reference to a prop. The actor's list starts at
+   first_prop_ref_index. Each reference links to an s_ai_prop shared by the group of actors
+   (the clump). For an object the actor follows closely, it also links to an s_prop_tracking
+   that holds the actor's own observations. */
 
 #ifndef PROPS_H
 #define PROPS_H

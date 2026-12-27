@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-/* Reads from the cache files, the copies of maps on the hard disk, and opens them all at startup. */
+/* Reads from the copies of maps on the hard disk and checks map headers.
+   Start at cache_files_open_slots for startup and cache_file_queue_location_read for reads during play.
+   cache_file_read_map_header checks the header of a source map by name. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -100,8 +102,7 @@ long cache_file_queue_location_read(dword location, long size, void *buffer, dwo
 		bytes_read, done);
 }
 
-// Reads the header of the map file that a name stands for. False if that fails or the header is
-// not valid.
+// Reads the named map's header and returns true only if the whole header passes cache_header_verify.
 // @retail 0x213800
 bool cache_file_read_map_header(char const *map_name, s_cache_header *header)
 {

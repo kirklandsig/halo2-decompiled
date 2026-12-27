@@ -4,7 +4,8 @@
 #include "havok_shape_list_import.h"
 #include "shape_user_value.h"
 
-// The list always takes the supplied user value. A mismatched filter count leaves all filters intact.
+// Sets the list's user value and copies the filters if the description supplies one per child.
+// A mismatched filter count leaves all filters intact. The user value still changes.
 // @retail 0x2fc0e0
 void c_havok_shape_list_filters::havok_shape_list_apply_filters(s_havok_shape_list_settings const *description)
 {

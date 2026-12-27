@@ -311,9 +311,9 @@ bool __fastcall weapon_can_zoom(long weapon_index);
 /* Tells whether the weapon has any zoom level, even during reloads and chambering. */
 bool __fastcall weapon_has_zoom(long weapon_index);
 
-/* Returns the magnification of a zoom level. The levels are spaced by equal ratios from the tag's minimum to its
-   maximum. A single level uses the minimum. An invalid level gives one, and so does an endpoint that is
-   not positive. */
+/* Returns the magnification of a zoom level, or one for an invalid level.
+   Each nonpositive endpoint is replaced by one. The levels are spaced by equal ratios from the
+   resulting minimum to the maximum. A single level uses the minimum. */
 real __fastcall weapon_zoom_level_to_scale(long weapon_index, short zoom_level);
 
 /* Tells whether a trigger of the weapon is after a target: waiting for one, locking on, holding a lock or
@@ -411,11 +411,12 @@ real __fastcall weapon_barrel_estimate_time_to_target(long weapon_index, short b
 /* Sets the first person state of the weapon for the local user who holds it, in either hand. */
 void __fastcall weapon_notify_player_view(long weapon_index, long state);
 
-/* Finds the direction in which a barrel hits target from origin, along the high or low arc of its projectile.
+/* Computes an aim direction from origin to target and returns true for any valid barrel.
+   The solver tries the high or low arc of the projectile. Failure to find that arc still gives true.
    A positive time_scale can reduce the launch speed to fit the requested fraction of the optimal flight time.
    A barrel without a projectile aims straight at speed one. Optional outputs give seconds of flight, distance
    in world units, speed and whether the straight solver was selected. A ballistic fallback still leaves
-   linear false. Returns true for any valid barrel, even if the solver could not find the requested arc. */
+   linear false. */
 bool __fastcall weapon_barrel_aim(
 	long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
 	real const *time_scale, bool high_arc, vector3f *direction, real *time, real *distance, real *speed_out,
@@ -424,10 +425,10 @@ bool __fastcall weapon_barrel_aim(
 /* Returns all triggers and magazines to idle and clears the animation of the weapon. */
 void __stdcall weapon_clear_triggers_and_magazines(long weapon_index);
 
-/* Requests a new weapon state and its animation, and wakes the weapon. Returns false if the current state blocks
-   the new one and force is clear. An accepted request notifies the holder even if no animation starts. The
-   state changes only if the animation state accepts the request. For idle it accepts the names alone, without
-   a clip that plays. */
+/* Requests a new weapon state and its animation and returns true if the current state allows the request
+   or force bypasses the check. The weapon wakes even if the request fails.
+   An accepted request notifies the holder even if no animation starts. The state changes only if the
+   animation state accepts the request. For idle it accepts the names alone, without a clip that plays. */
 bool __fastcall weapon_change_state_and_animation(long weapon_index, long state, bool force);
 
 /* Stops putting the weapon away. In _weapon_state_stowing it requests idle and returns true even if the
@@ -464,14 +465,16 @@ void __fastcall weapon_set_ammunition_fraction(long weapon_index, real fraction)
 /* Fills the HUD's snapshot of the weapon: heat, battery, barrel cycle, rounds, charge and lock. */
 void __fastcall weapon_get_status(long weapon_index, s_weapon_status *status);
 
-/* Gets a value that the weapon's model can show, by its string ID: a number from zero to one, and active if it
-   is positive. An unknown name returns false without writing either output. */
+/* Looks up a model input by its string ID and returns true if the name is recognized.
+   The outputs give its value from zero to one and whether it is positive.
+   An unknown name returns false without writing either output. */
 bool __stdcall weapon_get_function_value(long weapon_index, long function_name, real *function_value, bool *active);
 
-/* Fills the weapon's reserves from a matching weapon or a pickup listed in the magazine's conversions, and
-   writes the total transferred to rounds. Returns true if rounds were taken. Distributed clients, whose host
-   decides about pickups, leave rounds zero and return false. On the host the last matching weapon magazine
-   checked can determine the result even if an earlier magazine gained rounds. */
+/* Fills reserves and returns true if the last matching weapon magazine checked supplies rounds
+   or a pickup conversion matches a magazine with room. Writes the total transferred to rounds.
+   For matching weapons, only magazines with room are checked. The last one can give false even
+   if an earlier magazine gained rounds. A conversion can give true even for zero rounds.
+   Distributed clients leave pickup decisions to the host, set rounds to zero and return false. */
 bool __stdcall weapon_take_ammunition_from_object(
 	long weapon_index, long other_index, long unit_index, long local_player_index, short *rounds);
 

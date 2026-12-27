@@ -1,6 +1,6 @@
 // @flags /O1 /Oi /Gr /arch:SSE
-// The HUD draws player and objective icons next to a marker's pointer. Two icons sit
-// side by side over a target and share a center at the edge of the view.
+// The HUD draws player and objective icons next to the pointer of a marker, the sign that shows where a player or
+// an objective is. Two icons sit side by side over a target and share a center at the edge of the view.
 
 #include "bitmap_sequences.h"
 #include "base_definitions.h"
@@ -55,7 +55,8 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 			if (eligible_icons & (1UL << index))
 			{
 				s_hud_marker_icon_definition const *kind = &g_hud_tag_settings->images[list->items[index].kind];
-				s_bitmap_tag const *group = (s_bitmap_tag *)g_tag_instances[kind->bitmap_index & 0xffff].bytes;
+				s_bitmap_tag const *group =
+					(s_bitmap_tag *)g_tag_instances[kind->bitmap_index & k_tag_index_mask].bytes;
 				long sequence_index = placement->is_at_edge ? kind->edge_sequence :
 					placement->is_blocked ? kind->blocked_sequence : kind->sequence_index;
 
@@ -140,6 +141,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 
 				/* The colors and the timer of the icon. */
 				g_interface_draw_inputs.marker_color = list->items[index].primary_color.rgb;
+				// The input for the second color is declared as a point.
 				g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->items[index].secondary_color;
 				g_interface_draw_inputs.marker_input = 0.0f;
 				g_interface_draw_inputs.marker_opacity =

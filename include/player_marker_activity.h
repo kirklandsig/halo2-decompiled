@@ -6,16 +6,19 @@
 
 #include "base_definitions.h"
 
-/* All machines count down the death marker. Except on distributed clients, the next activity
-   takes over for half a second when the current one expires. The host sends waypoint changes. */
+/* Updates the activity and death marker shown for the player.
+   All machines count down the death marker. Except on distributed clients, the next activity
+   takes over for half a second when the current one expires. The host sends marker changes. */
 void __fastcall player_marker_update(long player_index);
 
-/* Fades the target name in or switches names in quarter-second steps. Looking away fades it out in a second. */
+/* Fades in the name of the player under the aim in a quarter of a second.
+   Switching targets fades out the old name at the same rate before the new one appears.
+   Looking away fades the name out in a second. */
 void __fastcall player_name_update_target_fade(long player_index);
 
-/* Outside distributed client mode, shows one activity for half a second and queues one more.
-   A third distinct activity brings the queued one forward unless the current one is damage.
-   State zero clears both. */
+/* Shows an activity on a player's marker for half a second or queues it behind the current one, except on
+   distributed clients. A third distinct activity brings the queued one forward unless the current one is damage, and
+   is queued itself. State zero clears both. */
 void __fastcall player_marker_set_activity(long player_index, char state);
 
 #endif

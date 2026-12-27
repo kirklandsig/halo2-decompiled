@@ -4,6 +4,8 @@
 // Each frame, antennas_chains_advance_all calls antenna_simulate for each swinging chain
 // until its idle count reaches five. Only antenna_catch_up resets the count after creation.
 // The widget table holds that callback, but the widget code never calls it.
+// For drawing, antenna_queue_draw submits the attachment point to the transparent queue.
+// The draw callback is empty, so it draws no antenna.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -223,7 +225,7 @@ void __stdcall antenna_catch_up(long unused, long antenna_index)
 	}
 }
 
-// The callback that antenna_queue_draw gives to the queue. It is empty, so this file draws no antenna.
+// Draws nothing when the queue calls it. antenna_queue_draw supplies this empty callback.
 PRIVATE void __stdcall chain_draw_empty(long, long)
 {
 }
@@ -240,8 +242,9 @@ void __stdcall antenna_queue_draw(short render_group, long antenna_index)
 	}
 }
 
-// Advances a swinging antenna by at most a fifteenth of a second per frame update.
-// Stop on the fifth idle update. A catch-up needs more than five.
+// Advances all swinging antennas that still have an object and an idle count below five.
+// Each step takes at most a fifteenth of a second. The count rises before the test,
+// so simulation stops on the fifth idle update. A catch-up needs more than five.
 // @retail 0x1160c0
 void __stdcall antennas_chains_advance_all(real dt)
 {
@@ -281,8 +284,9 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 			real inverse_dt = 1.f / dt;
 			s_chain_node *node = &record->nodes[i];
 
-			// Node i takes its length and stiffness from segment i, but its rest position
-			// comes from segment i - 1. The tip reuses the last segment for both.
+			// Each node after the base takes its length and stiffness from segment i
+			// and its rest position from segment i - 1. The tip uses the last segment
+			// for both. The base follows the marker directly.
 			s_chain_segment *segment = &definition->segments[i == definition->segment_count ? definition->segment_count - 1 : i];
 			real stiffness = definition->stiffness * segment->stiffness;
 			++node->ticks;

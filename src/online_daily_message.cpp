@@ -188,8 +188,9 @@ bool __stdcall message_of_the_day_read(long mode, s_name_buffer *output)
 	return result;
 }
 
-/* Accepts the saved file as a fallback after a failed or rejected download. Returning true suppresses
-   the retry at this stage. An incomplete transfer may already have queued another attempt. */
+/* Always returns true to suppress a retry at this stage after a failed or rejected download.
+   The menus can still use the saved file. An incomplete transfer may already have queued
+   another attempt. */
 static bool __stdcall message_of_the_day_skip_retry(s_pending_request *request)
 {
 	return true;

@@ -1,5 +1,8 @@
 /* Scripts select actors by squad, squad group, actor or starting location. They can spawn and
-   direct units, change what actors perceive and queue orders for individuals or groups. */
+   direct units, change what actors perceive and queue orders for individuals or groups.
+   Start with s_ai_actor_iterator and s_ai_squad_iterator to see what each selection yields.
+   Scenes assign actors to named roles in a shared command script. See s_ai_scene_role
+   and joint_command_script_select_role. */
 
 #ifndef AI_SCRIPT_COMMANDS_H
 #define AI_SCRIPT_COMMANDS_H
@@ -87,7 +90,9 @@ inline long ai_index_get_type(long ai_index)
 
 void ai_squad_iterator_new(long ai_index, s_ai_squad_iterator *iterator);
 
-/* Some callers use this inline form of ai_squad_iterator_new to match the original's code. */
+/* Start a walk through one squad or all squads in a group and its subgroups.
+   Other selections yield no squads. Some callers use this inline form of
+   ai_squad_iterator_new to match the original's code. */
 inline void ai_squad_iterator_new_inline(s_ai_squad_iterator *iterator, long ai_index)
 {
 	if (ai_index_get_type(ai_index) == _ai_index_type_squad_group)
@@ -157,7 +162,8 @@ void ai_set_death_prevention(long ai_index, bool prevent_death);
 /* True if every unit or creature has death protection and body vitality at most 0.0002. An empty selection passes. */
 bool ai_is_at_vitality_floor(long ai_index);
 
-/* Skip nonunits in the object list when changing whether AI ignores or prioritizes the units. */
+/* Change whether AI ignores the listed units or gives them higher priority as targets.
+   Both commands skip nonunits. */
 void ai_set_units_ignored(long list_index, bool ignore);
 void ai_set_target_priority_bonus(long list_index, bool give_bonus);
 
@@ -173,7 +179,8 @@ void ai_suppress_squad_hearing(long ai_index, bool is_deaf);
 /* A single actor can be blinded directly. Squad changes require active AI. */
 void ai_set_blindness(long ai_index, bool is_blind);
 
-/* Only a squad qualifies. Reveal the object for five seconds to members who already track it. */
+/* Reveal the object for five seconds to squad members who already track it.
+   Only a squad selection qualifies. */
 void ai_reveal_object_to_squad(long ai_index, long object_index);
 
 /* Allow the actor to approach a target and adjust spacing at close range. */
@@ -190,10 +197,10 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
    Only alliances with the player team can break over incidents. */
 void ai_create_team_alliance(short team_a, short team_b);
 
-/* For loading and exiting, the low word of filter_range selects the first scenario seat filter and
-   the high word gives the number of filters. NONE allows any seat.
-   Offer empty seats to nearby actors first and actors already boarding last. Immediate boarding
-   skips the approach and entry animation. */
+/* Offer empty vehicle seats to selected actors, with nearby actors first and actors already
+   boarding last. Immediate boarding skips the approach and entry animation.
+   For loading and exiting, the low word of filter_range selects the first scenario seat filter.
+   The high word gives the number of filters. NONE allows any seat. */
 void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool immediate);
 
 /* Ask selected riders in matching seats to leave. NONE matches all seats. */
@@ -206,7 +213,8 @@ void ai_squads_set_always_active(long ai_index, bool always_active);
    pursuit flag and clears the actor's record of having triggered pursuit. */
 void ai_set_aggressive_pursuit(long ai_index, bool enable);
 
-/* Only affects an unassigned actor. Leaving the unassigned list clears the flag. */
+/* Set or clear unassigned_actor_flag on the unit's actor if it is on the unassigned list.
+   Leaving the list clears the flag. */
 void ai_set_unassigned_actor_flag(long unit_index, bool enabled);
 
 /* Return the low 16 bits of the sum across selected squads, or zero for individual selections. */
@@ -217,10 +225,12 @@ short ai_get_spawn_count(long ai_index);
    Squads, squad groups and unresolved selections return NONE. */
 long ai_find_current_transport(long ai_index);
 
-/* Block or reopen the first seat with this label on the vehicle or its attachments. Return true on a match. */
+/* Block or reopen the first matching vehicle seat and return true if one is found.
+   Search for the label on the vehicle and its attachments. */
 bool ai_set_seat_reserved(long vehicle_index, long seat_label, bool block_seat);
 
-/* Change all collected vehicle seats. Return false only for NONE, even if there are no seats. */
+/* Block or reopen all seats on each vehicle in the collected list and return true unless vehicle_index is NONE.
+   An empty seat list still counts as success. */
 bool ai_set_all_seats_reserved(long vehicle_index, bool block_seats);
 
 /* Return the highest alert level among the selected actors, or zero if there are none. */
@@ -232,8 +242,8 @@ short ai_get_maximum_alertness(long ai_index);
 real ai_play_sound_and_wait(
 	long actor_index, long script_index, long label, long sound_index, real scale, real sound_scale);
 
-/* Ask a peeking unit to return to the cover pose that matches its peek.
-   Return true only if the selection resolves to one actor and its unit accepts the request. */
+/* Return true if the selection resolves to one actor and its peeking unit accepts the request
+   to return to the cover pose that matches its peek. */
 bool ai_request_cover_pose(long ai_index);
 
 /* Append to each selected actor's queue. */
@@ -247,9 +257,8 @@ void ai_push_command_script(long ai_index, short script_index);
    update. The actor loses the old scripts even if the replacement fails. */
 void ai_replace_command_scripts(long ai_index, short script_index);
 
-/* Start a shared command script for the first actor from each selection.
-   True means all actors were found and the shared record and thread were created.
-   The call can succeed even if no actor gets the script. */
+/* Return true if the first actor from each selection is found and the shared command script
+   record and thread are created. The call can succeed even if no actor gets the script. */
 bool joint_command_script_start_pair(short script_index, long first_ai_index, long second_ai_index);
 bool joint_command_script_start_trio(
 	short script_index, long first_ai_index, long second_ai_index, long third_ai_index);
@@ -261,7 +270,7 @@ void joint_command_script_select_role(long role_name);
    Supply the script definition index, distinct from each running copy in g_command_scripts. */
 bool ai_is_command_script_running(long ai_index, long script_definition_index);
 
-/* Search every selected actor's queue, including the active script. */
+/* Return true if any selected actor has the script in its queue, including the active script. */
 bool ai_has_command_script_queued(long ai_index, long script_definition_index);
 
 /* Count one actor's scripts, including the active one. Return zero for squads, groups or no actor. */
@@ -307,11 +316,12 @@ void __fastcall ai_set_list_braindead(long list_index, bool stop_thinking);
    a group. */
 void __fastcall ai_assign_orders(long ai_index, short order_index);
 
-/* While AI is active, create an actor for the unit using the squad's character and add it to the
-   squad. Does nothing if the squad has no character. */
+/* Create an actor for the unit using the squad's character and add it to the squad.
+   Do nothing if AI is inactive or the squad has no character. */
 void __fastcall ai_attach_unit_to_squad(long unit_index, long squad_index);
 
-/* Do the same for each unit in a script object list. */
+/* Create an actor for each listed unit using the squad's character and add it to the squad.
+   Do nothing if AI is inactive or the squad has no character. */
 void __fastcall ai_attach_list_to_squad(long list_index, long squad_index);
 
 /* Sets the team of the squads an AI index names, of their actors and of the units and swarms of these.
@@ -339,7 +349,7 @@ short __fastcall ai_speak_to_player(long ai_index, long line_name);
    Return NONE if no player unit is found. */
 long __fastcall actor_find_player_to_watch(long actor_index);
 
-/* Creates the flock with the given name if it belongs to the loaded level section. */
+/* Returns true if the named flock belongs to the loaded level section and creation succeeds. */
 bool __fastcall flock_create_by_name(long name);
 
 /* Returns true if any player unit's bounds center is strictly closer than distance to a selected actor. */

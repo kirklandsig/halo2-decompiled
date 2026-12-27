@@ -1,12 +1,14 @@
 // @flags /O2 /arch:SSE /Gr
-/* The visibility search uses the bounds and six planes of a view frustum to rule out spheres and
-   the sides and far plane to test containment. */
+/* Tells how a sphere lies to a view frustum, the part of space that a camera sees. The visibility search asks this.
+   The box around the frustum and all six of its planes can rule a sphere out. Only the four sides and the far plane
+   count when it asks whether the sphere lies wholly inside. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "visible_clusters.h"
 #include "frustum_sphere_test.h"
 
+/* The box around the frustum: the lowest and the highest x, y and z. */
 struct s_frustum_bounds
 {
 	real x0;

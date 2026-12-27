@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Adds two animation layers to a copy of the unit's pose for drawing. The game keeps the original pose.
-   Both layers belong to s_unit_animation_control in unit_animation_access.h. A playing sound drives the sound
-   layer (periodic_layer), which moves the lips. The other one, channel_blend, fades between 13 named poses of
-   two frames each, and the weight of the sound layer selects the point between those two frames. */
+/* Records a playing sound's animation curves and adds two animation layers to a copy of the unit's
+   pose for drawing. The game keeps the original pose. Both layers belong to s_unit_animation_control
+   in unit_animation_access.h. unit_animation_apply_sound_curves updates the stored weights of the
+   sound layer (periodic_layer), which moves the lips. The other layer, channel_blend, fades between
+   13 named poses of two frames each. The sound layer's weight selects the point between those frames. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -45,7 +46,7 @@ CHECK_OFFSET(s_sound_animation_view, periodic_animation_index, 0x36);
 CHECK_OFFSET(s_sound_animation_view, sound_tag_index, 0x38);
 
 // Drives the unit's sound layer with the curves of a sound it plays, at a time in seconds in that sound.
-// During a scripted animation the curves 18 to 20 are left out if the object globals ask for it.
+// During a scripted base animation the curves 18 to 20 are left out if the object globals ask for it.
 // @retail 0x10e480
 void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, s_sound_animation_curve_set *curves, real time)
 {

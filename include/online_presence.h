@@ -79,7 +79,8 @@ union s_online_presence
 
 struct s_clan_name_cache;
 
-/* Packs the time in steps of one minute, five from one hour and ten from three hours, up to ten hours.
+/* Packs the player's activity, time, lobby privacy and multiplayer mode for friends to read.
+   Time advances in steps of one minute, five from one hour and ten from three hours, up to ten hours.
    Friends see the upper end of each interval. With neither time positive they see one minute of activity. */
 void online_presence_build(s_online_presence *presence, const s_online_presence_source *source);
 
@@ -102,8 +103,9 @@ long __fastcall online_presence_task_new(DWORD controller_index);
 void __fastcall online_presence_add(long task_index, DWORD group_id, DWORD user_count, XUID *users);
 void __fastcall online_presence_submit(long task_index);
 
-/* Clears count entries even when disconnected or still waiting for results. On a successful read,
-   replaces each dwUserState with the game's friend flags. Use the same group_id as in online_presence_add. */
+/* Reads the latest presence information for a group of users. Clears count entries first, even when
+   disconnected or still waiting for results. On a successful read, replaces each dwUserState with
+   the game's friend flags. Use the same group_id as in online_presence_add. */
 void __fastcall online_presence_get_latest(
 	long task_index, DWORD group_id, DWORD count, XONLINE_PRESENCE *presences);
 

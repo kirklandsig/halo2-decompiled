@@ -9,8 +9,9 @@ struct s_pathfinding_data;
 struct s_firing_position_source_record;
 union point3f;
 
-/* Requires a valid reference. Converts yaw and pitch from the supporting object's frame to world
-   space and returns whether the transform succeeded. Flag 0x80 always gives world up. */
+/* Writes the firing position's world direction and returns true if the conversion succeeds.
+   The caller must supply a valid reference. Yaw and pitch are relative to the supporting object,
+   if any. Flag 0x80 always gives world up and succeeds. */
 bool __fastcall firing_position_get_world_facing(vector3f *facing, s_reference reference);
 
 /* Projects the position onto the edge. Returns true if it snaps to a marked end less than 0.4 units

@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /GL-
-// Havok constraints export both bodies and the priority to a description.
+// Havok constraints export both bodies and the priority to a description. Importing a description
+// changes only the priority and keeps both bodies.
 #include "havok_constraint_types.h"
 
 // @retail 0x319280

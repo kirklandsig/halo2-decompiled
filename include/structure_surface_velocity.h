@@ -5,8 +5,9 @@
 
 union vector3f;
 
-/* Use the first bitmap slot (0 then 1) with a U or V offset curve. A missing curve contributes zero
-   speed. Return true and write the velocity along the material axes even if both speeds are zero.
+/* Return true and write the surface velocity along the material axes if the material has usable axes
+   and a U or V offset curve. Use the first bitmap slot with either curve, trying slot 0 before slot 1.
+   A missing curve contributes zero speed. Both speeds can be zero even on success.
    Without usable axes or any offset curve, return false and leave result untouched. */
 bool __fastcall structure_get_surface_velocity(long material_index, vector3f *result);
 

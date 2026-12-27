@@ -7,8 +7,9 @@
 #include "decal_records.h"
 #include "bitmap_sequences.h"
 
-// Returns the frame bounds and a rectangle around the pivot. Placement falls back to the whole texture on failure.
-// With height scaling, the sprite's height divided by its width is the square of the bitmap's ratio.
+// Returns true if it writes the frame's texture bounds and a position rectangle around its pivot.
+// Placement falls back to the whole texture on failure. With height scaling, the sprite's height
+// divided by its width is the square of the bitmap's ratio.
 // @retail 0x17cb00
 bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, short sequence_index, short frame_index,
 	real scale, box2f *texture_bounds, box2f *position_bounds)

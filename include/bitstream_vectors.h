@@ -92,9 +92,9 @@ void __fastcall bitstream_read_direction_and_length(
 	s_bitstream *stream, vector3f *out, real lo, real hi, long length_bits);
 
 /* Tells whether two vectors agree within the precision of bitstream_write_direction_and_length.
-   Two lengths below lo always match. Otherwise directions must pass quantized_equal and the lengths
-   before clamping to hi must differ by less than one logarithmic step. A length just below lo can
-   match one just above it. */
+   Two lengths below lo always match. Otherwise quantized_equal accepts identical direction indices
+   or unpacked directions less than about 13 degrees apart. The lengths before clamping to hi must
+   also differ by less than one logarithmic step. A length just below lo can match one just above it. */
 bool __fastcall vectors_match_when_encoded(
 	vector3f const *first, vector3f const *second, real lo, real hi, long length_bits);
 

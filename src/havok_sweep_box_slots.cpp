@@ -5,7 +5,8 @@
 #include <mmintrin.h>
 
 // The first four words hold lower y, lower z, upper y and upper z. The second half holds both
-// x slots followed by the owner, which the mask preserves.
+// x slots followed by the owner. In both loops, 0xffff keeps the changes in the two x lanes.
+// Zero clears the changes in the two owner lanes, so the owner stays intact.
 struct __declspec(align(16)) s_havok_sweep_box_slots
 {
 	unsigned short words[8];

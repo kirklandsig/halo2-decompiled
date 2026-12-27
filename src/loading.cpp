@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The game copies maps from disc to the hard disk ahead of play.
-   If a needed map is still missing, the loading screen keeps the network session
-   running while the game waits for the copy. */
+   Start at map_load_request_get to see how the game chooses the next background copy.
+   map_request_and_wait handles a request for a particular map. If the game must wait for
+   the copy, a movie or progress screen keeps the network session running. */
 
 #include "base_definitions.h"
 #include "campaign_map_path.h"
@@ -157,7 +158,8 @@ bool map_load_request_get(s_map_load_request *request)
 	return result.map_name != NULL;
 }
 
-/* The separate calls from main_loop_run_frame and map_request_and_wait match the original's code. */
+/* Requests the next background map copy. The separate calls from main_loop_run_frame and
+   map_request_and_wait match the original's code. */
 __declspec(noinline) void map_load_request_update(void);
 
 // Requests the next background map copy. With only_if_missing set, a queued or active copy keeps its priority.
@@ -192,8 +194,8 @@ static bool map_copy_is_in_data(void)
 		g_cache_copy_globals.state == _cache_copy_state_piece_copied;
 }
 
-// Advances the copy once for each picture. In the menus, the next piece is requested as soon as the last one
-// finishes. Waiting for another frame here would leave the disk idle.
+// Advances the map copy for this frame. In the main menu or before a scenario loads, a second step can
+// request the next piece as soon as the last one finishes. Waiting for another frame would leave the disk idle.
 void map_copy_advance_for_picture(void)
 {
 	s_loaded_scenario *scenario = g_scenario;
@@ -282,9 +284,9 @@ static inline long cache_copy_priority_inlined(char const *map_name)
 	return result;
 }
 
-// Requests a map copy at the priority set by the mode and shows the intro or a progress screen if it must wait.
-// Background and soon requests return immediately with true even if refused.
-// Only a required map reports failure after the last attempt.
+// Requests a map copy at the priority set by the mode and returns true unless a required copy has failed
+// after the last attempt. Background and soon requests return true immediately even if refused.
+// While waiting for a copy, the game shows the intro or a progress screen.
 // @retail 0x163890
 bool __stdcall map_request_and_wait(char const *map_name, long mode)
 {

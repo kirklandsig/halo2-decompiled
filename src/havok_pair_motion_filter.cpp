@@ -3,7 +3,9 @@
 #include "world_pair_filter.h"
 #include "havok_motion_kinds.h"
 
-// The start of a motion's virtual table. The filter asks only for the kind of motion (e_havok_motion_kind).
+// The filter asks only for the kind of motion (e_havok_motion_kind).
+// Slots 1 through 5 stand for integrate, apply_accumulated, write_state, read_state
+// and output_size in the virtual table of c_motion_dispatch.
 class c_havok_filter_motion_source
 {
 public:

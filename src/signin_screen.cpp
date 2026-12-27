@@ -70,6 +70,7 @@ class c_ui_model_view;
 bool controller_is_connected(short index);
 
 #pragma inline_depth(0)	/* the original inlines nothing here, not even the construction of the items */
+// Refreshes all four sign-in slots and accepts input from every controller.
 // Each slot shows the signed-in player's name, model and online status or a prompt for the controller.
 // A disconnected controller always shows the empty slot, even if its profile is still signed in.
 // @retail 0x252554
@@ -268,8 +269,8 @@ c_4way_signin_screen *signin_screen_new(s_screen_parameters *parameters)
 	return screen;
 }
 
-// The five loaders open the screen, one for each mode. Each queues it in the requested window and returns it.
-// This one goes on to a campaign game.
+// Opens the sign-in screen for a campaign game, queues it in the requested window and returns it.
+// Each of the five modes has its own loader. All five queue and return the screen.
 // @retail 0x2524a8
 c_ui_screen *__stdcall signin_screen_load_campaign(s_screen_parameters *parameters)
 {
@@ -365,7 +366,7 @@ void c_4way_signin_screen::load(void *parameters)
 	g_window_manager.has_selected_hopper = false;
 }
 
-/* Opens the Press Start screen when a player has confirmed the wish to leave.
+/* Opens the Press Start screen after a player confirms the choice to leave and always returns true.
    The request carries only the confirming controller's bit. */
 // @retail 0x252a32
 bool __stdcall signin_screen_back_confirmed(long controller)
@@ -379,10 +380,11 @@ bool __stdcall signin_screen_back_confirmed(long controller)
 	return true;
 }
 
-/* Handles a button from a controller whose player has yet to sign in.
+/* Consumes every button press from a controller whose player has yet to sign in and always returns true.
    A or Start requests the profile list. An invitation or an existing login selects online sign-in.
    If online play is required and the network is down, a dialog takes the place of the list.
-   B or Back asks to return to Press Start only if nobody has signed in. */
+   B or Back asks to return to Press Start only if nobody has signed in.
+   Other button presses have no effect. */
 // @retail 0x252a67
 bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *event)
 {
@@ -402,7 +404,8 @@ bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *ev
 	return true;
 }
 
-/* Handles a button from a signed-in player.
+/* Handles A, Start, B and Back for a signed-in player and returns true for those buttons.
+   Other buttons return false so the base screen can handle them.
    A or Start continues to the selected game or menu. B or Back leaves the screen for the last player.
    With several players signed in, a player can sign out only after their guests leave.
    Invitation mode skips the sign-out confirmation dialog. */
@@ -515,9 +518,11 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 	return result;
 }
 
-// Routes button presses to the join or continue handler according to the controller's sign-in state.
-// A dialog or progress screen blocks input here. A signed-out controller consumes every button press.
-// A signed-in controller passes buttons other than A, Start, B and Back to the base screen.
+// Routes events on the sign-in screen and returns true when the event is consumed.
+// A dialog or progress screen blocks input here and consumes the event.
+// A signed-out controller sends every button press to the join handler, which consumes it.
+// A signed-in controller sends A, Start, B and Back to the continue handler.
+// For other buttons from signed-in players and for all other event types, the base screen supplies the result.
 // @retail 0x252ad7
 bool c_4way_signin_screen::handle_event(s_widget_event *event)
 {

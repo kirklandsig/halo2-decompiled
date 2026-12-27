@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Prepares the objects that a visibility query found for drawing: their size on the screen, their fade and
-   their overlays for shields and camouflage. The models of an object and of what is attached to it then go to
-   the list of visible geometry. */
+/* Prepares the objects that a visibility query finds and submits their models for drawing.
+   Start at visibility_submit_objects. For each object, visibility_submit_object works out its size on screen
+   and its fade. submit_object_with_children handles the overlays for object functions, shields and camouflage.
+   It also walks the attachments and sends the models to the visible geometry list. */
 #include "object_kinds.h"
 #include "object_render_setup.h"
 #include "projection_storage.h"

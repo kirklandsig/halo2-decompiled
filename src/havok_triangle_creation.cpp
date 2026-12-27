@@ -62,7 +62,8 @@ public:
 	   The original table at 0x455e78 has a destructor followed by the 15 methods from the
 	   c_triangle_shape table at 0x456048. */
 
-	/* Bit 15 of the block size tells the destructor to release the triangle's registered name. */
+	/* Releases the triangle's registered name if it has one.
+	   Bit 15 of the block size marks a triangle with a registered name. */
 	virtual ~c_havok_allocated_triangle()
 	{
 		if (size_and_flags & k_havok_object_has_name_flag)

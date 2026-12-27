@@ -28,6 +28,7 @@ public:
 	}
 };
 
+// Returns a new welding agent for a wrapped tree followed by a convex shape.
 // The agent keeps only the fourth argument, the contact manager it shares with its child agents.
 // @retail 0x2fa070
 c_havok_reversed_convex_welder *__cdecl havok_reversed_convex_welder_create(long first_side, long second_side, long collision_input, long contact_manager)

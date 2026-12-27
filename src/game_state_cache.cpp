@@ -98,7 +98,8 @@ static __forceinline void game_state_cache_write_finish(void)
 	g_game_state_cache.lock = 0;
 }
 
-// The texture cache's update callback for the borrowed memory: gives it back once the write is done.
+// Returns the borrowed memory to the texture cache if the background write is complete.
+// The texture cache calls this during an update. It does not wait.
 // @retail 0x215140
 void __stdcall game_state_cache_lock_update(void *address, long user_data)
 {
@@ -108,8 +109,9 @@ void __stdcall game_state_cache_lock_update(void *address, long user_data)
 	}
 }
 
-// The texture cache's release callback for the borrowed memory: waits until the write is done, then gives it
-// back. Also called here to finish a write before the next read or write.
+// Waits for the background write to finish and returns the borrowed memory to the texture cache.
+// The texture cache calls this to reclaim the block. The checkpoint code also calls it before
+// the next read or write.
 // @retail 0x215180
 void __stdcall game_state_cache_lock_release(void *address, long user_data)
 {
@@ -167,7 +169,8 @@ void game_state_cache_write(short slot)
 	}
 }
 
-// Reads the slot's checkpoint and waits. False for an invalid slot or a short read.
+// Reads the checkpoint and returns true if the slot is marked valid and the byte count equals
+// the full state size. Waits for the read. An invalid slot or a short read gives false.
 // The console reads into the live game state, and a failed first seek leaves its byte count uninitialized.
 // The port reads into the caller's memory and starts the count at zero.
 #if GAME_BUILD

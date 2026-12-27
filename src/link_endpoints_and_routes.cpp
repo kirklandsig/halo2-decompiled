@@ -243,8 +243,9 @@ bool network_link_open(c_packet_link *link)
 	return link->m_open;
 }
 
-// Opens the endpoints and starts a two-second traffic window in each direction. Returns true even if the endpoints
-// fail to open. Only m_open records that result.
+// Initializes the link and always returns true to indicate that initialization is complete.
+// Starts a two-second traffic window in each direction and tries to open the endpoints.
+// Only m_open records whether they opened.
 // @retail 0x92a90
 bool network_link_initialize(c_packet_link *link)
 {
@@ -257,8 +258,8 @@ bool network_link_initialize(c_packet_link *link)
 	return true;
 }
 
-/* Returns whether two addresses are those of the same machine. Routes match the address bytes alone. The endpoint
-   determines the port. */
+/* Returns true if both addresses have the same positive length and the same address bytes.
+   The comparison ignores the port because the endpoint determines it. */
 static inline bool link_address_match(s_network_address_and_port const *first,
 	s_network_address_and_port const *second)
 {
@@ -316,9 +317,9 @@ inline long network_link_find_connection(c_packet_link *link, long endpoint_inde
 	return result;
 }
 
-// Adds a route from an address to a connection. Adding the same connection twice succeeds.
-// At the same address and loopback end, a different connection disposes of the old one only if
-// their local sequence numbers differ.
+// Installs a route and returns true if it adds the route or finds it already assigned to this connection.
+// At the same address and loopback end, a different connection replaces and disposes of the old one
+// only if their local sequence numbers differ. Equal numbers or a lack of space for a new route return false.
 // @retail 0x92d10
 bool network_link_add_route(c_packet_link *link, long connection_index, long local_sequence,
 	s_network_address_and_port const *address)
@@ -362,7 +363,8 @@ bool network_link_add_route(c_packet_link *link, long connection_index, long loc
 	return result;
 }
 
-// Closes the connections and discards all routes. Closing a connection moves the last route into its slot.
+// Discards all routes and closes the connections the loop visits.
+// Closing a connection moves the last route into its slot.
 // The loop skips that replacement, so some connections can stay open.
 // @retail 0x92f10
 void network_link_close_connections(c_packet_link *link)
@@ -449,7 +451,8 @@ bool c_packet_link::split_link_packet(long size, byte const *buffer, s_link_pack
 	return result;
 }
 
-// Returns the protocol of an endpoint.
+// Returns the protocol of an endpoint. The message gateway uses UDP.
+// The other endpoints use VDP, the console's protocol for carrying game data and voice together.
 static inline long link_packet_protocol(long endpoint_index)
 {
 	return endpoint_index != _link_endpoint_out_of_band ? _transport_endpoint_vdp : _transport_endpoint_udp;
@@ -572,7 +575,8 @@ void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *strea
 }
 
 // Sends game data, voice or both to the connection's peer.
-// A slot that is free or has not connected yet cannot send, though a closed connection still can to another machine.
+// Free and initialized slots cannot send. A connection can send during the handshake.
+// A closed connection can still send to another machine.
 // A connection within this machine must be open and have a loopback end flag. Each of its ends sends to the
 // other end's receiving port.
 // size_out receives zero if the connection cannot send or either part exceeds its buffer.

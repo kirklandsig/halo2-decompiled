@@ -16,12 +16,12 @@ void __stdcall swarm_update(long actor_index);
    The swarm loses the creature even if actor creation fails. */
 void __stdcall swarm_creature_convert_parent_unit(long object_index);
 
-/* Hands out the velocity of a creature's pending leap, once. Returns false if a swarm does not control the
-   creature or no leap is pending. */
+/* Returns true when it copies the creature's pending leap velocity and clears the pending request.
+   Returns false if a swarm does not control the creature or no leap is pending. */
 bool __fastcall creature_get_pending_launch_velocity(long object_index, point3f *velocity);
 
-/* Called when the creature's requested animation ends. A swarm creature then goes through
-   swarm_creature_convert_parent_unit. The stance and set are ignored. */
+/* Lets a swarm creature revive the dead biped it rides when its requested animation ends.
+   Calls swarm_creature_convert_parent_unit for swarm creatures. Ignores the stance and set. */
 void __fastcall creature_on_animation_end(long object_index, long active_stance, long current_set);
 
 #endif

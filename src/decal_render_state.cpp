@@ -37,7 +37,9 @@ struct c_shader_cache_initializer
 static c_shader_cache_initializer g_shader_cache_initializer;
 #endif
 
-// The second color combiner blends the bitmap with one of these constant inputs.
+// A color combiner is a pixel shader stage that multiplies two pairs of inputs and can add
+// the products. The second stage blends the bitmap with one of these constant inputs.
+// See pixel_shader_words.h for the registers and the layout of the packed shader words.
 enum { k_decal_combiner_half_gray = 0xa0, k_decal_combiner_white = 0x20 };
 
 #define k_decal_depth_offset -200.0f

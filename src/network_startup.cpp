@@ -55,7 +55,8 @@ void transport_register_transition_functions(transport_transition_function start
 	transport_transition_function reset, void *context);
 void voice_reset_globals(void);
 
-// The network objects already have storage. Startup gives the subsystems pointers into it.
+// Give the subsystems pointers to the network objects and always return true.
+// The objects already have storage.
 static bool network_memory_base_initialize(
 	c_packet_link **link,
 	c_network_message_type_table **collection,

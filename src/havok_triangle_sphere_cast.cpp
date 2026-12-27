@@ -9,8 +9,9 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_sphere_triangle_closest.h"
 
-// The collector moves the point from the triangle to the sphere by the signed separation
-// along the normal, then reverses the normal.
+// Reports a closest point on the sphere when its signed separation from the triangle is below tolerance.
+// The collector moves the point from the triangle to the sphere by that separation along the normal,
+// then reverses the normal.
 // @retail 0x2f18f0
 void __cdecl havok_triangle_sphere_closest_points(void const *triangle_body, void const *sphere_body, void const *input, void *collector)
 {
@@ -41,7 +42,8 @@ void __cdecl havok_triangle_sphere_linear_cast(void const *triangle_body, void c
 	}
 }
 
-// Only normals added by this pair need reversing. Earlier contacts in the collector stay intact.
+// Updates the contacts between the triangle and the sphere and reverses the new contact normals.
+// Earlier contacts in the collector stay intact.
 // @retail 0x2f1a50
 void c_havok_triangle_sphere_agent::process_contacts(void const *triangle_body, void const *sphere_body, void const *input, s_havok_collision_output *collector)
 {

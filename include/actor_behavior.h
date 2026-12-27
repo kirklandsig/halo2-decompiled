@@ -423,16 +423,17 @@ struct s_character_wait_range
    required group, uses level + 1. Returns NONE if there is no room. */
 short __fastcall actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level);
 
-/* Calls the start callback with state before stopping anything. Pass null only if the callback permits it.
+/* Returns true if the new behavior starts at level. Calls its start callback, if present, with state
+   before stopping anything. Pass null only if the callback permits it.
    On success, stops the stack from the deepest slot through level and installs the new behavior there.
    Failure leaves the stack in place but can change the supplied state. */
 bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level);
 
-/* Offers type as a child of group_type for duration_ticks. insertion_mode selects first (0), before (1),
-   in place of (2), after (3) or last (4). Modes 1 to 3 use reference_type.
-   Returns true if a free entry exists or queue_priority exceeds the lowest priority in the full queue.
-   When the group chooses, the child's handler supplies its priority. A trigger instead gives high
-   priority to the eligible behavior it selects. */
+/* Returns true if it queues a request to try type as a child of group_type for duration_ticks.
+   This requires a free entry or a queue_priority above the lowest priority in the full queue.
+   insertion_mode selects first (0), before (1), in place of (2), after (3) or last (4).
+   Modes 1 to 3 use reference_type. When the group chooses, the child's handler supplies its priority.
+   A trigger instead gives high priority to the eligible behavior it selects. */
 bool __fastcall actor_behavior_queue_request(
 	long actor_index, short type, short duration_ticks, long queue_priority,
 	short group_type, short reference_type, short insertion_mode);

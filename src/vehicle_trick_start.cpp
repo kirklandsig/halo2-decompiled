@@ -8,8 +8,8 @@
 #include "vehicle_trick_start.h"
 #include "simulation_event_senders.h"
 
-// Starts the vehicle's trick and requests a network event. The event sender decides whether to transmit it.
-// Selecting no trick also resets the timer. Always returns true.
+// Sets the vehicle's trick, resets its timer and always returns true.
+// Requests a network event even when clearing the trick. The event sender decides whether to transmit it.
 // @retail 0xf47d0
 bool vehicle_start_trick(long vehicle_index, long trick)
 {

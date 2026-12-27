@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Havok unwraps the second body to find the closest points on its tree of shapes.
-// Filter updates use the same tree to decide which child agents to keep.
+// The second body's shape here is a wrapper around a tree of shapes. Havok unwraps it to find the closest points on
+// that tree. Filter updates use the same tree to decide which child agents to keep. A welder is the agent, the object
+// that finds the contacts of a pair of shapes, for such a wrapped tree.
 
 #include "havok_wrapped_shape_queries.h"
 #include "havok_bounded_pair_agent.h"
@@ -8,6 +9,8 @@
 #include "havok_wrapper_proximity_filter.h"
 #include "havok_tree_distance_and_cast.h"
 
+// Reports to the collector the closest points between the other body and the tree inside the wrapped body. The tree
+// stands in for the wrapped body as its child, in the same place.
 // @retail 0x2fabf0
 void __cdecl havok_welder_query_closest_points(
 	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,

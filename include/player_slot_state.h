@@ -47,7 +47,8 @@ short __fastcall player_slots_count_online_accounts(void);
    itself a guest. */
 short __fastcall player_slot_count_guests(long controller);
 
-/* For an account holder, signs out every other online slot with the same user ID. */
+/* Signs out every other online slot with the account holder's user ID.
+   Does nothing if the controller belongs to a guest. */
 void __fastcall player_slot_sign_out_guests(long controller);
 
 /* Gets a mask of the slots that are signed in with a profile. */
@@ -68,9 +69,10 @@ long __fastcall player_slot_get_last_playlist(long index);
 /* Remembers the chosen matchmaking playlist only for a signed-in profile. */
 void __fastcall player_slot_set_last_playlist(long index, long playlist_index);
 
-/* For an online slot, packs the activity, multiplayer mode, lobby privacy and elapsed minutes for friends.
-   Privacy is zero outside a party, otherwise session_lobby_get_privacy() plus one. Positive state_minutes
-   take precedence over session_minutes. Only a change to the packed value marks it for sending. */
+/* Packs the activity, multiplayer mode, lobby privacy and elapsed minutes for friends.
+   Does nothing if the slot is offline. Privacy is zero outside a party, otherwise
+   session_lobby_get_privacy() plus one. Positive state_minutes take precedence over session_minutes.
+   Only a change to the packed value marks it for sending. */
 void __fastcall player_slot_set_presence(
 	long index, long state, long multiplayer_mode, long lobby_privacy, short state_minutes, short session_minutes);
 
@@ -84,8 +86,9 @@ void __fastcall player_slot_mark_campaign_saved(long index);
 /* Tells whether the slot's profile notes a saved campaign game. Returns false without a file index. */
 bool __fastcall player_slot_has_saved_campaign(long index);
 
-/* Returns the furthest known campaign level and its difficulty. Without a profile index or a recognized
-   level the results are NONE and normal difficulty. Ties favor the harder difficulty. */
+/* Writes the furthest known campaign level to best_map_id and its difficulty to best_difficulty.
+   Ties favor the harder difficulty. Without a profile index or a recognized level, writes NONE
+   and normal difficulty. */
 void __fastcall player_slot_get_furthest_level(long index, long *best_map_id, long *best_difficulty);
 
 /* Returns the furthest campaign level among signed-in profiles with file indices, or NONE. */

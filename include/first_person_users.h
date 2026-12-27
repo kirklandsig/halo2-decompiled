@@ -16,7 +16,9 @@ enum e_weapon_animation_timing
 };
 
 /* first_person_weapon_state_animation chooses the animation. unit_set_first_person_state
-   selects the hand and weapon_reload_first_person_state distinguishes empty magazines. */
+   selects the hand and weapon_reload_first_person_state distinguishes empty magazines.
+   States 5 and 6 request different animations. Both can interrupt only idle or random idle
+   and return to idle when they finish. */
 enum e_held_weapon_view_state
 {
 	_first_person_idle = 0,
@@ -97,8 +99,9 @@ s_animation const *__fastcall first_person_weapon_animation_get(
    an event at frame zero. A positive frame at 30 frames per second takes at least one tick. */
 short __fastcall first_person_weapon_animation_ticks(long weapon_index, long animation_name, short timing);
 
-/* Finds the local player who owns the root object and looks up a marker on the active primary weapon.
-   Writes its world position and axes only on success. */
+/* Returns true if the local player's active primary weapon supplies the requested first person marker.
+   The owner of the root object determines the player. Writes the marker's world position and forward
+   and up axes only on success. */
 bool __fastcall first_person_weapon_get_marker(
 	long object_index, long marker_name, point3f *position, vector3f *forward, vector3f *up);
 

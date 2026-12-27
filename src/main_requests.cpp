@@ -1,8 +1,9 @@
 // @flags /O2 /Gr
 /* Scripts, menus and the game ask the main loop to change or restart the map, switch to another section of
-   it (a structure BSP), go back to a checkpoint or save. A request only sets a flag. main_loop_run_frame in
-   main_loop_frame.cpp carries it out before the next update. Start at main_has_pending_request to see which
-   requests end a frame's game ticks early. Campaign players are told when a save or a switch starts and finishes.
+   it (a structure BSP), go back to a checkpoint or save. main_loop_run_frame in main_loop_frame.cpp checks
+   the request flags before each update. Some requests also notify players or reset the network session
+   immediately. Start at main_has_pending_request to see which requests end a frame's game ticks early.
+   Campaign players are told when a save or a switch starts and finishes.
    The file also plays the opening movie and ends background work before another program is launched. */
 
 #include "base_definitions.h"
@@ -74,8 +75,10 @@ void main_perform_level_restart(void)
 	}
 }
 
-/* Queues the player's revert if the cutscene allows it and any required check of the next map passes.
-   An accepted request keeps revert sounds but clears the request to keep cinematic music.
+/* Checks the player's request and returns true if it queues a revert.
+   The cutscene must allow the revert and any required check of the next map must pass.
+   The original player request is always cleared. An accepted request keeps revert sounds
+   but clears the request to keep cinematic music.
    main_loop_run_frame acts on revert_pending and ignores the return value. */
 // @retail 0x12bad0
 bool main_start_player_revert(void)
@@ -106,8 +109,8 @@ bool main_start_player_revert(void)
 	return revert;
 }
 
-// A load error requests an unload with no replacement map. The session manager resets
-// if a game or a match is in progress.
+// Records a load error and requests an unload with no replacement map.
+// Resets the session manager if a game or a match is in progress.
 // @retail 0x12bf00
 void main_request_map_unload(void)
 {
@@ -122,8 +125,8 @@ void main_request_map_unload(void)
 	}
 }
 
-// Before another program starts, the game marks the active map copy for cleanup
-// and waits only for saved game storage to go idle.
+// Marks the active map copy for cleanup and waits for saved game storage to go idle.
+// Before starting another program, the game waits only for storage to finish.
 // @retail 0x12bf40
 void main_finish_background_work(void)
 {
@@ -161,9 +164,9 @@ void main_request_checkpoint_save(void)
 	}
 }
 
-// If bsp_index names a valid BSP, it replaces the pending destination.
-// Requesting the current BSP cancels a pending switch and gives the first local campaign
-// player the usual completion message.
+// Requests a switch to another BSP, replacing any pending destination.
+// Invalid indices have no effect. Requesting the current BSP cancels a pending switch
+// and gives the first local campaign player the usual completion message.
 // @retail 0x12b850
 void main_ask_to_change_bsp(short bsp_index)
 {
@@ -195,7 +198,8 @@ void main_ask_to_change_bsp(short bsp_index)
 	}
 }
 
-// Repeated requests share one profile save and one notice for the first local campaign player.
+// Requests a profile save and tells the first local campaign player that saving has started.
+// Repeated requests share the pending save and its notice.
 // @retail 0x12b980
 void main_request_profile_save(void)
 {
@@ -229,7 +233,8 @@ void main_perform_checkpoint_save(void)
 	main_globals.save_map = false;
 }
 
-// Only changed profiles are written. The first local campaign player gets the completion message.
+// Saves changed profiles and clears the pending request.
+// The first local campaign player gets the completion message.
 // @retail 0x12bdf0
 void main_perform_profile_save(void)
 {
@@ -254,9 +259,10 @@ static inline bool main_bink_playback_active(void)
 	return g_movie_player_state.movie && g_movie_player_state.initialized;
 }
 
-/* The menu tries the intro only if the loading screen has left the request pending.
-   Only "xdemo" without the trailing space skips it here. The comparison ignores case.
-   A true result tells the menu to wait because a movie is playing. */
+/* Handles a pending intro request and returns true if the menu must wait for a playing movie.
+   The menu tries the intro only if the loading screen has left the request pending
+   and no movie is playing. Only "xdemo" without the trailing space skips the intro here.
+   The comparison ignores case. */
 // @retail 0x12bf90
 bool main_play_intro_movie(void)
 {
@@ -283,8 +289,9 @@ bool main_play_intro_movie(void)
 	return result;
 }
 
-// A launch from the demo menu appends "xdemo " with a trailing space. main_play_intro_movie
-// compares against "xdemo" without the space. This check always returns true.
+// Records a launch from the demo menu in the launch arguments and always returns true.
+// The appended text is "xdemo " with a trailing space. main_play_intro_movie compares
+// against "xdemo" without the space.
 // @retail 0x12200
 bool launch_data_check_demo(void)
 {

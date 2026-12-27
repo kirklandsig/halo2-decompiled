@@ -147,9 +147,10 @@ CHECK_SIZE(s_base_object_header, 0xc);
 long *g_object_indices_by_name;
 s_object_globals *g_object_globals;
 
-// Gives the function values that select an emblem's images and layers on an object: the foreground as a
-// fraction of 64, the background as a fraction of 32, and the emblem's flags. Returns false in campaign maps,
-// unless the object's export flags allow the values there. An unknown name still succeeds with zero when exported.
+// Writes the requested emblem value and returns true if the object exports emblem values.
+// The foreground is a fraction of 64 and the background a fraction of 32. Other names select the emblem's
+// flags. Campaign maps require the object's export flag. An unknown name still succeeds with zero when
+// exported. A missing object or a disabled export gives zero and returns false.
 // @retail 0xbc970
 bool object_query_emblem_function_value(long object_index, long name, real *value_out)
 {
@@ -307,7 +308,8 @@ void object_detach_simulation_entity(long object_index)
 	object->smoothing_flags = 0;
 }
 
-// The same as object_detach_simulation_entity, repeated to match the original's code.
+// Tells the object's type that its network entity goes away, then clears the link and the smoothing.
+// This repeats object_detach_simulation_entity to match the original's code.
 PRIVATE __forceinline void object_detach_simulation_entity_inline(long object_index)
 {
 	s_object *object = ((s_base_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
@@ -404,9 +406,9 @@ void object_garbage_update(long object_index, bool add, long delay_ticks)
 	}
 }
 
-// Looks up a function common to all object types by name and gives its value and whether it is active.
-// Returns false for an unknown name. A recognized function is active when its value is positive.
-// Exported emblem values stay active even at zero.
+// Looks up a function common to all object types and returns true if it recognizes the name.
+// Writes the value clamped to [0, 1] and whether the function is active. A positive value is active.
+// Exported emblem values stay active even at zero. An unknown name gives zero and is inactive.
 // @retail 0xbcc20
 bool __stdcall object_query_function_value(long object_index, long name, real *out, bool *active)
 {
@@ -745,9 +747,9 @@ struct s_tint_function
 
 CHECK_SIZE(s_tint_function, 0x28);
 
-// Computes the current tint colors of an object from its base colors and the functions of its definition.
-// For each tint, the last blend replaces the base color, then all scale factors multiply the result.
-// Returns true if at least one tint was evaluated, even if its color stayed the same.
+// Computes the object's current tint colors and returns true if it evaluates at least one tint.
+// A color can stay the same. Each tint starts at its base color. The last blend in the definition
+// replaces that color, then all scale factors multiply the result.
 // @retail 0xbe8e0
 bool __stdcall object_update_tint_colors(long object_index)
 {

@@ -31,10 +31,10 @@ void __fastcall player_request_record_unit_action(long player_index, long reques
    ticks. A rejected request also counts. */
 bool __fastcall player_request_is_recent(s_player_request_history_entry *entries, long request_type, long age_limit);
 
-/* Tells whether a local player has completed a hint, returning false for NONE. */
+/* Tells whether a local player has completed a hint. Returns false if local_index is NONE. */
 bool __fastcall player_hint_is_complete(long local_index, long hint_index);
 
-/* Returns the progress of a hint for a local player, from 0 to 3, or 0 for NONE. */
+/* Returns the local player's progress for a hint, from 0 to 3. Returns 0 if local_index is NONE. */
 long __fastcall player_hint_get_progress(long local_index, long hint_index);
 
 /* Saves the last two actions and tracks interaction attempts. Outside a seat, each action requesting a
@@ -49,12 +49,14 @@ bool __fastcall player_drives_vehicle_for_hint(long unit_index, long hint_type, 
    it if there is none. Skips players without a controller. Only incomplete hints can start again. */
 void __fastcall player_hint_state_load_profiles();
 
-/* Advances timers and chooses one hint. A new priority toggle wins this tick. Otherwise lower
-   indices take precedence. Skips disabled hints and campaign play on Heroic or Legendary. */
+/* Advances timers and chooses one control hint. The priority hint for the light or
+   camouflage button wins the tick it starts. Otherwise lower indices take precedence.
+   Skips disabled hints and campaign play on Heroic or Legendary. */
 void __fastcall player_hint_update(long player_index);
 
-/* Updates only slots still holding the same profile. A zero flush defers the write during play.
-   A nonzero flush also saves changes left pending by an earlier update. */
+/* Saves each local player's hint progress to the profile it came from. Updates only slots
+   still holding that profile. A zero flush defers the write during play. A nonzero flush
+   also saves changes left pending by an earlier update. */
 void __stdcall player_hint_state_save_profiles(dword flush);
 
 /* Records the request type and result at the current tick in the oldest of four slots. Ties go to

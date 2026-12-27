@@ -21,7 +21,8 @@ enum
    let the game reject distant players before it tests the edges of the polygon. */
 struct s_hill_polygon
 {
-	/* Hill indices 0 through 7 select marker types 11 through 18. Drop an unpaired marker.
+	/* Build the hill boundary from pairs of map markers.
+	   Hill indices 0 through 7 select marker types 11 through 18. Drop an unpaired marker.
 	   Fewer than four matches overwrite only the matching IDs and leave the old count and steps
 	   in use. A valid old count still triggers a rebuild. NONE clears the count. */
 	void hill_set(long hill_index);
@@ -52,23 +53,24 @@ extern s_hill_state *g_hill_game_state;
 /* Set all four hill colors to white when the map starts. */
 void __fastcall hill_reset_colors();
 
-/* local_player is a local assignment slot or NONE. The center marker fades in with horizontal distance,
-   from invisible at one hill radius to fully visible at two. A view without a unit gets full opacity.
-   Skip invalid outlines. */
+/* Draw the hill's center marker on the HUD. Skip invalid outlines.
+   local_player is a local assignment slot or NONE. The marker fades in with horizontal distance,
+   from invisible at one hill radius to fully visible at two. A view without a unit gets full opacity. */
 void __fastcall hill_marker(long local_player, s_hill_polygon *hill);
 
-/* Return false without a player unit or a valid outline. Within the height range and strictly inside
+/* Return true if the player's unit is inside the hill's scoring boundary.
+   Return false without a player unit or a valid outline. Within the height range and strictly inside
    the radius, a horizontal segment of 100 world units must cross an odd number of edges. */
 bool __fastcall hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon);
 
-/* The render queue sorts the transparent ring by the depth of the hill center. */
+/* Submit the transparent hill ring for drawing. The render queue sorts it by the depth of the hill center. */
 void __fastcall hill_queue_ring(s_hill_polygon *hill);
 
-/* During a round, score at whole seconds on each player's or team's timer. Uncontested scoring
-   pauses team timers while the hill is empty or contested. A team awards all its occupants
-   or just the one with the highest current hill timer. The higher player slot wins a tie.
-   Only the last player selected for a point on each team restarts their timer at one tick,
-   even if they stay in the hill. */
+/* Award points to hill occupants at whole seconds on each player's or team's timer during a round.
+   Uncontested scoring pauses team timers while the hill is empty or contested.
+   A team awards all its occupants or just the one with the highest current hill timer.
+   The higher player slot wins a tie. Only the last player selected for a point on each team
+   restarts their timer at one tick, even if they stay in the hill. */
 void __fastcall hill_update_scores();
 
 #endif

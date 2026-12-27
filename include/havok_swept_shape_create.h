@@ -28,8 +28,8 @@ CHECK_OFFSET(c_havok_swept_shape_values_view, speed_reduction, 0x28);
 CHECK_OFFSET(c_havok_swept_shape_values_view, child, 0x30);
 CHECK_SIZE(c_havok_swept_shape_values_view, 0x34);
 
-/* Requires a non-null info.child. Returns a new wrapper that retains the child, uses its radius
-   and starts without an owner or displacement. */
+/* Returns a new wrapper that retains info.child and uses the child's radius.
+   info.child must not be null. The wrapper starts without an owner or displacement. */
 c_havok_swept_shape *__cdecl havok_swept_shape_create_from_settings(
 	s_havok_swept_shape_description const &info);
 

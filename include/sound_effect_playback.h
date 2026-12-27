@@ -91,7 +91,8 @@ void __fastcall sound_effect_stop(long effect_index);
    Effects attached to looping sounds get no updates here. */
 void __fastcall sound_effects_update(void);
 
-/* Reserve the effect pool in static memory. Return false if allocation fails. */
+/* Reserve the effect pool in static memory and return true when it is ready for use.
+   Return false if allocation fails. */
 bool __fastcall sound_effects_initialize(void);
 
 /* Deletes all effects at once, without telling their entries to end. */

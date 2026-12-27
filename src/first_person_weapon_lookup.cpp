@@ -34,8 +34,9 @@ long first_person_find_user_of_weapon(long weapon_index)
 // Effects check weapon ownership in a separate call to match the original's code.
 __declspec(noinline) bool first_person_user_has_weapon(long user_index, long weapon_index);
 
-// Checks the stored weapon index even when the user is outside first person view.
-// Passing NONE tests for an empty slot.
+// Returns true if either slot of this user holds the requested weapon.
+// Inactive slots count even outside first person view. Passing NONE as the weapon
+// tests for an empty slot. A user index of NONE gives false.
 // @retail 0x166283
 bool first_person_user_has_weapon(long user_index, long weapon_index)
 {

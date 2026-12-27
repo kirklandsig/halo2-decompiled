@@ -34,8 +34,9 @@ PRIVATE __forceinline void ai_projectile_predict_position(point3f const *origin,
 }
 
 // Checks whether a grenade's flight path is clear, leaving the last tenth of the flight time unchecked.
-// The trace ignores the target vehicle, or all vehicles for a rider. Friendly bipeds are tested
-// separately along each straight segment of the arc.
+// The arc is followed in straight steps of a fifth of a second. A trace along each step ignores the target vehicle,
+// or all vehicles for a rider. Friendly bipeds are tested separately along each step, each as a capsule: an upright
+// cylinder with round ends.
 // @retail 0x1c9290
 bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector3f const *velocity,
 	real flight_time, real gravity, long ignored_object_index, bool ignore_vehicles)
@@ -69,13 +70,12 @@ bool ai_projectile_path_is_clear(long actor_index, point3f const *origin, vector
 		if (!is_clear)
 			break;
 
-		// Keep the second subtraction for the capsule test in the original code. Each capsule's axis runs from center
-		// straight up by height, with zero height for a sphere.
+		// The second subtraction, for the capsule test, stands as in the original's code.
 		vector3f step_vector;
 		vector3d_from_points3d(&position, &next_position, &step_vector);
 		for (short capsule_index = 0; capsule_index < capsule_count; ++capsule_index)
 			if ((char)segments_are_within_radius(&position, &step_vector, &capsules[capsule_index].center,
-					(vector3f *)&capsules[capsule_index].axis_x, capsules[capsule_index].radius))
+					&capsules[capsule_index].axis, capsules[capsule_index].radius))
 				return false;
 
 		current_velocity.k += (step_end_time - step_start_time) * gravity;

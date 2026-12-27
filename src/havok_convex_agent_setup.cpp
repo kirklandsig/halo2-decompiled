@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// A convex pair agent keeps the search state, separating direction, distance and up to four contacts
-// between queries.
+// Sets up a convex pair agent and provides its sweep of the first shape past the second.
+// The agent keeps the search state, separating direction, distance and up to four contacts between queries.
 #include "havok_convex_pair.h"
 #include "havok_shape_type_names.h"
 

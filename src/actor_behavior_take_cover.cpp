@@ -195,8 +195,9 @@ short __stdcall actor_behavior_peek_evaluate(long actor_index, s_slot *slot, s_s
 	return result;
 }
 
-// Only an accepted return to cover after a hit preserves the pose. Otherwise the unit leaves
-// the pose and releases its dynamic firing points unless it is waiting for its squad.
+// Ends the peek by asking the unit to leave its pose and releasing its dynamic firing points.
+// An accepted return to cover after a hit preserves both. A unit waiting for its squad
+// keeps its firing points even when it leaves the pose.
 // @retail 0x1ac270
 void __stdcall actor_behavior_peek_stop(long actor_index, s_slot *slot)
 {
@@ -314,7 +315,9 @@ bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// When cover ends, the actor keeps the pose for a peek unless a regroup or the current decision rules it out.
+// Decides whether to stay in cover, switch to a peek or stop.
+// An actor ready to leave can keep its cover pose for a peek if it has no invitation
+// to regroup and the current decision allows peeking. Otherwise it gives up the pose.
 // @retail 0x1ac570
 short __stdcall actor_behavior_cover_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {
@@ -343,9 +346,11 @@ short __stdcall actor_behavior_cover_evaluate(long actor_index, s_slot *slot, s_
 	return result;
 }
 
-// On the way to cover, times a call. In cover, an actor is ready to leave when it pursues aggressively, or
-// when its time is over and its shield is back at the character's threshold, but not while its target is
-// marked unreachable or the time has no limit. Without a target it is always ready.
+// Updates the call timer and decides when the actor is ready to leave cover.
+// The actor can call out on the way there. In cover it can leave to pursue aggressively
+// or when its time is up and its shield reaches the character's threshold.
+// An unreachable target or an unlimited wait prevents either departure.
+// Without a target the actor is always ready to leave.
 // @retail 0x1acfd0
 void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 {
@@ -493,8 +498,9 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 	}
 }
 
-// A recent hit from a tracked enemy exposes the actor. At lower levels, a perched unit is exposed
-// if the target is less than two units away. Other units are exposed if the target is visible.
+// Returns true if the actor is exposed in cover. A recent hit from a tracked enemy counts as exposure.
+// At lower threat levels, a perched unit is exposed if the target is less than two units away.
+// Other units are exposed if the target is visible.
 // @retail 0x1acd30
 bool actor_cover_is_exposed(long actor_index, s_prop_node_view *prop)
 {
@@ -696,8 +702,10 @@ s_slot_action_handler g_actor_behavior_vehicle_reposition =
 static c_slot_mask_initializer actor_vehicle_reposition_initialize_mask(g_actor_behavior_vehicle_reposition.head.mask,
 	g_actor_behavior_vehicle_reposition_mask);
 
-// Seek a firing position beyond the preferred range. In forward flight the vehicle can roll
-// toward its first destination while facing a flying target.
+// Keeps the current route or seeks a firing position beyond the preferred range.
+// Returns true if no new route is needed yet or the actor adopts a position.
+// A new search fails without vehicle settings or if the actor cannot adopt a position.
+// In forward flight the vehicle can roll toward its first destination while facing a flying target.
 // @retail 0x1ad6a0
 bool __stdcall actor_behavior_vehicle_reposition_move(long actor_index, s_slot *slot)
 {
@@ -794,10 +802,11 @@ done:
 	return result;
 }
 
-// Collects up to 32 markers and their types from the nearest eligible object among the first 20 found
-// in a four-unit search.
-// An upright marker facing away from target_position lets the actor attach to the cover record.
-// That counts as success even if no marker projects onto a path. Failure clears the cover owner.
+// Finds nearby object cover and returns true if the actor attaches to its firing points.
+// Searches within four units and considers the first 20 objects found. Collects up to 32 markers
+// and their types from the nearest eligible object. An upright marker facing away from
+// target_position allows attachment even if no marker projects onto a path.
+// Failure clears the cover owner.
 // @retail 0x1ac610
 bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f const *target_position,
 	s_object_marker *markers, short *marker_types)
@@ -927,9 +936,9 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 	return result;
 }
 
-// Sets out for the cover pose that goes with a firing position. If the position has none, the actor claims
-// the position and saves a facing back along the last stretch of its path. Fails when there is a pose but no path
-// to it.
+// Returns true if the actor sets a goal for the cover pose or adopts the firing position itself.
+// A pose with no path to it fails the move. Without a pose, the actor tries to claim the position.
+// If the claim succeeds, it uses the last stretch of the path to face back toward its approach.
 // @retail 0x1ac9e0
 bool actor_move_to_cover_position(long actor_index, s_reference reference, s_firing_position_candidate_view const *candidate,
 	byte *scratch, bool path_found, long previous_owner_index, s_object_marker const *markers, s_actor_cover_state *destination)
@@ -1064,13 +1073,16 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	return result;
 }
 
-// Looks for new cover when the actor lacks a position or is exposed. An unsuitable position on the
-// way triggers another search on the next path update. On taking cover the actor requests a call
-// if it has a target and requests a reload only the first time.
+// Manages the move into cover and returns true while the behavior can continue.
+// A swarm, an actor ready to leave or a failed search returns false.
+// The actor seeks new cover if it lacks a position or is exposed. An unsuitable position
+// on the way triggers another search on the next path update. On taking cover the actor
+// requests a call if it has a target and requests a reload only the first time.
 // @retail 0x1acda0
 bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
+	// The cover state is s_cover_slot::cover, immediately after the slot header.
 	// Read through a volatile pointer to match the original's code.
 	s_actor_cover_state *state = (s_actor_cover_state *)((byte *)*(s_slot *volatile *)&slot + sizeof(s_slot_header));
 	volatile bool result = true;

@@ -45,7 +45,8 @@ public:
 	virtual void collect_hit(void const *ray, const c_havok_wrapper_ray_body *child_body, void *collector) = 0;
 };
 
-// Forwards the ray test to the wrapped child shape.
+// Tests the ray against the wrapped child and returns a nonzero result byte if it hits.
+// The child writes the hit into the supplied record.
 // @retail 0x2fc080
 c_havok_ray_test_result c_havok_child_shape_wrapper::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {

@@ -354,8 +354,9 @@ __forceinline char c_havok_box_box_query::havok_box_compute_contact(s_havok_box_
 	return result;
 }
 
-// Finds a contact of the boxes at the axis of greatest separation that has one, if they are within the tolerance
-// of each other. The contact is not written when there is none.
+// Finds a contact within tolerance and sets found->value to 1 on success or 0 on failure.
+// The search tries axes in order of decreasing separation and takes the first contact it finds.
+// Failure leaves contact untouched. The function returns found in either case.
 // @retail 0x307f90
 c_havok_box_contact_found *c_havok_box_box_query::havok_box_find_contact(c_havok_box_contact_found *found, s_havok_box_box_contact *contact)
 {

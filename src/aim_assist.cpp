@@ -422,8 +422,10 @@ struct s_target_marker_table
 	s_target_marker *markers;
 };
 
-/* Finds the object and marker of a stored aim target, and the marker's one or two transforms. A target
-   without a marker (NONE) is the object itself, and the definition and transforms stay unset. */
+/* Returns true if the stored aim target resolves to an object and, when specified, its marker.
+   Writes the object and marker indices. A marker supplies its definition and one or two transforms.
+   With marker index NONE, the object itself is the target. The definition, transforms and
+   has_second stay unset. */
 // @retail 0x1a6bf0
 bool aim_target_get_marker(s_unit_aim_target const *target, long *object_index,
 	long *marker_index, s_target_marker **definition, transform4x3f *first,
@@ -472,7 +474,7 @@ bool aim_target_get_marker(s_unit_aim_target const *target, long *object_index,
 }
 
 /* The scores measure assistance for each weapon and for turning the view.
-   Bits 0 and 1 indicate whether a weapon can track the candidate in mode 1 or 2. */
+   Bit 0 allows a weapon to lock on to the candidate. Bit 1 allows a shot to home in on it. */
 struct s_sort_candidate_view
 {
 	long object_index;
@@ -522,9 +524,10 @@ struct s_aim_assist_weapon_definition
 /* Reads the pool's data pointer again at each lookup. Written this way to match the original's code. */
 #define WEIGHT_OBJECT_HEADER(index) (&((s_aim_object_header *)((s_record_pool volatile *)g_object_headers)->data)[(index) & 0xffff])
 
-// Zoom narrows the primary weapon's aim angles and extends its ranges. The secondary fields keep the
-// second weapon's unzoomed limits. Returns false without a primary weapon or when that weapon requires
-// zoom for assistance and the player has not zoomed in.
+// Returns true when it fills the shot, turn and tracking limits for the unit's weapons.
+// Returns false without a primary weapon or when that weapon requires zoom for assistance
+// and the player has not zoomed in. Zoom narrows the primary weapon's aim angles and extends
+// its ranges. The second weapon keeps its unzoomed shot limits but can extend turn assistance.
 // @retail 0x1a50a0
 bool aim_assist_get_weapon_limits(long unit_index, short zoom_level, s_aim_assist_weapon_limits *weights)
 {
@@ -659,8 +662,10 @@ struct s_target_link_definition
 bool aim_assist_vehicle_is_valid(long object_index, long excluded_index, short team, bool *is_nonhostile);
 bool vehicle_check_riders_allegiance(long object_index, short team, bool *is_nonhostile);
 
-// Rejects the excluded object and units with depleted bodies or unit_flags bit 21 set. A vehicle without
-// a team must pass aim_assist_vehicle_is_valid.
+// Returns true if the object passes the exclusion and unit checks for aim assistance.
+// Rejects the excluded object and units with depleted bodies or the no-aim-assist flag (bit 21).
+// For a unit with a team, is_nonhostile says whether that team is friendly or neutral to the caller.
+// A vehicle without a team must pass aim_assist_vehicle_is_valid, which also sets is_nonhostile.
 // @retail 0x1a5910
 bool __stdcall aim_assist_target_is_valid(long object_index, long excluded_index, short team, bool *is_nonhostile)
 {
@@ -736,7 +741,9 @@ PRIVATE __forceinline s_aim_object_header *object_table_get_entry(long object_in
 }
 #pragma optimize("", on)
 
-// Checks riders for allegiance, skipping nonhostile riders in boarding seats.
+// Returns true if a hostile rider occupies any seat or a nonhostile rider occupies a nonboarding seat.
+// The latter sets is_nonhostile and ends the search, even if a hostile rider came first.
+// Ignore nonhostile riders in boarding seats.
 // @retail 0x1a5b00
 bool vehicle_check_riders_allegiance(long object_index, short team, bool *is_nonhostile)
 {
@@ -993,7 +1000,8 @@ struct s_object_center_and_radius
 	real bounds_radius;
 };
 
-/* The cone test uses the squared distance from the aim origin to the centre of the object. */
+/* Returns the squared length of delta. The cone test uses the displacement from the aim origin
+   to the center of the object. */
 PRIVATE inline real aim_assist_distance_squared(vector3f const *delta)
 {
 	real result = delta->i * delta->i;
@@ -1388,10 +1396,12 @@ struct s_view_ray_collision
 	byte field_26[0x5c - 0x26];
 };
 
-// Blends the direction from point to the view ray's hit (128-unit trace) toward the target using the
-// primary or secondary weapon score. Returns true at full strength unless the seated player's cone clips
-// the shot. In distributed simulation modes, a target with a valid point aims directly at the stored point
-// and returns true immediately. A false result can still change the direction.
+// Adjusts the shot direction and returns true for full assistance without seat cone clipping
+// or for a stored target point used directly in distributed play.
+// Blend the direction from the shot origin (point) to the hit of a 128-unit view ray toward
+// the target using the primary or secondary weapon score. In distributed simulation modes,
+// a valid stored point sets the direction directly and returns true immediately.
+// A false result can still change the direction.
 // @retail 0x1a4c00
 bool player_adjust_shot_direction(long player_index, s_unit_aim_target const *marker_target, bool primary, point3f *point, vector3f *direction)
 {

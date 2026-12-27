@@ -17,7 +17,8 @@ struct s_tracking_candidate
 CHECK_SIZE(s_tracking_candidate, 8);
 CHECK_OFFSET(s_tracking_candidate, priority, 4);
 
-/* Sorts tracking candidates by descending priority. Returns -1 even for equal priorities. */
+/* Compares two tracking candidates for a sort that puts higher priorities first.
+   Returns 1 if the first priority is lower and -1 otherwise, even for equal priorities. */
 int __cdecl prop_tracking_compare_priority(void const *first, void const *second);
 
 #endif

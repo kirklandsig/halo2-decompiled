@@ -1,7 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
 /* Creates and deletes the simulation entities that keep objects the same on all machines of a distributed
-   network game, marks their changes and sends events about them. Two helpers for objects are here too:
-   waking an object, and getting its position in the world. */
+   network game, marks their changes and sends events about them.
+   Start with simulation_entity_new for one entity or simulation_entities_new for a chain.
+   simulation_object_create_entities in simulation_objects.cpp attaches the identifiers to the objects
+   and captures their initial state. Two helpers here wake an object and get its position in the world. */
 
 #include "object_kinds.h"
 #include "simulation_types.h"
@@ -23,9 +25,9 @@
 #include "simulation_objects.h"
 #include "simulation_event_dispatch_and_controls.h"
 
-// On the distributed host, creates an entity and returns its identifier or NONE on failure.
-// object_index is the group number for breakable surfaces and NONE for game engine globals.
-// The two tests of the world's state match the original's code.
+// Creates an entity and returns its identifier, or NONE on failure.
+// Only the distributed host creates one. object_index is the group number for breakable surfaces
+// and NONE for game engine globals. The two tests of the world's state match the original's code.
 // @retail 0xb57d0
 long simulation_entity_new(long handler_index, long object_index)
 {
@@ -45,8 +47,10 @@ long simulation_entity_new(long handler_index, long object_index)
 	return result;
 }
 
-// On the distributed host, links up to four joined objects to a chain of entities.
-// No object gets an entity unless the whole chain succeeds.
+// Returns true if it creates the whole chain of entities and records each object's index in its entry.
+// Only the distributed host creates the chain. It holds up to four objects whose entities are created
+// and deleted together. No object gets an entity unless the whole chain succeeds.
+// The caller attaches the returned identifiers to the objects.
 // @retail 0xb5830
 bool simulation_entities_new(long *identifiers, long count, long const *handler_indices, long const *object_indices)
 {
@@ -98,8 +102,9 @@ void simulation_entity_delete(long identifier, long object_index)
 	}
 }
 
-// On the host, marks fields of a locally owned entity for comparison with the game at the next flush.
-// Each bit in mask selects one field.
+// Marks fields of a locally owned entity for comparison with the game.
+// Only the distributed host sets these marks. Each bit in mask selects one field.
+// entry_table_flush_updates checks the marked fields before the host sends the frame's packets.
 // @retail 0xb58c0
 void simulation_entity_mark_changed(long identifier, dword mask)
 {

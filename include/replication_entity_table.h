@@ -36,8 +36,9 @@ long __fastcall replication_table_allocate(s_replication_entity_table *entities)
    creation on each channel. */
 long __fastcall replication_table_create(s_replication_entity_table *entities, long slot_index);
 
-/* Reserves two to four slots and fills handles from tail to head, with the head at index zero.
-   On failure returns false and leaves any slots already reserved in use. */
+/* Creates a chain of two to four local entities and returns true if it reserves and links all the slots.
+   It fills handles from tail to head, with the head at index zero.
+   On failure it returns false and leaves any slots already reserved in use. */
 bool __fastcall replication_table_create_chain(s_replication_entity_table *entities, long count, long *handles);
 
 /* Removes a received entity from the game and frees its data and slot immediately. */

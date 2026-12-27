@@ -42,9 +42,10 @@ static __forceinline bool vector_within_depth_cone(vector3f const *view_vector)
 	return limit > view_vector->i * view_vector->i && limit > view_vector->j * view_vector->j;
 }
 
-// Clears the sprite unless both ends are in front of the camera and pass the depth cone test.
+// Computes the position, size and color of the sprite at the segment's midpoint.
 // Perspective weights each endpoint by the other end's depth to put the midpoint halfway across
 // the projected segment. Otherwise it uses the ordinary midpoint. The first point supplies the color.
+// Clears the sprite unless both ends are in front of the camera and pass the depth cone test.
 // @retail 0x501e0
 void sprite_strip_get_segment_midpoint(s_sprite_strip_point const *points, bool perspective, s_sprite_strip_point *out)
 {

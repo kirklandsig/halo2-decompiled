@@ -24,7 +24,8 @@ struct s_placement_identifier
 };
 CHECK_SIZE(s_placement_identifier, 8);
 
-/* Compares the unique ID, type and source. Only source 0 also requires the same origin BSP. */
+/* Returns true if the unique ID, type and source match and, for source 0, the origin BSP
+   also matches. The origin BSP identifies the level section the object comes from. */
 static inline bool placement_identifier_equal(
 	s_placement_identifier const *identifier, s_placement_identifier const *other)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Makes new particles, at a given point or from the shape of an emitter, together with the particle systems
-// that are attached to each particle.
+// Makes new particles and the systems attached to each particle.
+// Start at particle_location_emit_particle for a given point. It creates the first emitter if needed.
+// Start at particle_emitter_spawn_from_shape for births from an emitter's shape.
 
 #include "tag_groups.h"
 #include "collision_flags.h"

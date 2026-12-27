@@ -32,7 +32,8 @@ enum e_campaign_modifier
    but still triggers the flash and any configured sound. */
 extern bool g_campaign_modifiers_active[k_campaign_modifier_message_count + 1];
 
-/* Return false outside the campaign or for an invalid modifier index. */
+/* Return true if the current game is a campaign and the requested modifier is enabled.
+   Return false for an invalid modifier index. */
 inline bool campaign_modifier_is_active(long modifier_index)
 {
 	if (modifier_index >= 0 && modifier_index < k_campaign_modifier_message_count &&
@@ -41,8 +42,9 @@ inline bool campaign_modifier_is_active(long modifier_index)
 	return false;
 }
 
-/* Ignore invalid indices and repeat requests. The first request enables the modifier, clears
-   all local queues, sends any text to the first active local player and fades in from white. */
+/* Enable a campaign modifier and show its one-time notification.
+   Clear all local message queues, send any text to the first active local player and fade in from white.
+   Play the configured sound if present. Ignore invalid indices and repeat requests. */
 void __fastcall hud_message_show_once(long message_index);
 
 #endif

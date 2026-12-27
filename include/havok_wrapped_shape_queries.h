@@ -32,7 +32,8 @@ struct s_havok_child_query_body : s_havok_child_shape_key
 
 	s_havok_child_query_body() {}
 
-	/* The child keeps the wrapper's key so a hit still identifies the same part of the parent. */
+	/* Build a query body for the wrapped child at the supplied placement and link it to its parent.
+	   The child keeps the wrapper's key so a hit still identifies the same part of the parent. */
 	s_havok_child_query_body(s_havok_child_query_body const *parent_, void const *placement_,
 		s_havok_child_shape_wrapper const *wrapper)
 	{

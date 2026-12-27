@@ -22,7 +22,7 @@ public:
 	operator bool() const { return value != 0; }
 };
 
-/* Return the stream allocation if construction fails. */
+/* Gives the stream's memory block back to the allocator if construction fails. */
 void __cdecl havok_stream_free_block(void *object);
 
 /* Common interface for physics output streams. Writers start without seek or position support. */
@@ -53,7 +53,8 @@ public:
 	/* Allocates capacity_ bytes and retains the stream if present. */
 	c_havok_buffered_writer(c_havok_stream_writer *stream_, long capacity_);
 
-	/* With zero set, clears all length bytes and reserves the last for a trailing zero. */
+	/* Sets up a writer that fills the caller's storage directly. The caller keeps ownership.
+	   If zero is set, the writer clears all length bytes and reserves the last for a trailing zero. */
 	c_havok_buffered_writer(char *storage, long length, bool zero);
 
 	/* Tries one flush before releasing the stream and any owned buffer. */

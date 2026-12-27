@@ -2,7 +2,8 @@
 /* The console loads signed preferences from z:\preferences.dat at startup.
    Changes to the current settings are written asynchronously from a separate copy.
    Loading begins in global_preferences_initialize at the end of the file, saving in
-   global_preferences_write_if_changed. The other functions read or change one setting each. */
+   global_preferences_write_if_changed. Other functions flush the file, reset or check the whole record,
+   or read and change individual settings. */
 
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
@@ -73,6 +74,7 @@ long __stdcall global_preferences_get_game_variant(s_game_variant *variant)
 		wcsncpy(result.name, name, k_variant_name_limit);
 		result.name[k_variant_name_limit] = 0;
 		// Everyone plays for themselves in a single round with unlimited lives.
+		// Menu settings 0x0e and 0x0f default to 0 and 16. Their effects on play are unknown.
 		result.engine_type = _match_engine_slayer;
 		result.preset_text_index = NONE;
 		result.rule_flags &= ~k_variant_teams_flag;

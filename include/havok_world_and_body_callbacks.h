@@ -11,13 +11,15 @@ struct s_havok_body_motion_description;
    uses four iterations. */
 void __cdecl havok_world_settings_initialize(void *block);
 
-/* Start with an empty property list. Export appends the body's properties and copies its transform,
-   velocities, mass and deactivation mode. Zero inverse mass gives zero mass. */
+/* Exports the body's properties, transform, velocities, mass and deactivation mode.
+   The destination property list must start empty because export appends the properties.
+   Zero inverse mass gives zero mass. */
 void __cdecl havok_body_export_description(
 	c_havok_body_motion_view const *object, s_havok_body_motion_description *description);
 
-/* The body's shape, broad phase type, position and rotation stay the same. Apply the properties and request
-   the motion type. The resulting type determines which settings apply. Fixed bodies skip velocity,
+/* Applies the description's properties and requests its motion type.
+   The body's shape, broad phase type, position and rotation stay the same.
+   The resulting motion type determines which settings apply. Fixed bodies skip velocity,
    damping and deactivator changes. Only dynamic bodies take the new inertia, center of mass and mass. */
 void __cdecl havok_body_import_description(
 	c_havok_body_motion_view *object, s_havok_body_motion_description const *description);

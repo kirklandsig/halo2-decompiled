@@ -31,7 +31,7 @@ c_kill_scoring_engine g_kill_scoring_engine_object;
 /* At startup, globals.cpp copies this pointer into g_game_engine_table. */
 c_game_engine *g_kill_scoring_mode_engine = &g_kill_scoring_engine_object;
 
-// Clears the Slayer state for the new map.
+// Clears the Slayer state for the new map and always returns true.
 // @retail 0x2bbf50
 bool c_kill_scoring_engine::initialize_for_map()
 {
@@ -45,7 +45,7 @@ bool c_kill_scoring_engine::initialize_for_map()
 	return true;
 }
 
-// A player who joins has no target.
+// Clears the joining player's target.
 // @retail 0x2bbf70
 void c_kill_scoring_engine::on_player_joined(long player_index)
 {
@@ -75,7 +75,7 @@ void c_kill_scoring_engine::on_player_ready(long player_index)
 	}
 }
 
-// When the target changes slots, update every player who was targeting the old slot.
+// Updates every player targeting the old slot to follow the target to its new slot.
 // @retail 0x2bc110
 void c_kill_scoring_engine::on_player_index_changed(long old_player_index, long new_player_index)
 {

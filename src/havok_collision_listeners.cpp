@@ -94,7 +94,7 @@ void c_havok_component_listener::on_contact_removed(void *event)
 
 // @retail 0x277890 deleting c_havok_component_listener
 
-// Forwards the first-contact time search filter test to the target listener.
+// Returns true if the target listener allows a search for the time of first contact between the two bodies.
 // @retail 0x277820
 hkBool c_havok_pair_filter_callback::test(void *first, void *second)
 {
@@ -164,8 +164,9 @@ __forceinline long havok_entity_lookup_component(hkEntity const *entity)
 	return 0;
 }
 
-// During a step, the listener holds a reference to each body that falls asleep until the step ends.
-// If the component is in the world, it saves every body's position and velocities even outside a step.
+// Saves the position and velocities of every body in the sleeping body's component if it is in the world.
+// This also happens outside a physics step. During a step, the listener holds a reference to each body
+// that falls asleep until the step ends.
 // @retail 0x2778e0
 void c_havok_component_listener::on_entity_deactivated(hkEntity *entity)
 {
@@ -205,7 +206,8 @@ struct s_havok_platform_rider_header
 	s_havok_platform_rider *object;
 };
 
-// Blocks a velocity sweep if the object is or was carried by a platform still in g_object_carrier_list.
+// Returns true if the shape may test the space the body crosses in one physics step.
+// A platform still in g_object_carrier_list blocks this test if it carries the object or carried it last.
 // @retail 0x279670
 bool __cdecl havok_can_apply_shape_velocity(hkEntity *entity)
 {
@@ -243,7 +245,7 @@ struct s_havok_overlap_removal_event
 	s_havok_overlap_body *body;
 };
 
-// The world is being destroyed: the listener leaves the world's list and drops a reference to itself.
+// Removes this listener from the world's list and releases the world's reference to it during destruction.
 // @retail 0x278ae0
 void c_havok_overlap_listener::havok_on_world_destroyed(void *destroyed_world)
 {
@@ -251,7 +253,8 @@ void c_havok_overlap_listener::havok_on_world_destroyed(void *destroyed_world)
 	havok_reference_remove(this);
 }
 
-// A boundary volume reports a body removed: clears the mark on its component that havok_boundary_on_overlap set.
+// Clears the component's outside flag when a rigid body leaves a boundary volume.
+// havok_boundary_on_overlap sets the flag when the body enters the volume.
 // @retail 0x278a70
 void c_havok_overlap_listener::havok_boundary_on_overlap_end(s_havok_overlap_removal_event *event)
 {
@@ -331,8 +334,9 @@ __forceinline hkRigidBody *havok_pair_get_rigid_body(byte *contact)
 	return body->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)body->entity : NULL;
 }
 
-// When an island sleeps, pairs involving a fixed body lose their agents. Bodies with individual
-// deactivators switch to the shared one. On waking, on_island_activated tries to restore the agents.
+// Releases collision agents for pairs involving a fixed body when the island falls asleep.
+// Bodies with individual deactivators switch to the shared one.
+// on_island_activated tries to restore the agents when the island wakes.
 // @retail 0x278da0
 void c_havok_island_listener::on_island_deactivated(s_havok_island_collision_view *island)
 {
@@ -485,9 +489,9 @@ bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 	return result;
 }
 
-// On waking, the island rebuilds missing agents for allowed pairs and replaces shared deactivators
-// with individual ones. The pair filter can enable a first-contact time search only if at least
-// one body is neither fixed nor keyframed.
+// Tries to rebuild missing collision agents for allowed pairs when the island wakes.
+// Replaces shared deactivators with individual ones. The pair filter can enable a search for the
+// time of first contact only if at least one body is neither fixed nor keyframed.
 // @retail 0x278b60
 void c_havok_island_listener::on_island_activated(s_havok_island_collision_view *island)
 {
@@ -578,8 +582,8 @@ void __cdecl havok_collision_detection_begin_tracking(void *island)
 	g_havok_collision_detection_start_overflow_bytes = havok_overflow_bytes_used();
 }
 
-// Any change in overflow memory use during collision detection, even a decrease, marks the island
-// for cleanup by havok_recover_pending_islands.
+// Ends collision detection tracking and marks the island for cleanup by havok_recover_pending_islands
+// if overflow memory use changes. Even a decrease counts.
 // @retail 0x278e80
 void __cdecl havok_collision_detection_end_tracking(s_havok_island_overflow_state *island)
 {
@@ -611,7 +615,8 @@ void __cdecl havok_island_merge_end_tracking(s_havok_island_overflow_state *isla
 	}
 }
 
-// Goes on to the next body and skips empty islands. Returns false at the end of the walk.
+// Advances to the next body and returns true if the iterator now identifies a body.
+// Skips empty islands and returns false at the end of the walk.
 // @retail 0x2797a0
 bool havok_island_entity_iterator_next(s_havok_island_entity_iterator *iterator)
 {
@@ -818,8 +823,8 @@ struct s_havok_pair_update_event
 CHECK_OFFSET(s_havok_pair_update_event, contact_points, 0xc);
 CHECK_OFFSET(s_havok_pair_update_event, receiving_entity, 0x10);
 
-// The contacts of a pair were updated: refreshes them in the component of the receiving body
-// if that component tracks contacts.
+// Refreshes the pair's stored contacts in the receiving body's component if it tracks contacts.
+// Both sides of the contact must belong to rigid bodies.
 // @retail 0x278100
 void c_havok_component_listener::on_contacts_updated(void *event)
 {

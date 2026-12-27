@@ -58,7 +58,7 @@ void __fastcall projectile_attach_at_impact(
 	long projectile_index, long object_index, short node_index, point3f const *point,
 	union s_world_location const *location);
 
-/* Finds the launch direction for a shot under gravity to hit the target.
+/* Finds a launch direction and returns true for a valid arc at the chosen speed or for straight aim.
    Chooses the longer flight for high_arc. A forced speed takes precedence. Otherwise a positive
    time_scale can lower speed by scaling the flight time of the minimum-speed arc.
    Only direction is required among the outputs. Distance is launch speed times flight time.
@@ -71,8 +71,10 @@ bool __fastcall projectile_solve_ballistic_arc(
 	real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction, real *speed_out,
 	real *time_out, real *distance, real *vertical_speed, real *horizontal_speed);
 
-/* Finds the launch direction for a shot of the definition to hit the target, along an arc or a straight line.
-   Uses speed_override or the difficulty-adjusted launch speed. Returns the chosen solver's result.
+/* Finds a launch direction for this projectile definition and returns true for straight aim
+   or a successful ballistic solution. Returns false with the ballistic solver's fallback
+   direction if the chosen arc fails or the launch velocity cannot be normalized.
+   Uses speed_override or the difficulty-adjusted launch speed.
    Only direction is required among the outputs. The gravity flag and a positive gravity_scale select
    the ballistic solver. If supplied, linear is false in that case, even if the solver falls back to
    straight aim. Otherwise linear is true and minimum_speed is untouched. */

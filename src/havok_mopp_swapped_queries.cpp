@@ -1,7 +1,8 @@
 // @flags /O2 /GL- /GX
 // Reversed MOPP queries put the tree second for the search, then restore the
 // caller's body order and contact normals when reporting hits. A MOPP stores a collision tree
-// as a sequence of commands.
+// as a sequence of commands. Reversed tree agents also share the code here that turns
+// newly appended contact normals back to the caller's order.
 #include "bounded_pair_queries.h"
 #include "havok_agent_queries.h"
 #include "havok_reversed_collectors.h"

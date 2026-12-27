@@ -78,8 +78,9 @@ extern s_record_pool *g_animation_cache_requests;
 /* Return the queued request handle, or NONE if absent or already assigned a block. */
 long animation_cache_find_request(s_cache_resource *resource);
 
-/* While active, queue an urgent or predicted read if space permits. Duplicates keep their priority.
-   For a block already allocated, limit its age even if the read is still pending. */
+/* Queue an urgent or predicted read if space permits. Do nothing while the cache is inactive.
+   Duplicates keep their priority. For a block already allocated, limit its age even if the read
+   is still pending. */
 void animation_cache_request_resource(s_cache_resource *resource, bool urgent);
 
 /* Remove any queued request and wait for the bytes. Return the start of the cache block.
@@ -106,7 +107,8 @@ void __fastcall animation_cache_activate(void);
 /* Stops streaming, frees every block and marks the arrays as not valid. */
 void __fastcall animation_cache_deactivate(void);
 
-/* While active, advance the cache clock and retry queued reads, urgent ones first. */
+/* Advance the cache clock and retry queued reads, urgent ones first.
+   Do nothing while the cache is inactive. */
 void __fastcall animation_cache_update(void);
 
 #endif

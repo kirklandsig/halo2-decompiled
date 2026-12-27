@@ -10,25 +10,26 @@
 
 union point3f;
 
-/* On the distributed host, creates an entity and returns its identifier or NONE on failure. handler_index is
-   its e_simulation_entity_type. object_index is the group number for breakable surfaces and NONE for
-   game engine globals. */
+/* Creates an entity and returns its identifier, or NONE on failure.
+   Only the distributed host creates one. handler_index is its e_simulation_entity_type.
+   object_index is the group number for breakable surfaces and NONE for game engine globals. */
 long __fastcall simulation_entity_new(long handler_index, long object_index);
 
-/* On the distributed host, reserves a chain (entities that are created and deleted together) for an object and
-   its variant children, two to four objects in all. Returns true and fills identifiers only if the whole
-   chain succeeds.
+/* Returns true and fills identifiers only if it reserves the whole chain for an object and its variant children.
+   Only the distributed host reserves a chain. Its two to four entities are created and deleted together.
    The caller attaches the identifiers to the objects and captures their initial state. */
 bool __fastcall simulation_entities_new(
 	long *identifiers, long count, long const *handler_indices, long const *object_indices);
 
-/* In a distributed game, clears the entity's link to the object. Only the slot bits of identifier
-   select the entry. object_index is unused. For locally owned entities, queues deletion of a single
-   entity or a whole chain at its head. Other chain members make no deletion request. */
+/* Clears the entity's link to the object in a distributed game.
+   Only the slot bits of identifier select the entry. object_index is unused.
+   For locally owned entities, queues deletion of a single entity or a whole chain at its head.
+   Other chain members make no deletion request. */
 void __fastcall simulation_entity_delete(long identifier, long object_index);
 
-/* On the host, marks fields of a locally owned entity for comparison with the game at the next flush.
-   Only the slot bits of identifier are used. Each bit in mask selects one field. */
+/* Marks fields of a locally owned entity for comparison with the game by entry_table_flush_updates.
+   Only the distributed host sets these marks. Only the slot bits of identifier are used.
+   Each bit in mask selects one field. */
 void __fastcall simulation_entity_mark_changed(long identifier, dword mask);
 
 /* Marks an object and every object that it is attached to as awake, so that they are updated. Does nothing

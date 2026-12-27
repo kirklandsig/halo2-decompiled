@@ -54,10 +54,10 @@ enum
 CHECK_OFFSET(s_path_search_state, location, 0x70);
 CHECK_SIZE(s_path_location, 0x1c);
 
-// Sends the actor to the start of a cover or peek animation. Bit 0x8000 in block_or_type selects
-// a dynamic cover marker instead of a scenario position. Initialize available_out to false.
-// A usable pose sets available_out before path planning. Only success supplies the pose point,
-// world direction and type and claims the position.
+// Return true if the actor sets a goal for the start of a cover or peek animation and claims the position.
+// Bit 0x8000 in block_or_type selects a dynamic cover marker instead of a scenario position.
+// Initialize available_out to false. A usable pose sets available_out before path planning.
+// Only success supplies the pose point, world direction and type.
 // @retail 0x1f4a20
 bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, long actor_index, s_reference reference,
 	s_object_marker const *markers, bool peek, s_path_node_position *pose_point_out, vector3f *direction_out,
@@ -196,7 +196,8 @@ done:
 	return result;
 }
 
-// The goal record starts at goal_type in the actor. Clear its movement options.
+// Clear the goal type and its movement options.
+// The goal record starts at goal_type in the actor.
 // actor_reset_movement_goal clears the route and saved link exclusions.
 inline void actor_movement_goal_reset(s_actor_movement_goal *goal)
 {
@@ -212,8 +213,8 @@ inline void actor_movement_goal_reset(s_actor_movement_goal *goal)
 	goal->is_cover_goal = false;
 }
 
-// Makes the actor stay where it is. A moving vehicle in forward flight gets its present
-// position as a point to pass through instead.
+// Request a stop and return true if the path planner accepts the request.
+// A moving vehicle in forward flight gets its present position as a point to pass through instead.
 // @retail 0x1f4280
 bool __stdcall actor_hold_position(long actor_index)
 {
@@ -271,7 +272,9 @@ bool actor_set_point_goal(long actor_index, s_path_node_position const *point, l
 	return result;
 }
 
-// Sets a direct point goal without a path sector. Repeating the goal keeps the old movement options.
+// Return true if the actor accepts a direct point goal without a path sector.
+// Repeating the goal keeps the old movement options and succeeds without a search
+// unless a path update is due and the actor has yet to try one this tick.
 // @retail 0x1f45c0
 bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *point, long target_object_index, bool can_pass_through)
 {
@@ -299,8 +302,10 @@ bool actor_set_direct_point_goal(long actor_index, s_path_node_position const *p
 	return result;
 }
 
-// Sets a firing position or perch as the goal. Pass the actor's s_path_search_state buffer
-// in search, or NULL for a new route. Repeating the goal ignores search while links are excluded.
+// Return true if the actor accepts a firing position or perch as its goal.
+// Pass the actor's s_path_search_state buffer in search, or NULL for a new route.
+// Repeating the goal succeeds without a search unless a path update is due and the actor
+// has yet to try one this tick. On that update, ignore search while links are excluded.
 // @retail 0x1f46f0
 bool __stdcall actor_set_firing_position_goal(long actor_index, short goal_type, s_reference reference, byte *search, bool can_pass_through)
 {
@@ -392,8 +397,10 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 	}
 }
 
-// Sets a prop as the actor's movement goal and plans a path to it. Rebuilds the goal when the prop moves
-// beyond the goal radius. Flyers measure to the torso. Ground actors also reset on a sector or path node change.
+// Set a prop as the actor's movement goal and return true if path planning succeeds.
+// Mark the prop unreachable on failure and clear that mark on success.
+// Rebuild the goal when the prop moves beyond the goal radius. Flyers measure to the torso.
+// Ground actors also reset on a sector or path node change.
 // A reset clears the requested pass-through flag.
 // @retail 0x1f4810
 bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real distance, bool can_pass_through)

@@ -4,6 +4,7 @@
 #include <math.h>
 #include "clamped_inverse_lerp.h"
 
+// Returns the fraction of the way from start to end at which sample lies, clamped to [0, 1].
 // The inline declaration supplies a copy here. Calls stay out of line to match the original's code.
 inline __declspec(noinline) real real_inverse_lerp_clamped(real start, real end, real sample, bool rising_step);
 

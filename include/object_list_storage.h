@@ -1,4 +1,5 @@
-/* Script object lists share a pool of links to objects. */
+/* The storage of the object lists that level scripts work with. All lists take their links to objects from one
+   shared pool. */
 
 #ifndef OBJECT_LIST_STORAGE_H
 #define OBJECT_LIST_STORAGE_H

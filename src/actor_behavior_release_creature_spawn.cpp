@@ -69,10 +69,11 @@ struct s_creature_release_flags
 	word should_die_without_reaction : 1;
 };
 
-// When the delay ends, tries to spawn the creature named by the unit's tag at the marker or, if missing,
+// Counts down to release and returns k_actor_result_continue while time remains.
+// At expiry, tries to spawn the creature named by the unit's tag at the marker or, if missing,
 // at the actor's head. Swarm creatures use the nearest swarm less than 5 units away. Without a selected
 // swarm the game tries to create an actor in the same squad.
-// Even on failure, request the original unit's or swarm's death.
+// Requests the original unit's or swarm's death and returns NONE even if spawning fails.
 // @retail 0x256bd0
 short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

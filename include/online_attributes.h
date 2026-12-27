@@ -1,5 +1,6 @@
 /* Matchmaking compares the party's playlist, level range and size against the games listed by hosts.
-   A search result carries seven properties from the listing. */
+   The game calls a matchmaking playlist a hopper. Its index identifies the playlist in listings
+   and searches. A search result carries seven properties from the listing. */
 
 #ifndef ONLINE_ATTRIBUTES_H
 #define ONLINE_ATTRIBUTES_H

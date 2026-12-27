@@ -11,6 +11,7 @@
 #define k_deactivator_default_relaxed_distance_limit 0.1f
 #define k_deactivator_default_relaxed_rotation_distance_limit 0.2f
 
+// Initializes both pivots of the ball and socket joint at the origin.
 // The constructors stay with their placement callbacks to match the original's code.
 // @retail 0x3140c0
 s_havok_ball_socket_description::s_havok_ball_socket_description()
@@ -51,7 +52,8 @@ void __cdecl havok_deactivator_settings_initialize(void *storage)
 	new (storage) s_havok_deactivation_settings;
 }
 
-// The spring starts at zero length. It needs a positive length to pass validation.
+// Initializes a spring description in the supplied storage with a rest length of zero.
+// The rest length must be positive to pass validation.
 // @retail 0x3148e0
 void __cdecl havok_spring_description_initialize(void *storage)
 {

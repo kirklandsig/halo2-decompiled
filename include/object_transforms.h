@@ -1,5 +1,5 @@
-/* Places objects in the world, updates their physics and animated nodes, and searches the map clusters
-   that contain them. */
+/* Places objects in the world, updates their physics and animated nodes, and searches for them by cluster, a
+   region of the level that keeps lists of the objects in it. */
 
 #ifndef OBJECT_TRANSFORMS_H
 #define OBJECT_TRANSFORMS_H
@@ -31,7 +31,9 @@ struct s_location;
 transform4x3f *__fastcall object_compute_world_transform(long object_index, transform4x3f *matrix);
 
 /* Stores linear velocity in world units per second and angular velocity in radians per second.
-   NULL leaves that velocity unchanged. Unless skip_update is set, marks velocities for a network update. */
+   NULL leaves that velocity unchanged. Unless skip_update is set, the host marks the supplied velocities for a
+   network update if it owns the object's replication entity, the record that keeps the other machines up to
+   date. */
 void __fastcall object_store_velocities(
 	long object_index, vector3f const *linear_velocity, vector3f const *angular_velocity,
 	bool skip_update);
@@ -65,14 +67,16 @@ long __fastcall cluster_first_collidable_object(
 long __fastcall cluster_next_collidable_object(
 	s_object_cluster_reference **record, s_object_cluster_iterator *iterator);
 
-/* Initializes placement for tag_index. A biped or vehicle creator supplies its team and player.
-   Pass NONE for no creator. A null owner clears the separate effect owner indices. */
+/* Fills placement_data, an s_object_placement_data, with the defaults for a new object of the tag tag_index.
+   object_index is the object that creates it, or NONE. A biped or vehicle passes on its team and player.
+   A null owner clears the separate effect owner indices. */
 void __fastcall object_placement_set_defaults(
 	void *placement_data, long tag_index, long object_index, s_effect_owner const *owner);
 
-/* Matches the unique ID, type and source of a scenario placement. Source 0 also requires the same
-   origin BSP. Source 1 ignores it. Returns NULL for any other source or no match. Writes the optional
-   index only on success. */
+/* Returns a pointer to the scenario placement with the given unique ID, type and source.
+   Source 0 also requires the same origin BSP, the section of the map where the object originates.
+   Source 1 ignores it. Returns NULL for any other source or no match. Writes the optional index
+   only on success. */
 void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out);
 
 /* Lists up to maximum_count distinct objects whose bounds touch the sphere. Returns the count written.
@@ -93,23 +97,28 @@ void __stdcall object_apply_function_animations(
    to the bits of the nodes to update. Does nothing without stored orientations, a model or a render model. */
 void __fastcall object_orientations_from_matrices(long object_index, long node_mask);
 
-/* Either vector may be NULL. Spin times mass adds torque. The impulse acts at
-   the world point, or through the center if point is NULL or rotation is locked. A rotation lock
-   also skips spin. A node on the root can select one body. Otherwise all movable
-   root bodies are tried. Only a main body hit wakes the owner here and stores both velocities. */
+/* Applies a velocity change and a spin to the physics bodies of the object's root, the outermost object it is
+   attached to. Both objects need physics components. Either vector may be NULL. The velocity change times the
+   body's mass is the impulse, which acts at the world point, or through the center if point is NULL or rotation
+   is locked. Spin times mass adds torque. A rotation lock also skips spin. A node on the root can select one
+   body. Otherwise all movable root bodies are tried. Only a main body hit wakes the owner here and stores both
+   velocities. */
 void __stdcall object_apply_impulse(
-	long object_index, long node_index, point3f const *point, vector3f const *impulse,
+	long object_index, long node_index, point3f const *point, vector3f const *velocity_change,
 	vector3f const *spin);
 
-/* A null point keeps the position. A null forward keeps both axes, otherwise supply up too.
-   A rejected move requests deletion except for replicated objects on a distributed client.
+/* Moves and turns an object. A null point keeps the position. A null forward keeps both axes, otherwise supply
+   up too. A rejected move requests deletion except for replicated objects on a distributed client.
    Wakes the object and its parents even on failure. */
 void __fastcall object_set_position_and_axes(
 	long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool forces_physics_update);
 
-/* Each region byte selects a section or 0xff for none. If any section needs deferred nodes, samples
-   the whole deferred set. Returns the input matrices, possibly updated, or a copy for unit overlays. */
+/* Returns the node matrices for drawing an object. Each byte of region_sections selects the section (the mesh
+   for one look and detail level) that a model region draws, or 0xff for none. Deferred nodes are those the
+   last pose left out. When sampling is enabled and a section needs one, the object samples the whole deferred
+   set into its stored orientations. Matrix updates can change input_matrices in place. With unit overlays
+   they go into a shared copy, which the next unit with overlays overwrites. */
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(
 	long object_index, byte const *region_sections, transform4x3f const *input_matrices);
 

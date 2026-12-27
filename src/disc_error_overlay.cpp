@@ -138,8 +138,9 @@ long g_disc_error_language = NONE;
 
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// Called when the texture cache wants the memory of the image back, and by disc_error_update to drop the
-// image: takes it off the screen and returns the memory.
+// Removes the disc error image from the screen and returns its memory to the texture cache.
+// Ignores an address that does not match the current image buffer.
+// The texture cache calls this to reclaim memory. disc_error_update also calls it to drop the image.
 // @retail 0x21357d
 void __stdcall disc_error_on_buffer_reclaim(long address, long unused)
 {
@@ -1104,8 +1105,9 @@ bool g_disc_error_active;
 
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// While the error is active, puts the image in the middle of the 640 by 480 screen, or clears the overlay if
-// there is no image. screen_overlay_draw multiplies each pixel by 0x55 to get its brightness.
+// Centers the disc error image on the 640 by 480 screen or clears the overlay if there is no image.
+// Does nothing when the error is inactive.
+// screen_overlay_draw multiplies each pixel by 0x55 to get its brightness.
 // @retail 0x213484
 void disc_error_set_overlay(void)
 {

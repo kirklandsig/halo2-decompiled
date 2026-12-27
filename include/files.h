@@ -95,7 +95,8 @@ bool file_ref_truncate(s_file_location *file, dword position);
 bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent);
 bool file_ref_write(s_file_location *file, dword size, const void *buffer);
 
-/* These calls seek first and leave the file positioned after the bytes transferred. */
+/* Read or write at a byte offset and return true if the seek and the full transfer succeed.
+   Both leave the file positioned after the bytes transferred. */
 bool file_ref_read_at(s_file_location *file, dword position, dword size, bool silent, void *buffer);
 bool file_ref_write_at(s_file_location *file, dword position, dword size, const void *buffer);
 

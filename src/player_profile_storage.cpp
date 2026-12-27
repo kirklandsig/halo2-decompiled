@@ -147,7 +147,8 @@ void player_profile_initialize(s_player_profile *profile, long look_direction)
 	}
 }
 
-// Reads a profile from its saved game file, terminates the name and repairs invalid subtitles and appearance.
+// Reads a saved profile and returns true if the read succeeds.
+// It terminates the name and repairs invalid subtitles and appearance.
 // If the read fails, it applies those repairs to the caller's existing profile.
 // @retail 0x1a0850
 bool player_profile_fetch(long file_index, s_player_profile *profile)
@@ -195,9 +196,9 @@ bool player_profile_store(long file_index, s_player_profile *profile)
 	}
 }
 
-// Finds a profile by name on the hard disk or among the built-ins and loads it if settings are requested.
-// Stops at the first case-insensitive match even if loading fails. An empty name requires settings
-// and gives Guest without a file.
+// Returns true if it finds the named profile and any requested load succeeds.
+// It searches the hard disk and the built-in profiles. It stops at the first case-insensitive match
+// even if loading fails. An empty name requires settings and gives Guest without a file.
 // @retail 0x1a0560
 bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings *settings, long *file_index)
 {
@@ -236,6 +237,7 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 	return result;
 }
 
+// Returns a random number from zero through range minus one.
 // Each color and emblem choice advances the game random seed once.
 PRIVATE inline long player_profile_random(long range)
 {

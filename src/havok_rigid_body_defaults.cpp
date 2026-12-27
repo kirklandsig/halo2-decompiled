@@ -19,8 +19,9 @@ inline void havok_body_set_identity_inertia(__m128 *rows)
 	rows[2].m128_f32[2] = 1.0f;
 }
 
+// Set the default pose, velocities, mass properties, damping and material coefficients of a rigid body.
 // Motion kind 1 lets the inertia matrix determine the motion model.
-// Deactivator type 2 gives the body its own motion deactivator.
+// Deactivator type 2 gives the body its own test for whether its motion has slowed enough to sleep.
 // @retail 0x311340
 s_havok_body_description::s_havok_body_description()
 {

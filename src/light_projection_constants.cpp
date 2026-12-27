@@ -99,7 +99,10 @@ void light_build_projection_constants(
 		result->origin_copy = light_origin;
 	}
 
-	// The texture rows
+	// Build the two axes that give a point its texture coordinates.
+	// A sphere scales its right and up axes by depth. For a cone, the cross products
+	// give the sideways directions. Divide each by the corresponding slope and
+	// subtract it from the forward axis. Parallel lights keep the existing rows.
 	if (light_shape->kind == _light_kind_sphere)
 	{
 		result->texture_u_axis.i = light_shape->right.i * depth_scale;

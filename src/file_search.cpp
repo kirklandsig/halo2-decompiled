@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* Lists the files and directories in a directory, with its subdirectories if wanted, and holds the helpers
-   that put paths together and take them apart. */
+/* Lists files and directories and provides helpers to join and split paths.
+   Start with file_search_list_files. It calls file_search_next to walk the directory and,
+   if requested, its subdirectories. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -30,7 +31,8 @@ struct s_file_time
 	dword high;
 };
 
-/* These two do the same as file_path_append_name and file_path_string_cut_last_part. Written this way to
+/* find_files_path_append adds a name to the path. find_files_path_truncate removes the last part.
+   They do the same work as file_path_append_name and file_path_string_cut_last_part. Written this way to
    match the original's code, where some of the calls in file_search_next are inlined and others are not. */
 inline void find_files_path_append(char *path, const char *name)
 {

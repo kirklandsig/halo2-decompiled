@@ -57,10 +57,11 @@ enum
 #define k_initial_camouflage_fade_rate 0.25f
 #define k_camouflage_end_rate 1.0f
 
-// Tells whether two states of a unit agree as closely as the network can send them. After the shared object
-// comparison, checks quantized aim and allows differences below one step for weapon battery use (1/126 in 7 bits)
-// and camouflage strength and fade rate (1/62 in 6 bits).
-// Clears these fields in both states even on a mismatch. Other unit fields stay intact.
+// Returns true if motion, scale, vitality, aim, weapon battery use and camouflage agree at network precision.
+// After the shared object comparison, checks quantized aim and allows differences below one step for
+// weapon battery use (1/126 in 7 bits) and camouflage strength and fade rate (1/62 in 6 bits).
+// Clears the compared fields and the smoothing data in both states even on a mismatch.
+// Other unit fields stay intact and do not affect the result.
 // @retail 0x9eac0
 bool c_unit_type::compare_states(long first_state, long second_state, long unused)
 {
@@ -88,8 +89,8 @@ bool c_unit_type::compare_states(long first_state, long second_state, long unuse
 	return result;
 }
 
-// Reads the object placement, player appearance and optional team.
-// Returns false if the stream ended early or the object or appearance check fails.
+// Reads the object placement, player appearance and optional team and returns true if the stream
+// contains all the data and both the object and appearance checks pass.
 // @retail 0x9de20
 bool c_unit_type::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
@@ -120,8 +121,9 @@ void c_unit_type::write_creation_data(long data_size, s_entity_info *info, long 
 		stream_write_checked(stream, team_index, k_unit_team_bits);
 }
 
-// Builds the initial state of a unit. It starts unarmed and on foot, aims forward and gets grenades
-// from its definition if the grenade type is valid and the count is nonnegative.
+// Builds the initial state of a unit and returns true if the shared object state initializes successfully.
+// The unit starts unarmed and on foot, aims forward and gets grenades from its definition
+// if the grenade type is valid and the count is nonnegative.
 // @retail 0x9d360
 bool c_unit_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -209,10 +211,10 @@ static __forceinline long unit_update_read_weapon_definition(s_bitstream *stream
 
 inline bool vector3f_is_unit_length(vector3f const *vector);
 
-// Reads the groups of fields that the update carries and sets their bits in read_flags. Returns false for a value
-// out of range or a stream that ended early. The seat is checked only against the encoded range here, and
-// apply_fields_to_object checks whether the vehicle actually has that seat. Both hands may be empty, but they
-// cannot select the same weapon slot.
+// Reads the update and returns true if the stream contains all its fields and they pass the checks.
+// Sets each group's bit in read_flags as it reads the group, even if a later check fails.
+// Checks the seat against the encoded range here. apply_fields_to_object checks whether the vehicle
+// actually has that seat. Both hands may be empty, but they cannot select the same weapon slot.
 // @retail 0x9e520
 bool c_unit_type::read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
 {
@@ -371,6 +373,7 @@ static __forceinline void stream_write_scaled_real(s_bitstream *stream, real val
 	bitstream_write_number(stream, rounded_value, bits);
 }
 
+// Returns true if the receiving machine knows the entity identified by handle.
 // This declaration keeps the call in write_update out of line to match the original's code.
 __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *channel, long handle);
 
@@ -399,9 +402,10 @@ static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 // The limit on inlining matches the original's code.
 #pragma inline_depth(1)
 
-// Writes as much of the requested unit update as fits and adds the groups written to written_flags.
-// Writes the common object fields first. When observers are supplied, defers the seat assignment until
-// the receiver knows the vehicle entity. Can succeed without writing any requested group.
+// Writes the unit update and returns true if the common object update succeeds and there is room
+// for the unit's presence bits and the reserved bits. Writes the common object fields first.
+// Adds only the groups that fit and are kept to written_flags. Can succeed without writing any requested group.
+// When observers are supplied, defers the seat assignment until the receiver knows the vehicle entity.
 // @retail 0x9dfc0
 bool c_unit_type::write_update(long is_creation, long requested_flags, dword *written_flags, long state_size,
 	long state, long observers, long output_stream, long reserved_bits)

@@ -109,7 +109,8 @@ CHECK_SIZE(s_camera_mode_globals, 0x50c);
 extern s_camera_mode_globals g_camera_modes;
 extern byte g_camera_director_scripting_enabled;
 
-/* In _camera_control_player only, forgets the seat phase and returns the local player to first person. */
+/* Returns the local player to first person and clears the seat phase.
+   Only _camera_control_player allows this reset. */
 void __fastcall camera_reset_player_view(long local_index);
 
 /* True while the spectator camera controls this local slot. */
@@ -123,8 +124,8 @@ long __fastcall camera_get_view_type(long local_index);
    Both changes mark a new command for the director. */
 void __stdcall camera_scripting_set_enabled(byte is_enabled);
 
-/* If the unit has a local controlling player, lets that player watch it fall. The spectator tries to
-   switch targets after two seconds, even in multiplayer. */
+/* Lets the unit's controlling player watch it fall if that player is local.
+   The spectator tries to switch targets after two seconds, even in multiplayer. */
 void __fastcall camera_start_fall_observer(long unit_index);
 
 /* Sets up each local player's camera and input axes and clears the scripted camera's mode and object. Each

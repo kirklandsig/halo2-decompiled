@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Sets up a channel of the sound driver for a sound, and passes the sound's gain, routing and pitch on to the
-   sound device while it plays. */
+/* Sets up a channel for a sound and updates its gain, routing, pitch and effects while it plays.
+   Start with sound_driver_channel_prepare at the end of the file. It calls sound_driver_channel_update
+   to send the initial settings. Playback calls the same function for later changes. */
 
 #include "bit_vector.h"
 #include "base_definitions.h"
@@ -129,7 +130,8 @@ PRIVATE inline real decibels_distance(real previous, real requested)
 	return (real)fabs(requested - previous);
 }
 
-/* the same, with the difference stored in a variable first, to match the original's code */
+/* Returns the absolute difference between two levels in decibels. The difference is stored
+   in a variable first to match the original's code. */
 PRIVATE inline real decibels_change(real requested, real previous)
 {
 	real difference = requested - previous;

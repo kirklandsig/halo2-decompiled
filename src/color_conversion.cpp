@@ -149,7 +149,7 @@ color4f *unpack_color4f(dword pixel, color4f *color)
 	return color;
 }
 
-// The same without the alpha: the highest byte is ignored.
+// Unpacks the red, green and blue bytes into values from 0 to 1. Ignores the highest byte.
 // @retail 0x131bb0
 color3f *unpack_color3f(dword pixel, color3f *color)
 {

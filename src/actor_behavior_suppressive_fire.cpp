@@ -66,9 +66,10 @@ short __stdcall actor_behavior_suppress_priority(long actor_index)
 	return result;
 }
 
-// Clear the movement goal and aim at sight height above the last seen position. The callout uses the general search grace
-// maximum plus up to two seconds, drawn before the suppression grace period so the random
-// sequence stays in order, as in the original.
+// Starts suppressive fire and returns true if the actor has a recorded sighting and search settings.
+// Clears the movement goal and saves an aim point at sight height above the last seen position.
+// The callout delay is the maximum general search grace time plus up to two seconds.
+// Draw it before the suppression grace period to keep the original random sequence.
 // @retail 0x1b79d0
 bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 {
@@ -101,8 +102,9 @@ bool __stdcall actor_behavior_suppress_start(long actor_index, s_slot *slot)
 
 /* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
-// Losing the target reference or search settings ends fire immediately. After the grace period,
-// require a tracking view and compare the object's actual world position with the last sighting.
+// Decides whether to continue suppressive fire. Losing the target reference or search settings
+// ends fire immediately. After the grace period, fire also ends if the tracking view is missing
+// or the object's actual world position is too far from the last sighting.
 // @retail 0x1b7b90
 short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

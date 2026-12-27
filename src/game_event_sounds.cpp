@@ -187,7 +187,8 @@ s_event_history_entry *game_event_sound_get_history(s_hash_key *key)
 	return &g_game_event_sounds.history[history_index];
 }
 
-/* Only the first entry counts down. Playback starts when the delay drops from zero to NONE.
+/* Advances the first entry in the sound queue by one tick. Only that entry counts down.
+   The game tries to play its sound when the delay drops from zero to NONE.
    A later tick removes the entry once playback stops or if the sound could not start. */
 // @retail 0x23f000
 void game_event_sound_queue_update(void)

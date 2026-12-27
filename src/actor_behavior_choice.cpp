@@ -89,8 +89,9 @@ struct s_type_mask_definition
 
 #define OBJECT_HEADER(index) (&((s_behavior_object_header *)g_object_headers->data)[(index) & 0xffff])
 
-/* The behaviors requested for each group in this decision step: up to three rows with one entry for each
-   group, how many of them a group has, and one bit for each group that has any. */
+/* Stores the requests for each group in this decision step. Each of the three rows has one entry
+   per group. The count array has one byte per behavior type and one extra byte.
+   A set bit marks a group that has requests. */
 s_candidate_table g_actor_behavior_requests[k_actor_behavior_request_limit];
 byte g_actor_behavior_request_counts[0x84];
 dword g_actor_behavior_requested_groups[k_behavior_type_mask_words];
@@ -204,8 +205,9 @@ void actor_behavior_stamp_running(long owner_index)
 	}
 }
 
-// Asks whether the running child of a group goes on, ends or hands over to another behavior. out gets the
-// type that runs on or takes over, or NONE. A child that asks to stop or switch gets state 1 (stopped).
+// Returns continue, abort, NONE or the type of a replacement for the group's running child.
+// out gets the type that continues or takes over, or NONE if neither does.
+// A child that asks to stop or switch gets state 1 (stopped).
 // @retail 0x1a7030
 short actor_behavior_evaluate_child(long owner_index, short slot_index, long argument, short *out)
 {
@@ -300,9 +302,10 @@ PRIVATE __forceinline void behavior_node_insert_by_order(s_action_node *element,
 	node->order = node_order;
 }
 
-// Links the behaviors requested for a group to its children. Returns true even if no request finds its child. kind in
-// s_candidate_entry says where each one goes. The order of a linked behavior says when
-// actor_behavior_choose_best_child looks at it: 0 before the child, 1 in place of it, 2 after it.
+// Returns true if the group has requests and tries to link them to its children.
+// The result stays true even if no request finds its child. kind in s_candidate_entry says where each goes.
+// actor_behavior_choose_best_child reads order to decide when to try a linked request.
+// It tries 0 before the child, 1 in place of it and 2 after it.
 // @retail 0x1a71f0
 bool actor_behavior_link_requests(short count, short group_type, s_action_node **list)
 {
@@ -507,7 +510,8 @@ struct s_action_context
 	long time;
 };
 
-// Returns NONE and priority 0 for a blocked child. A trigger (kind 0) can select a behavior at priority 3.
+// Writes the behavior type to try and its priority to out_id and out_priority.
+// A blocked child gets NONE and priority 0. A trigger (kind 0) can select a behavior at priority 3.
 // Timer -2 allows only the group's starting tick. Actor timers 0 to 13 require more than the specified
 // delay since the last evaluation. Evaluation resets the timer even if another child wins.
 // @retail 0x1a7430
@@ -593,6 +597,7 @@ dword actor_behavior_get_state_mask(long owner_index)
 	return (1 << owner->alert_state_low_byte) | ((1 << (byte)seat_shift) << k_behavior_state_movement_bit_shift);
 }
 
+// Writes the set of behavior types the actor may use. A style specifies which types it allows.
 // Starts with the command script's style override, the squad's allowed types or all types, in that order.
 // A vehicle style restricts this set unless the actor is in a boarding seat. Without an applicable vehicle
 // style, the character's own style restricts the set if present.
@@ -891,8 +896,9 @@ done:
 	return best_result;
 }
 
-/* The choice of a group that runs its children in their order: when one ends, the best of those behind it is
-   next, and after the last one the group ends. */
+/* Returns the group's next behavior type, continue to keep its child or NONE to end the group.
+   A child can name its replacement or abort the group. When it simply stops, choose the best
+   remaining child in order. The group ends if none qualifies. */
 // @retail 0x1a77a0
 short actor_behavior_choose_sequential(long actor_index, long candidate_slot, short level)
 {
@@ -920,8 +926,9 @@ short actor_behavior_choose_sequential(long actor_index, long candidate_slot, sh
 	return result;
 }
 
-/* The choice of a group that runs its children in turn: when one ends, the best of those behind it is next,
-   or else the best of those in front of it. */
+/* Returns the group's next behavior type, continue to keep its child or NONE to end the group.
+   A child can name its replacement or abort the group. When it simply stops, try the children
+   after it first. If none qualifies, try those before it. */
 // @retail 0x1a78a0
 short actor_behavior_choose_looping(long actor_index, long candidate_slot, short level)
 {

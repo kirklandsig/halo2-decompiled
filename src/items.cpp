@@ -261,8 +261,9 @@ CHECK_OFFSET(s_item, item.unit_index, 0x154);
 
 #define ITEM_GET(index) ((s_item *)OBJECT_DATUM_AT(index))
 
-/* A missing named marker returns false even though object_find_markers supplies the first node's
-   transform as a fallback. */
+/* Looks up one marker and returns true if the name matches. If no marker matches,
+   object_find_markers supplies the first node's transform. Only an empty name counts
+   that fallback as a match. */
 static inline bool item_marker_get(long item_index, long marker_name, s_object_marker *marker)
 {
 	return object_find_markers(item_index, marker_name, marker, 1, false) != 0;
@@ -381,8 +382,9 @@ CHECK_OFFSET(s_collision_test_result, geometry_instance_index, 0x3c);
 CHECK_OFFSET(s_collision_test_result, surface_index, 0x50);
 CHECK_OFFSET(s_collision_test_result, breakable_index, 0x59);
 
-// After a change of level geometry, trace 0.1 world units down from a resting item.
-// Wake it if neither the level nor a geometry instance supports it there.
+// Check whether a resting item still has support after the level geometry changes.
+// Trace 0.1 world units down. Save the new support or wake the item if neither
+// the level nor a geometry instance supports it there.
 // @retail 0x10b190
 void __stdcall item_on_structure_loaded(long item_index)
 {
@@ -417,7 +419,8 @@ void __stdcall item_on_structure_loaded(long item_index)
 
 void item_update_scale(long item_index);
 
-// New items start without a carrier or spin. Their age starts at the current game tick.
+// Initialize a new item and return true. It starts without a carrier or spin.
+// Its age starts at the current game tick. Set its scale for the current game mode.
 // @retail 0x10b2c0
 bool __stdcall item_create(long item_index, long placement, long out_of_memory_address)
 {
@@ -470,8 +473,8 @@ s_item_type_definition g_object_type_item =
 	{ &g_object_type_base, &g_object_type_item }
 };
 
-// Carried items keep scale 1. A loose item uses its game mode's scale, limited to 0.5 through 3.
-// A nonpositive setting also gives scale 1.
+// Set the item's scale. Carried items use 1. A loose item uses its game mode's scale,
+// limited to 0.5 through 3. A nonpositive setting also gives scale 1.
 // @retail 0x10dad0
 void item_update_scale(long item_index)
 {
@@ -490,7 +493,7 @@ void item_update_scale(long item_index)
 	object_change_scale(item_index, scale, 0.0f);
 }
 
-// The search for countdowns visits active items only.
+// Set up an iterator over active items for the countdown search.
 PRIVATE inline void item_iterator_new(s_object_table_cursor *iterator)
 {
 	iterator->signature = k_object_iterator_signature;
@@ -551,7 +554,8 @@ void item_update_held_by_player(long item_index)
 		game_engine_update_objective_holder(item_index);
 }
 
-// Countdown delays use the deterministic seed so machines in sync draw the same interval.
+// Draw a random number between lower and upper. Use the deterministic seed so machines
+// in sync draw the same countdown interval.
 inline real item_real_random_range(real lower, real upper)
 {
 	dword *seed = &g_random_seeds->deterministic_seed;
@@ -650,8 +654,8 @@ static inline void item_cross_product(vector3f const *left, vector3f const *righ
 	result->k = k;
 }
 
-// If the item must stay upright, project its heading onto the horizontal plane
-// and use world forward if the old heading was vertical.
+// Stand an unattached item upright if it is in the world and its tag requires it.
+// Project its heading onto the horizontal plane. Use world forward if the old heading was vertical.
 // @retail 0x10b360
 void item_stand_upright(long object_index)
 {
@@ -672,8 +676,9 @@ void item_stand_upright(long object_index)
 	}
 }
 
-/* Level planes already use world coordinates. An instance's plane needs its rotation, scale
-   and translation before the item can measure its distance from the surface. */
+/* Get the plane supporting the item in world coordinates. Level planes already use these
+   coordinates. Apply an instance's rotation, scale and translation to its plane before
+   measuring the item's distance from the surface. */
 static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 {
 	short instance_index = item.item.rest.surface.instance_index;
@@ -1041,7 +1046,8 @@ static inline void item_node_orientations_set_valid(long object_index, bool vali
 	}
 }
 
-/* The separate helper preserves the last comparison in the original's switch. */
+/* Tell the compiler that execution cannot reach this case. The separate helper preserves
+   the last comparison in the original's switch. */
 static inline void unreachable_case(void)
 {
 	__assume(0);
@@ -1280,9 +1286,10 @@ void __stdcall item_update_motion(long object_index)
 	}
 }
 
-/* In the level's clusters each tick checks the support under a resting item, damps its spin and
-   advances the detonation timer. If the support breaks or disappears, gravity can start the item
-   falling again. A true result keeps the item awake, even when marked for deletion. */
+/* Advance the item by one tick and return true to keep it awake, even when marked for deletion.
+   In the level's clusters, check the support under a resting item, damp its spin and advance
+   the detonation timer. If the support breaks or disappears, gravity can start the item
+   falling again. Request any needed textures and finish with the motion update. */
 // @retail 0x10b4d0
 bool __stdcall item_advance_tick(long object_index)
 {

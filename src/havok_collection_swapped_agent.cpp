@@ -17,8 +17,8 @@
 #include "havok_flip_collectors.h"
 #endif
 
-// The destructor and the deleting destructor of c_havok_collection_agent. They free the memory of the array
-// of children if it has outgrown the room inside the agent.
+// Both destructors of c_havok_collection_agent release the child array if it has outgrown
+// the space inside the agent. The deleting destructor can also free the agent itself.
 // @retail 0x2ec820 destructor c_havok_collection_agent
 // @retail 0x2eca20 deleting c_havok_collection_agent
 
@@ -61,7 +61,8 @@ public:
 	virtual void havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **description, s_havok_list_agent_context const *context);
 };
 
-// Its deleting destructor and its destructor. The class adds no data, so they do what those of the base do.
+// Both destructors of c_havok_collection_agent_swapped clean up the same storage as the
+// corresponding base class destructors. The swapped agent adds no data.
 // @retail 0x2ecb40 deleting c_havok_collection_agent_swapped
 // @retail 0x2ecb70 destructor c_havok_collection_agent_swapped
 
@@ -83,8 +84,9 @@ public:
 	c_havok_collection_pair_swapper(s_havok_early_out_collector *target) : target(target) {}
 	virtual ~c_havok_collection_pair_swapper() {}
 #if GAME_BUILD
-	/* In the original's table this slot is c_havok_flip_body_pair_collector::add. With the empty function
-	   below, the PC version would lose the pairs found. */
+	/* Forwards the pair with the bodies back in the caller's order.
+	   In the original's table this slot is c_havok_flip_body_pair_collector::add.
+	   With the empty function below, the PC version would lose the pairs found. */
 	virtual void add_pair(long first, long second)
 	{
 		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
@@ -114,8 +116,9 @@ public:
 	c_havok_collection_hit_flipper(void *target) : target(target) {}
 	virtual ~c_havok_collection_hit_flipper() {}
 #if GAME_BUILD
-	/* In the original's table this slot is c_havok_flip_point_collector::add. With the empty function below,
-	   the PC version would lose the hits found. */
+	/* Moves the point to the other body, reverses the normal and forwards the hit in the caller's order.
+	   In the original's table this slot is c_havok_flip_point_collector::add.
+	   With the empty function below, the PC version would lose the hits found. */
 	virtual void add_hit(void const *hit)
 	{
 		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);
@@ -135,8 +138,9 @@ public:
 	c_havok_collection_cast_flipper(__m128 const &direction, void *target) : direction(direction), target(target) {}
 	virtual ~c_havok_collection_cast_flipper() {}
 #if GAME_BUILD
-	/* The queries call this slot for every hit, so the PC version needs it. In the original's table it is
-	   c_havok_flip_cast_collector::add. */
+	/* Moves the hit back into the original cast's frame, reverses the normal and forwards the hit
+	   with the bodies swapped back. The queries call this slot for every hit, so the PC version
+	   needs it. In the original's table it is c_havok_flip_cast_collector::add. */
 	virtual void add_hit(void const *hit)
 	{
 		((c_havok_flip_cast_collector *)(void *)this)->c_havok_flip_cast_collector::add((s_havok_collision_point const *)hit);

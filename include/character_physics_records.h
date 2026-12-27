@@ -1,4 +1,7 @@
-/* What a biped or creature remembers about its footing and what physics reads and writes each tick. */
+/* Defines the physics state and the requests and results for each tick of a biped or creature.
+   Start with s_character_motion_header for the state kept between ticks.
+   Follow s_biped_physics_input to s_biped_physics_result for ground contact.
+   Follow s_biped_movement_input to s_biped_physics_move for motion. */
 
 #ifndef CHARACTER_PHYSICS_RECORDS_H
 #define CHARACTER_PHYSICS_RECORDS_H
@@ -90,8 +93,8 @@ CHECK_OFFSET(s_character_physics_contact_input, is_valid, 0x14);
 CHECK_OFFSET(s_character_physics_contact_input, facing_point, 0x28);
 CHECK_OFFSET(s_character_physics_contact_input, control_point, 0x34);
 
-/* Walkers add the previous support component or NONE. For ragdolls, dead records whether
-   the ragdoll is active or frozen. Animation tracking adds the main body's world position. */
+/* Walkers add the previous support component or NONE. The ragdoll flag is true for both
+   active and frozen ragdolls. Animation tracking adds the main body's world position. */
 struct s_biped_physics_input : s_character_physics_contact_input
 {
 	long support_component_index;
@@ -244,6 +247,33 @@ CHECK_OFFSET(s_biped_movement_input, direct_acceleration_bits, 0x148);
 CHECK_OFFSET(s_biped_movement_input, direct_acceleration, 0x148);
 CHECK_OFFSET(s_biped_movement_input, requested_shape, 0x14c);
 
+/* s_biped_physics_move::direction, the movement animation that physics asks for */
+enum e_movement_direction
+{
+	_movement_direction_none = 0,
+	_movement_direction_idle = 1,
+	_movement_direction_right = 2,
+	_movement_direction_left = 3,
+	_movement_direction_forward = 4,
+	_movement_direction_back = 5,
+	/* 6 to 9 have animations of their own, but no physics mode selects them. */
+	_movement_direction_6 = 6,
+	_movement_direction_7 = 7,
+	_movement_direction_8 = 8,
+	_movement_direction_9 = 9,
+	_movement_direction_up = 0xa,
+	_movement_direction_down = 0xb
+};
+
+/* s_biped_physics_move::flags */
+enum
+{
+	_move_can_stand_bit = 1,
+	k_move_slipping = 1,
+	k_move_can_stand = 1 << _move_can_stand_bit,
+	k_move_end_mode = 4
+};
+
 /* The move returned by character_physics_compute_move. The low bits report slipping (0),
    clearance to stand (1), a request to end the mode (2) and motion with a platform (3). */
 struct s_biped_physics_move
@@ -253,7 +283,7 @@ struct s_biped_physics_move
 		dword flags;
 		long signed_flags;
 	};
-	long direction; /* movement animation direction, zero for no selection */
+	long direction; /* e_movement_direction */
 	byte may_interrupt; /* permits the new animation to interrupt the current one */
 	byte unknown09[0x3];
 	vector3f velocity;

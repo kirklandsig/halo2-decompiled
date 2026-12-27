@@ -2,9 +2,11 @@
 // The sphere welder filters triangle contacts in a wrapped collection. It keeps face hits
 // and discards shallow edge or vertex hits already covered by a closer or equally close contact.
 // Other shapes report their contacts directly.
-// The work is done by havok_sphere_welder_update_contacts at the end, in three passes. The first tests the
-// sphere against every triangle. The second goes through the hits by increasing signed separation and drops
-// those that a closer one covers. The third reports the hits that are left and gives back the IDs of the others.
+// Start with havok_sphere_welder_update_contacts at the end. It makes three passes.
+// The first tests the sphere against nearby triangles that pass the collision filter.
+// The second visits hits in order of increasing signed separation. It drops shallow edge or vertex
+// hits covered by a closer or equally close contact. The third reports the remaining hits
+// and gives back the IDs of the others.
 // The types above it are views of the bodies, shapes, agents and settings that it reads.
 #include "havok_triangle_contact_stack.h"
 #include "havok_shape_type_names.h"
@@ -24,9 +26,10 @@ public:
 	c_havok_sphere_welder(long value_) : c_havok_bounded_pair_agent(value_) {}
 
 #if GAME_BUILD
+	// These methods test the sphere against the wrapped tree, update contacts and apply filter changes.
+	// The agent keeps the original body order.
 	// The PC version routes queries through the virtual table, as in the original table at 0x412fb0.
 	// The base supplies cleanup and is_swapped in slots five and six after the destructor.
-	// The agent keeps the original body order.
 	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector)
 	{
 		((c_havok_tree_penetration_query *)this)->havok_welder_agent_penetrations(a, b, input, collector);
@@ -58,8 +61,9 @@ c_havok_sphere_welder *__cdecl havok_sphere_welder_create(long body_a, long body
 	return new c_havok_sphere_welder(contact_manager);
 }
 
-// A sphere, a collection, one of its parts or the wrapper around a collection. The welder only asks for the kind
-// and for a part. A wrapper stores its child, the collection, in the fourth word.
+// The welder uses this view for the sphere, the wrapper, the tree, the collection and its parts.
+// The fourth word holds the child pointer. The wrapper points to the tree, and the tree points
+// to the collection. The welder asks shapes for their kind and the collection for a part.
 class c_havok_sphere_weld_shape
 {
 public:
@@ -76,7 +80,8 @@ public:
 	virtual void slot_10() {}
 	virtual void slot_11() {}
 	virtual void slot_12() {}
-	// The container can build a temporary shape in the supplied buffer.
+	// Returns the shape for the given key. The collection can build a temporary shape
+	// in the supplied buffer.
 	virtual c_havok_sphere_weld_shape const *part(long key, char *buffer) const { return 0; }
 
 	char unknown4[8];
@@ -255,7 +260,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 	part.parent = b;
 	part.placement = b->placement;
 
-	// Each triangle gets an entry in contacts, also when the sphere misses it.
+	// Each nearby triangle that passes the filter gets an entry in contacts, even on a miss.
 	for (long i = 0; i < agents->count(); i++)
 	{
 		s_havok_part_agent_entry const *entry = &agents->entries[i];

@@ -21,7 +21,8 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 
-	// The action receives the step timing before any bodies move.
+	// Apply the action for the current simulation step.
+	// The island supplies the step timing before any bodies move.
 	virtual void apply_action(void *step) {}
 };
 

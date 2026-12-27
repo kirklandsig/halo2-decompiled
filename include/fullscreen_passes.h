@@ -63,24 +63,27 @@ void __fastcall render_context_initialize(s_shader_input_context *context);
 /* Resets the pool that supplies temporary memory during a frame. */
 void __fastcall render_memory_initialize(void);
 
-/* The low 28 bits of a render memory handle give the byte offset. A set sign bit gives NULL. */
+/* Returns a pointer to the data for a render memory handle, or NULL if the sign bit is set.
+   The low 28 bits give the byte offset into render memory. */
 real *__fastcall table_entry_data(long handle);
 
 /* Clears the list of lit objects for this frame. For lighting that changes on a cycle, uses the
    sole sample or blends the two adjacent samples at the current phase. */
 void __fastcall light_samples_update(void);
 
-/* Caches light in the space of up to two nodes per region. section_indices selects a section for
-   each region at this detail level. The center is unused. A full table (24 objects) skips new
-   objects and returns true. A repeat object normally keeps its entry and returns true.
-   In GAME_BUILD with full detail in split screen, a change of detail level discards the old
-   entry and lights the object again. Only a failed render memory allocation returns false. */
+/* Caches light in each node's coordinates and returns true even when it skips the object.
+   Each region uses up to two nodes. section_indices selects a section for each region at this
+   detail level. The center is unused. A full table (24 objects) skips new objects and returns true.
+   A repeat object normally keeps its entry and returns true. In GAME_BUILD with full detail in
+   split screen, a change of detail level discards the old entry and lights the object again.
+   Only a failed render memory allocation returns false. */
 bool __stdcall light_transfer_light_object(
 	s_coefficient_layout const *layout, long detail_level, long object_index,
 	s_render_model_matrix_set const *matrix_set, long region_count, byte const *section_indices,
 	long render_model_index, point3f const *center);
 
-/* Finds the section at the object's cached detail level and waits for its vertex weights.
+/* Returns the shared vertex stream with its offsets set to the section's light weights.
+   Uses the object's cached detail level and waits for the weights to load.
    Returns NULL for an uncached object, a missing section or a failed geometry read. */
 void *__fastcall light_transfer_get_vertex_stream(
 	long object_index, s_light_transfer_definition *definition, long section_index);
@@ -90,7 +93,8 @@ void *__fastcall light_transfer_get_vertex_stream(
 void __fastcall light_transfer_set_shader_constants(
 	long object_index, s_coefficient_layout const *layout, long region_index);
 
-/* Interpolates RGB from point0 toward point1 and point2 by fraction0 and fraction1. Clamps each
+/* Returns true if the object has a lighting entry this frame and writes the light color and direction.
+   Interpolates RGB from point0 toward point1 and point2 by fraction0 and fraction1. Clamps each
    channel to 0 through 1 and writes the stored light direction times 0.8 to direction_out.
    Animated and fallback lighting can leave an old direction in the entry.
    A node past the last lit node selects node zero. Returns false if the object has no entry this frame. */
@@ -109,7 +113,7 @@ void __stdcall screen_quad_draw_textures(
 	long target, long blend, dword color_write, bool use_depth, bool depth_write, real depth,
 	real distortion, real scale, long count, bool full_surface, bool viewport_textures);
 
-/* Copies one render target to another without filtering. */
+/* Copies the camera rectangle from one render target to another without filtering. */
 void __stdcall render_target_copy(long texture, long target);
 
 /* Copies the camera rectangle of the current screen target, averaging four samples if multiple is set.
@@ -143,8 +147,9 @@ bool __stdcall screen_transition_vertex(
    Sets the device fog color and updates the moving sheets for the camera position and direction. */
 void __fastcall fog_set_shader_constants(byte const *state, point3f const *position, vector3f const *direction);
 
-/* Maps low to high in world units onto 0 to 1 for sprites, layered fog, sheets or weather
-   (modes 0 to 3). For sprites, configuration equal to (byte const *)NONE selects an extra texture.
+/* Returns true when it sets up the pixel shader to map depths from low to high in world units onto 0 to 1.
+   Modes 0 to 3 select sprites, layered fog, sheets and weather.
+   For sprites, configuration equal to (byte const *)NONE selects an extra texture.
    The other modes take an s_fog_state, s_fog_sheet_ramp or s_weather_layer_ramp respectively.
    To widen a narrow ramp, center keeps the midpoint, shift keeps the far end
    and clip allows the near end to stay fixed. Returns false for an empty or unusable range.
@@ -167,14 +172,16 @@ bool __stdcall fog_sheets_depth_begin(void *context);
 /* Sets the states for blending the fog color on the screen by the saved coverage of the fog sheets. */
 bool __stdcall fog_sheets_composite_begin(void *context);
 
-/* The three transition passes return false when both blur and distortion are off.
-   The copy pass transfers the picture between render targets. */
+/* Sets up a copy between render targets and returns true to draw it if blur or distortion is on.
+   All three transition passes return false when both effects are off. */
 bool __stdcall screen_transition_copy_begin(long context);
 
-/* Tints the screen and optionally displaces the samples using the offset picture. */
+/* Sets up the screen tint and returns true to draw it if blur or distortion is on.
+   Distortion uses the offset picture to move the samples. */
 bool __stdcall screen_transition_distort_begin(long context);
 
-/* Blends four samples of the alternate target, each at a different zoom, into the primary target. */
+/* Sets up the blur pass and returns true to draw it if blur or distortion is on.
+   The pass blends four samples of the alternate target into the primary target, each at a different zoom. */
 bool __stdcall screen_transition_blur_begin(long context);
 
 /* Draws a bitmap on the screen or a transition target. Either simple or preserve_alpha selects

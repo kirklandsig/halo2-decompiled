@@ -7,13 +7,16 @@
 #ifndef ANIMATION_KEYFRAME_DECODERS_H
 #define ANIMATION_KEYFRAME_DECODERS_H
 
-/* Whole-frame rotation needs a key at or beyond the requested frame. Unless the frame matches
-   a key exactly, both the byte and word decoders read the next key without checking the end of the run. */
+/* Sample the node's rotation, translation or scale at a whole frame using byte frame numbers.
+   For rotation, both the byte and word decoders need a key at or beyond the requested frame.
+   Unless the frame matches a key exactly, they read the next key without checking whether
+   they have reached the end of this channel's keys. */
 void __fastcall animation_codec_byte_keyframe_rotation_sample();
 void __fastcall animation_codec_byte_keyframe_translation_sample();
 void __fastcall animation_codec_byte_keyframe_scale_sample();
 
-/* Fractional rotation holds the last key too. The byte versions are in animation_channel_decoders.h. */
+/* Interpolate the node's rotation, translation or scale at a fractional frame using word frame
+   numbers. All three hold the last key. The byte versions are in animation_channel_decoders.h. */
 void __fastcall animation_codec_word_keyframe_rotation_interpolate();
 void __fastcall animation_codec_word_keyframe_translation_interpolate();
 void __fastcall animation_codec_word_keyframe_scale_interpolate();

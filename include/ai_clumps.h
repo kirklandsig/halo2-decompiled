@@ -123,9 +123,10 @@ void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
    player gunfire and for members to lose contact with their targets. */
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 
-/* Active clumps drop invalid props each tick. Once a second all clumps regroup. On other tenth-second
-   ticks, the first active clump whose wait count matches the previous maximum updates its props and
-   state. */
+/* Update clump membership, shared props and alertness on a schedule.
+   Active clumps drop invalid props each tick. Once a second all clumps regroup.
+   On other tenth-second ticks, the first active clump whose wait count matches the
+   previous maximum updates its props and state. */
 void __fastcall clump_update_all();
 
 /* Refresh active clumps and assign awake actors to the best fitting clump on their team.
@@ -148,8 +149,9 @@ void __fastcall clump_record_player_contact(long clump_index);
 /* Notes the time at which a member starts a grenade throw. */
 void __fastcall clump_record_grenade_throw(long clump_index);
 
-/* An actor without a clump may always report finding its target again. Otherwise no other actor on its
-   side may have contact with the target. */
+/* Return true if the actor may report finding its target again.
+   An actor without a clump always may. Otherwise no other actor on its side may
+   have contact with the target. */
 bool __fastcall clump_can_announce_reacquisition(long clump_index, long actor_index, long prop_index);
 
 /* Takes an actor out of the clump. The actor keeps its prop references, but they no longer belong to the

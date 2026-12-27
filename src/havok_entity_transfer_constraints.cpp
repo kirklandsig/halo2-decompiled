@@ -119,10 +119,10 @@ public:
 };
 #undef c_havok_entity_transfer_view
 
-// Detaches the entity from the broad phase and its island for reinsertion, or queues removal if the world is locked.
+// Returns true if the world detaches the entity from the broad phase and its island immediately for reinsertion.
 // Immediate detachment finishes pending island merges, keeps the world's reference and skips removal notifications.
-// Queued removal returns false and later runs the usual removal only if the entity still belongs to an island.
-// The queue releases its reference either way.
+// A locked world queues removal and returns false. The queue later runs the usual removal only if the entity
+// still belongs to an island. The queue releases its reference either way.
 // @retail 0x30f8d0
 s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(c_havok_indexed_island_entity *entity)
 {
@@ -142,9 +142,10 @@ s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(
 	return s_havok_entity_removal_result(true);
 }
 
-// Detaches a body that becomes fixed and leaves its connections to the fixed island.
-// Before requesting removal, the fixed island takes constraints whose other body is fixed, except for contact
+// Transfers eligible constraints and actions to the fixed island, then requests detachment of the body
+// that becomes fixed. The fixed island takes constraints whose other body is fixed, except for contact
 // constraints. It also takes actions that involve no other movable body.
+// A locked world queues the detachment after these transfers.
 // @retail 0x30f960
 void c_havok_entity_remover::havok_entity_transfer_fixed_connections(c_havok_indexed_island_entity *entity)
 {

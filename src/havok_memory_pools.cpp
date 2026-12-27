@@ -57,7 +57,8 @@ enum
 #define k_evictions_per_rebuild 8
 #define k_runtime_pool_page_limit 118.0f
 
-/* The allocator shares its storage with the other pools, so only its destructor runs here. */
+/* Destroy the allocator and clear its pointer. The allocator shares its storage with the other pools,
+   so only its destructor runs here. */
 static inline void havok_allocator_dispose(c_havok_abstract_allocator **allocator)
 {
 	(*allocator)->~c_havok_abstract_allocator();
@@ -119,8 +120,9 @@ void havok_memory_pools_dispose(void)
 	g_havok_memory_initialized = false;
 }
 
-/* The two words before the aligned block hold its requested size and the
-   distance in bytes back to the original allocation. */
+/* Allocate a page-aligned block of virtual memory and write its address to block_out.
+   Write null on failure. The two words before the aligned block hold its requested size
+   and the distance in bytes back to the original allocation. */
 static void virtual_memory_allocate_aligned(void **block_out, long size)
 {
 	void *result = NULL;
@@ -279,7 +281,8 @@ void havok_overflow_pools_dispose(void)
 	}
 }
 
-// Borrow 8 MiB from the texture cache for overflow, halving the request on failure down to 1 MiB.
+// Return the physical overflow pool, creating it if needed.
+// To create it, request 8 MiB from the texture cache and halve the request on failure down to 1 MiB.
 // If every request fails, the loop still leaves a size of 512 KiB and the pool gets a null buffer.
 // @retail 0x146e30
 c_havok_abstract_allocator *havok_physical_pool_get(void)

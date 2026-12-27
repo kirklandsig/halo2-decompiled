@@ -21,12 +21,15 @@ void c_motion_dispatch::snapshot_into(c_motion_dispatch *destination) const
 	destination->state.vectors[8] = state.vectors[8];
 }
 
-// The motion's quaternion and point each occupy one vector, just like the types used by the transform helpers.
+// Convert the rotation matrix to the motion's orientation quaternion.
+// The quaternion occupies one vector, just like the rotation helper's quaternion.
 inline void c_motion_orientation::set(hkRotation const &matrix)
 {
 	((c_component_rotation *)this)->set(matrix);
 }
 
+// Transform the local point into world coordinates.
+// The motion's point occupies one vector, just like the transform helper's point.
 inline void c_motion_point::transform(void const *matrix, __m128 const *point)
 {
 	((c_transformed_point *)this)->transform(matrix, point);
@@ -42,8 +45,8 @@ inline void c_motion_transform::copy_from(c_query_transform const &other)
 
 enum { k_havok_sweep_fraction_lane = 3 };
 
-// Applying a transform adds one million to the angular sweep distance and resets the sweep fraction.
-// The new orientation and world centre of mass both come from the supplied transform.
+// Store the supplied transform and use it to update the orientation and world center of mass.
+// Add one million to the angular sweep distance and reset the sweep fraction.
 // @retail 0x3199c0
 void c_motion_dispatch::store_transform(c_query_transform const *given_transform)
 {

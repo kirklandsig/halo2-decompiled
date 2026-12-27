@@ -85,7 +85,8 @@ extern s_network_search_globals g_session_search_globals;
 /* Clears the slot and records the online host and discovery time before the first probe. */
 void session_search_result_initialize(s_online_match_session_info const *match, s_session_search_result *entry);
 
-/* Returns NULL for an invalid, empty or unlisted slot. A used slot can still be waiting for a reply. */
+/* Returns the listed game at the requested slot, or NULL if the slot is invalid, empty or unlisted.
+   A used slot can still be waiting for a reply. */
 s_session_search_result *session_search_results_get(long index);
 
 #endif

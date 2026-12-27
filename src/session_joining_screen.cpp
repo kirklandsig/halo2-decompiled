@@ -112,7 +112,8 @@ void c_session_joining_screen::load(void *parameters)
 	c_ui_widget::initialize();
 }
 
-/* The label follows the connection stage. The progress bar stays empty because
+/* Updates the connection stage label and progress bar while the simulation waits to start.
+   It starts closing the screen when the wait ends. The bar stays empty because
    session_join_get_progress reports zero at every stage. */
 // @retail 0x252325
 void c_session_joining_screen::update_tree()

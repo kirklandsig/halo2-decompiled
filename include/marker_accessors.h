@@ -14,7 +14,8 @@ struct s_marker_position_angle
 };
 CHECK_SIZE(s_marker_position_angle, 0x10);
 
-/* Starting locations and scenario markers both begin with a position and a facing angle. */
+/* Copies the requested position and facing angle from the record.
+   Starting locations and scenario markers both begin with these fields. */
 void __fastcall marker_record_get_position_and_angle(
 	s_marker_position_angle const *record, point3f *position, real *angle);
 

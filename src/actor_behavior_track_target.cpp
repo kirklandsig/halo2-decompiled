@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* To track a target out of sight (behavior 0x24), the actor heads for its last known position
-   or a point chosen for investigation. It can call out after checking the area or abandoning the path. */
+   or a point chosen for investigation. It can call out after checking the area or abandoning the path.
+   Start at actor_behavior_tracking_start near the end to see which destinations qualify.
+   Then read actor_behavior_tracking_move to see how the actor checks them. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -60,7 +62,8 @@ bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot);
 void __stdcall actor_behavior_tracking_trail_aim(long actor_index, s_slot *slot);
 
-// Priority 3 while the actor remembers the target or is reacquiring it, unless the actor is a swarm.
+// Gives tracking priority 3 if the actor has a tracking view and remembers the target
+// or is reacquiring it. Swarms and actors without a tracking view get zero.
 // @retail 0x1b2340
 short __stdcall actor_behavior_tracking_priority(long actor_index)
 {

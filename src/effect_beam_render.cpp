@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Effect beams are flat quads that extend from an effect location along a direction. A beam goes into the transparent
-   queue, the render queue or both, by the stages of its material. */
+/* Queues and draws effect beams as flat quads that extend from an effect location along a direction.
+   Start at effect_beam_queue_draw. The material's stages select the transparent queue, the render queue
+   or both. Both queues use effect_beam_draw_pass to draw the beam. */
 
 #include "tag_groups.h"
 #include "angles.h"
@@ -67,8 +68,8 @@ void __stdcall effect_beam_on_material_draw(long tag, long context, long pass, l
 		pass, stage, entry, beam_index);
 }
 
-// Fills the draw record. Accept the pass only if its second quad variant has at least one 16-byte
-// vertex instruction.
+// Fills the draw record and returns 1 if the pass has at least one 16-byte vertex instruction
+// in its second quad variant. Returns 0 to skip the pass otherwise.
 // @retail 0x156ed0
 long __stdcall effect_beam_fill_material_record(long tag, long context, long pass, long stage,
 	long entry, long beam_index, s_sort_record *record)

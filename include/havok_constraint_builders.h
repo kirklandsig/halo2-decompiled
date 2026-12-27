@@ -17,7 +17,7 @@
 struct s_havok_rotation_matrix
 {
 	hkRotation columns;
-	/* The destination for left times right must be separate from left. */
+	/* Stores left times right in this matrix. The destination must be separate from left. */
 	void havok_rotation_multiply(hkRotation const *left, hkRotation const *right);
 	void havok_rotation_multiply_by_transpose(hkRotation const *left, hkRotation const *right);
 	/* Expresses the tensor in the new frame by computing R * M * R^T. */

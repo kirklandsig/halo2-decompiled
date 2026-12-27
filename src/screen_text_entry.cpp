@@ -401,8 +401,8 @@ void virtual_keyboard_open_for_variant(long controller, long type, long save_typ
 	keyboard->save_type = save_type;
 }
 
-/* Gives the typed name to the local session and clears the machine name. The keyboard closes even if networking
-   is inactive. */
+/* Sets the session name, clears the machine name and returns true so the keyboard closes.
+   If networking is inactive, the names stay unchanged and the keyboard still closes. */
 // @retail 0x238922
 bool finish_session_name(c_virtual_keyboard_screen *keyboard)
 {
@@ -410,7 +410,7 @@ bool finish_session_name(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-// A key starts without a number. The keyboard assigns it.
+// Creates a key without a number. The keyboard assigns its number later.
 // @retail 0x23760b
 c_keyboard_key_widget::c_keyboard_key_widget() :
 	c_menu_push_button(NONE, 0)
@@ -419,8 +419,9 @@ c_keyboard_key_widget::c_keyboard_key_widget() :
 
 // @retail 0x23763f destructor c_keyboard_key_widget
 
-/* A presses the focused key. While a new variant or a copy gets its name, B deletes the file that was made for it, and
-   the screen handles the press too. */
+/* Handles input to the focused key and returns true if the key or a parent handles it.
+   A presses the key. Other events go to the parent. When naming a new variant or a copy,
+   B first deletes the file made for it if there is one. */
 // @retail 0x237797
 bool c_keyboard_key_widget::handle_event(s_widget_event *event)
 {
@@ -771,9 +772,9 @@ char c_virtual_keyboard_screen::move_focus(long direction)
 	return g_virtual_keyboard_key_grid_table[row][column];
 }
 
-/* Moves the focus over the keys and gives the other buttons their meaning on the keyboard. Moving onto a layout
-   key requests its glyphs in advance. Start chooses Done. B and Back restore the saved text up to the length
-   limit before the screen handles the button press. */
+/* Handles keyboard navigation and editing and returns true if the keyboard or a parent handles the event.
+   Moving onto a layout key requests its glyphs in advance. Start chooses Done.
+   B and Back restore the saved text up to the length limit before the base screen handles the press. */
 // @retail 0x237f2a
 bool c_virtual_keyboard_screen::handle_event(s_widget_event *event)
 {
@@ -908,8 +909,9 @@ long c_virtual_keyboard_screen::check_string()
 	return result;
 }
 
-/* Does what a key stands for. A character key inserts as much of its label as fits. Done checks the text and
-   leaves the keyboard open behind an error dialog if the check fails. */
+/* Edits the text, changes the layout or finishes the entry according to the key pressed.
+   A character key inserts as much of its label as fits. Done checks the text and leaves
+   the keyboard open behind an error dialog if the check fails. */
 // @retail 0x2382d6
 void c_virtual_keyboard_screen::press_key(short key)
 {
@@ -1132,8 +1134,8 @@ void c_virtual_keyboard_screen::finish()
 	}
 }
 
-/* Inserts a character at the cursor and releases Shift on success. A full buffer with no selection
-   plays the error sound and leaves Shift unchanged. */
+/* Returns true if it inserts the character at the cursor and releases Shift on success.
+   A full buffer with no selection plays the error sound and leaves Shift unchanged. */
 // @retail 0x238932
 bool c_virtual_keyboard_screen::insert(word character)
 {
@@ -1436,8 +1438,7 @@ bool __stdcall virtual_keyboard_can_name_profile(c_virtual_keyboard_screen *keyb
 	return saved_game_name_is_available(keyboard->string, _saved_game_type_profile);
 }
 
-// Checks the name typed for a variant. It can keep its original name. A changed name must be available for that
-// save type.
+// Returns true if the variant keeps its original name or the new name is available for that save type.
 // @retail 0x2380d6
 bool __stdcall virtual_keyboard_can_name_variant(c_virtual_keyboard_screen *keyboard)
 {
@@ -1458,7 +1459,8 @@ bool __stdcall virtual_keyboard_can_name_variant(c_virtual_keyboard_screen *keyb
 	return *(bool *)&result;
 }
 
-/* Gives the new profile to the controller and opens the profile editor. */
+/* Creates a profile for the controller, opens the editor and returns true to close the keyboard.
+   If creation fails, it shows the storage error and still returns true. */
 // @retail 0x238537
 bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 {
@@ -1484,7 +1486,9 @@ bool finish_profile_create(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* Starts to sign in with the new profile. The player may need to choose an online account. */
+/* Creates a profile, starts sign-in and returns true to close the keyboard.
+   The player may need to choose an online account. If creation fails, the keyboard
+   still closes after the storage error appears. */
 // @retail 0x2385d6
 bool finish_profile_create_to_sign_in(c_virtual_keyboard_screen *keyboard)
 {
@@ -1504,7 +1508,9 @@ bool finish_profile_create_to_sign_in(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* Opens the profile editor without giving the new profile to the controller. */
+/* Creates a profile, opens its editor and returns true to close the keyboard.
+   The controller does not take the new profile. If creation fails, the keyboard
+   still closes after the storage error appears. */
 // @retail 0x238642
 bool finish_profile_create_to_edit(c_virtual_keyboard_screen *keyboard)
 {
@@ -1529,7 +1535,9 @@ bool finish_profile_create_to_edit(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* Gives the new profile to the controller without opening the editor. */
+/* Creates a profile for the controller and returns true to close the keyboard.
+   The editor stays closed. If creation fails, the keyboard still closes after
+   the storage error appears. */
 // @retail 0x2386c5
 bool finish_profile_create_without_editing(c_virtual_keyboard_screen *keyboard)
 {
@@ -1550,7 +1558,8 @@ bool finish_profile_create_without_editing(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* Renames the profile, saves it and clears the edit buffer. A built-in profile keeps its name.
+/* Renames the profile, ends the edit and returns true to close the keyboard.
+   Ending the edit saves the profile and clears the edit buffer. A built-in profile keeps its name.
    The controller's preferences get the new name only if they refer to the profile being edited. */
 // @retail 0x238742
 bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
@@ -1578,7 +1587,8 @@ bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* New variants and copies go to the variant editor after naming. A built-in variant keeps its name. */
+/* Names a new variant or copy, opens the variant editor and returns true to close the keyboard.
+   A built-in variant keeps its name. */
 // @retail 0x2387a5
 bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 {
@@ -1598,7 +1608,8 @@ bool finish_variant_name(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* Saves the pending edits along with the name and clears the edit buffer, except for built-in variants. */
+/* Saves the name and pending edits, clears the edit buffer and returns true to close the keyboard.
+   A built-in variant skips the save and keeps the edit buffer. The keyboard still closes. */
 // @retail 0x2387fe
 bool finish_variant_save(c_virtual_keyboard_screen *keyboard)
 {
@@ -1610,7 +1621,7 @@ bool finish_variant_save(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* Opens a friend request addressed to the typed gamertag. */
+/* Opens a friend request addressed to the typed gamertag and returns true to close the keyboard. */
 // @retail 0x23882f
 bool finish_friend_request_gamertag(c_virtual_keyboard_screen *keyboard)
 {
@@ -1631,7 +1642,8 @@ bool finish_friend_request_gamertag(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* Opens a clan invitation to the typed gamertag only if the cached clan identity is valid. */
+/* Opens a clan invitation to the typed gamertag when the cached clan identity is valid
+   and always returns true to close the keyboard. An invalid identity skips the invitation. */
 // @retail 0x2388a1
 bool finish_clan_invite_gamertag(c_virtual_keyboard_screen *keyboard)
 {

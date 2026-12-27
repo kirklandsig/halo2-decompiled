@@ -371,9 +371,10 @@ bool c_match_listing::should_advertise()
 	return result;
 }
 
-/* Ratings read s_game_results_team_entry from the block starting at s_game_results::valid.
-   The team calculation needs only the teams in s_match_player_rating_collection.
-   A signed standing lets the comparison recognize NONE. */
+/* Describes a team in the results block that starts at s_game_results::valid.
+   Both rating collections put the teams at the same offset. The team calculation uses
+   s_match_rating_collection to read just those entries. A signed standing lets the
+   comparison recognize NONE. */
 struct s_match_rating_entry
 {
 	bool active;
@@ -852,8 +853,9 @@ CHECK_OFFSET(s_hopper_statistics_globals, round_state, ONLINE_ROUND_STATE_OFFSET
 
 s_hopper_statistics_globals g_matchmaking_statistics;
 
-// Gets an e_hopper_statistic of a local user in a hopper; false unless it is known. A statistic that is
-// marked stale counts as unknown until it has been read again.
+// Returns true and writes the requested statistic if the hopper is valid and its current statistics
+// belong to the local user. A statistic marked stale counts as unknown until it has been read again.
+// Returns false without changing value otherwise.
 // @retail 0x73a10
 bool matchmaking_statistics_get_value(long hopper_index, long local_user_index, long statistic, long *value)
 {
@@ -1396,8 +1398,9 @@ struct s_rating_summary
 	char name[k_summary_text_length];
 };
 
-/* Fields of a player and of the results by their address, as the original's code for
-   online_round_build_statistics needs them. */
+/* Reads player and result fields by address as the original's code for online_round_build_statistics
+   needs them. For example, the short read at RATED_PLAYER_FIELD(player, score) gives player->score.
+   The XUID spans the eight bytes of the user ID and the four bytes of flags that follow it. */
 #define RATED_PLAYER_FIELD(player, field) \
 	((const byte *)(player) + (long)offsetof(s_match_player_rating_entry, field))
 #define RATED_PLAYER_USER_FLAGS(player) (*(const dword *)RATED_PLAYER_FIELD(player, xuid_flags))

@@ -54,8 +54,8 @@ dword __fastcall sound_effect_get_dsp_mask(long string_handle, long speaker_inde
 /* Puts the saved settings back into the four speaker effects and marks none of them as in use. */
 void __fastcall sound_effects_restore_defaults(void);
 
-/* At frame end, restore speaker effects used last frame and unused this frame.
-   An effect counts as used even when its settings already match. */
+/* Restore the saved settings of speaker effects used last frame and unused this frame.
+   Run this at frame end. An effect counts as used even when its settings already match. */
 void __fastcall sound_effects_restore_unused(void);
 
 /* Reloads the effects image after a processor reset or from a script. Does nothing if the section of the game

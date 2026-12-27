@@ -199,7 +199,8 @@ void __fastcall impact_delete(long impact_index);
    reference. */
 long __fastcall impact_new(s_impact_data const *contact, long initial_type);
 
-/* For an active physics model, binds unassigned joints to impacts. The link between the nodes supplies
+/* Bind unassigned joints to impacts. The component must use its physics model
+   and have at least one active rigid body. The link between the nodes supplies
    both materials. Bit 1 in the joint entry suppresses the impact. */
 void __fastcall impact_bind_shape_contacts(long component_index);
 

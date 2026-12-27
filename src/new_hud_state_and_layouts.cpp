@@ -466,6 +466,7 @@ void new_hud_initialize_for_new_map(void)
 	globals->player_index = NONE;
 	globals->quantity = NONE;
 	globals->is_visible = true;
+	/* Both flags start true. The game never reads either one. */
 	globals->unknown1d4 = true;
 	globals->unknown1d3 = true;
 	for (long i = 0; i < k_hud_user_count; i++)
@@ -628,7 +629,7 @@ real new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool enabled)
 	return result;
 }
 
-/* The HUD state of a local player, with the timers of the warning icons. */
+/* Returns the local player's HUD state, which holds the warning icon timers. */
 PRIVATE __forceinline s_new_hud_user *pulse_user(long index)
 {
 	return &g_new_hud_state->users[index];
@@ -766,7 +767,7 @@ bool new_hud_widget_conditions_met(s_condition_masks const *masks, word unit_con
 	return false;
 }
 
-/* The battery that a weapon has used, in percent and without the fraction. */
+/* Returns the percentage of the battery the weapon has used, rounded toward zero. */
 static __forceinline long hud_weapon_battery_used_percent(s_hud_weapon_record const *weapon)
 {
 	return real_truncate(weapon->battery_used_fraction * 100.0f);
@@ -933,8 +934,8 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 		((s_weapon_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->hud_layout_index;
 }
 
-// Requests what the visible widgets of a layout need: their bitmaps and characters in the current font. Returns
-// false while a request is pending. The widgets are reached by byte offsets, as in the original.
+// Requests the visible widgets' bitmaps and characters and returns true if no request is pending.
+// Character requests use the current font. The widgets are reached by byte offsets, as in the original.
 // @retail 0x13a3c6
 bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *status_data, long weapon_role)
 {
@@ -1100,8 +1101,9 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 	}
 }
 
-// Makes this status current and checks its layouts, requesting missing images and characters in the current font.
-// Returns true when nothing is missing. The original asks for the layout of the stowed weapon twice.
+// Makes this status current and returns true if none of its layouts has a pending request.
+// The checks request images and characters in the current font.
+// The original asks for the layout of the stowed weapon twice.
 // @retail 0x1393f3
 bool new_hud_status_is_loaded(long user_index, byte *status_data)
 {
@@ -1213,7 +1215,7 @@ void new_hud_status_draw(long user_index, byte *status_data)
 	}
 }
 
-/* The unit of a local player, or NONE while the player has none. */
+/* Returns the local player's unit index, or NONE if the player is inactive or has no unit. */
 __forceinline long local_player_find_unit(long local_player_index)
 {
 	long unit_index;

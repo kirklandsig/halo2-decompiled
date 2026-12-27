@@ -52,9 +52,10 @@ static __forceinline bool structure_lightmap_available()
 		g_level_baked_lighting->lighting->checksum == g_loaded_level_section->checksum;
 }
 
-// Finds the triangle at a collision point. Scenery is eligible only if its lightmap policy is
-// _scenery_lightmap_policy_without_entry. For an eligible object, search its render model if it
-// has usable lightmap data. Otherwise trace one unit straight down for level geometry.
+// Returns true if it finds a visible triangle for the collision. Scenery is eligible only if its
+// lightmap policy is _scenery_lightmap_policy_without_entry. Excluded scenery ends the search.
+// For an eligible object, search its render model if it has usable lightmap data.
+// If it lacks that data, trace one unit straight down for level geometry.
 // @retail 0x14b120
 bool lightmap_triangle_from_collision(s_collision_test_result const *collision, void *triangle_address)
 {
@@ -94,8 +95,10 @@ bool lightmap_triangle_from_collision(s_collision_test_result const *collision, 
 	return result;
 }
 
-/* s_level_cluster and s_structure_instance_definition without their nested records, which gives the code of the
-   original in structure_get_lightmap_triangle. */
+/* These are s_level_cluster and s_structure_instance_definition without their nested records.
+   In both, block and geometry stand for section.block and section.geometry. In the instance
+   definition, bsp_nodes stands for bsp.nodes. This layout gives the code of the original in
+   structure_get_lightmap_triangle. */
 struct s_flat_cluster
 {
 	byte unknown00[0x28];
@@ -403,9 +406,9 @@ done:
 	return result;
 }
 
-/* Finds a lightmap triangle along the line. With include_objects, any object type with lightmap models
-   can be hit. Otherwise only scenery and machines can be hit besides level geometry. Only scenery
-   with policy _scenery_lightmap_policy_without_entry can supply a triangle.
+/* Returns true if it finds a lightmap triangle along the line. With include_objects, any object type
+   with lightmap models can be hit. Otherwise only scenery and machines can be hit besides level geometry.
+   A scenery hit can supply a triangle only with policy _scenery_lightmap_policy_without_entry.
    The probe receives the starting point of the last attempt. */
 // @retail 0x14af40
 bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3f const *direction,

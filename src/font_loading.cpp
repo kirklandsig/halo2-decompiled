@@ -116,7 +116,7 @@ void fonts_get_source_directory(s_file_location *reference)
 	file_path_append_name(reference->path, directory);
 }
 
-/* Gets when the font table on the disc was last written. */
+/* Returns true if it obtains the last write time of the font table on the disc. */
 // @retail 0x1219b0
 bool font_table_get_time(FILETIME *time)
 {
@@ -169,7 +169,8 @@ static inline void lowercase_ascii(char *string, dword size)
 	}
 }
 
-// The table parser inlines the path append where other callers use file_path_append_name.
+// Appends a name to a path, inserting a backslash if needed.
+// The table parser inlines this operation where other callers use file_path_append_name.
 static inline void file_path_add_name_inline(char *path, const char *name)
 {
 	if (*name)
@@ -187,7 +188,8 @@ static inline void file_path_add_name_inline(char *path, const char *name)
 	}
 }
 
-/* Reads a small text file into a string of at most size - 1 characters. False if it is missing or empty. */
+/* Reads a small text file and returns true if it reads at least one byte.
+   The string holds at most size - 1 characters. A missing or empty file gives false. */
 // @retail 0x121a40
 bool file_read_string(s_file_location const *reference, long size, char *buffer)
 {
@@ -279,9 +281,10 @@ static __forceinline long font_table_get_language(void)
 	return g_font_active_locale;
 }
 
-// Copies the font table and its fonts anew when the table's time or the language has changed. First deletes up to
-// 11 files from the cache directory, regardless of name. Clearing the saved language makes an interrupted copy
-// retry at startup. Failure to read the table's time or text or to open or copy a font returns false.
+// Returns true if the cached table's time and language match or if the font copies finish successfully.
+// When either changes, copies the table and its fonts anew. First deletes up to 11 files from the
+// cache directory, regardless of name. Clearing the saved language makes an interrupted copy retry
+// at startup. Failure to read the table's time or text or to open or copy a font returns false.
 // Whether the table was written is not checked.
 // @retail 0x121b00
 bool fonts_copy_to_utility_drive(void)
@@ -562,7 +565,8 @@ enum
 	k_font_pixel_color_mask = 0xfff
 };
 
-/* The low alpha bit is repeated to expand three bits to four above the 12-bit color. */
+/* Packs a three-bit opacity and a 12-bit color into a 16-bit pixel.
+   Repeats the low alpha bit to expand the opacity to four bits above the color. */
 static inline word font_character_pixel(long alpha, long color)
 {
 	return (word)((((alpha << 1) | (alpha & 1)) << k_font_pixel_alpha_shift) | color);

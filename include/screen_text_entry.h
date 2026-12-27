@@ -6,9 +6,12 @@
 
 #include "base_definitions.h"
 
-/* What the text is for. The first four choices create a profile. They differ in whether the user takes the profile,
-   edits it or signs in. Profile, variant and session names allow up to 16 characters.
-   The keyboard's own clan name field allows 15. No caller opens kinds 8 through 11 or 20. */
+/* Selects the rules for the text and what Done does with it. The first four choices create a profile.
+   They differ in whether the user takes the profile, edits it or signs in.
+   Profile, variant and session names allow up to 16 characters. The keyboard's own clan name field allows 15.
+   No caller opens kinds 8 through 11 or 20. Kinds 8 through 11 require a letter or digit.
+   Kinds 8 and 9 share a prompt, as do 10 and 11. Kind 20 allows empty text.
+   Done leaves the text in the buffer for all five. */
 enum e_virtual_keyboard_type
 {
 	_virtual_keyboard_new_profile = 0,

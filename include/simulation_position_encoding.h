@@ -36,10 +36,11 @@ void __fastcall simulation_read_position(s_bitstream *stream, real *position, lo
 /* Returns true if the rounded coordinates differ by at most one quantization step on each axis. */
 byte __fastcall simulation_positions_close(long bits, real const *first, real const *second);
 
-/* Writes an offset from a point that the reader knows. Each coordinate spans -10 to 10 world units. */
+/* Writes a position in a reference frame that the reader knows. Each coordinate spans -10 to 10 world units. */
 void __fastcall simulation_write_relative_position(s_bitstream *stream, long bits, real const *position);
 
-/* Reads an offset into position. The caller adds it to the reference point. */
+/* Reads local coordinates into position. The caller uses the reference frame to recover the world position.
+   For a weapon shot, the caller applies the target node's current transform. */
 void __fastcall simulation_read_relative_position(s_bitstream *stream, long bits, real *position);
 
 /* Writes the machine mask followed by the addresses of the machines present. */

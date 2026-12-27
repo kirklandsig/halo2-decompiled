@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Handles damage to breakable surfaces from blasts, projectile hits and collisions. Finds the surfaces
-// within reach of a blast, decides whether each hit shatters its surface and carries out the break.
+// Handles damage to breakable surfaces from blasts, projectile hits and collisions.
+// breakable_surface_apply_area_damage finds the surfaces within reach of a blast. breakable_surface_try_shatter
+// decides for every kind of hit whether it shatters its surface, and carries out the break.
 
 #include "base_definitions.h"
 #include "havok_bsp_references.h"
@@ -26,8 +27,8 @@
 #define k_damage_event_collision_flag_bit 8
 #define k_breakable_surface_collision_resistance_limit 10.0f
 
-// The parts of a damage effect tag that a blast on a surface needs: the radius at its start, and the block that
-// damage_apply_in_radius also uses for hits on objects.
+// The parts of a damage effect tag that a blast on a surface needs: the two radii at the start of the tag, of which
+// the search uses the larger, and the block that damage_apply_in_radius also uses for hits on objects.
 struct s_surface_hit_tag_view
 {
 	real minimum_radius;
@@ -74,9 +75,9 @@ struct s_breakable_surface_query_buffer
 	long bounds_indices[k_breakable_surface_query_hit_capacity];
 };
 
-/* One breakable surface: the instanced geometry it belongs to (NONE for the structure itself), its bit among
-   the intact bits, its index in the collision bsp (the tree of planes that holds the level's collision faces), and
-   its world bounds. */
+/* One breakable surface: the instanced geometry it belongs to (one placed copy of a piece that the level can use
+   several times, NONE for the structure itself), its bit among the intact bits, its index in the collision bsp
+   (the tree of planes that holds the level's collision faces), and its world bounds. */
 struct s_breakable_surface_bounds
 {
 	short instance_index;

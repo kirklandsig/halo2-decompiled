@@ -36,7 +36,8 @@ struct s_havok_part_agent_array
 	long size;
 };
 
-/* The end of the list comes from a helper to match the original's code. */
+/* Returns a pointer just past the last child agent entry. The end of the list
+   comes from a helper to match the original's code. */
 inline s_havok_part_agent_entry *havok_part_agents_end(s_havok_part_agent_array &array)
 {
 	return array.data + array.size;
@@ -63,7 +64,8 @@ public:
 		void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory);
 };
 
-/* For a cast, extend the search box along the path. The tree supplies the child shapes.
+/* Finds candidate children for a cast, which tests a moving body for hits along its path.
+   The search box extends along the path. The tree supplies the child shapes.
    Creating their agents uses the moving body as parent and takes its placement. The cast itself
    uses the tree body as parent and takes the tree's placement. */
 class c_havok_tree_swept_updater
@@ -73,9 +75,10 @@ public:
 		void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory);
 };
 
-/* Report overlapping child pairs until the collector stops. A welder is an agent for a tree inside a wrapper.
-   When it updates contacts, it drops redundant or hidden contacts between neighboring children. Its overlap
-   queries search the tree like the others. */
+/* Reports overlapping child pairs to a collector, an object that receives the pairs
+   and can stop the search. A welder is an agent for a tree inside a wrapper.
+   When it updates contacts, it drops redundant or hidden contacts between neighboring children.
+   Its overlap queries search the tree like the others. */
 class c_havok_tree_penetration_query
 {
 public:
@@ -149,7 +152,8 @@ public:
 
 CHECK_OFFSET(c_havok_transform_agent_view, child_agent, 0xc);
 
-/* With the wrapper second, the cast reverses direction before querying the child. */
+/* Tests the moving body against the transformed child. With the wrapper second,
+   the cast reverses direction before querying the child. */
 class c_havok_transform_agent_swapped_view : public c_havok_transform_agent_view
 {
 public:
@@ -297,8 +301,9 @@ public:
 		void const *other_body, void const *transform_body, void const *input, void *collector);
 };
 
-/* Inside or on the box, report a contact with the nearest face's normal regardless of tolerance.
-   Outside, report a contact if the separation is at most the tolerance. */
+/* Reports the closest contact between a sphere and a box. When the sphere's center is
+   inside or on the box, the nearest face supplies the normal regardless of tolerance.
+   Outside, the query reports a contact if the separation is at most the tolerance. */
 class c_havok_sphere_box_closest_view
 {
 public:
@@ -344,7 +349,8 @@ public:
 		void const *capsule_body, void const *triangle_body, void const *input, void *collector);
 };
 
-/* The convex agent filters hidden contacts across children before refreshing their manifolds. */
+/* Filters hidden contacts across children before refreshing their manifolds.
+   A manifold is the set of up to four contact points a child's agent keeps between steps. */
 class c_havok_convex_contact_welder
 {
 public:
@@ -369,7 +375,8 @@ public:
 	virtual void penetration_query_slot() {}
 	virtual void get_closest_points(
 		void const *first_body, void const *second_body, void const *input, void *collector) {}
-	/* The optional start collector receives contacts at the beginning of the cast. */
+	/* Reports hits along the moving body's path to the collector. The optional start
+	   collector receives contacts at the beginning of the cast. */
 	virtual void linear_cast(void const *first_body, void const *second_body, void const *input,
 		void *collector, void *start_collector) {}
 	virtual void process_contacts(

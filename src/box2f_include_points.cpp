@@ -5,7 +5,7 @@
 #include "box_points.h"
 #include "box2f_include_points.h"
 
-// The result includes the original box as well as the supplied points.
+// Expands bounds in place to include all the supplied points while keeping the original box inside.
 // @retail 0x11f5f0
 void box2f_include_points(
 	box2f *bounds,

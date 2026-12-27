@@ -22,7 +22,8 @@
 struct s_structure_bsp_reference;
 struct s_bsp3d;
 
-/* Switches the game to the requested BSP or leaves the current BSP if given NONE.
+/* Switches to the requested BSP or leaves the current BSP for NONE, and returns true on success.
+   If the requested BSP is already loaded and active, it returns true without notifying subsystems.
    The game tracks the active BSP separately from the loaded geometry. game_bsp_end clears the
    active index, so read it again before deciding whether to begin. A failed load leaves no BSP loaded. */
 // @retail 0x11c1b0 standard

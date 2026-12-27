@@ -1,5 +1,5 @@
-/* The collision queries of the game: what a line hits first, whether a point is in something solid, and
-   which shapes lie within a sphere. */
+/* Collision queries find what a line hits, whether a point is in solid space and which shapes
+   lie within a sphere. They also fit a sphere into free space. */
 
 #ifndef COLLISION_QUERIES_H
 #define COLLISION_QUERIES_H
@@ -21,8 +21,9 @@ word __fastcall collision_object_flags(long object_index);
 
 void __fastcall plane_flip(plane3f const *plane, plane3f *out);
 
-/* Tests the object and its following siblings, descending into children unless requested otherwise.
-   Skips the whole search if the starting object or any ancestor is hidden or pending deletion.
+/* Returns true if the line hits the starting object, a following sibling or one of their children.
+   Skips children when requested. Skips the whole search if the starting object or any ancestor
+   is hidden or pending deletion.
    Only the requested crossings into or out of solid space count. Unlike collision_trace_line,
    this supplies no default directions.
    Writes the point and location of the hit or, on a miss, of the line's end. */
@@ -30,13 +31,15 @@ bool __fastcall collision_trace_object_list(
 	long flags, s_biped_ground_collision *output, long object_index, point3f const *point,
 	vector3f const *vector, long ignore_object_index, long other_ignored_object_index);
 
-/* Tests the ray origin. Outside the level always counts as solid. Flags can add fog with a material,
-   instances and objects. Object tests here require explicit object types. */
+/* Returns true if the ray origin lies in solid space. Outside the level always counts as solid.
+   Flags can add fog with a material, instances and objects. Object tests here require explicit
+   object types. */
 bool __stdcall collision_point_is_inside_solid(
 	long flags, s_vehicle_ray const *ray, long ignore_object_index, long other_ignored_object_index);
 
-/* Traces from point through the full displacement vector. Returns the nearest hit, or any hit
-   if requested. A miss writes the endpoint and fraction 1. With no direction bits both crossings
+/* Traces the full displacement from point and returns true on a hit. Writes the nearest hit
+   to collision, or any hit if requested. A miss writes the endpoint and fraction 1.
+   With no direction bits both crossings
    count. With no object type bits all types count. Use NONE for either unused exclusion.
    Even when level hits are ignored, the first accepted level surface ends the walk that supplies
    clusters for the other tests. */
@@ -44,21 +47,23 @@ bool __stdcall collision_trace_line(
 	long flags, point3f const *point, vector3f const *vector, long ignore_object_index,
 	long other_ignored_object_index, s_collision_test_result *collision);
 
-/* The same as collision_trace_line, for the line from point0 to point1. */
+/* Traces the segment from point0 to point1 and returns true on a hit.
+   The flags and result follow the rules of collision_trace_line. */
 bool __fastcall collision_trace_between_points(
 	long flags, point3f const *point0, point3f const *point1, long ignore_object_index,
 	long other_ignored_object_index, s_collision_test_result *result);
 
-/* Tests a line against one instance of the level's geometry. The result gets
-   the point and the location of the hit, or those of the line's end.
+/* Returns true if the line hits the specified instance of the level's geometry.
+   The result gets the point and location of the hit or, on a miss, those of the line's end.
    Only the requested crossings into or out of solid space count. Unlike collision_trace_line,
    this supplies no default directions. */
 bool __fastcall collision_trace_single_instance(
 	dword flags, s_collision_test_result *collision, long instance_index, point3f const *point,
 	vector3f const *vector);
 
-/* Writes the destination or a point 0.01 world units back from a hit. Returns false and leaves
-   result untouched if the trace hits something but its end_location has no cluster. */
+/* Returns true when it writes the destination or a point 0.01 world units back from a hit.
+   Returns false and leaves result untouched if the trace hits something but its end_location
+   has no cluster. */
 bool __fastcall collision_move_point_until_blocked(
 	point3f const *from, point3f const *to, long ignore_object_index, long other_ignored_object_index,
 	point3f *result);
@@ -78,7 +83,9 @@ bool __stdcall collision_gather_shapes_in_sphere(
 	dword flags, point3f const *position, real extent, real height, real radius, long ignore_object_index,
 	long other_ignored_object_index, s_collision_shape_collection *shapes);
 
-/* Fits a sphere in free space by tracing from its center against nearby shapes.
+/* Fits a sphere in free space and returns true if at least one prism supplies a trace.
+   A prism qualifies if the center projects inside its polygon or the projection lies less than
+   one radius from a candidate derived from the edges in the plane of the polygon.
    Each qualifying prism supplies a direction. Traces extend up to one radius from the center
    in each direction, stopping at the first obstacle to give a free segment.
    If any traces use just the outward face normal, only those traces determine the fit.

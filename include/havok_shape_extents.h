@@ -49,9 +49,10 @@ public:
 	virtual long vertex_count() { return 0; }
 };
 
-/* Start from the identity transform. Write the smallest and largest width estimates across all children
-   and return the estimated radius. A list passes each child's radius to the next, so the result can be
-   smaller than an earlier child's radius. With no contributions, the limits remain FLT_MAX and -FLT_MAX. */
+/* Return the estimated radius and write the smallest and largest width estimates across all children.
+   The calculation starts from the identity transform. A list passes each child's radius to the next,
+   so the result can be smaller than an earlier child's radius. With no contributions, the limits
+   remain FLT_MAX and -FLT_MAX. */
 real __stdcall havok_shape_get_dimensions(c_extent_shape *shape, real *minimum, real *maximum);
 
 #endif

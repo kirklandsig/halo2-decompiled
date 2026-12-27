@@ -4,7 +4,9 @@
 #include "havok_default_error_handler.h"
 #include "havok_report_output_stubs.h"
 
-// Levels 0 through 3 receive the formatted text. Other levels call a handler without the text.
+// Writes the report as one line of text (file, line number, ID, title and message) and calls the function
+// for its level. Level 0 reports an error. Levels 0 through 3 receive the text.
+// Other levels call a function without it.
 // @retail 0x2d8080
 void c_havok_default_error_handler::show(long level, char const *title, long id,
 	char const *message, char const *file, long line, s_havok_boolean_flag unused_flag)

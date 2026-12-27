@@ -60,28 +60,28 @@ struct s_path_node_position;
 struct s_path_search_state;
 struct s_pathfinding_data;
 
-/* Whether a jump of this type can carry an actor from start to end. Tests the high arc at the type's launch
-   speed and any nonzero drop limit. If both alternate points are supplied, the jump must work for that pair
-   too. A drop equal to the limit fails. */
+/* Returns true if a jump of this type can carry the actor from start to end and between both alternate
+   points when supplied. Tests the high arc at the type's launch speed and any nonzero drop limit.
+   A drop equal to the limit fails. */
 bool __fastcall path_is_jump_feasible(
 	short jump_type, point3f const *start, point3f const *alternate_start, point3f const *end,
 	point3f const *alternate_end);
 
-/* Launch speed in world units per second for jump types 0 to 5, or zero for an invalid type
-   or missing AI globals. */
+/* Returns the launch speed in world units per second for jump types 0 to 5.
+   An invalid type or missing AI globals gives zero. */
 real __fastcall path_get_jump_speed(short jump_type);
 
-/* Whether the height from start to end is within the range of a climb type that the settings allow. Only
-   types 1 and 2 (bits 11 and 12 of the marker flags) are tested. Type 0 (bit 10) is masked out. */
+/* Returns true if the change in height from start to end is within the range of an allowed climb type.
+   Only types 1 and 2 (bits 11 and 12 of the marker flags) are tested. The mask excludes type 0 (bit 10). */
 bool __fastcall path_can_climb_height(
 	point3f const *start, point3f const *end, s_path_settings const *settings);
 
-/* Whether the height from start to end is within the range of a vault type that the settings allow (bits 0
-   and 1 of the marker flags). */
+/* Returns true if the end height minus the start height is within the range of an allowed vault type.
+   Bits 0 and 1 of the marker flags select the types to test. */
 bool __fastcall path_can_vault_height(
 	point3f const *start, point3f const *end, s_path_settings const *settings);
 
-/* Whether the marker's forward axis is within about 18 degrees of straight up. */
+/* Returns true if the marker's forward axis is within about 18 degrees of straight up. */
 bool __fastcall path_marker_is_upright(s_object_marker const *marker);
 
 /* Collects the object's vault markers of the kinds the flags allow (bits 0 and 1) and returns how many.

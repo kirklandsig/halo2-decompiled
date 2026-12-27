@@ -31,7 +31,9 @@ void __fastcall file_path_string_cut_last_part(char *path);
    For a file, replaces the last dot in the file name and the preceding backslash with zeros
    when present. An empty name or extension does not count as found, so the scan splits again at the next
    separator: a.b. gives the name a and the extension b. For a directory, name and extension point to the
-   terminating zero. directory_name points past the last backslash in the directory, or to an empty string. */
+   terminating zero. The scan sets directory_name to the text after a directory backslash.
+   If that text is empty, it keeps looking backward. With no such backslash, directory_name
+   points to the terminating zero. */
 void __fastcall file_path_string_separate_parts(char *path, char **name, char **extension,
 	char **directory, char **directory_name, bool is_file);
 

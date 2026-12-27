@@ -95,7 +95,8 @@ struct s_sound_pitch_range
 	short first_permutation;	/* index into permutations */
 	short permutation_count;
 
-	/* Both setters leave the range alone for classes with separate history. */
+	/* Record the last permutation chosen in this range. Both setters leave the range alone
+	   for classes with separate history. */
 	void sound_set_previous_permutation(s_sound_definition *definition, byte permutation_index);
 
 	/* Save a choice for the next play, or clear it with NONE. */

@@ -8,7 +8,8 @@
 
 enum { k_upload_attempts_per_server = 3 };
 
-/* An invalid list counts as zero servers even if the previous count is still cached. */
+/* Returns the number of upload servers in the current list. An invalid list counts as zero servers
+   even if the previous count is still cached. */
 static __forceinline long online_result_server_count(void)
 {
 	long count = 0;

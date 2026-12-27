@@ -61,10 +61,12 @@ extern s_slot_action_handler g_actor_behavior_vehicle_reposition;
    share this priority. */
 short __stdcall actor_behavior_target_priority(long actor_index);
 
-/* Searches a four-unit radius and collects markers and pose types from the eligible object whose bounds
-   center is nearest the unit's. Each array needs k_dynamic_firing_point_limit entries. A marker qualifies if
-   its forward axis points nearly straight up and its up axis points away from target_position.
-   Returns true on attachment even if projection fails. Otherwise releases the old cover. */
+/* Collects object cover markers and returns true if the actor attaches to the cover record.
+   Searches within four units and takes the markers and pose types from the eligible object
+   whose bounds center is nearest the unit's. Each array needs k_dynamic_firing_point_limit entries.
+   A marker qualifies if its forward axis points nearly straight up and its up axis points away
+   from target_position. Attachment counts as success even if projection fails.
+   Failure releases the old cover. */
 bool __stdcall actor_collect_object_cover_positions(
 	long actor_index, point3f const *target_position, s_object_marker *markers, short *marker_types);
 

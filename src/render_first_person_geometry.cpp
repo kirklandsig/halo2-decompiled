@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Builds the visible geometry list for a camera. After the world is drawn, separate passes draw
-   first-person models such as the held weapon and apply the lights cached for those models. */
+/* Builds the visible geometry list for a camera and draws first-person models such as the held weapon.
+   Start at visibility_build_for_camera for the search. After the world is drawn, each depth layer
+   calls first_person_geometry_draw for the models, first_person_geometry_draw_lights for their
+   cached lights and first_person_geometry_draw again for fog. */
 
 #include "depth_of_field_layers.h"
 #include "render_geometry.h"

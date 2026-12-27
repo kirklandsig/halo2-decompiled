@@ -16,6 +16,7 @@ struct s_havok_rotation_columns
 {
 	__m128 columns[3];
 
+	// Returns a reference to the rotation element at the given row and column.
 	// Each column occupies four floats even though the rotation uses only three rows.
 	float &element(int row, int column) { return ((float *)columns)[column * 4 + row]; }
 
@@ -45,8 +46,8 @@ struct s_havok_transform_shape_description : s_havok_shape_description
 	}
 };
 
-// A new description uses the identity transform. Supply a child before calling
-// havok_transform_type_create, whose constructor takes a reference to it.
+// Constructs a description with no child and the identity transform in the supplied memory.
+// Supply a child before calling havok_transform_type_create. The shape constructor retains it.
 // @retail 0x2df520
 void __cdecl havok_transform_type_init_description(void *memory)
 {

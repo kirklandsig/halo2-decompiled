@@ -29,8 +29,9 @@ enum
 
 bool render_target_create(long index, long kind, long width, long height, bool is_depth, bool linear, long mipmap_count, void *data);
 
-// Allocates a linear color or depth target from the top of physical memory.
-// Returns true even if the allocation fails.
+// Tries to create a permanent linear color or depth target and returns true even if allocation fails.
+// Takes memory from the top of physical memory. With memory available, an occupied entry or one
+// pending release gives false.
 // @retail 0x1db10
 bool render_target_create_permanent(long index, long width, long height, long unused, bool is_depth)
 {
@@ -149,8 +150,9 @@ void *render_target_get_level_surface(long index, long element)
 	return result;
 }
 
-// Gets the width and height of a render target in pixels. A target without memory has the size of the screen if it is
-// the frame buffer or one of the two depth textures. Any other gives zero for both and returns false.
+// Writes the target's width and height in pixels and returns true if it supplies a size.
+// Without memory or while pending release, the frame buffer and the two depth textures get the
+// screen size. Other unavailable targets get zero for both dimensions and return false.
 // @retail 0x1dd60
 bool render_target_get_size(long index, long *width, long *height)
 {
@@ -207,9 +209,10 @@ bool render_target_is_available(long index)
 
 long g_render_target_failed_create_count;
 
-// Creates a render target in the supplied memory unless the entry is occupied or pending release.
+// Sets up a render target and returns true if it creates the target or receives no memory.
+// With memory supplied, an occupied entry or one pending release gives false. Without memory,
+// it counts the failure up to a limit and leaves the entry untouched.
 // The texture gets the requested mipmap count, but only levels up to the surface limit get surface headers.
-// With no memory, counts the failure up to a limit and returns true without touching the entry.
 // @retail 0x1df20
 bool render_target_create(long index, long kind, long width, long height, bool is_depth, bool linear, long mipmap_count, void *data)
 {
@@ -259,8 +262,9 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 	return result;
 }
 
-// Creates a temporary render target in memory that the texture cache can reclaim. The unused frame modes
-// select _texture_loan_wait_long, the others _texture_loan_wait_shortly. Returns true even if the loan fails.
+// Tries to create a temporary render target and returns true even if the texture cache loan fails.
+// The cache can reclaim the memory. With memory available, an occupied entry or one pending release
+// gives false. The unused frame modes select _texture_loan_wait_long, the others _texture_loan_wait_shortly.
 // @retail 0x1dc40
 bool render_target_create_temporary(long index, long width, long height)
 {
@@ -337,8 +341,8 @@ enum
 	k_reflection_bytes = 512 * 256 * 4,
 };
 
-/* Creates the render targets that stay for the whole game. Stops at the first creation call that returns false and then
-   returns false as well. Allocation failures can still give true.
+/* Creates the targets that stay for the whole game and returns true if every creation call returns true.
+   Stops at the first false result and returns false. An allocation failure can still give true.
    The offscreen target, the shadow map and the exposure curve have memory of their own. The first two share
    theirs with the other targets. It is handed out from its start again several times, so targets lie over
    each other and cannot be used at the same time. */

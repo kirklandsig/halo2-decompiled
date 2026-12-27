@@ -73,8 +73,8 @@ s_online_error_dialog g_online_error_dialog_table[k_online_error_dialog_count] =
 	{ k_change_users_error_of_a_user, _dialog_change_users_error },
 };
 
-/* Reports storage transfer progress from 0 to 1. If the task is gone or the progress cannot be read,
-   it sets progress to zero and returns false. */
+/* Returns true if it reads the storage transfer progress and writes it as a fraction from 0 to 1.
+   If the task is gone or the progress cannot be read, it sets progress to zero and returns false. */
 // @retail 0xb49a0
 bool online_task_transfer_get_fraction_done(long task_index, real *progress)
 {

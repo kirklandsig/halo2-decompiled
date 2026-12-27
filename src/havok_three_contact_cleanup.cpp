@@ -13,6 +13,7 @@ public:
 	virtual void release_id(unsigned short id) = 0;
 };
 
+// Releases each contact ID still in use and deletes the agent.
 // An ID of 0xffff marks an unused contact slot.
 // @retail 0x2f2870
 void c_havok_three_contact_view::havok_three_contact_agent_cleanup()

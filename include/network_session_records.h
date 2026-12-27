@@ -551,6 +551,7 @@ CHECK_OFFSET(s_matchmaking_join_details, minimum_level, 0x1c);
 CHECK_OFFSET(s_matchmaking_join_details, common_group_id, 0x20);
 
 /* A joining machine lists its players and can reserve places for its whole party.
+   It generates a number called a nonce for each join attempt and repeats it on retries and cancellation.
    The host recognizes repeated requests by the machine's identity. */
 struct s_session_join_request
 {
@@ -703,12 +704,13 @@ CHECK_SIZE(s_session_refused_player, 0xd);
 class c_network_game_session : public c_network_channel_owner
 {
 public:
-	/* In a live session a peer accepts the host's channel. The host accepts any member's channel.
-	   Both tests use the same rule. */
+	/* Both tests return true if the live session accepts the channel.
+	   A peer accepts only the host's channel. The host accepts any member's channel. */
 	bool channel_is_host_or_local(long channel_index);
 	bool channel_is_trusted(long channel_index);
 
-	/* Requires a member slot. Force lets the host retry a machine without players.
+	/* Return true if the channel may retry its connection. The channel needs a member slot.
+	   Setting force lets the host retry a machine without players.
 	   A departing peer cannot retry even with force set. */
 	bool channel_may_retry_connection(long channel_index, bool force);
 
@@ -716,7 +718,8 @@ public:
 	   and a peer losing the host resets refusals and clock requests. Ignores local_sequence. */
 	void channel_connection_changed(long channel_index, long local_sequence, bool connected);
 
-	/* Searches initialized slots even before the roster arrives. Returns NONE for no match. */
+	/* Return the index of the member that uses this channel, or NONE if no member does.
+	   The search covers initialized slots even before the roster arrives. */
 	long find_member_by_channel(long channel_index);
 
 	void *out_of_band_sender;
@@ -875,15 +878,17 @@ public:
 	/* Returns the relay member index or NONE if the session is inactive or no relay is selected. */
 	long get_voice_relay_index();
 
-	/* Returns both IDs and a pointer to the session's scenario path. Returns false and leaves all three outputs
-	   untouched unless the session is live with a map ID and a nonempty scenario path. */
+	/* Return true if the session is live and has a map ID and a nonempty scenario path.
+	   On success, supply the campaign ID, map ID and a pointer to the session's scenario path.
+	   Otherwise return false and leave all three outputs untouched. */
 	bool get_map_selection(long *campaign_id_out, long *map_id_out, byte **scenario_path_out);
 
-	/* Returns NONE outside a live session. */
+	/* Return the game ID for a live session or NONE otherwise. */
 	__int64 get_game_id();
 
-	/* Only a live host can make the following changes. Each advances update_count and returns
-	   true on success, except for set_voice_relay_index. The limit includes split-screen players. */
+	/* These functions change the host's game settings and return true on success, except for
+	   set_voice_relay_index, which always returns false. Only a live host can make these changes.
+	   Each change advances update_count. The player limit includes split-screen players. */
 	bool set_max_player_count(long player_limit);
 	bool set_game_id(long low, long high);
 	bool clear_end_requested();
@@ -893,13 +898,16 @@ public:
 	bool set_game_roster(
 		const s_game_roster_machines *roster_machines, const s_game_roster_players *roster_players);
 
-	/* NULL clears has_listing_id but leaves the stored ID intact. */
+	/* Set the ID under which the online service lists the session.
+	   NULL clears has_listing_id but leaves the stored ID intact. */
 	bool set_listing_id(const s_session_id *new_listing_id);
 
-	/* NONE removes the relay. Always returns false, even when the host changes the relay. */
+	/* Choose the member that relays voice for the others. NONE removes the relay.
+	   Always return false, even when the host changes the relay. */
 	bool set_voice_relay_index(long member_index);
 
-	/* Includes disbanding, handoff and the new host's transition. */
+	/* Return true if this machine hosts the session.
+	   This includes disbanding, handoff and the new host's transition. */
 	bool is_session_host();
 
 	/* A peer cancels a join or asks to leave. A host seeks a successor or disbands if immediately
@@ -931,9 +939,11 @@ inline void network_session_leave(c_network_game_session *session, bool immediat
 	session->leave(immediately);
 }
 
-/* Only the leader of a live session can delegate leadership or boot another machine. Both return
-   false for a missing member or the leader's own machine. A peer requests the change from the host.
-   Delegating leadership leaves the host in place. */
+/* Both functions return true when the leader of a live session acts on a request to pass leadership
+   to another member or boot that member. A peer requests the change from the host.
+   Both return false for a missing member or the leader's own machine.
+   Delegating leadership leaves the host in place. A handoff or disband can prevent removal
+   even when the boot request returns true. */
 bool __stdcall network_session_delegate_leader(
 	c_network_game_session *session, const s_session_member_identity *identity);
 bool __stdcall network_session_boot_machine(
@@ -949,14 +959,16 @@ bool network_session_parameters_set_lobby_mode(c_network_game_session *session, 
 /* Ask to end the current game. The host clears the request before the next game. */
 bool network_session_parameters_request_end(c_network_game_session *session);
 
-/* Both IDs travel with the scenario path. The copy truncates the path to leave room for a terminator. */
+/* Select the map by campaign ID, map ID and scenario path.
+   The copy truncates the path to leave room for a terminator. */
 bool network_session_parameters_set_map_selection(
 	c_network_game_session *session, long campaign_id, long map_id, const char *scenario_path);
 
-/* Only the first byte tells other members whether the leader is editing settings. */
+/* Tell the other members whether the leader is editing settings.
+   The function reads only the first byte of leader_edits. */
 bool network_session_parameters_set_leader_editing_flags(c_network_game_session *session, const byte *leader_edits);
 
-/* A difficulty of 0 to 3 selects campaign. NONE selects multiplayer. */
+/* Set the campaign difficulty. Values from 0 to 3 select campaign. NONE selects multiplayer. */
 bool network_session_parameters_set_campaign_difficulty(c_network_game_session *session, short difficulty);
 
 /* Set who can join (e_network_session_privacy). */
@@ -980,8 +992,9 @@ bool network_session_get_key(
 /* Copies the destination and returns true only for a live session with a published destination. */
 bool network_session_get_join_destination(c_network_game_session *session, s_session_join_destination *destination);
 
-/* Only a live host can publish the destination, even when another member leads. NULL clears it.
-   Returns false for the current session's own ID. */
+/* Return true if the host publishes or clears the party's join destination.
+   Only a live host can do so, even when another member leads. NULL clears the destination.
+   The current session's own ID returns false. */
 bool network_session_host_set_join_destination(
 	c_network_game_session *session, const s_session_join_destination *destination);
 

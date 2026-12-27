@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The inspect behavior (type 0x23): an actor that has lost its target goes to a position that overlooks the
-   place where the target is believed to be, or to a corner from which it can peek at it. */
+/* The inspect behavior (type 0x23) sends an actor to a position overlooking its lost target's
+   suspected location or to a corner from which it can peek. Start at actor_behavior_inspect_move
+   for the position search and actor_behavior_inspect_tick for what happens on arrival. */
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -59,8 +60,9 @@ CHECK_OFFSET(s_inspection_slot, inspection.point, 0x20);
 
 bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot);
 
-// With close approach disabled, gives inspection high priority for a lost target whose last known
-// position is unchecked. A separate investigation point qualifies even after that position has been checked.
+// Gives inspection high priority for a lost target whose last known position is unchecked.
+// A separate investigation point qualifies even after that position has been checked.
+// Neither qualifies while close approach is enabled.
 // @retail 0x1b84a0
 short __stdcall actor_behavior_inspect_priority(long actor_index)
 {
@@ -224,8 +226,8 @@ s_slot_action_handler g_actor_behavior_inspect =
 };
 static c_slot_mask_initializer actor_inspect_initialize_mask(g_actor_behavior_inspect.head.mask, g_actor_behavior_inspect_mask);
 
-// Moves to a position overlooking the target's suspected location or to a corner to peek from.
-// Returns false only if the actor has no target reference. If the search finds no usable position
+// Tries to move to a lookout or a corner to peek from and returns true if the actor has a target reference.
+// Returns false only if that reference is missing. If the search finds no usable position
 // or the actor cannot set a destination, inspection ends and is barred for the rest of this decision.
 // The move callback still returns true in those cases.
 // @retail 0x1b85a0

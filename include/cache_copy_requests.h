@@ -1,4 +1,5 @@
-/* The map cache tracks the active copy, one waiting request and failures for each map path. */
+/* Handles map copy requests, compares map paths and manages the copy buffer borrowed from the texture cache.
+   The map cache tracks the active copy, one waiting request and failures for each map path. */
 
 #ifndef CACHE_COPY_REQUESTS_H
 #define CACHE_COPY_REQUESTS_H
@@ -48,7 +49,7 @@ long __fastcall cache_copy_priority(char const *map_name);
    request are checked. */
 long __fastcall map_location_get(char const *map_name);
 
-/* Compares lowercase .map paths. Only a literal t:\ or w:\ prefix keeps the folders.
+/* Returns true if both names give the same lowercase .map path. Only a literal t:\ or w:\ prefix keeps the folders.
    Other names use the last backslash-separated component under the disc's maps folder.
    After any leading dots, the first dot ends the name. */
 bool __fastcall map_names_equal(char const *map_name, char const *other_map_name);

@@ -105,7 +105,8 @@ struct s_damage_report
 		long reaction_animation_index; /* variant from the hit node, NONE if unspecified in a normal hit */
 		short reaction_animation_index_low;
 	};
-	short hit_node_index; /* NONE for an unspecified hit node. Forced deaths and variant child reports leave it zero. */
+	short hit_node_index; /* NONE for an unspecified node when the hit has a model and damage info.
+	                         Without either, the field stays zero. Forced deaths and variant child reports also leave it zero. */
 	byte unknown42[2];
 	real body_damage;   /* fraction of body capacity, clamped to 0 through 9 for transmission */
 	real shield_damage; /* fraction of shield capacity, clamped to 0 through 3 for transmission */

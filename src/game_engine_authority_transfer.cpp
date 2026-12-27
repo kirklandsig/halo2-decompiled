@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* When this machine takes charge of a multiplayer match, it rebuilds the simulation entities and
-   timers needed to continue the round and checks for a winner. */
+/* Restores a multiplayer match when this machine takes charge. It rebuilds the simulation entities
+   and timers needed to continue the round and checks for a winner.
+   When a saved network game becomes local, game_engine_clear_simulation_entities clears the match's
+   references to the old simulation entities. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -65,7 +67,8 @@ static inline long simulation_entity_create(c_simulation_world_state *world, lon
 	return identifier;
 }
 
-// Only a distributed client ignores a pending change to the round state.
+// Returns true if a game engine is active and both the current and requested round states are active.
+// A distributed client checks only the current round state.
 static inline bool game_engine_round_in_progress(void)
 {
 	return game_engine_get() && game_engine_multiplayer_state()->round_state == _match_round_active &&

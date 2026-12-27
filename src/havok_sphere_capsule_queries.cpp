@@ -60,7 +60,8 @@ public:
 	virtual void add_contact(s_havok_sphere_capsule_contact const *contact) {}
 };
 
-// One Newton step refines the reciprocal square root of the first component for use in all four.
+// Returns the reciprocal square root of the first component in all four components.
+// One Newton step refines the estimate.
 __forceinline __m128 havok_sphere_capsule_inverse_sqrt(__m128 const &value)
 {
 	__m128 const estimate = _mm_rsqrt_ss(value);
@@ -298,14 +299,16 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 	havok_timer_try_append("Et");
 }
 
-// The closest-point query of a pair that has an agent.
+// Reports the closest point on the capsule to the collector when the gap is below tolerance.
+// The pair's agent makes this query without acquiring a contact ID.
 // @retail 0x2f0450
 void c_havok_sphere_capsule_agent::get_closest_points(void const *sphere_body, void const *capsule_body, void const *input, void *collector)
 {
 	havok_sphere_capsule_report_contact(sphere_body, capsule_body, input, collector);
 }
 
-// The same query for a pair without an agent.
+// Reports the closest point on the capsule to the collector when the gap is below tolerance.
+// This query needs no agent or contact ID.
 // @retail 0x2f0700
 void __cdecl havok_sphere_capsule_closest_points(void const *sphere_body, void const *capsule_body, void const *input, void *collector)
 {

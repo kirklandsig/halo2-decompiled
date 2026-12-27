@@ -429,9 +429,8 @@ void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assi
 
 extern void *g_ai_scene_started_flags;
 
-// Tries to start the named scene with the highest scoring cast found before the search limit.
+// Returns true if the named scene's joint script starts with the highest scoring cast found before the search limit.
 // Checks only the first trigger group and rejects previously started scenes unless they are repeatable.
-// The scene counts as started only if its joint script starts.
 // @retail 0x291b40
 bool ai_scene_try_start(long name, short command_script_index, long first_ai_index, long second_ai_index, long third_ai_index)
 {
@@ -577,8 +576,9 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 	return result;
 }
 
-/* Tests whether a player's unit is in a trigger volume. The test for all players never succeeds: its result
-   starts as false and is only ever combined with "and". */
+/* Returns true only in the any-player test when at least one player's unit is inside the volume.
+   The all-players test always fails. Its result starts as false and each step combines it
+   with the next result using "and". */
 // @retail 0x291670
 bool ai_trigger_has_players_inside(short trigger_volume_index, bool all_players)
 {
@@ -730,6 +730,7 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 		break;
 
 	// Use the highest alertness among members tracking a prop.
+	// A prop is the group's record of an object or swarm.
 	case _condition_minimum_alertness:
 		if (squad)
 			is_met = squad->maximum_alertness >= parameters->count_or_tick_limit;

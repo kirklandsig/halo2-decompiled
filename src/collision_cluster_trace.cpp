@@ -86,9 +86,8 @@ struct s_havok_ray_body
 	long owner;
 };
 
-// Tests a line against the instances of the level's geometry in one cluster. Returns true only for a hit
-// nearer than the one already recorded. The caller advances current_instance_stamp once per line trace,
-// before the first cluster.
+// Returns true if the line hits a geometry instance in this cluster nearer than the hit already recorded.
+// The caller advances current_instance_stamp once per line trace, before the first cluster.
 // @retail 0x244980
 bool collision_trace_cluster_instances(long cluster_index, point3f const *point, vector3f const *vector,
 	dword flags, dword test_flags, s_collision_test_result *result)

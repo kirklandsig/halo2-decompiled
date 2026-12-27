@@ -105,8 +105,8 @@ enum
 	_object_bsp_policy_allow_transitions = 0 /* a value of bsp_policy */
 };
 
-/* Cleanup leaves an object alone within 1.2 times the range at which its model is last drawn. A model that gives no
-   range counts as 40 units. */
+/* Cleanup tests the direction of aim out to 1.2 times the model's last drawing distance.
+   A model with no positive drawing distance gets a range of 40 units. */
 #define k_cleanup_range_scale 1.2f
 #define k_default_cleanup_range_squared 1600.0f
 
@@ -662,10 +662,11 @@ static __forceinline long next_player_index(s_record_pool *players, long index)
 	return data_datum_index(players, record_pool_get_next_used_index(players, index == NONE ? 0 : (index & k_player_slot_mask) + 1));
 }
 
-// Tells whether a player could notice that the object disappears, in which case cleanup leaves it. The root must
-// be in a visible cluster. Zoom reduces the distance used for the radius and range tests. Beyond the radius, the
-// object must lie within 45 degrees of the aim goal plus its angular radius and within 1.2 times model range
-// (40 units for nonpositive range, zero without a model).
+// Returns true if a player could notice the object disappearing. Ordinary cleanup then leaves it alone.
+// Forced cleanup skips this test. The root must be active and in a visible cluster inside the structure.
+// Zoom reduces the distance used for the radius and range tests. Beyond the radius, the object must lie
+// within 45 degrees of the aim goal plus its angular radius and within 1.2 times the model's range.
+// A nonpositive model range gives 40 units. An object without a model gets zero range.
 // @retail 0xbba80
 bool object_is_seen_by_player(long object_index)
 {
@@ -913,9 +914,10 @@ void __stdcall object_remove_from_clusters(long object_index)
 	header->flags &= ~k_object_header_in_clusters;
 }
 
-// Traces from the given point toward the object and tries to move it out of a wall. A clear path to an
-// object already in a cluster succeeds without moving it. Otherwise a trace position in a cluster counts
-// as success even if the move is rejected and deletion requested.
+// Tries to move the object out of a wall and returns true if the trace finds a usable cluster.
+// A clear path from the given point to an object already in a cluster succeeds without moving it.
+// Otherwise the end of the trace must be in a cluster. That counts as success even if the move fails
+// and requests deletion.
 // @retail 0xbc1d0
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index)
 {
@@ -1349,7 +1351,7 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
 	return result;
 }
 
-// Creates a replicated object from the scenario placement named by the received entity data.
+// Creates a replicated object from the received scenario placement and returns its index or NONE.
 // Before checking the palette, it requests deletion of any old object with the same placement identifier
 // and a replication entity, keeping the entity. The palette tag must match the received definition.
 // @retail 0xa73b0

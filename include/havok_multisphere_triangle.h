@@ -99,7 +99,7 @@ public:
 	virtual void get_closest_points(void const *triangle_body, void const *multisphere_body, void const *input,
 		void *collector);
 
-	/* Reverse only the normals appended by this pair. */
+	/* Update the sphere contacts with the triangle and reverse only the normals appended by this pair. */
 	virtual void process_contacts(void const *triangle_body, void const *multisphere_body, void const *input,
 		s_havok_collision_output *collector);
 };

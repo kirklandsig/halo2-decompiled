@@ -14,8 +14,9 @@ enum
 	k_triangle_all_edges_mask = 7
 };
 
-// If any corner projects inside all three edges of the opposite triangle, reduce to that vertex and face.
-// Otherwise, keep the closest pair of edges and drop the opposite corner of each triangle.
+// Reduces the two features to a vertex and a face or to the closest pair of edges.
+// A corner that projects inside all three edges of the opposite triangle keeps that vertex and face.
+// Otherwise the search keeps the closest pair of edges and drops the opposite corner of each triangle.
 // @retail 0x303b80
 void c_havok_convex_feature_reducer::havok_convex_reduce_feature_pair()
 {

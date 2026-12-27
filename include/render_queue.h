@@ -153,8 +153,9 @@ void __fastcall render_queue_add_visible_part(
 	long index, long part_index, long group, byte weight, s_visible_part_sort_context const *context,
 	long material_override, bool force, dword and_mask, dword or_mask);
 
-/* Queues the callback at the depth of position. The callback gets a copy of size bytes of data.
-   size must be between 0 and 64 bytes. The queue does not check it. Returns false when full. */
+/* Returns true if the callback enters the queue at the depth of position, or false if the queue is full.
+   The callback gets a copy of size bytes of data. size must be between 0 and 64 bytes.
+   The queue does not check it. */
 bool __fastcall transparent_queue_add_callback(
 	long size, point3f const *position, t_transparent_draw_callback callback, void const *data);
 
@@ -169,18 +170,18 @@ void __fastcall render_mode_draw_queue(void);
    passes, as in t_record_fill. The geometry can override either result. */
 long __fastcall material_stage_choose_variant(long tag, long stage, long pass, bool is_model, bool for_first_person);
 
-/* Builds a draw record for placed flat shapes. Returns false for missing geometry, an empty batch or an
-   unavailable vertex shader. */
+/* Builds a draw record for placed flat shapes and returns true if the batch has loaded geometry,
+   vertices and a usable vertex shader. */
 bool __stdcall placement_geometry_fill_record(
 	long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out);
 
-/* Builds a record for placed models. Returns false for the offscreen pass or if the model, batch or vertex shader
-   is unavailable. */
+/* Builds a record for placed models and returns true when the stage can draw the batch.
+   Returns false for the offscreen pass or if the model, batch or vertex shader is unavailable. */
 bool __stdcall placement_model_fill_record(
 	long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out);
 
-/* Builds a record for placed quads. Returns false without vertices, loaded geometry or the vertex shader for this
-   type. */
+/* Builds a record for placed quads and returns true if the batch has vertices, loaded geometry
+   and the vertex shader for its type. */
 bool __stdcall placement_quads_fill_record(
 	long tag, long context, long pass, long stage, long entry, long handle, s_sort_record *out);
 
@@ -205,9 +206,9 @@ void __fastcall water_set_ripple_matrices(s_water_plane_view const *state);
    Ignores both callback arguments. */
 long __stdcall water_draw_visibility_quad(s_visibility_slot *slot, byte *data);
 
-/* Draws the level's first water plane if render is set and the plane has a nonzero mesh angle, can be seen and has its
-   geometry and a material. Under the first two conditions alone it still requests the material's textures.
-   clear asks for the alpha to be cleared before the draw. Always returns true. */
+/* Tries to draw the level's first water plane and always returns true, even when nothing draws.
+   With render set and a nonzero mesh angle, it requests the material's textures. Drawing also requires
+   visibility, geometry and a material. clear asks for alpha to be cleared before the draw. */
 bool __stdcall water_render(bool render, bool clear);
 
 #endif

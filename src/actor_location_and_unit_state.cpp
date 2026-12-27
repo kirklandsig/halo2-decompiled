@@ -135,8 +135,9 @@ inline s_unit_record *actor_unit_get(long object_index)
 	return (s_unit_record *)OBJECT_DATUM_AT(object_index);
 }
 
-// An awake actor with a threat above search complete counts as engaged for up to 20 seconds
-// of inactivity unless it is retreating.
+// Return true if the actor still counts as engaged in combat.
+// It must be awake, have a threat level above _threat_search_complete and have no more than
+// 20 seconds of combat inactivity. Running the retreat group rules out engagement.
 // @retail 0x1e1de0
 bool actor_is_engaged_in_combat(long actor_index)
 {
@@ -186,14 +187,16 @@ void actor_request_death(long actor_index, bool silent, bool keep_actor)
 	}
 }
 
-/* This version of actor_unit_get reads the header array first to match the original's code. */
+/* Return the unit record for the object index.
+   This version of actor_unit_get reads the header array first to match the original's code. */
 static __forceinline s_unit_record *actor_unit_get_from_headers(long object_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 	return (s_unit_record *)headers[object_index & k_object_pool_index_mask].object;
 }
 
-// Fade the unit's camouflage in or out. An actor without a unit cannot cloak.
+// Return true if the actor has a unit and the camouflage request is applied.
+// Enable camouflage or begin fading it out. An actor without a unit cannot cloak.
 // @retail 0x1e32e0
 bool actor_toggle_unit_cloaking(long actor_index, bool enable)
 {

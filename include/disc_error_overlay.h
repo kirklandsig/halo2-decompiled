@@ -8,13 +8,15 @@
 
 extern bool g_disc_error_active;
 
-/* While the error is active, puts the image in the middle of the 640 by 480 screen, or clears the overlay
-   if there is no image. screen_overlay_draw multiplies each pixel by 0x55 to get its brightness. */
+/* Centers the disc error image on the 640 by 480 screen or clears the overlay if there is no image.
+   Does nothing when the error is inactive.
+   screen_overlay_draw multiplies each pixel by 0x55 to get its brightness. */
 void __fastcall disc_error_set_overlay(void);
 
-/* During a disc error, unpacks the image if needed and checks for A or Start to open the dashboard.
-   Keeps the language from the first active update. If the image is missing from the cache,
-   retries memory requests until one succeeds. A failed unpack waits until the next update.
+/* Unpacks the disc error image if needed and checks for A or Start to open the dashboard.
+   Does nothing when the error is inactive. Keeps the language from the first active update.
+   If the image is missing from the cache, retries memory requests until one succeeds.
+   A failed unpack waits until the next update.
    The player can still open the dashboard without an image. */
 void __fastcall disc_error_update(void);
 

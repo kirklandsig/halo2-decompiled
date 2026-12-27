@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// The convex search tests which triangle edges enclose a projected point. For a segment
-// and a triangle, it either finds a crossing or discards one endpoint or corner.
+// The convex search tests a projected point against a triangle and reduces a segment and a triangle
+// to their closest features. Start with havok_convex_reduce_segment_triangle. It finds a crossing
+// or discards one endpoint or corner. It either computes the triangle plane or reuses the saved tests.
+// It calls havok_convex_test_triangle_edges to find which edges enclose a projected point.
 
 #include <math.h>
 #include <xmmintrin.h>

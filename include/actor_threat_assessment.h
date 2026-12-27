@@ -1,6 +1,7 @@
 /* Actors rate what they see and hear, weigh threats and choose a combat target.
    The group shares a record called a prop for each known object.
-   Actors also check whether they or a friend are in the line of fire. */
+   Actors also check for friendly fire and react to players staring at them.
+   Friendly vehicle occupants watch for players approaching on foot. */
 
 #ifndef ACTOR_THREAT_ASSESSMENT_H
 #define ACTOR_THREAT_ASSESSMENT_H
@@ -68,8 +69,9 @@ void __fastcall actor_change_combat_focus(long prop_ref_index, long actor_index)
 /* Clears the recent attacker flag and its timer for every prop the actor tracks. */
 void __fastcall actor_clear_recent_attacker_flags(long actor_index);
 
-/* Return zero for a dead unit. Add the seat and weapon strengths and any aggressive pursuit
-   bonus to the character's base strength or the player strength from the AI globals. */
+/* Return the unit's combat strength. A dead unit gives zero.
+   Add the seat and weapon strengths and any aggressive pursuit bonus to the character's
+   base strength or the player strength from the AI globals. */
 real __fastcall unit_get_combat_strength(long object_index);
 
 /* Rate position against a shot from point along direction. Return 2 in the line of fire,
@@ -96,10 +98,11 @@ void __fastcall actor_update_threat_and_friendly_fire(long actor_index);
 /* Checks whether the actor behind a prop meets the global threshold for base strength. */
 bool __fastcall prop_has_strong_actor(long prop_ref_index);
 
-/* Compare the prop unit's selected weapon with the global weapon strength threshold. */
+/* Return true if the prop is a unit whose selected weapon meets or exceeds the global weapon strength threshold. */
 bool __fastcall prop_has_powerful_weapon(long prop_ref_index);
 
-/* Apply the same weapon test to the actor's unit. Return false without a unit. */
+/* Return true if the actor's unit has a selected weapon that meets or exceeds the global weapon
+   strength threshold. Return false without a unit. */
 bool __fastcall actor_has_powerful_weapon(long actor_index);
 
 /* Advance the event, death, attacker and sight timers. A hit counts as recent for 1.5 seconds. */
@@ -109,17 +112,18 @@ void __fastcall prop_ref_tick_timers(s_prop_datum *node);
    receives its remaining ticks or NONE when there is no pending response. */
 bool __fastcall object_has_pending_region_damage(long object_index, short *remaining_ticks_out);
 
-/* The direction points from the actor to the prop. Return 0 for aim within 7 degrees or
-   passing within 0.5 units, 1 within 25 degrees or 1.5 units, 2 within 60 degrees,
-   3 within 90 degrees and 4 facing away. */
+/* Rate how directly the prop faces the actor. The direction points from the actor to the prop.
+   Return 0 for aim within 7 degrees or passing within 0.5 units, 1 within 25 degrees or
+   1.5 units, 2 within 60 degrees, 3 within 90 degrees and 4 facing away. */
 long __fastcall prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance);
 
 /* Return the increase in notice per tick for detection levels 0 to 3. The actor notices
    the prop when progress reaches one. */
 real __fastcall actor_get_prop_notice_increment(long actor_index, long prop_ref_index, short detection_level);
 
-/* Counts enemies and nearby allies, records the greatest threat and picks the highest positive target
-   score independently. */
+/* Count enemies and nearby allies, record the greatest threat and independently choose the prop
+   with the highest positive target score. Update alertness, react to players staring and check
+   whether a player on foot approaches the actor's vehicle. */
 void __fastcall actor_assess_combat_situation(long actor_index);
 
 /* Update one prop immediately even without detection. A sleeping actor does nothing.

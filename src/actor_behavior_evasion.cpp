@@ -303,7 +303,8 @@ short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 	return result;
 }
 
-// Resets the time clear of danger and requests a callout from the driver.
+// Start driver evasion and always return true. Reset the time clear of danger
+// and request a callout if the actor has a unit.
 // @retail 0x1a9660
 bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slot)
 {
@@ -386,7 +387,8 @@ s_slot_action_handler g_actor_behavior_driver_evasion =
 };
 static c_slot_mask_initializer actor_driver_evasion_initialize_mask(g_actor_behavior_driver_evasion.head.mask, g_actor_behavior_driver_evasion_mask);
 
-// Tries a clear side perpendicular to the target direction. The forward dot product must exceed 0.4.
+// Try a sideways dodge and return true if the unit accepts the animation.
+// Choose a clear side perpendicular to the target direction. The forward dot product must exceed 0.4.
 // The horizontal test skips that limit if the target has no horizontal direction, in which case the
 // actor uses its own heading.
 // @retail 0x1ae820
@@ -444,8 +446,9 @@ done:
 	return result;
 }
 
-// Pressure or a close target can prompt a sideways evade outside the player's firing line.
-// The trigger requests the animation itself and returns no replacement behavior, even on success.
+// Request a sideways dodge and return no replacement behavior, even on success.
+// Pressure or a close target can prompt the dodge if the actor is outside
+// the player's firing line and is not entering it.
 // @retail 0x1aea20
 short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 {
@@ -511,8 +514,9 @@ s_actor_dive_animation g_actor_dive_animation_table[] =
 };
 
 #pragma inline_depth(0)
-// Chooses and requests a playable dive or evade animation after checking directional clearance.
-// Ranks animations by alignment plus score bias and requests the same facing for backward and forward dives.
+// Choose a dive or evade animation and return true if the unit accepts it.
+// Check directional clearance and rank playable animations by alignment plus score bias.
+// Request the same facing for backward and forward dives.
 // _evade_back tests clearance opposite heading but uses +heading for scoring, as in the original.
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance)

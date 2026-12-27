@@ -1,7 +1,8 @@
-/* How machines create the same objects, exchange changes and smooth their motion. The simulation
-   also assigns units to players or actors and links turrets to their mounts.
-   An entity is what the network game keeps for an object that every machine has: creation data that is sent once
-   (s_entity_info), and a state of which the changes are sent (s_entity_data, for a unit s_unit_entity_update).
+/* Defines how machines create the same objects, exchange changes and smooth their motion. The simulation
+   also assigns units to players or actors, links turrets to mounts and creates entities for game engine globals
+   and groups of breakable surfaces.
+   An object's entity holds creation data sent once (s_entity_info) and state sent as changes
+   (s_entity_data, or s_unit_entity_update for a unit). A machine can receive the entity before it has the object.
    Start with c_object_type_definition, whose methods fill, write, read and apply both for each type of object.
    The functions after the classes link objects to entities and mark their changes for sending. */
 
@@ -273,7 +274,8 @@ CHECK_OFFSET(s_unit_entity_update, camouflage_fade_rate, 0xf4);
 class c_object_type_definition
 {
 public:
-	/* The update field count is the number of update bits. The mask selects the fields that can accompany creation. */
+	/* The base type returns zero for the type number and a null name. Concrete object types supply their own.
+	   The update field count gives the number of presence bits. The mask selects the fields that can accompany creation. */
 	virtual long get_entity_type() { return 0; }
 	virtual const char *get_name() { return 0; }
 	virtual long get_state_size();
@@ -313,7 +315,7 @@ public:
 	/* Compares at network precision and clears the compared fields in both states. */
 	virtual bool compare_states(long first_state, long second_state, long unused);
 
-	/* Nothing in the game's source calls this. */
+	/* Always returns true. Nothing in the game's source calls this. */
 	virtual bool always_succeeds(long unused_first, long unused_second, long unused_third);
 
 	/* Fill what an entity starts with: the creation data from the live object, the first state from the creation data. */
@@ -323,7 +325,8 @@ public:
 	/* Replaces the requested flags with the fields to send if the entity has an object. */
 	virtual bool collect_state_changes(s_simulation_entity *entity, long *flags, long state_size, long state);
 
-	/* Copies the new identifier to the object when the database advances its salts. */
+	/* Copies the new identifier to the object when the database advances its salts.
+	   The salt is the part of an identifier that distinguishes successive uses of the same slot. */
 	virtual void on_identifier_changed(s_simulation_entity *link);
 
 	/* Creates or finds the object of a received entity, links the two and applies the remaining fields as an update. Fails if
@@ -333,13 +336,15 @@ public:
 	/* Applies an update only while the object exists. */
 	virtual bool apply_update(s_simulation_entity *entity, long flags, long state_size, long state);
 
-	/* Removes the link and deletes the object unless keeps_object says that it stays. */
+	/* Removes the link and returns true if the entity had an object.
+	   Requests deletion unless keeps_object says the object stays in play. */
 	virtual bool remove_from_game(s_simulation_entity *entity);
 
 	/* Whether this machine can keep the entity when it becomes the host. Checks an existing object with accept_object. */
 	virtual bool is_valid(s_simulation_entity *entity);
 
-	/* The methods from here on take the object itself. The entity's methods above call them. */
+	/* The entity methods above call these methods to work with the live object, choose how to encode
+	   positions and read or write the entity's local smoothing state. */
 
 	/* Fills the creation data from the live object. */
 	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
@@ -359,13 +364,15 @@ public:
 	/* Applies the received fields in flags to the object. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
-	/* Prepares an object that this machine takes over as the new host. */
+	/* Prepares an object for the new host and returns true if the host can keep it.
+	   The base accepts the object unchanged. */
 	virtual bool accept_object(long object_index);
 
 	/* Whether to try to keep rounded positions inside the world after creation. The default is false. */
 	virtual bool should_keep_position_inside_world();
 
-	/* Copy the local smoothing state out of the entity and back into it. */
+	/* Read and write the entity's local smoothing state. get_smoothing returns true if it copies the state
+	   into block. Types without smoothing can return false. */
 	virtual bool get_smoothing(long state_size, s_entity_data *source, long *block);
 	virtual void set_smoothing(long state_size, s_entity_data *state, long *block);
 };
@@ -459,10 +466,11 @@ bool simulation_object_fill_placement(void *placement, s_entity_info *info, long
    or creation fails. */
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info);
 
-/* Returns the entity that an identifier (entity_index) stands for, or null if the identifier is stale. */
+/* Returns the entity for an identifier, or null if the identifier is stale.
+   The caller must exclude NONE because a free slot also has that identifier. */
 s_simulation_entity *__fastcall simulation_entity_try_get(c_simulation_entity_database *table, long entity_index);
 
-/* Returns the entity if another machine owns it, or NONE. */
+/* Returns the object's entity identifier if another machine owns it, or NONE. */
 long __fastcall simulation_object_get_received_entity(long object_index);
 
 /* Returns true on a client (mode 4) for any object linked to a simulation entity. */

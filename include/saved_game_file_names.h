@@ -10,10 +10,10 @@
 /* The flags passed to XCreateSaveGame when creating or opening a save. */
 enum { k_saved_game_no_flags = 0 };
 
-/* Finds a free name for a save on the hard disk by trying Halo0001 through Halo4096, each with the type prefix if
-   the map has one. Writes the first name that fails to open, without the prefix. buffer holds
-   k_saved_game_full_name_capacity wide characters. Returns false with an empty buffer if the drive is absent
-   or all names are taken. */
+/* Returns true if it finds a numbered save name that fails to open on the hard disk.
+   Tries Halo0001 through Halo4096, each with the type prefix if the map has one.
+   Writes the first free name without the prefix. buffer holds k_saved_game_full_name_capacity
+   wide characters. Returns false with an empty buffer if the drive is absent or all names are taken. */
 bool __stdcall saved_game_find_free_name(long type, byte *buffer);
 
 /* Returns true if the hard disk seems to have no save of this type and name. Any failure to open the save counts
@@ -23,9 +23,9 @@ bool __fastcall saved_game_name_is_available(word *display_name, long type);
 /* Returns the profile, variant or playlist size in bytes before the signature. */
 long __fastcall saved_game_type_size_bytes(long type);
 
-/* Writes the display name with a type prefix and separator if the map has the label in the current language.
-   The prefix uses the requested language. NONE skips it. Supply k_saved_game_full_name_capacity wide
-   characters. Always returns true. */
+/* Writes the full save name and always returns true. Adds a type prefix and separator if the map
+   has the label in the current language. The prefix uses the requested language. NONE skips it.
+   Supply k_saved_game_full_name_capacity wide characters. */
 bool __fastcall saved_game_format_display_name(
 	long type, wchar_t *full_name, wchar_t const *display_name, long language);
 

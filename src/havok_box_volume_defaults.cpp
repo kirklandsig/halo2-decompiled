@@ -12,8 +12,8 @@ c_contact_query_bounds_info::c_contact_query_bounds_info()
 	bounds.maximum = _mm_setzero_ps();
 }
 
-// The operation of the type descriptor g_havok_box_volume_type that builds a description in the memory it is
-// given.
+// Constructs a box volume description in the supplied memory. The type descriptor
+// g_havok_box_volume_type uses this function to initialize descriptions.
 // @retail 0x312330
 void __cdecl havok_box_volume_initialize_description(void *memory)
 {

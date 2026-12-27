@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* Requests for spoken lines on behalf of an actor or of a whole squad. */
+/* Requests spoken lines for an actor or a whole squad.
+   An actor can also send a message to its clump without speaking. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -23,10 +24,13 @@ __declspec(noinline) bool ai_dialogue_request_actor_line(short event_type, long 
 	s_ai_event_payload const *listener_event,
 	long source_index, long event_detail);
 
-// Requests a line of the given type with the actor's unit as the target. Returns false if the actor has no unit.
-// With event_type NONE, sends the required listener_event without a hearing test to the actor's
-// clump, the group that shares its targets.
-// In that case true means the message was dispatched, even if nobody received it.
+// Returns true if a spoken line is accepted immediately or queued, or if a silent message is dispatched.
+// An actor without a unit gets neither. For speech, the dialogue rules treat the actor's unit as
+// the event's target and the object source_index as its source. The rule for event_type chooses
+// either of them or someone else, such as a nearby ally, to speak.
+// With event_type NONE nobody speaks. The caller must supply listener_event. It goes without
+// a hearing test to the actor's clump, the group that shares its targets.
+// Dispatch succeeds even if nobody receives the message.
 // @retail 0x1fb7e0
 bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_event_payload const *listener_event,
 	long source_index, long event_detail)
@@ -52,8 +56,9 @@ bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_eve
 	return result;
 }
 
-// Requests a line for the whole squad and lets the dialogue rules choose the speaker.
-// Some events require a squad with a team that is not hostile to the players.
+// Returns true if the squad's line is accepted immediately or queued.
+// The dialogue rules choose the speaker. Some events require a squad with a team
+// that is not hostile to the players.
 // @retail 0x1fb8a0
 bool ai_dialogue_request_squad_line(long squad_index, short event_type)
 {
@@ -69,6 +74,9 @@ bool ai_dialogue_request_squad_line(long squad_index, short event_type)
 			eligible = false;
 	}
 	if (eligible)
+	{
+		// An AI index with only the low word set stands for a squad.
 		result = vocalization_request(event_type, NONE, NONE, squad_index & k_ai_index_value_mask, NONE, NULL);
+	}
 	return result;
 }

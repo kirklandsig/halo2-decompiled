@@ -7,7 +7,8 @@
 
 struct s_new_hud_bitmap_widget;
 
-/* Requests the texture for this layout and player style. Only a pending texture returns false.
+/* Returns true if the widget needs no texture or the requested texture is available.
+   Requests the texture for this layout and player style. Only a pending texture returns false.
    Pass the local player index. The function reuses its copy for the bitmap index.
    A missing shader or image leaves the widget ready. */
 bool __fastcall new_hud_bitmap_is_ready(

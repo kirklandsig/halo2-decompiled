@@ -29,7 +29,8 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 		return true;
 
 	// A recognized name can be off. Only a missing name lets the search continue.
-	// The constant one and a failed search both bypass enabled and return result.
+	// At the final return, found selects which variable holds the answer. True selects enabled.
+	// The constant one and a failed search both set found to false so the function returns result.
 	bool found = true;
 	bool result;
 	// An empty name also means the constant one.

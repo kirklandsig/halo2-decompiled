@@ -45,8 +45,9 @@ struct s_object_carrier_list_state
 
 extern s_object_carrier_list_state *g_object_carrier_list;
 
-/* The velocity at a point of a body that moves and turns about center: linear + angular x (point - center).
-   The cross product is computed in full before result is written. result must be separate from linear. */
+/* Writes into result the velocity of a point on a body that moves and turns about center.
+   The velocity is linear + angular x (point - center). The full cross product is computed before
+   result is written. result must be separate from linear. */
 static inline void carrier_point_velocity(point3f const *center, vector3f const *linear,
 	vector3f const *angular, point3f const *point, vector3f *result)
 {

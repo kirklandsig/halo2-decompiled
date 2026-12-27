@@ -10,9 +10,9 @@
    outside it. */
 short __fastcall unit_dialogue_get_fallback_entry(short fallback_index);
 
-/* Tests an e_vocalization_object_condition from vocalization_conditions.cpp. Condition 0 accepts any
-   object and multiplies *weight by 0.8 if supplied. With object_index NONE only condition 0 passes
-   and the weight stays unchanged. */
+/* Returns true if the object meets the dialogue rule's condition from e_vocalization_object_condition
+   in vocalization_conditions.cpp. Condition 0 accepts any supplied object and multiplies *weight by 0.8
+   if weight is supplied. With object_index NONE only condition 0 passes and the weight stays unchanged. */
 bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight);
 
 #endif

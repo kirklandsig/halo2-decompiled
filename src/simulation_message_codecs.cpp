@@ -69,7 +69,8 @@ void __stdcall message_view_establishment_encode(s_bitstream *stream, long size,
 		bitstream_write_number(stream, message->id, k_long_bits);
 }
 
-// Reads how far the other machine has come. Rejects a negative ID other than NONE.
+// Reads the other machine's view state and returns true if the message is complete,
+// the state is in range and the ID is NONE or nonnegative.
 // @retail 0xb24e0
 bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size, s_simulation_view_establishment *message)
 {
@@ -141,9 +142,9 @@ bool __stdcall message_synchronous_update_decode(s_bitstream *stream, long size,
 	return false;
 }
 
-// Compares the player masks and actions of two synchronous updates, ignoring buttons.
-// For each action within tolerance before the first mismatch, it copies angles, movement,
-// trigger pressures and targeting scores from the source to the destination.
+// Returns true if the player masks match and every selected action is within tolerance.
+// The comparison ignores buttons. For each action within tolerance before the first mismatch,
+// it copies angles, movement, trigger pressures and targeting scores from the source to the destination.
 // @retail 0xb2770
 bool __stdcall message_synchronous_update_compare(long size, s_synchronous_update_message *source,
 	s_synchronous_update_message *destination)
@@ -168,8 +169,9 @@ void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size
 	}
 }
 
-// Reads the actions of a client's users and the last tick that it applied. Zero represents NONE for that tick.
-// A failed action stops decoding later players.
+// Reads the client's actions and returns true if the message is complete, all selected actions decode,
+// the sequence is nonnegative and the last tick applied is NONE or nonnegative.
+// Zero represents NONE for that tick in the packet. A failed action stops decoding later players.
 // @retail 0xb2860
 bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size, s_synchronous_actions_message *message)
 {
@@ -188,7 +190,8 @@ bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size
 	return false;
 }
 
-// Compares the local user masks and actions, ignoring the sequence, acknowledgment and sync flag.
+// Returns true if the local user masks match and every selected action is within tolerance.
+// The comparison ignores the sequence, acknowledgment and sync flag.
 // With equal masks, player_action_copy_if_close copies the compared fields from the source to
 // the destination for each action within tolerance up to the first mismatch.
 // @retail 0xb2920
@@ -216,7 +219,7 @@ void __stdcall message_synchronous_join_encode(s_bitstream *stream, long size, s
 	bitstream_write_number(stream, message->starting_update_number, k_long_bits);
 }
 
-// Reads the number of the first tick after the saved game.
+// Reads the first tick number after the saved game and returns true if the number is complete and nonnegative.
 // @retail 0xb29a0
 bool __stdcall message_synchronous_join_decode(s_bitstream *stream, long size, s_synchronous_join_message *message)
 {
@@ -287,7 +290,7 @@ void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_gam
 	game_results_update_encode(stream, &message->update);
 }
 
-// Reads a change in the results of the match.
+// Reads the view ID and sequence number and returns true if the match results update decodes successfully.
 // @retail 0xb2c80
 bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_game_results_message *message)
 {
@@ -316,7 +319,7 @@ bool __stdcall message_test_decode(s_bitstream *stream, long size, s_test_messag
 	return ok;
 }
 
-// Declared noinline to match the original's code.
+// Registers the test message. Declared noinline to match the original's code.
 __declspec(noinline) void network_message_types_register_test(c_network_message_type_table *collection);
 
 // Registers the test message.

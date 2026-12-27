@@ -229,8 +229,9 @@ void __stdcall lens_flare_capture_mask(short target, real const *bounds)
 	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 }
 
-// Sets up round ground shadows unless the bitmap request yields no texture. A missing tag skips the bind
-// but still allows setup.
+// Sets up round ground shadows and returns true when the drawing states are ready.
+// A bitmap request that yields no texture stops setup and returns false.
+// A missing tag skips the bind but still allows setup.
 // @retail 0x32ac0
 bool simple_shadow_begin(void)
 {
@@ -433,8 +434,8 @@ bool texture_build_cubemap(long edge, short format, long levels, long usage_inde
 bool texture_build_volume(long usage_index, short format, long width, long height, long depth,
 	long levels, D3DVolumeTexture **out);
 
-// Creates an empty device texture for a bitmap: flat, volume or cube. Without a device it makes none and
-// still returns true.
+// Creates an empty flat, volume or cube texture for a bitmap and returns whether creation succeeds.
+// Without a device it makes no texture and still returns true.
 // @retail 0x1d000
 bool bitmap_create_texture(byte *data)
 {
@@ -557,7 +558,9 @@ void vertex_shader_build_inputs(s_shader_cache *state, s_vertex_input_attribute 
 long g_screen_overlay_pixels;
 long g_screen_overlay_brightness;
 
-// The overlay scales each grayscale pixel by brightness_scale and clamps it to the range 0 to 255.
+// Saves the overlay bounds, pixel address and brightness for drawing at each buffer swap.
+// A zero address disables the overlay. At draw time each grayscale pixel is multiplied by
+// brightness_scale and clamped to the range 0 to 255.
 // @retail 0x13d50
 void screen_overlay_set_image(short_rectangle2d const *bounds, long pixels, long brightness_scale)
 {
@@ -680,7 +683,9 @@ PRIVATE inline D3DTexture *cached_bitmap_texture(s_bitmap_view *bitmap)
 	return texture;
 }
 
-// The bitmap routines pass priority as a bias toward smaller texture levels. The flags control read priority.
+// Returns the bitmap's cached texture or asks the texture cache for one. Returns null if none is available.
+// The bitmap routines pass priority as a bias toward smaller texture levels.
+// The flags control loading, waiting, full size and read priority.
 PRIVATE __forceinline D3DTexture *fetch_bitmap_texture(s_bitmap_view *bitmap, dword flags, real priority)
 {
 	s_bitmap_predict_view *view = (s_bitmap_predict_view *)bitmap;
@@ -1191,7 +1196,8 @@ void stipple_patterns_build(void)
 	}
 }
 
-// Sets the color and depth surfaces of the device if they differ from the current ones.
+// Sets the device's color and depth surfaces if either changes and always returns true.
+// It saves the target flag only when a surface changes.
 // @retail 0x1cd30
 bool render_target_bind_surfaces(D3DSurface *target, D3DSurface *depth, bool flag)
 {
@@ -1269,7 +1275,8 @@ bool pixel_shader_apply(D3DPIXELSHADERDEF const *program)
 	return true;
 }
 
-// The same as pixel_shader_apply, expanded where it is called.
+// Sets the device's pixel shader program and returns true.
+// This copy of pixel_shader_apply expands where it is called.
 PRIVATE inline bool apply_pixel_shader_program(D3DPIXELSHADERDEF const *program)
 {
 	D3DDevice::SetPixelShaderProgram(program);
@@ -1303,7 +1310,7 @@ void texture_stages_apply_all(void)
 	}
 }
 
-// Sets the wanted textures and draws an indexed primitive.
+// Sets the requested textures, draws an indexed primitive and always returns true.
 // @retail 0x1c8a0
 bool __stdcall geometry_draw_indexed(D3DPRIMITIVETYPE type, word const *indices, long count)
 {
@@ -1321,8 +1328,6 @@ struct s_shader_program
 	long immediate_vertex_format;  /* e_vertex_layout */
 	real unknown10;
 };
-
-enum { k_vertex_instruction_size_shift = 4 };
 
 extern s_shader_program g_render_builtin_vertex_shader_table[1];
 
@@ -1348,7 +1353,8 @@ dword const *vertex_shader_get_program(long tag, long index, long *count)
 	return result;
 }
 
-// Modes 0, 1 and 2 select the program with the same index. Mode 3 selects index + 2 if the tag has
+// Returns the vertex program index for the requested mode.
+// Modes 0, 1 and 2 return the mode number. Mode 3 returns index + 2 if the tag has
 // that program and falls back to program 0 otherwise.
 // @retail 0x1cb20
 inline long vertex_shader_get_variant(long mode, dword index, long tag)
@@ -1527,7 +1533,8 @@ dword vertex_shader_select_global(long index)
 	return vertex_shader_get_input_mask(slot->tag_index, 0);
 }
 
-// The same as vertex_shader_select_global, expanded where it is called.
+// Loads a global vertex shader and returns the mask of inputs it reads.
+// This copy of vertex_shader_select_global expands where it is called.
 PRIVATE inline dword select_global_vertex_shader(long index)
 {
 	s_tag_reference *slot = &render_globals_get()->vertex_shaders[index];
@@ -1695,7 +1702,8 @@ s_transparent_queue_item *transparent_queue_new_item(void)
 	return result;
 }
 
-/* The inline copies of transparent_queue_new_item differ in how they clear and count records.
+/* Takes the next free item from the transparent queue or returns null when the queue is full.
+   The inline copies of transparent_queue_new_item differ in how they clear and count records.
    They are written this way to match the original's code. */
 PRIVATE __forceinline s_transparent_queue_item *transparent_queue_new_item_clear_type(void)
 {
@@ -2128,8 +2136,8 @@ void __stdcall render_depth_planes_apply(real near_depth, real far_depth)
 	D3DDevice_SetDepthClipPlanes(*near_plane, *far_plane, D3DSDCP_SET_VERTEXPROGRAM_PLANES);
 }
 
-// Marks the depth layer inactive. If a depth layer mode is set, restores the frame buffer as the main target
-// and the full depth range.
+// Marks the depth layer inactive and always returns true.
+// If a depth layer mode is set, restores the frame buffer as the main target and the full depth range.
 // @retail 0x13630
 bool scene_restore_main_target(void)
 {
@@ -2725,7 +2733,8 @@ void vertex_shader_select_built_in(long index)
 	select_immediate_descriptor(g_render_builtin_vertex_shader_table[index].immediate_vertex_format);
 }
 
-// Draws and drops the transparent items from first_draw_index on, leaving earlier items in the queue.
+// Draws and removes the transparent items from first_draw_index on and always returns true.
+// Earlier items stay in the queue.
 // @retail 0x40870
 bool transparent_queue_draw_and_empty(void)
 {
@@ -2792,7 +2801,8 @@ void text_draw_glyph_quad(short const *rectangle, real x, real y, long width, lo
 
 void __stdcall light_beam_draw(void *payload);
 
-/* Both depth group functions use this inline copy of transparent_queue_new_item. */
+/* Takes the next free item from the transparent queue or returns null when the queue is full.
+   Both depth group functions use this inline copy of transparent_queue_new_item. */
 PRIVATE inline s_transparent_queue_item *transparent_queue_new_item_counted(void)
 {
 	s_transparent_queue_item *result = 0;
@@ -3101,8 +3111,9 @@ bool __stdcall bitmap_from_surface(D3DSurface *surface, byte *bitmap)
 
 D3DSurface g_render_shadow_map_color_surface;
 
-// Creates the two 64 by 64 textures that lens flare glows are drawn and blurred in, and sets up the color
-// surface that is bound along with the shadow map.
+// Creates two 64 by 64 textures for drawing and blurring lens flare glows and returns true
+// if both textures and their surfaces exist.
+// Also sets up the color surface that is bound along with the shadow map.
 // @retail 0x14850
 bool small_render_targets_create()
 {
@@ -3240,8 +3251,9 @@ enum { k_placeholder_size = 4 };
 
 extern D3DResource *g_placeholder_flat_texture, *g_placeholder_volume_texture, *g_placeholder_cube_texture;
 
-// Creates the flat, volume and cube textures that stand in for a bitmap that is not loaded: four texels per
-// side, in two colors that alternate in memory.
+// Creates flat, volume and cube textures for missing bitmaps and returns true if all three
+// creations succeed and supply textures.
+// Each texture has four texels per side and two colors that alternate in memory.
 // @retail 0x1d0e0
 bool placeholder_textures_create()
 {
@@ -3379,7 +3391,8 @@ void render_projection_set_constants(bool scaled, real const *projection, real *
 	}
 }
 
-// Gets the back buffers and the depth buffer and makes the textures that read from them.
+// Gets both back buffers and the depth buffer and returns true if all required surfaces and textures exist.
+// The textures read the back buffers as colors and the depth buffer as either colors or depths.
 // @retail 0x14600
 bool frame_buffers_create()
 {
@@ -3542,7 +3555,8 @@ void immediate_draw_resume()
 	}
 }
 
-// Reads the video settings, creates a device, shows one empty frame and releases the device.
+// Shows one empty frame and returns whether the temporary device was created.
+// Reads the video settings before creation and releases the device after the swap.
 // @retail 0x12420
 bool render_device_show_blank_frame()
 {
@@ -6423,8 +6437,9 @@ struct s_texture_stage_transform
 	struct { real x, y, z, w; } rows[2];
 };
 
-// Draws sprites at the points or at segment midpoints aligned with the projected segments. Returns false
-// if the bitmap request is pending. Filtered sprites draw only when the depth ramp changes their depth.
+// Draws a strip of sprites and returns false if the bitmap request yields no texture.
+// Point sprites use the supplied cosine and sine. Sprites at segment midpoints follow the projected
+// segments when projection succeeds. Filtered sprites draw only when the depth ramp changes their depth.
 // @retail 0x4f7e0
 bool __stdcall sprite_strip_draw(long tag, s_sprite_strip_point const *points, long count, long bitmap,
 	real cosine, real sine, bool segments, bool perspective, bool filtered)
@@ -6993,8 +7008,8 @@ PRIVATE __forceinline void interface_quad_set_render_states()
 	device_state_write_cached(D3DRS_ZBIAS, 0);
 }
 
-// Draws a quad with up to three bitmaps. Without blend constants or a first bitmap, it reapplies the last
-// pixel shader definition in g_render_pixel_shader_definition.
+// Draws a quad with up to three bitmaps. If both the blend constants and the first bitmap are absent,
+// it reapplies the last pixel shader definition in g_render_pixel_shader_definition.
 // @retail 0x52040
 void __stdcall interface_quad_draw(void const *request, void const *vertices)
 {
@@ -7711,8 +7726,8 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
 extern bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_render_glow_pass_enabled;
 extern long g_render_active_mode, g_render_mode_target;
 
-// Sets up the target and draw states for a render pass. A disabled pass still sets the stencil mode
-// but returns false.
+// Sets up a render pass and returns true when the caller should draw and call render_mode_end.
+// A disabled pass still sets the stencil mode but returns false.
 // @retail 0x44370
 bool __stdcall render_mode_begin_pass(long mode)
 {
@@ -7850,7 +7865,8 @@ long __fastcall render_device_count_vblanks(void const *vblank_data)
 
 s_device_setup_storage g_device_setup_storage = {{{0, 0, 1, 0, 3, 0, 0, 0, 1, 0, 0, 0}}};
 
-// Creates the 256 by 256 bitmap that characters are drawn into, and empties its ring of 512 entries.
+// Creates the 256 by 256 font bitmap and returns true if bitmap allocation and texture setup succeed.
+// Empties the ring of 512 character entries even on failure.
 // @retail 0x1eff0
 bool font_render_cache_initialize()
 {

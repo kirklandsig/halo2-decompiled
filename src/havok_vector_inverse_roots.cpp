@@ -4,8 +4,9 @@
 #include <math.h>
 #include <string.h>
 
-// Each of x, y and z holds a squared length. Adding single-precision epsilon keeps the reciprocal
-// square root finite even for parallel edges. The fourth component is cleared.
+// Replaces the squared lengths in x, y and z with their reciprocal square roots and clears
+// the fourth component. Each calculation adds single-precision epsilon to the squared length
+// before taking the square root. This keeps the result finite even for parallel edges.
 // @retail 0x305940
 void __cdecl havok_vector_inverse_sqrt_xyz(float *vector)
 {

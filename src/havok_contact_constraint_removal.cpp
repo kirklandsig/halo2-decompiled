@@ -22,7 +22,8 @@ struct s_havok_contact_size_reduction : s_havok_constraint_info
 	}
 };
 
-// Stores 0xff in the freed id's slot and adjusts later indices without changing their ids.
+// Removes the point identified by id and reduces the island's reservation for solver rows.
+// Stores 0xff in the freed ID's slot and adjusts later indices without changing their IDs.
 // Only the properties shift down. The point array just shrinks until the next refresh rewrites it.
 // Clearing the flag at the gap prevents a shifted point from pairing with its new predecessor.
 // @retail 0x31bc90

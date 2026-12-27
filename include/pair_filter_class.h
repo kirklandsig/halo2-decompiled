@@ -56,8 +56,9 @@ public:
 	virtual hkBool havok_mask_filter_test_ray(void const *ray, void const *body) = 0;
 };
 
-/* The reference-counted start of the filter. accepts() treats the object as the
-   c_havok_collision_group_filter it belongs to and runs its test on two keys. */
+/* The reference-counted start of the filter. accepts() returns true if the two filter keys
+   allow a collision. It treats this object as the c_havok_collision_group_filter it belongs to
+   and calls that filter's test. */
 class c_contact_rule_fallback : public c_havok_shape_collection_base
 {
 public:
@@ -113,14 +114,16 @@ public:
 	virtual hkBool havok_mask_filter_test_bodies(void const *body_a, void const *body_b);
 	virtual hkBool havok_filter_test_ray_child(void const *ray, void const *collection, long child_index);
 	virtual hkBool havok_mask_filter_test_ray(void const *ray, void const *body);
-	/* Compare the filter key of child index in other with the root key when chain->part is NONE.
-	   For a part, ask the first ancestor collection for that part's key, using zero if there is
-	   no such collection. This filter ignores other_body. */
+	/* Returns true if the shape or its part may collide with child index in other.
+	   Compares the child's filter key with the root key when chain->part is NONE.
+	   For a part, asks the first ancestor collection for that part's key, using zero if there
+	   is no such collection. This filter ignores other_body. */
 	virtual hkBool havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds,
 		s_havok_filtered_shape_chain const *chain, long other_body,
 		c_havok_filtered_collection const *other, long index);
 
-	/* Matching nonzero upper halves rule out a collision. The table decides all other cases. */
+	/* Returns true if the two filter keys allow a collision. Matching nonzero upper halves
+	   rule out a collision. The group table decides all other cases. */
 	__forceinline hkBool test(long first_key, long second_key) const
 	{
 		hkBool result;

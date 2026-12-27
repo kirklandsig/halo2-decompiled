@@ -532,8 +532,8 @@ static __forceinline void bitstream_finish_and_append(s_bitstream *channel_strea
 	output->rollback_count += STREAM_FIELD(stream_sizes, rollback_count);
 }
 
-// Writes the changes that matter most into a packet. Returns true if a candidate exceeded the remaining bit
-// budget, which still leaves room for smaller candidates. A sequence of NONE writes only the channel terminators.
+// Writes changes in priority order and returns true if a candidate's estimated size exceeds the remaining budget.
+// Smaller candidates can still fit. A sequence of NONE writes only the channel terminators.
 // reserved_bits stay free for others and client_bits is not used.
 // @retail 0x97ab0
 bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, long client_bits, long reserved_bits)
@@ -546,6 +546,8 @@ bool c_replication_packet_client::write_packet(long sequence, s_bitstream *out, 
 	bool budget_limited = false;
 
 	// Rate all three channels for the same observers before sorting them together.
+	// The casts to c_replication_entity_channel below use the common virtual methods of c_view_replicator.
+	// A child can carry events, entities or controls.
 	long observers = (long)source->collect_observers();
 	for (long i = 0; i < k_packet_channel_count; i++)
 	{

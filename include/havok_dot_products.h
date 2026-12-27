@@ -14,7 +14,8 @@ __forceinline float havok_vector_dot3(__m128 const &a, __m128 const &b)
 	return result;
 }
 
-/* The same, stored through a pointer. Some functions need this form to match the original's code. */
+/* Stores the dot product of the first three components of a and b in *result.
+   Some functions need this form to match the original's code. */
 __forceinline void havok_vector_store_dot3(float *result, __m128 const &a, __m128 const &b)
 {
 	__m128 const product = _mm_mul_ps(a, b);

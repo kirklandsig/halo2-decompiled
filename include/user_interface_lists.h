@@ -1,5 +1,6 @@
 /* The lists of the main and pause menus, campaign and multiplayer setup, profile and variant editors, and
    Xbox Live. Some screens keep their list and the settings that determine how it opens.
+   The campaign loading screen waits for the selected map and starts it.
    Start with the conventions that all lists share, above c_profile_variant_menu. Then read c_main_menu_list
    for a menu with one row per choice, or c_saved_variant_menu for a list with more choices than rows. */
 
@@ -337,7 +338,8 @@ public:
 	/* Rebuilds the pool. Edit mode adds New Variant first. */
 	void fill();
 	void fill_and_select_first();
-	/* Keeps the row position or selects the last row if the list shrank. */
+	/* Rebuilds the list and keeps the focused row's position. If that position is past the new
+	   end of the list, selects the last row. */
 	void fill_and_keep_focus();
 	/* Focuses the saved choice if it still appears. */
 	void select_last_variant();
@@ -643,7 +645,8 @@ public:
 	c_player_color_screen(long channel, long window_slot, word user_flags);
 	virtual void update_tree();
 
-	/* The first profile color must be in range before the list selects the color being edited. */
+	/* Selects the profile's current color for the slot being edited. The range check always
+	   tests the first profile color, even when the screen edits another slot. */
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
 
@@ -750,7 +753,8 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	/* Squad play returns to the lobby. Solo play opens the loading screen. */
+	/* Sets the campaign difficulty and cancels any request to resume a saved game.
+	   Squad play returns to the lobby. Solo play opens the loading screen. */
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_game_difficulty_count];
@@ -821,7 +825,7 @@ public:
 
 	c_game_engine_variant_category_list(word user_flags);
 
-	/* In squad setup, focuses the game type of the last variant chosen. */
+	/* Focuses the game type of the last variant chosen when the list opens for squad setup. */
 	virtual void initialize();
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
@@ -898,7 +902,8 @@ public:
 	/* Clears the confirmation dialog's reference to this list. */
 	~c_xbox_live_message_list();
 
-	/* B requests a return and X replays voice mail. Passes other events to the widget. */
+	/* Returns true if the list or the base widget handles the event. B requests a return
+	   when the screen is present. X replays voice mail. The widget handles remaining events. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
@@ -919,7 +924,8 @@ class c_level_select_screen : public c_screen_with_menu
 {
 public:
 	c_level_select_screen(long channel, long window_slot, word user_flags, bool is_for_squad);
-	/* Solo play uses this three-argument constructor inline in the campaign loader. */
+	/* Creates the level selector for solo play. The campaign loader uses this
+	   three-argument constructor inline. */
 	__forceinline c_level_select_screen(long channel, long window_slot, word user_flags);
 
 	/* Updates the picture and description as the focus moves. */
@@ -961,7 +967,8 @@ public:
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *widget, long unused);
 
-	/* Closes the menu even if *item is NONE or the action fails. */
+	/* Starts the selected edit, rename or delete operation on the profile or game variant.
+	   The menu closes even if *item is NONE or the action fails. */
 	void handle_item(s_controller_reference **controller, long *item);
 
 	long mode;  /* e_actions_screen_mode */
@@ -975,7 +982,8 @@ class c_actions_screen : public c_screen_with_menu
 public:
 	c_actions_screen(long channel, long window_slot, word user_flags);
 
-	/* B and Back cancel the edit before normal screen navigation. */
+	/* Returns true if the base screen handles the event. B and Back cancel the edit
+	   before the screen handles navigation. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();

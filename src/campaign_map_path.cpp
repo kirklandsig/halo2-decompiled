@@ -12,7 +12,9 @@
 char *campaign_get_next_map_path()
 {
 	char *result = NULL;
-	// The campaign test and both filename lookups use the same game options pointer to match the original's code.
+	// The game options start at s_current_game::game_type. The campaign ID, map ID and path
+	// are the same fields in both records. The campaign test and both filename lookups
+	// use the same game options pointer to match the original's code.
 	s_game_options *map = (s_game_options *)&g_current_game->game_type;
 	if (map && map->game_type == _game_state_campaign)
 	{

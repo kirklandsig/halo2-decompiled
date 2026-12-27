@@ -99,7 +99,8 @@ static inline s_physical_block *physical_block_get(long index)
 	return &((s_physical_block *)physical_object_get()->blocks->data)[index & k_record_pool_index_mask];
 }
 
-// The cache rounds reads up to a multiple of 512 bytes and returns false if it cannot reserve space.
+// Reserves space for a block and returns true after queuing its read. Returns false if there
+// is no space. The read size rounds up to a multiple of 512 bytes.
 // Urgent reads and reads that the caller waits for can evict blocks unused for at least 2 frames.
 // Other reads can only evict blocks unused for at least 6 frames.
 // @retail 0x12e3a0
@@ -321,7 +322,7 @@ long g_geometry_cache_last_recovery_time;
 void __stdcall geometry_cache_block_on_freed(long block_index);
 bool __stdcall geometry_cache_block_busy(long block_index);
 
-// The allocator chooses pages without consulting the per-block state callback.
+// Returns zero for every block. The allocator chooses pages without consulting this callback.
 static byte __stdcall geometry_cache_block_state(long block_index)
 {
 	return 0;
@@ -396,7 +397,8 @@ void geometry_cache_dispose_from_old_map(void)
 	}
 }
 
-// Only unfinished reads count toward the prediction limit. Requests still on the list do not.
+// Returns the number of unfinished block reads, or zero when the request list is closed.
+// This count goes toward the prediction limit. Requests still on the list do not count.
 // @retail 0x12dba0
 long geometry_cache_count_loading_blocks(void)
 {
@@ -421,9 +423,10 @@ long geometry_cache_count_loading_blocks(void)
 	return count;
 }
 
-/* The cache skips predictions when the task counter exceeds 25. It starts with the number of
-   unfinished reads and stops at 5. Each request it tries leaves the list and counts even if
-   the block is already loaded or the optional load fails. */
+/* Takes predicted blocks off the request list and tries to load them as optional reads.
+   Skips predictions when the task counter exceeds 25. The count starts with the number
+   of unfinished reads and stops at 5. Each attempt counts and removes the request even
+   if the block is already loaded or the optional load fails. */
 // @retail 0x12dc10
 void geometry_cache_load_predicted_blocks(void)
 {
@@ -591,9 +594,9 @@ static inline u_fixup_address geometry_cache_fixups(s_cache_block const *entry)
 	return entry->fixups;
 }
 
-// Before unlinking, the cache waits for the read and checks graphics work only for linked blocks
-// under 5 frames old. A block used this frame must first be dated one frame earlier or the busy
-// check will never clear.
+// Unlinks the block from its tag and releases the cache entry. First waits for the read
+// and checks graphics work only for linked blocks under 5 frames old. A block used this
+// frame must first be dated one frame earlier or the busy check will never clear.
 // @retail 0x12e290
 void __stdcall geometry_cache_block_on_freed(long block_index)
 {
@@ -671,8 +674,8 @@ void geometry_cache_recover_from_failed_loads(void)
 	}
 }
 
-/* Each frame advances the cache clock and resets allocation limits before predicted reads and
-   recovery from failed loads. */
+/* Updates the geometry cache for one frame. Advances the cache clock and resets allocation
+   limits, then tries predicted reads and recovery from failed loads. */
 // @retail 0x12dd80
 void geometry_cache_update(void)
 {

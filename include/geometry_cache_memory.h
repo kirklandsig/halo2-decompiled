@@ -16,10 +16,12 @@ struct s_page_cache_allocator;
 extern s_page_cache_allocator *g_geometry_cache_physical_memory;
 extern dword g_geometry_cache_memory;  /* Base address of the pages, zero after disposal. */
 
-/* If the cache exists, reserves 6.5 MiB for solo campaign stages or 7 MiB for other stages, including co-op. */
+/* Reserves memory for the geometry cache if its allocator exists. Solo campaign stages
+   get 6.5 MiB. Other stages, including co-op, get 7 MiB. */
 void __stdcall geometry_cache_memory_initialize(long stage);
 
-/* Setting the page count to zero frees all blocks before the game releases the stage memory. */
+/* Frees all cached blocks and clears the cache's base address. Setting the page count
+   to zero frees the blocks before the game releases the stage memory. */
 void __fastcall geometry_cache_memory_dispose(void);
 
 #endif

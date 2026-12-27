@@ -125,8 +125,8 @@ vector3f *vector3f_get_any_perpendicular(
 	return out;
 }
 
-// For a unit forward vector, returns the perpendicular closest to world up. If the horizontal component
-// has length below 0.0001, uses world forward crossed with the input instead.
+// Writes the perpendicular closest to world up into out and returns out. The forward vector must have unit length.
+// If its horizontal component has length below 0.0001, uses world forward crossed with the input instead.
 // @retail 0x11d090
 vector3f *vector3f_get_up_for_forward(
 	vector3f const *forward,

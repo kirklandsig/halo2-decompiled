@@ -235,8 +235,9 @@ long contrail_create_for_attachment(long object_index, short attachment_index, l
 	return contrail_index;
 }
 
-// During a tick, an emitting contrail requests at least one point per marker, skipping markers that
-// coincide with their newest point. Detaching stops emission and leaves the existing points to age.
+// Updates a contrail at its attachment for dt seconds and records that time for the frame update.
+// An emitting contrail requests at least one point per marker. It skips markers that coincide
+// with their newest point. Detaching stops emission and leaves the existing points to age.
 // @retail 0x17bbd0
 void contrail_update(long contrail_index, bool detach, real dt)
 {
@@ -258,7 +259,8 @@ void contrail_update(long contrail_index, bool detach, real dt)
 
 /* Advances all contrails for one frame, emitting, aging and moving points and animating the ribbons.
    Emission uses the full frame time even if contrail_update already advanced the countdown.
-   A change in emission adds a zero-scale point. Detached contrails disappear when their last point expires. */
+   When the object's function switches emission on or off, the ribbon gets a zero-scale point.
+   Detaching adds no such point. Detached contrails disappear when their last point expires. */
 // @retail 0x17bc40
 void contrails_advance_frame(real dt)
 {
@@ -357,6 +359,7 @@ void contrails_advance_frame(real dt)
 	}
 }
 
+// Draws a random value from a range whose start and width can scale independently.
 // Keep each random draw out of line for the original compiler.
 __declspec(noinline) real contrail_random_value_scaled(dword flags, real scale, real lower, real upper, long bit);
 
@@ -548,8 +551,10 @@ void contrail_emit_at_markers(long contrail_index, short count, bool force_emiss
 	}
 }
 
-// Advances point states and applies physics to live points after their first update. The oldest expired
-// point stays until its newer neighbor also expires. A lone expired point is freed immediately.
+// Advances point states and removes expired points from the tail of each ribbon.
+// A new point enters its first state on its first update. Physics moves live points on later updates.
+// The oldest expired point stays until its newer neighbor also expires.
+// A lone expired point is freed immediately.
 // @retail 0x17c540
 void __stdcall contrail_age_and_move_points(long contrail_index, real dt)
 {

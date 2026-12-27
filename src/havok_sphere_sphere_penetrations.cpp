@@ -32,7 +32,8 @@ __forceinline bool havok_spheres_overlap(s_havok_sphere_contact_body const *a, s
 	return distance_squared < radius * radius;
 }
 
-// The overlap query of a pair that has an agent.
+// Reports the pair to the collector if the agent finds that the spheres overlap.
+// Spheres that just touch do not count.
 // @retail 0x2efc80
 void c_havok_sphere_pair_agent::get_penetrations(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, void const *input, c_havok_sphere_overlap_collector *collector)
 {
@@ -44,7 +45,8 @@ void c_havok_sphere_pair_agent::get_penetrations(s_havok_sphere_contact_body con
 	havok_timer_try_append("Et");
 }
 
-// The same query for a pair without an agent.
+// Reports two overlapping spheres to the collector without using an agent.
+// Spheres that just touch do not count.
 // @retail 0x2efd50
 void __cdecl havok_sphere_sphere_penetrations(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, void const *input, c_havok_sphere_overlap_collector *collector)
 {

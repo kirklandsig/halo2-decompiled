@@ -992,7 +992,7 @@ void __stdcall window_manager_set_target_player(s_target_player_selection *reque
 	}
 }
 
-/* Shuts the user interface down with the game's other systems (game_engine_shared_rules.cpp). */
+/* Shuts the user interface down with the game's other systems (game_subsystem_callbacks.cpp). */
 // @retail 0x14783f
 void window_manager_dispose(void)
 {
@@ -1053,8 +1053,9 @@ void dialog_show_profile_storage_error(long error, short controller_flags)
 	}
 }
 
-/* Gives the edited profile the first free save name and opens the keyboard on it. If all names are taken it
-   shows the storage error, for which the original passes the controller's index as the controller mask. */
+/* Returns true if it finds a free save name, gives it to the edited profile and opens the keyboard.
+   Otherwise it returns false and asks for a storage error dialog. If all names are taken, the dialog
+   reports the file limit. The original passes the controller's index as the controller mask. */
 // @retail 0x148c3e
 bool profile_edit_prompt_new_name(long controller, long keyboard_type)
 {
@@ -1227,7 +1228,8 @@ bool __stdcall window_manager_is_controller_required(long controller)
 	{
 		c_window_channel *window;
 
-		// Only a mask of NONE requires no controller. k_all_controllers_mask requires all four.
+		// A mask of NONE requires no controller. Other masks require each controller whose bit is set.
+// k_all_controllers_mask requires all four.
 		if (index == k_window_channel_shared_window &&
 			window_channel_can_accept_input(window = &g_window_manager.priority_dialog_window))
 		{
@@ -1269,8 +1271,9 @@ bool __stdcall window_manager_is_controller_required(long controller)
 	return result;
 }
 
-/* Tells whether the menus hold this controller's input, even while a screen opens or closes. Searches the same windows
-   as window_manager_can_accept_input but stops at the first with a current or queued screen. */
+/* Tells whether the menus hold this controller's input, even while a screen opens or closes.
+   Checks the first window with a current or queued screen in the controller's own slot.
+   If that window does not capture the input, or there is no such window, checks the shared slot the same way. */
 // @retail 0x148fff standard
 bool __stdcall window_manager_is_input_captured(long controller_index)
 {
@@ -1357,8 +1360,9 @@ short player_slot_count_active(void);
 extern dword g_window_manager_time_ms;
 #endif
 
-/* Sends input to the first shared window with a screen, then to the controller's own one. A window not ready
-   for input counts it as handled. Unhandled input, or all input while a movie plays, goes to the game mode. */
+/* Sends input to the first shared window with a current or queued screen. If the event is still unhandled,
+   the first such window in the controller's own slot gets it. A window that is not ready for input counts
+   it as handled. Unhandled input, or all input while a movie plays, goes to the game mode. */
 // @retail 0x147dbe
 void window_manager_dispatch_controller_event(s_controller_event *event)
 {
@@ -1640,8 +1644,8 @@ void __stdcall saved_game_delete_and_reindex(long index)
 struct s_main_menu_music;
 
 // Updates the menus once a frame. Advances the UI clock in milliseconds from elapsed seconds, frees the screens queued
-// for removal, then updates the windows. Restores the initial menu if needed, resumes a paused game when all windows
-// are empty and starts the attract movie when it is due.
+// for removal, then updates the windows. Restores the initial menu if needed and resumes a paused game when all windows
+// are empty. Starts the attract movie when the main menu or Press Start sits idle long enough.
 // @retail 0x1479c3
 void __stdcall window_manager_update(real elapsed)
 {

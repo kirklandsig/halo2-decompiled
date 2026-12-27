@@ -6,6 +6,7 @@
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
+// Tests each sphere for overlap with the other body and reports pairs in the caller's order.
 // The flip collector forwards each pair but does not copy back the caller's stop flag.
 // @retail 0x2e8880
 void __cdecl havok_multisphere_query_penetrations_swapped(s_havok_child_query_body const *other_body,
@@ -23,8 +24,9 @@ void __cdecl havok_multisphere_query_closest_points_swapped(s_havok_child_query_
 	havok_multisphere_query_closest_points(multisphere_body, other_body, input, &flipped);
 }
 
-// The multisphere moves along the opposite path. The hit collector adds the original displacement
-// times the hit fraction. The optional collector for initial contacts uses signed separation instead.
+// Casts the other body against the multisphere by moving the multisphere along the reverse path.
+// The hit collector adds the original displacement times the hit fraction to the hit position.
+// The optional collector for initial contacts uses signed separation instead of the hit fraction.
 // @retail 0x2e8940
 void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_body const *other_body,
 	s_havok_transform_agent_side const *multisphere_body, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)

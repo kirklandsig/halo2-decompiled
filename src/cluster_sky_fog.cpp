@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Selects a sky for a cluster and blends its fog layers for the current view direction. */
+/* Selects a sky for a cluster and blends its fog layers for the current view direction.
+   Start at cluster_choose_fog_sky for the choice of sky and sky_get_fog_for_direction for the blend. */
 
 #include "map_tags_and_load_progress.h"
 #include "base_definitions.h"
@@ -148,7 +149,7 @@ __forceinline void fog_accumulate(s_fog_accumulator *out, color3f const *color, 
 	out->remaining *= 1.0f - weight;
 }
 
-// The third base layer supplies color and intensity with fixed distance values.
+// Adds the third base layer's color and intensity with fixed start and end distances of 0 and 1.
 __forceinline void fog_accumulate_colored(s_fog_accumulator *out, s_fog_base_layer const *layer, real weight)
 {
 	fog_accumulate(out, &layer->color, layer->intensity, 0.0f, 1.0f, weight);
@@ -165,7 +166,7 @@ __forceinline void fog_accumulate_sample(s_fog_accumulator *out, s_fog_direction
 }
 
 // Blend directional samples with the sky's three base fogs. The caller divides
-// the sums for each layer by its total weight.
+// each layer's sums by its total weight when that weight is positive.
 // @retail 0x131030
 void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
 	s_fog_accumulator *first, s_fog_accumulator *second, s_fog_accumulator *third)

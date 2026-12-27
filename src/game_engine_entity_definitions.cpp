@@ -481,8 +481,9 @@ void c_ctf_globals_entity_definition::describe_update(long request, dword *pendi
 	string_format_bounded(buffer, size, "ctf update: %s relevance=%5.3f: period=%d", flags_string, relevance, period_ms);
 }
 
-// Writes the shared fields and then the parts of this game type, for whose flags 6 more bits stay reserved.
-// The defending team and planters are sent plus one, so that -1 becomes 0. written_flags gains the parts that fit.
+// Writes the shared and objective fields and returns true if all presence bits fit alongside reserved_bits.
+// The shared writer reserves six more bits for the objective fields. written_flags gains the fields that fit,
+// which can be none. Adding one to the defending team and planter slots encodes -1 as zero.
 // @retail 0x999f0
 bool c_ctf_globals_entity_definition::write_update(long is_creation, long requested_flags,
 	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -553,7 +554,9 @@ bool c_ctf_globals_entity_definition::write_update(long is_creation, long reques
 	return result;
 }
 
-// Reads an update. A defending team above 7 makes it invalid; the test of the swap timer always passes.
+// Reads a Capture the Flag or Assault update and returns true if it contains at least one field
+// and passes validation. Invalid shared team data or a defending team above 7 fails validation.
+// The swap timer test always passes.
 // @retail 0x99e10
 bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
@@ -694,8 +697,8 @@ void c_king_globals_entity_definition::estimate_update_bits(long entity, dword *
 	*bits = result;
 }
 
-// Writes the shared fields, then the requested hill and player data that fit. Hill zero on the
-// stream means there is no hill.
+// Writes the shared and hill fields and returns true if all presence bits fit alongside reserved_bits.
+// Only requested fields that fit are sent. Zero on the stream means there is no hill.
 // @retail 0x9a3a0
 bool c_king_globals_entity_definition::write_update(long is_creation, long requested_flags,
 	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -801,8 +804,9 @@ void c_territories_globals_entity_definition::estimate_update_bits(long entity, 
 	*bits = result;
 }
 
-// Sends all eight holders together but each player's territory and progress separately. Zero on the
-// stream means no holder or no territory.
+// Writes the shared and territory fields and returns true if all presence bits fit alongside reserved_bits.
+// The eight holders travel together. Each player's territory and progress travel separately.
+// Zero on the stream means no holder or no territory.
 // @retail 0x9a6e0
 bool c_territories_globals_entity_definition::write_update(long is_creation, long requested_flags,
 	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -920,8 +924,8 @@ void c_juggernaut_globals_entity_definition::estimate_update_bits(long entity, d
 	*bits = result;
 }
 
-// Writes the requested shared settings and set of juggernauts that fit in the update.
-// One bit after the shared fields tells whether the 16 player bits follow.
+// Writes the shared settings and juggernauts and returns true if all presence bits fit alongside reserved_bits.
+// Only requested fields that fit are sent. One bit after the shared fields tells whether the 16 player bits follow.
 // @retail 0x9aad0
 bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long requested_flags,
 	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -947,7 +951,8 @@ bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long
 	return result;
 }
 
-// Reads the set of juggernauts if present. A valid update may contain only shared fields.
+// Reads a Juggernaut update and returns true if at least one field arrives and the shared team data is valid.
+// The set of juggernauts is optional. A valid update may contain only shared fields.
 // @retail 0x9ac00
 bool c_juggernaut_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
@@ -1067,7 +1072,8 @@ bool c_game_engine_statborg_entity_definition::initialize_state(long creation_si
 	return true;
 }
 
-// Copies the requested player and team score rows into the update and leaves only changed rows in the mask.
+// Copies the requested player and team score rows into the update and always returns true.
+// Only changed rows remain in the mask, which can be empty.
 // @retail 0x9bb70
 bool c_game_engine_statborg_entity_definition::collect_state_changes(s_entity_slot *entity, long flags_address,
 	long state_size, void *state)
@@ -1087,7 +1093,7 @@ void c_game_engine_statborg_entity_definition::on_identifier_changed(s_entity_sl
 	}
 }
 
-// Replace the previous score entity when a new one arrives.
+// Registers the new score entity's identifier in place of the previous one and always returns true.
 // @retail 0x9ba90
 bool c_game_engine_statborg_entity_definition::create_in_game(s_entity_slot *entity, long creation_size, long creation,
 	long flags, long state_size, long state)
@@ -1102,7 +1108,8 @@ bool c_game_engine_statborg_entity_definition::create_in_game(s_entity_slot *ent
 	return true;
 }
 
-// Apply each score row and report each new local betrayal or betrayal assist.
+// Applies the selected score rows and returns true when the statistics update succeeds.
+// Reports each new local betrayal or betrayal assist.
 // @retail 0x9bbb0
 bool c_game_engine_statborg_entity_definition::apply_update(s_entity_slot *entity, long flags,
 	long state_size, void *state)
@@ -1136,8 +1143,8 @@ static inline void stream_write_signed(s_bitstream *stream, long value, long bit
 	bitstream_write_number(stream, value & ((1 << bit_count) - 1), bit_count);
 }
 
-// Writes the requested rows, nine values of 16 bits each, as far as they fit.
-// Success need not mean any row fit.
+// Writes the requested score rows that fit and returns true if all row presence bits fit alongside reserved_bits.
+// Each row has nine 16-bit values. The function can succeed without writing any row.
 // @retail 0x9bbf0
 bool c_game_engine_statborg_entity_definition::write_update(long is_creation, long requested_flags,
 	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -1238,8 +1245,8 @@ bool c_game_engine_entity_definition::initialize_state(long creation_size, long 
 	return peer_dispatch_done;
 }
 
-// Copies the requested fields of the match into the update. The engine replaces the request mask
-// with the flags of the fields that changed.
+// Collects the requested match changes and returns true if this definition belongs to the active game mode.
+// The engine replaces the request mask with the flags of the fields that changed. The mask can be empty.
 // @retail 0xa4650
 bool c_game_engine_entity_definition::collect_state_changes(s_entity_slot *entity, long flags_address,
 	long state_size, void *state)
@@ -1276,7 +1283,7 @@ void c_game_engine_entity_definition::on_identifier_changed(s_entity_slot *entit
 	}
 }
 
-// Apply received fields only while this game mode is active.
+// Applies the received fields and returns true if this game mode is active and accepts the update.
 // @retail 0xa4730
 bool c_game_engine_entity_definition::apply_update(s_entity_slot *entity, long flags,
 	long state_size, void *state)
@@ -1322,8 +1329,8 @@ void c_game_engine_entity_definition::describe_creation(s_creation_request *requ
 	string_format_bounded(buffer, size, "game engine global creation: relevance=%5.3f", relevance);
 }
 
-// Registers the received entity for the match and applies any initial fields that came with it.
-// The type stored in the entity must be the one the active game mode uses.
+// Registers the received match entity and returns true if its type matches the active game mode.
+// After registration it applies any initial fields. The result of that step does not affect the return value.
 // @retail 0xa4880
 bool c_game_engine_entity_definition::create_in_game(s_entity_slot *entity, long creation_size, long creation,
 	long flags, long state_size, long state)

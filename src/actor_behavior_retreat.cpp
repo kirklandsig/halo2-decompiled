@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* In retreat (type 0x3a), the actor seeks firing positions away from its threat until it reaches safety
-   or the search fails. The start is in actor_behavior_retreat_start.cpp, the movement step in
-   actor_retreat_movement.cpp and the control update in actor_behavior.cpp. */
+   or the search fails. Start at g_actor_behavior_retreat for the callbacks. The movement step in
+   actor_retreat_movement.cpp calls the position tests and search below. The start is in
+   actor_behavior_retreat_start.cpp and the control update in actor_behavior.cpp. */
 
 #include "base_definitions.h"
 #include "unit_record.h"
@@ -87,8 +88,9 @@ s_slot_action_handler g_actor_behavior_retreat =
 };
 static c_slot_mask_initializer actor_retreat_initialize_mask(g_actor_behavior_retreat.head.mask, g_actor_behavior_retreat_mask);
 
-// Finishing the route to the claimed position counts as arrival if the position still exists.
-// Inside the radius, keep moving if the threat is even partly visible.
+// Returns true if the actor finishes its route to a claimed position that still exists.
+// The actor also counts as having arrived inside its arrival radius unless it can see
+// all or part of the threat.
 // @retail 0x1b02a0
 bool actor_has_reached_retreat_position(long actor_index)
 {
@@ -139,8 +141,9 @@ done:
 	return result;
 }
 
-// Search away from the current threat or the last actor remembered as a threat.
-// Forced retreats may reuse flagged positions or fall back to a random choice.
+// Find and claim a position away from the current threat or the last actor remembered as a threat.
+// During a forced retreat the search can consider positions that break a rule after trying
+// the others. It can also fall back to a random choice.
 // @retail 0x1b0540
 void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 {
@@ -225,7 +228,7 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 	}
 }
 
-// Reject the destination only for a clear view of a noticed threat.
+// Returns true only if the destination gives a clear view of a noticed threat.
 // Partial sight can delay arrival, but it does not disqualify a destination here.
 // @retail 0x1b0400
 bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *route)

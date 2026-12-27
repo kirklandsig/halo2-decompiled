@@ -15,6 +15,14 @@ enum
 	k_scoreboard_title_capacity = 80
 };
 
+/* The first character of a cell with a player's icon chooses the icon. */
+enum
+{
+	_score_icon_player = 0,
+	_score_icon_dead = 1,
+	_score_icon_none = 2
+};
+
 /* A cell of the scoreboard. Each row has one per column. The four kinds differ only in how many characters they hold.
    initialize marks the cell valid and copies at most copy_limit - 1 characters. The limit runs from 1 through the
    cell's capacity, including the terminator.
@@ -54,7 +62,7 @@ extern color4f *g_color_argb_red;
 extern color4f *g_color_argb_green;
 
 /* Draws a player's icon in the colors of icon_player_index and with the opacity of the cell's text. The first
-   character is an icon code, 0 for a player and 1 for a death. Other codes draw nothing. */
+   character chooses the icon, _score_icon_player or _score_icon_dead. Other values draw nothing. */
 void __fastcall score_row_draw_icon(s_scoreboard_value_cell const *cell);
 
 /* Draws the quality of a connection as a stack of 1 to 6 bars, the number in the cell's first character. One bar is

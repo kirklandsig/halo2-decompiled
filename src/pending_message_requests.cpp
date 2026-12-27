@@ -68,8 +68,9 @@ done:
 	return result;
 }
 
-/* Reports progress from 0 to 1, with 0 while the message waits in the queue. Returns false if the
-   request has no pending message or the task cannot report progress. */
+/* Returns true if the message is queued or its task can report progress. Writes the fraction
+   transferred from 0 to 1, with 0 while queued. Returns false and writes 0 if the task cannot
+   report progress. Returns false and leaves progress untouched if the request has no message. */
 // @retail 0x80f30
 bool pending_message_request_get_progress(s_pending_request *request, real *progress)
 {
@@ -86,9 +87,9 @@ bool pending_message_request_get_progress(s_pending_request *request, real *prog
 	return result;
 }
 
-/* Queues a download of the request's file for the given controller and owner. Returns false when busy.
-   An idle request with a storage kind and nondefault data succeeds without a download.
-   A download needs room in both the message table and the receiving queue. */
+/* Returns true if the request already has usable data or queues a download for the given controller
+   and owner. A busy request returns false. An idle request can skip the download if it has a storage
+   kind and nondefault data. A download needs room in both the message table and the receiving queue. */
 // @retail 0x80f70
 bool pending_message_request_receive(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -118,8 +119,9 @@ bool pending_message_request_receive(s_pending_request *request, long controller
 	return result;
 }
 
-/* Queues an upload of the request's file, replacing the first four bytes of a fixed buffer with the checksum.
-   Returns false when busy. An upload needs room in both the message table and the sending queue. */
+/* Returns true if it queues an upload of the request's file. For a fixed buffer it replaces the first
+   four bytes with the checksum. Returns false when busy. An upload needs room in both the message
+   table and the sending queue. */
 // @retail 0x80ff0
 bool pending_message_request_send(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -244,7 +246,8 @@ retry:
 	}
 }
 
-// When the cache reclaims the memory, cancels the message and returns the request's block. Cancellation can queue a retry.
+// Cancels any pending transfer and returns the request's block to the texture cache.
+// The cache calls this function to reclaim the memory. Cancellation can queue a retry.
 // @retail 0x812d0
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_request *request)
 {

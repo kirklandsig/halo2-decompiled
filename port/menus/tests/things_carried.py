@@ -322,7 +322,7 @@ def a_bomb_is_armed_and_let_fall_by_its_settings():
     found, got = field.play(lambda probe, n: arm_bomb(probe, n, "gone off"), 1)
     assert found == [], got
     assert [FIELDS[n] for n in (0x61, 0x5c, 0x3d)] == [("bit", 0xf0, 5), ("bit", 0xf0, 2), ("long", 0xf4)]
-    charge = re.search(r"else if \(!\(ctf_options\(\)->objective_flags\.flags & %d\)\)\s*(\w+->\w+)\[slot\] = -1;" %
+    charge = re.search(r"else if \(!\(ctf_options\(\)->engine_flags\.flags & %d\)\)\s*(\w+->\w+)\[slot\] = -1;" %
                        (1 << FIELDS[0x61][2]), source_in_numbers(CARRYING))
     assert charge and place_read(CARRYING, charge.group(1), "s_slot_table") == CHARGE_AT
 

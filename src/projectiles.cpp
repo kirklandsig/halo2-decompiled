@@ -331,7 +331,8 @@ real projectile_get_flight_duration(long definition_index, real distance)
 	return 0.0f;
 }
 
-// Detaches the projectile and marks both timers complete when the parent is destroyed.
+// Detaches the projectile, completes both timers and returns true to stop the destruction
+// notice from reaching the projectile's children.
 // @retail 0xfd3c0
 bool __stdcall projectile_on_parent_destroyed(long projectile_index)
 {
@@ -524,8 +525,9 @@ void projectile_apply_initial_drift(long projectile_index)
 	}
 }
 
-/* The projectile type's update in each tick. A projectile on a moving platform is carried along with it
-   first, and the velocity gained from that is added after the flight. */
+/* Advances the projectile's flight for one tick and returns true to keep the object awake.
+   A moving platform carries the projectile first. The update adds the velocity gained from
+   the platform after the flight. */
 // @retail 0xf8de0
 bool __stdcall projectile_on_simulation_tick(long projectile_index)
 {
@@ -915,11 +917,14 @@ void projectile_attach_at_impact(long projectile_index, long object_index, short
 	simulation_event_send_projectile_attached(projectile_index, object_index, point, node_index, location);
 }
 
-/* Finds the launch direction for a shot under gravity to hit the target, by the longer flight if high_arc is
-   set and the shorter otherwise. If no arc works at the chosen speed, returns false with the minimum-speed
-   arc. Only direction is required among the outputs. Without positive gravity or for a target directly
-   below, straight aim leaves minimum_speed and both speed components untouched. Near the minimum speed,
-   rounding in the products can change the sign of the discriminant and trigger the fallback. */
+/* Finds a launch direction and returns true for a valid arc at the chosen speed or for straight aim.
+   Uses the longer flight if high_arc is set and the shorter otherwise. If no arc works at the
+   chosen speed, returns false with the minimum-speed arc. If the launch velocity cannot be
+   normalized, returns false and points at the target or straight up.
+   Only direction is required among the outputs. Without positive gravity or when horizontal
+   distance and height above the origin are both at most 0.0001, straight aim leaves minimum_speed
+   and both speed components untouched. Near the minimum speed, rounding in the products can
+   change the sign of the discriminant and trigger the fallback. */
 // @retail 0xfa1a0
 bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f const *origin, point3f const *target,
 	real *minimum_speed, real const *time_scale, real const *forced_speed, bool high_arc, vector3f *direction,
@@ -1047,9 +1052,11 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 	return projectile_aim_straight(speed, origin, target, direction, distance, speed_out, time_out);
 }
 
-/* Finds a straight or ballistic trajectory to the target. The ballistic solver can change the launch speed.
-   The linear output is false when the ballistic solver is called, even if it falls back to straight aim.
-   Straight aim leaves minimum_speed untouched. */
+/* Finds a launch direction and returns true for straight aim or a successful ballistic solution.
+   The ballistic solver can change the launch speed. It returns false with a fallback direction
+   if the chosen arc fails or the launch velocity cannot be normalized.
+   The linear output is false when the ballistic solver is called, even if it falls back to
+   straight aim. Straight aim leaves minimum_speed untouched. */
 // @retail 0xfa6a0
 bool projectile_solve_launch_trajectory(long definition_index, real const *speed_override, point3f const *origin,
 	point3f const *target,
@@ -1362,7 +1369,7 @@ PRIVATE __forceinline real projectile_random_range(real lower, real upper)
 	return (upper - lower) * random + lower;
 }
 
-/* The outermost parent of an object, the object itself if it has none, or NONE for NONE. */
+/* Returns the outermost parent of an object, the object itself if it has no parent, or NONE for NONE. */
 PRIVATE inline long projectile_object_root(long object_index)
 {
 	long root = NONE;
@@ -1375,7 +1382,8 @@ PRIVATE inline long projectile_object_root(long object_index)
 	return root;
 }
 
-// Initializes the projectile's target, timers, contrail slot, velocity, spin and underwater state.
+// Initializes the projectile and always returns true to let object creation continue.
+// Sets the target, timers, contrail slot, velocity, spin and underwater state.
 // Adds the launch speed along the forward axis to the velocity inherited from the shooter.
 // @retail 0xf8200
 bool __stdcall projectile_initialize(long projectile_index, byte const *placement, long unused)
@@ -1528,7 +1536,8 @@ static __forceinline void projectile_aim_direction_from_angles(vector3f *out, s_
 	out->k = (real)sin(angles->pitch);
 }
 
-// Guidance evaluates the value once. PIN can evaluate its argument up to three times.
+// Clamps the value to the given range. Guidance evaluates the value once.
+// PIN can evaluate its argument up to three times.
 static inline real projectile_pin_real(real value, real minimum, real maximum)
 {
 	return value < minimum ? minimum : (value > maximum ? maximum : value);
@@ -1613,7 +1622,8 @@ void projectile_compute_guidance_point(long projectile_index, point3f *aim_point
 		else
 			radius = 0.0f;
 
-		// Offset the two curves by the projectile salt so shots fired together can wander apart.
+		// Offset the two curves so shots fired together can wander apart. The salt in the
+		// upper 16 bits of the projectile index distinguishes successive uses of a pool slot.
 		long ticks = g_game_time_globals->game_time;
 		real pitch_time = (real)((ticks + (projectile_index >> (long)k_record_pool_salt_shift) * k_pitch_phase_ticks) &
 			k_wander_tick_mask) * g_game_time_globals->seconds_per_tick;
@@ -1946,14 +1956,15 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_collision_test_result const *collision,
 	point3f *end_point, vector3f *bounce_velocity, long collision_count);
 
-/* Whether the projectile is armed, so that a pending detonation can go ahead at the end of a tick. An arming step
-   of zero arms it at once. */
+/* Returns true when the projectile is armed and a pending detonation can go ahead at the
+   end of the tick. An arming step of zero arms it at once. */
 PRIVATE inline bool projectile_armed(s_projectile const *projectile)
 {
 	return projectile->arming_step == 0.0f || !(1.0f > projectile->arming_fraction);
 }
 
-/* Whether an object is a network client's copy of an object of the host. */
+/* Returns true when this machine is a distributed client and the object has a simulation
+   index identifying it as a copy of the host's object. */
 PRIVATE inline bool projectile_is_replicated_on_client(long object_index)
 {
 	bool result = false;
@@ -2316,7 +2327,8 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 #define COLLIDED_OBJECT_TYPE(index) \
 	(((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask].type)
 
-// Plays a sound at a fixed place in the world. The request is built inline here, so the impact loop calls
+// Starts a sound at a fixed place in the world and returns the playback result, or NONE
+// if the sound does not start. The request is built inline here, so the impact loop calls
 // sound_play_request directly.
 PRIVATE inline long projectile_sound_start(s_sound_position const *position, real scale, long tag_index)
 {
@@ -2680,8 +2692,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		if (!(g_current_game->simulation_mode == _simulation_distributed_client &&
 			!handles_impact_locally && (detonates || attaches)))
 		{
-			// The material's effects and sounds need enough speed into the surface, so a glancing hit plays none.
-			// The attached effect below can still play.
+			// The material's effects and sounds play only when the speed into the surface
+			// exceeds the threshold. The attached effect below can still play.
 			if (normal_speed > k_impact_effect_speed)
 			{
 				bool playback_requested = false;

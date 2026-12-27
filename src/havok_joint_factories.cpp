@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// These factories build ball and socket joints, springs and sliders from component snapshots.
+// This file creates ball and socket joints, springs and sliders from their descriptions.
+// It also provides the type descriptor for each kind of joint.
 #include "havok_joint_types.h"
 #include "havok_joint_factories.h"
 
@@ -31,14 +32,16 @@ c_havok_ball_socket *__cdecl havok_ball_socket_create(s_havok_ball_socket_descri
 	return new c_havok_ball_socket(description);
 }
 
-// The spring uses the distance in the snapshot as its rest length.
+// Create a spring with the rest length supplied in the description.
+// The current distance between the pivots does not change that length.
 // @retail 0x314880
 c_havok_spring *__cdecl havok_spring_create(s_havok_spring_description const *description)
 {
 	return new c_havok_spring(description);
 }
 
-// The slider frame sets the direction of travel for the limits and friction.
+// Create a slider from the supplied description.
+// Travel limits and friction act along body B's travel axis.
 // @retail 0x314c20
 c_havok_prismatic *__cdecl havok_prismatic_joint_create(s_havok_prismatic_description const *description)
 {

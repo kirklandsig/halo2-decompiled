@@ -26,8 +26,9 @@ struct s_session_summary
 	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];  /* playlist rating or NONE */
 	long party_indices[MAXIMUM_PLAYERS_PER_SESSION];  /* one party index per player */
 
-	/* Return false for an unknown ID. Removing a party drops its players, compacts both lists and
-	   clears the clan IDs even for parties that remain. */
+	/* Remove the party and its players and return true if the ID is found.
+	   Compact both lists and clear the clan IDs even for parties that remain.
+	   An unknown ID returns false and leaves the summary unchanged. */
 	bool remove_party(s_session_id *id);
 };
 CHECK_SIZE(s_session_summary, 0x308);

@@ -61,8 +61,10 @@ enum
 	(((file_index) >> k_saved_game_index_slot_shift) & k_saved_game_index_slot_mask)
 #define SAVED_GAME_INDEX_IS_BUILTIN(file_index) ((bool)(((dword)(file_index) >> k_saved_game_index_builtin_bit) & 1))
 
-/* The file task and g_saved_game_storage_globals.last_error record the reason for a failure.
-   dialog_show_profile_storage_error and dialog_show_variant_storage_error choose their message by it. */
+/* These codes describe save errors in a file task and in g_saved_game_storage_globals.last_error.
+   Check the task's succeeded flag to tell whether it worked. A failed rename copy can leave the error at
+   _saved_game_error_none. A successful auxiliary read leaves it at _saved_game_error_failed.
+   dialog_show_profile_storage_error and dialog_show_variant_storage_error use the code to choose a message. */
 enum e_saved_game_error
 {
 	_saved_game_error_none = 0,
@@ -233,8 +235,8 @@ struct s_saved_game_name
 {
 	word text[k_saved_game_full_name_capacity];
 
-	/* Builds the full name from the display name and a type prefix in the given language. Omits the prefix for
-	   language NONE or a missing type label. Always returns true. */
+	/* Builds the full name from the display name and a type prefix in the given language and always returns true.
+	   Omits the prefix for language NONE or a missing type label. */
 	bool fill(long type, word const *display_name, long language)
 	{
 		return saved_game_format_display_name(type, text, display_name, language);
@@ -269,14 +271,16 @@ inline s_saved_game_storage_cache *saved_game_storage_get_cache(void)
 	return (s_saved_game_storage_cache *)g_saved_game_storage_cache;
 }
 
-/* Tries to create the save directory, selects the current language and requests a disk scan. */
+/* Starts saved game storage in the current language and requests a disk scan.
+   Tries to create the directory for hdmu.map. The saves themselves use the saved game drive. */
 void saved_game_storage_initialize(void);
 
 /* Runs a requested disk scan once storage is initialized and the cache is available. */
 void saved_game_storage_update(void);
 
-/* Writes size bytes and keeps sound playing while waiting. A different nonempty display name requests
-   a rename first. Returns false if queuing or writing fails. Only a failed task sets last_error here. */
+/* Writes size bytes and returns true only if the write finishes successfully.
+   Sound keeps playing during the wait. A different nonempty display name requests a rename first.
+   Failure to queue or write returns false. Only a failed task sets last_error here. */
 bool saved_game_file_write_synchronous(long file_index, void *buffer, long size, wchar_t *display_name);
 
 /* Returns true if the path exists or creating it succeeds. */
@@ -292,7 +296,8 @@ const char *saved_game_type_get_storage_name(long type);
 /* Returns the string ID for the localized type prefix, or zero for an invalid type. */
 long saved_game_type_get_name_id(long type);
 
-/* Writes SaveImage.xbx in the variant's directory. Returns true without writing for other types. */
+/* Returns true if it successfully writes and closes SaveImage.xbx in a variant's directory or the save
+   needs no image. Only variants get an image. */
 bool saved_game_file_write_save_image(long type, s_saved_game_file_location *location);
 
 /* These functions return the built-in profile's name and the label of each save type in an e_language.

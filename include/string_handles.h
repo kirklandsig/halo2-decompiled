@@ -1,5 +1,8 @@
 /* String handles name animations, markers, shader and HUD inputs, and menu labels.
-   The high byte holds the string length. Zero means no string. */
+   The high byte holds the string length. Zero means no string.
+   The list starts with effect markers and shader inputs. Animation names begin at
+   _string_id_current. Look for _marker_unit_body for other markers, _hud_function_alternate_style
+   for HUD inputs and _saved_game_label_default_profile for menu labels. */
 
 #ifndef STRING_HANDLES_H
 #define STRING_HANDLES_H
@@ -97,6 +100,7 @@ enum string_handle
 	_animation_open = 0x700005c,
 	_animation_close = 0x700005d,
 	_animation_squad_spawn = 0x800061e,
+	/* Cover and peek use the same pose numbers. 1 is right, 2 is left and 3 is center. */
 	_animation_cover_1 = 0x110001b4,
 	_animation_cover_2 = 0x120001b5,
 	_animation_cover_3 = 0xc0006c3,

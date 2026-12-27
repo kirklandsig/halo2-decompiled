@@ -2,7 +2,8 @@
 #include "unit_requests.h"
 #include <string.h>
 
-// Sends a unit a request by type alone, as when a player drops a weapon or an actor leaves a seat.
+// Sends a unit a request by type alone and returns the handler's result unchanged.
+// A player dropping a weapon or an actor leaving a seat can use this call.
 // All arguments are zero, so a vehicle exit requests an unhurried dismount.
 // @retail 0xe68c0
 bool unit_request_by_type(long unit_index, long type)

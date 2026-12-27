@@ -5,7 +5,8 @@
 
 #include "object_dispatch.h"
 
-// All types with a callback hear about the destroyed parent. If any handles it, the notice stops at this generation.
+// Tells the object's types that its parent was destroyed and returns true if any callback handles the notice.
+// Every type with a callback gets the notice. A true result tells the caller to skip this object's children.
 // @retail 0x108fd0
 bool object_dispatch_parent_destroyed(long object_index)
 {

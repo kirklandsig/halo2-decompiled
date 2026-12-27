@@ -1,5 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* Speed and acceleration limits smooth weapon sway, device movement and changes in aim. */
+/* Moves a number or a direction toward its target with limits on speed and acceleration. This smooths
+   weapon sway, device movement and changes in aim. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,8 +10,9 @@
 #include "vector_magnitudes.h"
 #include "clamped_arccosine.h"
 
-// With wrapping enabled, the shorter distance around the interval sets the desired velocity.
-// A snap returns true, clamps the target to the interval and sets velocity to zero.
+// Moves position toward target for one time step, within the limits on speed and acceleration. Returns true
+// when it arrives: position is then the target, clamped to the interval from lo to hi, and velocity is zero.
+// With wrap set, the interval is a circle, such as a full turn, and the shorter way around it counts.
 // @retail 0x11eed0
 bool real_approach_with_acceleration(
 	real *position,
@@ -123,7 +125,8 @@ bool real_approach_with_acceleration(
 	return reached;
 }
 
-/* This helper keeps the step length in double precision to match the original's code. */
+/* Adds direction times distance to position. The step length stays in double precision
+   to match the original's code. */
 static __forceinline void vector3f_add_scaled_by_double(vector3f *position, vector3f const *direction, double distance)
 {
 	position->i = direction->i * distance + position->i;
@@ -174,7 +177,9 @@ void vector3f_turn_with_acceleration(
 	desired_velocity.j = desired_velocity.j * desired_speed;
 	desired_velocity.k = desired_velocity.k * desired_speed;
 
-	// Move angular_velocity toward the desired velocity, snapping when close enough to stop.
+	// The angular velocity moves one acceleration step toward the desired one. A change of less than about
+	// 2.2 steps (the square root of 5) is taken whole. If the desired speed is then below one step, the turn
+	// ends on the target.
 	velocity_delta.i = desired_velocity.i - angular_velocity->i;
 	velocity_delta.j = desired_velocity.j - angular_velocity->j;
 	velocity_delta.k = desired_velocity.k - angular_velocity->k;

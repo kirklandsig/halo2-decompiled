@@ -34,7 +34,8 @@ void c_havok_empty_pair_agent::process_contacts(void const *first_body, void con
 		(long)first_body, (long)second_body, (long)input, (long)collector);
 }
 
-// Pair lists call cleanup when they drop the agent, but other lists may still use it.
+// Leaves the shared empty agent alive when a pair list drops it.
+// Other lists may still use it.
 void c_havok_empty_pair_agent::cleanup()
 {
 	callback_empty();

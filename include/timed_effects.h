@@ -36,7 +36,7 @@ enum { k_timed_effect_bitmap_kind = 2 };
 void __fastcall timed_effect_set_bitmap(long tag_index);
 
 /* Update fades, blur and colors in the global state and return it. If effects are disabled or
-   the state is absent, return result unchanged. The caller normally passes NULL. */
+   the state is absent, return fallback_state unchanged. The caller normally passes NULL. */
 s_timed_effect_globals *__fastcall timed_effect_update(s_timed_effect_globals *result);
 
 #endif

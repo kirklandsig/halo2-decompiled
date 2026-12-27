@@ -44,7 +44,8 @@ inline s_scenario_order *path_scenario_order_get(short order_index)
 	return result;
 }
 
-// Sets which surfaces the actor may use, which jumps it can make and how it handles obstacles.
+// Set which surfaces the actor may use, which jumps it can make and how it handles obstacles.
+// Always return true, even when the character has no style or movement settings.
 // @retail 0x1f9240
 bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 {

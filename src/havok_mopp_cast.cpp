@@ -28,7 +28,8 @@ public:
 	long value;
 };
 
-// When the MOPP comes first, reverse the query and report points in the caller's body order.
+// Find the closest points against the first body's MOPP and report them in the caller's body order.
+// Reverse the bodies for the search so the tree comes second.
 // @retail 0x2eb610
 void __cdecl havok_mopp_query_closest_points_swapped(s_havok_child_query_body const *mopp_body, s_havok_child_query_body const *other_body, s_havok_distance_query_input const *input, long point_collector)
 {
@@ -47,7 +48,8 @@ struct s_havok_mopp_cast_box
 class c_havok_mopp_cast_shape
 {
 public:
-	// The first five entries hold the places of the functions that every c_havok_object_base has.
+	// The first five entries stand in for the operations of c_havok_object_base.
+	// In order, they are the destructor, copy_name, set_name, get_type_descriptor and add_referenced_object.
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}

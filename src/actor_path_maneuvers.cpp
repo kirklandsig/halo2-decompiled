@@ -308,8 +308,9 @@ real actor_get_jump_launch_speed(long actor_index, bool *unrestricted)
 	return result;
 }
 
-// Consume the launch velocity saved by biped steering. On foot it replaces the biped's own
-// takeoff velocity. Always allow takeoff, even when there is no saved velocity.
+// Consume the launch velocity saved by biped steering and always return true to allow takeoff.
+// On foot the saved velocity replaces the biped's own takeoff velocity.
+// Without a saved velocity or in a vehicle, leave velocity_out unchanged.
 // @retail 0x1f5560
 bool actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool preparing_jump_or_rising)
 {
@@ -333,7 +334,8 @@ void actor_remember_transition_object(long actor_index, long object_index)
 	actor->transition_memory_ticks = g_game_time_globals->ticks_per_second * k_transition_memory_seconds;
 }
 
-// Play a single animation on foot. The two optional words hold the bits of a horizontal facing.
+// Request a single animation on foot and return true if the unit accepts it.
+// The two optional words hold the bits of a horizontal facing. Actors in vehicles return false.
 // @retail 0x1f57f0
 bool actor_request_animation(long actor_index, long animation, long const *facing)
 {
@@ -409,9 +411,12 @@ static inline short heading_unit_get_state(s_heading_unit *unit)
 	return UNIT_ACTIONS_GET(unit)->pose_mode;
 }
 
-/* Probe backward during vertical movement or perching, or toward an unexpired perch while airborne.
-   In cover or peek poses under animation control, supply the tracked position but return false.
-   The biped then chooses its own direction and may replace the start with its last ground hit. */
+/* Return true when the biped should use the supplied direction to look for a supporting surface.
+   Aim backward during vertical movement or perching. Otherwise an airborne actor can aim
+   toward an unexpired perch target.
+   In cover or peek poses under animation control, supply the tracked position and a downward
+   direction but return false. The biped then chooses its own direction and may replace
+   the start with its last ground hit. */
 // @retail 0x1f55e0
 bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction)
 {
@@ -468,7 +473,8 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 	return result;
 }
 
-// Start a peek near the cover point. If required, the horizontal direction to the prop must be within 45 degrees of facing.
+// Request a peek near the cover point and return true if the unit accepts it.
+// If required, the horizontal direction to the prop must be within 45 degrees of facing.
 // The facing comes last to match the original's code.
 // @retail 0x1f4f40
 bool actor_request_cover_pose(long actor_index, short cover_mode, s_path_node_position const *point, bool face_prop, vector3f const *facing)
@@ -523,7 +529,9 @@ static inline real heading_distance3d(point3f const *start, point3f const *end)
 	return (real)sqrt(offset.k * offset.k + offset.j * offset.j + offset.i * offset.i);
 }
 
-// Steer toward a live perch target until the unit accepts the pose or the target expires.
+// Return true while the perch target is current and the unit is free to approach it.
+// Steer toward the target and request the pose within half a unit.
+// Acceptance ends the approach. A rejected request still returns true this tick.
 // @retail 0x1f58c0
 bool actor_approach_perch(long actor_index, vector3f *facing, short *movement_axis)
 {
@@ -804,8 +812,10 @@ bool actor_can_jump_to_point(long actor_index, point3f const *origin, point3f co
 		NULL, NULL, NULL, NULL, NULL);
 }
 
-/* Tries a high arc and prefers a second solution at minimum speed plus 0.03 when forced or when
-   the minimum is below 1.25 times the given speed. Perched units (pose 5) leap by request.
+/* Return true if a high jump arc reaches the target and a perched unit accepts any required leap request.
+   Prefer a second solution at minimum speed plus 0.03 when forced or when the minimum is below
+   1.25 times the given speed. Perched units (pose 5) leap by request.
+   Normal movement handles low jumps. Higher jumps save a launch velocity.
    Passing minimum by address matches the original's code. */
 static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3f const *target, real speed, bool force,
 	bool uses_lowest_jump, real *minimum)
@@ -880,8 +890,9 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 	return result;
 }
 
-// Chooses a launch speed and tries to jump to the target. The lowest jump class on the link sets the initial speed,
-// up to the character's limit. A forced jump or one without a mask starts at the character's own speed.
+// Return true if a jump arc reaches the target and the unit accepts any required leap from a perch.
+// The lowest jump class on the link sets the initial speed, up to the character's limit.
+// A forced jump or one without a mask starts at the character's own speed.
 // Low jumps can succeed without queuing a jump.
 // @retail 0x1f8160
 bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, point3f const *target, bool force)
@@ -938,7 +949,9 @@ bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, poi
 	return valid;
 }
 
-// Follow the vertical surface until the unit can step off or take a perch pose.
+// Set the facing and movement for a climb and update the caller's waypoint flag.
+// Move up or down until the unit can step off or take a perch pose.
+// Pass the current waypoint flag. A true flag stops the climb.
 // A rejected exit request still counts as reaching the waypoint.
 // @retail 0x1f5ab0
 void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *input, vector3f *facing_out,
@@ -1171,9 +1184,10 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 	return scale * speed_scale;
 }
 
-/* Turn toward a nearby marker, then try to climb or vault with an optional jump as fallback.
-   Returns true once turning or attempting the move, even on failure. An unusable marker or one
-   out of reach returns false. The actor remembers attempts, missing markers and bad alignment for five seconds. */
+/* Return true once the actor turns toward a marker or attempts a climb or vault, even if the move fails.
+   The actor can try a jump if the climb or vault fails.
+   An unusable marker or one out of reach returns false.
+   The actor remembers attempts, missing markers and bad alignment for five seconds. */
 // @retail 0x1f7c70
 bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_action, bool allow_jump, vector3f *direction_out, short *movement_axis_out, vector3f *movement_out)
 {

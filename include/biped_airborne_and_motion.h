@@ -9,8 +9,9 @@ union vector3f;
    Leaves its position and velocity alone. */
 void __stdcall biped_mark_airborne(long object_index);
 
-/* Only animation-driven physics takes this world-space offset. Apply it to the position now
-   or replace the pending offset for the next animation tracking update. */
+/* Applies the world-space offset to the biped's position if move_now is true. Otherwise it
+   replaces the pending offset for the next animation tracking update. Both actions require
+   animation-driven physics. */
 void __fastcall biped_apply_animation_offset(long object_index, vector3f const *offset, bool move_now);
 
 #endif

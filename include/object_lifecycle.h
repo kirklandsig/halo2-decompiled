@@ -1,6 +1,7 @@
 /* Object storage, map changes and the order of a game tick. Moving platforms update before their riders.
-   A level is divided into clusters, regions joined by portals. An object's own cluster determines whether
-   the object stays active. Also reports shots to the AI and records when the last loud one was fired. */
+   A level is divided into clusters, regions joined by portals. An object's own cluster normally determines
+   whether it stays active. Always-active objects pass the test, and machines can supply their own answer.
+   The object system also reports shots to the AI and records the time of the last loud shot. */
 
 #ifndef OBJECT_LIFECYCLE_H
 #define OBJECT_LIFECYCLE_H
@@ -82,9 +83,10 @@ void __fastcall objects_run_tick_updates();
    before marked objects and their children are freed. Garbage collection comes last. */
 void __fastcall objects_finish_tick();
 
-/* Goes through the objects registered in clusters. Activates those whose cluster is set in current and
-   deactivates the others or marks them for deletion. Client copies can activate but never deactivate or
-   get marked for deletion here. The callback ignores previous and count. */
+/* Updates registered objects according to the result of object_is_in_clusters with the current set.
+   Objects that pass become active. Active objects that fail become inactive or get marked for deletion.
+   Client copies can activate but never deactivate or get marked for deletion here.
+   The callback ignores previous and count. */
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count);
 
 /* Reports a biped's or vehicle's shot to nearby actors. The barrel supplies loudness. A loud shot (2) also
@@ -92,7 +94,8 @@ void __stdcall objects_update_active_clusters(dword const *previous, dword const
    stimulus (1 for gunfire). */
 void __fastcall unit_report_weapon_noise(long unit_index, long loudness, long priority);
 
-/* Reserves 2048 object headers, 1 MB for object data, the object globals and 640 scenario names.
+/* Sets up the object system, including the widget types, object types and light pool.
+   Reserves 2048 object headers, 1 MB for object data, the object globals and 640 scenario names.
    Creates separate cluster partitions for objects with and without collision. */
 void objects_system_create();
 

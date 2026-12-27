@@ -1,5 +1,6 @@
-/* The record of a live piece of scenery and the start of its animations. The record holds its pathfinding,
-   baked lighting and surface registration. An animation can follow another object's transform. */
+/* Describes live scenery and how its animations start. The record holds its pathfinding,
+   baked lighting and surface registration. An animation can follow another object's transform.
+   animation_graph_fits_model checks the node counts of a graph and a model for any object type. */
 
 #ifndef SCENERY_ANIMATION_H
 #define SCENERY_ANIMATION_H
@@ -25,10 +26,11 @@ CHECK_OFFSET(s_scenery_object_datum, lightmap_entry_index, 0x134);
 CHECK_OFFSET(s_scenery_object_datum, attached_object_index, 0x138);
 CHECK_SIZE(s_scenery_object_datum, 0x13c);
 
-/* Starts the named clip at frame, counted from zero at 30 frames per second and clamped to the clip.
+/* Starts the named animation and returns true if playback begins. Returns false on failure.
+   The starting frame counts from zero at 30 frames per second and is clamped to the clip.
    Scripted playback selects the requested clip directly. Other playback can choose a variant.
    With an attached object, the scenery is detached and reset to the origin to follow that object's first node.
-   NONE plays in place. Success refreshes the pose and bounds. Returns false on failure. */
+   NONE plays in place. Success refreshes the pose and bounds. */
 bool scenery_animation_begin(long scenery_index, long animation_name, short frame, long attached_object_index,
 	bool scripted, bool loop, long animation_graph_index);
 

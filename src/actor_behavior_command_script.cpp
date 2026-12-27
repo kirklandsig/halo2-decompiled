@@ -44,8 +44,10 @@ short actor_behavior_find_level(long actor_index, short type)
 	return result;
 }
 
-/* The child runs until it stops asking to continue. The script then chooses the next behavior, even if
-   the child proposed a replacement. The volatile read of result matches the original's code. */
+/* Returns continue for an eligible running child that asks to continue, or the behavior the script
+   chooses next. The script makes that choice even if the child proposes a replacement.
+   A finished script or one without a thread selects the at-rest behavior.
+   The volatile read of result matches the original's code. */
 // @retail 0x1b2e80
 short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot)
 {
@@ -134,7 +136,8 @@ void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot
 }
 #pragma inline_depth(255)
 
-/* Losing the script marks it finished so the stop callback skips suspension. */
+/* Returns continue while the actor has an active command script, or NONE to end the behavior.
+   Losing the script marks it finished so the stop callback skips suspension. */
 // @retail 0x1b2e40
 short __stdcall actor_behavior_command_script_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -160,7 +163,8 @@ s_slot_group_handler g_actor_behavior_command_script =
 	(t_slot_choose)actor_behavior_command_script_choose, 0, 0
 };
 
-/* While recovering a path, keep firing at a perceived target or one just lost. */
+/* Requests aim and fire at a perceived or just lost target during path recovery.
+   Leaves the controls alone otherwise. */
 // @retail 0x1c22c0
 void __stdcall actor_behavior_path_recovery_update_controls(long actor_index, s_slot *unused)
 {

@@ -54,7 +54,8 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound);
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound);
 void sound_driver_create_impulse_buffer(LPDIRECTSOUNDBUFFER *buffer_reference);
 
-// Stores whether surround is enabled in surround. The return value says whether the query succeeded.
+// Reads the speaker configuration and returns true if the query succeeds.
+// On success, surround records whether surround sound is enabled.
 PRIVATE __forceinline bool sound_driver_query_surround(void)
 {
 	DWORD speaker_flags;
@@ -65,8 +66,10 @@ PRIVATE __forceinline bool sound_driver_query_surround(void)
 	return true;
 }
 
-// Reserves the driver state and sets up playback. Device, image or standard voice failure leads to disposal
-// and a false result. A failed channel can leave a null stream that disposal tries to stop.
+// Reserves the driver state and returns true if device setup, image loading and creation of all requested
+// channels and standard voices succeed. Failure in these steps leads to disposal and a false result.
+// A failed channel can leave a null stream that disposal tries to stop. The result does not include
+// the creation of the effect send, reverb or impulse buffers.
 // @retail 0x21e4b0
 bool sound_driver_initialize(s_sound_driver_counts const *counts)
 {

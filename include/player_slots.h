@@ -149,7 +149,8 @@ long __fastcall player_slot_get_team(long index);
 /* Tells whether the slot's clan lookup or member lookup is still under way. */
 bool __fastcall player_slot_live_tasks_pending(long index);
 
-/* Copies the clan record. A zero clan ID clears the output and returns false. */
+/* Returns true and copies the clan record if the clan ID is nonzero.
+   A zero clan ID clears the output and returns false. */
 bool __fastcall player_slot_get_clan(long index, s_local_clan_info *clan);
 
 #endif

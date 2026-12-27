@@ -71,7 +71,9 @@ bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *or
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
 	s_path_trace_result *trace);
 
-/* The start and target nodes are sectors. location holds an optional s_path_location address. */
+/* Traces from position across sectors and returns true if the way is blocked.
+   node_index and target_node_index identify the start and target sectors.
+   location holds an optional s_path_location address. */
 inline bool path_trace_sectors(long node_index, point3f const *unused, s_path_trace_result *result,
 	s_pathfinding_data *pathfinding, point3f const *position, long target_node_index,
 	vector3f const *direction, real distance, long location)
@@ -87,8 +89,9 @@ bool path_trace_horizontal_segment(
 	s_pathfinding_data *pathfinding, s_path_node_position const *start, long sector_index,
 	s_path_node_position const *end, long target_sector_index, long location, s_path_trace_result *trace);
 
-/* Writes the signed multiplier of direction that takes point to the plane. Returns false and leaves
-   distance alone if the absolute dot product with the plane normal is at most 0.01. */
+/* Returns true and writes the signed multiplier of direction that takes point to the plane.
+   If the absolute dot product with the plane normal is at most 0.01, returns false and leaves
+   the output unchanged. */
 bool __fastcall line_plane_intersection_parameter(
 	point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
 
@@ -116,7 +119,9 @@ bool __fastcall path_find_reachable_sector(
 long __fastcall path_probe_ground_along_axis(
 	vector3f const *up, point3f const *point, long *point_out, s_collision_test_result *collision);
 
-/* The same probe along world up, with optional output. The last argument is ignored. */
+/* Returns the sector below point or NONE. Casts four units down from half a unit above point
+   along the world's vertical axis. The optional output receives the path point for the hit,
+   or the original point on a miss. The last argument is ignored. */
 long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, s_pathfinding_data const *unused);
 
 #endif

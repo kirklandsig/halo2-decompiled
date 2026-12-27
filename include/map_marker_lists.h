@@ -72,8 +72,10 @@ extern color4f g_hud_marker_style_colors[k_hud_marker_style_limit];
 /* Returns the RGB components of the viewing player's HUD color. An empty slot uses the default style. */
 __declspec(noinline) s_color_bits *player_get_marker_color(long local_player_index);
 
-/* Uses the unit's head marker, falling back to its first node. Without a unit, requires a death marker
-   with a nonzero duration. Returns false if neither is available, after filling part of the list. */
+/* Builds a player's HUD marker and returns true if the marker has a position.
+   Uses the unit's head marker, falling back to its first node. Without a unit, uses the last
+   death position if the death marker has a nonzero duration. Otherwise returns false after
+   filling part of the list. */
 bool player_marker_build(long player_index, s_marker_list *list);
 
 /* Projects the lifted world position and draws the pointer, icons and border. At the screen edge only

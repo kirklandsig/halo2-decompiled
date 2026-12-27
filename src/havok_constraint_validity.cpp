@@ -78,8 +78,10 @@ s_havok_bool_result c_havok_hinge::valid() const
 	return true;
 }
 
-// Checks the axes and angle limits of a limited hinge. Checks reference_b for perpendicularity to axle_b
-// but skips its length check. Rejects a maximum more than one turn above the minimum. A negative range passes.
+// Returns true if the axes pass the length and perpendicularity checks and the maximum angle
+// is at most one turn above the minimum. A negative range passes.
+// Both axles, perp_a and reference_a must have unit length. perp_a must be perpendicular
+// to reference_a. reference_b must be perpendicular to axle_b but its length is unchecked.
 // @retail 0x3135f0
 s_havok_bool_result c_havok_limited_hinge::valid() const
 {

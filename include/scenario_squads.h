@@ -1,5 +1,7 @@
-/* The scenario places squads at starting locations and gives them orders. Orders tell the actors
-   where to fight and which triggers change their orders or the areas they use. */
+/* The scenario places squads at starting locations and gives them orders. Start with
+   s_squad_placement_definition for the squad and s_scenario_order for its orders.
+   Orders tell actors where to fight and which triggers change their orders or the areas they use.
+   s_scenario_firing_zone at the end groups the firing positions and areas of one structure BSP. */
 
 #ifndef SCENARIO_SQUADS_H
 #define SCENARIO_SQUADS_H

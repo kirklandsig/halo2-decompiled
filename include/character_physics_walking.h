@@ -23,8 +23,10 @@ void __fastcall character_physics_reset_walker(s_walker_state *state);
 void __fastcall character_physics_select_step_direction(
 	s_biped_physics_move *move, s_biped_movement_input const *input);
 
-/* Keeps the character upright or turns its up vector toward the ground normal at up to
-   300 degrees per second if it follows surfaces. Projects forward onto the plane perpendicular to up. */
+/* Keeps the character upright or turns its up vector toward the ground normal if it follows surfaces.
+   The turn is limited to 300 degrees per second unless the two vectors are opposite.
+   In that case the character takes the ground normal immediately.
+   Projects forward onto the plane perpendicular to up. */
 void __fastcall character_physics_orient_walker(
 	s_walker_state const *ground, vector3f *up_result, vector3f *forward_result,
 	s_biped_movement_input const *input);

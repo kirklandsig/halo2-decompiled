@@ -201,9 +201,12 @@ matrix3x3 *matrix3x3_adjugate_over_determinant(
 
 // Transforms an array of points. The source and destination can be the same array, as when transforming the
 // four corners of a decal. Callers ignore the integer result.
+// The transform holds scale at offset 0, forward at 4, left at 0x10, up at 0x1c and position at 0x28.
 // Each register holds x in its lowest slot and y and z in the upper two. xmm0 to xmm2 are the forward, left and up
-// axes, scaled once before the loop, and xmm3 is the translation. A point's coordinates weight the three axes.
-// eax is the distance from source to destination, so edx alone moves the read and the write to the next point.
+// axes, scaled once before the loop, and xmm3 is the translation. A shuffle control of 0 copies the lowest
+// component into all four slots. A point's coordinates weight the three axes.
+// eax is the distance from source to destination, so advancing edx by 0xc bytes moves both the read
+// and the write by one point.
 // @retail 0x1429d0
 int __stdcall matrix4x3_apply_to_point_array(
 	transform4x3f const *matrix,
@@ -271,6 +274,9 @@ __declspec(naked) int __fastcall matrix4x3_concatenate(
 	__asm
 	{
 		// Combine the scales and transform inner's position into outer's space.
+		// ecx points to outer, edx to inner and the argument at esp + 4 to the result.
+		// Each transform holds scale at 0, forward at 4, left at 0x10, up at 0x1c and position at 0x28.
+		// A shuffle control of 0 copies one coordinate into all four slots to weight an entire axis.
 		mov eax, [esp + 4]
 		movss xmm7, dword ptr [ecx]
 		shufps xmm7, xmm7, 0

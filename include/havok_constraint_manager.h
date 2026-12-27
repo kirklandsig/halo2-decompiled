@@ -20,7 +20,8 @@ public:
 	s_havok_growable_array pending_constraint_removals;
 	char unknown108[0x12c - 0x108];
 	char is_locked;
-	/* Returns false if the locked world queues the removal. Otherwise notifies listeners and removes it. */
+	/* Returns true when it notifies listeners and then removes the constraint immediately.
+	   A locked world queues the removal and returns false. */
 	hkBool havok_world_remove_constraint(void *constraint);
 	/* Removes the constraints that were queued while the world was locked. */
 	void havok_world_flush_constraint_removals();
@@ -73,7 +74,8 @@ public:
 		s_havok_contact_entity_body const *second, void const *, void const *collision_output);
 	virtual void cleanup() { delete this; }
 
-	/* Both lookups require a live ID. Removal shifts later properties and updates their IDs' slots.
+	/* Returns the properties or geometry of the point identified by id.
+	   Both lookups require a live ID. Removal shifts later properties and updates their IDs' slots.
 	   The geometry in those slots waits for the next processed call. */
 	virtual s_havok_contact_property *property(unsigned short id);
 	virtual s_havok_solver_contact_point *point(unsigned short id);

@@ -92,6 +92,8 @@ enum
 	k_weapon_offhand_channel_flags = k_channel_usual_flags | k_channel_plays_offhand_weapon_entries_flag,
 	k_weapon_delayed_overlay_flags = k_channel_usual_flags | k_channel_starts_late_flag,
 	k_offhand_arm_node = 0x20,
+	// These flags mark opposite weapon attachment points. For the offhand weapon,
+	// a root whose parent has flag A attaches to B. Otherwise it attaches to A.
 	k_weapon_attachment_node_a = 8,
 	k_weapon_attachment_node_b = 0x10,
 	k_weapon_resource_request_ticks = 30,
@@ -243,7 +245,8 @@ static inline s_first_person_weapon_definition *first_person_object_definition_g
 	return (s_first_person_weapon_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 }
 
-// Evaluate the player index before loading the player table in first_person_weapon_get_marker.
+// Returns the player record at this index. In first_person_weapon_get_marker the helper
+// makes the player index evaluate before the player table loads.
 static inline s_player_datum *first_person_player_get(long player_index)
 {
 	return PLAYER_DATUM_AT(player_index);
@@ -781,8 +784,9 @@ short first_person_weapon_animation_ticks(long weapon_index, long animation_name
 	return result;
 }
 
-// Gives the place and axes, in the world, of a marker on the first weapon of the player to whom the object or
-// its topmost parent belongs. False if no local user sees that weapon in first person.
+// Returns true if the local player's active primary weapon supplies the requested first person marker.
+// The object's topmost parent determines the player. On success, writes the marker's world position
+// and forward and up axes. On failure, leaves all three outputs unchanged.
 // @retail 0x16640f
 bool first_person_weapon_get_marker(long object_index, long marker_name, point3f *position, vector3f *forward, vector3f *up)
 {
@@ -1390,7 +1394,8 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 
 point2f *g_real_math_zero_euler2d = (point2f *)g_real_math_zero_components;
 
-// Declared again with __forceinline to match the original's code: without it the compiler
+// Advances the seed and returns a random number from 0 to 1, including both endpoints.
+// Declared again with __forceinline to match the original's code. Without it the compiler
 // calls this helper in first_person_user_animate_weapons.
 static __forceinline real random_next_real(dword *seed, char const *file, long line);
 
@@ -1590,7 +1595,8 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 					}
 				}
 
-				// Leaving the charged trigger animation clears this overlay until the slot is rebuilt.
+				// Any tick outside the charge animation clears an existing charge overlay.
+				// Only rebuilding the slot makes it available again.
 				channel = &weapon->charged_overlay;
 				if (animation_channel_has_animation(channel))
 				{

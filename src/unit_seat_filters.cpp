@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Finds seats in vehicles: by kind when a squad is placed, and through the seat filters of the scenario for
-   scripts. */
+/* Find vehicle seats for squad placement and scripts. Start with squad_choose_vehicle_for_seat
+   for a squad and unit_collect_filtered_seats for a script.
+   Both searches include variant children, the units that the model variant attaches to the vehicle. */
 
 #include "base_definitions.h"
 #include "unit_record.h"
@@ -11,7 +12,9 @@
 #include "units.h"
 #include "unit_seat_filters.h"
 
-// The types of seats for squads in the unit tag. The placement modes in unit_seat_filters.h count them in another order.
+// The unit tag assigns seat types 1, 2 and 5 to actors and types 3 and 4 to carried vehicles.
+// Placement modes 1, 2 and 3 select the three actor types in that order.
+// Type 5 makes the squad skip existing vehicles. These tests do not distinguish the controls of types 1 and 2.
 enum e_squad_seat_type
 {
 	_squad_seat_none = 0,

@@ -1,7 +1,9 @@
-/* A unit changes stance, plays actions and reacts to hits on its base animation and overlays.
-   Each tick also advances its grip, aim, gaze and spoken line. The base animation moves the whole unit and
-   overlays play on top of it. A graph in the game's data looks both up by mode (a stance or a seat), weapon
-   class, weapon type and set (what the unit does, such as idle). */
+/* Controls a unit's animations, pose and speech. The unit changes stance, plays actions and reacts to
+   hits on its base animation and overlays. Each tick advances its grip, aim, gaze and spoken line.
+   The dialogue functions request lines, choose injury and death cries and handle interruptions.
+   The base animation moves the whole unit and overlays play on top of it. A graph in the game's data
+   looks both up by mode (a stance or a seat), weapon class, weapon type and set (what the unit does,
+   such as idle). */
 
 #ifndef UNIT_ANIMATION_CONTROL_H
 #define UNIT_ANIMATION_CONTROL_H
@@ -142,8 +144,9 @@ void __stdcall unit_animation_reset(long unit_index);
    Always clears the stance delay. */
 void __fastcall unit_animation_restore_model_graph(long unit_index);
 
-/* Changes the unit's base animation. Returns false if the graph has no clip for the request or the change
-   waits for a transition. flags go to s_animation_state::animation_set and can let the names alone succeed.
+/* Requests a base animation and returns true if the request succeeds. A missing clip or a wait for a
+   transition normally gives false. The flags passed to s_animation_state::animation_set can let the
+   names alone succeed.
    Without a transition, the same set keeps its progress and its mirror reverses it. _string_id_current for both
    mode and set succeeds without starting a clip or changing weapons. The actual names of the current mode
    and set start the clip again. force refreshes channels and overlays and requests at least blend seconds
@@ -162,7 +165,8 @@ bool __fastcall unit_animation_stop_name(long unit_index, long name);
 bool __stdcall unit_animation_play_name(
 	long unit_index, long name, real blend, c_animation_channel **output, long mode);
 
-/* Change the base mode and set with the current weapon. blend and flags follow unit_animation_base_change. */
+/* Requests a base mode and set with the current weapon and returns true if unit_animation_base_change
+   accepts the request. That function also defines the meaning of blend and flags. */
 bool __fastcall unit_animation_set_mode(long unit_index, real blend, long flags, long mode, long set);
 
 /* Returns the set that was requested for the unit's base animation, also where the graph supplied idle in its
@@ -175,9 +179,9 @@ long __fastcall unit_animation_get_name(long unit_index);
    the offhand channel it has just cleared. A dead unit returns true without a change. */
 bool __fastcall unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_class, bool primary);
 
-/* Plays a scripted animation from the requested graph as a base animation or overlay.
+/* Returns true if the scripted animation starts on the requested graph as a base animation or overlay.
    For a nonlooping base animation, hold_last_pose keeps the last pose instead of releasing the unit when
-   the animation ends. */
+   the animation ends. A failed graph change can end the previous scripted animation. */
 bool __fastcall unit_animation_play_from_graph(
 	long animation_graph_index, long unit_index, long animation_name, bool loop, bool hold_last_pose);
 
@@ -202,7 +206,8 @@ void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, trans
 bool __fastcall unit_dialogue_submit_fallback_then_entry(
 	short fallback_index, short entry_index, long unit_index, long priority, void const *context);
 
-/* The same as unit_dialogue_submit_fallback_then_entry with the first two arguments exchanged. */
+/* Requests a spoken line and returns true if the unit accepts it. Uses fallback_index only when
+   entry_index is NONE. This exchanges the first two arguments of unit_dialogue_submit_fallback_then_entry. */
 bool __fastcall unit_dialogue_request_entry(
 	short entry_index, short fallback_index, long unit_index, long priority, void const *context);
 
@@ -212,8 +217,8 @@ bool __fastcall unit_dialogue_react_to_damage(
 	long unit_index, bool killed_outright, real recent_body_damage, real recent_shield_damage,
 	long definition_index, bool was_lethal);
 
-/* Makes a sound that already plays on the unit its current spoken line, with priority 14, so that the unit
-   acts it out and no lesser line starts over it. */
+/* Makes a sound that already plays on a living unit its current spoken line, with priority 14, so that
+   the unit acts it out and no lesser line starts over it. */
 void __stdcall unit_dialogue_adopt_sound(long unit_index, long sound_tag_index, long playing_sound_index);
 
 /* Turns the unit's two eye nodes toward the point it was told to look at, or toward the camera of the
@@ -226,10 +231,11 @@ void __fastcall unit_eyes_look_at_target(
    of the line after its delay or at its end, whichever comes first. */
 void __fastcall unit_dialogue_spoken_line_advance(long unit_index);
 
-/* Advance the unit's animations by one tick, changing to the requested mode and set where that is allowed.
-   animation_request is laid out as described at k_animation_request_words. Only an explicit set makes the
-   allow_idle byte count. It permits a return to idle during a turn, opening, closing or squad spawn. Return
-   true while a channel, fade or layer reports activity. */
+/* Advances the unit's animations one tick and returns true if a channel, fade or layer reports activity.
+   Changes to the requested mode and set where allowed. The layout of animation_request is described
+   at k_animation_request_words. Only an explicit set makes the allow_idle byte count. It permits a
+   return to idle during a turn, opening, closing or squad spawn. The end of a death on the ground
+   can delete the unit. */
 bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_request);
 
 /* Plays a flinch or death animation for a hit. type is a reaction from 0 to 7 (see damage_report.h). An

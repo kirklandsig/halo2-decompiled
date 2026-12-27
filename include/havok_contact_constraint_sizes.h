@@ -76,7 +76,7 @@ struct s_havok_contact_property
 	float restitution;
 	float unknown_10;
 	float distance; // Starts at separation plus bias. The solver clamps the adjusted distance to at most zero.
-	unsigned short flags; // A nonzero value pairs this row with the preceding row
+	unsigned short flags; // A nonzero value makes the solver solve this normal row and the preceding one together
 	unsigned short unknown_1a;
 };
 
@@ -133,8 +133,8 @@ struct s_havok_contact_constraint_prefix
 	/* Frees the ID and shifts later properties down. Geometry waits for the next refresh. */
 	void remove(unsigned short id);
 
-	/* Returns a new ID and both addresses. The caller fills in the geometry and material.
-	   Impulse and bias start at zero. */
+	/* Adds a point and returns its ID. Supplies the addresses of the point and its property record.
+	   The caller fills in the geometry and material. Impulse and bias start at zero. */
 	long add(s_havok_solver_contact_point **point, s_havok_contact_property **property);
 };
 

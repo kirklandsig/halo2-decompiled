@@ -168,8 +168,9 @@ class c_havok_shape_list_agent : public c_havok_collection_agent_base
 public:
 	s_havok_list_child_agents children;
 
-	/* Test children in order and check the collector's stop flag after each child.
-	   The list-second agent forwards pairs without copying back the caller's stop flag. */
+	/* Test the children for overlap with the other body and report overlapping pairs in order.
+	   Check the collector's stop flag after each child. When the list comes second, the agent
+	   forwards the pairs without copying the caller's stop flag back to the child query. */
 	virtual void get_penetrations(void const *description, s_havok_shape_list_side const *other,
 		void const *input, void *collector);
 
@@ -189,7 +190,8 @@ public:
 	/* Release the child agents and destroy this agent. */
 	virtual void cleanup();
 
-	/* The base agent writes false. The list-second agent writes true. */
+	/* Write true if the agent receives the list as the second body.
+	   The base agent receives it first and writes false. */
 	virtual void is_swapped(bool *result);
 
 	/* Create agents for newly accepted children and refresh continuing agents in place.
@@ -221,7 +223,8 @@ public:
 	void havok_shape_list_agent_linear_cast_swapped(long other, s_havok_shape_list_side const *description,
 		s_havok_shape_list_cast_query const *query, long collector, long start_collector);
 
-	/* Reverse only the normals appended by this call. */
+	/* Append contacts between the list's children and the other body.
+	   Reverse only the normals appended by this call. */
 	void havok_shape_list_agent_collect_contacts_swapped(long other_body,
 		s_havok_shape_list_side const *description, long input, s_havok_shape_list_contact_array **hits);
 

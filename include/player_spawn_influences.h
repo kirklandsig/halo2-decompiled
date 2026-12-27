@@ -1,6 +1,6 @@
-/* Scoring multiplayer spawn points for one player. Nearby players, moving objects, map zones
-   and the rules of the game all influence the choice. Each influence is a region that adds its weight
-   to the score of the spawn points inside it. */
+/* Scores multiplayer spawn points for one player and tests whether the player's biped fits.
+   Nearby players, moving objects, map zones and the rules of the game all influence the choice.
+   Each influence is a region that adds its weight to the score of the spawn points inside it. */
 
 #ifndef PLAYER_SPAWN_INFLUENCES_H
 #define PLAYER_SPAWN_INFLUENCES_H

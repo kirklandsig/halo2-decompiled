@@ -15,11 +15,12 @@ public:
 	short reference_count;
 };
 
-/* The test covers the loaded map's tag data and includes the address just past its end.
-   With no map loaded, only the base address passes. */
+/* Returns true for addresses from the base of the loaded map's tag data through the address
+   just past its end, inclusive. With no map loaded, only the base address passes. */
 bool __cdecl havok_object_is_cache_resident(long address);
 
-/* The last release deletes an ordinary object but restores a cached object to one reference. */
+/* Drops one reference to the object. The last release deletes an ordinary object
+   but restores a cached object to one reference. */
 __forceinline void havok_reference_remove(c_havok_reference_counted *object)
 {
 	object->reference_count--;

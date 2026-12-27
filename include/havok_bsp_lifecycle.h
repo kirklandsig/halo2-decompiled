@@ -4,7 +4,7 @@
 #ifndef HAVOK_BSP_LIFECYCLE_H
 #define HAVOK_BSP_LIFECYCLE_H
 
-/* Clears the impact and component pools, creates the listeners and world, and adds the level and objects. */
+/* Creates the listeners, clears the impact and component pools, creates the world and adds the level and objects. */
 void havok_start_structure_simulation();
 
 /* Removes the object and level bodies, destroys the world and listeners, and shuts Havok down. While

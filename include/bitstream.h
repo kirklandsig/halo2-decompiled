@@ -56,7 +56,7 @@ struct s_bitstream
 bool bitstream_read_flag(s_bitstream *stream);
 
 /* Writes bits from source, as many as fit. This and bitstream_read_buffer advance by the full request, even on
-   overflow. Unaligned copies access whole dwords and can read an extra source word. */
+   overflow. Unaligned copies access whole dwords and can read an extra source dword. */
 void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
 
 /* Reads bits into destination, as far as there is data. Clears unused high bits of the last byte copied and
@@ -132,8 +132,9 @@ __forceinline bool stream_overflowed(s_bitstream *stream)
 	return result;
 }
 
-/* Like bitstream_read_wide_string, reads up to count words including the terminator. A missing
-   terminator truncates the string and fails the stream. Supply count words and use count > 0. */
+/* Reads a string of 16-bit characters into buffer, up to count words including the terminator.
+   Like bitstream_read_wide_string, it truncates the string and fails the stream if the terminator
+   is missing. Supply count words and use count > 0. */
 inline void read_word_string(s_bitstream *stream, word *buffer, long count)
 {
 	long i;

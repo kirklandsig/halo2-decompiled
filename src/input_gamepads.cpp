@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* Each input update checks for gamepad and memory unit changes, measures how long buttons
-   stay down and sends rumble settings to connected gamepads. */
+/* Tracks gamepads and memory units and looks up the drive letters of mounted units.
+   Start with input_update_all. It checks for device changes, reads buttons and sticks,
+   measures how long buttons stay down and sends rumble settings to connected gamepads. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -51,7 +52,7 @@ extern byte const g_input_analog_button_index_table[k_gamepad_analog_button_coun
 extern byte const g_input_digital_button_mask_table[k_gamepad_button_count] =
 	{ 0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80 };
 
-// Sets up the gamepads and headsets and takes the first input sample.
+// Sets up gamepads and headsets, takes the first input sample and returns true if input is initialized.
 // @retail 0x1248b0
 bool input_open_devices(void)
 {
@@ -324,8 +325,8 @@ bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter)
 	return (g_input_globals.memory_units & mask) ? true : false;
 }
 
-// Sets the motor speeds that the next input update sends to a gamepad. A signed-in player who has
-// disabled vibration gets zero for both motors.
+// Stores the requested motor speeds for a gamepad. A signed-in player who has disabled vibration
+// gets zero for both motors. input_send_rumble decides when to send the speeds or stop the motors.
 // @retail 0x124a40
 void input_set_gamepad_rumble(short gamepad_index, word left, word right)
 {

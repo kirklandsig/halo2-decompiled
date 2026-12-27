@@ -7,6 +7,7 @@
 
 // @retail 0x2d90b0 deleting c_havok_text_stream
 
+// Creates a text stream that writes into the caller's buffer.
 // If zero is set, the writer clears the buffer and reserves the last byte for the terminator.
 // @retail 0x2d90e0
 c_havok_text_stream::c_havok_text_stream(char *buffer, long size, s_havok_boolean_flag zero)

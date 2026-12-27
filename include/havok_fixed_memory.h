@@ -40,7 +40,8 @@ void __fastcall fixed_memory_get_statistics(
 void __fastcall fixed_memory_get_statistics_16(
 	c_havok_fixed_memory *memory, s_fixed_memory_statistics_16 *statistics);
 
-/* The startup pool must exist. The reported total includes the entire buffer. */
+/* Report the startup pool's live blocks, allocated bytes and total size.
+   The total includes the entire buffer. The startup pool must exist. */
 void __fastcall havok_startup_pool_get_statistics(
 	c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics);
 

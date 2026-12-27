@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// actor_update_weapon_fire decides what the actor fires each tick. Follow allow_fire through
-// the weapon and target checks. Losing permission resets firing_state to idle. Otherwise
-// the state and timer govern the burst. The final trigger commands also account for blocked
-// shots, held triggers and the weapon's firing rate.
+// actor_update_weapon_fire decides what the actor fires each tick. A pending grenade attempt
+// takes priority over gunfire even if the throw fails. Follow allow_fire through the weapon
+// and target checks. Losing permission resets firing_state to idle. Otherwise the state and
+// timer govern the burst. The final trigger commands also account for blocked shots,
+// held triggers and the weapon's firing rate.
 
 #include "actor_datum.h"
 #include "ai_team_sides.h"
@@ -120,7 +121,8 @@ static inline s_combat_unit_view *combat_unit_get(long object_index)
 
 // Updates the actor's aim, firing state and trigger commands for this tick.
 // A pending grenade attempt takes priority over gunfire. During a burst the actor skips target
-// selection, but seat and unit flags or a failed aim calculation can still clear the target.
+// selection. A jolt can still clear the target if the seat interrupts fire on acceleration
+// and the unit exceeds its acceleration limit. A failed aim calculation also clears the target.
 // A blocked firing line extends the burst by one tick.
 // @retail 0x1fc7e0
 void __stdcall actor_update_weapon_fire(long actor_index)

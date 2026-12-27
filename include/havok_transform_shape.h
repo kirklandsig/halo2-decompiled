@@ -60,8 +60,8 @@ public:
 
 	c_havok_transform_shape(s_havok_transform_shape_input const &info);
 #if GAME_BUILD
-	/* The port uses the matching layouts of c_child_transform and c_physics_transform_shape.
-	   Destruction releases the child. */
+	/* Releases the child when the wrapper is destroyed.
+	   The port uses the matching layouts of c_child_transform and c_physics_transform_shape. */
 	virtual ~c_havok_transform_shape() { ((c_child_transform *)this)->c_child_transform::~c_child_transform(); }
 
 	/* Returns the full name length. A missing name returns zero and leaves buffer alone.
@@ -71,7 +71,7 @@ public:
 		return part()->c_part_registry::copy_name(buffer, size);
 	}
 
-	/* A null name removes the registry entry. */
+	/* Registers the shape's name. A null name removes the registry entry. */
 	virtual void set_name(char const *name) { part()->c_part_registry::set_name(name); }
 	virtual void *get_type_descriptor() { return part()->c_physics_transform_shape::get_type_descriptor(); }
 	/* The base implementation ignores this call. */
@@ -90,7 +90,8 @@ public:
 		return part()->c_physics_transform_shape::reach(direction);
 	}
 
-	/* Casts in child coordinates and rotates a hit normal back to the caller's frame. */
+	/* Casts the ray in child coordinates and returns a nonzero value on a hit.
+	   On a hit, it rotates the normal back to the caller's frame. */
 	virtual c_havok_child_ray_result cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
 	{
 		return part()->c_physics_transform_shape::cast_ray(ray, hit);

@@ -65,6 +65,7 @@ struct s_structure_geometry_resource
 CHECK_SIZE(s_structure_geometry_resource, sizeof(s_structure_section));
 CHECK_OFFSET(s_structure_geometry_resource, geometry_address, offsetof(s_structure_section, geometry));
 
+// Returns the section's geometry address, or zero if the cache does not hold it.
 // Surface lighting calls the geometry cache check out of line to match the original's code.
 __declspec(noinline) long structure_geometry_get_address(s_structure_geometry_resource *resource);
 
@@ -932,6 +933,7 @@ void bitmap_references_request_textures(s_bitmap_tag_reference_list const *block
 	}
 }
 
+// Validates a camera command in place and keeps its pointer for the next update.
 // Camera modes submit commands through this out-of-line call.
 __declspec(noinline) void camera_observer_submit_command(long user_index, s_observer_command *command);
 

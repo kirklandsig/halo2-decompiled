@@ -78,7 +78,8 @@ public:
 	{
 		return false;
 	}
-	// Slot 16 reads tag bit 12. No particle caller identifies its purpose.
+	// Returns false here. Both particle interfaces override slot 16 and return true when tag bit 12 is set.
+	// No particle caller identifies its purpose.
 	virtual bool has_flag12()
 	{
 		return false;
@@ -172,6 +173,8 @@ c_particle_interface g_particle_tag_interface;
 
 // What a particle model answers. Each method reads a field or a flag of the tag, unless a comment says otherwise.
 // A method that ends in _group returns the kind of tag that the matching _index refers to.
+// For both particle types, multiplied selects the first color passed to particle_system_set_tint.
+// tinted selects the second color. With both flags set, the system multiplies the two colors component by component.
 
 // @retail 0x224cf0
 long c_particle_model_interface::impact_effect_group()

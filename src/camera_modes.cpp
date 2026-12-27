@@ -396,8 +396,8 @@ CHECK_SIZE(s_camera_axis_defaults, 0x20);
 extern real const g_camera_secondary_axis_scale, g_real_math_lowest_float, g_real_math_highest_float;
 s_camera_axis_defaults g_camera_axis_defaults_table[k_camera_axis_count] = { { { 5, 4, NONE }, 0.15f } };
 
-/* The table itself holds only the indices and the scale of the first axis. This fills in the rest before the
-   game starts. */
+/* Fills in the camera input defaults before the game starts. The table itself supplies only the indices
+   and scale of the first axis. */
 struct c_camera_axis_defaults_initializer
 {
 	c_camera_axis_defaults_initializer()

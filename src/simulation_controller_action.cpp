@@ -12,7 +12,8 @@
 #include "simulation_control_to_action.h"
 #include "player_lifecycle.h"
 
-// Gets the player's latest action if it is valid and has not expired. A send-only controller never supplies one.
+// Returns true if it writes the player's latest valid, unexpired action to output.
+// Otherwise it leaves output untouched. A send-only controller never supplies an action.
 // In a distributed game the host takes remote controls from the player's machine. A client takes them from the host.
 // A stored action expires after g_network_configuration.control_expiry_time seconds.
 // @retail 0x84990

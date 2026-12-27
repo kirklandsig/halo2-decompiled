@@ -18,7 +18,8 @@ inline void matrix_transform_vector(transform4x3f const *matrix, vector3f const 
 	result->k = matrix->forward.k * i + matrix->left.k * j + matrix->up.k * k;
 }
 
-/* This is the inline form of transform4x3f_apply_point. Scale and rotation precede translation. */
+/* Transforms a local point into the other coordinate system. Scale and rotation precede translation.
+   This is the inline form of transform4x3f_apply_point. */
 static inline point3f *matrix_transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -37,8 +38,9 @@ static inline point3f *matrix_transform_point(transform4x3f const *matrix, point
 	return out;
 }
 
-/* The normal rotates with the frame. The plane distance changes with scale and with the component
-   of the translation along the rotated normal. */
+/* Transforms a local plane into the other coordinate system. The normal rotates with the frame.
+   The plane distance changes with scale and with the component of the translation along the
+   rotated normal. */
 static inline void matrix_transform_plane(transform4x3f const *matrix, plane3f const *source, plane3f *result)
 {
 	real distance = source->d;

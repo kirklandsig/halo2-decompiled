@@ -9,6 +9,7 @@
 #include "simulation_relevance.h"
 #include "simulation_entity_create.h"
 
+// Computes a unit's relevance to the observers and the interval between its control updates.
 // This declaration keeps the function out of line, to match the original's code.
 __declspec(noinline) void __stdcall simulation_object_get_update_interval(long object_index,
 	s_relevance_observers const *observers, real *relevance, long *interval_milliseconds);

@@ -24,10 +24,11 @@ enum
 // Resolves the transmitted aim strengths and target entity on this machine.
 void simulation_aim_target_to_object(s_aim_target_result const *source, s_object_aim_target *result);
 
-/* Fires the weapon of the event on this machine as its sender did. Returns true if the shot was attempted.
-   The weapon must exist here with the same definition and have the event's barrel. The first entity is
-   the weapon itself or a living unit whose slot selects it. Only the unit path applies the sender's aim and
-   lock target. The relative aim point stays valid while all pending barrels fire. */
+/* Replays the sender's shot on this machine and returns true if it attempts the shot, even on a dry fire.
+   The weapon must exist here with the same definition and have the event's barrel.
+   The first entity is the weapon itself or a living unit whose slot selects it.
+   Only the unit path applies the sender's aim and lock target.
+   The relative aim point stays valid while all pending barrels fire. */
 // @retail 0xa2ba0
 bool c_weapon_fire_event::apply(
 	long entity_count, long const *entities, long data_size, void const *payload)

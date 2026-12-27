@@ -76,7 +76,8 @@ void ui_definition_get_string(long string_handle, word *buffer)
 	}
 }
 
-/* ui_preload_bitmap_group stays out of line to match the original's code. */
+/* Requests every image in a bitmap tag without waiting for it to load.
+   ui_preload_bitmap_group stays out of line to match the original's code. */
 __declspec(noinline) void ui_preload_bitmap_group(long tag_index);
 
 // Requests every image of the bitmap tag without waiting for the textures to load.
@@ -386,6 +387,7 @@ void campaign_start_selected_map(void)
 		player_slots_list_local_players(options.players, &address, &count);
 		options.local_machine_valid = true;
 		options.local_machine = address;
+		/* Only machine 0, this console, takes part in the game. */
 		options.machine_mask = 1;
 		options.machines[0] = address;
 		options.is_cooperative = count > 1;
@@ -584,9 +586,11 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 	}
 }
 
-/* Draws a sprite in the destination rectangle. Sampling starts at the image's top left and uses only the
-   width and height of the source rectangle in pixels. A nonzero low byte of clamp limits sampling to the
-   right and bottom edges. A linear texture has its coordinates in pixels. */
+/* Draws a sprite in the destination rectangle. The caller must supply a full s_bitmap_element.
+   The s_sprite_element prefix gives the dimensions, but the texture flags follow it.
+   Sampling starts at the image's top left and uses only the width and height of the source rectangle
+   in pixels. A nonzero low byte of clamp limits sampling to the right and bottom edges.
+   A linear texture has its coordinates in pixels. */
 // @retail 0x235e5e
 void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode)
 {
@@ -618,9 +622,11 @@ void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect 
 	ui_draw_textured_rectangle((s_bitmap_view *)element, &texture, color, (short)mode, to);
 }
 
-/* Draws an image that scrolls around in its rectangle. split, 0 to 1 on each axis, is where the image's edges
-   meet: the four parts around that point are drawn one by one, and a part under one pixel wide or high is
-   left out. */
+/* Draws an image that scrolls around in its rectangle. The caller must supply a full s_bitmap_element
+   because the texture flags follow the s_sprite_element prefix.
+   The image's opposite edges meet at split, which runs from 0 to 1 on each axis.
+   The function draws the four parts around that point one at a time.
+   It skips any part less than one pixel wide or high. */
 // @retail 0x235f31
 void ui_draw_scrolling_bitmap(s_sprite_element *element, s_float_rect const *destination, point2f const *split, dword color,
 	short mode)

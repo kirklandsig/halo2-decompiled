@@ -20,8 +20,9 @@ struct s_bitmap_sequence_block
 	s_bitmap_sequence *sequences;
 };
 
-/* Requests the overlay texture for the current layout size and player style. Returns false only
-   when the requested texture is unavailable. A missing effect or image leaves the widget ready. */
+/* Returns true if the overlay needs no texture or its requested texture is available.
+   Requests the texture for the current layout size and player style.
+   A missing effect or image leaves the widget ready. Only an unavailable requested texture returns false. */
 // @retail 0x22b7dd
 bool new_hud_overlay_is_ready(s_new_hud_overlay_widget const *widget, long local_player_index)
 {

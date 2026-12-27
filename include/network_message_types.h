@@ -121,8 +121,9 @@ void network_message_types_register_synchronous(c_network_message_type_table *co
 void network_message_types_register_game_results(c_network_message_type_table *collection);
 void network_message_types_register_test(c_network_message_type_table *collection);
 
-/* A join destination gives the session ID, key, host address and network mode. The decoder checks
-   the local key flag and the mode. */
+/* Pack the connection details for the session the party is to join.
+   The decoder reads the local address flag, session ID, key, host address and network mode.
+   It returns true if the flag and mode are in range. The caller checks for stream overflow. */
 void session_destination_encode(s_session_join_destination *destination, s_bitstream *stream);
 bool session_destination_decode(s_bitstream *stream, s_session_join_destination *destination);
 
@@ -130,12 +131,16 @@ bool session_destination_decode(s_bitstream *stream, s_session_join_destination 
    Return zero if the session or its clock offset is unavailable. */
 long network_session_time_since_start(const s_session_id *session_id);
 
-/* Pack the roster of machines and players. The decoder checks counts, machine indices, levels and ratings. */
+/* Pack the matchmaking roster of parties and players. The decoder returns true if the counts,
+   each player's party index, levels and ratings are valid. */
 void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *stream);
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary);
 
-/* An inactive variant sends only the engine type and decodes to an empty variant. For active variants,
-   the caller must clear the destination first. The decoder validates the received rules on a copy. */
+/* Pack the game rules or read them back. The decoder returns true for an inactive variant
+   or a recognized game type whose rules pass validation. An inactive variant sends only the
+   engine type and decodes to an empty variant. For active variants, the caller must clear
+   the destination first. The decoder validates the received rules on a copy.
+   The caller checks for stream overflow. */
 void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data);
 bool game_variant_decode(s_bitstream *stream, void *variant_data);
 
@@ -144,12 +149,14 @@ bool game_variant_decode(s_bitstream *stream, void *variant_data);
 void player_action_encode(s_bitstream *stream, s_player_action *action);
 byte player_action_decode(s_bitstream *stream, s_player_action *action);
 
-/* Copy facing, movement, trigger pressures and aim scores into action only if all differ by less than
-   one quantization step. Yaw wraps at a full turn. */
+/* Return true and copy facing, movement, trigger pressures and aim scores from new_action into
+   action if each difference is smaller than one step of its encoding. Otherwise return false
+   and leave action unchanged. Yaw wraps at a full turn. */
 bool player_action_copy_if_close(s_player_action *new_action, s_player_action *action);
 
-/* Compare the player actions in two s_simulation_tick_controls. Return false for different player masks
-   or at the first action that is too far apart, keeping earlier copies in destination. */
+/* Return true if the two s_simulation_tick_controls have the same player mask and every selected
+   action passes player_action_copy_if_close. Different masks return false without copying.
+   Stop at the first action that fails and keep earlier copies in destination. */
 bool simulation_update_actions_are_close(void *source, void *destination);
 
 /* Pack the selected standings and counters. Decoding checks counter ranges and stream overflow. */

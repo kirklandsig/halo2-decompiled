@@ -1,5 +1,6 @@
 /* Every biped and vehicle keeps its controls, weapons, riders and damage history in the object pool.
-   Bipeds add ground contact and movement. Vehicles add driving, suspension and squad state.
+   Start with s_unit_record for the fields they share. s_biped_record adds ground contact and movement.
+   s_vehicle_record adds driving, suspension and squad state.
    The biped and vehicle records here stop short of the full records in bipeds.cpp and vehicles.cpp. */
 
 #ifndef UNIT_RECORD_H

@@ -21,6 +21,7 @@ enum { k_havok_grid_fraction_bits = 16 };
 static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
+// Converts a grid coordinate to an integer using the current rounding mode.
 // The floating-point unit rounds to the nearest integer in its default mode.
 __forceinline int havok_tree_round_bounds_coordinate(float value)
 {
@@ -588,6 +589,7 @@ struct s_havok_sphere_walk
 #endif
 };
 
+// Converts a sphere coordinate or radius to an integer using the current rounding mode.
 // The floating-point unit rounds to the nearest integer in its default mode.
 __forceinline int havok_tree_round_sphere_value(float value)
 {
@@ -996,7 +998,7 @@ void c_havok_tree_sphere_query::havok_tree_query_sphere(void const *tree_, const
 	havok_tree_walk_sphere_cells(&sphere_state, nodes);
 }
 
-// A shape takes a reference when it acquires the shared tree.
+// Increments the tree's reference count when a shape acquires the shared tree.
 // @retail 0x3009b0
 void c_havok_counted_tree::havok_tree_add_reference()
 {

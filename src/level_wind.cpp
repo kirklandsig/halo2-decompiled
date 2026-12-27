@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The wind of a level: each source varies its strength and direction in small random steps, and noise that
-   moves through the level is added where the wind is sampled. Start at level_wind_sample_location and
-   level_wind_update. */
+/* This file updates and samples the wind in a level. Each source varies its strength and
+   direction in small random steps. Sampling adds noise that moves through the level.
+   Start at level_wind_sample_location and level_wind_update.
+   The last function, point3d_interpolate_cubic, interpolates four points. The camera
+   code uses it too. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -164,8 +166,9 @@ void level_wind_update(void)
 	g_level_wind.cell_field.cell_count = (short)structure->weather_count;
 }
 
-/* Each of three noise bands has eight rows of eight samples. Sample 0 is a random direction. Samples 1 to 7
-   follow a cubic curve through the first samples of the previous, current and next two rows, wrapping
+/* Build the noise table that sampling adds to the wind. Each of three bands has eight rows
+   of eight samples. Sample 0 of each row is a random direction. Samples 1 to 7 follow a cubic
+   curve through the first samples of the previous, current and next two rows, wrapping
    within the band. */
 // @retail 0x211cc0
 void level_wind_initialize_noise(void)

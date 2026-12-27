@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Each local player has a constant rumble level and up to eight timed effects.
-   Camera shake adds the same motor levels for all players. */
+/* Drives the rumble motors of the gamepads. Each local player has a constant rumble level and up to eight timed
+   effects. Camera shake adds the same motor levels for all players.
+   rumble_advance_gamepad_effects adds it all up each frame and sets the levels of each gamepad. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -28,6 +29,7 @@ enum
 
 s_rumble_globals *g_rumble_state;
 
+/* While this is set, the main loop skips game ticks, drawing, sound and rumble. Nothing in the source sets it. */
 bool g_main_loop_suspended;
 
 /* Stores the requested motor levels for the next input update. Signed-in players who disable
@@ -67,6 +69,7 @@ PRIVATE inline bool simulation_is_waiting_to_run_inlined(void)
 	return result;
 }
 
+// Rounds a motor level to the nearest whole number.
 PRIVATE __forceinline word real_to_word_round(real motor_level)
 {
 	long result;
@@ -177,8 +180,9 @@ PRIVATE __forceinline void rumble_clamp_motor_fraction(real *clamped_fraction, r
 	}
 }
 
-// Each motor samples its effect curve at the elapsed fraction of its duration.
-// The scaled effects add to the player's constant levels and the shared camera shake.
+// Returns the levels of one player's left and right motor, from 0 to 65535. Each motor samples its effect curve
+// at the elapsed fraction of its duration. The scaled effects add to the player's constant levels and the
+// shared camera shake.
 // @retail 0x222e90
 s_gamepad_rumble rumble_player_evaluate(s_player_rumble_state *player_state)
 {
@@ -194,7 +198,8 @@ s_gamepad_rumble rumble_player_evaluate(s_player_rumble_state *player_state)
 
 		if (active_effect->definition_index != NONE && active_effect->effect_index != NONE)
 		{
-			// The camera passes the first response matching the player's shields.
+			// effect_index selects one of the tag's responses to the damage. The camera chose the first that fits
+			// the state of the player's shields.
 			s_damage_definition *definition =
 				(s_damage_definition *)g_tag_instances[active_effect->definition_index & k_tag_index_mask].bytes;
 			real elapsed_seconds = player_state->timers[slot_index];

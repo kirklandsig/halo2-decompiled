@@ -58,8 +58,9 @@ long sound_format_duration_to_bytes(long channel_type, long format, long sample_
 	return g_sound_channel_count_table[channel_type] * g_sound_block_size_table[format] * real_truncate(block_count);
 }
 
-/* The playback bounds and the playback parameters of a sound, each as far as its two pitches, which are fields of
-   their own here to match the original's code. */
+/* These two records read playback_bounds[i].pitch and playback_parameters[i].pitch.
+   In each record, pitch_lower and pitch_upper are the lower and upper members of pitch.
+   They are separate fields here to match the original's code. */
 struct s_sound_pitch_limits
 {
 	byte unknown00[offsetof(s_sound_playback_bounds, pitch)];

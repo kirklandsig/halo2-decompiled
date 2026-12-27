@@ -26,13 +26,13 @@ struct s_havok_component;
 
 extern s_record_pool *g_impact_arrays;
 
-/* Requires a list index other than NONE. */
+/* Returns the component's impact list from g_impact_arrays. Requires a list index other than NONE. */
 static inline s_havok_impact_list *havok_impact_list_get(long list_index)
 {
 	return &((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_record_pool_index_mask];
 }
 
-/* A component without a list counts as having zero impacts. */
+/* Returns the number of impacts in the list, or zero if list_index is NONE. */
 static inline long havok_impact_list_count(long list_index)
 {
 	return list_index == NONE ? 0 : havok_impact_list_get(list_index)->count;

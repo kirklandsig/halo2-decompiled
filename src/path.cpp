@@ -291,9 +291,10 @@ PRIVATE bool path_location_has_blocked_edge(long edge_index, s_path_location con
 	return result;
 }
 
-// Finds the point from which an actor can approach the given point in a straight line, as early on the route to its
-// sector as possible. Goes back from the sector to its parents as long as the line to each is clear and in the same
-// coordinate frame. Returns false for a sector that the search has not reached.
+// Returns true if the search reached the target sector and supplies the earliest straight approach on its route.
+// Walks back through parents while the line to each is clear and in the same coordinate frame.
+// is_path_start tells whether the approach begins at the start of the path.
+// An unreached sector gives false and leaves both outputs unchanged.
 // @retail 0x270640
 PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_position const *point,
 	long node_index, bool *is_path_start, s_path_node_position *out)
@@ -334,7 +335,7 @@ PRIVATE bool path_find_approach_point(s_path_search_state *state, s_path_node_po
 	return result;
 }
 
-// Estimates the route length to the target in node_index.
+// Returns true if the search has a node for the target sector and supplies the estimated route length.
 // The two optional outputs are addresses passed as longs. They receive the minimum repeller distance sampled inside
 // its radius or on the final segment (zero without a repeller) and the direction in which the route sets out.
 // A missing sector gives false, FLT_MAX for both distances and a zero direction.
@@ -598,10 +599,10 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 	return count;
 }
 
-// Turns a finished search into the steps that the actor follows, to the goal or to the closest point strictly inside
-// its radius. Smooths the route, leads it around obstacles unless the actor ignores them and keeps up to four steps.
-// Returns whether the actor has a route, which can be partial. When the way around the obstacles fails, the
-// exclusion mask moves on, so that the next attempt leaves out other links.
+// Builds the actor's steps and returns true for a usable route, even a partial one.
+// The route aims for the goal or the closest point strictly inside its radius.
+// Smooths the route, leads it around obstacles unless the actor ignores them and keeps up to four steps.
+// When the way around the obstacles fails, the exclusion mask advances so the next attempt leaves out other links.
 // @retail 0x270930
 bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_path_result_view *result)
 {
@@ -746,8 +747,9 @@ void path_set_destination(s_path_search_state *state, s_path_node_position const
 	destination->destination_radius = radius;
 }
 
-// Puts the start into the search as its first node. Fails when the start has no valid sector, lies at or
-// below -1000 or is too far from the goal for a cost, which is kept in tenths of a unit in a short.
+// Returns true if the start enters the search as its first node.
+// This requires pathfinding data, a valid starting sector and a starting height above -1000.
+// The distance to the goal in tenths of a unit must be below 32767. The search stores that cost in a short.
 // @retail 0x2713f0
 PRIVATE bool path_search_seed(s_path_search_state *state)
 {
@@ -816,9 +818,9 @@ PRIVATE bool path_search_seed(s_path_search_state *state)
 	return result;
 }
 
-// Runs the search from the start. Returns whether it reached the goal's sector or radius, or without a goal whether
-// it could start. A failure moves the exclusion mask on: from 0 to 32, which leaves out nothing, from 32 back to 0,
-// and any other value to the next one.
+// Runs the search and returns true if it reaches the goal's sector or radius, or if it can start without a goal.
+// Failure changes the exclusion mask from 0 to 32, which leaves out nothing, or from 32 back to 0.
+// Any other value increases by one.
 // @retail 0x2715a0
 bool path_search_run(byte *buffer)
 {
@@ -930,9 +932,9 @@ static __forceinline short path_link_child_node(s_path_search_state *state, s_pa
 	return result;
 }
 
-/* Expands the cheapest open node until it reaches the goal sector or its estimated cost exceeds the
-   cutoff based on the closest node. With a goal, succeeds if the closest distance is at most the goal
-   radius. Without a goal, always succeeds. */
+/* Expands open nodes and returns true if the closest distance is at most the goal radius or there is no goal.
+   Takes the cheapest node first. Stops at the goal sector, when the heap empties or when the estimated
+   cost exceeds the cutoff based on the closest node. */
 // @retail 0x271630
 PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 {

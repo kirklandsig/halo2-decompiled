@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* Copies a map from disc to a cache file on the hard disk. When a step queues a file operation,
-   the caller waits for it to finish before advancing the copy. */
+/* Copies a map from disc to a cache file on the hard disk. Start at cache_copy_advance.
+   It checks the source map, clears the destination header and copies the data in pieces.
+   It writes the new header only after the checksum matches and the data has been flushed.
+   When a step queues a file operation, the caller waits for it to finish before advancing the copy. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -38,18 +40,20 @@ enum
 	_cache_copy_io_priority_usual = 2
 };
 
-/* The priority of the file operations and the size of the buffer in bytes, by the priority of the request
-   (e_map_copy_priority). A copy ahead of play lets everything else go first. Whatever the request, the final header
-   is written at the lowest priority and the source file is closed at k_async_priority_waited_for. */
+/* The two tables give the file operation priority and buffer size in bytes for each request priority
+   (e_map_copy_priority). A copy ahead of play lets everything else go first and uses 256 KiB.
+   All other priorities use 1 MiB. Whatever the request, the final header is written at the lowest
+   priority and the source file is closed at k_async_priority_waited_for. */
 long const g_cache_copy_io_priority_table[k_map_copy_priority_count] = {_cache_copy_io_priority_lowest,
 	_cache_copy_io_priority_usual, _cache_copy_io_priority_usual, _cache_copy_io_priority_usual,
 	_cache_copy_io_priority_usual, _cache_copy_io_priority_usual, _cache_copy_io_priority_usual};
 long const g_cache_copy_buffer_size_table[k_map_copy_priority_count] = {0x40000, 0x100000, 0x100000, 0x100000,
 	0x100000, 0x100000, 0x100000};
 
-// Takes the next step of the copy. A failure returns false, is recorded against the map and goes on with the
-// cleaning up, which asks for another copy unless the map has failed too often. Waiting for a slot or a buffer
-// repeats the same step without counting a failure.
+// Takes one step of the copy and returns true if the step detects no failure, even when the copier is idle.
+// Waiting for a slot or buffer repeats the same step without counting a failure.
+// A failed step records the failure against the map, starts cleanup and returns false.
+// Cleanup requests another copy unless the map has failed too often.
 // @retail 0x2141f0
 bool cache_copy_advance(void)
 {

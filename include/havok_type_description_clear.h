@@ -5,7 +5,7 @@
 
 struct s_havok_type_description_words;
 
-/* The callback accepts a null pointer when there is no record to initialize. */
+/* Sets all eight fields of the type description to zero. A null pointer has no effect. */
 void __cdecl havok_type_description_construct(s_havok_type_description_words *block);
 
 #endif

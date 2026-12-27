@@ -253,9 +253,9 @@ void __stdcall recorded_animation_read_initial_state(s_recorded_animation_direct
 	*cursor += sizeof(s_recorded_animation_directions);
 }
 
-// Applies due events and subtracts their delays from the remaining ticks.
-// The cursor stays on the end marker. The result is false only
-// when the remaining ticks equal the marker's delay. A larger value returns true.
+// Applies due events and returns true if playback continues.
+// Subtracts each applied event's delay from the remaining ticks. The cursor stays on the end marker.
+// Returns false only when the remaining ticks equal the marker's delay. A larger value returns true.
 // @retail 0x29f0c0
 bool __stdcall recorded_animation_apply_due_events(s_recorded_animation_directions *directions,
 	s_playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor)

@@ -21,7 +21,8 @@ enum
 
 /* Writes the value of an object's named function and returns whether it is on. The search goes through script
    blends, constants (an empty name means one, constant zero is off), type callbacks and the functions of the
-   object's definition, of which the last match counts. Only a missing name lets a variant child ask its parent.
+   object's definition, of which the last match counts. An object created by its parent's model variant
+   asks its parent only for a name it cannot find.
    An unresolved name gives zero and false. Requires a live object index. */
 bool __stdcall object_find_named_value(long object_index, long name, real *value);
 

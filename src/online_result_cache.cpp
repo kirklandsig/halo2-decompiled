@@ -88,8 +88,8 @@ void online_result_cache_update(void)
 		online_result_query_finish(task);
 }
 
-// Gets the address to reach a server of the list at. Trying another index drops the previous registration
-// even if the new registration fails.
+// Returns true if it writes the selected server's address to address. Reuses the address of the registered
+// server. Trying another index drops the previous registration even if the new registration fails.
 // @retail 0xb3770
 bool online_result_get_address(long server_index, IN_ADDR *address)
 {
@@ -209,8 +209,9 @@ void online_result_query_finish(s_online_operation_record *task)
 	}
 }
 
-// Registers a server's key and gets the address to reach the server at. Returns false if either fails. A failed
-// address also undoes the registration. The original passes 0 for the error string in the unused diagnostic text.
+// Returns true if it registers the server's key and converts the server's address successfully.
+// Returns false if either step fails. A failed conversion also undoes the registration.
+// The original passes 0 for the error string in the unused diagnostic text.
 // @retail 0xb3a70
 bool online_result_register(s_online_cached_result *record, IN_ADDR *address)
 {

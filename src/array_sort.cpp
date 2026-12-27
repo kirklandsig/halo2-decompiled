@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Quicksort and binary search work on elements of any size. Both have versions for 4-byte values,
+/* Sorts arrays in place and searches sorted arrays by key. Start with array_quicksort and
+   binary_search_elements for elements of any size. Both have versions for 4-byte values,
    and quicksort also has one for 2-byte values. The sorts stack pending partitions instead of recursing. */
 
 #include "base_definitions.h"

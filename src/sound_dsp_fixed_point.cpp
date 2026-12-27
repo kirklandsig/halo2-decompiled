@@ -14,9 +14,11 @@ const real g_sound_dsp_fixed24_negative_scale = -8388608.0f;
 const real g_sound_dsp_fixed24_positive_scale = 8388607.0f;
 
 #if GAME_BUILD
-/* The original's functions below are assembly that leaves the result on the stack of the float unit, which
-   not every compiler accepts. The PC version multiplies in C++. The product of two reals is exact in a
-   double, so the numbers are the same. */
+/* Scale a fraction to its magnitude in 24-bit fixed-point steps. The negative side has 8388608 steps
+   from zero to -1. The positive side has 8388607 steps from zero to 1.
+   The original's assembly leaves the result on the stack of the floating-point unit, which some
+   compilers reject. The PC version multiplies in C++. The product of two reals is exact in a double,
+   so the numbers are the same. */
 PRIVATE __forceinline double sound_dsp_scale_negative_fraction(real fraction)
 {
 	return (double)fraction * g_sound_dsp_fixed24_negative_scale;

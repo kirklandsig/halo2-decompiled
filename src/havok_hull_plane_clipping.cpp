@@ -1,4 +1,5 @@
 // @flags /O2 /GL-
+// Each face test classifies the face and narrows the distance interval for the horizon search.
 // The horizon is the boundary between faces the new point replaces and faces that stay.
 // The first vertex of the face serves as the plane origin.
 #include "havok_matrix_compare.h"

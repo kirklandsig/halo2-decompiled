@@ -211,9 +211,11 @@ c_y_menu_friends_screen::c_y_menu_friends_screen(long channel, long window_slot,
 // @retail 0x2318bc destructor c_y_menu_friends_screen
 // @retail 0x2316d0 destructor c_y_menu_friends_list
 
-/* X opens the friends options and lends them two buffers of the friends list: name for a typed gamertag
-   and entries for the ids of the friends that a message goes to. The visible rows are not touched.
-   B, Y and back close the menu. */
+/* Handles X, B, Y and Back on the friends tab and returns true for those buttons.
+   X opens friends options and lends them two buffers from the friends list.
+   name holds a typed gamertag and entries holds the IDs of the message recipients.
+   The visible rows stay untouched. B, Y and Back close the menu.
+   Other events go to the base screen. */
 // @retail 0x231703
 bool c_y_menu_friends_screen::handle_event(s_widget_event *event)
 {
@@ -250,7 +252,8 @@ bool c_y_menu_friends_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
-/* This tab shows the user's rank in the clan. */
+/* Sets up the clan tab to show the user's rank when the clan roster entry is available.
+   Otherwise the tab shows the clan name if available, or just the player's name. */
 // @retail 0x231865
 c_y_menu_clan_screen::c_y_menu_clan_screen(long channel, long window_slot, word user_flags) :
 	c_y_menu_tab_screen(channel, window_slot, user_flags),
@@ -260,8 +263,9 @@ c_y_menu_clan_screen::c_y_menu_clan_screen(long channel, long window_slot, word 
 	shows_clan_rank = true;
 }
 
-/* X opens the clan options when the user's clan is cached, and else only plays a sound. B, Y and back close the
-   menu. */
+/* Handles X, B, Y and Back on the clan tab and returns true for those buttons.
+   X opens clan options when the user's clan is cached and otherwise plays the error sound.
+   B, Y and Back close the menu. Other events go to the base screen. */
 // @retail 0x2318d1
 bool c_y_menu_clan_screen::handle_event(s_widget_event *event)
 {
@@ -319,7 +323,8 @@ c_y_menu_recent_players_screen::c_y_menu_recent_players_screen(long channel, lon
 // @retail 0x231826 destructor c_y_menu_recent_players_screen
 // @retail 0x2317f0 destructor c_y_menu_recent_players_list
 
-/* B, Y and back close the menu. */
+/* Closes the menu and returns true for B, Y and Back on the recent players tab.
+   Other events go to the base screen. */
 // @retail 0x23183b
 bool c_y_menu_recent_players_screen::handle_event(s_widget_event *event)
 {
@@ -351,7 +356,8 @@ c_ui_screen *__stdcall online_y_menu_open(s_screen_parameters *parameters)
 	return screen;
 }
 
-/* In voice mail mode the menu supplies its own voice pool until the screen is destroyed. */
+/* Builds the Y menu with its tab bar, three tabs and an empty message list.
+   In voice mail mode the menu supplies its own voice pool until the screen is destroyed. */
 // @retail 0x2319d6
 c_online_y_menu_screen::c_online_y_menu_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(g_window_manager_shell_mode == _map_type_main_menu ? _screen_online_menu_in_main_menu :

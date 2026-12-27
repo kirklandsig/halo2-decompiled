@@ -72,8 +72,10 @@ plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 
 s_cluster_marks_storage g_cluster_marks_storage;
 
-/* Tests whether a sphere touches a cluster portal. The projected edge test uses the radius of the sphere's
-   cross section at the portal plane as a margin and can accept near misses at corners.
+/* Returns true if the sphere crosses the portal plane and passes the tests against the portal's
+   bounding sphere and projected edges. Mere contact with the plane or bounding sphere fails.
+   The projected edge test uses the radius of the sphere's cross section at the portal plane as
+   a margin and can accept near misses at corners.
    The number of vertices is not checked against the limit. */
 // @retail 0x14a370
 bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const *point, short portal_index, real radius)
@@ -185,10 +187,11 @@ short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *
 	return count;
 }
 
-/* Lists the clusters that a cone reaches from the given one through the portals, that one included. Returns the number
-   written. If supplied, count gets the total reached.
-   A portal lets the cone through if the portal's bounding sphere touches the cone and lies between 0 and
-   maximum_distance along its axis. cosine and sine are those of the angle from the axis to the wall. */
+/* Lists the clusters that a cone reaches through portals, including the starting cluster.
+   Returns the number written. If supplied, count gets the total reached.
+   The portal's bounding sphere must overlap the range from 0 to maximum_distance along the cone's
+   axis and pass the test against the sloping wall. Its center can lie up to one radius beyond
+   either end. cosine and sine are those of the angle from the axis to the wall. */
 // @retail 0x14a6d0
 short structure_flood_from_cone(short cluster_index, real cosine, point3f const *point, vector3f const *direction,
 	real maximum_distance, real sine, short maximum_count, short *clusters, short *count)
@@ -282,6 +285,8 @@ real structure_portal_distance_to_point(s_structure_bsp_tag const *owner, s_stru
 	projection.k = plane->normal.k * distance;
 
 	// Removing the normal component leaves the offset from the center in the plane of the disk.
+	// height recovers the signed distance to the plane. From here on, distance holds the squared
+	// length of the offset in the plane.
 	vector3f &planar = offset;
 	planar.i -= projection.i;
 	planar.j -= projection.j;

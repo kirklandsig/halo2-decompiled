@@ -12,9 +12,9 @@ enum { k_zlib_decompression_pool_size = 0x10000 };
 // Keep zlib_block_get_unpacked_size out of line to match the original's code.
 __declspec(noinline) dword zlib_block_get_unpacked_size(void *block, dword size);
 
-// Unpacks a block into destination using the size in the header as the capacity. On success, writes the actual
-// byte count to decompressed_size and returns true. Outside GAME_BUILD, passes the whole block size for the
-// data after the header, overstating the available input by the size of the header.
+// Unpacks a block into destination and returns true on success. The size in the header gives the destination
+// capacity. On success, writes the actual byte count to decompressed_size. Outside GAME_BUILD, passes the whole
+// block size for the data after the header, overstating the available input by the size of the header.
 // @retail 0x199740
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size)
 {

@@ -19,7 +19,8 @@ public:
 	c_havok_overlap_admission_listener **listeners;
 	int listener_count;
 
-	/* Ask from last to first, starting with duplicates rejected. Return the final answer, nonzero to reject.
+	/* Ask the listeners whether to reject the body and return their final answer, nonzero to reject.
+	   Ask from last to first. Only duplicates found by the caller start out rejected.
 	   The caller still skips a known duplicate even if a listener accepts it. */
 	int havok_volume_is_overlap_rejected(long body, s_havok_prior_overlap_flag already_present);
 };

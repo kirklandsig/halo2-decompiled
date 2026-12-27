@@ -120,7 +120,8 @@ public:
 CHECK_SIZE(c_y_menu_player_selected_screen, 0x10ec);
 CHECK_OFFSET(c_y_menu_player_selected_screen, friend_game_details, 0x9c4);
 
-/* The screen creates the friends and clan members lists itself, and disposes of them in its destructor,
+/* Sets up the selected player's screen for the controller and reads the selection.
+   The screen creates the friends and clan members lists and disposes of them in its destructor
    unless the online menu is open and has them. */
 // @retail 0x2b6106
 c_y_menu_player_selected_screen::c_y_menu_player_selected_screen(long channel, long window_slot, word user_flags) :
@@ -169,8 +170,9 @@ c_y_menu_player_selected_screen::~c_y_menu_player_selected_screen()
 	}
 }
 
-/* Either a friendship with no pending request or clan membership with no pending invitation confirms
-   the contact. The screen can show the player's activity only if that contact is also online. */
+/* Refreshes the selected player's record and decides whether the screen can show the player's activity.
+   Either a friendship with no pending request or clan membership with no pending invitation confirms
+   the contact. The contact must also be online for the screen to show activity. */
 // @retail 0x2b6208
 void c_y_menu_player_selected_screen::update_selection()
 {
@@ -212,7 +214,8 @@ void c_y_menu_player_selected_screen::update_selection()
 	}
 }
 
-// The function that opens this screen again for the same kind of player, possibly showing a message first.
+// Returns the function that reopens the screen for the same kind of player.
+// That function may open a message from the player first.
 // @retail 0x2b7234
 screen_load_proc c_y_menu_player_selected_screen::get_load_proc()
 {
@@ -376,8 +379,8 @@ c_ui_screen *__stdcall y_menu_select_postgame_player(s_screen_parameters *parame
 	return y_menu_load_with_messages(parameters, _selected_player_postgame);
 }
 
-/* When presence is unavailable, show the offline label for confirmed contacts and a separate
-   message for everyone else. */
+/* Shows the player's status when activity is unavailable. Confirmed contacts get the offline
+   label. Everyone else gets the message that the player is not a contact. */
 // @retail 0x2b6e21
 void c_y_menu_player_selected_screen::update_unavailable_text()
 {
@@ -405,8 +408,9 @@ struct s_friend_elapsed_time
 	short session_minutes;
 };
 
-/* Writes the friend's activity time in hours and minutes, or the session time if the activity time is not
-   positive. Returns false and leaves result_string alone if neither is. */
+/* Returns true if it writes the friend's time in hours and minutes to result_string.
+   Uses the activity time if positive, otherwise the session time. If neither is positive,
+   returns false and leaves result_string alone. */
 // @retail 0x2b6db1
 bool y_menu_format_elapsed_time(s_friend_elapsed_time *time, c_widget *screen, word *result_string)
 {

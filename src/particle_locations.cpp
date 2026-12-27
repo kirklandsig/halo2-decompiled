@@ -84,7 +84,8 @@ void particle_system_link_location(s_particle_location_datum *particle_location,
 	particle_location_list_append(particle_location, first_index, last_index, g_particle_location_pool, location_salt);
 }
 
-// The factors stay in this order to match the original's code. cross3f reverses two products.
+// Computes the cross product of first and second. The factors stay in this order to match the original's code.
+// cross3f reverses two products.
 static inline void particle_cross_product3d(vector3f const *first, vector3f const *second, vector3f *result)
 {
 	result->i = first->j * second->k - second->j * first->k;
@@ -92,9 +93,9 @@ static inline void particle_cross_product3d(vector3f const *first, vector3f cons
 	result->k = first->i * second->j - first->j * second->i;
 }
 
-/* For first person models (for_first_person), converts the camera-relative emitter transform to world space
-   and returns pointers to the caller's rotation and position. Otherwise the pointers refer directly
-   to the emitter's transform. */
+/* Sets rotation_result and position_result to point to the emitter's rotation and position in world space.
+   For first person models (for_first_person), it converts the camera-relative transform into the caller's
+   rotation and position and points the results there. Otherwise they point to the emitter's own transform. */
 // @retail 0x248450
 void particle_get_draw_transform(matrix3x3 *rotation, s_particle_emitter_datum const *emitter, point3f *position,
 	matrix3x3 const **rotation_result, point3f const **position_result, bool for_first_person)
@@ -198,8 +199,8 @@ long particle_location_count_particles(s_particle_location_datum *particle_locat
 	return count;
 }
 
-// How visible particles are at a distance: 0 outside the near and far distances, 1 between the two fade
-// ranges. While a cutscene plays it is always 1.
+// Returns the visibility of particles at the given distance. It is 0 at or beyond the near and far limits
+// and 1 between the two fade ranges. While a cutscene plays it is always 1.
 // @retail 0x249bb0
 real particle_get_distance_fade(s_effect_particle_system_definition const *definition, real distance)
 {

@@ -74,8 +74,8 @@ void __fastcall hud_get_message_text(long string_handle, word *buffer);
    Writes the weapon's HUD layout tag or NONE to definition_out. */
 void __fastcall new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_weapon_record *record);
 
-/* Makes this s_hud_player_status current and requests the visible widgets' images and text.
-   Returns true when all are ready. The stowed weapon is checked both before and after the other weapons. */
+/* Makes this s_hud_player_status current and returns true if no visible widget has a pending request.
+   The checks request images and text. The stowed weapon is checked both before and after the other weapons. */
 bool __fastcall new_hud_status_is_loaded(long user_index, byte *status_data);
 
 /* Makes this s_hud_player_status current and draws its weapon, score, unit and seat layouts.

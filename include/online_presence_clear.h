@@ -7,7 +7,7 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* a user's id, or null for no user */
+/* Returns a pointer to the user's ID in the supplied record, or null for no user. */
 static inline XUID *online_user_get_xuid(XONLINE_USER *user)
 {
 	XUID *xuid = 0;
@@ -25,7 +25,8 @@ static inline long controller_index_next(long index)
 	return next;
 }
 
-/* Reads one user per controller. Skips guests, empty slots and failed sign-ins. Sends only while connected.
+/* Tells friends that signed-in players are in the menus without a session. Reads one user per controller.
+   Skips guests, empty slots and failed sign-ins. Sends only while connected.
    The empty session ID goes with a time code that friends read as 600 session minutes. */
 void __fastcall online_presence_clear(XONLINE_USER *users);
 

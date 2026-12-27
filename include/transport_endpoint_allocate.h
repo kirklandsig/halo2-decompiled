@@ -7,7 +7,8 @@
 
 struct s_transport_endpoint;
 
-/* Save the protocol (e_transport_endpoint_protocol) without opening a socket.
+/* Allocate and return an endpoint for the given protocol (e_transport_endpoint_protocol).
+   The endpoint stores the protocol but has no open socket.
    Return NULL if transport has not started or allocation fails. */
 s_transport_endpoint *__fastcall transport_endpoint_allocate(word protocol);
 

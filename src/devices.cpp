@@ -284,7 +284,8 @@ void __stdcall device_release_groups(long device_index)
 	device->power_motion.deceleration_boundary = 0.0f;
 }
 
-// Starts a new device with no groups, no animations and no motion. Placement supplies the initial values.
+// Starts a new device with no groups, no animations and no motion and always returns true.
+// Placement supplies the initial values.
 // @retail 0x106510
 bool __stdcall device_reset_on_creation(long device_index, long placement, long out_of_memory_address)
 {
@@ -614,8 +615,9 @@ bool control_is_usable_from_direction(long control_index, vector3f const *direct
 	return result;
 }
 
-// Position checks the channel here. Power calls animation_channel_has_animation
-// in the group update, which the original compiler keeps as a separate call.
+// Returns true if the channel has both an animation graph and an animation in that graph.
+// The position group update uses this test. The power group update calls
+// animation_channel_has_animation, which the original compiler keeps as a separate call.
 PRIVATE inline bool device_channel_valid(c_animation_channel const *channel)
 {
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
@@ -742,7 +744,8 @@ struct s_device_machine_view
 	dword flags;
 };
 
-// Supplies effects and sounds with a value clamped to 0 through 1. A positive value sets active.
+// Returns true if the device recognizes the name and supplies a value for effects and sounds.
+// Clamps the value to 0 through 1 and sets active if the value is positive.
 // Unknown names return false and leave both outputs alone.
 // @retail 0x106d70
 bool __stdcall device_export_function(long device_index, long name, real *value, bool *active)
@@ -910,6 +913,7 @@ void device_touched_by_unit(long device_index, long unit_index)
 		control_touched_by_unit(device_index, unit_index);
 }
 
+// Returns true if the device has animation state.
 // This test stays inline here. Changing position animations calls object_has_animation_state instead.
 PRIVATE inline bool device_has_animation_state(long device_index)
 {
@@ -921,8 +925,8 @@ PRIVATE inline s_animation_state *device_get_animation_state(s_device *device)
 	return (s_animation_state *)((byte *)device + device->animation_state_offset);
 }
 
-// Tries the named animation on the selected channel, then an overlay of the same name
-// if the animation fails to start. Returns true if either starts.
+// Returns true if the named animation or an overlay of that name starts on the selected channel.
+// Tries the overlay only if the animation fails to start.
 PRIVATE __forceinline bool device_channel_play(long name, long device_index, short channel_index)
 {
 	bool result = false;
@@ -942,14 +946,14 @@ PRIVATE __forceinline bool device_channel_play(long name, long device_index, sho
 	return result;
 }
 
-// Plays the named animation, or the overlay of that name, on the channel that follows the position.
+// Returns true if the named animation or its overlay starts on the position channel.
 // @retail 0x1086e0
 bool device_play_position_animation(long name, long device_index)
 {
 	return device_channel_play(name, device_index, _device_channel_position);
 }
 
-// Plays the named animation, or the overlay of that name, on the channel that follows the power.
+// Returns true if the named animation or its overlay starts on the power channel.
 // @retail 0x1087c0
 bool device_play_power_animation(long name, long device_index)
 {

@@ -13,8 +13,9 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// A null filter restores the default, which accepts all pairs and ray tests. The refresh
-// option applies the change to existing collision pairs and query volume overlaps.
+// Replaces the collision filter used by queries and simulation. A null filter restores
+// the default, which accepts all pairs and ray tests. The refresh option applies the
+// change to existing collision pairs and query volume overlaps.
 // @retail 0x310900
 void c_havok_world::havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option refresh)
 {

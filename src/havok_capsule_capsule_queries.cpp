@@ -2,6 +2,8 @@
 // Havok (third-party physics library): the closest points and the overlap test of two capsules.
 // Both compare the distance between the two finite segments with the sum of their radii. The closest points
 // query includes gaps up to the tolerance. The overlap query excludes even exact tangency.
+// Start with havok_capsule_capsule_report_contact for the closest points or
+// havok_capsule_capsule_penetrations for overlap.
 // Each query records start and end times when the timing buffer has room.
 
 #include "havok_segment_closest_points.h"
@@ -18,6 +20,7 @@
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
 
 // Transforms a point from body space to world space as c_transformed_point::transform does.
+// Throughout this file, shuffle masks 0, 0x55 and 0xaa repeat x, y and z respectively in all four lanes.
 inline __m128 havok_capsule_capsule_place_point(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 local_point = *point;
@@ -69,7 +72,8 @@ public:
 	virtual void add_contact(s_havok_capsule_capsule_contact const *contact) {}
 };
 
-// The cross product uses x, y and z.
+// Computes the cross product using x, y and z. The masks 0xc9 and 0xd2 put those components
+// in y, z, x order and z, x, y order respectively. Both leave the fourth component in place.
 inline __m128 havok_capsule_capsule_cross(__m128 a, __m128 b)
 {
 	__m128 b_yzx = _mm_shuffle_ps(b, b, 0xc9);
@@ -235,14 +239,16 @@ normalize:
 	havok_timer_try_append("Et");
 }
 
-// The closest points query of the agent for two capsules. The agent's own state is not used.
+// Reports the closest contact on the second capsule when the gap is at most the input tolerance.
+// The agent's own state is not used.
 // @retail 0x2f3920
 void c_havok_capsule_capsule_closest_view::havok_capsule_capsule_agent_closest(void const *first_body, void const *second_body, void const *input, void *collector)
 {
 	havok_capsule_capsule_report_contact(first_body, second_body, input, collector);
 }
 
-// The dispatcher can query the closest points without creating an agent.
+// Reports the closest contact on the second capsule when the gap is at most the input tolerance.
+// The dispatcher calls this function without creating an agent.
 // @retail 0x2f3d00
 void __cdecl havok_capsule_capsule_closest_points(void const *first_body, void const *second_body, void const *input, void *collector)
 {

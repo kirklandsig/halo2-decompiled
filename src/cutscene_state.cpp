@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* The state of the running cutscene: the letterbox, the titles and the subtitle on the screen, and
-   whether a cutscene is playing. Here it is set up, reset for a map and advanced each tick;
-   cutscene_draw.cpp draws it. */
+/* Keeps track of cutscene playback, the letterbox bars, titles and the subtitle.
+   This file sets up the saved state and resets it for each map. Start at cutscene_update
+   to see what changes each tick. cutscene_draw.cpp draws the result.
+   cutscene_subtitles_are_wanted checks player preferences and the game and map languages
+   to decide whether to show subtitles. */
 
 #include "base_definitions.h"
 #include "x87_round.h"

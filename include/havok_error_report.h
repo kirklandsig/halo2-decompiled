@@ -3,7 +3,9 @@
 #ifndef HAVOK_ERROR_REPORT_H
 #define HAVOK_ERROR_REPORT_H
 
-/* The third slot sends a message to the game's error handler. */
+/* The third slot sends an error report to the game's handler.
+   In c_havok_default_error_handler, slot_0 stands for the virtual destructor
+   and slot_1 stands for the level 2 report method. */
 class c_havok_error_handler_interface
 {
 public:

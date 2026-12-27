@@ -45,7 +45,7 @@ struct s_havok_tree_child_collection
 	virtual void unused_first_key_slot() {}
 	virtual void unused_next_key_slot() {}
 
-	/* The returned shape may occupy the caller's temporary buffer. */
+	/* Returns the child shape for this key. The shape may occupy the caller's temporary buffer. */
 	virtual s_havok_tree_type_view const *child(long key, s_havok_tree_child_buffer *buffer) const { return 0; }
 };
 

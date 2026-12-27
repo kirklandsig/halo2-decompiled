@@ -139,8 +139,9 @@ long online_message_details(DWORD controller_index, const s_online_message_entry
 	return task_index;
 }
 
-// Reads an e_online_message_property of a message from its finished details task. If buffer is too small,
-// too_small is set and required_size receives the size needed. Clears the buffer before trying to read.
+// Reads an e_online_message_property from the finished details task and returns true on success.
+// Clears the buffer before reading. If the buffer is too small, returns false, sets too_small
+// and writes the required byte count to required_size.
 // @retail 0x8e9e0
 bool online_message_details_get_property(long task_index, long property, void *buffer, DWORD size, bool *too_small,
 	DWORD *required_size)
@@ -203,8 +204,9 @@ long online_message_download_attachment(long details_task_index, long property, 
 	return task_index;
 }
 
-// Gets the downloaded attachment, the number of bytes received and the total size in bytes.
-// Leaves the attachment and both counts empty until the download finishes.
+// Returns true if the service supplies the attachment and both byte counts after the download finishes.
+// The counts give the bytes received and the total size. The attachment and both counts stay empty
+// until the download finishes.
 // @retail 0x8eb50
 bool online_message_download_get_results(long task_index, DWORD *received_size, BYTE **attachment, DWORD *total_size)
 {
@@ -395,7 +397,7 @@ static inline void online_task_screen_finish_inline(c_online_task_screen *screen
 	online_task_screen_dispose_task(screen);
 }
 
-/* the four controller slots with their whole record, of which this file reads the clan */
+/* Returns the four controller slots as full player records so the sender's clan can be read. */
 static inline s_player_slot_view *message_player_slots(void)
 {
 	return (s_player_slot_view *)g_player_slots;
@@ -731,8 +733,9 @@ HRESULT online_message_block_send_message(long controller_index, s_online_messag
 	return result;
 }
 
-// Follows the send task for the wait screen. When the task ends, frees the draft, closes the screen and shows a
-// dialog if the send failed. A clan invitation invalidates the cached clan details even if the send fails.
+// Follows the send task for the wait screen. When the task ends, frees the draft and closes the screen.
+// A failed send shows an error dialog unless the error maps to _dialog_not_shown_after_send.
+// A clan invitation invalidates the cached clan details even if the send fails.
 // @retail 0x8f960
 void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 {

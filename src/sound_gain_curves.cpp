@@ -11,7 +11,7 @@
 #define k_decades_per_decibel 0.05f
 #define k_natural_log_of_ten 2.3025851f
 
-/* Both clamps return the bits of a real. This one takes a real directly. */
+/* Clamps a real level to the range from -64 to 0 dB and returns the bits of the result. */
 static inline long decibels_pin_bits(real decibels)
 {
 	if (decibels < k_sound_silence_db)
@@ -22,7 +22,7 @@ static inline long decibels_pin_bits(real decibels)
 		return *(long *)&decibels;
 }
 
-/* This form takes the level as bits too. */
+/* Clamps a level to the range from -64 to 0 dB. Both the input and the result are the bits of a real. */
 static inline long decibels_pin(long decibels)
 {
 	long result;

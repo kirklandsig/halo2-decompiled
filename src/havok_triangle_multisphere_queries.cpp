@@ -8,7 +8,9 @@
 #include "havok_triangle_multisphere_queries.h"
 #include "havok_multisphere_triangle_penetrations.h"
 
-// The agent reuses the triangle's barycentric terms and reports the pair on the first overlapping sphere.
+// Reports the pair once, on the first sphere that overlaps the triangle.
+// The agent reuses the triangle's edge and area measures to compute the three corner weights
+// for each sphere center.
 // @retail 0x2f8620
 void c_havok_triangle_multisphere_agent::get_penetrations(void const *triangle_body, void const *multisphere_body, void const *input, void *collector)
 {
@@ -16,7 +18,9 @@ void c_havok_triangle_multisphere_agent::get_penetrations(void const *triangle_b
 	havok_multisphere_triangle_test_overlap(multisphere_body, triangle_body, input, &swapped);
 }
 
-// Without an agent, the overlap test computes the triangle's terms once for the entire set.
+// Reports the pair once, on the first sphere that overlaps the triangle.
+// Without an agent to cache them, the test computes the triangle's edge and area measures
+// once for the entire set.
 // @retail 0x2f8680
 void __cdecl havok_triangle_multisphere_penetrations(void const *triangle_body, void const *multisphere_body, void const *input, void *collector)
 {

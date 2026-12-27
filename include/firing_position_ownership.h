@@ -1,4 +1,7 @@
-/* How actors claim and remember firing positions, and choose a landing or perch. */
+/* Firing positions are the places that actors, the AI's side of its characters, fight from. This header has the
+   record of a position, its lookup by reference, the claims that keep two actors from the same place, each actor's
+   memory of four positions and a test of the areas that a squad may use. firing_position_arrival.cpp has the two
+   functions for flying actors, which land at a position or perch there. */
 
 #ifndef FIRING_POSITION_OWNERSHIP_H
 #define FIRING_POSITION_OWNERSHIP_H
@@ -22,9 +25,9 @@ union vector3f;
 
 /* A position in a scenario zone or a dynamic set. Scoring uses its prefix as
    s_firing_position_source_record. The writer uses s_dynamic_firing_position for the point copy.
-   Flag 8 calls for a cluster lookup. Flag 0x10 marks possible cover at an edge or object marker.
-   Flag 0x20 marks a perch and 0x40 allows standing.
-   With neither, the position is in the air. Flag 0x80 makes it face straight up. */
+   Flag 8 calls for a cluster lookup. k_firing_position_cover_flag marks possible cover at an edge or object marker.
+   k_firing_position_perch_flag marks a perch and k_firing_position_standing_flag allows standing. With neither, the
+   position is in the air. k_firing_position_faces_up_flag makes it face straight up. */
 struct s_firing_position_definition_view
 {
 	/* The flags occupy the last two bytes of the path point. Copy the point first. */
@@ -61,41 +64,49 @@ CHECK_OFFSET(s_firing_position_definition_view, cluster_index, 0x12);
 CHECK_OFFSET(s_firing_position_definition_view, flags, 0xe);
 CHECK_OFFSET(s_firing_position_definition_view, sector_index, 0x14);
 
-/* The high bit of block_or_type selects a dynamic set. The caller must supply a valid zone or set
-   index. Returns NULL for g_firing_position_none, an out-of-range entry or an inactive dynamic entry. */
+/* Returns the firing position that the reference names. The high bit of block_or_type
+   (k_dynamic_firing_position_flag) selects a dynamic set, otherwise it is the index of a scenario zone. The caller
+   must supply a valid zone or set index. Returns NULL for g_firing_position_none, an out-of-range entry or an
+   inactive dynamic entry. */
 s_firing_position_definition_view *firing_position_resolve_reference(s_reference reference);
 
 /* Writes the world point and horizontal unit facing. Fails for a missing position, a failed
    transform of the facing or a direction with no usable horizontal component. */
 bool firing_position_get_perch_target(s_reference reference, point3f *point, vector3f *facing);
 
-/* Returns false only for a missing position. Writes the world point, falling back to the stored
-   coordinates if the supporting node is unavailable. The optional alignment direction is world up. */
+/* Writes the landing point and returns true if the firing position exists.
+   The point is in world coordinates unless the supporting node is unavailable, in which case
+   the stored coordinates are used. The optional alignment direction is world up. */
 bool firing_position_get_landing_target(s_reference reference, point3f *point, vector3f *alignment_direction);
 
-/* Returns the resulting claim. An empty reference stops the actor and releases its claim.
+/* Claims a position for the actor, sets it as the movement goal if requested and returns the resulting claim.
+   An empty reference stops the actor and releases its claim.
    Otherwise remembers a different old position and stops other_actor_index if supplied and still present.
    A requested movement goal can reuse the search in scratch. Failure to start it releases the claim. */
 s_reference actor_adopt_firing_position(long actor_index, s_reference reference, long other_actor_index,
 	byte *scratch, bool has_valid_search_path, bool set_movement_goal);
 
-/* A new position replaces the oldest of four. An existing mark can only be cleared.
+/* Adds a position to the four that the actor remembers. A new one replaces the oldest.
+   actor_adopt_firing_position marks the old position when the actor changes claims.
+   A repeat can clear the mark but cannot set it. The history test counts either kind of entry.
    Ignores g_firing_position_none. */
 void actor_remember_firing_position(long actor_index, s_reference reference, bool is_marked);
 
-/* Counts both marked and unmarked entries. Always returns false for g_firing_position_none. */
+/* Tests whether the actor remembers the position, whether its entry is marked or not.
+   Always returns false for g_firing_position_none. */
 bool __fastcall firing_position_is_in_history(long actor_index, s_reference reference);
 
 /* Returns the actor that has claimed the position, or NONE. */
 long __fastcall firing_position_lookup_claimant(s_reference reference);
 
-/* Checks the squad's preferred areas, its search areas when in use and optionally its default areas.
+/* Tests whether the position lies in one of the actor's squad areas.
+   Checks the squad's preferred areas, its search areas when in use and optionally its default areas.
    An order with no preferred areas includes defaults even when exclude_default_areas is true.
    Dynamic positions belong to no scenario area. */
 bool __fastcall squad_has_firing_position(long actor_index, s_reference reference, bool exclude_default_areas);
 
-/* Releases the old position. Claiming a new one clears its previous owner's claim but leaves
-   that actor's movement goal alone. */
+/* Releases the actor's old position and claims the new one, or none for g_firing_position_none. Claiming one
+   clears its previous owner's claim but leaves that actor's movement goal alone. */
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
 
 #endif

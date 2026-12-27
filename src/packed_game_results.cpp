@@ -160,7 +160,7 @@ struct s_result_map_path
 	dword words[sizeof(g_game_results.map_path) / sizeof(dword)];
 };
 
-/* Nine hopper names of 0x20 bytes, one per language. */
+/* The matchmaking playlist, called a hopper, has nine names of 0x20 bytes each, one per language. */
 struct s_result_hopper_names
 {
 	dword names[k_language_count][sizeof(g_game_results.names[0]) / sizeof(dword)];
@@ -438,7 +438,8 @@ struct s_clc_source
 
 CHECK_OFFSET(s_clc_source, difficulty, offsetof(s_current_game, difficulty) - offsetof(s_current_game, game_type));
 
-// The caller starts with slot zero. NONE ends this walk and does not restart it.
+// Returns the next controller slot, or NONE after the last slot or for an invalid index.
+// The caller starts with slot zero. NONE ends the walk and does not restart it.
 inline long local_profile_next(long index)
 {
 	long next = NONE;

@@ -36,7 +36,7 @@ struct s_havok_saved_motion_slot
 struct s_havok_entity_allocation_header;
 class hkWorld;
 
-/* Return the entity block with its stored size and tag 0x28. */
+/* Frees the entity's block through the game allocator using its stored size and allocation tag 0x28. */
 void __cdecl havok_entity_free_block(s_havok_entity_allocation_header *block);
 
 /* Returns the world's fixed body without taking a reference. The game gives it component index NONE. */

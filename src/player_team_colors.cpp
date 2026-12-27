@@ -69,8 +69,9 @@ void player_get_appearance_colors(short team_index, bool use_default, s_player_a
 	}
 }
 
-// Looks up a random player name using the string id of a number from 0 to 99. Capacity is in characters.
-// Returns false if the name list is unavailable. An empty result from the lookup still counts as success.
+// Returns true if it looks up a random player name, even if the lookup gives an empty string.
+// Uses the string ID of a number from 0 to 99. Capacity is in characters.
+// Returns false if the name list is unavailable.
 // @retail 0x7f5b0
 bool player_name_choose_random(word *name, long capacity)
 {
@@ -100,9 +101,10 @@ bool player_name_choose_random(word *name, long capacity)
 	return result;
 }
 
-// Chooses a player name that is unique after truncation. Tries the requested name if nonempty, then random names.
-// Clears the output before reading the request. Returns false if the attempt limit is reached or the list is needed
-// but unavailable. On failure the buffer holds the last candidate, or an empty string if none was tried.
+// Returns true if it finds a player name that differs from every supplied name after truncation.
+// Tries the requested name if nonempty, then random names. Clears the output before reading the request.
+// Returns false if the attempt limit is reached or the list is needed but unavailable.
+// On failure the buffer holds the last candidate, or an empty string if none was tried.
 // @retail 0x7f660
 bool __stdcall player_name_choose_unique(
 	wchar_t *name, long capacity, const wchar_t *requested, long count, const wchar_t **names)

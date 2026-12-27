@@ -86,7 +86,8 @@ public:
 	/* Once the read finishes, the menu opens the loading screen or shows an error. */
 	virtual void update_tree();
 
-	/* This list and c_legalese_acceptance_list share one copy of this method in the original. */
+	/* Return the array of row widgets. This list and c_legalese_acceptance_list share one copy
+	   of this method in the original. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 
@@ -125,38 +126,43 @@ long __fastcall widget_item_record_text_pointer(s_widget_item *item);
 long __fastcall widget_item_get_text_id(s_widget_item *item);
 long __fastcall widget_item_get_team(s_widget_item *item);
 
-/* The default colors make the first two tints white even when the player has a team. */
+/* Return true if the item requests default colors. These make the first two tints white
+   even when the player has a team. */
 bool __fastcall widget_item_uses_default_colors(s_widget_item *item);
 
-/* The new profile entry uses this flag to show an extra bitmap and label. */
+/* Return true if the row shows an extra bitmap and label, as the new profile entry does. */
 bool __fastcall widget_item_shows_placeholder(s_widget_item *item);
 
 /* Setting NONE hides the range icon. The getter returns NONE for a hidden icon. */
 void __fastcall widget_item_set_range(s_widget_item *item, short range);
 long __fastcall widget_item_get_range(s_widget_item *item);
 
-/* Color icon frames start at 1. If the item specifies no frame, the group treats 0 as the first image. */
+/* Return the color icon frame, starting at 1, or 0 if the item specifies none.
+   The group treats 0 as the first image. */
 long __fastcall widget_item_get_color_icon_frame(s_widget_item *item);
 
-/* An invalid frame leaves the current image in place. */
+/* Select a frame from the widget's bitmap tag. An invalid frame leaves the current image in place. */
 void __fastcall bitmap_widget_set_frame(c_ui_image *widget, short frame_index);
 
-/* The parent skips such an image when it measures its children. */
+/* Return true if the parent skips this image when it measures its children. */
 bool __fastcall bitmap_widget_is_excluded_from_bounds(c_ui_image *widget);
 
-/* Frame 0 marks the focused row, 1 a row before it and 2 a row after it. */
+/* Return true if the image uses frames to show where its row is relative to the focused row.
+   Frame 0 marks the focused row, 1 a row before it and 2 a row after it. */
 bool __fastcall bitmap_widget_has_focus_frames(c_ui_image *widget);
 
 long __fastcall bitmap_widget_is_progress_bar(c_ui_image *widget);
 
-/* Passing null restores the image from the definition. The widget takes the size of the image it shows. */
+/* Set the widget's image and size. Passing null restores the image from the definition.
+   The widget takes the size of the image it shows. */
 void __fastcall bitmap_widget_set_bitmap(c_ui_image *widget, s_bitmap_element *bitmap);
 
-/* screen_bitmap_index selects a tag on the screen. A missing screen or invalid tag slot leaves the image alone.
+/* Set the widget's image from one of the screen's bitmap tags.
+   screen_bitmap_index selects the tag. A missing screen or invalid tag slot leaves the image alone.
    An out-of-range bitmap_index within the tag restores the image from the widget's definition. */
 void __fastcall bitmap_widget_set_screen_bitmap(long screen_bitmap_index, c_ui_image *widget, long bitmap_index);
 
-/* The parent skips such an emblem when it measures its children. */
+/* Return true if the parent skips this emblem when it measures its children. */
 bool __fastcall emblem_widget_is_excluded_from_bounds(c_emblem_widget *widget);
 
 /* The widget stores team_index but draws the emblem in the player's own colors.
@@ -183,28 +189,31 @@ c_ui_screen *__stdcall main_menu_background_screen_load(s_screen_parameters *par
 /* The notification channel builds the prompt immediately when the online menu becomes available. */
 c_ui_screen *__stdcall online_menu_prompt_screen_load(s_screen_parameters *parameters);
 
-/* The window manager supplies the sender's name and message icon after the notification is built. */
+/* Build the notification immediately and return it, or return null if allocation fails.
+   The window manager supplies the sender's name and message icon afterward. */
 c_ui_screen *__stdcall notification_screen_load(s_screen_parameters *parameters);
 
 /* Queue the requested screen in its window and return it. */
 c_ui_screen *__stdcall squad_leader_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall live_feedback_dialog_load_player(s_screen_parameters *parameters);
 
-/* The message screen asks for feedback about the sender of a message. */
+/* Open the feedback dialog for complaints about a message from the selected sender. */
 c_ui_screen *__stdcall live_feedback_dialog_load_message(s_screen_parameters *parameters);
 
 c_ui_screen *__stdcall passcode_screen_load(s_screen_parameters *parameters);
 c_ui_screen *__stdcall actions_screen_load_profile(s_screen_parameters *parameters);
 
-/* The submenu channel uses a different screen definition for the same matchmaking list. */
+/* Open the matchmaking playlist list. The submenu channel uses a different screen definition
+   for the same list. */
 c_ui_screen *__stdcall playlist_listing_screen_load_matchmaking(s_screen_parameters *parameters);
 
-/* Poll sign-in and try to start the connection probe once connected. Wait while the result is true
-   and completion is false. A finished probe sets completion. A failed sign-in returns false. */
+/* Poll sign-in and the connection probe. A true result means the caller waits unless completion is true.
+   Once connected, try to start the probe. A finished probe sets completion and still returns true.
+   A failed sign-in returns false. */
 bool __fastcall online_logon_update_qos_probe(long task_index, bool *completion);
 
-/* A missing appearance or mismatched model hides the preview. Otherwise show the emblem and all four
-   profile colors without a team override. */
+/* Show the player's emblem and all four profile colors on the matching model without a team override.
+   A missing appearance or mismatched model hides the preview. */
 void __fastcall model_widget_show_player(c_ui_model_view *widget, dword const *appearance, long model);
 
 #endif

@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The port lets three or four players share a campaign made for two. Extra players start beside teammates,
-   share the two roles known to level scripts and can wait offscreen for a place to return. */
+   share the two roles known to level scripts and can wait offscreen for a place to return.
+   Start at campaign_start_beside_teammate for spawning, campaign_script_units for the two roles
+   and campaign_players_wait_for_rider for players who must wait for a ride to end. */
 
 #if GAME_BUILD
 
@@ -63,8 +65,8 @@ long campaign_find_unit_to_start_beside(long player_index)
 	return iterator.datum_index == player_index ? next_player_unit(&iterator) : unit_index;
 }
 
-// Try placing the new unit beside each teammate in turn. If all attempts fail,
-// keep the unit for a later spawn and remember the last teammate tried.
+// Try each teammate in turn and return true if the new unit is placed beside one.
+// If all attempts fail, keep the unit for a later spawn and remember the last teammate tried.
 bool campaign_start_beside_teammate(long player_index)
 {
 	s_data_datum_iterator iterator;
@@ -87,7 +89,8 @@ bool campaign_start_beside_teammate(long player_index)
 	return false;
 }
 
-// Players without units retain their slots so the pairs stay intact. Players 1 and 3 form one pair, 2 and 4 the other.
+// Fill the array with unit indices in player order. Leave NONE for missing units so the pairs stay intact.
+// Players 1 and 3 form one pair, 2 and 4 the other.
 static void campaign_player_units(long units[MAXIMUM_CAMPAIGN_PLAYERS])
 {
 	for (long slot = 0; slot < MAXIMUM_CAMPAIGN_PLAYERS; ++slot)
@@ -110,6 +113,8 @@ static void campaign_script_units(long const units[MAXIMUM_CAMPAIGN_PLAYERS], lo
 		script_units[1] = units[0 + k_level_player_count];
 }
 
+// Build the player list for a campaign with extra players and return true even if no units are available.
+// Without extra players, leave the list alone and return false.
 // Prepend the script pair last so slot 1 comes before slot 0 and both precede the extra units.
 bool campaign_list_player_units(long list_index)
 {
@@ -191,7 +196,8 @@ void campaign_release_kept_unit(long player_index)
 	}
 }
 
-// Waiting for an initial spawn or for room to place a kept unit does not count as dying.
+// Return true if a player in a campaign with extra players has lost the unit after the initial spawn
+// and has no unit kept for respawn. Waiting for either kind of placement does not count as dying.
 bool campaign_player_has_fallen(long player_index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
@@ -209,9 +215,10 @@ void campaign_retry_placement()
 	state->respawn_delay_ticks = 0;
 }
 
-/* A script has requested seats for a list headed by one of its two players. Players outside the script pair give up
-   their units. Everybody without a unit waits for a teammate on foot before the countdown can bring them back.
-   An initial spawn can still go ahead. The wait ends when the player has a unit again (player_spawn_unit). */
+/* Reserve the units outside the script pair when a script requests seats for a list headed by either
+   member of the pair. Everybody without a unit waits for a teammate on foot before the countdown
+   can bring them back. An initial spawn can still go ahead.
+   The wait ends when the player has a unit again (player_spawn_unit). */
 void campaign_players_wait_for_rider(long rider_index)
 {
 	if (rider_index == NONE || !campaign_has_extra_players())
@@ -242,6 +249,7 @@ void campaign_players_wait_for_rider(long rider_index)
 	players_start_countdown();
 }
 
+// Return true if no player has an unattached unit, even if nobody has a unit.
 // One unattached unit is enough to let the waiting players return.
 bool campaign_all_players_ride()
 {

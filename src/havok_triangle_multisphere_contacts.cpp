@@ -6,7 +6,8 @@
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// The collector can already hold hits from other pairs. Only the new contacts need their normals reversed.
+// Updates the contacts between the triangle and the spheres and reverses the new contact normals.
+// The collector can already hold hits from other pairs. Their normals stay unchanged.
 // @retail 0x2f88a0
 void c_havok_triangle_multisphere_agent::process_contacts(void const *triangle_body, void const *multisphere_body, void const *input, s_havok_collision_output *collector)
 {

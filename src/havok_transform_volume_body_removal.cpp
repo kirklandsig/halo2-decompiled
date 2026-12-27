@@ -16,7 +16,8 @@ public:
 	s_havok_departing_volume_body **entries;
 	int entry_count;
 
-	// An absent body still triggers a removal event. The last listener receives it first.
+	// Sends the body's removal event to listeners from last to first.
+	// An absent body still triggers an event with was_present set to false.
 	void tell_listeners(long body, bool was_present)
 	{
 		s_havok_volume_removal_event event;

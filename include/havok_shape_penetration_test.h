@@ -91,7 +91,10 @@ struct s_havok_projected_support_point
 CHECK_SIZE(s_havok_shape_pair_support_view, sizeof(s_havok_shape_pair_support));
 CHECK_OFFSET(s_havok_projected_support_point, distance, 0x30);
 
-// The caller supplies storage for the one-byte result through a hidden pointer.
+// havok_simplex_add_first_vertex returns true when the first point difference is within
+// the penetration tolerance and the function writes the contact. A false result means
+// the search needs more vertices. The caller supplies storage for the one-byte result
+// through a hidden pointer.
 class c_havok_simplex_test_result
 {
 public:

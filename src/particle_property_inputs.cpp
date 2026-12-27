@@ -13,6 +13,7 @@
 #define k_particle_seed_scale (1.f / 65535.f)
 #define k_particle_location_random_scale (1.f / 255.f)
 
+// Scales a nonzero vector to unit length in place and returns its address. A zero vector stays zero.
 // Keep the inline declaration for the original compiler at both camera projections.
 inline vector3f *vector3f_normalize_in_place(vector3f *vector);
 

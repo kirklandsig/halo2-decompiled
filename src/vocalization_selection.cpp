@@ -301,7 +301,8 @@ real vocalization_get_repeat_weight(long object_index, short type)
 	return result;
 }
 
-// Only the first AI properties entry participates in a dialogue type test.
+// Returns true if the object's first AI properties entry names the requested dialogue type.
+// An object without an entry does not match.
 PRIVATE __forceinline bool audio_object_type_matches(s_object_common_datum *object, long type)
 {
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
@@ -359,8 +360,9 @@ static inline void vocalization_add_weight(real *sum, real weight)
 	*sum += weight;
 }
 
-// Picks a candidate at random by weight and returns its index, or -1 without candidates. Those below 80
-// percent of the highest weight get weight 0 and cannot be chosen.
+// Returns the chosen candidate's index, or NONE if no candidate wins.
+// A lone candidate wins regardless of weight. Otherwise the draw sets weights below 80 percent
+// of the highest weight to zero and picks at random among the positive weights.
 // An empty draw still advances the deterministic random seed.
 // @retail 0x20f0a0
 short vocalization_choose_weighted_candidate(s_vocalization_selection *entries, short count)
@@ -446,15 +448,16 @@ void vocalization_queue_release_marked(s_vocalization_queue *owner)
 	}
 }
 
-// Lines following an insertion are spaced at least 0.2 seconds apart, in ticks.
+// Returns the minimum spacing between successive start times after an insertion, 0.2 seconds in ticks.
 PRIVATE inline long audio_queue_delay(void)
 {
 	return real_to_long((real)g_game_time_globals->ticks_per_second * k_line_spacing_seconds);
 }
 
-// Inserts a line by start time and delays later lines as needed. Rejects or drops lines that would start too
-// late. A new reply on the same side must immediately follow its parent. If a player dies during a revert,
-// the queue accepts only lines by or about that unit. Returns true on insertion. Frees marked lines even on failure.
+// Returns true if it inserts the line in order of start time. It delays later lines as needed.
+// It rejects or drops lines that would start too late. A new reply on the same side must immediately
+// follow its parent. If a player dies during a revert, the queue accepts only lines by or about that unit.
+// It frees marked lines even on failure.
 // @retail 0x20f6a0
 bool vocalization_queue_insert(s_vocalization_queue *owner, long node_index)
 {
@@ -551,9 +554,11 @@ static __forceinline s_player_datum *vocalization_next_player(s_data_datum_itera
 	return result;
 }
 
-// Caches the best weight across player units on the actor. A player within 8 units gives 0.7 to 1, favoring
-// nearby speakers in front of the player. A player prop with no visual detection reduces the bonus. More distant
-// players give 0. The result is 1 without player units and 0 without a speaker actor.
+// Returns the best weight across player units and caches it on the speaker's actor.
+// A player within 8 units gives 0.7 to 1, favoring nearby speakers in front of the player.
+// Nearby teammates form a group called a clump. They share a record called a prop for each known object.
+// If the speaker tracks the player through a prop without seeing the player, the bonus is smaller.
+// More distant players give 0. The result is 1 without player units and 0 without a speaker actor.
 // @retail 0x20e190
 real vocalization_get_player_weight(long object_index)
 {

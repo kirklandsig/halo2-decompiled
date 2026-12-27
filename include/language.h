@@ -1,5 +1,6 @@
-/* The game uses the console language to select localized text. The first lookup replaces
-   NONE in g_game_language with the game's language index. */
+/* The game reads the console's language and region and uses language codes in file names.
+   The language selects localized text. The first lookup replaces NONE in g_game_language
+   with the game's language index. */
 
 #ifndef LANGUAGE_H
 #define LANGUAGE_H

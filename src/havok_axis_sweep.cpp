@@ -77,7 +77,8 @@ inline void *havok_sweep_stack_allocate(long size)
 	return block;
 }
 
-// The stack array for 2-byte elements; its class is in havok_sweep_index_arrays.h.
+// Reserves stack storage for capacity two-byte indices. The array saves the original block and its
+// capacity so it can release that block even if the indices move. Its class is in havok_sweep_index_arrays.h.
 // @retail 0x2e1850
 s_havok_sweep_index_stack::s_havok_sweep_index_stack(long capacity)
 {

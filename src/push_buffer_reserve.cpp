@@ -29,8 +29,9 @@ enum
 /* Never inlined, to match the original's code. */
 __declspec(noinline) bool push_buffer_reserve(dword **out, long count);
 
-// After the device writes its pending state, give the caller room for count dwords.
-// The caller advances the pointer as it writes and passes the end to D3DDevice_EndPush.
+// Reserves count dwords in the command buffer and returns true with their address in *out.
+// The device writes its pending state before the reservation. The caller advances the pointer
+// as it writes and passes the end to D3DDevice_EndPush.
 // A request for 2048 dwords or more returns false and sets *out to NULL.
 // @retail 0x15d00
 bool push_buffer_reserve(dword **out, long count)

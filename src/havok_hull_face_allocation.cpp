@@ -93,9 +93,9 @@ struct s_havok_hull_expansion_faces
 	}
 };
 
-// Expands the hull by joining a new vertex to each horizon edge.
+// Joins a new vertex to each horizon edge and returns zero on success.
 // The caller counts discarded faces when checking for room for one triangle per edge.
-// A failed link leaves the new vertex and allocated face slots in the hull.
+// A failed link returns a nonzero result and leaves the new vertex and allocated face slots in the hull.
 // @retail 0x30ae70
 int c_havok_penetration_hull::havok_hull_expand_with_vertex(long horizon_edge_count, s_havok_hull_half_edge *horizon, __m128 const *position)
 {

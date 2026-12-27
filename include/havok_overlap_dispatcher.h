@@ -19,7 +19,7 @@ public:
 	virtual s_havok_bool_result accept(void const *first, void const *second) = 0;
 };
 
-/* The dispatcher receives a pointer to the second base of this reference-counted listener. */
+/* The dispatcher receives a pointer to the second base of this reference-counted filter. */
 class c_havok_referenced_pair_filter : public c_havok_referenced_object, public c_havok_pair_filter_interface
 {
 };

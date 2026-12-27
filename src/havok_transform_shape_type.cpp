@@ -20,7 +20,7 @@ s_havok_transform_shape_type g_havok_transform_shape_type = {
 		(long)sizeof(s_havok_transform_shape_values), 0, 0, 0, 0)
 };
 
-// All transform shapes share this descriptor.
+// Returns a pointer to the type descriptor shared by all transform shapes.
 // @retail 0x2df4b0
 s_havok_transform_shape_type *c_havok_transform_type_source::havok_transform_shape_get_type()
 {

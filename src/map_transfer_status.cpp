@@ -7,8 +7,8 @@
 #include "cache_copy_requests.h"
 #include "value_limits.h"
 
-// A queued or active copy counts as pending. The optional fraction runs from 0 to 1 and uses
-// byte counts only while the data is copied. Cleanup reports 1 even after a failed or cancelled copy.
+// Returns true if a map copy is queued or active. If progress is supplied, writes a fraction from 0 to 1.
+// Only the data copy uses byte counts. Cleanup reports 1 even after a failed or canceled copy.
 // @retail 0x2148b0
 bool cache_copy_is_pending(real *progress)
 {
@@ -45,7 +45,8 @@ bool cache_copy_is_pending(real *progress)
 	return result;
 }
 
-// A cached map counts as complete. Only the map being copied can report partial progress.
+// Returns the fraction of the named map copied to the cache.
+// A cached map gives 1. Only the map being copied can give partial progress. All other maps give 0.
 // @retail 0x214940
 real cache_copy_progress_for_map(char const *map_name)
 {

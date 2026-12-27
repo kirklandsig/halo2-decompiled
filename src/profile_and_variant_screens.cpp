@@ -195,7 +195,8 @@ void player_emblem_get_available_mask(dword *bits, long part)
 	bit_vector_fill_ones(count, bits);
 }
 
-// These functions give the number of rows that their list shows at once.
+// Returns the number of row widgets the list can show at once, including unused rows.
+// The next two lists report their capacity the same way.
 // @retail 0x2c4e9c
 long c_campaign_level_handles_list::get_item_count()
 {
@@ -223,7 +224,8 @@ public:
 	c_variant_category_options_list(word user_flags);
 
 	virtual void attach_items();
-	/* the original shares this code with c_legalese_acceptance_list's */
+	/* Returns the row widgets for the settings in this category.
+	   The original shares this code with c_legalese_acceptance_list's. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	/* shows the setting's name and its current value */
@@ -599,8 +601,9 @@ void message_list_decline_friend_request(c_xbox_live_message_list *list, s_contr
 	screen->start_animation(_widget_animation_close);
 }
 
-/* Asks the online service to decline the friend request and block further requests from the sender
-   once the user confirms and the service is connected. */
+/* Handles confirmation of a friend block and always returns true to close the dialog.
+   When connected, the service is asked to decline the request and block further requests from the sender.
+   The message screen also closes if its list still exists. */
 // @retail 0x2c7008
 bool __stdcall message_list_block_friend_confirmed(long controller_index)
 {
@@ -636,7 +639,9 @@ void message_list_decline_clan_invite(c_xbox_live_message_list *list, s_controll
 	screen->start_animation(_widget_animation_close);
 }
 
-// Declines the clan invitation and blocks further ones, as the user has confirmed, and closes the screen.
+// Handles confirmation of a clan block and always returns true to close the dialog.
+// Requests that the service decline this invitation and block further ones from the clan.
+// The message screen also closes if its list still exists.
 // @retail 0x2c70c1
 bool __stdcall message_list_block_clan_confirmed(long controller_index)
 {
@@ -1103,7 +1108,8 @@ void message_list_join_game(c_xbox_live_message_list *list, long controller_inde
 	online_message_join_invited_game(controller_index, list->message, screen->session_id);
 }
 
-// Tries to join the game of the invitation after the user agrees to leave the campaign.
+// Handles confirmation of leaving the campaign and always returns true to close the dialog.
+// Tries to join the invited game if the message list still exists.
 // @retail 0x2c712a
 bool __stdcall message_list_join_game_confirmed(long controller_index)
 {
@@ -1166,8 +1172,9 @@ void message_list_play_voice(c_xbox_live_message_list *list, s_controller_refere
 	((c_xbox_live_message_display_screen *)list->get_screen())->play_voice_mail((*controller)->controller_index);
 }
 
-// B leaves the screen and X plays the voice mail. The event itself serves as the controller reference, since
-// both have the controller's index in the same place.
+// Handles message buttons and returns true if the list or its base widget handles the event.
+// B requests a return to the previous menu. X plays the voice mail.
+// The event serves as the controller reference because both store the controller index in the same place.
 // @retail 0x2c6b20
 bool c_xbox_live_message_list::handle_event(s_widget_event *event)
 {
@@ -1249,8 +1256,8 @@ void c_xbox_live_message_display_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-/* Sorts game invitations first, then the newest messages first. True means that the first message goes after the
-   second. */
+/* Returns true if the first message belongs after the second.
+   Game invitations come first. Within each group, newer messages come first. */
 // @retail 0x2c72f0
 bool __stdcall message_compare(const void *first, const void *second, const void *context)
 {
@@ -1398,7 +1405,8 @@ c_variant_category_options_screen::c_variant_category_options_screen(long channe
 // @retail 0x2c7e8d deleting c_variant_category_options_screen
 // @retail 0x2c7eab destructor c_variant_category_options_screen
 
-// Leaving the settings of the session's variant with B or back opens the squad settings.
+// Passes the event to the base screen and returns true if that screen handles it.
+// For the session's variant, B or Back opens the squad settings before the base screen goes back.
 // @retail 0x2c7ec0
 bool c_variant_category_options_screen::handle_event(s_widget_event *event)
 {
@@ -1469,9 +1477,11 @@ public:
 
 	/* builds the items from the setting's values */
 	virtual void attach_items();
-	/* the original shares this code with c_legalese_acceptance_list's */
+	/* Returns the row widgets for the setting's possible values.
+	   The original shares this code with c_legalese_acceptance_list's. */
 	virtual void *get_item_data() { return items; }
-	/* the original shares this code with c_profile_select_list's */
+	/* Returns the number of available row widgets, including unused rows.
+	   The original shares this code with c_profile_select_list's. */
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
@@ -1783,7 +1793,8 @@ c_profile_setting_screen::c_profile_setting_screen(long screen_id, long channel,
 	memcpy(settings, &g_window_manager.profile_edit.settings, sizeof(settings));
 }
 
-// Puts the settings back as they were when the screen opened if the player leaves with B or Back.
+// Passes the event to the base screen and returns true if that screen handles it.
+// When restore_on_back is set, B or Back first restores the settings saved when the screen opened.
 // @retail 0x2c87fe
 bool c_profile_setting_screen::handle_event(s_widget_event *event)
 {
@@ -1875,7 +1886,8 @@ c_player_emblem_screen::c_player_emblem_screen(long channel, long window_slot, w
 {
 }
 
-// X on the screen of the foreground switches how the emblem is drawn.
+// Handles emblem controls and returns true if this screen or the profile settings screen handles the event.
+// X toggles how the emblem is drawn on the foreground screen. All other events go to the profile settings screen.
 // @retail 0x2cb1d4
 bool c_player_emblem_screen::handle_event(s_widget_event *event)
 {
@@ -2185,7 +2197,8 @@ void c_xbox_live_appear_offline_list::initialize()
 		long profile_index;
 
 		player_slot_get_profile(get_controller_index(), &profile, &profile_index);
-		// The two records describe the same bytes. The read through the cast stands to match the original's code.
+		// This reads profile.appear_offline. The two records describe the same bytes.
+		// The read through the cast stands to match the original's code.
 		select_item(((s_player_profile_settings *)&profile)->appear_offline == 0);
 	}
 	else
@@ -2903,7 +2916,8 @@ c_auto_level_settings_edit_list::c_auto_level_settings_edit_list(word user_flags
 	delegate_register(&item_handlers, &handler);
 }
 
-/* the original shares this code with c_invert_look_settings_edit_list's */
+/* Labels the automatic leveling row On or Off.
+   The original shares this code with c_invert_look_settings_edit_list's. */
 void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long unused)
 {
 	c_label_widget_base *text = (c_label_widget_base *)widget->find_child(_ui_widget_label, 0, false);
@@ -3397,8 +3411,8 @@ c_choose_player_color_list::c_choose_player_color_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-// Sets the profile's color in the place color_slot_index, to the first of the palette if the row is unknown, and
-// requests a return to the previous menu.
+// Sets the profile's color at color_slot_index and requests a return to the previous menu.
+// NONE means no color. Values below NONE or beyond the palette select the first color.
 // @retail 0x2cb30a
 void c_choose_player_color_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3991,7 +4005,9 @@ void c_clan_member_privileges_list::bind_item_row(c_ui_widget *widget, long unus
 	list_item_set_table_text(this, widget, table, 0, k_clan_rank_count);
 }
 
-/* Requests the confirmed rank change. Transferring leadership requires a second confirmation. */
+/* Handles confirmation of a rank change and always returns true to close the dialog.
+   If the list still exists, requests the change and closes its screen.
+   Transferring leadership requires a second confirmation. */
 // @retail 0x2c69b3
 bool __stdcall clan_member_privilege_confirmed(long controller)
 {
@@ -4253,8 +4269,8 @@ void c_campaign_loading_screen::dispose()
 	screen_transition_reset();
 }
 
-// Leaves both sessions after a load failure. If level select cannot be reached through the window history,
-// signs out all players and requests the main menu.
+// Leaves both sessions after a load failure and always returns true to close the dialog.
+// If the window history cannot return to level selection, signs out all players and requests the main menu.
 // @retail 0x2c55c4
 bool __stdcall campaign_load_failed_acknowledged(long unused)
 {

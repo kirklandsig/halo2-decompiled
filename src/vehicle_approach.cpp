@@ -42,10 +42,10 @@ static inline real dot_product2d_j_first(vector2f const *first, vector2f const *
 	return result;
 }
 
-// Writes the point that the actor heads for on its way to target_point to approach_point. If the vehicle's body
-// is in the way, that is a detour to its side. Returns false if the ground probe finds no path sector, a piece
-// of the walkable ground on which the path search works. Even on failure the probe writes the approach point.
-// A vertical approach skips the probe, leaves sector_index untouched and always succeeds.
+// Writes the actor's next point on the way to target_point and returns true for a vertical approach
+// or when the ground probe finds a path sector. A sector is a piece of walkable ground used by the path search.
+// On the ground the actor can take a sideways detour around the vehicle. The probe writes approach_point
+// even when it finds no sector. A vertical approach skips the probe and leaves sector_index untouched.
 // Both outputs sector_index and is_detour are optional. A detour is a sideways or upward offset.
 // @retail 0x1badc0
 bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, point3f const *target_point,
@@ -95,9 +95,10 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 					actor_to_destination.j = destination.y - actor->position.y;
 					actor_to_destination.k = destination.z - actor->position.z;
 
-					// A detour less than two units from the actor moves away by the shortfall. The push is
-					// perpendicular to the line from the target to the vehicle's center. Of the two
-					// perpendiculars it takes the one that does not point back toward the actor.
+					// For a detour more than 0.01 and less than two units from the actor, try to push
+					// the destination by the shortfall. The push is perpendicular to the horizontal line
+					// from the target to the vehicle's center. Choose the direction that does not point
+					// back toward the actor. Skip the push if that direction cannot be normalized.
 					real destination_distance = actor_to_destination.k * actor_to_destination.k +
 						actor_to_destination.j * actor_to_destination.j + actor_to_destination.i * actor_to_destination.i;
 					if (destination_distance > k_minimum_detour_distance_squared &&

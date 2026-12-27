@@ -95,8 +95,8 @@ inline __m128 havok_multiray_update_place_point(c_query_transform const *transfo
 }
 
 // Appends a contact for each hit and releases the saved ID of each ray that misses.
-// Successive hits reuse the same ID. The collector drops a new point if the manager refuses it.
-// Each ray is cast in the convex shape's local frame.
+// Successive hits reuse the same ID. If the manager refuses a new ID, the agent removes
+// the new point from the output list. Each ray is cast in the convex shape's local frame.
 // @retail 0x2f90a0
 void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector)
 {

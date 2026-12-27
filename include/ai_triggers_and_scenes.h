@@ -20,10 +20,11 @@ short __fastcall ai_trigger_find_by_name(char const *name);
    Once a latched trigger fires for anyone, it stays true for every squad and group. */
 bool __fastcall ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_index);
 
-/* Skip a scene that has already started unless it is repeatable. Test only the first trigger group,
+/* Try to start the named scene and return true only if its joint script starts.
+   Skip a scene that has already started unless it is repeatable. Test only the first trigger group,
    if present, using the first AI argument. Each role draws actors from one of the three arguments.
-   Try up to 12 complete casts and take the first with the highest positive score. Return true only
-   if the joint script starts. Changes to dialogue definitions survive a failed start. */
+   Try up to 12 complete casts and take the first with the highest positive score.
+   Changes to dialogue definitions survive a failed start. */
 bool __fastcall ai_scene_try_start(
 	long name, short command_script_index, long first_ai_index, long second_ai_index, long third_ai_index);
 

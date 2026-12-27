@@ -15,7 +15,7 @@ c_havok_child_shape_wrapper::~c_havok_child_shape_wrapper()
 
 // @retail 0x1c5970 deleting c_havok_child_shape_wrapper
 
-// The wrapper has the bounding box of its child.
+// Writes the child's bounding box to out using the supplied transform and tolerance.
 void c_havok_child_shape_wrapper::get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 {
 	((c_havok_shape_ray_query const *)wrapped_shape)->bounds(transform, tolerance, out);

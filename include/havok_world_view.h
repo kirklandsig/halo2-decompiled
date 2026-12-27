@@ -35,17 +35,20 @@ class c_havok_world_view
 public:
 	c_havok_world_view(s_havok_world_settings const &description, long version);
 
-	/* The collision filter decides which pairs collide, in queries and in the simulation. Null brings
-	   back the default, which accepts all pairs. */
+	/* Install the filter that decides which pairs collide in queries and in the simulation.
+	   Null restores the default, which accepts all pairs. The refresh option applies the new
+	   filter to existing pairs and query volume overlaps. */
 	void havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option refresh);
 
-	/* The contact threshold is a test that rejects new contacts whose signed separation is below a limit. */
+	/* Enable the test that rejects new contacts whose signed separation is below a limit.
+	   The registration option controls whether the world registers the listener.
+	   Further calls have no effect until the test is disabled. */
 	void havok_world_enable_contact_threshold(s_havok_world_option registration);
 	void havok_world_disable_contact_threshold();
 	void havok_world_add_island_listener(c_havok_island_listener *island_listener);
 
-	/* The pair filter chooses which pairs get a search for the time of first contact within a step.
-	   It must not be null. */
+	/* Install and retain the filter that chooses which pairs get a search for the time of first
+	   contact within a step. The filter must not be null. */
 	void havok_world_set_pair_filter(unsigned char *filter);
 
 	char unknown0[0x78];

@@ -188,7 +188,8 @@ public:
 	virtual void load(void *parameters) { c_ui_widget::initialize(); }
 	virtual screen_load_proc get_load_proc() = 0;
 
-	/* Keeps the requested ID even if the text comes from the fallback dialog. */
+	/* Loads the title, message, choice labels and default choice for the requested dialog.
+	   Keeps the requested ID even if the text comes from the fallback dialog. */
 	void set_dialog(long dialog_id, bool unused);
 
 	long dialog_id;
@@ -211,7 +212,8 @@ void dialog_ok_show(long channel, long dialog_id, long window_slot, short user_f
 void dialog_choice_show(long channel, long dialog_id, long window_slot, short user_flags,
 	dialog_choice_callback first_chosen, dialog_choice_callback second_chosen, dialog_update_callback on_update);
 
-/* Only the first choice has a callback. */
+/* Opens a two-choice dialog with a callback for the first choice only.
+   The second choice closes the dialog. */
 void dialog_choice_show_default(long channel, long window_slot, short user_flags,
 	dialog_choice_callback first_chosen, long dialog_id);
 

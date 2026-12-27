@@ -16,9 +16,11 @@
 
 enum { k_http_path_max_length = 0x7f };
 
-// Copies the next chunk of the multipart request into the caller's buffer and advances the request position.
+// Copies the next chunk of the multipart request and returns true if the caller can use the buffer.
+// A successful read at the end reports zero bytes. The request position advances by the count reported.
 // The path must be nonempty and the source must be memory or a file.
 // Reading from position zero rebuilds the headers, including on a retry.
+// A file error still counts the requested bytes. Discard the buffer on failure.
 // @retail 0xb6320
 bool http_upload_read_next(s_http_upload *upload, byte *buffer, long maximum, long *written)
 {

@@ -21,8 +21,9 @@ public:
 	c_havok_listener_reference() : c_havok_reference_base(count_untouched) {}
 };
 
-/* When registration is requested, the world adds this interface to its contact listeners.
-   It calls these methods as slot0 to slot2 of c_havok_world_event_listener. */
+/* The world registers this interface as a contact listener when requested.
+   These two methods occupy slot0 and slot1 of c_havok_world_event_listener.
+   c_havok_contact_threshold_test adds the contact update callback in slot2. */
 class c_havok_contact_event_interface
 {
 public:
@@ -34,7 +35,8 @@ public:
 class __declspec(novtable) c_havok_contact_threshold_test : public c_havok_contact_event_interface
 {
 public:
-	/* Marks both the event and the listener on rejection. Equality leaves both unchanged. */
+	/* Rejects a contact whose signed separation is below the threshold.
+	   Rejection marks both the event and the listener. Equality leaves both unchanged. */
 	virtual void havok_contact_reject_below_threshold(s_havok_constraint_contact_event *event);
 	virtual void on_contact_removed(void *event) {}
 	virtual void on_contacts_updated(void *event) = 0;

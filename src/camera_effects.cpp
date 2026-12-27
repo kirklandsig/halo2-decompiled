@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The effects that change what a player sees: screen fades, flashes, damage indicators, the kick and shake
-   of the camera with damage, and the shake that scripts start, with their rumble. Start at camera_effects_update
-   for the effects of each tick and camera_effects_on_damage for those of a hit. */
+/* Handles screen fades, flashes, damage indicators, camera kicks, shakes and controller rumble.
+   Start at camera_effects_update for each tick and camera_effects_on_damage for a hit.
+   camera_effects_apply_motion moves the view for damage or a scripted shake.
+   This file also holds the names of the seven camera modes in g_camera_mode_name_table. */
 
 #include "object_kinds.h"
 #include "projection_storage.h"
@@ -654,7 +655,9 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 							request.color.rgb.j = 0.0f;
 							request.color.rgb.k = 0.0f;
 						}
-						/* a long flash is stronger, but not for a player in a seat */
+						/* A flash longer than half a second gets a stronger 0.8-second flash unless the player
+					   is in a seat. Otherwise the flash lasts 0.2 seconds with shields or 0.3 without.
+					   Both branches give a hit priority 1, below the teleporter warning. */
 						if (request.duration > 0.5f && unit->parent_seat_index == NONE)
 						{
 							request.duration = 0.8f;
@@ -785,7 +788,8 @@ void __stdcall camera_effects_on_damage(long user_index, long tag_index, void *o
 /* How much of an extra shake is left, per second of its remaining time: full strength at half a second. */
 #define k_extra_shake_share_per_second 2.0f
 
-/* A random number from 0 to 1. The cast is there to match the original's code. */
+/* Returns a random fraction from 0 to 1 by scaling a 16-bit random value.
+   The cast is there to match the original's code. */
 static inline real camera_shake_random_fraction(dword *seed)
 {
 	return (real)(_random(seed, 0, 0) * (1.f / 65535.f));

@@ -33,14 +33,16 @@ s_havok_tree_shape_type g_havok_tree_shape_type = {
 		(long)sizeof(s_havok_tree_shape_description), 0, 0, (long)tree_members, 1)
 };
 
-// Tree shapes of physics models and of the level share this descriptor.
+// Returns the type descriptor shared by physics model and level tree shapes.
 // @retail 0x2fdfe0
 void *c_physics_model_shape_tree::get_type_descriptor()
 {
     return &g_havok_tree_shape_type;
 }
 
-// The shape in a tag has the layout of c_havok_tree_shape, so the queries below run that class's methods on it.
+// Gets the tree's bounds from its child collection.
+// The shape in a tag has the layout of c_havok_tree_shape, so the two ray queries below
+// can run that class's methods on it.
 void c_physics_model_shape_tree::get_bounds(s_havok_bounds_transform const &transform, float tolerance, s_havok_bounds &bounds) const
 {
 	((c_havok_shape_ray_query const *)child)->bounds(&transform, tolerance, (s_havok_shape_collection_bounds *)&bounds);
@@ -68,7 +70,7 @@ unsigned int c_havok_level_tree_shape::copy_name(char *buffer, unsigned int size
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);
 }
 
-// A null name removes the shape from the name registry.
+// Registers a name for the shape. A null name removes the shape from the name registry.
 void c_havok_level_tree_shape::set_name(char const *name)
 {
 	((c_havok_object_base *)this)->c_havok_object_base::set_name(name);

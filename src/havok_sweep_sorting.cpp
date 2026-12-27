@@ -83,7 +83,8 @@ void __cdecl havok_sweep_sort_endpoints(s_havok_sweep_sort_entry *entries, int l
 	}
 }
 
-// Sorts boxes by their lower x coordinates, including both boundary indices.
+// Sorts box indices by the lower x coordinate of each box, including both boundary indices.
+// The caller uses the sorted indices to move the boxes.
 // @retail 0x2e02d0
 void __cdecl havok_sweep_sort_box_order(s_havok_sweep_sort_entry *entries, int low, int high, s_havok_endpoint_order context)
 {

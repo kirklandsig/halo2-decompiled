@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// actor_update_weapon_fire uses these checks and timing rules for special attacks, bursts and recovery.
-// The weapon uses actor_get_shot_aim for the direction and spread of a shot.
-// Also checks whether the actor can change the target of a pending grenade throw.
+// Supplies the firing rules and shot directions used by actor_update_weapon_fire and the weapon.
+// Start with actor_can_attempt_special_fire for special attacks and actor_blend_firing_patterns
+// for burst and recovery settings. The weapon calls actor_get_shot_aim for direction and spread.
+// actor_try_set_grenade_target checks whether the actor can redirect a pending grenade throw.
 
 #include <math.h>
 #include "angles.h"
@@ -51,7 +52,8 @@ enum
 #define k_scatter_half_turn k_unit_half_turn
 #define k_scatter_clearance 0.1f
 
-// Delayed fire needs a remembered threat, an empty firing target and at least 2.5 seconds since contact.
+// Returns true if the actor can attempt delayed special fire. The actor must have no firing target,
+// still track a threat at least as high as _threat_remembered and have lost contact at least 2.5 seconds ago.
 PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 {
 	bool result = false;
@@ -62,8 +64,9 @@ PRIVATE __forceinline bool actor_can_use_delayed_special(s_actor_moving *actor)
 	return result;
 }
 
-// Check the tracked threat before rolling for a special attack. A prop is an object or swarm
-// the actor knows about.
+// Returns true if the actor meets the conditions for a chance roll for this kind of special attack.
+// The conditions depend on the firing target, the tracked threat and, for a gunner attack, the actor's role.
+// A prop is an object or swarm the actor knows about.
 // @retail 0x1fdbf0
 bool actor_can_attempt_special_fire(long actor_index, short special_type)
 {
@@ -117,9 +120,10 @@ s_weapon_definition *actor_lookup_equipped_weapon_tag(long actor_index)
 	return result;
 }
 
-// Sets a random, difficulty-adjusted delay before the first burst.
-// Forced fire and target prop states at or above the remembered threshold skip the delay.
-// Unless the delay is skipped, missing settings give zero ticks but still count as starting it.
+// Sets the wait before the first burst and returns true if the actor enters the delay.
+// The wait is random and scales with difficulty. Forced fire and target prop states at or above
+// the remembered threshold skip the delay and return false. Otherwise missing settings give
+// zero ticks but still return true.
 // @retail 0x1fee20
 bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *delay)
 {
@@ -233,8 +237,9 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 	return result;
 }
 
+// Returns true if the target qualifies for the gunner's special attack.
 // A target in a vehicle qualifies immediately. A target on foot must be a nonplayer with at least
-// three enemies of the gunner within six units of its position, adding each nearby swarm's creature count.
+// three enemies of the gunner within six units of its position. Each nearby swarm contributes its creature count.
 PRIVATE __forceinline bool actor_has_special_fire_target(long actor_index)
 {
 	bool result = true;

@@ -1,8 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The AI's shared state, map setup and cleanup, campaign player records and creation of actors from character tags.
+/* The AI keeps shared state for each map, tracks campaign players and creates actors from character tags.
+   Start at ai_allocate_game_state and ai_reset_map_state for map setup and cleanup.
    Nearby teammates form a clump and share records of known objects called props.
    The game asks the AI who caused damage, whether a friend blocks a shot, whether an enemy prevents a checkpoint
-   or respawn and which actors and squads to discard. Start at ai_allocate_game_state and ai_reset_map_state. */
+   or respawn and which actors and squads to discard.
+   See ai_scratch_buffer_get for how the AI borrows temporary memory from visibility and physics. */
 
 #include "ai.h"
 #include "damage.h"
@@ -122,8 +124,7 @@ inline void ai_build_biped_capsule(long prop_ref_index, long object_index, s_ai_
 	real radius;
 	biped_get_collision_capsule(object_index, &capsule->center, &height, &radius);
 	capsule->is_sphere = height == 0.0f ? 1 : 0;
-	// The capsule axis occupies three consecutive reals starting at axis_x.
-	vector3f_assign((vector3f *)&capsule->axis_x, 0.0f, 0.0f, height);
+	vector3f_assign(&capsule->axis, 0.0f, 0.0f, height);
 	capsule->radius = radius + k_friendly_fire_capsule_margin;
 	capsule->prop_ref_index = prop_ref_index;
 	capsule->object_index = object_index;
@@ -274,8 +275,8 @@ void ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *dire
 	}
 }
 
-/* Whether the unit is a player's and not hostile to the actor. If it is and notify is set, the actor is
-   told to leave its vehicle seat to the player. */
+/* Returns true if a player controls the unit and the unit's team is not hostile to the actor's team.
+   On success, notify asks the actor to give up its vehicle seat to the player. */
 // @retail 0x1c9500
 bool ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify)
 {
@@ -541,8 +542,9 @@ void ai_dispose_from_old_map(void)
 	}
 }
 
-/* If the player is seated on a vehicle or biped, requests immediate dismount for riders whose actors
-   belong to a section of the level (BSP) other than bsp_index. */
+/* Asks riders from other sections of the level to dismount immediately from the player's mount.
+   The player must be seated on a vehicle or biped. The request goes to riders whose actors
+   have a structure BSP index different from bsp_index. */
 // @retail 0x1c7e70
 void ai_dismount_other_bsp_riders(long player_index, short bsp_index)
 {
@@ -700,7 +702,8 @@ bool __stdcall ai_importance_compare(void const *first, void const *second, void
 	return result;
 }
 
-// Only actors outside squads use the unassigned list.
+// Starts a walk over actors outside squads using the unassigned list.
+// Leaves the iterator untouched while AI is inactive.
 PRIVATE inline void ai_importance_actor_iterator_new(s_squad_actor_iterator *iterator)
 {
 	if (g_ai_shared_state->active)
@@ -724,6 +727,7 @@ PRIVATE inline s_actor_view *ai_importance_actor_iterator_next(s_squad_actor_ite
 	return actor;
 }
 
+// Starts a walk over the squad pool while AI is active.
 // The importance list uses the absolute squad index from the low 16 bits of the pool iterator's full handle.
 PRIVATE inline void ai_importance_squad_iterator_new(s_squad_pool_iterator *iterator)
 {
@@ -800,8 +804,9 @@ void __stdcall ai_importance_list_build(long level, s_ai_importance_list *list, 
 	}
 }
 
-/* The point where the AI looks at an object: the body marker of a biped, vehicle or creature,
-   the center of mass of a loose physics object, otherwise the center. */
+/* Writes the position the AI uses for an object.
+   Use the body marker of a biped, vehicle or creature, the center of mass of an unattached
+   physics object or the center of the bounding sphere for any other object. */
 // @retail 0x1caa40
 void ai_object_get_position(long object_index, point3f *position)
 {
@@ -1003,7 +1008,8 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 	return NONE;
 }
 
-// If an enemy blocks a checkpoint, writes its unit index and returns true. A swarm can give NONE.
+// Returns true if an enemy blocks a checkpoint and writes its unit index, which can be NONE
+// for a swarm. On failure, leaves the output unchanged.
 // @retail 0x1ca630
 bool ai_has_checkpoint_threat(long *unit_index)
 {
@@ -1443,7 +1449,7 @@ bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f con
 			intersects = segment_intersects_sphere(origin, direction, &capsules[i].center, capsules[i].radius);
 		else
 			intersects = (char)segments_are_within_radius(origin, direction,
-				&capsules[i].center, (vector3f *)&capsules[i].axis_x, capsules[i].radius);
+				&capsules[i].center, &capsules[i].axis, capsules[i].radius);
 		if (intersects)
 		{
 			result = false;

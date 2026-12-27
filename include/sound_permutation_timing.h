@@ -7,7 +7,8 @@
 #include "globals.h"
 #include "sound_definition_records.h"
 
-/* The low half of a valid sound tag index selects its entry in the map. */
+/* Return the sound definition for a valid sound tag index. The low half of the index selects
+   its entry in the map. */
 static inline s_sound_definition *sound_definition_get(long definition_index)
 {
 	return (s_sound_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
@@ -21,7 +22,8 @@ static inline s_sound_rate_limit *sound_rate_limit_get(char rate_limit_index)
 	return &g_sound_globals_definition->rate_limits[rate_limit_index];
 }
 
-/* Both gains and their sum are decibels stored as the bits of a real. */
+/* Add two gains in decibels and return their sum. Both arguments and the result hold the bits
+   of a real. */
 static inline long decibels_add(long first_gain, long second_gain)
 {
 	real result = *(real *)&first_gain + *(real *)&second_gain;
@@ -43,8 +45,9 @@ long __fastcall sound_format_duration_to_bytes(
 real __fastcall sound_definition_permutation_duration(
 	long definition_index, long pitch_range_index, long permutation_index, real pitch);
 
-/* Return zero if the sound has no rate limit. Otherwise stage_index must name a valid stage.
-   Return its pitch range within the sound, or zero if the stage's pitch_range_index is NONE. */
+/* Return the pitch range index within the sound for the given rate limit stage.
+   If the sound has a rate limit, stage_index must name a valid stage.
+   Return zero if the sound has no rate limit or the stage's pitch_range_index is NONE. */
 short __fastcall sound_definition_rate_limit_pitch_range(
 	long stage_index, s_sound_definition const *definition);
 

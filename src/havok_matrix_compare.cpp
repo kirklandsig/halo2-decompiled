@@ -7,7 +7,8 @@ extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 
 #define k_xyz_lane_mask 7
 
-// Only the first three lanes of each column count. A difference equal to the tolerance passes.
+// Return true if no corresponding x, y or z values differ by more than the tolerance.
+// Ignore the fourth lane of each column. A difference equal to the tolerance passes.
 // @retail 0x2da7f0
 s_havok_bool_result s_havok_comparable_matrix::equal_within(s_havok_comparable_matrix const &other, float tolerance) const
 {

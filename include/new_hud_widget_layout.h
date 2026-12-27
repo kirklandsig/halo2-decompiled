@@ -18,8 +18,8 @@ void __fastcall new_hud_prepare_widget_text(
 	s_text_widget const *widget, s_hud_player_status const *state, color4f const *widget_inputs, word *text,
 	long *font);
 
-/* Requests characters in the currently selected font, even if the widget will draw in another font.
-   Returns true when all are ready or the widget lacks text or a shader. */
+/* Requests characters and returns true when all are ready, the font is unavailable or the widget lacks
+   text or a shader. The request uses the current font even if the widget draws in another font. */
 bool __fastcall new_hud_text_is_ready(
 	s_text_widget const *widget, long unused_user_index, s_hud_player_status const *state,
 	color4f const *widget_inputs);

@@ -1,4 +1,5 @@
-/* Dialogue selection and playback for both sides. */
+/* Declares the functions that select and play dialogue for both sides.
+   The last declaration is a separate helper for interpolating four positions. */
 
 #ifndef VOCALIZATION_SELECTION_H
 #define VOCALIZATION_SELECTION_H
@@ -10,17 +11,19 @@ union point3f;
 struct s_vocalization_table;
 struct s_vocalization_selection;
 
-/* A lone candidate wins unconditionally. Otherwise zero weights below 80 percent of the best, then
-   draw by weight. Returns the chosen index, or NONE if no positive weight wins. */
+/* Returns the chosen candidate's index or NONE if no candidate wins.
+   A lone candidate wins unconditionally. Otherwise the draw sets weights below 80 percent
+   of the best to zero and chooses among the remaining positive weights by weight. */
 short __fastcall vocalization_choose_weighted_candidate(s_vocalization_selection *entries, short count);
 
 /* Takes the marked lines out of the queue and frees their records. A speaker that still names a freed
    record forgets it. */
 void __fastcall vocalization_queue_release_marked(s_vocalization_queue *owner);
 
-/* Insert by start tick and reschedule later lines. Reject a filtered or late line or a same-side reply
-   separated from its parent. The first displaced reply is checked against its old predecessor.
-   Release marked lines even if insertion fails. Return true if the new line was inserted. */
+/* Returns true if it inserts the new line in order of start tick. It reschedules later lines.
+   It rejects a filtered or late line or a same-side reply separated from its parent.
+   The first displaced reply is checked against its old predecessor.
+   It releases marked lines even if insertion fails. */
 bool __fastcall vocalization_queue_insert(s_vocalization_queue *owner, long node_index);
 
 /* Cache the best weight for the speaker across player units, using distance, facing and visibility.
@@ -34,10 +37,11 @@ real __fastcall vocalization_get_player_weight(long object_index);
 void __fastcall vocalization_on_playback_start(
 	long record_index, long object_index, short type, long const *context);
 
-/* request points to an s_vocalization_rule. target_type and source_type are zero-based actor behavior
-   classes or NONE. ai_index names a squad or group to search for a speaker, or is NONE. previous_index
-   identifies the record being answered or is NONE. Append at most one positive-weight candidate and
-   advance *count. The caller supplies room for it. */
+/* Tests one dialogue rule and appends at most one candidate with positive weight.
+   It advances *count when it adds a candidate. The caller supplies room for it.
+   request points to an s_vocalization_rule. target_type and source_type are zero-based actor
+   behavior classes or NONE. ai_index names a squad or group to search for a speaker, or is NONE.
+   previous_index identifies the record being answered or is NONE. */
 void __fastcall vocalization_evaluate_rule(
 	s_vocalization_table *table, byte const *request, long target_index, long source_index, long previous_index,
 	long ai_index, short team_relation, short target_type, short source_type, short event_detail,

@@ -62,7 +62,8 @@ public:
 	void havok_volume_query_penetrations(long collector);
 };
 
-// Handlers in the second table send the closest points for each pair to the same collector.
+// Finds the closest points between the volume's shape and each body in its overlap list.
+// The handlers in the second table send all results to the same collector.
 // @retail 0x30b940
 void c_havok_volume_pair_query::havok_volume_query_closest_points(long collector)
 {
@@ -76,7 +77,8 @@ void c_havok_volume_pair_query::havok_volume_query_closest_points(long collector
 	}
 }
 
-// Handlers in the first table report penetrating body pairs to the collector.
+// Tests each body in the overlap list for penetration of the volume's shape.
+// The handlers in the first table report penetrating pairs to the collector.
 // @retail 0x30b9b0
 void c_havok_volume_pair_query::havok_volume_query_penetrations(long collector)
 {

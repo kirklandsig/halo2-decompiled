@@ -1,6 +1,8 @@
-/* Havok builds its allocators in place in g_havok_memory_block. A fixed buffer of 0x15000 bytes
-   serves startup allocations, and a page pool serves the running simulation. When space runs short,
-   two more fixed buffers draw on AI scratch space and physical memory as needed. */
+/* Havok builds its allocators in place in g_havok_memory_block.
+   Start with c_havok_abstract_allocator for the common interface and havok_memory_pools_initialize
+   for the setup. A fixed buffer of 0x15000 bytes serves startup allocations, and a page pool serves
+   the running simulation. When space runs short, two more fixed buffers draw on AI scratch space
+   and physical memory as needed. havok_memory_relieve_pressure can evict objects or rebuild the simulation. */
 
 #ifndef HAVOK_MEMORY_POOLS_H
 #define HAVOK_MEMORY_POOLS_H
@@ -47,7 +49,8 @@ struct s_havok_refcount_header
 class c_havok_abstract_allocator : public s_havok_refcount_header
 {
 public:
-	/* The loop keeps the stores together to match the original's code. */
+	/* Clear the scratch stack state and mark the first overflow allocation as absent.
+	   The loop keeps the stores together to match the original's code. */
 	c_havok_abstract_allocator()
 	{
 		for (long i = 0; i < (long)k_havok_stack_state_words; i++)
@@ -73,7 +76,8 @@ public:
 	virtual void *allocate_stack_overflow(long size);
 	virtual void release_stack_overflow(void *block, long size);
 
-	/* When havok_set_memory_allocator releases the last reference, the allocator deletes itself. */
+	/* Release one reference and delete the allocator if the count reaches zero.
+	   havok_set_memory_allocator can release the last reference this way. */
 	void drop_reference()
 	{
 		if (--reference_count == 0)
@@ -105,7 +109,8 @@ class c_havok_page_pool_allocator : public c_havok_abstract_allocator
 public:
 	c_havok_page_pool_allocator();
 
-	/* The 8192-byte block limit includes a 16-byte header for allocate and allocate_aligned.
+	/* allocate and allocate_aligned return blocks with a header so the caller can free them
+	   without supplying the size. The 8192-byte block limit includes the 16-byte header.
 	   allocate_aligned also reserves alignment extra bytes. Both return null if the block will not fit. */
 
 	virtual void *allocate(long size, long memory_class);
@@ -113,10 +118,12 @@ public:
 	virtual void *allocate_aligned(long alignment, long size, long memory_class);
 	virtual void deallocate_aligned(void *address);
 
-	/* Return null above 8192 bytes or if the pool cannot refill the size class. */
+	/* Return a raw block of at least size bytes from the free list for its size class.
+	   Return null above 8192 bytes or if the pool cannot refill the size class. */
 	virtual void *allocate_block(long size, long memory_class);
 
-	/* An oversized release invokes the pool's error handler. */
+	/* Put the block back on the free list for its size class. Supply the original requested size.
+	   An oversized release invokes the pool's error handler. */
 	virtual void release_block(void *address, long size, long memory_class);
 
 	/* The text report says statistics are disabled. get_statistics writes four longs at statistics_out.
@@ -211,8 +218,9 @@ public:
 	{
 	}
 
-	/* Try the byte range from offset to limit. Alignment 1 leaves the offset alone, 2, 4, 8 and 16 round
-	   it up to a 16-byte boundary. On failure return null and leave the entry untouched. */
+	/* Place a block between offset and limit, fill in its entry and return its address.
+	   Alignment 1 leaves the offset alone. Alignments 2, 4, 8 and 16 round it up to a 16-byte boundary.
+	   On failure return null and leave the entry untouched. */
 	void *havok_fixed_memory_place_block(
 		long alignment, long limit, long size, s_fixed_memory_entry *entry, long offset);
 
@@ -257,7 +265,9 @@ void __fastcall havok_memory_allocate_block(void);
 /* Reserves the AI scratch buffer and builds a fixed overflow pool on its aligned portion. */
 void __fastcall havok_scratch_pool_initialize(void);
 
-/* Skip nested cleanup. At high or critical pressure, search fixed and inactive islands before active ones.
+/* Relieve high or critical memory pressure by evicting objects and rebuilding the simulation as needed.
+   Skip nested cleanup. An island is a group of bodies simulated together.
+   Search fixed and inactive islands before active ones.
    If pressure stays high or critical, rebuild every eight evictions within an attempt.
    A failed eviction on the first attempt also triggers a rebuild unless one ran in the last ten ticks. */
 void __fastcall havok_memory_relieve_pressure(void);

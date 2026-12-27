@@ -7,9 +7,10 @@
 
 /* The depth limit keeps channel_start as a call where the original calls it. */
 #pragma inline_depth(0)
-/* Returns false and leaves the channel alone without a graph or clip. A new clip starts at
-   frame zero and rate one. The flags can select a variant or delay playback by two ticks.
-   For a clip selected by name, item_index and animation_index are NONE. */
+/* Starts a clip on the channel and returns true if the channel accepts it.
+   Without a graph or clip, returns false and leaves the channel alone.
+   A new clip starts at frame zero and rate one. The flags can select a variant or delay playback
+   by two ticks. For a clip selected by name, item_index and animation_index are NONE. */
 static __forceinline bool channel_start_out_of_line(s_animation_state *state, c_animation_channel *channel,
 	c_animation_in_graph animation_id, long set_id, char item_index, char animation_index, char source_kind,
 	dword channel_flags)

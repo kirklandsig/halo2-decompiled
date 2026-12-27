@@ -5,7 +5,8 @@
 #include "havok_agent_table.h"
 #include "havok_dispatcher_type_hierarchy.h"
 
-// The default alternatives include convex shapes, collections, trees and height fields.
+// Registers the default shape types whose collision handlers other shapes can use.
+// These include convex shapes, collections, trees and height fields.
 // @retail 0x2e6190
 void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher *table)
 {

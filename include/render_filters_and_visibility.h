@@ -1,5 +1,6 @@
-/* Shader passes set the device state for drawing a view. Visibility tests measure how much
-   of the water and lens flares to show. Screen filters add blur, glow and fades. */
+/* Sets up shader passes and device state, loads the drawing data for a level and finds
+   the baked lighting at a point. Visibility tests measure how much of the water and
+   lens flares to show. Screen filters add blur, glow and fades. */
 
 #ifndef RENDER_FILTERS_AND_VISIBILITY_H
 #define RENDER_FILTERS_AND_VISIBILITY_H
@@ -135,9 +136,9 @@ void __fastcall visibility_slot_set_link(long linked_index, long slot_index);
    includes a valid, used slot of the same view if that slot has no further link. */
 real __fastcall visibility_slot_get_fraction(s_visibility_slot *slot, bool skip_link);
 
-/* Requests a test for this view's water and passes the water state address to the draw callback.
-   Returns false without a slot or when the test bit from two frames ago is set and the
-   slot's stored visible fraction is zero. */
+/* Requests a visibility test and returns true if the renderer should draw this view's water.
+   The draw callback gets the address of the water state. The result is false without a slot
+   or when the test bit from two frames ago is set and the slot's stored visible fraction is zero. */
 bool __stdcall water_test_visibility(dword water_state);
 
 /* Immediate drawing and weather */
@@ -149,8 +150,8 @@ void __fastcall immediate_draw_line_strip(color4f const *color, short_point2d co
 /* Ends the open primitive and leaves the immediate drawing mode. */
 void __fastcall immediate_draw_finish(void);
 
-/* Selects the pixel shader for textured weather points or, with alternate set, plain lines.
-   Always returns true. */
+/* Selects the weather pixel shader and always returns true.
+   It draws plain lines when lines is set and textured points otherwise. */
 bool __fastcall weather_particles_set_shader(bool alternate);
 
 /* Timed effects and screen filters */

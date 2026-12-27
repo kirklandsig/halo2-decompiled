@@ -415,7 +415,8 @@ byte *animation_graph_get_clip_bytes(s_graph_tag *graph, c_animation_in_graph an
 	return animation->data;
 }
 
-// Returns both the graph that owns an animation ID and its animation entry.
+// Writes the graph that owns the clip to clip_graph and its entry to animation.
+// An animation index of NONE gives a null entry.
 // @retail 0x1dd880
 void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph animation_id,
 	s_graph_tag **clip_graph, s_animation **animation)
@@ -575,9 +576,10 @@ void animation_graph_request_weapon_resources(s_graph_tag *graph, long mode, lon
 	}
 }
 
-/* The next two do the same as animation_graph_request_weapon_fallbacks and
-   animation_graph_request_weapon_resources. They are repeated to match the original's code. The animation lookups
-   use this path. */
+/* Request resources for the named weapon type and its four fallbacks. The first helper searches
+   this graph. The second includes inherited graphs. The animation lookups use these helpers.
+   They repeat animation_graph_request_weapon_fallbacks and animation_graph_request_weapon_resources
+   to match the original's code. */
 PRIVATE __forceinline void graph_kinds_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool predicted)
 {
@@ -692,8 +694,9 @@ c_animation_in_graph s_graph_weapon_type::find_transition(long source_set, char 
 	return animation_id;
 }
 
-// Advances to the graph's next suspension animation, copies its marker and travel settings and requests it.
-// Returns false after the last one.
+// Returns true if the iterator advances to another suspension entry. Copies its animation ID,
+// marker and travel settings. Requests the clip and its variants if the ID names a clip.
+// Returns false after the last entry.
 // @retail 0x1dceb0
 bool animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_graph_tag *graph)
 {
@@ -831,7 +834,10 @@ real_quaternion_transform const g_real_math_identity_orientation =
 real_quaternion_transform *g_real_math_identity_transform = (real_quaternion_transform *)&g_real_math_identity_orientation;
 
 /* Converts four signed words to reals and normalizes the rotation using an approximate
-   reciprocal square root. */
+   reciprocal square root. Each word starts in the upper half of a 32-bit lane. Shifting
+   right by 16 preserves its sign. After squaring, 0x4e swaps the two halves so the first
+   addition gives alternating sums of i*i + k*k and j*j + w*w. The shuffle with 0x11
+   reverses that pattern so the next addition gives the squared length in every lane. */
 PRIVATE __forceinline void first_frame_rotation_unpack(s_animation_first_frame const *first_frame,
 	real_quaternion_transform *transform)
 {
@@ -1066,9 +1072,10 @@ static inline void animation_mirror_cross_product(vector3f const *up, vector3f c
 	result->k = up->i * forward->j - up->j * forward->i;
 }
 
-// For a second first-person weapon, mirror the node's position, forward and up across the parent's
-// XZ plane, rebuild the left axis and set the local scale to 1. The new parent must precede the
-// mirrored node in the queue so its matrix is ready.
+// Builds the skeleton's node matrices for a second first-person weapon and attaches one mirrored
+// node to a new parent. Mirrors its position, forward and up across the new parent's XZ plane,
+// rebuilds the left axis and sets the local scale to 1. The new parent must precede the mirrored
+// node in the queue so its matrix is ready.
 // @retail 0x1dd290
 void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matrices, rigid_transform_scaled const *orientations,
 	transform4x3f const *root, short mirrored_node_index, short mirror_parent_index)
@@ -1286,7 +1293,9 @@ c_animation_in_graph s_graph_tag::animation_get(long mode, long weapon_class, lo
 	return result;
 }
 
-// Does the same as animation_get for the overlays, the animations played on top of a base animation.
+// Finds the overlay named by set, trying the "any" names until an entry has it.
+// An overlay plays on top of a base animation. Resource requests and optional outputs
+// work as in animation_get.
 // @retail 0x1dbc80
 c_animation_in_graph s_graph_tag::overlay_get(long mode, long weapon_class, long weapon_type, long set, long *found_mode,
 	long *found_weapon_class, long *found_weapon_type)
