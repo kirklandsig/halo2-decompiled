@@ -118,7 +118,7 @@ public:
 	   This is slot 10 in ui_list_navigation.cpp. */
 	virtual bool handle_event(s_widget_event *event)
 	{
-		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::handle_event((s_widget_event *)event);
+		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::handle_event(event);
 	}
 	virtual long get_screen_channel() { return 0; }
 	virtual long get_screen_window_slot() { return 0; }
@@ -152,7 +152,7 @@ public:
 	}
 	bool widget_forward_event(s_widget_event *event)
 	{
-		return ((c_ui_widget *)(void *)this)->c_ui_widget::handle_event((s_widget_event *)event);
+		return ((c_ui_widget *)(void *)this)->c_ui_widget::handle_event(event);
 	}
 
 	/* Return true if the given row or one of its descendants has focus.
@@ -240,7 +240,8 @@ struct s_sprite_element
 	short height;
 };
 
-/* The list reads the up arrow from the first bitmap and the down arrow from the second. */
+/* The list reads the up arrow from the first bitmap and the down arrow from the second.
+   Text entry uses this layout to draw a selection with the second bitmap. */
 struct s_sprite
 {
 	s_sprite_element main;

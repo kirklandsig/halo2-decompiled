@@ -10,6 +10,8 @@
    melee, smash obstacles, get in and out of vehicles, turn overturned vehicles upright, let squad members out
    of a vehicle, and make bipeds climb, take cover, fly and leap. Also here are the events and the end of an
    animation, first-person weapon animations and the switch between a biped's physics modes.
+   unit_action_on_animation_event handles blows. unit_action_on_animation_end chooses what plays next.
+   A biped is a unit that moves on foot. Its root node sets the position and orientation of the whole pose.
 
    A unit's animations are named by a mode, such as crouched, flying or the label of its seat, and by an action
    within the mode. An animation marks moments with events. The primary event is that of a blow or a release. */
@@ -1176,7 +1178,8 @@ done:
 }
 
 /* Creates the grenade on tick two and releases it on the first later tick at or past the animation event,
-   or on tick three if there is no event. The action waits for the throw animation to end. */
+   or on tick three if there is no event. After release or failed creation, returns false once neither
+   throw animation is playing. Otherwise returns true. */
 // @retail 0xe8380
 bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_type)
 {
@@ -1447,9 +1450,9 @@ bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *reques
 	return result;
 }
 
-/* Advances a weapon switch and returns true while the unit still needs to put the old weapon away.
-   Once the hand is free, the unit tries to draw the new weapon. If the old weapon is wanted again,
-   the unit cancels the switch and tries to stop putting it away. */
+/* Advances a weapon switch and returns true while it is pending, including when another action blocks it.
+   Returns false after trying to draw the new weapon or cancelling the switch. If the old weapon is wanted
+   again, the unit tries to stop putting it away. */
 // @retail 0xe8b20
 bool __stdcall unit_action_advance_weapon_change(long unit_index, long request_type)
 {
@@ -1480,8 +1483,8 @@ bool __stdcall unit_action_advance_weapon_change(long unit_index, long request_t
 	return result;
 }
 
-// Completes an interrupted weapon switch. Skips the wait for the holster animation but still tries to draw
-// the desired weapon.
+// Completes an interrupted weapon switch if it is still active. Skips the wait for the holster
+// animation but still tries to draw the desired weapon.
 // @retail 0xe8c10
 void __stdcall unit_action_weapon_switch_interrupted(long unit_index, long request_type)
 {
@@ -1498,7 +1501,8 @@ void __stdcall unit_action_weapon_switch_interrupted(long unit_index, long reque
 	}
 }
 
-/* Draws the new weapon when the animation that puts the old one away has ended. */
+/* Stows the old weapon when its animation ends and tries to draw the new one.
+   A slot already in use by the other hand leaves this hand empty. */
 // @retail 0xe8d10
 void __stdcall unit_action_weapon_switch_finished(long unit_index, long request_type)
 {
@@ -2276,10 +2280,10 @@ bool __stdcall unit_action_melee_attack_update(long unit_index, long request_typ
 		{
 			real seconds = actions->melee_name == _animation_airborne_lunge ? k_airborne_strike_lead_seconds : k_ground_strike_lead_seconds;
 			long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
-			s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+			s_biped_record *unit = (s_biped_record *)UNIT_RECORD_AT(unit_index);
 
-			if (((s_biped_record *)unit)->physics_mode != _biped_physics_lunge || ((s_biped_record *)unit)->lunge_ticks_left < 0 ||
-				((s_biped_record *)unit)->lunge_ticks_left <= ticks)
+			if (unit->physics_mode != _biped_physics_lunge || unit->lunge_ticks_left < 0 ||
+				unit->lunge_ticks_left <= ticks)
 			{
 				finished = true;
 			}
@@ -2329,8 +2333,8 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			if (UNIT_ACTIONS_GET(unit_ref)->pose_mode != _unit_pose_none)
 				unit_action_reset(unit_index);
 
-			s_unit_action_header *header = (s_unit_action_header *)(g_object_headers->data +
-				(unit_index & k_object_pool_index_mask) * sizeof(s_unit_action_header));
+			s_unit_action_header *header =
+				&((s_unit_action_header *)g_object_headers->data)[unit_index & k_object_pool_index_mask];
 
 			if ((1 << UNIT_ACTION_HEADER_GET(unit_index)->type) & k_object_biped_flag)
 			{
@@ -2507,8 +2511,8 @@ void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long request
 	}
 }
 
-/* Keeps the entry going until its animation ends. For the first 0.2 seconds a biped also pushes down on a
-   vehicle attached to another object. */
+/* Keeps entry active and always returns true. The entry animation ends the request.
+   For the first 0.2 seconds a biped also pushes down on a vehicle attached to another object. */
 // @retail 0xea7c0
 bool __stdcall unit_action_vehicle_entry_update(long unit_index, long request_type)
 {
@@ -2827,8 +2831,8 @@ bool unit_action_can_board_seat(long unit_index, long vehicle_index, short targe
 	return result;
 }
 
-// Starts the animation in which the unit boards the target seat of its boarding seat. If the unit will take
-// that seat and steer, opens the seat and turns a player's view to the vehicle's heading.
+// Starts boarding from one seat to dislodge the occupant of another. If the rider will take the controls,
+// it asks the target seat to open and turns a local player's view to the vehicle's heading.
 // @retail 0xeb090
 bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *request)
 {
@@ -3178,6 +3182,7 @@ void __stdcall unit_action_vertical_entry_finished(long unit_index, long request
 
 // Starts the pose for leaving a climb at the requested point and facing.
 // Returns true if the exit animation or its idle fallback starts and the request becomes active.
+// The end of _animation_exit_vertical finishes the request and selects the airborne animation.
 // @retail 0xebaa0
 bool __stdcall unit_action_exit_vertical_movement(long unit_index, s_unit_request *request)
 {
@@ -3793,13 +3798,13 @@ bool __stdcall unit_action_takeoff(long unit_index, s_unit_request *request)
 // @retail 0xe5690
 void __stdcall biped_begin_animated_pose(long unit_index, point3f const *point)
 {
-	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	s_biped_record *unit = (s_biped_record *)UNIT_RECORD_AT(unit_index);
 
-	((s_biped_record *)unit)->landing_kind = NONE;
-	((s_biped_record *)unit)->landing_ticks = 0;
-	((s_biped_record *)unit)->landing_duration_ticks = 0;
+	unit->landing_kind = NONE;
+	unit->landing_ticks = 0;
+	unit->landing_duration_ticks = 0;
 
-	character_physics_set_mode(&((s_biped_record *)unit)->physics_mode, _biped_physics_animation);
+	character_physics_set_mode(&unit->physics_mode, _biped_physics_animation);
 	object_set_position_and_axes(unit_index, point, NULL, NULL, NULL, false);
 }
 
@@ -3807,13 +3812,13 @@ void __stdcall biped_begin_animated_pose(long unit_index, point3f const *point)
 // @retail 0xe56f0
 void __stdcall biped_begin_vertical_movement(long unit_index, point3f const *point)
 {
-	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
+	s_biped_record *unit = (s_biped_record *)UNIT_RECORD_AT(unit_index);
 
-	((s_biped_record *)unit)->landing_kind = NONE;
-	((s_biped_record *)unit)->landing_ticks = 0;
-	((s_biped_record *)unit)->landing_duration_ticks = 0;
+	unit->landing_kind = NONE;
+	unit->landing_ticks = 0;
+	unit->landing_duration_ticks = 0;
 
-	character_physics_set_mode(&((s_biped_record *)unit)->physics_mode, _biped_physics_vertical_animation);
+	character_physics_set_mode(&unit->physics_mode, _biped_physics_vertical_animation);
 	object_set_position_and_axes(unit_index, point, NULL, NULL, NULL, false);
 }
 
@@ -3823,7 +3828,7 @@ void biped_set_flying_physics(long unit_index)
 {
 	s_biped_record *unit = (s_biped_record *)UNIT_RECORD_AT(unit_index);
 
-	character_physics_set_mode(&((s_biped_record *)unit)->physics_mode, _biped_physics_flying);
+	character_physics_set_mode(&unit->physics_mode, _biped_physics_flying);
 	unit->landing_kind = NONE;
 	unit->landing_ticks = 0;
 	unit->landing_duration_ticks = 0;
@@ -3837,7 +3842,7 @@ void __stdcall unit_action_enable_hover_after_takeoff(long unit_index, long requ
 
 	s_biped_record *unit = (s_biped_record *)UNIT_RECORD_AT(unit_index);
 
-	character_physics_set_mode(&((s_biped_record *)unit)->physics_mode, _biped_physics_flying);
+	character_physics_set_mode(&unit->physics_mode, _biped_physics_flying);
 	unit->landing_kind = NONE;
 	unit->landing_ticks = 0;
 	unit->landing_duration_ticks = 0;
@@ -4190,8 +4195,9 @@ bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *re
 
 // Advances the vehicle's spawn request and returns true while it waits for the opening or spawn event.
 // A failed attempt to play the spawn animation ends the request. A zero-tick delay leaves it active
-// while that animation remains current. Only a positive countdown that reaches zero triggers a spawn
-// attempt, and only if the vehicle's body is not depleted. Reaching zero ends the request either way.
+// while that animation remains current. Once it changes, the vehicle can try the spawn animation again.
+// Only a positive countdown that reaches zero triggers a spawn attempt, and only if the vehicle's
+// body is not depleted. Reaching zero ends the request either way.
 // @retail 0xed710
 bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type)
 {
@@ -4642,6 +4648,8 @@ bool __stdcall unit_action_start_positioned_pose(long unit_index, long mode_name
 	return result;
 }
 
+enum { k_unit_vertical_axis = 2 };
+
 /* Aligns the unit to its root node and always returns true, even if the animation fails.
    The unit stands upright at the root's horizontal position. Its height is the root's height
    minus the default root height. The model's inverse root transform gives the facing.
@@ -4669,7 +4677,8 @@ bool __stdcall unit_action_align_to_root(long unit_index, long mode_name, long a
 	position.z = position.z - root_position.z;
 	matrix4x3_concatenate(world_root, &inverse_root, &matrix);
 	forward = matrix.forward;
-	forward.n[2] = 0.0f;
+	// The vertical component (forward.k) uses the array member to match the original code.
+	forward.n[k_unit_vertical_axis] = 0.0f;
 	if (normalize3d(&forward) == 0.0f)
 		forward = *g_real_math_forward3d;
 	object_set_position_and_axes(unit_index, &position, &forward, g_real_math_up3d, NULL, false);

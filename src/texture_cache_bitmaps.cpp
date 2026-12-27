@@ -46,7 +46,8 @@ enum
 	k_reduced_level_size_cutoff = 0x400,  /* half and quarter sizes must exceed this many bytes */
 
 	/* Awaited and raised-priority loads bypass the first two limits. The third counts requests handled. */
-	k_pending_task_limit = 25,
+	// tasks_added counts pending tasks at the last recount plus all submissions since, even finished ones.
+	k_texture_cache_tasks_added_limit = 25,
 	k_loads_per_frame_limit = 10,
 	k_predicted_requests_per_frame = 5,
 
@@ -91,7 +92,7 @@ enum
 
 // One image as the cache sees it: an s_bitmap_element with a texture pointer and a numeric base address.
 // Movie frames (s_bink_bitmap) end before minimum_scale.
-// Each cache level can have its own mipmaps. The three block indices refer
+// Each cache level can have its own mipmaps, smaller copies for distant surfaces. The three block indices refer
 // to independent reads, one for each possible starting size.
 struct s_bitmap_data
 {
@@ -144,14 +145,6 @@ CHECK_OFFSET(s_bitmap_data, block_indices, 0x28);
 CHECK_OFFSET(s_bitmap_data, level_addresses, 0x40);
 CHECK_OFFSET(s_bitmap_data, hardware_common, 0x5c);
 CHECK_OFFSET(s_bitmap_data, last_valid_frame, 0x70);
-
-// Unloading walks the block indices and clears the corresponding addresses
-// through the same pointer. The level sizes lie between the two arrays.
-enum
-{
-	k_level_address_delta = (long)(offsetof(s_bitmap_data, level_addresses) -
-		offsetof(s_bitmap_data, block_indices)) / (long)sizeof(long)
-};
 
 enum
 {
@@ -587,6 +580,7 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 				}
 			}
 		}
+		// The pointer advances from full to quarter size as count runs down from three.
 		block_index = bitmap->block_indices;
 		count = s_bitmap_element::k_bitmap_level_count;
 		do
@@ -596,7 +590,7 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 				g_texture_cache_physical_memory->block_delete(*block_index);
 				*block_index = NONE;
 			}
-			block_index[k_level_address_delta] = 0;
+			bitmap->level_addresses[s_bitmap_element::k_bitmap_level_count - count] = 0;
 			block_index++;
 		}
 		while (--count);
@@ -1148,7 +1142,7 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level,
 	bool urgent, long priority, bool *waited, bool *failed)
 {
 	D3DTexture *result = NULL;
-	bool too_many_loads = async_globals.tasks_added > k_pending_task_limit ||
+	bool too_many_loads = async_globals.tasks_added > k_texture_cache_tasks_added_limit ||
 		g_texture_cache_frame_load_count >= k_loads_per_frame_limit;
 
 	if (request && (wait || priority > k_texture_read_priority_usual || !too_many_loads))
@@ -1230,7 +1224,7 @@ bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 // @retail 0x12c450
 void texture_cache_load_predicted_bitmaps(void)
 {
-	if (g_texture_cache_requests->valid && async_globals.tasks_added <= k_pending_task_limit)
+	if (g_texture_cache_requests->valid && async_globals.tasks_added <= k_texture_cache_tasks_added_limit)
 	{
 		long handled_count = 0;
 		struct

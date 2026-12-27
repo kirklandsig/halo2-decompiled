@@ -192,10 +192,10 @@ byte __fastcall unit_animation_has_overlay(long unit_index, long mode, long set)
 byte __fastcall unit_animation_supports_weapon(long unit_index, long mode, long weapon_class, long weapon_type);
 
 /* Gets the matrix of the root node at the first frame of the animation for a mode and set. The search uses the
-   default weapon type and the unit's weapon class, or with any_weapon the default class. lookup_flags are the
-   k_animation_set_* flags. Returns false if the lookup finds no clip. */
+   default weapon type. It uses the unit's weapon class unless use_default_weapon_class selects the default
+   class. lookup_flags are the k_animation_set_* flags. Returns false if the lookup finds no clip. */
 bool __fastcall unit_animation_get_start_matrix(
-	long unit_index, long mode, long set, long lookup_flags, transform4x3f *matrix, bool any_weapon);
+	long unit_index, long mode, long set, long lookup_flags, transform4x3f *matrix, bool use_default_weapon_class);
 
 /* Gets the ticks to the primary event and to the end of the requested base clip or, failing that, of an overlay
    in the current stance. Both tick outputs are required. The optional distances sum one movement value per

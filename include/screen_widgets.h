@@ -646,7 +646,7 @@ public:
 
 	/* Applies the same animation to this widget and all its descendants.
 	   The event pointer carries an s_ui_transition_state. */
-	virtual void set_subtree_animation(s_widget_event *event);
+	virtual void set_subtree_animation(s_widget_event *transition);
 
 	/* Returns the delay in milliseconds before the opening animation starts. */
 	virtual long get_intro_delay() { return 0; }

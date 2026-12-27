@@ -76,7 +76,8 @@ bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request
 bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request);
 
 /* Creates the grenade on tick two and releases it on the first later tick at or past the animation event,
-   or on tick three if there is no event. The action waits for the throw animation to end. */
+   or on tick three if there is no event. After release or failed creation, returns false once neither
+   throw animation is playing. Otherwise returns true. */
 bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_type);
 
 /* Releases a grenade that is already in the hand when the throw is broken off. */
@@ -88,15 +89,17 @@ void __stdcall unit_action_throw_grenade_interrupted(long unit_index, long reque
    call, a silent switch also skips the draw delay. */
 bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *request);
 
-/* Advances a weapon switch and returns true while the unit still needs to put the old weapon away.
-   Once the hand is free, the unit tries to draw the new weapon. If the old weapon is wanted again,
-   the unit cancels the switch and tries to stop putting it away. */
+/* Advances a weapon switch and returns true while it is pending, including when another action blocks it.
+   Returns false after trying to draw the new weapon or cancelling the switch. If the old weapon is wanted
+   again, the unit tries to stop putting it away. */
 bool __stdcall unit_action_advance_weapon_change(long unit_index, long request_type);
 
-/* Completes an interrupted switch: skips the rest of the holster animation and draws the requested weapon. */
+/* Completes an interrupted switch if it is still active. Skips the rest of the holster animation and
+   tries to draw the requested weapon. The hand can stay empty if the draw fails. */
 void __stdcall unit_action_weapon_switch_interrupted(long unit_index, long request_type);
 
-/* Draws the new weapon when the animation that puts the old one away has ended. */
+/* Stows the old weapon when its animation ends and tries to draw the new one.
+   A slot already in use by the other hand leaves this hand empty. */
 void __stdcall unit_action_weapon_switch_finished(long unit_index, long request_type);
 
 /* Drops the weapon in either hand, first merging its ammunition into an identical weapon in the other hand.
@@ -145,14 +148,14 @@ void __stdcall unit_action_melee_attack_interrupted(long unit_index, long reques
 /* Hides the rider according to the seat and its damage region, then asks the vehicle to close. */
 void __stdcall unit_action_finalize_seat_occupancy(long unit_index, long request_type);
 
-/* Keeps the entry going until its animation ends. For the first 0.2 seconds a biped also pushes down on a
-   vehicle attached to another object. */
+/* Keeps entry active and always returns true. The entry animation ends the request.
+   For the first 0.2 seconds a biped also pushes down on a vehicle attached to another object. */
 bool __stdcall unit_action_vehicle_entry_update(long unit_index, long request_type);
 
 /* Attaches the rider to a vehicle seat and returns true if entry succeeds.
    Forced entry can return false after attachment if the other occupant's ejection fails.
    While the entry animation runs, the rider asks the vehicle to pause its closing animation
-   if the seat supports opening and closing. */
+   if the seat supports opening and closing. Only channels already playing can pause. */
 bool __stdcall unit_action_vehicle_entry(long unit_index, s_unit_request *request);
 
 /* Starts an exit unless the rider is already leaving, boarding or being ejected. */
@@ -170,7 +173,8 @@ bool __stdcall unit_action_vehicle_exit_immediate(long unit_index, s_unit_reques
 bool __stdcall unit_action_vehicle_exit_update(long unit_index, long request_type);
 
 /* Starts the animation in which a unit in a boarding seat ejects the rider of another seat, the target. If the
-   unit will take that seat and steer, opens the seat and turns a player's view to the vehicle's heading. */
+   unit will take that seat and steer, it asks the seat to open and turns a local player's view to the
+   vehicle's heading. */
 bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *request);
 
 /* Ends boarding by leaving the vehicle or requesting ejection of the target seat's occupant and trying to take
@@ -211,7 +215,8 @@ bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_reque
 void __stdcall unit_action_vertical_entry_finished(long unit_index, long request_type);
 
 /* Starts the pose for leaving a climb at the requested point and facing.
-   Returns true if the exit animation or its idle fallback starts and the request becomes active. */
+   Returns true if the exit animation or its idle fallback starts and the request becomes active.
+   The end of _animation_exit_vertical finishes the request and selects the airborne animation. */
 bool __stdcall unit_action_exit_vertical_movement(long unit_index, s_unit_request *request);
 
 /* Takes cover at the requested point and facing. From a peek, the pose that looks out of cover, the unit returns
@@ -296,7 +301,8 @@ bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request
 void __stdcall unit_action_jump_preparation_finished(long unit_index, long request_type);
 
 /* Holds the unit in a revival animation for the requested ticks. Variant 0 or 1 selects the required marker and
-   hold animation. A nonpositive tick count gives a two-second hold. */
+   hold animation. A nonpositive tick count gives a two-second hold. A biped switches to walking physics
+   even if the hold fails. */
 bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request);
 
 /* Counts down the revival hold and returns true while the hold continues.
@@ -310,8 +316,9 @@ bool __stdcall unit_action_begin_squad_spawn(long unit_index, s_unit_request *re
 
 /* Advances the vehicle's spawn request and returns true while it waits for the opening or spawn event.
    A paused, frozen or finished opening counts as open. Failure to play the spawn animation ends the request.
-   A zero-tick delay leaves it active while that animation remains current. Only a positive countdown
-   that reaches zero triggers a spawn attempt, and only if the vehicle's body is not depleted.
+   A zero-tick delay leaves it active while that animation remains current. Once it changes, the vehicle
+   can try the spawn animation again. Only a positive countdown that reaches zero triggers a spawn
+   attempt, and only if the vehicle's body is not depleted.
    Reaching zero ends the request either way. */
 bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type);
 
