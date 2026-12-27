@@ -29,17 +29,18 @@ def is_port_test(rel):
     return "_test." in base or "_test_" in base
 
 
+def port_source_paths(root):
+    """Yield relative paths in pattern order, including tests, sorted within each pattern."""
+    for pattern in PORT_SOURCE_GLOBS:
+        for path in sorted(glob.glob(str(root / pattern))):
+            yield os.path.relpath(path, root)
+
+
 def port_link_files(root=None):
     """Return the Linux link's port sources relative to root, which defaults to the repository root.
     The C files come first, then the C++ files, each group sorted by path."""
     root = Path(root) if root is not None else ROOT
-    files = []
-    for pat in PORT_SOURCE_GLOBS:
-        for h in sorted(glob.glob(str(root / pat))):
-            rel = os.path.relpath(h, root)
-            if not is_port_test(rel) and rel not in files:
-                files.append(rel)
-    return files
+    return list(dict.fromkeys(rel for rel in port_source_paths(root) if not is_port_test(rel)))
 
 
 def port_object_stem(src):
@@ -193,9 +194,7 @@ def port_files_by_rule(used=(), root=None):
     """Return (file, reason) pairs for tests and sources outside port/<folder>/.
     Skip files in used, which this link includes explicitly."""
     root = Path(root) if root is not None else ROOT
-    inside = set()
-    for pat in PORT_SOURCE_GLOBS:
-        inside.update(os.path.relpath(h, root) for h in glob.glob(str(root / pat)))
+    inside = set(port_source_paths(root))
     rows = []
     for h in sorted(glob.glob(str(root / "port" / "**" / "*.c"), recursive=True) +
                     glob.glob(str(root / "port" / "**" / "*.cpp"), recursive=True)):

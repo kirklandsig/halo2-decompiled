@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 
-from .case import ROOT, build_these, failed, fresh, options_with, passed, rel, verdict
+from .case import ROOT, build_these, failed, fresh, options_with, passed, rel, small_link, verdict
 from .endings import press_ctrl_c
 
 
@@ -432,7 +432,7 @@ def windows_commands_of(link, mode, out):
     probe = link.load_probe()
     runtime, options, layer = probe.load_runtime_test(), options_with(link, host_fp=mode), str(out / "hostfp-layer.obj")
     return link.windows_port_c_commands(options, probe, runtime, layer), {
-        "layer": list(probe.windows_runtime_command(link.probe_settings(options, probe), layer)),
+        "layer": list(probe.windows_runtime_command(link.link_options_for_probe(options), layer)),
         "runtime": [f for f in runtime.WINDOWS_CC if not f.startswith("-W")] + ["-w"],
         "port": list(probe.WINDOWS_PORT_CC)}
 
@@ -471,3 +471,34 @@ def check_windows_power(link, out):
         if [name for name in asked if name != "U" and name != "__fltused"] != ["_pow"]:
             faults.append("the %s command at -O%s: %s (expected _pow alone)" % (kind, level, asked))
     return verdict("windows power", faults, "a power of 2 stays a call of pow with 2 commands at 4 levels")
+
+
+def check_find_tool(link, out):
+    """Try the plain tool first, then versioned names newest first, through the last supported version."""
+    folder = fresh(out / "find-tool")
+    tool = "port-test-tool"
+    for suffix in ("-11", "-17", "-30", ""):
+        executable = folder / (tool + suffix)
+        executable.touch()
+        executable.chmod(0o755)
+        if link.find_tool(str(folder / tool)) != str(executable):
+            return failed("find tool: did not prefer %s" % executable.name)
+    if link.find_tool(str(folder / "missing")) is not None:
+        return failed("find tool: gave a path for an absent tool")
+    if link.expand_files([str(folder / "*"), str(folder / tool)]) != sorted(rel(path) for path in folder.iterdir()):
+        return failed("find tool: glob expansion lost order, repeated a path or gave an absolute path")
+    return passed("find tool: plain, newest version, last version and no tool, each file listed once")
+
+
+def check_status_order(link, out):
+    """Test simultaneous link failures, clearing the highest priority failure at each step."""
+    step = small_link(out, doubled_wrong=["size"], not_joined=["apart"], windows_not_made="missing", differ=["calls"])
+    if link.end_status(step, True) != (True, 3):
+        return failed("status order: a file left out must take priority without hiding a missing name")
+    for field, status in (("doubled_wrong", 4), ("not_joined", 6), ("windows_not_made", 7), ("differ", 8)):
+        if link.end_status(step, False) != (status == 4, status):
+            return failed("status order: expected %d for %s" % (status, field))
+        setattr(step, field, None)
+    if link.end_status(step, False) != (False, 0):
+        return failed("status order: a complete link failed")
+    return passed("status order: 3, 4, 6, 7, 8 and success")

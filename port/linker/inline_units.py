@@ -50,6 +50,7 @@ struct port_link_keep_any
 # For the direct-call attempt, make __forceinline ordinary inline. Otherwise even -O0 can inline the call
 # without emitting a separate copy.
 KEEP_PLAIN_INLINE = "#undef __forceinline\n#define __forceinline inline\n"
+FILE_LOCAL_TYPES = "tdbr"  # nm letters for code and data private to the object.
 
 
 def keep_statement(k, mangled, demangled, q, form):
@@ -171,11 +172,12 @@ class Unit:
         if symbols is None:
             forms = dict((name, "typed") for name in forms)
             symbols = self.attempt(forms)
-        static = set(name for name, kind, _ in symbols or () if kind in "tdbr")
-        again = [name for name in forms if name not in self.wanted_in(symbols) and name not in static]
+        static = {name for name, kind, _ in symbols or () if kind in FILE_LOCAL_TYPES}
+        wanted = self.wanted_in(symbols)
+        again = [name for name in forms if name not in wanted and name not in static]
         if again:
             called = self.attempt(dict(forms, **dict((name, "call") for name in again)), True)
-            if called is not None and (symbols is None or len(self.wanted_in(called)) > len(self.wanted_in(symbols))):
+            if called is not None and (symbols is None or len(self.wanted_in(called)) > len(wanted)):
                 symbols = called
         self.log.write_text("\n".join(t.log for t in self.tries))
 
@@ -211,12 +213,16 @@ class Unit:
                     ("" if name in names else " as its other variant %s (the Linux-names bridge jumps to it)" % other_variant(name)) + \
                     (", __forceinline as inline" if best.plain_inline else "")
             else:
-                said = "not kept: " + (best.skipped.get(name) or (
-                    "file-local (static) in its file" if kinds.get(name, "?") in "tdbr" else "the unit does not emit it"))
+                local = kinds.get(name, "?") in FILE_LOCAL_TYPES
+                reason = "file-local (static) in its file" if local else "the unit does not emit it"
+                said = "not kept: " + (best.skipped.get(name) or reason)
             self.rows.append((self.file, plain, name, said))
 
 
 Try = collections.namedtuple("Try", "forms plain_inline symbols skipped log text record")
+
+
+GAME_BUILD_ONLY = 1  # SourceIndex.branch_at returns this for lines inside #if GAME_BUILD.
 
 
 def wanted_functions(link, tables):
@@ -232,7 +238,7 @@ def wanted_functions(link, tables):
             continue                            # data, or a name of the compiler's own making
         defs = [d for d in link.index.defs.get(qualified, []) if d.kind == "function" and d.type == qualified and
                 d.file in built and d.file.startswith("src/") and d.file.endswith(".cpp") and
-                link.index.branch_at(d.file, d.line) not in (1, "never")]
+                link.index.branch_at(d.file, d.line) not in (GAME_BUILD_ONLY, "never")]
         if not defs:
             continue
         d = min(defs, key=lambda d: d.linkage == "internal")

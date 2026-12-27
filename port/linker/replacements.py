@@ -66,7 +66,9 @@ def replaced_in_image(image, rows, tables, port_built, unlink):
     addr_of = {}
     for a, size, name in dsyms:
         addr_of.setdefault(unlink.get(name, name), a)
-    word, read, functions, objects = image_word_reader(image), image_reader(image), None, {}
+    read = image_reader(image)
+    word = image_word_reader(read)
+    functions, objects = None, {}
     kept = 0
     for r in rows:
         if not r[5].startswith("replaced"):

@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import time
+from types import SimpleNamespace
 
 import loops
 from .case import ROOT, failed, fresh, options_with, passed, rel, small_link, source, verdict
@@ -608,3 +609,122 @@ def check_work_list(link):
         return failed("worklist: a function of the port's that no file gives: %s, %s" % (said, none))
     return passed("worklist: the platform's names by how many objects reference them; a weak name of the port's own code alone "
                   "is left out, and the summary names it")
+
+
+def check_known_rows(link, out):
+    """Both known lists distinguish missing and empty files, skip comments and use the last row for each key."""
+    folder = fresh(out / "known-rows")
+    names, reach = folder / "names.tsv", folder / "reach.tsv"
+    if link.read_names_known(["body"], names) is not None or link.read_reach_known(reach) is not None:
+        return failed("known rows: a missing list counted as empty")
+    heading = "# note\n \nheading\n\n# another note\n"
+    names.write_text(heading)
+    reach.write_text("")
+    if link.read_names_known(["body"], names) != {} or link.read_reach_known(reach) != {}:
+        return failed("known rows: a heading or blank file counted as a row")
+    names.write_text(heading + "body\tf\t2\told\nbody\tf\t3\tnew\nglobal\tg\t2\tskip\n")
+    reach.write_text(heading + "global\tfile\t-\tg\t4\t-2\n")
+    if link.read_names_known(["body"], names) != {("body", "f"): (3, "new")} or \
+            link.read_reach_known(reach) != {("global", "file", "-", "g"): (4, -2, "")}:
+        return failed("known rows: wrong keys, numbers or reasons")
+    return passed("known rows: absent and empty lists, headings, filtering and optional reasons")
+
+
+def check_compare_sections(link, out):
+    """The loop comparison, when available, precedes file and name changes in compare.txt."""
+    folder = fresh(out / "compare-sections")
+    tag = str(folder.relative_to(ROOT / "build" / "port"))
+    step = small_link(folder, args=options_with(link, compare=tag))
+    (folder / "undefined.tsv").write_text("heading\n")
+    (folder / "results.json").write_text('{"files":[]}')
+    titles = ["files that now build", "files that no longer build", "new undefined names", "undefined names now resolved"]
+    for loops, available in ((None, False), ([], False), ([], True)):
+        if available:
+            (folder / "loops.tsv").write_text("heading\nendless\tf.cpp\tf()\tf\n")
+        link.compare(step, loops)
+        text = (folder / "compare.txt").read_text()
+        found = [line[2:] for line in text.splitlines() if line.startswith("# ")]
+        if available and found and found[0].startswith("against the earlier run") and "endless loop gone\tf.cpp\tf" in text:
+            found.pop(0)
+        elif available:
+            return failed("compare sections: missing loop report")
+        if found != titles:
+            return failed("compare sections: %r" % found)
+    return passed("compare sections: optional loops, then files and names")
+
+
+def check_definition_sites(link, out):
+    """Prefer the source's definition over a header and never borrow an unrelated unqualified definition."""
+    header = SimpleNamespace(file="a.h", line=2, type="")
+    own = SimpleNamespace(file="a.cpp", line=8, type="int")
+    index = SimpleNamespace(defs={"f": [header, own], "A::f": [header]})
+    step = small_link(out, [("a.o", "a.cpp")], index=index, plain={})
+    got = [link.defined_at(step, name, "a.o") for name in ("f", "A::f", "B::f")]
+    if got != ["a.cpp:8 (int)", "a.h:2", "a.cpp"]:
+        return failed("definition sites: %s" % got)
+    return passed("definition sites: source, header and no matching scope")
+
+
+def check_windows_lacks(link, out):
+    """Report only programs with reachable unaccepted names, preserving program and symbol order."""
+    step = small_link(out)
+    missing = SimpleNamespace(name="first", reached=True, known=False, why="")
+    accepted = SimpleNamespace(name="ok", reached=True, known=True, why="")
+    unused = SimpleNamespace(name="gone", reached=False, known=False, why="")
+    step.windows_lacks = [("A", [accepted, unused]), ("B", [unused, missing]), ("C", [missing, accepted])]
+    link.say_not_whole(step, {})
+    if step.record["lacking"] != [["the B program", ["first"]], ["the C program", ["first"]]]:
+        return failed("Windows lacks: %r" % step.record["lacking"])
+    if any("function%s or variable%s" % (suffix, suffix) not in link.lacks_known_lines("test", [unused] * count, {})[0]
+           for count, suffix in ((1, ""), (2, "s"))):
+        return failed("Windows lacks: singular or plural")
+    return passed("Windows lacks: only programs with unaccepted reachable names, in order")
+
+
+def check_unfilled(link, out):
+    """Only weak C placeholders whose names differ from the last strong game definition are unfilled."""
+    step = small_link(out, [("a", "a.cpp"), ("b", "b.cpp")], [("p", "p.c"), ("q", "q.cpp")])
+    step.tables = {"a": [("?f@@A", "T", 1), ("?n@@3HA", "D", 4)],
+                   "b": [("?f@@B", "T", 2), ("?g@@A", "W", 1)],
+                   "p": [("?f@@A", "W", 1), ("?n@@3HA", "V", 4), ("?g@@B", "W", 1),
+                         ("?f@C@@A", "W", 1), ("?f@@C", "T", 1)],
+                   "q": [("?f@@A", "W", 1)]}
+    found = link.find_unfilled(step)
+    if found != [("?f@@A", "?f@@B", "p.c")]:
+        return failed("unfilled: %r" % found)
+    return passed("unfilled: weak C placeholder, differing and identical names, scoped and weak game symbols")
+
+
+def check_inline_attempts(link, out):
+    """Retry only missing non-local functions, and keep the earlier attempt on a tie."""
+    folder = fresh(out / "inline-attempts")
+    first = [("present", "T", 2), ("local", "t", 1)]
+    better = first + [("missing", "W", 1)]
+    entries = [(name, name, name) for name in ("present", "local", "missing")]
+
+    class Trial(link.Unit):
+        def attempt(self, forms, plain_inline=False):
+            symbols = second if plain_inline else first
+            self.tries.append(SimpleNamespace(forms=forms, symbols=symbols, log=""))
+            return symbols
+
+        def take(self, best):
+            self.symbols = best.symbols
+
+    for second, want in ((None, first), ([("missing", "T", 1)], first), (better, better)):
+        trial = Trial(small_link(folder), "trial.cpp", entries, [])
+        trial.log.parent.mkdir(exist_ok=True)
+        trial.make()
+        if trial.symbols is not want or trial.tries[-1].forms != dict(present="plain", local="plain", missing="call"):
+            return failed("inline attempts: wrong attempt or direct calls")
+    step = small_link(folder, symbols_of_file={"trial.cpp": first})
+    unit = link.Unit(step, "trial.cpp", entries, [])
+    best = link.Try({"present": "plain"}, False, first, {}, "", "", {})
+    unit.tries.append(best)
+    unit.kept_try(0).touch()
+    with link.replaced(write_record=lambda *args: None):
+        unit.take(best)
+    if [row[-1] for row in unit.rows] != ["kept", "not kept: file-local (static) in its file",
+                                         "not kept: the unit does not emit it"]:
+        return failed("inline attempts: %r" % unit.rows)
+    return passed("inline attempts: only missing functions retried, failure and tie keep the earlier object")

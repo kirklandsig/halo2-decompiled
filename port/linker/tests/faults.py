@@ -9,11 +9,12 @@ import functools
 import re
 import resource
 import shutil
+import struct
 import subprocess
 import sys
 import types
 
-from .case import ROOT, failed, passed, rel, source, verdict
+from .case import ROOT, failed, fresh, passed, rel, source, verdict
 
 # Link port_test_right::same separately from port_test_left::same in calls_test.cpp. The two must return different values.
 SECOND = """
@@ -392,3 +393,42 @@ def check_stack_limit(link, out):
     return passed("stacklimit: --stack-limit 200 gives the run 200 KB (link.py's own %s, kept, and a run without it "
                   "gets that); without --run and under %d KB it is refused before anything is built" % (
                       own, link.STACK_LIMIT_LEAST))
+
+
+def check_fault_pages(link):
+    """Check the push below a page boundary, the last accepted page and the page fault error bits."""
+    for signal in (7, 11):
+        access = [link.fault_access(signal, error, 14) for error in (0, 2, 18, None)]
+        if access != ["read", "write", "call", None]:
+            return failed("fault pages: signal %s gave %r" % (signal, access))
+        for address, error, want in ((0xfff, 2, False), (0x1000, 2, True), (0x1fff, 3, False),
+                                     (0x101fff, 2, True), (0x102000, 2, False)):
+            if link.stack_overflow_at(signal, address, error, 14, 0x2000) != want:
+                return failed("fault pages: signal %s at %#x, error %d" % (signal, address, error))
+    note = link.fault_note(11, 0, 0x1ffc, 2, 14, overflow=0x2000)
+    if "just below" not in note or "page past it, 0x2000" not in note or link.fault_access(4, 0, 14) is not None:
+        return failed("fault pages: " + note)
+    return passed("fault pages: read, write, instruction fetch and stack overflow boundaries")
+
+
+def check_elf_sections(case, link, out):
+    """An extended section count is usable for alignments but left to the tools for symbol lookup."""
+    folder = fresh(out / "elf-sections")
+    source = folder / "offsets.s"
+    source.write_text(".data\n.balign 16\n.globl slot\n.type slot,@object\nslot:\n"
+                      ".long missing+4, missing+16777215, missing+16777216, missing-1\n")
+    obj = case.built(case.asm, folder / "offsets.o", source)
+    if link.data_offsets([obj], ["missing"]) != {"missing": 16777215}:
+        return failed("ELF sections: wrong highest offset")
+    if link.stand_in_size((None, None, None), 8192, [], 0)[0] != 8208:
+        return failed("ELF sections: missing room for access at the last offset")
+    data = bytearray(obj.read_bytes())
+    offset, = struct.unpack_from("<I", data, 32)
+    count, strings = struct.unpack_from("<HH", data, 48)
+    struct.pack_into("<HH", data, 48, 0, 0xffff)
+    struct.pack_into("<II", data, offset + 20, count, strings)
+    obj.write_bytes(data)
+    if link.elf_symbols(data) is not None or link.data_offsets([obj], ["missing"]) or \
+            link.object_alignments(obj).get("slot") != (16, ".data"):
+        return failed("ELF sections: extended section count or name index")
+    return passed("ELF sections: extended indexes, exclusive offset limit and fallback size")

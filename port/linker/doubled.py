@@ -82,7 +82,7 @@ def table_size(tables, key, name):
     return next((s for n, t, s in tables.get(key, ()) if n == name), None)
 
 
-def write_doubled(path, rows, doubles, known, dem, file_of, image_sizes, sizes, windows):
+def write_doubled(path, rows, known, dem, file_of, image_sizes, sizes, windows):
     """Write doubled.tsv and return descriptions of any mismatches with the chosen definitions.
     Compare Linux symbol sizes in image_sizes with the chosen object sizes in sizes[name] (game, port).
     For Windows, check the source files in windows[name] against the chosen side. windows may be None."""
@@ -92,8 +92,8 @@ def write_doubled(path, rows, doubles, known, dem, file_of, image_sizes, sizes, 
                 "size in the Linux program\tthe Windows programs have it from\tport/link/doubled_known.tsv\n")
         for r in rows:
             game, port = sizes[r.name]
-            linux_size, chosen_size, other_size = image_sizes.get(r.name), *(
-                (game, port) if r.kept == "game" else (port, game))
+            linux_size = image_sizes.get(r.name)
+            chosen_size = game if r.kept == whole.GAME else port
             if linux_size is not None and chosen_size is not None and linux_size != chosen_size:
                 wrong.append("the Linux program holds %s with %d bytes, and the %s's has %d" % (
                     bare_name(dem.get(r.name, r.name)), linux_size, r.kept, chosen_size))
@@ -134,12 +134,24 @@ def find_unfilled(link):
     """Find weak placeholders in port C files that share an identifier with a strong game definition
     but have a different mangled name. Both definitions survive, so the port still uses its placeholder.
     Return (port symbol, game symbol, port source file) tuples."""
-    named = lambda name: PLAIN_NAME_RE.match(name)
-    here = dict((named(name).group(1), name) for r in link.built for name, kind, _ in link.tables[r["object"]]
-                if kind in STRONG_TYPES and named(name))
-    return [(name, here[named(name).group(1)], r["file"]) for r in link.port_built if r["file"].endswith(".c")
-            for name, kind, _ in link.tables[r["object"]]
-            if kind in WEAK_TYPES and named(name) and here.get(named(name).group(1), name) != name]
+    def plain_definitions(obj, kinds):
+        """Yield each unqualified identifier and its Microsoft symbol for the requested definition kinds."""
+        for name, kind, _ in link.tables[obj]:
+            if kind in kinds:
+                match = PLAIN_NAME_RE.match(name)
+                if match:
+                    yield match.group(1), name
+
+    game = {}
+    for row in link.built:
+        game.update(plain_definitions(row["object"], STRONG_TYPES))
+    unfilled = []
+    for row in link.port_built:
+        if row["file"].endswith(".c"):
+            for identifier, name in plain_definitions(row["object"], WEAK_TYPES):
+                if identifier in game and game[identifier] != name:
+                    unfilled.append((name, game[identifier], row["file"]))
+    return unfilled
 
 
 def say_unfilled(link, unfilled):
@@ -168,7 +180,7 @@ def lacks_known_lines(what, lacks, dem):
     never = [l for l in lacks if not l.reached]
     if never:
         lines.append("%s lacks %d function%s or variable%s that it never comes to: %s" % (
-            what, len(never), "" if len(never) == 1 else "s", "" if len(never) == 1 else "s", "; ".join(
+            what, len(never), plural(len(never)), plural(len(never)), "; ".join(
                 "%s%s" % (bare_name(dem.get(l.name, l.name)), " (%s)" % l.why if l.why else
                           " (not in port/link/missing_known.tsv yet)") for l in never[:12])))
     taken = [l for l in lacks if l.reached and l.known]
@@ -228,6 +240,11 @@ def choose_definitions(link):
             tables[loser] = [(n, "U", None) if n == r.name else (n, kind, size) for n, kind, size in tables[loser]]
 
 
+def unaccepted_names(lacks):
+    """Return reachable missing names that the known list does not accept, in program order."""
+    return [lack for lack in lacks if lack.reached and not lack.known]
+
+
 def find_lacking(link):
     """Record missing names in link.lacks and the reachable, unaccepted ones in link.lacking.
     These prevent a build only when all game files were requested, the objects use Microsoft names
@@ -235,7 +252,7 @@ def find_lacking(link):
     spell = link.unlink
     link.lacks = whole.lacking(link.program, link.starts, (link.host_missing or set()) - link.symbols.asked_weakly,
                                link.missing_known, link.taken, lambda name: spell.get(name, name))
-    link.lacking = [l for l in link.lacks if l.reached and not l.known]
+    link.lacking = unaccepted_names(link.lacks)
     link.must_be_whole = link.microsoft and link.whole_game
     link.lack_refused = bool(link.lacking) and link.must_be_whole and not link.args.allow_missing
 
@@ -250,7 +267,7 @@ def list_doubled_and_missing(link):
     path = link.out / "doubled.tsv"
     if link.choices or gone:
         plain = demangle_all([r.name for r in link.choices] + gone)
-        link.doubled_wrong = write_doubled(path, link.choices, link.doubles, link.doubled_known, plain, link.file_of,
+        link.doubled_wrong = write_doubled(path, link.choices, link.doubled_known, plain, link.file_of,
                                            link.image_sizes, link.doubled_sizes, link.windows_holds)
         link.tell("doubled", *doubled_lines(link.choices, plain, link.file_of, gone))
         link.tell("doubled", *("  WRONG: " + words for words in link.doubled_wrong))
@@ -278,8 +295,11 @@ def uncompiled_words(link):
 
 def say_not_whole(link, plain):
     """The summary's line where a program lacks what it can come to."""
-    link.windows_lacking = [("the %s program" % what, found) for what, lacks in link.windows_lacks
-                            for found in [[l for l in lacks if l.reached and not l.known]] if found]
+    link.windows_lacking = []
+    for what, lacks in link.windows_lacks:
+        found = unaccepted_names(lacks)
+        if found:
+            link.windows_lacking.append(("the %s program" % what, found))
     programs = ([("the Linux program", link.lacking)] if link.lacking else []) + link.windows_lacking
     link.record["lacking"] = [[what, [l.name for l in lacks]] for what, lacks in programs]
     if not programs or not link.whole_game:

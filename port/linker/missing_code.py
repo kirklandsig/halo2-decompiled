@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .fault_report import FAULT_REGISTERS
 from .missing_globals import GLOBAL_ALIGN
-from .names import C_DECORATED_RE, split_signature
+from .names import decorated_c_name, split_signature
 from .objects import STACK_NOTE
 from .run_endings import FAULT_SIGNALS, FRAME_LINKS, FRAME_SPAN, STACK_WORDS, STOP_EXIT, TIME_SIGNAL
 from .source_index import split_top
@@ -86,11 +86,12 @@ def callee_pops(mangled, demangled, ms_names, cdecl_default):
     """Return (argument bytes the callee pops, whether the name indicates a floating-point result).
     A pop count of None means the stand-in must stop. A Linux name gives no calling convention,
     so assume zero bytes only when cdecl_default says all calls use cdecl."""
-    m = C_DECORATED_RE.match(mangled) if ms_names else None
-    if m:
-        n = int(mangled.rsplit("@", 1)[1])
+    decorated = decorated_c_name(mangled) if ms_names else None
+    if decorated:
+        _, convention, count = decorated
+        n = int(count)
         # assume a fast C call passes its first two dwords in registers
-        return (n if mangled.startswith("_") else max(0, n - 8)), False
+        return (n if convention == "__stdcall" else max(0, n - 8)), False
     if not ms_names:
         return (0 if cdecl_default else None), False
     if not mangled.startswith("?"):

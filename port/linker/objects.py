@@ -12,6 +12,8 @@ import struct
 import subprocess
 from pathlib import Path
 
+from whole import ElfSection
+
 from .common import environment, find_tool, run
 from .compiles import kept_or_built
 
@@ -19,9 +21,51 @@ from .compiles import kept_or_built
 STRONG_TYPES = set("TDBRGSCui")      # nm: defined, global, not weak
 WEAK_TYPES = set("WV")               # nm: defined weak (inline, templates)
 UNDEF_TYPES = set("Uwv")             # nm: undefined (w, v: weak undefined)
+NM_DATA_TYPES = "BbDdRrGgSsVv"      # nm: data symbols, including local and weak definitions
 OWN_TYPES = {"W": "t", "V": "d"}     # nm: a weak definition once it is a file's own; a strong one takes the small letter
 
 GROUP_RE = re.compile(r"^COMDAT group section \[\s*\d+\] `[^']*' \[([^\]]+)\]", re.M)
+
+# The link reads 32-bit little-endian ELF. Keep the file format separate from each check's
+# rules for missing tables, extended section indexes and unsupported objects.
+ELF_SECTION_HEADER = struct.Struct("<10I")
+ELF_SYMBOL_ENTRY = struct.Struct("<IIIBBH")
+SHT_SYMTAB, SHT_RELA, SHT_NOBITS, SHT_REL, SHT_GROUP, SHT_SYMTAB_SHNDX = 2, 4, 8, 9, 17, 18
+SHF_WRITE, SHF_ALLOC, SHF_EXECINSTR = 1, 2, 4
+SHN_UNDEF, SHN_ABS, SHN_COMMON, SHN_XINDEX, SHN_LORESERVE = 0, 0xfff1, 0xfff2, 0xffff, 0xff00
+# A symbol's info byte holds its type (STT) in the low four bits and binding (STB) in the high four.
+STT_OBJECT, STT_FUNC, STT_SECTION, STT_FILE, STT_TLS = 1, 2, 3, 4, 6
+STB_LOCAL, STB_GLOBAL, STB_WEAK, STB_GNU_UNIQUE = 0, 1, 2, 10
+GRP_COMDAT = 1
+R_386_32, R_386_PC32, R_386_PLT32, R_386_GOTOFF, R_386_GOTPC = 1, 2, 4, 9, 10
+
+
+def elf_section_table(data):
+    """Read the section table's file offset, entry size and count as stored in the ELF header."""
+    offset, = struct.unpack_from("<I", data, 32)
+    step, count = struct.unpack_from("<HH", data, 46)
+    return offset, step, count
+
+
+def elf_section_names_index(data):
+    """Read the section name table index, which can be SHN_XINDEX for an extended index."""
+    return struct.unpack_from("<H", data, 50)[0]
+
+
+def elf_sections(data, offset, step, count):
+    """Read the section headers in index order, including the reserved entry at index zero."""
+    return [ElfSection(*ELF_SECTION_HEADER.unpack_from(data, offset + i * step)) for i in range(count)]
+
+
+def elf_symbol_entries(data, table):
+    """Read raw symbol entries, including the null symbol, from one symbol table."""
+    return ELF_SYMBOL_ENTRY.iter_unpack(data[table.start:table.start + table.length])
+
+
+def comdat_letter(name, letter, signatures):
+    """Count a strong COMDAT signature as weak because the linker keeps only one copy of the group."""
+    return "W" if letter in STRONG_TYPES and name in signatures else letter
+
 
 # nm's letter for a local symbol by its section's name, where it knows it
 NM_SECTION_LETTERS = ((".bss", "b"), (".data", "d"), (".debug", "N"), (".rodata", "r"), (".text", "t"))
@@ -33,13 +77,13 @@ def section_letter(name, kind, flags):
     for known, letter in NM_SECTION_LETTERS:
         if name.startswith(known) and name[len(known):len(known) + 1] in ("", *".$0123456789"):
             return letter
-    if not flags & 2:                                                # not allocated
+    if not flags & SHF_ALLOC:
         return None
-    if flags & 4:
+    if flags & SHF_EXECINSTR:
         return "t"
-    if kind == 8:
+    if kind == SHT_NOBITS:
         return "b"
-    return "d" if flags & 1 else "r"
+    return "d" if flags & SHF_WRITE else "r"
 
 
 def elf_symbols(data):
@@ -48,30 +92,30 @@ def elf_symbols(data):
     if data[:7] != b"\x7fELF\x01\x01\x01":
         return None
     try:
-        shoff, shentsize, shnum, shstrndx = struct.unpack_from("<I", data, 32) + struct.unpack_from("<HHH", data, 46)
-        if not shoff or shentsize != 40 or not shnum:
+        shoff, shentsize, shnum = elf_section_table(data)
+        shstrndx = elf_section_names_index(data)
+        if not shoff or shentsize != ELF_SECTION_HEADER.size or not shnum:
             return None
-        heads = [struct.unpack_from("<10I", data, shoff + 40 * i) for i in range(shnum)]
-        tables = [h for h in heads if h[1] == 2]                    # SHT_SYMTAB
-        if len(tables) != 1 or any(h[1] == 18 for h in heads):      # SHT_SYMTAB_SHNDX
+        heads = elf_sections(data, shoff, shentsize, shnum)
+        tables = [h for h in heads if h.kind == SHT_SYMTAB]
+        if len(tables) != 1 or any(h.kind == SHT_SYMTAB_SHNDX for h in heads):
             return None
-        content = lambda head: data[head[4]:head[4] + head[5]]
+        content = lambda head: data[head.start:head.start + head.length]
         text = lambda names, at: names[at:names.index(b"\0", at)].decode("utf-8")
-        sections, names = content(heads[shstrndx]), content(heads[tables[0][6]])
-        letters = [section_letter(text(sections, h[0]), h[1], h[2]) for h in heads]
-        entries = list(struct.iter_unpack("<IIIBBH", content(tables[0])))
-        # In a COMDAT group, h[7] indexes the symbol that identifies the group.
-        groups = [h[7] for h in heads if h[1] == 17 and struct.unpack_from("<I", data, h[4])[0] & 1]
+        sections, names = content(heads[shstrndx]), content(heads[tables[0].link])
+        letters = [section_letter(text(sections, h.title), h.kind, h.flags) for h in heads]
+        entries = list(elf_symbol_entries(data, tables[0]))
+        # A group header's info field indexes the symbol that identifies the group.
+        groups = [h.of for h in heads if h.kind == SHT_GROUP and struct.unpack_from("<I", data, h.start)[0] & GRP_COMDAT]
         comdat = set(text(names, entries[i][0]) for i in groups)
         symbols = []
         for at, _, size, info, _, section in entries[1:]:
-            if info & 15 in (3, 4):                                 # a section's or a file's: nm leaves them out
+            if info & 15 in (STT_SECTION, STT_FILE):  # nm omits these
                 continue
             name, letter = text(names, at), symbol_letter(info >> 4, info & 15, section, letters)
             if letter is None or not name or " " in name:
                 return None
-            if letter in STRONG_TYPES and name in comdat:
-                letter = "W"
+            letter = comdat_letter(name, letter, comdat)
             symbols.append((name, letter, size or None if section else None))       # nm writes no size of 0
         return symbols
     except (struct.error, ValueError, IndexError, UnicodeDecodeError):
@@ -79,20 +123,25 @@ def elf_symbols(data):
 
 
 def symbol_letter(bind, kind, section, letters):
-    """nm's letter of a symbol, or None for one that is left to the tools. bind 10: one in the whole program (GNU); kind 6: a
-    thread's own."""
-    if bind > 2 and bind != 10 or kind > 2 and kind != 6:
+    """Return nm's letter for a symbol, or None to leave an unfamiliar binding or type to the tools.
+    GNU unique symbols have one instance in the program. TLS symbols have one per thread."""
+    if (bind > STB_WEAK and bind != STB_GNU_UNIQUE) or (kind > STT_FUNC and kind != STT_TLS):
         return None
-    if section == 0:
-        return "U" if bind != 2 else "v" if kind == 1 else "w"
-    if section == 0xfff2:                                           # common
+    if section == SHN_UNDEF:
+        if bind != STB_WEAK:
+            return "U"
+        return "v" if kind == STT_OBJECT else "w"
+    if section == SHN_COMMON:
         return "C"
-    if bind == 2:
-        return "V" if kind == 1 else "W"
-    if bind == 10:
+    if bind == STB_WEAK:
+        return "V" if kind == STT_OBJECT else "W"
+    if bind == STB_GNU_UNIQUE:
         return "u"
-    letter = "a" if section == 0xfff1 else letters[section] if section < len(letters) else None
-    return letter.upper() if letter and bind == 1 else letter
+    if section == SHN_ABS:
+        letter = "a"
+    else:
+        letter = letters[section] if section < len(letters) else None
+    return letter.upper() if letter and bind == STB_GLOBAL else letter
 
 
 def read_symbols(obj):
@@ -154,10 +203,7 @@ def tool_symbols(obj):
                 size = int(parts[3], 16)
             except ValueError:
                 size = None
-        t = parts[1]
-        if t in STRONG_TYPES and parts[0] in comdat:
-            t = "W"
-        syms.append((parts[0], t, size))
+        syms.append((parts[0], comdat_letter(parts[0], parts[1], comdat), size))
     return syms
 
 
@@ -169,60 +215,66 @@ def is_elf(path):
         return False
 
 
+def read_elf_object(path):
+    """Read a little-endian 32-bit ELF object, or return None for a missing file or another format."""
+    try:
+        with open(path, "rb") as file:
+            data = file.read()
+    except OSError:
+        return None
+    if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
+        return None
+    return data
+
+
 # Aligned SSE loads need a 16-byte-aligned address. Compare the alignment each object requests
 # with the address the linker assigns. alignment.tsv includes requests of 16 bytes or more and misses,
 # except misses for globals joined to their records.
-SHN_UNDEF, SHN_ABS, SHN_COMMON, SHN_XINDEX, SHN_LORESERVE = 0, 0xfff1, 0xfff2, 0xffff, 0xff00
 
 
 def object_alignments(path):
     """{name: (alignment, section)} of the global and weak variables an object defines: the largest power of two that
     divides its place in the section, at most the section's own; what a common symbol asks for."""
-    try:
-        data = open(path, "rb").read()
-    except OSError:
+    data = read_elf_object(path)
+    if data is None:
         return {}
-    if data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
-        return {}
-    shoff, = struct.unpack_from("<I", data, 0x20)
-    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x2e)
+    shoff, shentsize, shnum = elf_section_table(data)
+    shstrndx = elf_section_names_index(data)
     if not shoff:
         return {}
     if shnum == 0:
         shnum = struct.unpack_from("<I", data, shoff + 20)[0]
     if shstrndx == SHN_XINDEX:
         shstrndx = struct.unpack_from("<I", data, shoff + 24)[0]
-    secs = [struct.unpack_from("<10I", data, shoff + i * shentsize) for i in range(shnum)]
-    names_off = secs[shstrndx][4]
+    secs = elf_sections(data, shoff, shentsize, shnum)
+    names_off = secs[shstrndx].start
 
     def cstr(off):
         return data[off:data.index(b"\0", off)].decode("latin-1")
 
     got = {}
-    xindex = {}
-    for sec in secs:
-        if sec[1] == 18:                                 # SHT_SYMTAB_SHNDX
-            xindex[sec[6]] = sec
+    xindex = {sec.link: sec for sec in secs if sec.kind == SHT_SYMTAB_SHNDX}
     for k, sec in enumerate(secs):
-        if sec[1] != 2:                                  # SHT_SYMTAB
+        if sec.kind != SHT_SYMTAB:
             continue
-        strtab = secs[sec[6]][4]
+        strtab = secs[sec.link].start
         shx = xindex.get(k)
-        for i in range(sec[5] // 16):
-            st_name, value, size, info, other, shndx = struct.unpack_from("<IIIBBH", data, sec[4] + i * 16)
-            if info & 0xf != 1 or info >> 4 not in (1, 2):   # STT_OBJECT, global or weak
+        # Alignment checks use the symbol index and ignore a partial trailing entry.
+        for i in range(sec.length // ELF_SYMBOL_ENTRY.size):
+            st_name, value, _, info, _, shndx = ELF_SYMBOL_ENTRY.unpack_from(data, sec.start + i * ELF_SYMBOL_ENTRY.size)
+            if info & 0xf != STT_OBJECT or info >> 4 not in (STB_GLOBAL, STB_WEAK):
                 continue
             if shndx == SHN_XINDEX and shx is not None:
-                shndx = struct.unpack_from("<I", data, shx[4] + i * 4)[0]
+                shndx = struct.unpack_from("<I", data, shx.start + i * 4)[0]
             name = cstr(strtab + st_name)
             if shndx == SHN_COMMON:
                 got[name] = (max(1, value), "common")
                 continue
             if shndx in (SHN_UNDEF, SHN_ABS) or SHN_LORESERVE <= shndx < SHN_XINDEX or shndx >= len(secs):
                 continue
-            salign = max(1, secs[shndx][8])
+            salign = max(1, secs[shndx].alignment)
             align = salign if value == 0 else min(salign, value & -value)
-            got[name] = (align, cstr(names_off + secs[shndx][0]))
+            got[name] = (align, cstr(names_off + secs[shndx].title))
     return got
 
 
@@ -234,7 +286,7 @@ def alignment_check(image, objs, unlink):
     p = run([find_tool("nm") or "nm", "--defined-only", str(image)])
     for line in p.stdout.splitlines():
         parts = line.split()
-        if len(parts) == 3 and parts[1] in "BbDdRrGgSsVv":
+        if len(parts) == 3 and parts[1] in NM_DATA_TYPES:
             try:
                 addrs[unlink.get(parts[2], parts[2])] = int(parts[0], 16)
             except ValueError:
@@ -259,7 +311,7 @@ def data_symbols(image):
     out = []
     for line in p.stdout.splitlines():
         parts = line.split()
-        if len(parts) == 4 and parts[2] in "BbDdRrGgSsVv":
+        if len(parts) == 4 and parts[2] in NM_DATA_TYPES:
             try:
                 out.append((int(parts[0], 16), int(parts[1], 16), parts[3]))
             except ValueError:
@@ -341,6 +393,9 @@ def sorted_keys(rows):
     return hit[2]
 
 
+SYMBOL_DISTANCE_LIMIT = 0x100000  # An offset this large is no longer evidence of a caller.
+
+
 def symbol_at(syms, addr):
     """Return (name, offset) for the last symbol at or below addr in an address-sorted list.
     Return (None, 0) before the first symbol. The caller decides how large an offset is plausible."""
@@ -358,30 +413,41 @@ def symbol_address(image, name):
     return None
 
 
-def image_reader(image):
-    """A function that reads size bytes at an address of the image from its load segments' file bytes (None where the file
-    does not hold them all)."""
-    data = Path(image).read_bytes()
-    segs = []
+PT_LOAD, PF_X = 1, 1  # Loadable segment type and executable permission in an ELF program header.
+ELF_LOAD_HEADER = struct.Struct("<5I")   # Through the size in the file.
+ELF_CODE_HEADER = struct.Struct("<7I")   # Also read the size in memory and the permissions.
+
+
+def load_segments(data, layout):
+    """Yield the requested prefix of each loadable program header in file order."""
     phoff, = struct.unpack_from("<I", data, 0x1c)
     phsize, phnum = struct.unpack_from("<HH", data, 0x2a)
     for i in range(phnum):
-        ptype, off, vaddr, _, filesz = struct.unpack_from("<5I", data, phoff + i * phsize)
-        if ptype == 1 and filesz:
-            segs.append((vaddr, off, filesz))
+        header = layout.unpack_from(data, phoff + i * phsize)
+        if header[0] == PT_LOAD:
+            yield header
 
+
+def segment_reader(segments):
+    """Look up bytes in (address, length, data, offset in data) ranges. Return None outside them."""
     def read(addr, size):
-        for vaddr, off, filesz in segs:
-            if vaddr <= addr and addr + size <= vaddr + filesz:
-                return data[off + addr - vaddr:off + addr - vaddr + size]
+        for address, length, data, offset in segments:
+            if address <= addr and addr + size <= address + length:
+                start = offset + addr - address
+                return data[start:start + size]
         return None
     return read
 
 
-def image_word_reader(image):
-    """The same for the 4-byte word at an address."""
-    read = image_reader(image)
+def image_reader(image):
+    """Return a byte reader for the file-backed parts of all load segments."""
+    data = Path(image).read_bytes()
+    return segment_reader([(addr, size, data, off)
+                           for _, off, addr, _, size in load_segments(data, ELF_LOAD_HEADER) if size])
 
+
+def image_word_reader(read):
+    """Read little-endian 4-byte words through an existing image byte reader."""
     def word(addr):
         held = read(addr, 4)
         return None if held is None else struct.unpack("<I", held)[0]

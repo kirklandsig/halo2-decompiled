@@ -6,11 +6,17 @@ import re
 import subprocess
 
 from .common import environment, find_tool, plural
-from .objects import symbol_at
+from .objects import SYMBOL_DISTANCE_LIMIT, symbol_at
 from .run_endings import ABORT_SIGNAL, FRAME_SPAN, TIME_SIGNAL
 from .source_index import split_top
 
 
+# The report carries Linux x86 signal numbers even when read on another system.
+ILLEGAL_INSTRUCTION, BUS_ERROR, SEGMENTATION_FAULT = 4, 7, 11
+MEMORY_FAULTS = (SEGMENTATION_FAULT, BUS_ERROR)
+
+PAGE_SIZE = 0x1000
+PAGE_PRESENT, PAGE_WRITE, INSTRUCTION_FETCH = 1, 0x2, 0x10  # Bits in the x86 page fault error code.
 PAGE_FAULT_TRAP = 14               # the processor's page fault; its error code says the access
 PROTECTION_TRAP = 13               # a general protection fault: the processor gives no address
 INVALID_OPCODE_TRAP = 6            # an instruction the processor does not run (ud2 among them)
@@ -57,10 +63,15 @@ def runtime_overflows(errs):
     return got
 
 
+def page_start(address):
+    """Return the first address on the Linux x86 page containing address."""
+    return address & ~(PAGE_SIZE - 1)
+
+
 def runtime_overflow_words(o, where=None):
     """One of runtime_overflows' rows in words. where: names an address."""
     at = where(o["ip"]) if where else "0x%08x" % o["ip"]
-    side = "at or above" if o["address"] >= o["esp"] & ~0xfff else "%d bytes below" % (o["esp"] - o["address"])
+    side = "at or above" if o["address"] >= page_start(o["esp"]) else "%d bytes below" % (o["esp"] - o["address"])
     words = "thread %d (%s) at %s: address 0x%08x, %s the stack pointer 0x%08x" % (
         o["thread"], "the main thread" if o["main"] else "not the main thread", at, o["address"], side, o["esp"])
     if o["low"] is not None:
@@ -73,11 +84,11 @@ def runtime_overflow_words(o, where=None):
 
 def fault_access(sig, err, trap):
     """'read', 'write', 'call' (a jump or call to the address), or None where the report does not say."""
-    if sig not in (7, 11) or err is None or trap != PAGE_FAULT_TRAP:
+    if sig not in MEMORY_FAULTS or err is None or trap != PAGE_FAULT_TRAP:
         return None
-    if err & 0x10:
+    if err & INSTRUCTION_FETCH:
         return "call"
-    return "write" if err & 0x2 else "read"
+    return "write" if err & PAGE_WRITE else "read"
 
 
 def instruction_at(image, addr):
@@ -108,9 +119,11 @@ def has_memory_operand(insn):
 def stack_overflow_at(sig, addr, err, trap, esp):
     """Does the missing page fit the rule for a stack overflow, allowing for a push below the handler's range?
     A push or call writes at esp - 4 before esp moves. Accept that page and pages up to FRAME_SPAN bytes above it."""
-    if sig not in (7, 11) or trap != PAGE_FAULT_TRAP or err is None or err & 1 or addr is None or esp is None:
+    if sig not in MEMORY_FAULTS or trap != PAGE_FAULT_TRAP or err is None or err & PAGE_PRESENT:
         return False
-    page, sp = addr & ~0xfff, (esp - 4) & ~0xfff
+    if addr is None or esp is None:
+        return False
+    page, sp = page_start(addr), page_start(esp - 4)
     return sp <= page and page - sp <= FRAME_SPAN
 
 
@@ -125,9 +138,9 @@ def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand
     runtime is the matching dict from runtime_overflows, if any."""
     if sig == ABORT_SIGNAL:
         return "the run stopped itself (abort, signal 6)%s" % (": " + said if said else "")
-    if trap == PROTECTION_TRAP and sig in (7, 11):
+    if trap == PROTECTION_TRAP and sig in MEMORY_FAULTS:
         return protection_words(insn) + ("; " + operand if operand else "")
-    if sig == 4 and (trap == INVALID_OPCODE_TRAP or trap is None):
+    if sig == ILLEGAL_INSTRUCTION and (trap == INVALID_OPCODE_TRAP or trap is None):
         if insn and insn.split()[0] == "ud2":
             return "the compiler's trap for code it treats as unreachable (`ud2`): reached, for example a switch's " \
                 "`__assume(0)` default with a value outside its cases, or the end of a function that returns no value"
@@ -162,7 +175,8 @@ def overflow_words(touch, addr, overflow, runtime):
     if overflow is not None:
         return "a stack overflow: %s address 0x%x, a missing page %s the stack pointer 0x%x (the thread's stack is used up); " \
             "the stack's words begin at the page past it, 0x%x%s" % (
-                touch, addr, "at or above" if addr >= overflow & ~0xfff else "just below", overflow, (addr & ~0xfff) + 0x1000, said)
+                touch, addr, "at or above" if addr >= page_start(overflow) else "just below", overflow,
+                page_start(addr) + PAGE_SIZE, said)
     if addr >= runtime["esp"]:
         return "a stack overflow: %s address 0x%x, above the stack pointer 0x%x%s" % (touch, addr, runtime["esp"], said)
     return "a stack overflow: %s address 0x%x, %d bytes below the stack pointer 0x%x (a large frame's probe, a page at a time " \
@@ -189,7 +203,7 @@ def fault_description(names, errs, f, at_zero=0):
     rm = REGISTERS_RE.search(errs, f.end())
     regs = dict((r, int(v, 16)) for (r, _), v in zip(FAULT_REGISTERS, rm.groups())) if rm else {}
     insn = instruction_at(names.image, ip) if sig not in (TIME_SIGNAL, ABORT_SIGNAL) and (
-        ftrap in (PROTECTION_TRAP, INVALID_OPCODE_TRAP) or sig == 4) else None
+        ftrap in (PROTECTION_TRAP, INVALID_OPCODE_TRAP) or sig == ILLEGAL_INSTRUCTION) else None
 
     # A protection fault gives no address. Recover it from the instruction and saved registers.
     operand = None
@@ -214,7 +228,7 @@ def fault_description(names, errs, f, at_zero=0):
     # The runtime can recognise a large stack frame's probe even when it falls outside the handler's range.
     overflow = regs.get("esp") if stack_overflow_at(sig, addr, ferr, ftrap, regs.get("esp")) else None
     runtime = None
-    if sig in (7, 11) and addr is not None:
+    if sig in MEMORY_FAULTS and addr is not None:
         runtime = next((o for o in reversed(runtime_overflows(errs[:f.start()]))
                         if o["ip"] == ip and o["address"] == addr), None)
     return sig, ip, fault_note(sig, ip, addr, ferr, ftrap, at_zero, insn, operand, said, overflow, runtime)
@@ -231,7 +245,7 @@ def frame_chain(names, errs):
     for w in FRAME_RE.findall(errs):
         a = int(w, 16)
         name, off = symbol_at(names.syms, a - 1)
-        if name is None or off >= 0x100000 or name.startswith("port_link_") or \
+        if name is None or off >= SYMBOL_DISTANCE_LIMIT or name.startswith("port_link_") or \
                 not any(lo < a <= hi for lo, hi in names.ranges):
             break
         chain.append(names.where(a - 1))

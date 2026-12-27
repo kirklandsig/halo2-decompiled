@@ -11,10 +11,10 @@ from .objects import alignment_check
 def defined_at(link, name, obj):
     """The place of an object's definition of a name, by the source's text."""
     source, index = link.file_of(obj), link.index
-    qualified, ident, _ = name_parts(link.plain.get(name, name), name)
-    defs = index.defs.get(qualified, []) + (index.defs.get(ident, []) if qualified == ident else [])
+    qualified = name_parts(link.plain.get(name, name), name)[0]
+    defs = index.defs.get(qualified, [])
     d = next((d for d in defs if d.file == source), None) or next(
-        (d for d in index.defs.get(qualified, []) if d.file.endswith(".h")), None)
+        (d for d in defs if d.file.endswith(".h")), None)
     return "%s:%d%s" % (d.file, d.line, " (%s)" % d.type if d.type else "") if d else source
 
 

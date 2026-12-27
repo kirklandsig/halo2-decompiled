@@ -11,6 +11,7 @@ import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import mock_open, patch
 
 import test_settings
 
@@ -643,3 +644,97 @@ def check_tools(link, probe, out, args):
     return passed("tools: %d tools found for %s (--check-tools exit 0); %s, each naming the tool and its package, "
                   "before making its folder, and --check-tools names it missing" % (
                       len(lines) - 1, " ".join(opts), "; ".join(said_ok)))
+
+
+def check_progress_summary(link):
+    """Keep one reading per field even when a pair of thread counters shares one phrase."""
+    labels = ["mixer frame", link.WORK_LABEL, *link.THREAD_LABELS, *link.THREAD_LIBRARY_LABELS, "draws"]
+    fields = [(label, i, "<I") for i, label in enumerate(labels)]
+    rows = [(0, [7, 0, 1, 0, 0, 0, 0]), (1, [0, 2, 1, 0, 2, 1, 3]), (2, [8, 3, 1, 0, 2, 1, 4])]
+    words, firsts = link.progress_summary(fields, rows)
+    expected = list(zip(labels, [2, 1, 0, None, 1, 1, 1], rows[-1][1]))
+    if firsts != expected or words != (
+            "the mixer first moved at 2.00 s, 8 frames by the end; the game's sound update (its work call) first at 1.00 s, "
+            "3 calls by the end; the port's code started 1 thread by the last read (2.00 s), 0 of them given the runtime's "
+            "alternate stack; the host's libraries started 2 threads inside themselves, 1 of them given the runtime's "
+            "alternate stack; draws 4 (first at 1.00 s)"):
+        return failed("progress summary: %r, %s" % (firsts, words))
+    for readings in ([], [(0, [7, 2])]):
+        words, firsts = link.progress_summary([fields[0], fields[2]], readings)
+        if firsts[0][1] is not None or "never moved (no sound update)" not in words or "alternate stack" in words:
+            return failed("progress summary: absent counters: %s" % words)
+    return passed("progress summary: zero counts, missing counters, mixer changes and both thread pairs")
+
+
+def check_debug_cleanup(link, out):
+    """Clean stale debug outputs and partial results when the second objcopy command fails."""
+    folder = fresh(out / "debug-cleanup")
+    image, aside, slim = (folder / ("image" + suffix) for suffix in ("", ".debug", ".slim"))
+    image.write_text("original")
+    aside.symlink_to("absent")
+    slim.touch()
+    with link.replaced(debug_bytes=lambda path: 0):
+        if link.split_debug(image) != "no debug information" or slim.exists() or not aside.is_symlink():
+            return failed("debug cleanup: a stale file stayed or a dangling link was removed")
+    aside.unlink()
+
+    def copy(command):
+        (ROOT / command[-1]).touch()
+        return SimpleNamespace(returncode=int("--strip-debug" in command), stderr="refused")
+
+    with link.replaced(debug_bytes=lambda path: 20, find_tool=lambda name: name, run=copy):
+        note = link.split_debug(image)
+        if "objcopy: refused" not in note or aside.exists() or slim.exists() or image.read_text() != "original":
+            return failed("debug cleanup: a failed split changed the image or left partial output")
+    return passed("debug cleanup: stale files removed, original retained on a partial failure")
+
+
+def check_image_bytes(link, out):
+    """Only the call chain reader excludes non-executable segments. Neither reader crosses a segment boundary."""
+    image = fresh(out / "image-bytes") / "image"
+    data = bytearray(128)
+    struct.pack_into("<I", data, 28, 52)
+    struct.pack_into("<HH", data, 42, 32, 2)
+    for i, flags in enumerate((5, 6)):
+        struct.pack_into("<8I", data, 52 + 32 * i, 1, 116 + 4 * i, 100 + 4 * i, 0, 4, 4, flags, 4)
+    data[116:124] = b"code" + struct.pack("<I", 100)
+    image.write_bytes(data)
+    with link.replaced(text_symbols=lambda path: [(100, "entry")]):
+        code = link.ImageCode(image)
+    read = link.image_reader(image)
+    if code.read(100, 4) != b"code" or code.read(104, 1) is not None or read(104, 4) != data[120:124] or \
+            read(103, 2) is not None or code.read(103, 2) is not None or code.function(104) is not None:
+        return failed("image bytes: bounds or permissions")
+    rows = [["table", "p.c", "", "", "", "replaced"]]
+    obj = rel(image.with_suffix(".o"))
+    with link.replaced(data_symbols=lambda path: [(100, 4, "entry"), (104, 4, "table")]):
+        kept = link.replaced_in_image(image, rows, {obj: [("entry", "T", 4)]}, [{"object": obj, "file": "p.c"}], {})
+    if kept != 1 or rows[0][-2:] != ["entry", "the port's (p.c)"]:
+        return failed("image bytes: %s" % rows)
+    return passed("image bytes: code, data, word lookup and a replacement table")
+
+
+def check_host_types(link):
+    """Read host code and global definitions from sample nm output for shared and static libraries."""
+    letters = "TDBRWVGSCiutdwvU"
+
+    def nm(command, **kwargs):
+        prefix = "shared" if "-D" in command else "static"
+        return SimpleNamespace(stdout="".join("0 %s %s_%s\n" % (letter, prefix, letter) for letter in letters))
+
+    with link.replaced(host_file=lambda name: name, subprocess=SimpleNamespace(run=nm)):
+        host = link.Host()
+    if set(host.helper) != {"static_" + letter for letter in "TDBRWVGSCiu"} or \
+            host.code != {prefix + letter for prefix in ("static_", "shared_") for letter in "TWi"}:
+        return failed("host types: wrong code or definition letters")
+    return passed("host types: code and global definitions in both kinds of library")
+
+
+def check_tracer_child(link):
+    """Only the first PID is needed to read a traced program's counters."""
+    reader = link.ProgressReader(SimpleNamespace(pid=21), [], True, [], None, 0)
+    for children, expected in (("", None), ("22 23", 22), ("22 bad", 22), ("bad 23", None)):
+        with patch("builtins.open", mock_open(read_data=children)):
+            if reader.image_pid() != expected:
+                return failed("tracer child: %r" % children)
+    return passed("tracer child: no child, multiple children and malformed PID lists")

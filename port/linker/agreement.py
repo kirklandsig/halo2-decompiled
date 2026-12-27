@@ -9,10 +9,20 @@ import re
 import struct
 from pathlib import Path
 
-from .code_lists import NAMES_FOUND_FILE
+from .code_lists import NAMES_FOUND_FILE, read_known_rows
 from .common import ROOT
 from .names import demangle_all
-from .objects import STRONG_TYPES, WEAK_TYPES
+from .objects import (
+    ELF_SECTION_HEADER, R_386_GOTPC, R_386_PC32, R_386_PLT32, SHF_EXECINSTR, SHF_WRITE, SHT_NOBITS, SHT_REL,
+    SHT_SYMTAB, STB_LOCAL, STRONG_TYPES, STT_FILE, STT_FUNC, STT_OBJECT, STT_SECTION, WEAK_TYPES,
+    elf_section_names_index, elf_section_table, elf_sections, elf_symbol_entries
+)
+
+
+MAX_REFERENCE_DEPTH = 4
+MAX_STRING_BYTES = 1 << 20
+UNNAMED_TABLE_BYTES = 16
+CONSTANT_SECTION_PREFIX = ".rodata.cst"  # The following digits give the width of each constant.
 
 
 class ObjectBodies:
@@ -22,40 +32,40 @@ class ObjectBodies:
 
     def __init__(self, data, own):
         self.data, self.own = data, own
-        shoff, = struct.unpack_from("<I", data, 32)
-        shnum, shstrndx = struct.unpack_from("<HH", data, 48)
-        self.heads = [struct.unpack_from("<10I", data, shoff + 40 * i) for i in range(shnum)]
-        self.names = [self.text(shstrndx, h[0]) for h in self.heads]
-        table = next(h for h in self.heads if h[1] == 2)
-        self.symbols = [(self.text(table[6], e[0]) if e[0] else "", e[1], e[2], e[3] >> 4, e[3] & 15, e[5])
-                        for e in struct.iter_unpack("<IIIBBH", data[table[4]:table[4] + table[5]])]
+        shoff, _, shnum = elf_section_table(data)
+        shstrndx = elf_section_names_index(data)
+        self.heads = elf_sections(data, shoff, ELF_SECTION_HEADER.size, shnum)
+        self.names = [self.text(shstrndx, h.title) for h in self.heads]
+        table = next(h for h in self.heads if h.kind == SHT_SYMTAB)
+        self.symbols = [(self.text(table.link, name) if name else "", value, size, info >> 4, info & 15, section)
+                        for name, value, size, info, _, section in elf_symbol_entries(data, table)]
         self.relocs, self.placed = collections.defaultdict(list), collections.defaultdict(list)
         for h in self.heads:
-            if h[1] == 9:                                            # SHT_REL
-                self.relocs[h[7]] += [(at, info & 255, info >> 8) for at, info in struct.iter_unpack(
-                    "<II", data[h[4]:h[4] + h[5]])]
+            if h.kind == SHT_REL:
+                self.relocs[h.of] += [(at, info & 255, info >> 8) for at, info in struct.iter_unpack(
+                    "<II", data[h.start:h.start + h.length])]
         for v in self.relocs.values():
             v.sort()
         for name, value, size, bind, kind, shndx in self.symbols:
-            if kind in (1, 2) and size and 0 < shndx < shnum:
+            if kind in (STT_OBJECT, STT_FUNC) and size and 0 < shndx < shnum:
                 self.placed[shndx].append((value, size, name))
 
     def text(self, table, off):
-        at = self.heads[table][4] + off
+        at = self.heads[table].start + off
         return self.data[at:self.data.index(b"\0", at)].decode("utf-8", "replace")
 
     def bytes_at(self, shndx, at, size):
         h = self.heads[shndx]
-        size = max(0, min(size, h[5] - at))
-        return b"\0" * size if h[1] == 8 else self.data[h[4] + at:h[4] + at + size]
+        size = max(0, min(size, h.length - at))
+        return b"\0" * size if h.kind == SHT_NOBITS else self.data[h.start + at:h.start + at + size]
 
     def definition(self, name):
         """(code or data, its size, a digest of what it holds)."""
         for n, value, size, bind, kind, shndx in self.symbols:
-            if n == name and 0 < shndx < len(self.heads) and kind not in (3, 4):
-                size = size or self.heads[shndx][5] - value
+            if n == name and 0 < shndx < len(self.heads) and kind not in (STT_SECTION, STT_FILE):
+                size = size or self.heads[shndx].length - value
                 held = self.holds(shndx, value, size, ((shndx, value),))
-                return ("code" if self.heads[shndx][2] & 4 else "data", size,
+                return ("code" if self.heads[shndx].flags & SHF_EXECINSTR else "data", size,
                         hashlib.sha1(repr(held).encode()).hexdigest())
         return None
 
@@ -63,7 +73,7 @@ class ObjectBodies:
         """(a function's bytes, the places in them the linker fills in), or None when the object defines no function of
         that name with a known size."""
         for n, value, size, bind, kind, shndx in self.symbols:
-            if n == name and kind == 2 and size and 0 < shndx < len(self.heads):
+            if n == name and kind == STT_FUNC and size and 0 < shndx < len(self.heads):
                 return self.bytes_at(shndx, value, size), [
                     at - value for at, how, symbol in self.relocs.get(shndx, ()) if value <= at <= value + size - 4]
         return None
@@ -78,10 +88,10 @@ class ObjectBodies:
                 addend = struct.unpack_from("<i", raw, i)[0]
                 raw[i:i + 4] = b"\0\0\0\0"
                 refs.append((i, kind, self.refers(symbol, addend, kind, shndx, at, size, way)))
-        if self.heads[shndx][2] & 4:
+        if self.heads[shndx].flags & SHF_EXECINSTR:
             # The assembler can resolve a local call without a relocation. Compare the target's contents
             # so that moving the two functions apart does not count as a change.
-            starts = dict((start, length) for start, length, _ in self.placed[shndx])
+            starts = {start for start, _, _ in self.placed[shndx]}
             i = raw.find(b"\xe8")
             while 0 <= i <= len(raw) - 5:
                 to = at + i + 5 + struct.unpack_from("<i", raw, i + 1)[0]
@@ -95,7 +105,7 @@ class ObjectBodies:
         """Describe the local function or table at start by its contents and the offset off within it.
         Return ("again", off) if this path already visits the definition or contains more than four
         definitions. This stops cycles and limits how far the comparison follows references."""
-        if (shndx, start) in way or len(way) > 4:
+        if (shndx, start) in way or len(way) > MAX_REFERENCE_DEPTH:
             return "again", off
         length = max(n for at, n, _ in self.placed[shndx] if at == start)
         return off, self.holds(shndx, start, length, way + ((shndx, start),))
@@ -105,31 +115,34 @@ class ObjectBodies:
         shndx, at and size describe the definition containing the reference, so a target inside it can be
         expressed as an offset from its start."""
         name, value, _, bind, kind, target = self.symbols[symbol]
-        if how == 10:                       # R_386_GOTPC: how far the offset table lies from this very place
+        if how == R_386_GOTPC:  # how far the offset table lies from this very place
             return "the offset table"
-        if bind != 0 or not 0 < target < len(self.heads):
+        if bind != STB_LOCAL or not 0 < target < len(self.heads):
             return name, addend
         # (a call's distance counts from the end of its four bytes)
-        to = value + addend + (4 if how in (2, 4) else 0)
+        to = value + addend + (4 if how in (R_386_PC32, R_386_PLT32) else 0)
         if target == shndx and at <= to < at + size:
             return "here", to - at
-        flags, called = self.heads[target][2], self.names[target]
-        if flags & 1:
+        flags, called = self.heads[target].flags, self.names[target]
+        if flags & SHF_WRITE:
             return "its own variable", self.own, called, to
         if called.startswith(".rodata.str"):
-            text = self.bytes_at(target, to, 1 << 20)
+            text = self.bytes_at(target, to, MAX_STRING_BYTES)
             if called.startswith(".rodata.str2"):
                 end = next((i for i in range(0, len(text), 2) if text[i:i + 2] == b"\0\0"), len(text))
                 return "text", text[:end]
             return "text", text.split(b"\0", 1)[0]
-        if called.startswith(".rodata.cst"):
-            width = int(re.match(r"\d+", called[11:]).group(0))
+        if called.startswith(CONSTANT_SECTION_PREFIX):
+            width = int(re.match(r"\d+", called[len(CONSTANT_SECTION_PREFIX):]).group(0))
             return "constant", to % width, self.bytes_at(target, to - to % width, width)
         for start, length, _ in self.placed[target]:
             if start <= to < start + length:
                 return self.local(target, start, to - start, way)
         # a table with no name of its own (a switch's): its first words
-        return called.split("?")[0], self.holds(target, to, 16, way + ((target, to),)) if len(way) <= 4 else ""
+        prefix = ""
+        if len(way) <= MAX_REFERENCE_DEPTH:
+            prefix = self.holds(target, to, UNNAMED_TABLE_BYTES, way + ((target, to),))
+        return called.split("?")[0], prefix
 
 
 def body_rows(objects, tables, port_objects=()):
@@ -177,11 +190,9 @@ NAMES_KNOWN_FILE = "port/link/names_known.tsv"
 
 def read_names_known(kinds, path=None):
     """NAMES_KNOWN_FILE's rows of these kinds: {(kind, name): (forms, why)}, or None when the tree has no list."""
-    p = ROOT / (path or NAMES_KNOWN_FILE)
-    if not p.exists():
+    cells = read_known_rows(path or NAMES_KNOWN_FILE)
+    if cells is None:
         return None
-    lines = [l for l in p.read_text().splitlines() if l.strip() and not l.startswith("#")]
-    cells = [l.split("\t") for l in lines[1:]]
     return dict(((c[0], c[1]), (int(c[2]), c[3])) for c in cells if c[0] in kinds)
 
 

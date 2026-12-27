@@ -7,7 +7,7 @@ import threading
 import time
 
 from .commands import PORT_C_FLAGS, folder_c_command
-from .common import ROOT, find_tool, run
+from .common import ROOT, find_tool, from_root, plural, run
 from .run_threads import (
     MAPS_INTERVAL, THREAD_COUNTERS, THREAD_LABELS, THREAD_LIBRARY_COUNTERS, THREAD_LIBRARY_LABELS, read_maps
 )
@@ -51,7 +51,7 @@ def progress_fields(image, out):
                                               for r in rows)))
         cmd = [f for f in (folder_c_command(folder) or (["clang", "--target=i686-linux-gnu"] + PORT_C_FLAGS))
                if f != "-c"]
-        q = run(cmd + ["-I" + folder, "-o", os.path.relpath(exe, ROOT), os.path.relpath(src, ROOT)])
+        q = run(cmd + ["-I" + folder, "-o", from_root(exe), from_root(src)])
         r2 = subprocess.run([str(exe)], capture_output=True, text=True) if q.returncode == 0 else None
         vals = [l.split() for l in r2.stdout.splitlines()] if r2 is not None and r2.returncode == 0 else []
         if len(vals) != len(rows):
@@ -86,10 +86,13 @@ class ProgressReader(threading.Thread):
         self.rows, self.done, self.maps_read = [], threading.Event(), 0.0
 
     def image_pid(self):
+        """Return the program's PID or None while the tracer has no child.
+        Only the first child matters here, even if a later PID cannot be parsed."""
         if not self.traced:
             return self.proc.pid
         try:
-            kids = open("/proc/%d/task/%d/children" % (self.proc.pid, self.proc.pid)).read().split()
+            with open("/proc/%d/task/%d/children" % (self.proc.pid, self.proc.pid)) as children:
+                kids = children.read().split()
             return int(kids[0]) if kids else None
         except (OSError, ValueError):
             return None
@@ -124,48 +127,45 @@ def progress_summary(fields, rows):
     """Summarizes the run's counters for run.txt and returns the line and a list of (label, first time or None, last value).
     The first time is the first nonzero reading, except that the mixer must change from its first nonzero reading.
     The device can run the mixer on its own clock, so the work counter identifies the game's sound update."""
+    def alternate_stacks(companion):
+        """Describe the last alternate stack count, if the companion counter was read."""
+        if not rows:
+            return ""
+        given = next((rows[-1][1][k] for k, field in enumerate(fields) if field[0] == companion), None)
+        return ", %d of them given the runtime's alternate stack" % given if given is not None else ""
+
     parts, firsts = [], []
     counted = any(f[0] == WORK_LABEL for f in fields)
     for i, (label, addr, fmt) in enumerate(fields):
-        first = next((t for t, v in rows if v[i]), None)
+        readings = ((t, v[i]) for t, v in rows if v[i])
+        first, start = next(readings, (None, None))
         lastv = rows[-1][1][i] if rows else 0
         if label == "mixer frame":
-            start = next((v[i] for t, v in rows if v[i]), None)
-            moved = next((t for t, v in rows if start is not None and v[i] != start and v[i]), None)
-            firsts.append((label, moved, lastv))
+            first = next((t for t, value in readings if value != start), None)
             if counted:
-                parts.append("the mixer %s" % ("first moved at %.2f s, %d frames by the end" % (moved, lastv)
-                                               if moved is not None else "never moved"))
+                parts.append("the mixer %s" % ("first moved at %.2f s, %d frames by the end" % (first, lastv)
+                                               if first is not None else "never moved"))
             else:
                 parts.append("the mixer %s" % (
                     "first moved at %.2f s (the game's sound update, or the device's own clock where a host "
-                    "output plays), %d frames by the end" % (moved, lastv) if moved is not None
+                    "output plays), %d frames by the end" % (first, lastv) if first is not None
                     else "never moved (no sound update)"))
         elif label == WORK_LABEL:
-            firsts.append((label, first, lastv))
             parts.append("the game's sound update (its work call) %s" % (
                 "first at %.2f s, %d calls by the end" % (first, lastv) if first is not None else "never called"))
         elif label in THREAD_LABELS:
             # the two thread counters (THREAD_COUNTERS) in one part
-            firsts.append((label, first, lastv))
             if label == THREAD_LABELS[0]:
-                given = next((rows[-1][1][k] for k, f in enumerate(fields) if f[0] == THREAD_LABELS[1]),
-                             None) if rows else None
                 # by the last read: a run that ends at once may be read only before main has started any
                 parts.append("the port's code started %d thread%s %s%s" % (
-                    lastv, "" if lastv == 1 else "s", "by the last read (%.2f s)" % rows[-1][0] if rows
-                    else "(never read)", ", %d of them given the runtime's alternate stack" % given
-                    if given is not None else ""))
+                    lastv, plural(lastv), "by the last read (%.2f s)" % rows[-1][0] if rows
+                    else "(never read)", alternate_stacks(THREAD_LABELS[1])))
         elif label in THREAD_LIBRARY_LABELS:
             # the host libraries' two (THREAD_LIBRARY_COUNTERS) in one part
-            firsts.append((label, first, lastv))
             if label == THREAD_LIBRARY_LABELS[0]:
-                given = next((rows[-1][1][k] for k, f in enumerate(fields) if f[0] == THREAD_LIBRARY_LABELS[1]),
-                             None) if rows else None
                 parts.append("the host's libraries started %d thread%s inside themselves%s" % (
-                    lastv, "" if lastv == 1 else "s", ", %d of them given the runtime's alternate stack" % given
-                    if given is not None else ""))
+                    lastv, plural(lastv), alternate_stacks(THREAD_LIBRARY_LABELS[1])))
         else:
-            firsts.append((label, first, lastv))
             parts.append("%s %d%s" % (label, lastv, " (first at %.2f s)" % first if first is not None else ""))
+        firsts.append((label, first, lastv))
     return "; ".join(parts), firsts

@@ -60,9 +60,14 @@ def split_debug(image):
     keeping the loadable contents and symbol names. Return a line for the summary."""
     aside = image.with_name(image.name + DEBUG_FILE_SUFFIX)
     slim = image.with_name(image.name + ".slim")
-    for old in (aside, slim):
-        if old.exists():
-            old.unlink()
+
+    def remove_debug_outputs():
+        """Remove existing outputs, leaving dangling links alone."""
+        for path in (aside, slim):
+            if path.exists():
+                path.unlink()
+
+    remove_debug_outputs()
     size = debug_bytes(image)
     if not size:
         return "no debug information"
@@ -74,9 +79,7 @@ def split_debug(image):
                 [tool, "--strip-debug", "--add-gnu-debuglink=" + name(aside), name(image), name(slim)]):
         p = run(cmd)
         if p.returncode != 0:
-            for f in (aside, slim):
-                if f.exists():
-                    f.unlink()
+            remove_debug_outputs()
             return "its debug information (%d bytes) stays in it: objcopy: %s" % (
                 size, (p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1][-200:])
     before = image.stat().st_size
