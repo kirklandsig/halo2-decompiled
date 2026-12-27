@@ -160,16 +160,25 @@ bool biped_is_airborne(long index) { return airborne >> slot_of(index) & 1; }
 
 static s_record_pool list_heads, list_references;
 s_record_pool *g_object_list_headers = &list_heads, *g_object_list_references = &list_references;
-enum { k_lists = 48, k_references = 128, k_record_bytes = 12, k_bits_per_word = 32 };
+enum { k_lists = 48, k_references = 128, k_record_bytes = 12 };
+
+/* Count the bitmap words needed for one bit per record, including a partial last word. */
+static constexpr long bitmap_word_count(long count)
+{
+	return (count + k_record_pool_bit_mask) >> k_record_pool_word_shift;
+}
+static_assert(bitmap_word_count(0) == 0 && bitmap_word_count(32) == 1 && bitmap_word_count(33) == 2,
+	"only a nonempty group of 32 records needs a bitmap word");
+
 static byte head_records[k_lists * k_record_bytes], reference_records[k_references * k_record_bytes];
-static dword heads_used[(k_lists + k_bits_per_word - 1) / k_bits_per_word];
-static dword references_used[(k_references + k_bits_per_word - 1) / k_bits_per_word];
+static dword heads_used[bitmap_word_count(k_lists)];
+static dword references_used[bitmap_word_count(k_references)];
 
 static void object_pool_begin(s_record_pool *pool, byte *data, dword *bitmap, long count)
 {
 	memset(pool, 0, sizeof(*pool));
 	memset(data, 0, count * k_record_bytes);
-	memset(bitmap, 0, (count + k_bits_per_word - 1) / k_bits_per_word * sizeof(*bitmap));
+	memset(bitmap, 0, bitmap_word_count(count) * sizeof(*bitmap));
 	pool->maximum_count = count;
 	pool->size = k_record_bytes;
 	pool->valid = true;

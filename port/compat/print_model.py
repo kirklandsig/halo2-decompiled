@@ -32,8 +32,8 @@ def first_digits(bits):
         return "1#QNAN" if mantissa & QUIET else "1#SNAN", 1
     if not exponent and not mantissa:
         return "0", 1
-    exact = abs(decimal.Decimal(struct.unpack("<d", struct.pack("<Q", bits))[0]))
-    digits, point = "".join(map(str, exact.as_tuple().digits)).lstrip("0"), exact.adjusted() + 1
+    magnitude = abs(decimal.Decimal(struct.unpack("<d", struct.pack("<Q", bits))[0]))
+    digits, point = "".join(map(str, magnitude.as_tuple().digits)).lstrip("0"), magnitude.adjusted() + 1
     if len(digits) > 17:
         digits, point = rounded(digits, point, 17)
     return digits.rstrip("0") or "0", point

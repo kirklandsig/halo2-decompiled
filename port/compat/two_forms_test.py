@@ -58,6 +58,7 @@ def main():
             "%s/%s%s%d" % (folder, test.stem, level, on), text=False)
             for test in tests for level, flags in compiler.levels.items() for on in (1, 0)}
         for test in tests:
+            by_level = {}
             for part in game_tests.words_of(test, "part"):
                 letter, form, what = re.fullmatch(r"(\w) (agree|differ): (.*)", part).groups()
                 for level in compiler.levels:
@@ -67,7 +68,10 @@ def main():
                         good, words = False, "exit %d\n%s" % (
                             bad.returncode, bad.stderr.decode(errors="replace")[-1500:])
                     else:
-                        good, words = judged(*(numbers(d.stdout).get(letter, []) for d in done), form == "agree")
+                        if level not in by_level:
+                            by_level[level] = numbers(done[0].stdout), numbers(done[1].stdout)
+                        on, off = by_level[level]
+                        good, words = judged(on.get(letter, []), off.get(letter, []), form == "agree")
                     total += 1
                     failed += not good
                     print("%s %s, %s: %s" % ("ok  " if good else "FAIL", what, level, words))

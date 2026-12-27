@@ -10,6 +10,7 @@ import contextlib
 import hashlib
 import io
 import locale
+import struct
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,8 @@ import kept_objects
 import limits
 import msvc_runtime_test as runtime
 import narrow_parameters
+import two_forms_test as two_forms
+import type_reports
 
 
 class SourceTests(unittest.TestCase):
@@ -84,6 +87,26 @@ mov ebx, esi
             wide, narrow = narrow_parameters.reads_of(source)
             self.assertEqual([row[4] for row in wide], ["arg"])
             self.assertEqual(narrow, [])
+
+    def test_cast_warnings_from_failed_compile(self):
+        # One unreadable type, one count mismatch, a width match and a change between narrow types.
+        warnings = [("f.cpp", str(line), "void (*)(char)", "", target, "") for line, target in enumerate(
+            ("unreadable", "void (*)()", "void (*)(bool)", "void (*)(short)"), 1)]
+        with patch.object(narrow_parameters, "casts_of", return_value=(False, warnings)):
+            rows, failed = narrow_parameters.report_casts(["f.cpp"], 1)
+        self.assertEqual(failed, 1)
+        self.assertIn("4 (1 to or from a type with another number of parameters, 1 not read)", rows[0])
+        self.assertEqual(rows[1:-1], ["  f.cpp:4 parameter 1 char as short"])
+        self.assertIn("1 of 1 files do not compile", rows[-1])
+
+    def test_stack_reports(self):
+        functions = SimpleNamespace(read_names=lambda addresses: None, around=lambda address: 16, name=lambda start: "step")
+        write = ("port runtime: a write past the variables of the function at 0x%08x: "
+                 "its stack frame held 0x00000001 in place of 0x00000002\n")
+        log = write % 19 + "*** stack smashing detected ***\n" + write % 0
+        rows = list(type_reports.report_stack(log, functions))
+        self.assertEqual(rows[1:], ["  in step (+0x3)", "  the host library's report, without an address",
+                                    "  at 0x00000000, outside the program's named code"])
 
     def test_fields_in_descending_order(self):
         lines = ["  %p = load ptr, ptr %base", "  %q = getelementptr float, ptr %p, i32 1",
@@ -149,13 +172,13 @@ class DriverTests(unittest.TestCase):
     def test_console_table(self):
         # Check the generated row for an int function with one int argument.
         # Its console address is 1 and its port address is 2.
-        # The default search needs at least two floating-point arithmetic instructions.
-        # The row uses "i" for int and "A" for the calling convention in the name.
+        # A console record holds the calls, the variables, the count of floating-point operations and
+        # the stack words popped. The default search needs at least two of those operations.
+        # The row uses "i" for int, "A" for the port's cdecl and 0x0 for no argument in a register.
         name = "?twice@@YAHH@Z"
         console = SimpleNamespace(starts=[1], name={1: name}, facts={1: (set(), {}, 1, 1)},
                                   registers=SimpleNamespace(taken_by=lambda start: 0),
-                                  works_on=lambda start: {}, registers=SimpleNamespace(taken_by=lambda start: 0),
-                                  parts=[], base=0, size=0)
+                                  works_on=lambda start: {}, parts=[], base=0, size=0)
         self.assertEqual(console_code.choose(console, {name: (2, 4)}, False, []), [])
         console.facts[1] = (set(), {}, 2, 1)
         chosen = console_code.choose(console, {name: (2, 4)}, False, [])
@@ -183,6 +206,23 @@ class DriverTests(unittest.TestCase):
             subprocess.run(command + compiler.levels["-O2"] + ["-c", "-o", obj], check=True)
             code = subprocess.check_output(["objdump", "-dr", obj], text=True)
             self.assertRegex(code, r"\bcall\b.*\n.*port_fill_stack")
+
+    def test_two_forms_decodes_each_run_once(self):
+        # Both parts share one output stream per build. Only the second part depends on GAME_BUILD.
+        def run(compiler, sources, flags, stem, text):
+            on = int(flags[-1].split("=")[1])
+            data = struct.pack("8I", ord("a"), 1, 4, 4, ord("b"), 1, 1, on)
+            return subprocess.CompletedProcess([], 0, data)
+
+        compiler = SimpleNamespace(levels={"-O0": ["-O0"], "-O2": ["-O2"]})
+        parts = ["a agree: first", "b differ: second"]
+        with patch.multiple(two_forms.game_tests, Compiler=lambda: compiler, tests_in=lambda folder: [Path("f.cpp")],
+                            words_of=lambda test, mark: parts, build_and_run=run), \
+                patch.object(two_forms, "numbers", wraps=two_forms.numbers) as decode, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(two_forms.main(), 0)
+        self.assertEqual(decode.call_count, 4)
+        self.assertIn("two forms: 4 of 4 pass", output.getvalue())
 
     def test_pattern_arguments(self):
         types = ["float *", "double", "v3 *", "float", "s_fields *", "float const *", "float"]

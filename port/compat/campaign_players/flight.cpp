@@ -52,6 +52,8 @@ static void who_rides_and_who_waits()
 			/* The script list puts the second player first because it prepends each unit. */
 			check(script_player(0) == 1 && script_player(1) == 0,
 				"a script's two players are the first two", setting, players);
+			/* Check the end of the list for every player count. Only a four-player
+			   game also checks the order of the extra players. */
 			check(script_player(players) == -1 && (players < 4 || (script_player(2) == 3 && script_player(3) == 2)),
 				"the others come behind them, each once", setting, players);
 
