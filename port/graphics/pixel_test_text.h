@@ -96,11 +96,11 @@ static void test_swizzled_texture(void)
 			((DWORD *)locked.pBits)[swizzled(x, y, 8, 4)] = eight_by_four_texel(x, y);
 	D3DTexture_UnlockRect(texture, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x1010101);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_ALL);
 	set_text_registers(1.0f / 8.0f, 1.0f / 4.0f);
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
 	sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_CLAMP);
-	plain_program(1, 8);
+	plain_program(1, SHOW_TEXEL);
 	glyph(200, 100, 16, 8, 0, 0, 0xffffffff);
 	for (DWORD y = 0; y < 8; y++)
 		for (DWORD x = 0; x < 16; x++)
@@ -172,7 +172,7 @@ static void test_point_sprite(void)
 	/* the vertex program and the pixel program the next test draws with */
 	D3DDevice_LoadVertexShaderProgram(game_program, 0);
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
-	plain_program(1, 8);
+	plain_program(1, SHOW_TEXEL);
 }
 
 /* the palette's colour of an index below */
@@ -233,20 +233,27 @@ static void test_palette_and_block(void)
 	D3DResource_Release(palette);
 }
 
+/* Blend states used here and in draw_blends that the platform headers leave unnamed. */
+enum
+{
+	BLEND_ZERO = 0, BLEND_DEST_COLOR = 0x306,
+	BLEND_MIN = 0x8007, BLEND_MAX = 0x8008, BLEND_REVERSE_SUBTRACT = 0x800b
+};
+
 /* render_state_set_blend_mode's modes 1, 3, 4, 5 and 6 over a known ground, one square each. Modes 3 to 6 give whole
    bytes; mode 1 multiplies the two colours, where a byte that is not whole may be rounded either way */
 static void test_blend_modes(void)
 {
 	static struct { int mode; DWORD source, destination, operation; } const blends[5] = {
-		{ 1, 0x306, 0, D3DBLENDOP_ADD },                   /* times the destination's colour, and zero of that */
+		{ 1, BLEND_DEST_COLOR, BLEND_ZERO, D3DBLENDOP_ADD },
 		{ 3, D3DBLEND_ONE, D3DBLEND_ONE, D3DBLENDOP_ADD },
-		{ 4, D3DBLEND_ONE, D3DBLEND_ONE, 0x800b },         /* the destination less the source */
-		{ 5, D3DBLEND_ONE, D3DBLEND_ONE, 0x8007 },         /* the smaller */
-		{ 6, D3DBLEND_ONE, D3DBLEND_ONE, 0x8008 } };       /* the larger */
+		{ 4, D3DBLEND_ONE, D3DBLEND_ONE, BLEND_REVERSE_SUBTRACT },
+		{ 5, D3DBLEND_ONE, D3DBLEND_ONE, BLEND_MIN },
+		{ 6, D3DBLEND_ONE, D3DBLEND_ONE, BLEND_MAX } };
 	DWORD const ground = 0xff6040a0, color = 0xff30c0ff;
 	set_text_registers(1.0f, 1.0f);
-	plain_program(0, 4);
-	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, 0x10101);
+	plain_program(0, SHOW_VERTEX_COLOR);
+	D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, WRITE_COLORS);
 	for (int m = 0; m < 5; m++)
 	{
 		int const mode = blends[m].mode;
@@ -275,7 +282,14 @@ static void test_blend_modes(void)
 			for (int shift = 0; shift < 24; shift += 8)
 			{
 				long s = (long)((color >> shift) & 0xff), d = (long)((ground >> shift) & 0xff);
-				long v = mode == 3 ? s + d : mode == 4 ? d - s : mode == 5 ? (s < d ? s : d) : (s > d ? s : d);
+				long v;
+				switch (mode)
+				{
+				case 3: v = s + d; break;
+				case 4: v = d - s; break;
+				case 5: v = s < d ? s : d; break;
+				default: v = s > d ? s : d; break;  /* mode 6 */
+				}
 				result |= clamp_byte(v) << shift;
 			}
 		expect_rectangle((long)x, 100, (long)x + 10, 110, 0x00ffffffu, result);
