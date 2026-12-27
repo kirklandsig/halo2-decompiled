@@ -8,18 +8,20 @@
 class c_havok_bounded_child
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
-	virtual void slot5() = 0;
+	virtual void destroy() = 0;
+	virtual void copy_name() = 0;
+	virtual void set_name() = 0;
+	virtual void get_type_descriptor() = 0;
+	virtual void add_referenced_object() = 0;
+	virtual void shape_kind() = 0;
 	virtual void get_bounds(s_extent_transform const *transform, long tolerance, long bounds) = 0;
 };
 
+// Copies the user value, child address and placement to out without retaining the child.
 // @retail 0x2de810
 void c_havok_transform_shape_view::havok_transform_shape_get_description(s_havok_transform_shape_values *out) const
 {
+	// The shape base supplies the user value shared by all descriptions.
 	((c_havok_shape_user_value const *)this)->havok_shape_get_user_value(&out->user_value);
 	out->child = (long)child;
 	out->rotation_x = rotation_x;
@@ -33,6 +35,8 @@ void c_havok_transform_shape_view::havok_transform_shape_get_description(s_havok
 void c_havok_transform_shape_view::havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance, long bounds)
 {
 	s_extent_transform combined;
+	// The three axes and translation form one transform starting at rotation_x.
 	combined.compose(transform, (s_extent_transform const *)&rotation_x);
+	// The call passes the bits of the tolerance and the address of the output box as words.
 	child->get_bounds(&combined, tolerance, bounds);
 }

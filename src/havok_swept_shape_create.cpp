@@ -25,7 +25,7 @@ class c_havok_swept_shape_allocation_view : public c_havok_referenced_object
 public:
 	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
-	char unknown8[0x38];
+	char shape_fields_after_reference_header[0x38];
 
 	c_havok_swept_shape_allocation_view(s_havok_swept_shape_description const &info);
 };

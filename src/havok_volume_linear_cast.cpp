@@ -3,6 +3,8 @@
 // overlap the swept box. The world selects a cast function for each pair of shape kinds.
 #include "havok_linear_cast_path.h"
 #include "placed_query_shape.h"
+#include "havok_dispatcher_views.h"
+#include "layout_checks.h"
 
 // The caller supplies the start separately. The destination is a world position.
 // The pair test reads minimum_approach as a float and rejects motion that closes the gap by too little.
@@ -31,6 +33,7 @@ struct s_havok_pair_cast_input : c_havok_linear_cast_path
 {
 	s_havok_pair_cast_input()
 	{
+		// The path stores this float in a word for copying.
 		*(float *)&minimum_approach = k_havok_cast_default_minimum_approach;
 	}
 };
@@ -47,13 +50,14 @@ typedef void (__cdecl *s_havok_volume_cast_callback)(void *collidable, s_havok_v
 struct s_havok_linear_cast_dispatcher
 {
 	enum { k_havok_cast_row_shift = 5 };
-	char unknown0[0x318c];
+	char dispatcher_header_and_first_three_tables[offsetof(s_havok_agent_reset_view, linear_cast)];
+	// The single entry marks the start of the flat table of shape pairs.
 	s_havok_volume_cast_callback functions[1];
 };
 
 struct s_havok_volume_cast_world
 {
-	char unknown0[0xc8];
+	char world_through_broadphase[offsetof(s_havok_volume_overlap_world, collision_dispatcher)];
 	s_havok_linear_cast_dispatcher *dispatcher;
 	s_havok_world_cast_settings *settings;
 };
@@ -90,11 +94,12 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 	s_havok_volume_cast_world *volume_world = (s_havok_volume_cast_world *)world;
 	s_havok_pair_cast_input input;
 	s_havok_world_cast_settings const *from = volume_world->settings;
-	s_havok_world_cast_settings *to = (s_havok_world_cast_settings *)&input;
+	c_havok_linear_cast_path *to = &input;
 	to->dispatcher = from->dispatcher;
 	to->collision_filter = from->collision_filter;
-	to->contact_margin = from->contact_margin;
-	to->step_settings = from->step_settings;
+	to->tolerance = from->contact_margin;
+	to->config = from->step_settings;
+	// set copies the tolerance as float bits.
 	input.set(&path, *(long const *)&cast->tolerance);
 	input.minimum_approach = cast->minimum_approach;
 
@@ -110,6 +115,7 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 	}
 }
 
+// Tests the volume along the path and sends the resulting contacts to the caller.
 void c_contact_query_transform_volume::cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast,
 	void *collector, void *start_collector)
 {

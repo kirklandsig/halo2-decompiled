@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // Sphere and capsule collision tests measure distances to a triangle's face and edges.
+// havok_segment_find_closest_point also handles a single edge on its own.
 // Sphere tests call havok_triangle_get_point_distance. Capsule tests use the matrix from
 // havok_triangle_build_plane_matrix. Box contacts use the corner flip table below.
 // Both triangle tests can reuse the same edge lengths and area as the triangle moves and rotates.
@@ -10,6 +11,7 @@
 #include "havok_dot_products.h"
 #include "havok_segment_closest_points.h"
 #include "havok_matrix_compare.h"
+#include "sphere_box_contact.h" // Float sign and magnitude masks.
 #include "havok_box_manifold_entry.h"
 
 // The closest point is the projection onto the line, clamped to the segment. The return value is
@@ -35,7 +37,7 @@ long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const 
 		return k_second_segment_end_flag;
 	}
 	__m128 const single = _mm_set_ss(along / length_squared);
-	out = _mm_add_ps(b, _mm_mul_ps(_mm_shuffle_ps(single, single, 0), direction));
+	out = _mm_add_ps(b, _mm_mul_ps(_mm_shuffle_ps(single, single, k_havok_splat_x), direction));
 	return 0;
 }
 
@@ -54,7 +56,7 @@ inline float havok_triangle_distance_first_lane(__m128 v)
 }
 
 // Prepares the terms for the projected point's barycentric weights, one weight per corner.
-// The two edges from corner 1 form the basis for the projection.
+// The two edges from corner 1 form the basis for the projection. The triangle must have nonzero area.
 // The first three terms are the squared edge lengths and dot product divided by the determinant.
 // The fourth is the reciprocal of twice the area, used to turn the cross product into a unit normal.
 // @retail 0x308910
@@ -133,6 +135,8 @@ void __cdecl havok_triangle_get_normalization_factors(__m128 const *vertices, s_
 	measures->double_area = double_area;
 }
 
+// Returns the cross product of the two vectors. The plane builder has its own version
+// and scalar broadcast to match the original's code.
 inline __m128 havok_triangle_plane_cross3(__m128 const &a, __m128 const &b)
 {
 	return _mm_sub_ps(
@@ -140,10 +144,11 @@ inline __m128 havok_triangle_plane_cross3(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, _MM_SHUFFLE(3, 1, 0, 2)), _mm_shuffle_ps(b, b, _MM_SHUFFLE(3, 0, 2, 1))));
 }
 
+// Copies the scale factor into all four lanes.
 inline __m128 havok_triangle_plane_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
 inline void havok_triangle_plane_swap_terms(float &a, float &b)
@@ -159,6 +164,7 @@ inline void s_havok_triangle_plane_column::set_cross(__m128 const &a, __m128 con
 	value = havok_triangle_plane_cross3(a, b);
 }
 
+// Builds the plane matrix and writes the unit face normal to normal.
 // The matrix converts an offset from corner 0 into three signed edge distances and a height
 // above the face. A positive edge distance puts the point outside that edge.
 // Capsule tests also use the face normal separately.
@@ -180,17 +186,18 @@ void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_tr
 
 	// Transpose the three edge normals so each vector holds one coordinate of all three.
 	// The fourth lane takes the same coordinate of the face normal.
-	float *terms = (float *)out->columns;
-	havok_triangle_plane_swap_terms(terms[4], terms[1]);
-	havok_triangle_plane_swap_terms(terms[8], terms[2]);
-	havok_triangle_plane_swap_terms(terms[9], terms[6]);
-	float const *normal_terms = (float const *)normal;
-	terms[3] = normal_terms[0];
-	terms[7] = normal_terms[1];
-	terms[11] = normal_terms[2];
+	// The two pointers keep the original access order through the column array and the saved normal.
+	s_havok_triangle_plane_column *columns = out->columns;
+	havok_triangle_plane_swap_terms(columns[1].value.m128_f32[0], columns[0].value.m128_f32[1]);
+	havok_triangle_plane_swap_terms(columns[2].value.m128_f32[0], columns[0].value.m128_f32[2]);
+	havok_triangle_plane_swap_terms(columns[2].value.m128_f32[1], columns[1].value.m128_f32[2]);
+	__m128 const *normal_terms = normal;
+	columns[0].value.m128_f32[3] = normal_terms->m128_f32[0];
+	columns[1].value.m128_f32[3] = normal_terms->m128_f32[1];
+	columns[2].value.m128_f32[3] = normal_terms->m128_f32[2];
 	out->column(3).value = _mm_setzero_ps();
 	// Only the edge opposite corner 0 needs an offset. Its distance from that corner is the altitude.
-	terms[12] = -(measures->double_area * measures->inverse_edge_lengths[0]);
+	columns[3].value.m128_f32[0] = -(measures->double_area * measures->inverse_edge_lengths[0]);
 }
 
 #define CORNER_FLIP(axis) (1 << (k_havok_box_corner_bit_shift + _havok_box_axis_##axis))
@@ -209,15 +216,24 @@ extern const unsigned short g_havok_box_corner_flip_table[k_havok_box_corner_fli
 #undef CORNER_FLIP
 
 /* Collision queries clear the sign bit in each component to get its magnitude. */
-extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
+extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] =
+{
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask,
+	k_havok_float_magnitude_mask, k_havok_float_magnitude_mask
+};
 
 /* Triangle queries and box edge tests share this mask for reversing normals. */
-extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
+extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] =
+{
+	k_havok_float_sign_mask, k_havok_float_sign_mask,
+	k_havok_float_sign_mask, k_havok_float_sign_mask
+};
 
+// Copies the distance scale into all four lanes.
 inline __m128 havok_triangle_distance_splat(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
 __m128 g_havok_zero_vector;
@@ -238,7 +254,7 @@ __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 	__m128 const estimate = _mm_rsqrt_ss(value);
 	__m128 const product = _mm_mul_ss(_mm_mul_ss(value, estimate), estimate);
 	__m128 const refined = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate), _mm_sub_ss(_mm_set_ss(3.0f), product));
-	return _mm_shuffle_ps(refined, refined, 0);
+	return _mm_shuffle_ps(refined, refined, k_havok_splat_x);
 }
 
 #define k_havok_triangle_weight_margin 0.001f

@@ -8,15 +8,18 @@
 #include "havok_sweep_settings.h"
 #include "counted_reference_objects.h"
 
+#define k_havok_initial_sweep_speed_threshold 10.0f
+#define k_havok_sweep_reduction_fraction 0.25f
+
 // This view of c_havok_swept_shape is a plain block, whose size the game writes before it constructs the shape
 // in place, to match the original's code.
 #define c_havok_swept_shape_block_view c_havok_swept_shape
 class c_havok_swept_shape_block_view
 {
 public:
-	byte unknown00[4];
+	byte virtual_table_storage[4];
 	word size_and_flags;
-	byte unknown06[0x3a];
+	byte reference_count_and_shape_fields[0x3a];
 
 	c_havok_swept_shape_block_view(long wrapped_shape, void *owner, real speed_threshold);
 	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
@@ -35,13 +38,13 @@ c_havok_swept_shape *havok_shape_create_swept_child(long wrapped_shape, void *ow
 	c_havok_swept_shape *swept_shape = (c_havok_swept_shape *)
 		((c_havok_allocator *)g_havok_memory_allocator)->allocate_block((long)sizeof(c_havok_swept_shape), k_havok_shape_memory_tag);
 	swept_shape->size_and_flags = (word)sizeof(c_havok_swept_shape);
-	swept_shape = new (swept_shape) c_havok_swept_shape(wrapped_shape, owner, 10.0f);
+	swept_shape = new (swept_shape) c_havok_swept_shape(wrapped_shape, owner, k_havok_initial_sweep_speed_threshold);
 
 	// The constructor already retained the child. Applying the settings leaves that reference alone.
 	s_havok_sweep_settings settings;
 	settings.speed_threshold = requested_threshold;
 	settings.child = wrapped_shape;
-	settings.speed_reduction = requested_threshold * 0.25f;
+	settings.speed_reduction = requested_threshold * k_havok_sweep_reduction_fraction;
 	swept_shape->havok_swept_shape_set_settings(&settings);
 	return swept_shape;
 }

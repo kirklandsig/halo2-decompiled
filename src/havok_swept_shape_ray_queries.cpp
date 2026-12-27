@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // Ray casts test the child shape directly, without applying the sweep offset.
+// cast_ray returns the result to the caller. collect_ray_hits sends hits to a collector callback.
 
 #include "havok_swept_shape.h"
 
@@ -26,21 +27,23 @@ public:
 	}
 };
 
+// This view extends the child base through the two ray queries.
 class c_havok_ray_target_shape
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
-	virtual void slot3() = 0;
-	virtual void slot4() = 0;
-	virtual void slot5() = 0;
-	virtual void slot6() = 0;
-	virtual void slot7() = 0;
+	virtual void destructor_slot() = 0;
+	virtual void copy_name_slot() = 0;
+	virtual void set_name_slot() = 0;
+	virtual void get_type_descriptor_slot() = 0;
+	virtual void add_referenced_object_slot() = 0;
+	virtual void shape_kind_slot() = 0;
+	virtual void get_bounds_slot() = 0;
+	virtual void reach_slot() = 0;
 	virtual s_havok_swept_ray_result cast_ray(long ray, long hit) = 0;
 	virtual void collect_hit(long ray, const c_havok_child_shape_query *body, long collector) = 0;
 };
 
+// Returns the child's ray result unchanged, as four floats in this view.
 // @retail 0x2dbe90
 s_havok_swept_ray_result c_havok_swept_shape::cast_ray(long ray, long hit)
 {

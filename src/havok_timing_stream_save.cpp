@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // The recorder saves the labels referenced by Havok timing marks before copying the marks as a block.
+// A timer mark pairs a label address with a time stamp. The first letter identifies the event.
 // An opening header and a closing label pointer delimit the block.
 #include "havok_timing_label_store.h"
 #include "havok_timing_buffer.h"
@@ -24,8 +25,8 @@ struct s_havok_timing_stream_header
 	char const *label;
 	char const *first_label;
 	char const *second_label;
-	long first_recorder_word;
-	long second_recorder_word;
+	long first_header_data_word;
+	long second_header_data_word;
 };
 
 // Extends the byte array for the whole block and returns the start of its header.
@@ -73,9 +74,10 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 		case k_havok_list_start_tag:
 		{
 			// The recorder reads a second string past the terminator even for a single literal, as in the original.
+			// The total includes both null terminators. The last two calls each reread the label pointer.
 			int total = havok_string_get_length(label);
-			total += havok_string_get_length(*(char const **)mark + total + 1) + 2;
-			havok_timing_keep_label(*(char const **)mark, total);
+			total += havok_string_get_length(((s_havok_timer_mark *)mark)->label + total + 1) + 2;
+			havok_timing_keep_label(((s_havok_timer_mark *)mark)->label, total);
 			mark += (long)sizeof(s_havok_timer_mark);
 			break;
 		}
@@ -118,8 +120,8 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 	header->label = g_havok_timing_stream_open_label;
 	header->first_label = first_label;
 	header->second_label = second_label;
-	header->first_recorder_word = first_recorder_word;
-	header->second_recorder_word = second_recorder_word;
+	header->first_header_data_word = first_header_data_word;
+	header->second_header_data_word = second_header_data_word;
 	havok_memory_copy_bytes(header + 1, g_havok_timing_buffer_start, length);
 	*(char const **)((char *)(header + 1) + length) = g_havok_timing_stream_close_label;
 }
