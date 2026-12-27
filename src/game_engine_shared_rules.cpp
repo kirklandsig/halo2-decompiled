@@ -3493,11 +3493,12 @@ void game_engine_on_player_joined(dword player_index)
 	if (game_engine_get())
 	{
 		long index = player_index & k_player_slot_mask;
-		if (g_current_game->simulation_mode != _simulation_distributed_client && game_engine_is_team_variant())
+		// The game's settings are read through engine_options() here to match the original's code.
+		if (engine_options()->simulation_mode != _simulation_distributed_client && game_engine_is_team_variant())
 			game_engine_update_teams_with_players();
 		game_engine_get()->on_player_joined(player_index);
 		s_statborg *statistics = game_engine_statborg_inline();
-		if (g_current_game->simulation_mode != _simulation_distributed_client)
+		if (engine_options()->simulation_mode != _simulation_distributed_client)
 			game_engine_reset_player_statistics(player_index, (s_statborg_columns *)statistics);
 		if ((real)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick > k_join_notice_delay_seconds)
 		{
@@ -3507,10 +3508,10 @@ void game_engine_on_player_joined(dword player_index)
 			event.cause_team = engine_player_get(player_index)->team;
 			game_engine_event_dispatch(&event);
 		}
-		if (g_current_game->simulation_mode != _simulation_distributed_client)
+		if (engine_options()->simulation_mode != _simulation_distributed_client)
 		{
 			s_engine_player *player = engine_player_get(player_index);
-			long lives = g_current_game->lives_per_round;
+			long lives = engine_options()->starting_life_count;
 			player->remaining_life_count = (short)(lives ? lives : NONE);
 			game_engine_player_mark_dirty((short)index, k_player_update_lives_flag);
 		}
