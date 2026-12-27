@@ -27,6 +27,7 @@ OBJECT_FOLDERS = ("obj", "port", "keep")        # what --reuse keeps of windows/
 COMPILER_LAYER = "port/compat/msvc_runtime.c"
 NO_HEADER_RE = re.compile(r"'([\w./]+)' file not found")
 LAYER, RUNTIME, PORT, CPP = "the compiler layer", "the runtime's Windows list", "C, the compiler's own headers", "C++, as a game file"
+PORT_LINK_ORDER = (RUNTIME, LAYER, PORT, CPP)
 
 
 class WindowsFiles:
@@ -255,8 +256,11 @@ class WindowsFiles:
 
     def compile_port(self):
         self.port = []
+        jobs = self.port_jobs()
+        # A retry with stand-in headers changes the description but keeps the original link order.
+        rank = {file: PORT_LINK_ORDER.index(kind) for file, _, _, kind in jobs}
         for file, obj, how, errors in kept_or_built(
-                self.port_jobs(), self.keep_port_file, self.compile_port_file, self.args.jobs,
+                jobs, self.keep_port_file, self.compile_port_file, self.args.jobs,
                 None, lambda job: file_size(job[0])):
             log = obj.with_suffix(".log")
             if errors is None:
@@ -270,9 +274,13 @@ class WindowsFiles:
             self.failed[file] = "%s:%d" % (at, line) if at else "", words or "?"
             self.not_built[file] = "needs <%s>" % header.group(1) if header else "does not compile: %s" % (words or "?")[:160]
             log.write_text(errors)
-        order = ("the runtime", "the compiler", "C, ", "C++")
-        self.port.sort(key=lambda p: (next(i for i, start in enumerate(order) if self.how[p[0]].startswith(start)), p[1].name))
+        self.port.sort(key=lambda p: (rank[p[0]], p[1].name))
         self.list_port_files()
+
+    def start_sources(self):
+        """Yield the startup entry point and each library's source in compile order."""
+        for key, name in [("start", self.runtime.WINDOWS_START)] + sorted(self.runtime.WINDOWS_START_LIBRARY.items()):
+            yield key, name if name.startswith("port/") else "port/runtime/" + name
 
     def list_port_files(self):
         """windows/port-files.tsv, and this link's rows of port-left-out.tsv."""
@@ -291,8 +299,7 @@ class WindowsFiles:
                                  from_root(self.port_object(file).with_suffix(".log"))))
             else:
                 left_out.append(("windows", file, why, "no", "", "", ""))
-        start = [name if name.startswith("port/") else "port/runtime/" + name
-                 for name in [self.runtime.WINDOWS_START] + list(self.runtime.WINDOWS_START_LIBRARY.values())]
+        start = {file for _, file in self.start_sources()}
         left_out.extend(("windows", file, why, "no", "", "", "") for file, why in port_files_by_rule(start))
 
     def refuse_without(self):
@@ -325,8 +332,8 @@ class WindowsFiles:
             version.write_bytes(version_resource.version_info(names[-1], "halo2-port.exe"))
             details = ['-DPORT_VERSION_FILE="%s"' % version.as_posix()]
         self.start = {}
-        for key, name in [("start", self.runtime.WINDOWS_START)] + sorted(self.runtime.WINDOWS_START_LIBRARY.items()):
-            file, obj = name if name.startswith("port/") else "port/runtime/" + name, self.out / ("start_%s.obj" % key)
+        for key, file in self.start_sources():
+            obj = self.out / ("start_%s.obj" % key)
             if self.run(self.c_commands["runtime"] + (details if key == "start" else []) + self.source_words(file) +
                         ["-o", str(obj)]).returncode:
                 raise NotMade("the start-up's %s does not compile (windows/link.log)" % file)

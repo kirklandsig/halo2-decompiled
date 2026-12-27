@@ -166,7 +166,7 @@ void port_vulkan_end(void)
 """
 
 
-TimeEnd = collections.namedtuple("TimeEnd", "at_limit signal status killed ready later destructor line")
+TimeEnd = collections.namedtuple("TimeEnd", "status_before_signal signal status_after_signal killed ready later destructor line")
 
 
 def time_end(link, run):
@@ -190,7 +190,7 @@ def check_time_end(case, link, out):
     images = dict((name, case.linked(folder / (name + ".elf"), objects + more)) for name, more in (
         ("end", [limit]), ("graphics", [limit, graphics]), ("control", [])))
     ends = TimeEnd(None, link.TIME_SIGNAL, link.TIME_STATUS, False, True, True, False, True)
-    stops = ends._replace(status=link.STOP_EXIT, later=False, line=False)
+    stops = ends._replace(status_after_signal=link.STOP_EXIT, later=False, line=False)
     runs, faults = {}, []
     for what, name, env, want, order in (
             ("spinning", "end", {}, ends, ["later ran"]), ("waiting", "end", {"PORT_TEST_TIME_WAIT": "1"}, ends, ["later ran"]),

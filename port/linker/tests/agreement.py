@@ -607,6 +607,9 @@ def check_work_list(link):
     Check that optional_line names only rows marked OPTIONAL_WHERE and returns None when none have that mark."""
     def row(name, count, weak="", by=link.NAMED_BY_GAME, group="platform"):
         return link.Missing(group, name, name, ["src/made_up.cpp"] * count, "", weak, by)
+    owners = ("game", "third:havok", "third:havok:math", "", "games", "third:other")
+    if [owner for owner in owners if link.game_owner(owner)] != list(owners[:3]):
+        return failed("worklist: wrong owners for game definitions")
     rows = [row("two", 2), row("asked", 9, "weak", link.NAMED_BY_PORT), row("host", 9, group="runtime"), row("nine", 9),
             row("game", 1, "weak"), row("both", 1, "weak", link.NAMED_BY_BOTH), row("port", 3, "", link.NAMED_BY_PORT)]
     got = [r.name for r in link.platform_work(rows)]
@@ -668,8 +671,8 @@ def check_compare_sections(link, out):
 
 def check_definition_sites(link, out):
     """Prefer the source's definition over a header and never borrow an unrelated unqualified definition."""
-    header = SimpleNamespace(file="a.h", line=2, type="")
-    own = SimpleNamespace(file="a.cpp", line=8, type="int")
+    header = link.Def("a.h", 2, "variable", "header", "")
+    own = link.Def("a.cpp", 8, "variable", "external", "int")
     index = SimpleNamespace(defs={"f": [header, own], "A::f": [header]})
     step = small_link(out, [("a.o", "a.cpp")], index=index, plain={})
     got = [link.defined_at(step, name, "a.o") for name in ("f", "A::f", "B::f")]
@@ -751,20 +754,47 @@ def check_inline_attempts(link, out):
 
 def check_type_differences(link, out):
     """The report lists a global type conflict before a function return type conflict and omits matching uses."""
-    rows = []
+    def save(name, columns, data):
+        header.extend(columns)
+        rows.extend(data)
+    header, rows = [], []
     made = SimpleNamespace(out=out, microsoft=True, index=link.SourceIndex(), file_of=str,
-                           tell=lambda *args: None, list=lambda name, columns, data: rows.extend(data),
+                           tell=lambda *args: None, list=save,
                            tables={"a": [("?x@@3A", "D", 4), ("?f@@A", "T", 0)],
                                    "b": [("?x@@3B", "U", 0), ("?f@@B", "U", 0)]},
                            plain={"?x@@3A": "int x", "?x@@3B": "float x",
                                   "?f@@A": "int __cdecl f(void)", "?f@@B": "float __cdecl f(void)"})
+    made.tables["a"].extend([("?missing", "T", 0), ("?generated", "T", 0)])
+    made.plain["?generated"] = "double __cdecl `generated'::f(void)"
     link.list_type_clashes(made)
+    if header[-1:] != ["source files"] or [r[-1] for r in rows] != ["a", "b", "b", "a"]:
+        return failed("type differences: source column %s in %s" % (header, rows))
     if [r[:2] for r in rows] != [("x", "type")] * 2 + [("f(void)", "function: return type or convention")] * 2:
         return failed("type differences: %s" % rows)
     made.plain["?x@@3B"], made.plain["?f@@B"] = "int x", "int __cdecl f(void)"
     rows.clear()
     link.list_type_clashes(made)
     return verdict("type differences", [str(row) for row in rows], "conflicting global and function types only")
+
+
+def check_function_sites(link):
+    """Prefer a qualified definition, then the plain name, then a local declaration, then a header definition."""
+    index = link.SourceIndex()
+    index.scan_file("a.h", "inline void A::f() {}")
+    index.scan_file("a.cpp", "void f();\nvoid B::f() {}\nvoid A::f() {}")
+    index.scan_file("b.cpp", "void f();")
+    index.defs["D::f"].append(link.Def("b.cpp", 0, "function", "external", "D::f"))
+    for name, source, what, site in (("A::f", "a.cpp", "definition", "a.cpp:3"),
+                                     ("C::f", "a.cpp", "definition", "a.cpp:2"),
+                                     ("A::f", "b.cpp", "definition", "b.cpp:1"),
+                                     ("D::f", "b.cpp", "definition", "b.cpp:1"),
+                                     ("A::f", "c.cpp", "definition", "a.h:1"),
+                                     ("A::f", "c.cpp", "declaration", "c.cpp:0"),
+                                     ("f", "b.cpp", "declaration", "b.cpp:1")):
+        got = link.function_site(index, name, source, what)
+        if got != site:
+            return failed("function sites: %s in %s gave %s, expected %s" % (name, source, got, site))
+    return passed("function sites: scoped and plain definitions, declarations and headers")
 
 
 def check_report_limits(link, out):

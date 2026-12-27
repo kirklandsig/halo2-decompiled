@@ -66,7 +66,7 @@ def load_functions_csv():
 
 
 def game_owner(owner):
-    return owner in ("game",) or owner.startswith("third:havok")
+    return owner == "game" or owner.startswith("third:havok")
 
 
 class Grouping:
@@ -117,7 +117,7 @@ class Grouping:
             return [d for key, defs in index.defs.items() if key.startswith(cls + "::")
                     for d in defs if d.kind == "function" and d.linkage == "external"]
         defs = index.defs.get(qualified, []) if "::" in qualified else \
-            [d for d in index.defs.get(ident, []) if d.kind != "function" or d.type == ident]
+            [d for d in index.defs.get(ident, []) if d.kind != "function" or d.type_or_qualified_name == ident]
         defs = [d for d in defs if d.file.startswith("src/")]
         found = [d for d in defs if d.linkage in ("external", "weak")]
         # a const global reads as its file's own, but a header's extern declaration of it makes it external

@@ -237,7 +237,7 @@ def wanted_functions(link, tables):
         qualified, _, cls = name_parts(words, name)
         if split_signature(words) is None or "`" in words or cls:
             continue                            # data, or a name of the compiler's own making
-        defs = [d for d in link.index.defs.get(qualified, []) if d.kind == "function" and d.type == qualified and
+        defs = [d for d in link.index.defs.get(qualified, []) if d.kind == "function" and d.type_or_qualified_name == qualified and
                 d.file in built and d.file.startswith("src/") and d.file.endswith(".cpp") and
                 link.index.branch_at(d.file, d.line) not in (GAME_BUILD_ONLY, "never")]
         if not defs:

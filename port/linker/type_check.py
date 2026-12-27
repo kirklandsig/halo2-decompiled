@@ -56,8 +56,8 @@ def function_clashes(link):
     named = collections.defaultdict(lambda: collections.defaultdict(dict))
     for obj, symbols in link.tables.items():
         for mangled, kind, size in symbols:
-            plain = link.plain.get(mangled, "`")
-            if not mangled.startswith("?") or MS_DATA_RE.match(mangled) or "`" in plain:
+            plain = link.plain.get(mangled)
+            if not mangled.startswith("?") or MS_DATA_RE.match(mangled) or plain is None or "`" in plain:
                 continue
             what = "inline definition" if kind in WEAK_TYPES else "definition" if kind in STRONG_TYPES else \
                 "declaration" if kind in UNDEF_TYPES else None
@@ -67,7 +67,8 @@ def function_clashes(link):
     clashes = []
     for key, forms in sorted(named.items()):
         if len(forms) > 1:
-            uses = [Use(plain, None, function_site(link.index, re.sub(r"\(.*$", "", key), source, what), what, source)
+            name = key.partition("(")[0]
+            uses = [Use(plain, None, function_site(link.index, name, source, what), what, source)
                     for plain, sources in sorted(forms.items()) for source, what in sorted(sources.items())]
             convention_only = len(set(re.sub(r"__\w+call ", "", plain) for plain in forms)) == 1
             clashes.append((key, "function: " + ("convention" if convention_only else "return type or convention"), uses))
@@ -78,9 +79,11 @@ def function_site(index, name, source, what):
     """Find the function's file and line, preferring a definition in the source over a declaration there.
     For a definition, also try headers. Line 0 means the search found no location."""
     ident = name.split("::")[-1]
-    line = next((d.line for d in index.defs.get(name, []) + index.defs.get(ident, [])
-                 if d.file == source and d.kind == "function"), 0) or \
-        next((l for file, l, _ in index.decls.get(ident, ()) if file == source), 0)
+    names = (name,) if name == ident else (name, ident)
+    line = next((d.line for key in names for d in index.defs.get(key, ())
+                 if d.file == source and d.kind == "function"), 0)
+    if not line:
+        line = next((line for file, line, _ in index.decls.get(ident, ()) if file == source), 0)
     if not line and what != "declaration":
         for d in index.defs.get(name, []):
             if d.file.endswith(".h"):
@@ -110,7 +113,7 @@ def list_type_clashes(link):
         rows += [(name, what, *place,
                   ", ".join(sorted(sources)[:4]) + (" (+%d)" % (len(sources) - 4) if len(sources) > 4 else ""))
                  for place, sources in places.items()]
-    link.list(path.name, ("symbol", "kind", "type", "defines", "site", "objects"), rows)
+    link.list(path.name, ("symbol", "kind", "type", "defines", "site", "source files"), rows)
     kinds = collections.Counter(what for _, what, _ in clashes)
     link.tell("types", "type check: %d globals named in the objects; %d globals and functions the objects disagree on (%s)" % (
         len(used), len(clashes), ", ".join("%s %d" % kv for kv in kinds.items()) or "none"))

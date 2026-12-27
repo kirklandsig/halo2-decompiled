@@ -234,7 +234,8 @@ const char port_test_mark = 1;
 
 def check_replaced(link, compile_cmd, out, drv, asm, ms_names):
     """A port file that takes the place of a game's function with a decorated name (port_replacements, rename_objects,
-    replaced_in_image). With the mark, each tool weakens the game's definition and the port's wins in either order.
+    replaced_in_image). Both links use the same marked port object. When the tool weakens the game's definition,
+    the port's wins in either order.
     Without weakening, the first object wins. The replacement count must agree with the running program."""
     if not ms_names:
         return passed("replaced: no part of a link with Linux names")
@@ -311,7 +312,8 @@ class RuntimeCalls:
         self.defined = sorted(n[len(prefix):] for n, t, _ in self.tables[rel(self.port)]
                               if t in link.STRONG_TYPES and n.startswith(prefix))
         asked = set(n for n, t, _ in self.tables[rel(self.game)] if t in link.UNDEF_TYPES)
-        self.tested, self.absent = ([n for n in self.defined if (n in asked) == there] for there in (True, False))
+        self.tested = [name for name in self.defined if name in asked]
+        self.absent = [name for name in self.defined if name not in asked]
 
     def plan(self):
         """(the port file that answers each name by link.py's plan, or "" for the host, the renames it asks for)"""
@@ -369,7 +371,7 @@ def check_runtime_answers():
                    "failed, unbalanced and absent calls reported in order")
 
 
-def check_runtime(case, link, compiler, ms_names):
+def check_runtime(case, compiler, ms_names):
     """The game's C runtime calls (game_runtime_plan): linked by the plan, each call tested reaches port/link's
     definition, gives the meaning the game relies on, and leaves the stack pointer as it was; the calls the game seldom
     or never reaches give the host library's own answers."""
@@ -458,3 +460,22 @@ def check_bridge_forms(link, out, compiler):
     if not bridge.made or ("entry", "T", 5) not in link.read_symbols(ROOT / bridge.made["object"]):
         return failed("bridge forms: missing jump")
     return passed("bridge forms: implicit object, zero arguments, decorated calls, scoped data and assembled jump")
+
+
+def check_compile_failure(case, link, out):
+    """Keep each test helper's source name, line break and diagnostic length on a compiler failure."""
+    folder = fresh(out / "compile-failure")
+    file = folder / "broken.c"
+    error = "x" * 2100
+    with link.replaced(run=lambda command: argparse.Namespace(returncode=1, stderr=error)):
+        for compile_one, expected in (
+                (lambda: built_files(link, folder, [("broken.c", "", ["cc"])]), "broken.c does not compile: " + error[-500:]),
+                (lambda: case.built(["cc"], folder / "broken.o", file), rel(file) + " does not compile:\n" + error[-2000:])):
+            try:
+                compile_one()
+            except SystemExit as exc:
+                if str(exc) != expected:
+                    return failed("compile failure: wrong diagnostic for " + expected.split()[0])
+            else:
+                return failed("compile failure: accepted " + expected.split()[0])
+    return passed("compile failure: both diagnostic formats and lengths")

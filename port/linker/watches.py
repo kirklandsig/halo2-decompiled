@@ -134,32 +134,30 @@ def watch_names(expr):
     return got
 
 
-def watch_place(expr, addrs):
-    """An expression with each name replaced by its address, or None when the program lacks one."""
+def map_watch(expr, address_of):
+    """Apply address_of to each global, including those used as indexes."""
     name, steps = expr
-    if name not in addrs:
-        return None
+    address = address_of(name)
     placed = []
     for step in steps:
         if step[0] == "index" and step[1][0] == "expression":
-            inner = watch_place(step[1][1], addrs)
-            if inner is None:
-                return None
+            inner = map_watch(step[1][1], address_of)
             step = ("index", ("expression", inner), step[2], step[3])
         placed.append(step)
-    return addrs[name], placed
+    return address, placed
+
+
+def watch_place(expr, addrs):
+    """An expression with each name replaced by its address, or None when the program lacks one."""
+    try:
+        return map_watch(expr, addrs.__getitem__)
+    except KeyError:
+        return None
 
 
 def watch_moved(addr, steps, delta):
     """Shift every global address by delta, including those in nested indexes, to match where Wine loads the image."""
-    moved = []
-    for step in steps:
-        if step[0] == "index" and step[1][0] == "expression":
-            inner_addr, inner_steps = step[1][1]
-            inner = watch_moved(inner_addr, inner_steps, delta)
-            step = ("index", ("expression", inner), step[2], step[3])
-        moved.append(step)
-    return (addr + delta) & 0xffffffff, moved
+    return map_watch((addr, steps), lambda address: (address + delta) & 0xffffffff)
 
 
 def image_names(image, want=None):
@@ -407,7 +405,7 @@ class WatchList(object):
                             continue                    # said when it first came
                         f.write("%s\t%s\t%s\n" % ("" if seconds is None else "%.2f" % seconds, spec,
                                                  "no: " + why[spec] if spec in why else "from the next sample"))
-            return dict((b, why[b]) for b in bad)
+            return why
 
     def look_for_watches(self, seconds):
         """--watch-file, looked at as a sample is due and before it is taken: its new lines' watches are in that sample."""

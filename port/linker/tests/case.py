@@ -102,16 +102,22 @@ def plain_c_command(link, folder):
     return link.folder_c_command(folder) or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
 
 
+def compile_test_object(link, command, obj, file, diagnostic, limit):
+    """Compile one test object or stop the check with the requested tail of the compiler's diagnostic."""
+    result = link.run(list(command) + ["-c", "-o", rel(obj), rel(file)])
+    if result.returncode:
+        raise SystemExit(diagnostic + result.stderr[-limit:])
+    return obj
+
+
 def built_files(link, folder, files):
     """Write and compile each (name, text, compile command) in folder. Return the linker's build records."""
     results = []
     for name, text, command in files:
         file = folder / name
         file.write_text(text)
-        q = link.run(list(command) + ["-c", "-o", rel(file.with_suffix(".o")), rel(file)])
-        if q.returncode:
-            raise SystemExit("%s does not compile: %s" % (name, q.stderr[-500:]))
-        results.append({"file": rel(file), "status": "built", "object": rel(file.with_suffix(".o"))})
+        obj = compile_test_object(link, command, file.with_suffix(".o"), file, "%s does not compile: " % name, 500)
+        results.append({"file": rel(file), "status": "built", "object": rel(obj)})
     return results
 
 
@@ -184,10 +190,7 @@ class Case:
 
     def built(self, command, obj, file):
         """obj, made of a file by a compiler's or an assembler's command; what the tool says of a file it refuses ends the check."""
-        p = self.link.run(list(command) + ["-c", "-o", rel(obj), rel(file)])
-        if p.returncode:
-            raise SystemExit("%s does not compile:\n%s" % (rel(file), p.stderr[-2000:]))
-        return obj
+        return compile_test_object(self.link, command, obj, file, "%s does not compile:\n" % rel(file), 2000)
 
     def compiled(self, folder, name, text, flags=()):
         """The object of a text, built as a game file's."""

@@ -17,7 +17,10 @@ def defined_at(link, name, obj):
     defs = index.defs.get(qualified, [])
     d = next((d for d in defs if d.file == source), None) or next(
         (d for d in defs if d.file.endswith(".h")), None)
-    return "%s:%d%s" % (d.file, d.line, " (%s)" % d.type if d.type else "") if d else source
+    if not d:
+        return source
+    detail = d.type_or_qualified_name
+    return "%s:%d%s" % (d.file, d.line, " (%s)" % detail if detail else "")
 
 
 Double = collections.namedtuple("Double", "name kind definitions same_size")

@@ -25,7 +25,8 @@ from .scripts import script_bodies
 from .streams import FileLines, say_data_line
 from .watches import watch_file_of
 from .windows_objects import (
-    WINDOWS_BASE, WINDOWS_GLOBAL_DEFAULT_SIZE, WINDOWS_PORT_OBJECTS, WindowsCode, windows_elf_name, windows_map
+    WINDOWS_BASE, WINDOWS_GLOBAL_DEFAULT_SIZE, WINDOWS_GLOBAL_MIN_SIZE, WINDOWS_PORT_OBJECTS, WindowsCode,
+    windows_elf_name, windows_map
 )
 from .windows_places import (
     WINDOWS_CRASH_RE, WINDOWS_FRAMES_RE, WINDOWS_PLACE_RE, WINDOWS_PLACES_FILE_SETTING, WINDOWS_STACK_WORDS_SETTING,
@@ -103,7 +104,7 @@ def missing_kinds(windows, library):
         else:
             is_global = row.mangled.startswith("?") and (MS_DATA_RE.match(row.mangled) or "(" not in row.name)
         if is_global:
-            variables.append((row.mangled, max(16, sizes.get(name) or WINDOWS_GLOBAL_DEFAULT_SIZE)))
+            variables.append((row.mangled, max(WINDOWS_GLOBAL_MIN_SIZE, sizes.get(name) or WINDOWS_GLOBAL_DEFAULT_SIZE)))
         else:
             functions.append((row.mangled, row.name, row.group))
     return functions, variables
@@ -292,14 +293,21 @@ class WindowsRun:
         still = "still running after" in self.both
         no_status = self.desktop is not None and self.whole_status is None
         kind = windows_end_kind(missing, crash, self.stopped_at is not None, no_status, self.status, still)
-        self.said = self.say_missing(missing) if missing else self.say_crash(crash) if crash else {
-            "interrupt": "interrupted (Ctrl+C) after %.0f s: %s" % (
-                self.stopped_at or 0, "the program ended with exit %s" % self.status if self.status is not None else
-                "the program had not ended %d s later (it got the interrupt too; nothing was stopped)" % WINDOWS_INTERRUPT_WAIT),
-            "no status": "no status after %.0f s: the batch on the desktop did not end (Wine's own standard error is in run.log); "
-                         "nothing was stopped" % self.took,
-            "time limit": "still going after %d s (the start-up ended it)" % self.seconds,
-            "exit": "ended with exit %s" % self.status}[kind]
+        if kind == "missing function":
+            self.said = self.say_missing(missing)
+        elif kind == "fault":
+            self.said = self.say_crash(crash)
+        elif kind == "interrupt":
+            ended = "the program ended with exit %s" % self.status if self.status is not None else \
+                "the program had not ended %d s later (it got the interrupt too; nothing was stopped)" % WINDOWS_INTERRUPT_WAIT
+            self.said = "interrupted (Ctrl+C) after %.0f s: %s" % (self.stopped_at, ended)
+        elif kind == "no status":
+            self.said = "no status after %.0f s: the batch on the desktop did not end (Wine's own standard error is in run.log); " \
+                        "nothing was stopped" % self.took
+        elif kind == "time limit":
+            self.said = "still going after %d s (the start-up ended it)" % self.seconds
+        else:
+            self.said = "ended with exit %s" % self.status
         self.started = "start-up done; calling main" in self.both
         self.row("status", str(self.status), self.said, "%.1f s" % self.took,
                  "" if self.started else "the start-up did not finish")
@@ -308,21 +316,23 @@ class WindowsRun:
             self.row("desktop", self.desktop, self.args.windows_desktop + ", no display driver", "no status written"
                      if self.whole_status is None else "the program's status 0x%08X" % self.whole_status)
 
+    def add_report(self, rows, summary):
+        """Append this part of the report and keep its summary if it has one."""
+        self.rows.extend(rows)
+        if summary:
+            self.notes.append(summary)
+
     def say_streams(self, cut):
         """What the streams say beside the end: the gamepad's steps, the game's data, the threads' places at the time limit
         or at a crash."""
         steps = RUNTIME_PAD_RE.findall(self.both)
         if steps:
             self.row("pad", "runtime", "%d lines; last: %s" % (len(steps), steps[-1]))
-        rows, words = data_words(self.both)
-        self.rows += rows
-        self.notes += [words] if words else []
+        self.add_report(*data_words(self.both))
         if cut:
             self.row("log", "cut", cut, "run.log")
             self.notes.append(cut)
-        rows, words = windows_thread_places(self.errors, self.code)
-        self.rows += rows
-        self.notes += [words] if words else []
+        self.add_report(*windows_thread_places(self.errors, self.code))
 
     def say_progress(self):
         unread = "; " + self.unread if self.unread else ""
@@ -351,8 +361,7 @@ class WindowsRun:
             obj = function[2] or ""             # (with no owner known every name counts)
             return not obj or obj.endswith(".obj") and ":" not in obj and not obj.startswith(WINDOWS_PORT_OBJECTS)
         words, rows = write_samples(self.out, self.sampler, self.sampler.where, game_code)
-        self.rows += rows
-        self.notes.append("samples: " + words)
+        self.add_report(rows, "samples: " + words)
         self.row("samples", "threads' places", self.requests.words(), "samples.tsv",
                  "%d lists in the run's standard error" % len(self.lists))
 
