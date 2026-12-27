@@ -4,10 +4,10 @@
 
 #include "../../../src/game_state_memory.cpp"
 #include "../network_limits/limits.h"
+#include "game_state_test.h"
 
-enum { ON_DISK = 0x07070707, IN_THE_GAME = 0x03030303, HALF = k_game_state_size / 2 };
+enum { ON_DISK = 0x07070707, HALF = k_game_state_size / 2, READS_BEYOND_TIMEOUT = 1000000000 };
 
-static dword game[k_game_state_size / sizeof(dword)];
 static s_arena_header on_disk;                  /* the header that the file holds */
 static dword readable;                          /* so many of the file's bytes can be read */
 static long bad_reads;                          /* so many reads bring another header first */
@@ -58,43 +58,30 @@ bool file_ref_open(s_file_location *, dword, dword *) { return true; }
 bool file_ref_close(s_file_location *) { return true; }
 bool file_ref_read(s_file_location *, dword size, void *buffer, bool) { return bytes_from_disk(buffer, size) == size; }
 
-/* The game as it runs before a load, with a disk that is well. */
+/* Start with a complete checkpoint that matches the running level. */
 static void begin(void)
 {
-	s_arena_header *header = (s_arena_header *)game;
-
-	for (dword i = 0; i < NUMBEROF(game); i++)
-		game[i] = IN_THE_GAME;
-	memset(header, 0, sizeof(*header));
-	strcpy(header->map_name, "scenarios\\a\\level");
-	header->base_address = (long)game;
-	on_disk = *header;
+	on_disk = *begin_level();
 	readable = k_game_state_size;
 	bad_reads = menus = loads = told = 0;
 	running.is_running = true;
 	main_globals.reset_map = false;
-	g_game_state_globals.base_address = (byte *)game;
-	g_game_state_globals.arena = header;
 	g_game_state_globals.has_selected_save = true;
-	g_game_state_globals.saved_headers[0] = *header;
+	g_game_state_globals.saved_headers[0] = on_disk;
 	g_game_state_cache.memory = (dword)game;
 	g_game_state_cache.size = k_game_state_size;
 	g_game_state_cache.slot_valid[0] = true;
 }
 
-/* Whether everything behind the header is this. */
-static bool all_is(dword value)
+static bool is_loaded(void)
 {
-	for (dword i = sizeof(s_arena_header) / sizeof(dword); i < NUMBEROF(game); i++)
-	{
-		if (game[i] != value)
-			return false;
-	}
-	return true;
+	return loads == 1 && menus == 0 && !main_globals.reset_map && body_is_filled_with(ON_DISK);
 }
 
-static bool is_loaded(void) { return loads == 1 && menus == 0 && !main_globals.reset_map && all_is(ON_DISK); }
-static bool goes_to_the_menu(void) { return loads == 0 && menus == 1 && told == 1 && !main_globals.reset_map && all_is(IN_THE_GAME); }
+static bool goes_to_the_menu(void)
+{
+	return loads == 0 && menus == 1 && told == 1 && !main_globals.reset_map && body_is_filled_with(IN_THE_GAME);
+}
 
 static void port_test(void)
 {
@@ -124,7 +111,8 @@ static void port_test(void)
 	limit_check(goes_to_the_menu(), "so does half a core file");
 
 	begin();
-	bad_reads = 1000000000;
+	/* Without GAME_BUILD the game retries until the header matches or the test times out. */
+	bad_reads = READS_BEYOND_TIMEOUT;
 	game_state_restore_selected_save(0);
 	limit_check(goes_to_the_menu(), "a checkpoint that no read brings leads to the menu");
 }

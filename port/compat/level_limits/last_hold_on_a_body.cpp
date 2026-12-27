@@ -4,12 +4,17 @@
 #include "../../../src/havok_world_step.cpp"
 #include "../network_limits/limits.h"
 
-/* A body that counts what happens to it. */
+/* Each step queues one body. Its record must outlive it so we can check the order of calls after destruction. */
+static struct
+{
+	void const *body;
+	bool awake, gone, invalid_call, updated;
+} step_result;
+
 class c_test_body : public c_havok_reference_counted
 {
 public:
-	bool gone, awake, asked_when_gone, updated;
-	virtual ~c_test_body() { gone = true; }
+	virtual ~c_test_body() { step_result.gone = true; }
 	void operator delete(void *) {}
 };
 
@@ -28,21 +33,25 @@ void __fastcall havok_recover_pending_islands() {}
 void __fastcall havok_trim_crowded_islands() {}
 void __fastcall havok_release_queued_entities(s_havok_entity_release_queue *) {}
 bool __fastcall havok_island_entity_iterator_next(s_havok_island_entity_iterator *) { return false; }
+
+/* Record a call on the wrong body or after the last hold was released. */
+static void check_body(void const *body)
+{
+	step_result.invalid_call |= body != step_result.body || step_result.gone;
+}
+
 hkBool hkRigidBody::body_is_simulating(void) const
 {
-	c_test_body *body = (c_test_body *)this;
 	hkBool result;
 
-	body->asked_when_gone |= body->gone;
-	result.m_bool = body->awake;
+	check_body(this);
+	result.m_bool = step_result.awake;
 	return result;
 }
 void __fastcall havok_entity_request_late_update(hkEntity const *entity)
 {
-	c_test_body *body = (c_test_body *)entity;
-
-	body->asked_when_gone |= body->gone;
-	body->updated = true;
+	check_body(entity);
+	step_result.updated = true;
 }
 
 /* Ends a step in which the body falls asleep. Returns true if the game makes no call on the body after
@@ -54,19 +63,19 @@ static bool step_asks(c_test_body *body, short holds, bool awake)
 
 	bodies[0] = body;
 	body->reference_count = holds;
-	body->awake = awake;
+	step_result = { body, awake, false, false, false };
 	queue.retained_entities = bodies;
 	queue.retained_entity_count = 1;
 	queue.last_released_index = NONE;
 	havok_world_step();
-	return !body->asked_when_gone && body->updated == !awake && body->gone == (holds == 1);
+	return !step_result.invalid_call && step_result.updated == !awake && step_result.gone == (holds == 1);
 }
 
 static void port_test(void)
 {
 	static s_game_time_globals time;
 	static s_havok_world_islands world;
-	static long room[4][8];
+	alignas(c_test_body) static byte room[4][sizeof(c_test_body)];
 
 	time.seconds_per_tick = 1.0f / 30.0f;
 	g_game_time_globals = &time;

@@ -4,7 +4,7 @@
 #include "../../../src/havok_component_model_bodies.cpp"
 #include "../network_limits/limits.h"
 
-enum { PLACES = 32, NODES = 80, BODIES = 80 };
+enum { PLACES = k_maximum_assembled_bodies, NODES = 80, BODIES = 80 };
 
 s_record_pool *g_object_headers;
 static s_havok_model_body_tables model;
@@ -70,10 +70,10 @@ static long bodies_of(long body_count, bool first_without_node)
 static void port_test(void)
 {
 	static s_record_pool objects;
-	static byte header[12];
+	static s_object_header_datum header;
 
 	component = (s_havok_component *)memory_before_a_wall(sizeof(s_havok_component));
-	objects.data = header;
+	objects.data = (byte *)&header;
 	g_object_headers = &objects;
 	model.rigid_bodies = definitions;
 	model.node_count = NODES;
@@ -83,10 +83,11 @@ static void port_test(void)
 	limit_check(bodies_of(PLACES, false) == PLACES && notes == 0, "32 of them");
 	limit_check(bodies_of(PLACES, true) == PLACES && notes == 0, "also if the first has no node");
 	limit_check(bodies_of(PLACES + 1, false) == PLACES && notes == 1, "the 33rd is left out, and the game says so");
-	limit_check(bodies_of(64, true) == PLACES && notes == 1, "of 64 the first 32 stay");
+	limit_check(bodies_of(k_maximum_model_rigid_bodies, true) == PLACES && notes == 1, "of 64 the first 32 stay");
 	limit_check(component->flags == k_havok_component_uses_physics_model_flag, "the object has its physics model");
-	limit_check(bodies_of(65, true) == 0 && notes == 1, "one with 65 gets none, and the game says so");
+	limit_check(bodies_of(k_maximum_model_rigid_bodies + 1, true) == 0 && notes == 1,
+		"one with 65 gets none, and the game says so");
 	limit_check(component->flags == 0, "it is as an object without a physics model");
-	model.node_count = 257;
+	model.node_count = k_maximum_physics_model_nodes + 1;
 	limit_check(bodies_of(1, false) == 0 && notes == 1, "so is one with 257 nodes");
 }

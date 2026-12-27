@@ -30,7 +30,8 @@ void water_update_transform(s_water_plane_view const *state);
    Converts the horizontal field of view of a 4:3 picture to a vertical field of view. */
 static void look_through(long window, long windows, double degrees)
 {
-	long layout = windows == 1 ? 0 : render_is_widescreen() ? 2 : 1;
+	long layout = windows == 1 ? _split_screen_none :
+		render_is_widescreen() ? _split_screen_columns : _split_screen_rows;
 	s_view_grid_point grid, span, place;
 	split_screen_choose_grid(windows, layout, &grid);
 	split_screen_place_view(window, &grid, &span, windows, layout, &place);
@@ -71,7 +72,7 @@ static real sheet_reach(real own_reach)
 static void test_windows(bool wide, long windows, char const *what)
 {
 	static double const cameras[] = { 70.0, 35.0, 7.0 };       // on foot and through two scopes
-	bool reaches = true, is_kept = true;
+	bool reaches = true, keeps_console_width = true;
 
 	printf("%s\n", what);
 	g_video_widescreen_enabled = wide;
@@ -87,16 +88,17 @@ static void test_windows(bool wide, long windows, char const *what)
 				real on_the_console = sheet_reach(own_reach);
 				reaches &= reach >= edge;
 				if (windows == 1 || on_the_console >= edge)
-					is_kept &= reach == on_the_console;
+					keeps_console_width &= reach == on_the_console;
 			}
 	port_check(reaches, "the water reaches both edges of each window");
 	if (!wide)      /* (in the wide picture the port widens some of those too) */
-		port_check(is_kept, "where it did on the console, the sheet is as wide as there");
+		port_check(keeps_console_width, "where it did on the console, the sheet is as wide as there");
 }
 
 static void port_test(void)
 {
-	render_set_screen_bounds(1.0f, 48, 36);
+	long const horizontal_margin = 48, vertical_margin = 36;
+	render_set_screen_bounds(1.0f, horizontal_margin, vertical_margin);
 	test_windows(false, 1, "one player, 4:3");
 	test_windows(false, 2, "two players, 4:3");
 	test_windows(false, 3, "three players, 4:3");

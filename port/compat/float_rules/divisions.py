@@ -43,7 +43,7 @@ def by_variables(lines):
         if m.group(5).startswith("%"):
             found.setdefault((m.group(5), m.group(3)), []).append((i, m))
             continue
-        divisor = number(m.group(5), m.group(3))
+        divisor = number(m.group(5))
         if divisor is not None:
             try:
                 inverse = written(1.0 / divisor, m.group(3))
@@ -59,9 +59,12 @@ def written_out(function, divisor, first):
     one use and comes first. A divisor saved in a variable comes before the numerator instead. The console
     divides separately each time it sees the written-out expression."""
     f, (line, m) = function, first
-    by, own = f.defined.get(divisor), f.defined.get(m.group(4))
-    return f.steps.get(by, ("",))[0] == "binary" and f.steps.get(own, ("",))[0] == "binary" and own < by < line and \
-        f.block[own] == f.block[by] == f.block[line] and len(f.reads(own)) == 1
+    divisor_line = f.defined.get(divisor)
+    numerator_line = f.defined.get(m.group(4))
+    return (f.steps.get(divisor_line, ("",))[0] == "binary" and f.steps.get(numerator_line, ("",))[0] == "binary"
+            and numerator_line < divisor_line < line
+            and f.block[numerator_line] == f.block[divisor_line] == f.block[line]
+            and len(f.reads(numerator_line)) == 1)
 
 
 class Quotients:
@@ -84,7 +87,7 @@ class Quotients:
         over, block = self.over, self.f.block
         heads = []               # (line, block, name) of the divisions of 1 that others can use
         for i, m in those:
-            alone = number(m.group(4), kind) == 1.0
+            alone = number(m.group(4)) == 1.0
             head = next((h for h in heads if h[0] < i and h[1] in over[block[i]]), None)
             if head is None:
                 if not any(k > i and block[i] in over[block[k]] for k, _ in those):

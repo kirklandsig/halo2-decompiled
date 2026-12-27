@@ -4,7 +4,6 @@ clang combines returns, folds branches or changes the arithmetic that feeds a sq
 Start with rewrite in unrounded.py for the order of the changes. It calls named here first so that the pass can
 move instructions without having to renumber them."""
 
-import collections
 import re
 import struct
 
@@ -63,15 +62,24 @@ def returns(lines):
     return lines
 
 
+def index_names(lines):
+    """List each line mentioning a name once, including its definition and skipping the function header."""
+    uses = {}
+    for i, line in enumerate(lines[1:], 1):
+        for name in set(TOKEN.findall(line)):
+            uses.setdefault(name, []).append(i)
+    return uses
+
+
 def arms(lines):
     """The function with each step back in the arm of a branch that it stood in. Of `if (c) x *= y;` clang makes one step for both
     arms, x * (c ? y : 1); here it becomes a choice again, between x and x * y."""
-    uses = collections.Counter(name for line in lines[1:] for name in set(TOKEN.findall(line)))
+    uses = index_names(lines)
     folded = {}                                          # {the choice's name: (its line, the step's word, the number)}
     for line in lines:
         choice = CHOICE.match(line)
         kind = choice and ONE_ARM.get(re.match(r"%([a-z]*)", choice.group(1)).group(1))
-        if kind and kind[1] in choice.groups()[3:5] and uses[choice.group(1)] == 2:      # (its own line and the step)
+        if kind and kind[1] in choice.groups()[3:5] and len(uses[choice.group(1)]) == 2:  # definition and step
             folded[choice.group(1)] = (choice,) + kind
     out, gone = [], set()
     for line in lines:
@@ -105,10 +113,7 @@ def branches(lines):
     """The function with a new basic block where the source has a branch that clang has folded: behind a run of choices
     (select) between floats on the same condition, and behind a comparison of floats used for more than a branch alone (one part
     of a condition, or a truth that is kept). The console's processor makes no choice and no truth of floats without a branch."""
-    uses = {}
-    for i, line in enumerate(lines[1:], 1):
-        for name in set(TOKEN.findall(line)):
-            uses.setdefault(name, []).append(i)
+    uses = index_names(lines)
     out, label, moved = [], None, {}
     for i, line in enumerate(lines):
         m = LABEL.match(line)
@@ -139,16 +144,14 @@ def without_notes(line):
 def in_floats(lines):
     """The function with the arithmetic that serves a root in floats again: compat/math.h asks clang for doubles there, and
     so hides that the same sum or quotient stands elsewhere in the function too. How exact it is, held() decides."""
-    source, new, uses = {}, {}, {}
-    for i, line in enumerate(lines[1:], 1):
-        for name in set(TOKEN.findall(line)):
-            uses.setdefault(name, []).append(i)
+    source, new = {}, {}
+    uses = index_names(lines)
 
     def short(value):
         """the float whose double form a value is, or None"""
         if value.startswith("%"):
             return source.get(value)
-        n = number(value, "double")
+        n = number(value)
         try:
             return value if n is not None and struct.unpack("f", struct.pack("f", n))[0] == n else None
         except OverflowError:
@@ -190,11 +193,7 @@ def equal_results(lines, repeated, asked):
     from both in the same way is one value too. clang leaves both calls standing, since each may report an error of its own.
     repeated gets the results' names, asked those of the numbers that several calls asked for: they are variables, not a
     part of one root's expression."""
-    calls = {}
-    for i, line in enumerate(lines):
-        if MATHS.match(line):
-            calls.setdefault(without_notes(line), []).append(i)
-    if not calls:
+    if not any(MATHS.match(line) for line in lines):
         return lines
     f = Function(lines)
     over = dominators(f.block_count, f.predecessors())

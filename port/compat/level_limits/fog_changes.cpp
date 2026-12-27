@@ -4,7 +4,7 @@
 #include "../../../src/fog_ramp_blending.cpp"
 #include "../network_limits/limits.h"
 
-enum { PLACES = 40, ROOM = 24, FOGS = 5, LINKS = 200 };
+enum { PLACES = 40, ROOM = k_ramped_fog_entry_limit, FOGS = 5, LINKS = 200 };
 
 s_loaded_scenario *g_scenario;
 s_structure_bsp_tag *g_loaded_level_section;
@@ -24,9 +24,7 @@ static s_fog_cluster_distance near_places[PLACES];
 static s_fog_entry *changed;
 
 /* Returns the number of places that get a blended fog. The places share one fog with link_count links.
-   The game writes the blends to changed and records each blend's index in near_places.
-   Two half-strength links leave a quarter of the original fog. The first layer then starts at
-   0.25 * 0 + 0.75 * (16 + 32) / 2 = 18. */
+   The game writes the blends to changed and records each blend's index in near_places. */
 static long changes(long place_count, long link_count)
 {
 	fogs[0].ramp_link_count = link_count;
@@ -40,6 +38,9 @@ static long changes(long place_count, long link_count)
 
 static void port_test(void)
 {
+	/* Two half-strength links leave a quarter of the original fog. The rest is the average of fogs 1 and 2. */
+	real const two_link_start = 0.25f * 0.0f + 0.75f * (16.0f + 32.0f) / 2.0f;
+
 	for (long i = 0; i < FOGS; i++)
 		fogs[i].first_layer_start = (real)(16 * i);
 	for (long i = 0; i < LINKS; i++)
@@ -59,17 +60,19 @@ static void port_test(void)
 
 	limit_check(changes(1, 1) == 1 && changed[0].first_layer_start == 8.0f,
 		"a fog half turned into one other lies between them");
-	limit_check(changes(1, 2) == 1 && changed[0].first_layer_start == 18.0f, "with two others it lies between all three");
+	limit_check(changes(1, 2) == 1 && changed[0].first_layer_start == two_link_start,
+		"with two others it lies between all three");
 	limit_check(changes(ROOM, 2) == ROOM && near_places[ROOM - 1].ramped_entry_index == ROOM - 1,
 		"24 places have such a fog");
 	limit_check(told == 0, "nothing is said");
-	limit_check(changes(1, 3) == 1 && changed[0].first_layer_start == 18.0f, "a third other is left out");
+	limit_check(changes(1, 3) == 1 && changed[0].first_layer_start == two_link_start, "a third other is left out");
 	limit_check(told == 1, "that limit is told");
-	limit_check(changes(1, LINKS) == 1 && changed[0].first_layer_start == 18.0f, "so are many more");
+	limit_check(changes(1, LINKS) == 1 && changed[0].first_layer_start == two_link_start, "so are many more");
 	told = 0;
 	limit_check(changes(ROOM + 1, 2) == ROOM && near_places[ROOM].ramped_entry_index == NONE,
 		"a 25th place keeps its fog");
 	limit_check(told == 1, "that limit is told too");
+	/* The 40th place keeps its fog. */
 	limit_check(changes(PLACES, 2) == ROOM && near_places[PLACES - 1].ramped_entry_index == NONE,
 		"so do 40 places after the 24th");
 }

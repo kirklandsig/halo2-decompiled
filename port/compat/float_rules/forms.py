@@ -65,7 +65,7 @@ def plain(name):
     return name[1:].strip('"')
 
 
-def number(text, kind):
+def number(text):
     """The value of a constant in LLVM's text form, or None."""
     try:
         if text.startswith("0x"):

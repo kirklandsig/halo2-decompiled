@@ -7,8 +7,9 @@
 
 static void port_test(void)
 {
-	enum { wedge = 5 };
 	port_make_actor(NONE);
-	port_check(!actor_formation_can_fire(0, 1, wedge, NULL, NULL), "a follower waits for a target");
-	port_check(actor_formation_can_fire(0, 0, wedge, NULL, NULL), "the leader can still fire");
+	port_check(!actor_formation_can_fire(0, k_formation_first_follower, _formation_wedge, NULL, NULL),
+		"a follower waits for a target");
+	port_check(actor_formation_can_fire(0, k_formation_leader_place, _formation_wedge, NULL, NULL),
+		"the leader can still fire");
 }

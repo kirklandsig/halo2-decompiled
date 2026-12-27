@@ -154,11 +154,11 @@ class Beside:
         return kind == "binary" and float_order.READS_FIELD in m.group(3) and any(
             f.defined.get(x) in self.unit for x in f.operands(i))
 
-    def settle(self, i, ends):
+    def settle(self, i, ends_in_variable):
         """An expression that ends at line i: on the float unit or in SSE."""
         f = self.f
         lines, starts = self.expression(i)
-        if i in self.only or "fresh" in starts or not ends and "float unit" in starts and "sse" not in starts:
+        if i in self.only or "fresh" in starts or not ends_in_variable and "float unit" in starts and "sse" not in starts:
             self.on.update(lines)
             self.unit.update(lines - self.stored)
         else:
@@ -178,13 +178,13 @@ class Beside:
         for i in sorted(f.steps):
             kind = f.steps[i][0]
             if self.arithmetic(i) and not self.once(i):
-                self.settle(i, True)
+                self.settle(i, ends_in_variable=True)
             elif self.takes_from_the_unit(i):
                 # what stands there is worked out on the float unit in any case, but for a variable of SSE
                 operand = f.operands(i)[0]
                 d = f.defined.get(operand)
                 if kind == "widen" and operand in f.asked and d in f.steps and self.arithmetic(d) and "sse" in self.expression(d)[1]:
-                    self.settle(d, False)
+                    self.settle(d, ends_in_variable=False)
                     continue
                 lines = self.expression(i)[0] - {i}
                 self.on |= lines
@@ -193,7 +193,7 @@ class Beside:
             for x in f.operands(i) if not self.arithmetic(i) else ():
                 d = f.defined.get(x)
                 if d is not None and self.arithmetic(d) and self.once(d):
-                    self.settle(d, False)
+                    self.settle(d, ends_in_variable=False)
 
     def settle_other_ends(self):
         """the expressions that end in a store, a call or a vector"""
@@ -204,7 +204,7 @@ class Beside:
                 for x in set(TOKEN.findall(line)):
                     d = f.defined.get(x)
                     if d is not None and d in f.steps and self.arithmetic(d) and self.once(d):
-                        self.settle(d, bool(m) and m.group(2) in self.kept)
+                        self.settle(d, ends_in_variable=bool(m) and m.group(2) in self.kept)
 
     def starts_in_sse(self, i):
         """whether the expression that ends in the variable of line i starts from a value that SSE has worked out. A number that

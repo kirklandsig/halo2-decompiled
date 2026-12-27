@@ -3,9 +3,10 @@
 // @with src/quaternion_and_segment_math.cpp src/record_pool.cpp
 
 #include "../../../src/ai.cpp"
-#include "../network_limits/limits.h"
+#include "record_pool_test.h"
 
-enum { FRIENDS = k_maximum_friendly_fire_capsules, PLAYERS = 4, ACTORS = 1 + FRIENDS, UNITS = FRIENDS + PLAYERS };
+enum { FRIENDS = k_maximum_friendly_fire_capsules, PLAYERS = k_local_player_limit,
+	PROP_REFERENCE_OFFSET = 1000, ACTORS = 1 + FRIENDS, UNITS = FRIENDS + PLAYERS };
 
 s_record_pool *g_actors, *g_clumps, *g_object_headers, *g_player_records;
 s_current_game *g_current_game;
@@ -27,7 +28,7 @@ void __stdcall biped_get_collision_capsule(long object_index, point3f *center, r
 	*radius = 0.1f;
 }
 
-long __fastcall actor_resolve_object_prop(long object_index, long, bool) { return 1000 + object_index; }
+long __fastcall actor_resolve_object_prop(long object_index, long, bool) { return PROP_REFERENCE_OFFSET + object_index; }
 
 /* Returns the object number of the friend who blocks a shot to the north, or NONE if the shot is clear.
    The game gives a reference for a player but gives NONE for a member of the shooter's group.
@@ -42,14 +43,7 @@ static long hit_by_shot_at(real east, long friends, long excluded)
 	bool clear = ai_firing_line_is_clear(0, excluded, &origin, &direction, &blocker);
 	if (friends < FRIENDS)
 		actors[friends].next_index = friends + 1;
-	return clear ? NONE : blocker == NONE ? (long)east : blocker - 1000;
-}
-
-static s_record_pool *pool_of(void *records)
-{
-	s_record_pool *pool = (s_record_pool *)memory_before_a_wall(sizeof(s_record_pool));
-	pool->data = (byte *)records;
-	return pool;
+	return clear ? NONE : blocker == NONE ? (long)east : blocker - PROP_REFERENCE_OFFSET;
 }
 
 static void port_test(void)
@@ -80,7 +74,7 @@ static void port_test(void)
 	for (long i = 0; i < PLAYERS; i++)
 	{
 		players[i] = (s_player_datum *)(g_player_records->data +
-			(record_pool_allocate(g_player_records) & 0xffff) * sizeof(s_player_datum));
+			(record_pool_allocate(g_player_records) & k_record_pool_index_mask) * sizeof(s_player_datum));
 		players[i]->unit_index = i < 2 ? FRIENDS + i : NONE;
 	}
 

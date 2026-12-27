@@ -5,7 +5,8 @@
 #include "../../../src/breakable_surface_destruction.cpp"
 #include "../network_limits/limits.h"
 
-enum { HIT = 0, GLASS = 1, PIECES = k_structure_instance_limit, SURFACES = 256, LAST_PART = k_breakable_structure_count - 1 };
+enum { HIT = 0, GLASS = 1, PIECES = k_structure_instance_limit, UNBREAKABLE = 255,
+	SURFACES = UNBREAKABLE + 1, LAST_PART = k_breakable_structure_count - 1 };
 
 s_structure_bsp_tag *g_loaded_level_section;
 s_tag_instance *g_tag_instances;
@@ -68,7 +69,7 @@ static void port_test(void)
 	piece.bsp.surfaces = surfaces;
 	level.instance_definitions = &piece;
 	level.instances = pieces;
-	*(void **)&level.collision_materials = memory_before_a_wall(256);
+	level.collision_materials = (s_collision_material_entry *)memory_before_a_wall(sizeof(s_collision_material_entry));
 	g_loaded_level_section = &level;
 	g_tag_instances = tags;
 	g_random_seeds = &seeds;
@@ -76,7 +77,8 @@ static void port_test(void)
 
 	limit_check(broken_by(0, 3, 0) == 3 && broken_by(0, 3, 7) == 3, "a surface of a piece breaks");
 	limit_check(broken_by(LAST_PART, PIECES - 1, 7) == PIECES - 1, "so does the last one of the last piece");
-	limit_check(broken_by(0, 3, 255) == 3 + 31 && effects == 4, "a hit on one that cannot break goes on as it always did");
-	limit_check(broken_by(LAST_PART, PIECES - 1, 255) == NONE, "behind the last piece nothing is changed");
-	limit_check(breakable_surface_is_intact(PIECES - 1, 255) != 0, "what has no bit is whole");
+	limit_check(broken_by(0, 3, UNBREAKABLE) == 3 + 31 && effects == 4,
+		"a hit on one that cannot break goes on as it always did");
+	limit_check(broken_by(LAST_PART, PIECES - 1, UNBREAKABLE) == NONE, "behind the last piece nothing is changed");
+	limit_check(breakable_surface_is_intact(PIECES - 1, UNBREAKABLE) != 0, "what has no bit is whole");
 }

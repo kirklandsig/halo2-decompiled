@@ -27,7 +27,7 @@ def free_to_inline(text):
     taken in is so in the source, and stays so: other files call the copy that lies here."""
     freed = set(re.findall(r"^attributes #(\d+) =.*" + A_CALL, text, re.M))
     kept = set(re.findall(r"^define linkonce_odr [^\n]*? #(\d+) ", text, re.M)) - freed
-    other = {n: str(100000 + int(n)) for n in kept}      # a list of attributes that both kinds have is written twice
+    other = {n: str(INLINE_GROUP_OFFSET + int(n)) for n in kept}
 
     def group(m):
         number, words = m.group(1), m.group(2)
@@ -47,6 +47,9 @@ READING = ["-fno-discard-value-names", "-finline-hint-functions", "-fno-builtin-
 # what its optimiser is told ahead of the roundings: compile_rounded says why
 FIRST_RUN = ("-inline-threshold=1000", "-inlinehint-threshold=1000", "-unroll-full-max-count=0", "-unroll-threshold=0",
              "-unroll-allow-partial=false", "-unroll-runtime=false", "-disable-vector-combine")
+# A shared LLVM attribute group keeps its number on functions that must stay calls.
+# The copy that allows inlining gets a number in a separate range.
+INLINE_GROUP_OFFSET = 100000
 A_CALL = '"port-a-call"'         # what as_calls() marks a function with
 
 
