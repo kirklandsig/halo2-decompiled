@@ -644,7 +644,7 @@ PORT_W_INLINE void PORT_W(load_inputs)(struct port_pixel_plan const *plan,
 
 /* a span's colours from its inputs and its levels; POINT with DOTS: the
    draw has dot-product stages (port_wideN_dots) */
-PORT_W_INLINE void PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+PORT_W_INLINE int PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_pixel_state *state, wide_vec const *in, wide_vec const *lods, wide_vec const (*point)[3][4], int dots,
 	wide_vec *out)
 {
@@ -665,7 +665,7 @@ PORT_W_INLINE void PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band,
 		{
 			for (part = 0; part < 4; part++)
 				out[part] = port_w_splat(0.0f);
-			return;
+			return 1;
 		}
 	}
 	else
@@ -695,14 +695,15 @@ PORT_W_INLINE void PORT_W(shade_of)(struct port_pixel_plan *plan, unsigned band,
 	}
 	if (__builtin_expect(plan->kill != 0, 0))
 		out[3] = (wide_vec)((left_out & port_w_splati(PORT_PIXEL_LEFT_OUT)) | (~left_out & (wide_ivec)out[3]));
+	return 0;
 }
 
 /* a span's colors from its inputs (as port_wideN_span's) and its levels:
    its pixels may be of several triangles. Killed pixels have PORT_PIXEL_LEFT_OUT for alpha */
-void PORT_W(shade)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
+int PORT_W(shade)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
 	void const *inputs, void const *levels, void *colours)
 {
-	PORT_W(shade_of)(plan, band, lanes, state, (wide_vec const *)inputs, (wide_vec const *)levels, NULL, 0,
+	return PORT_W(shade_of)(plan, band, lanes, state, (wide_vec const *)inputs, (wide_vec const *)levels, NULL, 0,
 		(wide_vec *)colours);
 }
 
@@ -725,17 +726,18 @@ static __attribute__((noinline)) void PORT_W(span_dots)(struct port_pixel_plan *
    COLUMNS and ROWS: the pixels' places. PLANES: the triangle's when its
    levels are worked out at each pixel, else none. COLOURS: red, green,
    blue, alpha (PORT_PIXEL_LEFT_OUT for a killed pixel's alpha). */
-void PORT_W(span)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
+int PORT_W(span)(struct port_pixel_plan *plan, unsigned band, unsigned lanes, struct port_pixel_state *state,
 	struct port_lod_planes const *planes, int const *columns, int const *rows, void const *inputs, void *colours)
 {
 	wide_vec lods[PORT_PIXEL_LEVELS];
 	if (PORT_W(levels)(plan, state, planes, columns, rows, lods))
-		PORT_W(shade)(plan, band, lanes, state, inputs, lods, colours);
-	else if (plan->wide == PORT_WIDE_FED && PORT_W(levels_of)(plan, state, planes, columns, rows, lods))
+		return PORT_W(shade)(plan, band, lanes, state, inputs, lods, colours);
+	if (plan->wide == PORT_WIDE_FED && PORT_W(levels_of)(plan, state, planes, columns, rows, lods))
 		PORT_W(span_dots)(plan, band, lanes, state, planes, columns, rows, (wide_vec const *)inputs, lods,
 			(wide_vec *)colours);
 	else
 		PORT_W(alone)(plan, band, lanes, state, planes, columns, rows, (wide_vec const *)inputs, (wide_vec *)colours);
+	return 0;
 }
 
 #include "graphics_pixel_lanes_passes.h"
