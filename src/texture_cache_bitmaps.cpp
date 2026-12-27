@@ -146,6 +146,14 @@ CHECK_OFFSET(s_bitmap_data, level_addresses, 0x40);
 CHECK_OFFSET(s_bitmap_data, hardware_common, 0x5c);
 CHECK_OFFSET(s_bitmap_data, last_valid_frame, 0x70);
 
+// Unloading walks the block indices and clears the corresponding addresses
+// through the same pointer, to match the original's code. The level sizes lie between the two arrays.
+enum
+{
+	k_level_address_delta = (long)(offsetof(s_bitmap_data, level_addresses) -
+		offsetof(s_bitmap_data, block_indices)) / (long)sizeof(long)
+};
+
 enum
 {
 	k_texture_entry_is_lent_flag = 1,  /* the block holds no cached bitmap level */
@@ -590,7 +598,7 @@ void texture_cache_bitmap_unload(s_bitmap_data *bitmap)
 				g_texture_cache_physical_memory->block_delete(*block_index);
 				*block_index = NONE;
 			}
-			bitmap->level_addresses[s_bitmap_element::k_bitmap_level_count - count] = 0;
+			block_index[k_level_address_delta] = 0;
 			block_index++;
 		}
 		while (--count);
