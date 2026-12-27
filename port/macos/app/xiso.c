@@ -139,7 +139,7 @@ int main(int argc, char **argv)
         fail("usage: xiso IMAGE FOLDER");
     if (!(image = fopen(argv[1], "rb")))
         fail("cannot open the image");
-    for (unsigned i = 0; i < 4; i++) {
+    for (size_t i = 0; i < sizeof places / sizeof places[0]; i++) {
         if (fseeko(image, (off_t)(places[i] + VOLUME_SECTOR * SECTOR), SEEK_SET) != 0 ||
             fread(volume, 1, sizeof volume, image) != sizeof volume ||
             memcmp(volume, "MICROSOFT*XBOX*MEDIA", 20))

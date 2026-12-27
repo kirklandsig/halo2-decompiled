@@ -21,6 +21,15 @@ ALONE struct port_graphics_state port_graphics;
 ALONE struct port_target_counts port_target_counts;
 ALONE unsigned long port_memory_epoch = 1;
 
+/* (a test keeps no file in the folder of the port's data) */
+int port_root_folder(char *folder, size_t size);
+ALONE int port_root_folder(char *folder, size_t size)
+{
+	(void)folder;
+	(void)size;
+	return -1;
+}
+
 ALONE unsigned long port_visibility_serial(void)
 {
 	return 0;
@@ -49,7 +58,9 @@ ALONE int port_format_linear(DWORD format)
 	return 0;
 }
 
-/* a texture of one level */
+/* Describe the only level of a test texture. For face 0 and level 0,
+   fill in OUT and return 1. For any other face or level, return 0
+   and leave OUT unchanged. */
 ALONE int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
 {
 	DWORD const bits = (DWORD)port_format_bits((container->Format >> 8) & 0xff);

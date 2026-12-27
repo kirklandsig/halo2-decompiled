@@ -29,11 +29,15 @@ struct port_disc
 	long long bytes; /* of all files */
 };
 
-/* What a file is. PORT_DISC_IS: an image of a console's disc, and disc is
-   filled. PORT_DISC_NOT: something else that is no fault of an image's (the
-   game's executable, a map file); why says what it looks like.
-   PORT_DISC_BAD: an image nothing can be taken from; why says what is wrong
-   and what to do. With PORT_DISC_IS alone the disc has to be closed. */
+/* port_disc_open identifies the file and lists the game files in an image.
+   PORT_DISC_IS means disc holds the list. The caller must close the disc
+   only in this case.
+   PORT_DISC_NOT means the file looks like something else, such as the
+   game's executable or a map. The caller can try its folder. why says
+   what the file looks like.
+   PORT_DISC_BAD means the file cannot be read or used as a disc image.
+   This includes empty files, packed files and damaged images. why says
+   what is wrong and what to do. */
 enum port_disc_kind
 {
 	PORT_DISC_IS,
@@ -43,8 +47,11 @@ enum port_disc_kind
 enum port_disc_kind port_disc_open(struct port_disc *disc, const char *path, char *why, size_t size);
 void port_disc_close(struct port_disc *disc);
 
-/* Whether the image has every file, whole as far as their places, sizes and
-   headers say. Nothing is written. 0, or -1 and why. */
+/* Checks that the image has the executable, the font table, the menu map,
+   both shared maps and at least one more map. Checks that the listed files
+   fit in the image and that each map passes the header, length and end
+   checks. Nothing is written. Returns 0 on success or -1 with a reason
+   in why. */
 int port_disc_check(const struct port_disc *disc, char *why, size_t size);
 
 /* Copies the files into a folder, which is made. A map's contents are held

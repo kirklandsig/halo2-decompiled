@@ -1,6 +1,8 @@
 /* The qsort tests for msvc_runtime_test.cpp compare the port's sort with
    the game's own quicksort, including ties. They also check that every
-   entry survives and the bytes on either side stay intact. */
+   entry survives and the bytes on either side stay intact.
+   Start at test_sort for the list of tests. test_sort_against_game
+   shows how the two sorts get the same inputs and comparisons. */
 
 #include "../../src/array_sort.cpp" /* the game's own sort, against which the port's is held */
 
@@ -89,11 +91,14 @@ static bool __stdcall sort_goes_after(const void *a, const void *b, const void *
    touch */
 #define SORT_MOST 2000
 #define SORT_GUARD 16
+#define SORT_WIDE_GUARD 2  /* elements on each side */
+#define SORT_ODD_GUARD 8   /* bytes on each side */
+#define SORT_GUARD_BYTE 0x5a
 static sort_item sort_storage[SORT_GUARD + SORT_MOST + SORT_GUARD];
 static sort_item *const sort_array = sort_storage + SORT_GUARD;
 static sort_item sort_theirs[SORT_MOST];
-static sort_wide sort_wide_storage[2 + 600 + 2], sort_wide_theirs[600];
-static unsigned char sort_bytes[8 + 3 * 300 + 8];
+static sort_wide sort_wide_storage[SORT_WIDE_GUARD + 600 + SORT_WIDE_GUARD], sort_wide_theirs[600];
+static unsigned char sort_bytes[SORT_ODD_GUARD + 3 * 300 + SORT_ODD_GUARD];
 
 static void sort_fill(long count, long keys)
 {
@@ -233,30 +238,40 @@ static void test_sort_nothing(void)
 	CHECK(sort_calls == 0 && sort_array[0].order == 0 && sort_guards_whole(1));
 }
 
+/* Compare the two sorts byte for byte and check both guards around the port's array.
+   test_sort_against_game also resets the random comparator's seed between sorts. */
+static int sort_matches_game(void *array, void *reference, long count, size_t size, sort_compare compare, size_t guard_bytes)
+{
+	const size_t bytes = count * size;
+	const unsigned char *before = (const unsigned char *)array - guard_bytes;
+	const unsigned char *after = (const unsigned char *)array + bytes;
+	memcpy(reference, array, bytes);
+	array_quicksort(reference, count, size, sort_goes_after, (const void *)compare);
+	qsort(array, count, size, compare);
+	if (memcmp(reference, array, bytes))
+		return 0;
+	for (size_t i = 0; i < guard_bytes; i++)
+		if (before[i] != SORT_GUARD_BYTE || after[i] != SORT_GUARD_BYTE)
+			return 0;
+	return 1;
+}
+
 /* wide elements: whole ones move, to where the game's own sort has them */
 static void test_sort_wide(void)
 {
 	long right = 0, rounds = 200;
 	for (long round = 0; round < rounds; round++) {
 		long count = 100 + (long)(sort_random() % 501);
-		sort_wide *wide = sort_wide_storage + 2;
-		int ok;
-		memset(sort_wide_storage, 0x5a, sizeof(sort_wide_storage));
+		sort_wide *wide = sort_wide_storage + SORT_WIDE_GUARD;
+		memset(sort_wide_storage, SORT_GUARD_BYTE, sizeof(sort_wide_storage));
 		for (long i = 0; i < count; i++) {
 			wide[i].key = (long)(sort_random() % 7);
 			wide[i].order = i;
 			for (long k = 0; k < 8; k++)
 				wide[i].payload[k] = i * 31 + k;
 		}
-		memcpy(sort_wide_theirs, wide, count * sizeof(sort_wide));
-		array_quicksort(sort_wide_theirs, count, sizeof(sort_wide), sort_goes_after, (const void *)sort_by_key);
-		qsort(wide, count, sizeof(sort_wide), sort_by_key);
-		ok = !memcmp(sort_wide_theirs, wide, count * sizeof(sort_wide));
-		for (long i = 0; i < 2 * (long)sizeof(sort_wide); i++)
-			if (((unsigned char *)sort_wide_storage)[i] != 0x5a ||
-			    ((unsigned char *)(wide + count))[i] != 0x5a)
-				ok = 0;
-		right += ok;
+		right += sort_matches_game(wide, sort_wide_theirs, count, sizeof(sort_wide), sort_by_key,
+		                           SORT_WIDE_GUARD * sizeof(sort_wide));
 	}
 	CHECK(right == rounds);
 }
@@ -267,23 +282,15 @@ static void test_sort_odd_size(void)
 	long right = 0, rounds = 1000;
 	for (long round = 0; round < rounds; round++) {
 		long count = 2 + (long)(sort_random() % 299);
-		unsigned char *bytes = sort_bytes + 8;
+		unsigned char *bytes = sort_bytes + SORT_ODD_GUARD;
 		static unsigned char theirs[3 * 300];
-		int ok;
-		memset(sort_bytes, 0x5a, sizeof(sort_bytes));
+		memset(sort_bytes, SORT_GUARD_BYTE, sizeof(sort_bytes));
 		for (long i = 0; i < count; i++) {
 			bytes[i * 3] = (unsigned char)(sort_random() % 5);
 			bytes[i * 3 + 1] = (unsigned char)i;
 			bytes[i * 3 + 2] = (unsigned char)(i >> 8);
 		}
-		memcpy(theirs, bytes, count * 3);
-		array_quicksort(theirs, count, 3, sort_goes_after, (const void *)sort_by_first_byte);
-		qsort(bytes, count, 3, sort_by_first_byte);
-		ok = !memcmp(theirs, bytes, count * 3);
-		for (long i = 0; i < 8; i++)
-			if (sort_bytes[i] != 0x5a || bytes[count * 3 + i] != 0x5a)
-				ok = 0;
-		right += ok;
+		right += sort_matches_game(bytes, theirs, count, 3, sort_by_first_byte, SORT_ODD_GUARD);
 	}
 	CHECK(right == rounds);
 }

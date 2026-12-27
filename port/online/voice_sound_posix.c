@@ -1,9 +1,9 @@
 /* port: the sound headset's microphone and earpiece on a POSIX desktop
    (voice_sound.h, "the host's own sound"): two streams of the desktop's sound
    server. voice_sound.c has the headset itself, and voice_sound_windows.c does
-   the same for Windows. The connection to the server is the one of the game's
-   sound (port/sound/pulse_server.h): its library is loaded at run time, so the
-   port builds and runs without it. Host code. */
+   the same for Windows. Each device opens its own connection with the same
+   code as the game's sound output (port/sound/pulse_server.h). The port loads
+   the library at run time so it can build and run without it. Host code. */
 
 #if defined(PORT_ONLINE_NATIVE) && !defined(_WIN32)
 

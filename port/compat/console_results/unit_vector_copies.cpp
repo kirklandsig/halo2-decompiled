@@ -14,9 +14,6 @@ static real port_with_fallback(vector3f *v)
 	return vector3f_normalize_or_default(v, &fallback);
 }
 
-static real port_shared(vector3f *v) { return normalize3d(v); }
-static real port_inline(vector3f *v) { return normalize_inline(v); }
-
 static void port_test(void)
 {
 	/* Each row holds x, y, the expected length and the two normalized coordinates as float bits. */
@@ -34,8 +31,8 @@ static void port_test(void)
 	int wrong_normalizations = 0, wrong_magnitudes = 0;
 
 	port_normal(port_with_fallback, "a vector made unit length, or the fallback");
-	port_normal(port_shared, "the shared header's copy");
-	port_normal(port_inline, "the copy for files that expand it");
+	port_normal(normalize3d, "the shared header's copy");
+	port_normal(normalize_inline, "the copy for files that expand it");
 
 	for (int i = 0; i < (int)(sizeof(pairs) / sizeof(pairs[0])); i++)
 	{

@@ -1,4 +1,7 @@
-"""port/winplay/player/deck.py: the fight on board of an object that carries a volume's box, by the way file's "deck" lines.
+"""Fight aboard a moving object that carries a trigger volume, following the way file's "deck" lines.
+
+Start with Deck.deck_step(). It decides when the deck controls the player.
+Deck.deck_move() chooses what the player does on board.
 
 Its crew comes up to whoever stands at the right place, one at a time, so the unit goes to the "post" and fights from there.
 When nobody has come for a while it calls those below with a grenade or a shot down the slope ("call", "foot"), and goes down
@@ -9,8 +12,10 @@ object's own frame, which moves."""
 import math
 
 from winplay.geometry import angles, bearing, flat, from_node, off, off_line, to_node, volume_inside
+from winplay.player.aim import aim_offsets
 from winplay.player.common import (
     LEVEL_FIGHT_LEAST, LEVEL_SEARCH_READS, LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW)
+from winplay.player.doors import OBJECT_BIPED
 from winplay.player.pushes import reads_for
 
 CARRIERS_NEAR = 40.0            # an object that carries a volume's box counts for a planned way from this near, flat
@@ -97,7 +102,7 @@ class Deck:
         c, got = self.carrier, []
         low, high = c["lines"]["box"][:3], c["lines"]["box"][3:]
         for o in self.others:
-            if o["kind"] == 0 and not o["peace"] and o["body"] >= LEVEL_FIGHT_LEAST:
+            if o["kind"] == OBJECT_BIPED and not o["peace"] and o["body"] >= LEVEL_FIGHT_LEAST:
                 at = to_node(c["matrix"], o["at"])
                 if all(low[k] - 0.4 <= at[k] <= high[k] + 0.4 for k in range(3)):
                     got.append(at)
@@ -106,7 +111,10 @@ class Deck:
     # ---- on board and off again
 
     def deck_step(self, view, pad, now, second, r, tests):
-        """Whether the unit is on board, or coming down there, and this has it."""
+        """Decide whether the deck controls the player for this step.
+        Return True while the unit settles on landing or the deck handles the step.
+        Allow a brief absence from the deck before ending the visit.
+        Return False when ordinary play can continue, even if the unit is still on board."""
         u, c = r.get("unit centre"), self.carrier
         at = to_node(c["matrix"], u) if c is not None and u is not None else None
         inside = at is not None and self.vital is not None and all(
@@ -148,13 +156,16 @@ class Deck:
         if len(self.decks) < DECK_NOTES:
             self.decks.append(note)
         #   since, on at                when it came on board, and when it was last seen there
-        #   phase                       what it does: "post", "roof", "hide", or "down" to the lower floor
+        #   phase                       "post" walks to the post, "watch" waits there and "call" draws the crew up.
+        #                               "down" goes to the lower floor. "roof" and "hide" seek cover.
+        #                               "on the roof" rests at either kind of cover.
         #   walk                        the walk along a deck line, None at its end
         #   post at, fought, roofed     when it was last at its post, in a fight, and on the roof
         #   calls, called               the calls in a row that brought nobody, and when the last one was
         #   up, foot at, for wait       when it was sent up again for its shield, since when it stands on the lower floor, and
         #                               whether it went there for a wait
-        #   waits, released, side       whether a script waits for the volume there, whether that has passed, and the roof's side
+        #   waits, released, side       whether a script waits for the volume, whether ordinary play has control again,
+        #                               and which side the unit takes toward the roof
         #   throws, threw               the grenades thrown at one group, and when the last one was
         self.deck = {"since": second, "on at": second, "phase": "post", "note": note, "walk": None, "calls": 0,
                      "post at": NEVER, "fought": NEVER, "called": None, "released": False, "waits": True, "up": None,
@@ -411,14 +422,14 @@ class Deck:
             before = self.push
             self.turn_view(view, pad, now, second, r, point, "on board", "the %s" % name)
             return self.push is not before
-        p, (pitch, yaw) = r["point"], own
-        side = off(yaw, bearing(p, point))
-        up = math.degrees(math.atan2(point[2] - p[2], max(flat(p, point), 0.3))) - pitch
+        pitch, yaw = own
+        side, up = aim_offsets(r["point"], point, yaw, pitch)
         if max(abs(side), abs(up)) <= most:
             return False
-        v, long = rule.push(side, up, self.least_push(view))
+        v, push_seconds = rule.push(side, up, self.least_push(view))
         self.turns += 1
         self._push(view, pad, now, second, r, "aim", [
-            ("stick", ["right"] + ["%.3f" % x for x in self.look_stick(view, v)]), ("stick", ["right", "0", "0"], "+%.3f" % long)],
+            ("stick", ["right"] + ["%.3f" % x for x in self.look_stick(view, v)]),
+            ("stick", ["right", "0", "0"], "+%.3f" % push_seconds)],
             "the level: on board, the view to the %s (%.0f and %.0f degrees)" % (name, side, up), quick=True)
         return True

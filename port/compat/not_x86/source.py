@@ -7,7 +7,8 @@ The game's source holds some 130 blocks of x86 assembly, and it is kept as it wa
 processor refuses each block. So this program reads src/ and include/, puts C code in the place of each block
 (mostly calls of port/compat/x86_in_c.h, which x86_in_c_test.py holds against the blocks), and writes the files
 that changed to OUT. The compiler is told by OUT/overlay.yaml (clang's -ivfsoverlay) to read those in the place of the
-source's own: every #include finds them, and messages and __FILE__ name the source's file. Lines keep their numbers.
+source's own. Every #include finds them, and messages and __FILE__ name the original file.
+Assembly replacements keep the original line breaks.
 
 port/probe.py does this by itself for its ARM targets unless given --as-written.
 
@@ -116,6 +117,14 @@ VOLATILE = [
      r"if (((volatile dword *)\1)[\2] != XMEDIAPACKET_STATUS_PENDING)",
      "the look at whether a music decoder's packet is still waiting: the sound's thread sets each when its bytes are there"),
 ]
+
+# On ARM a copy constructor makes the caller pass the address of a copy.
+# The functions in other files expect the one-byte option itself.
+WORLD_OPTION_COPY = (
+    r"^\s*(\w+)\(\1 const &(\w+)\) : (\w+)\(\2\.\3\) \{\}$", "",
+    "the constructor for copies of the one-byte option of a physics world, which the functions that take it do not have",
+)
+
 KINDS = [
     ("src/havok_transform_shape_bounds.cpp", r"^(\tvirtual void \w+\(\w+ const \*\w+, )long( \w+, long \w+\) = 0;)$",
      r"\1float\2", "the bounds function of the shape under a placed one: its second argument, the tolerance, is a float in "
@@ -125,12 +134,8 @@ KINDS = [
     ("src/havok_tree_overlap.cpp", r"if \(\(\((\w+ \*)\)(\(\([^;\n]*->\w+\(\s*&(\w+), \w+, [^;\n]*\))\)->(\w+\(\)\))$",
      r"if (((\1)(\2, &\3))->\4", "the collision filter's answer: a small class, which the function writes where its first "
      "argument points, and which the source reads through the number the function returns"),
-    # a record of one byte by value: two files give its class a copying constructor, and the compiler then hands over the
-    # address of a copy. The files with the functions have none, and take the value itself
-    ("src/havok_world_creation.cpp", r"^\s*(\w+)\(\1 const &(\w+)\) : (\w+)\(\2\.\3\) \{\}$", "",
-     "the constructor for copies of the one-byte option of a physics world, which the functions that take it do not have"),
-    ("src/havok_world_object_dispatch.cpp", r"^\s*(\w+)\(\1 const &(\w+)\) : (\w+)\(\2\.\3\) \{\}$", "",
-     "the constructor for copies of the one-byte option of a physics world, which the functions that take it do not have"),
+    ("src/havok_world_creation.cpp", *WORLD_OPTION_COPY),
+    ("src/havok_world_object_dispatch.cpp", *WORLD_OPTION_COPY),
 ]
 
 SKIPPED = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*.*?\*/', re.S)
@@ -213,8 +218,8 @@ def with_names(call, names):
 
 
 def parameters(code, at):
-    """for the block at AT, if it begins the body of a function without a frame (naked), the place that says so and the
-    names of the function's parameters, otherwise None"""
+    """Return the span of __declspec(naked) and the function's parameter names.
+    Return None unless the block at AT starts the body of a function without its own stack frame."""
     m = re.search(r"(__declspec\(naked\))[^;{}()]*\(([^;{}()]*)\)\s*\{\s*$", code[:at])
     return m and (m.span(1), [re.findall(r"\w+", one)[-1] for one in m.group(2).split(",")])
 
@@ -224,8 +229,9 @@ class Unknown(Exception):
 
 
 def changed(name, text, places=None, used=None):
-    """the text of the source file NAME without assembly. places: a list that gets (file, line, function, call); used:
-    a set that gets the lines of CALLS that found a block"""
+    """Return the source file NAME with assembly, shared memory accesses and calling conventions adjusted.
+    Append (file, line, function, replacement) to places and add matched CALLS patterns to used.
+    Raise Unknown if a required passage fails to match exactly once or an assembly block has no replacement."""
     left, places, used = [], [] if places is None else places, set() if used is None else used
 
     def line_of(at):

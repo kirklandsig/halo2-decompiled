@@ -5,6 +5,11 @@
    random source. Host code. Built only with PORT_ONLINE_NATIVE, and empty on
    every other host.
 
+   Start with ws_start to see how the socket library becomes available.
+   Follow port_net_socket to see how the port opens and tracks a socket.
+   port_net_host_send_frame and port_net_host_read_frame handle datagrams.
+   port_net_host_wait checks which sockets are ready.
+
    The file imports nothing of the socket library (online_host.h says why).
    It loads the library at the first call, finds every call by its name and
    calls through pointers (dlopen and dlsym are the runtime's host layer's,
@@ -39,12 +44,15 @@
      which are no route here;
    - two programs may hold one port at once unless the first said that it
      wants it alone: the later one then gets the datagrams, or some of
-     them, and nothing says so. So a socket is bound for this program
-     alone, unless the game asked for the address to be shared: a second
-     copy with the same port base is told, as on a POSIX host;
+     them, and nothing says so. When choosing a port base, the port
+     requires exclusive use so a second copy can tell that the base is
+     taken, as on a POSIX host. For the game's own bind, the port asks
+     for exclusive use if it finds that sharing is off. The bind can
+     still proceed if Windows refuses that request.
    - a connection attempt that failed shows in a wait's third set and not
      in its write set, which is what the game wants (online_host_system.h);
-   - a wait on no socket at all is an error; here it is a pause;
+   - Windows rejects a wait with no sockets. The port pauses for the
+     requested time and rejects a wait with no time limit.
    - the interface list has no word for "running", and its first entry is
      often not the network the player means (online_host_system.h says how
      one is chosen). The broadcast address the list gives is all ones, so
@@ -314,7 +322,8 @@ union ws_address
 	unsigned int aligned;
 };
 
-/* the host's address for a plain one; 0 for a family it cannot take */
+/* Converts address to the host's format in host and returns its size
+   in bytes. Returns 0 for a null address or an unsupported family. */
 static int ws_to_host(const struct port_net_address *address, union ws_address *host)
 {
 	unsigned short family;
@@ -398,8 +407,8 @@ static int ws_place(port_ws_socket s, int add)
 	return free_place;
 }
 
-/* a new socket, which waits until it is told not to; 0 when there is no
-   place for it */
+/* Records a socket in the table and returns 1 if it has a place there.
+   Returns 0 if the table has no room. A new entry starts in blocking mode. */
 static int ws_remember(port_ws_socket s)
 {
 	int place;
@@ -488,7 +497,9 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 	return (int)s;
 }
 
-/* forgets whether the socket waits even if closing it fails */
+/* Closes the socket and returns 0 on success or -1 with the failure
+   recorded. Removes the socket's blocking mode from the table before
+   asking Windows to close it, even if the close fails. */
 int port_net_host_close(int s)
 {
 	if (!ws_ready())
@@ -845,8 +856,9 @@ static const unsigned char *ws_interface(const union ws_interface_list *list, in
 	return family == PORT_WS_IPV4 ? entry + 8 : NULL;
 }
 
-/* a datagram socket pointed at the other address, which sends nothing, is
-   given the one it would send from */
+/* Finds the local IPv4 address the host uses to reach to. Returns 0
+   with that address in from, or -1 on failure. Connecting a datagram
+   socket lets the host choose the address without sending anything. */
 int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 {
 	static const unsigned char far_port[2] = { 0, 9 };        /* any port does */
@@ -882,7 +894,7 @@ int port_net_host_cards(struct port_net_card *cards, int room)
 	{
 		unsigned int flags;
 		const unsigned char *own = ws_interface(&list, i, &flags);
-		if (!own || !(flags & WS_INTERFACE_UP) || (flags & WS_INTERFACE_LOOPBACK) || !(own[0] | own[1] | own[2] | own[3]))
+		if (!own || !(flags & WS_INTERFACE_UP) || (flags & WS_INTERFACE_LOOPBACK) || port_net_is_zero(own))
 			continue;
 		memcpy(cards[found].address, own, 4);
 		memcpy(cards[found].mask, own + 48, 4);

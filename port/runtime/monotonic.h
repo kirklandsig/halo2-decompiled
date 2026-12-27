@@ -1,6 +1,9 @@
-/* The steady clock for the runtime, the graphics and the sound outputs, in the
-   units they count in. The seconds are multiplied and the rest of a second is
-   divided on its own, so a 32-bit host can divide in 32 bits. */
+/* Provides a steady clock for the runtime, graphics and sound outputs,
+   and the host's wall clock for file timestamps. The wall clock keeps
+   running when the app pauses the game's clocks.
+   The steady clock gives time in the units each caller uses. It multiplies
+   whole seconds and divides the fraction of a second separately so a
+   32-bit host can divide in 32 bits. */
 #ifndef PORT_MONOTONIC_H
 #define PORT_MONOTONIC_H
 

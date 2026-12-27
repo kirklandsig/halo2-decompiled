@@ -20,7 +20,6 @@ pc_check_test.py is its test. It needs clang, the LLVM tools and Wine's
 
 import argparse
 import concurrent.futures
-import importlib.util
 import os
 import pathlib
 import re
@@ -28,10 +27,11 @@ import shutil
 import sys
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-import build_version
-
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "port/runtime"), str(ROOT / "port")]
+import build_version
+from linker.common import load_file
+
 OUT = ROOT / "build" / "port" / "pc-check"
 PROGRAM, REPORT, LIST = "check-pc.exe", "pc-check.txt", "by-hand.txt"
 # the program, what all its parts need, and the parts
@@ -58,10 +58,8 @@ saw after "Seen:", and send this file with pc-check.txt.
 
 
 def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, ROOT / path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    """Load a build tool by its path from the repository root."""
+    return load_file(ROOT / path, name)
 
 
 def by_hand_items():
@@ -114,6 +112,7 @@ class Builder:
     def import_libraries(self, objects):
         """an import library for the C library and each system library, with
         the argument bytes the objects' standard calls have"""
+        # Unlike windows_tests.call_sizes, accept imports beginning with a digit or underscore too.
         bytes_of = {}
         for obj in objects:
             for symbol in self.runtime.coff_symbols(str(obj), False):

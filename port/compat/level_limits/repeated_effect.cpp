@@ -14,7 +14,8 @@ static s_random_globals seeds;
 static s_effect_definition definition;
 static s_effect_event events[EVENTS];
 
-/* The event that comes after the last one of an effect that starts over. */
+/* Returns the index of the next event when the effect starts over.
+   If the game reaches its limit on skipped events, it returns EVENTS to end the effect. */
 static long follows(real first, real second, real third, dword seed)
 {
 	s_effect_datum effect;
@@ -31,7 +32,7 @@ static long follows(real first, real second, real third, dword seed)
 
 static void port_test(void)
 {
-	bool same = true, both = false;
+	bool same = true, chose_third_event = false;
 
 	limit_seconds(3);
 	definition.restart_event_index = NONE;
@@ -46,14 +47,15 @@ static void port_test(void)
 	limit_check(follows(2.0f, 0.0f, 2.0f, 1) == 1, "one that is always skipped is passed over");
 	for (dword seed = 1; seed < 200; seed++)
 	{
-		long found = follows(0.9f, 0.5f, 0.9f, seed), wanted = 0;
 		static real const chances[EVENTS] = { 0.9f, 0.5f, 0.9f };
+		long found = follows(chances[0], chances[1], chances[2], seed);
+		long wanted = 0;
 
 		while (port_draw() < chances[wanted])
 			wanted = (wanted + 1) % EVENTS;
 		same = same && found == wanted && seeds.seed == port_seed;
-		both = both || found == 2;
+		chose_third_event = chose_third_event || found == 2;
 	}
-	limit_check(same && both, "the others play by the same random numbers");
+	limit_check(same && chose_third_event, "the others play by the same random numbers");
 	limit_check(follows(1.5f, 2.0f, 1.5f, 1) == EVENTS, "the effect ends where none of its events can play");
 }

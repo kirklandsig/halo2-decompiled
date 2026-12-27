@@ -1,9 +1,12 @@
-"""Into a vehicle that stands by the way, and out of seats that the driver has no use for."""
+"""Choose a vehicle, walk to it and get into the driver's seat.
+Start with board for a nearby vehicle and unwanted to leave the wrong seat.
+On the fourth level, fetch can send the unit back along the road for a vehicle."""
 import math
 
-from driver.geometry import SPEED, bearing, flat, half_turn, off_line
-from driver.levels import level4, level5, level6
+from driver.geometry import bearing, flat, half_turn, off_line
+from driver.levels import level4, level5, level6, level7
 from driver.look import LET_GO
+from driver.walk import push_ticks
 
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
 NEAR, OWN_NEAR = 16.0, 3.0
@@ -17,6 +20,23 @@ IN_REACH, PUSHES = 1.25, 4
 ON_FOOT = ("board", "pending", "retreat", "take", "rush", "return", "hunted")                  # what a seat ends
 # what a ride ends: no way back leads past it
 WALKED = ("trail", "trail_healed", "retreat", "restored", "return", "take")
+
+
+def nearest_road_point(road, pos):
+    """Return the index of the closest road point, counting height differences four times."""
+    return min(range(len(road)), key=lambda k: flat(road[k], pos) + 4.0 * abs(road[k][2] - pos[2]))
+
+
+def nearest_segment(road, pos, ends):
+    """Return both endpoints and the OffLine distances for the nearest segment seen from above.
+    Each index in ends identifies a candidate by its second endpoint."""
+    segments = ((road[k - 1], road[k]) for k in ends)
+    return min(((a, b, off_line(a, b, pos)) for a, b in segments), key=lambda segment: segment[2].beside)
+
+
+def adjacent_segment(road, pos, index):
+    """Choose the nearer of the segments that meet at this road point."""
+    return nearest_segment(road, pos, range(max(1, index), min(len(road), index + 2)))
 
 
 class Boarding:
@@ -38,7 +58,7 @@ class Boarding:
         """A seat that is not to be driven, a gun's most often, into which the button for a fallen enemy's weapon took
         the unit: out of it again, and no weapon looked for there any more. True while it sits in one."""
         s, seat, u = self.s, self.s.get("seat"), self.s.get("unseat")
-        if self.level == 7 and self.goal in (4053, "scene7", "fly7", "land7") or s.get("later") and seat and \
+        if self.level == 7 and self.goal in level7.IN_FLIGHT + ("land7",) or s.get("later") and seat and \
                 seat["seat"] and self.later_boarding():
             return False                    # (it is meant to be in that one)
         if not seat:
@@ -69,8 +89,10 @@ class Boarding:
     # ---- into one
 
     def by_road(self, pos):
-        """Whether there is a road for a vehicle where the unit is: in the fourth level always, in the fifth as far as
-        RIDE_TO, and in the sixth where its flight begins."""
+        """Return whether the level and the unit's progress allow a ride here.
+        The fourth level always allows one. The fifth allows one through goal 2073 while x is below RIDE_TO.
+        Levels six and seven require the goal board6. Once the unit visits volume 80 on level six,
+        it must wait for global 27 before boarding again."""
         if self.level in (6, 7):
             return self.goals[self.s.get("goal", 0)] == "board6" and \
                     (not self.peeked() or bool(self.s["globals"].get(27)))
@@ -78,8 +100,10 @@ class Boarding:
                 self.frame(pos)[0] < level5.RIDE_TO
 
     def board(self, tick, reads, pos, fw):
-        """On foot: to the nearest vehicle that nobody drives, and into it by the action button, from its sides in
-        turn. True while it does."""
+        """Walk to an undriven vehicle and try the action button from each side in turn.
+        Prefer a nearby vehicle the unit has driven before and wait for it to stop rolling.
+        Otherwise choose the nearest eligible vehicle at rest.
+        Return True while the attempt takes this sample, including waits between moves and presses."""
         s = self.s
         if not self.o["ride"] or self.level == 3 or s.get("later") or not self.by_road(pos):
             s.pop("board", None)
@@ -98,7 +122,8 @@ class Boarding:
             return False
         b = s.get("board")
         if b and (b["t0"] > tick or b["handle"] in s.get("refused", ())):
-            b = s.pop("board") and None
+            s.pop("board")
+            b = None
         b = b or self.choose_vehicle(tick, reads, pos)
         if not b:
             return False
@@ -206,7 +231,7 @@ class Boarding:
         if d > 0.25 and (b["held"] is None or b["walked"] < 3) and b.get("beside", 0) < PUSHES:
             b["walks"], b["walked"] = b["walks"] + 1, b["walked"] + 1
             b["beside"] = b.get("beside", 0) + 1 if flat(pos, seat) <= IN_REACH else 0
-            self.push(pos, fw, spot, max(4, min(30, int(d / SPEED) + 2)), tick, "away")
+            self.push(pos, fw, spot, push_ticks(d, least=4, most=30), tick, "away")
             return
         yaw, pitch = self.view(fw)
         if self.view_turning(tick, yaw, pitch):
@@ -272,11 +297,10 @@ class Boarding:
         s.get("board_bad", {}).pop(v.handle, None)
         # (by the road's places to the one nearest it, and only from there straight to it)
         road, q = level4.ROAD, self.frame(v.place)
-        a, b = min(((road[k - 1], road[k]) for k in range(max(1, there), min(len(road), there + 2))),
-                   key=lambda line: off_line(*line, q).beside)
-        k = max(0.0, min(1.0, off_line(a, b, q).along))
+        a, b, line = adjacent_segment(road, q, there)
+        k = max(0.0, min(1.0, line.along))
         last = tuple(m + k * (n - m) for m, n in zip(a, b))
-        s["return"] = [self.unframe(q) + (q[2] + s["origin"][2],) for q in road[there:here + 1][::-1] + (last,)]
+        s["return"] = [self.world(q) for q in road[there:here + 1][::-1] + (last,)]
         s["return_from"], s["fetching"] = tick + 900, v.handle          # (1,800 ticks in all for a walk of this length)
         self.log("t%d back along the road for the vehicle of kind %d at %s, %.0f of road" % (
             tick, v.kind, self.where(v.place), long))
@@ -286,9 +310,9 @@ class Boarding:
     def on_road(q, most):
         """The index of the road's place nearest to one, or None where the road is more than most off."""
         road = level4.ROAD
-        k = min(range(len(road)), key=lambda k: flat(road[k], q) + 4.0 * abs(road[k][2] - q[2]))
-        off = min(off_line(road[j - 1], road[j], q).beside for j in range(max(1, k), min(len(road), k + 2)))
-        return k if off <= most and abs(road[k][2] - q[2]) <= 2.0 else None
+        k = nearest_road_point(road, q)
+        _, _, line = adjacent_segment(road, q, k)
+        return k if line.beside <= most and abs(road[k][2] - q[2]) <= 2.0 else None
 
     def to_fetch(self, tick, pos, v, here):
         """A vehicle worth going back for, as (whether it has not carried the unit, the road to it, the road's place

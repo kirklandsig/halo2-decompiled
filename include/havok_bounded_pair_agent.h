@@ -77,7 +77,7 @@ struct s_havok_tree_filter_context;
 class c_havok_bounded_pair_agent : public c_havok_tree_agent_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_block_header, havok_pair_agent_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_pair_agent_memory_class)
 
 	s_havok_child_agent_array elements;
 	/* Both corners start at the largest float to force the first search. With reuse enabled, an overlap

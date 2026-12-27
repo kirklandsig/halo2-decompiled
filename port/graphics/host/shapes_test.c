@@ -1,9 +1,11 @@
-/* port/graphics/host/shapes_test.c: a host test that test.py runs to check how graphics_shapes.c keeps
-   a run's shapes for the next run. Runs one after
-   another on one file: what a run adds comes back in that run's order, the last run's first; damaged files, and one
-   whose read stops partway through the last entry, give the complete valid entries read and are mended;
-   a file that is something else is left as it was;
-   and random runs agree with a plain model of the list. The test removes the file SHAPES_TEST_FILE names. */
+/* Tests how graphics_shapes.c saves shapes for the next run. test.py runs this host test.
+   Start with run to see how one game reads and adds shapes. See main for the order of the tests.
+
+   The newest run's shapes come first. Within each run they keep their order of use.
+   The reader keeps complete valid entries and repairs damaged files, even when a read stops
+   partway through the last entry. It leaves unrelated files alone.
+   Random runs must agree with a simple model of the list.
+   The test removes the file named by SHAPES_TEST_FILE. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -48,8 +50,8 @@ static void record_of(int number, unsigned char out[TEST_BYTES])
 	memcpy(out, &number, sizeof(number));
 }
 
-/* a run: the list read (its numbers in GOT, -1 for a record that came back wrong; at most ROOM of them), then these
-   added. How many were read */
+/* Reads up to room records, adds the count records in add and returns the number read.
+   Stores each record's number in got, or -1 if its bytes do not match that number. */
 static int run(int const *add, int count, int *got, int room)
 {
 	int read = port_shapes_open(TEST_BYTES, room), i;
@@ -106,7 +108,7 @@ static int const first[] = { 5, 3, 9 }, second[] = { 9, 7 };
 /* the records in the order the last run used them, and no more than there is room for */
 static void order_and_room(void)
 {
-	int const after[] = { 9, 7, 5, 3 }, two[] = { 9, 7 };
+	int const after[] = { 9, 7, 5, 3 };
 	int count;
 	remove(test_file);
 	count = run(first, 3, got, 100);
@@ -116,7 +118,7 @@ static void order_and_room(void)
 	count = run(NULL, 0, got, 100);
 	test_check("the last run's first, a record used again once", same(got, count, after, 4));
 	count = run(NULL, 0, got, 2);
-	test_check("at most the room asked for, those used last", same(got, count, two, 2));
+	test_check("at most the room asked for, those used last", same(got, count, second, 2));
 }
 
 /* Checks that the reader drops a truncated entry or one with a changed bit, keeps the remaining shapes
@@ -133,6 +135,7 @@ static void damaged_entries(void)
 	count = run(more, 1, got, 100);
 	test_check("an entry cut off is left out and the file mended",
 		good && same(got, count, cut, 3) && size_of() == TEST_HEAD + 4 * TEST_ENTRY);
+	/* The next run must read the record added during repair before the surviving records. */
 	count = run(NULL, 0, got, 100);
 	test_check("the run after a mended file adds to it", same(got, count, mended, 4));
 	f = fopen(test_file, "r+b");
@@ -178,7 +181,6 @@ static void repeated_headers(void)
 {
 	int count, good;
 	FILE *f;
-	int const both[] = { 5, 3, 9 };
 	static unsigned char head[TEST_HEAD], entries[3 * TEST_ENTRY];
 	remove(test_file);
 	run(first, 3, got, 100);
@@ -194,7 +196,7 @@ static void repeated_headers(void)
 		fclose(f);
 	count = run(NULL, 0, got, 100);
 	test_check("a file that games at once have begun two and three times is read whole and mended",
-		good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
+		good && same(got, count, first, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 }
 
 /* Checks that a list with a different record size starts over and unrelated files are left alone.

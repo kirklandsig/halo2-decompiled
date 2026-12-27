@@ -4,7 +4,7 @@
 #include "../../../src/render_model_nodes_and_permutations.cpp"
 #include "../network_limits/limits.h"
 
-enum { ROOM = k_permutation_choice_limit, FAR_MORE = 2000, SPREAD = 1000003 };
+enum { ROOM = k_permutation_choice_limit, FIRST_ELIGIBLE = 3, FAR_MORE = 2000, SEED_LIMIT = 400, SPREAD = 1000003 };
 
 s_tag_instance *g_tag_instances;
 s_random_globals *g_random_seeds;
@@ -17,7 +17,7 @@ static s_random_globals seeds;
 static s_model_tag_view model;
 static s_model_region_mapping part;
 
-/* The look that a new object gets where the first ones are not for a random choice. */
+/* Returns the chosen look after excluding the first not_random entries from the draw. */
 static long chosen(long looks, long not_random, dword seed)
 {
 	char look = 0;
@@ -43,20 +43,20 @@ static void port_test(void)
 	g_random_seeds = &seeds;
 
 	limit_check(chosen(5, 4, 1) == 4 && chosen(5, 5, 1) == 0, "the only look, or the first one, is taken without a choice");
-	for (dword i = 1; i < 400; i++)
+	for (dword i = 1; i < SEED_LIMIT; i++)
 	{
-		long look = chosen(ROOM + 3, 3, i * SPREAD);
+		long look = chosen(FIRST_ELIGIBLE + ROOM, FIRST_ELIGIBLE, i * SPREAD);
 		real draw = port_draw() * ROOM;
-		long wanted = 3;
+		long wanted = FIRST_ELIGIBLE;
 
-		while (wanted - 2 < draw)
+		while (wanted - FIRST_ELIGIBLE + 1 < draw)
 			wanted++;
 		right = right && look == wanted && seeds.deterministic_seed == port_seed;
-		last = last || look == ROOM + 2;
+		last = last || look == FIRST_ELIGIBLE + ROOM - 1;
 	}
 	limit_check(right && last, "each of 32 is chosen by the random number");
 	limit_check(told == 0, "nothing is said");
-	for (dword i = 1; i < 400; i++)
+	for (dword i = 1; i < SEED_LIMIT; i++)
 	{
 		long look = chosen(ROOM + 1, 0, i * SPREAD);
 		right = right && look >= 0 && look < ROOM;

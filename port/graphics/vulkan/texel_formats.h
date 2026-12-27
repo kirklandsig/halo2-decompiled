@@ -46,17 +46,19 @@ static int port_vk_texture_fours_on(void)
 	return port_vk_texture_fours_mode && port_vk_fixed_state;
 }
 
-/* whether a texture's bytes are the nearest ones to its values and no more: a
-   volume, a format whose channels are no whole numbers over their divisors, and
-   one with signed parts */
+/* Returns 1 when the lighter path uses rounded bytes for this texture.
+   This applies to volumes, signed channels, formats outside the byte
+   format table and formats that failed exact byte encoding. */
 static int port_vk_rounds(struct port_sampler const *s)
 {
 	return s->volume || (s->signs & 15) || s->format >= 256 || port_vk_bytes_refused[s->format];
 }
 
-/* the divisors of a sampler's texture's four channels (red, green, blue, alpha) when its image is
-   one of bytes, 4 (the bytes a texel), or of fours, PORT_VK_FOURS; else 16 (four floats; divisors
-   untouched). The formats as graphics_samplers.c's port_texel_kind lists them */
+/* Chooses how the image stores each texel. Returns 4 for four bytes,
+   PORT_VK_FOURS for four neighboring texels packed together, or 16 for
+   four floats. For either byte encoding, fills divisors in red, green,
+   blue, alpha order. For floats, leaves divisors untouched.
+   The format numbers follow port_texel_kind in graphics_samplers.c. */
 static DWORD port_vk_texture_divisors(struct port_sampler const *s, float divisors[4])
 {
 	float d[4] = {255.0f, 255.0f, 255.0f, 255.0f};
@@ -95,6 +97,22 @@ static DWORD port_vk_texture_divisors(struct port_sampler const *s, float diviso
 	return port_vk_texture_bytes_on() ? 4 : PORT_VK_FOURS;
 }
 
+/* Decode one face or volume slice into the shared float buffer. Return 0 if it cannot grow. */
+static inline __attribute__((always_inline)) int port_vk_decode_face(struct port_sampler const *s, DWORD level,
+	DWORD face, size_t values)
+{
+	if (values > port_vk_decoded_room)
+	{
+		float *more = realloc(port_vk_decoded, values * sizeof(float));
+		if (!more)
+			return 0;
+		port_vk_decoded = more;
+		port_vk_decoded_room = values;
+	}
+	port_sampler_decode(s, level, face, port_vk_decoded);
+	return 1;
+}
+
 /* one level's face (a volume's slice) of a texture, as the software path reads
    it, written as bytes at out: each channel's k with its value k over the
    channel's divisor. What the reader of bytes does not take, as a volume or
@@ -124,15 +142,8 @@ static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DW
 		if (table[c] < 0)
 			return 0;
 	}
-	if (values > port_vk_decoded_room)
-	{
-		float *more = realloc(port_vk_decoded, values * sizeof(float));
-		if (!more)
-			return 0;
-		port_vk_decoded = more;
-		port_vk_decoded_room = values;
-	}
-	port_sampler_decode(s, level, face, port_vk_decoded);
+	if (!port_vk_decode_face(s, level, face, values))
+		return 0;
 	for (i = 0; i < values; i++)
 	{
 		float value = port_vk_decoded[i], d = divisors[i & 3], scaled = value * d + 0.5f;
@@ -160,15 +171,8 @@ static int port_vk_texels_rounded(struct port_sampler const *s, DWORD level, DWO
 {
 	size_t const values = 4 * (size_t)(level ? s->mips[level].width : s->width) * (level ? s->mips[level].height : s->height);
 	size_t i;
-	if (values > port_vk_decoded_room)
-	{
-		float *more = realloc(port_vk_decoded, values * sizeof(float));
-		if (!more)
-			return 0;
-		port_vk_decoded = more;
-		port_vk_decoded_room = values;
-	}
-	port_sampler_decode(s, level, face, port_vk_decoded);
+	if (!port_vk_decode_face(s, level, face, values))
+		return 0;
 	for (i = 0; i < values; i++)
 	{
 		int const biased = s->signs & ((i & 3) == 3 ? 1u : 2u << (i & 3));
@@ -178,9 +182,11 @@ static int port_vk_texels_rounded(struct port_sampler const *s, DWORD level, DWO
 	return 1;
 }
 
-/* One face in the staging buffer. Supply the format's own divisors.
-   Only fours need an intermediate face of texels. Refill it even for a
-   texture at the same address, since the game can rewrite it or its palette. */
+/* Writes one face of a mip level to the staging buffer. Returns 1 on
+   success or 0 if the caller needs to try another encoding.
+   Supply the format's own divisors. Only fours need an intermediate
+   face of bytes. Refill it even for a texture at the same address,
+   since the game can rewrite it or its palette. */
 int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD face, float const divisors[4],
 	int fours, BYTE *out)
 {

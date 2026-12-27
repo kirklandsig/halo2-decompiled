@@ -44,7 +44,8 @@ static bool open_device(void)
 	return true;
 }
 
-/* The font texture and two glyphs in it */
+/* Create the font texture and fill it with two glyphs.
+   Return false if the device cannot create the texture. Otherwise return true. */
 static bool make_font(void)
 {
 	g_font = D3DDevice_CreateTexture2(256, 256, 1, 1, 0, (D3DFORMAT)0x1d, D3DRTYPE_TEXTURE);
@@ -66,8 +67,9 @@ static bool make_font(void)
 	return true;
 }
 
-/* For test.py's test of the shapes kept from run to run: a draw through a stipple pattern, a shape no other draw here
-   has, so that every later shape gets another number than in a run without it. The next clear takes its pixels away */
+/* Draw a stippled quad with a shape no other draw in this test uses.
+   This gives every later shape a different number from the one it gets without this draw.
+   test.py uses the change to test shapes saved between runs. The next clear removes the quad's pixels. */
 static void draw_a_shape_of_its_own(void)
 {
 	static DWORD pattern[32];
@@ -108,6 +110,7 @@ static void check_counts(void)
    Only where the host device blends may the glyphs off the pixel grid differ by one step. */
 static void check_pixel_stage(void)
 {
+	enum { MIN_BACKEND_DRAWS = 50 };
 	unsigned long counts[PORT_VULKAN_PIXEL_COUNTS];
 	unsigned long blending_shapes = port_vulkan_blending_shapes();
 	port_vulkan_pixel_counts(counts);
@@ -119,7 +122,7 @@ static void check_pixel_stage(void)
 		"light passes' seven caster draws (their colour target over their depth buffer) and the visibility "
 		"tests' three (two of these are the software path's where the card does not count exactly)" :
 		"without the backend no draw goes through its pixel stage",
-		g_drawing ? counts[PORT_VKP_DRAWN] > 50 && left == (g_counting ? 0u : 2u) &&
+		g_drawing ? counts[PORT_VKP_DRAWN] > MIN_BACKEND_DRAWS && left == (g_counting ? 0u : 2u) &&
 			counts[PORT_VKP_DEPTH_ONLY] == (g_counting ? 12u : 10u) :
 			counts[PORT_VKP_DRAWN] == 0 && counts[PORT_VKP_DEPTH_ONLY] == 0);
 	TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "
@@ -135,16 +138,20 @@ static void check_pixel_stage(void)
 		counts[PORT_VKP_NEAR], counts[PORT_VKP_SMALL], counts[PORT_VKP_FAR]);
 }
 
-/* The backend makes a host shader for each shape of the pixel stage (the program's words, the texture modes, the alpha
-   test, the depth on w). The host device must take them all */
+/* Each shape of the pixel stage drawn (the program's words, the texture modes, the alpha test, the depth on w) has a
+   place in the backend's table, and a shader where a draw made its pipeline itself. No shape may lack room, and the
+   host device must refuse no shader */
 static void check_host_shaders(void)
 {
+	enum { SHAPES_DRAWN, SHADERS_REFUSED, SHAPES_OVER_CAPACITY };
 	unsigned long shaders[3];
 	port_vulkan_shader_counts(shaders);
-	TEST_CHECK("pixel", g_drawing ? "the host device took every pixel stage shape drawn as a shader, refusing none" :
-		"without the backend no pixel stage shape is made into a host shader",
-		g_drawing ? shaders[0] > 0 && shaders[1] == 0 && shaders[2] == 0 : shaders[0] == 0);
-	printf("pixel stage shapes made into host shaders: %lu (refused %lu)\n", shaders[0], shaders[1]);
+	TEST_CHECK("pixel", g_drawing ? "every pixel stage shape drawn had room, and the host device refused no shader" :
+		"without the backend no pixel stage shape is drawn on a host device",
+		g_drawing ? shaders[SHAPES_DRAWN] > 0 && shaders[SHADERS_REFUSED] == 0 && shaders[SHAPES_OVER_CAPACITY] == 0 :
+			shaders[SHAPES_DRAWN] == 0);
+	printf("pixel stage shapes on the host device: %lu (shaders refused %lu)\n",
+		shaders[SHAPES_DRAWN], shaders[SHADERS_REFUSED]);
 }
 
 /* The numbers test.py compares between runs (frame_tests.py's COUNTED and shape_tests.py), a line for each subject */
@@ -169,6 +176,7 @@ static void print_counts(void)
 	/* the shapes kept from run to run (port_vulkan_shapes_counts) */
 	port_vulkan_shapes_counts(counts);
 	printf("shapes %lu %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3], counts[4]);
+	printf("shaders written %lu\n", port_vulkan_shaders_written());
 	/* the textures' images: made of bytes, made of four floats, the fillings of bytes, failed attempts to stage bytes;
 	   then the images of fours and their fillings */
 	port_vulkan_texture_byte_counts(textures);

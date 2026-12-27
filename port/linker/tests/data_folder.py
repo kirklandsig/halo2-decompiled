@@ -422,9 +422,11 @@ def data_names_agree(source):
             slots != [(0, 2), (1, 0), (2, 1)] or named != ["mainmenu", "shared", "single_player_shared"] or \
             [kinds.get(place) for _, place in slots] != [sizes.get(kind) for kind in (2, 3, 4)]:
         wrong.append("the shared files a map goes with")
-    tried = re.search(r"COPIES_TRIED (\d+)", text("port/link/start.cpp"))
-    if not tried or "copy->failure_count >= k_maximum_map_copy_failures)" not in text("src/cache_copy_requests.cpp") or \
-            "k_maximum_map_copy_failures = %s " % tried.group(1) not in text("include/cache_copy_requests.h"):
+    limit = "copy->failure_count >= k_maximum_map_copy_failures)"
+    start = text("port/link/start.cpp")
+    if '#include "cache_copy_requests.h"' not in start or limit not in start or \
+            limit not in text("src/cache_copy_requests.cpp") or \
+            not re.search(r"k_maximum_map_copy_failures\s*=\s*\d+", text("include/cache_copy_requests.h")):
         wrong.append("when the game gives a map up")
     return ["not as in the game's source: " + x for x in wrong]
 

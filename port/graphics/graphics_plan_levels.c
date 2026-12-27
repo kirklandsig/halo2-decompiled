@@ -15,24 +15,13 @@
 /* ---- the plan's level of detail at a pixel: port_pixel_lods_at's steps,
    each stage's numbers worked out once a draw ---- */
 
-/* port_log2 on each lane (the same steps: the exponent's bits as a whole
-   number converted exactly, the mantissa's polynomial) */
-static inline __attribute__((always_inline)) port_vec port_vlog2(port_vec x)
-{
-	port_ivec bits = (port_ivec)x, mantissa_bits;
-	port_vec exponent, x1, p;
-	exponent = __builtin_convertvector(((bits >> 23) & 0xff) - 127, port_vec);
-	mantissa_bits = (bits & 0x7fffff) | 0x3f800000;
-	x1 = (port_vec)mantissa_bits - port_vsplat(1.0f);
-	p = port_vsplat(PORT_LOG2_P6);
-	p = p * x1 + port_vsplat(PORT_LOG2_P5);
-	p = p * x1 + port_vsplat(PORT_LOG2_P4);
-	p = p * x1 + port_vsplat(PORT_LOG2_P3);
-	p = p * x1 + port_vsplat(PORT_LOG2_P2);
-	p = p * x1 + port_vsplat(PORT_LOG2_P1);
-	p = p * x1 + port_vsplat(PORT_LOG2_P0);
-	return exponent + x1 * p;
-}
+/* Use the same vector arithmetic as the four-pixel texture reader. */
+#define PORT_WIDE_LANES 4
+#include "graphics_lanes.h"
+#define PORT_PLAN_LEVEL_MATH_ONLY
+#include "graphics_pixel_lanes_levels.h"
+#undef PORT_PLAN_LEVEL_MATH_ONLY
+#undef PORT_WIDE_LANES
 
 /* Compare the pixel's levels, coordinates and changes bit for bit with
    the plain way's results on its own copy of the state. */
@@ -87,36 +76,22 @@ void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, 
 	}
 }
 
-/* Inputs shared by the stages at one pixel. */
-struct port_pixel_lod
-{
-	float across, down;         /* offsets from the triangle's first corner */
-	float w;                    /* reciprocal of the 1/w plane at the pixel */
-	struct port_plan_band const *band;
-};
-
 /* Save the four coordinates of each requested stage, one per lane.
    Each lane follows port_lodc_value in order, first the value and then
    its changes in x and y. */
 static inline __attribute__((always_inline)) void port_save_pixel_points(struct port_pixel_state *state,
-	struct port_lod_planes const *planes, struct port_pixel_lod const *at)
+	struct port_lod_planes const *planes, struct port_plan_band const *b, struct port_wide4_lod_place const *at)
 {
-	struct port_plan_band const *b = at->band;
 	DWORD stage;
-	port_vec va = port_vsplat(at->across), vd = port_vsplat(at->down), vw = port_vsplat(at->w);
-	port_vec vqx = port_vsplat(planes->q[1]), vqy = port_vsplat(planes->q[2]);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
-		port_vec p, v0, v1, v2;
+		struct port_wide4_coordinate c;
 		if (!(planes->needs & (1u << stage)))
 			continue;
-		p = (b->need_p[stage][0] + b->need_p[stage][1] * va) + b->need_p[stage][2] * vd;
-		v0 = p * vw;
-		v1 = (b->need_p[stage][1] - v0 * vqx) * vw;
-		v2 = (b->need_p[stage][2] - v0 * vqy) * vw;
-		memcpy(state->point[stage][0], &v0, sizeof(v0));
-		memcpy(state->point[stage][1], &v1, sizeof(v1));
-		memcpy(state->point[stage][2], &v2, sizeof(v2));
+		c = port_wide4_evaluate_coordinate(at, b->need_p[stage][0], b->need_p[stage][1], b->need_p[stage][2]);
+		memcpy(state->point[stage][0], &c.value, sizeof(c.value));
+		memcpy(state->point[stage][1], &c.dx, sizeof(c.dx));
+		memcpy(state->point[stage][2], &c.dy, sizeof(c.dy));
 	}
 	state->point_set = 1;
 }
@@ -125,38 +100,29 @@ static inline __attribute__((always_inline)) void port_save_pixel_points(struct 
    for each flat stage. Each lane takes the same steps in the same order
    as port_pixel_lods_at. Unused lanes read zero planes supplied by
    port_pixel_plan_lods_triangle and their results are discarded. */
-static inline __attribute__((always_inline)) port_vec port_measure_flat_rho(struct port_lod_planes const *planes,
-	struct port_pixel_lod const *at)
+static inline __attribute__((always_inline)) port_vec port_measure_flat_rho(struct port_plan_band const *b,
+	struct port_wide4_lod_place const *at)
 {
-	struct port_plan_band const *b = at->band;
-	port_vec change[2][2], ux, vx, uy, vy, across, down;
-	port_vec vw = port_vsplat(at->w), vq1 = port_vsplat(planes->q[1]), vq2 = port_vsplat(planes->q[2]);
-	port_vec va = port_vsplat(at->across), vd = port_vsplat(at->down);
+	struct port_wide4_footprint f;
 	int k;
 	for (k = 0; k < 2; k++)
 	{
-		port_vec p = (b->lod_p0[k] + b->lod_p1[k] * va) + b->lod_p2[k] * vd;
-		port_vec t = p * vw;
-		change[k][0] = (b->lod_p1[k] - t * vq1) * vw;
-		change[k][1] = (b->lod_p2[k] - t * vq2) * vw;
+		struct port_wide4_coordinate c = port_wide4_evaluate_coordinate(at, b->lod_p0[k], b->lod_p1[k], b->lod_p2[k]);
+		f.change[k][0] = c.dx;
+		f.change[k][1] = c.dy;
 	}
-	ux = change[0][0] * b->lod_n0;
-	vx = change[1][0] * b->lod_n1;
-	uy = change[0][1] * b->lod_n0;
-	vy = change[1][1] * b->lod_n1;
-	across = ux * ux + vx * vx;
-	down = uy * uy + vy * vy;
-	return port_vselect(across > down, across, down);
+	return port_wide4_measure_steps(&f, b->lod_n0, b->lod_n1);
 }
 
 /* Save each flat stage's level. The stages share one vector logarithm, a lane each. */
 static inline __attribute__((always_inline)) void port_store_stage_levels(struct port_pixel_plan const *plan,
-	struct port_lod_planes const *planes, struct port_pixel_lod const *at, float lods[PORT_TEXTURE_STAGES])
+	struct port_lod_planes const *planes, struct port_plan_band const *b,
+	struct port_wide4_lod_place const *at, float lods[PORT_TEXTURE_STAGES])
 {
 	DWORD stage;
 	if (planes->stages)
 	{
-		port_vec const rho = port_measure_flat_rho(planes, at), half = port_vsplat(0.5f) * port_vlog2(rho);
+		port_vec const rho = port_measure_flat_rho(b, at), half = port_vsplat(0.5f) * port_wide4_log2(rho);
 		for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 			if (planes->stages & (1u << stage))
 				lods[stage] = port_stage_lod(rho[stage], half[stage], plan->textures[stage].numbers);
@@ -167,15 +133,19 @@ static inline __attribute__((always_inline)) void port_store_stage_levels(struct
 void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
 	struct port_lod_planes const *planes, float column, float row, float lods[PORT_TEXTURE_STAGES])
 {
-	struct port_pixel_lod at;
-	at.across = column - planes->q[3];
-	at.down = row - planes->q[4];
-	at.w = 1.0f / ((planes->q[0] + planes->q[1] * at.across) + planes->q[2] * at.down);
-	at.band = &port_plan_bands[band];
+	struct port_plan_band const *b = &port_plan_bands[band];
+	float across = column - planes->q[3], down = row - planes->q[4];
+	float w = 1.0f / ((planes->q[0] + planes->q[1] * across) + planes->q[2] * down);
+	struct port_wide4_lod_place at;
+	at.across = port_vsplat(across);
+	at.down = port_vsplat(down);
+	at.qx = port_vsplat(planes->q[1]);
+	at.qy = port_vsplat(planes->q[2]);
+	at.w = port_vsplat(w);
 	state->point_set = 0;
 	if (planes->needs)
-		port_save_pixel_points(state, planes, &at);
-	port_store_stage_levels(plan, planes, &at, lods);
+		port_save_pixel_points(state, planes, b, &at);
+	port_store_stage_levels(plan, planes, b, &at, lods);
 	if (plan->check)
 		port_plan_lods_check(band, state, planes, column, row, lods);
 }
@@ -195,43 +165,6 @@ void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct
    With those values in place, port_pixel_plan_span_pixel reads each
    pixel's textures in turn. The combiners then run on the whole span. */
 
-/* Apply port_stage_lod to four pixels of one stage. rho is the squared
-   change in texels and half is half its base 2 logarithm when needed.
-   port_stage_lod_numbers supplies the sampler settings in numbers.
-   A result of 0.25 selects level 0 with the minifying filter,
-   blended with level 1 where linear mip filtering applies. */
-static inline __attribute__((always_inline)) port_vec port_stage_vlod(port_vec rho, port_vec half,
-	float const numbers[8])
-{
-	port_vec zero = port_vsplat(0.0f), quarter = port_vsplat(0.25f), exact = half + port_vsplat(numbers[2]);
-	port_vec last, largest, x, whole, nearest;
-	port_ivec minified, small;
-	if (numbers[6] > 0.5f)
-		minified = (port_ivec){ -1, -1, -1, -1 };
-	else if (numbers[2] != 0.0f)
-		minified = exact > zero;
-	else
-		minified = rho > port_vsplat(1.0f);
-	if (!(numbers[5] > 0.5f))
-		return port_vselect(minified, quarter, zero);
-	last = port_vsplat(numbers[3]);
-	largest = port_vsplat(numbers[4]);
-	exact = port_vselect(exact < last, exact, last);
-	exact = port_vselect(exact < largest, largest, exact);
-	if (numbers[7] > 0.5f)
-		return port_vselect(minified, exact, zero);
-	/* Round to the nearest level. Truncating x gives the same result
-	   as floor wherever the result can reach 1. Smaller results all
-	   select level 0. Outside (-2^23, 2^23), finite floats are already
-	   whole. Pass zero to the integer conversion in those lanes and
-	   in lanes with a NaN, then restore x. */
-	x = exact + port_vsplat(0.5f);
-	small = (x < port_vsplat(8388608.0f)) & (x > port_vsplat(-8388608.0f));
-	whole = __builtin_convertvector(__builtin_convertvector(port_vselect(small, x, zero), port_ivec), port_vec);
-	nearest = port_vselect(small, whole, x);
-	return port_vselect(minified, port_vselect(nearest >= port_vsplat(1.0f), nearest, quarter), zero);
-}
-
 void port_pixel_plan_span_wait(unsigned band, unsigned lane, float const diffuse[4], float const specular[4],
 	float const texture[4][4], float fog)
 {
@@ -246,9 +179,7 @@ void port_pixel_plan_span_wait(unsigned band, unsigned lane, float const diffuse
    span's end) */
 struct port_span_place
 {
-	port_vec across, down;      /* their distance from the triangle's first corner */
-	port_vec w;                 /* one over the plane of 1/w there */
-	port_vec qx, qy;            /* that plane's change across and down */
+	struct port_wide4_lod_place pixels;
 	port_ivec live;             /* the lanes that hold a pixel of the span */
 };
 
@@ -262,16 +193,17 @@ static inline __attribute__((always_inline)) struct port_span_place port_span_pl
 	/* Repeat the first column in unused lanes before converting to float. */
 	for (lane = 0; lane < PORT_SPAN; lane++)
 		column_bits[lane] = (int)columns[lane < lanes ? lane : 0];
-	at.across = __builtin_convertvector(column_bits, port_vec) - port_vsplat(planes->q[3]);
-	at.down = port_vsplat((float)row - planes->q[4]);
-	at.qx = port_vsplat(planes->q[1]);
-	at.qy = port_vsplat(planes->q[2]);
-	at.w = port_vsplat(1.0f) / ((port_vsplat(planes->q[0]) + at.qx * at.across) + at.qy * at.down);
+	at.pixels.across = __builtin_convertvector(column_bits, port_vec) - port_vsplat(planes->q[3]);
+	at.pixels.down = port_vsplat((float)row - planes->q[4]);
+	at.pixels.qx = port_vsplat(planes->q[1]);
+	at.pixels.qy = port_vsplat(planes->q[2]);
+	at.pixels.w = port_vsplat(1.0f) / ((port_vsplat(planes->q[0]) + at.pixels.qx * at.pixels.across) +
+		at.pixels.qy * at.pixels.down);
 	at.live = (port_ivec){ -1, lanes > 1 ? -1 : 0, lanes > 2 ? -1 : 0, lanes > 3 ? -1 : 0 };
 	return at;
 }
 
-/* The next three functions return masks that flag NaNs. The caller
+/* The next two functions return masks that flag NaNs. The caller
    repeats the whole span pixel by pixel if any bit is set. */
 
 /* Save the coordinates and their changes across and down for each
@@ -285,20 +217,19 @@ static inline __attribute__((always_inline)) port_ivec port_span_points(struct p
 	if (planes->needs)
 		for (lane = 0; lane < lanes; lane++)
 		{
-			port_vec const across = port_vsplat(at->across[lane]), over = port_vsplat(at->w[lane]);
+			struct port_wide4_lod_place pixel = at->pixels;
+			pixel.across = port_vsplat(pixel.across[lane]);
+			pixel.w = port_vsplat(pixel.w[lane]);
 			for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 			{
-				port_vec p, v0, v1, v2;
+				struct port_wide4_coordinate c;
 				if (!(planes->needs & (1u << stage)))
 					continue;
-				p = (b->need_p[stage][0] + b->need_p[stage][1] * across) + b->need_p[stage][2] * at->down;
-				v0 = p * over;
-				v1 = (b->need_p[stage][1] - v0 * at->qx) * over;
-				v2 = (b->need_p[stage][2] - v0 * at->qy) * over;
-				w->point[lane][stage][0] = v0;
-				w->point[lane][stage][1] = v1;
-				w->point[lane][stage][2] = v2;
-				odd |= (v0 != v0) | (v1 != v1) | (v2 != v2);
+				c = port_wide4_evaluate_coordinate(&pixel, b->need_p[stage][0], b->need_p[stage][1], b->need_p[stage][2]);
+				w->point[lane][stage][0] = c.value;
+				w->point[lane][stage][1] = c.dx;
+				w->point[lane][stage][2] = c.dy;
+				odd |= (c.value != c.value) | (c.dx != c.dx) | (c.dy != c.dy);
 			}
 		}
 	return odd;
@@ -309,29 +240,9 @@ static inline __attribute__((always_inline)) port_ivec port_span_points(struct p
 static inline __attribute__((always_inline)) port_ivec port_span_flat(float const plane[][3], float const numbers[8],
 	struct port_span_place const *at, float lods[PORT_SPAN])
 {
-	port_vec change[2][2], ux, vx, uy, vy, a, b, rho, half = port_vsplat(0.0f), lod;
-	int k;
-	for (k = 0; k < 2; k++)
-	{
-		port_vec const p1 = port_vsplat(plane[k][1]), p2 = port_vsplat(plane[k][2]);
-		port_vec const t = ((port_vsplat(plane[k][0]) + p1 * at->across) + p2 * at->down) * at->w;
-		change[k][0] = (p1 - t * at->qx) * at->w;
-		change[k][1] = (p2 - t * at->qy) * at->w;
-	}
-	ux = change[0][0] * port_vsplat(numbers[0]);
-	vx = change[1][0] * port_vsplat(numbers[1]);
-	uy = change[0][1] * port_vsplat(numbers[0]);
-	vy = change[1][1] * port_vsplat(numbers[1]);
-	a = ux * ux + vx * vx;
-	b = uy * uy + vy * vy;
-	rho = port_vselect(a > b, a, b);
-	/* the logarithm only where the stage's rule reads it: a stage that reads its
-	   levels, or one that has a bias and is not minified always (otherwise
-	   port_stage_lod's value comes from rho alone, whatever the half it is
-	   given) */
-	if (numbers[5] > 0.5f || (!(numbers[6] > 0.5f) && numbers[2] != 0.0f))
-		half = port_vsplat(0.5f) * port_vlog2(rho);
-	lod = port_stage_vlod(rho, half, numbers);
+	struct port_wide4_footprint f;
+	port_vec rho = port_wide4_measure_flat(&at->pixels, plane, numbers, &f);
+	port_vec lod = port_wide4_choose_lod(rho, numbers);
 	memcpy(lods, &lod, sizeof(lod));
 	return (rho != rho) & at->live;
 }
@@ -348,6 +259,8 @@ static int port_plan_span_levels(struct port_pixel_plan *plan, unsigned band, un
 	struct port_span_place const at = port_span_place_of(planes, lanes, columns, row);
 	port_ivec odd = port_span_points(&port_plan_bands[band], w, planes, &at, lanes);
 	DWORD stage;
+	/* Keep one copy of the level calculation for all four stages. */
+#pragma clang loop unroll(disable)
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 		if (planes->stages & (1u << stage))
 			odd |= port_span_flat(planes->p[stage], plan->textures[stage].numbers, &at, lods[stage]);
@@ -403,6 +316,12 @@ static inline __attribute__((always_inline)) float port_most(float a, float b)
 	return a > b ? a : b;
 }
 
+/* Take the second value on a tie or an unordered comparison, as port_most does. */
+static inline __attribute__((always_inline)) float port_least(float a, float b)
+{
+	return a < b ? a : b;
+}
+
 static inline __attribute__((always_inline)) float port_size(float a)
 {
 	return __builtin_fabsf(a);
@@ -427,15 +346,15 @@ static int port_cube_near(float const p[4][3], float const q[3], float const x[2
 	__m128 a = _mm_add_ps(at_y0, x0), b = _mm_add_ps(at_y0, x1), c = _mm_add_ps(at_y1, x0), d = _mm_add_ps(at_y1, x1);
 	__m128 low = _mm_min_ps(_mm_min_ps(a, b), _mm_min_ps(c, d)), high = _mm_max_ps(_mm_max_ps(a, b), _mm_max_ps(c, d));
 	__m128 size1 = _mm_and_ps(p1, sizes), size2 = _mm_and_ps(p2, sizes), far, part, across, down;
-	float __attribute__((aligned(16))) l[4], s[2][4];
+	float __attribute__((aligned(16))) minimum_magnitudes[4], change_bounds[2][4];
 	float least, bound;
 	int i;
 	far = _mm_add_ps(_mm_add_ps(_mm_and_ps(p0, sizes), _mm_mul_ps(size1, _mm_set1_ps(far_x))),
 		_mm_mul_ps(size2, _mm_set1_ps(far_y)));
 	/* each part's least size over w, less what rounding can take */
 	part = _mm_sub_ps(_mm_max_ps(low, _mm_sub_ps(_mm_setzero_ps(), high)), _mm_mul_ps(far, _mm_set1_ps(2e-6f)));
-	_mm_store_ps(l, part);
-	least = port_most(port_most(l[0], l[1]), l[2]);
+	_mm_store_ps(minimum_magnitudes, part);
+	least = port_most(port_most(minimum_magnitudes[0], minimum_magnitudes[1]), minimum_magnitudes[2]);
 	if (!(least > 0.0f))
 		return 0;
 	/* the parts' changes, by the flat stages' steps below */
@@ -448,15 +367,17 @@ static int port_cube_near(float const p[4][3], float const q[3], float const x[2
 	far = _mm_mul_ps(far, overs);
 	across = _mm_add_ps(_mm_mul_ps(across, overs), _mm_mul_ps(ks, _mm_add_ps(size1, _mm_mul_ps(far, sq1))));
 	down = _mm_add_ps(_mm_mul_ps(down, overs), _mm_mul_ps(ks, _mm_add_ps(size2, _mm_mul_ps(far, sq2))));
-	_mm_store_ps(s[0], across);
-	_mm_store_ps(s[1], down);
+	_mm_store_ps(change_bounds[0], across);
+	_mm_store_ps(change_bounds[1], down);
 	/* (one over w at the pixel divides both, and so leaves the quotient) */
 	bound = half * 1.00001f / least;
 	bound *= bound;
 	for (i = 0; i < 2; i++)
 	{
-		float largest = port_most(port_most(s[i][0], s[i][1]), s[i][2]), sum = s[i][0] + s[i][1] + s[i][2];
-		float squares = s[i][0] * s[i][0] + s[i][1] * s[i][1] + s[i][2] * s[i][2];
+		float const *change = change_bounds[i];
+		float largest = port_most(port_most(change[0], change[1]), change[2]);
+		float sum = change[0] + change[1] + change[2];
+		float squares = change[0] * change[0] + change[1] * change[1] + change[2] * change[2];
 		if (!((squares + largest * (2.0f * sum - largest)) * bound <= most))
 			return 0;
 	}
@@ -484,8 +405,8 @@ DWORD port_pixel_plan_near(struct port_pixel_plan const *plan, struct port_lod_p
 	float far_x = port_most(port_size(x0), port_size(x1)), far_y = port_most(port_size(y0), port_size(y1));
 	float at_y0 = q[0] + q[2] * y0, at_y1 = q[0] + q[2] * y1, at_x0 = q[0] + q[1] * x0, at_x1 = q[0] + q[1] * x1;
 	float whole = port_size(q[0]) + port_size(q[1]) * far_x + port_size(q[2]) * far_y;
-	float least = -port_most(port_most(-(at_y0 + q[1] * x0), -(at_y0 + q[1] * x1)),
-		port_most(-(at_y1 + q[1] * x0), -(at_y1 + q[1] * x1))) - rounds * whole;
+	float least = port_least(port_least(at_y0 + q[1] * x0, at_y0 + q[1] * x1),
+		port_least(at_y1 + q[1] * x0, at_y1 + q[1] * x1)) - rounds * whole;
 	float over;
 	/* a lane: u's change across, v's, u's change down, v's */
 	__m128 const sizes = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff));

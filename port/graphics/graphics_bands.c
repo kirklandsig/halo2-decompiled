@@ -98,11 +98,11 @@ void port_raster_thread_counts(unsigned long *shared, unsigned *threads)
 	*threads = port_pipe_threads;
 }
 
-/* the x87 unit as the thread that made a draw had it. The host library
-   saves and loads the whole environment, slow steps for each band of each
-   draw; what a result can depend on is its control word (the other words
-   are the flags of past exceptions and an empty stack), and the thread
-   nearly always has the draw's already */
+/* Restores the x87 environment of the thread that queued the draw.
+   On 32-bit x86 with glibc, skip the restore if the control words match.
+   Only the control word affects the result. The other words describe past
+   exceptions and an empty stack. Loading the whole environment for each
+   band is slow, and the control words nearly always match. */
 static void port_pipe_environment(fenv_t const *environment)
 {
 #if defined(__GLIBC__) && defined(__i386__)
@@ -298,7 +298,6 @@ static void port_pipe_rows_done(struct port_raster_queued const *q, unsigned ban
 	for (row = q->y0; row < q->y1; row++)
 	{
 		DWORD *pixels = (DWORD *)(t->bits + (size_t)row * t->pitch) + q->x0;
-		DWORD *copy;
 		if (((unsigned long)row / PORT_RASTER_BAND_ROWS) % port_pipe_band_count != band)
 			continue;
 		switch (q->kind)
@@ -313,14 +312,9 @@ static void port_pipe_rows_done(struct port_raster_queued const *q, unsigned ban
 			memcpy(q->rows + (size_t)(row - q->y0) * width * 4, pixels, (size_t)width * 4);
 			break;
 		case PORT_QUEUED_UNSWIZZLE:
-			copy = (DWORD *)(q->rows + (size_t)row * t->pitch);
-			for (column = 0; column < width; column++)
-				copy[column] = ((DWORD *)t->bits)[port_swizzle(column, row, t->width, t->height)];
-			break;
 		case PORT_QUEUED_SWIZZLE:
-			copy = (DWORD *)(q->rows + (size_t)row * t->pitch);
-			for (column = 0; column < width; column++)
-				((DWORD *)t->bits)[port_swizzle(column, row, t->width, t->height)] = copy[column];
+			port_swizzled_row((DWORD *)t->bits, row, t->width, t->height, (DWORD *)(q->rows + (size_t)row * t->pitch),
+				q->kind == PORT_QUEUED_SWIZZLE);
 			break;
 		}
 	}
@@ -461,8 +455,9 @@ static int port_pipe_past(struct port_pipe_band const *b, unsigned long until)
 	}
 }
 
-/* the first of the bands that BAND's draw D waits for that is not past the
-   draws before D's UNTIL; -1 when they all are */
+/* Returns the number of the first other band that still owes rows to
+   BAND for draw D. That band must finish its draws numbered below D's
+   UNTIL. Returns -1 if all the required bands have finished those draws. */
 static int port_pipe_behind(struct port_pipe_draw const *d, unsigned band)
 {
 	unsigned long long needs = d->waits ? d->needs[band] & ~(1ull << band) : 0;
@@ -478,7 +473,8 @@ static void port_pipe_offer(unsigned band)
 	__atomic_fetch_or(&port_pipe_open, 1ull << band, __ATOMIC_SEQ_CST);
 }
 
-/* a band left waiting opened, when it still is (1) */
+/* Tries to reopen a waiting band. Returns 1 if this thread changes the
+   band from waiting to open, or 0 if the band is no longer waiting. */
 static unsigned port_pipe_reopen(unsigned band)
 {
 	int waits = PORT_BAND_WAITS;
@@ -535,9 +531,9 @@ static struct port_pipe_draw *port_pipe_next(unsigned band)
 	}
 }
 
-/* the bands that wait for this one's rows, which this thread has just moved
-   on: those that need wait no longer opened (this thread alone moves it, so
-   one marked again here is seen after its next draw) */
+/* Reopens the bands whose required rows this band has now finished.
+   Put the bands that still need rows back in FOLLOWERS. Only this thread
+   advances this band, so it sees them again after the next draw. */
 static void port_pipe_told(struct port_pipe_band *b)
 {
 	unsigned long long told = __atomic_exchange_n(&b->followers, 0, __ATOMIC_SEQ_CST), still = 0;
@@ -585,9 +581,10 @@ static void port_pipe_hashes_same(struct port_pipe_draw *d)
 	}
 }
 
-/* the draw's last band is done: the later draws that waited for it counted
-   down, those that wait for nothing more let go, and the draws done counted
-   in their order */
+/* Marks a draw complete when its last band finishes. Decrement BLOCKED
+   for each later draw that waits for it. Retire completed draws in queue
+   order. Then reopen bands waiting at draws whose BLOCKED count reaches
+   zero. They may still have to wait for rows. */
 static void port_pipe_done(struct port_pipe_draw *d)
 {
 	unsigned long numbers[PORT_PIPE_DRAWS];
@@ -745,10 +742,11 @@ static void port_pipe_wait_for(struct port_pipe_draw *d, unsigned long number, u
 	pthread_mutex_unlock(&port_raster_queue_lock);
 }
 
-/* the queued draw NUMBER, set up, to its bands (with port_pipe_handing: one
-   thread at a time, the draws in their order); the bands it opened. A draw
-   that has to wait goes to its bands all the same, and waits there
-   (port_pipe_next) */
+/* Hands prepared draw NUMBER to its bands and returns the number of
+   bands it opens. A draw with no bands finishes here and returns zero.
+   The caller holds port_pipe_handing so one thread hands out draws in
+   queue order. Even a draw that must wait goes to its bands now.
+   Each band checks the wait in port_pipe_next. */
 static int port_pipe_hand_over(unsigned long number)
 {
 	struct port_pipe_draw *d = &port_pipe_draws[number % port_pipe_flight];
@@ -877,7 +875,13 @@ static int port_pipe_take_band(unsigned from)
 	}
 }
 
-/* May leave the draw's state on this thread (port_pipe_wait). */
+/* Hands ready draws to their bands, then looks for an open band starting
+   at FROM. Draw up to LIMIT draws there (zero means unlimited), stopping
+   when all draws before *FIRST finish. NULL means no cutoff.
+   Returns the number handed out plus the number drawn. If neither is
+   possible, tries to prepare draws and returns the number prepared.
+   Zero means this thread did no work.
+   May leave the draw's state on this thread (port_pipe_wait). */
 unsigned port_pipe_work(unsigned from, unsigned limit, unsigned long const *first)
 {
 	unsigned did = port_pipe_hand_some(0);

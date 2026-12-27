@@ -62,7 +62,7 @@ class Progress:
         if self.busy(second, threads):
             self.gain_at = second
             return
-        # (by the places left: a way round one of them begins a list of its own)
+        # Count the fewest places left for each volume. Routes to the same volume share that count.
         left = len(self.kept["places"]) - self.kept["at"] if self.kept is not None else None
         if left is not None and left < self.gain_along.get(self.kept["volume"], left + 1):
             self.gain_along[self.kept["volume"]] = left

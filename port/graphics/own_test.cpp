@@ -9,7 +9,9 @@
 
      own RANK [few | turn]
 
-   Include passes up to RANK. The output gives these counts in order.
+   Include passes up to RANK. Rank 0 covers passes seen on more than one
+   map. Rank 1 adds those seen on one map or known from the code alone.
+   The output gives these counts in order.
 
      pass   Pass number, picture checksum, pipelines made at this draw.
      own    Passes, shapes added to the list, made ahead, used by a draw,
@@ -69,10 +71,10 @@ static int pass_count;
 /* Save the state port_own_passes sets for this pass. Return 0 to stop when the table is full. */
 static int __cdecl keep_pass(level_pass const *told, void *)
 {
-	kept &k = passes[pass_count];
-	D3DBaseTexture *textures[4];
 	if (pass_count == MOST)
 		return 0;
+	kept &k = passes[pass_count];
+	D3DBaseTexture *textures[4];
 	memset(&k, 0, sizeof(k));
 	k.told = *told;
 	port_level_state_of(&k.program, textures);
@@ -308,13 +310,21 @@ static unsigned long made_at_draws(void)
 	return counts[4];
 }
 
+enum { ACROSS = 10, DOWN = 8, CELLS = ACROSS * DOWN, CELL_WIDTH = WIDTH / ACROSS, CELL_HEIGHT = HEIGHT / DOWN };
+
+/* Locate the cell for both the draw and its checksum in this frame. */
+static inline __attribute__((always_inline)) void cell_origin(int cell, int &left, int &top)
+{
+	left = cell % ACROSS * CELL_WIDTH;
+	top = cell / ACROSS * CELL_HEIGHT;
+}
+
 /* Draws every pass in a cell of its own and returns the total number of
    attempts to make pipelines at these draws. For each pass it records the cell's
    checksum in sums (of the depth buffer's words for a pass that saves coverage
    there) and the number of attempts at its draw in made. */
 static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 {
-	enum { ACROSS = 10, DOWN = 8, CELLS = ACROSS * DOWN };
 	unsigned long at_draws = 0;
 	for (int first = 0; first < pass_count; first += CELLS)
 	{
@@ -324,11 +334,12 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 		for (int i = first; i < last; i++)
 		{
 			unsigned long const before = made_at_draws();
-			int const x = (i - first) % ACROSS * 64, y = (i - first) / ACROSS * 60;
+			int x, y;
+			cell_origin(i - first, x, y);
 			if (saves_coverage(passes[i]))
 			{
 				/* (each cell starts with stencils of its own, as each has other colors behind it) */
-				set_viewport(x, y, 64, 60);
+				set_viewport(x, y, CELL_WIDTH, CELL_HEIGHT);
 				D3DDevice_Clear(0, NULL, 2, 0, 1.0f, (DWORD)(i - first + 1));
 			}
 			pass_draw(passes[i], (float)x, (float)y);
@@ -341,10 +352,12 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 		for (int i = first; i < last; i++)
 		{
 			DWORD const *drawn = saves_coverage(passes[i]) ? g_depth_words : g_pixels;
+			int left, top;
+			cell_origin(i - first, left, top);
 			DWORD hash = 2166136261u;
-			for (int y = 0; y < 60; y++)
-				for (int x = 0; x < 64; x++)
-					hash = (hash ^ drawn[((i - first) / ACROSS * 60 + y) * WIDTH + (i - first) % ACROSS * 64 + x]) * 16777619u;
+			for (int y = top; y < top + CELL_HEIGHT; y++)
+				for (int x = left; x < left + CELL_WIDTH; x++)
+					hash = (hash ^ drawn[y * WIDTH + x]) * 16777619u;
 			sums[i] = hash;
 		}
 	}
@@ -359,22 +372,27 @@ static int few;
    pipelines are the ones eligible for release. */
 static void quiet(int presents)
 {
-	static DWORD const parts[13] = { 0x1, 0x100, 0x101, 0x10000, 0x10001, 0x10100, 0x1000000, 0x1000001, 0x1000100,
+	static DWORD const channel_masks[] = { 0x1, 0x100, 0x101, 0x10000, 0x10001, 0x10100, 0x1000000, 0x1000001, 0x1000100,
 		0x1000101, 0x1010000, 0x1010001, 0x1010100 };
-	static DWORD const blends[4] = { D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLEND_CONSTANTALPHA };
+	static DWORD const blends[] = { D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLEND_CONSTANTALPHA };
 	static float const none[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	static DWORD const colors[4] = { 0xff4060a0, 0x80e0c020, 0x20109060, 0xc0f0f0f0 };
 	for (int i = 0; i < presents; i++)
 	{
 		plain_states();
 		D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-		for (int k = 0; k < 156 && !few; k++)
-		{
-			D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, parts[k % 13]);
-			D3DDevice_SetRenderState(D3DRS_SRCBLEND, blends[k / 52]);
-			D3DDevice_SetRenderState(D3DRS_DESTBLEND, blends[k / 13 % 4]);
-			rectangle((float)(k * 4), 0.0f, 2.0f, 2.0f, none, colors);
-		}
+		int number = 0;
+		/* Only the destination uses the fourth blend factor, constant alpha. */
+		for (int source = 0; !few && source < 3; source++)
+			for (DWORD destination : blends)
+				for (DWORD mask : channel_masks)
+				{
+					D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, mask);
+					D3DDevice_SetRenderState(D3DRS_SRCBLEND, blends[source]);
+					D3DDevice_SetRenderState(D3DRS_DESTBLEND, destination);
+					rectangle((float)(number * 4), 0.0f, 2.0f, 2.0f, none, colors);
+					number++;
+				}
 		D3DDevice_Swap(0);
 		usleep(4000);
 	}
@@ -461,7 +479,7 @@ static void draw_first_pictures(DWORD sums[MOST], unsigned long made[MOST])
 	unsigned long own[3];
 	unsigned long const at_draws = draw_all(sums, made);
 	for (int i = 0; i < pass_count; i++)
-		printf("pass %d %08lx %lu\n", i, sums[i], made[i]);
+		printf("pass %d %08lx %lu\n", i, (unsigned long)sums[i], made[i]);
 	port_vulkan_own_counts(own);
 	printf("own %d %lu %lu %lu %lu\n", pass_count, own[0], own[1], own[2], at_draws);
 }

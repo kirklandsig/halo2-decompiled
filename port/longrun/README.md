@@ -41,6 +41,7 @@ either log need not change the exit status.
 | --- | --- |
 | `python3 port/longrun/test.py` | the counters: a run from zero and one from just below each edge give the same pictures and counts, no longer wait, and an end. It works on a copy of `port/` in `build/port/longrun/`. `--list` names the counters |
 | `python3 port/longrun/evening_test.py` | the scripts, with no game: the places in memory they read, against the game's headers; the made-up gamepads of both systems; the player against a made-up game that forgets a setting and loses a press; each rule of `campaign.py`, `trouble.py` and `keys.py` on made-up readings; that no key of the default map is left out. The name of a file in `tests/` runs that one alone |
+| in `port/longrun`: `python3 -B -m unittest tests.test_actions` | the made-up player's own choices, with no game: how it walks, looks for a weapon and picks a vehicle |
 
 ## Where the rest is
 

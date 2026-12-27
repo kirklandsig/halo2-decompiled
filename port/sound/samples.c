@@ -18,7 +18,9 @@ static const int steps[89] = {
 };
 static const int adjust[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 
-/* A packed block has 36 bytes for each channel: 4 of header and 32 of codes. */
+/* Returns true if the mixer can read this mono or stereo format.
+   It accepts 8-bit or 16-bit PCM and the game's 4-bit packed samples.
+   A packed block has 36 bytes per channel, 4 for the header and 32 for codes. */
 int sound_format_supported(const struct sound_format *format)
 {
     const WAVEFORMATEX *w = &format->wave;
@@ -116,7 +118,7 @@ static void decode_block(const BYTE *data, unsigned channels, unsigned count, st
    line between two samples. That one is in the header, so the block that
    plays stays unpacked. Inline, so that a frame which is there costs no call. */
 static inline __attribute__((always_inline))
-void read_block(const BYTE *data, unsigned channels, unsigned per_block, uint64_t remaining,
+void read_block(const BYTE *data, unsigned channels, uint64_t remaining,
                 unsigned offset, unsigned count, struct sound_block *block, int16_t (*out)[2])
 {
     unsigned last = channels - 1;
@@ -125,7 +127,7 @@ void read_block(const BYTE *data, unsigned channels, unsigned per_block, uint64_
         out[0][1] = (int16_t)sound_le16(data + 4 * last);
     } else {
         uint64_t available = remaining + offset;
-        unsigned size = available < per_block ? (unsigned)available : per_block;
+        unsigned size = available < sound_packed_frames ? (unsigned)available : sound_packed_frames;
         if (block->data != data || block->count != size)
             decode_block(data, channels, size, block);
         for (unsigned j = 0; j < count; ++j) {
@@ -162,22 +164,10 @@ void sound_sample(const struct sound_format *format, const struct sound_span *sp
         return;
     }
     if (format->samples_per_block) {
-        /* in 32 bits where the frame fits, as it does for all that a 32-bit program can hold: it calls a
-           library for a division of 64 bits */
-        unsigned per_block = format->samples_per_block, offset;
-        uint64_t index;
-        if (frame >> 32) {
-            offset = frame % per_block;
-            index = frame / per_block;
-        } else if (per_block == 64) {
-            offset = (unsigned)frame & 63;
-            index = (unsigned)frame >> 6;
-        } else {
-            offset = (unsigned)frame % per_block;
-            index = (unsigned)frame / per_block;
-        }
+        unsigned offset = (unsigned)(frame % sound_packed_frames);
+        uint64_t index = frame / sound_packed_frames;
         const BYTE *data = span->data + (size_t)index * format->wave.nBlockAlign;
-        read_block(data, channels, per_block, span->frames - frame, offset, 1, block, (int16_t (*)[2])out);
+        read_block(data, channels, span->frames - frame, offset, 1, block, (int16_t (*)[2])out);
     } else {
         read_pcm(format, span->data + (size_t)frame * format->wave.nBlockAlign, 1, (int16_t (*)[2])out);
     }
@@ -189,12 +179,13 @@ void sound_samples(const struct sound_format *format, const struct sound_span *s
 {
     unsigned channels = format->wave.nChannels, align = format->wave.nBlockAlign;
     if (format->samples_per_block) {
-        unsigned per_block = format->samples_per_block;
         while (count) {
-            unsigned offset = (unsigned)(first % per_block);
-            unsigned n = per_block - offset < count ? per_block - offset : count;
-            const BYTE *data = span->data + (size_t)(first / per_block) * align;
-            read_block(data, channels, per_block, span->frames - first, offset, n, block, out);
+            unsigned offset = (unsigned)(first % sound_packed_frames);
+            unsigned n = sound_packed_frames - offset;
+            if (n > count)
+                n = count;
+            const BYTE *data = span->data + (size_t)(first / sound_packed_frames) * align;
+            read_block(data, channels, span->frames - first, offset, n, block, out);
             out += n;
             first += n;
             count -= n;

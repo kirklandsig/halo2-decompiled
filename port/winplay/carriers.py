@@ -6,8 +6,9 @@ and position, in that order."""
 
 import struct
 
+from winplay.geometry import from_node, rotate_from_node
 from winplay.image import IMAGE_BASE
-from winplay.memory import NAMED_MOST, NAMED_OBJECTS
+from winplay.memory import NAMED_MOST, NAMED_OBJECTS, TAG_DEFINITION, TAG_ENTRY_SIZE
 
 VOLUMES, VOLUME_SIZE, VOLUME_NODE = 0x10c, 0x44, 8      # volume table offset, bytes per volume, node name offset
 CARRIER_MODEL, CARRIER_MATRICES = 0x38, 0x116   # model field in the definition, matrix offset field in the object
@@ -32,7 +33,7 @@ class Reader:
 
     def definition(self, tags, handle):
         """The address of the definition of a handle, in the table TAGS."""
-        return None if handle in (None, -1) else self.pointer(tags + 16 * (handle & 0xffff) + 8)
+        return None if handle in (None, -1) else self.pointer(tags + TAG_ENTRY_SIZE * (handle & 0xffff) + TAG_DEFINITION)
 
 
 def node_matrix(watcher, tags, obj, name):
@@ -70,9 +71,8 @@ def carried_box(watcher, index, box):
     if m is None:
         return None
 
-    # Rotate all three vectors. Only the position also takes the node's scale and translation.
-    def turned(v):
-        return [m[1 + i] * v[0] + m[4 + i] * v[1] + m[7 + i] * v[2] for i in range(3)]
-    return dict(box, **{"volume position": [m[10 + i] + m[0] * c for i, c in enumerate(turned(box["volume position"]))],
-                        "volume forward": turned(box["volume forward"]), "volume up": turned(box["volume up"]),
+    # Only the position takes the node's scale and translation.
+    return dict(box, **{"volume position": from_node(m, box["volume position"]),
+                        "volume forward": rotate_from_node(m, box["volume forward"]),
+                        "volume up": rotate_from_node(m, box["volume up"]),
                         "carried by": handle & 0xffff, "carrier": {"object": obj, "definitions": tags, "matrix": m}})

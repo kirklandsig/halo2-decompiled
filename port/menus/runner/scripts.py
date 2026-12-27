@@ -7,6 +7,7 @@ import shlex
 from runner import SCRIPTS
 from runner.gamepads import DPAD
 from runner.screen_names import NUMBER_RE
+from runner.screens import MAIN_MENU
 from saves import HARMS
 
 # the options that a script's '# menus:' line may give, and how many values each takes
@@ -17,7 +18,7 @@ SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--gr
 DEFAULTS = {"seconds": 300.0, "tag": "menus", "every": 3.0}
 # --ends gives the expected final screen, by default the main menu (0x6).
 # 'any' skips the screen check. 'dashboard:REASON' expects the game to request the dashboard and exit.
-ENDS = 0x6
+ENDS = MAIN_MENU
 ENDS_DASHBOARD = "dashboard:"
 # --game-start allows a game to start from the lobby. In-game steps count from 'level mark' using '+SECONDS'.
 # The guard still watches for campaign screens. Adding --campaign disables the guard.
@@ -95,7 +96,7 @@ def read_steps(play, path):
     return [dict(s) for s in steps], list(problems)
 
 
-LEVEL_LINE_RE = re.compile(r"^\s*(?P<time>level\d*|\+?[0-9.]+[rt]?)\s+(?:pad\s+\d+\s+)?(?P<action>\S+)")
+LEVEL_LINE_RE = re.compile(r"^\s*(?P<time>level\d*|\+?[0-9.]+[rt]?)\s+(?:pad\s+\d+\s+)?\S+")
 
 
 def level_offsets(path):
@@ -129,7 +130,6 @@ def check_script(play, path):
     """Return (steps, problems) from port/play's script reader and the menu checks.
     Check comments, screen IDs, time order, button use and run settings."""
     steps, problems = read_steps(play, path)
-    problems = list(problems)
     with open(path) as f:
         first = f.readline()
     if not first.startswith("#"):

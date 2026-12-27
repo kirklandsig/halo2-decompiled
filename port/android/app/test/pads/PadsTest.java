@@ -38,8 +38,7 @@ public class PadsTest {
                     Bridge.states[i][0] = 1;
             }
             pads.pause();
-            int[] neutral = new int[14];
-            neutral[13] = count == 0 ? 1 : 0;   // the touch controls say so
+            int[] neutral = new Pad(count == 0).snapshot();
             for (int i = 0; i < connected; i++)
                 assert Arrays.equals(Bridge.states[i], neutral);
         }

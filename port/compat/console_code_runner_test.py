@@ -117,7 +117,7 @@ def main():
         subprocess.run(["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-O1", "-w", "-no-pie",
                         "-include", faults, "-I", folder, SOURCE, "-lm", "-o", program], check=True)
         failed = 0
-        for count, fault in (("500", ""), ("500", "NO_TIME"), ("0", ""), ("4294967297", ""), ("500", "FAIL_FORK"),
+        for count, fault in (("500", ""), ("500", "NO_TIME"), ("0", ""), (str((1 << 32) + 1), ""), ("500", "FAIL_FORK"),
                              ("500", "FAIL_STACK"), ("500", "FAIL_LIMIT"), ("500", "FAIL_TIMER"),
                              ("500", "FAIL_OUTPUT"), (None, ""), ("-1", "")):
             command = [program, header] + ([count] if count else [])

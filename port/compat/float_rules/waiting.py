@@ -4,80 +4,64 @@ values' liveness, for the unit's registers, which are a stack."""
 
 import re
 
-from float_rules.forms import EDGE, EDGES, IN_DOUBLE, LOAD, MATHS, NAME, PLACE, STORE, plain
+from float_rules.forms import EDGE, EDGES, FIELD, IN_DOUBLE, LOAD, MATHS, NAME, PLACE, STORE
 
 
-def in_memory(function, on, stored, before):
-    """The variables of the float unit that the console's compiler keeps in memory, so that they are rounded, and the uses
-    that find the unrounded value all the same: {(line, line of the use)}. The unit is a stack: a value can wait there while
-    nothing but the unit asks for it, no function is called, and what was put there before it is not wanted first."""
-    f, memory, direct = function, set(stored or ()) | function.rounded, set()
-    whole = stored is None
-    first = {}
-    for i, b in enumerate(f.written_block):
-        first.setdefault(b, i)
+def find_expression_end(f, i):
+    """Follow single uses in the same block to the last line of the expression containing line i."""
+    while i in f.steps:
+        reads = f.reads(i)
+        if len(reads) != 1 or not f.used_in_block(i, reads[0]):
+            break
+        i = reads[0]
+    return i
 
-    def lasts(i, u):
-        """is the value of line i still on the unit at line u"""
-        if f.used_in_block(i, u):
-            return reaches(f, i, u)
-        name = f.steps[i][1].group(1)
-        # (what a phi reads is read at the end of the predecessor that hands it over)
-        ends = [f.labels.get(plain(label), 0) for x, label in EDGE.findall(f.lines[u]) if x == name] \
-            if f.steps.get(u, ("",))[0] == "phi" else [f.block[u]]
-        if any(b != f.block[i] and b in f.loops(f.block[i]) for b in ends):
-            return False
-        if f.steps.get(u, ("",))[0] == "choice" and not whole:
-            return u in on and f.block[i] in (f.block[u], *range(f.block_count, max(f.block) + 1)) and reaches(f, i, u)
-        if f.steps.get(u, ("",))[0] == "phi":
-            return (whole or u in on) and all(name in before[1][f.labels.get(plain(label), 0)]
-                                              for x, label in EDGE.findall(f.lines[u]) if x == name)
-        return f.block[u] < f.block_count and name in before[0][f.block[u]] and not any(
-            f.stores_far[first[f.block[u]]:u]) and (whole or u in on or f.steps.get(u, ("",))[0] in ("widen", "return"))
 
-    values = [i for i in sorted(on) if len(f.reads(i)) > 1 or f.reads(i) and not f.used_in_block(i, f.reads(i)[0])]
-    memory |= {i for i in values if not all(lasts(i, u) for u in f.reads(i))}
-
-    def end(i):
-        """the last line of the expression that line i is a part of"""
-        while i in f.steps and len(f.reads(i)) == 1 and f.used_in_block(i, f.reads(i)[0]):
-            i = f.reads(i)[0]
-        return i
-
-    def opens_sum(i, u):
-        """whether line u is the square of the value that was made last, line i, in a sum of squares: the console begins with
-        it, wherever it stands in the source"""
-        squared = u in on and f.operands(u) == [f.steps[i][1].group(1)] * 2
-        return squared and not any(f.stores[i + 1:u]) and all(
-            end(k) == end(u) and (len(set(f.operands(k))) == 1 or f.steps[k][1].group(2) == "fadd")
-            for k in range(i + 1, u) if k in f.steps)
-
-    # what has to last over a branch, or beside others
-    last = {i: max([u for u in f.reads(i) if f.used_in_block(i, u)] or [i]) for i in values}
-    over = {i for i in values if any(not f.used_in_block(i, u) for u in f.reads(i))}
-    memory |= {i for i in over - memory if f.steps[i][0] != "phi" and len(f.dropped(i)) > 1}
+def resolve_stack(f, on, values, across_blocks, memory, whole):
+    """Add to memory the values that cannot wait on the stack while other values are used or discarded.
+    ACROSS_BLOCKS: those of the values that another basic block uses."""
+    last_local_use = {i: max((u for u in f.reads(i) if f.used_in_block(i, u)), default=i) for i in values}
     # a variable that an arm works on in place (t *= x) and that is live behind it lies at the bottom on every path
     carried = carried_on(f, on, memory) if whole else set()
     memory |= summed_in_field(f, on) if whole else set()
     for n, i in enumerate(values):
         if i in memory or f.steps[i][0] == "phi" or i in carried:
             continue
-        beside = [k for k in values[:n] if k not in memory and k not in carried and f.block[k] == f.block[i] and
-                  (k in over or last[k] > i)]
-        away = {f.block[u] for k in [i] + [k for k in beside if k in over] for u in f.reads(k) if not f.used_in_block(k, u)}
-        if i in over and any(f.outlives(i, k) for k in beside) and (len(away) > 1 or not over.issuperset(beside)):
-            from_it = [k for k in beside if k in over and i in f.reads(k) and
+        earlier = [k for k in values[:n] if k not in memory and k not in carried and f.block[k] == f.block[i]
+                   and (k in across_blocks or last_local_use[k] > i)]
+        use_blocks = {f.block[u] for k in [i] + [k for k in earlier if k in across_blocks]
+                      for u in f.reads(k) if not f.used_in_block(k, u)}
+        if (i in across_blocks and any(f.outlives(i, k) for k in earlier)
+                and (len(use_blocks) > 1 or not across_blocks.issuperset(earlier))):
+            from_it = [k for k in earlier if k in across_blocks and i in f.reads(k) and
                        f.defined.get(f.steps[i][1].group(4)) not in on - {k}]
-            memory |= set(from_it) if from_it and len(from_it) == len(beside) else {i}
-        elif i not in over:
-            for k in beside:
-                if k in over or last[k] >= last[i] or end(last[k]) == end(last[i]):
+            memory |= set(from_it) if from_it and len(from_it) == len(earlier) else {i}
+        elif i not in across_blocks:
+            for k in earlier:
+                end_k, end_i = last_local_use[k], last_local_use[i]
+                if k in across_blocks or end_k >= end_i or find_expression_end(f, end_k) == find_expression_end(f, end_i):
                     continue
-                others = [q for q in beside if q != k and (q in over or last[q] > last[k])]
-                with_top = f.steps[i][1].group(1) in f.operands(last[k]) if last[k] in f.steps else False
-                if any(q > k for q in others) and not with_top or any(q < k for q in others):
+                others = [q for q in earlier if q != k and (q in across_blocks or last_local_use[q] > end_k)]
+                with_top = f.steps[i][1].group(1) in f.operands(end_k) if end_k in f.steps else False
+                if (any(q > k for q in others) and not with_top) or any(q < k for q in others):
                     memory.add(i)
                     break
+
+
+def find_unrounded_uses(f, on, memory, copied, lasts):
+    """Find the uses that can read a value directly from the float unit, even just after a store.
+    COPIED: the fields of records that the source copies as a whole."""
+    direct = set()
+
+    def opens_sum(i, u):
+        """whether line u is the square of the value that was made last, line i, in a sum of squares: the console begins with
+        it, wherever it stands in the source"""
+        squared = u in on and f.operands(u) == [f.steps[i][1].group(1)] * 2
+        return squared and not any(f.stores[i + 1:u]) and all(
+            find_expression_end(f, k) == find_expression_end(f, u)
+            and (len(set(f.operands(k))) == 1 or f.steps[k][1].group(2) == "fadd")
+            for k in range(i + 1, u) if k in f.steps)
+
     for i in on - f.rounded:
         reads = f.reads(i)
         if i not in memory:
@@ -88,14 +72,74 @@ def in_memory(function, on, stored, before):
         if not near or any(f.stores[i + 1:near[0]]):
             continue
         copy = next((u for u in near if STORE.match(f.lines[u])), None)
-        if copy is not None and not any(u in f.steps and u not in on for u in near if u < copy):
+        if copy is not None and i not in copied and not any(u in f.steps and u not in on for u in near if u < copy):
             direct.update((i, u) for u in near if u < copy)
         u = near[0]
         if begins(f, i, u, on, memory) and not any(k in on or MATHS.match(f.lines[k]) or IN_DOUBLE.match(f.lines[k]) or
                                            f.lines[k].startswith("  store ") for k in range(i + 1, u)):
             direct.add((i, u))
         direct.update((i, u) for u in near if opens_sum(i, u))
-    return memory, direct
+    return direct
+
+
+def in_memory(function, on, stored, availability):
+    """Return the lines whose results are stored and the (line, use) pairs that still see an unrounded result.
+    The float unit is a stack. A value can wait there while only the unit reads it, no function is called
+    and no earlier value is needed first. The entry and exit sets from lasting cover calls across blocks."""
+    f, memory = function, set(stored or ()) | function.rounded
+    before, after = availability
+    whole = stored is None
+    first = {}
+    for i, b in enumerate(f.written_block):
+        first.setdefault(b, i)
+
+    def lasts(i, u):
+        """is the value of line i still on the unit at line u"""
+        if f.used_in_block(i, u):
+            return reaches(f, i, u)
+        name = f.steps[i][1].group(1)
+        kind = f.steps.get(u, ("",))[0]
+        # A phi reads the value at the end of each predecessor that supplies it.
+        ends = f.phi_sources(u, name) if kind == "phi" else [f.block[u]]
+        if any(b != f.block[i] and b in f.loops(f.block[i]) for b in ends):
+            return False
+        if kind == "choice" and not whole:
+            return u in on and (f.block[i] == f.block[u] or f.block[i] >= f.block_count) and reaches(f, i, u)
+        if kind == "phi":
+            return (whole or u in on) and all(name in after[b] for b in ends)
+        block = f.block[u]
+        return (block < f.block_count and name in before[block] and not any(f.stores_far[first[block]:u])
+                and (whole or u in on or kind in ("widen", "return")))
+
+    values = []
+    for i in sorted(on):
+        reads = f.reads(i)
+        if len(reads) > 1 or reads and not f.used_in_block(i, reads[0]):
+            values.append(i)
+    memory |= {i for i in values if not all(lasts(i, u) for u in f.reads(i))}
+    # The fields of a record that the source copies as a whole: they are read from memory, for the copy too. (If the record lies
+    # in memory itself, the store to the field comes first, and the value stays on the unit.)
+    fields = {i: [bool(STORE.match(f.lines[u])) for u in f.reads(i)] for i in values if FIELD in f.steps[i][1].group(1)}
+    copied = {i for i, stores in fields.items() if any(stores) and not stores[0]}
+    memory |= copied
+    across_blocks = {i for i in values if any(not f.used_in_block(i, u) for u in f.reads(i))}
+    memory |= {i for i in across_blocks - memory if f.steps[i][0] != "phi" and len(f.dropped(i)) > 1}
+    # a field that lies in memory is read from there behind a branch
+    memory |= {i for i in across_blocks if fields.get(i, [False])[0]}
+    # a variable that lies in memory while a loop runs: its new value goes there, and what follows the loop reads it there
+    if whole:
+        for phi in on:
+            if f.steps[phi][0] == "phi" and not all(lasts(phi, u) for u in f.reads(phi)):
+                memory |= turned(f, phi) & across_blocks
+    resolve_stack(f, on, values, across_blocks, memory, whole)
+    return memory, find_unrounded_uses(f, on, memory, copied, lasts)
+
+
+def turned(function, phi):
+    """The values that a loop's variable, the phi of line PHI, takes for the next turn."""
+    inside = function.loops(-1)
+    return {i for i in (function.defined.get(x) for x, _ in EDGE.findall(function.lines[phi]))
+            if i is not None and i > phi and function.block[i] in inside and function.block[phi] in inside}
 
 
 def carried_on(function, on, memory):
@@ -175,7 +219,9 @@ def reaches(function, i, use):
 
 
 def lasting(function, on):
-    """By basic block, the values that are on the float unit as it begins, whatever path led there, and as it ends."""
+    """Returns the sets of values that can still be on the float unit at the start and end of each basic block.
+    A value must reach the start on every incoming path. Calls and vector square roots clear the values that
+    could cross a branch. in_memory then checks which values the compiler has to store for other reasons."""
     f = function
     before = [set() for _ in range(f.block_count)]
     after = [set() for _ in range(f.block_count)]

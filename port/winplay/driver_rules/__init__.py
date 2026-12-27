@@ -52,7 +52,7 @@ KEYS = {
     "ride_mark": ("checkpoint", "(tick, place) that its way since then is measured from"),
     # ---- the runs through a level
     "clearing": ("stretches", "{goal, since, last, beyond}: the wait before a goal until nobody is near"),
-    # ---- the twelfth level's last fight
+    # ---- the fifteenth level's last fight
     "climbing": ("last_fight", "{places, at}: the way out from under the walkway, and the place gone to now"),
     "climb_until": ("last_fight", "the tick its jump ends"),
     "leap_until": ("last_fight", "the tick a jump over a block ends"),
@@ -75,7 +75,8 @@ class Rule:
 
     @classmethod
     def begin(cls, parts):
-        """Changes the driver's tables where the rule has to; False where it has no use there after all."""
+        """Prepare the driver's tables if needed and return True to include the rule.
+        Return False if the rule does not apply to this driver."""
         return True
 
 
@@ -118,14 +119,16 @@ def at_arm(driver, pos, but=()):
 
 
 def leave_fight(driver, tick, why):
-    """The driver's fight ended, if there is one, for the unit has something else to do: False, as its fight() says that."""
+    """End any active fight because the unit has something else to do.
+    Return False from fight() so the driver can continue with another action."""
     if (driver.s.get("fight") or {}).get("on"):
         driver.fight_end(tick, why)
     return False
 
 
 def no_way_back(driver):
-    """The driver's way back for its shield dropped, and that forward again: False, as its shield() says that."""
+    """Cancel the retreat to recover the shield and the return trip.
+    Return False from shield() so the driver can continue with another action."""
     for k in ("retreat", "return"):
         driver.s.pop(k, None)
     return False

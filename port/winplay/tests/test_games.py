@@ -14,20 +14,20 @@ class LobbyLists:
     """The lobby's lists, the squad settings, the game options and a setting's values as games.py steers them: a made-up game
     that moves by the taps it is sent, with games.Lobby's reading of it."""
 
-    VALUES = {0: [0, 1, 5, 10, 15, 25, 50], 0xa: [0, 300, 480, 900]}
+    SCORES = [0, 1, 5, 10, 15, 25, 50]
+    TIME_LIMITS = [0, 300, 480, 900]
 
     def __init__(self, games, kind=2, points=25, limit=480):
-        self.g, self.kind, self.now = games, kind, {kind: points, 0xa: limit}
+        self.g, self.kind, self.now = games, kind, {kind: points, games.TIME_SETTING: limit}
         self.stack, self.row, self.setting = [games.SCREEN_LOBBY], 1, None
-        self.rows = [7, kind, 0xa, 9]
-        self.starts = 0
+        self.rows = [7, kind, games.TIME_SETTING, 9]
 
     def values(self):
-        return self.VALUES[0xa if self.setting == 0xa else 0]
+        return self.TIME_LIMITS if self.setting == self.g.TIME_SETTING else self.SCORES
 
     def read(self, copy):
         top = self.stack[-1]
-        return {"top": top, "row": self.row, "variant": (self.kind, self.now[self.kind], self.now[0xa]),
+        return {"top": top, "row": self.row, "variant": (self.kind, self.now[self.kind], self.now[self.g.TIME_SETTING]),
                 "rows": self.rows if top == self.g.SCREEN_OPTIONS else [],
                 "setting": self.setting if top == self.g.SCREEN_VALUES else None,
                 "values": self.values() if top == self.g.SCREEN_VALUES else []}
@@ -115,7 +115,7 @@ def games_options():
         game = LobbyLists(g)
         planner = planner_for(g, game, [("options",) + wanted, ("next",)])
         t = tap_through(planner, screens)
-        assert (game.now[2], game.now[0xa]) == got, (wanted, game.now, planner.notes)
+        assert (game.now[game.kind], game.now[g.TIME_SETTING]) == got, (wanted, game.now, planner.notes)
         assert planner.index == 1 and game.stack == [g.SCREEN_LOBBY] and game.row == 1, (game.stack, game.row, t)
         planner.step(t + 5, screens, [])
         assert planner.passed == [1], "the steps of menu_run.py's own do not go on"
@@ -162,10 +162,11 @@ def games_account():
     made = g.plans(Menus, ["pause", "score", "time"], 5, 300)
     split, host, guest = (made["winplay-" + n] for n in ("split", "host", "guest"))
     assert [s for s in split if s[0] == "options"] == [("options", 5, 0), ("options", 0, 300)], split
-    assert [s[0] for s in split].count("results") == 3 and [s[0] for s in split].count("end-game") == 1
-    assert not [s for s in split if s[0] == "after"], "one program waits for no other"
-    assert [s for s in host if s == ("after", "*", "=state 1", 10)] and len(guest) == len([
-        s for s in guest if s[0] != "options"]), "only the copy that leads sets the options"
+    actions = [s[0] for s in split]
+    assert actions.count("results") == 3 and actions.count("end-game") == 1
+    assert "after" not in actions, "one program waits for no other"
+    assert ("after", "*", "=state 1", 10) in host and all(s[0] != "options" for s in guest), \
+        "only the copy that leads sets the options"
     assert g.games_seen([(1, 1), (5, 3), (9, 4), (12, 1), (20, 3), (30, 4)]) == [[5, 9, 12], [20, 30, None]]
 
     class Plan:

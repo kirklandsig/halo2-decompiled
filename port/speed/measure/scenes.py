@@ -1,12 +1,11 @@
 """Find matching scenes by draw calls per frame and rank slow sections by processor time per frame.
 Different runs can reach the same scene at different times."""
 import argparse
-import bisect
 import collections
 import re
 
 from measure import run_files
-from measure.stages import owner_of
+from measure.source_lines import count_samples
 from measure.symbols import NAME_MOST
 from measure.text_table import table
 
@@ -30,42 +29,39 @@ def parse_window(text):
 
 
 def in_scene(draws, wanted):
-    """Whether so many draws a frame are those of the scene with WANTED."""
+    """Return True if DRAWS is within SCENE_NEAR times WANTED of the requested draw count per frame."""
     return abs(draws - wanted) <= SCENE_NEAR * wanted
 
 
 def find_scene(run, draws):
     """Combine full windows whose average draw calls per frame match DRAWS. Return None if none match.
     Report frame totals and processor time per frame, with the main thread's time split by owner and function."""
-    windows, frames, seconds, triangles = [], 0.0, 0.0, 0.0
-    for _, a, b in run_files.slices(run.last_progress_second, SCENE_SECONDS):
+    windows, frames, seconds, triangles = set(), 0.0, 0.0, 0.0
+    for index, (_, a, b) in enumerate(run_files.slices(run.last_progress_second, SCENE_SECONDS)):
         new_frames, new_draws, new_triangles = run.added(a, b)
         if b - a < SCENE_SECONDS or new_frames <= 0 or not in_scene(new_draws / float(new_frames), draws):
             continue
-        windows.append((a, b))
+        windows.add(index)
         frames += new_frames
         seconds += b - a
         triangles += new_triangles
     if not windows:
         return None
 
-    # Matching windows can be far apart. Find the last one that starts at or before each sample.
-    starts = [a for a, _ in windows]
+    # Full windows start at multiples of SCENE_SECONDS. Walk the file in order to break ties in the rankings.
+    window_ms = int(SCENE_SECONDS * 1000)
     main, others = [], 0
     for sample in run.samples:
-        second = sample[0] / 1000.0
-        i = bisect.bisect_right(starts, second) - 1
-        if i < 0 or second >= windows[i][1]:
+        if sample[0] // window_ms not in windows:
             continue
         if sample[1] == run.main_thread:
             main.append(sample)
         else:
             others += 1
-    named, readable = run.names(main)
-    functions = collections.Counter((named[s[2]][1], named[s[2]][0]) for s in main)
-    owners = collections.Counter(owner_of(named[s[2]][0]) for s in main)
+    readable, owners, functions = count_samples(run, main)
     ms = run.sample_ms / frames         # what one sample comes to a frame
-    return {"draws": draws, "windows": len(windows), "first": windows[0][0], "last": windows[-1][1],
+    return {"draws": draws, "windows": len(windows),
+            "first": min(windows) * SCENE_SECONDS, "last": (max(windows) + 1) * SCENE_SECONDS,
             "frames": int(frames), "seconds": seconds, "fps": frames / seconds, "triangles a frame": triangles / frames,
             "main ms a frame": len(main) * ms, "others processor-seconds a frame": others * ms / 1000.0,
             "owners": sorted(((owner, n * ms) for owner, n in owners.items()), key=lambda x: -x[1]),

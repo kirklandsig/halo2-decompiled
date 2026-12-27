@@ -22,9 +22,9 @@
    (online_native.h names their files: start-up and the link, the title address,
    the socket calls, the secure layer's keys, addresses and connections, the QoS
    probes, the online service's start-up, clean-up, accounts and sign-in,
-   and the voice engine) are left out here. The byte-order calls stay, being the same
-   either way, and XNetRandom, which then asks the host for its bytes. Every
-   other call still answers offline. */
+   and the voice engine) are left out here. Both builds use the same byte-order calls
+   and port_fd_isset. XNetRandom stays here and asks the host for its bytes
+   in a native build. Every other call still answers offline. */
 
 #include "xhv.h"   /* xonline.h, xtl_net.h and xtl.h come with it */
 #include <time.h>
@@ -172,8 +172,8 @@ WORD __stdcall htons(WORD value)
 	return (WORD)(((value & 0xff) << 8) | ((value >> 8) & 0xff));
 }
 
-#ifndef PORT_ONLINE_NATIVE
-/* the console's set: a count and the sockets */
+/* Returns 1 if the socket belongs to the console's set (xtl_net.h),
+   or 0 if it does not. */
 int __stdcall port_fd_isset(long s, fd_set *set)
 {
 	for (DWORD i = 0; i < set->port_count; i++)
@@ -182,6 +182,7 @@ int __stdcall port_fd_isset(long s, fd_set *set)
 	return 0;
 }
 
+#ifndef PORT_ONLINE_NATIVE
 int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
 {
 	(void)ignored; (void)read_set; (void)write_set; (void)error_set; (void)timeout;
@@ -205,20 +206,24 @@ DWORD __stdcall XNetGetTitleXnAddr(XNADDR *address)
 }
 #endif
 
-/* reached offline (transport_get_random_bytes): every byte random, since
-   transport_get_random_identifier asks again while its 8 bytes are all zero. On
-   a network the game makes its session identifiers from these, so there they
-   are the host's own random bytes. Two copies that first ask in the same second
-   draw the same ones from the generator if its state has the same address in
-   both. It is left for a host that has none */
+/* Fills the buffer with random bytes and returns 0. The offline build uses
+   the local generator. The native build asks the host first and uses the
+   generator if that fails.
+   transport_get_random_bytes calls this even offline.
+   transport_get_random_identifier asks again while all 8 bytes are zero.
+   On a network the game uses these bytes for session identifiers. The host
+   supplies them when possible because two copies of the local generator
+   give the same sequence if their states have the same address and both
+   copies first ask in the same second. */
 int __stdcall XNetRandom(BYTE *buffer, DWORD count)
 {
 #ifdef PORT_ONLINE_NATIVE
 	if (port_net_random(buffer, count) == 0)
 		return 0;
 #endif
-	/* Advance once per request. If another caller got there first,
-	   take the bytes after its own. */
+	/* Advance the generator once per byte and save the new state once
+	   per request. If another caller saves its state first, generate
+	   the whole buffer again starting from that state. */
 	unsigned long long before = __atomic_load_n(&port_random_state, __ATOMIC_RELAXED), after;
 	do
 	{
@@ -422,6 +427,9 @@ extern "C" int __cdecl port_online_offline_calls(const void **functions, unsigne
 	return count;
 }
 
+/* the task-starting calls: each fails and hands back no task, and the game
+   usually frees its slot (online_task_close) */
+#define PORT_NO_TASK(task) do { if (task) *(task) = NULL; return port_offline_failure; } while (0)
 
 /* start-up and sign-in. XOnlineStartup and XOnlineCleanup are
    online_native.cpp's with the switch on. */
@@ -436,19 +444,20 @@ HRESULT __stdcall XOnlineCleanup(void) { return S_OK; }
    while the port has no accounts, and a sign-in task that ends without a
    service for an account it has. */
 #ifndef PORT_ONLINE_NATIVE
-/* sign-in: online_logon_add_user 0x6c8b0, from the slot profile's sign_in_live
-   0x24b824, once the transport has started (so only with the switch on).
-   The failure and no task: it frees the task slot it took (online_task_close),
-   sets g_online_logon_task_index back to NONE and returns NONE, and
-   sign_in_live then runs sign_in_failed 0x24ba33 (the voice engine restarts,
-   the screen's callback gets false). Nobody is signed in. */
+/* Refuses sign-in and returns no task. Nobody is signed in.
+   The game asks only after the transport starts, so it reaches the
+   implementation in online_accounts.cpp with PORT_ONLINE_NATIVE on.
+   With no account that implementation gives the same answer as this one.
+   The slot profile's sign_in_live 0x24b824 calls online_logon_add_user
+   0x6c8b0. On this failure online_logon_add_user frees its task slot
+   (online_task_close), sets g_online_logon_task_index back to NONE and
+   returns NONE. sign_in_live then runs sign_in_failed 0x24ba33, which
+   restarts the voice engine and passes false to the screen's callback. */
 HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services, DWORD service_count, HANDLE event, PXONLINETASK_HANDLE task)
 {
 	PORT_CALLED(XOnlineLogon);
 	(void)users; (void)services; (void)service_count; (void)event;
-	if (task)
-		*task = NULL;
-	return port_offline_failure;
+	PORT_NO_TASK(task);
 }
 
 /* online_task_get_logon_status 0x6cd50, only for a sign-in task with a
@@ -483,9 +492,7 @@ HRESULT __stdcall XOnlineChangeLogonUsers(const XONLINE_USER *users, HANDLE even
 {
 	PORT_CALLED(XOnlineChangeLogonUsers);
 	(void)users; (void)event;
-	if (task)
-		*task = NULL;
-	return port_offline_failure;
+	PORT_NO_TASK(task);
 }
 
 /* online_task_get_change_logon_status 0x6c750, only for a task
@@ -536,10 +543,6 @@ HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task) { PORT_CALLED(XOn
 /* online_task_close 0x6b640, only for a task with a handle */
 HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTaskClose); (void)task; return S_OK; }
 #endif
-
-/* the task-starting calls: each fails and hands back no task, and the game
-   usually frees its slot (online_task_close) */
-#define PORT_NO_TASK(task) do { if (task) *(task) = NULL; return port_offline_failure; } while (0)
 
 /* friends and invitations */
 

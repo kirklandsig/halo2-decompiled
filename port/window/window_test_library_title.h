@@ -19,7 +19,8 @@ static int title_says(const char *words)
 	return strcmp(library.title, words) == 0;
 }
 
-#define LOADS "Halo 2 (native port): loading, please wait"
+#define PLAIN_TITLE "Halo 2 (native port)"
+#define LOADS PLAIN_TITLE ": loading, please wait"
 
 static void part_loads(void)
 {
@@ -41,7 +42,7 @@ static void part_loads(void)
 	present();
 	present();
 	check("loads", "with the game's pictures the title is the window's own again",
-		title_says("Halo 2 (native port)"));
+		title_says(PLAIN_TITLE));
 
 	/* At 150 updates the map counts as being played. Try a running level,
 	   the gap between levels and the first updates of a new map. */
@@ -50,7 +51,7 @@ static void part_loads(void)
 	updates_pass(1000);
 	answers(5);
 	check("loads", "in a level that is played a PC that draws slowly does not load",
-		title_says("Halo 2 (native port)"));
+		title_says(PLAIN_TITLE));
 	time_record[0] = 0;
 	answers(5);
 	check("loads", "and between two levels it does", title_says(LOADS));
@@ -63,7 +64,7 @@ static void part_loads(void)
 	check("loads", "and in the first moments of a map, whose time runs already", title_says(LOADS));
 	updates_pass(200);
 	present();
-	check("loads", "until it is played", title_says("Halo 2 (native port)"));
+	check("loads", "until it is played", title_says(PLAIN_TITLE));
 	time_record[0] = 0;
 	answers(5);
 	push_cross();
@@ -117,7 +118,7 @@ static void part_dark(void)
 	frame[(24 * WIDTH + 11) * 4 + 1] = 1;
 	present();
 	present();
-	check("loads", "until the game's picture comes, were it one pixel", title_says("Halo 2 (native port)"));
+	check("loads", "until the game's picture comes, were it one pixel", title_says(PLAIN_TITLE));
 	dark_frame();
 	updates_pass(1000);
 	for (i = 0; i < 10; i++)
@@ -126,7 +127,7 @@ static void part_dark(void)
 		updates_pass(9);
 		present();
 	}
-	check("loads", "nor does a level load that is dark while it is played", title_says("Halo 2 (native port)"));
+	check("loads", "nor does a level load that is dark while it is played", title_says(PLAIN_TITLE));
 }
 
 static void part_loads_rate(void)

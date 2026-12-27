@@ -1,26 +1,26 @@
-/* port/graphics/vulkan/shaders.h: the pixel stage's shapes: a draw's key, and one shader for each.
+/* port/graphics/vulkan/shaders.h: Builds a key for each pixel shader shape and keeps one shader per key.
+   Start at port_vk_key_of for the draw's state and port_vk_fixed_of for each texture stage.
+   port_vk_shader_of finds or creates the shader. On first use, port_vk_pixel_start makes
+   the shared vertex shader and the layouts for the pixel stage.
    Part of graphics_vulkan.c. */
 
 /* ---- the pixel stage's shaders (graphics_shader_*.c) ----
 
    Each shape of pixel stage the game draws with (struct port_shader_key)
-   has a fragment shader that its pipelines share, with the vertex
-   shader that passes a corner's numbers on and a layout of the
-   textures (bindings 0 to 3), the uniform buffer (binding 4) and the
-   corners' buffer (binding 5). A draw of the pixel stage is made with
-   these (port_vulkan_pixel_draw). */
+   has an entry that its pipelines share. It holds a fragment shader once a
+   draw has made a pipeline itself. All shapes share the vertex shader that
+   passes a corner's numbers on, and a layout of the textures (bindings 0 to
+   3), the uniform buffer (binding 4) and the corners' buffer (binding 5).
+   A draw of the pixel stage is made with these (port_vulkan_pixel_draw). */
 
-/* room for 4096: with the texel reads' state in the
-   key (port_vk_fixed_of) a map makes about 200 shapes where it made about
-   130. A shader goes with its last pipeline, and a shape past the room
-   is left to the software path until a place is free. As many as pipelines
-   are kept at most, each of which may have one of its own */
+/* As many shapes as pipelines are kept at most, each of which may have one of
+   its own; a map draws with 200 to 300. A shape goes with its last pipeline,
+   and one past the room is left to the software path until a place is free */
 #define PORT_VULKAN_SHADERS 4096
 struct port_vulkan_shader
 {
 	struct port_shader_key key;
-	VkShaderModule module;
-	int made;
+	VkShaderModule module;               /* none until a draw has to make a pipeline itself (port_vk_shader_module) */
 	int pipelines;                       /* pipelines holding it, including those using an open shape; given back with the last */
 	int gone;                            /* given back: the entry is free, its number kept */
 };
@@ -52,8 +52,11 @@ static uint32_t port_vk_key_hash(void const *key, size_t size)
 		hash = (hash ^ bytes[i]) * 16777619u;
 	return hash;
 }
-static unsigned long port_vk_shaders_made, port_vk_shaders_refused, port_vk_shaders_over;
-/* of the shapes made, those that blend the pixel with the target's themselves */
+/* the shapes drawn with, and those past the table's room */
+static unsigned long port_vk_shaders_drawn, port_vk_shaders_over;
+/* the modules made for a draw's own pipeline, and those the driver refused */
+static unsigned long port_vk_shaders_written, port_vk_shaders_refused;
+/* of the shapes drawn with, those that blend the pixel with the target's themselves */
 static unsigned long port_vk_shaders_blending;
 static unsigned long port_vk_shaders_depth_reading;   /* those with the early depth test */
 static VkShaderModule port_vk_pixel_vertex;
@@ -116,6 +119,8 @@ static int port_vk_pixel_start(void)
 
 static uint32_t port_vk_stencil_operation(DWORD operation);
 
+enum { PORT_VK_DEPTH_LESS = 0x201 };    /* the game's strict less-than test */
+
 /* the draw's depth compare function where its shader may test the depth early
    (struct port_shader_key's depth_read), else 0. The shader works out its own
    depth (on z or on w); the draw is in the pass with the color image
@@ -131,7 +136,7 @@ static DWORD port_vk_depth_read_of(struct port_pixel_state const *state, int col
 {
 	DWORD function = state->depth_function;
 	if (!port_vk_depth_reads || !color_pass || !(state->depth == 1 || state->depth == 2) ||
-		!(function >= 0x201 && function <= 0x206 && function != 0x205))
+		!(function >= PORT_VK_DEPTH_LESS && function <= D3DCMP_GREATEREQUAL && function != D3DCMP_NOTEQUAL))
 		return 0;
 	if (state->stencil && (port_vk_stencil_operation(state->stencil_fail) != VK_STENCIL_OP_KEEP ||
 		port_vk_stencil_operation(state->stencil_depth_fail) != VK_STENCIL_OP_KEEP))
@@ -163,18 +168,10 @@ static void port_vk_key_of(struct port_pixel_state const *state, int color_pass,
 	}
 }
 
-/* what a draw settles of a stage's texel reads, for the shape's key
-   (graphics_shader.h's PORT_FIXED_ bits): the numbers port_vk_pixel_uniforms
-   writes for the stage that are flags or modes and not sizes. bytes: the
-   stage reads an image of bytes; fours: the divisors of the image of fours
-   it reads, or NULL. What the read never looks at is left out (one level
-   and one filter: the mip filter, the bias and the rest; no volume: the third address
-   mode; a cube map's faces always clamp), so that two draws whose shaders
-   would be the same have the same key. A read under mode 2 except a shadow
-   compare is a volume's, also where the texture is flat (one slice).
-   A volume's depth is always a power of two.
-   HALO2_PORT_VULKAN_FIXED_STATE: unset or 1, so; 0, the exact shaders leave
-   only the spread in the key. -1 not read yet */
+/* HALO2_PORT_VULKAN_FIXED_STATE controls which texture settings the exact shaders
+   take from the key. Unset or 1 selects the settings described at port_vk_fixed_of.
+   With 0, only the sampling spread stays in this part of the key.
+   The initial value -1 means the setting has not been read yet. */
 static int port_vk_fixed_state = -1;
 
 /* open shapes alone (port_vk_open_shape): a draw's own shape
@@ -195,9 +192,13 @@ static void port_vk_fixed_state_read(void)
 	port_vk_open_only = open && (*open == '0' || *open == '1') ? *open == '1' : port_vk_processor;
 }
 
+enum { PORT_VK_ADDRESS_MIRROR = 2 };
+
+/* Unsupported address modes clamp to the edge, as in port_vk_address_mode. */
 static DWORD port_vk_fixed_address(DWORD mode)
 {
-	return mode == 1 || mode == 2 || mode == 4 ? mode : 3;
+	return mode == D3DTADDRESS_WRAP || mode == PORT_VK_ADDRESS_MIRROR || mode == D3DTADDRESS_BORDER ?
+		mode : D3DTADDRESS_CLAMP;
 }
 
 static int port_vk_fixed_power(DWORD size)
@@ -212,10 +213,27 @@ static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
 	return mode == 1 && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;
 }
 
+/* A cube map is read at the stage coordinates, three dot products or the eye's reflection. */
+PORT_VK_INLINE int port_vk_cube_mode(DWORD mode)
+{
+	return mode == 3 || mode == 11 || mode == 12;
+}
+
+/* Returns the PORT_FIXED_ bits for one texture stage in the shader key (graphics_shader.h).
+   These encode flags and modes from port_vk_pixel_uniforms. Texture sizes stay in the uniform buffer.
+   bytes means the stage reads an image of bytes. fours gives the divisors for an image of fours,
+   or NULL. by_hand means the lighter shader reads the texels itself.
+
+   Omit settings the shader never uses so draws that need the same shader share a key.
+   With one level and matching filters, the mip filter, bias and other level settings have no effect.
+   Only a volume uses the third address mode. Cube faces always clamp.
+   Mode 2 reads a volume unless it compares shadows. A flat texture then counts as one slice.
+   A volume's depth is always a power of two. */
 static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shadow, int bytes, float const *fours,
 	int by_hand)
 {
-	int cube = mode == 3 || mode == 11 || mode == 12, volume = mode == 2 && !shadow;
+	int const cube = port_vk_cube_mode(mode), volume = mode == 2 && !shadow;
+	DWORD const linear_filters = PORT_FIXED_MAG_LINEAR | PORT_FIXED_MIN_LINEAR;
 	float numbers[8];
 	DWORD fixed = (port_vk_spread_of(s, mode) - 1u) << PORT_FIXED_SPREAD;
 	/* in the lighter way the card's sampler has all of it, but for the one
@@ -265,7 +283,7 @@ static DWORD port_vk_fixed_of(struct port_sampler const *s, DWORD mode, int shad
 	/* one level and one filter: the level of detail is not looked at
 	   (port_shader_sample_lod), nor is anything it is made of */
 	if ((fixed & PORT_FIXED_ONE_LEVEL) &&
-		!(fixed & PORT_FIXED_MAG_LINEAR) == !(fixed & PORT_FIXED_MIN_LINEAR))
+		((fixed & linear_filters) == 0 || (fixed & linear_filters) == linear_filters))
 		fixed = (fixed & ~(PORT_FIXED_MIP_READS | PORT_FIXED_HELD | PORT_FIXED_MIP_LINEAR)) | PORT_FIXED_NO_BIAS;
 	return port_vk_open_only ? (fixed & ~PORT_FIXED_LEVELS) | PORT_FIXED_LEVELS_OPEN : fixed;
 }
@@ -278,15 +296,13 @@ unsigned long port_vulkan_stipple_draws(void)
 	return port_vk_stipple_draws;
 }
 
-/* the shape's entry in the table, made the first time (the lock held), even for a refused module.
-   -1 when the table cannot be started or is full. If the driver refuses the pipeline
-   (port_vk_pixel_pipeline), the draw tries its open shape before the software path */
+/* the shape's entry in the table, made the first time (the lock held); -1 when the table cannot be started or is
+   full */
 static int port_vk_shader_of(struct port_shader_key const *wanted)
 {
 	struct port_shader_key key = *wanted;
 	struct port_vulkan_shader *shader;
-	size_t count = 0;
-	uint32_t *words, hash;
+	uint32_t hash;
 	int i;
 	if (!port_vk_pixel_start())
 		return -1;
@@ -315,42 +331,37 @@ static int port_vk_shader_of(struct port_shader_key const *wanted)
 		port_vk_shaders_over++;
 		return -1;
 	}
-	/* the shader's words written: the pipelines' time */
-	port_time_enter(PORT_TIME_PIPELINE);
-	words = port_shader_fragment(&key, &count);
-	port_time_leave();
 	shader = &port_vk_shaders[i];
 	port_vk_shaders_gone -= shader->gone;
 	memset(shader, 0, sizeof(*shader));
 	shader->key = key;
 	port_vk_shader_hashes[i] = hash;
-	shader->made = port_vk_shader(words, count, &shader->module);
-	if (shader->made)
-		port_vk_shaders_made++;
-	else
-		port_vk_shaders_refused++;
-	if (shader->made && key.blend)
-		port_vk_shaders_blending++;
-	if (shader->made && key.depth_read)
-		port_vk_shaders_depth_reading++;
+	port_vk_shaders_drawn++;
+	port_vk_shaders_blending += key.blend != 0;
+	port_vk_shaders_depth_reading += key.depth_read != 0;
 	if (i == port_vk_shader_count)
 		port_vk_shader_count++;
 	return i;
 }
 
-int port_vulkan_pixel_shader(struct port_pixel_state const *state)
+/* Returns the driver's module of a shape's shader, or VK_NULL_HANDLE where the driver refuses it. Only a draw that makes
+   its pipeline itself asks for it, as one costs the game some 60 us and 100 KB. The threads that make pipelines ahead
+   have modules of their own and let them go at once (port_vk_shapes_make). */
+static VkShaderModule port_vk_shader_module(struct port_vulkan_shader *shader)
 {
-	int made = 0, i;
-	pthread_mutex_lock(&port_vulkan_lock);
-	if (port_vulkan_state > 0)
+	size_t count = 0;
+	uint32_t *words;
+	if (shader->module)
+		return shader->module;
+	words = port_shader_fragment(&shader->key, &count);
+	if (port_vk_shader(words, count, &shader->module))
+		port_vk_shaders_written++;
+	else
 	{
-		struct port_shader_key key;
-		port_vk_key_of(state, state->depth != 0, &key);
-		i = port_vk_shader_of(&key);
-		made = i >= 0 && port_vk_shaders[i].made;
+		shader->module = VK_NULL_HANDLE;
+		port_vk_shaders_refused++;
 	}
-	pthread_mutex_unlock(&port_vulkan_lock);
-	return made;
+	return shader->module;
 }
 
 unsigned long port_vulkan_blending_shapes(void)
@@ -363,9 +374,14 @@ unsigned long port_vulkan_depth_reading_shapes(void)
 	return port_vk_shaders_depth_reading;
 }
 
+unsigned long port_vulkan_shaders_written(void)
+{
+	return port_vk_shaders_written;
+}
+
 void port_vulkan_shader_counts(unsigned long counts[3])
 {
-	counts[0] = port_vk_shaders_made;
+	counts[0] = port_vk_shaders_drawn;
 	counts[1] = port_vk_shaders_refused;
 	counts[2] = port_vk_shaders_over;
 }

@@ -1,7 +1,8 @@
-"""Compile the game, its generated inline units, the port and the start-up code for Windows."""
+"""Compile the game, its generated inline units, the port and the startup code for Windows.
+Start at WindowsFiles.make for the build order. WindowsFiles.kept checks whether an earlier
+object can be used again with --reuse."""
 
 import argparse
-import glob
 import hashlib
 import os
 import re
@@ -15,8 +16,8 @@ from .compiler_errors import first_error
 from .compiles import kept_or_built
 from .leftovers import delete_leftovers, game_names, port_names
 from .port_files import (
-    LEFT_OUT_COMPILE, PORT_SOURCE_GLOBS, is_port_test, left_out_failing, left_out_named, left_out_rules, port_files_by_rule,
-    port_object_stem
+    LEFT_OUT_COMPILE, left_out_failing, left_out_named, left_out_rules, port_files_by_rule, port_link_files,
+    port_object_stem, source_built
 )
 from .reuse import command_key, headers_state, made_of, reusable, reuse_record, tools_state, write_record
 from .windows_commands import NotMade, windows_port_c_commands
@@ -79,7 +80,8 @@ class WindowsFiles:
                     shutil.rmtree(path)
             else:
                 path.unlink()
-        for name, today in zip(OBJECT_FOLDERS, (game_names(self.link.files), port_names(), [unit.stem for unit in self.units()])):
+        units = [unit.stem for unit in self.unit_sources()]
+        for name, today in zip(OBJECT_FOLDERS, (game_names(self.link.files), port_names(), units)):
             (self.out / name).mkdir(parents=True, exist_ok=True)
             delete_leftovers(self.out / name, today)
 
@@ -134,7 +136,8 @@ class WindowsFiles:
         write_record(record, reuse_record(command, self.link.out, made=made), file)
         return file, obj, ""
 
-    def units(self):
+    def unit_sources(self):
+        """List the generated inline source files in compile order."""
         return sorted((self.link.out / "keep").glob("*.cpp"))
 
     def compile_units(self):
@@ -160,7 +163,7 @@ class WindowsFiles:
             write_record(record, reuse_record(words, self.link.out, digest=digest, made=made), unit, own=False)
             return obj, True
 
-        units = self.units()
+        units = self.unit_sources()
         done = dict(zip(units, kept_or_built(units, keep, build, self.args.jobs)))
         self.put_units_in(done)
 
@@ -180,7 +183,7 @@ class WindowsFiles:
             file = self.game[place[unit.stem]][0]
             self.game[place[unit.stem]] = file, obj
             self.source_of[obj.name] = file
-        self.units = len(done) - len(self.units_refused)
+        self.units_used = len(done) - len(self.units_refused)
 
     # ---- the port's own files
 
@@ -189,7 +192,8 @@ class WindowsFiles:
 
     def source_words(self, file):
         """The compiler's words for a port file, or for its scratch form with the file's folder in reach of its includes."""
-        return ["-c", file] if file not in self.scratch else ["-iquote", os.path.dirname(file), "-c", self.scratch[file]]
+        flags, source = source_built(file, self.scratch)
+        return flags + ["-c", source]
 
     def c_command(self, kind, file):
         return with_port_opt(self.c_commands[kind], self.args.port_opt) + ["-D" + define for define in self.args.define] + \
@@ -201,12 +205,9 @@ class WindowsFiles:
     def port_jobs(self):
         """[(file, object, command, how it is built)]. The runtime's own Linux files have no part in a Windows program."""
         self.runtime_files, jobs = ["port/runtime/" + f for f in self.runtime.WINDOWS_RUNTIME], []
-        files = dict.fromkeys(from_root(path) for pattern in PORT_SOURCE_GLOBS for path in sorted(glob.glob(str(ROOT / pattern))))
-        for file in files:
+        for file in port_link_files():
             obj = self.port_object(file)
             made = self.source_words(file) + ["-o", str(obj)]
-            if is_port_test(file):
-                continue
             if file == COMPILER_LAYER:
                 jobs.append((file, obj, self.c_commands["layer"], LAYER))
             elif file in self.runtime_files:

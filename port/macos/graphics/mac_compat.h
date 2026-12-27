@@ -18,7 +18,8 @@
 #define TIMER_ABSTIME 1
 #endif
 
-/* what is left until a time on CLOCK; 0 when it has passed */
+/* Store the difference between UNTIL and the current time on CLOCK in LEFT.
+   Return true if the deadline is still ahead. */
 static inline int port_mac_left(clockid_t clock, const struct timespec *until, struct timespec *left)
 {
 	struct timespec now;
@@ -33,7 +34,8 @@ static inline int port_mac_left(clockid_t clock, const struct timespec *until, s
 	return left->tv_sec >= 0 && (left->tv_sec > 0 || left->tv_nsec > 0);
 }
 
-/* returns the error number, as Linux's does */
+/* Sleep for the given duration, or until the deadline on CLOCK if TIMER_ABSTIME is set.
+   Return zero on success or the error number on failure, as Linux does. */
 static inline int clock_nanosleep(clockid_t clock, int flags, const struct timespec *until, struct timespec *rest)
 {
 	struct timespec left = *until;

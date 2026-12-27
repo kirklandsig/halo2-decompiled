@@ -136,11 +136,13 @@ unsigned sound_pulse_speakers(void)
    (sound_host_reserve), so the queue's own idle time tells when the
    server ran dry. */
 
-/* The server has told how long the frames written take to play. That was so
-   when it was asked, or very soon after: the answer may have lain here since,
-   as the loop turns during writes and the final drain. The library's own reckoning between
-   two answers is not used: it wanders by tens of milliseconds with a server
-   that takes its frames in large pieces, as PipeWire does. */
+/* Updates the estimated time when the last frame plays if the timing
+   query succeeds. Clears the outstanding request even if the query fails.
+   Add the reported delay to the time of the request. The delay applies
+   then or shortly afterward, but the answer may wait until a write or
+   the final drain runs the loop. The library's estimate between answers
+   can drift by tens of milliseconds when the server takes large groups
+   of frames, as PipeWire does. */
 static void timing_told(struct pa_stream *playing, int good, void *unused)
 {
     uint64_t us;

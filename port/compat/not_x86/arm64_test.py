@@ -14,25 +14,19 @@ Build the game code at -O0 and -O2. Run each program directly on AArch64 or unde
 No game data is needed. Exit with zero when all checks pass."""
 
 import argparse
-import importlib.util
 import os
 import platform
+import re
 import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-HERE = "port/compat/not_x86"
+sys.dont_write_bytecode = True
+import arm64
+from link_arm import HERE, ROOT, load, tool
+
 OUT = ROOT / "build" / "port" / "arm64-test"
 ENV = dict(os.environ, LC_ALL="C", LANG="C")
-sys.dont_write_bytecode = True
-
-
-def load(name, path):
-    spec = importlib.util.spec_from_file_location(name, ROOT / path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def run(cmd):
@@ -54,15 +48,69 @@ def cache_flags(probe, settings):
         run(probe.command(settings, str(check), OUT) + ["-I."])
 
 
+def check_call_rewrite():
+    """Check variadic calls with and without fixed parameters and the assembly saved before object generation."""
+    # Removing the call modifier must preserve the first result's name for the second call.
+    code = '''target datalayout = "e-p:32:32"
+target triple = "thumbv7-pc-windows-msvc"
+declare i32 @empty(...)
+declare i32 @fixed(i32, ...)
+declare ptr @malloc(i32)
+@optional = extern_weak global i32
+define i32 @test() {
+  %nocall = notail call i32 (...) @empty()
+  %value = tail call i32 (i32, ...) @fixed(i32 %nocall, i32 1, double 2.0)
+  ret i32 %value
+}
+define ptr @allocate(i32 %size) {
+  %p = call ptr @malloc(i32 %size)
+  ret ptr %p
+}
+define ptr @address() {
+  ret ptr @optional
+}
+'''
+    converted = arm64.convert(code)
+    assert "@port_values_empty(ptr noundef)" in converted
+    assert "@port_values_fixed(i32, ptr noundef)" in converted
+    assert "%nocall = call i32 (ptr)" in converted
+    assert "%value = call i32 (i32, ptr)" in converted
+    assembly = OUT / "calls.s"
+    status, message = arm64.make_object(code, OUT / "calls.o", keep=assembly)
+    if status:
+        sys.exit(message)
+    text = assembly.read_text()
+    assert re.search(r"mov\s+w0, w0\s+bl?\s+malloc", text)
+    assert re.search(r"ldr\s+x\d+, \[x\d+, :got_lo12:optional\]", text)
+
+
+def check_musttail_return():
+    """Check that only the function making the musttail call can return its result without widening it."""
+    import console_floats
+    code = '''declare float @"?called@@YAMM@Z"(float)
+define float @"?relay@@YAMM@Z"(float %input) {
+  %value = musttail call float @"?called@@YAMM@Z"(float %input)
+  ret float %value
+}
+define float @"?same@@YAMM@Z"(float %value) {
+  ret float %value
+}
+'''
+    converted = console_floats.returned_as_doubles(code)
+    assert 'musttail call double @"?called@@YAMM@Z"(float %input)\n  ret double %value' in converted
+    assert "fpext float %value to double" in converted
+
+
 def main():
     argparse.ArgumentParser(description=__doc__.split("\n")[0]).parse_args()
     os.chdir(ROOT)
     OUT.mkdir(parents=True, exist_ok=True)
     probe, answers = load("port_probe", "port/probe.py"), load("same_answers", HERE + "/same_answers.py")
-    tool = load("link_arm", HERE + "/link_arm.py").tool
     _, cc, link, start = answers.KINDS["arm64-32"]
     settings = probe.settings(target="arm64-32", cc="cdecl")
 
+    check_call_rewrite()
+    check_musttail_return()
     cache_flags(probe, settings)
 
     def linkable(obj):

@@ -134,10 +134,7 @@ class Plans:
         """Play one game. Skip the unplug test if disabled or already done.
         Return whether subsequent games should skip it."""
         place = "%d players" % len(pads)
-        yield from self.shared_begins()
-        self.note("GAME with players %s on map %s" % (pads, self.game.map))
-        yield from self.wait(12)
-        self.stop(place + " start")
+        yield from self.record_shared_start(pads, place)
         end = self.now + seconds
         while self.now < end and self.game.state == SHARED:
             yield from self.walk(50, pads)

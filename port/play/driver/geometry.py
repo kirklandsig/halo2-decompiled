@@ -87,8 +87,9 @@ OffLine = collections.namedtuple("OffLine", "beside along height")
 
 
 def off_line(a, b, p):
-    """A place p against the line from a to b, all in the start's frame: how far beside it, how far along (0 to 1 and
-    past 1), and the line's height there."""
+    """Return the horizontal distance from p to segment ab, the fraction along it, and the segment's height
+    at the nearest point. All places use the start's frame. The fraction stops at zero before a and can
+    exceed 1 beyond b. The distance and height use b beyond that end."""
     dx, dy = b[0] - a[0], b[1] - a[1]
     t = max(0.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy or 1.0))
     k = min(1.0, t)

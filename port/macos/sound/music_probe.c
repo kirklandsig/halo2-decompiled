@@ -7,6 +7,7 @@
                                         decoder.c calls them (needs
                                         host-width PORT_ADDRESS) */
 #include "music.h"
+#include "bytes.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -20,8 +21,9 @@ int sound_output_active(void)
 static BYTE *load(const char *path, size_t *size)
 {
     FILE *in = fopen(path, "rb");
-    BYTE *data = malloc(4 << 20);
-    *size = in && data ? fread(data, 1, 4 << 20, in) : 0;
+    enum { capacity = 4 << 20 };
+    BYTE *data = malloc(capacity);
+    *size = in && data ? fread(data, 1, capacity, in) : 0;
     if (in)
         fclose(in);
     return data;
@@ -29,7 +31,8 @@ static BYTE *load(const char *path, size_t *size)
 
 #ifdef PORT_MACOS_HOSTWIDTH
 struct file { BYTE *data; size_t size; };
-/* music.h's way to the file's bytes */
+/* Point *data at the file's bytes starting at offset and return the number
+   available, up to count. At or past the end, set *data to NULL and return 0. */
 static DWORD WINAPI read_file(void *context, DWORD offset, DWORD count, void **data)
 {
     struct file *file = context;
@@ -54,15 +57,21 @@ int main(int argc, char **argv)
         size_t header_size;
         BYTE *header = load(argv[4], &header_size);
         /* the mark of the header's part about a sound, as the file has it, and how far behind it the wave format is */
-        enum { FORMAT_AT = 54, SETTINGS_AT = 18 };
+        enum { FORMAT_AT = 54 };
+        enum { CHANNELS_AT = 2, SAMPLE_RATE_AT = 4, BYTE_RATE_AT = 8, BLOCK_SIZE_AT = 12, SETTINGS_AT = 18 };
         static const uint8_t audio[16] = {0x40, 0x9e, 0x69, 0xf8, 0x4d, 0x5b, 0xcf, 0x11,
                                           0xa8, 0xfd, 0x00, 0x80, 0x5f, 0x5c, 0x44, 0x2b};
         size_t at = 0;
-        while (at + 16 < header_size && memcmp(header + at, audio, 16))
+        while (at + sizeof(audio) < header_size && memcmp(header + at, audio, sizeof(audio)))
             ++at;
         const BYTE *wave = header + at + FORMAT_AT; /* at the offsets music.c uses */
-        struct sound_music_form form = {wave[2], wave[4] | wave[5] << 8, wave[8] | wave[9] << 8 | wave[10] << 16,
-                                        wave[12] | wave[13] << 8, {0}};
+        /* The test tone needs only the low 1, 2 and 3 bytes of the channel count and the two rates. */
+        struct sound_music_form form = {
+            .channels = wave[CHANNELS_AT],
+            .rate = sound_le16(wave + SAMPLE_RATE_AT),
+            .bytes_a_second = sound_le16(wave + BYTE_RATE_AT) | wave[BYTE_RATE_AT + 2] << 16,
+            .block = sound_le16(wave + BLOCK_SIZE_AT),
+        };
         memcpy(form.settings, wave + SETTINGS_AT, sizeof(form.settings));
         void *decoder = sound_music_host.open(&form);
         if (!decoder) {
@@ -74,7 +83,7 @@ int main(int argc, char **argv)
             if (!sound_music_host.decode(decoder, data + from, form.block, &sound))
                 return 4;
         sound_music_host.decode(decoder, NULL, 0, &sound);
-        written = fwrite(sound.pairs, 4, sound.count, out) * 4;
+        written = fwrite(sound.pairs, sizeof(*sound.pairs), sound.count, out) * sizeof(*sound.pairs);
         sound_music_host.close(decoder);
         printf("blocks of %u, %u channels;", form.block, form.channels);
     } else {

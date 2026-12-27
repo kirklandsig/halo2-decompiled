@@ -33,7 +33,7 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 {
 	struct port_pixel_state sum = *state;
 	unsigned stage;
-	sum.destination_factor = 1;
+	sum.destination_factor = D3DBLEND_ONE;
 	port_pixel_plan_dark_own(plan, test_fault == 2 ? &sum : state, test_fault == 1 ? mask & 0xffffffu : mask);
 	if (!plan || !port_pixel_dark_value)
 		return;
@@ -46,10 +46,11 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 				plan->dark_parts[stage] = plan->textures[stage].held & 7;
 }
 
-/* the draw with every span worked out, then with DARK the setting's value and
-   FAULT put in; the first one's counts. A texture of one colour is known for
-   one after a few draws that read it, and then counts no levels: where a
-   count alone differs, both are made again */
+/* Draw every span in full, then repeat the draw with DARK set and FAULT
+   applied. Return the counts from the first draw of the last pair.
+   After a few reads the renderer can recognize a solid texture and stop
+   counting its levels. If the colors match but the counts differ, repeat
+   both draws, up to eight pairs in all. The caller checks depth. */
 static struct port_pixel_counts test_both(int dark, unsigned fault)
 {
 	unsigned long const darks = test_darks;

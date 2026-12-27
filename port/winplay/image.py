@@ -1,7 +1,11 @@
 """Build or reuse the Windows executables and read the linker's reports and symbol maps.
 
+Start with image_ready() to check for a reusable build or build_image() to make one.
 port/link.py builds one executable per C library DLL. A file beside them records the settings for reuse.
-Scratch builds can explicitly allow files that fail to compile or undefined symbols that resolve to address 0."""
+Scratch builds can explicitly allow files that fail to compile or undefined symbols that resolve to address 0.
+
+Use read_map() to look up the executable's symbols. load_link() gives the harness access to the script thread
+reader in port/link.py. stop_group() stops a command and its process group."""
 
 import importlib.util
 import json

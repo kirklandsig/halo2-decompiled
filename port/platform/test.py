@@ -50,13 +50,14 @@ def checks_of(command):
 
 def main():
     failed = 0
-    for name, command in forms():
+    layouts = forms()
+    for name, command in layouts:
         p = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
         print("%-7s %s: %d sizes and places" % ("ok" if p.returncode == 0 else "FAILED", name, checks_of(command)))
         if p.returncode:
             failed += 1
             print("        " + "\n        ".join((p.stdout + p.stderr).splitlines()[:20]))
-    print("%d of %d forms failed" % (failed, len(forms())))
+    print("%d of %d forms failed" % (failed, len(layouts)))
     return 1 if failed else 0
 
 

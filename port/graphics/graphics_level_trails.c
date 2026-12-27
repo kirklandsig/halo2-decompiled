@@ -14,24 +14,60 @@
 struct port_level_trail port_level_trails[PORT_LEVEL_TRAILS];
 int port_level_trail_count;
 
+/* Byte offsets in s_contrail_definition, including its embedded shader. */
+enum
+{
+	TRAIL_BITMAP = 0x34,
+	TRAIL_SHADER_MODE = 0x60,
+	TRAIL_COMBINER_FLAGS = 0x64,
+	TRAIL_BLEND_MODE = 0x66,
+	TRAIL_SAMPLER_FLAGS = 0x6a,
+	TRAIL_BYTES = 0xf0,
+	TRAIL_TEXTURED = 1
+};
+
+/* Source factor, destination factor and operation in render_state_set_blend_mode order. */
+enum
+{
+	TRAIL_ALPHA, TRAIL_MULTIPLY, TRAIL_DOUBLE_MULTIPLY, TRAIL_ADD, TRAIL_SUBTRACT,
+	TRAIL_MINIMUM, TRAIL_MAXIMUM, TRAIL_PREMULTIPLIED, TRAIL_CONSTANT, TRAIL_INVERSE_CONSTANT
+};
+static DWORD const port_trail_blends[][3] = {
+	[TRAIL_ALPHA] = {D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD},
+	[TRAIL_MULTIPLY] = {PORT_BLEND_DEST_COLOR, PORT_BLEND_ZERO, D3DBLENDOP_ADD},
+	[TRAIL_DOUBLE_MULTIPLY] = {PORT_BLEND_DEST_COLOR, PORT_BLEND_SRC_COLOR, D3DBLENDOP_ADD},
+	[TRAIL_ADD] = {D3DBLEND_ONE, D3DBLEND_ONE, D3DBLENDOP_ADD},
+	[TRAIL_SUBTRACT] = {D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_REVERSE_SUBTRACT},
+	[TRAIL_MINIMUM] = {D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_MIN},
+	[TRAIL_MAXIMUM] = {D3DBLEND_ONE, D3DBLEND_ONE, PORT_BLEND_OP_MAX},
+	[TRAIL_PREMULTIPLIED] = {D3DBLEND_ONE, D3DBLEND_INVSRCALPHA, D3DBLENDOP_ADD},
+	[TRAIL_CONSTANT] = {D3DBLEND_CONSTANTCOLOR, PORT_BLEND_INV_CONSTANT_COLOR, D3DBLENDOP_ADD},
+	[TRAIL_INVERSE_CONSTANT] = {PORT_BLEND_INV_CONSTANT_COLOR, D3DBLEND_CONSTANTCOLOR, D3DBLENDOP_ADD}
+};
+
+/* Keep one copy of each trail shape that contrail_set_shader can draw. */
 void port_level_trail_keep(DWORD data)
 {
-	unsigned char const *t = port_level_at(data, 0xf0);
+	unsigned char const *t = port_level_at(data, TRAIL_BYTES);
 	struct port_level_trail one;
+	unsigned blend;
 	int other;
-	if (!t || port_level_word(t + 0x60) != 1 || port_level_word(t + 0x66) > 9)
+	if (!t || port_level_word(t + TRAIL_SHADER_MODE) != TRAIL_TEXTURED)
+		return;
+	blend = port_level_word(t + TRAIL_BLEND_MODE);
+	if (blend >= sizeof(port_trail_blends) / sizeof(port_trail_blends[0]))
 		return;
 	memset(&one, 0, sizeof(one));
-	one.blend = (unsigned char)port_level_word(t + 0x66);
-	one.twice = (t[0x64] & 2) != 0;
-	one.clamped = t[0x6a] >> 1 & 3;
-	one.nearest = t[0x6a] & 1;
+	one.blend = (unsigned char)blend;
+	one.twice = (t[TRAIL_COMBINER_FLAGS] & 2) != 0;
+	one.clamped = t[TRAIL_SAMPLER_FLAGS] >> 1 & 3;
+	one.nearest = t[TRAIL_SAMPLER_FLAGS] & 1;
 
 	/* Try bitmap 0 and, if the set contains one, a bitmap with different
 	   channel precision. Each can require a different shader shape. */
 	for (other = 0; other < 2; other++)
 	{
-		DWORD const tag = port_level_dword(t + 0x34), index = other ? port_level_other(tag, 0) : 0;
+		DWORD const tag = port_level_dword(t + TRAIL_BITMAP), index = other ? port_level_other(tag, 0) : 0;
 		int i;
 		if (index == PORT_LEVEL_NONE || !port_level_bitmap(tag, index, &one.format, &one.size))
 			continue;
@@ -43,45 +79,60 @@ void port_level_trail_keep(DWORD data)
 	}
 }
 
-/* a trail's pixel program: its colour and alpha, a bright core where it is drawn twice, and its fade along its length */
+/* Each input word supplies A, B, C and D for A*B + C*D. The bright core
+   adds the fourth power of the bitmap weighted by the inverse tint. */
+enum
+{
+	TRAIL_BITMAP_AND_TINT_ALPHA = 0x18202015,
+	TRAIL_BITMAP_TIMES_TINT = 0x08050000,
+	TRAIL_SQUARE_BITMAP = 0x08080000,
+	TRAIL_SQUARE_RESULT = 0x0c0c0000,
+	TRAIL_TINT_WITH_CORE = 0x250c0508,
+	TRAIL_FADE_ALPHA = 0x1c140000,
+	TRAIL_FADE_TO_BLACK = 0x0c140000,
+	TRAIL_FADE_TO_WHITE = 0x0c142034,
+	TRAIL_FADE_TO_HALF = 0x0c14a034
+};
+
+/* Build the trail's colour and alpha stages, then fade them by vertex alpha. */
 static void port_level_trail_program(struct port_level_trail const *one, D3DPIXELSHADERDEF *p)
 {
 	/* The bright core takes three colour stages. A plain trail takes one. */
 	int const fade_stage = one->twice ? 3 : 1;
 	memset(p, 0, sizeof(*p));
 	p->PSTextureModes = 1;
-	p->PSAlphaInputs[0] = 0x18202015;
+	p->PSAlphaInputs[0] = TRAIL_BITMAP_AND_TINT_ALPHA;
 	p->PSAlphaOutputs[0] = 0xc4;
-	p->PSRGBInputs[0] = one->twice ? 0x08080000 : 0x08050000;
+	p->PSRGBInputs[0] = one->twice ? TRAIL_SQUARE_BITMAP : TRAIL_BITMAP_TIMES_TINT;
 	p->PSRGBOutputs[0] = 0xc0;
 	if (one->twice)
 	{
-		p->PSRGBInputs[1] = 0x0c0c0000;
+		p->PSRGBInputs[1] = TRAIL_SQUARE_RESULT;
 		p->PSRGBOutputs[1] = 0xc0;
-		p->PSRGBInputs[2] = 0x250c0508;
+		p->PSRGBInputs[2] = TRAIL_TINT_WITH_CORE;
 		p->PSRGBOutputs[2] = 0xc00;
 	}
 
 	/* The blend mode determines how vertex alpha fades the trail.
-	   Mode 7 applies the fade to both alpha and colour. */
+	   Premultiplied alpha applies the fade to both alpha and colour. */
 	switch (one->blend)
 	{
-	case 0: case 7:
-		p->PSAlphaInputs[fade_stage] = 0x1c140000;
+	case TRAIL_ALPHA: case TRAIL_PREMULTIPLIED:
+		p->PSAlphaInputs[fade_stage] = TRAIL_FADE_ALPHA;
 		p->PSAlphaOutputs[fade_stage] = 0xc00;
-		if (!one->blend)
+		if (one->blend == TRAIL_ALPHA)
 			break;
 		/* fall through */
-	case 3: case 4: case 6:
-		p->PSRGBInputs[fade_stage] = 0x0c140000;
+	case TRAIL_ADD: case TRAIL_SUBTRACT: case TRAIL_MAXIMUM:
+		p->PSRGBInputs[fade_stage] = TRAIL_FADE_TO_BLACK;
 		p->PSRGBOutputs[fade_stage] = 0xc00;
 		break;
-	case 1: case 5:
-		p->PSRGBInputs[fade_stage] = 0x0c142034;
+	case TRAIL_MULTIPLY: case TRAIL_MINIMUM:
+		p->PSRGBInputs[fade_stage] = TRAIL_FADE_TO_WHITE;
 		p->PSRGBOutputs[fade_stage] = 0xc00;
 		break;
-	case 2:
-		p->PSRGBInputs[fade_stage] = 0x0c14a034;
+	case TRAIL_DOUBLE_MULTIPLY:
+		p->PSRGBInputs[fade_stage] = TRAIL_FADE_TO_HALF;
 		p->PSRGBOutputs[fade_stage] = 0xc00;
 		break;
 	default:
@@ -95,23 +146,16 @@ static void port_level_trail_program(struct port_level_trail const *one, D3DPIXE
 /* the trail's bitmap alone on stage 0, and how it is filtered. A shape needs its header alone, no texels */
 static void port_level_trail_texture(struct port_level_trail const *one, struct D3DBaseTexture *headers)
 {
-	struct D3DPixelContainer *header = (struct D3DPixelContainer *)&headers[0];
 	DWORD *s = D3D__TextureState[0];
 	int i;
 	for (i = 0; i < PORT_TEXTURE_STAGES; i++)
 	{
-		memset(&headers[i], 0, sizeof(headers[i]));
-		port_graphics.textures[i] = NULL;
+		port_level_bind_texture(headers, i, i == 0 ? one->format : 0, one->size);
 		D3D__TextureState[i][D3DTSS_ALPHAKILL] = 0;
 	}
-	header->Common = 0x40001;
-	header->Data = 0x61000u;             /* (a place that is there: nothing of it is read) */
-	header->Format = one->format;
-	header->Size = one->size;
-	port_graphics.textures[0] = &headers[0];
-	s[D3DTSS_ADDRESSU] = one->clamped & 1 ? 3 : 1;
-	s[D3DTSS_ADDRESSV] = one->clamped & 2 ? 3 : 1;
-	s[D3DTSS_MAGFILTER] = s[D3DTSS_MINFILTER] = s[D3DTSS_MIPFILTER] = one->nearest ? 1 : 2;
+	s[D3DTSS_ADDRESSU] = one->clamped & 1 ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;
+	s[D3DTSS_ADDRESSV] = one->clamped & 2 ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;
+	s[D3DTSS_MAGFILTER] = s[D3DTSS_MINFILTER] = s[D3DTSS_MIPFILTER] = one->nearest ? D3DTEXF_POINT : D3DTEXF_LINEAR;
 	s[D3DTSS_MIPMAPLODBIAS] = 0;
 	s[D3DTSS_MAXMIPLEVEL] = 0;
 	s[D3DTSS_MAXANISOTROPY] = 0;
@@ -121,20 +165,15 @@ static void port_level_trail_texture(struct port_level_trail const *one, struct 
 /* the device's states as contrail_set_shader sets them */
 void port_level_trail_states(struct port_level_trail const *one, struct D3DBaseTexture *headers)
 {
-	/* Source factor, destination factor and operation for the first ten
-	   modes of render_state_set_blend_mode. */
-	static DWORD const blends[10][3] = {
-		{0x302, 0x303, 0x8006}, {0x306, 0, 0x8006}, {0x306, 0x300, 0x8006},
-		{1, 1, 0x8006}, {1, 1, 0x800b}, {1, 1, 0x8007}, {1, 1, 0x8008},
-		{1, 0x303, 0x8006}, {0x8001, 0x8002, 0x8006}, {0x8002, 0x8001, 0x8006}};
-	D3D__RenderState[D3DRS_ZENABLE] = 2;
-	D3D__RenderState[D3DRS_ZFUNC] = 0x203;
+	DWORD const *blend = port_trail_blends[one->blend];
+	D3D__RenderState[D3DRS_ZENABLE] = D3DZB_USEW;
+	D3D__RenderState[D3DRS_ZFUNC] = D3DCMP_LESSEQUAL;
 	D3D__RenderState[D3DRS_ZWRITEENABLE] = 0;
 	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 0;
 	D3D__RenderState[D3DRS_ALPHABLENDENABLE] = 1;
-	D3D__RenderState[D3DRS_SRCBLEND] = blends[one->blend][0];
-	D3D__RenderState[D3DRS_DESTBLEND] = blends[one->blend][1];
-	D3D__RenderState[D3DRS_BLENDOP] = blends[one->blend][2];
+	D3D__RenderState[D3DRS_SRCBLEND] = blend[0];
+	D3D__RenderState[D3DRS_DESTBLEND] = blend[1];
+	D3D__RenderState[D3DRS_BLENDOP] = blend[2];
 	D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x10101u;
 	D3D__RenderState[D3DRS_FOGENABLE] = 0;
 	D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 0;

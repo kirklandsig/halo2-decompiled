@@ -1,7 +1,10 @@
 /* port/speed/host/row_reads_test.c: the pixel stage's shorter ways for a draw
    whose reads are simple (graphics_wide.c, graphics_raster.c), a host C test
-   of port/speed/test.py's. It takes graphics_wide.c in whole, to turn its
-   settings.
+   of port/speed/test.py's. It takes graphics_wide.c in whole so the test can
+   change its settings.
+
+   Start at main for the two runs and their comparison. test_draw builds
+   either a rectangular pass or a set of random triangles.
 
    - A pass whose stages step a texel a pixel reads each texture straight from
      its row (port_wide8_even_begin).
@@ -32,7 +35,7 @@
    texture's bytes change between two draws, with the wait the device makes;
    and now and then the draw before is made again over new bytes, as the game
    makes its glow in every frame, or over the same ones a little to the side.
-   Every pixel must have the same colour word both ways.
+   Both ways must give each pixel the same color and depth words.
 
    Prints "row_reads: <draws> draws, <passes> passes read by rows, <scaled> of
    them larger or smaller, <given> of them off the grid, <moved> with a moved
@@ -99,13 +102,13 @@ static void test_move(void)
 	test_pixel.samplers[1].on = test_next(2);
 	if (!s->on || test_next(2))
 		*s = test_textures[test_next(TEST_TEXTURES)];
-	s->address_u = s->address_v = 1 + 2 * test_next(2);
-	s->address_w = 1;
+	s->address_u = s->address_v = test_next(2) ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP;
+	s->address_w = D3DTADDRESS_WRAP;
 	if (test_next(4))
 	{
-		s->mag_filter = s->min_filter = 2;
+		s->mag_filter = s->min_filter = D3DTEXF_LINEAR;
 		s->mip_reads = 0;
-		s->mip_filter = 0;
+		s->mip_filter = D3DTEXF_NONE;
 	}
 	for (stage = 1; stage < 3; stage++)
 	{
@@ -139,10 +142,12 @@ struct test_pass
 };
 static float const test_powers[] = { 0.25f, 0.25f, 0.5f, 4.0f, 0.125f, 2.0f, 8.0f, 1.0f };
 
+enum { TEST_CMP_LESS = 0x201, TEST_ADDRESS_MIRROR = 2 };
+
 static void test_random_depth(void)
 {
-	test_pixel.depth = 2;
-	test_pixel.depth_function = 0x201 + test_next(7);
+	test_pixel.depth = D3DZB_USEW;
+	test_pixel.depth_function = TEST_CMP_LESS + test_next(7);
 	test_pixel.writes_depth = test_next(2);
 	test_near_and_far(&test_pixel);
 }
@@ -151,20 +156,26 @@ static void test_random_depth(void)
    pass would read */
 static void test_random_stage(struct test_pass *pass, unsigned stage)
 {
-	static DWORD const address[] = { 3, 3, 3, 1, 1, 1, 2, 4 };
+	enum { clamp_and_wrap = 6 };
+	static DWORD const address[] = {
+		D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP,
+		D3DTADDRESS_WRAP, D3DTADDRESS_WRAP, D3DTADDRESS_WRAP,
+		TEST_ADDRESS_MIRROR, D3DTADDRESS_BORDER };
 	static float const taps[] = { 0.0f, 0.0f, 0.5f, -0.5f, 1.0f, -1.0f, 2.0f, -3.0f };
 	struct port_sampler *s = &test_pixel.samplers[stage];
 	int const straight = pass->straight;
+	unsigned const choices = straight ? clamp_and_wrap : sizeof(address) / sizeof(address[0]);
 	unsigned part;
 	*s = test_textures[pass->one != ~0u && (test_glow || test_next(4)) ? pass->one : test_next(TEST_TEXTURES)];
-	s->address_u = address[test_next(straight ? 6 : 8)];
-	s->address_v = address[test_next(straight ? 6 : 8)];
-	s->address_w = 1;
+	s->address_u = address[test_next(choices)];
+	s->address_v = address[test_next(choices)];
+	s->address_w = D3DTADDRESS_WRAP;
 	s->border = test_next(0x10000) * 0x10001u;
-	s->mag_filter = 1 + (test_next(4) != 0);
-	s->min_filter = test_next(4) ? s->mag_filter : 3 - s->mag_filter;
+	/* Favour linear magnification for row reads. Usually use the same filter for minification. */
+	s->mag_filter = test_next(4) ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+	s->min_filter = test_next(4) ? s->mag_filter : D3DTEXF_POINT + D3DTEXF_LINEAR - s->mag_filter;
 	s->mip_reads = s->mip_levels > 1 && test_next(4);
-	s->mip_filter = s->mip_reads ? 1 + test_next(2) : 0;
+	s->mip_filter = s->mip_reads ? D3DTEXF_POINT + test_next(2) : D3DTEXF_NONE;
 	s->lod_bias = test_next(3) ? 0.0f : 3.0f * test_part() - 0.5f;
 	test_pixel.texture_modes[stage] = 1;
 	for (part = 0; part < 2; part++)
@@ -287,11 +298,12 @@ int main(int argc, char **argv)
 	{
 		unsigned long last = 0, bad = 0;
 		struct port_pixel_plan const *plan = &port_plan;
-		int rows = 0, other = 0, move = 0, off = 0;
+		int rows = 0, other = 0, move = 0, off = 0, repeat;
 		if (test_next(20) == 0)
 			test_fill(test_next(TEST_TEXTURES), test_next(4));
 		test_glow = d % 16 == 0;
-		if (d && !test_glow && test_pixel.samplers[0].linear && (d % 16 < 6 || test_next(2) == 0))
+		repeat = d && !test_glow && test_pixel.samplers[0].linear && (d % 16 < 6 || test_next(2) == 0);
+		if (repeat)
 		{
 			unsigned aside = test_next(4) == 0, i;   /* (or the same bytes, a little to the side) */
 			for (k = 0; k < test_count && aside; k++)
@@ -300,13 +312,10 @@ int main(int argc, char **argv)
 			for (k = 0; k < TEST_TEXTURES; k++)
 				if (!aside && test_textures[k].bits == test_pixel.samplers[0].bits)
 					test_fill(k, k < 14 ? 0 : 1 + k % 3);
-			port_pixel_kept_moved();
 		}
-		else
-		{
-			port_pixel_kept_moved();
+		port_pixel_kept_moved();
+		if (!repeat)
 			test_draw();
-		}
 		for (k = 0; k < TEST_WORDS; k++)
 		{
 			test_before[k] = (DWORD)(k * 2654435761u + d * 40503u);

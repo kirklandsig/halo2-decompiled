@@ -195,7 +195,7 @@ class c_havok_axis_sweep : public c_sized_reference_base
 {
 public:
 	enum { _havok_memory_tag_sweep = 0x1c };
-	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_sweep, void, havok_axis_sweep_free)
+	HAVOK_REFERENCED_NEW(_havok_memory_tag_sweep)
 
 	/* Build a three-axis sweep with 2^bits intervals along x. The two addresses point to world corners.
 	   More than eight bits overrun the endpoint storage. */

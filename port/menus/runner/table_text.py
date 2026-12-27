@@ -23,8 +23,9 @@ def table_text(data, names, after_mark=0):
     lines += answer_lines(rows) + frame_lines(rows)
     own, pictures = own_pictures(rows)
     if pictures:
-        lines.append("pictures: %d of %d presses have one kept after the game read them; the others' next press came "
-                     "first, and they are judged by the picture before" % (own, pictures))
+        lines.append("pictures: %d of %d presses have a picture kept at or after the game's read (or the press if "
+                     "no read was seen) and before the next press or the end of the run. The others are judged "
+                     "by an earlier picture." % (own, pictures))
     lines.append("stopped: %s" % data.get("stop"))
     if data.get("wrong") is not None:
         lines.append("as the script is written: %s" % ("; ".join(["NO"] + data["wrong"]) if data["wrong"] else "yes"))

@@ -22,17 +22,12 @@
 #include "host_input.h"
 #include "globals.h"
 #include "input_gamepads.h"
+#include "input_gamepad_mapping.h"
+#include "test_event.h"
 #include "stick_reach.h"
 #include <math.h>
 
-extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
-extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
 extern "C" int __cdecl close(int fd);
-
-/* the game's functions this file calls */
-bool input_open_devices(void);
-void input_update_all(void);
-void input_apply_layouts(void);
 
 /* what the two files need from the rest of the game */
 void input_on_gamepad_change(dword)
@@ -106,11 +101,11 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 	const kind *k = g_kind;
 	if (number == 0x4502) /* EVIOCGID */
 	{
-		unsigned short *id = (unsigned short *)argument;
-		id[0] = 3;
-		id[1] = k->vendor;
-		id[2] = 1;
-		id[3] = 1;
+		host_input_id *id = (host_input_id *)argument;
+		id->bustype = HOST_BUS_USB;
+		id->vendor = k->vendor;
+		id->product = 1;
+		id->version = 1;
 		return 0;
 	}
 	if (number == 0x4521) /* EVIOCGBIT(EV_KEY) */
@@ -140,13 +135,13 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 	}
 	if (number >= 0x4540 && number < 0x4580) /* EVIOCGABS */
 	{
-		long *info = (long *)argument;
+		host_absinfo *info = (host_absinfo *)argument;
 		const int axis = (int)number - 0x4540;
 		const bool trigger = axis == k->left_trigger || axis == k->right_trigger;
-		test_fill(info, 0, 24);
-		info[1] = trigger ? 0 : k->minimum;
-		info[2] = trigger ? k->trigger : k->maximum;
-		info[0] = g_said[axis];
+		test_fill(info, 0, sizeof(*info));
+		info->minimum = trigger ? 0 : k->minimum;
+		info->maximum = trigger ? k->trigger : k->maximum;
+		info->value = g_said[axis];
 		return 0;
 	}
 	return -1;
@@ -155,14 +150,12 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 
 /* ---- a number sent, and what the game has of it ---- */
 
-#include "test_event.h"
-
 static DWORD g_counter;
 static HANDLE g_reader;
 
-/* one event and its report, and then the runtime's state with it (the
-   game's own read takes it unless the backend's thread is at it just then);
-   false when it has not come in 2000 tries */
+/* Send a sample and its SYN_REPORT in one write. Return true if the state
+   changes within 2000 tries. The game's read usually takes the sample
+   immediately, so wait only if the backend thread is still reading it. */
 static bool give(int type, int code, long value, XINPUT_STATE *state)
 {
 	host_input_event events[2];
@@ -175,9 +168,9 @@ static bool give(int type, int code, long value, XINPUT_STATE *state)
 	write(g_other, events, sizeof(events));
 	for (long i = 0; i < 2000; i++)
 	{
-		if (SUCCEEDED(XInputGetState(g_reader, state)) && state->port_unknown00 != g_counter)
+		if (SUCCEEDED(XInputGetState(g_reader, state)) && state->port_change_count != g_counter)
 		{
-			g_counter = state->port_unknown00;
+			g_counter = state->port_change_count;
 			return true;
 		}
 		if (i > 20)
@@ -220,9 +213,10 @@ static double outside(double value, double one, double other)
 	return value < least ? least - value : value > most ? value - most : 0;
 }
 
-/* one axis from end to end. sign: 1 when the device's highest number is the
-   game's positive end; offset: where input_apply_layouts leaves the push, and
-   its own sign */
+/* Results for one stick axis. came means every sample in the sweep arrives.
+   ends means both extremes give the full stick value and push. rest means
+   the middle gives no push. even means the push never changes direction
+   as the device value increases. */
 struct sweep
 {
 	bool came, ends, rest, even;
@@ -235,7 +229,7 @@ static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push
 {
 	const kind *k = g_kind;
 	const long steps = k->maximum - k->minimum, middle = (k->minimum + k->maximum + 1) / 2;
-	const long by = steps > 4096 ? 7 : 1; /* (every seventh of 65536 is every kind of rounding) */
+	const long by = steps > 4096 ? 7 : 1; /* Sample every seventh value on the two large ranges. The loop always includes both ends. */
 	const double step = 2.0 / steps;
 	sweep result = { true, true, true, true, 0.0, 0.0, 2.0 };
 	XINPUT_STATE state;
@@ -266,7 +260,7 @@ static sweep sweep_axis(int code, int axis_index, int sign, int offset, int push
 		if (!result.came || value == k->maximum)
 			break;
 	}
-	/* back to the middle, which the steps above may have passed over */
+	/* Check the middle separately because the sweep can skip it. */
 	give(EV_ABS, code, middle, &state);
 	input_update_all();
 	input_apply_layouts();
@@ -334,13 +328,10 @@ static long trigger_place(long place)
 
 static void plug_in()
 {
-	int fds[2];
 	XINPUT_STATE state;
-	socketpair(1, 1, 0, fds);
+	g_device = open_event_stream(&g_other);
 	test_fill(g_said, 0, sizeof(g_said));
-	g_other = fds[1];
-	g_device = fds[0];
-	TEST_CHECK("port_evdev_attach", "the pad gets the first port", port_evdev_attach(fds[0]) == 0);
+	TEST_CHECK("port_evdev_attach", "the pad gets the first port", port_evdev_attach(g_device) == 0);
 	for (long i = 0; i < 400 && !input_current_buttons_and_sticks(0); i++)
 	{
 		input_update_all();
@@ -349,7 +340,7 @@ static void plug_in()
 	g_reader = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 	g_counter = 0;
 	XInputGetState(g_reader, &state);
-	g_counter = state.port_unknown00;
+	g_counter = state.port_change_count;
 	input_update_all();
 	input_apply_layouts();
 	TEST_CHECK("port_evdev_attach", "nothing is pushed or pressed before its first event", input_current_buttons_and_sticks(0) &&

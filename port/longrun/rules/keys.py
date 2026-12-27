@@ -29,7 +29,7 @@ def goes(ahead, left):
 
 
 def slower(before, seen, after, full):
-    top = max([r.speed for r in seen] + [0])
+    top = max((r.speed for r in seen), default=0)
     return None if 0 < top < 0.8 * full else "goes at %.3f where the full speed is %.3f" % (top, full)
 
 
@@ -70,11 +70,12 @@ def zooms(before, seen, after):
 
 
 def other_kind(before, seen, after):
-    return None if after.kind != before.kind and after.kind >= 0 else "the same kind of grenade stays chosen"
+    return None if after.grenade_kind != before.grenade_kind and after.grenade_kind >= 0 else \
+        "the same kind of grenade stays chosen"
 
 
 def throws(before, seen, after):
-    kind = before.kind
+    kind = before.grenade_kind
     return None if 0 <= kind < 2 and after.grenades[kind] == before.grenades[kind] - 1 else \
         "the grenades were %s and are %s" % (before.grenades, after.grenades)
 

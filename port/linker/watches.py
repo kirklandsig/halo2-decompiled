@@ -1,4 +1,6 @@
-"""--watch: values read from a running program through names, offsets and indexes."""
+"""Read values from a running program by name, offset and index.
+Start at watch_parse for the --watch syntax and watch_globals for the addresses.
+read_watches takes one sample. WatchList adds watches while the program runs."""
 
 import os
 import re
@@ -92,8 +94,10 @@ def watch_kind(m):
 
 
 def watch_parse(spec, labels):
-    """Parse one --watch spec into (label or None, expression, kind). Raise WatchError for an invalid spec.
+    """Parse one --watch spec into (label or None, expression, kind).
     labels maps earlier labels to (position, kind).
+    The parser reports invalid specs with WatchError. A number that matches the pattern but fails
+    conversion, such as the offset in g+08, can raise ValueError directly.
 
     expression   (NAME, list of steps)
     step         ("add", number), ("through", offset) or ("index", source, mask or None, scale)
@@ -105,7 +109,8 @@ def watch_parse(spec, labels):
       expr  := NAME step*
       step  := '+' NUMBER | '-' NUMBER | '->' NUMBER
              | '+[' (LABEL | expr) ['&' NUMBER] ']' ['*' NUMBER]"""
-    text, label = spec.strip(), WATCH_LABEL_RE.match(spec.strip())
+    text = spec.strip()
+    label = WATCH_LABEL_RE.match(text)
     if label:
         if label.group(1) in labels:
             raise WatchError("the label %s is given twice" % label.group(1))
@@ -150,7 +155,8 @@ def watch_moved(addr, steps, delta):
     moved = []
     for step in steps:
         if step[0] == "index" and step[1][0] == "expression":
-            inner = watch_moved(step[1][1][0], step[1][1][1], delta)
+            inner_addr, inner_steps = step[1][1]
+            inner = watch_moved(inner_addr, inner_steps, delta)
             step = ("index", ("expression", inner), step[2], step[3])
         moved.append(step)
     return (addr + delta) & 0xffffffff, moved
@@ -383,10 +389,14 @@ class WatchList(object):
                 got = [(w[0],) + watch_moved(w[1], w[2], self.watch_shift) + (w[3],) for w in got]
             # a new list, never the old one longer: a sample may be reading that one
             self.watches = self.watches + got
-            taken, told = set(w[0] for w in got), dict(self.watch_why)
+            taken = {w[0] for w in got}
+            told = self.watch_why
             self.watch_bad = [b for b in self.watch_bad if b not in taken and b not in why] + bad
-            self.watch_why = dict((b, w) for b, w in list(self.watch_why.items()) + list(why.items())
-                                  if b not in taken)
+            reasons = told.copy()
+            reasons.update(why)
+            for spec in taken:
+                reasons.pop(spec, None)
+            self.watch_why = reasons
             if self.watch_log is not None:
                 first = not Path(self.watch_log).exists()
                 with open(self.watch_log, "a") as f:

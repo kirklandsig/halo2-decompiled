@@ -54,11 +54,9 @@ def read_session(mem, base):
     flag = read_word(mem, session + SESSION_COUNTDOWN, 1)
     if sstate is None or flag is None:
         return (state, None, None, None, None)
-    if sstate >= 0x80000000:
-        sstate -= 1 << 32
     members = read_word(mem, session + SESSION_MEMBERS)
     players = read_word(mem, session + SESSION_PLAYERS)
-    return (state, sstate, flag, members, players)
+    return (state, signed(sstate), flag, members, players)
 
 
 def read_members(mem, base):

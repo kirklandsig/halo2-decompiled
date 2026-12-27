@@ -1,12 +1,16 @@
-/* Compares portable vector operations with x86 instructions for x86_in_c_test.py, which compares checksums
-   across processors. Floating-point comparisons accept any two NaNs because processors can propagate
-   different operands. The ordered operations also check which NaN the instruction returns. */
+/* Compares portable vector operations with x86 instructions for x86_in_c_test.py.
+   Start at every_call for the groups of operations and at compare for the comparison rules.
+   Each input runs in one rounding mode. Cycle through the four modes in groups of 1,024 inputs.
+   The Python driver compares checksums across processors.
+   Floating-point comparisons accept any two NaNs because processors can propagate different operands.
+   The ordered operations also check which NaN the instruction returns. */
 
 #include <fenv.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x86_test_words.h"
 #define PORT_VECTOR_NAME(name) written_##name
 #if defined(__i386__) || defined(__x86_64__)
 #include <tmmintrin.h>
@@ -19,14 +23,6 @@
 #define written_shuffle_ps(a, b, order) PORT_SHUFFLE_PS(a, b, order)
 #define written_shuffle_epi32(a, order) PORT_SHUFFLE_EPI32(a, order)
 
-static uint64_t state = 0x9e3779b97f4a7c15u;
-static uint32_t any(void)
-{
-	state ^= state << 13;
-	state ^= state >> 7;
-	state ^= state << 17;
-	return (uint32_t)(state >> 16);
-}
 /* Generates a word of vector test input from arbitrary bits, ordinary floats, multiples of 0.5,
    converted integers or special cases near conversion and rounding limits. */
 static uint32_t word(void)
@@ -34,15 +30,15 @@ static uint32_t word(void)
 	static uint32_t const parts[] = {0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x00800000, 0x7f7fffff, 0xff7fffff, 0x7f800000,
 		0xff800000, 0x7fc00000, 0xffc00000, 0x7f800001, 0x4effffff, 0x4f000000, 0xcf000000, 0xcf000001, 0x3f000000,
 		0xbf000000, 0x3fc00000, 0x40200000, 0x4b000001, 0x7fffffff, 0xffffffff, 0x00ff00ff, 0x80008000};
-	uint32_t r = any(), bits;
+	uint32_t r = next_word(), bits;
 	float f;
 	switch (r & 7)
 	{
-	case 0: return parts[any() % (sizeof(parts) / sizeof(*parts))];
-	case 1: case 2: return any();
-	case 3: f = (float)((int)(any() & 0xffff) - 0x8000) * 0.5f; break;
-	case 4: f = (float)(int)any(); break;
-	default: f = (float)(int)any() / 65536.0f; break;
+	case 0: return parts[next_word() % (sizeof(parts) / sizeof(*parts))];
+	case 1: case 2: return next_word();
+	case 3: f = (float)((int)(next_word() & 0xffff) - 0x8000) * 0.5f; break;
+	case 4: f = (float)(int)next_word(); break;
+	default: f = (float)(int)next_word() / 65536.0f; break;
 	}
 	memcpy(&bits, &f, 4);
 	return bits;
@@ -56,7 +52,6 @@ union block
 	__m128 ps;
 	__m128d pd;
 	__m128i si;
-	__m64 half;
 };
 
 /* a and b are the inputs. x is the reference result and y is the C result.
@@ -94,8 +89,7 @@ static void compare(char const *name, enum comparison kind)
 			v = 0x7fc00000;
 		if (kind == two_doubles && y.d[i / 2] != y.d[i / 2])
 			v = 0x7ff80000;
-		calls[at].sum = (calls[at].sum ^ v) * 16777619u;
-		calls[at].sum ^= calls[at].sum >> 15;
+		calls[at].sum = checksum_word(calls[at].sum, v);
 	}
 	if (!same && !calls[at].wrong++)
 	{
@@ -146,7 +140,6 @@ static void loading(int count)
 	char room[64] __attribute__((aligned(16))); /* Offset the unaligned loads from a 16-byte boundary. */
 	int k = 4 * (1 + (count & 1));
 	memcpy(room + k, &a, 16);
-	memcpy(room + k + 16, &b, 16);
 	PB(loadu_ps, (float const *)(void *)(room + k));
 	PB(load_ss, (float const *)(void *)(room + k));
 	PB(loadl_pi, b.ps, (__m64 const *)(void *)(room + k));
@@ -340,7 +333,9 @@ static void every_call(int count)
 
 int main(int argc, char **argv)
 {
-	static int const modes[4] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+	enum { inputs_per_mode = 1024 };
+	static int const modes[] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
+	const int mode_count = sizeof(modes) / sizeof(modes[0]);
 	unsigned long inputs = argc > 1 ? strtoul(argv[1], NULL, 0) : 1000000, i, wrong = 0;
 	int k;
 	if (!inputs || (argc > 1 && argv[1][0] == '-'))
@@ -350,7 +345,7 @@ int main(int argc, char **argv)
 	}
 	for (i = 0; i < inputs; i++)
 	{
-		if ((i & 1023) == 0 && fesetround(modes[i >> 10 & 3]))
+		if (i % inputs_per_mode == 0 && fesetround(modes[i / inputs_per_mode % mode_count]))
 		{
 			fprintf(stderr, "Cannot set the vector test rounding mode.\n");
 			return 1;
@@ -358,9 +353,9 @@ int main(int argc, char **argv)
 		for (k = 0; k < 4; k++)
 		{
 			a.w[k] = word();
-			b.w[k] = any() & 7 ? word() : a.w[k];
+			b.w[k] = next_word() & 7 ? word() : a.w[k];
 		}
-		every_call((int)(any() % 40));
+		every_call((int)(next_word() % 40));
 	}
 	if (fesetround(FE_TONEAREST))
 		return 1;

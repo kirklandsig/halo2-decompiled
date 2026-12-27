@@ -1,9 +1,18 @@
-"""port/online/menu_profile_steps.py: the steps of a plan (menu_plans.py) in the title's
-list of profiles, on the name screen and in the list of accounts. menu_planner.py's
-Planner has them, and all that they keep is in it."""
-from menu_plans import (CHANGE_WAIT, MENU_SETTLE, MOVE_WAIT, PRESSES, PROFILE_AGAIN, PROFILE_DIALOGS,
+"""Choose a profile and an account for a plan from menu_plans.py.
+
+Start at profile_step for the title's profile list and the name screen.
+Start at accounts_step for the account list. Planner in menu_planner.py
+inherits both methods and keeps the state they use between calls."""
+from menu_plans import (CHANGE_WAIT, MENU_SETTLE, PRESSES, PROFILE_AGAIN, PROFILE_DIALOGS,
                         PROFILE_NAME, PROFILE_TASK, PROFILE_TITLE)
 from menu_screens import AccountList, PROFILE_ACCOUNTS, PROFILE_LIST, ProfileList
+
+
+def profile_focus(view):
+    """Return the focused row and its file index. Scrolling past the fourth
+    visible row changes the file while the focus stays on that row."""
+    position = view["focus"]
+    return position, view["items"][position]["index"]
 
 
 class ProfileSteps:
@@ -35,10 +44,11 @@ class ProfileSteps:
         return focus, None
 
     def profile_read(self, t, screens):
-        """The list as the copy's memory holds it: the step's next press
-        (A on the item it wants, or one dpad tap towards it). False when the
-        list cannot be read, so the step stops for --profile-name or presses
-        A on the item in focus."""
+        """Read the profile list from memory and decide the next action.
+        Return True after pressing A, moving one item toward the target
+        or stopping the plan. Return False if the list cannot be read.
+        The caller then stops for --profile-name or presses A on the
+        item in focus."""
         view = self.read_list() if self.read_list else None
         if view is None or not view["items"] or view["focus"] is None:
             if self.read_list and not self.list_views:
@@ -66,29 +76,37 @@ class ProfileSteps:
             self.halt()
             return True
         button = "dpad-down" if target is None or target > view["focus"] else "dpad-up"
-        with open(self.pad_file, "a") as f:
-            f.write("tap %s\n" % button)
-        self.note(t, "tap %s (step %d, the list of profiles: from item %d towards %s)" % (
-            button, self.index + 1, view["focus"] + 1,
+        self.tap(t, button, "step %d, the list of profiles: from item %d towards %s" % (
+            self.index + 1, view["focus"] + 1,
             "item %d" % (target + 1) if target is not None else "an item not shown yet"))
         self.profile_moves += 1
-        self.moving_from = (view["focus"], view["items"][view["focus"]]["index"])
-        self.moving_button = button
-        self.profile = ["moving", screens, t, 1]
+        self.profile_move = [t, 1, profile_focus(view), button]
         return True
+
+    def await_profile_move(self, t, screens):
+        """Return True while waiting for a move or if the list closed and the plan stopped."""
+        if PROFILE_LIST not in screens:
+            self.give_up(t, "the list of profiles left during a move")
+            return True
+        view = self.read_list()
+        focus = profile_focus(view) if view is not None and view["focus"] is not None else self.profile_move[2]
+        return self.still_moving(t, self.profile_move, focus, "the list of profiles")
 
     def profile_step(self, t, screens, settled):
         """Chooses a saved profile or creates a new one from the title's list.
         The step keeps [the phase, the screens it last acted on, when it last
         pressed, how many presses]."""
+        if self.profile_move is not None:
+            if self.await_profile_move(t, screens):
+                return
+            self.profile_move = None
+            settled = True
         if self.profile is None:
             if settled and PROFILE_LIST in screens and not self.profile_read(t, screens):
                 self.take_unread_profile(t, screens)
             return
         phase, before, at, count = self.profile
-        if phase == "moving":
-            self.await_profile_move(t, screens, before, at, count)
-        elif screens == before:
+        if screens == before:
             if t - at < CHANGE_WAIT:
                 return
             if count >= PRESSES:
@@ -108,25 +126,6 @@ class ProfileSteps:
             return
         self.press(t, "a-button", 2, "step %d, the list of profiles: the item in focus" % (self.index + 1))
         self.profile = ["chosen", screens, t, 1]
-
-    def await_profile_move(self, t, screens, before, at, count):
-        """After a dpad tap in the list: once the focus the copy's memory holds has
-        moved the list is read again. Or once the item in focus stands for another
-        profile: with more profiles than the list's four items, a move down from the
-        last one scrolls the list, and the focus stays there."""
-        view = self.read_list() if PROFILE_LIST in screens else None
-        if view is not None and view["focus"] is not None and \
-                (view["focus"], view["items"][view["focus"]]["index"]) != self.moving_from:
-            self.profile = None
-            self.profile_step(t, screens, True)
-        elif PROFILE_LIST not in screens and screens != before:
-            self.give_up(t, "the list of profiles left during a move")
-        elif t - at >= MOVE_WAIT:
-            if count >= PRESSES:
-                self.give_up(t, "the focus did not move after %d taps" % count)
-                return
-            self.tap(t, self.moving_button, "step %d, the list of profiles: the focus did not move, again" % (self.index + 1))
-            self.profile = ["moving", before, t, count + 1]
 
     def after_profile(self, t, screens):
         """What follows A on an item of the list."""
@@ -156,11 +155,15 @@ class ProfileSteps:
             self.index += 1
 
     def answer_profile_name(self, t, screens):
-        """The name screen, for a new profile. When a saved one was asked for, the
-        focus was on "create new profile", since the preferences name no profile of
-        the drive. B goes back to the title, and the first saved profile is the item
-        under the first (profile_list_rebuild's order): so B, START, down and A. Once;
-        with no saved profile on the drive there is nothing to move to."""
+        """Accept the suggested name for a new profile or handle an unexpected
+        name screen. Stop if the plan requests a profile by name.
+
+        For --profile kept, the focus can start on "create new profile" when
+        the preferences name no profile on the drive. Try once more if the
+        drive starts with a named save folder. That count includes game
+        variants. B returns to the title and START reopens the list.
+        Down and A try the item below the first, where profile_list_rebuild
+        puts the first saved profile if there is one."""
         if self.profile_name is not None:
             self.give_up(t, "the list of profiles: the name screen follows A on the item named %r, no name taken" % self.profile_name)
         elif self.profile_want != "kept":
@@ -246,10 +249,7 @@ class ProfileSteps:
         """The list of profiles with the focus on its first item: one move
         down and A as one tap of the two (menu_pad.c: A goes down at the read
         after the move's), onto the first saved profile."""
-        with open(self.pad_file, "a") as f:
-            f.write("tap dpad-down a-button\n")
-        self.note(t, "tap dpad-down a-button (step %d, the list of profiles: the item under the first)"
-                  % (self.index + 1))
+        self.tap(t, "dpad-down a-button", "step %d, the list of profiles: the item under the first" % (self.index + 1))
         self.profile_moved = True
         self.profile = ["chosen", screens, t, 1]
 
@@ -263,8 +263,10 @@ class ProfileSteps:
         the profile taken remembers (focus_signed_in_gamertag), so a
         profile that remembers one of the machine's accounts does not start
         on "Don't sign in". When the list cannot be read: A for "Don't
-        sign in", a tap of dpad-down and A for the first account. A copy whose link is down (no network, or no ports
-        for it) shows the main menu and no list: the plan goes on there."""
+        sign in", a tap of dpad-down and A for the first account. A copy
+        without a network or a free network port can show the main menu
+        without the list. Only a request for "Don't sign in" can advance
+        there, once the main menu has been up for MENU_SETTLE seconds."""
         what, where = "\"Don't sign in\"" if want is None else "account %d" % want, "the list of accounts"
         if self.accounts is not None:
             if PROFILE_ACCOUNTS not in screens:

@@ -55,26 +55,32 @@ static long memory_pages(void)
 	return own;
 }
 
+/* Present the loading frames with the previous level's tables detached. */
+static void draw_loading_frames(void)
+{
+	enum { LOADING_FRAMES = 40 };
+	level_there(0);
+	for (int i = 0; i < LOADING_FRAMES; i++)
+	{
+		clear_all(0xff000000 | i * 0x020202);
+		D3DDevice_Swap(0);
+	}
+}
+
 /* Draws successive levels and revisits the first, checking picture hashes and reporting pipeline counts.
    The starting level, from, lets the caller choose shapes beyond the part of the saved list that fits at startup. */
 static void levels_part(int levels, int whole, int from)
 {
-	enum { LOADING = 40, FRAMES = 40, SMALL = 12 };
+	enum { FRAMES = 40, SMALL = 12, PAGES_PER_MB = 256 };  /* assumes 4 KiB pages */
 	DWORD first = 0;
-	int others = 0;
+	int hash_mismatches = 0;
 	for (int n = 0; n <= levels; n++)
 	{
 		int const level = from + (n == levels ? 0 : n);
 		level_counts counts;
 		unsigned long pipelines[5], standing_before_wait;
 		DWORD hashes[2];
-		/* the level before goes, and this one loads */
-		level_there(0);
-		for (int i = 0; i < LOADING; i++)
-		{
-			clear_all(0xff000000 | i * 0x020202);
-			D3DDevice_Swap(0);
-		}
+		draw_loading_frames();
 		if (n == 0)
 		{
 			unsigned long list[5];
@@ -110,8 +116,8 @@ static void levels_part(int levels, int whole, int from)
 			usleep(5000);
 			port_vulkan_level_counts(&counts);
 		}
-		others += frame(level, !whole) != hashes[0];
-		others += frame(level, 0) != hashes[1];
+		hash_mismatches += frame(level, !whole) != hashes[0];
+		hash_mismatches += frame(level, 0) != hashes[1];
 		if (n == 0)
 			first = hashes[0] ^ hashes[1];
 		port_vulkan_level_counts(&counts);
@@ -120,12 +126,12 @@ static void levels_part(int levels, int whole, int from)
 			n, counts.levels, counts.shapes, counts.had, counts.told, counts.made, counts.in_time,
 			counts.taken, counts.own, counts.waited / 1000, counts.stood, counts.standing, standing_before_wait);
 		printf("kept %d %lu %lu %lu %lu %lu\n", n, pipelines[0], pipelines[1], pipelines[2], pipelines[3], pipelines[4]);
-		printf("memory %d %ld\n", n, memory_pages() / 256);
-		printf("hash %d %08lx %08lx\n", n, hashes[0], hashes[1]);
+		printf("memory %d %ld\n", n, memory_pages() / PAGES_PER_MB);
+		printf("hash %d %08lx %08lx\n", n, (unsigned long)hashes[0], (unsigned long)hashes[1]);
 		if (n == levels)
 			TEST_CHECK("levels", "the first level come again has the pictures it had", (hashes[0] ^ hashes[1]) == first);
 	}
-	TEST_CHECK("levels", "a shape's own pipeline draws what the open one drew before it", others == 0);
+	TEST_CHECK("levels", "a shape's own pipeline draws what the open one drew before it", hash_mismatches == 0);
 }
 
 /* ---- quiet ---- */
@@ -170,16 +176,21 @@ static void quiet_part(void)
 	TEST_CHECK("quiet", "the level drawn again with pipelines made again has the picture it had", frame(0, 0) == hash);
 }
 
-/* a level nothing of which is drawn, and more made for it than there is
-   room for: the least likely go */
-static void few_part(void)
+/* Load the level between two clears, the first with no materials and the second with its tables in place. */
+static void arrive(int level)
 {
-	unsigned long before[5], after[5];
 	level_there(0);
 	clear_all(0xff000000);
 	D3DDevice_Swap(0);
-	level_there(build(0));
+	level_there(build(level));
 	clear_all(0xff000000);
+}
+
+/* Load a level without drawing it and check that the least likely pipelines go first. */
+static void few_part(void)
+{
+	unsigned long before[5], after[5];
+	arrive(0);
 	port_vulkan_pipeline_counts(before);
 	for (int i = 0; i < 64; i++)
 		D3DDevice_Swap(0);
@@ -204,16 +215,6 @@ static long threads_now(void)
 	if (file)
 		fclose(file);
 	return n;
-}
-
-/* a level comes: its materials there, and the first clear */
-static void arrive(int level)
-{
-	level_there(0);
-	clear_all(0xff000000);
-	D3DDevice_Swap(0);
-	level_there(build(level));
-	clear_all(0xff000000);
 }
 
 /* the draws of a level's frame that the card drew */
@@ -257,8 +258,10 @@ static void late_part(int pause)
 	TEST_CHECK("late", "a shape's own pipeline draws what the open one drew before it", hashes[0] == hashes[1]);
 }
 
-/* what is made of a level that is left is what was in time, and what the
-   threads had in hand then */
+/* Leave each level as soon as it arrives, then load one more.
+   Report the last level's list size, the total pipelines ready in time for
+   the earlier levels, and the pipelines released without a draw.
+   Workers may finish builds they already have in hand when a level ends. */
 static void left_part(int levels)
 {
 	level_counts counts;
@@ -322,8 +325,9 @@ static void ends_part(void)
 
 /* ---- stood, asked, part, back, kept and away ---- */
 
-/* every shape of the level's draws has a pipeline of its own, or was
-   refused one */
+/* Draw level 0 for at least 40 frames. Keep drawing while an open pipeline
+   stands in for a shape's own pipeline. Stop after 1,000 frames even if
+   some builds still have no answer. */
 static void until_settled(int small)
 {
 	level_counts counts;
@@ -371,28 +375,6 @@ static void asked_part(void)
 	printf("asked %lu %lu %lu\n", counts.told, counts.stood, counts.own);
 }
 
-static void part_part(int many)
-{
-	level_counts counts;
-	arrive(0);
-	clear_all(0xff203040);
-	for (int m = 0; m < many; m++)
-		material_draw(0, m, 0, m, 0);
-	D3DDevice_Swap(0);
-	port_vulkan_level_counts(&counts);
-	printf("part %lu %lu %lu\n", counts.told, counts.over, counts.own);
-	/* (draw on while the draws wait for their own pipelines) */
-	for (int i = 0; i < 400 && (i < 20 || counts.standing); i++)
-	{
-		clear_all(0xff203040);
-		for (int m = 0; m < many; m++)
-			material_draw(0, m, 0, m, 0);
-		D3DDevice_Swap(0);
-		usleep(4000);
-		port_vulkan_level_counts(&counts);
-	}
-}
-
 /* Draw level 0's materials from first up to but excluding end, even when
    another level is loaded. This lets two levels use the same shapes. */
 static void some_draw(int first, int end)
@@ -403,11 +385,45 @@ static void some_draw(int first, int end)
 	D3DDevice_Swap(0);
 }
 
+static void part_part(int many)
+{
+	level_counts counts;
+	arrive(0);
+	some_draw(0, many);
+	port_vulkan_level_counts(&counts);
+	printf("part %lu %lu %lu\n", counts.told, counts.over, counts.own);
+	/* (draw on while the draws wait for their own pipelines) */
+	for (int i = 0; i < 400 && (i < 20 || counts.standing); i++)
+	{
+		some_draw(0, many);
+		usleep(4000);
+		port_vulkan_level_counts(&counts);
+	}
+}
+
+/* Present at least 82 frames, then return the number of used and unused pipelines
+   still held when the total falls to the limit or the wait runs out. */
+static unsigned long wait_for_pipelines(unsigned long limit)
+{
+	enum { MIN_PRESENTS = 82, MAX_PRESENTS = 3000 };
+	unsigned long pipelines[5], remaining;
+	for (int presents = 1; presents <= MAX_PRESENTS; presents++)
+	{
+		D3DDevice_Swap(0);
+		usleep(4000);
+		port_vulkan_pipeline_counts(pipelines);
+		remaining = pipelines[3] + pipelines[4];
+		if (presents >= MIN_PRESENTS && remaining <= limit)
+			break;
+	}
+	return remaining;
+}
+
 static void back_part(int kind, int many)
 {
 	level_counts counts;
 	enum { LAST = 3 };
-	unsigned long pipelines[5], told, same, elsewhere;
+	unsigned long told, same, elsewhere;
 	level_kind = kind;
 	arrive(0);
 	port_vulkan_level_counts(&counts);
@@ -419,14 +435,7 @@ static void back_part(int kind, int many)
 	}
 	arrive(1);
 	some_draw(MATERIALS - LAST, MATERIALS);
-	for (int i = 0; i < 3000; i++)
-	{
-		D3DDevice_Swap(0);
-		usleep(4000);
-		port_vulkan_pipeline_counts(pipelines);
-		if (i > 80 && pipelines[3] + pipelines[4] <= 1)
-			break;
-	}
+	wait_for_pipelines(1);
 	arrive(0);
 	some_draw(0, many);
 	port_vulkan_level_counts(&counts);
@@ -469,7 +478,7 @@ static void menus_part(int levels, int many)
 static void kept_part(int many, int room, int stay)
 {
 	level_counts counts;
-	unsigned long pipelines[5], own;
+	unsigned long own;
 	arrive(0);
 	for (int i = 0; i < 40; i++)
 	{
@@ -483,19 +492,12 @@ static void kept_part(int many, int room, int stay)
 		usleep(40000);
 	}
 	arrive(0);
-	for (int i = 0; i < 3000; i++)
-	{
-		D3DDevice_Swap(0);
-		usleep(4000);
-		port_vulkan_pipeline_counts(pipelines);
-		if (i > 80 && pipelines[3] + pipelines[4] <= (unsigned long)room)
-			break;
-	}
+	unsigned long const remaining = wait_for_pipelines((unsigned long)room);
 	port_vulkan_level_counts(&counts);
 	own = counts.own;
 	some_draw(0, many);
 	port_vulkan_level_counts(&counts);
-	printf("kept %lu %lu\n", pipelines[3] + pipelines[4], counts.own - own);
+	printf("kept %lu %lu\n", remaining, counts.own - own);
 }
 
 static int away_after;
@@ -529,15 +531,15 @@ static void away_part(int milliseconds)
 
 /* ---- damage ---- */
 
-static unsigned told, told_chance, told_early, told_far;
+static unsigned told, previous_chance, out_of_order, previous_far;
 static int __cdecl count_pass(level_pass const *pass, void *)
 {
 	/* (the likeliest first; and after all of them the ways that
 	   are four steps and more from the likeliest, in the same order) */
 	unsigned const far = pass->rank >= 4;
-	told_early += told && (far < told_far || (far == told_far && pass->chance > told_chance));
-	told_chance = pass->chance;
-	told_far = far;
+	out_of_order += told && (far < previous_far || (far == previous_far && pass->chance > previous_chance));
+	previous_chance = pass->chance;
+	previous_far = far;
 	told += pass->layer < 512;
 	return 1;
 }
@@ -560,7 +562,7 @@ static void damage_part(int tries)
 	   with and without stipple. The other 3 materials each have four
 	   variants: stencil on and off, each with and without stipple. */
 	TEST_CHECK("damage", "every way of every material is told of", sound == (17 + 4 * 2) * 2 + 3 * 4);
-	TEST_CHECK("damage", "the passes come in the order of how likely a draw is", told_early == 0 && told_far);
+	TEST_CHECK("damage", "the passes come in the order of how likely a draw is", out_of_order == 0 && previous_far);
 	memcpy(render, D3D__RenderState, sizeof(render));
 	memcpy(stages, D3D__TextureState, sizeof(stages));
 	for (int i = 0; i < tries; i++)
@@ -639,7 +641,7 @@ static void trail_draw(int t, int small)
 		{ 1, 1, 0x800b }, { 1, 1, 0x8007 }, { 1, 1, 0x8008 }, { 1, 0x303, 0x8006 }, { 0x8001, 0x8002, 0x8006 },
 		{ 0x8002, 0x8001, 0x8006 } };
 	int const mode = trail_blend(t), reads = trail_reads(t);
-	DWORD const filter = reads & 1 ? 1 : 2;
+	DWORD const filter = reads & 1 ? D3DTEXF_POINT : D3DTEXF_LINEAR;
 	float const x = (float)(t % 8 * 80), y = (float)(t / 8 * 120);
 	float const xs[4] = { x, x + 72, x + 72, x }, ys[4] = { y, y, y + 112, y + 112 };
 	D3DPIXELSHADERDEF p;
@@ -670,8 +672,8 @@ static void trail_draw(int t, int small)
 	p.PSCombinerCount = n + 1;
 	p.PSFinalCombinerInputsABCD = 0xc;
 	p.PSFinalCombinerInputsEFG = 0x1c00;
-	D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
-	D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
@@ -684,8 +686,8 @@ static void trail_draw(int t, int small)
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetTexture(0, pictures[t % 2 ? (small ? 2 : 1) : 0]);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, reads & 2 ? 3 : 1);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, reads & 4 ? 3 : 1);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, reads & 2 ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP);
+	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, reads & 4 ? D3DTADDRESS_CLAMP : D3DTADDRESS_WRAP);
 	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, filter);
 	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, filter);
 	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, filter);
@@ -708,16 +710,10 @@ static void trail_draw(int t, int small)
 static void trails_part(void)
 {
 	level_counts counts;
-	level_there(0);
-	for (int i = 0; i < 40; i++)
-	{
-		clear_all(0xff000000 | i * 0x020202);
-		D3DDevice_Swap(0);
-	}
+	draw_loading_frames();
 	level_there(trails_build());
 	for (int small = 1; small >= 0; small--)
 	{
-		DWORD hash = 2166136261u;
 		for (int i = 0; i < 4; i++)
 		{
 			clear_all(0xff203040);
@@ -727,9 +723,7 @@ static void trails_part(void)
 				port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
 			D3DDevice_Swap(0);
 		}
-		for (DWORD i = 0; i < WIDTH * HEIGHT; i++)
-			hash = (hash ^ (g_pixels[i] & 0xffffff)) * 16777619u;
-		printf("hash trails %08lx\n", hash);
+		printf("hash trails %08lx\n", (unsigned long)hash_level_pixels());
 	}
 	port_vulkan_level_counts(&counts);
 	printf("trails %lu made at a draw, %lu drawn with one made ahead\n", counts.own, counts.taken + counts.stood);

@@ -1,6 +1,11 @@
-/* port/graphics/graphics_present.c: a frame's way out of the device. At the game's present the finished back buffer goes
-   to the window (port/window) and to the frame file (graphics_frame_file.c), through the brightness curve the game last
-   sent, from the memory or from the drawing backend's image. */
+/* port/graphics/graphics_present.c sends finished frames to the window
+   (port/window) and the frame file (graphics_frame_file.c). The pixels
+   come from memory or the drawing backend's image. Each frame uses the
+   brightness curve the game last set when it presented that frame.
+
+   Start at port_target_present. port_target_present_drawn handles a new
+   picture. port_target_present_left_out can deliver a pending copy of an
+   earlier picture when the game skips a frame. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -107,6 +112,20 @@ void port_gamma_row(D3DGAMMARAMP const *ramp, unsigned char *to, unsigned char c
 	}
 }
 
+/* Return 1 if the buffer can hold BYTES, keeping the old buffer and capacity on failure. */
+static int port_grow_pixels(unsigned char **pixels, size_t *room, size_t bytes)
+{
+	unsigned char *more;
+	if (bytes <= *room)
+		return 1;
+	more = realloc(*pixels, bytes);
+	if (!more)
+		return 0;
+	*pixels = more;
+	*room = bytes;
+	return 1;
+}
+
 /* the frame through its ramp, in memory of its own; the pixels as they are
    where it has none (or there is no memory for them) */
 static void const *port_gamma_picture(void const *pixels, DWORD width, DWORD height, DWORD *pitch, unsigned long frame)
@@ -116,16 +135,8 @@ static void const *port_gamma_picture(void const *pixels, DWORD width, DWORD hei
 	D3DGAMMARAMP const *ramp = port_gamma_of(frame);
 	size_t const bytes = (size_t)width * height * 4;
 	DWORD row;
-	if (!ramp)
+	if (!ramp || !port_grow_pixels(&shown, &room, bytes))
 		return pixels;
-	if (bytes > room)
-	{
-		unsigned char *more = realloc(shown, bytes);
-		if (!more)
-			return pixels;
-		shown = more;
-		room = bytes;
-	}
 	for (row = 0; row < height; row++)
 		port_gamma_row(ramp, shown + (size_t)row * width * 4, (unsigned char const *)pixels + (size_t)row * *pitch, width);
 	*pitch = width * 4;
@@ -211,16 +222,8 @@ static void port_window_frame_queued(struct port_target const *target, unsigned 
 		port_raster_copy_wait(copy->ticket);
 		copy->queued = 0;
 	}
-	if (bytes > copy->room)
-	{
-		unsigned char *more = realloc(copy->pixels, bytes);
-		if (more)
-		{
-			copy->pixels = more;
-			copy->room = bytes;
-		}
-	}
-	if (copy->room >= bytes && port_raster_copy(target, copy->pixels, &copy->ticket))
+	if (port_grow_pixels(&copy->pixels, &copy->room, bytes) &&
+		port_raster_copy(target, copy->pixels, &copy->ticket))
 	{
 		copy->queued = 1;
 		copy->number = number;
@@ -258,21 +261,18 @@ static void port_window_frame_read(struct port_target const *target, unsigned lo
 {
 	static unsigned char *pixels;
 	static size_t room;
-	if (bytes > room)
-	{
-		unsigned char *more = realloc(pixels, bytes);
-		if (!more)
-			return;
-		pixels = more;
-		room = bytes;
-	}
+	if (!port_grow_pixels(&pixels, &room, bytes))
+		return;
 	if (port_backend_read_back_buffer(pixels, (unsigned)room) != bytes)
 		return;
 	port_window_show(pixels, target->width, target->height, target->width * 4, target->format, number);
 	port_window_taken = number;
 }
 
-/* the frame to the window or file. copied asks for a backend copy, possibly from an earlier present */
+/* Deliver a frame to the window or the frame file. With Vulkan, copied
+   tells us to collect a copy the backend has already submitted. It may
+   be from an earlier present. With the window off, we still collect a
+   copy if the frame file awaits one. */
 static void port_window_frame(struct port_target const *target, int copied)
 {
 	unsigned long const number = port_graphics.swaps + 1;
@@ -392,8 +392,10 @@ static void port_target_present_drawn(void)
 	port_time_leave();
 }
 
-/* (the check's time and the frame file's are parts of their own; the window's frame, the frame going out, is in the
-   frame file's) */
+/* Handle the game's present for a drawn or skipped frame. Give Vulkan
+   a chance to reopen a lost device before the next frame.
+   The check and the frame file have separate timers. The frame file's
+   timer includes delivery to the window. */
 void port_target_present(void)
 {
 	port_time_enter(PORT_TIME_PRESENT);

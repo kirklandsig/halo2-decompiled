@@ -20,10 +20,12 @@
 
    - For the first ten seconds only the card that was lost is taken, so that one
      whose driver is just being replaced does not lose its place to a slower one.
-   - After that another card may draw. The first one is still asked for, every 15
-     seconds and after five minutes once a minute. Once it can be opened the images
-     go to the memory and it draws again. Where it is lost again within a minute,
-     or does not open after all, the other one keeps its place.
+   - After that another card may draw. The backend checks the first card
+     every 15 seconds and after five minutes once a minute. If the check
+     succeeds, the backend saves the replacement's images to memory and
+     closes it before opening the first card. If the first card fails to
+     open or is lost again within a minute, the backend tries another
+     card first. Once that card opens, it keeps its place.
    - A software device never takes a lost card's place.
    - The first try is made on the game's thread. Later tries ask on a thread
      of their own where one can be started (port_vk_ask_main): an instance,
@@ -32,9 +34,10 @@
    Short of memory. That is not the end either, as another program may have filled
    the card for a moment. What the images hold goes to the memory where it can,
    everything on the card goes, and it is opened again two seconds later. Where the
-   processor draws, a second shortage within a minute is told to the window's watch
-   over the addresses (port_window_room_refused): with everything let go in between,
-   it is no level left behind that fills them.
+   processor draws, a shortage within a minute of reopening after a loss
+   alerts the window's watch over the addresses (port_window_room_refused).
+   The backend releases everything between the two failures, so a previous
+   level cannot still be taking up those addresses.
 
    Hangs. A device that does not answer (port_vk_wait_fences) is taken for a lost
    one, but nothing of it is waited for or let go (port_vk_leave_all), and the
@@ -376,9 +379,7 @@ static struct
 	struct port_vk_card first;
 	int answer;
 	char const *why;                     /* of the first asked for */
-	double milliseconds;
 } port_vk_ask;
-static unsigned long port_vk_ask_count;
 /* The program may end on a thread that is not the game's (the window's close,
    the time limit's), and the game goes on drawing meanwhile: from the end's
    beginning on no question is put and no device opened, and of the two
@@ -444,7 +445,6 @@ static int port_vk_ask_open(VkInstance instance, int take, char const **why)
 
 static void *port_vk_ask_main(void *unused)
 {
-	uint64_t const from = port_vk_nanoseconds();
 	VkInstance instance = NULL;
 	int i, version_11;
 	(void)unused;
@@ -462,7 +462,6 @@ static void *port_vk_ask_main(void *unused)
 		}
 		vkDestroyInstance(instance, NULL);
 	}
-	port_vk_ask.milliseconds = (double)(port_vk_nanoseconds() - from) / 1e6;
 	__atomic_store_n(&port_vk_ask.state, 2, __ATOMIC_RELEASE);
 	return NULL;
 }
@@ -485,7 +484,6 @@ static int port_vk_ask_begin(void)
 	port_vk_ask.order[0] = port_vk_lost && port_vk_first_card_bad ? PORT_VK_TAKE_OTHER : PORT_VK_TAKE_FIRST;
 	port_vk_ask.order[1] = !port_vk_lost || !others ? 0 : port_vk_first_card_bad ? PORT_VK_TAKE_FIRST : PORT_VK_TAKE_OTHER;
 	port_vk_ask.state = 1;
-	port_vk_ask_count++;
 	if (pthread_create(&port_vk_ask.thread, NULL, port_vk_ask_main, NULL) != 0)
 		port_vk_ask.state = begun = 0;
 	pthread_mutex_unlock(&port_vk_ask_lock);

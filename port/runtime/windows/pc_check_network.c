@@ -1,5 +1,8 @@
-/* port/runtime/windows/pc_check_network.c: the part of check-pc.exe on the network: its cards, the game's ports, the
-   firewall's rules for the game's program, and packets from this PC to itself. */
+/* port/runtime/windows/pc_check_network.c checks whether this PC can play system link games.
+   Start with part_network at the end. It checks the network address, firewall rules,
+   game ports and packets sent within this PC.
+   The first sections supply functions the Windows socket code needs and simulate
+   network failures for the tests. */
 
 #include "pc_check.h"
 #include "../../online/online_host.h"
@@ -20,12 +23,13 @@ int port_net_record(int reason, int detail)
 int PORT_NET_CALL port_net_fail(int reason) { return port_net_record(reason, 0); }
 int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address) { return port_net_host_bind(s, address, 0); }
 
-/* a card's broadcast address, as online_host.c works it out */
+/* Calculates the card's broadcast address as online_host_cards.c does.
+   Writes zeros if the card cannot broadcast, the mask is missing or the
+   network has room for only one or two addresses. */
 void port_net_card_broadcast(struct port_net_card *card, int broadcasts)
 {
-	static const unsigned char zeros[4];
 	int k;
-	if (!memcmp(card->mask, zeros, 4) || card->mask[3] >= 254)
+	if (port_net_is_zero(card->mask) || card->mask[3] >= 254)
 		broadcasts = 0;
 	for (k = 0; k < 4; k++)
 		card->broadcast[k] = broadcasts ? (unsigned char)(card->address[k] | ~card->mask[k]) : 0;
@@ -35,14 +39,13 @@ void port_net_card_broadcast(struct port_net_card *card, int broadcasts)
    (port_net_interface_worth): 0, or -1 with no card */
 static int best_card_address(unsigned char *address)
 {
-	static const unsigned char zeros[4];
 	struct port_net_card cards[PORT_NET_CARDS_MAX];
 	unsigned char way_out[4];
 	int i, worth, best = 0, count = port_net_host_cards(cards, PORT_NET_CARDS_MAX);
 	int has_way_out = count > 0 && !port_net_host_way_out(way_out);
 	for (i = 0; i < count; i++)
 	{
-		worth = port_net_interface_worth(cards[i].address, memcmp(cards[i].broadcast, zeros, 4) != 0,
+		worth = port_net_interface_worth(cards[i].address, !port_net_is_zero(cards[i].broadcast),
 			has_way_out && !memcmp(cards[i].address, way_out, 4));
 		if (worth > best)
 		{
@@ -99,10 +102,12 @@ static void loopback(struct port_net_address *address, unsigned int port)
 	address->address[3] = 1;
 }
 
-/* How many of the ports FIRST to LAST another program holds. The system's list
-   of ports in use has those on any of this PC's addresses, and asking for it
-   opens nothing. A port that is not in it is tried on the address for this PC
-   alone: on the game's own address the firewall would ask. */
+/* Counts ports from FIRST through LAST that Windows lists as in use or that
+   a test socket cannot bind. The list covers all addresses on this PC and
+   reading it opens nothing.
+   For an unlisted port, tries to bind on the loopback address because using
+   the game's own address would prompt the firewall to ask the user.
+   If no test socket can be opened, the unlisted port does not count. */
 static int ports_held(unsigned int first, unsigned int last)
 {
 	static unsigned long table[16384]; /* how many, then an address and a port for each */
@@ -257,11 +262,14 @@ static void look_at_firewall(void)
 
 /* ---- packets from this PC to itself ---- */
 
-/* two hundred ports for the check's own sockets, above the game's */
-#define OWN_PORTS 41000
+/* The second search continues just past the first socket's port. */
+enum { FIRST_TEST_PORT = 41000, LAST_STAYS_PORT = 41099, LAST_LEAVES_PORT = 41199 };
 
-/* Three copies of the game on one PC, played by three sockets: STAYS plays on, SECOND asks for the port that STAYS has, and
-   LEAVES ends in the middle of the game. */
+/* Checks that two copies of the game cannot take the same port and that one
+   copy can still receive packets after another quits.
+   Three sockets play the copies on this PC. STAYS keeps playing, SECOND asks
+   for the port STAYS holds and LEAVES quits in the middle of the game.
+   A new socket then sends a packet to STAYS. */
 static void look_at_packets(void)
 {
 	struct port_net_address here, there, from;
@@ -273,7 +281,7 @@ static void look_at_packets(void)
 	memcpy(frame.magic, "port", 4);
 	frame.kind = PORT_NET_FRAME_PLAIN;
 	/* a port that no program has */
-	for (port = OWN_PORTS; port < OWN_PORTS + 100 && bound; port++)
+	for (port = FIRST_TEST_PORT; port <= LAST_STAYS_PORT && bound; port++)
 	{
 		loopback(&here, (unsigned int)port);
 		bound = port_net_bind(stays, &here);
@@ -294,7 +302,7 @@ static void look_at_packets(void)
 		result(PASSED, "A second copy of the game on this PC is told when the port is taken.");
 	port_net_host_close(second);
 	/* another one, for the copy that leaves */
-	for (bound = -1; port < OWN_PORTS + 200 && bound; port++)
+	for (bound = -1; port <= LAST_LEAVES_PORT && bound; port++)
 	{
 		loopback(&there, (unsigned int)port);
 		bound = port_net_bind(leaves, &there);
@@ -333,6 +341,9 @@ static void look_at_packets(void)
 	port_net_host_close(leaves);
 }
 
+/* Item in port/docs/windows_by_hand.md for a PC with several networks or a tunnel. */
+#define ITEM_MULTIPLE_NETWORKS 16
+
 /* ---- the address for system link ---- */
 
 /* Checks the address the game chooses for system link when the player has set none. */
@@ -362,7 +373,7 @@ static void look_at_networks(void)
 		result(TO_KNOW, "This PC is on %d networks at once (a virtual machine's count too); the game looks for others on all of them. "
 			"Item 16 of the list for you says what to do when it finds none.", count);
 	else if (count == 1)
-		needless(16);
+		needless(ITEM_MULTIPLE_NETWORKS);
 }
 
 /* whether this PC has an address on one of its networks: only then can a
@@ -373,7 +384,7 @@ static int is_ours(const unsigned char *own)
 	struct port_net_address address;
 	int s, held;
 	loopback(&address, 0);
-	if (own[0] == 127 || !(own[0] | own[1] | own[2] | own[3]) || (s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM)) < 0)
+	if (own[0] == 127 || port_net_is_zero(own) || (s = port_net_socket(PORT_NET_FAMILY_IPV4, PORT_NET_DATAGRAM)) < 0)
 		return 0;
 	memcpy(address.address, own, 4);
 	held = port_net_bind(s, &address) == 0;
@@ -395,12 +406,14 @@ static void look_at_address(const char *chosen)
 	else
 	{
 		result(PASSED, "This PC has the address that PORT_ONLINE_ADDRESS in settings.txt names for system link.");
-		needless(16);
+		needless(ITEM_MULTIPLE_NETWORKS);
 	}
 }
 
-/* whether PORT_ONLINE_PORT_BASE names a base, by the game's own rule
-   (port/online/online_host.c): a number whose ports are all ports */
+/* Reads PORT_ONLINE_PORT_BASE by the game's rule in port/online/online_host.c.
+   Returns 1 and writes the base if the setting gives a number from 0 through
+   PORT_NET_PORT_BASE_MOST. This keeps the highest game port within 65535.
+   Returns 0 and leaves the base unchanged if the setting is absent or invalid. */
 static int port_base_named(unsigned int *base)
 {
 	const char *set = port_setting("PORT_ONLINE_PORT_BASE");
@@ -421,7 +434,7 @@ void part_network(void)
 {
 	const char *fault = port_setting("PORT_PC_CHECK_NETWORK");
 	const char *chosen = port_setting("PORT_ONLINE_ADDRESS");
-	unsigned int base = PORT_NET_PORT_BASE_DEFAULT, other;
+	unsigned int base = PORT_NET_PORT_BASE_DEFAULT, other, candidate = 0;
 	int named = port_base_named(&base);
 	int s, held;
 	if (fault && !strcmp(fault, "none"))
@@ -445,12 +458,15 @@ void part_network(void)
 	/* with no base named the game takes the first of its sets of ports that
 	   is free */
 	for (other = 1; held > 0 && !named && other < PORT_NET_PORT_BASES; other++)
-		if (!ports_held(base + other * PORT_NET_PORT_BASE_STEP + FIRST_PORT, base + other * PORT_NET_PORT_BASE_STEP + LAST_PORT))
+	{
+		candidate = base + other * PORT_NET_PORT_BASE_STEP;
+		if (!ports_held(candidate + FIRST_PORT, candidate + LAST_PORT))
 			break;
+	}
 	if (held > 0 && !named && other < PORT_NET_PORT_BASES)
 		result(TO_KNOW, "%d of the 7 ports the game takes first (%u to %u) are held by another program, or by a copy of the game "
 			"that is running. The game takes %u to %u instead, so system link works all the same.", held, base + FIRST_PORT,
-			base + LAST_PORT, base + other * PORT_NET_PORT_BASE_STEP + FIRST_PORT, base + other * PORT_NET_PORT_BASE_STEP + LAST_PORT);
+			base + LAST_PORT, candidate + FIRST_PORT, candidate + LAST_PORT);
 	else if (held > 0)
 		result(FAILED, "%d of the 7 ports the game uses (%u to %u) are held by another program, or a copy of the game is running. End "
 			"it, or system link games stay closed.", held, base + FIRST_PORT, base + LAST_PORT);

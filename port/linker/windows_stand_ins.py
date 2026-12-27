@@ -57,14 +57,15 @@ WINDOWS_MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\npo
 def windows_standins_text(functions, globals_):
     """The Windows run's stand-ins (C, built for the COFF target) for [(mangled, demangled, group)] and [(mangled, bytes)]."""
     text = [WINDOWS_STANDINS_HEAD.replace("@EXIT@", str(STOP_EXIT))]
-    for i, (n, d, g) in enumerate(functions):
+    for i, (mangled, plain, group) in enumerate(functions):
+        symbol = asm_string(mangled)
         text.append('__attribute__((noinline, used)) void port_link_standin_%d(void) __asm__("%s");' % (
-            i, asm_string(n)))
+            i, symbol))
         text.append('void port_link_standin_%d(void) { port_link_missing("%s", "%s", "%s", '
-                    '__builtin_return_address(0)); }' % (i, g, asm_string(d), asm_string(n)))
-    for i, (n, size) in enumerate(globals_):
+                    '__builtin_return_address(0)); }' % (i, group, asm_string(plain), symbol))
+    for i, (mangled, size) in enumerate(globals_):
         text.append('__attribute__((used, aligned(16))) char port_link_global_%d[%d] __asm__("%s");' % (
-            i, size, asm_string(n)))
+            i, size, asm_string(mangled)))
     return "\n".join(text) + "\n"
 
 

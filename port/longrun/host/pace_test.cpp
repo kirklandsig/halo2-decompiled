@@ -8,17 +8,9 @@
    LONGRUN_SEED, for a run by hand, gives the frames other lengths. */
 #include "test.h"
 
-extern "C" int __cdecl usleep(unsigned);
 extern "C" unsigned __cdecl alarm(unsigned);
 extern "C" int __cdecl raise(int);
-extern "C" char *__cdecl getenv(char const *);
-extern "C" int __cdecl atoi(char const *);
-
 extern "C" int __cdecl gettid(void);
-extern "C" void *__cdecl fopen(char const *, char const *);
-extern "C" int __cdecl fclose(void *);
-extern "C" int __cdecl fscanf(void *, char const *, ...);
-extern "C" int __cdecl sprintf(char *, char const *, ...);
 
 static volatile long blanks;
 static volatile int blanks_thread;
@@ -32,6 +24,7 @@ static void __cdecl blank(D3DVBLANKDATA *)
 /* how many blanks' time a thread has been ready to run so far and had no processor */
 static double kept_waiting(int thread)
 {
+	const double blanks_per_second = 60.0, nanoseconds_per_second = 1e9;
 	char name[64];
 	unsigned __int64 ran = 0, waited = 0;
 	sprintf(name, "/proc/self/task/%d/schedstat", thread);
@@ -41,7 +34,7 @@ static double kept_waiting(int thread)
 		fscanf(times, "%llu %llu", &ran, &waited);
 		fclose(times);
 	}
-	return (double)(__int64)waited * 60e-9;
+	return (double)(__int64)waited * (blanks_per_second / nanoseconds_per_second);
 }
 
 int main(int count, char **)

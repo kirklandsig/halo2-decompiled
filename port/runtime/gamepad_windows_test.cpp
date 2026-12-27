@@ -115,8 +115,10 @@ static void wait_for_changes(DWORD wanted_in, DWORD wanted_out, DWORD millisecon
 	}
 }
 
-/* whether the ports of these bits get a gamepad, however long that takes, and
-   nothing else changes until so long after it */
+/* Returns true if the combined insertion mask is exactly WANTED_IN and
+   no gamepad leaves. Waits up to TEST_STANDS_STILL milliseconds for the
+   requested insertions, then watches for another MILLISECONDS. With an
+   empty mask it watches only for MILLISECONDS. */
 static bool just_these_come(DWORD wanted_in, DWORD milliseconds)
 {
 	DWORD seen_in = 0, seen_out = 0, later_in, later_out;
@@ -218,14 +220,20 @@ static int trigger_place(long place)
 	return place > 30 ? (int)place : 0;
 }
 
+/* Compare the game's four stick values against an exact expectation. */
+static bool stick_values_are(short left_x, short left_y, short right_x, short right_y)
+{
+	return g_state.Gamepad.sThumbLX == left_x && g_state.Gamepad.sThumbLY == left_y && g_state.Gamepad.sThumbRX == right_x &&
+		g_state.Gamepad.sThumbRY == right_y;
+}
+
 /* whether the game reads the sticks at these places of the pad, with the reach that input.c gives a real one */
 static bool sticks_are(int lx, int ly, int rx, int ry)
 {
 	short left_x = (short)lx, left_y = (short)ly, right_x = (short)rx, right_y = (short)ry;
 	port_stick_reach(&left_x, &left_y);
 	port_stick_reach(&right_x, &right_y);
-	return g_state.Gamepad.sThumbLX == left_x && g_state.Gamepad.sThumbLY == left_y && g_state.Gamepad.sThumbRX == right_x &&
-		g_state.Gamepad.sThumbRY == right_y;
+	return stick_values_are(left_x, left_y, right_x, right_y);
 }
 
 /* which parts of its list of devices the stand-in shows (FAKE_LIST_...) */
@@ -233,8 +241,10 @@ static long *g_listed;
 
 static void __cdecl wait_a_moment(void) { Sleep(1); }
 
-/* the stand-in's side of pads that are read by their own reports: its list,
-   empty, and the wait in its reads (it has no calls of its own) */
+/* Prepares the stand-in library to read device reports. Returns false
+   if the library lacks its wait hook or device list. Otherwise it clears
+   the list, installs a one-millisecond wait for reads and returns true.
+   The library has no system calls of its own. */
 static bool reports_can_be_read(void *library)
 {
 	void (__cdecl **wait)(void) = (void (__cdecl **)(void))GetProcAddress(library, "port_fake_wait_hook");
@@ -502,7 +512,8 @@ static void check_short_presses(HANDLE pad)
 	TEST_CHECK("XInputGetState", "the backend reads a pad again soon enough for a press of 50 ms", g_read_shortest <= 25);
 }
 
-/* how often the library was asked about each number since the test's START */
+/* Checks the largest number of calls to any empty gamepad number
+   against the time since START. */
 static void check_empty_numbers(DWORD start)
 {
 	const long seconds = (long)((GetTickCount() - start) / 1000);
@@ -515,9 +526,10 @@ static void check_empty_numbers(DWORD start)
 		asks >= 2 && asks <= seconds + 2);
 }
 
-/* "taps": what the game's reads see of quick changes, and how often the library
-   is asked. At the end the library is slow with every call and main returns
-   with the motors running: the runtime's stop at exit is its last motor command. */
+/* "taps" checks which short presses reach the game and how often the
+   backend calls the library. At the end the library delays calls about
+   empty gamepad numbers and motor speeds. Main returns with the motors
+   running. The runtime's stop at exit is its last motor command. */
 static int run_taps(const char *, void *library)
 {
 	const DWORD start = GetTickCount();
@@ -629,6 +641,7 @@ static void check_buttons()
 /* triggers (past 30, input.c) and sticks go as they are (up and right positive) */
 static void check_sticks_and_triggers()
 {
+	/* Keep one fixed expectation independent of the reach calculation used in the sweep below. */
 	g_fake[1].left_trigger = 31;
 	g_fake[1].right_trigger = 254;
 	g_fake[1].left_x = -32768;
@@ -637,8 +650,7 @@ static void check_sticks_and_triggers()
 	g_fake[1].right_y = -4321;
 	TEST_CHECK("XInputGetState", "triggers past their rest and sticks as the library gives them",
 		sample_and_read(g_first) && g_state.Gamepad.bAnalogButtons[6] == 31 && g_state.Gamepad.bAnalogButtons[7] == 254 &&
-		g_state.Gamepad.sThumbLX == -32768 && g_state.Gamepad.sThumbLY == 32767 &&
-		g_state.Gamepad.sThumbRX == 1234 && g_state.Gamepad.sThumbRY == -4321);
+		stick_values_are(-32768, 32767, 1234, -4321));
 	/* and so at every place past a trigger's rest, but for the sticks' reach near their edge */
 	bool every = true;
 	for (long value = -32768; value <= 32767 && every; value++)
@@ -665,13 +677,13 @@ static void check_sticks_and_triggers()
 static void check_nothing_new()
 {
 	sample_and_read(g_first);
-	DWORD changes_before = g_state.port_unknown00;
+	DWORD changes_before = g_state.port_change_count;
 	long empty_before = g_fake[2].state_calls, plugged_before = g_fake[1].state_calls;
 	Sleep(2100);
 	long empty_asks = g_fake[2].state_calls - empty_before, plugged_asks = g_fake[1].state_calls - plugged_before;
 	printf("NOTE in 2.1 s: %ld asks for the plugged-in gamepad, %ld for an empty number\n", plugged_asks, empty_asks);
 	TEST_CHECK("XInputGetState", "an unchanged gamepad's state is not passed on again",
-		sample_and_read(g_first) && g_state.port_unknown00 == changes_before);
+		sample_and_read(g_first) && g_state.port_change_count == changes_before);
 	TEST_CHECK("XGetDeviceChanges", "a plugged-in gamepad is read often, an empty number about once a second",
 		plugged_asks >= 20 && empty_asks >= 1 && empty_asks <= 4);
 }
@@ -839,6 +851,7 @@ static const struct
 	{"joypads-form", true, run_with_forms},
 	{"joypads-sticks", true, run_with_two_sticks},
 	{"playstation", true, run_playstation},
+	{"playstation-order", true, run_playstation_order},
 	{"playstation-form", true, run_playstation_form},
 	{"playstation-kept", true, run_playstation_kept},
 	{"playstation-beside", true, run_playstation_beside},
@@ -852,6 +865,8 @@ static const struct
 	{"switch-end", true, run_switch_end},
 	{"switch-crash", true, run_switch_end},
 	{"halves", true, run_halves},
+	{"halves-together", true, run_halves_together},
+	{"halves-mute", true, run_halves_mute},
 	{"halves-grip", true, run_halves_grip},
 	{"halves-beside", true, run_halves_beside},
 };

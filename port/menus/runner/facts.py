@@ -1,4 +1,6 @@
-"""Reads game variants, team assignments, game options and the finish countdown for the watch and the run table."""
+"""Read game variants, team assignments, game options and the finish countdown for the watch and the run table.
+Start with read_facts for the running game or read_builtins for the variants in the saved game cache.
+facts_words and builtins_words format the readings. finish_lines reports each countdown."""
 import json
 
 from runner.memory import read_word, signed
@@ -18,7 +20,7 @@ TIME_ACTIVE, TIME_TICK = 0x0, 0x8
 SESSION_VARIANT = 0x4db0
 VARIANT_ENGINE, VARIANT_FLAGS = 0x44, 0x48
 VARIANT_BITS = ((0, "teams"), (5, "no-team entry"), (6, "team changes"))
-VARIANT_BIT_MASK = 0x61
+VARIANT_BIT_MASK = sum(1 << bit for bit, _ in VARIANT_BITS)
 # The editing screens work on c_window_manager::edited_variant, a copy of the chosen variant or a new one's defaults.
 # The lobby's game options use the session variant instead (variant_settings_get_variant).
 EDITED_VARIANT = 0xf08
@@ -30,7 +32,7 @@ SLOT_TEAM, SLOT_HANDICAP = 0x1fc, 0x200                 # in a player slot: its 
 # (game_engine_check_round_survivors)
 GAME_OPTIONS = "g_current_game"
 FINISH_FLAG, FINISH_TICKS = 0x1128, 0x112c
-# The lobby (0xde) and variant category (0xdd) screens list one row per setting.
+# The lobby's game options (0xde) and the variant category screen (0xdd) list one row per setting.
 # Each row refers to a tag by index. The first long in the tag's data gives the setting number
 # (c_variant_category_options_list::attach_items).
 OPTION_SCREENS = (0xdd, 0xde)
@@ -96,8 +98,9 @@ def read_option_rows(mem, screen, tags):
 
 
 def read_facts(mem, addrs):
-    """What the game holds about a game's teams, by the names below; None for what is not there. ADDRS maps the globals'
-    names to their addresses (None when the image lacks one)."""
+    """Return a dictionary of variants, players, game options, the level tick and the finish countdown.
+    Missing readings have the value None. ADDRS maps each global's name to its address,
+    or to None when the image lacks that global."""
     variant, session_players = session_facts(mem, addrs.get(SESSION_MANAGER))
     options, edited = screen_facts(mem, addrs)
     game = addrs.get(GAME_OPTIONS) and read_word(mem, addrs[GAME_OPTIONS])
@@ -179,12 +182,11 @@ def read_builtins(mem, addrs):
     for i in range(count):
         entry = cache + BUILTIN_FILES + i * BUILTIN_SIZE
         kind = read_word(mem, entry)
-        engine = read_word(mem, entry + BUILTIN_DATA + VARIANT_ENGINE)
-        flags = read_word(mem, entry + BUILTIN_DATA + VARIANT_FLAGS)
-        if kind is None or engine is None or flags is None:
+        variant = read_variant(mem, entry + BUILTIN_DATA)
+        if kind is None or variant is None:
             return None
         if kind:
-            out.append([signed(kind), signed(engine), variant_bits(flags)])
+            out.append([signed(kind), *variant])
     return out
 
 

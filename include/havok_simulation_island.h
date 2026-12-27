@@ -174,8 +174,7 @@ public:
 class c_havok_simulation_island : public c_havok_island_solver_usage, public c_havok_broadphase_pair_listener
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_island_memory_class, s_havok_block_header,
-		havok_simulation_island_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_island_memory_class)
 
 	/* Start awake with empty lists and accept new pairs immediately. */
 	c_havok_simulation_island(long owning_world);

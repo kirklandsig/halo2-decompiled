@@ -21,8 +21,8 @@ ENTRY(IDirectSound_Release, 4);
 
 enum { rate = sound_output_rate, frames = rate / 2, sounds = 6 };
 
-/* Sound C's sample I: none zero, the odd ones below zero, far enough
-   apart that no two sounds share a run of samples. */
+/* Return sample I of sound C. Every sample is negative for odd C and
+   positive for even C. No two sounds share a run of samples. */
 static int16_t sample(unsigned c, unsigned i)
 {
     int value = (int)(1000 * (c + 1) + (i * (7919u + 104729u * c)) % 3000u);

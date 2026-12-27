@@ -23,8 +23,9 @@ void port_android_driver_answers(int answers)
 	session->driver_answers(answers);
 }
 
-/* Android owns size, focus, events and title. The backend stays open
-   across the loss of a surface. */
+/* Set the initial window scale and return 1. Android owns the window's
+   size, focus, events and title. The backend stays open even when
+   Android takes the surface away. */
 static int start(char *why, size_t room)
 {
 	unsigned width, height;

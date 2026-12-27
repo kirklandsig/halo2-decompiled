@@ -6,10 +6,12 @@
 s_bink_sound_settings *g_sound_driver_globals;
 static s_sound_driver_globals driver;
 
-/* The pitch oscillator, the one for the filter's corner and the level, or both;
-   neither switches them off. The usual numbers come to whole steps of the device
-   (a delay of 3, 512 a step, depths of 64, 24 and -48), the extremes are beyond
-   its limits. */
+/* Sets the pitch oscillator, the oscillator that controls filter cutoff
+   and volume, or both. If pitch and combined are both false, the driver
+   turns both oscillators off.
+   The usual settings give a pitch delay of 3 steps, a rate of 512 units
+   per step and depths of 64, 24 and -48. The extreme settings exceed
+   the device's limits. */
 void program_oscillators(LPDIRECTSOUNDSTREAM stream, bool pitch, bool combined, bool extremes)
 {
     g_sound_driver_globals = (s_bink_sound_settings *)&driver;
@@ -18,17 +20,17 @@ void program_oscillators(LPDIRECTSOUNDSTREAM stream, bool pitch, bool combined, 
     s_sound_channel_parameters parameters = {};
     s_sound_filter_parameters filter = {};
     if (pitch) {
-        vibrato.values[0].lower = extremes ? 60.f : .002f;
-        vibrato.values[1].lower = extremes ? 30.f : 11.71875f;
-        vibrato.values[2].lower = extremes ? -2.f : .5f;
+        vibrato.values[_lfo_delay].lower = extremes ? 60.f : .002f;
+        vibrato.values[_lfo_frequency].lower = extremes ? 30.f : 11.71875f;
+        vibrato.values[_lfo_pitch_depth].lower = extremes ? -2.f : .5f;
         parameters.pitch_lfo = &vibrato;
     }
     if (combined) {
-        tremolo.values[1].lower = extremes ? 100.f : 11.71875f;
-        tremolo.values[2].lower = extremes ? -20.f : 1.5f;
-        tremolo.values[3].lower = extremes ? 10.f : -3.f;
+        tremolo.values[_lfo_frequency].lower = extremes ? 100.f : 11.71875f;
+        tremolo.values[_lfo_filter_cutoff].lower = extremes ? -20.f : 1.5f;
+        tremolo.values[_lfo_amplitude].lower = extremes ? 10.f : -3.f;
         parameters.combined_lfo = &tremolo;
-        filter.mode = 1;
+        filter.mode = _sound_filter_low_pass;
         filter.coefficients[0].lower = 1200;
         parameters.filter = &filter;
     }

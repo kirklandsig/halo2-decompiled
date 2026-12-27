@@ -2,6 +2,10 @@
    sees for full_house_compare.py. The copies can share a network or run in
    separate networks, each with its own split-screen players.
 
+   Start with full_house to follow a copy from startup through the games
+   and back to the lobby. play_the_house shows what happens each frame
+   during play. full_house_test_main reads the settings.
+
    A copy starts, runs its frames and signs in as the system link game test's do
    (system_link_game_test_run.h and the headers beside it). Here each copy
    signs in PORT_TEST_LOCAL controllers (1 to 4) with a profile each, except
@@ -92,10 +96,7 @@
 #include "system_link_game_test_voice_map.h"
 
 void session_lobby_leave_both(bool close);
-void session_lobby_begin_leave(long controller);
-long session_party_machine_count(void);
 void player_slot_sign_out(long index);
-byte *session_search_menu_get_description(long index);
 bool window_manager_window_has_dialog(long channel, long index, long dialog_id);
 
 /* what the results screen shows (postgame_statistics_build_rows 0x232d77 makes
@@ -144,6 +145,7 @@ static struct
 } house;
 
 static long scene;
+static long original_machine;		/* 0 for the original host, unchanged when another copy takes over */
 static long locals = 1;
 static long house_frames;		/* of all plays: every third is a sample */
 static long house_play_frames;		/* the frames of this play */
@@ -223,10 +225,9 @@ static unsigned int marked(unsigned int now)
    X button stays up unless an action calls for it: a dead player's would ask for the betrayal boot */
 static void house_pads(unsigned int now)
 {
-	long machine = who[1] == 'h' ? 0 : port_link_test_setting_number("PORT_TEST_CLIENT", 1);
 	for (long i = 0; i < locals; i++)
 	{
-		unsigned int t = now + (unsigned int)(machine * 4 + i) * 1700;
+		unsigned int t = now + (unsigned int)(original_machine * 4 + i) * 1700;
 		s_pad_state pad;
 		memset(&pad, 0, sizeof(pad));
 		host_stick(1000 + t, &pad);
@@ -431,6 +432,12 @@ static void house_walks(const char *directory, long players)
 		tell(directory, house_file("leads"));
 }
 
+/* Keep each name and score in one printable ASCII field in the results file. */
+static char result_character(word c)
+{
+	return c > ' ' && c < 127 ? (char)c : '_';
+}
+
 /* the results of the game as this copy's results screen shows them: a line
    for each player with its identifier, name, score, place, the four
    numbers of its row, its medals, and how often it killed each of the
@@ -448,11 +455,11 @@ static void write_results(const char *directory)
 		for (unsigned k = 0; k < sizeof(row->id); k++)
 			at += sprintf(text + at, "%02x", identifier[k]);
 		at += sprintf(text + at, " name ");
-		for (int k = 0; k < 32 && row->name[k]; k++)
-			text[at++] = row->name[k] > ' ' && row->name[k] < 127 ? (char)row->name[k] : '_';
+		for (int k = 0; k < k_postgame_name_length && row->name[k]; k++)
+			text[at++] = result_character(row->name[k]);
 		at += sprintf(text + at, " score ");
-		for (int k = 0; k < 16 && row->score_text[k]; k++)
-			text[at++] = row->score_text[k] > ' ' && row->score_text[k] < 127 ? (char)row->score_text[k] : '_';
+		for (int k = 0; k < k_postgame_text_length && row->score_text[k]; k++)
+			text[at++] = result_character(row->score_text[k]);
 		at += sprintf(text + at, " place %d numbers %ld %ld %ld %ld medals %ld %08lx against", row->standing, row->kills, row->times_killed,
 			row->assisted_kills, row->self_kills, row->medal_count, (unsigned long)row->medals);
 		for (long other = 0; other < count && other < PLAYERS; other++)
@@ -466,14 +473,14 @@ static void write_results(const char *directory)
 		at += sprintf(text + at, "team %d place %d score ", row->color_index, row->standing);
 		long points = 0;
 		bool plain = true;	/* and not a time, as some kinds show their points */
-		for (int k = 0; k < 16 && row->score[k]; k++)
+		for (int k = 0; k < k_postgame_text_length && row->score[k]; k++)
 		{
-			text[at++] = row->score[k] > ' ' && row->score[k] < 127 ? (char)row->score[k] : '_';
+			text[at++] = result_character(row->score[k]);
 			plain = plain && row->score[k] >= '0' && row->score[k] <= '9';
 			points = points * 10 + row->score[k] - '0';
 		}
 		text[at++] = '\n';
-		if (plain && row->color_index >= 0 && row->color_index < 8 && objective_known[NOTE_TEAM_SCORE + row->color_index])
+		if (plain && row->color_index >= 0 && row->color_index < TEAMS && objective_known[NOTE_TEAM_SCORE + row->color_index])
 			wrong_team_scores += points != objective_rounds[row->color_index] + objective_was[NOTE_TEAM_SCORE + row->color_index];
 	}
 	printf("%sthe results: %ld player(s), %ld team(s)\n", who, count, objective_teams ? g_postgame_team_count : 0L);
@@ -561,7 +568,8 @@ static const char *map_of_this_game(const char *names)
 	return name;
 }
 
-/* the leader's choice of the map, as the lobby sets it */
+/* Selects the leader's map through the same call the lobby uses.
+   Returns true if the map has a path and the session accepts the selection. */
 static bool choose_the_map(long map_id, const char *map_path)
 {
 	/* with a second team the lobby's screen stops the countdown for a map
@@ -579,7 +587,7 @@ static bool choose_the_map(long map_id, const char *map_path)
 }
 
 /* the leader's map, variant and countdown, as the lobby sets them */
-static bool start_the_game(long map_id, const char *map_path)
+static void start_the_game(long map_id, const char *map_path)
 {
 	step("the leader: the map, the variant and the countdown");
 	bool ok = choose_the_map(map_id, map_path);
@@ -602,12 +610,7 @@ static bool start_the_game(long map_id, const char *map_path)
 	}
 	ok = network_session_interface_request_countdown_change(0, true, 5, 0) && ok;
 	check(ok, "the session takes the map, the variant and the countdown");
-	return ok;
 }
-
-long session_lobby_get_status(real *progress);
-bool session_lobby_advance_countdown(long controller, long countdown, long minimum);
-long network_session_interface_get_members_status(long *progress);
 
 /* Checks that the lobby identifies whether this machine or another lacks the map
    and that A starts no countdown. With PORT_TEST_LACKS 1 the test expects the
@@ -693,11 +696,10 @@ static void and_another(const char *directory, long members, long players, long 
 /* a copy's whole run, from its start-up to its end */
 static void full_house(const char *directory, bool hosting, long map_id, const char *map_path)
 {
-	long client_number = hosting ? 0 : port_link_test_setting_number("PORT_TEST_CLIENT", 1);
 	long machines = members_expected;
 	s_house_size size = {machines, machines * locals};
 	unsigned int milliseconds = (unsigned int)port_link_test_setting_number("PORT_TEST_MAP_SECONDS", 60) * 1000;
-	bool last = client_number == machines - 1, whole = scene == SCENE_WHOLE;
+	bool last = original_machine == machines - 1, whole = scene == SCENE_WHOLE;
 
 	/* to the main menu, and into the session */
 	start_up();
@@ -793,8 +795,9 @@ extern "C" int __cdecl full_house_test_main(int argc, char **argv)
 	members_expected = port_link_test_setting_number("PORT_TEST_MEMBERS", 2);
 	locals = port_link_test_setting_number("PORT_TEST_LOCAL", 1);
 	scene = port_link_test_setting_number("PORT_TEST_SCENE", SCENE_WHOLE);
-	board_asked = port_link_test_setting_number("PORT_TEST_BOARD", 0) != 0;
-	board_roofs_only = port_link_test_setting_number("PORT_TEST_BOARD", 0) == 2;
+	long board = port_link_test_setting_number("PORT_TEST_BOARD", 0);
+	board_asked = board != 0;
+	board_roofs_only = board == 2;
 	drive_asked = port_link_test_setting_number("PORT_TEST_DRIVE", 0) != 0;
 	switch_asked = port_link_test_setting_number("PORT_TEST_SWITCH", 0) != 0;
 	hits_asked = port_link_test_setting_number("PORT_TEST_HITS", 0) != 0;
@@ -805,15 +808,14 @@ extern "C" int __cdecl full_house_test_main(int argc, char **argv)
 	house_mutes = house_talks && locals > 1 && port_link_test_setting_number("PORT_TEST_MUTE", 0) != 0;
 	house_loss_allowance = (unsigned int)port_link_test_setting_number("PORT_TEST_VOICE_LOST", 0);
 	objective_kind = port_link_test_setting_number("PORT_TEST_VARIANT", KIND_SLAYER);
-	objective_teams = objective_kind >= KIND_FLAG || scene == SCENE_BOOT;
 	if (objective_kind < 0 || objective_kind >= KINDS || members_expected < 2 || locals < 1 || locals > 4 || members_expected * locals > PLAYERS)
 		return 2;
-	long client_number = port_link_test_setting_number("PORT_TEST_CLIENT", 1);
+	original_machine = hosting ? 0 : port_link_test_setting_number("PORT_TEST_CLIENT", 1);
 	if (hosting)
 		client_name = "host";
-	else if (client_number >= 2)
+	else if (original_machine >= 2)
 	{
-		sprintf(client_name_buffer, "client%ld", client_number);
+		sprintf(client_name_buffer, "client%ld", original_machine);
 		client_name = client_name_buffer;
 	}
 	sprintf(who_buffer, "(%.16s) ", client_name);

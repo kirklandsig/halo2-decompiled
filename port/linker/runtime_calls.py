@@ -15,20 +15,30 @@ from .objects import STRONG_TYPES, UNDEF_TYPES, read_symbols
 GAME_RUNTIME_PREFIX = "port_game_"
 
 
+def defined_names(tables):
+    """Collect all definitions across the link, including file-local names."""
+    return {name for symbols in tables.values() for name, kind, _ in symbols if kind not in UNDEF_TYPES}
+
+
+def callers_by_name(tables, built, matches=None):
+    """Group the selected objects by the undefined names they reference, keeping only names that match."""
+    callers = collections.defaultdict(set)
+    for result in built:
+        obj = result["object"]
+        for name, kind, _ in tables.get(obj, ()):
+            if kind in UNDEF_TYPES and (matches is None or matches(name)):
+                callers[name].add(obj)
+    return callers
+
+
 def game_runtime_plan(tables, built, port_built, host):
     """Return (rows, renames) for unresolved game calls supplied by the host or a prefixed port definition.
     Each row holds [name, kind, game callers, port callers, port source file, host library].
     Callers are object names. A missing file or library is "".
     renames maps each game object to {original name: prefixed name} for calls to redirect."""
-    defined = set()
-    for syms in tables.values():
-        defined.update(n for n, t, size in syms if t not in UNDEF_TYPES)
-    gref, pref = collections.defaultdict(set), collections.defaultdict(set)
-    for refs_of, rs in ((gref, built), (pref, port_built)):
-        for r in rs:
-            for n, t, size in tables.get(r["object"], ()):
-                if t in UNDEF_TYPES:
-                    refs_of[n].add(r["object"])
+    defined = defined_names(tables)
+    gref = callers_by_name(tables, built)
+    pref = callers_by_name(tables, port_built)
     port_defs = {}
     for r in port_built:
         for n, t, size in tables.get(r["object"], ()):
@@ -91,12 +101,8 @@ def work_call_plan(tables, built, link_names, work=None):
     work = work or sound_work_call()
     if not work:
         return None, {}, "no function of %s has %s's call as its whole body" % (SOUND_FOLDER, SOUND_PUMP)
-    defined = set(n for syms in tables.values() for n, t, size in syms if t not in UNDEF_TYPES)
-    callers = collections.defaultdict(set)
-    for r in built:
-        for n, t, size in tables.get(r["object"], ()):
-            if t in UNDEF_TYPES and work_call_name(n, work):
-                callers[n].add(r["object"])
+    defined = defined_names(tables)
+    callers = callers_by_name(tables, built, lambda name: work_call_name(name, work))
     if not callers:
         return None, {}, "no game object calls %s" % work
     names = sorted(n for n in callers if n in defined)

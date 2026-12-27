@@ -10,6 +10,7 @@ from measure import folders, run_files
 
 RESULTS = []                    # (a check's name, whether it held)
 SCRATCH = []                    # the scratch folder, once there is one
+SPEED_RING = 65536              # Capacity in samples, as in host/sampler.c.
 MAIN = 1000                     # a made-up run's main thread
 
 
@@ -50,7 +51,7 @@ def compiled(name, source, *options):
 
 def write_samples(folder, rows, main=MAIN):
     """samples.bin from ROWS of (milliseconds, thread, address), a sample for every 2 ms of processor time."""
-    head = struct.pack("<%dI" % run_files.HEADER_WORDS, run_files.MAGIC, 2000, len(rows), 0, 65536,
+    head = struct.pack("<%dI" % run_files.HEADER_WORDS, run_files.MAGIC, 2000, len(rows), 0, SPEED_RING,
                        main, 0, 0, *([0] * 8))
     with open(os.path.join(folder, run_files.SAMPLES), "wb") as f:
         f.write(head + b"".join(run_files.SAMPLE.pack(*row, 0) for row in rows))

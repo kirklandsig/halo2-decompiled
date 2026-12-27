@@ -87,13 +87,17 @@ void port_vulkan_lookup_counts(unsigned long long counts[3]);
    bits for bytes: each compared again at its next draw
    (port_memory_changes_of); how many */
 unsigned port_vulkan_memory_marked(void const *bits, size_t bytes);
-/* for the host test (host/wide_test.c): a draw of this state's triangles into
-   corners, PORT_PIXEL_TRIANGLE_FLOATS each, the first of them the buffer's
-   float number first_float, from triangles written out or (NULL) from their
-   places among vertices; wide 0: each one number at a time. counts: the
-   triangles past level 0, written wide, one number at a time, then the mask
-   of the stages on and of those whose planes a triangle weighed through 1/w
-   takes */
+/* Writes triangle records into corners for host/wide_test.c. Each record
+   takes PORT_PIXEL_TRIANGLE_FLOATS floats. The first starts at float
+   number first_float in the buffer. If triangles is NULL, places gives
+   the three vertex numbers for each triangle. With wide set to 0, the
+   function writes one number at a time.
+   counts[0] counts triangles past texture level 0.
+   counts[1] counts triangles written with vector operations.
+   counts[2] counts triangles written one number at a time.
+   counts[3] is the mask of active texture stages.
+   counts[4] marks the stages whose planes a triangle uses when its
+   coordinates are weighted by 1/w. */
 void port_vulkan_record_test(struct port_pixel_state const *pixel, int wide, struct port_triangle const *triangles,
 	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners, size_t first_float,
 	unsigned long counts[5]);
@@ -101,8 +105,13 @@ void port_vulkan_record_test(struct port_pixel_state const *pixel, int wide, str
    1 the same bits as the full rule, -1 different, 0 the full rule needed. */
 int port_vulkan_light_test(struct port_pixel_state const *pixel, struct port_vertex_out const *vertices,
 	unsigned const place[3]);
-/* One face of a byte image or an image of fours, also for host/decode_test.c.
-   fours asks for an image of fours. On failure try floats or, for lighter shading, rounded bytes. */
+/* Decodes one face of a texture level into out. Returns 1 on success.
+   Supply the format's channel divisors. With fours set to 0, allow
+   four bytes per texel. Otherwise allow 16 bytes per texel for the
+   texel itself and its neighbors to the right, below and diagonally
+   below right. Neighbors wrap at the edges.
+   On failure try floats or, for lighter shading, rounded bytes.
+   host/decode_test.c also uses this call. */
 int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD face, float const divisors[4],
 	int fours, BYTE *out);
 /* a clear of some channels about to be done in the memory
@@ -115,12 +124,13 @@ void port_vulkan_back_kinds_text(char *text, size_t room);
 int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
 	D3DCOLOR color);
 unsigned long port_vulkan_clear_some_done(void);
-/* the present's part of the backend: the memory's newer pixels to the back
-   buffer's image, with copy_frame set a copy of the image into a buffer of host
-   memory for the window recorded with the frame's commands (*copied 1 when it
-   was), and the commands given to the host device without a wait (with the
-   check: waited for, and the image compared with the memory, as
-   port_vulkan_settle); 1 when there is an image */
+/* Updates the back buffer's image from newer pixels in memory and
+   submits the frame's commands without waiting. With the check on,
+   it waits and compares the image with memory as port_vulkan_settle does.
+   Returns 1 if the image exists and both the update and command
+   submission succeed. With copy_frame set, it also tries to record a
+   copy to host memory for the window with the frame's commands.
+   It sets *copied to 1 if it records the copy and to 0 otherwise. */
 int port_vulkan_present(struct port_target const *target, int copy_frame, unsigned long frame, int *copied);
 /* the commands recorded so far go to the host device without a
    wait, at the present of a frame left out. 1 when commands were given */
@@ -136,9 +146,6 @@ int port_vulkan_give(void);
 int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned char const **pixels, DWORD *width,
 	DWORD *height, DWORD *format, unsigned long *frame);
 void port_vulkan_window_shown(void);
-/* makes the draw's pixel stage into a host shader module once per
-   shape (vulkan/shaders.h). 1 when the host device took the module */
-int port_vulkan_pixel_shader(struct port_pixel_state const *state);
 /* a draw through the pixel stage by the drawing backend (graphics_vulkan.c):
    its shader, its textures as host images, the blend, depth and stencil
    tests as the pipeline's state, its constants in a uniform buffer; on the

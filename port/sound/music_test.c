@@ -49,7 +49,8 @@ struct methods {
     HRESULT (METHOD *process)(struct XMediaObject *, XMEDIAPACKET *, XMEDIAPACKET *);
 };
 
-/* The device can start on one thread and ask for music on another. */
+/* Prepares the music decoder on a separate thread. The device can start
+   on one thread and ask for music on another. */
 static void *prepare(void *unused)
 {
     port_host_fault_stack();

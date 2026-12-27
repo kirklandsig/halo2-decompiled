@@ -124,9 +124,10 @@ def write_objects(folder, objects):
 
 
 def rename_as_the_link(out, obj, renamed, step):
-    """link.py replaces the '@' in every name by one character that no name uses
-    (GNU ld then keeps Microsoft's names whole): the same in the test's object,
-    with the character read from one of its rename maps."""
+    """Write a copy of the test object with its symbols renamed as in the game.
+    Return True if objcopy succeeds. Read the replacement for '@' from one
+    of link.py's rename maps. It is a character no name uses, so GNU ld
+    keeps Microsoft's names whole."""
     maps = sorted(n for n in os.listdir(os.path.join(out, "link-objects")) if n.endswith(".map"))
     with open(os.path.join(out, "link-objects", maps[0])) as f:
         old, new = f.readline().split()

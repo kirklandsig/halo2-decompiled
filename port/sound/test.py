@@ -155,8 +155,9 @@ def part_checks(parts, bench, windows):
     """Run the parts in order. A part can return a function to check its long runs.
     Call these functions last so the long runs overlap the other tests.
 
-    A run in which the PC held a thread up for longer than an output keeps sound in hand says nothing of the output. So a
-    part that plays by the clock and failed in such a run is run again, by itself. What is wrong fails every time.
+    A delay longer than the output's reserve can interrupt playback even when the output works.
+    If Witness detects a delay, retry each failed part in BY_THE_CLOCK on its own, up to RUNS attempts in all.
+    A check that passes on a later attempt counts as passed.
     """
     def begin(name, part, system):
         check = Checks(name + system)

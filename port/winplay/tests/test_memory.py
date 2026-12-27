@@ -1,13 +1,22 @@
-"""port/winplay/tests/test_memory.py: the running program's memory: watched places, and the room left below 4 GB."""
+"""port/winplay/tests/test_memory.py checks how the harness reads the running program's memory and reports
+what changes. Start with watch_spec_forms for memory addresses and watch_script_steps for matching samples
+to gamepad actions. address_room checks how much address space remains free below 4 GB."""
 
+import io
 import math
 import os
 import struct
 
-from winplay import image, memory, pad_scripts, room, watched
+from winplay import image, memory, pad_scripts, plan, room, watched
 from winplay.tests.support import capture, check, scratch_folder
 from winplay.tests.stage import Stage
 from winplay.tests.worlds import ScriptMemory
+
+
+# Keep the simulated records independent of the watch reader's stride and pointer lookup.
+OBJECT_HEADER_SIZE, OBJECT_DATA_OFFSET = memory.HEADER_SIZE, 8
+DEVICE_GROUP_SIZE = 12
+TAG_SIZE, TAG_DATA_OFFSET = 16, 8
 
 
 def watcher_of(mem, **addresses):
@@ -15,6 +24,21 @@ def watcher_of(mem, **addresses):
     w = memory.Watcher.__new__(memory.Watcher)
     w.mem, w.base, w.addresses = mem, 0x10000000, addresses
     return w, w.base - image.IMAGE_BASE
+
+
+@check
+def watch_and_plan_reads():
+    """Both readers reject short or failed reads. Only the planner can start at offset zero."""
+    data = io.BytesIO(b"abc")
+    watcher, _ = watcher_of(data)
+    planner = plan.Memory.__new__(plan.Memory)
+    planner.file = data
+    assert planner.bytes(0, 1) == b"a" and watcher.read_at(0, 1) is None
+    for read in (watcher.read_at, planner.bytes):
+        assert read(1, 2) == b"bc" and read(3, 0) == b""
+        assert read(1, 3) is None and read(-1, 1) is None and read(1 << 100, 1) is None
+    data.close()
+    assert watcher.read_at(1, 1) is None and planner.bytes(1, 1) is None
 
 
 @check
@@ -43,15 +67,15 @@ def watch_unit_centre():
     mem = ScriptMemory()
     w, d = watcher_of(mem, **{"g_player_records": 0x410000, memory.OBJECT_HEADERS: 0x410010})
     mem.word(0x410000 + d, 0x600000)            # the players' pool
-    mem.word(0x600000 + 0x44, 0x610000)         # its data: the first player
+    mem.word(0x600000 + memory.POOL_DATA, 0x610000)  # its data: the first player
     mem.word(0x410010 + d, 0x620000)            # the object headers' pool
-    mem.word(0x620000 + 0x44, 0x630000)
-    mem.put(0x640000 + 0x30, struct.pack("<3f", 1.5, -2.0, 3.25))
+    mem.word(0x620000 + memory.POOL_DATA, 0x630000)
+    mem.put(0x640000 + memory.UNIT_CENTRE, struct.pack("<3f", 1.5, -2.0, 3.25))
     spec = memory.watch_specs(["player"])[0][0]
     for handle, want in ((0x12ab00cd, None), (0x7fff00cd, [1.5, -2.0, 3.25]), (-1, None)):
         mem.word(0x610000 + 0x2c, handle)
         if want:
-            mem.word(0x630000 + 12 * 0xcd + 8, 0x640000)
+            mem.word(0x630000 + OBJECT_HEADER_SIZE * 0xcd + OBJECT_DATA_OFFSET, 0x640000)
         assert w.value(spec) == want, (hex(handle & 0xffffffff), w.value(spec))
 
 
@@ -68,17 +92,18 @@ def watch_record_steps():
     mem.word(0x410000 + d, 0x500000)            # the object-name table
     mem.word(0x500000 + 0x74c, 0x00120007)      # name 467: object 7
     mem.word(0x410010 + d, 0x620000)            # the object headers' pool
-    mem.word(0x620000 + 0x44, 0x630000)
-    mem.put(0x630000 + 12 * 7, struct.pack("<hBBI", 0x12, 0x03, 7, 0))
-    mem.word(0x630000 + 12 * 7 + 8, 0x640000)   # object 7's data
+    mem.word(0x620000 + memory.POOL_DATA, 0x630000)
+    header = 0x630000 + OBJECT_HEADER_SIZE * 7
+    mem.put(header, struct.pack("<hBBI", 0x12, 0x03, 7, 0))
+    mem.word(header + OBJECT_DATA_OFFSET, 0x640000)   # object 7's data
     mem.word(0x640000, 0x00340002)              # its definition: tag 2
     mem.word(0x640000 + 0x13c, 0x00560003)      # its group: 3
     mem.put(0x640000 + 0x140, struct.pack("<f", 0.75))
     mem.word(0x410020 + d, 0x650000)            # the device groups' pool
-    mem.word(0x650000 + 0x44, 0x660000)
-    mem.put(0x660000 + 12 * 3, struct.pack("<hHff", 0x56, 2, 0.0, 0.5))
+    mem.word(0x650000 + memory.POOL_DATA, 0x660000)
+    mem.put(0x660000 + DEVICE_GROUP_SIZE * 3, struct.pack("<hHff", 0x56, 2, 0.0, 0.5))
     mem.word(0x410030 + d, 0x670000)            # the tag table (no pool)
-    mem.word(0x670000 + 16 * 2 + 8, 0x680000)   # tag 2's data
+    mem.word(0x670000 + TAG_SIZE * 2 + TAG_DATA_OFFSET, 0x680000)   # tag 2's data
     mem.put(0x680000 + 0xc8, struct.pack("<f", 1.25))
     assert [w.value(g) for g in got] == [0.75, 0.0, 3, 1.25, 2], [w.value(g) for g in got]
     mem.word(0x640000 + 0x13c, 0xffffffff)      # no group
@@ -168,6 +193,12 @@ def two_rounds_of_samples():
     return samples
 
 
+def movement_and_look(summary):
+    """Index the second script's steps and return them with the per-watch results for moving and looking up."""
+    steps = {entry["step"]: entry for entry in summary["second script steps"]}
+    return steps, steps[1]["per spec"], steps[3]["per spec"]
+
+
 @check
 def watch_values_by_step():
     """What a run's values did in each step's span: a point's path inside it, a direction's turn, the idle reads apart and a
@@ -183,13 +214,12 @@ def watch_values_by_step():
     assert p["kind"] == "point" and dr["kind"] == "direction" and "kind" not in n, w["specs"]
     assert p["idle"] == 10 and p["read"] == 20 and n["read"] == 30 and n["distinct"] == 1 and "idle" not in n, (p, n)
     assert p["jumps"] == 1 and abs(p["path"] - 0.5 * 6) < 1e-6 and p["moving reads"] == 6, p
-    by = dict((e["step"], e) for e in w["second script steps"])
-    assert sorted(by) == [1, 3, 4], by
-    fwd, look = by[1]["per spec"], by[3]["per spec"]
+    steps, fwd, look = movement_and_look(w)
+    assert sorted(steps) == [1, 3, 4], steps
     assert fwd["p:f32x3"]["moved"] == 2 and fwd["p:f32x3"]["jumps"] == 1 and fwd["d:f32x3"]["turned"] == 0, fwd
     assert look["p:f32x3"]["moved"] == 0 and look["d:f32x3"]["up"] == 2 and \
         abs(look["d:f32x3"]["up-down change, median"] - 15.0) < 0.1, look
-    assert by[1]["line"] == "stick left 0 1 # forward", by[1]
+    assert steps[1]["line"] == "stick left 0 1 # forward", steps
     text = "\n".join(watched.watch_text(w))
     assert "| 1 | `stick left 0 1 # forward` | 2 | moved in 2 of 2" in text and "1 jumps left out" in text, text
     assert "(10 of them idle" in text, text
@@ -227,8 +257,7 @@ def watched_run():
         point, direction, example, nothing = w["specs"]
         assert point["kind"] == "point" and direction["kind"] == "direction" and point["read"] >= 4, w["specs"]
         assert example["read"] >= 4 and nothing["read"] == 0, (example, nothing)
-        by = dict((e["step"], e) for e in w["second script steps"])
-        fwd, look = by[1]["per spec"], by[3]["per spec"]
+        _, fwd, look = movement_and_look(w)
         assert fwd["g_render_view_storage:f32x3"]["moved"] == 1 and \
             0.5 < fwd["g_render_view_storage:f32x3"]["median"] < 2.0, fwd
         # A late sample can put the last bit of forward movement in the step that tilts the view.

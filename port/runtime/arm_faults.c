@@ -43,8 +43,9 @@ static void port_fault_say(struct port_fault_line *line, const char *text)
 		line->text[line->length++] = *text++;
 }
 
-/* eight digits, and sixteen for a number that needs them: the program itself
-   lies below 4 GB in 64-bit code too */
+/* Append the name and hexadecimal value to the report line. Use eight digits
+   unless the value needs sixteen. The program itself lies below 4 GB even
+   in a 64-bit build. */
 static void port_fault_hex(struct port_fault_line *line, const char *name, uint64_t value)
 {
 	char digits[] = "0x0000000000000000";
@@ -110,13 +111,17 @@ static void port_fault_handler(int signal, siginfo_t *info, void *context)
 	for (i = 0; i < (int)(sizeof(names) / sizeof(names[0])); i++)
 		port_fault_hex(&line, names[i], registers[i]);
 	port_fault_end_line(&line);
-	/* The words from the stack pointer to the end of its page, since the next page
-	   may not be there. (A stack that cannot be read would fault again: the signal
-	   is blocked in here, so that ends the process as the first one would) */
+	/* Report up to 40 stack words that point into the program's code.
+	   Stop at the next 4096-byte boundary because the next page may be absent.
+	   If reading the stack faults again, the signal is blocked here, so the
+	   process ends as it would on the first fault. */
 	port_fault_say(&line, "port runtime: on the stack:");
 	for (i = 0; i < 4096 && said < 40 && ((uintptr_t)(stack + i) & 0xfff || !i); i++)
 		if (etext && stack[i] >= (uintptr_t)__executable_start && stack[i] < (uintptr_t)etext)
-			port_fault_hex(&line, " ", stack[i]), said++;
+		{
+			port_fault_hex(&line, " ", stack[i]);
+			said++;
+		}
 	port_fault_end_line(&line);
 	if (divided)
 		raise(signal); /* the division would go on after a return */
@@ -183,7 +188,9 @@ int PORT_HOST_CALL port_host_fault_stack(void)
 /* files.c's; a weak name, null in a program without it */
 void port_files_finish(void) __attribute__((weak));
 
-/* Sends the program the interrupt signal as at Ctrl+C, as sse_fixup.c does on x86. A handler may return. */
+/* Send SIGINT as at Ctrl+C. A handler may return. Unlike the x86 handler
+   in sse_fixup.c, the ARM handler has no shutdown timer. The two-second
+   fallback below applies only when the default action should end the program. */
 void PORT_HOST_CALL port_host_interrupt(void)
 {
 	static const char line[] = "port runtime: an interrupt from the program (port_host_interrupt); the program "

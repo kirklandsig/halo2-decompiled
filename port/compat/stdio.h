@@ -6,6 +6,7 @@
 #define PORT_STDIO_H
 
 #include "port_crt.h"
+#include "wchar.h" /* _vsnwprintf */
 
 /* The game passes this handle back without inspecting it. */
 typedef struct port_file FILE;
@@ -39,7 +40,6 @@ int __cdecl vsprintf(char *buffer, const char *format, va_list arguments);
 /* Return the character count, or -1 if the text exceeds count.
    An exact fit leaves no room for a terminator. */
 int __cdecl _vsnprintf(char *buffer, size_t count, const char *format, va_list arguments);
-int __cdecl _vsnwprintf(wchar_t *buffer, size_t count, const wchar_t *format, va_list arguments);
 
 PORT_EXTERN_C_END
 

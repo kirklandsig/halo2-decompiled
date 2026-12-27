@@ -6,7 +6,7 @@
 #include "damage_kinds.h"
 
 s_network_configuration g_network_configuration; /* an event's time to live is read from it */
-static int port_given; /* The damage byte captured by simulation_event_send_excluding_player. */
+static int port_captured_kind; /* The damage byte captured by simulation_event_send_excluding_player. */
 
 bool simulation_unit_is_local_on_client(long, long)
 {
@@ -14,7 +14,7 @@ bool simulation_unit_is_local_on_client(long, long)
 }
 void __stdcall simulation_event_send_excluding_player(long, long, long, long, long, void const *data, long)
 {
-	port_given = ((s_unit_melee_damage_event_data const *)data)->kind_and_modifier;
+	port_captured_kind = ((s_unit_melee_damage_event_data const *)data)->kind_and_modifier;
 }
 
 static void port_test(void)
@@ -25,9 +25,9 @@ static void port_test(void)
 	for (int kind = 0; kind < 256; kind++)
 	{
 		*(byte *)&hit.damage_reporting_type = (byte)kind;
-		port_given = -1;
+		port_captured_kind = -1;
 		simulation_event_request_melee_damage(0, &hit, 0);
-		port_arrived(kind, port_given);
+		port_arrived(kind, port_captured_kind);
 	}
 	port_check_kinds("the event has the hit's kind");
 }

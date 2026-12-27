@@ -38,22 +38,24 @@ class Aim:
                     math.degrees(math.atan2(target[2] - eye[2] - middle, max(flat(target, eye), 0.3))) - pitch)
         err, speed = off(a.place, pos), self.smoothed_velocities(f, now, a, pos)
         lag, more, held, slow = self.push_before(f, now, yaw, pitch, err, pace)
-        v, long, near = (0.0, 0.0), LEAST / pace, False
+        v, push_seconds, near = (0.0, 0.0), LEAST / pace, False
 
         # The first estimate of the push duration tells the second pass how far ahead to aim.
         for _ in range(2):
-            ahead = min(0.5, lag + long) * min(1.0, flat(a.place, pos) / 1.5)
+            ahead = min(0.5, lag + push_seconds) * min(1.0, flat(a.place, pos) / 1.5)
             there = [x + ahead * u for x, u in zip(tuple(a.place) + tuple(pos), speed)]
             if f.get("moves"):
                 there[3:5] = [x + u for x, u in zip(there[3:5], self.drift(f["moves"], now, now + ahead))]
             ex, ey = off(there[:3], there[3:])
             want = half_turn(ex - more[0]), ey - more[1]
             near = max(abs(want[0]), abs(want[1])) <= CONE
-            v, long = self.look.push(*(math.copysign(max(0.0, abs(e) - CONE) + min(abs(e), CONE) / slow[k], e)
-                                       for k, e in enumerate(want)),
-                                     LEAST / pace, held)
-        f["aim"] = {"at": now, "v": v, "long": long, "held": held, "view": (yaw, pitch), "more": more, "near": near}
-        return (*self.look.stick(-v[0], v[1]), long, err)
+            # Compensate for aim help only over the part of the turn inside the cone.
+            adjusted = [math.copysign(max(0.0, abs(e) - CONE) + min(abs(e), CONE) / slow[k], e)
+                        for k, e in enumerate(want)]
+            v, push_seconds = self.look.push(*adjusted, LEAST / pace, held)
+        f["aim"] = {"at": now, "v": v, "long": push_seconds, "held": held, "view": (yaw, pitch),
+                    "more": more, "near": near}
+        return (*self.look.stick(-v[0], v[1]), push_seconds, err)
 
     @staticmethod
     def smoothed_velocities(f, now, a, pos):
@@ -73,13 +75,13 @@ class Aim:
 
     @staticmethod
     def drift(moves, since, to):
-        """Return the displacement (dx, dy) from since to to, in seconds.
-        Each move is a steps.Move and lasts until the next one."""
+        """Return the horizontal displacement (dx, dy) over the requested time interval.
+        Both endpoints are in seconds. Each move is a steps.Move and lasts until the next one."""
         x = y = 0.0
         for k, (at, vx, vy) in enumerate(moves):
-            long = min(to, moves[k + 1].second if k + 1 < len(moves) else to) - max(since, at)
-            if long > 0.0:
-                x, y = x + long * vx, y + long * vy
+            elapsed = min(to, moves[k + 1].second if k + 1 < len(moves) else to) - max(since, at)
+            if elapsed > 0.0:
+                x, y = x + elapsed * vx, y + elapsed * vy
         return x, y
 
     def push_before(self, f, now, yaw, pitch, err, pace):
@@ -93,6 +95,7 @@ class Aim:
             self.s["lag"] = 0.9 * self.s.get("lag", LAG) + 0.1 * min(0.5, max(0.0, first - was["at"]))
         # (a step made is read by the game's next frame, and that frame's turn is seen after it)
         frame = FRAMES / pace
+        # Keep signed frame offsets for same-frame turns. felt_after treats a negative offset as zero.
         lag = self.s.get("lag", LAG) + frame
         if was and 0.0 < now - was["at"] < 1.0:
             begins = first + frame if first is not None else max(was["at"] + lag, now if "lines" in was else 0.0)

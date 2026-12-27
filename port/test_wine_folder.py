@@ -20,17 +20,19 @@ def callers_prefix():
     return pathlib.Path(os.environ.get("WINEPREFIX") or os.path.expanduser("~/.wine"))
 
 
-def own_prefix(of, folder):
-    """A Wine folder for one test: the registry of OF copied, its drive C: linked. It has a Wine server of its own"""
-    of, folder = pathlib.Path(of), pathlib.Path(folder)
-    shutil.rmtree(folder, ignore_errors=True)
-    (folder / "dosdevices").mkdir(parents=True)
+def own_prefix(source, destination):
+    """Replace the destination folder with a Wine prefix for one test and return its path.
+    The test has its own copy of the source registry and its own Wine server.
+    A link lets it share the source prefix's drive C:."""
+    source, destination = pathlib.Path(source), pathlib.Path(destination)
+    shutil.rmtree(destination, ignore_errors=True)
+    (destination / "dosdevices").mkdir(parents=True)
     for name in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
-        shutil.copy2(of / name, folder / name)
-    (folder / "drive_c").symlink_to((of / "drive_c").resolve())
-    (folder / "dosdevices" / "c:").symlink_to("../drive_c")
-    (folder / "dosdevices" / "z:").symlink_to("/")
-    return folder
+        shutil.copy2(source / name, destination / name)
+    (destination / "drive_c").symlink_to((source / "drive_c").resolve())
+    (destination / "dosdevices" / "c:").symlink_to("../drive_c")
+    (destination / "dosdevices" / "z:").symlink_to("/")
+    return destination
 
 
 @contextlib.contextmanager

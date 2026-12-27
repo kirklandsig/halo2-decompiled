@@ -1,6 +1,6 @@
 #!/bin/sh
 # Test the Android app on the host with a stand-in game.
-# Run the API and controller checks when their SDK files are available.
+# Run the API, controller and tilt checks when their SDK files are available.
 set -eu
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
@@ -10,15 +10,17 @@ if test -f "${ANDROID_HOME:-}/platforms/android-35/data/api-versions.xml"; then
     python3 test/api.py "$out"
 fi
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -d "$out" java/Bridge.java java/GameFiles.java java/Copy.java \
-    java/Slots.java java/Pad.java java/Touch.java java/Report.java java/LastRun.java test/Test.java test/TouchTest.java
+    java/Slots.java java/Pad.java java/Touch.java java/Report.java java/LastRun.java java/TiltChoice.java test/Test.java test/TouchTest.java
 clang -shared -fPIC -DPORT_ANDROID_TEST -Wall -Wextra -Werror -I../../compat/not_x86 \
     -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" bridge.c test/game.c -o "$out/libbridge.so"
 "$JAVA_HOME/bin/java" -ea -Xcheck:jni -Djava.awt.headless=true -Djava.library.path="$out" \
     -Djava.io.tmpdir="$out" -cp "$out" io.github.kirklandsig.halo2port.Test
 
-# Compile the controller tests separately. They supply their own Bridge and Overlay.
+# Compile the controller and tilt tests separately. They supply their own Bridge and Overlay.
 if test -f "${ANDROID_HOME:-}/platforms/android-35/android.jar"; then
     sdk="$ANDROID_HOME/platforms/android-35/android.jar"
     "$JAVA_HOME/bin/javac" -cp "$sdk" -d "$out/pads" java/Pads.java java/Pad.java java/Slots.java test/pads/*.java
     "$JAVA_HOME/bin/java" -ea -cp "$out/pads:$sdk" io.github.kirklandsig.halo2port.PadsTest
+    "$JAVA_HOME/bin/javac" -cp "$sdk" -d "$out/tilt" java/Tilt.java test/tilt/*.java
+    "$JAVA_HOME/bin/java" -ea -cp "$out/tilt:$sdk" io.github.kirklandsig.halo2port.TiltTest
 fi

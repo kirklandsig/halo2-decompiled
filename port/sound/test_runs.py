@@ -195,8 +195,10 @@ class Checks:
         self.results[self.key(label)] = label + (": " + "; ".join(problems) if problems else ""), not problems
 
     def key(self, label):
-        """What a check asks, without what it measured: of "host: question (case): answer (numbers)" the first two and the
-        case, and how many asked the same before it"""
+        """Return the key that matches this check across runs.
+        Keep up to two fields separated by ': ' before the first opening parenthesis.
+        Append the first parenthesized text that contains no digits.
+        Pair the result with the number of earlier checks that give the same text."""
         question, case = ": ".join(label.split("(")[0].split(": ")[:2]), re.search(r"\((\D*?)\)", label)
         asked = question.strip() + (case[1] if case else "")
         return asked, sum(earlier == asked for earlier, _ in self.results)
@@ -210,9 +212,10 @@ class Checks:
         return [line for line, good in self.results.values() if not good]
 
     def take(self, later, held_up):
-        """The part was run again, since the PC had held programs up for HELD_UP seconds. A check that failed and passes in
-        LATER has passed, and one that only LATER came to counts as it went there. An end by an exception, which LATER does
-        not have, counts no more when nothing in LATER failed"""
+        """Merge the results of LATER after the PC delays programs for HELD_UP seconds.
+        Keep earlier passes and replace failures that pass in LATER. Add checks that only LATER reaches.
+        If nothing fails in LATER, also clear earlier failures that have no matching check in LATER.
+        This includes an exception that ends the earlier run but does not recur."""
         for key, (line, good) in list(self.results.items()):
             if not good and later.results.get(key, ("", not later.failed))[1]:
                 del self.results[key]

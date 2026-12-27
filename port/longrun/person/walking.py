@@ -4,8 +4,10 @@ import math
 
 import menu_fight
 from person.body import Reading
+from rules.troubles import RATE
 
 FLOORS = ("g_loaded_level_section", "g_structure_collision_bsp")        # what menu_fight.py reads a map's floors from
+MAX_PLACES_TO_SEARCH = 400000
 
 
 def turn(off):
@@ -26,7 +28,7 @@ class Walking:
         Jump and sidestep if stuck. Stop within NEAR or when UNTIL() is true.
         Return whether the player has a body and finishes within NEAR + 0.5 horizontally."""
         def clock():
-            return (self.game.tick or 0) / 30
+            return (self.game.tick or 0) / RATE
 
         # Limit both game time and real time so a stalled game cannot keep the walk going.
         end, last, best, since, walking, stuck = clock() + seconds, self.now + 6 * seconds, 1e9, clock(), False, 0
@@ -34,9 +36,11 @@ class Walking:
             self.say("+0 down lshift")
         while clock() < end and self.now < last:
             at = Reading(self.game)
-            if not at.there or math.dist(place[:2], at.place[:2]) < near or until():
+            if not at.there:
                 break
             far = math.dist(place[:2], at.place[:2])
+            if far < near or until():
+                break
             if far < best - 0.3:
                 best, since = far, clock()
             elif clock() > since + 4:
@@ -85,7 +89,8 @@ class Walking:
         for _ in range(4):
             if not (yield from self.until(lambda: Reading(self.game).there, 30)):
                 break
-            way = self.ways.way(self.ways.place(Reading(self.game).place), self.ways.place(place), 400000)
+            start = self.ways.place(Reading(self.game).place)
+            way = self.ways.way(start, self.ways.place(place), MAX_PLACES_TO_SEARCH)
             if way is None:
                 break
             self.note("a way of %d steps" % len(way))

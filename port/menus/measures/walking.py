@@ -1,4 +1,6 @@
-"""Guide players through a level by recording routes as they walk and exploring where no route is known."""
+"""Guide players through a level and record routes as they walk.
+Start with Walker to reach a goal or explore to walk without one. Ground stores the routes
+that players share. Use read_in_one_tick to read a unit's state and the game clock together."""
 import heapq
 import itertools
 import math
@@ -8,7 +10,7 @@ import struct
 from measures.game import UNIT_PLACE, Level
 from measures.gamepad import AXIS_STEPS
 from measures.layout import AXES, MAP_NAME, PROFILE, PROFILE_SIZE
-from measures.profile import angle_between, read_profile, wanted_preferences
+from measures.profile import JUMP, angle_between, read_profile, wanted_preferences
 from runner.facts import GAME_OPTIONS
 from runner.gamepads import BUTTONS
 from runner.memory import read_block, read_word
@@ -22,6 +24,11 @@ def feet(probe, pad=None):
     wanted = wanted_preferences(profile)
     names = AXES[wanted["sticks"]]
     return dict((what, AXIS_STEPS[names.index(what)]) for what in names), wanted
+
+
+def button_for(probe, action):
+    """Return the button the step's player uses for ACTION."""
+    return BUTTONS[feet(probe)[1]["actions"][action]]
 
 
 LEAP = 40            # ticks from a tap of the jump button until the player surely stands again
@@ -118,6 +125,27 @@ def ground_of(probe):
         read_block(probe.mem, options + MAP_NAME, 0x40) if options else None, Ground())
 
 
+def stick_push(value, most):
+    """Push past the stick's dead zone even for a small correction."""
+    return math.copysign(max(0.4, min(most, abs(value))), value)
+
+
+def steer(pad_line, axes, off, rise, threshold, up, walk):
+    """Aim by the yaw and pitch errors in degrees and return whether the player steps forward."""
+    turn = stick_push(-off / 45.0, 1.0) if abs(off) > threshold else 0.0
+    tilt = stick_push(rise / 30.0, 0.5) if abs(rise) > threshold else 0.0
+    walk = walk and abs(off) < 50
+    pad_line("stick %s %.2f %.2f" % (axes["turn"][0], turn, tilt * up))
+    pad_line("stick %s 0 %d" % (axes["ahead"][0], walk))
+    return walk
+
+
+def center_sticks(pad_line):
+    """Release both sticks on the selected gamepad."""
+    pad_line("stick left 0 0")
+    pad_line("stick right 0 0")
+
+
 class Walker:
     """Brings one gamepad's player to a place: straight on, and where that does not bring it nearer for two seconds,
     some steps another way first; or over ground that is known (via)."""
@@ -125,7 +153,7 @@ class Walker:
     def __init__(self, probe, pad):
         self.probe, self.pad, self.chance = probe, pad, random.Random(pad)
         self.axes, wanted = feet(probe, pad)
-        self.jump, self.up = BUTTONS[wanted["actions"][0]], -1 if wanted["inverted"] else 1
+        self.jump, self.up = BUTTONS[wanted["actions"][JUMP]], -1 if wanted["inverted"] else 1
         self.best, self.since, self.turned, self.until, self.was = math.inf, probe.tick, 0.0, 0, None
         self.ground, self.aim, self.route, self.at, self.passed = ground_of(probe), None, None, 0, 0
         self.goal, self.planned, self.heading, self.strays, self.nearest_yet = None, -math.inf, None, 0, math.inf
@@ -136,9 +164,9 @@ class Walker:
         """Where to walk next from MINE to come to THERE, along a known way where that leads much nearer.
         Removes a blocked link from the shared map."""
         tick, ground = self.probe.tick, self.ground
-        if (self.goal is None or math.dist(self.goal, there) > 2 or tick - self.planned > 300
-                or self.route is None and tick - self.planned > 30):
-            if self.goal is None or math.dist(self.goal, there) > 2:
+        goal_changed = self.goal is None or math.dist(self.goal, there) > 2
+        if goal_changed or tick - self.planned > 300 or self.route is None and tick - self.planned > 30:
+            if goal_changed:
                 self.nearest_yet = math.inf
             self.goal, self.planned = there, tick
             route = ground.route(mine, there) if apart(mine, there) > 2 else None
@@ -161,6 +189,10 @@ class Walker:
         if self.aim is None or math.dist(self.aim, aim) > 0.5:
             self.aim, self.best, self.since = aim, math.inf, tick
         return aim
+
+    def pad_line(self, text):
+        """Send a command to this walker's gamepad, which can differ from the step's gamepad."""
+        self.probe.pad_line(text, self.pad)
 
     def step(self, mine, there, near):
         """Steer from MINE towards THERE, stopping forward movement within NEAR on a direct approach.
@@ -199,15 +231,10 @@ class Walker:
         pitch = (0.0 if self.turned
                  else math.degrees(math.atan2(there[2] - mine[2], math.dist(there[:2], mine[:2]) + 0.01)))
         off = angle_between(control[1], yaw)
-        # (a turn is as hard as the angle that is left, and no softer than the stick's dead zone lets through)
-        turn = self.push(-off / 45.0, 1.0, abs(off) > 4)
         rise = pitch - angle_between(0.0, control[2])
-        tilt = self.push(rise / 30.0, 0.5, abs(rise) > 4) * self.up
-        walk = (far > near or self.turned) and abs(off) < 50
-        self.probe.pad_line("stick %s %.2f %.2f" % (self.axes["turn"][0], turn, tilt), self.pad)
-        self.probe.pad_line("stick %s 0 %d" % (self.axes["ahead"][0], walk), self.pad)
+        walk = steer(self.pad_line, self.axes, off, rise, 4, self.up, far > near or self.turned)
         if walk and self.was and math.dist(self.was, mine) < 0.05:
-            self.probe.pad_line("tap %s" % self.jump, self.pad)
+            self.pad_line("tap %s" % self.jump)
             self.leapt = tick
         self.was = mine
         return None if self.turned else off
@@ -233,13 +260,8 @@ class Walker:
         self.heading = None
         self.strays += 1
 
-    @staticmethod
-    def push(value, most, needed):
-        return math.copysign(max(0.4, min(most, abs(value))), value) if needed else 0.0
-
     def stop(self):
-        for text in ("stick left 0 0", "stick right 0 0"):
-            self.probe.pad_line(text, self.pad)
+        center_sticks(self.pad_line)
 
 
 def explore(probe, done, most):
@@ -247,7 +269,7 @@ def explore(probe, done, most):
     where that brings it no further, and by another from the last save after a fall or a lost life. It turns away from
     the places where it fell before."""
     axes, wanted = feet(probe)
-    jump, up, chance = BUTTONS[wanted["actions"][0]], -1 if wanted["inverted"] else 1, random.Random(probe.pad)
+    jump, up, chance = BUTTONS[wanted["actions"][JUMP]], -1 if wanted["inverted"] else 1, random.Random(probe.pad)
     heading, last, edges, trail, side, ground, leapt = None, probe.tick, [], [], 1, ground_of(probe), -math.inf
     while not done() and probe.now < most:
         control, tick = probe.control(), probe.tick
@@ -274,13 +296,10 @@ def explore(probe, done, most):
                 probe.pad_line("tap %s" % jump)
                 leapt = tick
             off, rise = angle_between(control[1], heading), -angle_between(0.0, control[2])
-            probe.pad_line("stick %s %.2f %.2f" % (axes["turn"][0], Walker.push(-off / 45.0, 1.0, abs(off) > 6),
-                                                   Walker.push(rise / 30.0, 0.5, abs(rise) > 6) * up))
-            probe.pad_line("stick %s 0 %d" % (axes["ahead"][0], abs(off) < 50))
+            steer(probe.pad_line, axes, off, rise, 6, up, walk=True)
         last = tick if tick is not None else last
         yield lambda at=probe.now: done() or probe.now > at + 0.15
-    for text in ("stick left 0 0", "stick right 0 0"):
-        probe.pad_line(text)
+    center_sticks(probe.pad_line)
 
 
 def read_in_one_tick(probe, unit):

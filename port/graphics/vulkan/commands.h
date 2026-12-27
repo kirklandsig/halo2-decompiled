@@ -1,9 +1,12 @@
-/* port/graphics/vulkan/commands.h: the commands on their way to the card, up to
-   where submissions.h gives them. Here are the waits for the card, each with an
-   end, and what is left alone once it hangs; the command buffer being recorded
-   and the state it already has; the draw command held back, so that like draws
-   become one; and the render pass left open from draw to draw.
-   Part of graphics_vulkan.c. */
+/* port/graphics/vulkan/commands.h: records drawing commands for submissions.h to send to the card.
+   Part of graphics_vulkan.c.
+
+   Start at port_vk_begin to see how a frame gets its command buffer. The backend remembers
+   the state already recorded in that buffer. port_vk_pass_on keeps a render pass open
+   between draws. port_vk_held_give records a draw after combining consecutive draws that match.
+
+   port_vk_wait_fences limits how long the backend waits unless the user disables the limit.
+   port_vk_leave_hung keeps the backend from freeing resources a hung device may still use. */
 
 /* What the last draw set in the command buffer; stencil has the two masks and the reference. The next
    draw records only what differs, as a driver keeps every command, llvmpipe in memory of its own. The
@@ -164,7 +167,9 @@ static struct
 	uint32_t count;
 } port_vk_left_at_work;
 
-/* the open device hangs: from here on nothing more is asked of it */
+/* Marks the device as hung and disables calls that destroy or free its resources.
+   If the driver draws on the processor, save its pending fences so port_vulkan_stop
+   can wait for them at program exit. */
 static void port_vk_leave_hung(void)
 {
 	int k;
@@ -260,8 +265,8 @@ static struct
    and their triangles */
 static unsigned long long port_vk_merge_counts[3];
 
-/* for the test (merge_test.cpp): whether like draws are made one; returns
-   what it was */
+/* Enables draw merging when merging is nonzero and disables it otherwise.
+   Returns the previous setting so merge_test.cpp can restore it. */
 int port_vulkan_merge_choose(int merging)
 {
 	int const before = port_vk_merging;
@@ -355,7 +360,8 @@ static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan
 	port_vk_open_depth = depth;
 }
 
-/* the same on one image alone, of either kind */
+/* Opens or keeps a render pass on a single color or depth image.
+   The image must already be in its attachment layout. */
 static void port_vk_pass_alone(struct port_vulkan_image *image)
 {
 	port_vk_pass_on(image->depth ? NULL : image, image->depth ? image : NULL);

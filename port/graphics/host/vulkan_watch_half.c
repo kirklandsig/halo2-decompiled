@@ -27,7 +27,13 @@ static void half_names(uint32_t const *words, size_t count, unsigned char *names
 	size_t k;
 	for (k = WORDS_HEAD; k < count && words[k] >> 16; k += words[k] >> 16)
 	{
-		uint32_t const op = words[k] & 0xffff, name = words[k + 1];
+		uint32_t const length = words[k] >> 16, op = words[k] & 0xffff;
+		uint32_t name;
+		if (length > count - k)
+			break;
+		if (length < 3)
+			continue;
+		name = words[k + 1];
 		if (name >= most)
 			continue;
 		if (op == OP_DECORATE && words[k + 2] == MARK_HALF)
@@ -66,11 +72,19 @@ uint32_t *half_shader(uint32_t const *words, size_t *count)
 		return NULL;
 	names = calloc(most, 1);
 	out = malloc(*count * 2 * sizeof(*out));
+	if (!names || !out)
+	{
+		free(names);
+		free(out);
+		return NULL;
+	}
 	half_names(words, *count, names, most);
 	memcpy(out, words, WORDS_HEAD * sizeof(*out));
 	for (k = WORDS_HEAD; k < *count && words[k] >> 16; k += words[k] >> 16)
 	{
 		uint32_t const length = words[k] >> 16;
+		if (length > *count - k)
+			break;
 		memcpy(out + at, words + k, length * sizeof(*out));
 		inside |= (words[k] & 0xffff) == OP_FUNCTION;
 		if (inside && half_result(words + k, names, most, texels_alone))

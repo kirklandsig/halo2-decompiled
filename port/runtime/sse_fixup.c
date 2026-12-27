@@ -1,6 +1,12 @@
-/* port/runtime/sse_fixup.c: the fix-up of SSE instructions whose memory
-   operand has to be on a 16-byte boundary and is not, in every program that
-   links the runtime, on 32-bit x86 Linux and Windows.
+/* port/runtime/sse_fixup.c handles SSE instructions that fault because
+   their memory operands miss a required 16-byte boundary. It serves every
+   program that links the runtime on 32-bit x86 Linux and Windows.
+   On Linux it also reports crashes and stack overflows, sends the program
+   an interrupt and limits how long shutdown can take.
+
+   Start at port_sse_vectored on Windows or port_sse_handler on Linux.
+   Both use port_sse_decode to recognize an instruction. For shutdown on
+   Linux, start at port_host_interrupt and port_host_end_limit.
 
    Why. The console's compiler happens to put some of the game's stack
    buffers on a 16-byte boundary, and the game's code then reads the
@@ -46,9 +52,11 @@
    that is not writable, fails there and not in the handler), or through a
    pipe where the system refuses the two calls; on Windows
    after VirtualQuery says every page of the 16 bytes is committed and
-   readable, or writable for a store. A store the host takes only in part
-   (its end on a page it refuses) has its first part put back. An instruction
-   that cannot be done so is not done: the fault goes on as below.
+   readable, or writable for a store. If process_vm_writev writes only
+   the first part of a store because the next page refuses it, the handler
+   tries to restore the original bytes. It does not check whether that
+   write succeeds. If the handler cannot complete the instruction, it
+   passes the fault on as described below.
 
    What goes on. Any other fault, and one that cannot be answered so, goes to
    what handled faults before: on Linux the signal's handler that was in
@@ -95,8 +103,9 @@
    address, the stack pointer, the thread's stack and the callers), and
    the fault goes on as any other (above): to the run image's report, or
    the default action, so the process ends as it did. On Windows the
-   start-up keeps room on each stack for its crash report
-   (windows/start.c) and the call, host_windows_threads.c's there, does nothing.
+   startup code reserves room for a crash report on stacks large enough
+   to hold it (windows/start_crash.h). The call to port_host_fault_stack
+   in host_windows_threads.c reports whether that startup code is present.
 
    A crash on Linux. With the default action the kernel ends
    the process and writes nothing: the shell of a terminal says one word,
@@ -269,10 +278,13 @@ static void port_sse_compute(unsigned int key, unsigned int number, unsigned cha
 		break;
 	case PORT_SSE_KEY(0xf3, 0x70): /* the operand, four of its 16-bit parts in another order */
 	case PORT_SSE_KEY(0xf2, 0x70):
+	{
 		memcpy(to, from, 16);
+		const unsigned int offset = (key >> 8) == 0xf3 ? 8 : 0;
 		for (i = 0; i < 4; i++)
-			memcpy(to + (key >> 8 == 0xf3 ? 8 : 0) + 2 * i, from + (key >> 8 == 0xf3 ? 8 : 0) + 2 * (number >> (2 * i) & 3), 2);
+			memcpy(to + offset + 2 * i, from + offset + 2 * (number >> (2 * i) & 3), 2);
 		break;
+	}
 	}
 	__asm__ __volatile__("stmxcsr %0" : "=m"(word));
 	__asm__ __volatile__("ldmxcsr %0" : : "m"(own));
@@ -318,8 +330,10 @@ static int port_sse_kind(unsigned int prefix, unsigned int second, struct port_s
 	return move->name != NULL;
 }
 
-/* the address of an operand in memory: ModRM at *AT, then SIB and the
-   displacement (32-bit addressing). *AT goes past them */
+/* Return the memory operand's 32-bit address and advance *at past its
+   encoding. The first byte (ModRM) selects the addressing mode and the
+   base register or a second byte (SIB). That byte gives the scale, index
+   and base. A displacement follows when the mode or base requires one. */
 static uint32_t port_sse_operand(const unsigned char **at, const uint32_t registers[8])
 {
 	const unsigned char *next = *at;
@@ -451,11 +465,12 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
 
 #else
 
-/* The two calls below may be refused: a sandbox's rule does it (Firejail's
-   usual one names the reading call), and a kernel can be built without them.
-   Then the bytes go through a pipe, whose read and write likewise fail at
-   memory that is not there and raise no fault. All of it may be called from
-   a signal handler. */
+/* Copy length bytes through a pipe. Return 1 only if
+   both the write and the read transfer all the bytes. An invalid address
+   makes the transfer fail without raising a fault in the handler.
+   This works in a signal handler when the kernel lacks process_vm_readv
+   or process_vm_writev or a sandbox refuses them. Firejail's usual rule
+   names the read call. */
 static int port_sse_through_pipe(void *to, const void *from, size_t length)
 {
 	int ends[2], good;
@@ -517,9 +532,11 @@ static int port_sse_write(uint32_t address, const void *bytes, size_t length)
 
 #endif
 
-/* the instruction itself, on the register's 16 bytes and the word of rounding
-   and marks in the saved state */
-static int port_sse_make(const struct port_sse_move *move, unsigned char *xmm, void *mxcsr)
+/* Execute the instruction using the saved 16-byte XMM register and
+   the saved rounding mode and exception flags in MXCSR. Return 1 if
+   the thread can resume after the instruction. Return 0 if the memory
+   access fails. */
+static int port_sse_execute(const struct port_sse_move *move, unsigned char *xmm, void *mxcsr)
 {
 	unsigned char operand[16];
 	uint32_t word;
@@ -623,6 +640,9 @@ static int port_sse_new_place(uint32_t at)
    on Windows the whole image (its base and the size its header gives).
    Its end stays 0 when it is not known. */
 #ifdef _WIN32
+#define PORT_PE_HEADER_OFFSET 0x3c     /* e_lfanew in the DOS header */
+#define PORT_PE_IMAGE_SIZE_OFFSET 0x50 /* SizeOfImage relative to the PE signature */
+
 extern char __ImageBase[] __attribute__((weak));
 
 static struct port_program_code port_sse_program(void)
@@ -632,11 +652,11 @@ static struct port_program_code port_sse_program(void)
 	uint32_t header;
 	if (!base || base[0] != 'M' || base[1] != 'Z')
 		return program;
-	header = port_sse_word(base + 0x3c);
+	header = port_sse_word(base + PORT_PE_HEADER_OFFSET);
 	if (base[header] != 'P' || base[header + 1] != 'E')
 		return program;
 	program.start = (uint32_t)(uintptr_t)base;
-	program.end = program.start + port_sse_word(base + header + 0x50);
+	program.end = program.start + port_sse_word(base + header + PORT_PE_IMAGE_SIZE_OFFSET);
 	return program;
 }
 #else
@@ -808,7 +828,7 @@ static long __stdcall port_sse_vectored(void *pointers)
 	registers[6] = state->esi;
 	registers[7] = state->edi;
 	if (!port_sse_decode((const unsigned char *)(uintptr_t)state->eip, registers, &move) ||
-			!port_sse_make(&move, state->extended + PORT_SSE_XMM + move.xmm * 16, state->extended + PORT_SSE_MXCSR))
+			!port_sse_execute(&move, state->extended + PORT_SSE_XMM + move.xmm * 16, state->extended + PORT_SSE_MXCSR))
 		return PORT_SSE_SEARCH;
 	port_sse_made(state->eip, &move, state->ebp);
 	state->eip += move.length;
@@ -828,9 +848,9 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
 	return port_sse_handle != NULL;
 }
 
-/* port_host_fault_stack on Windows is host_windows_threads.c's, beside its weak
-   name for the start-up's room (a second weak name for it here made a
-   duplicate symbol for the Windows linker) */
+/* host_windows_threads.c defines port_host_fault_stack beside the weak
+   declaration of the startup stack reservation. Keep that declaration in
+   one object to avoid a duplicate symbol at link time. */
 
 #else
 
@@ -871,7 +891,7 @@ static int port_sse_fix(ucontext_t *state)
 	registers[6] = (uint32_t)r[REG_ESI];
 	registers[7] = (uint32_t)r[REG_EDI];
 	if (!port_sse_decode((const unsigned char *)(uintptr_t)(uint32_t)r[REG_EIP], registers, &move) ||
-			!port_sse_make(&move, fp + PORT_SSE_FPSTATE_XMM + move.xmm * 16, fp + PORT_SSE_FPSTATE_MXCSR))
+			!port_sse_execute(&move, fp + PORT_SSE_FPSTATE_XMM + move.xmm * 16, fp + PORT_SSE_FPSTATE_MXCSR))
 		return 0;
 	port_sse_made((uint32_t)r[REG_EIP], &move, (uint32_t)r[REG_EBP]);
 	r[REG_EIP] = (greg_t)((uint32_t)r[REG_EIP] + move.length);
@@ -1429,8 +1449,10 @@ static void *port_end_limit(void *unused)
 	_exit(128 + SIGINT);
 }
 
-/* its thread, with every signal but its own faults held off: a signal for
-   the program is for the program's threads. The first call counts */
+/* Start a thread that limits shutdown to PORT_END_SECONDS. Only the
+   first call sets the status and tries to start the thread. The thread
+   blocks all signals except the fault signals so the program's other
+   threads receive signals sent to the process. */
 void PORT_HOST_CALL port_host_end_limit(int status)
 {
 	static int begun;

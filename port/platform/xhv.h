@@ -135,8 +135,12 @@ struct XHVEngine
 	unsigned long __stdcall Release(void);                                        /* result unused */
 };
 
-/* Offline, from the callers. The game creates the engine at the main
-   menu even without sign-in: there the voice pool's mode is 2
+/* XHVEngineCreate returns S_OK and writes the engine pointer to *engine.
+   The native implementation resets its one engine each time. The
+   offline implementation gives the game a stand-in.
+
+   Offline, the game creates the engine at the main menu even without
+   sign-in. There the voice pool's mode is 2
    (voice_memory_initialize 0x53310, stage 1 from game_memory_select_stage 0x18eeb0), and
    voice_start_engine 0x53510 runs once the sound layer has loaded its
    effects image (sound_effects_image.cpp) and again after sign-in attempts.
@@ -176,8 +180,9 @@ struct XHVEngine
      game registers each other player that can talk, under the player's
      index as the id (voice_update_remote_talker 0x54410), after looking
      for it in GetRemoteTalkers (voice_xhv_has_remote_talker 0x55130,
-     which compares user ids and guest numbers). Registering fails only when the list holds
-     dwMaxRemoteTalkers already (at most the 30 the game has room for).
+     which compares user ids and guest numbers). Registering a talker
+     already on the list succeeds. Adding a new one fails when the list
+     reaches dwMaxRemoteTalkers or the limit of 30 the game has room for.
    - DoWork calls LocalChatDataReady (0x555f0) once for each frame a
      headset has ready, with 10 bytes: the only size the game queues
      (voice_channels_add_packet 0x56130) and the size it hands back at
@@ -198,8 +203,10 @@ struct XHVEngine
    - IsTalking is TRUE while a registered talker's last frame is no more
      than a quarter of a second old (voice_xhv_is_talking 0x551c0, which
      voice_player_is_speaking 0x53750 asks for the game's talker marks).
-   - EnableProcessingMode and SetProcessingMode succeed and do nothing with
-     what they are given. The game's table of modes (g_voice_processing_mode_table) holds the library's
+   - EnableProcessingMode accepts any mode. SetProcessingMode accepts
+     any mode on a valid controller port and fails on an invalid port.
+     Both ignore the mode. The game's table of modes
+     (g_voice_processing_mode_table) holds the library's
      own objects on the console and stays empty in a build from source
      (src/view_limits.cpp), so the engine reads nothing behind a mode:
      the game itself drops the frames of a port that is off or not allowed
@@ -230,8 +237,10 @@ struct XHVEngine
      3, bins from the talker's place).
    - Voice mail (the voice message screen, voice_message_record_screen.cpp, through
      voice_xhv_record_voice_mail 0x55520 and voice_xhv_play_voice_mail
-     0x554c0). VoiceMailRecord succeeds on a port with a headset and
-     takes its frames into the game's buffer, not into chat, until it
+     0x554c0). VoiceMailRecord requires a port with a headset and no
+     voice mail playing or recording. The game must supply a buffer
+     with room for the header and at least one frame. The engine
+     directs the port's frames into that buffer instead of chat until it
      holds the longest time it was given (15000 ms from the screen), the
      buffer is full, or that time and a quarter of a second have gone by;
      then, or at VoiceMailStop, the engine makes VoiceMailDataReady

@@ -47,7 +47,7 @@ def swarm_is_read():
     assert d.swarmers({watches.POOL: there.POOL}, {7: 3}) == [
         (0xe1000000, SWARM, 4, (4.0, 0.0, 0.0), 3, 1.0), (0xe1000001, SWARM, 4, (1.0, 2.0, 0.5), None, 1.0)]
     assert not d.swarmers({}, {})
-    d.actors(0.0, 100, {watches.POOL: there.POOL, watches.TEAM: 1}, ORIGIN, (1.0, 0.0, 0.0))
+    d.actors(100, {watches.POOL: there.POOL, watches.TEAM: 1}, ORIGIN, (1.0, 0.0, 0.0))
     assert [a.squad for a in d.s["actors"]] == [SWARM, SWARM], d.s["actors"]
 
 
@@ -85,16 +85,31 @@ def grenade_beside_a_swarm():
 
 @check
 def swarm_is_not_hunted():
-    """It comes by itself: nobody goes to look for it, as for another enemy."""
-    d, _, _ = fighter(swarm((6.0, 0.0, 0.0)) + [ENEMY])
+    """It comes by itself: nobody goes to look for it, as for another enemy. A stand with no other enemy left tells of it."""
+    d, _, log = fighter(swarm((6.0, 0.0, 0.0)) + [ENEMY])
     assert d.to_hunt(ORIGIN, 20.0) == [ENEMY]
+    d.s["actors"] = swarm((6.0, 0.0, 0.0))
+    for tick in range(0, 1000, 50):
+        assert not d.hunt_when_healed(0.0, tick, ORIGIN, (1.0, 0.0, 0.0), 20.0)
+    assert any("nobody to go to" in line and "squad swarm" in line for line in log), log
+
+
+@check
+def nobody_to_go_to_but_a_swarm():
+    """The log names a creature, or an enemy whose squad was not read, like any other, and those left alone are enemies
+    again."""
+    d, _, log = fighter(swarm((6.0, 0.0, 0.0)) + [ENEMY._replace(squad=None)])
+    d.s["left_alone"] = {3: ENEMY.place}
+    for tick in range(1000, 1301, 30):
+        d.forget_spent(tick)
+    assert "left_alone" not in d.s and any("squad swarm at" in line and "squad None at" in line for line in log), log
 
 
 @check
 def aim_at_a_creature():
     """The view goes lower for a small creature than for a unit that stands in the same place."""
     d, _, _ = fighter([])
-    d.look, d.now = None, 1.0
+    d.now = 1.0
     d.push_before = lambda *more: (0.0, (0.0, 0.0), (0.0, 0.0), (1.0, 1.0))
     d.look = type("Look", (), {"push": staticmethod(lambda x, y, *more: ((x, y), 0.1)),
                                "stick": staticmethod(lambda x, y: (x, y))})

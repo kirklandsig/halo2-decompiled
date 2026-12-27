@@ -12,7 +12,7 @@ StepKey = collections.namedtuple("StepKey", "goal number")     # a step of a wai
 
 
 def global_place(n):
-    """Where a level's global n is read."""
+    """Return the watch for script global n, including indices outside watches.GLOBALS."""
     return "g_hs_global_values->0x44->0x%x:2" % (0x20ec + 8 * n)
 
 

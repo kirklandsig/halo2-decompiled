@@ -1,4 +1,8 @@
-/* Presentation owns a device so that losing a window leaves the
+/* Show completed game frames in an Android window with Vulkan.
+   Start at present() for the steps from receiving a frame to showing it.
+   record() builds the commands that copy and scale the picture.
+
+   Presentation owns a device so that losing a window leaves the
    renderer's off-screen images alone. screen.c holds the window lock
    during presentation and teardown. */
 #define VK_USE_PLATFORM_ANDROID_KHR
@@ -157,6 +161,9 @@ static int surface_format(VkSurfaceFormatKHR *chosen)
 	return failed("no RGBA or BGRA blit destination", 0);
 }
 
+/* window_draw.c relies on this bound for 32-bit pixel offsets. */
+enum { max_picture_dimension = 16384 };
+
 static int open_swapchain(ANativeWindow *window)
 {
 	VkSurfaceCapabilitiesKHR caps;
@@ -176,7 +183,7 @@ static int open_swapchain(ANativeWindow *window)
 	}
 	if (!view.extent.width || !view.extent.height)
 		return 0;
-	if (view.extent.width > 16384 || view.extent.height > 16384 ||
+	if (view.extent.width > max_picture_dimension || view.extent.height > max_picture_dimension ||
 		view.extent.width < caps.minImageExtent.width || view.extent.height < caps.minImageExtent.height ||
 		view.extent.width > caps.maxImageExtent.width || view.extent.height > caps.maxImageExtent.height)
 		return failed("unsupported surface size", 0);
@@ -325,7 +332,9 @@ static void free_upload(struct upload *u)
 	*u = (struct upload){0};
 }
 
-/* A change of frame size only replaces the upload whose fence we hold. */
+/* Prepare this slot's upload buffer and image for the given frame size.
+   Return 1 when both are ready. The caller must wait for this slot's
+   fence first. A size change replaces only this slot's upload. */
 static int size_upload(struct upload *u, unsigned width, unsigned height)
 {
 	if (u->frame.size.width == width && u->frame.size.height == height)
@@ -443,7 +452,10 @@ static int record(struct frame_slot *slot, VkImage target, const struct port_win
 
 enum { PRESENTED = 1, SKIPPED = -1, DRIVER_LATE = -2 };
 
-/* Return one of these, or 0 to discard the surface. Some errors also stop the game. */
+/* Show one frame. Return PRESENTED if the queue accepts it, SKIPPED if
+   no window image is ready in time, or DRIVER_LATE if the driver still
+   holds an earlier frame after the wait. Return 0 if the caller must
+   discard the surface. Some errors also stop the game. */
 static int present(ANativeWindow *window, const struct port_frame *frame)
 {
 	if (!view.chain && !open_surface(window))
@@ -514,7 +526,9 @@ int port_surface_idle(unsigned milliseconds)
 	return !count || vkWaitForFences(view.device, count, held, VK_TRUE, milliseconds * 1000000ull) != VK_TIMEOUT;
 }
 
-/* Also closes a partial open. Nothing may outlive the window reference. */
+/* Wait for the device and release all presentation resources, even if
+   opening the surface fails partway through. Nothing may outlive the
+   window reference. */
 void port_surface_close(void)
 {
 	VkDevice device = view.device;

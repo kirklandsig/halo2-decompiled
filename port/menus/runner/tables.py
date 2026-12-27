@@ -28,7 +28,9 @@ def write_whole(path, text):
 
 
 def summary_text(results):
+    """List each path's results and faults, then count the paths that passed every check."""
     lines = ["port/menus: every path", ""]
+    good_paths = 0
     for d in results:
         rows = d["presses"]
         good = sum(1 for r in rows if r["as expected"] == "yes")
@@ -52,9 +54,11 @@ def summary_text(results):
                 moves.count(1), moves.count(0), sum(1 for m in moves if m > 1)))
         if d.get("saves"):
             lines.append("    save folders over the run: %s" % " > ".join(str(n) for _, n in d["saves"]))
-        lines += ["    WRONG: " + words for words in path_faults(d)]
-    good = sum(1 for d in results if not path_faults(d))
-    lines.append("%d of %d paths went as their scripts are written" % (good, len(results)))
+        faults = path_faults(d)
+        lines += ["    WRONG: " + words for words in faults]
+        if not faults:
+            good_paths += 1
+    lines.append("%d of %d paths went as their scripts are written" % (good_paths, len(results)))
     return "\n".join(lines) + "\n"
 
 
@@ -103,7 +107,7 @@ def timed_rows(rows, name, out_dir, settings, watched):
     """Adds to the presses how long each took to its picture and, with --times, to its finished screen."""
     changes = sorted([row[0] for row in watched.get("focus") or ()] + [row[0] for row in watched.get("seen") or ()])
     if watched.get("pictures") and not settings.get("draw frames"):
-        answers(rows, watched.get("focus") or (), watched.get("seen") or (), watched["pictures"])
+        answers(rows, changes, watched["pictures"])
     kept = os.path.join(out_dir, name + FRAMES_KEPT)
     if watched.get("samples"):
         write_samples(kept, watched["samples"])

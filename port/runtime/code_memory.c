@@ -116,7 +116,7 @@ static void *port_code_block_new(size_t length, const char *name, int at_once)
 		port_code_apart[place] = !at_once;
 		for (i = 0; name && name[i] && i < PORT_CODE_NAME_SIZE - 1; i++)
 			port_code_names[place][i] = name[i];
-		port_code_names[place][name ? i : 0] = 0;
+		port_code_names[place][i] = 0;
 		__atomic_store_n(&port_code_blocks[place].size, size, __ATOMIC_RELAXED);
 		__atomic_store_n(&port_code_blocks[place].address, (uintptr_t)result, __ATOMIC_RELEASE);
 	}

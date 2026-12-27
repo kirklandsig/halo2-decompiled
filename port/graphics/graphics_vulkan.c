@@ -15,9 +15,14 @@
    When the loader, a card or a later call fails, the log says so once and the software path draws
    on. After a loss the backend tries to open a card again (vulkan/lost_card.h).
 
-   This file finds the loader, chooses the card and opens it. The rest is divided by subject into
-   the files of vulkan/, which are one program text with this one: each is included once, in the
-   order below, and uses what stands before it. */
+   This file finds the loader, chooses the card and opens it. Start at port_vulkan_on.
+   On the first call it checks the settings. If Vulkan is requested, port_vulkan_start
+   tries the available cards. Follow port_vulkan_start_one in vulkan/device.h back
+   here to port_vulkan_load and port_vulkan_pick.
+
+   The files in vulkan/ divide the rest of the backend by subject. They form one
+   translation unit with this file. Each is included once in the order below and
+   uses the declarations that precede it. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -135,9 +140,7 @@ PORT_VULKAN_CALLS_ASKED(PORT_VULKAN_POINTER)
 static int port_vk_lost;
 static char const *port_vk_why;
 
-/* a call failed: say so once and go back to the software path (the
-   images stay as they are; nothing reads them again). While the device is
-   lost, which was said, only what failed is kept, for port_vulkan_again */
+
 static void port_vk_shapes_no_more(void);
 /* (a test's build has a clock of its own that it can move on) */
 #if defined(PORT_VK_CLOCK)
@@ -146,6 +149,11 @@ int PORT_VK_CLOCK(clockid_t which, struct timespec *out);
 #define PORT_VK_CLOCK clock_gettime
 #endif
 static int port_vk_trying;               /* a start on one card of several: not said yet */
+/* Turns off the Vulkan backend, saves the reason and returns 0.
+   The software path takes over. The images stay as they are and
+   nothing reads them again. Report the failure once, unless startup
+   is trying a card or the device loss is already reported.
+   port_vulkan_again uses the saved reason after a loss. */
 static int port_vulkan_fail(char const *what)
 {
 	port_vk_shapes_no_more();
@@ -170,7 +178,7 @@ static int port_vk_broke(VkResult result, char const *what);
 /* the same where the card still works and only something could not be made (no room for an image,
    for the corners, for a pipeline): what the images have and the memory lacks goes to the memory
    first, for the software path to go on from */
-static int port_vk_go_off(char const *what);
+static int port_vk_save_images_and_disable(char const *what);
 static int port_vk_carry_access(DWORD physical, DWORD bytes);
 
 /* ---- starting ---- */
@@ -211,12 +219,11 @@ static int port_vulkan_load(void)
 	return 1;
 }
 
-/* why the backend did not start, where the loader or the driver said so by
-   a number: what that number means to a player, and the number. A line "no
-   Vulkan instance" alone sent a player with a card to look for a fault of
-   the game: the usual reason is the first one, a card whose driver the
-   loader cannot use (none installed, one from before Vulkan, or on Linux
-   the 64-bit part alone, which a 32-bit program cannot load) */
+/* Returns a startup error message with the loader's result number and
+   an explanation for the player. The usual reason for "no Vulkan
+   instance" is a driver the loader cannot use. The driver may be
+   missing or too old for Vulkan. On Linux only the 64-bit driver
+   may be installed, which a 32-bit program cannot load. */
 static char const *port_vk_refused(char const *what, VkResult result)
 {
 	static char line[320];
@@ -244,8 +251,9 @@ struct port_vk_card
 static struct port_vk_card port_vk_card_open;    /* the one that draws, or drew last */
 static struct port_vk_card port_vk_card_first;   /* the one the game began with, once it was lost */
 
-/* the same card: its maker's and its own numbers, or its name (a driver
-   that was replaced may call its card something else) */
+/* Returns 1 if the devices have the same type and either the same
+   name or matching vendor and device IDs with a nonzero vendor ID.
+   The IDs allow a match when a replacement driver changes the name. */
 static int port_vk_card_same(struct port_vk_card const *a, struct port_vk_card const *b)
 {
 	return a->type == b->type && ((a->vendor && a->vendor == b->vendor && a->device == b->device) || !strcmp(a->name, b->name));
@@ -308,12 +316,13 @@ static struct port_vk_card port_vk_card_of(VkPhysicalDevice device)
    cards, never a software device: the software path draws meanwhile and is no slower. PASSED are
    those that could not be used, a bit each. Returns the place of the one taken, or -1 and why; LEFT
    is how many graphics cards are to be tried after it */
+#define PORT_VK_MAX_DEVICES 16
 enum { PORT_VK_TAKE_ANY, PORT_VK_TAKE_OTHER, PORT_VK_TAKE_FIRST };
 static int port_vk_choose(VkInstance instance, int take, struct port_vk_card const *first, unsigned passed,
 	VkPhysicalDevice *out, struct port_vk_card *card, int *left, char const **why)
 {
-	VkPhysicalDevice devices[16];
-	struct port_vk_card all[16];
+	VkPhysicalDevice devices[PORT_VK_MAX_DEVICES];
+	struct port_vk_card all[PORT_VK_MAX_DEVICES];
 	uint32_t count = 0, i;
 	int best = -1, place = -1, others = 0, software = 0;
 	char const *wanted = getenv("HALO2_PORT_VULKAN_DEVICE");
@@ -323,8 +332,8 @@ static int port_vk_choose(VkInstance instance, int take, struct port_vk_card con
 	*why = "the host has no Vulkan device";
 	if (vkEnumeratePhysicalDevices(instance, &count, NULL) != VK_SUCCESS || count == 0)
 		return -1;
-	if (count > 16)
-		count = 16;
+	if (count > PORT_VK_MAX_DEVICES)
+		count = PORT_VK_MAX_DEVICES;
 	/* a short list is not an error: the first 16 are enough to choose from */
 	*why = "the host's Vulkan devices could not be listed";
 	if (vkEnumeratePhysicalDevices(instance, &count, devices) < 0 || count == 0)
@@ -568,8 +577,8 @@ int port_vulkan_on(void)
 			wanted = "vulkan";
 #endif
 		char const *check = getenv("HALO2_PORT_GRAPHICS_CHECK");
-		/* the device hears when the game hands memory on whether the backend is on or not: the
-		   software path's queued draws on that memory are drawn first (port_vk_memory_handed_on) */
+		/* Before memory changes hands, finish queued software draws even with Vulkan off.
+		   With Vulkan on, also discard images that cover that memory (port_vulkan_handed_on). */
 		port_host_physical_protect_call(port_vk_memory_handed_on);
 		if (!wanted || strcmp(wanted, "vulkan") != 0)
 			port_vulkan_state = -1;
@@ -590,9 +599,6 @@ int port_vulkan_on(void)
 			if (port_vulkan_check && !port_close_map)
 				port_close_map = calloc(PORT_CLOSE_SIDE, PORT_CLOSE_SIDE);
 			port_vulkan_state = 1;
-			/* the backend keeps images of the game's memory: it hears
-			   when the game hands memory on (port_vulkan_handed_on) */
-			port_host_physical_protect_call(port_vk_memory_handed_on);
 			fprintf(stderr, "graphics: Vulkan backend on (%s), depth buffer: %s%s\n", port_vulkan_name,
 				port_vulkan_depth_format_name(),
 				port_vulkan_check ? ", every frame checked against the device's memory" : "");

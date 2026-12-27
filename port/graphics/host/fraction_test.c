@@ -72,8 +72,12 @@ static uint32_t word_of_bits(uint32_t bits)
 	return e >= 127 ? 0xffffffu : depth;
 }
 
-/* graphics_shader_spirv.c's port_nearest_inverse, step for step: one over b from any
-   quotient near it */
+/* Rounds 1/b to the nearest float from a nearby estimate, following
+   port_nearest_inverse in graphics_shader_spirv.c step for step.
+   Clamp the estimate's magnitude to the range for the reciprocal's exponent.
+   Search from four float steps below that value to three above it.
+   Return near unchanged if the biased exponent of b is outside 1 through 252
+   or the estimate lies more than eight steps outside the range. */
 static inline float inverse(float b, float near)
 {
 	uint32_t const bits = bits_of(b), size = bits & 0x7fffffffu, m = (size & 0x7fffffu) | 0x800000u;
@@ -83,7 +87,10 @@ static inline float inverse(float b, float near)
 	/* Start four steps low. In the doubled remainder, 8*m accounts for
 	   those four steps and another m rounds to the nearest step. */
 	int32_t rest = (int32_t)(9 * m - steps * (2 * m)), made = from - 4, k;
-	int const whole = size - 0x800000u < 0x7e000000u && (uint32_t)first - (uint32_t)from + 8 < 17;
+	uint32_t const exponent_span = 252u << 23, max_distance = 8;
+	/* Bias the unsigned difference so distances from -max_distance through +max_distance start at zero. */
+	int const can_correct = size - (1u << 23) < exponent_span &&
+		(uint32_t)first - (uint32_t)from + max_distance < 2 * max_distance + 1;
 	for (k = 2; k >= 0; k--)
 	{
 		int32_t const less = (int32_t)((uint32_t)rest - (m << (k + 1)));
@@ -93,11 +100,13 @@ static inline float inverse(float b, float near)
 			made += 1 << k;
 		}
 	}
-	return whole ? float_of((uint32_t)made | (bits & 0x80000000u)) : near;
+	return can_correct ? float_of((uint32_t)made | (bits & 0x80000000u)) : near;
 }
 
-/* graphics_shader_spirv.c's port_nearest_root, step for step: the square root of x
-   from any number near it */
+/* Rounds the square root of a positive normal float to the nearest float,
+   following port_nearest_root in graphics_shader_spirv.c step for step.
+   Clamp the estimate to the range for the root's exponent. Search from
+   16 steps below that estimate to 15 above it in the root's significand. */
 static inline float root(float x, float near)
 {
 	uint32_t const bits = bits_of(x), e = bits >> 23, start = (e + 127) >> 1 << 23;
@@ -236,6 +245,24 @@ static void over_constants(void)
 		tried > 131000 && !wrong && !inexact);
 }
 
+/* Check how the draw packs its four reciprocals. Blue shares the second part of red. */
+static void test_packed_reciprocals(void)
+{
+	static float const divisors[4] = { 31, 63, 31, 255 };
+	static float const red[] = { PORT_OVER_31 }, green[] = { PORT_OVER_63 }, alpha[] = { PORT_OVER_255 };
+	static float const fallback[] = { PORT_OVER_15 }, unknown[4] = { 0, 15, 0, 15 };
+	float u[4 * PORT_U_VECTORS] = { 0 };
+	int stage = PORT_TEXTURE_STAGES - 1;
+	float *first = u + 4 * (PORT_U_OVER + stage), *rest = u + 4 * PORT_U_OVER_REST + 3 * stage;
+	port_shader_over_parts(stage, divisors, u);
+	test_check("the last stage packs RGBA then the remaining parts of red, green and alpha",
+		first[0] == red[0] && first[1] == green[0] && first[2] == red[0] && first[3] == alpha[0] &&
+		rest[0] == red[1] && rest[1] == green[1] && rest[2] == alpha[1]);
+	port_shader_over_parts(stage, unknown, u);
+	test_check("an unknown divisor uses both parts of the reciprocal of 15",
+		first[0] == fallback[0] && rest[0] == fallback[1] && first[1] == first[0] && rest[1] == rest[0]);
+}
+
 /* every word of a depth buffer to its fraction and back, by the processor and in the shaders' steps */
 static void every_word(void)
 {
@@ -287,5 +314,6 @@ int main(void)
 	inverses();
 	roots();
 	over_constants();
+	test_packed_reciprocals();
 	return test_done();
 }

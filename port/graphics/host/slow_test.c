@@ -1,7 +1,9 @@
-/* port/graphics/host/slow_test.c: tests of the log that graphics_slow.c
-   writes for unusually slow frames and a frame rate that stays low.
-   Check which frames get a line, how their causes are described and
-   ordered, how often lines appear and what the final summary says. */
+/* Tests the log that graphics_slow.c writes for unusually slow frames
+   and a frame rate that stays low. Start with main for the checks.
+   test_said runs a case in a child process and collects its log through exit.
+
+   The tests check which frames get a line, how the log describes and orders
+   the causes, how often lines appear and what the final summary says. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -105,6 +107,29 @@ static void test_log_one_slow_frame(void)
 	port_slow_frame(&f);
 }
 
+/* Fill all four slots and let the last one reach the reporting threshold only through overflow. */
+static void test_wait_overflow(void)
+{
+	struct port_slow_frame f = { 0 };
+	int i;
+	test_steady();
+	port_slow_waited(2 * MS);
+	for (i = 0; i < 2; i++)
+	{
+		port_slow_waits_for("first");
+		port_slow_waited(MS);
+	}
+	port_slow_waits_for("second");
+	port_slow_waited(2 * MS);
+	port_slow_waits_for("third");
+	port_slow_waited(MS);
+	port_slow_waits_for("overflow");
+	port_slow_waited(MS);
+	f.frame_ns = 100 * MS;
+	f.ns[PORT_TIME_WAIT] = f.ns[PORT_TIME_PIPELINE] = 8 * MS;
+	port_slow_frame(&f);
+}
+
 /* Make a checkpoint frame in which the game holds back two pictures. Of the game's
    35 ms of processor time, 21 ms go to loops waiting for reads. */
 static struct port_slow_frame test_checkpoint_frame(void)
@@ -169,7 +194,27 @@ static void test_measured(void)
 	port_time_frame();
 }
 
-/* the same with every part timed, as in the app and with a times' file */
+/* Nest untimed parts beyond the timing stack, then check which timed part owns each wait. */
+static void test_nested_waits(void)
+{
+	struct port_time_totals times;
+	int i;
+	port_time_enter(PORT_TIME_TEXTURE);
+	for (i = 0; i < 32; i++)
+		port_time_enter(PORT_TIME_VERTEX);
+	for (i = 0; i < 32; i++)
+		port_time_leave();
+	port_time_enter(PORT_TIME_WAIT);
+	port_time_leave();
+	port_time_leave();
+	port_time_enter(PORT_TIME_WAIT);
+	port_time_leave();
+	port_time_totals_get(&times);
+	fprintf(stderr, "waits %lu %lu\n", times.waits[PORT_TIME_TEXTURE], times.waits[PORT_TIME_GAME]);
+}
+
+/* Repeats the frame measurement with every part timed, as in the app.
+   Requesting a timing file enables full timing. */
 static void test_measured_whole(void)
 {
 	setenv("HALO2_PORT_GRAPHICS_TIMES", "/dev/null", 1);
@@ -184,7 +229,9 @@ static unsigned long test_ms_before(char const *said, char const *words)
 	return at ? strtoul(at, NULL, 10) : 0;
 }
 
-/* Allow either sleep to run long on a busy machine while checking the thread's own time. */
+/* Returns true if the log reports 39 to 50 ms of work, at least 69 ms holding
+   a picture back and at least 49 ms with the thread idle.
+   Either sleep can run long on a busy machine. */
 static int test_measured_times_match(char const *said)
 {
 	unsigned long const worked = test_ms_before(said, " ms the game worked"),
@@ -203,14 +250,14 @@ static void test_log_burst(void)
 		test_frame(i % 15 ? 33 : 90, 10 + (unsigned long)i / 30);
 }
 
-static void test_always(void)
+static void test_slow_from_start(void)
 {
 	int i;
 	for (i = 0; i < 400; i++)
 		test_frame(170, (unsigned long)i / 6);
 }
 
-static void test_sudden(void)
+static void test_slow_after_steady_run(void)
 {
 	int i;
 	test_steady();
@@ -269,14 +316,14 @@ static void test_not_low(void)
 		test_waiting(40, 30 + (unsigned long)i / 25);
 }
 
-static void test_never(void)
+static void test_disabled_limit(void)
 {
 	setenv("HALO2_PORT_SLOW_FRAMES", "0", 1);
 	/* (graphics_time.c asks for no line then) */
 	fprintf(stderr, "over %llu\n", (unsigned long long)port_slow_over());
 }
 
-static void test_other(void)
+static void test_100_ms_limit(void)
 {
 	setenv("HALO2_PORT_SLOW_FRAMES", "100", 1);
 	test_steady();
@@ -428,7 +475,7 @@ static void test_summary_counts_the_whole_burst(char const *said)
 /* Check that a steady low rate produces just the rate report. */
 static void test_steady_delays_only_report_the_rate(void)
 {
-	char const *said = test_said(test_always);
+	char const *said = test_said(test_slow_from_start);
 	test_check("a computer that is slow all the time gets no such line, but one of its rate", !test_lines(said, "a slow frame,") &&
 		test_lines(said, "graphics: ") == 1 && strstr(said, "graphics: 5.8 pictures a second,") != NULL);
 }
@@ -443,8 +490,9 @@ static void test_low_rate_report_accounts_for_each_picture(char const *said)
 		"back from the card 21, textures compared 168 (10752 KB)\n") != NULL);
 }
 
-/* Check how often the rate is reported over two thousand pictures. */
-static void test_low_rate_report_repeats_every_900_pictures(char const *said)
+/* Count the reports over 2,000 pictures. The 900-picture wait sets the earliest
+   start of another measurement, so the count alone says nothing about spacing. */
+static void test_three_rate_reports_in_2000_pictures(char const *said)
 {
 	test_check("and again every 900 pictures while it does", test_lines(said, "graphics: ") == 3);
 }
@@ -455,23 +503,23 @@ static void test_brief_delays_and_50_hz_skip_the_rate_report(void)
 	test_check("none for a stop, for late pictures or at 50 Hz", !test_lines(test_said(test_not_low), "pictures a second"));
 }
 
-/* Check that a drop in speed gives individual lines only at first. */
-static void test_sudden_slowdown_logs_only_the_first_delays(void)
+/* Check how many individual slow frame lines appear after a sudden drop in speed. */
+static void test_count_lines_after_slowdown(void)
 {
-	unsigned const lines = test_lines(test_said(test_sudden), "a slow frame,");
+	unsigned const lines = test_lines(test_said(test_slow_after_steady_run), "a slow frame,");
 	test_check("one that becomes so gets them until it is known", lines >= 5 && lines <= 40);
 }
 
 /* Check that a zero setting disables the slow frame limit. */
 static void test_zero_disables_slow_frames(void)
 {
-	test_check("0 turns them off", strstr(test_said(test_never), "over 0\n") != NULL);
+	test_check("0 turns them off", strstr(test_said(test_disabled_limit), "over 0\n") != NULL);
 }
 
 /* Check that a 100 ms limit separates the 95 ms and 105 ms frames. */
 static void test_custom_limit_selects_only_the_longer_frame(void)
 {
-	char const *said = test_said(test_other);
+	char const *said = test_said(test_100_ms_limit);
 	test_check("another limit", test_lines(said, "a slow frame,") == 1 && strstr(said, "105 ms, those before it") != NULL);
 }
 
@@ -581,7 +629,13 @@ int main(void)
 	said = test_said(test_log_one_slow_frame);
 	test_line_lists_longest_causes_first(said);
 	test_summary_totals_the_causes(said);
+	said = test_said(test_wait_overflow);
+	test_check("equal causes keep their order and the last wait reason collects overflow", strstr(said,
+		"8 ms shaders were put together; 8 ms waited for the card (its commands; first; second; third)") != NULL &&
+		strstr(said, "8 ms shaders, 8 ms waiting for the card") != NULL);
 	test_waits_at_a_checkpoint();
+	test_check("untimed parts beyond the timing stack unwind to the right caller",
+		strstr(test_said(test_nested_waits), "waits 1 1\n") != NULL);
 	test_rare_parts_separate_work_from_sleep();
 	test_all_parts_separate_work_from_sleep();
 
@@ -591,9 +645,9 @@ int main(void)
 	test_steady_delays_only_report_the_rate();
 	said = test_said(test_log_low_rate);
 	test_low_rate_report_accounts_for_each_picture(said);
-	test_low_rate_report_repeats_every_900_pictures(said);
+	test_three_rate_reports_in_2000_pictures(said);
 	test_brief_delays_and_50_hz_skip_the_rate_report();
-	test_sudden_slowdown_logs_only_the_first_delays();
+	test_count_lines_after_slowdown();
 	test_zero_disables_slow_frames();
 	test_custom_limit_selects_only_the_longer_frame();
 	test_drawing_times();

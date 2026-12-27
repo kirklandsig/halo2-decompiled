@@ -44,8 +44,9 @@ PORT_IMPORT port_library_call __stdcall GetProcAddress(void *library, const char
 /* units of 100 ns since 1601, here 1970-01-01 */
 #define PORT_UNIX_EPOCH_UNITS 116444736000000000LL
 
-/* Before 1970 the seconds are negative and the nanoseconds still count up
-   from zero. */
+/* Converts Windows time in 100-nanosecond units since January 1, 1601
+   to seconds and nanoseconds since January 1, 1970. Before 1970 the
+   seconds are negative and the nanoseconds still count up from zero. */
 static inline void port_time_from_units(struct timespec *time, uint64_t units)
 {
 	time->tv_sec = (int64_t)(units / 10000000u) - PORT_UNIX_EPOCH_UNITS / 10000000;

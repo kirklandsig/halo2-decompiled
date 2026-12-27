@@ -104,16 +104,14 @@ static void port_census_key_of(struct port_census_key *key, struct port_target c
    fails or the table has no room for a new shape. */
 static struct port_census_row *port_census_row_of(struct port_census_key const *key)
 {
-	unsigned char const *bytes = (unsigned char const *)key;
-	unsigned hash = 2166136261u, i, probe;
+	unsigned hash, probe;
 	if (!port_census_rows)
 	{
 		port_census_rows = (struct port_census_row *)calloc(PORT_CENSUS_ROWS, sizeof(*port_census_rows));
 		if (!port_census_rows)
 			return NULL;
 	}
-	for (i = 0; i < sizeof(*key); i++)
-		hash = (hash ^ bytes[i]) * 16777619u;
+	hash = port_hash32(PORT_HASH32, key, sizeof(*key));
 	for (probe = 0; probe < PORT_CENSUS_ROWS; probe++)
 	{
 		struct port_census_row *row = &port_census_rows[(hash + probe) % PORT_CENSUS_ROWS];
@@ -214,8 +212,9 @@ static void port_census_write(void)
 	rename(temporary, path);
 }
 
-/* The caller holds the queue lock and has summed WRITTEN and COUNTS
-   across all bands. Add this draw to its shape's totals. */
+/* Adds this draw to its shape's totals and writes the report when due.
+   The caller holds the queue lock and has summed WRITTEN and COUNTS
+   across all bands. */
 void port_census_draw(struct port_pipe_draw const *d, unsigned long written, struct port_pixel_counts const *counts)
 {
 	struct port_raster_queued const *q = d->q;

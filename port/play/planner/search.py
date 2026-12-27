@@ -9,6 +9,9 @@ from driver.geometry import local
 MOST = 900000           # the places one search looks at
 STEEP = 1.0             # rise per horizontal unit above which a climb of more than 0.5 costs extra
 HELD = 30.0             # what a place that held the unit costs more
+JUMP_PENALTY, STEEP_PENALTY = 3.0, 15.0
+EDGE_WEIGHT, FALL_WEIGHT = 0.15, 0.8       # extra cost per unit of travel
+INITIAL_COST_LIMIT = 1e9                   # a first route to a place must cost less than this
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
 
@@ -25,7 +28,9 @@ def within(point, boxes, margin):
 
 
 def off_box(box):
-    """From standing in a trigger volume."""
+    """Return a function that measures how far a point is from the target area of a trigger volume.
+    It returns the distance and whether the point is in that area. The area leaves a margin
+    inside each side and below the top. It extends 0.01 units below the bottom."""
     size = box.extent
     pad = [min(0.3, size[0] / 4.0), min(0.3, size[1] / 4.0)]
 
@@ -54,7 +59,8 @@ class Grid(menu_fight.Ways):
         self.falls = {}         # what deep() has worked out
 
     def around(self, column, reach, height, close):
-        """The places in the columns so far round one whose floor is nearer to a height than close."""
+        """Return the places within reach columns of the given column along each horizontal axis.
+        Keep only floors whose height differs from height by less than close."""
         return [(x, y, i) for x in range(column[0] - reach, column[0] + reach + 1)
                 for y in range(column[1] - reach, column[1] + reach + 1)
                 for i, h in enumerate(self.mesh.floors.get((x, y), ())) if abs(h - height) < close]
@@ -123,7 +129,8 @@ class Search:
         self.carried = {}       # place -> the steps that such a column makes from there
 
     def held_at(self, point):
-        """The unit was held at a point: another way is better."""
+        """Set the route penalty for places near the point where the unit got stuck.
+        This makes the search favor another route."""
         column = self.grid.place(point, 3)
         for place in self.grid.around(column, 2, point[2], 1.0) if column else ():
             self.worse[place] = HELD
@@ -178,17 +185,18 @@ class Search:
                 if how != "carried" and base[2] - point[2] > 1.0 and any(math.dist(point[:2], foot[:2]) < 1.0
                                                                          for foot in self.lifts):
                     continue
-                more = self.worse.get(other, 0.0) + (3.0 if how == "jump" else 0.0)
-                c = cost[place] + length * (1.0 + 0.15 * grid.edge(other) + 0.8 * grid.deep(other)) + more
+                extra_cost = self.worse.get(other, 0.0) + (JUMP_PENALTY if how == "jump" else 0.0)
+                cost_per_unit = 1.0 + EDGE_WEIGHT * grid.edge(other) + FALL_WEIGHT * grid.deep(other)
+                candidate_cost = cost[place] + length * cost_per_unit + extra_cost
                 if how == "walk" and point[2] - base[2] > max(0.5, STEEP * math.dist(point[:2], base[:2])):
-                    c += 15.0
-                if c < cost.get(other, 1e9):
+                    candidate_cost += STEEP_PENALTY
+                if candidate_cost < cost.get(other, INITIAL_COST_LIMIT):
                     if within(point, self.barred, 0.4):
                         done.add(other)
                         continue
-                    cost[other], came[other] = c, (place, how)
+                    cost[other], came[other] = candidate_cost, (place, how)
                     to_go, _ = left(point)
-                    heapq.heappush(heap, (c + to_go, other))
+                    heapq.heappush(heap, (candidate_cost + to_go, other))
         return self.trail(came, closest), False, nearest
 
     @staticmethod

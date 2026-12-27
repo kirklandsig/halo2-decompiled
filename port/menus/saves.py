@@ -1,4 +1,8 @@
-"""port/menus/saves.py: what a run leaves of the player's saves
+"""port/menus/saves.py checks which saves survive a run or an interruption.
+
+Start with saves_in to see how one folder is judged. Then read verdict to
+see which saves must survive an action. steps_table uses snapshots from
+the disk log. watched_table uses changes that watch sees while the game runs.
 
 The port keeps each of the player's saves (a profile, a variant of a game) in
 a folder of its own on the saves' drive: a file with the save's name, which
@@ -65,14 +69,20 @@ HARMS = {"cut": "its file ends in the middle", "empty": "its file has no bytes",
          "twin": "a whole copy of it stands beside it, in the next free folder"}
 
 
+def signature(contents):
+    """Compute the runtime's signature over the save bytes preceding it."""
+    return hashlib.sha1(SIGNATURE_PREFIX + contents).digest()
+
+
 def signed(data):
     """True when DATA, a save's file, ends in the signature of the rest."""
-    return len(data) > SIGNATURE and hashlib.sha1(SIGNATURE_PREFIX + data[:-SIGNATURE]).digest() == data[-SIGNATURE:]
+    return len(data) > SIGNATURE and signature(data[:-SIGNATURE]) == data[-SIGNATURE:]
 
 
 def sign(data):
     """DATA with the signature it needs in place of its own."""
-    return data[:-SIGNATURE] + hashlib.sha1(SIGNATURE_PREFIX + data[:-SIGNATURE]).digest()
+    contents = data[:-SIGNATURE]
+    return contents + signature(contents)
 
 
 def read(path):
@@ -153,24 +163,25 @@ def whole(found):
     return set((n, c) for s, n, c in found.values() if s == "whole")
 
 
-def actions(steps):
-    """STEPS, (number, what, place, size, answer, ms), as lists of those that
-    belong to one action."""
-    out = []
-    for s in steps:
-        if not out or s[5] - out[-1][-1][5] > ACTION_MS:
-            out.append([])
-        out[-1].append(s)
-    return out
+def actions(records, time_ms):
+    """Group consecutive records into player actions, splitting at gaps longer than ACTION_MS."""
+    groups, previous = [], None
+    for record in records:
+        now = time_ms(record)
+        if previous is None or now - previous > ACTION_MS:
+            groups.append([])
+        groups[-1].append(record)
+        previous = now
+    return groups
 
 
 def verdict(before, now, after):
     """Describe any loss if the game stops at NOW, or return an empty string.
     Saves common to BEFORE and AFTER must survive throughout the action.
     During a replacement, at least one old or new save must survive too."""
-    stay = before & after
-    if stay - now:
-        return "%d other save%s lost" % (len(stay - now), "" if len(stay - now) == 1 else "s")
+    lost = len((before & after) - now)
+    if lost:
+        return "%d other save%s lost" % (lost, "" if lost == 1 else "s")
     old, new = before - after, after - before
     if old and new and not (now & (old | new)):
         return "neither the old nor the new one"
@@ -207,18 +218,19 @@ def steps_table(keep, log, end=None, start=None):
     look = (lambda folder: started(folder, start)) if start else saves_in
     states = dict((s[0], look(os.path.join(keep, "%04d" % s[0]))) for s in steps)
     last = saves_in(end) if end else states[steps[-1][0]] if steps else {}
-    groups = actions(steps)
+    groups = actions(steps, lambda step: step[5])
     for i, group in enumerate(groups):
         before = states[group[0][0]]
         after = states[groups[i + 1][0][0]] if i + 1 < len(groups) else last
-        kinds = (len(whole(after) - whole(before)), len(whole(before) - whole(after)))
+        whole_before, whole_after = whole(before), whole(after)
+        kinds = (len(whole_after - whole_before), len(whole_before - whole_after))
         lines.append("action %d: %s; %d steps in %d ms; before: %s; after: %s" % (
             i + 1, {(1, 0): "a save made", (0, 1): "a save deleted", (1, 1): "a save changed or renamed",
                     (0, 0): "no whole save changed"}.get(kinds, "%d made, %d gone" % kinds),
             len(group), group[-1][5] - group[0][5], judged(before, letter), judged(after, letter)))
         for number, what, place, size, answer, _ in group:
             now = states[number]
-            said = verdict(whole(before), whole(now), whole(after))
+            said = verdict(whole_before, whole(now), whole_after)
             lost += bool(said)
             # (the file's kind by its place: the name's, the game's, a folder)
             part = "the name" if place.endswith(NAME_FILE) else "the file" if place.count("/") > 1 or (
@@ -252,18 +264,16 @@ def watch(folder, going, look=None, pause=0.0002):
 
 def watched_table(seen):
     """watch()'s states in words, and how many of them have lost a save."""
-    letter, lines, lost, groups = Letters(), [], 0, []
-    for i, (ms, now) in enumerate(seen):
-        if not i or ms - seen[i - 1][0] > ACTION_MS:
-            groups.append([])
-        groups[-1].append((ms, now))
+    letter, lines, lost = Letters(), [], 0
+    groups = actions(seen, lambda sample: sample[0])
     before = {}
     for i, group in enumerate(groups):
         after = group[-1][1]
+        whole_before, whole_after = whole(before), whole(after)
         lines.append("action %d: %d states in %d ms; before: %s; after: %s" % (
             i + 1, len(group), group[-1][0] - group[0][0], judged(before, letter), judged(after, letter)))
         for n, (ms, now) in enumerate(group):
-            said = verdict(whole(before), whole(now), whole(after))
+            said = verdict(whole_before, whole(now), whole_after)
             lost += bool(said)
             until = group[n + 1][0] - ms if n + 1 < len(group) else 0
             lines.append("  %-24s %s%s" % ("for %d ms" % until if until else "", judged(now, letter),
@@ -316,6 +326,17 @@ def many(source, target, count):
     os.makedirs(os.path.join(target, "t"), exist_ok=True)
 
 
+def free_folder(drive):
+    """The first free number behind the last save folder in DRIVE that has one, as the runtime names a folder: 8 hex digits
+    in capitals. Names in small letters count as taken, since Windows takes both for one."""
+    taken = set(n.upper() for n in os.listdir(drive))
+    number = max([int(n, 16) for n in taken if re.match(r"[0-9A-F]{8}$", n)] or [0])
+    while True:
+        number = number % 0xffffffff + 1
+        if "%08X" % number not in taken:
+            return "%08X" % number
+
+
 def harm(source, target, kind):
     """Copy SOURCE to TARGET and do what KIND says (HARMS) to the save whose folder sorts last by name.
     Except for "unnamed" and "twin", this affects every file beside savename.port."""
@@ -323,23 +344,32 @@ def harm(source, target, kind):
     last_folder = max(saves_in(target))
     at = os.path.join(drive_of(target), last_folder)
     if kind == "twin":
-        shutil.copytree(at, os.path.join(drive_of(target), "%08X" % (int(last_folder, 16) + 1)))
+        shutil.copytree(at, os.path.join(drive_of(target), free_folder(drive_of(target))))
         return
     if kind == "unnamed":
         os.unlink(os.path.join(at, NAME_FILE))
         return
     for n in os.listdir(at):
-        path = os.path.join(at, n)
-        data = read(path)
         if n == NAME_FILE:
             continue
+        path = os.path.join(at, n)
         if kind == "gone":
             os.unlink(path)
             continue
+        data = read(path)
         half = len(data) // 2
+        if kind == "cut":
+            damaged = data[:half]
+        elif kind == "empty":
+            damaged = b""
+        elif kind == "zero":
+            damaged = bytes(len(data))
+        elif kind == "bit":
+            damaged = data[:half] + bytes([data[half] ^ 1]) + data[half + 1:]
+        else:
+            raise KeyError(kind)
         with open(path, "wb") as f:
-            f.write({"cut": data[:half], "empty": b"", "zero": bytes(len(data)),
-                     "bit": data[:half] + bytes([data[half] ^ 1]) + data[half + 1:]}[kind])
+            f.write(damaged)
 
 
 def build(out):

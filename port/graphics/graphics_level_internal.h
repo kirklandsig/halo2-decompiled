@@ -61,7 +61,9 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size);
 /* First of the first 256 bitmaps in a different channel precision group,
    or PORT_LEVEL_NONE if none is found. */
 DWORD port_level_other(DWORD tag, DWORD index);
-/* a bitmap of the globals', by its place there */
+/* Builds a texture header for bitmap index using the handle at byte
+   offset at in the render globals. Returns 1 if the header is available
+   and 0 otherwise. Both successful results of port_level_bitmap count as 1. */
 int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size);
 
 /* Texture variants of a pass. port_level_stages returns a mask of other

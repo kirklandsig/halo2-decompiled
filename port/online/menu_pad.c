@@ -6,6 +6,10 @@
    timed from the start, a slow copy can get one before its screen is there.
    Without the setting PORT_ONLINE_MENU_PAD this file does nothing.
 
+   Start at menu_pad_thread, which reads the commands. Follow a command
+   through menu_pad_whole_line. For taps and steering, menu_pad_before_read
+   runs on the game's thread and advances the gamepad before each read.
+
    With PORT_ONLINE_MENU_PAD naming a file, a thread plugs one gamepad into the
    runtime's first free port at the start and reads the lines added to the file
    from then on, every 50 ms (10 ms while steering). The file may not exist
@@ -59,8 +63,10 @@
    How the reads are counted. The runtime calls menu_pad_before_read before each
    of the game's reads. That is the hook of a backend that reads its devices when
    asked, so taps and steer lines need HALO2_PORT_GAMEPADS=0, which turns off
-   the device search. Otherwise a tap is a press of 0.1 s, as it is when the game does
-   not read the gamepad for 30 s, and a steer line is reported once and left out.
+   the device search. Otherwise each button in a tap is pressed for 0.1 s.
+   Steer lines are ignored with one warning. A tap that counts reads has
+   30 s to finish. If no read starts it, each button is pressed for 0.1 s
+   instead. If it starts but does not finish, the gamepad is released.
    With the setting the reads are counted from the start (menu_pad_reads;
    menu_copies.py reads it for the copy's frame times).
 
@@ -149,9 +155,7 @@ struct menu_pad
 {
 	int port; /* -1: not plugged in */
 	int state;
-	int left;
-	int tap_reads; /* reads the button down now is down for */
-	const struct menu_pad_button *tap_button;             /* the button down now */
+	int left;            /* further reads in the current state */
 	const struct menu_pad_button *tap_buttons[MENU_PAD_TAP_MOST]; /* a tap's buttons, in turn */
 	int tap_count;       /* how many */
 	int tap_next;        /* the next one to go down */
@@ -194,7 +198,6 @@ static int menu_pad_reads_of(const struct menu_pad_button *button)
    go once it has been held for its reads */
 static void menu_pad_steer_read(struct menu_pad *pad)
 {
-	static const unsigned char none[8];
 	if (pad->steer_left > 0)
 	{
 		if (pad->steer_new)
@@ -207,19 +210,27 @@ static void menu_pad_steer_read(struct menu_pad *pad)
 	else if (pad->steer_left < 0)
 	{
 		pad->steer_left = 0;
-		port_gamepad_set_state(pad->port, 0, none, 0, 0, 0, 0);
+		menu_pad_set(pad->port, NULL, 0);
 	}
 }
 
 /* a steer line still held is let go: a press or a tap comes next */
 static void menu_pad_steer_end(struct menu_pad *pad)
 {
-	static const unsigned char none[8];
 	pthread_mutex_lock(&menu_pad_lock);
 	if (pad->steer_left != 0)
-		port_gamepad_set_state(pad->port, 0, none, 0, 0, 0, 0);
+		menu_pad_set(pad->port, NULL, 0);
 	pad->steer_left = pad->steer_new = 0;
 	pthread_mutex_unlock(&menu_pad_lock);
+}
+
+/* Press the next button and count this read as the first one down. */
+static void menu_pad_start_button(struct menu_pad *pad)
+{
+	const struct menu_pad_button *button = pad->tap_buttons[pad->tap_next++];
+	menu_pad_set(pad->port, button, 1);
+	pad->left = menu_pad_reads_of(button) - 1;
+	pad->state = MENU_PAD_DOWN;
 }
 
 /* counts the game's reads of a gamepad and advances its taps and steering.
@@ -245,9 +256,7 @@ static void PORT_HOST_CALL menu_pad_before_read(int port)
 	switch (pad->state)
 	{
 	case MENU_PAD_PENDING:
-		menu_pad_set(port, pad->tap_button, 1);
-		pad->left = pad->tap_reads - 1;
-		pad->state = MENU_PAD_DOWN;
+		menu_pad_start_button(pad);
 		break;
 	case MENU_PAD_DOWN:
 		if (pad->left > 0)
@@ -258,13 +267,10 @@ static void PORT_HOST_CALL menu_pad_before_read(int port)
 		if (pad->tap_next < pad->tap_count)
 		{
 			/* the tap's next button, down at this read as the one before goes up */
-			pad->tap_button = pad->tap_buttons[pad->tap_next++];
-			pad->tap_reads = menu_pad_reads_of(pad->tap_button);
-			menu_pad_set(port, pad->tap_button, 1);
-			pad->left = pad->tap_reads - 1;
+			menu_pad_start_button(pad);
 			break;
 		}
-		menu_pad_set(port, pad->tap_button, 0);
+		menu_pad_set(port, NULL, 0);
 		pad->left = 1;
 		pad->state = MENU_PAD_UP;
 		break;
@@ -318,9 +324,11 @@ static void menu_pad_press_each(int port, const struct menu_pad_button *const *b
 	menu_pad_set(port, buttons[count - 1], 0);
 }
 
-/* gives a tap to the game's next reads and waits until they have taken it:
-   returns the state before setting it idle (idle: it was made whole).
-   reads: how many there were meanwhile */
+/* Queue a tap for the game's next reads and wait up to MENU_PAD_TAP_WAIT
+   seconds. Store the number of reads during the wait in *reads.
+   Return the state before resetting it to idle. MENU_PAD_IDLE means the
+   tap finished. MENU_PAD_PENDING means no read started it. MENU_PAD_DOWN
+   or MENU_PAD_UP means the wait expired partway through the tap. */
 static int menu_pad_tap_by_reads(struct menu_pad *pad, const struct menu_pad_button *const *buttons, int count, unsigned long *reads)
 {
 	double start = menu_pad_now();
@@ -333,9 +341,7 @@ static int menu_pad_tap_by_reads(struct menu_pad *pad, const struct menu_pad_but
 	for (i = 0; i < count; i++)
 		pad->tap_buttons[i] = buttons[i];
 	pad->tap_count = count;
-	pad->tap_next = 1;
-	pad->tap_button = buttons[0];
-	pad->tap_reads = menu_pad_reads_of(buttons[0]);
+	pad->tap_next = 0;
 	pad->state = MENU_PAD_PENDING;
 	while (pad->state != MENU_PAD_IDLE && menu_pad_now() - start < MENU_PAD_TAP_WAIT)
 	{
@@ -350,8 +356,9 @@ static int menu_pad_tap_by_reads(struct menu_pad *pad, const struct menu_pad_but
 	return state;
 }
 
-/* a tap of one button or several in turn (see the top of the file), made
-   before it returns */
+/* Tap one button or several in turn and wait for the tap to finish.
+   If the game stops reading partway through, release the gamepad and
+   return. See the top of the file for the timed fallback. */
 static void menu_pad_tap(struct menu_pad *pad, const struct menu_pad_button *const *buttons, int count)
 {
 	const char *who = menu_pad_who(pad);
@@ -547,8 +554,10 @@ static int menu_pad_press_line(struct menu_pad *pad, char **words)
 	return 1;
 }
 
-/* splits one line of the file in place and carries out its command.
-   Any command but "end" can begin with "pad N" */
+/* Split one line in place and handle its command. Any command but "end"
+   can begin with "pad N". Return 0 if the caller should report a bad line.
+   A nonzero result also covers a command skipped because menu_pad_plug
+   already reported that no port was free. */
 static int menu_pad_whole_line(char *line)
 {
 	struct menu_pad *pad = menu_pads;

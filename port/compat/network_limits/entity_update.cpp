@@ -7,7 +7,14 @@
 
 #define SMALL_STATE 16
 #define LARGE_STATE 64
-#define HANDLE 0x10000005
+
+/* The salt changes when a new entity takes the same slot. */
+enum
+{
+	ENTITY_SLOT = 5,
+	ORIGINAL_HANDLE = ENTITY_SLOT | (1 << k_entity_salt_shift),
+	REPLACEMENT_HANDLE = ENTITY_SLOT | (2 << k_entity_salt_shift)
+};
 
 static long applied;
 class c_test_entity : public c_simulation_entity_definition
@@ -20,11 +27,12 @@ public:
 static struct { long count; c_simulation_entity_definition *kinds[1]; } registry;
 static long room[sizeof(c_simulation_entity_database) / sizeof(long)];
 
-/* Carries out an update that was read for an entity with a small state. The entry holds what the packet left there. */
+/* Returns the number of times the game calls the update handler for an update it reads for a small state.
+   The identifier and state size describe the entry after earlier messages in the packet take effect. */
 static long updates(dword identifier, long state_size)
 {
 	c_simulation_entity_database *database = (c_simulation_entity_database *)room;
-	s_simulation_entity *entry = &database->entries[ENTRY_INDEX(HANDLE)];
+	s_simulation_entity *entry = &database->entries[ENTRY_INDEX(ORIGINAL_HANDLE)];
 	s_update_block update = { SMALL_STATE, 0, memory_before_a_wall(SMALL_STATE) };
 
 	*(void **)&database->handlers = &registry;
@@ -33,7 +41,7 @@ static long updates(dword identifier, long state_size)
 	entry->state_size = state_size;
 	entry->state = memory_before_a_wall(state_size);
 	applied = 0;
-	database->c_simulation_entity_database::apply_update(HANDLE, 1, 1, &update);
+	database->c_simulation_entity_database::apply_update(ORIGINAL_HANDLE, 1, 1, &update);
 	return applied;
 }
 
@@ -42,8 +50,8 @@ static void port_test(void)
 	static long kind[sizeof(c_test_entity) / sizeof(long)];
 
 	registry.kinds[0] = ::new (kind) c_test_entity;
-	limit_check(updates(HANDLE, SMALL_STATE) == 1, "an update of the entity it was read for is carried out");
-	limit_check(updates(HANDLE, LARGE_STATE) == 0, "one of an entity that is now larger is left out");
-	limit_check(updates(HANDLE + 0x10000000, SMALL_STATE) == 0, "one of an entity that another has replaced is left out");
+	limit_check(updates(ORIGINAL_HANDLE, SMALL_STATE) == 1, "an update of the entity it was read for is carried out");
+	limit_check(updates(ORIGINAL_HANDLE, LARGE_STATE) == 0, "one of an entity that is now larger is left out");
+	limit_check(updates(REPLACEMENT_HANDLE, SMALL_STATE) == 0, "one of an entity that another has replaced is left out");
 	limit_check(updates(NONE, SMALL_STATE) == 0, "one of an entity that is gone is left out");
 }

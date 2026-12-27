@@ -1,7 +1,8 @@
 // Check the grid coordinates of both box corners and a sphere's centre before the collision tree walk.
 // The console rounds each scaled coordinate to float once, then converts it to an integer in assembly.
-// @only -O2: without optimization every step is rounded, and 8 of the 12 places lie in different cells.
+// @only -O2: without optimization every step is rounded, and 8 of the 12 queries give different grid coordinates.
 
+#include "base_definitions.h"
 #include "../../../src/havok_surface_tree_queries.cpp"
 #include <string.h>
 #include "check.h"
@@ -31,30 +32,27 @@ static void port_test(void)
 		  { 0x40ffdad6, 0xc0881618, 0x408996f0, 0x41033690, 0xc06eff94, 0x409cb115 },
 		  { 0x0000d41f, 0x00009eb2, 0x0000a276, 0x0000d3ac, 0x00009d8f, 0x0000a128 } }
 	};
+	int const rows = NUMBEROF(boxes);
 	int wrong = 0;
 
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < rows; i++)
 	{
 		/* a tree whose first command ends the walk */
-		static __m128 port_tree[8], port_box[8], port_sphere[8];
-		c_havok_tree_bounds_query *box = (c_havok_tree_bounds_query *)port_box;
-		c_havok_tree_sphere_query *sphere = (c_havok_tree_sphere_query *)port_sphere;
-		s_query_bounds bounds;
-		__m128 centre;
-		memset(&bounds, 0, sizeof(bounds));
-		memset(&centre, 0, sizeof(centre));
-		memcpy(port_tree, boxes[i].grid, 16);
-		memcpy(&bounds.minimum, &boxes[i].bounds[0], 12);
-		memcpy(&bounds.maximum, &boxes[i].bounds[3], 12);
-		/* Centre the zero-radius sphere at the lower corner so both queries use the same coordinates. */
-		memcpy(&centre, &boxes[i].bounds[0], 12);
+		static __attribute__((aligned(16))) s_havok_surface_tree tree;
+		static __attribute__((aligned(16))) c_havok_tree_bounds_query box;
+		static __attribute__((aligned(16))) c_havok_tree_sphere_query sphere;
+		s_query_bounds bounds = {};
+		memcpy(&tree, boxes[i].grid, sizeof(boxes[i].grid));
+		memcpy(&bounds.minimum, &boxes[i].bounds[0], sizeof(tree.origin));
+		memcpy(&bounds.maximum, &boxes[i].bounds[k_havok_grid_axis_count], sizeof(tree.origin));
 
-		box->havok_tree_query_bounds(port_tree, &bounds, 0);
-		sphere->havok_tree_query_sphere(port_tree, &centre, 0);
-		wrong += memcmp(box->upper, &boxes[i].cells[0], 12) != 0 ||
-			memcmp(box->lower, &boxes[i].cells[3], 12) != 0;
-		wrong += memcmp(sphere->centre, &boxes[i].cells[3], 12) != 0;
+		box.havok_tree_query_bounds(&tree, &bounds, 0);
+		/* The lower corner's fourth component is zero, so it also describes a sphere of radius zero. */
+		sphere.havok_tree_query_sphere(&tree, &bounds.minimum, 0);
+		wrong += memcmp(box.upper, &boxes[i].cells[0], sizeof(box.upper)) != 0 ||
+			memcmp(box.lower, &boxes[i].cells[k_havok_grid_axis_count], sizeof(box.lower)) != 0;
+		wrong += memcmp(sphere.centre, &boxes[i].cells[k_havok_grid_axis_count], sizeof(sphere.centre)) != 0;
 	}
-	printf("%d of 12 places in other cells than on the console\n", wrong);
+	printf("%d of %d places in other cells than on the console\n", wrong, 2 * rows);
 	port_check(!wrong, "the cells a box and a sphere touch");
 }

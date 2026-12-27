@@ -1,7 +1,9 @@
-/* The game's thread in long and in short waits for the graphics driver
-   (waits.c), for test_threads.py. The game's routine has a stand-in and the
-   ticks of the device's clock are made here, so nothing depends on the
-   machine's load. Prints CHECK lines, then DONE. */
+/* Tests when the clock thread updates sound during short and long waits
+   for the graphics driver (waits.c), for test_threads.py.
+   A stand-in replaces the game's routine. The test supplies the clock ticks
+   so the simulated waits do not depend on machine load. The last thread
+   check uses a real sleep to let the game return during an update.
+   Prints CHECK lines, then DONE. */
 #define _GNU_SOURCE
 #include "waits.h"
 #include "../runtime/monotonic.h"

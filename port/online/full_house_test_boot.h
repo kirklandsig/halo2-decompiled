@@ -45,8 +45,9 @@ static bool boot_pair(long *victim, long *betrayer)
 	return false;
 }
 
-/* the gamepad of the one who is killed or of the one who kills; everybody else
-   hurts nobody */
+/* Sets the victim's and betrayer's controls and stops the other players
+   from attacking while the pair exists. Outside the boot scene or without
+   a pair, it leaves the normal controls alone. */
 static void boot_pad(long local, s_pad_state *pad)
 {
 	static unsigned int dead_since;

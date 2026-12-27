@@ -1,4 +1,4 @@
-"""Copies of the scripts with every wait shorter (--pace)."""
+"""Scale waits in seconds for --pace. Start with pace_copy for a script or pace_line for one step."""
 import os
 import re
 import tempfile
@@ -24,8 +24,8 @@ def write_if_changed(path, text):
 # many seconds. PACE_ROOM: what a path's time limit keeps whatever the pace, for the waits that are the game's own (a
 # countdown, a level's load, the finish countdown).
 PACE_LEAST, PACE_HOLD, PACE_ROOM = 0.05, 2.0, 45.0
-PACE_STEP_RE = re.compile(r"^(?P<at>\s*\+?)(?P<time>[0-9.]+)(?P<gap>\s+)(?P<pad>pad\s+\d+\s+)?"
-                          r"(?P<action>[a-z]+)(?P<words>[^#\n]*?)(?P<room>[ \t]*)(?P<note>#.*)?$")
+PACE_STEP_RE = re.compile(r"^(?P<at>\s*\+?)(?P<time>[0-9.]+)\s+(?P<pad>pad\s+\d+\s+)?"
+                          r"(?P<action>[a-z]+)(?P<words>[^#\n]*?)[ \t]*(?P<note>#.*)?$")
 GAME_READING_RE = re.compile(r"\s*\+?[0-9][^#]*#.*\{game ")
 
 
@@ -33,14 +33,15 @@ def pace_line(line, pace):
     """A script's line at PACE: its time times PACE, a press's hold shortened no further than PACE_HOLD.
     A comment, a level mark and a step timed in the game's reads or ticks stay."""
     m = PACE_STEP_RE.match(line.rstrip("\n"))
-    if not m or line.lstrip().startswith("#"):
+    if not m:
         return line
     words = m.group("words").split()
     if m.group("action") == "press" and words:
         hold = float(words[1]) if len(words) > 1 else 0.5
         words[1:] = ["%g" % round(min(hold, max(PACE_HOLD, hold * pace)), 2)]
     at = "%s%g" % (m.group("at"), round(float(m.group("time")) * pace, 2))
-    text = "%s %s" % (at.ljust(5), " ".join(((m.group("pad") or "") + " ".join([m.group("action")] + words)).split()))
+    pad = (m.group("pad") or "").split()
+    text = "%s %s" % (at.ljust(5), " ".join(pad + [m.group("action")] + words))
     return (text.ljust(29) + " " + m.group("note") if m.group("note") else text) + "\n"
 
 

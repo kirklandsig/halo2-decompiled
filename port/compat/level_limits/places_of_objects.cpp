@@ -1,10 +1,10 @@
-// The order of a level's objects for the ways that characters take: the scenery first, then the machines. The game counts
-// the places with short numbers, so in a level with more than 32,767 of them one comes out negative.
+// Tests that pathfinding lists scenery before machines and skips slots that turn negative
+// when the game converts the placement number to a signed short.
 
 #include "../../../src/pathfinding_object_owners.cpp"
 #include "../network_limits/limits.h"
 
-enum { ROOM = 8, SCENERY = 11, MACHINE = 22 };
+enum { ROOM = 8, NEGATIVE_SLOTS = 0x8000, SCENERY = 11, MACHINE = 22 };
 
 s_structure_bsp_tag *g_loaded_level_section;
 
@@ -31,12 +31,17 @@ void *__stdcall scenario_find_placed_object(s_placement_identifier const *identi
 
 static long *objects;
 
-/* Tells whether the scenery comes to this place and the machine to that one, NONE for nowhere. */
+/* Returns true if each object occupies its expected slot and all other slots are empty. NONE omits an object. */
 static bool places(long scenery, long machine)
 {
 	for (long i = 0; i < ROOM; i++)
 	{
-		if (objects[i] != (i == scenery ? (long)SCENERY : i == machine ? (long)MACHINE : (long)NONE))
+		long expected = NONE;
+		if (i == scenery)
+			expected = SCENERY;
+		else if (i == machine)
+			expected = MACHINE;
+		if (objects[i] != expected)
 			return false;
 	}
 	return true;
@@ -46,10 +51,10 @@ static void port_test(void)
 {
 	static s_structure_bsp_tag level;
 	static s_path_object_counts counts;
-	long *before = (long *)memory_before_a_wall((ROOM + 0x8000) * sizeof(long));
+	long *before = (long *)memory_before_a_wall((ROOM + NEGATIVE_SLOTS) * sizeof(long));
 
 	g_loaded_level_section = &level;
-	objects = before + 0x8000;
+	objects = before + NEGATIVE_SLOTS;
 	counts.scenery_count = 3;
 	counts.machine_count = 2;
 	scenery_number = 2;
@@ -59,8 +64,8 @@ static void port_test(void)
 	limit_check(path_collect_placed_objects(&counts, objects, ROOM) == 5 && places(NONE, 4), "one without room is left out");
 	scenery_number = 40000;
 	path_collect_placed_objects(&counts, objects, ROOM);
-	limit_check(places(NONE, 4) && before[40000 - 0x8000] == 0, "so is scenery with the number 40,000");
+	limit_check(places(NONE, 4) && objects[(short)40000] == 0, "so is scenery with the number 40,000");
 	counts.scenery_count = 40000;
 	path_collect_placed_objects(&counts, objects, ROOM);
-	limit_check(places(NONE, NONE) && before[40001 - 0x8000] == 0, "and a machine behind 40,000 pieces of scenery");
+	limit_check(places(NONE, NONE) && objects[(short)40001] == 0, "and a machine behind 40,000 pieces of scenery");
 }

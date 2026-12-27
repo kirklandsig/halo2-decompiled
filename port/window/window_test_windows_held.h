@@ -1,6 +1,11 @@
-/* port/window/window_test_windows_held.h: tests for window_test_windows.c
-   while the player holds the title bar or opens the system menu
-   (docs/desktops.md, "Held by its title bar").
+/* port/window/window_test_windows_held.h tests how the game responds
+   while the player holds the title bar or opens the system menu.
+   It is part of window_test_windows.c. See docs/desktops.md,
+   "Held by its title bar".
+
+   Start at mode_held for the sequence of tests. See held_run for the
+   game's frames and reads and held_player for the player's actions.
+   The close test enters through held_close.
 
    Windows runs its own message loop on the thread that owns the window.
    A helper thread starts and ends the drag or menu. Meanwhile the test
@@ -8,20 +13,26 @@
    continues when the window has its own thread and stalls when the
    presenting thread owns the window.
 
-   The hold begins when the system's loop is seen to run, and what the
-   window's own thread is to do is waited for: a busy PC makes a mode
-   longer and changes nothing else. */
+   The test waits for the system's loop before timing the hold.
+   It also waits for the window's own thread to finish its work.
+   These waits let a busy PC take longer to run the same test. */
+
+/* What happens halfway through a hold. */
+enum held_action
+{
+	HELD_INPUT = 1, HELD_FRAME_CHANGE, HELD_REPAINT, HELD_CLOSE, HELD_DISPLAY_CHANGE
+};
+
 static struct
 {
 	int menu;                /* the system menu, else the title bar */
 	unsigned milliseconds;   /* the hold */
-	int work;                /* halfway through the hold, 1 sends input, 2 changes the game's frame size,
-	                            3 resizes and uncovers the window, 4 closes it, 5 changes display scale and settings */
+	enum held_action work;
 	volatile int begun, half, done;
 	/* At the midpoint, in_loop is the system's report and looping is the
 	   window's. clipped says whether the window confines the pointer. */
 	int in_loop, looping, clipped;
-	long redrawn;            /* zero passes the repaint checks (work 3) or the size check (work 5) */
+	long redrawn;            /* zero passes the repaint checks (HELD_REPAINT) or the size check (HELD_DISPLAY_CHANGE) */
 	uint32_t posted, from, to; /* the message that begins the hold, the loop's beginning, the hold's end */
 	int loops_before;        /* held_pc_loops at the first of them */
 } held;
@@ -104,6 +115,15 @@ static int held_drawn(int width, int height, int scale)
 	return wrong;
 }
 
+/* These mouse commands include the click location in their low four bits. */
+enum
+{
+	TEST_COMMAND_MASK = 0xfff0, TEST_COMMAND_MOVE = 0xf010,
+	TEST_MOVE_BY_TITLE = 0xf012, TEST_OPEN_SYSTEM_MENU = 0xf093,
+	TEST_VIRTUAL_ESCAPE = 0x1b,
+	TEST_CLICK_POSITION = 0x00200020 /* x = 32, y = 32 */
+};
+
 static void *held_player(void *unused)
 {
 	struct port_window_status status;
@@ -111,7 +131,8 @@ static void *held_player(void *unused)
 	(void)unused;
 	held.loops_before = held_pc_loops;
 	held.posted = system_ticks();
-	system_post(test_window, 0x112, held.menu ? 0xf093 : 0xf012, 0x00200020);
+	system_post(test_window, MESSAGE_COMMAND, held.menu ? TEST_OPEN_SYSTEM_MENU : TEST_MOVE_BY_TITLE,
+		TEST_CLICK_POSITION);
 	/* the hold lasts from when the system's loop has the thread */
 	for (i = 0; i < 6000 && !held_loop_runs(); i++)
 		test_sleep(10);
@@ -122,7 +143,7 @@ static void *held_player(void *unused)
 	held.looping = status.looping;
 	held.in_loop = held_loop_of(test_window);
 	held.clipped = held_pointer();
-	if (held.work == 1)
+	if (held.work == HELD_INPUT)
 	{
 		/* Post W up and D down through the loop. Wine's move loop passes
 		   on the release, while the PC stand-in consumes both messages.
@@ -131,50 +152,50 @@ static void *held_player(void *unused)
 		post_key(SCAN_W, 0, 0);
 		post_key(SCAN_D, 1, 0);
 		system_send(test_window, MESSAGE_KEY_DOWN, 0, 1 | SCAN_F << 16);
-		system_send(test_window, 0xff, 0, 1);
+		system_send(test_window, MESSAGE_RAW_INPUT, 0, 1);
 	}
-	else if (held.work == 5)
+	else if (held.work == HELD_DISPLAY_CHANGE)
 	{
 		/* the system's message of a display of another scale, with the
 		   place it suggests, sent within the drag; then the display's
 		   settings change */
 		struct test_rect to = {0, 0, 640, 480};
-		system_adjust(&to, (uint32_t)system_get_long(test_window, -16), 0, 0);
+		system_adjust(&to, (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX), 0, 0);
 		to.right -= to.left, to.bottom -= to.top, to.left = to.top = 0;
-		system_send(test_window, 0x2e0, 144u << 16 | 144u, (intptr_t)&to);
-		system_send(test_window, 0x7e, 32, 768 << 16 | 1024);
+		system_send(test_window, MESSAGE_DENSITY_CHANGE, 144u << 16 | 144u, (intptr_t)&to);
+		system_send(test_window, MESSAGE_DISPLAY_CHANGE, TEST_BITS_PER_PIXEL, 768 << 16 | 1024);
 		for (i = 0; i < 6000 && !client_is(640, 480); i++)
 			test_sleep(10);
 		held.redrawn = client_is(640, 480) ? 0 : 1;
 	}
-	else if (held.work == 3)
+	else if (held.work == HELD_REPAINT)
 	{
 		/* smaller (nothing of the window is uncovered), its inside
 		   wiped, then larger: the last frame drawn again each time */
-		filter_inside(160, 120);
+		drag_inside(160, 120);
 		held.redrawn = held_drawn(160, 120, 1);
 		held_wipe();
 		held.redrawn += compare_window(160, 120, 160 * 4, 1) > 0 ? 0 : 1;
 		system_invalidate(test_window, NULL, 1);
 		held.redrawn += held_drawn(160, 120, 1);
-		filter_inside(480, 360);
+		drag_inside(480, 360);
 		held.redrawn += held_drawn(160, 120, 3);
 	}
-	else if (held.work == 4)
+	else if (held.work == HELD_CLOSE)
 		system_post(test_window, MESSAGE_CLOSE, 0, 0);
 	held.half = 1;
 	/* (the game's frame of another size comes in the hold) */
-	for (i = 0; held.work == 2 && i < 12000 && !held_resized; i++)
+	for (i = 0; held.work == HELD_FRAME_CHANGE && i < 12000 && !held_resized; i++)
 		test_sleep(10);
 	test_sleep(held.milliseconds - held.milliseconds / 2);
 	if (held.menu)
 	{
-		system_post(test_window, 0x1f, 0, 0); /* the menu called off, then escape */
-		system_post(test_window, MESSAGE_KEY_DOWN, 0x1b, (intptr_t)(1 | SCAN_ESCAPE << 16));
-		system_post(test_window, MESSAGE_KEY_UP, 0x1b, (intptr_t)(0xc0000001u | SCAN_ESCAPE << 16));
+		system_post(test_window, MESSAGE_CANCEL_MODE, 0, 0); /* the menu called off, then escape */
+		pc_post(TEST_VIRTUAL_ESCAPE, SCAN_ESCAPE, 1);
+		pc_post(TEST_VIRTUAL_ESCAPE, SCAN_ESCAPE, 0);
 	}
 	else
-		system_post(test_window, MESSAGE_LEFT_UP, 0, 0x00200020);
+		system_post(test_window, MESSAGE_LEFT_UP, 0, TEST_CLICK_POSITION);
 	held.to = system_ticks();
 	held.done = 1;
 	return NULL;
@@ -183,21 +204,7 @@ static void *held_player(void *unused)
 /* the raw input's data: the mouse moved 40 to the right */
 static uint32_t TEST_SYSTEM_CALL held_raw(void *input, uint32_t command, void *data, uint32_t *size, uint32_t header)
 {
-	struct
-	{
-		uint32_t type, size;
-		void *device;
-		uintptr_t wparam;
-		uint16_t flags, room;
-		uint32_t buttons, raw_buttons;
-		int32_t dx, dy;
-		uint32_t extra;
-	} mouse = {0, sizeof(mouse), NULL, 0, 0, 0, 0, 0, 40, 0, 0};
-	(void)input, (void)command, (void)header;
-	if (*size < sizeof(mouse))
-		return (uint32_t)-1;
-	memcpy(data, &mouse, sizeof(mouse));
-	return sizeof(mouse);
+	return copy_mouse_report(data, *size, 0, 40, 0);
 }
 
 /* a frame and a read, as the game's turn; the longest time between two
@@ -242,7 +249,7 @@ static int held_looping(void)
 /* Runs the game's frames and reads while held_player holds the title bar or system menu.
    The work argument selects the action listed in held above. A nonzero pause simulates
    loading by stopping frames and reads for that many milliseconds during the hold. */
-static void held_run(int menu, unsigned milliseconds, int work, unsigned pause)
+static void held_run(int menu, unsigned milliseconds, enum held_action work, unsigned pause)
 {
 	pthread_t thread;
 	int i;
@@ -265,7 +272,7 @@ static void held_run(int menu, unsigned milliseconds, int work, unsigned pause)
 			held_last_shown = 0; /* the game's own pause, not the window's */
 			pause = 0;
 		}
-		if (work == 2 && held.half && !held_resized)
+		if (work == HELD_FRAME_CHANGE && held.half && !held_resized)
 		{
 			int right = 0;
 			make_frame(160, 120, 160 * 4, 31);
@@ -287,6 +294,12 @@ static void held_run(int menu, unsigned milliseconds, int work, unsigned pause)
 	HELD_TURNS_UNTIL(!held_loop_of(test_window) && !held_looping());
 }
 
+/* Return true for any move command, regardless of the click location. */
+static int held_is_move(uint32_t message, uintptr_t wparam)
+{
+	return message == MESSAGE_COMMAND && (wparam & TEST_COMMAND_MASK) == TEST_COMMAND_MOVE;
+}
+
 /* Simulate a PC's move loop. A stationary press on the title bar blocks
    the window thread for 500 ms. Then the loop consumes queued key and
    mouse messages, including releases, until the left button comes up.
@@ -294,28 +307,20 @@ static void held_run(int menu, unsigned milliseconds, int work, unsigned pause)
 static intptr_t (TEST_SYSTEM_CALL *held_own_default)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
 static intptr_t TEST_SYSTEM_CALL held_pc_default(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
-	static int (TEST_SYSTEM_CALL *wait)(void *message, void *window, uint32_t first, uint32_t last);
-	static intptr_t (TEST_SYSTEM_CALL *dispatch)(const void *message);
-	struct
-	{
-		void *window;
-		uint32_t message;
-		uintptr_t wparam;
-		intptr_t lparam;
-		uint32_t time;
-		int32_t x, y, room;
-	} next;
-	if (message != 0x112 || (wparam & 0xfff0) != 0xf010)
+	static intptr_t (TEST_SYSTEM_CALL *dispatch)(const struct test_message *message);
+	enum { LAST_KEY_MESSAGE = 0x109, FIRST_MOUSE_MESSAGE = 0x200, LAST_MOUSE_MESSAGE = 0x20e };
+	struct test_message next;
+	if (!held_is_move(message, wparam))
 		return held_own_default(window, message, wparam, lparam);
-	*(void **)&wait = dlsym(dlopen("user32.dll", RTLD_NOW), "GetMessageA");
 	*(void **)&dispatch = dlsym(dlopen("user32.dll", RTLD_NOW), "DispatchMessageA");
 	test_sleep(500);
 	held_pc_loops++;
-	system_send(window, 0x231, 0, 0);
-	while (wait(&next, NULL, 0, 0) > 0 && next.message != MESSAGE_LEFT_UP)
-		if (!(next.message >= 0x100 && next.message <= 0x109) && !(next.message >= 0x200 && next.message <= 0x20e))
+	system_send(window, MESSAGE_MOVE_BEGINS, 0, 0);
+	while (system_wait(&next, NULL, 0, 0) > 0 && next.message != MESSAGE_LEFT_UP)
+		if (!(next.message >= MESSAGE_KEY_DOWN && next.message <= LAST_KEY_MESSAGE) &&
+			!(next.message >= FIRST_MOUSE_MESSAGE && next.message <= LAST_MOUSE_MESSAGE))
 			dispatch(&next);
-	system_send(window, 0x232, 0, 0);
+	system_send(window, MESSAGE_MOVE_ENDS, 0, 0);
 	return 0;
 }
 
@@ -327,7 +332,7 @@ static intptr_t TEST_SYSTEM_CALL held_wine_default(void *window, uint32_t messag
 	static int (TEST_SYSTEM_CALL *set_keys)(const unsigned char *keys);
 	unsigned char keys[256];
 	intptr_t answer;
-	if (message != 0x112 || (wparam & 0xfff0) != 0xf010)
+	if (!held_is_move(message, wparam))
 		return held_own_default(window, message, wparam, lparam);
 	*(void **)&set_keys = dlsym(dlopen("user32.dll", RTLD_NOW), "SetKeyboardState");
 	memset(keys, 0, sizeof(keys));
@@ -364,7 +369,8 @@ static void held_note(const char *what)
 		"%.3f ms", what, (held.to - held.from) / 1000.0, held_frames, held_longest / 1000.0,
 		held.in_loop == 1 ? "a move" : held.in_loop == 2 ? "a menu" : "not seen", status.loops,
 		status.loop_microseconds / 1e6, status.loop_frames,
-		status.thread_messages[0] + status.thread_messages[1] + status.thread_messages[2],
+		status.thread_messages[PORT_WINDOW_MESSAGE_INPUT] + status.thread_messages[PORT_WINDOW_MESSAGE_WINDOW] +
+			status.thread_messages[PORT_WINDOW_MESSAGE_OTHER],
 		status.thread_microseconds / 1e3);
 	test_line("NOTE", "held", text);
 }
@@ -381,13 +387,15 @@ static void held_stand_in(void)
 static void held_close(void)
 {
 	make_frame(320, 240, 320 * 4, 5);
-	held_run(0, 3000, 4, 0);
+	held_run(0, 3000, HELD_CLOSE, 0);
 	test_sleep(5000);
 	test_check("close", "the program ended at the close", 0);
 }
 
-/* the window opened, with the default answers and the raw input that a PC gives (PC) or Wine: 1, or 0 when there is none.
-   OWN: it has a thread of its own */
+/* Open the window and return 1 if the test finds it, or 0 otherwise.
+   If pc is set, simulate the PC's move loop. Otherwise use Wine's loop.
+   Both use the same simulated raw mouse input. Check that the window
+   has its own thread if own is set and uses the presenting thread otherwise. */
 static int held_open(int pc, int own)
 {
 	struct port_window_status status;
@@ -424,10 +432,10 @@ static void held_by_title(int pc, int own)
 	int i;
 	post_key(SCAN_W, 1, 0);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
-	HELD_TURNS_UNTIL(test_pad.left_y == 32767 && test_pad.analog[7] == 255);
+	HELD_TURNS_UNTIL(test_pad.left_y == 32767 && test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
 	test_check("held", "before the hold: W and the left button held", test_pad.left_y == 32767 &&
-		test_pad.analog[7] == 255);
-	held_run(0, 3000, 1, 0);
+		test_pad.analog[PAD_RIGHT_TRIGGER] == 255);
+	held_run(0, 3000, HELD_INPUT, 0);
 	held_note("the title bar");
 	port_window_read_status(&status);
 	test_check("held", "the title bar held: the system's loop ran (its own account of the thread, or the stand-in's), "
@@ -447,7 +455,7 @@ static void held_by_title(int pc, int own)
 	/* (again until a read falls into the time of a motion) */
 	for (i = 0; i < 3000 && test_pad.right_x <= 0; i++)
 	{
-		system_send(test_window, 0xff, 0, 1);
+		system_send(test_window, MESSAGE_RAW_INPUT, 0, 1);
 		held_turn();
 	}
 	test_check("held", "and the mouse turns the view again, which it did not while it dragged the window",
@@ -462,10 +470,10 @@ static void held_by_title(int pc, int own)
 	post_key(SCAN_D, 0, 0);
 	post_key(SCAN_F, 0, 0);
 	post_key(SCAN_Q, 1, 0);
-	HELD_TURNS_UNTIL(test_pad.analog[1] == 255);
-	test_check("held", "and the next key pressed counts (Q: B)", test_pad.analog[1] == 255);
+	HELD_TURNS_UNTIL(test_pad.analog[PAD_B] == 255);
+	test_check("held", "and the next key pressed counts (Q: B)", test_pad.analog[PAD_B] == 255);
 	post_key(SCAN_Q, 0, 0);
-	HELD_TURNS_UNTIL(test_pad.analog[1] == 0);
+	HELD_TURNS_UNTIL(test_pad.analog[PAD_B] == 0);
 }
 
 /* its system menu open, a key down as it opens and let go in it */
@@ -474,7 +482,7 @@ static void held_by_menu(int own)
 	struct port_window_status status;
 	post_key(SCAN_W, 1, 0);
 	HELD_TURNS_UNTIL(test_pad.left_y == 32767);
-	held_run(1, 2000, 1, 0);
+	held_run(1, 2000, HELD_INPUT, 0);
 	held_note("the system menu");
 	port_window_read_status(&status);
 	test_check("held", "the system menu open: the system's loop ran, and the window counts it", held.in_loop == 2 &&
@@ -492,7 +500,7 @@ static void held_new_size(int own)
 {
 	if (own)
 	{
-		held_run(0, 2000, 2, 0);
+		held_run(0, 2000, HELD_FRAME_CHANGE, 0);
 		held_note("the title bar, the game's picture changing size");
 		test_check("held", "a frame of another size while the title bar is held: the window takes its size, and "
 			"has the picture, before it is let go", held_resized == 2 && held_longest < 1400);
@@ -509,8 +517,7 @@ static void held_new_size(int own)
 static void held_loading(int own)
 {
 	struct port_window_status status;
-	held.redrawn = -2;
-	held_run(0, 3000, 3, 2500);
+	held_run(0, 3000, HELD_REPAINT, 2500);
 	held_note("the title bar, with the game loading for 2.5 s of it");
 	port_window_read_status(&status);
 	if (own)
@@ -527,7 +534,7 @@ static void held_loading(int own)
 /* dragged to a display of another scale; the full-screen key after it */
 static void held_other_display(int own)
 {
-	held_run(0, 2000, 5, 0);
+	held_run(0, 2000, HELD_DISPLAY_CHANGE, 0);
 	held_note("the title bar, dragged to a display of another scale");
 	test_check("held", own ? "dragged to a display of another scale, whose settings change: the size the system "
 		"suggests taken within the drag, and the frames go on" : "dragged to a display of another scale, whose "
@@ -542,8 +549,7 @@ static void held_switches(int own)
 	for (i = 0; i < 2; i++)
 	{
 		int turn;
-		post_key(SCAN_F11, 1, 0);
-		post_key(SCAN_F11, 0, 0);
+		post_key_tap(SCAN_F11);
 		/* with the window's own thread while the game loads: no frame, no
 		   read; else at the frames after it */
 		if (own)
@@ -563,7 +569,7 @@ static void held_switches(int own)
 		}
 		test_check("held", i ? "and again leaves it, the window as it was" : own ? "after it the full-screen key fills "
 			"the display, the game loading meanwhile" : "after it the full-screen key fills the display",
-			status.fullscreen == !i && !(system_get_long(test_window, -16) & 0x00c00000) == !i &&
+			status.fullscreen == !i && !(system_get_long(test_window, TEST_STYLE_INDEX) & TEST_STYLE_CAPTION) == !i &&
 			(!i || client_is(640, 480)));
 	}
 }

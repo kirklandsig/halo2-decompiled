@@ -4,9 +4,8 @@
 
 #include "../../../src/font_loading.cpp"
 #include "../../../src/font_character_loading.cpp"
-#include "../../../include/bitmap_texture_fetch.h"
 #include "../../../include/bitmap_sequences.h"
-#include "../network_limits/limits.h"
+#include "record_pool_test.h"
 
 void __stdcall font_render_cache_add_character(long character_index);
 
@@ -46,7 +45,8 @@ static void letter_of(short width, short height, long dots)
 		picture[i] = NO_DOT;
 }
 
-/* Tells whether the letter comes into the picture whole. */
+/* Returns true if the letter takes the first slot, both opposite corners have ink,
+   and the dot just to the right of the top row stays blank. */
 static bool shows(short width, short height, long dots)
 {
 	letter_of(width, height, dots);
@@ -63,19 +63,12 @@ static bool stays_out(short width, short height, long dots)
 	return letter->render_index == NONE && g_glyph_cache.cursor.fields.next == 0 && picture[SIDE + 1] == NO_DOT;
 }
 
-static s_record_pool *pool_of(void *records)
-{
-	s_record_pool *pool = (s_record_pool *)memory_before_a_wall(sizeof(s_record_pool));
-	pool->data = (byte *)records;
-	return pool;
-}
-
 static void port_test(void)
 {
 	static s_page_cache_allocator cache;
 	static s_physical_block block;
 	static s_font_pixels pixels;
-	static long bitmap[64];
+	static s_bitmap_element bitmap;
 
 	letter = (s_font_character *)memory_before_a_wall(sizeof(s_font_character));
 	letter->state = _font_character_state_ready;
@@ -86,10 +79,10 @@ static void port_test(void)
 	g_font_cache_pixel_allocator = &cache;
 	g_font_cache_pixel_buffer = memory_before_a_wall(k_font_pixels_size);
 	picture = (word *)memory_before_a_wall(SIDE * SIDE * sizeof(word));
-	((s_bitmap_element *)bitmap)->width = ((s_bitmap_element *)bitmap)->height = SIDE;
-	((s_bitmap_predict_view *)bitmap)->texture = (D3DTexture *)bitmap;
-	((s_bitmap_predict_view *)bitmap)->last_valid_frame = 1;
-	g_glyph_cache.bitmap = (s_bitmap_view *)bitmap;
+	bitmap.width = bitmap.height = SIDE;
+	bitmap.texture = (D3DResource *)&bitmap;
+	bitmap.last_valid_frame = 1;
+	g_glyph_cache.bitmap = (s_bitmap_view *)&bitmap;
 
 	limit_check(shows(20, 30, 600), "a letter of 20 by 30 dots shows");
 	limit_check(shows(64, 64, ROOM), "so does the largest one, 64 by 64");

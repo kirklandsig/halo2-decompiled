@@ -43,7 +43,9 @@ int main()
             silent = silent && !samples[j];
         CHECK(decoder.Process, SUCCEEDED(hr) && done == 16 && state == 0 && silent);
     }
-    /* the look for the music's container comes first (music.c) */
+    /* music.c reads the first 16 bytes to identify the container.
+       It does not recognize this input, so it starts again at offset zero
+       and returns silence. It pads the last three bytes to a full packet. */
     CHECK(decoder.Process, src.calls == 3 && src.offsets[0] == 0 && src.offsets[1] == 0 && src.offsets[2] == 16 &&
           src.requests[0] == 16 && src.requests[1] == 16 && src.requests[2] == 16);
     memset(samples, 0xa5, sizeof(samples));

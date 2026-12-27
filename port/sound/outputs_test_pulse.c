@@ -1,7 +1,11 @@
-/* The calls of the sound server's client library that pulse.c makes, for
-   test.py (outputs_test_host.h). As with the library's own, nothing comes of
-   a question before the main loop is turned. */
+/* Simulates the sound server's client library for test.py by answering
+   the calls that pulse.c makes. See outputs_test_host.h for the settings.
+
+   Start at pa_mainloop_iterate. It advances the connection, reports the
+   default output's speakers or handles playback requests. As in the real
+   library, a request gets no answer until the main loop runs. */
 #include "outputs_test_host.h"
+#include "pulse_server.h"
 
 struct stand_in_spec { int format; uint32_t rate; uint8_t channels; };
 struct stand_in_buffer { uint32_t largest, target, start, request, fragment; };
@@ -142,13 +146,14 @@ static void describe_sink(void)
 {
     const char *setting = speakers_setting();
     struct stand_in_sink sink;
+    static const char front_left_and_right[] = "1,2";
     unsigned positions[8];
     memset(&sink, 0, sizeof(sink));
     sink.name = "stand-in";
     sink.description = "stand-in sink";
-    sink.spec.format = 3;
+    sink.spec.format = pulse_s16le;
     sink.spec.rate = rate;
-    sink.map.channels = (uint8_t)numbers(setting ? setting : "1,2", positions);
+    sink.map.channels = (uint8_t)numbers(setting ? setting : front_left_and_right, positions);
     for (unsigned i = 0; i < sink.map.channels; ++i)
         sink.map.map[i] = (int)positions[i];
     sink.spec.channels = sink.map.channels;
@@ -245,7 +250,9 @@ void pa_stream_unref(void *s)
     stream.state = 0;
 }
 
-/* What the stream has to tell on this turn: how many things that were. */
+/* Advances the stream and returns the number of events on this turn.
+   Opening the stream counts as one event, whether it succeeds or fails.
+   Otherwise each timing or drain callback counts as one. */
 static int stream_step(void)
 {
     stand_in_told timing = stream.timing, drain = stream.drain;

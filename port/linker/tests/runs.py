@@ -11,6 +11,7 @@ import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import mock_open, patch
 
 import test_settings
 
@@ -643,3 +644,183 @@ def check_tools(link, probe, out, args):
     return passed("tools: %d tools found for %s (--check-tools exit 0); %s, each naming the tool and its package, "
                   "before making its folder, and --check-tools names it missing" % (
                       len(lines) - 1, " ".join(opts), "; ".join(said_ok)))
+
+
+def check_progress_summary(link):
+    """Keep one reading per field even when a pair of thread counters shares one phrase."""
+    labels = ["mixer frame", link.WORK_LABEL, *link.THREAD_LABELS, *link.THREAD_LIBRARY_LABELS, "draws"]
+    fields = [(label, i, "<I") for i, label in enumerate(labels)]
+    rows = [(0, [7, 0, 1, 0, 0, 0, 0]), (1, [0, 2, 1, 0, 2, 1, 3]), (2, [8, 3, 1, 0, 2, 1, 4])]
+    words, firsts = link.progress_summary(fields, rows)
+    expected = list(zip(labels, [2, 1, 0, None, 1, 1, 1], rows[-1][1]))
+    if firsts != expected or words != (
+            "the mixer first moved at 2.00 s, 8 frames by the end; the game's sound update (its work call) first at 1.00 s, "
+            "3 calls by the end; the port's code started 1 thread by the last read (2.00 s), 0 of them given the runtime's "
+            "alternate stack; the host's libraries started 2 threads inside themselves, 1 of them given the runtime's "
+            "alternate stack; draws 4 (first at 1.00 s)"):
+        return failed("progress summary: %r, %s" % (firsts, words))
+    for readings in ([], [(0, [7, 2])]):
+        words, firsts = link.progress_summary([fields[0], fields[2]], readings)
+        if firsts[0][1] is not None or "never moved (no sound update)" not in words or "alternate stack" in words:
+            return failed("progress summary: absent counters: %s" % words)
+    return passed("progress summary: zero counts, missing counters, mixer changes and both thread pairs")
+
+
+def check_debug_cleanup(link, out):
+    """Clean stale debug outputs and partial results when the second objcopy command fails."""
+    folder = fresh(out / "debug-cleanup")
+    image, aside, slim = (folder / ("image" + suffix) for suffix in ("", ".debug", ".slim"))
+    image.write_text("original")
+    aside.symlink_to("absent")
+    slim.touch()
+    with link.replaced(debug_bytes=lambda path: 0):
+        if link.split_debug(image) != "no debug information" or slim.exists() or not aside.is_symlink():
+            return failed("debug cleanup: a stale file stayed or a dangling link was removed")
+    aside.unlink()
+
+    def copy(command):
+        (ROOT / command[-1]).touch()
+        return SimpleNamespace(returncode=int("--strip-debug" in command), stderr="refused")
+
+    with link.replaced(debug_bytes=lambda path: 20, find_tool=lambda name: name, run=copy):
+        note = link.split_debug(image)
+        if "objcopy: refused" not in note or aside.exists() or slim.exists() or image.read_text() != "original":
+            return failed("debug cleanup: a failed split changed the image or left partial output")
+    return passed("debug cleanup: stale files removed, original retained on a partial failure")
+
+
+def check_image_bytes(link, out):
+    """Only the call chain reader excludes non-executable segments. Neither reader crosses a segment boundary."""
+    image = fresh(out / "image-bytes") / "image"
+    data = bytearray(128)
+    struct.pack_into("<I", data, 28, 52)
+    struct.pack_into("<HH", data, 42, 32, 2)
+    for i, flags in enumerate((5, 6)):
+        struct.pack_into("<8I", data, 52 + 32 * i, 1, 116 + 4 * i, 100 + 4 * i, 0, 4, 4, flags, 4)
+    data[116:124] = b"code" + struct.pack("<I", 100)
+    image.write_bytes(data)
+    with link.replaced(text_symbols=lambda path: [(100, "entry")]):
+        code = link.ImageCode(image)
+    read = link.image_reader(image)
+    if code.read(100, 4) != b"code" or code.read(104, 1) is not None or read(104, 4) != data[120:124] or \
+            read(103, 2) is not None or code.read(103, 2) is not None or code.function(104) is not None:
+        return failed("image bytes: bounds or permissions")
+    rows = [["table", "p.c", "", "", "", "replaced"]]
+    obj = rel(image.with_suffix(".o"))
+    with link.replaced(data_symbols=lambda path: [(100, 4, "entry"), (104, 4, "table")]):
+        kept = link.replaced_in_image(image, rows, {obj: [("entry", "T", 4)]}, [{"object": obj, "file": "p.c"}], {})
+    if kept != 1 or rows[0][-2:] != ["entry", "the port's (p.c)"]:
+        return failed("image bytes: %s" % rows)
+    return passed("image bytes: code, data, word lookup and a replacement table")
+
+
+def check_host_types(link):
+    """Read host code and global definitions from sample nm output for shared and static libraries."""
+    letters = "TDBRWVGSCiutdwvU"
+
+    def nm(command, **kwargs):
+        prefix = "shared" if "-D" in command else "static"
+        return SimpleNamespace(stdout="".join("0 %s %s_%s\n" % (letter, prefix, letter) for letter in letters))
+
+    with link.replaced(host_file=lambda name: name, subprocess=SimpleNamespace(run=nm)):
+        host = link.Host()
+    if set(host.helper) != {"static_" + letter for letter in "TDBRWVGSCiu"} or \
+            host.code != {prefix + letter for prefix in ("static_", "shared_") for letter in "TWi"}:
+        return failed("host types: wrong code or definition letters")
+    return passed("host types: code and global definitions in both kinds of library")
+
+
+def check_tracer_child(link):
+    """Only the first PID is needed to read a traced program's counters."""
+    reader = link.ProgressReader(SimpleNamespace(pid=21), [], True, [], None, 0)
+    for children, expected in (("", None), ("22 23", 22), ("22 bad", 22), ("bad 23", None)):
+        with patch("builtins.open", mock_open(read_data=children)):
+            if reader.image_pid() != expected:
+                return failed("tracer child: %r" % children)
+    return passed("tracer child: no child, multiple children and malformed PID lists")
+
+
+def check_run_addresses(link):
+    """Check both distance limits, equal-address exports and the executable range of a possible caller."""
+    with link.replaced(text_symbols=lambda image: [(10, "port_link_stub"), (20, "caller")],
+                       demangle_all=lambda names: {}, exec_ranges=lambda image: [(10, 30)]):
+        names = link.RunNames("test")
+    report = SimpleNamespace(names=names, where=names.where)
+    frames = list(link.Report.code_on_stack(report, [10, 20, 21, 30, 31]))
+    if frames != [names.where(20), names.where(29)]:
+        return failed("run addresses: possible callers %s" % frames)
+    for address, inside in ((9, False), (10, True), (20 + 0xfffff, True), (20 + 0x100000, False)):
+        if names.in_code(address) != inside or ("outside" in names.where(address)) == inside:
+            return failed("run addresses: %d is %s" % (address, names.where(address)))
+    maps = [(0, 0x20000, "r-xp", 0, "/example.so")]
+    exports = SimpleNamespace(stdout="1 T first\n1 T last\n")
+    with patch("subprocess.run", return_value=exports), link.replaced(_DYNAMIC_SYMBOLS={}):
+        places = [link.host_place(maps, a) for a in (0, 1, 0x10000, 0x10001)]
+        names.maps = maps
+        if names.host_frames([11, 5]):
+            return failed("run addresses: a stand-in did not end the library frames")
+    if "exported" in places[0] + places[3] or "last+0x0)" not in places[1] or "last+0xffff)" not in places[2]:
+        return failed("run addresses: %s" % places)
+    return passed("run addresses: symbol distances, tied exports and return addresses at segment boundaries")
+
+
+def check_thread_readings(link):
+    """Check missing registers, the two thread entry points and the startup signal mask."""
+    def row(tid, call):
+        return tid, tid == 1, call, None, None, b""
+
+    first = [row(1, None), row(2, 3), row(3, None), row(4, None)]
+    second = [row(1, 0), row(2, 4), row(4, None), row(5, 3)]
+    with patch("os.kill"), link.replaced(stand_still=lambda pid: None, thread_snapshot=lambda pid: second):
+        found = link.stop_and_snapshot(os.getpid(), first)
+    if found != [second[0], *first[1:]]:
+        return failed("thread readings: %s" % found)
+    if link.thread_snapshot(-1) or link.thread_census(-1)["threads"]:
+        return failed("thread readings: threads found without a process")
+    table = {"a": [(link.THREAD_ENTRY, "W", 0), (link.THREAD_WRAP, "T", 0)]}
+    if link.thread_wrap_on(table) or not link.thread_library_on(table):
+        return failed("thread readings: wrong strong definitions")
+    flags = link.THREAD_OPENED | link.THREAD_BLOCKED | (link.THREAD_BLOCKED << 2)
+    thread = dict(name="worker", what=flags, blocked=[])
+    census = dict(pid=1, taken=1, threads={2: thread})
+    for words in (link.census_thread_words(census, 2), link.census_summary(census)):
+        if "blocking a bad address, an illegal instruction" not in words:
+            return failed("thread readings: %s" % words)
+    return passed("thread readings: missing registers, strong definitions and signals blocked at the start")
+
+
+def check_drive_paths(link, out):
+    """A nested drive takes precedence. A missing root gives no drives and a fresh run clears old files."""
+    root = fresh(out / "drive-paths")
+    nested = root / "a" / "inner"
+    nested.mkdir(parents=True)
+    (nested / "file").write_bytes(b"abc")
+    trace = root / "trace"
+    trace.write_text('1 openat(AT_FDCWD, "%s", O_RDONLY) = 3\n' % (nested / "file"))
+    with link.replaced(drive_folders=lambda path: {"a": str(root / "a"), "b": str(nested)}):
+        rows, other = link.traced_files(trace, root)
+    if other or rows != [("b", "file", 1, 0, 0, "", 3, "file")]:
+        return failed("drive paths: %s, %s" % (rows, other))
+    link.fresh_folder(root)
+    if list(root.iterdir()) or link.drive_summary(nested) or link.run_made_folders(nested, set()):
+        return failed("drive paths: stale drive folders")
+    shutil.rmtree(root)
+    return passed("drive paths: longest match, fresh run and unreadable root")
+
+
+def check_call_plans(link):
+    """A local definition suppresses a runtime call. Only callers of the sound function get the counter."""
+    game = [{"object": "one"}, {"object": "two"}]
+    port = [{"object": "port", "file": "port.c"}]
+    tables = {"one": [("work", "U", 0), ("copy", "w", 0), ("own", "U", 0)],
+              "two": [("copy", "U", 0), ("own", "t", 0)],
+              "port": [("work", "T", 0), ("port_game_copy", "T", 0), ("copy", "U", 0)]}
+    host = SimpleNamespace(code={"own"}, helper={}, runtime={})
+    rows, renamed = link.game_runtime_plan(tables, game, port, host)
+    if rows != [["copy", "runtime", ["one", "two"], ["port"], "port.c", ""]] or \
+            renamed != {obj: {"copy": "port_game_copy"} for obj in ("one", "two")}:
+        return failed("call plans: %s, %s" % (rows, renamed))
+    _, counted, name = link.work_call_plan(tables, game, {}, "work")
+    if name != "work" or counted != {"one": {"work": link.WORK_ENTRY}}:
+        return failed("call plans: %s, %s" % (name, counted))
+    return passed("call plans: runtime and sound calls, with weak references and local definitions")

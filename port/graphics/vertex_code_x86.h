@@ -1,5 +1,7 @@
-/* port/graphics/vertex_code_x86.h: 32-bit x86 instructions for a vertex program's plan in rows. Included by
-   graphics_program_code.c, as vertex_code_arm64.h is for ARM64.
+/* port/graphics/vertex_code_x86.h turns a vertex program's plan in rows into 32-bit x86 instructions.
+   Start at port_row_code_write at the end of this file. It writes the loop over groups of vertices.
+   Follow port_rc_step to see how it writes the instructions for one step of the plan.
+   graphics_program_code.c includes this file on x86 and vertex_code_arm64.h on ARM64.
 
    The code is straight-line code for one group of four vertices, run for each group of the block in turn (ebx: the
    group's rows; esi: the groups left). Each product and sum takes its operands in the loops' order
@@ -244,10 +246,13 @@ static unsigned port_rc_dot(struct port_row_writer *c)
 	return 1;
 }
 
-/* the calls the code makes, a group at a time (cdecl; the code keeps
-   nothing in a register over them but the two it saved for itself, and
-   the stack's alignment is not kept for them: each host function of the
-   port aligns its own, -mstackrealign) */
+/* Runs the scalar operation on each of four vertices and puts the results
+   back in the group's scratch rows.
+
+   The generated code calls these helpers with the C calling convention
+   (cdecl). Only ebx and esi need to keep their values across a call.
+   The generated code does not keep the stack aligned for calls.
+   Each host function aligns its own stack with -mstackrealign. */
 static void port_row_code_scalar(__m128 *group, int scalar_op)
 {
 	float parts[4][4], lane[4], result[4][4];
@@ -310,8 +315,9 @@ static void port_rc_call(struct port_row_writer *c, void (*to)(__m128 *group, in
 	port_rc_byte(c, 8);
 }
 
-/* HALO2_PORT_VERTEX_INDEXED=0: a constant that a step reads through the address register comes by a call of
-   port_row_code_indexed for each group, not by instructions written in line (port_rc_indexed) */
+/* Returns 1 if port_rc_indexed may write instructions to read a constant through the address register.
+   HALO2_PORT_VERTEX_INDEXED=0 makes it return 0. The generated code then calls port_row_code_indexed
+   once per group. */
 static int port_rc_indexed_inline(void)
 {
 	static int on = -1;
@@ -323,10 +329,12 @@ static int port_rc_indexed_inline(void)
 	return on;
 }
 
-/* the address register's whole numbers, made where the step that writes it stores its floats (register 0 holds them), so
-   that an inline read of a constant through it need not do so. Each lane is cut toward 0, made a float again, and 1 taken where
-   that float is above the lane's own (the compare gives all ones there, which is -1 as a whole number, and zeros for a
-   NaN). Registers 0 to 2 are used */
+/* Writes instructions to round each address down to an integer and save it in PORT_ROW_WHOLE.
+   The step that writes the address register does this once so inline reads can reuse the integers.
+   Register 0 holds the original floats. The code uses registers 0 to 2.
+
+   Each lane converts to an integer toward zero and back to a float. If that float exceeds the original,
+   the comparison gives all ones, which adds -1 to the integer. For a NaN the comparison gives zero. */
 static void port_rc_whole(struct port_row_writer *c)
 {
 	port_rc_byte(c, 0xf3);                  /* cvttps2dq xmm1, xmm0 */
@@ -590,20 +598,22 @@ static void port_rc_step(struct port_row_writer *c)
 		}
 }
 
-/* a look at what a vertex's result takes from the group
-   (port_row_code_run). The host's minimum with a NaN on either
-   side sets the processor's flag for an operation with no answer: two
-   parts at a time, each two in a register of their own, so no look waits
-   for another */
+/* Writes instructions to check the output parts a vertex uses for NaNs.
+   A minimum with a NaN in either operand sets the processor's invalid-operation
+   flag. port_row_code_run checks that flag to decide whether to rerun the block
+   in the loops. Each pair of parts uses a separate register so the checks can
+   run independently. */
 static void port_rc_look(struct port_row_writer *c)
 {
-	static unsigned char const results[11] = { 0, 3, 4, 9, 10, 11, 12, 7, 8, 5, 6 };
+	/* Match port_row_results in graphics_program_rows.c, followed by the two single parts. */
+	static unsigned char const results[] = { 0, 3, 4, 9, 10, 11, 12, 7, 8, PORT_OUTPUT_FOG, PORT_OUTPUT_POINT_SIZE };
+	enum { RESULTS = sizeof(results) / sizeof(results[0]), WHOLE = RESULTS - 2 };
 	int k, i, n = 0;
-	for (k = 0; k < 11; k++)
+	for (k = 0; k < RESULTS; k++)
 	{
 		if (results[k] && !(port_row_shape.outputs & (1u << results[k])))
 			continue;
-		for (i = 0; i < (k < 9 ? 4 : 1); i++, n++)
+		for (i = 0; i < (k < WHOLE ? 4 : 1); i++, n++)
 			port_rc_row(c, n & 1 ? PORT_RC_MIN : PORT_RC_LOAD, (unsigned)(n >> 1) & 7,
 				PORT_ROW_OUTPUT + 4 * results[k] + i);
 	}

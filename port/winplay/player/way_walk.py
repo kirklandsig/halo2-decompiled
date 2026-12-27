@@ -20,6 +20,7 @@ from winplay.player.way_files import way_name
 
 WAY_OVER = 1.0                  # a unit up to this much over a place stands on a thing that lies there, and is at the place
 WAY_ON = 0.45                   # how near a leg (flat) the unit counts as past its first place
+WAY_ON_FRACTION = 0.15          # the unit must be past this fraction of the leg to count as past its start
 WAY_FLUNG = 8.0                 # this far from the next place and the one before it has been pushed off the way
 WAY_REACH = 6.0                 # with no place of the way this near at its height it has dropped off it,
 STUCK_UNDER = 3                 # when so many reads in a row find it below
@@ -66,11 +67,24 @@ def stride_words(s):
         ", with a jump" if s.jump else ""
 
 
+def nearby_places(u, places):
+    """Return (horizontal distance, index) pairs for places the unit at U can rejoin."""
+    near = []
+    for j, q in enumerate(places):
+        if abs(u[2] - q[2]) <= WAY_HIGH:
+            away = flat(u, q)
+            if away <= WAY_JOIN:
+                near.append((away, j))
+    return near
+
+
 class WayWalk:
     """The pushes along the kept way."""
 
     def follow_way(self, view, pad, now, second, r):
-        """One push along the way, or a wait on it. An ambush timeout ends the way but returns True."""
+        """Follow the way for one turn. Return True when the caller should do nothing more this turn.
+        Return False when the way ends and the caller can try another action.
+        An ambush timeout ends the way but returns True."""
         if self.ambush_step(view, pad, now, second, r) or self.press_step(view, pad, now, second, r):
             return True
         k, u = self.kept, r["unit centre"]
@@ -165,7 +179,7 @@ class WayWalk:
         """Whether the unit at U is on the leg from place A to place B, and past A."""
         dx, dy = b[0] - a[0], b[1] - a[1]
         n = dx * dx + dy * dy
-        if n <= 0.0 or not 0.15 < ((u[0] - a[0]) * dx + (u[1] - a[1]) * dy) / n <= 1.0:
+        if n <= 0.0 or not WAY_ON_FRACTION < ((u[0] - a[0]) * dx + (u[1] - a[1]) * dy) / n <= 1.0:
             return False
         return off_leg(u, a, b) <= WAY_ON and min(a[2], b[2]) - WAY_HIGH <= u[2] <= max(a[2], b[2]) + WAY_HIGH
 
@@ -199,12 +213,13 @@ class WayWalk:
     # ---- off the way
 
     def pushed_off(self, k, u, second, r):
-        """A unit far from both ends of its leg: the way is joined where it is near, or ends."""
+        """Try to rejoin the way when the unit is far from both ends of its leg.
+        Return True if the unit cannot rejoin and the way ends. Return False if it rejoins or stays on its leg."""
         places, at = k["places"], k["at"]
         if self.planner is None or not at or self.retreat is not None or flat(places[at - 1], places[at]) > LEVEL_TRACK_GAP or \
                 min(flat(u, places[at]), flat(u, places[at - 1])) <= WAY_FLUNG:
             return False
-        near = [(flat(u, q), j) for j, q in enumerate(places) if abs(u[2] - q[2]) <= WAY_HIGH and flat(u, q) <= WAY_JOIN]
+        near = nearby_places(u, places)
         if not near:
             self.keep_rest(k)
             self.end_way("pushed off it, %.1f from place %d" % (flat(u, places[at]), at + 1), second, r)
@@ -223,7 +238,7 @@ class WayWalk:
             flat(u, goal) <= WAY_AT or not moved_on and k["fails"] >= WAY_FAILS)
         if not fallen and not beside:
             return
-        near = [(flat(u, q), j) for j, q in enumerate(places) if abs(u[2] - q[2]) <= WAY_HIGH and flat(u, q) <= WAY_JOIN]
+        near = nearby_places(u, places)
         ahead, back = [n for n in near if n[1] > at], [n for n in near if n[1] < at]
         again = fallen and k.get("falls", 0) < WAY_FALLS
         if ahead and not (back and again and min(ahead)[0] > max(WAY_AHEAD, min(back)[0])):
@@ -426,7 +441,7 @@ class WayWalk:
 
     def legs_on(self, k, r, second, reads, most):
         """Return extra legs for this push as (degrees left of the view, reads) pairs.
-        Stop at a rest or before a marked jump, shut door or height change greater than RUN_LEVEL.
+        Stop at a rest or before a crouched jump, a leap, a shut door or a height change greater than RUN_LEVEL.
         A run can combine legs even on a planned stretch. Ordinary walks can do so only off that stretch when calm.
         MOST limits the total reads of a dash. With None, use RUN_READS."""
         places, last, yaw = k["places"], k["at"], angles(r["direction"])[1]

@@ -25,7 +25,7 @@ class Planner:
 
     def __init__(self, folder, volumes, kept=GRIDS):
         self.volumes, self.last, self.answers = volumes, 0, {}
-        self.kept, self.before, self.laying = kept, set(), None
+        self.kept, self.requested_ahead, self.laying = kept, set(), None
         self.command = [sys.executable, os.path.join(HERE, "serve.py"), "--data", folder, "--volumes", str(volumes),
                         "--grids", kept or ""]
         self.process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
@@ -50,12 +50,13 @@ class Planner:
 
     def ahead(self, structures):
         """Build grids for upcoming structures in one low-priority process. A large grid can take a minute.
-        If memory is short or that process is busy, leave the request for a later call."""
-        wanted = [st for st in structures if st not in self.before]
+        If memory is short or that process is busy, leave the request for a later call.
+        Once requested, a structure stays in requested_ahead even if its process fails."""
+        wanted = [st for st in structures if st not in self.requested_ahead]
         if not self.kept or not wanted or self.laying is not None and self.laying.poll() is None or \
                 memory_free() < AHEAD_FREE:
             return
-        self.before.update(wanted)
+        self.requested_ahead.update(wanted)
         self.laying = subprocess.Popen(self.command + ["--run", str(os.getpid()), "--lay", ",".join(map(str, wanted))],
                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
 

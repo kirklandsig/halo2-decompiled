@@ -1,6 +1,10 @@
-/* port/graphics/vulkan/textures.h: the textures' images. One is made from the game's memory when a draw first reads the
-   texture, and found again at the next draw. The game writes its textures without saying so: an image keeps a copy of the
-   bytes it was made from, and is filled again when the memory has others (docs/vulkan.md, "Textures").
+/* port/graphics/vulkan/textures.h supplies texture images to each stage of a draw.
+   Start at port_vk_texture_of. It tries a render target or a copy on the card first.
+   Otherwise it makes an image from game memory on the first read and looks it up on later draws.
+   The game can change a texture without notice. The port keeps a copy of the source bytes
+   and refills the image when they change (docs/vulkan.md, "Textures").
+   The port_vk_back_kind functions count copies from render targets back to game memory
+   and group them by reason for the diagnostic notes.
    Part of graphics_vulkan.c. */
 
 /* Returns the number of layers a texture needs. A flat texture takes one, a cube map six in the software
@@ -80,18 +84,10 @@ static int port_vk_texture_image(struct port_vulkan_texture *texture, struct por
 	return 0;
 }
 
-/* the image and its view, with nothing in it yet; 0 when the card does not take
-   it (the caller destroys what was made). texel_bytes and divisors: as port_vk_texture_told has them */
-static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s,
-	DWORD texel_bytes, float const divisors[4])
+/* Bind the image to a block or its own allocation and count the bytes only after a successful bind. */
+static inline __attribute__((always_inline)) int port_vk_texture_bind(struct port_vulkan_texture *texture)
 {
-	uint32_t const format = texel_bytes == 4 ? VK_FORMAT_R8G8B8A8_UNORM : texel_bytes == PORT_VK_FOURS ?
-		VK_FORMAT_R32G32B32A32_SINT : VK_FORMAT_R32G32B32A32_SFLOAT;
-	VkImageViewCreateInfo view_info;
 	VkMemoryRequirements requirements;
-	port_vk_texture_told(texture, s, texel_bytes, divisors);
-	if (!port_vk_texture_image(texture, s, format))
-		return 0;
 	vkGetImageMemoryRequirements(port_vk_device, texture->image, &requirements);
 	if (!port_vk_block_take(texture, &requirements) &&
 		(texture->block || !port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &texture->memory) ||
@@ -99,16 +95,40 @@ static int port_vk_texture_create(struct port_vulkan_texture *texture, struct po
 		return 0;
 	texture->bytes = (size_t)requirements.size;
 	port_vk_texture_held(texture);
+	return 1;
+}
+
+/* Create a view of all levels and layers in the form the shader reads. */
+static inline __attribute__((always_inline)) int port_vk_texture_view(struct port_vulkan_texture *texture,
+	uint32_t format)
+{
+	VkImageViewCreateInfo view_info;
 	memset(&view_info, 0, sizeof(view_info));
 	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 	view_info.image = texture->image;
-	view_info.viewType = !s->cube && !s->volume ? VK_IMAGE_VIEW_TYPE_2D : !port_vk_light ? VK_IMAGE_VIEW_TYPE_2D_ARRAY :
-		s->volume ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_CUBE;
+	if (!texture->cube && !texture->volume)
+		view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	else if (!port_vk_light)
+		view_info.viewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+	else
+		view_info.viewType = texture->volume ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_CUBE;
 	view_info.format = format;
 	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	view_info.subresourceRange.levelCount = texture->levels;
 	view_info.subresourceRange.layerCount = texture->layers;
 	return port_vk_create_view(&view_info, &texture->view) == VK_SUCCESS;
+}
+
+/* the image and its view, with nothing in it yet; 0 when the card does not take
+   it (the caller destroys what was made). texel_bytes and divisors: as port_vk_texture_told has them */
+static int port_vk_texture_create(struct port_vulkan_texture *texture, struct port_sampler const *s,
+	DWORD texel_bytes, float const divisors[4])
+{
+	uint32_t const format = texel_bytes == 4 ? VK_FORMAT_R8G8B8A8_UNORM : texel_bytes == PORT_VK_FOURS ?
+		VK_FORMAT_R32G32B32A32_SINT : VK_FORMAT_R32G32B32A32_SFLOAT;
+	port_vk_texture_told(texture, s, texel_bytes, divisors);
+	return port_vk_texture_image(texture, s, format) && port_vk_texture_bind(texture) &&
+		port_vk_texture_view(texture, format);
 }
 
 /* a texture image to the layout the next command needs, in the commands that
@@ -156,12 +176,38 @@ static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_
 	texture->layout = layout;
 }
 
-/* The bytes a texture's image is made from: level 0 of each face, then each later level of each face,
-   then the palette. runs: how many runs of bytes a level has in the memory, one for each face, and one
-   for all the slices of a volume. Counted: how many bytes. Compared with kept: 1 at the first
-   difference, else 0. Copied into kept: how many bytes */
+/* span includes the gaps between faces and levels in game memory. need counts only the
+   decoded bytes in staging. Each face has a run of source bytes per level. For a volume
+   faces counts the slices of level zero, and each level has one run for all its slices. */
+struct port_vk_texture_upload
+{
+	DWORD faces, levels, runs;
+	size_t span, need;
+	DWORD texel_bytes;
+	float divisors[4];
+};
+
 enum { PORT_VK_SPANS_COUNT, PORT_VK_SPANS_COMPARE, PORT_VK_SPANS_COPY };
-/* Counts the texture's bytes, compares them with the kept copy or copies them into it, including any palette. */
+enum { PORT_VK_PALETTE_BYTES = 256 * sizeof(DWORD) };
+
+/* Process one range and advance the offset in the packed copy. Return 1 at the first difference. */
+static inline __attribute__((always_inline)) int port_vk_texture_range(int op, unsigned char *kept, size_t *at,
+	void const *from, size_t size)
+{
+	if (op == PORT_VK_SPANS_COMPARE)
+	{
+		port_vk_memory_compares[PORT_COMPARED_TEXTURE_BYTES] += size;
+		if (memcmp(kept + *at, from, size))
+			return 1;
+	}
+	else if (op == PORT_VK_SPANS_COPY)
+		memcpy(kept + *at, from, size);
+	*at += size;
+	return 0;
+}
+
+/* Visit all faces of each level, then the palette. Return the byte count for count and copy,
+   or 1 for a difference and 0 for a match when comparing. */
 static size_t port_vk_texture_spans(struct port_sampler const *s, DWORD levels, DWORD runs, unsigned char *kept,
 	int op)
 {
@@ -172,24 +218,11 @@ static size_t port_vk_texture_spans(struct port_sampler const *s, DWORD levels, 
 		{
 			unsigned char const *from = s->bits + (size_t)face * s->face_bytes + (level ? s->mips[level].offset : 0);
 			size_t size = level ? s->mips[level].size : s->size;
-			if (op == PORT_VK_SPANS_COMPARE)
-				port_vk_memory_compares[PORT_COMPARED_TEXTURE_BYTES] += size;
-			if (op == PORT_VK_SPANS_COMPARE && memcmp(kept + at, from, size))
+			if (port_vk_texture_range(op, kept, &at, from, size))
 				return 1;
-			if (op == PORT_VK_SPANS_COPY)
-				memcpy(kept + at, from, size);
-			at += size;
 		}
-	if (s->palette)
-	{
-		if (op == PORT_VK_SPANS_COMPARE)
-			port_vk_memory_compares[PORT_COMPARED_TEXTURE_BYTES] += 256 * sizeof(DWORD);
-		if (op == PORT_VK_SPANS_COMPARE && memcmp(kept + at, s->palette, 256 * sizeof(DWORD)))
-			return 1;
-		if (op == PORT_VK_SPANS_COPY)
-			memcpy(kept + at, s->palette, 256 * sizeof(DWORD));
-		at += 256 * sizeof(DWORD);
-	}
+	if (s->palette && port_vk_texture_range(op, kept, &at, s->palette, PORT_VK_PALETTE_BYTES))
+		return 1;
 	return op == PORT_VK_SPANS_COMPARE ? 0 : at;
 }
 
@@ -200,26 +233,17 @@ static void port_vk_texture_compared(struct port_vulkan_texture *texture)
 	texture->compared_epoch = port_memory_epoch;
 	port_vk_pages_compared(texture->kept_low, (size_t)(texture->kept_high - texture->kept_low));
 	if (texture->palette)
-		port_vk_pages_compared(texture->palette, 256 * sizeof(DWORD));
+		port_vk_pages_compared(texture->palette, PORT_VK_PALETTE_BYTES);
 }
 
 /* a texture just filled keeps a copy of its bytes for the next draw's compare; with no room for one
    it is filled again at its next draw */
-static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct port_sampler const *s, DWORD levels,
-	DWORD runs)
+static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct port_sampler const *s,
+	struct port_vk_texture_upload const *upload)
 {
-	size_t total = port_vk_texture_spans(s, levels, runs, NULL, PORT_VK_SPANS_COUNT);
-	/* just past the last face or slice in the memory, apart from the palette */
-	size_t end = s->size + (size_t)(runs ? runs - 1 : 0) * s->face_bytes;
-	DWORD level;
-	for (level = 1; level < levels; level++)
-	{
-		size_t last = (size_t)(runs ? runs - 1 : 0) * s->face_bytes + s->mips[level].offset + s->mips[level].size;
-		if (last > end)
-			end = last;
-	}
+	size_t total = port_vk_texture_spans(s, upload->levels, upload->runs, NULL, PORT_VK_SPANS_COUNT);
 	texture->kept_low = s->bits;
-	texture->kept_high = s->bits + end;
+	texture->kept_high = s->bits + upload->span;
 	if (!texture->kept || texture->kept_size != total)
 	{
 		free(texture->kept);
@@ -227,7 +251,7 @@ static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct por
 		texture->kept_size = texture->kept ? total : 0;
 	}
 	if (texture->kept)
-		port_vk_texture_spans(s, levels, runs, texture->kept, PORT_VK_SPANS_COPY);
+		port_vk_texture_spans(s, upload->levels, upload->runs, texture->kept, PORT_VK_SPANS_COPY);
 	port_vk_texture_compared(texture);
 }
 
@@ -256,17 +280,24 @@ static unsigned long port_vk_back_kinds_other;
 
 static void port_vk_back_kind_add(struct port_vk_back_kind *added);
 
+/* Start a copy report with the reason and the target whose pixels went back to memory. */
+static inline __attribute__((always_inline)) void port_vk_back_kind_init(struct port_vk_back_kind *kind,
+	struct port_vulkan_image const *image, int what)
+{
+	memset(kind, 0, sizeof(*kind));
+	kind->what = what;
+	kind->target_width = image->width;
+	kind->target_height = image->height;
+	kind->target_pitch = image->pitch;
+	kind->target_depth = image->depth;
+	kind->target_swizzled = image->swizzled;
+}
+
 static void port_vk_back_kind_count(int what, struct port_vulkan_image const *held, struct port_sampler const *s,
 	DWORD mask)
 {
 	struct port_vk_back_kind kind;
-	memset(&kind, 0, sizeof(kind));
-	kind.what = what;
-	kind.target_width = held->width;
-	kind.target_height = held->height;
-	kind.target_pitch = held->pitch;
-	kind.target_depth = held->depth;
-	kind.target_swizzled = held->swizzled;
+	port_vk_back_kind_init(&kind, held, what);
 	if (s)
 	{
 		kind.offset = s->physical - held->physical;
@@ -290,13 +321,7 @@ static void port_vk_back_kind_count(int what, struct port_vulkan_image const *he
 static void port_vk_back_kind_retired(struct port_vulkan_image const *image, struct port_target const *target)
 {
 	struct port_vk_back_kind kind;
-	memset(&kind, 0, sizeof(kind));
-	kind.what = PORT_DOWNLOAD_RETIRED;
-	kind.target_width = image->width;
-	kind.target_height = image->height;
-	kind.target_pitch = image->pitch;
-	kind.target_depth = image->depth;
-	kind.target_swizzled = image->swizzled;
+	port_vk_back_kind_init(&kind, image, PORT_DOWNLOAD_RETIRED);
 	kind.offset = target->physical - image->physical;
 	kind.width = target->width;
 	kind.height = target->height;
@@ -494,21 +519,21 @@ static int port_vk_texture_of_floats(struct port_vulkan_texture *texture, struct
 	return 1;
 }
 
-/* A texture's texels put into the staging, for the copies in regions. need: their bytes, more where the texture had to
-   be made again of four floats; offset: where they went. 0 when there is no room, or the texture is gone */
+/* Stage the texels at *offset and describe each copy in regions. A retry with four floats
+   increases upload->need. Return 0 if there is no room or the texture is gone. */
 static int port_vk_texture_staged(struct port_vulkan_texture *texture, struct port_sampler const *s, uint64_t draw,
-	DWORD faces, DWORD levels, size_t *need, size_t *offset, VkBufferImageCopy regions[PORT_SAMPLER_LEVELS])
+	struct port_vk_texture_upload *upload, size_t *offset, VkBufferImageCopy regions[PORT_SAMPLER_LEVELS])
 {
 	int rounded = port_vk_rounds(s);
 	for (;;)
 	{
 		/* with the staging's part used up, turn the ring */
-		if (port_vk_texture_staging_used + *need + 16 > PORT_VULKAN_STAGING_BYTES && !port_vk_ring_turn())
+		if (port_vk_texture_staging_used + upload->need + 16 > PORT_VULKAN_STAGING_BYTES && !port_vk_ring_turn())
 			return 0;
 		if (!port_vk_begin())
 			return 0;
 		*offset = PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + ((port_vk_texture_staging_used + 15) & ~(size_t)15);
-		if (port_vk_texture_to_staging(texture, s, faces, levels, *offset, regions))
+		if (port_vk_texture_to_staging(texture, s, upload->faces, upload->levels, *offset, regions))
 			return 1;
 		/* A channel is no whole number over its divisor, or scratch space ran out. The exact way
 		   takes floats for its format from here on */
@@ -521,33 +546,18 @@ static int port_vk_texture_staged(struct port_vulkan_texture *texture, struct po
 			rounded = 1;
 			texture->divisors[0] = texture->divisors[1] = texture->divisors[2] = texture->divisors[3] = 255.0f;
 		}
-		else if (!port_vk_texture_of_floats(texture, s, draw, need))
+		else if (!port_vk_texture_of_floats(texture, s, draw, &upload->need))
 			return 0;
 	}
 }
 
-/* a texture filled from the memory, and made first where there is none yet
-   (TEXTURE NULL); NULL when the backend cannot take it. need: the bytes of its
-   texels in the staging. draw: this draw's number, so that no texture it reads
-   goes for another of its stages. A failed fill may destroy TEXTURE */
-static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler const *s,
-	struct port_vulkan_texture *texture, size_t need, uint64_t draw, DWORD runs, DWORD faces, DWORD levels,
-	DWORD texel_bytes, float const divisors[4])
+/* Record the upload after any earlier reads and reserve its space in the staging ring. */
+static inline __attribute__((always_inline)) int port_vk_record_upload(struct port_vulkan_texture *texture,
+	uint64_t read, VkBufferImageCopy const *regions, size_t offset, size_t need)
 {
-	VkBufferImageCopy regions[PORT_SAMPLER_LEVELS];
-	uint64_t const read = texture ? texture->used_at : 0;
-	VkCommandBuffer commands;
-	size_t offset;
-	if (!texture)
-		texture = port_vk_texture_new(s, need, draw, texel_bytes, divisors);
-	if (!texture)
-		return NULL;
-	texture->used_at = draw;
-	if (!port_vk_texture_staged(texture, s, draw, faces, levels, &need, &offset, regions))
-		return NULL;
-	commands = port_vk_fill_commands(read);
+	VkCommandBuffer commands = port_vk_fill_commands(read);
 	if (!commands)
-		return NULL;
+		return 0;
 	port_vk_texture_layout(commands, texture, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	if (texture->texel_bytes == 4)
 		port_vk_byte_counts[2]++;
@@ -555,15 +565,58 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 		port_vk_four_counts[1]++;
 	port_time_count(PORT_COUNT_COPIES);
 	vkCmdCopyBufferToImage(commands, port_vk_texture_staging, texture->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		levels, regions);
+		texture->levels, regions);
 	port_vk_texture_layout(commands, texture, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 	port_vk_texture_staging_used = offset - PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + need;
+	return 1;
+}
+
+/* Create a missing texture, stage its texels and keep the source bytes after recording the upload.
+   Protect this draw's textures from eviction. A failed fill may destroy the texture. */
+static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler const *s,
+	struct port_vulkan_texture *texture, struct port_vk_texture_upload *upload, uint64_t draw)
+{
+	VkBufferImageCopy regions[PORT_SAMPLER_LEVELS];
+	uint64_t const read = texture ? texture->used_at : 0;
+	size_t offset;
+	if (!texture)
+		texture = port_vk_texture_new(s, upload->need, draw, upload->texel_bytes, upload->divisors);
+	if (!texture)
+		return NULL;
+	texture->used_at = draw;
+	if (!port_vk_texture_staged(texture, s, draw, upload, &offset, regions) ||
+		!port_vk_record_upload(texture, read, regions, offset, upload->need))
+		return NULL;
 	port_time_enter(PORT_TIME_COMPARE);
-	port_vk_texture_keep(texture, s, levels, runs);
+	port_vk_texture_keep(texture, s, upload);
 	port_time_leave();
 	texture->filled = 1;
 	port_vk_pixel_count[PORT_VKP_UPLOADS]++;
 	return texture;
+}
+
+/* Choose the texel encoding and measure both the source span and the staging space. */
+static inline __attribute__((always_inline)) void port_vk_measure_texture(struct port_sampler const *s,
+	struct port_vk_texture_upload *upload)
+{
+	DWORD level, texel_size;
+	upload->faces = port_vk_texture_layers(s);
+	upload->levels = s->mip_levels ? s->mip_levels : 1;
+	upload->runs = s->volume ? 1 : upload->faces;
+	upload->texel_bytes = port_vk_texture_divisors(s, upload->divisors);
+	texel_size = port_vk_texel_size(upload->texel_bytes);
+	upload->need = (size_t)s->width * s->height * texel_size * upload->faces;
+	upload->span = s->size;
+	for (level = 1; level < upload->levels; level++)
+	{
+		struct port_sampler_level const *mip = &s->mips[level];
+		size_t const end = (size_t)mip->offset + mip->size;
+		DWORD const layers = s->volume ? (mip->depth ? mip->depth : 1) : upload->faces;
+		upload->need += (size_t)mip->width * mip->height * texel_size * layers;
+		if (end > upload->span)
+			upload->span = end;
+	}
+	upload->span += (size_t)(upload->runs - 1) * s->face_bytes;
 }
 
 /* Returns the texture this stage of the draw reads, or NULL if the backend cannot supply it.
@@ -572,10 +625,7 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const *s, uint64_t draw,
 	DWORD drawing)
 {
-	DWORD faces = port_vk_texture_layers(s), levels = s->mip_levels ? s->mip_levels : 1, level;
-	DWORD runs = s->volume ? 1 : faces, texel_bytes;
-	size_t need, span;
-	float divisors[4] = {255.0f, 255.0f, 255.0f, 255.0f};
+	struct port_vk_texture_upload upload;
 	struct port_vulkan_texture *texture;
 	struct port_sampler raw;
 	int same;
@@ -597,30 +647,17 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	if (texture)
 		return texture;
 
-	/* need: the bytes of the texels in the staging, as the image takes them. span: the
-	   bytes from the first to the last of the texture's own in the memory, with the gaps
-	   between its levels and faces */
-	texel_bytes = port_vk_texture_divisors(s, divisors);
-	need = (size_t)s->width * s->height * port_vk_texel_size(texel_bytes) * faces;
-	span = s->size;
-	for (level = 1; level < levels; level++)
-	{
-		need += (size_t)s->mips[level].width * s->mips[level].height * port_vk_texel_size(texel_bytes) *
-			(s->volume ? (s->mips[level].depth ? s->mips[level].depth : 1) : faces);
-		if (s->mips[level].offset + s->mips[level].size > span)
-			span = s->mips[level].offset + s->mips[level].size;
-	}
-	span += (size_t)(runs - 1) * s->face_bytes;
-	if (need > PORT_VULKAN_STAGING_BYTES)
+	port_vk_measure_texture(s, &upload);
+	if (upload.need > PORT_VULKAN_STAGING_BYTES)
 		return NULL;
 	/* any other texture within a render target's memory: what the target's
 	   image holds, and what is carried there, comes to the memory first */
-	if (!port_vk_images_to_memory(s->physical, (DWORD)span, PORT_DOWNLOAD_TEXTURE, 0, s) ||
-		!port_vk_carry_access(s->physical, (DWORD)span))
+	if (!port_vk_images_to_memory(s->physical, (DWORD)upload.span, PORT_DOWNLOAD_TEXTURE, 0, s) ||
+		!port_vk_carry_access(s->physical, (DWORD)upload.span))
 		return NULL;
-	texture = port_vk_texture_find(s, levels, texel_bytes);
+	texture = port_vk_texture_find(s, upload.levels, upload.texel_bytes);
 	port_time_enter(PORT_TIME_COMPARE);
-	same = texture && texture->filled && port_vk_texture_unchanged(texture, s, levels, runs);
+	same = texture && texture->filled && port_vk_texture_unchanged(texture, s, upload.levels, upload.runs);
 	port_time_leave();
 	if (same)
 	{
@@ -628,9 +665,9 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 		return texture;
 	}
 	port_slow_count(texture ? PORT_SLOW_TEXTURES_AGAIN : PORT_SLOW_TEXTURES, 1);
-	port_slow_count(PORT_SLOW_TEXTURE_BYTES, (unsigned long)need);
+	port_slow_count(PORT_SLOW_TEXTURE_BYTES, (unsigned long)upload.need);
 	port_time_enter(PORT_TIME_TEXTURE);
-	texture = port_vk_texture_filled(s, texture, need, draw, runs, faces, levels, texel_bytes, divisors);
+	texture = port_vk_texture_filled(s, texture, &upload, draw);
 	port_time_leave();
 	return texture;
 }

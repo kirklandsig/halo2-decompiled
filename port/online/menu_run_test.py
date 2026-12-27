@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""port/online/menu_run_test.py: test the report's online service calls, and --windows-desktop without Wine or game data.
+"""port/online/menu_run_test.py: test the menu readers, reports and --windows-desktop without Wine or game data.
 A stand-in for Wine's explorer reads the desktop name, size and batch file
 from its command line. It starts a program that outlives the launcher.
 The runner must find that program and collect its output and exit status.
@@ -10,13 +10,16 @@ Needs Linux with /proc, Python 3 and a C compiler (clang or cc).
 The test keeps its scratch files in a temporary folder.
 """
 
+import io
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import types
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
@@ -25,6 +28,7 @@ sys.path.append(os.path.dirname(HERE))
 import link                                       # noqa: E402  (port/link.py)
 import menu_copies                                # noqa: E402
 import menu_report                                # noqa: E402
+import menu_screens                               # noqa: E402
 
 FAKE_WINE = r'''#!%s
 import os, re, subprocess, sys
@@ -36,8 +40,6 @@ image, out, err = re.search(r'^"([^"]*)" > "([^"]*)" 2> "([^"]*)"', text, re.M).
 status = re.search(r'> "([^"]*status\.txt)"', text).group(1)
 with open("seen.txt", "w") as f:
     f.write("%%s display %%s\n" %% (desktop, os.environ.get("DISPLAY")))
-if os.path.exists("no-start"):
-    sys.exit(3)
 if os.fork() == 0:
     with open(host(out), "w") as o, open(host(err), "w") as e:
         code = subprocess.call([host(image)], stdout=o, stderr=e)
@@ -65,8 +67,10 @@ def wait(poll, seconds=120.0):
 
 
 def a_copy_runs_on_its_own_desktop(link, d):
-    """Found by its image and its own drives' folder beside another copy with
-    the same image; its output followed, its status its own, no display."""
+    """Check that the runner can tell two copies of the same program apart.
+    It uses the executable and each copy's own drive folder to find the
+    process. Check the captured output, exit status and desktop settings,
+    including the absence of DISPLAY."""
     wine, image = os.path.join(d, "wine"), os.path.join(d, "image")
     with open(wine, "w") as f:
         f.write(FAKE_WINE % sys.executable)
@@ -139,12 +143,83 @@ def a_caller_gets_its_own_calls(link, d):
     assert got == ["often 18 (128+ in all) from one", "often 1 (128+ in all) from two", "seldom 9 from one", "seldom 1 from two"], got
 
 
+def windows_reports_the_callers(link, d):
+    """Use the load offset from the selected report and collapse adjacent duplicate callers."""
+    copy = types.SimpleNamespace(name="a", status=1, frames=0, windows=("test.exe", 0x1000))
+    names = types.SimpleNamespace(where=lambda at: {0x1010: "here", 0x1020: "one", 0x1030: "two"}[at])
+    limit = "port windows: the main thread at 0x00002010 (image base 0x00002000)"
+    crash = "port windows: crash: exception 0x00000001 at 0x00003010 (image base 0x00003000)"
+    callers = "  callers found on its stack (a stale one may be among them): "
+    copy.lines = [(1, limit + "; stack: 0x00002021 0x00002021 0x00002031")]
+    assert menu_report.summarise_windows(copy, names, 1)[1:] == [
+        "  the main thread at the time limit: here", callers + "one <- two"]
+    copy.lines.append((2, crash + "; stack: 0x00003031"))
+    assert menu_report.summarise_windows(copy, names, 1)[1:] == ["  exception 0x00000001 at here", callers + "two"]
+    copy.lines = [(2, crash)]
+    assert menu_report.summarise_windows(copy, names, 1)[1:] == ["  exception 0x00000001 at here"]
+
+
+def plan_notes_follow_the_heading(link, d):
+    """A plan always has its heading, even with no presses or waits."""
+    planner = types.SimpleNamespace(steps=[], index=0, stopped=None, notes=[(0, "screens: none")],
+                                    list_views=[], guest_outcomes=[], account_views=[], end_views=[], profile_taken=None)
+    copy = types.SimpleNamespace(planner=planner)
+    heading = "  plan: 0 of 0 steps done; presses and waits: "
+    assert menu_report.summarise_plan(copy) == [heading + "0"]
+    planner.notes.append((1.2, "press A"))
+    assert menu_report.summarise_plan(copy) == [heading + "1", "        1.2 s  press A"]
+
+
+def names_and_counts_in_lists(link, d):
+    """Account names end at zero or the field boundary. A longer pool gets a note."""
+    for tag, expected in [(b"\0next", ""), (b"A\xff\0B", "A\ufffd"), (b"0123456789abcdefX", "0123456789abcdef")]:
+        assert menu_screens.read_gamertag(b"----" + tag, 4) == expected
+    view = dict(items=[dict(name="item", index=None)], focus=0, data=1)
+    for reader in (menu_screens.ProfileList, menu_screens.PauseList):
+        assert reader.describe(view) == "1 item [focus]"
+        assert reader.describe(dict(view, data=2)) == "1 item [focus]; 2 in the list's pool"
+
+
+def session_changes_are_logged_once(link, d):
+    """Read a made-up session at the lowest accepted address and check the order of all three kinds of change."""
+    symbols = [(0, "D", menu_screens.SESSION_MANAGER), (256, "D", menu_screens.SLOTS)]
+    with mock.patch.object(menu_screens, "image_symbols", return_value=(symbols, 0)):
+        session = menu_screens.Session("test")
+    copy = types.SimpleNamespace(name="a", folder=d, memory=lambda: (0, 0), lead_log=[], state_log=[], house_log=[])
+    address = 0x10000
+    data = bytearray(address + menu_screens.SESSION_LIVE + 4)
+    data[0] = 1
+    data[menu_screens.SESSION_STATE] = 1
+    struct.pack_into("<I", data, menu_screens.SESSION_OBJECT, address)
+    data[address + menu_screens.SESSION_MEMBERS] = 1
+    data[address + menu_screens.SESSION_PLAYERS] = 2
+
+    def open_copy(path, *args, **kwargs):
+        return io.BytesIO(data) if path == "/proc/0/mem" else open(path, *args, **kwargs)
+
+    history = {}
+    with mock.patch.object(menu_screens, "open", open_copy, create=True):
+        for t, state in enumerate((3, 8, 9, 2)):
+            data[address + menu_screens.SESSION_LIVE] = state
+            session.look(copy, t, history)
+            session.log_session_details(copy, t)
+    with open(os.path.join(d, "session.txt")) as log:
+        assert log.read().splitlines() == [
+            "     0.0 leads the session",
+            "     0.0 1 pre-game (the lobby)",
+            "     0.0 1 machine, 2 players, game type 0; this machine's own players: 0",
+            "     2.0 does not lead the session",
+            "     2.0 no session; this machine's own players: 0"]
+
+
 def main():
     link.child_subreaper(True)      # (so the test adopts the program and can read its memory)
     failed = 0
     with tempfile.TemporaryDirectory() as d:
         for check in (a_copy_runs_on_its_own_desktop, a_program_that_never_starts_ends_the_copy,
-                      the_option_is_refused_where_it_means_nothing, a_caller_gets_its_own_calls):
+                      the_option_is_refused_where_it_means_nothing, a_caller_gets_its_own_calls,
+                      windows_reports_the_callers, plan_notes_follow_the_heading, names_and_counts_in_lists,
+                      session_changes_are_logged_once):
             try:
                 check(link, d)
                 print("ok      " + check.__name__)

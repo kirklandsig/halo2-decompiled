@@ -19,7 +19,8 @@ static void port_sort_swap(char *a, char *b, size_t size)
 	}
 }
 
-/* The first maximum wins a tie and moves to the end. */
+/* Sort the part by repeatedly moving its largest remaining entry
+   to the end of the unsorted range. The first maximum wins a tie. */
 static void port_sort_selection(struct port_sort_part part, size_t size, port_compare compare)
 {
 	char *maximum, *entry;

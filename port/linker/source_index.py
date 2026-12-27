@@ -1,4 +1,7 @@
-"""What the text of the game's source and the port's headers defines and declares, by name."""
+"""Index definitions and declarations by name in the game's source and the port's headers.
+
+Start with SourceIndex.scan to see which files it reads and when it reuses saved results.
+SourceIndex.scan_file finds definitions and declarations in one file from its text alone."""
 
 import bisect
 import collections
@@ -103,7 +106,8 @@ class SourceIndex:
         self.cond_ranges = {}                           # file -> [(first, last line, branch)]
         self.includes = {}                              # file -> the names its #include "..." lines give
         self.kept_files = 0                             # how many files scan took from the record
-        self._found = {}                                # file -> the files those names find (included_by)
+        self._found = {}                                # file -> the files those names find (direct_includes)
+        self._inc = {}                                  # source -> all its transitive includes
         self._there = {}                                # a file's path -> whether there is one
 
     def scan(self, record=None, reuse=False):
@@ -156,7 +160,7 @@ class SourceIndex:
             os._exit(status)
 
     @staticmethod
-    def record_counts(record):
+    def record_matches_scanner(record):
         """Whether the record starts with the hash of source_index.py as it is now."""
         try:
             with open(record) as f:
@@ -250,17 +254,17 @@ class SourceIndex:
                     best = (lo, val)
         return best[1] if best else None
 
-    def includes_of(self, rel, seen=None):
+    def transitive_includes(self, rel, seen=None):
         """The files a file includes by quoted name, directly or through others."""
         if seen is None:
             seen = set()
-        for cand in self.included_by(rel):
+        for cand in self.direct_includes(rel):
             if cand not in seen:
                 seen.add(cand)
-                self.includes_of(cand, seen)
+                self.transitive_includes(cand, seen)
         return seen
 
-    def included_by(self, rel):
+    def direct_includes(self, rel):
         """The files a file's own #include "..." lines find, beside it or in include/, looked for once."""
         if rel not in self._found:
             if rel not in self.includes:         # a file scan does not read
@@ -282,27 +286,26 @@ class SourceIndex:
     def visible_decl(self, name, src, is_def):
         """Return (file, line) for a global visible from src. If is_def, prefer its definition in src.
         Otherwise look for a declaration in src, then its headers. Return (src, 0) if none is found."""
-        if not hasattr(self, "_inc"):
-            self._inc = {}
-        if src not in self._inc:
-            self._inc[src] = self.includes_of(src)
-        cands = self.var_decls.get(name, [])
-        own = [c for c in cands if c[0] == src]
         if is_def:
-            own = [d for d in self.defs.get(name, []) if d.file == src] or own
-            if own:
-                o = own[0]
-                return (o.file, o.line) if isinstance(o, Def) else (o[0], o[1])
-        if own:
-            return own[0][0], own[0][1]
-        hdr = [c for c in cands if c[0] in self._inc[src]]
-        if hdr:
-            return hdr[0][0], hdr[0][1]
+            for definition in self.defs.get(name, ()):
+                if definition.file == src:
+                    return src, definition.line
+        declarations = self.var_decls.get(name, ())
+        for file, line, _ in declarations:
+            if file == src:
+                return file, line
+        if src not in self._inc:
+            self._inc[src] = self.transitive_includes(src)
+        for file, line, _ in declarations:
+            if file in self._inc[src]:
+                return file, line
         return src, 0
 
     def is_game_name(self, name):
-        """Recognise a game name by a definition outside src/stubs/, a retail address suffix,
-        or a declaration outside port/ and src/stubs/ other than a function prototype."""
+        """Return True if the index recognizes name as a game name.
+        A retail address suffix qualifies. So does a definition outside src/stubs/ if it
+        defines a variable or the function's full name matches name.
+        A declaration outside port/ and src/stubs/ also qualifies unless it is a function prototype."""
         if any(not d.file.startswith("src/stubs/") and (d.kind != "function" or d.type == name)
                for d in self.defs.get(name, ())) or ADDR_NAME_RE.search(name):
             return True
@@ -474,37 +477,32 @@ class SourceIndex:
             if not m:
                 return
             spec = head[:m.start()].rstrip(" *&")
-            raw = [first] + parts[1:]
             decls = [head[len(spec):]] + [re.sub(r"=.*$", "", p) for p in parts[1:]]
         else:
-            raw = parts
             decls = [re.sub(r"=.*$", "", p) for p in parts]
         words = set(re.findall(r"\b\w+\b", spec))
         if not words - set(STORAGE_WORDS) - {"const", "volatile"}:
             return     # no type: not a declaration this scanner understands
-        for d, r in zip(decls, raw):
+        for d, part in zip(decls, parts):
             m = re.search(r"(\w+)\s*(?:\[[^\]]*\]\s*)*$", d.strip())
             if not m or m.group(1) in ("const", "volatile"):
                 continue
             name = m.group(1)
             dtext = d.strip()
             self.variable(rel, line, name, spec, is_header, extern or "extern" in words,
-                          spec + " " + dtext, words, dtext, init="=" in r)
+                          spec + " " + dtext, words, dtext, init="=" in part)
 
     def variable(self, rel, line, name, spec, is_header, extern, typetext, words=None, decl="",
                  init=False):
         words = words or set(re.findall(r"\b\w+\b", spec))
         self.note_decl(rel, line, name, "variable")
-        if extern and init:
-            d = Def(rel, line, "variable", "header" if is_header else "external",
-                    re.sub(r"\s+", " ", typetext).strip())
-            self.defs[name].append(d)
-            self.var_decls[name].append((rel, line, d.type))
-            return
+        typetext = re.sub(r"\s+", " ", typetext).strip()
+        self.var_decls[name].append((rel, line, typetext))
         if extern:
-            self.var_decls[name].append((rel, line, re.sub(r"\s+", " ", typetext).strip()))
-            return
-        if "static" in words:
+            if not init:
+                return
+            linkage = "external"
+        elif "static" in words:
             linkage = "internal"
         else:
             tail = decl.split("*")[-1] if "*" in decl else spec + " " + decl
@@ -513,6 +511,4 @@ class SourceIndex:
                 not re.search(r"\bvolatile\b", tail) else "external"
         if is_header and linkage == "external":
             linkage = "header"
-        self.defs[name].append(Def(rel, line, "variable", linkage,
-                                   re.sub(r"\s+", " ", typetext).strip()))
-        self.var_decls[name].append((rel, line, re.sub(r"\s+", " ", typetext).strip()))
+        self.defs[name].append(Def(rel, line, "variable", linkage, typetext))

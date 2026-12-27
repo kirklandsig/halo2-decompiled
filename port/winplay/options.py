@@ -27,6 +27,7 @@ from winplay.player.saves import SAVE_ASK
 from winplay.title_times import TITLE_MARGIN
 
 NAME_RE = re.compile(r"^[\w.-]+$")
+TIME_LIMIT_SECONDS = 1_000_000  # exclusive upper bound for script times and sampling intervals
 ANSWER_WATCH_EVERY = 0.5        # seconds between two reads for the answers, unless --watch-every differs from its default
 ANSWER_FRAME_EVERY = 60.0       # and between two kept frames, when none is asked for
 PLAN_SOURCE = os.path.join(ROOT, "port", "online", "menu_fight.py")
@@ -171,7 +172,8 @@ def other_options(ap):
 
 
 def test_options(ap):
-    """What only the checks set: stand-ins for the programs and folders the harness uses."""
+    """Add options hidden from --help. They set the pace of the answers and override the paths
+    to programs, source files and output folders. The checks use them to supply substitutes."""
     ap.add_argument("--answer-pace", type=float, default=1.0, help=argparse.SUPPRESS)
     ap.add_argument("--script-source", default=SCRIPT_SOURCE, help=argparse.SUPPRESS)
     ap.add_argument("--link", default=LINK, help=argparse.SUPPRESS)
@@ -232,9 +234,9 @@ def check_numbers(args):
             args.script_delay = float(args.script_delay)
         except ValueError:
             args.script_delay = -1.0
-        if not 0 <= args.script_delay < 1e6:
+        if not 0 <= args.script_delay < TIME_LIMIT_SECONDS:
             refuse("--script-delay is auto, or 0 or more seconds")
-    if not 0 <= args.script_hold < 1e6:
+    if not 0 <= args.script_hold < TIME_LIMIT_SECONDS:
         refuse("--script-hold is 0 or more seconds")
     if args.seconds < 1:
         refuse("the time limit is a second or more (the program ends itself at it)")
@@ -281,7 +283,7 @@ def check_scripts(args, play):
         args.then_steps, problems = play.read_script(args.then)
         if problems or not args.then_steps:
             refuse("%s: %s" % (os.path.relpath(args.then, ROOT), line_problems(problems) or "no steps"))
-        if args.then_at is not None and not 0 <= args.then_at < 1e6:
+        if args.then_at is not None and not 0 <= args.then_at < TIME_LIMIT_SECONDS:
             refuse("--then-at is 0 or more seconds")
     elif args.then_at is not None or args.then_repeat:
         refuse("--then-at and --then-repeat need --then")
@@ -316,7 +318,7 @@ def check_ranges(args):
              "--level-cell is 0 (no search) or a cell's width from 0.25 to 8"),
             (args.level_fine == 0 or 0.2 <= args.level_fine <= 2,
              "--level-fine is 0 (no finer search) or a cell's width from 0.2 to 2"),
-            (not args.scripts or 0.2 <= args.scripts < 1e6, "--scripts is 0.2 seconds or more")):
+            (not args.scripts or 0.2 <= args.scripts < TIME_LIMIT_SECONDS, "--scripts is 0.2 seconds or more")):
         if not good:
             refuse(words)
 
@@ -384,7 +386,7 @@ def check_watch(args):
     if bad:
         refuse("--watch %s: a spec is NAME[+OFFSET|->OFFSET|@OFFSET|#OFFSET|%%OFFSET|!OFFSET...][:KIND] (KIND: %s) or one "
                "of: %s" % (", ".join(bad), ", ".join(sorted(WATCH_KINDS)), ", ".join(sorted(WATCH_ALIASES))))
-    if not 0.1 <= args.watch_every < 1e6:
+    if not 0.1 <= args.watch_every < TIME_LIMIT_SECONDS:
         refuse("--watch-every is 0.1 seconds or more")
 
 

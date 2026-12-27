@@ -174,10 +174,14 @@ void __cdecl port_host_interrupt(void)
 		exit((int)PORT_STATUS_CONSOLE_EVENT);
 }
 
-/* The system calls this on a thread it makes for the event, with the list
-   of handlers locked: until it returns, the next event's thread waits.
-   Events: 0 Ctrl+C, 1 Ctrl+Break, 2 the console window closed, 5 the user
-   logs off, 6 the system shuts down. */
+/* Starts the program's shutdown in response to a console event.
+   Returns 1 when another thread takes over shutdown. Returns 0 on a
+   second event so the system's handler can end the process at once.
+   Otherwise this thread calls exit.
+   The system creates a thread for each event and locks the list of
+   handlers until this function returns. The next event's thread waits.
+   Events are 0 for Ctrl+C, 1 for Ctrl+Break, 2 for closing the console
+   window, 5 for logging off and 6 for shutting down the system. */
 static int __stdcall port_console_event(unsigned long event)
 {
 	char text[80], *at = text;

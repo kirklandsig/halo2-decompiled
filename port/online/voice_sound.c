@@ -72,6 +72,11 @@ static const int port_voice_after_word = 15;          /* quiet blocks until spee
 static const float port_voice_above_quiet = 9.0f;     /* speech is so much louder than the room, */
 static const float port_voice_loud_least = 33.0f;     /* and never less than this */
 static const float port_voice_quiet_at_first = 30.0f; /* the room, until it is known: port_voice_quiet_room's */
+static const float port_voice_quiet_limit = 60.0f;    /* stop raising the room estimate here */
+static const float port_voice_quiet_step = 0.04f;     /* 2 decibels a second */
+
+static const float port_voice_quiet_drop = 0.3f;      /* fraction of the gap to a quieter block */
+static const int port_voice_quiet_sample = 31;        /* alternating +31 and -31 gives about 30 decibels */
 
 static struct
 {
@@ -94,7 +99,7 @@ void port_voice_quiet_room(short *samples, int count)
 {
 	int i;
 	for (i = 0; i < count; i++)
-		samples[i] = i & 1 ? 31 : -31;
+		samples[i] = i & 1 ? port_voice_quiet_sample : -port_voice_quiet_sample;
 }
 
 static void microphone_drop(void)
@@ -117,9 +122,9 @@ static void microphone_block(const short *samples)
 	if (level == 0.0f)
 		;                                            /* a headset's mute switch, and no room: it teaches nothing */
 	else if (level < port_voice_microphone.quiet)
-		port_voice_microphone.quiet += 0.3f * (level - port_voice_microphone.quiet);
-	else if (port_voice_microphone.quiet < 60.0f)
-		port_voice_microphone.quiet += 0.04f;        /* 2 decibels a second */
+		port_voice_microphone.quiet += port_voice_quiet_drop * (level - port_voice_microphone.quiet);
+	else if (port_voice_microphone.quiet < port_voice_quiet_limit)
+		port_voice_microphone.quiet += port_voice_quiet_step;
 	if (level > port_voice_microphone.quiet + port_voice_above_quiet && level > port_voice_loud_least)
 		port_voice_microphone.speaking = port_voice_after_word;
 	else if (port_voice_microphone.speaking)
@@ -139,7 +144,15 @@ static void microphone_block(const short *samples)
 #define EAR_ROOM 40                                   /* a talker's queue */
 static const int port_voice_lead_least = 6;           /* what waits before a talk begins to play */
 static const int port_voice_lead_most = 20;
+static const int port_voice_lead_step = 2;            /* added after a break in a word */
 static const int port_voice_talk_over = 25;           /* so much silence and a talk is over */
+static const int port_voice_extra_blocks = 8;         /* allowed above the lead during a pause */
+static const int port_voice_loud_limit = EAR_ROOM * 3 / 4; /* above this, skip even loud blocks */
+
+/* A loud block must exceed both the fixed threshold and a fraction of the recent peak. */
+static const int port_voice_peak_decay_divisor = 50;
+static const int port_voice_minimum_mean = 60;        /* mean absolute sample value */
+static const int port_voice_peak_fraction_divisor = 4;
 
 struct port_voice_ear
 {
@@ -164,10 +177,10 @@ static void ear_level(struct port_voice_ear *ear, const short *block)
 	for (i = 0; i < BLOCK; i++)
 		level += block[i] < 0 ? -block[i] : block[i];
 	level /= BLOCK;
-	ear->peak -= ear->peak / 50;
+	ear->peak -= ear->peak / port_voice_peak_decay_divisor;
 	if (level > ear->peak)
 		ear->peak = level;
-	ear->loud = level > 60 && level * 4 > ear->peak;
+	ear->loud = level > port_voice_minimum_mean && level * port_voice_peak_fraction_divisor > ear->peak;
 }
 
 /* one more frame for a talker's queue; NULL: a lost one */
@@ -185,11 +198,11 @@ static void ear_block(struct port_voice_ear *ear, const unsigned char *frame)
 /* the next block of everything that plays */
 static void earpiece_block(short *samples)
 {
-	int sum[BLOCK], i, k;
+	int sum[BLOCK], i, ear_index;
 	memset(sum, 0, sizeof(sum));
-	for (k = 0; k < EARS; k++)
+	for (ear_index = 0; ear_index < EARS; ear_index++)
 	{
-		struct port_voice_ear *ear = &port_voice_sound_ears[k];
+		struct port_voice_ear *ear = &port_voice_sound_ears[ear_index];
 		const short *block;
 		if (!ear->used)
 			continue;
@@ -210,7 +223,11 @@ static void earpiece_block(short *samples)
 			ear->waited = 0;
 			ear->broke = ear->loud;
 			if (ear->loud)
-				ear->lead = ear->lead + 2 > port_voice_lead_most ? port_voice_lead_most : ear->lead + 2;
+			{
+				ear->lead += port_voice_lead_step;
+				if (ear->lead > port_voice_lead_most)
+					ear->lead = port_voice_lead_most;
+			}
 			else if (ear->lead > port_voice_lead_least)
 				ear->lead--;
 			block = ear->block[ear->first];
@@ -227,7 +244,7 @@ static void earpiece_block(short *samples)
 			ear->first = (ear->first + 1) % EAR_ROOM;
 			ear->count--;
 		}
-		while (ear->count > ear->lead + 8 && (!ear->loud || ear->count > EAR_ROOM * 3 / 4));
+		while (ear->count > ear->lead + port_voice_extra_blocks && (!ear->loud || ear->count > port_voice_loud_limit));
 	}
 	for (i = 0; i < BLOCK; i++)
 		samples[i] = (short)(sum[i] > 32767 ? 32767 : sum[i] < -32768 ? -32768 : sum[i]);
@@ -235,7 +252,8 @@ static void earpiece_block(short *samples)
 
 /* ---- sound files ---- */
 
-static unsigned char *port_voice_file;                /* the microphone's file */
+static const long port_voice_file_limit = 64 * 1024 * 1024; /* microphone file, in bytes */
+static unsigned char *port_voice_file;
 static const unsigned char *port_voice_file_samples;
 static unsigned int port_voice_file_count;            /* samples in it */
 static unsigned int port_voice_file_at;
@@ -256,10 +274,10 @@ static int file_microphone_open(const char *name)
 	FILE *file = fopen(name, "rb");
 	long size;
 	size_t at = 12, length;
-	int right = 0;
+	int format_matches = 0;
 	if (!file)
 		return 0;
-	if (fseek(file, 0, SEEK_END) || (size = ftell(file)) < 44 || size > 0x4000000 || fseek(file, 0, SEEK_SET) ||
+	if (fseek(file, 0, SEEK_END) || (size = ftell(file)) < 44 || size > port_voice_file_limit || fseek(file, 0, SEEK_SET) ||
 		!(port_voice_file = (unsigned char *)malloc((size_t)size)) || fread(port_voice_file, 1, (size_t)size, file) != (size_t)size)
 	{
 		fclose(file);
@@ -278,7 +296,7 @@ static int file_microphone_open(const char *name)
 		if (bytes > length - at)
 			bytes = length - at;
 		if (!memcmp(chunk, "fmt ", 4) && bytes >= 16)
-			right = port_read_le16(chunk + 8) == 1 && port_read_le16(chunk + 10) == 1 &&
+			format_matches = port_read_le16(chunk + 8) == 1 && port_read_le16(chunk + 10) == 1 &&
 				port_read_le32(chunk + 12) == PORT_VOICE_CODEC_RATE && port_read_le16(chunk + 22) == 16;
 		else if (!memcmp(chunk, "data", 4))
 		{
@@ -288,7 +306,7 @@ static int file_microphone_open(const char *name)
 		}
 		at += bytes + (bytes & 1);
 	}
-	if (right && port_voice_file_count)
+	if (format_matches && port_voice_file_count)
 		return 1;
 	file_microphone_close();
 	return 0;
@@ -477,7 +495,8 @@ static int device_start(struct port_voice_device_loop *loop, int record, const c
 	return 0;
 }
 
-/* called with the lock not held: the thread may need it to finish */
+/* Stops the device thread, waits for it to finish and closes the device.
+   Call without holding the lock because the thread may need it to finish. */
 static void device_stop(struct port_voice_device_loop *loop)
 {
 	if (loop->running)
@@ -526,7 +545,8 @@ static void port_voice_sound_end(void)
 	if (!pthread_mutex_trylock(&port_voice_sound_lock))
 	{
 		file_earpiece_close();
-		port_voice_out_kind = port_voice_out_kind == port_voice_sound_file ? port_voice_sound_none : port_voice_out_kind;
+		if (port_voice_out_kind == port_voice_sound_file)
+			port_voice_out_kind = port_voice_sound_none;
 		pthread_mutex_unlock(&port_voice_sound_lock);
 	}
 }
@@ -625,13 +645,13 @@ int port_voice_sound_capture(int talking, const float *mask, unsigned char *fram
 	return given;
 }
 
-void port_voice_sound_play(unsigned int k, const unsigned char *frame)
+void port_voice_sound_play(unsigned int ear_index, const unsigned char *frame)
 {
 	struct port_voice_ear *ear;
-	if (k >= EARS)
+	if (ear_index >= EARS)
 		return;
 	pthread_mutex_lock(&port_voice_sound_lock);
-	ear = &port_voice_sound_ears[k];
+	ear = &port_voice_sound_ears[ear_index];
 	if (port_voice_out_kind != port_voice_sound_none && (frame || ear->used))
 	{
 		if (!ear->used)
@@ -649,16 +669,21 @@ void port_voice_sound_play(unsigned int k, const unsigned char *frame)
 	pthread_mutex_unlock(&port_voice_sound_lock);
 }
 
-int port_voice_sound_left(unsigned int k)
+int port_voice_sound_left(unsigned int ear_index)
 {
+	const struct port_voice_ear *ear;
 	int left = -1;
-	if (k >= EARS)
+	if (ear_index >= EARS)
 		return -1;
 	pthread_mutex_lock(&port_voice_sound_lock);
-	if (port_voice_out_kind != port_voice_sound_none && port_voice_sound_ears[k].playing)
-		left = port_voice_sound_ears[k].count * BLOCK_MILLISECONDS;
-	else if (port_voice_out_kind != port_voice_sound_none && port_voice_sound_ears[k].broke)
-		left = 0;                /* dry in a word: it needs the next piece at once */
+	ear = &port_voice_sound_ears[ear_index];
+	if (port_voice_out_kind != port_voice_sound_none)
+	{
+		if (ear->playing)
+			left = ear->count * BLOCK_MILLISECONDS;
+		else if (ear->broke)
+			left = 0;            /* dry in a word: it needs the next piece at once */
+	}
 	pthread_mutex_unlock(&port_voice_sound_lock);
 	return left;
 }

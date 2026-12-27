@@ -22,7 +22,7 @@ static void port_test(void)
 	word buffer[k_parse_buffer_length];
 	char const *owner = (char const *)&g_window_manager;
 
-	parse_live_ui_driver_gamertag(0xe420, buffer);
+	parse_live_ui_driver_gamertag(_text_token_driver_gamertag, buffer);
 	printf("the name is read at %p; the window manager's object starts at %p\n", port_name, owner);
 	/* Subtract the console's window manager address from its gamertag address to get the field offset. */
 	port_check(port_name == owner + (0x54e438 - 0x54d598), "the name comes from the window manager's own record");

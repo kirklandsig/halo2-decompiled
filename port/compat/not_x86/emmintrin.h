@@ -1,11 +1,15 @@
-/* SSE calls for the port's own C files on other processors. Use
-   native vectors where their results agree with x86. vectors_test.c
+/* Implements SSE calls for the port's C files on other processors.
+   Start with PORT_VECTOR to see how each function gets its _mm_ name.
+   The functions are grouped by operation. The ordered arithmetic helpers
+   near the end preserve operand order when a result is a NaN.
+   Use native vectors where their results agree with x86. vectors_test.c
    sets PORT_VECTOR_NAME to compare these calls with the instructions
    on the same inputs. */
 
 #ifndef PORT_NOT_X86_EMMINTRIN_H
 #define PORT_NOT_X86_EMMINTRIN_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "x86_names.h"
@@ -363,12 +367,18 @@ PORT_VECTOR(__m128i, shuffle_epi8)(__m128i a, __m128i order)
 
 /* ---- conversions ---- */
 
+/* The upper bound is exclusive because the next float after the largest valid input is 2^31. */
+static __inline__ __attribute__((__always_inline__, __unused__)) bool port_float_fits_int32(float value)
+{
+	return value >= -2147483648.0f && value < 2147483648.0f;
+}
+
 /* Both conversions return the x86 result INT32_MIN for NaNs and values
    outside the signed 32-bit range. Only the first uses the current rounding mode. */
 static __inline__ __attribute__((__always_inline__, __unused__)) int port_float_rounded(float value)
 {
-	if (!(value >= -2147483648.0f && value < 2147483648.0f))
-		return -2147483647 - 1;
+	if (!port_float_fits_int32(value))
+		return INT32_MIN;
 #if defined(__arm__)
 	{
 		int result;
@@ -382,7 +392,7 @@ static __inline__ __attribute__((__always_inline__, __unused__)) int port_float_
 }
 static __inline__ __attribute__((__always_inline__, __unused__)) int port_float_truncated(float value)
 {
-	return value >= -2147483648.0f && value < 2147483648.0f ? (int)value : -2147483647 - 1;
+	return port_float_fits_int32(value) ? (int)value : INT32_MIN;
 }
 PORT_VECTOR(__m128, cvtepi32_ps)(__m128i a)
 {

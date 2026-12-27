@@ -5,7 +5,7 @@ import re
 
 from float_rules.forms import DEFINE, EDGE, FLOAT_RESULT, IN_PLACE, LABEL, plain, written_in_place
 from float_rules.function import Function
-from float_rules.source_form import arms, branches, equal_results, in_floats, named, returns, widened_at_use
+from float_rules.source_form import arms, bits_as_floats, branches, equal_results, in_floats, named, returns, signs, widened_at_use
 from float_rules.divisions import divisions
 from float_rules.on_the_unit import held
 from float_rules.waiting import in_memory, lasting, read_back
@@ -17,8 +17,9 @@ def rewrite(lines, whole, needed, in_place=IN_PLACE):
     if not any("float" in line or "fdiv" in line for line in lines):
         return lines, 0
     repeated, divisors, asked = set(), set(), set()
-    lines = equal_results(in_floats(branches(arms(returns(named(lines))))), repeated, asked)
-    lines = divisions(widened_at_use(lines), repeated, divisors)
+    for form in (named, bits_as_floats, returns, arms, signs, branches, in_floats):
+        lines = form(lines)
+    lines = divisions(widened_at_use(equal_results(lines, repeated, asked)), repeated, divisors)
     f = Function(lines, in_place, divisors, whole)
     f.asked = asked
     if not whole:
@@ -31,7 +32,8 @@ def rewrite(lines, whole, needed, in_place=IN_PLACE):
 
 
 class Unrounded:
-    """The new text of one function: every result on the float unit has an unrounded form, a double, beside the rounded one"""
+    """Writes one function with a double for each result on the float unit. It also writes the rounded float
+    unless the result comes from a musttail call. Nothing may come between that call and its return."""
 
     def __init__(self, function, on, stored, whole, needed):
         self.f, self.on, self.needed = function, on, needed

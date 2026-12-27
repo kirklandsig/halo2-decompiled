@@ -50,11 +50,17 @@ def step_in_ticks(step):
     return (step[0], [ticks(w) for w in step[1]]) + tuple(ticks(w) for w in step[2:])
 
 
+def press_duration(step):
+    """Return the scripted hold in seconds, using the runtime default if omitted."""
+    words = step["words"]
+    return float(words[1]) if len(words) > 1 else PRESS_DEFAULT_HOLD
+
+
 def script_end(steps, hold=0.0):
     """The second at which all the script's steps are over, counting each press until it comes up. 0 for no steps."""
     def held(s):
-        return max(float(s["words"][1]) if len(s["words"]) > 1 else PRESS_DEFAULT_HOLD, hold) if s["action"] == "press" else 0.0
-    return max([s["time"] + held(s) for s in steps], default=0.0)
+        return max(press_duration(s), hold) if s["action"] == "press" else 0.0
+    return max((s["time"] + held(s) for s in steps), default=0.0)
 
 
 # ---- one line changed
@@ -125,7 +131,8 @@ def round_lines(raws, shift, number, rounds):
 
 
 def then_lines(then, delay):
-    """The lines of every round of a second script. then["later_line"] becomes the copy's line where the second one begins."""
+    """Return the lines of every round of the second script.
+    Set then["later_line"] to the line in the copy where the second round begins, or None for one round."""
     with open(then["path"]) as f:
         raws = [raw.rstrip("\n") for raw in f]
     lines, then["later_line"] = [], None
@@ -184,7 +191,7 @@ def pad_events(steps):
     got = []
     for s in steps:
         if s["action"] == "press":
-            hold = float(s["words"][1]) if len(s["words"]) > 1 else PRESS_DEFAULT_HOLD
+            hold = press_duration(s)
             got.append((s["time"], len(got), s["line"], "down", s["words"][:1]))
             got.append((s["time"] + hold, len(got), s["line"], "up", s["words"][:1]))
         else:

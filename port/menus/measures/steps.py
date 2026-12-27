@@ -16,10 +16,10 @@ from measures.layout import PLAYERS_MOST
 from measures.markers import watch_markers
 from measures.results import ROWS, ROW_COUNT, ROW_SIZE, ROW_STANDING
 from measures.rules import clock_within, is_grown, judge_level
-from measures.variant_steps import judge_variant
+from measures.variant import variant_values
+from measures.variant_steps import compare_played_variant, previous_settings
 from measures.vehicles import board_vehicle, drive_vehicle
 from runner import ROOT
-from runner.facts import VARIANT_ENGINE
 from runner.memory import read_block, read_word
 
 
@@ -69,9 +69,9 @@ def game_holds(probe, name):
     most = probe.now + 10
     yield lambda: is_grown(probe) or probe.now > most
     got = read_game(probe.mem, probe.at)
-    before = [r for r in probe.results if r.get("what") in ("puts", "kept") and r["variant"] == name]
-    now = {"what": "plays", "variant": name, "bytes": got["variant"][VARIANT_ENGINE:].hex()}
-    probe.said((judge_variant(now, before) if before else []) + judge_level(probe, got, weapon_choices(ROOT)))
+    before = previous_settings({"what": "plays", "variant": name}, probe.results)
+    verdicts = [] if before is None else compare_played_variant(variant_values(got["variant"]), before)
+    probe.said(verdicts + judge_level(probe, got, weapon_choices(ROOT)))
 
 
 def game_over(probe):

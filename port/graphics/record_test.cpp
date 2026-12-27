@@ -3,53 +3,80 @@
    Imitate the game's five push buffer writers over three frames and check the recorded counts for each. */
 
 #include "test_drawing.h"
+#include "graphics_visibility.h"   /* PORT_PUSH_REPORT_CLEAR and graphics_core.h's PORT_PUSH_SLACK_WORDS */
 
 #define RECORD_PATH "build/port/graphics/record_test.tsv"      /* (test.py runs this from the tree's root) */
 
 /* ---- the game's writers ----
 
    Each is a function of its own (noinline), as the recorder tells writers apart by their return addresses.
-   The device's first word is the push pointer, its second the limit. */
+   The device starts with two pointers, the current write position and the refill limit. */
+
+enum
+{
+	PUSH_COLOR = 0x1964, PUSH_VERTEX_INPUT = 0x1a00, VERTEX_SLOT_BYTES = 4 * sizeof(float),
+	VERTEX_WORDS = 1 + 4,  /* method header and four floats */
+	EXTRA_REQUEST_BYTES = (PORT_PUSH_SLACK_WORDS + 2) * sizeof(DWORD)
+};
+
+/* Read the device through the same global as the game's writers. */
+static inline __attribute__((always_inline)) struct port_device_words *push_device(void)
+{
+	return (struct port_device_words *)PORT_LOAD(void *, D3D__pDevice);
+}
+
+/* Get space for a short write. Inline the refill so the recorder sees the address of the writer. */
+static inline __attribute__((always_inline)) DWORD *begin_direct_write(struct port_device_words *device)
+{
+	DWORD *push = PORT_LOAD(DWORD *, device->push);
+	if (push >= PORT_LOAD(DWORD *, device->push_limit))
+		push = D3DDevice_MakeSpace();
+	return push;
+}
+
+/* Return true if the vertex words and one more word fit below the end of the writable allowance. */
+static inline __attribute__((always_inline)) bool vertex_data_fits(struct port_device_words const *device)
+{
+	return PORT_LOAD(DWORD *, device->push) + VERTEX_WORDS + 1 <
+		PORT_LOAD(DWORD *, device->push_limit) + PORT_PUSH_SLACK_WORDS;
+}
 
 /* immediate_primitive_end writes a begin/end header and one data word, zero, to end the primitive. */
 __declspec(noinline) static void emit_primitive_close(void)
 {
-	DWORD *device = (DWORD *)D3D__pDevice;
-	DWORD *push = (DWORD *)device[0];
-	if (push >= (DWORD *)device[1])
-		push = D3DDevice_MakeSpace();
+	struct port_device_words *device = push_device();
+	DWORD *push = begin_direct_write(device);
 	push[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
 	push[1] = 0;
-	device[0] = (DWORD)(push + 2);
+	device->push = PORT_STORE(push + 2);
 }
 
 /* immediate_draw_line_strip's shape: one word at 0x1964, a packed colour */
 __declspec(noinline) static void write_colour(DWORD colour)
 {
-	DWORD *device = (DWORD *)D3D__pDevice;
-	DWORD volatile *push = (DWORD *)device[0];
-	if (push >= (DWORD *)device[1])
-		push = D3DDevice_MakeSpace();
-	push[0] = D3DPUSH_ENCODE(0x1964, 1);
+	struct port_device_words *device = push_device();
+	DWORD volatile *push = begin_direct_write(device);
+	push[0] = D3DPUSH_ENCODE(PUSH_COLOR, 1);
 	push[1] = colour;
-	device[0] = (DWORD)(push + 2);
+	device->push = PORT_STORE((DWORD *)(push + 2));
 }
 
 /* visibility_slots_draw writes one header for two data words. The first clears the pixel count at 0x17c8,
    the second enables counting at 0x17cc. */
 __declspec(noinline) static void write_visibility(void)
 {
-	DWORD *device = (DWORD *)D3D__pDevice;
-	DWORD volatile *push = (DWORD *)device[0];
-	if (push >= (DWORD *)device[1])
+	struct port_device_words *device = push_device();
+	/* This writer requests a full segment on refill so the recorder sees MakeRequestedSpace. */
+	DWORD volatile *push = PORT_LOAD(DWORD *, device->push);
+	if (push >= PORT_LOAD(DWORD *, device->push_limit))
 	{
 		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
 		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
 	}
-	push[0] = D3DPUSH_ENCODE(0x17c8, 2);
+	push[0] = D3DPUSH_ENCODE(PORT_PUSH_REPORT_CLEAR, 2);
 	push[1] = 1;
 	push[2] = 1;
-	device[0] = (DWORD)(push + 3);
+	device->push = PORT_STORE((DWORD *)(push + 3));
 }
 
 /* Imitate push_buffer_draw_vertices. words counts the inline vertex data. The other five words are the
@@ -71,32 +98,30 @@ __declspec(noinline) static void write_primitive(DWORD primitive, DWORD words)
    vertex input's four floats */
 __declspec(noinline) static void write_vertex_data(long slot)
 {
-	DWORD *const *fields = (DWORD *const *)D3D__pDevice;
+	struct port_device_words const *device = push_device();
 	DWORD *push;
-	long count = 5;
-	if (fields[0] + count + 1 < fields[1] + 0x80)
-		push = fields[0];
+	if (vertex_data_fits(device))
+		push = PORT_LOAD(DWORD *, device->push);
 	else
-		push = (DWORD *)D3D::MakeRequestedSpace(D3D::CDevice::m_PushSegmentSize >> 1, count * 4 + 0x208);
-	push[0] = D3DPUSH_ENCODE(0x1a00 + slot * 16, 4);
+		push = (DWORD *)D3D::MakeRequestedSpace(D3D::CDevice::m_PushSegmentSize >> 1,
+			VERTEX_WORDS * sizeof(DWORD) + EXTRA_REQUEST_BYTES);
+	push[0] = D3DPUSH_ENCODE(PUSH_VERTEX_INPUT + slot * VERTEX_SLOT_BYTES, 4);
 	((float *)push)[1] = 1.0f;
 	((float *)push)[2] = 2.0f;
 	((float *)push)[3] = 3.0f;
 	((float *)push)[4] = 1.0f;
-	D3DDevice_EndPush(push + 5);
+	D3DDevice_EndPush(push + VERTEX_WORDS);
 }
 
 /* Writes an invalid push buffer header followed by a zero. With the low bit set in the header, the recorder
    counts the rest of the block as unread, including the header and the zero. */
 __declspec(noinline) static void write_odd(void)
 {
-	DWORD *device = (DWORD *)D3D__pDevice;
-	DWORD *push = (DWORD *)device[0];
-	if (push >= (DWORD *)device[1])
-		push = D3DDevice_MakeSpace();
+	struct port_device_words *device = push_device();
+	DWORD *push = begin_direct_write(device);
 	push[0] = 0x12345671;
 	push[1] = 0;
-	device[0] = (DWORD)(push + 2);
+	device->push = PORT_STORE(push + 2);
 }
 
 /* ---- the recorder's table ---- */
@@ -144,8 +169,9 @@ static bool read_table(void)
 	return true;
 }
 
-/* Finds the recorder's row for a writer, method and same_method flag, or returns 0.
-   A return address just past the function's entry identifies the writer. */
+/* Returns the first row that matches the method, same_method flag and writer address range, or 0 if none matches.
+   The recorder stores the return address of the space request. This test accepts an address more than zero
+   and less than 0x400 bytes past the function's entry. Nearby functions can have overlapping ranges. */
 static struct row *find(void *function, unsigned long method, int same_method)
 {
 	for (int i = 0; i < row_count; i++)
@@ -158,22 +184,22 @@ static struct row *find(void *function, unsigned long method, int same_method)
 int main()
 {
 	D3DPRESENT_PARAMETERS block = present_parameters(640, 480);
-	void *device = 0;
+	struct port_device_words *device = NULL;
 
 	/* without the setting: the limit leaves room (no request per write) */
 	unsetenv("HALO2_PORT_PUSH_RECORD");
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, 0, D3DCREATE_HARDWARE_VERTEXPROCESSING, &block, (D3DDevice **)&device);
 	TEST_CHECK("record", "off by default: the push pointer is below the limit",
-		device && ((DWORD *)device)[0] < ((DWORD *)device)[1]);
+		device && device->push < device->push_limit);
 	D3DDevice_Release();
 
 	remove(RECORD_PATH);
 	setenv("HALO2_PORT_PUSH_RECORD", RECORD_PATH, 1);
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, 0, D3DCREATE_HARDWARE_VERTEXPROCESSING, &block, (D3DDevice **)&device);
 	TEST_CHECK("record", "on: the push pointer is at or past the limit, so every space check asks",
-		device && ((DWORD *)device)[0] >= ((DWORD *)device)[1]);
+		device && device->push >= device->push_limit);
 	TEST_CHECK("record", "on: push_buffer_reserve's check fails as well (pointer + 6 >= limit + 0x80 words)",
-		device && ((DWORD **)device)[0] + 6 >= ((DWORD **)device)[1] + 0x80);
+		device && !vertex_data_fits(device));
 
 	/* frame 1: the end of a primitive twice, and a colour */
 	emit_primitive_close();
@@ -198,24 +224,25 @@ int main()
 	TEST_CHECK("record", "three frames and nine requests", frames == 3 && requests == 9);
 	TEST_CHECK("record", "the word with bit 0 set and the word after it are not read", unread == 2);
 
-	struct row *r = find((void *)&emit_primitive_close, 0x17fc, 0);
+	struct row *r = find((void *)&emit_primitive_close, D3DPUSH_SET_BEGIN_END, 0);
 	TEST_CHECK("record", "immediate_primitive_end's shape: begin/end, one word, three times in two frames, at most "
 		"twice a frame",
 		r && r->count_min == 1 && r->count_max == 1 && r->times == 3 && r->frames == 2 && r->most == 2 &&
 		r->small_values == 1 && !r->large_values);
-	r = find((void *)&write_colour, 0x1964, 0);
+	r = find((void *)&write_colour, PUSH_COLOR, 0);
 	TEST_CHECK("record", "immediate_draw_line_strip's shape: 0x1964, one word, a large value",
 		r && r->times == 1 && r->count_max == 1 && r->large_values);
-	r = find((void *)&write_visibility, 0x17c8, 0);
+	r = find((void *)&write_visibility, PORT_PUSH_REPORT_CLEAR, 0);
 	TEST_CHECK("record", "the visibility tests' shape: 0x17c8 with two words (through D3D::MakeRequestedSpace)",
 		r && r->times == 1 && r->count_min == 2 && r->data_words == 2);
-	r = find((void *)&write_primitive, 0x1818, 1);
+	r = find((void *)&write_primitive, D3DPUSH_INLINE_ARRAY, 1);
 	TEST_CHECK("record", "push_buffer_draw_vertices's shape: the inline array, same method, 3 to 12 words, 15 in all",
 		r && r->times == 2 && r->count_min == 3 && r->count_max == 12 && r->data_words == 15 && r->frames == 2);
-	r = find((void *)&write_primitive, 0x17fc, 0);
+	r = find((void *)&write_primitive, D3DPUSH_SET_BEGIN_END, 0);
 	TEST_CHECK("record", "push_buffer_draw_vertices's shape: begin/end with primitives 5 and 8 and the end 0",
-		r && r->times == 4 && r->small_values == ((1u << 0) | (1u << 5) | (1u << 8)));
-	r = find((void *)&write_vertex_data, 0x1a30, 0);
+		r && r->times == 4 && r->small_values ==
+			((1u << 0) | (1u << D3DPT_TRIANGLELIST) | (1u << D3DPT_QUADLIST)));
+	r = find((void *)&write_vertex_data, PUSH_VERTEX_INPUT + 3 * VERTEX_SLOT_BYTES, 0);
 	TEST_CHECK("record", "push_buffer_reserve's check asks too: slot 3's four floats at 0x1a30",
 		r && r->times == 1 && r->count_min == 4);
 	TEST_CHECK("record", "no other rows (six)", row_count == 6);

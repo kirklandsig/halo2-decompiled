@@ -1,15 +1,21 @@
-"""Checks for port/link/link_test.py that use small programs to test stand-ins for missing functions and globals,
-fault reports, stack limits and timeouts."""
+"""Check stand-ins for missing functions and globals, fault reports, stack limits and timeouts for port/link/link_test.py.
+
+Start with Calls for the three ways to link and run sources/calls_test.cpp.
+check_calls tests returning stand-ins. check_first_missing tests a stand-in that stops the program.
+check_fault starts the fault cases. check_time_limit tests a running thread and a waiting one.
+check_runtime_overflow and check_run_order use sample reports. check_stack_limit runs a shell."""
 
 import functools
 import re
 import resource
 import shutil
+import signal
+import struct
 import subprocess
 import sys
 import types
 
-from .case import ROOT, failed, passed, rel, source, verdict
+from .case import ROOT, failed, fresh, passed, rel, source, verdict
 
 # Link port_test_right::same separately from port_test_left::same in calls_test.cpp. The two must return different values.
 SECOND = """
@@ -61,8 +67,8 @@ class Calls:
             keys = [rel(o) for o in self.objects]
             tables = dict((key, link.read_symbols(ROOT / key)) for key in keys)
             self.link_names, self.unlink = link.link_name_map(tables)
-            self.renamed, self.note = link.rename_objects(self.objects, keys, tables, self.link_names,
-                                                          self.folder / "link-objects", 1)
+            self.renamed, _ = link.rename_objects(self.objects, keys, tables, self.link_names,
+                                                  self.folder / "link-objects", 1)
 
     @functools.cached_property
     def sizes(self):
@@ -176,9 +182,10 @@ def check_fault(calls):
         status, text = calls.run(mode, *words)
         report = calls.fault(text)
         note = link.fault_note(*report, len(calls.data) if mode == "stop" else 0) if report else ""
-        if status != link.STOP_EXIT or not report or report[0] != 11 or report[2] not in address or said not in note or \
+        if status != link.STOP_EXIT or not report or report[0] != signal.SIGSEGV or report[2] not in address or said not in note or \
                 link.fault_access(report[0], *report[3:]) != access:
             faults.append("%s: exit %s, %r read as %r" % (" ".join(words), status, text[:200], note))
+    # The test program discards the sum. A clean exit only tells us the read succeeded without a fault.
     status, text = calls.run("globals", "fault")
     if status or "port link: signal" in text:
         faults.append("a read of a global with a stand-in: exit %s, %r" % (status, text[:200]))
@@ -190,14 +197,15 @@ def check_traps(calls):
     """Faults the processor gives no address for, named from the instruction: the compiler's trap for unreachable code, and an
     aligned store to an address that is not, with the operand's address from the registers."""
     link, faults = calls.link, []
-    for word, signal, trap, instruction, said in (
-            ("unreachable", 4, link.INVALID_OPCODE_TRAP, "ud2", ["unreachable"]),
-            ("aligned", 11, link.PROTECTION_TRAP, "movaps", ["16-byte aligned", "port_test_bytes+0x4 ", "4 bytes past a 16-byte"])):
+    for word, expected_signal, trap, instruction, said in (
+            ("unreachable", signal.SIGILL, link.INVALID_OPCODE_TRAP, "ud2", ["unreachable"]),
+            ("aligned", signal.SIGSEGV, link.PROTECTION_TRAP, "movaps",
+             ["16-byte aligned", "port_test_bytes+0x4 ", "4 bytes past a 16-byte"])):
         status, text = calls.run("stop", word)
         report = calls.fault(text)
         found = link.instruction_at(calls.program("stop"), report[1]) if report else ""
         note = calls.described("stop", text)[1] if report else ""
-        if status != link.STOP_EXIT or not report or (report[0], report[4]) != (signal, trap) or \
+        if status != link.STOP_EXIT or not report or (report[0], report[4]) != (expected_signal, trap) or \
                 not (found or "").startswith(instruction) or any(words not in note for words in said):
             faults.append("%s: exit %s, %s at %r read as %r" % (word, status, report, found, note))
     return verdict("traps", faults, "ud2 and a store to an address that is not aligned, with its operand")
@@ -240,7 +248,7 @@ def check_overflow(calls):
         status, text = calls.run("stop", "overflow")
         runs += 1
         registers, report = link.REGISTERS_RE.search(text), calls.fault(text)
-        if status != link.STOP_EXIT or not registers or not report or report[0] != 11:
+        if status != link.STOP_EXIT or not registers or not report or report[0] != signal.SIGSEGV:
             faults.append("exit %s, %r" % (status, text[-300:]))
             break
         # Group 5 is ESP. At a page boundary the call pushes its return address into the page below.
@@ -252,7 +260,7 @@ def check_overflow(calls):
                 words != link.STACK_WORDS or len(chain) < 8 or set(chain) != {"port_test_overflow"}:
             faults.append("run %d: %d stack words, the chain %s, read as %r" % (runs, words, chain[:4], note))
     status, text = calls.run("stop", "overflow", "plain")
-    if status != -11 or "port link: signal" in text:
+    if status != -signal.SIGSEGV or "port link: signal" in text:
         faults.append("with no alternate stack: exit %s, %r" % (status, text[-200:]))
     return verdict("overflow", faults, "reported whole on a thread with an alternate stack, and by the signal alone without one; "
                    "%s" % ("a call at a page's first byte too (run %d)" % runs if edge else
@@ -365,7 +373,6 @@ def check_stack_limit(link, out):
     """--stack-limit with no game run: the run's soft stack limit is the one asked for, set in the started process alone
     (a shell run by Run.go says it; the test's own is unchanged, and a run without the option gets the test's), and the
     option is refused before anything is built without --run or under the least."""
-    import resource
     sdir = out / "stacklimit"
     sdir.mkdir(parents=True, exist_ok=True)
     before = resource.getrlimit(resource.RLIMIT_STACK)
@@ -388,3 +395,42 @@ def check_stack_limit(link, out):
     return passed("stacklimit: --stack-limit 200 gives the run 200 KB (link.py's own %s, kept, and a run without it "
                   "gets that); without --run and under %d KB it is refused before anything is built" % (
                       own, link.STACK_LIMIT_LEAST))
+
+
+def check_fault_pages(link):
+    """Check the push below a page boundary, the last accepted page and the page fault error bits."""
+    for signal in (7, 11):
+        access = [link.fault_access(signal, error, 14) for error in (0, 2, 18, None)]
+        if access != ["read", "write", "call", None]:
+            return failed("fault pages: signal %s gave %r" % (signal, access))
+        for address, error, want in ((0xfff, 2, False), (0x1000, 2, True), (0x1fff, 3, False),
+                                     (0x101fff, 2, True), (0x102000, 2, False)):
+            if link.stack_overflow_at(signal, address, error, 14, 0x2000) != want:
+                return failed("fault pages: signal %s at %#x, error %d" % (signal, address, error))
+    note = link.fault_note(11, 0, 0x1ffc, 2, 14, overflow=0x2000)
+    if "just below" not in note or "page past it, 0x2000" not in note or link.fault_access(4, 0, 14) is not None:
+        return failed("fault pages: " + note)
+    return passed("fault pages: read, write, instruction fetch and stack overflow boundaries")
+
+
+def check_elf_sections(case, link, out):
+    """An extended section count is usable for alignments but left to the tools for symbol lookup."""
+    folder = fresh(out / "elf-sections")
+    source = folder / "offsets.s"
+    source.write_text(".data\n.balign 16\n.globl slot\n.type slot,@object\nslot:\n"
+                      ".long missing+4, missing+16777215, missing+16777216, missing-1\n")
+    obj = case.built(case.asm, folder / "offsets.o", source)
+    if link.data_offsets([obj], ["missing"]) != {"missing": 16777215}:
+        return failed("ELF sections: wrong highest offset")
+    if link.stand_in_size((None, None, None), 8192, [], 0)[0] != 8208:
+        return failed("ELF sections: missing room for access at the last offset")
+    data = bytearray(obj.read_bytes())
+    offset, = struct.unpack_from("<I", data, 32)
+    count, strings = struct.unpack_from("<HH", data, 48)
+    struct.pack_into("<HH", data, 48, 0, 0xffff)
+    struct.pack_into("<II", data, offset + 20, count, strings)
+    obj.write_bytes(data)
+    if link.elf_symbols(data) is not None or link.data_offsets([obj], ["missing"]) or \
+            link.object_alignments(obj).get("slot") != (16, ".data"):
+        return failed("ELF sections: extended section count or name index")
+    return passed("ELF sections: extended indexes, exclusive offset limit and fallback size")

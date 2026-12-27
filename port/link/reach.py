@@ -8,11 +8,14 @@ choice. The game's own compiler may have left padding there, and so may an
 unoptimised build, while the next build puts the return address or a saved
 register there (port/link/docs/program.md, "An optimised game build").
 
-Compile each file to LLVM text with its own flags. Read two versions, one
-after mem2reg and one with additional passes that unroll small loops.
+Start at main. It sends each file to text_form, which compiles it to LLVM
+text with its own flags. File reads two versions of that text. One uses
+mem2reg to turn local memory operations into register operations. The other
+uses additional passes that unroll small loops.
 
-For each pointer parameter, find the range of bytes read and written at
-fixed offsets, including accesses through calls. Compare those ranges with
+Program combines the files for each version. For each pointer parameter,
+Program.reach finds the range of bytes read and written at fixed offsets,
+including accesses through calls. Program.rows compares those ranges with
 the sizes of locals, by-value parameters and globals. A reported access
 may lie on a path no caller takes.
 
@@ -235,6 +238,19 @@ def split_args(text):
     return out
 
 
+def read_types(lines):
+    """Read an LLVM module's named types and target layout for size and alignment calculations."""
+    named, layout = {}, ""
+    for line in lines:
+        if line.startswith("%"):
+            match = TYPE.match(line)
+            if match:
+                named[match.group(1)] = match.group(2)
+        elif line.startswith("target datalayout"):
+            layout = line.split('"')[1]
+    return Types(layout, named)
+
+
 class Function:
     """Collect a function's variables, pointer values, accesses and calls.
     variables maps names to (kind, size in bytes). values maps names to possible (base, byte offset) pairs.
@@ -252,19 +268,13 @@ class File:
     def __init__(self, source, text):
         self.source = source
         lines = text.split("\n")
-        named, layout, self.lines = {}, "", {}
-        for l in lines:
-            if l.startswith("%"):
-                m = TYPE.match(l)
-                if m:
-                    named[m.group(1)] = m.group(2)
-            elif l.startswith("target datalayout"):
-                layout = l.split('"')[1]
-            elif l.startswith("!"):
-                m = LOCATION.match(l)
-                if m:
-                    self.lines[m.group(1)] = m.group(2)
-        self.types = Types(layout, named)
+        self.types = read_types(lines)
+        self.lines = {}
+        for line in lines:
+            if line.startswith("!"):
+                match = LOCATION.match(line)
+                if match:
+                    self.lines[match.group(1)] = match.group(2)
         self.globals = {}           # name -> (size, linkage word)
         self.functions = {}         # name -> (internal, variables, accesses, calls)
         self.starts = {}            # a global that is one pointer -> its start value: ((base, offset),)
@@ -399,7 +409,8 @@ class File:
                 self.call(unquote(m.group(2)), split_args(m.group(3)), now.values, touch, now.calls, line)
 
     def any_of(self, operands, values):
-        """The pointers a value may be that is one of these."""
+        """Return all distinct addresses the operands may give this pointer.
+        Return an empty tuple if there are more than MAX_POINTERS addresses."""
         found = set().union(*[self.pointer(operand, values) for operand in operands])
         return tuple(found) if len(found) <= MAX_POINTERS else ()
 
@@ -484,19 +495,14 @@ def shared_names(text):
     """What one file's text form says of the names other files see:
     ({function: (whether it is defined here, (its result, its parameters))},
     {global: (whether it is defined here, its size)})."""
-    named, layout, heads, globs = {}, "", [], []
-    for l in text.split("\n"):
-        if l.startswith("%"):
-            m = TYPE.match(l)
-            if m:
-                named[m.group(1)] = m.group(2)
-        elif l.startswith("target datalayout"):
-            layout = l.split('"')[1]
-        elif l.startswith(("declare ", "define ")):
-            heads.append(l)
-        elif l.startswith("@"):
-            globs.append(l)
-    types = Types(layout, named)
+    lines = text.split("\n")
+    types = read_types(lines)
+    heads, globs = [], []
+    for line in lines:
+        if line.startswith(("declare ", "define ")):
+            heads.append(line)
+        elif line.startswith("@"):
+            globs.append(line)
     functions, variables = {}, {}
     for l in heads:
         m = SHARED.match(l)
@@ -537,7 +543,7 @@ def same_call(name, defined, other):
     copies it by value."""
     if defined == other or (name.startswith("?") and UNTOLD in (defined, other)):
         return True
-    a, b = ([w for w in x[0].split(" ")] for x in (defined, other))
+    a, b = defined[0].split(" "), other[0].split(" ")
     result = [" ".join(w for w in x if not w.endswith("cc")) for x in (a, b)]
     if [w for w in a if w.endswith("cc")] != [w for w in b if w.endswith("cc")]:
         return False
@@ -630,8 +636,12 @@ class Program:
             ((None, name), self.shared[name]) if name in self.shared else (None, None)
 
     def reach(self, source, name, index):
-        """{"read"/"write": ((first, where, calls), (last, where, calls))} of
-        a function's parameter."""
+        """Return the byte ranges reached through one pointer parameter.
+        Each key, "read" or "write", maps to a pair of (offset, where, calls)
+        tuples. The first offset is the lowest byte accessed. The second is
+        one past the highest byte accessed. Both are relative to the pointer.
+        A missing function or a call back to a parameter still being checked
+        contributes no ranges."""
         key, f = self.find(source, name)
         if not f:
             return {}
@@ -661,7 +671,14 @@ class Program:
                 add(kind, (first[0] + off, first[1], step + first[2]), (last[0] + off, last[1], step + last[2]))
         return r
 
+    def global_size(self, source, name):
+        """Return the size and defining file, looking for a private global in source first."""
+        if (source, name) in self.own_sizes:
+            return self.own_sizes[source, name], source
+        return self.sizes.get(name, (None, ""))
+
     def rows(self, forms):
+        """Collect the worst out-of-bounds access of each kind for each variable and function."""
         out = {}
         for source, (_, functions, _, _) in forms:
             for n, (internal, variables, accesses, calls) in functions.items():
@@ -670,10 +687,9 @@ class Program:
                     self.judge(out, what, source, n, v, size, r)
                 for base in set(x[0] for x in accesses if x[0][0] == "g") | set(x[0] for x in calls if x[0][0] == "g"):
                     g = base[1]
-                    size, home = (self.own_sizes[(source, g)], source) if (source, g) in self.own_sizes else \
-                        self.sizes.get(g, (None, ""))
+                    size, home = self.global_size(source, g)
                     if size is not None:
-                        self.judge(out, "global", home, n, g, size, self.gather(source, accesses, calls, base), source)
+                        self.judge(out, "global", home, n, g, size, self.gather(source, accesses, calls, base))
                 for base in set(x[0] for x in accesses + calls if x[0][0] == "s"):
                     self.through(out, source, n, accesses, calls, base)
         return out
@@ -683,21 +699,19 @@ class Program:
         when that pointer keeps its start value."""
         at, held = self.held.get((source, base[1])) or self.held.get((None, base[1])) or (None, ())
         for (_, g), start in held:
-            size, home = self.sizes.get(g, (None, ""))
-            if (at, g) in self.own_sizes:
-                size, home = self.own_sizes[(at, g)], at
+            size, home = self.global_size(at, g)
             if size is not None:
                 reached = self.gather(source, accesses, calls, base)
                 moved = dict((k, tuple((e[0] + start,) + e[1:] for e in r)) for k, r in reached.items())
-                self.judge(out, "global", home, n, g, size, moved, source)
+                self.judge(out, "global", home, n, g, size, moved)
 
     @staticmethod
-    def judge(out, what, home, function, v, size, r, user=None):
+    def judge(out, what, home, function, v, size, r):
         for kind, (first, last) in r.items():
             for worst in ([first] if first[0] < 0 else []) + ([last] if last[0] > size else []):
                 key = (what, kind, home, function, v)
                 if key not in out or abs(out[key][1]) < abs(worst[0]):
-                    out[key] = (size, worst[0], worst[1], worst[2], user or home)
+                    out[key] = (size, *worst)
 
 
 def main():
@@ -743,7 +757,7 @@ def main():
             variables = sum(len(f[1]) for _, (_, fs, _, _) in form for f in fs.values())
             named = set((s if linkage == "internal" else "", n) for s, (g, _, _, _) in form for n, (_, linkage) in g.items())
     print("kind\taccess\tfile\tfunction\tvariable\tsize\treached\tat\tcalls")
-    for (what, kind, home, function, v), (size, reached_to, where, steps, user) in sorted(rows.items()):
+    for (what, kind, home, function, v), (size, reached_to, where, steps) in sorted(rows.items()):
         calls = " <- ".join("%s (called at %s)" % s for s in reversed(steps))
         print("\t".join((what, kind, home, function, v, str(size), str(reached_to), where, calls or "its own code")))
     print("%d files read, %d not; %d locals and by-value parameters, %d globals; %d rows" % (

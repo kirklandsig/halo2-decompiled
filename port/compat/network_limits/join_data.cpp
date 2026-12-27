@@ -33,7 +33,8 @@ void loop_allocator_initialize(s_loop_allocator *, long, const char *, c_memory_
 void *__stdcall loop_allocator_zalloc(void *, long count, long size) { return memory_before_a_wall(count * size); }
 void __stdcall loop_allocator_zfree(void *, void *) {}
 
-/* The packed form of size zeros: the size, one zero, and the order to repeat it 258 times, again and again. */
+/* Builds a packed block that expands to size zero bytes. The size comes first. The block gives 1 to 258
+   zeros directly, then repeats the last zero 258 times at a time until it reaches the requested size. */
 static unsigned char *packed;
 static long packed_bits;
 
@@ -49,12 +50,18 @@ static void pack_code(unsigned long code, long count)
 		pack_bits(code >> count & 1, 1);
 }
 
+/* Writes the four bytes of a size or checksum, most significant byte first. */
+static void pack_big_endian_32(unsigned long value)
+{
+	for (long i = 3; i >= 0; i--)
+		pack_bits(value >> (8 * i), 8);
+}
+
 static long pack_zeros(long size)
 {
 	memset(packed, 0, k_join_buffer_size);
 	packed_bits = 0;
-	for (long i = 3; i >= 0; i--)
-		pack_bits(size >> 8 * i, 8);
+	pack_big_endian_32(size);
 	pack_bits(0x0178, 16);              /* the header of the format */
 	pack_bits(1 | 1 << 1, 3);           /* the last block, with the codes that are fixed */
 	long left = size;
@@ -67,9 +74,9 @@ static long pack_zeros(long size)
 	}
 	pack_code(0, 7);                    /* the end */
 	packed_bits = (packed_bits + 7) / 8 * 8;
-	unsigned long sum = (unsigned long)(size % 65521) << 16 | 1;
-	for (long i = 3; i >= 0; i--)
-		pack_bits(sum >> 8 * i, 8);
+	/* For zero bytes the low Adler-32 sum stays at 1. The high sum adds that 1 for each byte. */
+	enum { ADLER32_MODULUS = 65521 };
+	pack_big_endian_32(((unsigned long)(size % ADLER32_MODULUS) << 16) | 1);
 	return packed_bits / 8;
 }
 
@@ -83,7 +90,7 @@ static bool unpacks_without_its_end(void)
 	return zlib_block_decompress(part, size, g_game_state_globals.base_address, &unpacked);
 }
 
-/* What becomes of a game that unpacks to this size. */
+/* Returns true if the joining machine accepts a game state that unpacks to this many bytes. */
 static bool joins_with(long size)
 {
 	static c_simulation_world_state world;

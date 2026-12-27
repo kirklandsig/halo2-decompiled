@@ -25,14 +25,17 @@ static VkDeviceSize port_vk_clear_corners(DWORD x, DWORD y, DWORD width, DWORD h
 		corner[1] = (float)(y + below[i] * height) * scale;
 		corner[2] = 0.5f;
 		corner[3] = 1.0f;
-		/* each byte over 255 comes back as that byte */
-		corner[4] = (float)((color >> 16) & 0xff) / 255.0f;
-		corner[5] = (float)((color >> 8) & 0xff) / 255.0f;
-		corner[6] = (float)(color & 0xff) / 255.0f;
-		corner[7] = (float)(color >> 24) / 255.0f;
+		port_vk_word_color(color, corner + 4);
 	}
 	port_vk_vertex_used += PORT_VK_CLEAR_CORNER_BYTES;
 	return at;
+}
+
+/* Maps each selected byte of the game's ARGB mask to Vulkan's R, G, B and A write bits. */
+PORT_VK_INLINE VkFlags port_vk_color_writes(DWORD mask)
+{
+	return ((mask & 0x00ff0000u) ? 1u : 0) | ((mask & 0x0000ff00u) ? 2u : 0) |
+		((mask & 0x000000ffu) ? 4u : 0) | ((mask & 0xff000000u) ? 8u : 0);
 }
 
 /* Records a draw to clear the color channels selected by mask with a rectangle that covers the same pixels
@@ -41,8 +44,7 @@ static VkDeviceSize port_vk_clear_corners(DWORD x, DWORD y, DWORD width, DWORD h
 int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
 	D3DCOLOR color)
 {
-	VkFlags const write = ((mask & 0x00ff0000u) ? 1u : 0) | ((mask & 0x0000ff00u) ? 2u : 0) |
-		((mask & 0x000000ffu) ? 4u : 0) | ((mask & 0xff000000u) ? 8u : 0);
+	VkPipeline pipeline;
 	struct port_vulkan_image *image;
 	int done = 0;
 	if (!width || !height)
@@ -51,7 +53,8 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 	port_time_enter(PORT_TIME_RECORD);
 	image = port_vulkan_state > 0 ? port_vk_image_of(target, 1) : NULL;
 	/* the shaders and the pipeline, the memory's newer pixels, and room for the corners */
-	if (image && port_vk_drawing_ready() && port_vk_pipeline(write) && port_vk_bring_memory(image) && port_vk_begin() &&
+	pipeline = image && port_vk_drawing_ready() ? port_vk_pipeline(port_vk_color_writes(mask)) : VK_NULL_HANDLE;
+	if (pipeline && port_vk_bring_memory(image) && port_vk_begin() &&
 		(port_vk_vertex_limit() - port_vk_vertex_used >= PORT_VK_CLEAR_CORNER_BYTES ||
 			(port_vk_ring_turn() && port_vk_begin())))
 	{
@@ -69,7 +72,7 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 		port_vk_pass_on(image, NULL);
 		/* Record any pending draw before the clear changes its pipeline and viewport. */
 		port_vk_held_give();
-		vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pipeline(write));
+		vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 		port_vk_state_forget();
 		vkCmdSetViewport(port_vk_commands, 0, 1, &view);
 		vkCmdSetScissor(port_vk_commands, 0, 1, &scissor);

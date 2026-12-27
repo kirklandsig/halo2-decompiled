@@ -56,26 +56,6 @@ def functions_of(lines):
         yield begin, " ".join(part.strip() for part in lines[first:begin]), end
 
 
-def reads_of(path):
-    """The parameters read in another width in a file: (narrow ones read as 4 bytes, 4-byte ones read narrow), each
-    (the file, the line, the function, the type, the parameter, the text)."""
-    lines = (ROOT / path).read_text(errors="replace").split("\n")
-    as_wide, as_narrow = [], []
-    for begin, signature, end in functions_of(lines):
-        m = SIGNATURE.search(signature)
-        if not m:
-            continue
-        parameters = [text.strip() for text in m.group(2).split(",")]
-        narrow = {p.group(2): p.group(1) for p in map(NARROW_PARAMETER.match, parameters) if p}
-        wide = {p.group(2): p.group(1).strip() for p in map(WIDE_PARAMETER.match, parameters) if p}
-        for number in range(begin + 1, end):
-            code = lines[number].split("//")[0]
-            for pattern, of_width, found in ((READ_AS_WIDE, narrow, as_wide), (READ_AS_NARROW, wide, as_narrow)):
-                found += [(path, number + 1, m.group(1), of_width[name], name, lines[number].strip())
-                          for name in pattern.findall(code) if name in of_width]
-    return as_wide, as_narrow
-
-
 def split_parameters(text):
     """Split at commas outside parentheses and angle brackets. Treat an empty list or void as no parameters."""
     parameters, depth, begin = [], 0, 0
@@ -86,6 +66,26 @@ def split_parameters(text):
             begin = i + 1
     last = text[begin:].strip()
     return parameters + ([last] if last and last != "void" else [])
+
+
+def reads_of(path):
+    """The parameters read in another width in a file: (narrow ones read as 4 bytes, 4-byte ones read narrow), each
+    (the file, the line, the function, the type, the parameter, the text)."""
+    lines = (ROOT / path).read_text(errors="replace").split("\n")
+    as_wide, as_narrow = [], []
+    for begin, signature, end in functions_of(lines):
+        m = SIGNATURE.search(signature)
+        if not m:
+            continue
+        parameters = split_parameters(m.group(2))
+        narrow = {p.group(2): p.group(1) for p in map(NARROW_PARAMETER.match, parameters) if p}
+        wide = {p.group(2): p.group(1).strip() for p in map(WIDE_PARAMETER.match, parameters) if p}
+        for number in range(begin + 1, end):
+            code = lines[number].split("//")[0]
+            for pattern, of_width, found in ((READ_AS_WIDE, narrow, as_wide), (READ_AS_NARROW, wide, as_narrow)):
+                found += [(path, number + 1, m.group(1), of_width[name], name, lines[number].strip())
+                          for name in pattern.findall(code) if name in of_width]
+    return as_wide, as_narrow
 
 
 def function_type(text):
@@ -135,7 +135,9 @@ def report_reads(files):
 
 
 def report_casts(files, jobs):
-    """the lines, and how many files do not compile"""
+    """Return the report lines for function pointer casts and the number of files that fail to compile.
+    The report lists width differences and counts casts with unequal parameter counts or unreadable types.
+    Warnings from a failed compile still count, so the list for that file may be incomplete."""
     sys.path.insert(0, str(ROOT / "port"))
     import probe
     args = probe.settings(compiler="clang")

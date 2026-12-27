@@ -1,12 +1,15 @@
-"""A lobby's game while it runs: its clock, scores, players and things, and the level around them."""
+"""Read a running lobby game's rules, clock, scores, players and objects.
+Start with read_game for one reading of the game and Level for objects in the map.
+weapon_choices and start_choices read the game's source to find which weapons the settings select."""
 import os
 import re
 import struct
 
 from measures.layout import (
-    ENGINE, HEADER_SIZE, MAP_GLOBALS, OBJECTS, PLAYERS, PLAYERS_MOST, PLAYER_SIZE, PLAYER_UNIT, RULES_DATA,
-    RULES_TAG, UNIT_GRENADES, UNIT_LIFE, UNIT_WEAPONS)
-from measures.places import PLACES_MOST, STATES_AT, STATE_SIZE, read_places
+    ENGINE, HEADER_SIZE, OBJECTS, PLAYERS, PLAYERS_MOST, PLAYER_SIZE, PLAYER_UNIT, UNIT_GRENADES, UNIT_LIFE,
+    UNIT_WEAPONS)
+from measures.level_things import WEAPON_SLOTS, weapon_indices
+from measures.places import PLACES_MOST, STATES_AT, STATE_SIZE, read_places, read_tag_numbers, rules_address
 from measures.variant import VARIANT_AT, VARIANT_SIZE, variant_values
 from runner.facts import FINISH_FLAG, GAME_OPTIONS, VARIANT_ENGINE
 from runner.memory import read_block, read_word
@@ -30,11 +33,14 @@ NEAR_RULES, NEAR_BY = 0x534, 0x28
 # Flags, bombs and balls. The count precedes entries of (object, side or ball number, carrier unit, carrier player).
 THINGS, THING_SIZE, THINGS_MOST = 0xc18, 0x10, 9
 ROUNDS_AT = 0x22a                                         # a weapon's rounds: those left over, and those loaded
+# The game type selects the engine that applies the variant's rules.
+CTF, SLAYER, ODDBALL, KING, JUGGERNAUT, TERRITORIES, ASSAULT = 1, 2, 3, 4, 7, 8, 9
 # game_engine_is_team_game reads bit 0 of the variant's rule flags (setting 0x5b).
 # The menus offer that setting for three game types. TEAM_ENGINES always use teams and LONE_ENGINES never do.
-TEAM_ENGINES, LONE_ENGINES = (1, 8, 9), (7,)
-# the last: the side of a thing nobody owns
-CTF, SLAYER, ODDBALL, KING, JUGGERNAUT, TERRITORIES, ASSAULT, NEUTRAL = 1, 2, 3, 4, 7, 8, 9, 8
+TEAM_ENGINES, LONE_ENGINES = (CTF, TERRITORIES, ASSAULT), (JUGGERNAUT,)
+# Settings 0x32 (flags) and 0x3b (bombs) use the same modes.
+ONE_SIDED, NEUTRAL_MODE = 1, 2
+NEUTRAL = 8     # the slot for an objective nobody owns
 # Carrier setting numbers by game type, in order of speed, camouflage, damage dealt and damage taken.
 # Speed multiplies by 0.75, 1 or 1.25. A damage setting of 0 increases the damage dealt.
 CARRIERS = {CTF: (0x37, 0x6b, 0x38, 0x6a), ASSAULT: (0x40, 0x6e, 0x41, 0x6d), ODDBALL: (0x2d, 0x64, 0x2c, 0x66)}
@@ -161,22 +167,20 @@ class Level:
 
     def __init__(self, probe):
         self.probe, self.mem, self.at = probe, probe.mem, probe.at
-        world = read_word(self.mem, self.at(MAP_GLOBALS))
-        rules = probe.tag(read_word(self.mem, world + RULES_TAG)) if world else None
-        self.rules = read_word(self.mem, rules and rules + RULES_DATA)
+        self.rules = rules_address(probe)
         pool = read_word(self.mem, self.at(OBJECTS))
         self.objects = read_word(self.mem, pool and pool + POOL_DATA)
 
     def listed(self):
         """The rules' list of weapons, a tag's number each."""
         count, at = (read_word(self.mem, self.rules + WEAPONS_LISTED + n) for n in (0, 4)) if self.rules else (0, 0)
-        raw = read_block(self.mem, at, count * 8) if count and count < 64 else b""
-        return [struct.unpack_from("<i", raw or b"", i * 8 + 4)[0] & 0xffff for i in range(len(raw or b"") // 8)]
+        return read_tag_numbers(self.mem, at, count) if count and count < 64 else []
 
     def extras(self):
         """The rules' two grenades, and their camouflage and overshield, a tag's number each."""
-        return [[struct.unpack_from("<i", raw, i * 8 + 4)[0] & 0xffff for i in (0, 1)] if raw else [] for raw in (
-            read_block(self.mem, read_word(self.mem, self.rules + at) if self.rules else 0, 16) for at in EXTRAS)]
+        if not self.rules:
+            return [[], []]
+        return [read_tag_numbers(self.mem, read_word(self.mem, self.rules + at), 2) for at in EXTRAS]
 
     def object(self, index):
         """Where the object of this number is in memory, or None."""
@@ -195,10 +199,14 @@ class Level:
         raw = read_block(self.mem, self.object(index), UNIT_PLACE + 12)
         return struct.unpack_from("<3f", raw, UNIT_PLACE) if raw else None
 
+    def weapon_addresses(self, raw):
+        """Look up the weapons in the unit's four slots, skipping empty slots."""
+        return [self.object(w) for w in weapon_indices(raw)]
+
     def rounds(self, unit):
         """Return (reserve rounds, loaded rounds) summed over the first magazine of each weapon the unit carries."""
-        raw = read_block(self.mem, self.object(unit), UNIT_WEAPONS + 16) or bytes(UNIT_WEAPONS) + b"\xff" * 16
-        weapons = [self.object(w) for w in struct.unpack_from("<4i", raw, UNIT_WEAPONS) if w != -1]
+        raw = read_block(self.mem, self.object(unit), UNIT_WEAPONS + WEAPON_SLOTS.size)
+        weapons = self.weapon_addresses(raw)
         each = [struct.unpack("<2h", read_block(self.mem, w and w + ROUNDS_AT, 4) or bytes(4)) for w in weapons]
         return tuple(sum(e[i] for e in each) for i in (0, 1))
 
@@ -208,7 +216,7 @@ class Level:
         raw = read_block(self.mem, at, UNIT_CAMOUFLAGE + 4)
         if raw is None:
             return None
-        weapons = [self.object(w) for w in struct.unpack_from("<4i", raw, UNIT_WEAPONS) if w != -1]
+        weapons = self.weapon_addresses(raw)
         return (struct.unpack_from("<f", raw, UNIT_LIFE + 4)[0], struct.unpack_from("<f", raw, UNIT_CAMOUFLAGE)[0],
                 list(raw[UNIT_GRENADES:UNIT_GRENADES + 2]),
                 [(read_word(self.mem, w) or 0) & 0xffff for w in weapons if w],
@@ -227,16 +235,21 @@ def carries_something(got, player):
     return any(who == player for _, _, who in got["objectives"])
 
 
+def engine_of(raw):
+    """Return the game type from the full variant bytes."""
+    return struct.unpack_from("<i", raw, VARIANT_ENGINE)[0]
+
+
 def in_hill(got, player):
     """Whether a player of the game GOT stands in its hill (the type counts its ticks there)."""
-    engine, = struct.unpack_from("<i", got["variant"], VARIANT_ENGINE)
+    engine = engine_of(got["variant"])
     return engine == KING and got["players"][player]["inside"] > 0
 
 
 def trait_of(got, player):
     """The settings by which a player does more harm and takes less just now: who stands in the hill's, a juggernaut's,
     or none."""
-    engine, = struct.unpack_from("<i", got["variant"], VARIANT_ENGINE)
+    engine = engine_of(got["variant"])
     if engine == JUGGERNAUT and got["juggernauts"] >> player & 1:
         return JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS
     return (HILL_HARMS, HILL_RESISTS) if in_hill(got, player) else (None, None)
@@ -267,9 +280,9 @@ def unit_of(probe, player):
 def values_of_game(game):
     """(the value of each setting of a GAME's variant, by its number, the game's type)."""
     raw = bytes(VARIANT_ENGINE) + bytes.fromhex(game["bytes"])
-    return variant_values(raw), struct.unpack_from("<i", raw, VARIANT_ENGINE)[0]
+    return variant_values(raw), engine_of(raw)
 
 
 def settings_of(got):
-    """The same of a look GOT at a running game (read_game)."""
-    return variant_values(got["variant"]), struct.unpack_from("<i", got["variant"], VARIANT_ENGINE)[0]
+    """Return the settings by number and the game type from a reading GOT made by read_game."""
+    return variant_values(got["variant"]), engine_of(got["variant"])

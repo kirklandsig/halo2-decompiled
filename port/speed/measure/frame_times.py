@@ -8,6 +8,7 @@ from measure.text_table import table
 LATE_MS = 41.7                  # half way between two blanks (33.3 ms) and three (50 ms)
 WAITS = ("pace",)               # Exclude the wait for the presentation interval from frame work.
 PARTS_SHOWN, PART_LEAST = 4, 0.05       # Maximum parts to show and minimum mean time in ms.
+PROCESSOR_USAGE = "got"         # Key printed with the frame summary in the speed checks.
 TIMES, LOOKS, SETTINGS = "times.tsv", "looks.tsv", "settings.txt"
 
 
@@ -48,8 +49,8 @@ def set_times(rows, looks):
         total += r["ms"] / 1000.0
         ends.append(total)
 
-    start = min([look["seconds"] - ends[int(look["frames"]) - 1]
-                 for look in looks if 1 <= look["frames"] <= len(rows)] or [0.0])
+    starts = (look["seconds"] - ends[int(look["frames"]) - 1] for look in looks if 1 <= look["frames"] <= len(rows))
+    start = min(starts, default=0.0)
     for r, end in zip(rows, ends):
         r["at"] = start + end
 
@@ -119,7 +120,7 @@ def summary(name, parts, rows, looks):
             "late": sum(1 for r in rows if r["ms"] > LATE_MS) / count, "work": sum(work) / count,
             "work95": below(work, 0.95), "work99": below(work, 0.99), "parts": means,
             "draws": sum(r["draws"] for r in rows) / count, "from": rows[0]["at"], "to": rows[-1]["at"],
-            "got": processors_in(looks, rows[0]["at"], rows[-1]["at"])}
+            PROCESSOR_USAGE: processors_in(looks, rows[0]["at"], rows[-1]["at"])}
 
 
 # ---- the tables
@@ -127,12 +128,13 @@ def summary(name, parts, rows, looks):
 def times_table(summaries):
     rows = []
     for r in summaries:
-        got = r["got"]
+        usage = r[PROCESSOR_USAGE]
         rows.append((r["name"], "%.0f to %.0f" % (r["from"], r["to"]), "%d" % r["frames"], "%.0f" % r["draws"],
                      "%.1f" % r["fps"], "%.1f%%" % (100 * r["late"]), "%.1f ms" % r["work"], "%.1f" % r["work95"],
                      "%.1f" % r["work99"],
                      ", ".join("%s %.1f" % (part, ms) for ms, part in r["parts"][:PARTS_SHOWN] if ms >= PART_LEAST),
-                     "%.1f, %.1f" % (got["ours"], got["others"]) if got else "?", "%.1f ms" % got["ms"] if got else "?"))
+                     "%.1f, %.1f" % (usage["ours"], usage["others"]) if usage else "?",
+                     "%.1f ms" % usage["ms"] if usage else "?"))
     return table(["Part of the run", "Seconds", "Frames", "Draws", "Frames a second", "Late frames",
                   "The frame's work, mean", "95 of 100 are under", "99 of 100", "Its longest parts",
                   "Processors: ours, others'", "All threads' work a frame"], rows)
@@ -145,10 +147,11 @@ def plain_table(looks, windows, by):
     for w in windows or [Window("all", looks[0]["seconds"], looks[-1]["seconds"], None)]:
         if w.draws is not None:
             raise SystemExit("speed: a run without times has no draws to tell a scene by; give the window's seconds")
-        got = processors_in(looks, w.start, w.end)
-        if got:
-            rows.append((w.name, "%.0f to %.0f" % (got["from"], got["to"]), "%.1f" % got["fps"], "%.1f ms" % got["main ms"],
-                         "%.1f ms" % got["ms"], "%.1f, %.1f" % (got["ours"], got["others"]), "%.0f" % got["load"]))
+        usage = processors_in(looks, w.start, w.end)
+        if usage:
+            rows.append((w.name, "%.0f to %.0f" % (usage["from"], usage["to"]), "%.1f" % usage["fps"],
+                         "%.1f ms" % usage["main ms"], "%.1f ms" % usage["ms"],
+                         "%.1f, %.1f" % (usage["ours"], usage["others"]), "%.0f" % usage["load"]))
     return table(["Part of the run", "Seconds", "Frames a second", "The main thread's processor time a frame",
                   "All threads'", "Processors: ours, others'", "Load"], rows) + [
         "", "The main thread's time has the game's wait for the blank in it, which does not sleep: where "

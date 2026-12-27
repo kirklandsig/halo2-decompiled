@@ -1,6 +1,10 @@
-/* port/runtime/windows/strict_system.c simulates Windows behaviour that
+/* port/runtime/windows/strict_system.c simulates Windows behavior that
    Wine does not reproduce in the runtime tests. strict_system.h redirects
-   selected system calls here. The tests control the following cases.
+   selected system calls here. Start with the test settings and counters
+   below the imported calls. For each redirected call, look for its name
+   with the port_strict_ prefix. port_strict_GetProcAddress substitutes
+   the message window and clock calls.
+   The tests control the following cases.
 
    - Reject plain paths of 260 characters or more (error 3), or 248 when
      creating a folder (error 206). Both counts exclude the final zero.
@@ -47,8 +51,10 @@
      Otherwise the parent exits with status 90. It exits with status 91
      if its shutdown level is outside 0x100 through 0x27f. The parent
      must stay alive until the child exits.
-   - port_strict_early set: a timed wait or a sleep ends before its time, by
-     half, as a Windows one may by up to one tick of its timer.
+   - port_strict_early halves timeouts greater than one millisecond to
+     simulate a Windows wait or sleep ending up to one timer tick early.
+     An infinite condition variable wait stays infinite. SleepEx also
+     halves the value that requests an infinite sleep.
 
    - port_strict_window lets the test open a console handle.
      A console write waits up to a minute for port_strict_selecting
@@ -65,14 +71,8 @@
 
 #ifdef _WIN32
 
-#include <stddef.h>
-#include <stdint.h>
+#include "../host_windows_calls.h"
 
-#define PORT_IMPORT __declspec(dllimport)
-#define PORT_BAD_FILE ((void *)(intptr_t)-1)
-
-PORT_IMPORT void *__stdcall CreateFileW(const unsigned short *path, unsigned long access, unsigned long share,
-	void *security, unsigned long disposition, unsigned long flags, void *template_file);
 PORT_IMPORT int __stdcall DeleteFileW(const unsigned short *path);
 PORT_IMPORT int __stdcall MoveFileExW(const unsigned short *from, const unsigned short *to, unsigned long flags);
 PORT_IMPORT int __stdcall CreateDirectoryW(const unsigned short *path, void *security);
@@ -97,24 +97,16 @@ PORT_IMPORT __declspec(noreturn) void __stdcall ExitProcess(unsigned int status)
 PORT_IMPORT void *__stdcall MapViewOfFileEx(void *section, unsigned long access, unsigned long offset_high,
 	unsigned long offset_low, size_t size, void *address);
 PORT_IMPORT void __stdcall GetSystemInfo(void *information);
-PORT_IMPORT long __stdcall NtClose(void *handle);
 PORT_IMPORT int __stdcall SleepConditionVariableSRW(void **variable, void **lock, unsigned long milliseconds,
 	unsigned long flags);
 PORT_IMPORT void __stdcall AcquireSRWLockShared(void **lock);
 PORT_IMPORT void __stdcall ReleaseSRWLockShared(void **lock);
-PORT_IMPORT void __stdcall AcquireSRWLockExclusive(void **lock);
-PORT_IMPORT void __stdcall ReleaseSRWLockExclusive(void **lock);
-PORT_IMPORT unsigned long __stdcall SleepEx(unsigned long milliseconds, int alertable);
 /* an open file's whole name, in the longer form */
 PORT_IMPORT unsigned long __stdcall GetFinalPathNameByHandleW(void *file, unsigned short *path, unsigned long size,
 	unsigned long flags);
 PORT_IMPORT unsigned short __stdcall GetUserDefaultUILanguage(void);
-PORT_IMPORT void *__stdcall GetProcAddress(void *library, const char *name);
-char *__cdecl getenv(const char *name);
 intptr_t __cdecl _wfindfirst64(const unsigned short *pattern, void *data);
-int *__cdecl _errno(void);
 unsigned long *__cdecl __doserrno(void);
-int __cdecl _write(int handle, const void *data, unsigned int size);
 
 /* the test's settings and the counts it reads (host_layer_test.c) */
 int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
@@ -171,10 +163,16 @@ static int strict_name(const unsigned short *path, int limit)
 /* 1 when another program holds the file for this call */
 static int strict_held(unsigned long error)
 {
-	if (port_strict_hold <= 0 || (port_strict_let > 0 && port_strict_let--))
+	if (port_strict_hold <= 0)
 		return 0;
+	if (port_strict_let > 0)
+	{
+		port_strict_let--;
+		return 0;
+	}
 	port_strict_hold--;
-	return !strict_refuse(error);
+	strict_refuse(error);
+	return 1;
 }
 
 /* 1 when the name's file is deleted and still open for this call: access
@@ -186,7 +184,8 @@ static int strict_pending(void)
 		return 0;
 	port_strict_pending--;
 	__asm__ volatile("movl %0, %%fs:0xbf4" : : "r"(0xc0000056ul));
-	return !strict_refuse(5);
+	strict_refuse(5);
+	return 1;
 }
 
 void *__stdcall port_strict_CreateFileW(const unsigned short *path, unsigned long access, unsigned long share,
@@ -199,7 +198,7 @@ void *__stdcall port_strict_CreateFileW(const unsigned short *path, unsigned lon
 		return CreateFileW(nowhere, access, share, security, disposition, flags, template_file);
 	}
 	if (!strict_name(path, 260) || strict_held(32) || strict_pending())
-		return PORT_BAD_FILE;
+		return PORT_INVALID_HANDLE;
 	AcquireSRWLockShared(&strict_names);
 	file = CreateFileW(path, access, share, security, disposition, flags, template_file);
 	ReleaseSRWLockShared(&strict_names);
@@ -211,11 +210,13 @@ int __stdcall port_strict_DeleteFileW(const unsigned short *path)
 	return strict_name(path, 260) && !strict_held(32) && !strict_pending() && DeleteFileW(path);
 }
 
+#define PORT_MOVEFILE_REPLACE_EXISTING 0x1ul
+
 int __stdcall port_strict_MoveFileExW(const unsigned short *from, const unsigned short *to, unsigned long flags)
 {
 	if (!strict_name(from, 260) || !strict_name(to, 260) || strict_held(32))
 		return 0;
-	if (port_strict_full > 0 && !(flags & 1) /* no file's place to take */)
+	if (port_strict_full > 0 && !(flags & PORT_MOVEFILE_REPLACE_EXISTING))
 	{
 		port_strict_full--;
 		return strict_refuse(112);
@@ -290,6 +291,23 @@ int __stdcall port_strict_GetDiskFreeSpaceExW(const unsigned short *path, uint64
 	return strict_name(path, 260) && GetDiskFreeSpaceExW(path, available, total, free_bytes);
 }
 
+/* File information classes and flags accepted by the simulated system. */
+enum
+{
+	PORT_CHANGE_END_OF_FILE = 6,
+	PORT_CHANGE_DELETE_EX = 21,
+	PORT_CHANGE_NAME_EX = 22,
+	PORT_RENAME_REPLACE = 0x01,
+	PORT_RENAME_POSIX = 0x02,
+	PORT_RENAME_IGNORE_READONLY = 0x40,
+	PORT_DELETE_FILE = 0x01,
+	PORT_DELETE_POSIX = 0x02,
+	PORT_DELETE_IGNORE_READONLY = 0x10,
+	PORT_ACCESS_DELETE = 0x10000,
+	PORT_OPEN_LINK_ITSELF = 0x200000,
+	PORT_ATTRIBUTE_DIRECTORY = 0x10
+};
+
 /* FILE_RENAME_INFO as the documents lay it out for a 32-bit program */
 struct strict_rename
 {
@@ -306,17 +324,19 @@ static int strict_rename(void *file, const struct strict_rename *words, unsigned
 {
 	static const unsigned char after[] = ".strict";
 	static unsigned short from[1200], aside[1200];
-	unsigned long length = 0, i, delete_words = 0x13;
+	const unsigned long allowed = PORT_RENAME_REPLACE | PORT_RENAME_POSIX | PORT_RENAME_IGNORE_READONLY;
+	const unsigned long delete_words = PORT_DELETE_FILE | PORT_DELETE_POSIX | PORT_DELETE_IGNORE_READONLY;
+	unsigned long length = 0, i;
 	unsigned long there_words[9];
 	int moved_aside, good = 0;
 	while (words->name[length] && length < 1100)
 		length++;
-	if ((words->flags & ~0x43ul) || !(words->flags & 2) || words->root || words->bytes != length * 2 ||
+	if ((words->flags & ~allowed) || !(words->flags & PORT_RENAME_POSIX) || words->root || words->bytes != length * 2 ||
 		size < offsetof(struct strict_rename, name) + words->bytes || size < sizeof(*words))
 		return strict_refuse(87);
 	if (!strict_name(words->name, 260))
 		return 0;
-	if (GetFileAttributesExW(words->name, 0, there_words) && (there_words[0] & 0x10))
+	if (GetFileAttributesExW(words->name, 0, there_words) && (there_words[0] & PORT_ATTRIBUTE_DIRECTORY))
 		return strict_refuse(5); /* a folder is not replaced */
 	AcquireSRWLockExclusive(&strict_names);
 	for (i = 0; i < length; i++)
@@ -324,15 +344,16 @@ static int strict_rename(void *file, const struct strict_rename *words, unsigned
 	for (i = 0; i < sizeof(after); i++)
 		aside[length + i] = after[i];
 	if (GetFinalPathNameByHandleW(file, from, 1200, 0) - 1 < 1199 &&
-		!(GetFileAttributesExW(from, 0, there_words) && (there_words[0] & 0x10) &&
+		!(GetFileAttributesExW(from, 0, there_words) && (there_words[0] & PORT_ATTRIBUTE_DIRECTORY) &&
 		GetFileAttributesExW(words->name, 0, there_words)))
 	{
-		moved_aside = MoveFileExW(words->name, aside, 1);
+		moved_aside = MoveFileExW(words->name, aside, PORT_MOVEFILE_REPLACE_EXISTING);
 		good = MoveFileExW(from, words->name, 0);
 		if (moved_aside && good)
 		{
-			void *old = CreateFileW(aside, 0x10000, 7, NULL, 3, 0x200000, NULL);
-			SetFileInformationByHandle(old, 21, &delete_words, sizeof(delete_words));
+			void *old = CreateFileW(aside, PORT_ACCESS_DELETE, PORT_SHARE_ALL, NULL, PORT_OPEN_EXISTING,
+				PORT_OPEN_LINK_ITSELF, NULL);
+			SetFileInformationByHandle(old, PORT_CHANGE_DELETE_EX, &delete_words, sizeof(delete_words));
 			NtClose(old);
 		}
 		else if (moved_aside)
@@ -347,11 +368,11 @@ static int strict_rename(void *file, const struct strict_rename *words, unsigned
 
 int __stdcall port_strict_SetFileInformationByHandle(void *file, int kind, const void *data, unsigned long size)
 {
-	if ((kind == 21 || kind == 22) /* the delete and the rename by POSIX's rule */ && port_strict_old)
+	if ((kind == PORT_CHANGE_DELETE_EX || kind == PORT_CHANGE_NAME_EX) && port_strict_old)
 		return strict_refuse(87);
-	if (kind == 22)
+	if (kind == PORT_CHANGE_NAME_EX)
 		return strict_rename(file, data, size);
-	if (kind == 6 /* the file's length */ && port_strict_mapped > 0)
+	if (kind == PORT_CHANGE_END_OF_FILE && port_strict_mapped > 0)
 	{
 		port_strict_mapped--;
 		return strict_refuse(1224);
@@ -476,14 +497,14 @@ unsigned short __stdcall port_strict_GetUserDefaultUILanguage(void)
    player here, closes it (port_strict_box_open made 0) */
 static int __stdcall strict_box(void *owner, const unsigned short *text, const unsigned short *title, unsigned int kind)
 {
-	static volatile int there;
-	const int now = __atomic_add_fetch(&there, 1, __ATOMIC_SEQ_CST);
+	static volatile int open_boxes;
+	const int open_count = __atomic_add_fetch(&open_boxes, 1, __ATOMIC_SEQ_CST);
 	int i;
 	(void)owner;
 	(void)title;
 	(void)kind;
-	if (now > port_strict_boxes_most)
-		port_strict_boxes_most = now;
+	if (open_count > port_strict_boxes_most)
+		port_strict_boxes_most = open_count;
 	for (i = 0; i < 399 && text[i]; i++)
 		port_strict_box_text[i] = text[i];
 	port_strict_box_text[i] = 0;
@@ -491,11 +512,12 @@ static int __stdcall strict_box(void *owner, const unsigned short *text, const u
 	__atomic_add_fetch(&port_strict_boxes, 1, __ATOMIC_SEQ_CST);
 	while (port_strict_box_open)
 		SleepEx(1, 0);
-	__atomic_sub_fetch(&there, 1, __ATOMIC_SEQ_CST);
+	__atomic_sub_fetch(&open_boxes, 1, __ATOMIC_SEQ_CST);
 	return 1;
 }
 
-static void (__stdcall *strict_clock)(uint64_t *);
+typedef void (__stdcall *strict_clock_call)(uint64_t *);
+static strict_clock_call strict_clock;
 static void __stdcall strict_time(uint64_t *units)
 {
 	if (port_strict_time)
@@ -504,16 +526,14 @@ static void __stdcall strict_time(uint64_t *units)
 		strict_clock(units);
 }
 
-int __cdecl strcmp(const char *, const char *);
-
-void *__stdcall port_strict_GetProcAddress(void *library, const char *name)
+port_library_call __stdcall port_strict_GetProcAddress(void *library, const char *name)
 {
 	if (strcmp(name, "MessageBoxW") == 0)
-		return (void *)strict_box;
+		return (port_library_call)strict_box;
 	if (strcmp(name, "GetSystemTimeAsFileTime") == 0)
 	{
-		strict_clock = GetProcAddress(library, name);
-		return (void *)strict_time;
+		strict_clock = (strict_clock_call)GetProcAddress(library, name);
+		return (port_library_call)strict_time;
 	}
 	if (strcmp(name, "GetSystemTimePreciseAsFileTime") != 0)
 		return GetProcAddress(library, name);

@@ -100,8 +100,9 @@ static const unsigned long *size_row(const unsigned long (*rows)[4], unsigned lo
 	return NULL;
 }
 
-/* Called with the lock held. Add a span of STRIDE-byte slots, trying the
-   preferred byte count first and then enough pages for one slot. Return NULL on failure. */
+/* Adds and returns a span of STRIDE-byte slots, or returns NULL on failure.
+   The caller holds the lock. Try the preferred byte count first, then
+   the fewest pages that hold one slot. */
 static struct span *new_span(struct c_paged_heap_allocator *self, long stride, unsigned long preferred)
 {
 	long page = self->page_size;
@@ -178,7 +179,9 @@ static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size,
 	return result;
 }
 
-/* Under the lock. The span and the slot of a block that is in use, by its first address. */
+/* Returns the span and writes the slot number to *slot if block is the
+   first address of a live allocation. Otherwise returns NULL.
+   The caller holds the lock. */
 static struct span *find_block(struct c_paged_heap_allocator *self, const void *block, unsigned *slot)
 {
 	for (struct span *span = self->spans; span; span = span->next) {
@@ -222,7 +225,8 @@ static void __thiscall release(struct c_paged_heap_allocator *self, void *block,
 	port_pages_unlock();
 }
 
-/* Under the lock. Gives back the spans without a block, or all of them. */
+/* Returns empty spans to the page heap, or every span if all is true.
+   The caller holds the lock. */
 static void return_spans(struct c_paged_heap_allocator *self, bool all)
 {
 	struct span **link = &self->spans;
@@ -255,7 +259,8 @@ static void __thiscall compact(struct c_paged_heap_allocator *self, long size)
 #endif
 extern void __cdecl port_operator_delete(void *) __asm__(PAGE_DELETE_NAME);
 
-/* Bit 0 of FLAGS: the object goes too. */
+/* Returns every span to the page heap and frees its bookkeeping.
+   If bit 0 of flags is set, also deletes the allocator object. */
 static void __thiscall dispose(struct c_paged_heap_allocator *self, long flags)
 {
 	port_pages_lock();
@@ -272,7 +277,9 @@ const struct allocator_methods c_network_page_allocator __asm__("??_7c_network_p
 	.release = release, .get_info = get_info, .allocate = allocate, .compact = compact, .dispose = dispose
 };
 
-/* The unused parameters retain their positions in the game's constructor call
+/* Initializes an empty allocator with the network allocator's methods.
+   It borrows the game's two size tables and page heap.
+   The unused parameters retain their positions in the game's constructor call
    in src/network_memory_initialize.cpp. The numbering starts at small. */
 struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(
 	struct c_paged_heap_allocator *, void *, void *, long, long, long, long, void *, void *, long, long, long, long, long)

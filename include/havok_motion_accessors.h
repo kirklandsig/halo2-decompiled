@@ -12,7 +12,6 @@ class c_havok_keyframed_motion : public c_motion_dispatch
 {
 public:
 	c_havok_keyframed_motion(void const *position, void const *orientation);
-	HAVOK_REFERENCED_NEW(k_havok_motion_tag)
 	c_motion_dispatch *saved_dynamic_motion;
 
 	virtual void integrate(s_havok_motion_step const *step);

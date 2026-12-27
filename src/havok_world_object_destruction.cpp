@@ -79,7 +79,7 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 CHECK_SIZE(c_havok_world_object, sizeof(c_havok_world_shape_owner));
 CHECK_LAYOUT(offsetof(c_havok_world_object, body) == offsetof(c_havok_world_shape_owner, collidable));
 CHECK_LAYOUT(offsetof(c_havok_world_object, list) + offsetof(s_havok_world_object_properties, elements) ==
-	offsetof(c_havok_world_shape_owner, collidable) + offsetof(s_havok_world_collidable, elements));
+	offsetof(c_havok_world_shape_owner, elements));
 
 // Both views report the same world object class.
 void *c_havok_world_shape_owner::get_type_descriptor()

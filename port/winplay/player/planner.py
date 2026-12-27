@@ -74,7 +74,7 @@ class WayPlanner:
         return next((a for a in self.answers if a.get("id") == number), None)
 
     def take(self, number):
-        """The same, kept no longer."""
+        """Remove and return the answer to question NUMBER, or return None if it is unavailable."""
         got = self.answer(number)
         if got is not None:
             self.answers.remove(got)

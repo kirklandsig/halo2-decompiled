@@ -36,7 +36,7 @@ extern "C" void __cdecl exit(int status);
 
 /* the save: PIECES pieces of the save's number, then its mark; output_checks.py has
    the same numbers */
-enum { PIECES = 16, WORDS = 64 };
+enum { PIECES = 16, WORDS = 64, TEST_EXIT_STATUS = 38 };
 static const char save_mark[] = "WHOLE SAVE";
 
 static volatile bool g_ready_to_end;
@@ -74,8 +74,9 @@ static DWORD WINAPI late_writer(void *)
 	return 0;
 }
 
-/* (the thread's save may never be made: the C library may hold the thread
-   until the process ends) */
+/* Starts a thread to save the profile and writes a separate save during exit.
+   The profile may never be written because the C library may hold the thread
+   until the process ends. */
 static void __cdecl late(void)
 {
 	CreateThread(NULL, 0, late_writer, NULL, 0, NULL);
@@ -124,7 +125,8 @@ static DWORD WINAPI writer(void *)
 	return 0;
 }
 
-/* registered before the first write, so it runs once the end has waited */
+/* Prints the elapsed time since shutdown began. Registration before the
+   first write lets this function run after the runtime waits for saves. */
 static void __cdecl waited(void)
 {
 	printf("the end waited %lu ms\n", GetTickCount() - g_end_begins);
@@ -141,7 +143,7 @@ int main()
 		printf("done ok\n");
 		fflush(NULL);
 		g_end_begins = GetTickCount();
-		exit(38);
+		exit(TEST_EXIT_STATUS);
 	}
 	TEST_CHECK("port_host_saves_rest", "no save was written yet", port_host_saves_rest() == -1);
 	TEST_CHECK("CreateFileA", "the old save is there before the new one", save("u:\\profile", 1, 0));
@@ -166,5 +168,5 @@ int main()
 		for (;;)
 			Sleep(1000);
 	}
-	exit(38);
+	exit(TEST_EXIT_STATUS);
 }

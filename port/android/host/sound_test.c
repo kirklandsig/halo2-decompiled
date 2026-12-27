@@ -11,22 +11,23 @@ extern atomic_int closed, played;
 int next_device(void);
 int port_host_fault_stack(void) { return 0; }
 
+/* Send ten milliseconds of stereo at 48 kHz and let that much time pass. */
+static void write_ten_ms(const int16_t *frames)
+{
+	sound_output_write(frames, 480);
+	usleep(10000);
+}
+
 static void headset(void)
 {
 	int16_t frames[960] = {0};
 	sound_output_open();
 	assert(sound_output_live());
 	for (int i = 0; i < 600 && !played; i++)
-	{
-		sound_output_write(frames, 480);
-		usleep(10000);
-	}
+		write_ten_ms(frames);
 	assert(played && closed == 1);
 	for (int i = 0; i < 300; i++)
-	{
-		sound_output_write(frames, 480);
-		usleep(10000);
-	}
+		write_ten_ms(frames);
 	/* Allow for the moving average to approach the headset's 12,000-frame
 	   delay and for a write or two still in the queue. */
 	unsigned behind = sound_output_behind();

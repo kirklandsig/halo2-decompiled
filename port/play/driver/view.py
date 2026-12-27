@@ -11,6 +11,11 @@ CALM_FOR = 300              # and no hit for so many ticks
 FACE_OFF = 50.0             # degrees off its way at which the walk stops to turn the view
 
 
+def look_lines(stick, ticks):
+    """Return the timed commands to push the look stick and release it after the given number of ticks."""
+    return [(0, "stick right %.3f %.3f" % stick), (ticks, "stick right 0 0")]
+
+
 class View:
     """Where the unit looks. s["turn"] is the push of the look stick made last, s["tilt"] a way up or down of several,
     and s["rested"] is set while the view is on the floor."""
@@ -45,9 +50,9 @@ class View:
         pace = self.running_pace()
         if max(abs(ex), abs(ey)) < 1.5:
             return [(0, "stick right 0 0")]
-        v, long = self.look.push(ex if abs(ex) >= 1.0 else 0.0, ey if abs(ey) >= least_up else 0.0,
-                                 max(4, ticks) / pace, self.look_held)
-        return [(0, "stick right %.3f %.3f" % self.look.stick(-v[0], v[1])), (long * pace, "stick right 0 0")]
+        v, push_seconds = self.look.push(ex if abs(ex) >= 1.0 else 0.0, ey if abs(ey) >= least_up else 0.0,
+                                         max(4, ticks) / pace, self.look_held)
+        return look_lines(self.look.stick(-v[0], v[1]), push_seconds * pace)
 
     def turn_view(self, ex, ey, tick, yaw, pitch):
         """Send the turn command and schedule the stick's release."""
@@ -75,7 +80,8 @@ class View:
         yaw, pitch = self.view(fw)
         t = s.get("tilt")
         if t and t["t0"] > tick:            # (of a later game time)
-            t = s.pop("tilt") and None
+            s.pop("tilt")
+            t = None
         if t and tick < t["t0"] + t["n"] + 2:
             return True
         if abs(pitch - want) <= LEVEL_WITHIN or t and t["k"] >= 5:
@@ -90,7 +96,8 @@ class View:
         return True
 
     def rest(self, fw, tick):
-        """In a long stand the view goes down to the floor, for speed, once nothing has hit the unit for a while."""
+        """Lower the view to the floor for speed once the unit has gone a while without a hit.
+        Return True while the view is tilting."""
         s = self.s
         if tick - s.get("hit_at", -10000) > CALM_FOR and (not s.get("rested") or s.get("tilt")):
             s["rested"] = True

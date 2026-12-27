@@ -15,7 +15,8 @@ bool unit_action_active(long, long) { return false; }
 static long asked;
 bool unit_request_by_type(long unit_index, long) { asked = unit_index; return true; }
 
-/* An object of this type sits in the seat already, and goes on into the vehicle. */
+/* Returns true if the game accepts the boarding event and sends a request to the rider.
+   The rider already occupies the boarding seat. Its object type is the one under test. */
 static bool boards(long type)
 {
 	static long definition[16], entities[] = { SOMEBODY, VEHICLE }, seat = SEAT;

@@ -1,5 +1,7 @@
-/* port/speed/host/quiet_card.c: a stand-in for the host's Vulkan loader, with a
-   graphics card behind it that takes no time and draws nothing.
+/* Stands in for the host's Vulkan loader and a graphics card that takes no
+   time and draws nothing. Start at vkGetPhysicalDeviceProperties for the
+   card the game sees. MAKES and DROPS handle objects that need only a
+   number. See answer for the visibility results the game reads back.
 
    Without a graphics card the Vulkan path is drawn by a driver that works on
    the processor. It takes the processors, the caches and the memory from the
@@ -18,11 +20,11 @@
      QUIET_PIXELS   the pixels every visibility test has seen (1000), so that
                     what the game draws only when a test saw something is drawn
      QUIET_ORDER    set to anything: a card with those ordered reads, of depths too
-     QUIET_LOG      a file for how often each call was made, and the bytes given
-                    to images and buffers. It is written anew every 256
-                    submissions. A program that ends as programs do writes it
-                    once more; the game does not (it ends at once, without its
-                    libraries' last functions)
+     QUIET_LOG      a file with counts for the calls in PORT_VULKAN_CALLS
+                    and the bytes that copies to images and between buffers
+                    would move. The file is rewritten every 256 submissions.
+                    A normal exit writes it once more. The game exits at once
+                    without running its libraries' final functions.
 
    run.py --graphics quiet builds this file into the run's folder, which it puts
    first in the program's library path; small_pc.py does the same for Windows.
@@ -35,10 +37,10 @@
 #include <string.h>
 #include <sys/mman.h>
 #else
-/* for the Windows program: the few calls it needs, from the system's own C
-   library (port/speed/measure/builds.py names them to the linker). The file is
-   compiled with standard calls as the rule, as Vulkan's are there, so these
-   say that they are none */
+/* Declares the Windows C library functions this file uses.
+   port/speed/measure/builds.py gives their names to the linker.
+   The Windows build defaults to __stdcall for Vulkan calls.
+   The C library functions need __cdecl instead. */
 typedef struct port_file FILE;
 void *__cdecl calloc(size_t count, size_t size);
 void __cdecl free(void *memory);
@@ -145,10 +147,11 @@ int DllMain(void *library, unsigned long why, void *reserved)
 
 /* ---- handles: each a number of its own, or a small block ---- */
 
-static uint64_t next_handle = 0x1000;
+enum { HANDLE_BASE = 0x1000, HANDLE_STEP = 16, COMMAND_BUFFER_BYTES = 16 };
+static uint64_t next_handle = HANDLE_BASE;
 static uint64_t handle(void)
 {
-	return __sync_add_and_fetch(&next_handle, 16);
+	return __sync_add_and_fetch(&next_handle, HANDLE_STEP);
 }
 
 struct memory { size_t size; void *at; };
@@ -244,18 +247,27 @@ void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice p, uint32_t *coun
 	}
 	*count = 1;
 }
+
+enum
+{
+	DEVICE_ONLY, HOST_VISIBLE, HOST_CACHED, DEVICE_VISIBLE_TO_HOST, MEMORY_TYPE_COUNT,
+	ALL_MEMORY_TYPES = (1u << MEMORY_TYPE_COUNT) - 1,
+	DEVICE_ONLY_MASK = 1u << DEVICE_ONLY
+};
+
 void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice p, VkPhysicalDeviceMemoryProperties *out)
 {
+	VkFlags const visible = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 	(void)p;
 	COUNT(vkGetPhysicalDeviceMemoryProperties);
 	memset(out, 0, sizeof(*out));
-	out->memoryTypeCount = 4;
-	out->memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-	out->memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-	out->memoryTypes[1].heapIndex = 1;
-	out->memoryTypes[2].propertyFlags = out->memoryTypes[1].propertyFlags | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
-	out->memoryTypes[2].heapIndex = 1;
-	out->memoryTypes[3].propertyFlags = out->memoryTypes[1].propertyFlags | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+	out->memoryTypeCount = MEMORY_TYPE_COUNT;
+	out->memoryTypes[DEVICE_ONLY].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+	out->memoryTypes[HOST_VISIBLE].propertyFlags = visible;
+	out->memoryTypes[HOST_VISIBLE].heapIndex = 1;
+	out->memoryTypes[HOST_CACHED].propertyFlags = visible | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+	out->memoryTypes[HOST_CACHED].heapIndex = 1;
+	out->memoryTypes[DEVICE_VISIBLE_TO_HOST].propertyFlags = visible | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
 	out->memoryHeapCount = 2;
 	out->memoryHeaps[0].size = (VkDeviceSize)8 << 30;
 	out->memoryHeaps[0].flags = 1;          /* the card's own */
@@ -343,13 +355,19 @@ DROPS(vkDestroyDescriptorPool, VkDescriptorPool)
 MAKES(vkCreateQueryPool, VkQueryPoolCreateInfo, VkQueryPool)
 DROPS(vkDestroyQueryPool, VkQueryPool)
 
+/* Give each pipeline its own handle, in the order requested. */
+static void make_pipeline_handles(uint32_t count, VkPipeline *out)
+{
+	while (count--)
+		*out++ = handle();
+}
+
 VkResult vkCreateGraphicsPipelines(VkDevice d, VkPipelineCache c, uint32_t count, const VkGraphicsPipelineCreateInfo *info,
 	const void *a, VkPipeline *out)
 {
 	(void)d; (void)c; (void)info; (void)a;
 	COUNT(vkCreateGraphicsPipelines);
-	while (count--)
-		*out++ = handle();
+	make_pipeline_handles(count, out);
 	return VK_SUCCESS;
 }
 VkResult vkCreateComputePipelines(VkDevice d, VkPipelineCache c, uint32_t count, const VkComputePipelineCreateInfo *info,
@@ -357,8 +375,7 @@ VkResult vkCreateComputePipelines(VkDevice d, VkPipelineCache c, uint32_t count,
 {
 	(void)d; (void)c; (void)info; (void)a;
 	COUNT(vkCreateComputePipelines);
-	while (count--)
-		*out++ = handle();
+	make_pipeline_handles(count, out);
 	return VK_SUCCESS;
 }
 VkResult vkGetPipelineCacheData(VkDevice d, VkPipelineCache c, size_t *size, void *out)
@@ -403,7 +420,7 @@ VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *info, const vo
 		return VK_ERROR_OUT_OF_HOST_MEMORY;
 	m->size = (size_t)info->allocationSize;
 	/* the card's memory hidden from the processor takes no addresses of the program */
-	if (info->memoryTypeIndex != 0)
+	if (info->memoryTypeIndex != DEVICE_ONLY)
 	{
 		m->at = mmap(NULL, m->size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 		if (m->at == MAP_FAILED)
@@ -459,9 +476,9 @@ void vkGetBufferMemoryRequirements(VkDevice d, VkBuffer b, VkMemoryRequirements 
 {
 	(void)d;
 	COUNT(vkGetBufferMemoryRequirements);
-	out->size = (((struct buffer *)(uintptr_t)b)->size + 255) & ~(VkDeviceSize)255;
 	out->alignment = 256;
-	out->memoryTypeBits = 15;
+	out->size = (((struct buffer *)(uintptr_t)b)->size + out->alignment - 1) & ~(out->alignment - 1);
+	out->memoryTypeBits = ALL_MEMORY_TYPES;
 }
 VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize offset)
 {
@@ -501,9 +518,9 @@ void vkGetImageMemoryRequirements(VkDevice d, VkImage i, VkMemoryRequirements *o
 {
 	(void)d;
 	COUNT(vkGetImageMemoryRequirements);
-	out->size = (((struct image *)(uintptr_t)i)->size + 65535) & ~(VkDeviceSize)65535;
 	out->alignment = 65536;
-	out->memoryTypeBits = 1;
+	out->size = (((struct image *)(uintptr_t)i)->size + out->alignment - 1) & ~(out->alignment - 1);
+	out->memoryTypeBits = DEVICE_ONLY_MASK;
 }
 VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize offset)
 {
@@ -512,7 +529,8 @@ VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDeviceSize
 	return VK_SUCCESS;
 }
 
-/* ---- commands: done as they are given, which for this card is nothing ---- */
+/* ---- Commands take effect as they arrive. Drawing does nothing.
+   Copies count bytes, and visibility queries can write results. ---- */
 
 VkResult vkAllocateCommandBuffers(VkDevice d, const VkCommandBufferAllocateInfo *info, VkCommandBuffer *out)
 {
@@ -520,7 +538,7 @@ VkResult vkAllocateCommandBuffers(VkDevice d, const VkCommandBufferAllocateInfo 
 	(void)d;
 	COUNT(vkAllocateCommandBuffers);
 	for (i = 0; i < info->commandBufferCount; i++)
-		out[i] = (VkCommandBuffer)calloc(1, 16);
+		out[i] = (VkCommandBuffer)calloc(1, COMMAND_BUFFER_BYTES);
 	return VK_SUCCESS;
 }
 VkResult vkBeginCommandBuffer(VkCommandBuffer c, const VkCommandBufferBeginInfo *info)

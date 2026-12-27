@@ -5,7 +5,8 @@ from harness.script_copy import DIFFICULTIES, DIFFICULTY_DEFAULT
 
 
 def game_path(f):
-    """A file the game tried to open, by its game path with map names replaced by letters."""
+    """Format a file's drive and path as the game sees them.
+    The caller supplies the path with map names already replaced by letters."""
     return "%s:\\%s" % (f["drive"].rstrip(":") or "?", f["path"].replace("/", "\\"))
 
 

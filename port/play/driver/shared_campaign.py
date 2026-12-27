@@ -5,6 +5,7 @@ import struct
 
 from driver import levels, watches
 from driver.geometry import box, inside
+from driver.levels import level7
 from driver.other_player import OtherPlayer
 
 # ticks all have to be in a volume whose script waits for both players (the levels are made for two): a script may take
@@ -101,7 +102,7 @@ class SharedCampaign:
         """For the others: "on" while the first one flies, "over" for some time after it has got out, None
         otherwise. (The seventh level's scene puts two players into their vehicles in one tick.)"""
         since = self.s.get("in_flight")
-        if self.level == 7 and self.s.get("seat") and self.goal in ("scene7", "fly7"):
+        if self.level == 7 and self.s.get("seat") and self.goal in level7.IN_FLIGHT:
             return "on"
         if since is None or tick is None or not 0 <= tick - since < 3000 or self.goes_to_fly():
             return None

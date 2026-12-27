@@ -1,8 +1,11 @@
-/* The mixer. One counter of output frames follows the PC's steady clock.
-   Each of the game's calls first renders the frames that are due, all voices
-   together, and while a host output plays a thread of the device's own does
-   so between the calls. The sums become 16-bit samples here and go to the
-   output (output.c). */
+/* Mixes all voices into 16-bit samples for the output (output.c).
+   Start at sound_mix_update to see how one counter of output frames
+   follows the PC's steady clock. Game calls that take the mixing lock
+   first render the frames due. While a host output plays, the device's
+   clock thread also renders between calls.
+   render mixes one block. For a single voice, see sound_rate for pitch,
+   sound_seek and sound_cursor for position, and sound_mix_span for
+   resampling. */
 #define _GNU_SOURCE
 #include "state.h"
 #include "music.h"

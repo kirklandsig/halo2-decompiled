@@ -14,7 +14,6 @@
    The zero tests rely on multiplication by zero giving zero. The
    constants are finite, but vertex inputs and texture samples derived
    from them can be NaNs, which remain NaNs when multiplied by zero.
-======= NEW
 
    HALO2_PORT_PIXEL_DARK enables this by default. Set it to 0 to disable it. */
 
@@ -37,10 +36,10 @@ static int port_pixel_dark_mode(void)
 }
 
 /* Finds the output channels guaranteed to be zero when the channels
-   marked by parts in register slot and by more in register other are zero.
+   marked by first_mask and second_mask in their respective slots are zero.
    Each mask has a bit for red, green, blue and alpha, in that order. */
-static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned slot, unsigned parts, unsigned other,
-	unsigned more)
+static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned first_slot, unsigned first_mask,
+	unsigned second_slot, unsigned second_mask)
 {
 	unsigned char zero[PORT_PLAN_SLOTS] = { 0 };
 	unsigned begins = plan->span_zero | plan->wide_zero, final[6] = { 0 }, one = 0, sum, ef, out = 0;
@@ -49,8 +48,8 @@ static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned s
 	for (i = 0; i < 16; i++)
 		if (begins >> i & 1)
 			zero[i] = 15;
-	zero[slot] |= (unsigned char)parts;
-	zero[other] |= (unsigned char)more;
+	zero[first_slot] |= (unsigned char)first_mask;
+	zero[second_slot] |= (unsigned char)second_mask;
 	zero[PORT_REG_R0] = (unsigned char)((zero[PORT_REG_R0] & 7) | (zero[PORT_REG_T0] & 8));
 	for (i = 0; i < plan->count; i++)
 	{
@@ -81,8 +80,15 @@ static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned s
 			unsigned lanes = 0, got;
 			for (p = 0; p < 4; p++)
 				lanes |= write->lanes[p] ? 1u << p : 0;
-			got = write->source == PORT_PLAN_AB ? value[0] : write->source == PORT_PLAN_CD ? value[1] :
-				write->source == PORT_PLAN_SUM ? value[2] : value[write->source == PORT_PLAN_AB_BLUE ? 0 : 1] & 4 ? 15 : 0;
+			switch (write->source)
+			{
+			case PORT_PLAN_AB: got = value[0]; break;
+			case PORT_PLAN_CD: got = value[1]; break;
+			case PORT_PLAN_SUM: got = value[2]; break;
+			case PORT_PLAN_AB_BLUE: got = value[0] & 4 ? 15 : 0; break;
+			case PORT_PLAN_CD_BLUE:
+			default: got = value[1] & 4 ? 15 : 0; break;
+			}
 			zero[write->slot] = (unsigned char)((zero[write->slot] & ~lanes) | (got & lanes));
 		}
 	}
@@ -125,8 +131,9 @@ static int port_plan_dark_blend(struct port_pixel_state const *state, DWORD mask
 		if (!(mask & (c == 3 ? 0xff000000u : 0xff0000u >> (8 * c))))
 			continue;
 		/* nothing is added, and the target's part stays whole */
-		if (!((zero >> c & 1) || (from == 0x302 && (zero & 8))) ||
-			!(to == 1 || (to == 0x303 && (zero & 8)) || (to == 0x301 && (zero >> c & 1))))
+		if (!((zero >> c & 1) || (from == D3DBLEND_SRCALPHA && (zero & 8))) ||
+			!(to == D3DBLEND_ONE || (to == D3DBLEND_INVSRCALPHA && (zero & 8)) ||
+				(to == PORT_BLEND_INV_SRC_COLOR && (zero >> c & 1))))
 			return 0;
 	}
 	return 1;
@@ -145,7 +152,7 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 		return;
 	plan->dark = 0;
 	if (plan->wide != PORT_WIDE_PLAIN || plan->check || plan->kill || !state->blend || state->alpha_test || !mask ||
-		(state->operation != 0x8006 && state->operation != 0x800b) || !port_pixel_dark_mode())
+		(state->operation != D3DBLENDOP_ADD && state->operation != PORT_BLEND_OP_REVERSE_SUBTRACT) || !port_pixel_dark_mode())
 		return;
 	memset(plan->dark_parts, 0, sizeof(plan->dark_parts));
 	memset(plan->dark_twos, 0, sizeof(plan->dark_twos));

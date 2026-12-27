@@ -1,4 +1,8 @@
-"""The later levels' walk by the planner's ways: along them, past what holds the unit, up columns and over gaps."""
+"""Check how the driver follows planned routes in the later levels.
+
+Start with later_level_walked for a complete simulated level. OneWay tests individual moves,
+including turns, blocked paths and rides up columns. AtWait and Gap test jumps and falls.
+"""
 import math
 
 from driver import conditions, look, watches
@@ -74,7 +78,7 @@ class Walk:
     def look(self, tick):
         """A look of the driver; global 8 comes on once the wait for it has lasted more than 200 ticks."""
         d = self.d
-        self.goal = d.goals[d.s["goal"]]
+        self.goal = d.goal
         self.seen.add(self.goal)
         reads = dict(box_reads(BOXES), **{conditions.global_place(n): int(n in self.on) for n in (7, 8)})
         d.later_walk(tick / 30.0, tick, reads, tuple(self.pos), AHEAD, self.goal)
@@ -150,11 +154,12 @@ class OneWay:
         self.sent += [walk_of(*w[3:]) for w in (l.split() for l in lines) if w[1:3] == ["stick", "left"]]
 
     def follow(self, tick, w, pos=(2.0, 0.0, 0.0), view=0.0):
-        """One look along the way from a place, the view so many degrees off to the left: the first walk."""
+        """Run one sample on the route and return the first nonzero movement, or STILL if there is none.
+        The view starts at the given angle in degrees to the left."""
         del self.sent[:]
         self.d.s["view"] = view, 0.0
         ahead = math.cos(math.radians(view)), math.sin(math.radians(view)), 0.0
-        self.d.later_follow(tick / 30.0, tick, {}, pos, ahead, 1, w)
+        self.d.later_follow(tick / 30.0, tick, pos, ahead, 1, w)
         return next((walk for walk in self.sent if walk != STILL), STILL)
 
 
@@ -185,8 +190,9 @@ def later_wide_turn():
     held all the same."""
     with made_up_level(UP):
         one = OneWay()
-        still = next(k for k in range(20) if one.follow(200 + 4 * k, on_a_way(), view=120.0) != STILL)
-        assert still == 12, still
+        first_moving_sample = next(k for k in range(20)
+                                   if one.follow(200 + 4 * k, on_a_way(), view=120.0) != STILL)
+        assert first_moving_sample == 12, first_moving_sample
         one, blocked, w = OneWay(pushes_only=True), [], on_a_way()
         one.d.view_turning = lambda *a: False
         one.d.later_blocked = lambda seconds, tick, *more: blocked.append(tick)
@@ -197,8 +203,9 @@ def later_wide_turn():
 
 @check
 def later_pushes_end():
-    """The lines of a look take the ends of the last one's pushes with them. So the view stops once it is where the walk
-    goes, and a jump lasts as long as it is to, not as long as the walk before it."""
+    """Check that new commands cancel stick releases scheduled by the previous sample.
+    The view stops turning when it faces the route. The jump keeps the movement stick down for its
+    full duration even if the previous walk ends sooner."""
     with made_up_level(UP):
         script, one = Due(), OneWay()
         one.d.send, sticks = script.send, {"left": STILL, "right": STILL}
@@ -361,13 +368,15 @@ class AtWait:
 
 FROM, TO = (0.0, 0.0, 0.0), (2.0, 0.0, 1.6)
 LEAP = one_wait(up=(("fall", FROM + (9.0,), ("near", FROM, 0.4)), ("leap", TO, FROM, ("above", 1.4), ("lost", -1.0))))
+RIM = one_wait(rim=(("fall", (1.0, 0.0, 0.0, 14.0), ("ticks", 9000)),))
 OVER, BACK = (TO, "crouched"), (FROM, False)            # a jump over, and a walk back to where it begins
 
 
 @check
 def later_leap():
-    """To its place first, then crouched over, again after 70 ticks, and back to that place after one that fell
-    short; from what lies over the first place, and nearer than that one, on from there."""
+    """Check that the unit reaches the takeoff point and makes a crouching jump.
+    It waits more than 70 ticks before trying again. If it falls short, it returns to the takeoff point
+    unless it stands higher and closer to the destination. In that case it jumps from there."""
     with made_up_level(LEAP):
         w = AtWait("up")
         for tick in range(1000, 1160, 4):
@@ -404,7 +413,7 @@ def later_leap_ends():
 def later_rim_before_a_fall():
     """A low rim 1.0 before the place, which a step aside does not lead round, holds the unit whatever is pushed: a jump
     over it, and again, with no push while it is in the air. From 5 off it tries a jump only after 300 ticks."""
-    with made_up_level(one_wait(rim=(("fall", (1.0, 0.0, 0.0, 14.0), ("ticks", 9000)),))):
+    with made_up_level(RIM):
         for x, first, last in ((0.0, 220, 300), (-4.0, 400, 500)):
             w = AtWait("rim", (0, 100))
             for tick in range(100, 700, 4):
@@ -419,7 +428,7 @@ def later_rim_before_a_fall():
 def later_fall_begun_again():
     """What a rim has cost a step counts for this try only: begun again later, from as near, it goes straight on for its
     first 60 ticks, and not aside and over the rim as the try before did in the end."""
-    with made_up_level(one_wait(rim=(("fall", (1.0, 0.0, 0.0, 14.0), ("ticks", 9000)),))):
+    with made_up_level(RIM):
         w = AtWait("rim", (0, 100))
         for tick in (*range(100, 700, 4), *range(900, 960, 4)):
             w.step(tick, 0.0, 0.0, 0.0)

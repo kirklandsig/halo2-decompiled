@@ -1,15 +1,20 @@
-"""Who takes a flag, a bomb or a ball, how far it is carried and let fall, and what carrying it changes."""
+"""Test who can carry a flag, bomb or ball and how carrying it affects play.
+
+Start with pick_up and drop_thing for taking and dropping an object.
+outlast_round checks extra time while a flag or bomb stays in play.
+run_ahead checks the speed of ordinary players, carriers and Juggernauts.
+"""
 import math
 import struct
 
 from measures.game import (
     ASSAULT, BASES, BOUNDS_APART, CARRIERS, CHARGE_AT, CLOCK_SLACK, CTF, FLAG_AWAY, GOALS_AT, GOAL_BOUNDS, JUGGERNAUT,
-    NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, Level, carries_something, held_by, player_at, read_game, settings_of,
-    slot_state, unit_of)
+    NEAR_RULES, NEUTRAL, ODDBALL, OWN_AT, Level, carries_something, engine_of, held_by, player_at, read_game,
+    settings_of, slot_state, unit_of)
 from measures.layout import ENGINE, SCENARIO, TICKS, WALK_MOST
-from measures.walking import Walker, explore, feet, ground_of, read_in_one_tick
-from runner.facts import VARIANT_ENGINE
-from runner.gamepads import BUTTONS
+from measures.profile import FIRE, INTERACT
+from measures.walking import Walker, button_for, center_sticks, explore, feet, ground_of, read_in_one_tick
+from runner.gamepads import PADS
 from runner.memory import read_block, read_word
 
 # c_juggernaut_engine::get_player_speed_multiplier reads setting 0x60
@@ -19,7 +24,7 @@ BASE_SIDES, MARKERS, MARKER_SIZE = 0x10, 0x11c, 0x20
 # in the rules' constants (NEAR_RULES): from how far off a thing is taken
 REACH = 0xd8
 # a type's setting for the seconds a flag or a bomb that lies about has, and for extra time
-LIES_FOR, EXTRA = {1: 0x36, 9: 0x3d}, {1: 0x33, 9: 0x3c}
+LIES_FOR, EXTRA = {CTF: 0x36, ASSAULT: 0x3d}, {CTF: 0x33, ASSAULT: 0x3c}
 # c_game_engine_markers::get_round_ticks_remaining: what is left, for as long as somebody has a thing
 EXTRA_SECONDS = 5
 IN_THE_OPEN = 22.0         # how far from the place where it was taken a thing is let fall
@@ -36,7 +41,7 @@ def pick_up(probe, seconds):
     so many SECONDS: its camouflage comes with the type's setting for a carrier and not without. A setting of the
     carrier's speed is {game runs N}'s after this step, and one of the harm it takes another player's {game hits N}."""
     most, walker = probe.now + WALK_MOST - 30, Walker(probe, probe.pad)
-    take = BUTTONS[feet(probe)[1]["actions"][2]]
+    take = button_for(probe, INTERACT)
     began, near, had = probe.tick, math.inf, None
     while probe.now < most:
         got, level, me = read_game(probe.mem, probe.at), Level(probe), player_at(probe)
@@ -49,7 +54,7 @@ def pick_up(probe, seconds):
                 break
             yield probe.ticks(10)
             continue
-        engine, = struct.unpack_from("<i", got["variant"], VARIANT_ENGINE)
+        engine = engine_of(got["variant"])
         places = [level.place(thing) for thing, side, who in got["objectives"]
                   if who == -1 and may_take(engine, side, got["players"][me]["team"])]
         places = [p for p in places if p]
@@ -104,7 +109,7 @@ def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=Non
     """The player ME lets THING fall and walks UNITS away from it: (whether it fell, the seconds it was given until it
     goes home by itself or None, how far off the player came). A true word from LOOK ends the wait for a drop or the
     walk, but the player may try to drop it again. BACK: a place it walks to by a known way."""
-    level, fire, tries, got = Level(probe), BUTTONS[feet(probe)[1]["actions"][7]], 0, read_game(probe.mem, probe.at)
+    level, fire, tries, got = Level(probe), button_for(probe, FIRE), 0, read_game(probe.mem, probe.at)
     # (player_perform_action_requests: the button that fires a weapon lets a thing fall that cannot be put away)
     while tries < 4 and carries_something(got, me):
         probe.pad_line("tap %s" % fire)
@@ -115,8 +120,10 @@ def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=Non
     fell, spare = not carries_something(got, me), {"seconds": None, "off": 0.0}
 
     def gone():
-        """One look: the seconds it was given, and whether the player is far enough from it (or it lies there no
-        more)."""
+        """Return True when the walk can stop.
+        Stop if LOOK says so, the game or player is missing, the object is
+        no longer away from home, or the player is far enough away.
+        Record the first available return time and the latest distance in spare."""
         now = read_game(probe.mem, probe.at)
         if look() or not now or me not in now["players"]:
             return True
@@ -199,7 +206,7 @@ def step_aside(probe, got, me, place, walkers):
     WALKERS has whoever does so."""
     level = Level(probe)
     for i, p in got["players"].items():
-        theirs = level.carried(p["unit"]) if i != me and 0 <= p["local"] < 4 and p["unit"] != -1 else None
+        theirs = level.carried(p["unit"]) if i != me and 0 <= p["local"] < PADS and p["unit"] != -1 else None
         if theirs and p["local"] not in walkers and math.dist(theirs[4], place) < 2:
             walkers[p["local"]] = Walker(probe, p["local"])
         if p["local"] in walkers and theirs:
@@ -227,7 +234,8 @@ class HeldRound:
         self.clocks = set()
 
     def is_held(self, got):
-        """Whether somebody has the thing, or stands near it and may take it."""
+        """Return True if the player at this step's gamepad carries any objective
+        or if any player stands within reach of this one and may take it."""
         if carries_something(got, player_at(self.probe)):
             return True
         at = self.level.place(self.thing)
@@ -296,9 +304,13 @@ def outlast_round(probe, seconds):
 
 
 def run_ahead(probe, seconds):
-    """The player at the step's gamepad runs ahead for so many SECONDS, turning where a wall holds it. The second
-    quickest third of a second counts (a place may be a tick old, which makes one of them quicker than the player was):
-    a juggernaut's is 0.75, 1 or 1.5 times (setting 0x60) the first run's speed with its multiplier taken out."""
+    """Run ahead for SECONDS, turn when blocked and check the player's speed.
+    Use the second fastest sample over a third of a second when there are at
+    least three samples. A position can be a tick old and make one sample
+    too fast. With fewer samples, use the fastest speed seen.
+    Divide the first run's speed by its multiplier to get the base speed.
+    Setting 0x60 gives a Juggernaut a multiplier of 0.75, 1 or 1.5.
+    A carrier uses the speed setting for the object carried."""
     axes, _ = feet(probe)
     got, me, best = read_game(probe.mem, probe.at), player_at(probe), 0.0
     unit, end = got["players"][me]["unit"], probe.tick + seconds * TICKS
@@ -320,8 +332,7 @@ def run_ahead(probe, seconds):
         if (speed < 0.5 * best or speed < 0.5) != turning:
             turning = not turning
             probe.pad_line("stick %s %d 0" % (axes["turn"][0], turning))
-    for text in ("stick left 0 0", "stick right 0 0"):
-        probe.pad_line(text)
+    center_sticks(probe.pad_line)
     yield probe.ticks(5)
     best = sorted(each)[-2] if len(each) > 2 else best
     first = probe.kept.setdefault("speed", best / quick)

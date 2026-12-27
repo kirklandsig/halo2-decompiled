@@ -1,9 +1,13 @@
 /* Set up the game shared by the campaign tests. Stand in for functions that need a level,
-   a physics world or a screen, and record what the game's own functions do. */
+   a physics world or a screen, and record what the game's own functions do.
+   Start at game_begin for the players and units and at tick for one update.
+   main runs the campaign_test supplied by each test file. */
 
 #include "game.h"
+#include "game_engine_shared_rules.h"
 #include "game_loop.h"
 #include "object_deletion.h"
+#include "object_tag_definitions.h"
 #include "player_interaction.h"
 #include "simulation_view_records.h"
 #include "unit_request_dispatch.h"
@@ -41,9 +45,8 @@ s_current_game *g_current_game;
 s_loaded_scenario *g_scenario;
 short g_scenario_loaded_structure;
 
-static s_object_common_datum *unit_at(long number) { return (s_object_common_datum *)&units[number]; }
-
-/* The tests do not link src/data_iterator.cpp. Supply the iterator that the game functions call. */
+/* Advance to the next occupied slot. Return true if there is a record there.
+   The tests supply this iterator because they do not link src/data_iterator.cpp. */
 __attribute__((used)) bool data_datum_iterator_next(s_data_datum_iterator *iterator)
 {
 	iterator->index = record_pool_get_next_used_index(iterator->data, iterator->index + 1);
@@ -54,18 +57,23 @@ __attribute__((used)) bool data_datum_iterator_next(s_data_datum_iterator *itera
 
 s_object *object_try_get(long index, dword kinds)
 {
-	bool machine = (index & 0xffff) == MACHINE;
+	long slot = slot_of(index);
+	bool machine = slot == MACHINE;
 	if (index == NONE || (kinds == k_object_biped_flag && machine) || (kinds == k_object_vehicle_flag && !machine))
 		return NULL;
-	return (s_object *)&units[index & 0xffff];
+	return (s_object *)&units[slot];
 }
 
 s_object *object_get(long index) { return object_try_get(index, k_object_unit_mask); }
 long object_get_root(long index)
 {
-	while (unit_at(index & 0xffff)->parent_index != NONE)
-		index = unit_at(index & 0xffff)->parent_index;
-	return index;
+	for (;;)
+	{
+		long parent = units[slot_of(index)].parent_index;
+		if (parent == NONE)
+			return index;
+		index = parent;
+	}
 }
 void object_request_deletion(long index) { deleted = index; }
 void object_make_active(long) {}
@@ -73,20 +81,22 @@ void object_make_inactive(long) {}
 bool object_root_is_in_clusters(long) { return false; }
 void object_refresh_cluster_record(long) {}
 
+enum { k_hidden_mask = 1 << _object_hidden_bit };
+
 void object_hide_or_show(long index, bool hide)
 {
-	dword &flags = unit_at(index & 0xffff)->object_flags;
-	flags = hide ? flags | 1 : flags & ~1;
+	dword &flags = units[slot_of(index)].object_flags;
+	flags = hide ? flags | k_hidden_mask : flags & ~k_hidden_mask;
 }
 
 void player_set_unit(long player_index, long index)
 {
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	if (player->unit_index != NONE)
-		units[player->unit_index & 0xffff].controlling_player = NONE;
+		units[slot_of(player->unit_index)].controlling_player = NONE;
 	player->unit_index = index;
 	if (index != NONE)
-		units[index & 0xffff].controlling_player = player_index;
+		units[slot_of(index)].controlling_player = player_index;
 }
 
 /* Record which players try to spawn a new unit. The test level has no unit types or starting places,
@@ -95,7 +105,7 @@ static s_tag_header_globals no_bodies;
 s_tag_header_globals *g_globals_tag = &no_bodies;
 long player_choose_spawn_location(long player_index, long, bool, bool)
 {
-	spawn_tried |= 1 << (player_index & 0xffff);
+	spawn_tried |= 1 << slot_of(player_index);
 	return NONE;
 }
 
@@ -106,20 +116,21 @@ vector3f *g_real_math_up3d = &up, *g_real_math_zero_vector3d = &zero;
 
 bool __stdcall object_move_to_clear_spot(long index, long, point3f const *position, point3f *, real, real, bool)
 {
-	long unit = 1 << (index & 0xffff);
+	long slot = slot_of(index);
+	long unit = 1 << slot;
 	attempts++;
 	if (blocked & (1 << (long)position->x) || refused & unit)
 		return false;
 	moved |= unit;
 	moved_to = position->x;
-	unit_at(index & 0xffff)->bounds_center.x = position->x;
+	units[slot].bounds_center.x = position->x;
 	return true;
 }
 
 bool object_get_platform_velocity(long, vector3f *, bool) { return false; }
 
 /* The biped radius and vehicle bounds are zero, so every offset leads to the vehicle centre. */
-static byte machine_definition[0x300];
+static byte machine_definition[sizeof(s_biped_definition)];
 static s_tag_instance machine_tag;
 s_tag_instance *g_tag_instances = &machine_tag;
 static s_random_globals random_globals;
@@ -143,7 +154,7 @@ bool ai_is_respawn_blocked() { return enemy_near; }
 bool game_is_cooperative() { return players_state()->player_count > 1; }
 bool game_allows_cooperative_respawn() { return !legendary; }
 bool simulation_machine_is_ready(s_machine_address const *) { return true; }
-bool biped_is_airborne(long index) { return airborne >> (index & 0xffff) & 1; }
+bool biped_is_airborne(long index) { return airborne >> slot_of(index) & 1; }
 
 /* ---- script object lists, with the pool sizes from src/object_list_storage.cpp ---- */
 
@@ -186,10 +197,11 @@ void __stdcall hs_object_apply_cutscene_flag(long unit, short flag, bool move, b
 	if (unit == NONE || flag == NONE)
 		return;
 	point3f position = { (real)flag, 0.0f, 0.0f };
+	long slot = slot_of(unit);
 	if (turn)
-		turned |= 1 << (unit & 0xffff);
-	if (move && units[unit & 0xffff].controlling_player != NONE)
-		player_teleport_biped(units[unit & 0xffff].controlling_player, NONE, &position);
+		turned |= 1 << slot;
+	if (move && units[slot].controlling_player != NONE)
+		player_teleport_biped(units[slot].controlling_player, NONE, &position);
 }
 
 void script_places(long number, short flag)
@@ -199,7 +211,7 @@ void script_places(long number, short flag)
 	script_calls(g_hs_place_at_flag_builtin);
 }
 
-real place_of(long number) { return unit_at(number)->bounds_center.x; }
+real place_of(long number) { return units[number].bounds_center.x; }
 
 long object_list_from_players();
 
@@ -208,12 +220,12 @@ long script_player(long place)
 	long reference, unit = script_list_head_object(object_list_from_players(), &reference);
 	while (place-- > 0 && unit != NONE)
 		unit = object_list_advance_reference(&reference);
-	return unit == NONE ? -1 : unit & 0xffff;
+	return unit == NONE ? -1 : slot_of(unit);
 }
 
 /* ---- a game ---- */
 
-static void game_begin(long state, long players, long without_unit)
+static void game_begin(long game_type, long players, long without_unit)
 {
 	static s_record_pool pool, objects;
 	static s_current_game game;
@@ -230,7 +242,7 @@ static void game_begin(long state, long players, long without_unit)
 	deleted = NONE;
 	scene = enemy_near = legendary = false;
 	memset(&game, 0, sizeof(game));
-	game.game_type = state;
+	game.game_type = game_type;
 	g_current_game = &game;
 	g_scenario = &scenario;
 	game_time.ticks_per_second = TEST_TICKS_PER_SECOND;
@@ -249,11 +261,11 @@ static void game_begin(long state, long players, long without_unit)
 	for (long i = 0; i <= MOST_PLAYERS; i++)
 	{
 		s_object_header_datum *header = (s_object_header_datum *)headers + i;
-		header->object = unit_at(i);
+		header->object = &units[i];
 		header->type = i == MACHINE ? _object_kind_vehicle : _object_kind_biped;
-		unit_at(i)->bounds_center.x = (real)i;
-		unit_at(i)->parent_index = NONE;
-		unit_at(i)->first_child_index = NONE;
+		units[i].bounds_center.x = (real)i;
+		units[i].parent_index = NONE;
+		units[i].first_child_index = NONE;
 		units[i].parent_seat_index = NONE;
 		memset(units[i].weapon_object_indices, NONE, sizeof(units[i].weapon_object_indices));
 		units[i].controlling_player = i < players && i != without_unit ? HANDLE(i) : NONE;
@@ -261,8 +273,8 @@ static void game_begin(long state, long players, long without_unit)
 	for (long i = 0; i < players; i++)
 	{
 		s_player_datum *player = PLAYER(i);
-		player->identifier = HANDLE(0) >> 16;
-		player->flags_word = 1;
+		player->identifier = k_test_handle_salt;
+		player->flags_word = k_player_connected_flag;
 		player->unit_index = i == without_unit ? NONE : HANDLE(i);
 		player->previous_unit_index = NONE;
 		player->user_index = NONE;
@@ -300,17 +312,16 @@ long hidden_units()
 {
 	long who = 0;
 	for (long i = 0; i < MOST_PLAYERS; ++i)
-		who |= (unit_at(i)->object_flags & 1) << i;
+		if (units[i].object_flags & k_hidden_mask)
+			who |= 1 << i;
 	return who;
 }
 
 void ride(long number, bool on)
 {
-	unit_at(number)->parent_index = on ? HANDLE(MACHINE) : NONE;
+	units[number].parent_index = on ? HANDLE(MACHINE) : NONE;
 	units[number].parent_seat_index = on ? 0 : NONE;
 }
-
-void __stdcall players_update_spawns_and_actions(byte const *input);
 
 void tick()
 {
@@ -322,11 +333,11 @@ bool unit_request_by_type(long unit, long type)
 {
 	check(unit != NONE, "a request to a unit that is not there");
 	if (unit != NONE && type == _unit_request_vehicle_exit_immediate)
-		ride(unit & 0xffff, false);
+		ride(slot_of(unit), false);
 	return true;
 }
 
-void object_detach_by_type(long unit) { ride(unit & 0xffff, false); }
+void object_detach_by_type(long unit) { ride(slot_of(unit), false); }
 
 void wait_seconds(long seconds)
 {

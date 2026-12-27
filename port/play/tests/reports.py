@@ -1,4 +1,6 @@
-"""What a run's report and frames say."""
+"""Check run reports, saved frames, map letters and the play guides.
+Start with time_per_frame for report calculations and frames_counts_and_png for saved pictures.
+The map letter checks start at map_letters_text. readme_is_a_document checks the README and its guides."""
 import json
 import os
 import re
@@ -9,9 +11,10 @@ import sys
 import tempfile
 import time
 import zlib
+from types import SimpleNamespace
 
 from harness import frame_time, map_letters, outcome, pictures, report
-from tests.common import HERE, check, line, load_drive, scratch, write_bmp
+from tests.common import HERE, a_driver, check, scratch, write_bmp
 
 
 @check
@@ -103,17 +106,14 @@ def sampler_stops():
            "the longest 3.78 s" in text, text
     summary.pop("sampler")
     assert "held still" not in report.report_text(settings, summary, [])
-    d = load_drive().Driver([].extend, lambda: "", lambda text: None)
+    d, _, _ = a_driver()
     assert d.held_still() == ""
-
-    class Held:
-        held = []
-    d.sampler = Held()
+    d.sampler = SimpleNamespace(held=[])
     assert d.held_still() == ""
-    Held.held = [0.03, 0.05, 1.5]
+    d.sampler.held = [0.03, 0.05, 1.5]
     assert d.held_still() == "; held still by 3 samples for 1.58 s, the longest 1.50"
     assert d.held_still() == ""
-    Held.held = Held.held + [0.02]
+    d.sampler.held.append(0.02)
     assert d.held_still() == "; held still by 1 samples for 0.02 s, the longest 0.02"
     d.s.pop("held_told")                # (as a level's beginning does: not the whole run's sum over again)
     assert d.held_still() == ""
@@ -167,11 +167,22 @@ def frames_counts_and_png():
         width, height, rows = pictures.bmp_pixels(path)
         assert (width, height) == (4, 3) and rows[0][:4] == bytes((0, 0, 255, 255)), "the top row comes first"
         pictures.bmp_to_png(path, path + ".png")
-        data = open(path + ".png", "rb").read()
+        with open(path + ".png", "rb") as f:
+            data = f.read()
+        assert struct.unpack_from(">IIBBBBB", data, data.index(b"IHDR") + 4) == (4, 3, 8, 2, 0, 0, 0)
         # The four bytes before IDAT give the compressed length. Each decoded row begins with a filter byte.
-        idat = data[data.index(b"IDAT") + 4:]
-        raw = zlib.decompress(idat[:struct.unpack(">I", data[data.index(b"IDAT") - 4:data.index(b"IDAT")])[0]])
+        idat = data.index(b"IDAT")
+        length, = struct.unpack_from(">I", data, idat - 4)
+        start = idat + 4
+        raw = zlib.decompress(data[start:start + length])
         assert raw[:4] == bytes((0, 255, 0, 0)), "the PNG's first pixel is the top left, red"
+        note = path + ".txt"
+        assert pictures.frame_note_number(note) is None
+        for first, expected in (("7", 7), ("-1", -1), ("bad", None), ("", None)):
+            with open(note, "w") as f:
+                f.write("frame\t%s\nframe\t8\n" % first)
+            assert pictures.frame_note_number(note) == expected, first
+            assert frame_time.note_counts(note) == (8, {})
         same = os.path.join(work, "g.bmp")
         shutil.copyfile(path, same)
         assert pictures.frame_numbers(same)["crc"] == n["crc"]
@@ -254,7 +265,7 @@ def map_letters_side_by_side():
 
         old = os.path.join(work, "old.tsv")
         with open(old, "w") as f:
-            f.write("A\tone.map\nB\ttwo.map\nC\tone.map\n")
+            f.write("A\tone.map\nB\ttwo.map\nC\tone.map\nD\t\nE\textra\ttab\nbad\tthree.map\n")
         letters = map_letters.MapLetters(old)
         assert letters.letter("ONE.MAP") == "map A"
         assert letters.letter("three.map") == "map D", "the next letter follows the last one in the file"

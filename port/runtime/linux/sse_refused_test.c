@@ -25,6 +25,9 @@
 #include "../host_faults.h"
 #include "../test_root.h"
 
+enum { FILTER_INSTALL_FAILED = 77, PAGE_BYTES = 0x1000, HALF_STORE_BYTES = 8 };
+
+/* Return true if both memory calls will fail with the requested error. */
 static int refuse(int error)
 {
 	struct sock_filter rules[] = {
@@ -39,9 +42,9 @@ static int refuse(int error)
 }
 
 static unsigned char *pages; /* two; the second is made read only */
+static unsigned char *store_start; /* the store straddles the page boundary */
 
-/* Checks that a movaps load and store at unaligned addresses copy the
-   right bytes. The child exits separately if it cannot install the filter. */
+/* Return zero if an unaligned movaps load and store copy the right bytes. */
 static int moves(void)
 {
 	unsigned char *at = pages + 100 + 4, out[16];
@@ -58,11 +61,14 @@ static int moves(void)
 static int half_store(void)
 {
 	static const unsigned char value[16] = {9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9};
-	__asm__ volatile("movups (%0), %%xmm2\n\tmovaps %%xmm2, (%1)" : : "r"(value), "r"(pages + 0x1000 - 8) : "xmm2", "memory");
+	__asm__ volatile("movups (%0), %%xmm2\n\tmovaps %%xmm2, (%1)" : : "r"(value), "r"(store_start) : "xmm2", "memory");
 	return 0;
 }
 
-/* the status of a child that does it, as waitpid gives it; -1, which is no end at all, where there was no child */
+/* Runs what in a child and returns the status from waitpid. Returns -1 if
+   fork or waitpid fails. If error is nonzero, the child first installs a
+   filter that makes both memory calls fail with that error. The child exits
+   with FILTER_INSTALL_FAILED if it cannot install the filter. */
 static int in_a_child(int (*what)(void), int error)
 {
 	int status;
@@ -70,7 +76,7 @@ static int in_a_child(int (*what)(void), int error)
 	if (child == 0)
 	{
 		if (error && !refuse(error))
-			_exit(77);
+			_exit(FILTER_INSTALL_FAILED);
 		_exit(what());
 	}
 	return child > 0 && waitpid(child, &status, 0) == child ? status : -1;
@@ -82,8 +88,9 @@ int main(void)
 		{0, "the calls allowed"}, {EPERM, "the calls refused (a sandbox)"}, {ENOSYS, "the calls not there (a kernel without them)"}};
 	int i, failed = 0;
 	test_own_root();
-	pages = mmap(NULL, 0x2000, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
-	mprotect(pages + 0x1000, 0x1000, PROT_READ);
+	pages = mmap(NULL, 2 * PAGE_BYTES, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	mprotect(pages + PAGE_BYTES, PAGE_BYTES, PROT_READ);
+	store_start = pages + PAGE_BYTES - HALF_STORE_BYTES;
 	port_sse_fixup_install();
 	freopen("/dev/null", "w", stderr);
 	for (i = 0; i < 3; i++)
@@ -93,10 +100,10 @@ int main(void)
 		printf("%s port_sse_fixup_install %s: a load and a store that are not aligned%s\n", good ? "PASS" : "FAIL", hosts[i].words,
 			WIFSIGNALED(status) ? " (the program was ended by a fault)" : "");
 		failed |= !good;
-		memset(pages + 0x1000 - 8, 0, 8);
+		memset(store_start, 0, HALF_STORE_BYTES);
 		status = in_a_child(half_store, hosts[i].error);
-		for (j = 1; j <= 8; j++)
-			changed |= pages[0x1000 - j];
+		for (j = 0; j < HALF_STORE_BYTES; j++)
+			changed |= store_start[j];
 		good = WIFSIGNALED(status) && WTERMSIG(status) == SIGSEGV && !changed;
 		printf("%s port_sse_fixup_install %s: a store half on a page that may not be written\n", good ? "PASS" : "FAIL",
 			hosts[i].words);

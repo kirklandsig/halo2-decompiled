@@ -1,6 +1,10 @@
-"""port/window/demo_cards.py: which graphics device draws the game (docs/demo.md, "Which graphics card draws"). The game
-reaches a graphics card only through the 32-bit form of its Vulkan driver, so a small program of the same kind
-(host/vulkan_devices.c) asks what the game will get, and demo.py says what is missing."""
+"""Find which graphics device draws the game and explain which drivers the player may need.
+Start with print_cards for --cards or graphics_said for the message before a run.
+
+The game needs a 32-bit Vulkan driver to use a graphics card. A 32-bit program
+(host/vulkan_devices.c) lists the devices the game can use. The installation
+advice also checks the host's cards and looks for drivers with only a 64-bit library.
+See docs/demo.md, "Which graphics card draws"."""
 
 import json
 import os
@@ -115,7 +119,7 @@ def device_taken(devices, wanted):
     the kind highest in CARD_RANKS, and of two alike the first."""
     if wanted:
         return next((i for i, (_, name) in enumerate(devices) if wanted in name), None)
-    return max(range(len(devices)), key=lambda i: (CARD_RANKS.get(devices[i][0], CARD_OTHER_RANK), -i), default=None)
+    return max(range(len(devices)), key=lambda i: CARD_RANKS.get(devices[i][0], CARD_OTHER_RANK), default=None)
 
 
 def device_words(device):
@@ -171,6 +175,13 @@ def drivers_only_64(folders=None, cache=loader_cache, dirs=LIBRARY_DIRS):
     return sorted(name for name, found in kinds.items() if ELF_64_X86 in found and ELF_32_X86 not in found)
 
 
+def installation_lines(family, version):
+    """Return package instructions with the installed NVIDIA driver number when known."""
+    number = (version or "").split(".")[0]
+    return [line.replace("-NNN:", "-%s:" % number).replace(" (NNN: the installed driver's number)", "")
+            if number.isdigit() else line for line in CARD_ADVICE[family]]
+
+
 def card_advice(cards, only_64, version=None):
     """what a player is told when no graphics card draws: the host's cards,
     the drivers it has in their 64-bit form alone, and what to install for
@@ -194,9 +205,7 @@ def card_advice(cards, only_64, version=None):
     for family in families:
         lines.append("Install the 32-bit form of %s:" % ("NVIDIA's driver" if family == "nvidia" else
                                                        "the Mesa Vulkan drivers (AMD's, Intel's and nouveau's cards)"))
-        number = (version or "").split(".")[0]
-        lines += [line.replace("-NNN:", "-%s:" % number).replace(" (NNN: the installed driver's number)", "")
-                  if number.isdigit() else line for line in CARD_ADVICE[family]]
+        lines += installation_lines(family, version)
     return lines
 
 
@@ -207,7 +216,7 @@ def second_card_advice(cards, only_64, version=None):
     if NVIDIA_LIBRARY not in only_64 or not any(maker == "NVIDIA" and driver == "nvidia" for maker, driver in cards):
         return []
     return ["This host has an NVIDIA card too, whose Vulkan driver is here in its 64-bit form alone. With its 32-bit "
-            "form the game would draw on that card:"] + card_advice([("NVIDIA", "nvidia")], [], version)[2:]
+            "form the game would draw on that card:"] + installation_lines("nvidia", version)
 
 
 def nvidia_version():
@@ -218,6 +227,11 @@ def nvidia_version():
         return None
 
 
+def host_card_advice():
+    """Check this host's cards and drivers for advice when no graphics card draws."""
+    return card_advice(host_cards(), drivers_only_64(), nvidia_version())
+
+
 def print_cards(wanted):
     """Prints the graphics devices for --cards and marks the one
     device_taken selects, if any. Returns 1 if there are no devices
@@ -225,7 +239,7 @@ def print_cards(wanted):
     devices, why = graphics_devices(dict(os.environ))
     if not devices:
         print("no graphics device for the game here: %s" % why)
-        print("\n".join(card_advice(host_cards(), drivers_only_64(), nvidia_version())))
+        print("\n".join(host_card_advice()))
         return 1
     taken = device_taken(devices, wanted)
     print("the graphics devices the host's Vulkan loader gives a 32-bit program, in its order:")
@@ -234,7 +248,7 @@ def print_cards(wanted):
     if taken is None:
         print("none of them has the name asked for (%s)" % wanted)
     elif devices[taken][0] == CARD_SOFTWARE and not wanted:
-        print("\n".join(card_advice(host_cards(), drivers_only_64(), nvidia_version())))
+        print("\n".join(host_card_advice()))
     return 0
 
 
@@ -248,7 +262,7 @@ def graphics_said(devices, why, taken, wanted):
             wanted, "; ".join(device_words(device) for device in devices) or why), [], True
     if not devices:
         return "no graphics device (%s): the game draws with its own software path, on the processor, its slowest" \
-            % why, card_advice(host_cards(), drivers_only_64(), nvidia_version()), False
+            % why, host_card_advice(), False
     others = [device_words(device) for i, device in enumerate(devices) if i != taken]
     line = device_words(devices[taken])
     if wanted:
@@ -259,5 +273,4 @@ def graphics_said(devices, why, taken, wanted):
         return line, second_card_advice(host_cards(), drivers_only_64(), nvidia_version()), False
     if devices[taken][0] != CARD_SOFTWARE or wanted:
         return line, [], False
-    return line + ", many times slower than a graphics card", \
-        card_advice(host_cards(), drivers_only_64(), nvidia_version()), False
+    return line + ", many times slower than a graphics card", host_card_advice(), False

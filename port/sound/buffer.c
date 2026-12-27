@@ -1,4 +1,7 @@
-/* Owned and caller-backed sample buffers, their playback cursors and sources. */
+/* Manages sound buffers, their playback cursors and their source settings.
+   A buffer can own its samples, use the caller's memory or take sound
+   from other voices. Start at create_buffer for setup and sound_buffer_mix
+   for sample playback. bus.c mixes the inputs from other voices. */
 #include "state.h"
 #include <stdlib.h>
 
@@ -131,8 +134,11 @@ void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, 
     sound_unlock();
 }
 
-/* sound_driver_trigger_impulse writes every returned byte and omits both wrap outputs.
-   Both ranges point into the current allocation. No lock stays held. */
+/* Returns a writable range at the requested byte offset. If the range
+   wraps, the second part starts at the beginning of the buffer.
+   Both parts point into the current allocation. No lock stays held.
+   sound_driver_trigger_impulse writes every returned byte and omits
+   both outputs for the second part. */
 ENTRY(IDirectSoundBuffer_Lock, 32);
 void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD count,
                                     PORT_ADDRESS(void *) *first, DWORD *first_size, PORT_ADDRESS(void *) *second, DWORD *second_size, DWORD flags)
@@ -167,6 +173,14 @@ void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD unused0, DWORD 
     sound_unlock();
 }
 
+/* Clears the filter history for the buffer's own samples and both paths of its input mix. */
+static void clear_buffer_filters(LPDIRECTSOUNDBUFFER b)
+{
+    memset(&b->filter, 0, sizeof(b->filter));
+    memset(&b->bus.direct_filter, 0, sizeof(b->bus.direct_filter));
+    memset(&b->bus.room_filter, 0, sizeof(b->bus.room_filter));
+}
+
 /* sound_driver_channel_update stops a running submix at time zero.
    StopEx stops it immediately regardless of the time and flags. */
 ENTRY(IDirectSoundBuffer_StopEx, 16);
@@ -175,9 +189,7 @@ void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD
     sound_lock_and_mix();
     b->playing = b->paused = 0;
     b->source_tail = b->bus.tail = 0;
-    memset(&b->filter, 0, sizeof(b->filter));
-    memset(&b->bus.direct_filter, 0, sizeof(b->bus.direct_filter));
-    memset(&b->bus.room_filter, 0, sizeof(b->bus.room_filter));
+    clear_buffer_filters(b);
     memset(b->bus.bands, 0, sizeof(b->bus.bands));
     memset(b->bands, 0, sizeof(b->bands));
     sound_unlock();
@@ -192,7 +204,10 @@ void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER b, DWORD pause)
     sound_unlock();
 }
 
-/* sound_voice_assign_channel uses bit zero to choose a free voice.
+/* Reports bit zero as set when the buffer is playing and is not paused.
+   A MIXIN buffer also counts as playing while an unpaused stream with
+   packets feeds it. Pausing the buffer clears the reported bit either way.
+   sound_voice_assign_channel uses this bit to choose a free voice.
    sound_driver_channel_update checks it before starting or stopping a submix. */
 ENTRY(IDirectSoundBuffer_GetStatus, 8);
 void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
@@ -257,13 +272,18 @@ ENTRY(IDirectSoundBuffer_SetFilter, 8);
 void WINAPI IDirectSoundBuffer_SetFilter(LPDIRECTSOUNDBUFFER b, const DSFILTERDESC *filter)
 {
     sound_lock_and_mix();
-    if (filter->dwMode != b->voice.filter.dwMode) {
-        memset(&b->filter, 0, sizeof(b->filter));
-        memset(&b->bus.direct_filter, 0, sizeof(b->bus.direct_filter));
-        memset(&b->bus.room_filter, 0, sizeof(b->bus.room_filter));
-    }
+    if (filter->dwMode != b->voice.filter.dwMode)
+        clear_buffer_filters(b);
     b->voice.filter = *filter;
     sound_unlock();
+}
+
+/* Saves the source environment and computes its direct and room levels. */
+static void set_source_environment(struct source_settings *settings, const DSI3DL2BUFFER *source)
+{
+    settings->environment = *source;
+    settings->environment_set = 1;
+    sound_room_levels(settings);
 }
 
 /* sound_driver_voice_environment_set defers the obstruction and room levels. */
@@ -271,14 +291,9 @@ ENTRY(IDirectSoundBuffer_SetI3DL2Source, 12);
 void WINAPI IDirectSoundBuffer_SetI3DL2Source(LPDIRECTSOUNDBUFFER b, const DSI3DL2BUFFER *source, DWORD apply)
 {
     sound_lock_and_mix();
-    b->staged.environment = *source;
-    b->staged.environment_set = 1;
-    sound_room_levels(&b->staged);
-    if (apply == DS3D_IMMEDIATE) {
-        b->spatial.environment = *source;
-        b->spatial.environment_set = 1;
-        sound_room_levels(&b->spatial);
-    }
+    set_source_environment(&b->staged, source);
+    if (apply == DS3D_IMMEDIATE)
+        set_source_environment(&b->spatial, source);
     sound_unlock();
 }
 
@@ -332,7 +347,9 @@ void WINAPI IDirectSoundBuffer_SetConeOutsideVolume(LPDIRECTSOUNDBUFFER b, LONG 
     SPATIAL_WRITE(b, spatial, cone_volume, volume, apply);
 }
 
-/* sound_driver_dispose drops its references. Pool-backed sample memory belongs to the game. */
+/* Removes the buffer from the device, disconnects streams that feed it
+   and frees the buffer and its own allocation. Pool-backed sample memory
+   belongs to the game. sound_driver_dispose drops its references here. */
 ENTRY(IDirectSoundBuffer_Release, 4);
 void WINAPI IDirectSoundBuffer_Release(LPDIRECTSOUNDBUFFER b)
 {

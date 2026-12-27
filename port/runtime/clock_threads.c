@@ -450,8 +450,9 @@ void WINAPI port_ReleaseSemaphore(HANDLE handle, LONG release_count, LONG *previ
 
 /* ---- waits ---- */
 
-/* one wait for CHANGED, until DEADLINE (NULL: as long as it takes); 1 when
-   the time is up */
+/* Wait once on CHANGED. With a deadline, return 1 if the wait times out
+   or reports an error. With a NULL deadline, wait without a time limit
+   and return 0. */
 static int port_wait_late(pthread_cond_t *changed, pthread_mutex_t *lock, const struct timespec *deadline)
 {
 	if (deadline)

@@ -3,7 +3,7 @@ nothing to."""
 
 from winplay.driver_rules import armoured
 from winplay.tests.support import check
-from winplay.tests.arms_worlds import HERE, Actor, Field, Fight
+from winplay.tests.arms_worlds import HERE, SWARM, Actor, Field, Fight
 
 
 @check
@@ -54,10 +54,23 @@ def armoured_grenade_given_up():
 
 
 @check
+def armoured_missing():
+    """A missing reading usually leaves the mark alone. Check both extremes outside the fallback range too."""
+    for before, now, marked in ((1.0, None, True), (None, 1.0, True), (10.0, None, False), (None, -1.0, False)):
+        f = Fight()
+        previous = {} if before is None else {f.foe.record: before}
+        f.unit.s.update(armoured={f.foe.squad}, hard_left=previous)
+        hard = f.unit.note_armoured(3000, [f.foe._replace(left=now)])
+        assert (f.foe.squad in hard) == marked, (before, now, hard)
+
+
+@check
 def armoured_fight():
-    """An enemy from which blows take nothing is left out of the fight while the unit has nothing to fire, and back in it
-    after: fired at as far as any, and stepped back from farther. On the way to a volume it is run past, not every moment.
-    A third member of its squad, or enough harm to one of them, and blows had only missed it."""
+    """Check how the driver recognizes an armored squad and changes how it fights.
+    Repeated blows that do no damage at close range mark the squad as armored.
+    The unit ignores that enemy when out of ammunition. With ammunition it fires at the usual
+    range and backs away farther. On the way to a volume it can run past, with a pause between runs.
+    A third squad member or enough damage to a member clears the mark because the blows may have missed."""
     f = Fight()
     d, table, n = f.unit, f.table, armoured.BLOWS + 1
     d.fight(0.0, 3000, (-0.5, 0.0, 0.0), HERE)      # (from too far off to count)
@@ -73,7 +86,7 @@ def armoured_fight():
     f.go(3090 + armoured.BLOWS_KEPT)
     assert f.seen[-1] == [6] and d.s["armoured"] == {62}, "forgotten"
     d.s["goal"], n, d.calls[:] = 2, len(f.seen), []
-    got = f.go(6000, 6010, 6000 + armoured.RUN_TICKS + 300)
+    got = f.go(6000, 6010, 6000 + armoured.RUN_TICKS + armoured.RUN_PAUSE)
     assert got == [False, True, False] and d.calls == ["run", "run"] and len(f.seen) == n + 1 and table[9001] == (62,), (got, d.calls)
     assert d.s["actors"] == [f.foe, f.soft]
     d.s["actors"] = [f.foe, f.soft, Actor(7, 62, 3, (9.0, 0.0, 0.0), 0, 1.0), Actor(8, 62, 3, (9.0, 1.0, 0.0), 0, 1.0)]
@@ -84,6 +97,21 @@ def armoured_fight():
         f.change("foe", left=left)
         f.go(tick)
         assert d.s["armoured"] == marked, (tick, d.s["armoured"])
+
+
+@check
+def armoured_is_no_creature():
+    """Blows go over a small creature and take nothing from it. It is not armoured for that, nor is an enemy whose squad
+    was not read, and the known pair's goal is come to with nothing amiss."""
+    for squad in (SWARM, None):
+        f = Fight()
+        d, goal = f.unit, min(armoured.KNOWN)
+        d.s["actors"] = [f.foe._replace(squad=squad)]
+        f.go(*range(3000, 3010 + 10 * armoured.BLOWS, 10))
+        assert d.s["armoured"] == set() and not any("blows took nothing" in line for line in d.said), (squad, d.said)
+        d.goals, d.s["goal"] = ("here", goal, "there"), 1
+        f.go(3200)
+        assert d.s["armoured"] == set(armoured.KNOWN[goal]), (squad, d.s["armoured"])
 
 
 @check

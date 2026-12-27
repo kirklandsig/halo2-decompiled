@@ -7,14 +7,8 @@
    bytes) */
 static void port_vk_host_reads(void)
 {
-	VkMemoryBarrier barrier;
-	memset(&barrier, 0, sizeof(barrier));
-	barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-	barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-	barrier.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-	port_time_count(PORT_COUNT_BARRIERS);
-	vkCmdPipelineBarrier(port_vk_commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &barrier, 0,
-		NULL, 0, NULL);
+	port_vk_memory_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+		VK_PIPELINE_STAGE_HOST_BIT, VK_ACCESS_HOST_READ_BIT);
 }
 
 /* Ends the command buffers for one submission and lists them in submission order.
@@ -107,9 +101,10 @@ static int port_vk_ring_turn(void)
 	return port_vk_give(0);
 }
 
-/* the recorded commands to the host device with their buffer's fence; the
-   next commands go into the other buffer (present: a present's, counted
-   for the notes) */
+/* Submits the recorded commands with their buffer's fence without waiting.
+   Returns 1 on success, including when there are no commands to submit.
+   After a submission the next commands go into the other buffer.
+   If present is set, the submission counts as a frame presented without a wait. */
 static int port_vk_give(int present)
 {
 	VkCommandBuffer buffers[2];

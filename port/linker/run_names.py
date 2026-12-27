@@ -1,6 +1,5 @@
 """Names for a run's addresses: the program's functions and variables, and the PC's libraries."""
 
-import bisect
 import os
 import subprocess
 
@@ -8,6 +7,10 @@ from .common import environment, find_tool
 from .names import demangle_all
 from .objects import data_at, data_symbols, exec_ranges, symbol_at, text_symbols
 
+
+# A symbol at or below an address is a plausible match only within these byte offsets (exclusive).
+EXPORT_OFFSET_LIMIT = 0x10000
+PROGRAM_OFFSET_LIMIT = 0x100000
 
 _DYNAMIC_SYMBOLS = {}
 
@@ -26,17 +29,7 @@ def dynamic_symbols(path):
                 except ValueError:
                     pass
         _DYNAMIC_SYMBOLS[path] = rows
-        _DYNAMIC_OFFSETS[path] = [a for a, _ in rows]
     return _DYNAMIC_SYMBOLS[path]
-
-
-_DYNAMIC_OFFSETS = {}
-
-
-def dynamic_symbol_index(path, rel):
-    """The index in dynamic_symbols of the last function at or before an offset, or -1."""
-    dynamic_symbols(path)
-    return bisect.bisect_right(_DYNAMIC_OFFSETS[path], rel) - 1
 
 
 def host_place(maps, addr, image=None):
@@ -60,10 +53,9 @@ def host_place(maps, addr, image=None):
         rel = addr - base
         what = "the host library %s+0x%x" % (os.path.basename(path), rel)
         if "x" in perms:
-            syms = dynamic_symbols(path)
-            i = dynamic_symbol_index(path, rel)
-            if i >= 0 and rel - syms[i][0] < 0x10000:
-                what += " (after its exported %s+0x%x)" % (syms[i][1], rel - syms[i][0])
+            name, offset = symbol_at(dynamic_symbols(path), rel)
+            if name is not None and offset < EXPORT_OFFSET_LIMIT:
+                what += " (after its exported %s+0x%x)" % (name, offset)
         return what
     if path.startswith("/"):
         return "the image's own mapping"
@@ -86,17 +78,29 @@ class RunNames:
         self.ranges = exec_ranges(image)
         self.dsyms = None
 
+    def code_at(self, addr):
+        """Return the nearest preceding program symbol and byte offset, or None if too far away."""
+        name, offset = symbol_at(self.syms, addr)
+        return (name, offset) if name is not None and offset < PROGRAM_OFFSET_LIMIT else None
+
     def in_code(self, addr):
         """Estimate whether addr is in the program's code by its distance from the preceding text symbol."""
-        name, off = symbol_at(self.syms, addr)
-        return name is not None and off < 0x100000
+        return self.code_at(addr) is not None
+
+    def caller_symbol(self, word):
+        """Return the symbol for a possible caller if the byte before the return address is executable."""
+        symbol = self.code_at(word - 1)
+        if symbol is not None and any(low < word <= high for low, high in self.ranges):
+            return symbol[0]
+        return None
 
     def where(self, addr):
         """A code address in words."""
-        name, off = symbol_at(self.syms, addr)
-        if name is None or off >= 0x100000:
+        symbol = self.code_at(addr)
+        if symbol is None:
             host = host_place(self.maps, addr, self.image)
             return "0x%08x (outside the image's code%s)" % (addr, ": in " + host if host else "")
+        name, off = symbol
         return "%s+0x%x (%s)" % (self.sdem.get(name, name), off, self.symbol_sources.get(name, "the host's code")
                                  if not name.startswith("port_link_") else "stand-ins.s")
 
@@ -117,7 +121,8 @@ class RunNames:
         Look up the byte before each possible return address to find the caller. Some stack words may be stale."""
         got = []
         for a in words:
-            if self.in_code(a - 1) and any(lo < a <= hi for lo, hi in self.ranges):
+            # A stand-in also marks the end of the library frames.
+            if self.caller_symbol(a) is not None:
                 break
             host = host_place(self.maps, a - 1, self.image)
             if host and host.startswith("the host library") and "(after its exported" in host:

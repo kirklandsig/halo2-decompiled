@@ -159,7 +159,9 @@ class Program:
 
 
 def crash_lines(program, crash):
-    """The function it was in and its callers, a line each, and then a line for each other thread."""
+    """Return the crash description, the function when known, and its callers.
+    Give each caller a line. Group other threads on one line when their
+    displayed function and caller chain match."""
     program.lies_at(crash.place.base)
     lines = [crash.place.said]
     if crash.place.at is not None:

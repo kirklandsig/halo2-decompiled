@@ -1,4 +1,6 @@
-"""The third level's waits and weapons, and what the levels have in common."""
+"""Test the third level's waits, fights and weapon pickups, then check behavior shared across levels.
+Start with waiting for the door tests. The last tests cover weapon routes, returns to a checkpoint
+when trapped and the state that survives a level change."""
 import math
 import struct
 
@@ -8,6 +10,17 @@ from driver.geometry import level_box
 from driver.levels import level3, level4, level5, level6, level7
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, a_driver, check, fighter, framed, in_world, load_drive
+
+
+def at4(*q):
+    """Convert a position in the start frame shared by levels 4 and 5 to world coordinates."""
+    return tuple(a + b for a, b in zip(level4.START, q))
+
+
+def level_reads(place, count, facing=AHEAD):
+    """Pack the unit's world position and facing alongside the level's volume count."""
+    return {watches.VOLUMES: count, watches.PLACE: struct.pack("<3f", *place),
+            watches.FACING: struct.pack("<3f", *facing)}
 
 
 def waiting(passed, **state):
@@ -142,9 +155,10 @@ def fire_from_the_doorway():
 
 @check
 def rounds_for_the_last_lift():
-    """Rounds in both weapons for the third level's lift (ARMS_UNDER): with 230 left the unit takes a kept weapon
-    before the hall and before the last group, not with 260. Elsewhere not above ARMS_UNDER, 200, except for
-    volume 46's waves with 290, at its checkpoint."""
+    """Check when the driver seeks a stored weapon by counting the rounds in both weapons together.
+    The default limit is 200 rounds. The third level raises ARMS_UNDER to 250 before the hall and
+    the last group to prepare for the lift, and to 300 for the waves at volume 46's checkpoint.
+    The driver seeks a weapon at or below the limit."""
     for goal, rounds, box_at, takes in ((31, (230, 0), (-7.6, -67.0, -13.0), True),
                                         (31, (251, 0), (-7.6, -67.0, -13.0), False),
                                         (31, (150, 40), (-7.6, -67.0, -13.0), True),
@@ -160,9 +174,9 @@ def rounds_for_the_last_lift():
                                         (29, (210, 0), (20.2, -79.4, -4.0), False),
                                         (29, (60, 20), (20.2, -79.4, -4.0), True)):
         d, sent, logs = a_driver()
-        d.s.update({"origin": (60.49, -9.18, 7.01), "start_facing": math.radians(-57.5), "goal": level3.GOALS.index(goal),
-                    "rounds": rounds, "weapon": 5, "vitality": Vitality(30.0, 70.0, 1.0, 1.0), "weapons_lying": []})
-        at = d.unframe(box_at) + (box_at[2] + 7.01,)
+        framed(d).s.update(goal=level3.GOALS.index(goal), rounds=rounds, weapon=5,
+                           vitality=Vitality(30.0, 70.0, 1.0, 1.0), weapons_lying=[])
+        at = in_world(d, box_at)
         if goal == 31:
             # (the run to volume 31 waits for a weapon that is wanted there, not where the unit is under fire)
             box31 = level_box((at[0] - 10.0, at[1], at[2] - 0.5), (1.0,) * 3)
@@ -171,8 +185,23 @@ def rounds_for_the_last_lift():
             hit = a_driver()[0]
             hit.s.update(d.s, hit_at=0 if not takes else 990)
             assert hit.rush(1.0, 1000, at, 31, box31), (rounds, hit.s)
-        assert bool(d.take(1000, at, (1.0, 0.0, 0.0))) == takes, (goal, rounds, logs)
+        assert bool(d.take(1000, at, AHEAD)) == takes, (goal, rounds, logs)
         assert ("to the weapons kept" in "".join(logs)) == takes, logs
+
+
+@check
+def third_level_route_joins():
+    """The two climbs from the low floor join different stair steps. The moving arm has no fixed height."""
+    ways = level3.WAYS
+    low, join = level3.LEADS[17][0]
+    assert len(low) == 7 and low[-3:] == ways[42] and join == 1
+    assert level3.LEADS[41][-1] == (low, 0)
+    assert ways[31][-4:] == ways[26][:4] and all(len(q) == 2 for q in ways[26][:4])
+    assert ways[10][-6:] == ways[0][:6]
+    assert ways[17][7:13] == ways[41][5:11]
+    assert ways[41][14:19] == level3.LEADS[40][0][0]
+    assert ways[39][-4:] == ways[18][:4]
+    assert ways[35][-6:] == ways[4][2:8]
 
 
 @check
@@ -189,7 +218,8 @@ def lines_from_the_racks():
 
 @check
 def kept_weapons_ways():
-    """Every kept weapon's way ends in reach of its box or in it, on a floor of its own height."""
+    """Check that each weapon route belongs to a known goal and has three coordinates per point.
+    Its last point must lie within the allowed horizontal distance of the weapon box on each axis."""
     for goal, known in levels.ARMS.items():
         assert goal in level3.GOALS + level4.GOALS + level5.GOALS + level6.GOALS + level7.GOALS, goal
         for way, (x0, x1, y0, y1) in known:
@@ -227,15 +257,15 @@ def driver_shut_in():
     # while the pause screen is up nothing is sent, and the walk goes on when no set back comes
     logs, sent = [], []
     d = drive.Driver(sent.append, lambda: "", logs.append)
-    d.begin_level(1.0, 5000, [a + b for a, b in zip(level4.START, (64.0, 170.0, -5.0))], 1050, "a check")
-    at = {watches.VOLUMES: level4.VOLUMES, watches.FACING: struct.pack("<3f", 1.0, 0.0, 0.0),
-          watches.PLACE: struct.pack("<3f", *(a + b for a, b in zip(level4.START, (64.0, 170.0, -5.0))))}
+    place = at4(64.0, 170.0, -5.0)
+    d.begin_level(1.0, 5000, place, 1050, "a check")
+    reads = level_reads(place, level4.VOLUMES)
     d.s.update(level_seen_at=0.5, going_back=50.0)
     sent.clear()
     for sec in (51.0, 56.0, 64.0):
-        d.sample(sec, 5100, at)
+        d.sample(sec, 5100, reads)
     assert not sent and d.s["going_back"] == 50.0, (sent, logs)
-    d.sample(66.0, 5130, at)
+    d.sample(66.0, 5130, reads)
     assert "not set back in 15 s" in "\n".join(logs) and "going_back" not in d.s, logs
 
 

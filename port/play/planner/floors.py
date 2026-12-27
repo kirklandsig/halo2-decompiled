@@ -1,4 +1,6 @@
-"""A level's floors, structure by structure: laid out on a grid from its map file, kept, and searched for ways."""
+"""Build and save floor grids from a level's map file and search them for routes.
+Start with Floors.answer for the driver's requests. Floors.grid loads a structure's grid or calls
+Floors.lay to build it from collision surfaces."""
 import fcntl
 import math
 import os
@@ -17,6 +19,10 @@ STEP, CLEAR = 0.36, 0.52
 JUMP = 0.95             # so high a ledge a crouched jump comes onto
 DROP = 8.0              # so far down a way may go over an edge
 MARGIN, UNDER, OVER = 25.0, 60.0, 60.0      # what a grid takes in round the level's volumes
+DOOR_MIN_HEIGHT = 1.0
+DOOR_WIDTH_THRESHOLD = 0.6     # a door is thinner than this on one axis and wider on the other
+START_RADIUS = 6               # columns to search on each side of the starting point
+FIRST_GOAL_CLOSE = 4.0         # below this distance short of the first goal, skip alternatives
 
 
 def movement(jump, drop):
@@ -40,18 +46,19 @@ class Frame:
 
 
 class Region(menu_fight.Mesh):
-    """The floors of the surfaces that touch a region (x0, x1, y0, y1, z0, z1) of a frame, with more surfaces added. The
-    region may be a function: it is given what the structure's own surfaces take up."""
+    """Build floors from the structure's surfaces and any extra surfaces inside the selected bounds.
+    The bounds are (x0, x1, y0, y1, z0, z1) in the given frame. A function can choose them from the
+    bounds of the structure's own surfaces. Test each surface's bounding box before clipping its four sides."""
 
     def __init__(self, memory, frame, region, more=()):
         self.frame, self.region, self.more = frame, region, list(more)
         menu_fight.Mesh.__init__(self, memory)
 
     @staticmethod
-    def placed(lots):
-        """The surfaces of LOTS, [(surfaces, matrix or None)], where their matrices put them:
-        (corners, the way up) of each."""
-        for surfaces, matrix in lots:
+    def placed(surface_groups):
+        """Yield each surface's corners and normal in world coordinates.
+        Each group pairs surfaces with a placement matrix or None for surfaces already in place."""
+        for surfaces, matrix in surface_groups:
             if matrix is None:
                 yield from surfaces
                 continue
@@ -60,12 +67,12 @@ class Region(menu_fight.Mesh):
                 yield ([[p[k] + scale * (f[k] * c[0] + l[k] * c[1] + u[k] * c[2]) for k in range(3)] for c in corners],
                        [f[k] * up[0] + l[k] * up[1] + u[k] * up[2] for k in range(3)])
 
-    def share(self, lots):
+    def share(self, surface_groups):
         """menu_fight lays the surfaces out here: hand on those that touch the region, cropped to its four sides."""
         if callable(self.region):
-            ends = list(zip(*(self.frame.into(c) for corners, _ in self.placed(lots) for c in corners)))
+            ends = list(zip(*(self.frame.into(c) for corners, _ in self.placed(surface_groups) for c in corners)))
             self.region = self.region(tuple(f(e) for e in ends for f in (min, max)) or None)
-        keep = [(self.cropped(corners), up) for corners, up in self.placed(lots + [(self.more, None)])
+        keep = [(self.cropped(corners), up) for corners, up in self.placed(surface_groups + [(self.more, None)])
                 if self.touches(corners)]
         keep = [(corners, up) for corners, up in keep if len(corners) > 2]
         self.kept, lift = len(keep), 0.0
@@ -82,7 +89,8 @@ class Region(menu_fight.Mesh):
         self.low -= lift
 
     def touches(self, corners):
-        """Whether what a surface takes up touches the region."""
+        """Return True if the surface's bounding box extends inside the region on all three axes.
+        Contact only at a boundary does not count."""
         at = list(zip(*(self.frame.into(c) for c in corners)))
         return all(min(at[k]) < self.region[2 * k + 1] and max(at[k]) > self.region[2 * k] for k in range(3))
 
@@ -142,7 +150,7 @@ class Floors:
             axes = ((c, s, 0.0), (-s, c, 0.0), (0.0, 0.0, 1.0))
             own = [[sum(axis[k] * (p[k] - place[k]) for k in range(3)) for p in corners] for axis in axes]
             low, size = [min(q) for q in own], [max(q) - min(q) for q in own]
-            if size[2] > 1.0 and min(size[:2]) < 0.6 < max(size[:2]):
+            if size[2] > DOOR_MIN_HEIGHT and min(size[:2]) < DOOR_WIDTH_THRESHOLD < max(size[:2]):
                 corner = tuple(place[k] + sum(low[j] * axes[j][k] for j in range(3)) for k in range(3))
                 got.append((axes + (corner, tuple(size)), self.memory.stands_in(self.memory.machine_at(i))))
         return got
@@ -187,7 +195,9 @@ class Floors:
         # (the level's machines that are floors where placed or at a given offset)
         for also in self.level.get("machines", {}).get(st, ()):
             number, off = also if isinstance(also, tuple) else (also, (0.0, 0.0, 0.0))
-            for i in [i for i, (_, script_id, *_) in enumerate(memory.machines()) if script_id == number]:
+            for i, (_, script_id, *_) in enumerate(memory.machines()):
+                if script_id != number:
+                    continue
                 more += [([[p[k] + off[k] for k in range(3)] for p in corners], up) for corners, up in memory.shape(i)]
         laid = Region(memory, Frame((0.0, 0.0, 0.0), 0.0), lambda extent: self.region(st, extent), more)
         # Drop solid-layer bits more than about five units below the region to keep the integers small.
@@ -236,7 +246,7 @@ class Floors:
         grid = self.grid(q["structure"])
         if "ground" in q:
             return {"ground": grid.ground(q["ground"])}
-        start = grid.place(q["at"], 6)
+        start = grid.place(q["at"], START_RADIUS)
         if start is None:
             return {"way": [], "end": "no floor"}
         search = self.search(grid, q)
@@ -275,7 +285,7 @@ class Floors:
                 if whole:
                     return got
                 near = got
-                if short < 4.0:
+                if short < FIRST_GOAL_CLOSE:
                     break                   # (a lift or a car may stand there: try no other structure)
         return near
 

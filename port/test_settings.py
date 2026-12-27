@@ -66,7 +66,7 @@ def fresh(windows=False, **settings):
     With windows=True, prefixes the test's root with Wine's Z: drive.
     A supplied root overrides the result."""
     root = ("Z:" if windows else "") + os.environ[ROOT_SETTING]
-    return dict(dict(without(), **{ROOT_SETTING: root}), **settings)
+    return {**without(), ROOT_SETTING: root, **settings}
 
 
 def own(root, keep=(), rootless=()):
@@ -93,15 +93,20 @@ _checked = []
 _rootless = set()
 
 
+ELF_TYPE_OFFSET = 16
+ET_EXEC, ET_DYN = 2, 3
+
+
 def _is_program(path):
     """Recognise Windows and Linux programs by their file headers.
-    The ELF type byte distinguishes programs from object files."""
+    The low byte of the little-endian ELF type admits executables and
+    shared objects, including position-independent executables."""
     try:
         with open(path, "rb") as file:
-            head = file.read(18)
+            head = file.read(ELF_TYPE_OFFSET + 2)
     except OSError:
         return False
-    return head[:2] == b"MZ" or head[:4] == b"\x7fELF" and head[16] in (2, 3)
+    return head[:2] == b"MZ" or head[:4] == b"\x7fELF" and head[ELF_TYPE_OFFSET] in (ET_EXEC, ET_DYN)
 
 
 def _inside(path, folder):

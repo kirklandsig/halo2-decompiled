@@ -1,10 +1,15 @@
-/* port/runtime/gamepad_evdev_maps.c: which line a gamepad on Linux is read by.
+/* port/runtime/gamepad_evdev_maps.c: identifies Linux gamepads and chooses
+   how to read their buttons and axes. Each SDL controller mapping is one
+   line that assigns the device's controls to positions on a gamepad.
 
-   A line, in the form of SDL's game controller mappings, says which button and
-   axis of a device is which on a gamepad. The player's own, a launcher's and
-   those of the window library are kept here, and the few of the port. For
-   each device the one that fits is chosen, or none where the kernel's names
-   are right. gamepad_evdev_binds.c reads the line itself. */
+   Start with port_evdev_choose_map for the order of preference. It chooses
+   a line from the player, a launcher, the window library or the port, or
+   returns NULL to use the kernel's names. gamepad_evdev_binds.c reads the
+   chosen line.
+
+   port_evdev_describe reads a device's identity and controls.
+   port_evdev_load_maps loads the player's and launcher's mappings and
+   the lists of devices to include or ignore. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -176,7 +181,8 @@ static int port_evdev_library_text(struct dl_phdr_info *library, size_t size, vo
 	return 0;
 }
 
-/* The library stays loaded: the window has it open too */
+/* Opens the window library and collects mappings from the loaded SDL
+   libraries. The library stays open because the window uses it too. */
 static void port_evdev_load_known_pads(void)
 {
 	const char *file = port_setting("HALO2_PORT_WINDOW_LIBRARY");
@@ -272,12 +278,17 @@ int port_evdev_ignored_device(const struct port_evdev_description *description)
 	return 1;
 }
 
-/* the line for a device, or NULL: the bus, vendor and product (or name) must
-   agree, and the name's check where the line gives one other than 0. The version
-   agreeing or a match by name counts 4, a nonzero check field 2, and in the GUID a check of 0 or the
-   name's 1; the best, and of equals the last read. For a half of a gamepad
-   (gamepad_evdev_halves.c) the player's own lines alone count: by one of the
-   lists that launchers hand on it would play by itself, with one stick */
+/* Returns the highest scoring mapping for the device, or NULL if none fits.
+   The last line read wins a tie. The bus and the vendor and product must
+   match. Without vendor and product numbers, the name in the GUID must
+   match instead. A nonzero crc field must match the device name's checksum.
+
+   A matching version or a match by name earns 4 points. A nonzero crc
+   field earns 2. The checksum inside the GUID earns 1 if it is zero or
+   matches the device name's checksum.
+
+   For half a gamepad (gamepad_evdev_halves.c), only the player's own lines
+   count. A launcher's list could make the half play alone with one stick. */
 static const char *port_evdev_find_map(const struct port_evdev_maps *maps, const struct port_evdev_description *description)
 {
 	const int is_half = port_evdev_which_half(description) != PORT_EVDEV_WHOLE;
@@ -353,6 +364,8 @@ int port_evdev_first_button(const struct port_evdev_description *description)
 #define PORT_EVDEV_OWN_PLAYSTATION PORT_EVDEV_OWN "pads with the order of PlayStation's," PORT_EVDEV_OWN_PLACES \
 	"a:b1,b:b2,x:b0,y:b3,back:b8,start:b9,leftstick:b10,rightstick:b11,rightx:a2,"
 
+#define PORT_EVDEV_ALL_STICK_AXES 0x3f /* all six codes from ABS_X through ABS_RZ */
+
 /* the axes from ABS_X to ABS_RZ, a bit each */
 static int port_evdev_stick_axes(const struct port_evdev_description *description)
 {
@@ -370,7 +383,7 @@ static const char *port_evdev_maker_map(const struct port_evdev_description *des
 	if (vendor == PORT_EVDEV_NINTENDO && (last == BTN_MODE || last == BTN_THUMBL))
 		return PORT_EVDEV_OWN "a Switch Pro Controller," PORT_EVDEV_OWN_PLACES "a:b0,b:b1,x:b2,y:b3,back:b8,start:b9,"
 			"leftstick:b10,rightstick:b11,rightx:a2,righty:a3,lefttrigger:b6,righttrigger:b7,";
-	if (vendor == 0x045e && (last == BTN_TR2 || last == BTN_SELECT) && port_evdev_stick_axes(description) == 0x3f)
+	if (vendor == 0x045e && (last == BTN_TR2 || last == BTN_SELECT) && port_evdev_stick_axes(description) == PORT_EVDEV_ALL_STICK_AXES)
 		return PORT_EVDEV_OWN "an Xbox One pad's first program," PORT_EVDEV_OWN_PLACES "a:b0,b:b1,x:b2,y:b3,back:b6,start:b7,"
 			"leftstick:b8,rightstick:b9,rightx:a3,righty:a4,lefttrigger:a2,righttrigger:a5,";
 	return NULL;
@@ -387,7 +400,7 @@ static const char *port_evdev_likely_map(const struct port_evdev_description *de
 	const int axes = port_evdev_stick_axes(description);
 	if (last != BTN_MODE && last != BTN_THUMBL)
 		return NULL;
-	if (axes == 0x3f)
+	if (axes == PORT_EVDEV_ALL_STICK_AXES)
 		return PORT_EVDEV_OWN_PLAYSTATION "righty:a5,lefttrigger:a3,righttrigger:a4,";
 	if (axes == (1 << ABS_X | 1 << ABS_Y | 1 << ABS_Z | 1 << ABS_RZ))
 		return PORT_EVDEV_OWN_PLAYSTATION "righty:a3,lefttrigger:b6,righttrigger:b7,";

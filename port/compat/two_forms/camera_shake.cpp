@@ -29,6 +29,14 @@ int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const 
 	return 0;
 }
 
+/* The console uses the third draw of each group for all three components. */
+static long port_shake_draw(void)
+{
+	port_step();
+	port_step();
+	return port_bits(port_draw() * 2.0f - 1.0f);
+}
+
 static void port_test(void)
 {
 	transform4x3f matrix = port_zero_transform;
@@ -41,16 +49,13 @@ static void port_test(void)
 	for (int i = 0; i < 1000; i++)
 	{
 		camera_effects_apply_motion(0, &matrix);
-		port_step();
-		port_step();
-		long angle = port_bits(port_draw() * 2.0f - 1.0f);
-		port_step();
-		port_step();
-		long offset = port_bits(port_draw() * 2.0f - 1.0f);
-		for (int j = 0; j < 3; j++)
+		long angle = port_shake_draw();
+		long offset = port_shake_draw();
+		real const coordinates[] = { port_offset.x, port_offset.y, port_offset.z };
+		for (unsigned int j = 0; j < NUMBEROF(port_angles); j++)
 		{
 			port_put('a', true, angle, port_bits(port_angles[j]));
-			port_put('a', true, offset, port_bits((&port_offset.x)[j]));
+			port_put('a', true, offset, port_bits(coordinates[j]));
 		}
 		port_put('a', true, (long)port_seed, (long)port_random.seed);
 	}

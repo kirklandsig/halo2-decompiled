@@ -10,22 +10,23 @@
 static int polls, offset_ok, refused, retry;
 static int free_port;                 /* what a claim gives: -1, none is free */
 
+static char crlf_lines[] = "pad 1 plug\r\npad 1 plug\r\n";
+
 /* On Windows a text stream turns each CRLF into a single byte.
    Reopening it seeks by bytes of the original file. */
 static FILE *script(const char *path, const char *mode)
 {
-	static char lines[] = "pad 1 plug\r\npad 1 plug\r\n";
 	static char text[] = "pad 1 plug\npad 1 plug\n";
 	(void)path;
 	polls++;
-	return strchr(mode, 'b') ? fmemopen(lines, sizeof(lines) - 1, "r") :
+	return strchr(mode, 'b') ? fmemopen(crlf_lines, sizeof(crlf_lines) - 1, "r") :
 		fmemopen(text, sizeof(text) - 1, "r");
 }
 
 static int seek_line(FILE *file, long offset, int origin)
 {
 	if (polls == 2)
-		offset_ok = offset == 24;
+		offset_ok = offset == (long)sizeof(crlf_lines) - 1;
 	return fseek(file, offset, origin);
 }
 
@@ -52,7 +53,8 @@ static int pause_for(const struct timespec *duration, struct timespec *left)
 #undef constructor
 
 static int calls, done;
-static unsigned char sequence[3];
+enum button_state { RELEASED, A_PRESSED, DIGITAL_PRESSED };
+static enum button_state sequence[3];
 int PORT_HOST_CALL port_host_fault_stack(void) { return 0; }
 void PORT_HOST_CALL port_host_interrupt(void) { abort(); }
 int PORT_HOST_CALL port_gamepad_claim(void) { return free_port; }
@@ -66,7 +68,7 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short bits, const 
 {
 	(void)port; (void)lx; (void)ly; (void)rx; (void)ry;
 	if (calls < 3)
-		sequence[calls] = analog[0] ? 1 : bits ? 2 : 0;
+		sequence[calls] = analog[0] ? A_PRESSED : bits ? DIGITAL_PRESSED : RELEASED;
 	calls++;
 }
 
@@ -100,6 +102,40 @@ static int no_port_is_told(void)
 	return good;
 }
 
+/* Check the exact reads of a tap and both ways steering can end. */
+static int reads_and_releases(void)
+{
+	struct menu_pad *pad = menu_pads;
+	pad->tap_buttons[0] = menu_pad_button_named("dpad-up");
+	pad->tap_buttons[1] = menu_pad_button_named("a-button");
+	pad->tap_next = 0;
+	pad->tap_count = 2;
+	pad->state = MENU_PAD_PENDING;
+	calls = 0;
+	menu_pad_before_read(0);
+	if (calls != 1 || sequence[0] != DIGITAL_PRESSED)
+		return 0;
+	menu_pad_before_read(0);
+	if (calls != 2 || sequence[1] != A_PRESSED)
+		return 0;
+	menu_pad_before_read(0);
+	if (calls != 2)  /* the second read still sees A */
+		return 0;
+	menu_pad_before_read(0);
+	menu_pad_before_read(0);
+	if (calls != 3 || sequence[2] != RELEASED || pad->state != MENU_PAD_IDLE)
+		return 0;
+	calls = 0;
+	pad->steer.bits = 1;
+	pad->steer_new = pad->steer_left = 1;
+	menu_pad_before_read(0);
+	menu_pad_before_read(0);
+	pad->steer_left = 2;
+	menu_pad_steer_end(pad);
+	menu_pad_before_read(0);
+	return calls == 3 && sequence[0] == DIGITAL_PRESSED && sequence[1] == RELEASED && sequence[2] == RELEASED;
+}
+
 int main(void)
 {
 	pthread_t thread;
@@ -119,9 +155,12 @@ int main(void)
 	menu_pad_line(line);
 	__atomic_store_n(&done, 1, __ATOMIC_RELEASE);
 	pthread_join(thread, NULL);
-	int tapped = calls == 3 && sequence[0] == 1 && sequence[1] == 2 && sequence[2] == 0;
+	int tapped = calls == 3 && sequence[0] == A_PRESSED && sequence[1] == DIGITAL_PRESSED && sequence[2] == RELEASED;
 	printf("%s first button, next button, release\n", tapped ? "PASS" : "FAIL");
+	int released = reads_and_releases();
+	if (!released)
+		fprintf(stderr, "FAIL tap duration or steering release\n");
 	int told = no_port_is_told();
 	printf("%s no port free for a second gamepad\n", told ? "PASS" : "FAIL");
-	return !tapped || !offset_ok || retry != 1 || !told;
+	return !tapped || !offset_ok || retry != 1 || !told || !released;
 }

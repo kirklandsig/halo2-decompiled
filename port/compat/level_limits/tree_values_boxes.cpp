@@ -11,7 +11,8 @@ static void list_make(s_havok_surface_key_list *list)
 	list->capacity_and_flags = NUMBEROF(leaves) | k_havok_array_unowned_flag;
 }
 
-/* Both reach over the whole tree, which has 2 to the 24th units along each side. */
+/* The box covers the whole tree, which has 2 to the 24th units along each side.
+   The sphere sits at the center and reaches the middle of each face. */
 static void walk_in_box(void)
 {
 	static c_havok_tree_bounds_query query;

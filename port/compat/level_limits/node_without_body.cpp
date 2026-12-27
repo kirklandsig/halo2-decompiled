@@ -1,5 +1,6 @@
-// The body of a vehicle that a rider pushes on getting in or out. The game looks it up by the node that the seat hangs
-// on. A model can have a node without a body of its own whose parent has none either.
+// Tests which vehicle body a rider pushes when getting in or out. The game returns the last rigid body that has
+// any model bodies, or NONE if there is no such body. On the console the search can run forever if the seat's node
+// has a parent and neither node has a body.
 
 #include "../../../src/havok_components.cpp"
 #include "../network_limits/limits.h"
@@ -22,11 +23,11 @@ static void port_test(void)
 
 	limit_seconds(3);
 	/* The object, its definition (tag 0), the definition's model (tag 1) and that one's physics model (tag 2). */
-	header.object = (s_component_object_transform_view *)memory_before_a_wall(4096);
+	header.object = (s_component_object_transform_view *)memory_before_a_wall(sizeof(s_component_object_transform_view));
 	objects.data = (byte *)&header;
 	g_object_headers = &objects;
-	for (long i = 0; i < 2; i++)
-		tags[i].bytes = memory_before_a_wall(4096);
+	tags[0].bytes = memory_before_a_wall(sizeof(s_component_transform_definition));
+	tags[1].bytes = memory_before_a_wall(sizeof(s_component_collision_model_link));
 	((s_component_transform_definition *)tags[0].bytes)->model_index = 1;
 	((s_component_collision_model_link *)tags[1].bytes)->physics_model_index = 2;
 	tags[2].bytes = (byte *)&physics;

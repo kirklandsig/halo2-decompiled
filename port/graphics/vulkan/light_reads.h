@@ -19,12 +19,16 @@ static struct
 } port_vk_samplers[PORT_VK_SAMPLERS];
 static int port_vk_sampler_count;
 
-/* the game's address modes: 1 wraps, 2 mirrors, 4 takes the border, the others
-   clamp */
+/* Converts a game address mode to the card's sampler setting. */
 static uint32_t port_vk_address_mode(DWORD mode)
 {
-	return mode == 1 ? VK_SAMPLER_ADDRESS_MODE_REPEAT : mode == 2 ? VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT :
-		mode == 4 ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	switch (mode)
+	{
+	case D3DTADDRESS_WRAP: return VK_SAMPLER_ADDRESS_MODE_REPEAT;
+	case PORT_VK_ADDRESS_MIRROR: return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
+	case D3DTADDRESS_BORDER: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+	default: return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	}
 }
 
 /* Maps the game's border color to transparent black, opaque black or opaque white.
@@ -50,8 +54,8 @@ static int port_vk_light_by_hand(struct port_sampler const *s, int unbiased_byte
 		return 1;
 	if (s->signs & 15)
 		return unbiased_bytes;
-	return (s->address_u == 4 || s->address_v == 4) && !black && !white && !s->cube && !s->volume &&
-		s->format != PORT_SHADOW_FORMAT;
+	return (s->address_u == D3DTADDRESS_BORDER || s->address_v == D3DTADDRESS_BORDER) && !black && !white &&
+		!s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT;
 }
 
 /* The sampler that a stage's states ask for; mode: its texture mode (3, 11 and 12
@@ -60,7 +64,7 @@ static int port_vk_light_by_hand(struct port_sampler const *s, int unbiased_byte
    smaller picture's from a level just above 0 on: so its last level is 0.25 */
 static void port_vk_sampler_state_of(struct port_sampler const *s, DWORD mode, struct port_vk_sampler_state *state)
 {
-	int const cube = mode == 3 || mode == 11 || mode == 12, shadow = s->format == PORT_SHADOW_FORMAT;
+	int const cube = port_vk_cube_mode(mode), shadow = s->format == PORT_SHADOW_FORMAT;
 	float numbers[8];
 	port_stage_lod_numbers(s, numbers);
 	memset(state, 0, sizeof(*state));
@@ -141,6 +145,7 @@ static void port_vk_light_numbers(struct port_pixel_state const *pixel, struct p
 		place[4] = s->linear ? 1.0f / (float)s->height : 1.0f;
 		for (c = 0; c < 4; c++)
 		{
+			/* port_vk_texels_rounded stores RGBA, but the sign bits run from alpha through RGB. */
 			int const biased = texture->biased & (c == 3 ? 1u : 2u << c);
 			float const divisor = texture->texel_bytes == 4 ? texture->divisors[c] : 255.0f;
 			scale[c] = biased ? 2.0f : 255.0f / divisor;

@@ -33,8 +33,10 @@ static void *port_mac_view(void *address, size_t *length)
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 {
 	char name[32];
-	size_t whole = length, other = length;
-	void *want_a = port_mac_view(first, &whole), *want_b = port_mac_view(second, &other), *a, *b;
+	size_t first_length = length, second_length = length;
+	void *want_a = port_mac_view(first, &first_length);
+	void *want_b = port_mac_view(second, &second_length);
+	void *a, *b;
 	int file;
 	snprintf(name, sizeof(name), "/halo2-twin-%d", (int)getpid());
 	shm_unlink(name);
@@ -42,30 +44,30 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 	if (file < 0)
 		return -1;
 	shm_unlink(name);
-	if (ftruncate(file, (off_t)whole) != 0)
+	if (ftruncate(file, (off_t)first_length) != 0)
 	{
 		close(file);
 		return -1;
 	}
 
 	/* MAP_FIXED could overwrite an existing mapping. Check the returned addresses instead. */
-	a = mmap(want_a, whole, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
-	b = mmap(want_b, other, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
+	a = mmap(want_a, first_length, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
+	b = mmap(want_b, second_length, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
 	close(file);
 	if (a == want_a && b == want_b)
 		return 0;
 	if (a != MAP_FAILED)
-		munmap(a, whole);
+		munmap(a, first_length);
 	if (b != MAP_FAILED)
-		munmap(b, other);
+		munmap(b, second_length);
 	return PORT_HOST_TWIN_TAKEN;
 }
 
 int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length)
 {
-	size_t whole = length, other = length;
-	void *a = port_mac_view(first, &whole), *b = port_mac_view(second, &other);
-	return munmap(a, whole) | munmap(b, other);
+	size_t first_length = length, second_length = length;
+	void *a = port_mac_view(first, &first_length), *b = port_mac_view(second, &second_length);
+	return munmap(a, first_length) | munmap(b, second_length);
 }
 
 /* The tests discard the callback for changes to physical memory. */

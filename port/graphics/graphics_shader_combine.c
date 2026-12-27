@@ -1,9 +1,14 @@
-/* port/graphics/graphics_shader_combine.c: the game's pixel program as a fragment shader's steps: the
-   texture stages, the register combiners, the alpha test and the blend. */
+/* port/graphics/graphics_shader_combine.c generates fragment shader instructions for the game's pixel
+   program, alpha test and blend.
+
+   Start at port_fragment_program. It runs the texture stages, discards pixels that fail a stage's
+   alpha check and combines the register values into a color. The caller adds port_fragment_alpha_test
+   and port_shader_blend when the draw needs them. */
 
 #define _GNU_SOURCE
 #include <string.h>
 
+#include "graphics_plan.h"   /* PORT_REG_* */
 #include "graphics_shader_internal.h"
 
 /* a byte of a part (0 to 1), as graphics_pixel.c takes it: the part kept
@@ -130,6 +135,17 @@ static void port_shader_combiner_input(struct port_fragment *f, unsigned byte, i
 		out[i] = port_shader_map_input(&f->s, f->regs[reg][use_alpha ? 3 : i], mapping);
 }
 
+/* Emit the alpha byte shared by the combiner selector and the alpha test.
+   Ties round to even here. port_shader_byte_of rounds them up. */
+static inline __attribute__((always_inline)) uint32_t port_shader_alpha_byte(struct port_spirv *s, uint32_t alpha)
+{
+	return port_glsl1(s, GLSL_ROUND_EVEN,
+		port_mul(s, port_clamp_between(s, alpha, 0.0f, 1.0f), port_const_f(s, 255.0f)));
+}
+
+#define PORT_AB_BLUE_TO_ALPHA 0x80000u
+#define PORT_CD_BLUE_TO_ALPHA 0x40000u
+
 /* one general combiner stage's half (port_combiner_half), into next */
 static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16][4], DWORD inputs, DWORD outputs,
 	int alpha_portion,
@@ -160,8 +176,7 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 	{
 		/* R0's alpha as a byte (rounded to the nearest, as lrintf): its top
 		   bit or its low bit */
-		uint32_t byte = port_glsl1(s, GLSL_ROUND_EVEN, port_mul(s, port_clamp_between(s, f->regs[12][3], 0.0f, 1.0f),
-			port_const_f(s, 255.0f)));
+		uint32_t byte = port_shader_alpha_byte(s, f->regs[PORT_REG_R0][3]);
 		if (mux_msb)
 			choose = port_relation(s, OP_FGREATEREQUAL, byte, port_const_f(s, 128.0f));
 		else
@@ -197,9 +212,9 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 		if (sum_out)
 			next[sum_out][i] = sum[i];
 	}
-	if ((outputs & 0x80000) && ab_out)
+	if ((outputs & PORT_AB_BLUE_TO_ALPHA) && ab_out)
 		next[ab_out][3] = ab[2];
-	if ((outputs & 0x40000) && cd_out)
+	if ((outputs & PORT_CD_BLUE_TO_ALPHA) && cd_out)
 		next[cd_out][3] = cd[2];
 }
 
@@ -217,15 +232,16 @@ static void port_shader_final_input(struct port_fragment *f, unsigned byte, uint
 	for (i = 0; i < (alpha_portion ? 1 : 3); i++)
 	{
 		uint32_t value;
-		if (reg == 14 && !alpha_portion)
+		if (reg == PORT_REG_V1R0 && !alpha_portion)
 			value = use_alpha ? port_const_f(s, 0.0f) : sum[i];
-		else if (reg == 15 && !alpha_portion)
+		else if (reg == PORT_REG_EF && !alpha_portion)
 			value = use_alpha ? port_const_f(s, 0.0f) : ef[i];
 		else if (alpha_portion)
 			value = f->regs[reg][use_alpha ? 3 : 2];
 		else
 			value = f->regs[reg][use_alpha ? 3 : i];
-		value = port_clamp_between(s, value, 0.0f, reg == 14 && !alpha_portion && !invert ? PORT_FINAL_SUM_MOST : 1.0f);
+		value = port_clamp_between(s, value, 0.0f, reg == PORT_REG_V1R0 && !alpha_portion && !invert ?
+			PORT_FINAL_SUM_MOST : 1.0f);
 		out[i] = invert ? port_sub(s, port_const_f(s, 1.0f), value) : value;
 	}
 }
@@ -240,11 +256,11 @@ static uint32_t port_shader_alpha_compare(struct port_spirv *s, DWORD function, 
 	{
 	case 0x200: *constant = 0; return 0;
 	case 0x201: return port_relation(s, OP_FLESS, value, reference);
-	case 0x202: return port_relation(s, OP_FEQUAL, value, reference);
-	case 0x203: return port_relation(s, OP_FLESSEQUAL, value, reference);
-	case 0x204: return port_relation(s, OP_FGREATER, value, reference);
-	case 0x205: return port_relation(s, OP_FNOTEQUAL, value, reference);
-	case 0x206: return port_relation(s, OP_FGREATEREQUAL, value, reference);
+	case D3DCMP_EQUAL: return port_relation(s, OP_FEQUAL, value, reference);
+	case D3DCMP_LESSEQUAL: return port_relation(s, OP_FLESSEQUAL, value, reference);
+	case D3DCMP_GREATER: return port_relation(s, OP_FGREATER, value, reference);
+	case D3DCMP_NOTEQUAL: return port_relation(s, OP_FNOTEQUAL, value, reference);
+	case D3DCMP_GREATEREQUAL: return port_relation(s, OP_FGREATEREQUAL, value, reference);
 	default: *constant = 1; return 0;
 	}
 }
@@ -265,10 +281,10 @@ static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int re
 	struct port_shader_key const *key = f->key;
 	struct port_spirv *s = &f->s;
 	uint32_t const zero = port_const_f(s, 0.0f);
-	uint32_t *t = f->regs[8 + stage], normal[3];
+	uint32_t *t = f->regs[PORT_REG_T0 + stage], normal[3];
 	DWORD const mode = key->modes[stage];
 	int c;
-	port_shader_dot_vector(s, f->regs[8 + key->input_textures[stage]], key->dot_mappings[stage], vectors[stage]);
+	port_shader_dot_vector(s, f->regs[PORT_REG_T0 + key->input_textures[stage]], key->dot_mappings[stage], vectors[stage]);
 	dots[stage] = port_shader_dot3(s, f->loaded[2 + stage], vectors[stage]);
 	if (!reads || mode == 17)
 		return;
@@ -282,7 +298,7 @@ static void port_fragment_dot_stage(struct port_fragment *f, DWORD stage, int re
 	normal[1] = dots[2];
 	if (mode == 11)
 	{
-		port_shader_dot_vector(s, f->regs[8 + key->input_textures[3]], key->dot_mappings[3], vectors[3]);
+		port_shader_dot_vector(s, f->regs[PORT_REG_T0 + key->input_textures[3]], key->dot_mappings[3], vectors[3]);
 		normal[2] = port_shader_dot3(s, f->loaded[5], vectors[3]);
 		f->lods[stage] = port_shader_lookup_lod(f, stage, mode, (uint32_t const (*)[3])vectors);
 		port_shader_sample_cube(f, stage, normal, t);
@@ -312,7 +328,7 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 {
 	struct port_shader_key const *key = f->key;
 	struct port_spirv *s = &f->s;
-	uint32_t *t = f->regs[8 + stage], *coord = f->loaded[2 + stage];
+	uint32_t *t = f->regs[PORT_REG_T0 + stage], *coord = f->loaded[2 + stage];
 	DWORD const mode = key->modes[stage];
 	int const reads = (key->reads & (1u << stage)) != 0;
 	int c;
@@ -366,7 +382,7 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 		if (reads && stage)
 		{
 			uint32_t over = port_fragment_over_q(s, coord[3]);
-			uint32_t const *pair = f->regs[8 + key->input_textures[stage]];
+			uint32_t const *pair = f->regs[PORT_REG_T0 + key->input_textures[stage]];
 			uint32_t place[2];
 			for (c = 0; c < 2; c++)
 				place[c] = port_add(s, port_mul(s, coord[c], over), port_add(s,
@@ -388,7 +404,12 @@ static void port_fragment_stage(struct port_fragment *f, DWORD stage, uint32_t d
 	}
 }
 
-/* the general combiners and the final one (port_combine) */
+/* Generate the instructions that combine register values into the pixel's color and alpha (port_combine).
+   Both halves of each general stage read the old registers and write to next. Their results become
+   visible together at the next stage.
+
+   The final stage makes V1 + R0 and E * F available as inputs. It computes each color channel as
+   A * B + (1 - A) * C + D and takes alpha from G. It clamps all four results to [0, 1]. */
 static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 {
 	struct port_shader_key const *key = f->key;
@@ -407,8 +428,8 @@ static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 	{
 		for (c = 0; c < 4; c++)
 		{
-			f->regs[1][c] = port_uniform(f, PORT_U_C0 + (unique_c0 ? (int)k : 0), c);
-			f->regs[2][c] = port_uniform(f, PORT_U_C1 + (unique_c1 ? (int)k : 0), c);
+			f->regs[PORT_REG_C0][c] = port_uniform(f, PORT_U_C0 + (unique_c0 ? (int)k : 0), c);
+			f->regs[PORT_REG_C1][c] = port_uniform(f, PORT_U_C1 + (unique_c1 ? (int)k : 0), c);
 		}
 		memcpy(next, f->regs, sizeof(next));
 		port_shader_combiner_half(f, next, key->stage_rgb_in[k], key->stage_rgb_out[k], 0, mux_msb);
@@ -417,8 +438,8 @@ static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 	}
 	for (c = 0; c < 4; c++)
 	{
-		f->regs[1][c] = port_uniform(f, PORT_U_FINAL, c);
-		f->regs[2][c] = port_uniform(f, PORT_U_FINAL + 1, c);
+		f->regs[PORT_REG_C0][c] = port_uniform(f, PORT_U_FINAL, c);
+		f->regs[PORT_REG_C1][c] = port_uniform(f, PORT_U_FINAL + 1, c);
 	}
 	for (c = 0; c < 3; c++)
 		sum[c] = ef[c] = zero;
@@ -426,8 +447,8 @@ static void port_fragment_combine(struct port_fragment *f, uint32_t out[4])
 	port_shader_final_input(f, (key->final_efg >> 16) & 0xff, sum, ef, 0, ff);
 	for (c = 0; c < 3; c++)
 	{
-		uint32_t v1 = port_clamp_between(s, f->regs[5][c], 0.0f, 1.0f),
-			r0 = port_clamp_between(s, f->regs[12][c], 0.0f, 1.0f);
+		uint32_t v1 = port_clamp_between(s, f->regs[PORT_REG_V1][c], 0.0f, 1.0f),
+			r0 = port_clamp_between(s, f->regs[PORT_REG_R0][c], 0.0f, 1.0f);
 		if (flags & 0x40)
 			v1 = port_sub(s, port_const_f(s, 1.0f), v1);
 		if (flags & 0x20)
@@ -464,14 +485,14 @@ void port_fragment_program(struct port_fragment *f, uint32_t out[4])
 			f->regs[i][c] = zero;
 	for (c = 0; c < 4; c++)
 	{
-		f->regs[4][c] = port_clamp_between(s, f->loaded[0][c], 0.0f, 1.0f);
-		f->regs[5][c] = port_clamp_between(s, f->loaded[1][c], 0.0f, 1.0f);
-		f->regs[3][c] = port_uniform(f, PORT_U_FOG, c);
+		f->regs[PORT_REG_V0][c] = port_clamp_between(s, f->loaded[0][c], 0.0f, 1.0f);
+		f->regs[PORT_REG_V1][c] = port_clamp_between(s, f->loaded[1][c], 0.0f, 1.0f);
+		f->regs[PORT_REG_FOG][c] = port_uniform(f, PORT_U_FOG, c);
 	}
 	/* with fog, the fog register's alpha is the fog factor weighed
 	   across the triangle, within 0 to 1 (port_pixel_shade) */
 	if (key->fog)
-		f->regs[3][3] = port_clamp_between(s, f->loaded[9][0], 0.0f, 1.0f);
+		f->regs[PORT_REG_FOG][3] = port_clamp_between(s, f->loaded[9][0], 0.0f, 1.0f);
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		dots[stage] = zero;
@@ -485,10 +506,10 @@ void port_fragment_program(struct port_fragment *f, uint32_t out[4])
 	for (c = 0; c < PORT_TEXTURE_STAGES; c++)
 		if (key->kill & (1u << c))
 			port_discard_if(s, port_binary_bool(s, OP_AND,
-				port_relation(s, OP_FLESS, f->regs[8 + c][3], port_const_f(s, PORT_ALPHA_KILLED)),
-				port_relation(s, OP_FGREATEREQUAL, f->regs[8 + c][3], port_const_f(s, -PORT_ALPHA_KILLED))));
+				port_relation(s, OP_FLESS, f->regs[PORT_REG_T0 + c][3], port_const_f(s, PORT_ALPHA_KILLED)),
+				port_relation(s, OP_FGREATEREQUAL, f->regs[PORT_REG_T0 + c][3], port_const_f(s, -PORT_ALPHA_KILLED))));
 	/* R0 starts with stage 0's alpha */
-	f->regs[12][3] = f->regs[8][3];
+	f->regs[PORT_REG_R0][3] = f->regs[PORT_REG_T0][3];
 	port_fragment_combine(f, out);
 }
 
@@ -499,8 +520,7 @@ void port_fragment_alpha_test(struct port_fragment *f, uint32_t alpha)
 	struct port_shader_key const *key = f->key;
 	struct port_spirv *s = &f->s;
 	int constant;
-	uint32_t byte = port_glsl1(s, GLSL_ROUND_EVEN,
-		port_mul(s, port_clamp_between(s, alpha, 0.0f, 1.0f), port_const_f(s, 255.0f)));
+	uint32_t byte = port_shader_alpha_byte(s, alpha);
 	uint32_t passes = port_shader_alpha_compare(s, key->alpha_function, byte, port_uniform(f, PORT_U_TESTS, 0),
 		&constant);
 	if (constant == 0)
@@ -509,11 +529,7 @@ void port_fragment_alpha_test(struct port_fragment *f, uint32_t alpha)
 		PORT_OP(s, &s->code, OP_LABEL, port_new_id(s));
 	}
 	else if (constant < 0)
-	{
-		uint32_t fails = port_new_id(s);
-		PORT_OP(s, &s->code, OP_NOT, s->t_bool, fails, passes);
-		port_discard_if(s, fails);
-	}
+		port_discard_if(s, port_not(s, passes));
 }
 
 /* ---- the blend (graphics_pixel.c's port_factor and port_pixel_finish,
@@ -532,8 +548,8 @@ static uint32_t port_shader_blend_factor(struct port_spirv *s, DWORD factor, uin
 	case 1: return one;
 	case 0x300: return source[c];
 	case 0x301: return port_sub(s, one, source[c]);
-	case 0x302: return source[3];
-	case 0x303: return port_sub(s, one, source[3]);
+	case D3DBLEND_SRCALPHA: return source[3];
+	case D3DBLEND_INVSRCALPHA: return port_sub(s, one, source[3]);
 	case 0x304: return d[3];
 	case 0x305: return port_sub(s, one, d[3]);
 	case 0x306: return d[c];
@@ -543,10 +559,10 @@ static uint32_t port_shader_blend_factor(struct port_spirv *s, DWORD factor, uin
 			return one;
 		rest = port_sub(s, one, d[3]);
 		return port_select(s, port_relation(s, OP_FLESS, source[3], rest), source[3], rest);
-	case 0x8001: return k[c];
+	case D3DBLEND_CONSTANTCOLOR: return k[c];
 	case 0x8002: return port_sub(s, one, k[c]);
-	case 0x8003: return k[3];
-	case 0x8004: return port_sub(s, one, k[3]);
+	case D3DBLEND_CONSTANTALPHA: return k[3];
+	case D3DBLEND_INVCONSTANTALPHA: return port_sub(s, one, k[3]);
 	default: return one;
 	}
 }

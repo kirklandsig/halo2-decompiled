@@ -2,6 +2,7 @@
    motor speeds back. The app can update the snapshots even while
    the game is loading, paused or shutting down. */
 #include "app_internal.h"
+#include "tilt.h"
 #include "../../runtime/host_input.h"
 #include "../../runtime/host_settings.h"
 
@@ -13,6 +14,7 @@ void port_android_film(int shown)
 	pthread_mutex_lock(&session->input);
 	session->film = shown;
 	session->tap = 0;
+	session->tilt = (struct port_tilt_turn){0};
 	pthread_mutex_unlock(&session->input);
 }
 
@@ -55,9 +57,12 @@ static void update_pad(int port, int reading)
 	pthread_mutex_unlock(&session->input);
 }
 
+/* Brings a pad up to date just before the game reads it. The phone's turn belongs to the first one. */
 static void read_pad(int port)
 {
 	update_pad(port, 1);
+	if (port == 0)
+		port_android_tilt_read();
 }
 
 static void motors(void)
@@ -84,6 +89,7 @@ void port_android_pads(void)
 	if (!port_setting_off("HALO2_PORT_GAMEPADS"))
 	{
 		swap_xy_buttons = port_setting_number("HALO2_PORT_GAMEPAD_SWAP_XY", 0) == 1;
+		port_android_tilt_settings();
 		port_gamepad_backend_calls(read_pad, motors);
 		enabled = 1;
 		port_android_changes();

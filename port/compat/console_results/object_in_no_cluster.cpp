@@ -1,15 +1,16 @@
-// port/compat/console_results/object_in_no_cluster.cpp: an object in no cluster beside a group of actors
-// (src/ai_clumps.cpp). The console looks at it whatever the stack held.
+// Check that updating an actor group's list of nearby objects looks up an object with no cluster
+// exactly once. The group has no actors. The console looks up the object whatever the stack holds.
+// The update is in src/ai_clumps.cpp.
 
 #include "../../../src/ai_clumps.cpp"
 #include "check.h"
 
 static s_record_pool port_clumps;
-static byte port_clump[0x50];
+static s_clump port_clump;
 static s_structure_bsp_tag port_map;
-static s_slot_object_view port_object;
+static s_object_common_datum port_object;
 static s_record_pool port_objects;
-static byte port_headers[12];
+static s_object_header_datum port_header;
 static int port_given, port_asked;
 s_record_pool *g_object_headers = &port_objects;
 s_object_search_marks g_object_search_marks;
@@ -27,7 +28,7 @@ s_object *object_advance_walk(s_object_table_cursor *iterator)
 	if (port_given)
 		return NULL;
 	port_given = 1;
-	iterator->object_index = 0x10000;
+	iterator->object_index = 0x10000; /* Slot zero with a nonzero identifier in the upper half. */
 	return (s_object *)&port_object;
 }
 
@@ -47,16 +48,14 @@ static __declspec(noinline) void port_fill_stack(int value)
 
 static void port_test(void)
 {
-	s_clump *clump = (s_clump *)port_clump;
-
-	port_clumps.data = port_clump;
-	port_objects.data = port_headers;
-	*(s_slot_object_view **)(port_headers + 8) = &port_object;
-	port_object.first_child_index = port_object.next_object_index = NONE;
-	*(short *)((byte *)&port_object + 0x2c) = NONE;
+	port_clumps.data = (byte *)&port_clump;
+	port_objects.data = (byte *)&port_header;
+	port_header.object = &port_object;
+	port_object.first_child_index = port_object.next_sibling_index = NONE;
+	port_object.location.cluster_index = NONE;
 	port_map.cluster_count = 64;
-	clump->first_prop = clump->first_actor_index = NONE;
-	clump->minimum_prop_priority = 1;
+	port_clump.first_prop = port_clump.first_actor_index = NONE;
+	port_clump.minimum_prop_priority = 1;
 	for (int value = 0; value < 2; value++)
 	{
 		port_given = port_asked = 0;

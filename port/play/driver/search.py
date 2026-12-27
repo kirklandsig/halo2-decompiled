@@ -6,7 +6,8 @@ In s["search"], "anchor" is the grid origin. "visited" and "fails" record visits
 import heapq
 import math
 
-from driver.geometry import SPEED, centre, flat, local
+from driver.geometry import centre, flat, local
+from driver.walk import push_ticks
 
 REACH = 40                  # cells the grid goes each way from its first
 SHUT_AFTER = 3              # penalty at which an unvisited cell counts as solid when planning to a goal
@@ -119,7 +120,7 @@ class Search:
         jump_from, jump_to, jump_floor = search.pop("jump_next", None) or (None, None, None)
         if jump_from == here and jump_floor == floor:
             to = self.cell_mid(search, jump_to)
-            if self.push(pos, fw, to, max(12, min(60, int(flat(pos, to) / SPEED) + 2)), tick, "jump", True):
+            if self.push(pos, fw, to, push_ticks(flat(pos, to), least=12), tick, "jump", True):
                 s["pending"].update({"cell": here, "to": jump_to, "floor": floor, "jump": True})
                 return
         goals = set(g for g in self.goal_cells(search, b, pos[2]) if (g, floor) not in search["notgoal"])
@@ -132,8 +133,7 @@ class Search:
             self.no_way(search, goal, pos, tick, seconds)
             return
         to = self.cell_mid(search, step)
-        if not self.face(to, pos, fw, tick) and self.push(pos, fw, to,
-                                                          max(6, min(60, int(flat(pos, to) / SPEED) + 2)), tick, how):
+        if not self.face(to, pos, fw, tick) and self.push(pos, fw, to, push_ticks(flat(pos, to)), tick, how):
             s["pending"].update({"cell": here, "to": step, "floor": floor})
 
     def begin_search(self, goal, b, pos, tick, seconds):
@@ -160,7 +160,8 @@ class Search:
                 tick, goal, floor, height, b.extent[2]))
         elif search.get("nudged") != (here, floor):
             search["nudged"] = (here, floor)
-            self.push(pos, fw, centre(b), max(6, int(min(flat(pos, centre(b)), 1.5) / SPEED) + 2), tick, "nudge")
+            target = centre(b)
+            self.push(pos, fw, target, push_ticks(min(flat(pos, target), 1.5)), tick, "nudge")
             return True
         else:
             search["notgoal"].add((here, floor))

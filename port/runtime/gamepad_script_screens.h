@@ -1,6 +1,8 @@
-/* port/runtime/gamepad_script_screens.h: which of the game's screens is in front
-   and which row of it has the focus, for gamepad_script.c alone: a step can wait
-   for a screen. game_screens.h has the places in the game's records. */
+/* port/runtime/gamepad_script_screens.h gives gamepad_script.c the front
+   screen, its focused row and the number of players in the session.
+   A script step can wait for a screen, a row or enough players.
+   Only gamepad_script.c includes this file. game_screens.h gives the
+   offsets in the game's records. */
 #ifndef PORT_GAMEPAD_SCRIPT_SCREENS_H
 #define PORT_GAMEPAD_SCRIPT_SCREENS_H
 
@@ -36,6 +38,12 @@ static int port_script_long(const unsigned char *record, unsigned offset)
 	return __atomic_load_n((const LONG *)(record + offset), __ATOMIC_RELAXED);
 }
 
+/* Test the bit for a record in the list's pool. */
+static int port_script_row_used(const unsigned char *used, int record)
+{
+	return used[record >> 3] >> (record & 7) & 1;
+}
+
 /* the row of a list's record and how many there are; none while the list is
    being made anew */
 static void port_script_list_row(const unsigned char *list, int record, struct port_script_front *front)
@@ -48,10 +56,10 @@ static void port_script_list_row(const unsigned char *list, int record, struct p
 	used = port_script_pointer(pool, PORT_GAME_ROWS_USED);
 	end = port_script_long(pool, PORT_GAME_ROWS_END);
 	if (!used || end < 0 || end > port_script_long(pool, PORT_GAME_ROWS_ROOM) || end > PORT_SCRIPT_ROWS || at >= end ||
-		!(used[at >> 3] >> (at & 7) & 1))
+		!port_script_row_used(used, at))
 		return;
 	for (i = 0; i < end; i++)
-		if (used[i >> 3] >> (i & 7) & 1)
+		if (port_script_row_used(used, i))
 		{
 			front->rows++;
 			front->row += i <= at;

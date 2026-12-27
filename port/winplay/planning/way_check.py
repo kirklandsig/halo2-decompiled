@@ -19,7 +19,8 @@ FOOT_ROOM, FOOT_OVER, FOOT_UNDER = 0.25, 0.2, 1.2
 # NEAR_WAY limits which weapons appear in the report. TAKEN_WITHIN estimates the reach for taking rounds
 # from a matching weapon (unit radius plus 0.3 in src/player_interaction.cpp).
 NEAR_WAY, TAKEN_WITHIN = 3.0, 0.66
-WEAPONS_AT, WEAPON_BYTES, WEAPON_ROUNDS_AT = 0x90, 0x54, 0x4c       # the level's list of weapons, a record's size, its rounds
+WEAPONS_AT, WEAPON_BYTES = 0x90, 0x54   # the level's list of weapons and the size of one record
+WEAPON_POSITION_AT, WEAPON_ROUNDS_AT = 0x08, 0x4c
 
 
 def world_ways(ways):
@@ -67,8 +68,10 @@ def passed_by(ways, lying):
                 ab, ap = [b[j] - a[j] for j in range(3)], [one[2][j] - a[j] for j in range(3)]
                 part = min(1.0, max(0.0, sum(p * q for p, q in zip(ab, ap)) / (sum(p * p for p in ab) or 1.0)))
                 near.append((math.dist([a[j] + part * ab[j] for j in range(3)], one[2]), v, k))
-        if near and min(near)[0] <= NEAR_WAY:
-            away, v, k = min(near)
+        if not near:
+            continue
+        away, v, k = min(near)
+        if away <= NEAR_WAY:
             got.append((v, k, away, one))
     return sorted(got)
 
@@ -95,7 +98,7 @@ def weapons(level):
     """The weapons the level lays out: [(kind, rounds, place)]."""
     count, first = level.list(level.scenario + WEAPONS_AT)
     # (the first of a record's two numbers is the total rounds before the campaign ammunition modifier)
-    return [(level.get(at, "<h")[0], level.get(at + WEAPON_ROUNDS_AT, "<h")[0], level.get(at + 8, "<3f"))
+    return [(level.get(at, "<h")[0], level.get(at + WEAPON_ROUNDS_AT, "<h")[0], level.get(at + WEAPON_POSITION_AT, "<3f"))
             for at in (first + k * WEAPON_BYTES for k in range(count))]
 
 

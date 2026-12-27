@@ -96,6 +96,10 @@ NEVER = [
          "{copy}{s}content{s}Bob's quarrel",
          "port runtime: map packs: fault: pack 3: the file of one of its maps is not whole. Copy the pack again. The folder: "
          "(your copy of the game){s}" + FOLDER),
+        ("port runtime: map packs: fault: the game does not read the folder content beside its program. Its place is beside the maps "
+         "folder of your copy of the game: move it there. The folder: {copy}{s}content",
+         "port runtime: map packs: fault: the game does not read the folder content beside its program. Its place is beside the maps "
+         "folder of your copy of the game: move it there. The folder: (your copy of the game){s}" + FOLDER),
         (r"\\?\uNc\wrenbox\games\x", FOLDER),
         (r"\/wrenbox/games\x", FOLDER),
         (r"\\wrenbox\games\x", FOLDER),
@@ -296,7 +300,7 @@ NEXT_STEP = r"\b([Cc]opy|[Uu]npack|[Ii]nstall|[Aa]llow|Write|[Ee]nd (?:it|such|t
 
 def without_a_step(texts):
     """those of the checks' lines that say nothing of what to do. (What is said of a map pack the game's program gives them:
-    output_checks.py holds its words to this)"""
+    map_pack_checks.py holds its words to this)"""
     return ["a line does not say what to do next: %s" % text for text in texts
             if not re.search(NEXT_STEP, text) and not text.startswith("Map packs: ")]
 

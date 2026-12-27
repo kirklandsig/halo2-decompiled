@@ -4,6 +4,8 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.concurrent.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 // Save the game's status and filtered log for the launcher.
 // A separate thread keeps saving while pause or stop waits for a frame.
@@ -17,6 +19,10 @@ final class LastRun {
             this.line = line;
         }
     }
+
+    private static final Pattern FINISHED_HEADING = Pattern.compile(
+            "(?:" + Pattern.quote(Ending.PLAYER.line) + "|" + Pattern.quote(Ending.GAME.line) +
+            ") \\(status (-?[0-9]{1,9})\\)");
 
     private final ScheduledExecutorService writer = Executors.newSingleThreadScheduledExecutor();
     private final Path file;
@@ -68,12 +74,14 @@ final class LastRun {
             int split = text.indexOf('\n');
             if (split > 0) {
                 String line = text.substring(0, split);
-                if (line.equals(Ending.INTERRUPTED.line))
-                    return line + "\n" + Report.tail(text.substring(split + 1), 0);
-                if (line.matches("Run (ended by the player|ended by itself) \\(status -?[0-9]{1,9}\\)")) {
-                    int result = Integer.parseInt(line.substring(line.lastIndexOf(' ') + 1, line.length() - 1));
-                    return line + "\n" + Report.tail(text.substring(split + 1), result);
+                int result = 0;
+                if (!line.equals(Ending.INTERRUPTED.line)) {
+                    Matcher heading = FINISHED_HEADING.matcher(line);
+                    if (!heading.matches())
+                        return "";
+                    result = Integer.parseInt(heading.group(1));
                 }
+                return line + "\n" + Report.tail(text.substring(split + 1), result);
             }
         } catch (IOException ignored) {
             // No game yet, or no readable snapshot.

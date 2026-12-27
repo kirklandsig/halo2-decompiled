@@ -1,5 +1,6 @@
-"""Link three Linux images. image.elf shows what the objects define. image-host.elf adds the host libraries
-to find unresolved names. image-run.elf adds stand-ins so the program can run."""
+"""Link three Linux images. Start with link_plain, which makes image.elf to show what the objects define.
+link_with_libraries adds the host libraries to make image-host.elf and find unresolved names.
+link_program adds stand-ins to make the runnable image-run.elf."""
 
 import collections
 import os
@@ -59,9 +60,14 @@ def split_debug(image):
     keeping the loadable contents and symbol names. Return a line for the summary."""
     aside = image.with_name(image.name + DEBUG_FILE_SUFFIX)
     slim = image.with_name(image.name + ".slim")
-    for old in (aside, slim):
-        if old.exists():
-            old.unlink()
+
+    def remove_debug_outputs():
+        """Remove existing outputs, leaving dangling links alone."""
+        for path in (aside, slim):
+            if path.exists():
+                path.unlink()
+
+    remove_debug_outputs()
     size = debug_bytes(image)
     if not size:
         return "no debug information"
@@ -73,9 +79,7 @@ def split_debug(image):
                 [tool, "--strip-debug", "--add-gnu-debuglink=" + name(aside), name(image), name(slim)]):
         p = run(cmd)
         if p.returncode != 0:
-            for f in (aside, slim):
-                if f.exists():
-                    f.unlink()
+            remove_debug_outputs()
             return "its debug information (%d bytes) stays in it: objcopy: %s" % (
                 size, (p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1][-200:])
     before = image.stat().st_size

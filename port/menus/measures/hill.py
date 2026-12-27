@@ -7,10 +7,11 @@ from measures.walking import Walker
 
 
 def hill_points(values, teams, sides, inside, seconds):
-    """The points each player of SIDES (player: team) must have made in so many SECONDS in which those INSIDE stood in
-    the hill, one lot for each that is counted together: ((players), points). hill_update_scores: a point a second; with
-    setting 0x26 only while a single side is in it; of a team in it one player at a time has the point, and each with
-    0x27."""
+    """Return pairs of (player numbers, expected total points) for SECONDS with the same players INSIDE the hill.
+    SIDES maps each player to a team. Players outside the hill earn nothing.
+    hill_update_scores awards one point per second. With 0x26, only a single uncontested side scores.
+    Without teams, each player scores separately. On a team, one player at a time earns the point,
+    so check their combined score. With 0x27, each teammate inside earns a point separately."""
     apart = [[i] for i in sorted(inside)] if not teams else [
         [i for i in sorted(inside) if sides[i] == t] for t in sorted(set(sides[i] for i in inside))]
     counts = 0 if values[0x26] and len(apart) > 1 else 1

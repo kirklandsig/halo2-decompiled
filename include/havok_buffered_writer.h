@@ -43,7 +43,7 @@ public:
 class c_havok_buffered_writer : public c_havok_stream_writer
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_stream_memory_class, void, havok_stream_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_stream_memory_class)
 	c_havok_stream_writer *stream;
 	char *buffer;
 	int size;  /* Buffered bytes. */

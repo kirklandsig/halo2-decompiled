@@ -1,15 +1,17 @@
-"""{game scores N} and {game returns N}: a flag is brought to a goal, and one that lies about is sent home."""
+"""{game scores N} tests bringing a flag to a goal.
+{game returns N} tests whether a dropped flag or bomb goes home on contact or when its timer runs out."""
 import math
 
 from measures.carrying import goals, set_out, step_aside
 from measures.game import (
-    CTF, FLAG_AWAY, NEUTRAL, Level, carries_something, held_by, player_at, read_game, settings_of, slot_state)
+    ASSAULT, CTF, FLAG_AWAY, NEUTRAL, NEUTRAL_MODE, ONE_SIDED, Level, carries_something, held_by, player_at,
+    read_game, settings_of, slot_state)
 from measures.layout import TICKS, WALK_MOST
 from measures.walking import Walker
 
 GOAL_NEAR = 1.0         # ctf_search_team_goals: nearer than that to a goal
 # a type's setting for a touch of a flag's own side, or a bomb's other one
-TOUCHES = {1: 0x34, 9: 0x5c}
+TOUCHES = {CTF: 0x34, ASSAULT: 0x5c}
 
 
 def bring_home(probe, seconds):
@@ -65,7 +67,7 @@ def judge_point(values, away, has, stood, home):
     """The points a carrier HAS made at its own goal, with its own flag AWAY or not: none where setting 0x35 bars it
     (which then STOOD there so many seconds with the flag still in its hands), else one, and the flag it brought is
     HOME."""
-    barred = bool(values[0x35]) and away and values[0x32] not in (1, 2)
+    barred = bool(values[0x35]) and away and values[0x32] not in (ONE_SIDED, NEUTRAL_MODE)
     return ("the point", "setting 0x35 %s, its own flag %s: %s" % (
         "on" if values[0x35] else "off", "away" if away else "at home", "none" if barred else "one"), "%s, %s" % (
             has, "it still has the flag after %.1f s there" % stood if stood is not None

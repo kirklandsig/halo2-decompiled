@@ -1,4 +1,7 @@
-"""port/winplay/tests/test_view.py: the answer for the look tests, and what follows a death there."""
+"""Test how the player answers the four look tests and repeats them after a return to a checkpoint.
+
+Start with look_by_counts for normal and inverted controls. revert_answer checks how game time and
+the trigger volume count distinguish a checkpoint return from a level start or a change of level."""
 
 import json
 
@@ -6,14 +9,21 @@ from winplay import memory, player_report
 from winplay.player import common, device, look_tests, reverts, view, volume
 from winplay.tests.support import capture, check
 from winplay.tests.stage import Stage
-from winplay.tests.worlds import DEVICE_COLS, DeviceWorld
+from winplay.tests.worlds import DEVICE_COLS, DeviceWorld, stick_response
+
+
+# LookWorld appends two counts to DeviceWorld.values(). RevertWorld adds time and volume count.
+LOOK_COLS = (len(DEVICE_COLS), len(DEVICE_COLS) + 1)
+REVERT_COLS = (LOOK_COLS[-1] + 1, LOOK_COLS[-1] + 2)
 
 
 class LookWorld(DeviceWorld):
-    """DeviceWorld with the second level's four look tests: from TESTS_FROM seconds, with GAP reads between tests. Global 17
-    counts a pitch at or past 15 degrees the asked way (up, down, up, down) with the look stick let go or held that way.
-    Global 18 counts the stick held against the waiting test, whatever the pitch. Each sets the other to 0. Their slots
-    read with other bits above the count, as the level's do.
+    """Simulate the second level's four look tests in DeviceWorld. They start at TESTS_FROM seconds with GAP
+    reads between tests. The player must look up, down, up and down.
+
+    If the look stick points at least 0.3 in the opposite direction, global 18 counts a pass at any pitch.
+    Otherwise global 17 counts a pass when the pitch reaches 15 degrees in the requested direction.
+    Each counter resets the other to zero. As in the level, the slots contain other bits above the counts.
     WALL: the move stick does nothing while the player faces within 45 degrees of turn angle 0. SECOND_VIEW: every third read
     of the camera is a view 57 away, turned. SCENE_UNTIL: a scene's camera until then."""
 
@@ -58,15 +68,14 @@ class LookWorld(DeviceWorld):
         return v + [-0x10000 + self.g17, 0x3f800000 + self.g18 if self.g18 else -0x10000]
 
 
-def look_world_run(limit=300.0, **world):
-    """The view answer by the counts against a LookWorld, from its look phase to its first walk of the spiral: (world,
-    answer)."""
-    w = LookWorld([0.0, 0.0, 1.6], **world)
-    a = view.ViewAnswer(0.0, camera=(0, 1), counts=(14, 15))
+def run_view(w, limit, *, revert_cols=None, until=lambda answer: False):
+    """Poll the view answer every frame until the stopping condition or the time limit."""
+    a = view.ViewAnswer(0.0, camera=(0, 1), counts=LOOK_COLS)
+    a.revert_cols = revert_cols
     a.frame_time = DeviceWorld.FRAME
     a.phase, a.next_at = "look", 0.0
-    samples, t, next_read = [], 0.0, 0.0
-    while t < limit and a.phase != "walk":
+    samples, next_read = [], 0.0
+    while w.t < limit and not until(a):
         w.read()
         t = w.t
         if t >= next_read:
@@ -74,6 +83,13 @@ def look_world_run(limit=300.0, **world):
             next_read = round(t + 0.5, 3)
         a.poll(w, t, t, samples)
     return w, a
+
+
+def look_world_run(limit=300.0, **world):
+    """The view answer by the counts against a LookWorld, from its look phase to its first walk of the spiral: (world,
+    answer)."""
+    w = LookWorld([0.0, 0.0, 1.6], **world)
+    return run_view(w, limit, until=lambda answer: answer.phase == "walk")
 
 
 @check
@@ -116,9 +132,39 @@ def look_by_counts():
 
 
 @check
+def tap_retry():
+    """A failed test or an unmoving view slows the next tap. A clean, successful tap restores the usual gap."""
+    a = view.ViewAnswer(0.0)
+    still = view.ViewRead(0, [1, 0, 0], [1, 0, 0])
+    up = still._replace(direction=[1, 0, 1])
+    tap = dict(answers=0, want=1, reads=2, before=still, stick=1, quiet=True)
+    gap = look_tests.LOOK_TAP_GAP
+    assert a.judge_look(tap, up, {}) > gap
+    a.answers, a.passes = 1, [{"way": "normal"}]
+    assert a.judge_look(tap, up, {}) == gap
+    assert a.judge_look(tap, still, {}) > gap
+    assert a.judge_look(tap, up, {}) == gap
+
+
+@check
+def look_rate_bounds():
+    """Learn pitch and yaw from a single read, respecting the two different upper limits and the pitch cutoff."""
+    a = view.ViewAnswer(0.0)
+    still = view.ViewRead(0, [1, 0, 0], [1, 0, 0])
+    tap = dict(reads=1, before=still, stick=-1, quiet=True)
+    a.learn_look(tap, still._replace(direction=[0, 0, 1]), {})
+    assert a.look_rate == look_tests.LOOK_RATE
+    a.learn_look(tap, still._replace(direction=[1, 0, 4]), {})
+    assert a.look_rate == 40.0
+    a.judge_turn(tap, still._replace(direction=[-1, 0, 0]), {})
+    assert a.turn_rate == 60.0
+
+
+@check
 def look_reads():
     """What the look tests are judged by: a script global's slot has other bits above the count, which is its low 16, signed;
     a count set back and counted again is one pass; and a cut of the view to a new place is kept once four reads agree."""
+    assert [stick_response(v) for v in (-0.3, -0.29, 0.0, 0.29, 0.3)] == [-0.3, 0.0, 0.0, 0.0, 0.3]
     for slot, count in ((-0x10000 + 2, 2), (0x40400003, 3), (0xffff, -1), (None, None)):
         assert memory.short16(slot) == count, (slot, memory.short16(slot))
     a = view.ViewAnswer(0.0, camera=(0, 1), counts=(0, 1))
@@ -131,6 +177,11 @@ def look_reads():
     assert keeper.kept == [True] * 3 + [False, True] + [True] * 5 and keeper.dropped == 1, keeper.kept
 
 
+def read_settings(out):
+    """Read the JSON settings line from a dry run."""
+    return json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+
+
 @check
 def look_options():
     """The counts' watches come with --answer-view, which needs --pad follow."""
@@ -138,11 +189,9 @@ def look_options():
         def dry(*options, pad="follow"):
             return capture(stage.argv("--dry-run", "--no-data", "--pad", pad, "--answer-view", *options), stage.env())
 
-        def settings(*options):
-            status, out, err = dry(*options)
-            assert status == 0, err
-            return json.loads(out.split("settings: ", 1)[1].splitlines()[0]), out
-        got, _ = settings()
+        status, out, err = dry()
+        assert status == 0, err
+        got = read_settings(out)
         assert all(spec in got["watch"] for spec in look_tests.LOOK_COUNTS), got
         status, _, err = dry(pad="script")
         assert status != 0 and "--answer-view needs --pad follow" in err, err
@@ -189,19 +238,7 @@ def revert_world_run(limit=200.0, **world):
     """The view answer by the counts with --answer-revert against a RevertWorld, from its look phase, to LIMIT: (world,
     answer)."""
     w = RevertWorld([0.0, 0.0, 1.6], **world)
-    a = view.ViewAnswer(0.0, camera=(0, 1), counts=(14, 15))
-    a.revert_cols = (16, 17)
-    a.frame_time = DeviceWorld.FRAME
-    a.phase, a.next_at = "look", 0.0
-    samples, t, next_read = [], 0.0, 0.0
-    while t < limit:
-        w.read()
-        t = w.t
-        if t >= next_read:
-            samples.append((t, w.values()))
-            next_read = round(t + 0.5, 3)
-        a.poll(w, t, t, samples)
-    return w, a
+    return run_view(w, limit, revert_cols=REVERT_COLS)
 
 
 @check
@@ -251,7 +288,7 @@ def revert_answer():
     with Stage() as stage:
         status, out, err = capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view",
                                               "--answer-revert"), stage.env())
-        settings = json.loads(out.split("settings: ", 1)[1].splitlines()[0])
+        settings = read_settings(out)
         assert status == 0 and all(spec in settings["watch"] for spec in reverts.REVERT_SPECS) and \
             settings["answer_revert"] == {"back": common.REVERT_BACK, "most": reverts.REVERT_MOST}, settings
         assert "after a revert in the tests' level, the look tests again" in out, out

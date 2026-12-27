@@ -108,12 +108,14 @@ final class GameFiles {
         }
     }
 
-    // Takes the packs in a folder that lies DEPTH folders below content, and in those below it, as the game finds them:
-    // a pack is a folder with one of the two lists, and none is looked for inside another.
+    // Find packs in this folder and its subfolders. Depth counts folders below content.
+    // Either patch.lvl or patch_v3.lvl marks a pack. As in the game's search, stop
+    // at a pack below the starting folder. The starting folder itself can hold
+    // a pack and folders of other packs.
     private void scanPacks(String folder, String path, int depth) throws IOException {
         SortedMap<String, Entry> inside = inside(folder, path);
         boolean pack = inside.containsKey("patch.lvl") || inside.containsKey("patch_v3.lvl");
-        Fault fault = fault(inside.keySet(), pack, depth);
+        Fault fault = fault(inside, pack, depth);
         String place = path;
         // A pack's files may lie in content itself, or the player chose the pack's own folder. It keeps that folder's name.
         if (depth == 0 && (pack || fault != null)) {
@@ -134,13 +136,15 @@ final class GameFiles {
         }
     }
 
-    // Why the files with these names are no pack that can be played. Null if they are one, or have nothing of one.
-    private static Fault fault(Set<String> names, boolean pack, int depth) {
+    // Why the files in a folder are no pack that can be played. Null if they are one, or have nothing of one.
+    private static Fault fault(Map<String, Entry> inside, boolean pack, int depth) {
         boolean map = false, packed = false;
-        for (String name : names) {
+        for (String name : inside.keySet()) {
+            if (inside.get(name).folder)
+                continue;
             map |= name.endsWith(".map");
             // A packed file beside the folder it was unpacked into has done its work.
-            packed |= name.matches(".*\\.(zip|rar|7z)") && !names.contains(name.substring(0, name.lastIndexOf('.')));
+            packed |= name.matches(".*\\.(zip|rar|7z)") && !inside.containsKey(name.substring(0, name.lastIndexOf('.')));
         }
         if (pack)
             return depth > packDepth ? Fault.TOO_DEEP : map ? null : Fault.NO_MAP;

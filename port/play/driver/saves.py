@@ -19,6 +19,11 @@ SAVE_AGE, SAVE_LATE = 600, 2
 PEN, PEN_TICKS = 14.0, 4500
 
 
+def level_loaded(volume_count):
+    """Return True when the trigger volume count indicates a loaded level, as in Driver.sample."""
+    return isinstance(volume_count, int) and volume_count > 40
+
+
 class Saves:
     """The pause screen's quit and its way back."""
 
@@ -78,10 +83,10 @@ class Saves:
         self.log("%.1f s t%d: saving and quitting before goal %s at %s" % (seconds, tick, self.goal, self.where(pos)))
         self.send(LET_GO + QUIT_LINES)
 
-    def saving(self, seconds, tick, prev, count, pos):
+    def saving(self, seconds, tick, prev, volume_count, pos):
         """The quit, the menus back to the save, and its load. True while the walk must wait."""
         s, v = self.s, self.s["saving"]
-        there = isinstance(count, int) and count > 40
+        there = level_loaded(volume_count)
         if v["phase"] == "quit":
             v["out"] = 0 if there else v["out"] + 1
             if v["out"] >= 3:

@@ -35,12 +35,14 @@ int __cdecl __stdio_common_vsprintf(unsigned long long options, char *buffer, un
 
 /* ---- the start ---- */
 
-/* The program is marked a console program, so the DLL writes its own error
-   messages to the standard error and not to a window. abort ends the program
-   with status 3, as msvcrt.dll's does: by itself this DLL reports a fault to
-   the system, which can show the system's error window. The arguments and the
-   environment are made here since Microsoft's DLL makes them only when asked
-   (Wine's makes them as it loads). */
+/* Sets up the C library and supplies the program's arguments and environment.
+   Returns 0 on success or -1 if either setup call fails.
+   Microsoft's DLL makes the arguments and environment only when asked.
+   Wine's DLL makes them as it loads.
+   Marking the program as a console program directs the DLL's own error
+   messages to standard error instead of a window. Disabling fault reports
+   makes abort exit with status 3, as it does in msvcrt.dll. Otherwise the
+   DLL reports a fault to the system, which may show an error window. */
 int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***environment);
 
 int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***environment)
@@ -86,7 +88,7 @@ int __cdecl printf(const char *format, ...)
 	va_list arguments;
 	int result;
 	va_start(arguments, format);
-	result = __stdio_common_vfprintf(0, __acrt_iob_func(1), format, 0, arguments);
+	result = __stdio_common_vfprintf(0, port_windows_c_library_stdout(), format, 0, arguments);
 	va_end(arguments);
 	return result;
 }

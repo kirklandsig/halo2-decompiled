@@ -1,18 +1,18 @@
-/* port/graphics/host/vulkan_watch_memory.c: the Vulkan watch tracks images, their views, buffers and the memory
-   they occupy. It checks their uses and bindings and the ranges the processor maps, flushes or invalidates. */
+/* port/graphics/host/vulkan_watch_memory.c tracks images, their views, buffers and the memory they occupy
+   for the Vulkan watch. It checks their uses and the ranges the processor maps, flushes or invalidates.
+   Start at object_place to see how the watch checks and records both image and buffer bindings.
+   vkAllocateMemory applies the simulated memory limits. check_ranges tracks which writes the
+   processor and the card can see. */
 
 #include "vulkan_watch.h"
 
 /* names the watch uses for image properties and errors */
 enum
 {
-	LAYOUT_PREINITIALIZED = 8, USED_AS_STORAGE = 0x8, STORAGE_FORMAT = 0x2, TILING_LINEAR = 1, VIEW_OF_CUBES = 6,
+	USED_AS_STORAGE = 0x8, STORAGE_FORMAT = 0x2, TILING_LINEAR = 1, VIEW_OF_CUBES = 6,
 	NO_SUCH_FORMAT = -11,                /* VK_ERROR_FORMAT_NOT_SUPPORTED */
-	NOT_MAPPED = -5,                     /* VK_ERROR_MEMORY_MAP_FAILED */
-	REFUSED = -3                         /* VK_ERROR_INITIALIZATION_FAILED: the answer to a call that does not go on */
+	NOT_MAPPED = -5                     /* VK_ERROR_MEMORY_MAP_FAILED */
 };
-/* the two parts of a depth and stencil image */
-enum { BOTH_PARTS = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT };
 /* The watch uses this alignment in bytes for both flushes and invalidations. */
 enum { FLUSHED_AT_ONCE = 256 };
 
@@ -89,20 +89,26 @@ EXPORT void vkDestroyImage(VkDevice d, VkImage i, const void *a)
 	real_vkDestroyImage(d, i, a);
 }
 
-EXPORT void vkGetImageMemoryRequirements(VkDevice d, VkImage i, VkMemoryRequirements *m)
+/* Apply the simulated type mask, if any, and save the requirements for the binding checks. */
+static void record_requirements(int kind, uint64_t handle, uint32_t kinds, VkMemoryRequirements *m)
 {
 	struct object *o;
-	real_vkGetImageMemoryRequirements(d, i, m);
 	if (memory_kind_count)
-		m->memoryTypeBits = image_kinds;
+		m->memoryTypeBits = kinds;
 	pthread_mutex_lock(&watch_lock);
-	if ((o = object_find(IMAGE, i)))
+	if ((o = object_find(kind, handle)))
 	{
 		o->kinds_allowed = m->memoryTypeBits;
 		o->alignment = m->alignment;
 		o->needed = m->size;
 	}
 	pthread_mutex_unlock(&watch_lock);
+}
+
+EXPORT void vkGetImageMemoryRequirements(VkDevice d, VkImage i, VkMemoryRequirements *m)
+{
+	real_vkGetImageMemoryRequirements(d, i, m);
+	record_requirements(IMAGE, i, image_kinds, m);
 }
 
 /* Record an image or buffer binding at byte offset AT. Return 0 only if the allocation is gone.
@@ -195,11 +201,11 @@ EXPORT VkResult vkCreateImageView(VkDevice d, const VkImageViewCreateInfo *i, co
 		return r;
 	pthread_mutex_lock(&watch_lock);
 	o = object_make(VIEW, *v);
-	o->of = i->image;
+	o->image_handle = i->image;
 	image = object_find(IMAGE, i->image);
 	if (image)
 	{
-		o->of_serial = image->serial;
+		o->image_serial = image->serial;
 		if (i->viewType == VIEW_OF_CUBES)
 			check_feature(F_CUBE_ARRAY, "a view of cube maps in rows");
 		if ((i->viewType == VK_IMAGE_VIEW_TYPE_CUBE || i->viewType == VIEW_OF_CUBES) &&
@@ -254,18 +260,8 @@ EXPORT void vkDestroyBuffer(VkDevice d, VkBuffer b, const void *a)
 
 EXPORT void vkGetBufferMemoryRequirements(VkDevice d, VkBuffer b, VkMemoryRequirements *m)
 {
-	struct object *o;
 	real_vkGetBufferMemoryRequirements(d, b, m);
-	if (memory_kind_count)
-		m->memoryTypeBits = buffer_kinds;
-	pthread_mutex_lock(&watch_lock);
-	if ((o = object_find(BUFFER, b)))
-	{
-		o->kinds_allowed = m->memoryTypeBits;
-		o->alignment = m->alignment;
-		o->needed = m->size;
-	}
-	pthread_mutex_unlock(&watch_lock);
+	record_requirements(BUFFER, b, buffer_kinds, m);
 }
 
 EXPORT VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSize at)
@@ -404,7 +400,9 @@ static int has_cached_coherent_host_memory(void)
 	return k < memory_kind_count;
 }
 
-/* Hollow memory maps successfully with all address bits set. */
+/* Check the allocation and the requested range. Record the mapping and where it ends.
+   WATCH_HOLLOW can give the caller an allocation with no usable addresses when a memory
+   limit is exceeded. Mapping such an allocation succeeds with all address bits set. */
 EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p)
 {
 	struct object *o;

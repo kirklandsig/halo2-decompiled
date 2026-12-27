@@ -3,6 +3,7 @@ import os
 import shutil
 
 from runner import MENUS_OUT
+from runner.screens import state_at
 from saves import harm, saves_in
 
 # Saves kept from one run to the next: a script's --saves NAME gives its run the two drives the game keeps saves on (u:
@@ -46,13 +47,8 @@ def count_saves(root):
 
 def saves_at(saves, second):
     """The save count read last at or before SECOND (None before the first)."""
-    found = None
-    for at, n in saves or ():
-        if at <= second:
-            found = n
-        else:
-            break
-    return found
+    row = state_at(saves or (), second)
+    return row[1] if row is not None else None
 
 
 def saves_folder(own, program="", out=None):

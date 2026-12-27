@@ -79,11 +79,12 @@ def menus_back_from_a_new_profile():
     """If selecting a saved profile opens the name keyboard, press B to return to the title. On the next
     attempt, wait longer for the profile list to settle."""
     kept = (PROFILES, 1, 1, 2, A)
+    screens = tuple("screen 0x%x," % screen for screen in (PROFILES, KEYBOARD))
     for way, after in (("saved", [AT_MAIN, GOES_ON]), ("levels:easy", [AT_MAIN, TO_LEVELS, AT_LEVELS])):
         m = Screens(way, [AT_TITLE, kept, (KEYBOARD, 0, None, 1, B), AT_TITLE, kept] + after).play(200.0)
         assert m.done() and not m.wrong, (m.wrong, m.logs)
         assert m.sent[1:5] == [(PROFILES, A), (KEYBOARD, B), (TITLE, START), (PROFILES, A)], m.sent
-        pressed = [float(l.split()[1]) for l in m.logs if "screen 0xa," in l or "screen 0xa7," in l]
+        pressed = [float(l.split()[1]) for l in m.logs if any(screen in l for screen in screens)]
         assert len(pressed) == 3 and pressed[2] - pressed[1] >= 9.0 + menus.MENU_LATE, m.logs
         assert sum(", back:" in l for l in m.logs) == 1, m.logs
 
@@ -188,6 +189,11 @@ def shared_menus_asked_and_slow():
 
 STATE, FLAGS, MOVIE = watches.FILM_READS
 PLAYS, MAP_READ = 1, 1 << 24            # the film state's first byte and its last
+BUTTON_SKIP, HIDES_LOADING = 0x2, 0x100
+# Keep the other bits in the sample flags to check that the driver ignores them.
+LOAD_FILM = BUTTON_SKIP | HIDES_LOADING | 0xc4
+LOAD_FILM_WITH_EXTRA_BIT = LOAD_FILM | 0x200
+SKIPPABLE_FILM, UNSKIPPABLE_FILM = BUTTON_SKIP | 0xc, 0x40c
 
 
 def film(bits, handle=0x5000, begun=PLAYS, read=0):
@@ -198,10 +204,12 @@ def film(bits, handle=0x5000, begun=PLAYS, read=0):
 def film_told_by_its_flags():
     """Whether a film plays, and whether the game would let a button end it now."""
     assert set(watches.FILM_READS) <= set(load_drive().WATCHES)
-    for reads, wanted in ((film(0x1c6, begun=0, read=MAP_READ), None), (film(0x1c6, 0, read=MAP_READ), None),
-                          (film(0x1c6, read=MAP_READ), "may end"), (film(0x3c6), "goes on"),
-                          (film(0x3c6, read=MAP_READ), "may end"), (film(0xe), "may end"),
-                          (film(0x40c, read=MAP_READ), "goes on"), ({}, None), (film(2, None, read=MAP_READ), None)):
+    for reads, wanted in (
+            (film(LOAD_FILM, begun=0, read=MAP_READ), None), (film(LOAD_FILM, 0, read=MAP_READ), None),
+            (film(LOAD_FILM, read=MAP_READ), "may end"), (film(LOAD_FILM_WITH_EXTRA_BIT), "goes on"),
+            (film(LOAD_FILM_WITH_EXTRA_BIT, read=MAP_READ), "may end"), (film(SKIPPABLE_FILM), "may end"),
+            (film(UNSKIPPABLE_FILM, read=MAP_READ), "goes on"), ({}, None),
+            (film(BUTTON_SKIP, None, read=MAP_READ), None)):
         assert watches.read_film(reads) == wanted, (reads, wanted)
 
 
@@ -221,7 +229,7 @@ def play_film(bits, read_at, length, way="new", done=False):
             reads.update(film(bits, read=MAP_READ if now >= read_at else 0))
         before = len(sent)
         d.sample(now, 300 + int(30 * now), reads)
-        if [l for _, l in sent[before:]] == ["+0 tap x-button"] and now >= read_at and bits & 2:
+        if [l for _, l in sent[before:]] == ["+0 tap x-button"] and now >= read_at and bits & BUTTON_SKIP:
             end = min(end, now + 0.5)
     return sent, end, logs
 
@@ -230,7 +238,7 @@ def play_film(bits, read_at, length, way="new", done=False):
 def film_ended():
     """No menu press is made while a film plays; the driver's X ends it as soon as the game takes one, and the title
     under it counts as up from its end."""
-    sent, end, logs = play_film(0x3c6, 5.0, 18.6)
+    sent, end, logs = play_film(LOAD_FILM_WITH_EXTRA_BIT, 5.0, 18.6)
     assert [l for _, l in sent] == ["+0 tap x-button", "+0 tap start-button"], sent
     assert 5.0 <= sent[0][0] < 5.5 and end < 6.0, (sent, end)
     assert end + menus.MENU_SHOWN <= sent[1][0] < end + menus.MENU_SHOWN + 1.0, (sent, end)
@@ -241,7 +249,7 @@ def film_ended():
 @check
 def film_that_takes_no_button():
     """One that never takes one, or whose map is not read before its end, plays out; the title's start comes after."""
-    for bits, read_at in ((0x3c6, 99.0), (0x40c, 0.0)):
+    for bits, read_at in ((LOAD_FILM_WITH_EXTRA_BIT, 99.0), (UNSKIPPABLE_FILM, 0.0)):
         sent, _, _ = play_film(bits, read_at, 18.6)
         assert [l for _, l in sent] == ["+0 tap start-button"] and sent[0][0] >= 18.6 + menus.MENU_SHOWN, sent
 
@@ -255,6 +263,7 @@ def film_taps_wait():
         d = drive.Driver(lambda lines: 1, lambda: "", lambda text: None, opts=drive.parse_opts(["menus=new"]))
         d.made_line = made
         for k in range(20):
-            d.pass_film(0.5 * k, film(2, read=MAP_READ))
+            d.pass_film(0.5 * k, film(BUTTON_SKIP, read=MAP_READ))
         assert d.s["film"]["presses"] == taps, (made, d.s["film"])
-    assert play_film(0xe, 0.0, 6.0, done=True)[0] == [] and play_film(0xe, 0.0, 6.0, way="")[0] == []
+    assert play_film(SKIPPABLE_FILM, 0.0, 6.0, done=True)[0] == []
+    assert play_film(SKIPPABLE_FILM, 0.0, 6.0, way="")[0] == []

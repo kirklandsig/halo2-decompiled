@@ -61,10 +61,12 @@ int PORT_HOST_CALL port_gamepad_state_read(int port);
    that keeps presses of its own (port/window/window_player.c). */
 void PORT_HOST_CALL port_gamepad_film(int shown);
 unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
-/* what the game has down by its last reads, in words ("gamepad 1: a (255)",
-   the keyboard and mouse as the gamepad of their port), into SIZE bytes:
-   how many buttons. It takes an analog button from the read before the last
-   (input_read_gamepads), so both count for those eight */
+/* Lists the buttons the game sees as held and returns their count, even
+   if the list does not fit in the SIZE bytes of text. An entry looks like
+   "gamepad 1: a (255)". The keyboard and mouse appear as the gamepad
+   of their port. Digital buttons use the last read. For each of the eight
+   analog buttons, the larger value from the last two reads counts, since
+   input_read_gamepads also uses the previous read. */
 int PORT_HOST_CALL port_gamepad_down(char *text, unsigned size);
 /* Write the last requested motor speeds to *left and *right.
    Both read as zero while the player is away from this gamepad. */
@@ -127,6 +129,13 @@ int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const uns
    count. Scripts keep their own order. Other calls here take the
    claimed port. */
 int PORT_HOST_CALL port_gamepad_seat(int port);
+/* How far the view turns with a phone that its player tilts, for mouse_look.cpp:
+   the turn that came with the game's last read of the first player's port, in
+   radians, right and down positive, given once. PORT is the game's. may_turn
+   is 0 in a pause and while a script holds the view still, which loses the turn;
+   zoomed is 1 while the player looks through a scope. Returns 1 when there is a
+   turn, and 0 with two zeros when there is none, as always on a PC. */
+int PORT_HOST_CALL port_gamepad_tilt(int port, int may_turn, int zoomed, float *right, float *down);
 /* every motor off: zeroes the speeds the game asked for in all four ports
    and at exit has the backend send them before the call returns.
    On Windows an earlier stop goes through the worker. For the way out

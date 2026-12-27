@@ -82,8 +82,13 @@ def copies(count):
 
 
 def holds(port):
+    """Return a UDP socket that holds the port until the caller closes it."""
     other = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    other.bind(("", port))
+    try:
+        other.bind(("", port))
+    except OSError:
+        other.close()
+        raise
     return other
 
 
@@ -130,6 +135,11 @@ def refused_once():
     return good
 
 
+def messages_match(lines, words):
+    """Check for exactly one line per expected phrase, in order."""
+    return len(lines) == len(words) and all(phrase in line for line, phrase in zip(lines, words))
+
+
 def last_base():
     """Check that a copy accepts the highest valid port base and warns
     and chooses its own base when the setting is one higher."""
@@ -138,8 +148,7 @@ def last_base():
         with copy(PORT_ONLINE_PORT_BASE=setting) as player:
             output, errors = player.communicate("\n\n")
             lines = errors.splitlines()
-            good.append(output == base + "\nbound\n" and len(lines) == len(words)
-                        and all(w in x for w, x in zip(words, lines)))
+            good.append(output == base + "\nbound\n" and messages_match(lines, words))
             if not good[-1]:
                 print("FAIL: PORT_ONLINE_PORT_BASE=%s: %r, %r" % (setting, output, errors))
     return good
@@ -156,7 +165,7 @@ def lists_read():
                                   ("PORT_ONLINE_LINK_BASES", "30100,seventy,70000,1x", ["PORT_ONLINE_LINK_BASES: 3 "])):
         with copy(**{setting: value}) as player:
             lines = player.communicate("\n\n")[1].splitlines()
-            good.append(len(lines) == len(words) and all(w in x for w, x in zip(words, lines)) and "next door" not in "".join(lines))
+            good.append(messages_match(lines, words) and "next door" not in "".join(lines))
             if not good[-1]:
                 print("FAIL: %s=%s: %r" % (setting, value, lines))
     return good
@@ -168,7 +177,7 @@ def headset_ports():
     for ports, words in (("0,3,", []), ("4", ["PORT_ONLINE_HEADSET: 1 "]), ("first,1", ["PORT_ONLINE_HEADSET: 1 "])):
         with copy(PORT_ONLINE_HEADSET=ports, PORT_ONLINE_HEADSET_TALK="on") as player:
             lines = player.communicate("\n\n")[1].splitlines()
-            good.append(len(lines) == len(words) and all(w in x for w, x in zip(words, lines)) and "first" not in "".join(lines))
+            good.append(messages_match(lines, words) and "first" not in "".join(lines))
             if not good[-1]:
                 print("FAIL: PORT_ONLINE_HEADSET=%s: %r" % (ports, lines))
     return good
@@ -182,7 +191,7 @@ def headset_ends():
                         ({"PORT_ONLINE_HEADSET_EARPIECE": "heard.wav"}, ["no microphone"])):
         with copy(PORT_ONLINE_HEADSET="0", **ends) as player:
             lines = player.communicate("\n\n")[1].splitlines()
-            good.append(len(lines) == len(words) and all(w in x for w, x in zip(words, lines)))
+            good.append(messages_match(lines, words))
             if not good[-1]:
                 print("FAIL: a headset with %s: %r" % (ends or "neither end", lines))
     return good
@@ -218,13 +227,11 @@ def main():
     passed = [copies(count) for count in (2, 3, 4)]
     message = "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n"
     for port in range(31000, 31007):
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
-            other.bind(("", port))
-            with copy() as player:
-                good = player.communicate("\n\n") == ("30100\nbound\n", message) and not player.returncode
-                if not good:
-                    print("FAIL: another program has port %d" % port)
-                passed.append(good)
+        with holds(port), copy() as player:
+            good = player.communicate("\n\n") == ("30100\nbound\n", message) and not player.returncode
+            if not good:
+                print("FAIL: another program has port %d" % port)
+            passed.append(good)
     passed += refused_once() + last_base() + lists_read() + headset_ports() + headset_ends()
     passed += free_bases()      # the last: it changes which ports are free
     print("one PC: %d of %d checks pass" % (sum(passed), len(passed)))

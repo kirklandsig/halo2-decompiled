@@ -12,6 +12,8 @@ void __stdcall network_observer_dispose_connections(void *) {}
 
 static void port_test(void)
 {
+	int const entity_table = offsetof(s_simulation_distribution_dispatchers, entity_table_vtable);
+	int const event_dispatcher = offsetof(s_simulation_distribution_dispatchers, event_dispatcher_vtable);
 	int changed = 0;
 
 	for (int i = 0; i < (int)sizeof(port_room); i++)
@@ -21,13 +23,14 @@ static void port_test(void)
 	g_simulation_distribution = (s_simulation_distribution_dispatchers *)port_room;
 	network_memory_dispose();
 
-	/* The entity table pointer starts at 0x2098 and the event dispatcher pointer at 0xa0ac. */
 	for (int i = 0; i < (int)sizeof(port_room); i++)
 	{
-		changed += port_room[i] != 0xcd && !(i >= 0x2098 && i < 0x209c) && !(i >= 0xa0ac && i < 0xa0b0);
+		changed += port_room[i] != 0xcd && !(i >= entity_table && i < entity_table + sizeof(long)) &&
+			!(i >= event_dispatcher && i < event_dispatcher + sizeof(long));
 	}
 	printf("%d bytes changed beside the two tables\n", changed);
-	port_check(*(long *)&port_room[0x2098] != (long)0xcdcdcdcd && *(long *)&port_room[0xa0ac] != (long)0xcdcdcdcd &&
+	port_check(*(long *)&port_room[entity_table] != (long)0xcdcdcdcd &&
+		*(long *)&port_room[event_dispatcher] != (long)0xcdcdcdcd &&
 		!g_simulation_distribution, "both tables are put back and the object is let go");
 	port_check(!changed, "and nothing else in it changes");
 }

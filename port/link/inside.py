@@ -6,13 +6,13 @@ and another defines g_4e6978. In the game, a write 0x28 bytes into the
 record changes g_4e6978. Linking the two definitions separately gives
 them separate storage.
 
-plan finds overlaps from the original addresses and the sizes in the ELF
-objects. Planner.judge decides which names belong to the same record.
+plan finds overlaps from the original addresses and the sizes in the Linux
+objects (ELF). Planner.judge decides which names belong to the same record.
 It takes reviewed decisions from port/link/inside_known.tsv when present.
 
-join edits copies of the 32-bit ELF or COFF objects. It turns the separate
-definition into a reference and defines the name at the corresponding
-offset in the record. compare_starts checks the initial values.
+join edits copies of 32-bit ELF or Windows (COFF) objects. It turns the
+separate definition into a reference and defines the name at the
+corresponding offset in the record. compare_starts checks the initial values.
 
 Addresses come from config/globals.csv or from names such as g_4e6978.
 A field can also reveal its record's address. For example, given
@@ -26,6 +26,8 @@ import csv
 import os
 import re
 import struct
+
+import whole
 
 # g_<address>, and g_<word>_<address> where the address can be the object's
 # (named_address); as the objects spell it: plain (a C name, or a C++ one in
@@ -53,31 +55,64 @@ Row = collections.namedtuple("Row", "name ident size record record_name at recor
 
 # ------------------------------------------------------------- the objects
 
+# ELF is the Linux object format. Section fields in order are name, type,
+# flags, address, file offset, size, link, info, alignment and entry size.
+ELF_SECTION_HEADER = struct.Struct("<10I")
+ELF_SYMBOL = struct.Struct("<IIIBBH")
+ELF_EXTENDED_INDICES = 18       # section containing section numbers too large for the symbol entries
+ELF_PROGBITS = 1
+ELF_WRITABLE, ELF_GROUP = 1, 0x200
+ELF_GLOBAL = 1                 # binding in the high four bits of a symbol's info byte
+ELF_OBJECT, ELF_FUNCTION = 1, 2
+ELF_GLOBAL_OBJECT = (ELF_GLOBAL << 4) | ELF_OBJECT
+ELF_TYPE_MASK = 0xf
+ELF_ALIGNMENT = 16
+
+
+def read_elf_sections(data):
+    """Return the section table offset, section name table index and headers of a 32-bit little-endian ELF object."""
+    if data[:7] != b"\x7fELF\x01\x01\x01":
+        raise ValueError("not a 32-bit ELF object")
+    offset, = struct.unpack_from("<I", data, 32)
+    width, count, strings = struct.unpack_from("<HHH", data, 46)
+    if width != ELF_SECTION_HEADER.size or not count:
+        raise ValueError("no section table this can read")
+    heads = [whole.ElfSection(*ELF_SECTION_HEADER.unpack_from(data, offset + width * i)) for i in range(count)]
+    return offset, strings, heads
+
+
+def read_elf_symbols(data, table):
+    """Yield the symbols in the section selected by the caller, in file order."""
+    return ELF_SYMBOL.iter_unpack(data[table.start:table.start + table.length])
+
+
+def append_aligned(data, more, alignment):
+    """Pad the object with zeros, append more bytes and return their starting offset."""
+    data += bytes(-len(data) % alignment)
+    at = len(data)
+    data += more
+    return at
+
+
 class Elf:
     """A 32-bit little-endian ELF object that can be changed: a definition
     made a reference (undefine), a name added at a place (define), a
     section's bytes written (write) or its alignment raised (align)."""
 
     def __init__(self, data):
-        if data[:7] != b"\x7fELF\x01\x01\x01":
-            raise ValueError("not a 32-bit ELF object")
+        self.shoff, self.shstrndx, heads = read_elf_sections(data)
         self.data = bytearray(data)
-        self.shoff, = struct.unpack_from("<I", data, 32)
-        width, count, self.shstrndx = struct.unpack_from("<HHH", data, 46)
-        if width != 40 or not count:
-            raise ValueError("no section table this can read")
-        # Section fields in order: name, type, flags, address, file offset, size, link, info, alignment, entry size.
-        self.heads = [list(struct.unpack_from("<10I", data, self.shoff + 40 * i)) for i in range(count)]
-        tables = [i for i, h in enumerate(self.heads) if h[1] == 2]
-        if len(tables) != 1 or any(h[1] == 18 for h in self.heads):
+        tables = [i for i, h in enumerate(heads) if h.kind == whole.ELF_SYMBOLS]
+        if len(tables) != 1 or any(h.kind == ELF_EXTENDED_INDICES for h in heads):
             raise ValueError("no symbol table this can read")
+        self.heads = [list(h) for h in heads]  # edits update these headers in place
         self.table = tables[0]
-        h = self.heads[self.table]
-        self.strings = h[6]
-        self.symbols = [list(e) for e in struct.iter_unpack("<IIIBBH", data[h[4]:h[4] + h[5]])]
+        h = heads[self.table]
+        self.strings = h.link
+        self.symbols = [list(e) for e in read_elf_symbols(data, h)]
         self.named = {}
         for i, e in enumerate(self.symbols):
-            if e[0] and e[3] & 15 not in (3, 4):
+            if e[0] and e[3] & ELF_TYPE_MASK not in (whole.ELF_SECTION, whole.ELF_FILE):
                 name = self.text(self.strings, e[0])
                 # a global name before a file's own of the same spelling
                 if name not in self.named or e[3] >> 4:
@@ -99,15 +134,18 @@ class Elf:
         return (e[5], e[1]) if 0 < e[5] < len(self.heads) else None
 
     def one_strong(self, name):
-        i = self.named.get(name)
-        return i is not None and self.symbols[i][3] >> 4 == 1 and self.place(name) is not None and \
-            not self.heads[self.place(name)[0]][2] & 0x200          # not of a group a link keeps one copy of
+        """Is this a strong definition outside a group the linker keeps only one copy of?"""
+        place = self.place(name)
+        if place is None:
+            return False
+        binding = self.symbols[self.named[name]][3] >> 4
+        return binding == ELF_GLOBAL and not self.heads[place[0]][2] & ELF_GROUP
 
     def constant(self, name):
         """Whether the definition is in a section nothing may write, once the
         addresses in it are set (.data.rel.ro)."""
         at = self.place(name)
-        return at is not None and (not self.heads[at[0]][2] & 1 or self.text(
+        return at is not None and (not self.heads[at[0]][2] & ELF_WRITABLE or self.text(
             self.shstrndx, self.heads[at[0]][0]).startswith(".data.rel.ro"))
 
     def alignment(self, name):
@@ -117,7 +155,7 @@ class Elf:
 
     def bytes_at(self, sec, at, size):
         h = self.heads[sec]
-        if h[1] == 8:
+        if h[1] == whole.ELF_NO_BYTES:
             return bytes(size)
         return bytes(self.data[h[4] + at:h[4] + min(at + size, h[5])]).ljust(size, b"\0")
 
@@ -126,9 +164,9 @@ class Elf:
         bytes."""
         got = {}
         for h in self.heads:
-            if h[1] not in (4, 9) or h[7] != sec:
+            if h[1] not in (whole.ELF_WITH_ADDED, whole.ELF_REFERENCES) or h[7] != sec:
                 continue
-            step = 12 if h[1] == 4 else 8
+            step = 12 if h[1] == whole.ELF_WITH_ADDED else 8
             for k in range(h[5] // step):
                 off, info = struct.unpack_from("<II", self.data, h[4] + step * k)
                 if not at <= off < at + size:
@@ -158,12 +196,6 @@ class Elf:
         sec, value = self.place(name)
         return self.bytes_at(sec, value, size), self.references(sec, value, size)
 
-    def _end(self, more, step=16):
-        self.data += bytes(-len(self.data) % step)
-        at = len(self.data)
-        self.data += more
-        return at
-
     def _string(self, table, text):
         if table not in self.new_text:
             h = self.heads[table]
@@ -174,7 +206,7 @@ class Elf:
 
     def undefine(self, name):
         e = self.symbols[self.named[name]]
-        e[1], e[2], e[3], e[5] = 0, 0, 0x10, 0                  # a global name with no place and no kind
+        e[1], e[2], e[3], e[5] = 0, 0, ELF_GLOBAL << 4, 0
 
     def define(self, name, record, off, size):
         sec, value = self.place(record)
@@ -182,15 +214,15 @@ class Elf:
         if i is not None and self.symbols[i][3] >> 4:
             # the file refers to the name itself: that entry gets the place
             e = self.symbols[i]
-            e[1], e[2], e[3], e[4], e[5] = value + off, size, 0x11, 0, sec
+            e[1], e[2], e[3], e[4], e[5] = value + off, size, ELF_GLOBAL_OBJECT, 0, sec
         else:
-            self.added.append([self._string(self.strings, name), value + off, size, 0x11, 0, sec])
+            self.added.append([self._string(self.strings, name), value + off, size, ELF_GLOBAL_OBJECT, 0, sec])
 
     def write(self, record, off, raw):
         sec, value = self.place(record)
         h = self.heads[sec]
-        if h[1] == 8:                                           # a section with no bytes yet (.bss)
-            h[4], h[1] = self._end(bytes(h[5])), 1
+        if h[1] == whole.ELF_NO_BYTES:  # a section with no bytes yet (.bss)
+            h[4], h[1] = append_aligned(self.data, bytes(h[5]), ELF_ALIGNMENT), ELF_PROGBITS
             h[0] = self._string(self.shstrndx, ".data")
         self.data[h[4] + value + off:h[4] + value + off + len(raw)] = raw
 
@@ -203,14 +235,24 @@ class Elf:
 
     def bytes(self):
         for table, text in self.new_text.items():
-            self.heads[table][4], self.heads[table][5] = self._end(text, 4), len(text)
+            self.heads[table][4], self.heads[table][5] = append_aligned(self.data, text, 4), len(text)
         self.new_text = {}
         h = self.heads[self.table]
-        raw = b"".join(struct.pack("<IIIBBH", *e) for e in self.symbols + self.added)
-        h[4], h[5] = self._end(raw), len(raw)
+        raw = b"".join(ELF_SYMBOL.pack(*e) for e in self.symbols + self.added)
+        h[4], h[5] = append_aligned(self.data, raw, ELF_ALIGNMENT), len(raw)
         for i, h in enumerate(self.heads):
-            struct.pack_into("<10I", self.data, self.shoff + 40 * i, *h)
+            ELF_SECTION_HEADER.pack_into(self.data, self.shoff + ELF_SECTION_HEADER.size * i, *h)
         return bytes(self.data)
+
+
+# COFF is the Windows object format. Each symbol can be followed by
+# auxiliary entries of the same size, which have no name of their own.
+COFF_HEADER = struct.Struct("<HHIIIHH")
+COFF_SECTION_HEADER = struct.Struct("<8sIIIIIIHHI")
+COFF_SYMBOL = struct.Struct("<8sIhHBB")
+COFF_STORAGE_CLASS, COFF_AUX_COUNT = 16, 17
+COFF_DATA, COFF_UNINITIALIZED_DATA = 0x40, 0x80
+COFF_ALIGNMENT = 4
 
 
 class Coff:
@@ -218,24 +260,25 @@ class Coff:
     size, so what is joined is decided from the ELF objects."""
 
     def __init__(self, data):
-        machine, count, _, table, symbols, optional, _ = struct.unpack_from("<HHIIIHH", data, 0)
+        machine, count, _, table, symbols, optional, _ = COFF_HEADER.unpack_from(data)
         if machine != 0x14c or not table:
             raise ValueError("not a 32-bit COFF object")
         self.data = bytearray(data)
-        self.first = 20 + optional
-        self.heads = [list(struct.unpack_from("<8sIIIIIIHHI", data, self.first + 40 * i)) for i in range(count)]
-        end = table + 18 * symbols
+        self.first = COFF_HEADER.size + optional
+        self.heads = [list(COFF_SECTION_HEADER.unpack_from(data, self.first + COFF_SECTION_HEADER.size * i))
+                      for i in range(count)]
+        end = table + COFF_SYMBOL.size * symbols
         self.strings = bytearray(data[end:end + struct.unpack_from("<I", data, end)[0]])
-        self.entries = [bytearray(data[table + 18 * i:table + 18 * i + 18]) for i in range(symbols)]
+        self.entries = [bytearray(data[at:at + COFF_SYMBOL.size]) for at in range(table, end, COFF_SYMBOL.size)]
         self.named, self.weak = {}, set()
         i = 0
         while i < symbols:
             e = self.entries[i]
-            if e[16] == 2:                                      # an external name
+            if e[COFF_STORAGE_CLASS] == whole.COFF_EXTERNAL:
                 self.named[self.text(e)] = i
-            elif e[16] == 105:                                  # a weak one: it gives way to any other definition
+            elif e[COFF_STORAGE_CLASS] == whole.COFF_WEAK:  # gives way to any other definition
                 self.weak.add(self.text(e))
-            i += 1 + e[17]
+            i += 1 + e[COFF_AUX_COUNT]
 
     def text(self, e):
         if e[:4] == b"\0\0\0\0":
@@ -251,18 +294,13 @@ class Coff:
         return (sec, value) if sec > 0 else None
 
     def one_strong(self, name):
+        """Is this a strong definition outside a group the linker keeps only one copy of?"""
         at = self.place(name)
-        return at is not None and not self.heads[at[0] - 1][9] & 0x1000         # not one of several copies
-
-    def _end(self, more, step=4):
-        self.data += bytes(-len(self.data) % step)
-        at = len(self.data)
-        self.data += more
-        return at
+        return at is not None and not self.heads[at[0] - 1][9] & whole.COFF_GROUP
 
     def is_function(self, name):
         at = self.place(name)
-        return at is not None and bool(self.heads[at[0] - 1][9] & 0x20)
+        return at is not None and bool(self.heads[at[0] - 1][9] & whole.COFF_CODE)
 
     def undefine(self, name):
         self._leave_section(name)
@@ -271,12 +309,12 @@ class Coff:
     def make_own(self, name):
         """A definition no other object sees any longer (a C file's static)."""
         self._leave_section(name)
-        self.entries[self.named[name]][16] = 3
+        self.entries[self.named[name]][COFF_STORAGE_CLASS] = whole.COFF_STATIC
 
     def _leave_section(self, name):
         """A definition a link keeps one copy of leads its section: without
         that name the section is an ordinary one."""
-        self.heads[self.place(name)[0] - 1][9] &= ~0x1000
+        self.heads[self.place(name)[0] - 1][9] &= ~whole.COFF_GROUP
 
     def define(self, name, record, off, size):
         sec, value = self.place(record)
@@ -286,16 +324,17 @@ class Coff:
             return
         raw = name.encode()
         if len(raw) > 8:
-            raw = struct.pack("<II", 0, len(self.strings))
-            self.strings += name.encode() + b"\0"
-        self.entries.append(bytearray(struct.pack("<8sIhHBB", raw, value + off, sec, 0, 2, 0)))
+            offset = len(self.strings)
+            self.strings += raw + b"\0"
+            raw = struct.pack("<II", 0, offset)
+        self.entries.append(bytearray(COFF_SYMBOL.pack(raw, value + off, sec, 0, whole.COFF_EXTERNAL, 0)))
 
     def write(self, record, off, raw):
         sec, value = self.place(record)
         h = self.heads[sec - 1]
-        if h[9] & 0x80:                                         # no bytes yet
-            h[0], h[9] = b".data", h[9] & ~0x80 | 0x40
-            h[4] = self._end(bytes(h[3]))
+        if h[9] & COFF_UNINITIALIZED_DATA:
+            h[0], h[9] = b".data", h[9] & ~COFF_UNINITIALIZED_DATA | COFF_DATA
+            h[4] = append_aligned(self.data, bytes(h[3]), COFF_ALIGNMENT)
         self.data[h[4] + value + off:h[4] + value + off + len(raw)] = raw
 
     def align(self, record, alignment):
@@ -309,10 +348,11 @@ class Coff:
 
     def bytes(self):
         struct.pack_into("<I", self.strings, 0, len(self.strings))
-        at = self._end(b"".join(bytes(e) for e in self.entries) + bytes(self.strings))
+        raw = b"".join(self.entries) + self.strings
+        at = append_aligned(self.data, raw, COFF_ALIGNMENT)
         struct.pack_into("<II", self.data, 8, at, len(self.entries))
         for i, h in enumerate(self.heads):
-            struct.pack_into("<8sIIIIIIHHI", self.data, self.first + 40 * i, *h)
+            COFF_SECTION_HEADER.pack_into(self.data, self.first + COFF_SECTION_HEADER.size * i, *h)
         return bytes(self.data)
 
 
@@ -443,7 +483,8 @@ def plain_of(name):
 
 
 def ident_of(name):
-    """The plain name of a global as an object spells it, or None."""
+    """Return the source name of a g_ global, or None if IDENT_RE does not
+    recognize the object's spelling. The name need not contain an address."""
     m = IDENT_RE.match(name)
     return (m.group(1) or m.group(2)) if m else None
 
@@ -536,19 +577,18 @@ def last_held(held):
     return max([len(raw.rstrip(b"\0"))] + [at + 4 for at in refs])
 
 
-class Thing:
+class Global:
     """One global of the objects: every definition of one name, or one
     file's own variable."""
 
     def __init__(self, name, ident, own):
         self.name, self.ident, self.own = name, ident, own
-        self.address, self.size, self.homes, self.letters = None, 0, [], set()
+        self.address, self.size, self.homes = None, 0, []
 
 
-def things_of(tables, load, bases=None):
-    """[Thing] for every global whose name gives an address, defined or only
-    referred to, by address; and for each of bases {name: address}, the
-    records whose fields' names give it (bases_of)."""
+def globals_by_address(tables, load, bases=None):
+    """Return globals in address order, including those only referenced.
+    Use the address in the name or the record address inferred from its fields by bases_of."""
     bases = bases or {}
     got = {}
     for key, syms in tables.items():
@@ -562,10 +602,9 @@ def things_of(tables, load, bases=None):
             own = key if letter in OWN_LETTERS else None
             t = got.get((name, own))
             if t is None:
-                t = got[(name, own)] = Thing(name, ident, own)
+                t = got[(name, own)] = Global(name, ident, own)
             if letter in DATA_LETTERS:
                 t.homes.append(key)
-                t.letters.add(letter)
                 t.size = max(t.size, size or 0)
     out = []
     for t in got.values():
@@ -583,13 +622,13 @@ def things_of(tables, load, bases=None):
     return sorted(out, key=lambda t: (t.address, -t.size, t.name))
 
 
-def pairs_inside(things):
+def pairs_inside(variables):
     """([(a name, an object it lies inside)], {an object: the names that
     begin inside it and end past its end}), the outermost object of a name
-    first. things: things_of's."""
+    first. Pass variables in the order returned by globals_by_address."""
     pairs, astride = [], collections.defaultdict(list)
-    for i, r in enumerate(things):
-        for t in things[i + 1:]:
+    for i, r in enumerate(variables):
+        for t in variables[i + 1:]:
             if t.address >= r.address + r.size:
                 break
             if t.address == r.address or not r.homes:
@@ -701,8 +740,11 @@ class Planner:
         return faults, notes, carry, align
 
     def alignment_uses(self, t, state):
-        """What in its files' code needs a name's alignment. A pair the known
-        list has is looked at in the code, a new one is said."""
+        """Return reasons to keep the variable's 16-byte alignment.
+        For a new pair, or without the reviewed list or the instruction
+        check, assume the code may need that alignment. Otherwise check
+        each defining file. An empty list means the check finds no use
+        that requires the alignment."""
         if self.aligned is None or self.known is None or state == "new":
             return ["its file may count on its alignment (16)"]
         return [use for use in (self.aligned(key, t.name) for key in t.homes) if use]
@@ -741,7 +783,7 @@ def plan(tables, load, offsets, is_array, known=None, bases=None, aligned=None):
     The verdict is joined, apart, constant (one variable is read-only),
     or cannot be joined. The row gives the reason.
     """
-    pairs, astride = pairs_inside(things_of(tables, load, bases))
+    pairs, astride = pairs_inside(globals_by_address(tables, load, bases))
     if not pairs:
         return []
     names = set(r.name for _, r in pairs)

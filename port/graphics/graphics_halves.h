@@ -188,7 +188,8 @@ PORT_HALVES __m128i port_halves_picks(__m128i at)
 		_mm_setr_epi8(0, 0, 0, 0, 4, 4, 4, 4, 8, 8, 8, 8, 12, 12, 12, 12));
 	return _mm_add_epi8(at, _mm_set1_epi32(0x03020100));
 }
-/* Each shuffle reads one half. Adding 0x70 sets the high bit for indices
+/* Returns the 16 bytes that picks selects from the 32 bytes of v.
+   Each shuffle reads one half. Adding 0x70 sets the high bit for indices
    16 to 31. Subtracting 0x10 sets it for indices 0 to 15. A shuffle gives
    zero for those bytes, so only the selected half contributes to the OR. */
 PORT_HALVES __m128i port_halves_pick(__m256i v, __m128i picks)

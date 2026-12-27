@@ -1,7 +1,10 @@
 """Search for a way to a trigger volume when a direct walk stalls.
 
-WaySearch lays a grid around the unit. Each push aims for the next cell's centre. The unit's resulting
-position tells the grid which steps work. Near a box on another floor, a finer grid helps find narrow stairs."""
+Start with search_step(). It uses a WaySearch grid around the unit to choose the next cell
+and aims a push at its center. judge_step() uses the resulting position to record which steps
+work. Near a box on another floor, a finer grid helps find narrow stairs.
+
+Before each search step, search_to_way() can end the search and rejoin a route from the way file."""
 
 import math
 
@@ -148,12 +151,20 @@ class Searching:
             self.fine_note["to"] = round(second, 1)
         self.fine, self.fine_over = None, True
 
+    def world_circles(self, circles):
+        """Move each (x, y, radius) circle from the way file's frame into the world."""
+        result = []
+        for x, y, radius in circles:
+            wx, wy, _ = frame_to_world(self.frame, (x, y, 0.0))
+            result.append((wx, wy, radius))
+        return result
+
     def avoided(self):
         """The way file's avoided places for the volume gone for now, in the world: [(x, y, r)]."""
         ways = self.ways_here((self.box or {}).get("volume count"))
         if not ways or self.frame is None:
             return []
-        return [tuple(frame_to_world(self.frame, [x, y, 0.0])[:2]) + (rr,) for x, y, rr in ways["avoid"].get(self.index, [])]
+        return self.world_circles(ways["avoid"].get(self.index, []))
 
     def edge_holes(self):
         """The holes of the way file and, when by an edge, the avoided places of every volume of its "edges" lines.
@@ -163,7 +174,7 @@ class Searching:
             return []
         holes = [(x, y, rr) for x, y, _, rr in ways["holes"]] if not self.ways_off else []
         holes += [q for v in sorted(edges or ()) for q in ways["avoid"].get(v, [])]
-        return [tuple(frame_to_world(self.frame, [x, y, 0.0])[:2]) + (rr,) for x, y, rr in holes]
+        return self.world_circles(holes)
 
     def plan_through(self, grid, here, name, second, r):
         """The way over a grid's cells from HERE; the failed steps are forgotten SEARCH_FORGIVE times before there is none."""
@@ -226,26 +237,28 @@ class Searching:
             self._row(second, "in the box's footprint but not inside it (the unit's centre at %s in its frame): another place "
                               "of it" % " ".join("%.2f" % x for x in self.last_local), r)
             return
-        self.push_to_cell(view, pad, now, second, r, grid, here, self.up_the_stair(grid, here, way))
+        cell = self.up_the_stair(grid, here, way[1])
+        steps = len(way) - 1
+        # When only one step remains, the chosen step also sets the destination floor.
+        last = cell if steps == 1 else way[-1]
+        self.push_to_cell((view, pad, now, second, r), grid, here, cell, steps, last[2] - here[2])
 
-    def up_the_stair(self, grid, here, way):
-        """If the last step gained height and the box is still above, try another step in the same
-        direction. Keep WAY if that step is unavailable."""
+    def up_the_stair(self, grid, here, planned):
+        """Return the next place, continuing a climb toward a higher box if possible."""
         onward, self.onward = self.onward, None
         if onward is None or onward[0] is not grid or not grid.floors or min(grid.floors) <= here[2]:
-            return way
+            return planned
         cell = (here[0] + onward[1][0], here[1] + onward[1][1])
         if not grid.within(cell) or (here, cell) in grid.shut or grid.solid((cell[0], cell[1], here[2])):
-            return way
-        # Only the next step is walked. The remaining entries preserve the length for the progress report.
-        return [here, (cell[0], cell[1], here[2] + 1)] + [way[-1]] * max(0, len(way) - 2)
+            return planned
+        return cell[0], cell[1], here[2] + 1
 
-    def push_to_cell(self, view, pad, now, second, r, grid, here, way):
-        cell, floors = way[1], way[-1][2] - here[2]
+    def push_to_cell(self, push, grid, here, cell, steps, floors):
+        """Walk toward the chosen cell and report the remaining steps and change in floor."""
         grid.steps += 1
-        self.walk_to(view, pad, now, second, r, grid.middle_of(cell),
+        self.walk_to(*push, grid.middle_of(cell),
                      "the level: a %sstep to cell %d,%d ({reads}, {left} to its middle, %d cells to go%s)" % (
-                         "" if grid is self.search else "fine ", cell[0], cell[1], len(way) - 1, "" if not floors else
+                         "" if grid is self.search else "fine ", cell[0], cell[1], steps, "" if not floors else
                          ", %d floor%s %s" % (abs(floors), "" if abs(floors) == 1 else "s", "up" if floors > 0 else "down")),
                      least=2, step=(here, cell[:2]), grid=grid)
 

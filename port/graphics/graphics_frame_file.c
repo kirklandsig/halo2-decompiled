@@ -1,5 +1,12 @@
 /* port/graphics/graphics_frame_file.c: save presented frames as BMP files
    with notes beside them.
+   Start at port_frame_due to see when the backend needs to copy a frame.
+   Then follow port_frame_file to see who collects the pixels and writes
+   the files.
+   
+   A separate capture, port_window_frame_file, saves the picture handed
+   to the window after gamma processing. HALO2_PORT_WINDOW_FRAME_FILE
+   names that BMP. It saves only the frame selected by HALO2_PORT_FRAME_NUMBER.
 
    HALO2_PORT_FRAME_FILE names the picture. HALO2_PORT_FRAME_NUMBER selects
    a single frame, counting presents from 1. Otherwise save the first frame
@@ -33,6 +40,7 @@
 #include <time.h>
 
 #include "graphics_present.h"
+#include "graphics_frames.h"
 #include "graphics_vulkan.h"
 #include "../runtime/host_faults.h" /* port_host_fault_stack */
 
@@ -53,40 +61,47 @@ static void port_put32(unsigned char *at, DWORD value)
 	at[3] = (unsigned char)(value >> 24);
 }
 
-/* the picture file's bytes from a frame's rows (the top row first, pitch
-   bytes apart, width * 4 bytes of each), through the frame's ramp */
+enum { PORT_BMP_HEADER = 54, PORT_BMP_INFO_HEADER = 40 };
+
+/* Build the BMP from top-down rows spaced pitch bytes apart, applying the frame's ramp.
+   Return 0 if the picture buffer cannot grow. */
 static int port_frame_picture(struct port_frame_job *job, unsigned char const *pixels, DWORD width, DWORD height,
 	size_t pitch, unsigned long frame)
 {
 	D3DGAMMARAMP const *const ramp = port_gamma_of(frame);
-	size_t bytes = (size_t)width * height * 4, row;
+	size_t const row_byte_count = (size_t)width * 4, bytes = row_byte_count * height;
+	size_t row;
 	unsigned char *header;
-	if (job->picture_room < 54 + bytes)
+	if (job->picture_room < PORT_BMP_HEADER + bytes)
 	{
-		unsigned char *more = realloc(job->picture, 54 + bytes);
+		unsigned char *more = realloc(job->picture, PORT_BMP_HEADER + bytes);
 		if (!more)
 			return 0;
 		job->picture = more;
-		job->picture_room = 54 + bytes;
+		job->picture_room = PORT_BMP_HEADER + bytes;
 	}
 	header = job->picture;
-	memset(header, 0, 54);
+	memset(header, 0, PORT_BMP_HEADER);
 	header[0] = 'B';
 	header[1] = 'M';
-	port_put32(header + 2, (DWORD)(54 + bytes));   /* the file's size */
-	port_put32(header + 10, 54);           /* where the pixels start */
-	port_put32(header + 14, 40);           /* the size of the picture's own header */
+	port_put32(header + 2, (DWORD)(PORT_BMP_HEADER + bytes));   /* the file's size */
+	port_put32(header + 10, PORT_BMP_HEADER);                   /* where the pixels start */
+	port_put32(header + 14, PORT_BMP_INFO_HEADER);              /* the size of the picture's own header */
 	port_put32(header + 18, width);
-	port_put32(header + 22, height);       /* positive: the bottom row first */
+	port_put32(header + 22, height);                            /* positive: the bottom row first */
 	header[26] = 1;                        /* one plane */
 	header[28] = 32;                       /* bits a pixel; no compression */
 	port_put32(header + 34, (DWORD)bytes);
 	for (row = 0; row < height; row++)
+	{
+		unsigned char *to = job->picture + PORT_BMP_HEADER + (height - 1 - row) * row_byte_count;
+		unsigned char const *from = pixels + row * pitch;
 		if (ramp)
-			port_gamma_row(ramp, job->picture + 54 + (size_t)(height - 1 - row) * width * 4, pixels + row * pitch, width);
+			port_gamma_row(ramp, to, from, width);
 		else
-			memcpy(job->picture + 54 + (size_t)(height - 1 - row) * width * 4, pixels + row * pitch, (size_t)width * 4);
-	job->picture_bytes = 54 + bytes;
+			memcpy(to, from, row_byte_count);
+	}
+	job->picture_bytes = PORT_BMP_HEADER + bytes;
 	return 1;
 }
 
@@ -108,14 +123,14 @@ static int port_file_put(char const *path, void const *bytes, size_t count, char
 	return 0;
 }
 
-/* Writes the window's packed rows to a BMP file. The window's gamma processing
+/* Writes the window's rows to a BMP file and returns 1 on success. The window's gamma processing
    comes first, so it passes frame 0 to port_frame_picture to leave their colors alone. */
-static int port_frame_write(char const *path, unsigned char const *pixels, DWORD width, DWORD height)
+static int port_frame_write(char const *path, unsigned char const *pixels, DWORD width, DWORD height, size_t pitch)
 {
 	struct port_frame_job job;
 	int ok;
 	memset(&job, 0, sizeof(job));
-	ok = port_frame_picture(&job, pixels, width, height, (size_t)width * 4, 0) &&
+	ok = port_frame_picture(&job, pixels, width, height, pitch, 0) &&
 		port_file_put(path, job.picture, job.picture_bytes, "wb");
 	free(job.picture);
 	return ok;
@@ -153,6 +168,7 @@ static struct timespec port_frame_file_at;
 /* Number of the Vulkan frame whose pixels are still due, or 0 for none.
    port_frame_job already holds its notes. */
 static unsigned long port_frame_awaited;
+#define PORT_FRAME_COPY_MAX_AGE 4   /* presents */
 
 /* what port_host_fault_stack reports for the frame file's writer
    thread (1 an alternate signal stack or Windows startup code, 0 neither),
@@ -250,12 +266,12 @@ static int port_frame_file_asked(void)
 {
 	if (port_frame_asked < 0)
 	{
-		char const *value = getenv("HALO2_PORT_FRAME_NUMBER");
+		unsigned long const number = port_frame_requested_number();
 		char const *seconds = getenv("HALO2_PORT_FRAME_FILE_SECONDS");
 		char const *thread = getenv("HALO2_PORT_FRAME_FILE_THREAD");
 		char const *notes = getenv("HALO2_PORT_FRAME_NOTES");
 		port_frame_path = getenv("HALO2_PORT_FRAME_FILE");
-		port_frame_number = value ? strtoul(value, NULL, 10) : 0;
+		port_frame_number = number;
 		port_frame_interval = 1000000000LL;
 		if (seconds && *seconds)
 		{
@@ -353,10 +369,10 @@ enum port_frame_due port_frame_due(void)
 	return port_frame_writer_idle() ? PORT_FRAME_FOR_WRITER : PORT_FRAME_NOT_DUE;
 }
 
-/* the writer's frame on the headless device, copied in the queue's order:
-   only the check waits for the copy here. Its notes are taken now, so the
-   counts the drawing threads add when a draw is drawn may leave out draws
-   still queued. 0 when it cannot be queued */
+/* Queue a copy of a software-rendered frame for the writer.
+   Return 1 if the copy is queued and 0 otherwise. Only the check waits
+   for the copy here. The notes are taken now, so counts updated by the
+   drawing threads may leave out draws still in the queue. */
 static int port_frame_file_queued(struct port_target const *target, size_t bytes)
 {
 	if (port_vulkan_on() || !port_frame_queue_on())
@@ -425,7 +441,7 @@ void port_frame_file(struct port_target const *target, enum port_frame_due due, 
 	port_frame_queued_hand();
 	/* an awaited copy that never came (the backend went off, or the copy
 	   was passed over) is let go, and the next frame due is taken */
-	if (port_frame_awaited && (!port_vulkan_on() || port_graphics.swaps + 1 > port_frame_awaited + 4))
+	if (port_frame_awaited && (!port_vulkan_on() || port_graphics.swaps + 1 > port_frame_awaited + PORT_FRAME_COPY_MAX_AGE))
 	{
 		port_frame_awaited = 0;
 		port_target_counts.frames_written--;
@@ -493,23 +509,14 @@ void port_window_frame_file(unsigned char const *pixels, DWORD width, DWORD heig
 	static int asked = -1;
 	static char const *path;
 	static unsigned long wanted;
-	unsigned char *rows;
-	DWORD row;
 	if (asked < 0)
 	{
-		char const *value = getenv("HALO2_PORT_FRAME_NUMBER");
+		wanted = port_frame_requested_number();
 		path = getenv("HALO2_PORT_WINDOW_FRAME_FILE");
-		wanted = value ? strtoul(value, NULL, 10) : 0;
 		asked = path && *path && wanted;
 	}
 	if (!asked || number != wanted)
 		return;
-	rows = malloc((size_t)width * height * 4);
-	if (!rows)
-		return;
-	for (row = 0; row < height; row++)
-		memcpy(rows + (size_t)row * width * 4, pixels + (size_t)row * pitch, (size_t)width * 4);
-	if (!port_frame_write(path, rows, width, height))
+	if (!port_frame_write(path, pixels, width, height, pitch))
 		port_graphics_note("graphics: the window's frame file could not be written");
-	free(rows);
 }

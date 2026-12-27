@@ -43,21 +43,27 @@ BAND, LEAST = 12, 30
 PAIRS_A_SCREEN = 3
 
 
+def bitmap_rows(data):
+    """Return the width, height and four-byte pixel rows of a BMP, top first."""
+    offset, = struct.unpack_from("<I", data, 10)
+    width, height = struct.unpack_from("<ii", data, 18)
+    stride = width * 4
+    pixels = memoryview(data)
+    rows = [pixels[offset + y * stride:offset + (y + 1) * stride] for y in range(abs(height))]
+    if height > 0:
+        rows.reverse()
+    return width, abs(height), rows
+
+
 def read_grey(path):
     """A 32-bit BMP's width, height and rows of brightness, top first."""
     with open(path, "rb") as f:
         data = f.read()
     if data[:2] != b"BM" or struct.unpack_from("<H", data, 28)[0] != 32:
         raise ValueError("%s is no 32-bit picture" % path)
-    offset, = struct.unpack_from("<I", data, 10)
-    width, height = struct.unpack_from("<ii", data, 18)
-    rows = []
-    for y in range(abs(height)):
-        row = data[offset + y * width * 4:offset + (y + 1) * width * 4]
-        rows.append([max(p) for p in zip(row[0::4], row[1::4], row[2::4])])
-    if height > 0:
-        rows.reverse()
-    return width, abs(height), rows
+    width, height, rows = bitmap_rows(data)
+    grey = [[max(p) for p in zip(row[0::4], row[1::4], row[2::4])] for row in rows]
+    return width, height, grey
 
 
 def writing(rows):
@@ -79,8 +85,11 @@ def tall(marks):
     """Keep strokes that span three consecutive rows, allowing a pixel of
     sideways movement. This filters out the backdrop's thin horizontal dashes."""
     wide = [0, 0] + [bits | bits << 1 | bits >> 1 for bits in marks] + [0, 0]
-    return [bits & (wide[y] & wide[y + 1] | wide[y + 1] & wide[y + 3] | wide[y + 3] & wide[y + 4])
-            for y, bits in enumerate(marks)]
+    out = []
+    for y, bits in enumerate(marks):
+        two_above, above, _, below, two_below = wide[y:y + 5]
+        out.append(bits & ((two_above & above) | (above & below) | (below & two_below)))
+    return out
 
 
 def spread(marks):
@@ -113,16 +122,20 @@ def worst_band(marks, gone):
     return worst
 
 
+def missing_fraction(marks, other_spread):
+    """Measure the worst band of writing with no nearby match in the other picture."""
+    gone = [row & ~other for row, other in zip(marks, other_spread)]
+    return worst_band(marks, gone)
+
+
 def compare(pair):
     """Compares the writing in two BMP files.
     Returns their writing pixel counts, followed by the worst fractions
     of missing and extra writing in any sampled band."""
-    marks = [writing(read_grey(path)[2]) for path in pair]
-    wide = [spread(m) for m in marks]
-    count = [ones(m) for m in marks]
-    missing, extra = (worst_band(m, [a & ~b for a, b in zip(m, w)]) for m, w in ((marks[0], wide[1]),
-                                                                                   (marks[1], wide[0])))
-    return count[0], count[1], missing, extra
+    first, second = (writing(read_grey(path)[2]) for path in pair)
+    missing = missing_fraction(first, spread(second))
+    extra = missing_fraction(second, spread(first))
+    return ones(first), ones(second), missing, extra
 
 
 def names_in(folder):
@@ -159,13 +172,9 @@ def pairs_by_screen(first, second, most=PAIRS_A_SCREEN):
 def read_rows(path):
     """The picture's rows of red, green and blue bytes at half its size."""
     with open(path, "rb") as f:
-        data = f.read()
-    offset, = struct.unpack_from("<I", data, 10)
-    width, height = struct.unpack_from("<ii", data, 18)
+        width, _, pixels = bitmap_rows(f.read())
     rows = []
-    for y in range(0, abs(height), 2):
-        at = offset + (abs(height) - 1 - y if height > 0 else y) * width * 4
-        row = data[at:at + width * 4]
+    for row in pixels[::2]:
         out = bytearray(width // 2 * 3)
         out[0::3], out[1::3], out[2::3] = row[2::8], row[1::8], row[0::8]
         rows.append(bytes(out))

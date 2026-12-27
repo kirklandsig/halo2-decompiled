@@ -1,12 +1,13 @@
-"""port/winplay/tests/test_on_board.py: the fight on board of an object, by a way file's deck lines.
+"""Test how the player uses a way file's deck lines to fight aboard a ship.
 
-The object is a ship with a slope from its upper floor to its lower one, where the waited volume hangs; the crew of one stands
-below, where no line reaches it."""
+Start with deck_fight for a full run. Start with level_on_board for tests of individual rules.
+A slope connects the upper deck to the lower deck, where the trigger volume is.
+The only crew member starts below, out of sight from the upper deck."""
 
 import os
 import struct
 
-from winplay import geometry, image, player_report
+from winplay import carriers, geometry, image, memory, player_report
 from winplay.player import deck, level, way_files
 from winplay.tests.support import check, put_back, scratch_folder
 from winplay.tests.fight_worlds import FightWatcher, FightWorld, fire_world_run
@@ -32,19 +33,40 @@ class DeckWatcher(FightWatcher):
     def read_at(self, address, size):
         if address < 0x800000:
             return FightWatcher.read_at(self, address, size)
+        _, _, tag_byte_count, tag_data = memory.WATCH_RECORDS["!"]
         known = {0x800000: ("<I", NAMES), 0x800004: ("<I", TAGS), 0x800008: ("<I", SCENARIO),
-                 SCENARIO + 0x10c: ("<I", VOLUMES), VOLUMES + 0x44 * 9 + 8: ("<i", 0x1234), NAMES + 4 * 102: ("<i", 0x120007),
-                 SHIP: ("<I", 0xe1230005), SHIP + 0x116: ("<h", 0x200), TAGS + 16 * 5 + 8: ("<I", DEFINITION),
-                 DEFINITION + 0x38: ("<i", 0x770006), TAGS + 16 * 6 + 8: ("<I", MODEL), MODEL + 0x78: ("<i", 1),
-                 MODEL + 0x7c: ("<I", NODES), NODES: ("<i", 0x1234), SHIP + 0x200: ("<13f",) + MATRIX}
+                 SCENARIO + carriers.VOLUMES: ("<I", VOLUMES),
+                 VOLUMES + carriers.VOLUME_SIZE * 9 + carriers.VOLUME_NODE: ("<i", 0x1234),
+                 NAMES + 4 * 102: ("<i", 0x120007), SHIP: ("<I", 0xe1230005),
+                 SHIP + carriers.CARRIER_MATRICES: ("<h", 0x200), SHIP + 0x200: ("<13f",) + MATRIX,
+                 TAGS + tag_byte_count * 5 + tag_data: ("<I", DEFINITION), DEFINITION + carriers.CARRIER_MODEL: ("<i", 0x770006),
+                 TAGS + tag_byte_count * 6 + tag_data: ("<I", MODEL), MODEL + carriers.NODE_COUNT: ("<i", 1),
+                 MODEL + carriers.NODES: ("<I", NODES), NODES: ("<i", 0x1234)}
         raw = struct.pack(*known[address]) if address in known else None
         return raw if raw is not None and len(raw) == size else None
+
+
+@check
+def carried_box_axes():
+    """A scaled node moves the box and turns its axes without changing their lengths."""
+    class ScaledDeck(DeckWatcher):
+        def read_at(self, address, size):
+            if address == SHIP + 0x200:
+                return struct.pack("<13f", 2, *MATRIX[1:10], 0, 10, -2)
+            return super().read_at(address, size)
+
+    box = {"volume object": 102, "volume position": [1, 2, 3], "volume forward": [1, 0, 0], "volume up": [0, 0, 1]}
+    placed = carriers.carried_box(ScaledDeck(None), 9, box)
+    assert placed["volume position"] == [4, 8, 4] and box["volume position"] == [1, 2, 3]
+    assert placed["volume forward"] == [0, -1, 0] and placed["volume up"] == [0, 0, 1]
+    assert geometry.turn([1, 0, 0], [-1, 0, 0]) == (0, -180)
+    assert geometry.turn([-1, 1, 0], [-1, -1, 0]) == (0, 90)
 
 
 class DeckWorld(FightWorld):
     """FightWorld on board. The one of the crew stands on the lower floor beside the slope's foot; a trigger pulled near the slope's head
     brings it up, 3 s later, to stand in the slope's head."""
-    called, most_down = None, 9.0
+    called, min_deck_x = None, 9.0
     hurt, below = None, None
 
     def frame(self, point=None):
@@ -63,7 +85,7 @@ class DeckWorld(FightWorld):
         if self.t > self.scene_end and -6.0 <= x <= 7.0:
             floor = 3.31 if abs(y) > 0.7 or x > -0.6 else max(1.55, 3.31 - (-0.6 - x) * 0.52)
             self.eye[2] = geometry.from_node(MATRIX, [x, y, floor])[2] + 0.6
-            self.most_down = min(self.most_down, x)
+            self.min_deck_x = min(self.min_deck_x, x)
         up = self.called is not None and self.t - self.called >= 3.0
         self.foe = geometry.from_node(MATRIX, [0.0, 0.0, 3.31] if up else [-5.2, 1.6, 1.55])
         if self.hurt is not None and 3.6 <= self.frame()[0] <= 4.4 and self.t >= self.hurt:
@@ -119,7 +141,7 @@ def read_lines(text):
 def go(ways, limit, hurt=None, below=None):
     """A run on board: (the world, the level answer, the planner). HURT: when the unit is hurt at its post; BELOW: "slope" for
     one that is hurt on the slope."""
-    begin, eyes, asked = level.LevelAnswer.__init__, Eyes(), {"hurt": hurt, "below": below}
+    begin, eyes = level.LevelAnswer.__init__, Eyes()
 
     def noted(self, *a, **k):
         begin(self, *a, **k)
@@ -128,7 +150,7 @@ def go(ways, limit, hurt=None, below=None):
     class World(DeckWorld):
         def __init__(self, *a, **k):
             DeckWorld.__init__(self, *a, **k)
-            self.hurt, self.below = asked["hurt"], asked["below"]
+            self.hurt, self.below = hurt, below
             self.boxes[9] = ([-4.91, -1.74, 1.18], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.98, 3.41, 1.84], 102)
     with put_back():
         level.LevelAnswer.__init__ = noted
@@ -160,7 +182,7 @@ def deck_fight():
     order = [next((k for k, q in enumerate(rows) if t in q), -1) for t in (
         "on board of object 7", "the call down the slope", "a fight begins", "down to volume 9", "the walk's turn")]
     assert -1 not in order and order == sorted(order) and d[0]["posts"] >= 3 and d[0]["calls"] == d[0]["throws"] == 1 and \
-        d[0]["downs"] == 1 and w.deaths == 0 and -3.9 < w.most_down < -2.93, (order, d, w.most_down, rows)
+        d[0]["downs"] == 1 and w.deaths == 0 and -3.9 < w.min_deck_x < -2.93, (order, d, w.min_deck_x, rows)
     first = [r["run second"] for r in lv.rows if "a burst" in r["what"] or "the view kept on" in r["what"]]
     assert first and min(first) > w.called and not lv.retreats, (first[:3], w.called)
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
@@ -173,7 +195,7 @@ def deck_fight():
 def deck_no_lines():
     """Without the lines the unit goes straight down to the one below."""
     w, lv, _ = go(dict(read_lines(LINES), decks={}), 120.0)
-    assert w.called is None and w.most_down < -2.0 and not lv.summary()["on board"], (w.called, w.most_down)
+    assert w.called is None and w.min_deck_x < -2.0 and not lv.summary()["on board"], (w.called, w.min_deck_x)
 
 
 @check
@@ -254,8 +276,10 @@ def aboard(lv, phase):
 
 @check
 def deck_errands():
-    """A weapon that lies there and is gone for comes before the walk back to the post, until it is let be or the unit is hit.
-    Just set back, a place on board is one of before it: no push, and none of the rest of its rules."""
+    """Check when the unit fetches a weapon instead of returning to its post.
+    It returns to the post when it gives up on the weapon or takes a hit.
+    After a checkpoint restore, the last position can still be from before the restore.
+    The deck rules issue no movement commands and stay inactive until DECK_STALE seconds pass."""
     lv, said = stubbed()
     for arm, hit in ((None, None), ({"index": 12}, None), ({"index": 12}, 9.5)):
         aboard(lv, "post")

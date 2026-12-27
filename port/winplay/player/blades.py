@@ -11,8 +11,7 @@ from winplay.geometry import angles, bearing, flat, frame_to_world, off
 from winplay.memory import UNIT_CENTRE
 from winplay.player.arms import rounds_of
 from winplay.player.common import (
-    CUT_BLADE, LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_SEARCH_READS, OBJECT_VITALITY, OBJECT_WEAPON_TYPES, PLAN_WAIT,
-    USE_PITCH)
+    CUT_BLADE, LEVEL_ARMS_AT, LEVEL_ARMS_HOLD, LEVEL_SEARCH_READS, OBJECT_VITALITY, OBJECT_WEAPON_TYPES, USE_PITCH)
 from winplay.player.pushes import reads_for
 from winplay.player.weapons import blade_kinds, lies_free, weapon_kind
 
@@ -23,6 +22,7 @@ CUT_LEAST = 5                       # the charge (as rounds) under which another
 CUT_EVERY = 0.9                     # seconds between two strokes
 CUT_STROKES = 12                    # strokes that took nothing: it is stepped nearer to; three times as many: let be
 CUT_PLANS, CUT_PUSHES = 4, 14       # ways asked for, and straight pushes, to one place
+CUT_PICKUP_PUSHES = 3               # cost of one pickup attempt against CUT_PUSHES
 CUT_TILTS = 6                       # the tilts before a stroke at most
 CUT_REST = 20.0                     # seconds a thing is left alone
 
@@ -64,8 +64,9 @@ class Blades:
                 if place is None or not health > 0.0:
                     continue
                 place = list(struct.unpack("<3f", place))
-                if flat(u, place) <= CUT_FAR and abs(place[2] - u[2]) <= CUT_HIGH:
-                    got.append({"volume": vol, "object": thing, "place": place, "health": health, "away": flat(u, place)})
+                away = flat(u, place)
+                if away <= CUT_FAR and abs(place[2] - u[2]) <= CUT_HIGH:
+                    got.append({"volume": vol, "object": thing, "place": place, "health": health, "away": away})
         return sorted(got, key=lambda c: c["away"])
 
     def lying_blades(self, vol, u):
@@ -84,7 +85,9 @@ class Blades:
     # ---- one step
 
     def cut_step(self, view, pad, now, second, r):
-        """One step at what a "cut" line names; False when there is nothing to strike down here."""
+        """Take one step toward destroying an object named by a "cut" line.
+        Return True if this task takes the step, including a retreat or a wait.
+        Return False if there is no eligible target or another task can take the step."""
         u, push = r["unit centre"], (view, pad, now, second, r)
         if self.arms is None or self.seat_now() is not None or self.riding(u, second):
             return False
@@ -137,13 +140,15 @@ class Blades:
             self.kept = None
 
     def let_thing_be(self, index, why, second, r):
-        """The thing INDEX is not gone for for a while."""
+        """Leave object INDEX alone for CUT_REST seconds and record why.
+        Return False so another task can take this step."""
         self.cut_rests[index] = second + CUT_REST
         self._row(second, why % index + " let be for %g s" % CUT_REST, r)
         return False
 
     def fetch_blade(self, view, pad, now, second, r, at, lying):
-        """To a blade of those that lie about, and taken up."""
+        """Approach a loose blade and try to pick it up. Return False if no blade is left to try.
+        When carrying more than one weapon, try to give up the one with the fewest rounds."""
         c, push = self.cut, (view, pad, now, second, r)
         lying = [q for q in lying if c["goes"].get(q[1], {}).get("pushes", 0) < CUT_PUSHES]
         if not lying:
@@ -155,7 +160,7 @@ class Blades:
         if len(held) > 1 and hand is not None and hand is not self.least_held() and self.may_change(second):
             self.change_weapon(*push, "the level: the other weapon in hand, to give it up for a blade")
             return True
-        c["goes"].setdefault(index, {"plans": 0, "pushes": 0})["pushes"] += 3
+        c["goes"].setdefault(index, {"plans": 0, "pushes": 0})["pushes"] += CUT_PICKUP_PUSHES
         c["note"]["blades"] += 1
         self.take_up(*push, "the level: a blade taken up (the action button, %d reads)" % LEVEL_ARMS_HOLD)
         return True
@@ -205,10 +210,10 @@ class Blades:
                 return True
             self.kept = c["walk"] = None
         if c["asked"] is not None:
-            a = self.planner.answer(c["asked"])
-            if a is None and second - c["asked at"] < PLAN_WAIT and self.planner.problem is None:
+            a = self.plan_reply(c["asked"], c["asked at"], second)
+            if a is None:
                 return True
-            c["asked"], way = None, (a or {}).get("way")
+            c["asked"], way = None, a.get("way")
             if way and (a.get("whole") or (a.get("left") or 0.0) <= short):
                 self.kept = c["walk"] = self.planned_way(way, second, aim=words)
                 c["to"] = list(place)

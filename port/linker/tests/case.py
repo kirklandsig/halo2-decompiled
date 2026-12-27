@@ -7,6 +7,7 @@ import inspect
 import os
 import pkgutil
 import shutil
+import signal
 import subprocess
 import sys
 import traceback
@@ -35,6 +36,16 @@ def fresh(folder):
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
     return folder
+
+
+@contextlib.contextmanager
+def interrupt_as_before():
+    """Install Python's default Ctrl+C handler for the test and restore the previous handler on exit."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, before if before is not None else signal.SIG_DFL)
 
 
 def failed(words):
@@ -84,6 +95,11 @@ def options_with(link, **values):
     options = link.read_options([])
     vars(options).update(values)
     return options
+
+
+def plain_c_command(link, folder):
+    """Return the folder's C command or the default 32-bit clang command before extra link options."""
+    return link.folder_c_command(folder) or ["clang", "--target=i686-linux-gnu"] + link.PORT_C_FLAGS
 
 
 def built_files(link, folder, files):

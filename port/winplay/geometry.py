@@ -27,8 +27,7 @@ def turn(a, b):
     way round."""
     pa, ya = angles(a)
     pb, yb = angles(b)
-    dy = (yb - ya + 180.0) % 360.0 - 180.0
-    return pb - pa, dy
+    return pb - pa, off(ya, yb)
 
 
 def flat(a, b):
@@ -83,11 +82,15 @@ def box_centre(box):
     return volume_centre(*box_parts(box))
 
 
+def rotate_from_node(matrix, vector):
+    """Rotate a vector into world coordinates using the node's forward, left and up axes."""
+    return [matrix[1 + i] * vector[0] + matrix[4 + i] * vector[1] + matrix[7 + i] * vector[2] for i in range(3)]
+
+
 def from_node(matrix, place):
     """Convert a point from node coordinates to world coordinates.
     MATRIX holds a scale followed by four vectors, forward, left, up and position."""
-    return [matrix[10 + i] + matrix[0] * (matrix[1 + i] * place[0] + matrix[4 + i] * place[1] + matrix[7 + i] * place[2])
-            for i in range(3)]
+    return [matrix[10 + i] + matrix[0] * value for i, value in enumerate(rotate_from_node(matrix, place))]
 
 
 def to_node(matrix, point):

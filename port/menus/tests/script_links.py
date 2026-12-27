@@ -1,11 +1,23 @@
-"""The scripts of copies that play one game together: each copy's steps come in the order that the others' need."""
+"""Check that scripts for a shared game schedule each player's presses in the order the others need.
+The checks cover system link and split screen. Some also check the game's source for the rules the scripts rely on.
+
+Start with menu_seconds and in_game_seconds. The first counts from the start of the script.
+The second counts from the start of the level. The functions marked @check group the scripts by what the players do.
+"""
 import os
 import re
 
 from runner import ROOT
 from runner.scripts import GAME_START, expected_screen, level_offsets, script_settings
 from runner.source_numbers import source_in_numbers
+from runner.step_driver import MAIN_MENU
 from tests.common import PLAY, check, presses, read_file, script_header, scripts, steps_of
+
+
+# Screen ids in the scripts' notes.
+CHOICE_DIALOG, LINK_GAMES, LOBBY, POST_GAME_STATS = 0x7, 0xd, 0xe, 0x10
+SQUAD_SETTINGS, HANDICAP, SQUAD_LEADER = 0x17, 0x2d, 0xb1
+MP_PAUSE, CHANGE_TEAMS, GAME_TYPES, GAME_VARIANTS = 0xc3, 0xc6, 0xcf, 0xd0
 
 
 def scripts_by_name():
@@ -31,16 +43,24 @@ def game_steps(path):
 def in_game_seconds(path, screen, button, words=""):
     """A game-start script's steps after its level mark on a screen (by the id its note names) with a button, and a
     phrase of the note when given: their seconds after the level's start, in order."""
-    offsets, _ = level_offsets(path)
-    return [offsets[s["line"]] for s in presses(steps_of(path))
-            if s["line"] in offsets and s["words"][0] == button
-            and expected_screen(s["note"]) == screen and words in s["note"]]
+    return [at for at, _, key, page, note in game_steps(path)
+            if key == button and page == screen and words in note]
+
+
+def first_pad_starts(path):
+    """Return the times of the first gamepad's Start presses after the level mark."""
+    return [at for at, pad, button, _, _ in game_steps(path) if button == "start-button" and pad == 1]
+
+
+def starts_after_quit(path, quits):
+    """Return the times of all Start presses after another copy quits."""
+    return [at for at, _, button, _, _ in game_steps(path) if button == "start-button" and at > quits]
 
 
 def menu_seconds(path, screen, button, words=""):
     """A script's steps before its level mark on a screen with a button (and a phrase of the note): their times, seconds
     after the script's start."""
-    offsets, mark = level_offsets(path)
+    _, mark = level_offsets(path)
     return [s["time"] for s in presses(steps_of(path))
             if (mark is None or s["line"] < mark) and s["words"][0] == button
             and expected_screen(s["note"]) == screen and words in s["note"]]
@@ -54,9 +74,9 @@ def quit_dialogs(path, pad=1):
     for at, p, button, screen, note in game_steps(path):
         if p != pad:
             continue
-        if screen == 0xc3 and button == "a-button" and "(quit)" in note:
+        if screen == MP_PAUSE and button == "a-button" and "(quit)" in note:
             asked = at
-        elif screen == 0x7 and asked is not None and button in ("a-button", "b-button"):
+        elif screen == CHOICE_DIALOG and asked is not None and button in ("a-button", "b-button"):
             found.append((asked, "takes" if button == "a-button" else "closes", at))
             asked = None
     return found
@@ -68,22 +88,25 @@ def dialogs_end(dialogs):
 
 
 def loopback_group(paths, names):
-    """The paths of a group of system link scripts, each checked to be here, to start a game and to name every other
-    copy's base."""
+    """Return the paths of the system link scripts in NAMES after checking that each exists and starts a game.
+    Each copy uses a base number for its network ports. Its --online-loopback setting lists its own base first,
+    then the bases of all the other copies in the group.
+    """
     for name in names:
         assert name in paths, "%s.txt is not a script here" % name
-    own = dict((n, PLAY.online_loopback(script_settings(paths[n])[0]["--online-loopback"][-1])) for n in names)
+    settings = {n: script_settings(paths[n])[0] for n in names}
+    own = {n: PLAY.online_loopback(settings[n]["--online-loopback"][-1]) for n in names}
     for n in names:
         assert sorted(own[n][1:]) == sorted(own[m][0] for m in names if m != n), (n, own)
-        assert GAME_START in script_settings(paths[n])[0], n
+        assert GAME_START in settings[n], n
     return [paths[n] for n in names]
 
 
 def third_joins_first(second, third):
-    """The second at which the script SECOND joins the host's lobby: the script THIRD has joined it before that."""
-    joins, before = (menu_seconds(path, 0xd, "a-button", "joins") for path in (second, third))
-    assert len(joins) == 1 and len(before) == 1 and before[0] < joins[0], (joins, before)
-    return joins[0]
+    """Check that THIRD joins before SECOND and return the last join time and both scripts' times for diagnostics."""
+    joins = {path: menu_seconds(path, LINK_GAMES, "a-button", "joins") for path in (second, third)}
+    assert len(joins[second]) == len(joins[third]) == 1 and joins[third][0] < joins[second][0], joins
+    return joins[second][0], joins
 
 
 def second_pad_signs_in(path, before):
@@ -96,8 +119,8 @@ def second_pad_signs_in(path, before):
 def host_hands_the_lead_on(host, joined):
     """The second at which the script HOST makes another copy the leader: it opens the squad leader screen (B on its
     lobby) 25 s after the last copy has JOINED at least, for the screen needs three copies in."""
-    opens = menu_seconds(host, 0xe, "b-button", "squad leader")
-    hands = menu_seconds(host, 0xb1, "a-button", "leader")
+    opens = menu_seconds(host, LOBBY, "b-button", "squad leader")
+    hands = menu_seconds(host, SQUAD_LEADER, "a-button", "leader")
     assert len(opens) == 1 and opens[0] >= joined + 25, (opens, joined)
     assert len(hands) == 1 and hands[0] > opens[0], (hands, opens)
     return hands[0]
@@ -106,39 +129,49 @@ def host_hands_the_lead_on(host, joined):
 def new_leader_starts(leader, others, handed):
     """The script LEADER takes the lobby's start entry 25 s after it was HANDED the lead at least, and none of the
     OTHERS does."""
-    starts = menu_seconds(leader, 0xe, "a-button", "start entry")
+    starts = menu_seconds(leader, LOBBY, "a-button", "start entry")
     assert len(starts) == 1 and starts[0] >= handed + 25, (starts, handed)
     for path in others:
-        assert not menu_seconds(path, 0xe, "a-button"), "%s takes the lobby's start entry" % os.path.basename(path)
+        assert not menu_seconds(path, LOBBY, "a-button"), "%s takes the lobby's start entry" % os.path.basename(path)
+
+
+def handicap_and_end_times(guest, leader):
+    """Check that the leader ends the game at least 40 seconds after the guest chooses a handicap."""
+    handicap = in_game_seconds(guest, HANDICAP, "a-button")
+    ends = in_game_seconds(leader, CHOICE_DIALOG, "a-button", "ends the game")
+    assert len(handicap) == 1 and len(ends) == 1 and ends[0] >= handicap[0] + 40, (handicap, ends)
+    return handicap, ends
+
+
+def guest_leaves_before_leader(guest, leader, ends, copy):
+    """Check that the guest leaves first and return the time of the leader's B on the statistics screen."""
+    assert not in_game_seconds(guest, CHOICE_DIALOG, "a-button", "ends the game"), "the %s copy does not lead" % copy
+    back_guest = in_game_seconds(guest, POST_GAME_STATS, "b-button")
+    leaves = in_game_seconds(guest, CHOICE_DIALOG, "a-button", "leaves the session")
+    back_leader = in_game_seconds(leader, POST_GAME_STATS, "b-button")
+    assert len(back_guest) == 1 and back_guest[0] >= ends[0] + 30, (back_guest, ends)
+    assert len(leaves) == 1 and leaves[0] > back_guest[0], (leaves, back_guest)
+    assert len(back_leader) == 1 and back_leader[0] >= leaves[0] + 10, (back_leader, leaves)
+    return back_leader[0]
 
 
 def third_leaves_before_the_leader(third, leader, quits):
-    """Checks that the scripts schedule the third copy's leave request before the leader's B on the post-game statistics.
-    After the quit at QUITS, the scripts schedule the third copy's handicap choice and the leader's request to end
-    the game. Returns the times of the leader's end request and B in seconds from the level's start."""
-    handicap = in_game_seconds(third, 0x2d, "a-button")
-    ends = in_game_seconds(leader, 0x7, "a-button", "ends the game")
-    assert len(handicap) == 1 and len(ends) == 1 and ends[0] >= handicap[0] + 40, (handicap, ends)
+    """Check that the third copy chooses its handicap after the quit and leaves before the leader.
+    Return the times of the leader's end request and B in seconds from the level's start."""
+    handicap, ends = handicap_and_end_times(third, leader)
     assert handicap[0] > quits, (handicap, quits)
-    assert not in_game_seconds(third, 0x7, "a-button", "ends the game"), "the third copy does not lead"
-    back_third = in_game_seconds(third, 0x10, "b-button")
-    leaves = in_game_seconds(third, 0x7, "a-button", "leaves the session")
-    back_leader = in_game_seconds(leader, 0x10, "b-button")
-    assert len(back_third) == 1 and back_third[0] >= ends[0] + 30, (back_third, ends)
-    assert len(leaves) == 1 and leaves[0] > back_third[0], (leaves, back_third)
-    assert len(back_leader) == 1 and back_leader[0] >= leaves[0] + 10, (back_leader, leaves)
-    return ends[0], back_leader[0]
+    return ends[0], guest_leaves_before_leader(third, leader, ends, "third")
 
 
 def looks_and_goes_on(path, quits):
     """The copy that plays PATH stays as another QUITS: it has opened its own quit dialog before that and closed it with
     B, and its next start comes 40 s after it at least."""
-    asks = in_game_seconds(path, 0xc3, "a-button", "(quit)")
-    closes = in_game_seconds(path, 0x7, "b-button", "closes it")
+    asks = in_game_seconds(path, MP_PAUSE, "a-button", "(quit)")
+    closes = in_game_seconds(path, CHOICE_DIALOG, "b-button", "closes it")
     assert asks and closes and asks[0] < closes[0] < quits, (path, asks, closes, quits)
-    later = [at for at, _, button, _, _ in game_steps(path) if button == "start-button" and at > quits]
+    later = starts_after_quit(path, quits)
     assert later and later[0] >= quits + 40, (path, later, quits)
-    assert not in_game_seconds(path, 0x7, "a-button", "leaves the game"), path
+    assert not in_game_seconds(path, CHOICE_DIALOG, "a-button", "leaves the game"), path
 
 
 def one_player_leaves_then_the_other(path):
@@ -210,10 +243,10 @@ def lead_goes_to_a_guest(host, second, third, quitter):
     """Three copies: the host makes the second copy, whose player joined last, the leader, which starts the game. Then
     the QUITTER leaves it, the two others go on, and the copy that leads ends it. The seconds of the second copy's join,
     of the quit, of the end, and of the leader's way back to the lobby."""
-    joined = third_joins_first(second, third)
+    joined, _ = third_joins_first(second, third)
     new_leader_starts(second, (host, third), host_hands_the_lead_on(host, joined))
-    quits = in_game_seconds(quitter, 0x7, "a-button", "leaves the game")
-    asks = in_game_seconds(quitter, 0xc3, "a-button", "(quit)")
+    quits = in_game_seconds(quitter, CHOICE_DIALOG, "a-button", "leaves the game")
+    asks = in_game_seconds(quitter, MP_PAUSE, "a-button", "(quit)")
     assert len(quits) == 1 and asks and asks[-1] < quits[0], (quitter, asks, quits)
     for path in (host, second, third):
         if path != quitter:
@@ -228,10 +261,10 @@ def leader_with_two_players_stays(second, joined, quits, ends, back):
     which signs its player out, comes before the first player's, which then leaves alone."""
     second_pad_signs_in(second, joined)
     steps = [(at, button, screen) for at, pad, button, screen, _ in game_steps(second) if pad == 2]
-    assert [step[1:] for step in steps] == [("start-button", "any"), ("a-button", 0xc3), ("b-button", 0x7),
-                                            ("b-button", 0xe)], steps
+    assert [step[1:] for step in steps] == [
+        ("start-button", "any"), ("a-button", MP_PAUSE), ("b-button", CHOICE_DIALOG), ("b-button", LOBBY)], steps
     assert steps[0][0] >= quits + 40 and steps[2][0] < ends, (steps, quits, ends)
-    first = [at for at, pad, button, screen, _ in game_steps(second) if (pad, button, screen) == (1, "b-button", 0xe)]
+    first = [at for at, pad, button, screen, _ in game_steps(second) if (pad, button, screen) == (1, "b-button", LOBBY)]
     assert len(first) == 1 and back < steps[3][0] < first[0], (back, steps, first)
 
 
@@ -239,19 +272,19 @@ def guest_with_two_players_goes_on(host, guest):
     """The guest's second gamepad signs in before the join; the host starts 60 s after the join at least, and quits. The
     guest's second player opens the pause screen 40 s after that at least and leaves the game; the first plays on, and
     its B on the post-game statistics comes 60 s later at least."""
-    joins = menu_seconds(guest, 0xd, "a-button", "joins")
+    joins = menu_seconds(guest, LINK_GAMES, "a-button", "joins")
     assert len(joins) == 1, joins
     second_pad_signs_in(guest, joins[0])
-    start = menu_seconds(host, 0xe, "a-button", "start entry")
+    start = menu_seconds(host, LOBBY, "a-button", "start entry")
     assert len(start) == 1 and start[0] >= joins[0] + 60, (start, joins)
-    host_quits = in_game_seconds(host, 0x7, "a-button", "leaves the game")
+    host_quits = in_game_seconds(host, CHOICE_DIALOG, "a-button", "leaves the game")
     assert len(host_quits) == 1, host_quits
     steps = game_steps(guest)
     opens = [at for at, pad, button, _, _ in steps if (pad, button) == (2, "start-button")]
     assert len(opens) == 1 and opens[0] >= host_quits[0] + 40, (opens, host_quits)
-    quits = [(pad, at) for at, pad, button, screen, _ in steps if (button, screen) == ("a-button", 0x7)]
+    quits = [(pad, at) for at, pad, button, screen, _ in steps if (button, screen) == ("a-button", CHOICE_DIALOG)]
     assert len(quits) == 1 and quits[0][0] == 2 and quits[0][1] > opens[0], quits
-    back = [at for at, pad, button, screen, _ in steps if (pad, button, screen) == (1, "b-button", 0x10)]
+    back = [at for at, pad, button, screen, _ in steps if (pad, button, screen) == (1, "b-button", POST_GAME_STATS)]
     assert len(back) == 1 and back[0] >= quits[0][1] + 60, (back, quits)
 
 
@@ -278,12 +311,12 @@ def lead_goes_there_and_back(host, second, third):
     """In the lobby: the host makes the second copy the leader; that one, 25 s later at least, asks for the host to lead
     again (the second entry of its list: the host's player); the host gives the lead to the second copy once more, which
     then asks for the third; each time 25 s after the step before at least. The third copy starts the game."""
-    joined = third_joins_first(second, third)
-    host_opens = menu_seconds(host, 0xe, "b-button", "squad leader")
-    host_hands = menu_seconds(host, 0xb1, "a-button", "leader")
-    second_opens = menu_seconds(second, 0xe, "b-button", "squad leader")
-    second_moves = menu_seconds(second, 0xb1, "dpad-down", "second entry")
-    second_asks = menu_seconds(second, 0xb1, "a-button", "asks the host")
+    joined, _ = third_joins_first(second, third)
+    host_opens = menu_seconds(host, LOBBY, "b-button", "squad leader")
+    host_hands = menu_seconds(host, SQUAD_LEADER, "a-button", "leader")
+    second_opens = menu_seconds(second, LOBBY, "b-button", "squad leader")
+    second_moves = menu_seconds(second, SQUAD_LEADER, "dpad-down", "second entry")
+    second_asks = menu_seconds(second, SQUAD_LEADER, "a-button", "asks the host")
     assert [len(x) for x in (host_opens, host_hands, second_opens, second_asks)] == [2] * 4, (
         host_opens, host_hands, second_opens, second_asks)
     assert len(second_moves) == 1 and second_opens[0] < second_moves[0] < second_asks[0] <= second_moves[0] + 4, (
@@ -304,19 +337,19 @@ def third_copy_ends_the_game(host, second, third):
     for path in (host, second, third):
         dialogs = quit_dialogs(path)
         assert len(dialogs) == 1 and dialogs[0][1] == "closes", (path, dialogs)
-        assert not in_game_seconds(path, 0x7, "a-button", "leaves the game"), path
-    ends = in_game_seconds(third, 0x7, "a-button", "ends the game")
+        assert not in_game_seconds(path, CHOICE_DIALOG, "a-button", "leaves the game"), path
+    ends = in_game_seconds(third, CHOICE_DIALOG, "a-button", "ends the game")
     assert len(ends) == 1 and ends[0] > quit_dialogs(third)[0][2], ends
     for path in (host, second):
-        assert not in_game_seconds(path, 0x7, "a-button", "ends the game"), path
-        assert not in_game_seconds(path, 0x10, "b-button"), "%s: the leader takes the session back" % path
-    back = in_game_seconds(third, 0x10, "b-button")
+        assert not in_game_seconds(path, CHOICE_DIALOG, "a-button", "ends the game"), path
+        assert not in_game_seconds(path, POST_GAME_STATS, "b-button"), "%s: the leader takes the session back" % path
+    back = in_game_seconds(third, POST_GAME_STATS, "b-button")
     assert len(back) == 1 and back[0] >= ends[0] + 30, (back, ends)
-    second_b = in_game_seconds(second, 0xe, "b-button")
-    second_leaves = in_game_seconds(second, 0x7, "a-button", "leaves the session")
-    host_b = in_game_seconds(host, 0xe, "b-button")
-    host_leaves = in_game_seconds(host, 0x7, "a-button", "leaves the session")
-    third_b = in_game_seconds(third, 0xe, "b-button")
+    second_b = in_game_seconds(second, LOBBY, "b-button")
+    second_leaves = in_game_seconds(second, CHOICE_DIALOG, "a-button", "leaves the session")
+    host_b = in_game_seconds(host, LOBBY, "b-button")
+    host_leaves = in_game_seconds(host, CHOICE_DIALOG, "a-button", "leaves the session")
+    third_b = in_game_seconds(third, LOBBY, "b-button")
     assert len(second_b) == 1 and second_b[0] >= back[0] + 30, (second_b, back)
     assert len(second_leaves) == 1 and second_leaves[0] > second_b[0], (second_leaves, second_b)
     assert len(host_b) == 1 and host_b[0] >= second_leaves[0] + 10, (host_b, second_leaves)
@@ -328,13 +361,13 @@ def leader_with_two_players_quits(host, second, third):
     """The second copy, with two players, is made the leader and starts the game; then its players leave one after the
     other. The host looks at its own dialog before, between and after that, the third copy before it. The host ends the
     game."""
-    joined = third_joins_first(second, third)
+    joined, _ = third_joins_first(second, third)
     second_pad_signs_in(second, joined)
     new_leader_starts(second, (host, third), host_hands_the_lead_on(host, joined))
     quits = one_player_leaves_then_the_other(second)
     looks_around_two_quits(host, quits, 3)
     looks_around_two_quits(third, quits, 1)
-    handicap = in_game_seconds(third, 0x2d, "a-button")
+    handicap = in_game_seconds(third, HANDICAP, "a-button")
     assert len(handicap) == 1 and handicap[0] >= quits[1] + 40, (handicap, quits)
     ends, _ = third_leaves_before_the_leader(third, host, quits[1])
     assert ends > dialogs_end(quit_dialogs(host)), (ends, quit_dialogs(host))
@@ -344,19 +377,19 @@ def host_with_two_players_quits(host, guest):
     """Checks the order of the scripts in which the host's players quit one after the other and the guest stays.
     The host's second gamepad signs in before the host makes the game. The guest allows time for the takeover and
     the finish countdown before pressing B on the post-game statistics."""
-    makes = menu_seconds(host, 0xd, "a-button", "a new game")
-    joins = menu_seconds(guest, 0xd, "a-button", "joins")
-    start = menu_seconds(host, 0xe, "a-button", "start entry")
+    makes = menu_seconds(host, LINK_GAMES, "a-button", "a new game")
+    joins = menu_seconds(guest, LINK_GAMES, "a-button", "joins")
+    start = menu_seconds(host, LOBBY, "a-button", "start entry")
     assert len(makes) == 1, makes
     second_pad_signs_in(host, makes[0])
     assert len(joins) == 1 and joins[0] >= makes[0] + 60, (joins, makes)
     assert len(start) == 1 and start[0] >= joins[0] + 60, (start, joins)
-    assert not menu_seconds(guest, 0xe, "a-button"), "the guest takes the lobby's start entry"
+    assert not menu_seconds(guest, LOBBY, "a-button"), "the guest takes the lobby's start entry"
     quits = one_player_leaves_then_the_other(host)
     looks_around_two_quits(guest, quits, 2)
-    back = in_game_seconds(guest, 0x10, "b-button")
+    back = in_game_seconds(guest, POST_GAME_STATS, "b-button")
     assert len(back) == 1 and back[0] >= quits[1] + 60, (back, quits)
-    assert not in_game_seconds(guest, 0x7, "a-button"), "the guest never quits: the game ends by itself"
+    assert not in_game_seconds(guest, CHOICE_DIALOG, "a-button"), "the guest never quits: the game ends by itself"
 
 
 @check
@@ -389,8 +422,8 @@ def second_games_from_one_lobby():
     source: B on the post-game statistics takes the session back to the lobby only on the copy that leads, and gives
     every other copy the leave choice (c_postgame_statistics_screen::handle_back, session_party_return_to_lobby)."""
     paths = scripts_by_name()
-    for name in ("game-split-screen-again", "game-link-again-host", "game-link-again-guest"):
-        assert name in paths, "%s.txt is not a script here" % name
+    assert "game-split-screen-again" in paths, "game-split-screen-again.txt is not a script here"
+    host, guest = loopback_group(paths, ("game-link-again-host", "game-link-again-guest"))
     source = source_in_numbers("src/postgame_statistics.cpp")
     m = re.search(r"\nbool c_postgame_statistics_screen::handle_back\(.*?\n\{(.*?)\n\}", source, re.S)
     returns = (r"else if \(is_leader\)\s*\{\s*session_party_return_to_lobby\(\);\s*\}\s*"
@@ -404,11 +437,11 @@ def second_games_from_one_lobby():
 
     def again(path):
         """The seconds of (the A on the lobby after the mark, the ends, the post-game Bs) of a host's two games."""
-        first = menu_seconds(path, 0xe, "a-button", "start entry")
-        second = in_game_seconds(path, 0xe, "a-button", "start entry again")
-        ends = in_game_seconds(path, 0x7, "a-button", "ends the")
-        backs = in_game_seconds(path, 0x10, "b-button")
-        starts = [at for at, pad, button, _, _ in game_steps(path) if button == "start-button" and pad == 1]
+        first = menu_seconds(path, LOBBY, "a-button", "start entry")
+        second = in_game_seconds(path, LOBBY, "a-button", "start entry again")
+        ends = in_game_seconds(path, CHOICE_DIALOG, "a-button", "ends the")
+        backs = in_game_seconds(path, POST_GAME_STATS, "b-button")
+        starts = first_pad_starts(path)
         assert len(first) == 1 and len(second) == 1 and len(ends) == 2 and len(backs) == 2, (
             path, first, second, ends, backs)
         assert ends[0] + 30 <= backs[0] and backs[0] + 30 <= second[0], (ends, backs, second)
@@ -419,27 +452,24 @@ def second_games_from_one_lobby():
 
     split = paths["game-split-screen-again"]
     _, ends, backs = again(split)
-    leaves = in_game_seconds(split, 0xe, "b-button")
+    leaves = in_game_seconds(split, LOBBY, "b-button")
     assert len(leaves) == 1 and leaves[0] > backs[1], (leaves, backs)
 
-    host, guest = paths["game-link-again-host"], paths["game-link-again-guest"]
-    own = dict((n, PLAY.online_loopback(script_settings(n)[0]["--online-loopback"][-1])) for n in (host, guest))
-    assert own[host][1:] == [own[guest][0]] and own[guest][1:] == [own[host][0]], own
-    join = menu_seconds(guest, 0xd, "a-button", "joins")
-    start = menu_seconds(host, 0xe, "a-button", "start entry")
+    join = menu_seconds(guest, LINK_GAMES, "a-button", "joins")
+    start = menu_seconds(host, LOBBY, "a-button", "start entry")
     assert len(join) == 1 and len(start) == 1 and start[0] >= join[0] + 60, (join, start)
     second, ends, backs = again(host)
-    assert not menu_seconds(guest, 0xe, "a-button") and not in_game_seconds(guest, 0xe, "a-button"), \
+    assert not menu_seconds(guest, LOBBY, "a-button") and not in_game_seconds(guest, LOBBY, "a-button"), \
         "the guest takes the lobby's start entry"
-    assert not in_game_seconds(guest, 0x7, "a-button", "ends the"), "the guest does not lead"
+    assert not in_game_seconds(guest, CHOICE_DIALOG, "a-button", "ends the"), "the guest does not lead"
     dialogs = quit_dialogs(guest)
     assert [what for _, what, _ in dialogs] == ["closes"] * 2, dialogs
     assert dialogs[0][2] < ends[0], (dialogs, ends)
     between = [at for at, _, _, _, _ in game_steps(guest) if dialogs[0][2] < at < dialogs[1][0]]
     assert len(between) == 1 and between[0] >= second + 60, (between, second)
     assert dialogs[1][2] + 40 <= ends[1], (dialogs, ends)
-    back = in_game_seconds(guest, 0x10, "b-button")
-    leaves = in_game_seconds(guest, 0x7, "a-button", "leaves the session")
+    back = in_game_seconds(guest, POST_GAME_STATS, "b-button")
+    leaves = in_game_seconds(guest, CHOICE_DIALOG, "a-button", "leaves the session")
     assert len(back) == 1 and back[0] >= ends[1] + 30, (back, ends)
     assert len(leaves) == 1 and leaves[0] > back[0] and backs[1] >= leaves[0] + 10, (leaves, back, backs)
 
@@ -460,27 +490,25 @@ def a_new_hosts_second_game_keeps_its_order():
     paths = scripts_by_name()
     host, second, third = loopback_group(
         paths, ("game-link-rehost-host", "game-link-rehost-guest", "game-link-rehost-third"))
-    joins = dict((p, menu_seconds(p, 0xd, "a-button", "joins")) for p in (second, third))
-    assert [len(j) for j in joins.values()] == [1, 1] and joins[third][0] < joins[second][0], joins
+    second_join, joins = third_joins_first(second, third)
     pads = [s["time"] for s in presses(steps_of(second)) if s.get("pad", 1) == 2 and s["time"] is not None
-            and s["time"] < joins[second][0] and expected_screen(s["note"]) == 0xa7]
+            and s["time"] < second_join and expected_screen(s["note"]) == 0xa7]
     assert len(pads) == 1, pads
-    start = menu_seconds(host, 0xe, "a-button", "start entry")
-    assert len(start) == 1 and start[0] >= joins[second][0] + 60, (start, joins)
+    start = menu_seconds(host, LOBBY, "a-button", "start entry")
+    assert len(start) == 1 and start[0] >= second_join + 60, (start, joins)
 
-    quit_ = in_game_seconds(host, 0x7, "a-button", "leaves the game")
+    quit_ = in_game_seconds(host, CHOICE_DIALOG, "a-button", "leaves the game")
     assert len(quit_) == 1, quit_
-    starts = dict((p, [at for at, pad, button, _, _ in game_steps(p) if button == "start-button" and pad == 1])
-                  for p in (host, second, third))
-    ends = in_game_seconds(third, 0x7, "a-button", "ends the")
-    backs = in_game_seconds(third, 0x10, "b-button")
+    starts = {p: first_pad_starts(p) for p in (host, second, third)}
+    ends = in_game_seconds(third, CHOICE_DIALOG, "a-button", "ends the")
+    backs = in_game_seconds(third, POST_GAME_STATS, "b-button")
     assert len(ends) == 2 and len(backs) == 2 and starts[third][0] >= quit_[0] + 60, (starts, ends, backs, quit_)
     assert ends[0] + 30 <= backs[0] and ends[1] + 30 <= backs[1], (ends, backs)
     for p in (host, second):
-        assert not in_game_seconds(p, 0x7, "a-button", "ends the"), "%s does not lead the second game" % p
-    menu = in_game_seconds(host, 0x6, "a-button")
-    joined = in_game_seconds(host, 0xd, "a-button", "joins")
-    again = in_game_seconds(third, 0xe, "a-button", "start entry again")
+        assert not in_game_seconds(p, CHOICE_DIALOG, "a-button", "ends the"), "%s does not lead the second game" % p
+    menu = in_game_seconds(host, MAIN_MENU, "a-button")
+    joined = in_game_seconds(host, LINK_GAMES, "a-button", "joins")
+    again = in_game_seconds(third, LOBBY, "a-button", "start entry again")
     assert len(menu) == 1 and menu[0] >= quit_[0] + 40, (menu, quit_)
     assert len(joined) == 1 and joined[0] >= backs[0] + 30, (joined, backs)
     assert len(again) == 1 and again[0] >= joined[0] + 60, (again, joined)
@@ -491,13 +519,13 @@ def a_new_hosts_second_game_keeps_its_order():
         assert [what for _, what, _ in dialogs] == ["closes"] and dialogs[0][2] < ends[1], (p, dialogs, ends)
     assert not [at for at, _, _, _, _ in game_steps(second) if at < again[0]], "the second copy presses nothing before"
 
-    leaves = dict((p, in_game_seconds(p, 0x7, "a-button", "leaves the session")) for p in (host, second))
-    stats = in_game_seconds(host, 0x10, "b-button")
+    leaves = dict((p, in_game_seconds(p, CHOICE_DIALOG, "a-button", "leaves the session")) for p in (host, second))
+    stats = in_game_seconds(host, POST_GAME_STATS, "b-button")
     assert len(stats) == 1 and stats[0] >= ends[1] + 30, (stats, ends)
     assert [len(x) for x in leaves.values()] == [1, 1] and leaves[host][0] + 10 <= backs[1], (leaves, backs)
-    lobby = [(at, pad) for at, pad, button, screen, _ in game_steps(second) if screen == 0xe and button == "b-button"]
+    lobby = [(at, pad) for at, pad, button, screen, _ in game_steps(second) if screen == LOBBY and button == "b-button"]
     assert [pad for _, pad in lobby] == [2, 1] and lobby[0][0] >= backs[1] + 20, (lobby, backs)
-    last = in_game_seconds(third, 0xe, "b-button")
+    last = in_game_seconds(third, LOBBY, "b-button")
     assert len(last) == 1 and last[0] >= leaves[second][0] + 25, (last, leaves)
 
 
@@ -528,16 +556,16 @@ def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
         r"if \(mp_pause_game_can_change_teams\(\)\)\s*\{[^}]*\.item = 3;", m.group(1)), items
 
     host, guest = loopback_group(paths, ("game-link-back-host", "game-link-back-guest"))
-    first = menu_seconds(host, 0xe, "a-button", "start entry")
-    join = menu_seconds(guest, 0xd, "a-button", "joins")
-    back = in_game_seconds(host, 0x10, "b-button")
-    again = in_game_seconds(host, 0xe, "a-button", "start entry again")
+    first = menu_seconds(host, LOBBY, "a-button", "start entry")
+    join = menu_seconds(guest, LINK_GAMES, "a-button", "joins")
+    back = in_game_seconds(host, POST_GAME_STATS, "b-button")
+    again = in_game_seconds(host, LOBBY, "a-button", "start entry again")
     assert [len(x) for x in (first, join, back, again)] == [1, 1, 2, 1], (first, join, back, again)
     assert first[0] >= 600, first
     for late in (10, 90):  # the first level's start, seconds after the A
         level = first[0] + late
         assert level + back[0] + 30 <= join[0] <= level + again[0] - 30, (late, first, back, join, again)
-    ends = in_game_seconds(host, 0x7, "a-button", "ends the")
+    ends = in_game_seconds(host, CHOICE_DIALOG, "a-button", "ends the")
     assert len(ends) == 1 and back[0] >= ends[0] + 90, (ends, back)
     dialogs = quit_dialogs(guest)
     assert [what for _, what, _ in dialogs] == ["closes", "takes"], dialogs
@@ -550,33 +578,36 @@ def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
     assert "game-split-screen-type" in paths, "game-split-screen-type.txt is not a script here"
     for path in (paths["game-split-screen-type"], pair[0]):
         steps = [(at, button, screen) for at, _, button, screen, _ in game_steps(path)]
-        back = in_game_seconds(path, 0x10, "b-button")
+        back = in_game_seconds(path, POST_GAME_STATS, "b-button")
         way = [(b, screen) for at, b, screen in steps if back[0] < at]
-        assert way[:11] == [
-            ("dpad-right", 0xe), ("a-button", 0xe), ("dpad-down", 0x17), ("a-button", 0x17), ("dpad-up", 0xcf),
-            ("dpad-up", 0xcf), ("dpad-up", 0xcf), ("a-button", 0xcf), ("a-button", 0xd0), ("dpad-left", 0xe),
-            ("a-button", 0xe)], (path, way[:11])
-        again = [at for at, b, screen in steps if screen == 0xe and b == "a-button"][-1]
-        teams = in_game_seconds(path, 0xc3, "a-button", "change teams")
-        pages = in_game_seconds(path, 0xc6, "b-button")
-        ends = in_game_seconds(path, 0x7, "a-button", "ends the")
+        expected = [
+            ("dpad-right", LOBBY), ("a-button", LOBBY),
+            ("dpad-down", SQUAD_SETTINGS), ("a-button", SQUAD_SETTINGS),
+            ("dpad-up", GAME_TYPES), ("dpad-up", GAME_TYPES), ("dpad-up", GAME_TYPES),
+            ("a-button", GAME_TYPES), ("a-button", GAME_VARIANTS),
+            ("dpad-left", LOBBY), ("a-button", LOBBY)]
+        assert way[:len(expected)] == expected, (path, way[:len(expected)])
+        again = [at for at, b, screen in steps if screen == LOBBY and b == "a-button"][-1]
+        teams = in_game_seconds(path, MP_PAUSE, "a-button", "change teams")
+        pages = in_game_seconds(path, CHANGE_TEAMS, "b-button")
+        ends = in_game_seconds(path, CHOICE_DIALOG, "a-button", "ends the")
         assert len(teams) == 1 and len(pages) == 1 and len(ends) == 2, (path, teams, pages, ends)
         assert again + 70 <= teams[0] < pages[0] < ends[1], (path, again, teams, ends)
         assert ends[0] + 90 <= back[0] and ends[1] + 90 <= back[1], (path, ends, back)
     host, guest = pair
-    join = menu_seconds(guest, 0xd, "a-button", "joins")
-    first = menu_seconds(host, 0xe, "a-button", "start entry")
+    join = menu_seconds(guest, LINK_GAMES, "a-button", "joins")
+    first = menu_seconds(host, LOBBY, "a-button", "start entry")
     assert len(join) == 1 and len(first) == 1 and first[0] >= join[0] + 60, (join, first)
-    again = in_game_seconds(host, 0xe, "a-button", "start entry")
-    teams = in_game_seconds(guest, 0xc3, "a-button", "change teams")
-    pages = in_game_seconds(guest, 0xc6, "b-button")
-    ends = in_game_seconds(host, 0x7, "a-button", "ends the")
+    again = in_game_seconds(host, LOBBY, "a-button", "start entry")
+    teams = in_game_seconds(guest, MP_PAUSE, "a-button", "change teams")
+    pages = in_game_seconds(guest, CHANGE_TEAMS, "b-button")
+    ends = in_game_seconds(host, CHOICE_DIALOG, "a-button", "ends the")
     assert len(again) == 1 and len(teams) == 1 and teams[0] >= again[0] + 70, (again, teams)
     assert not [at for at, _, _, _, _ in game_steps(guest) if at < again[0]], "the guest presses nothing before"
     assert pages[0] + 30 <= ends[1], (pages, ends)
-    stats = in_game_seconds(guest, 0x10, "b-button")
-    leaves = in_game_seconds(guest, 0x7, "a-button", "leaves the session")
-    back = in_game_seconds(host, 0x10, "b-button")
+    stats = in_game_seconds(guest, POST_GAME_STATS, "b-button")
+    leaves = in_game_seconds(guest, CHOICE_DIALOG, "a-button", "leaves the session")
+    back = in_game_seconds(host, POST_GAME_STATS, "b-button")
     assert len(stats) == 1 and stats[0] >= ends[1] + 90, (stats, ends)
     assert len(leaves) == 1 and back[1] >= leaves[0] + 10, (leaves, back)
 
@@ -585,9 +616,9 @@ def guest_leave_time(steps):
     """When a joining copy leaves its lobby: its A on the leave dialog, or a B on the lobby that leaves it; None when it
     never does."""
     times = [s["time"] for s in presses(steps)
-             if (expected_screen(s["note"]) == 0x7 and "leave" in s["note"]
+             if (expected_screen(s["note"]) == CHOICE_DIALOG and "leave" in s["note"]
                  and s["words"][0] == "a-button")
-             or (expected_screen(s["note"]) == 0xe and s["words"][0] == "b-button"
+             or (expected_screen(s["note"]) == LOBBY and s["words"][0] == "b-button"
                  and "leaves" in s["note"])]
     return max(times) if times else None
 
@@ -612,7 +643,7 @@ def hosts_wait_for_their_guests():
         assert host_bases[0] in bases[1:] and bases[0] in host_bases[1:], \
             "%s and %s do not name each other's base: %s, %s" % (name, host, bases, host_bases)
         waits = [s["time"] for s in presses(steps_of(paths[host]))
-                 if expected_screen(s["note"]) == 0xe and s["words"][0] == "b-button"
+                 if expected_screen(s["note"]) == LOBBY and s["words"][0] == "b-button"
                  and "has left it" in s["note"]]
         if not waits:
             continue
@@ -647,48 +678,35 @@ def link_games_keep_their_order():
     groups = [("game-link-three-host", "game-link-three-guest", "game-link-three-third"),
               ("game-link-host-quits", "game-link-guest-takes-over"),
               ("game-link-three-quit-host", "game-link-three-quit-guest", "game-link-three-quit-third")]
-    for group in groups:
-        loopback_group(paths, group)
-    for host, second, third in (groups[0], groups[2]):
-        joins = dict((n, menu_seconds(paths[n], 0xd, "a-button", "joins")) for n in (second, third))
-        assert len(joins[second]) == 1 and len(joins[third]) == 1, joins
-        assert joins[third][0] < joins[second][0], joins
-        start = menu_seconds(paths[host], 0xe, "a-button", "start entry")
-        assert start and start[-1] >= joins[second][0] + 60, (host, start, joins)
-    host, second, third = (paths[n] for n in groups[0])
+    team, pair, takeover = [loopback_group(paths, group) for group in groups]
+    for host, second, third in (team, takeover):
+        joined, joins = third_joins_first(second, third)
+        start = menu_seconds(host, LOBBY, "a-button", "start entry")
+        assert start and start[-1] >= joined + 60, (host, start, joins)
+    host, second, third = team
     leave = {}
     for path in (second, third):
-        picks = in_game_seconds(path, 0xc6, "a-button", "picks")
-        quits = in_game_seconds(path, 0x7, "a-button", "leaves the game")
+        picks = in_game_seconds(path, CHANGE_TEAMS, "a-button", "picks")
+        quits = in_game_seconds(path, CHOICE_DIALOG, "a-button", "leaves the game")
         assert len(picks) == 1 and len(quits) == 1, (path, picks, quits)
         leave[path] = (picks[0], quits[0])
     assert max(leave[second][0], leave[third][0]) < leave[second][1], leave
     assert leave[second][1] + 60 <= leave[third][1], leave
-    back = in_game_seconds(host, 0x10, "b-button")
+    back = in_game_seconds(host, POST_GAME_STATS, "b-button")
     assert back and back[0] >= leave[third][1] + 60, (back, leave)
-    assert not in_game_seconds(host, 0x7, "a-button"), "the hosting copy never quits the three-copy team game"
-    host_q, guest_q = (paths[n] for n in groups[1])
-    quit_ = in_game_seconds(host_q, 0x7, "a-button", "leaves the game")
+    assert not in_game_seconds(host, CHOICE_DIALOG, "a-button"), "the hosting copy never quits the three-copy team game"
+    host_q, guest_q = pair
+    quit_ = in_game_seconds(host_q, CHOICE_DIALOG, "a-button", "leaves the game")
     assert len(quit_) == 1, quit_
-    back = in_game_seconds(guest_q, 0x10, "b-button")
+    back = in_game_seconds(guest_q, POST_GAME_STATS, "b-button")
     assert len(back) == 1 and back[0] >= quit_[0] + 60, (back, quit_)
-    host_q, second, third = (paths[n] for n in groups[2])
-    quit_ = in_game_seconds(host_q, 0x7, "a-button", "leaves the game")
+    host_q, second, third = takeover
+    quit_ = in_game_seconds(host_q, CHOICE_DIALOG, "a-button", "leaves the game")
     assert len(quit_) == 1, quit_
     for path in (second, third):
-        offsets, _ = level_offsets(path)
-        starts = [offsets[s["line"]] for s in presses(steps_of(path))
-                  if s["line"] in offsets and s["words"][0] == "start-button" and offsets[s["line"]] > quit_[0]]
+        starts = starts_after_quit(path, quit_[0])
         assert len(starts) == 1 and starts[0] >= quit_[0] + 60, (path, starts, quit_)
-        closes = in_game_seconds(path, 0xc3, "b-button", "closes")
+        closes = in_game_seconds(path, MP_PAUSE, "b-button", "closes")
         assert closes and closes[0] <= quit_[0] - 5, (path, closes, quit_)
-    handicap = in_game_seconds(second, 0x2d, "a-button")
-    ends = in_game_seconds(third, 0x7, "a-button", "ends the game")
-    assert len(handicap) == 1 and len(ends) == 1 and ends[0] >= handicap[0] + 40, (handicap, ends)
-    assert not in_game_seconds(second, 0x7, "a-button", "ends the game"), "the second copy does not lead"
-    back_second = in_game_seconds(second, 0x10, "b-button")
-    leaves = in_game_seconds(second, 0x7, "a-button", "leaves the session")
-    back_third = in_game_seconds(third, 0x10, "b-button")
-    assert len(back_second) == 1 and back_second[0] >= ends[0] + 30, (back_second, ends)
-    assert len(leaves) == 1 and leaves[0] > back_second[0], (leaves, back_second)
-    assert len(back_third) == 1 and back_third[0] >= leaves[0] + 10, (back_third, leaves)
+    _, ends = handicap_and_end_times(second, third)
+    guest_leaves_before_leader(second, third, ends, "second")

@@ -46,7 +46,8 @@ PASSES = "function(sroa,simplifycfg),cgscc(inline,function-attrs),function(sroa,
 
 
 def cycles(nodes, following):
-    """Return the strongly connected components that contain a cycle, using only nodes in the given set."""
+    """Return the largest groups of nodes in which every node can reach every other.
+    Follow paths only through the given nodes. Keep a group of one only if it has an edge to itself."""
     index, low, stack, waiting, found = {}, {}, [], set(), []
 
     def enter(node):
@@ -127,7 +128,7 @@ class Code:
             heads = [block for block in part
                      if any(block in self.following[other] for other in self.blocks if other not in part)]
             reads = self.reads_of_exits(part, heads)
-            if reads and not self.writes_what(part, reads):
+            if reads and not self.may_change_exit_reads(part, reads):
                 found.append(reads)
             elif len(part) > 1 and heads:
                 # a wait may lie inside a loop that does other work
@@ -154,10 +155,10 @@ class Code:
             pending += re.findall(VALUE, text)
         return reads
 
-    def writes_what(self, part, reads):
+    def may_change_exit_reads(self, part, reads):
         """Return True if a store might change a value read by an exit condition.
-        After ruling out exact matches, allow stores to local allocations and
-        stores to different address expressions when all the reads and stores are global."""
+        An exact address match always counts. Otherwise ignore a store to a local allocation.
+        If all reads are global, also ignore a store to a different global address expression."""
         places = [re.search(r"ptr (.*?), align", text).group(1) if text.startswith("load") else "" for text in reads]
         all_global = all(map(GLOBAL_PLACE.match, places))
         for text in (text for block in part for text in self.blocks[block] if text.startswith("store")):
@@ -178,7 +179,9 @@ def attributes_of(text):
 
 
 def file_waits(probe, args, path):
-    """(what went wrong or "", [(the function, the line)], the functions msvc.h keeps from the optimiser)"""
+    """Find loops in one game file that may wait on plain memory.
+    Return an error message or "", a list of (function, line) pairs for the waits,
+    and the set of functions that msvc.h keeps from the optimizer."""
     command = [word for word in probe.command(args, path, ROOT / "build" / "port") if word != "-fsyntax-only"]
     made = subprocess.run(command[:-1] + ["-O1", "-Xclang", "-disable-llvm-passes", "-gline-tables-only",
                                           "-S", "-emit-llvm", command[-1], "-o", "-"],

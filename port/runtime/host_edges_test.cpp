@@ -5,6 +5,7 @@
    thread that ends while others wait for it, the odd forms of a path, and
    memory in sizes about a page; on ARM also what the program says of a
    division by zero (arm_faults.c). It goes through the game's declarations.
+   Start at main for the list of tests in the order they run.
 
    On Linux a named pipe in the game's folder keeps a call under way: a read of
    an empty pipe and a write to a full one wait, so each case is the same in
@@ -12,8 +13,6 @@
 
 #include "test.h"
 #include "test_root.h"
-
-extern "C" char *__cdecl getenv(const char *name);
 
 #ifdef __ELF__
 extern "C" int __cdecl mkfifo(const char *path, unsigned int mode);
@@ -29,9 +28,9 @@ enum { HOST_READ_WRITE = 2, HOST_NONBLOCK = 04000, HOST_BYTES_WAITING = 0x541b /
 	PAST_THE_PIPE = 0x18000 /* more than any of them */ };
 #endif
 
-/* two words of the calls that the game does not use, and no header has */
+/* Values the game does not name in the platform headers. */
 enum { FROM_THE_POSITION = 1 /* SetFilePointer's method */ };
-#define NO_SUCH_NAME 0xFFFFFFFF /* GetFileAttributesA's answer for one */
+#define INVALID_ATTRIBUTES 0xFFFFFFFF /* GetFileAttributesA failed */
 
 static char g_root[512];
 
@@ -85,6 +84,16 @@ struct pipe_call
 	volatile long done;
 };
 
+/* Open the pipe for a read or write that must finish even if the handle closes. */
+static pipe_call make_pipe_call(bool writing, DWORD size)
+{
+	pipe_call call = {};
+	call.file = create("z:\\flight\\pipe", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
+	call.writing = writing;
+	call.size = size;
+	return call;
+}
+
 static unsigned long __stdcall pipe_thread(void *parameter)
 {
 	pipe_call *call = (pipe_call *)parameter;
@@ -113,17 +122,11 @@ static bool pipe_holds(int descriptor, int wanted)
 /* a read that has half of its bytes when the file is closed and another file is opened */
 static void a_read_in_flight(int descriptor)
 {
-	pipe_call call;
 	HANDLE other, thread;
 	DWORD count;
 
 	test_fill(g_back, 0, 64);
-	call.file = create("z:\\flight\\pipe", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
-	call.writing = false;
-	call.size = 8;
-	call.count = 0;
-	call.result = FALSE;
-	call.done = 0;
+	pipe_call call = make_pipe_call(false, 8);
 	write(descriptor, "abcd", 4);
 	thread = start(pipe_thread, &call);
 	pipe_holds(descriptor, 0); /* the call has the first four and waits for more */
@@ -151,15 +154,9 @@ static void a_read_in_flight(int descriptor)
    file */
 static void a_write_in_flight(int descriptor)
 {
-	pipe_call call;
 	HANDLE other, thread;
 
-	call.file = create("z:\\flight\\pipe", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
-	call.writing = true;
-	call.size = PAST_THE_PIPE;
-	call.count = 0;
-	call.result = FALSE;
-	call.done = 0;
+	pipe_call call = make_pipe_call(true, PAST_THE_PIPE);
 	thread = start(pipe_thread, &call);
 	pipe_holds(descriptor, fcntl(descriptor, HOST_PIPE_SIZE)); /* the pipe is full: the call waits for room */
 	CloseHandle(call.file);
@@ -415,8 +412,9 @@ static void waits_on_a_semaphore()
 	CloseHandle(semaphore);
 }
 
-/* its owner may take it again, another thread waits until the last release,
-   and only the owner can release it */
+/* Checks that the owner can take a mutex twice and that another thread
+   waits until the second release. test_refused_releases in
+   clock_threads_test.cpp checks that only the owner can release it. */
 static void waits_on_a_mutex()
 {
 	HANDLE mutex = CreateMutexA(NULL, TRUE, NULL);
@@ -521,7 +519,8 @@ static bool bytes_are(const char *bytes, long count, char value)
 #else
 #define ROOM_WORD 14
 #endif
-/* the bytes a new file has on the disk once its length is set, nothing written */
+/* Returns the number of bytes allocated on disk for a new file after
+   setting its length without writing to it. Returns -1 on failure. */
 static long room_of_length(long length)
 {
 	long status[32]; /* the host's struct: its count of 512-byte blocks at +0x38, on ARM at +0x40 */
@@ -561,7 +560,9 @@ static void pieces_of_a_file(HANDLE file)
 	TEST_CHECK("ReadFile", "pieces of odd sizes at odd places, across pages", whole);
 }
 
-/* FILE has the 0x3000 bytes of pieces_of_a_file */
+/* Checks reads and writes across and past the end of a file, how the
+   file grows, and which seeks fail. FILE must contain the 0x3000 bytes
+   that pieces_of_a_file writes. */
 static void past_a_files_end(HANDLE file)
 {
 	DWORD count = 0;
@@ -691,7 +692,7 @@ static void names_with_no_descriptor()
 	DWORD exact = GetFileAttributesA("z:\\kept.bin");
 	set = setrlimit(HOST_RLIMIT_NOFILE, limits) == 0 && set;
 	TEST_CHECK("GetFileAttributesA", "a name in another case, the host unable to list its folder: an error, not \"not found\"",
-		set && attributes == NO_SUCH_NAME && error != 0 && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND);
+		set && attributes == INVALID_ATTRIBUTES && error != 0 && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("GetFileAttributesA", "the exact name needs no list", set && exact == FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("GetFileAttributesA", "and the other case is found again once the host can",
 		GetFileAttributesA("z:\\NAMES\\inner\\FILE.BIN") == FILE_ATTRIBUTE_NORMAL);
@@ -707,12 +708,13 @@ static void names()
 	CreateDirectoryA("d:\\", NULL);
 	SetLastError(0);
 	TEST_CHECK("GetFileAttributesA", "an empty name is no file and no folder",
-		GetFileAttributesA("") == NO_SUCH_NAME && GetLastError() == ERROR_PATH_NOT_FOUND);
+		GetFileAttributesA("") == INVALID_ATTRIBUTES && GetLastError() == ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("GetFileAttributesExA", "an empty name fails", !GetFileAttributesExA("", GetFileExInfoStandard, &data));
 	SetLastError(0);
 	TEST_CHECK("CreateFileA", "an empty name is a path not found",
 		create("", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
-	TEST_CHECK("RemoveDirectoryA", "an empty name removes nothing", !RemoveDirectoryA("") && GetFileAttributesA("d:\\") != NO_SUCH_NAME);
+	TEST_CHECK("RemoveDirectoryA", "an empty name removes nothing",
+		!RemoveDirectoryA("") && GetFileAttributesA("d:\\") != INVALID_ATTRIBUTES);
 
 	/* case, at every level, and the exact name first */
 	CreateDirectoryA("z:\\Names", NULL);
@@ -723,7 +725,7 @@ static void names()
 
 	/* separators: at the end, twice, and of the other kind */
 	TEST_CHECK("GetFileAttributesA", "separators at a folder's end, and two together",
-		(GetFileAttributesA("z:\\Names\\") & FILE_ATTRIBUTE_DIRECTORY) && GetFileAttributesA("z:\\Names\\") != NO_SUCH_NAME &&
+		(GetFileAttributesA("z:\\Names\\") & FILE_ATTRIBUTE_DIRECTORY) && GetFileAttributesA("z:\\Names\\") != INVALID_ATTRIBUTES &&
 		GetFileAttributesA("z:\\\\Names\\\\Inner\\\\File.Bin") == FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("GetFileAttributesA", "the host's separator in a console path",
 		GetFileAttributesA("z:/Names\\Inner/File.Bin") == FILE_ATTRIBUTE_NORMAL);
@@ -738,7 +740,7 @@ static void names()
 	names_with_no_descriptor();
 #endif
 	make("z:\\..\\d\\out.bin");
-	TEST_CHECK("CreateFileA", "\"..\" reaches no other drive's folder", GetFileAttributesA("d:\\out.bin") == NO_SUCH_NAME);
+	TEST_CHECK("CreateFileA", "\"..\" reaches no other drive's folder", GetFileAttributesA("d:\\out.bin") == INVALID_ATTRIBUTES);
 
 	/* a search's pattern: brackets are letters like any other */
 	make("z:\\Names\\[a]b.bin");
@@ -765,7 +767,7 @@ static void names()
 		path[1900] = 0;
 		SetLastError(0);
 		TEST_CHECK("GetFileAttributesA", "a path too long to map fails as a bad name",
-			GetFileAttributesA(path) == NO_SUCH_NAME && GetLastError() == ERROR_INVALID_NAME);
+			GetFileAttributesA(path) == INVALID_ATTRIBUTES && GetLastError() == ERROR_INVALID_NAME);
 	}
 
 	/* a name below a file */
@@ -773,7 +775,8 @@ static void names()
 	TEST_CHECK("CreateFileA", "a name below a file is a path not found",
 		create("z:\\kept.bin\\x.bin", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("DeleteFileA", "leaves a folder alone", !DeleteFileA("z:\\Names") && GetLastError() == ERROR_ACCESS_DENIED);
-	TEST_CHECK("RemoveDirectoryA", "leaves a file alone", !RemoveDirectoryA("z:\\kept.bin") && GetFileAttributesA("z:\\kept.bin") != NO_SUCH_NAME);
+	TEST_CHECK("RemoveDirectoryA", "leaves a file alone",
+		!RemoveDirectoryA("z:\\kept.bin") && GetFileAttributesA("z:\\kept.bin") != INVALID_ATTRIBUTES);
 }
 
 /* ---- the clock, from several threads ---- */
@@ -855,6 +858,7 @@ static unsigned long __stdcall memory_thread(void *parameter)
 
 static void memory()
 {
+	enum { ZERO_INITIALIZE = 0x40000000 };
 	static const long sizes[] = {1, 0xfff, 0x1000, 0x1001, 0xffff, 0x10000, 0x10001};
 	enum { SIZES = sizeof(sizes) / sizeof(sizes[0]) };
 	char *blocks[SIZES];
@@ -890,7 +894,7 @@ static void memory()
 	whole = true;
 	for (long size = 0; size < 70; size++)
 	{
-		char *small = (char *)XMemAllocDefault(size, 0x40000000);
+		char *small = (char *)XMemAllocDefault(size, ZERO_INITIALIZE);
 		whole = whole && small && ((DWORD)small & 15) == 0 && bytes_are(small, size, 0);
 		if (small)
 			test_fill(small, 0xee, size);

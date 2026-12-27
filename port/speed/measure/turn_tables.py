@@ -4,6 +4,9 @@ import math
 from measure.scenes import in_scene
 from measure.text_table import table
 
+# compare_forms.py writes these row keys directly to turns.json.
+FRACTION_SAVED, SAVING_ERROR, MAX_FPS = "less", "less_error", "most"
+
 
 def order_of(count, rounds):
     """Return each form's index once per round, reversing the order on alternate rounds (0 1 2, 2 1 0, ...)."""
@@ -49,20 +52,21 @@ def summarise(names, turns, processors=None):
     for number, name in enumerate(names):
         mine = [t for t in turns if t["form"] == number]
         work, error = mean_error([t["work"] for t in mine])
-        less, less_error = mean_error([1.0 - t["work"] / first[t["round"]] for t in mine if first.get(t["round"])]
-                                      if number else [])
+        savings = [1.0 - t["work"] / first[t["round"]] for t in mine if number and first.get(t["round"])]
+        fraction_saved, saving_error = mean_error(savings)
+        max_fps = 1000.0 * processors / work if processors and work else None
         rows.append({"form": name, "turns": len(mine), "work": work, "error": error,
-                     "less": less, "less_error": less_error,
+                     FRACTION_SAVED: fraction_saved, SAVING_ERROR: saving_error,
                      "fps": mean_error([t["fps"] for t in mine])[0], "got": mean_error([t["got"] for t in mine])[0],
                      "draws": mean_error([t["draws"] for t in mine])[0],
-                     "most": 1000.0 * processors / work if processors and work else None})
+                     MAX_FPS: max_fps})
     return rows
 
 
 COLUMNS = (("Work a frame, ms of processor time", "work", "%.1f", 1), ("Standard error", "error", "%.1f", 1),
-           ("Less than the first by", "less", "%.1f%%", 100), ("Standard error", "less_error", "%.1f", 100),
+           ("Less than the first by", FRACTION_SAVED, "%.1f%%", 100), ("Standard error", SAVING_ERROR, "%.1f", 100),
            ("Frames a second", "fps", "%.1f", 1), ("Processors got", "got", "%.2f", 1),
-           ("At most, with all of them", "most", "%.1f", 1), ("Draws a frame", "draws", "%.0f", 1))
+           ("At most, with all of them", MAX_FPS, "%.1f", 1), ("Draws a frame", "draws", "%.0f", 1))
 
 
 def turns_table(rows):

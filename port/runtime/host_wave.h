@@ -53,7 +53,7 @@ struct port_wave_position
 #define PORT_WAVE_PLAIN 1                   /* the plain kind of sound */
 #define PORT_WAVE_DONE 0x1                  /* the system is done with the block */
 #define PORT_WAVE_PREPARED 0x2
-#define PORT_WAVE_OUT 0x10                  /* the system has the block */
+#define PORT_WAVE_IN_QUEUE 0x10             /* the system has the block */
 #define PORT_WAVE_DEFAULT_DEVICE 0xffffffffu
 
 /* the calls, each NULL when the library lacks it; each returns 0 when it

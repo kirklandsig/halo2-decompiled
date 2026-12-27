@@ -7,8 +7,9 @@
 
 #ifdef PORT_ONLINE_NATIVE
 
-/* a change to either setting reopens both, starting the earpiece's file anew:
-   1 when the headsets are sound ones, 0 when they are the scripted ones */
+/* Applies the microphone and earpiece settings. Returns 1 if either is set,
+   even if the device or file fails to open. Returns 0 for scripted headsets.
+   A change to either setting reopens both and starts the earpiece file over. */
 int port_voice_sound_settings(void);
 
 /* the microphone's next frame, if there is one to send: 1 with the
@@ -24,8 +25,9 @@ int port_voice_sound_capture(int talking, const float *mask, unsigned char *fram
    talker's next frame was lost */
 void port_voice_sound_play(unsigned int ear, const unsigned char *frame);
 
-/* the milliseconds of sound the earpiece still has to play from an ear's
-   talk, 0 just after it runs dry in a word, or -1 otherwise when idle */
+/* Returns the milliseconds of sound left in a talker's queue during playback.
+   Returns 0 just after the queue runs dry in a word. Otherwise returns -1
+   while idle, including the initial wait for enough sound to start playing. */
 int port_voice_sound_left(unsigned int ear);
 
 /* ---- the host's own sound, for voice_sound.c ----
@@ -52,9 +54,9 @@ void port_voice_device_close(struct port_voice_device *device);
 
 /* ---- and what voice_sound.c gives the devices ---- */
 
-/* samples of a room in which nobody speaks, as loud as the headset takes one
-   to be at first, for a microphone that has none to give. They never
-   begin a word, and after them the headset takes the room for as quiet as at first */
+/* Fills the buffer with quiet room sound when the microphone has no samples.
+   These samples never start a word. They gradually bring the headset's
+   estimate of the room's noise back toward its initial level. */
 void port_voice_quiet_room(short *samples, int count);
 
 /* tells the player what became of a device. told: how often this call was

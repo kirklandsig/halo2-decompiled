@@ -54,7 +54,6 @@ int port_passed_on = -1;
 /* how a state is read */
 enum
 {
-	HOW_UNKNOWN,     /* no rule: a state the game's source does not name */
 	HOW_ANY,         /* read, every value counts as done (a color, a reference, a mask, a float) */
 	HOW_SWITCH,      /* read as off (0) or on */
 	HOW_COMPARE,     /* read: 0x200 to 0x207 */
@@ -72,8 +71,7 @@ enum
 	HOW_PROGRAM,     /* a word of the pixel program set as a state: goes into the program */
 	HOW_FIXED,       /* not read; the rule's value is what the device does anyway */
 	HOW_OWN,         /* not read; a stage's own number is what the device does anyway */
-	HOW_UNUSED,      /* not read; no value changes what the device draws, nor what the console does */
-	HOW_NEVER        /* not read, and no value is known to be the device's way */
+	HOW_UNUSED       /* not read; no value changes what the device draws, nor what the console does */
 };
 
 /* a set's four kinds (the text above) */
@@ -261,10 +259,16 @@ static struct
 static int port_passed_reads(struct port_passed_rule const *rule)
 {
 	return rule && rule->how != HOW_PROGRAM && rule->how != HOW_FIXED && rule->how != HOW_OWN &&
-		rule->how != HOW_UNUSED && rule->how != HOW_NEVER;
+		rule->how != HOW_UNUSED;
 }
 
-/* which of the four a value is under a rule */
+/* Return 1 if the blend factor uses the constant colour or its alpha. */
+static inline __attribute__((always_inline)) int port_passed_constant_factor(DWORD factor)
+{
+	return factor >= D3DBLEND_CONSTANTCOLOR && factor <= D3DBLEND_INVCONSTANTALPHA;
+}
+
+/* Classify the setting as done, same, value or over for the report. */
 static int port_passed_kind(struct port_passed_rule const *rule, DWORD stage, DWORD value)
 {
 	if (!rule)
@@ -276,11 +280,11 @@ static int port_passed_kind(struct port_passed_rule const *rule, DWORD stage, DW
 	case HOW_COMPARE:
 		return value >= 0x200 && value <= 0x207 ? PASSED_DONE : PASSED_VALUE;
 	case HOW_FACTOR:
-		return value <= 1 || (value >= 0x300 && value <= 0x308) || (value >= 0x8001 && value <= 0x8004) ?
+		return value <= D3DBLEND_ONE || (value >= PORT_BLEND_SRC_COLOR && value <= PORT_BLEND_SRC_ALPHA_SAT) ||
+			port_passed_constant_factor(value) ?
 			PASSED_DONE : PASSED_VALUE;
 	case HOW_OPERATION:
-		return value == 0x8006 || value == 0x8007 || value == 0x8008 || value == 0x800a || value == 0x800b ?
-			PASSED_DONE : PASSED_VALUE;
+		return port_pixel_blend_known(value) ? PASSED_DONE : PASSED_VALUE;
 	case HOW_STENCIL:
 		return value == 0 || (value >= 0x1e00 && value <= 0x1e03) || value == 0x150a || value == 0x8507 ||
 			value == 0x8508 ? PASSED_DONE : PASSED_VALUE;
@@ -289,15 +293,15 @@ static int port_passed_kind(struct port_passed_rule const *rule, DWORD stage, DW
 	case HOW_FRONT:
 		return value == D3DCULL_CW || value == D3DCULL_CCW ? PASSED_DONE : PASSED_VALUE;
 	case HOW_DEPTH:
-		return value <= 2 ? PASSED_DONE : PASSED_VALUE;
+		return value <= D3DZB_USEW ? PASSED_DONE : PASSED_VALUE;
 	case HOW_CLIP:
 		return value == 0 || value == 1 || value == 0x10 ? PASSED_DONE : PASSED_VALUE;
 	case HOW_ADDRESS:
-		return value >= 1 && value <= 4 ? PASSED_DONE : PASSED_VALUE;
+		return value >= D3DTADDRESS_WRAP && value <= D3DTADDRESS_BORDER ? PASSED_DONE : PASSED_VALUE;
 	case HOW_FILTER:
 		return value >= 1 && value <= 3 ? PASSED_DONE : PASSED_VALUE;
 	case HOW_MIP:
-		return value <= 2 ? PASSED_DONE : PASSED_VALUE;
+		return value <= D3DTEXF_LINEAR ? PASSED_DONE : PASSED_VALUE;
 	case HOW_KILL:
 		return value == 0 || value == 4 ? PASSED_DONE : PASSED_VALUE;
 	case HOW_FIXED:
@@ -323,7 +327,9 @@ static void port_passed_not_written(void)
 	port_graphics_note("graphics: the list of what the device passes over (HALO2_PORT_PASSED_OVER) could not be written");
 }
 
-/* the setting, read once: every row gets its rule */
+/* Initializes the report on the first call and returns 1 if reporting is
+   on, 0 otherwise. Each state listed in the tables gets its rule.
+   Other states keep a null rule. */
 int port_passed_read(void)
 {
 	char const *word = getenv("HALO2_PORT_PASSED_OVER");
@@ -431,8 +437,9 @@ static void port_passed_drawn(struct port_passed_row *row)
 		row->more_draws++;
 }
 
-/* the switch a reader's state is read under: while it is off the state's
-   value reaches no pixel, and a draw is not counted for it */
+/* Returns the number of the render state that enables this state, or 0
+   if it has no such switch. While the switch is off, the value reaches
+   no pixel and the draw does not count for this state. */
 static DWORD port_passed_switch(DWORD state)
 {
 	switch (state)
@@ -457,7 +464,7 @@ static DWORD port_passed_switch(DWORD state)
 	}
 }
 
-static int port_passed_reads_fog(D3DPIXELSHADERDEF const *program);
+enum { PASSED_LINE_PRIMITIVE = 3 };
 
 /* Decides whether a render state applies to this draw once the caller
    has checked its switch. Line width counts for lines, point settings
@@ -468,15 +475,14 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 {
 	unsigned stage;
 	if (state == D3DRS_LINEWIDTH)
-		return primitive == D3DPT_LINELIST || primitive == D3DPT_LINESTRIP || (DWORD)primitive == 3;
+		return primitive == D3DPT_LINELIST || primitive == D3DPT_LINESTRIP || (DWORD)primitive == PASSED_LINE_PRIMITIVE;
 	if (state == D3DRS_POINTSPRITEENABLE || state == D3DRS_POINTSCALEENABLE)
 		return primitive == D3DPT_POINTLIST;
-	/* Factors 0x8001 through 0x8004 use the constant blend color or its alpha. */
 	if (state == D3DRS_BLENDCOLOR)
-		return (D3D__RenderState[D3DRS_SRCBLEND] >= 0x8001 && D3D__RenderState[D3DRS_SRCBLEND] <= 0x8004) ||
-			(D3D__RenderState[D3DRS_DESTBLEND] >= 0x8001 && D3D__RenderState[D3DRS_DESTBLEND] <= 0x8004);
+		return port_passed_constant_factor(D3D__RenderState[D3DRS_SRCBLEND]) ||
+			port_passed_constant_factor(D3D__RenderState[D3DRS_DESTBLEND]);
 	if (state == D3DRS_FOGCOLOR)
-		return port_graphics.has_pixel_shader_program && port_passed_reads_fog(&port_graphics.pixel_shader_program);
+		return port_graphics.has_pixel_shader_program && port_pixel_reads_fog(&port_graphics.pixel_shader_program);
 	if (state != D3DRS_SHADOWFUNC)
 		return 1;
 	if (port_graphics.has_pixel_shader_program)
@@ -484,7 +490,7 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 		{
 			struct D3DBaseTexture const *texture = port_graphics.textures[stage];
 			DWORD format = texture ? (texture->Format >> 8) & 0xff : 0;
-			if ((format == 0x2a || format == 0x2e) &&
+			if ((format == PORT_DEPTH_FORMAT || format == PORT_SHADOW_FORMAT) &&
 				((port_graphics.pixel_shader_program.PSTextureModes >> (5 * stage)) & 31))
 				return 1;
 		}
@@ -503,31 +509,10 @@ static int port_passed_stage_reads(unsigned stage, unsigned state, DWORD mode)
 		state == D3DTSS_BUMPENVMAT10)
 		return mode == 6;
 	if (state == D3DTSS_BORDERCOLOR)
-		return D3D__TextureState[stage][D3DTSS_ADDRESSU] == 4 || D3D__TextureState[stage][D3DTSS_ADDRESSV] == 4 ||
-			(mode == 2 && D3D__TextureState[stage][D3DTSS_ADDRESSW] == 4);
+		return D3D__TextureState[stage][D3DTSS_ADDRESSU] == D3DTADDRESS_BORDER ||
+			D3D__TextureState[stage][D3DTSS_ADDRESSV] == D3DTADDRESS_BORDER ||
+			(mode == 2 && D3D__TextureState[stage][D3DTSS_ADDRESSW] == D3DTADDRESS_BORDER);
 	return 1;
-}
-
-/* whether a stage's texture mode reads a texel (graphics_pixel.c's modes) */
-static int port_passed_mode_reads(DWORD mode)
-{
-	return (mode >= 1 && mode <= 3) || mode == 6 || mode == 9 || mode == 11 || mode == 12;
-}
-
-/* whether a pixel program reads the fog register (3), in a stage it runs
-   or in its final sum, as graphics_pixel.c looks for it */
-static int port_passed_reads_fog(D3DPIXELSHADERDEF const *program)
-{
-	DWORD count = program->PSCombinerCount & 0xff, i, shift;
-	for (i = 0; i < count && i < 8; i++)
-		for (shift = 0; shift < 32; shift += 8)
-			if (((program->PSRGBInputs[i] >> shift) & 15) == 3 || ((program->PSAlphaInputs[i] >> shift) & 15) == 3)
-				return 1;
-	for (shift = 0; shift < 32; shift += 8)
-		if (((program->PSFinalCombinerInputsABCD >> shift) & 15) == 3 ||
-			(shift && ((program->PSFinalCombinerInputsEFG >> shift) & 15) == 3))
-			return 1;
-	return 0;
 }
 
 /* the kinds of draw that the list counts by themselves */
@@ -538,7 +523,7 @@ static void port_passed_draw_kinds(void)
 	   description of such vertex programs has it. A game that meant fog
 	   there gets none, so the draws that read it then are counted */
 	if (port_graphics.has_pixel_shader_program && D3D__RenderState[D3DRS_FOGENABLE] &&
-		port_passed_reads_fog(&port_graphics.pixel_shader_program))
+		port_pixel_reads_fog(&port_graphics.pixel_shader_program))
 	{
 		port_passed.draws_fog++;
 		if (port_pixel_counts.fog_unwritten != port_passed.fog_unwritten_seen)
@@ -548,7 +533,7 @@ static void port_passed_draw_kinds(void)
 	/* The slope contributes to the offset on z only. The game's pass
 	   with an offset on w sets the slope to zero. Ignore the sign bit
 	   so both floating-point zeros count as zero. */
-	if (D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] && D3D__RenderState[D3DRS_ZENABLE] == 2 &&
+	if (D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] && D3D__RenderState[D3DRS_ZENABLE] == D3DZB_USEW &&
 		(D3D__RenderState[D3DRS_POLYGONOFFSETZSLOPESCALE] & 0x7fffffffu))
 		port_passed.draws_slope_on_w++;
 	if (!port_graphics.has_pixel_shader_program)
@@ -593,7 +578,7 @@ static void port_passed_draw_stage(unsigned stage)
 	struct D3DBaseTexture const *texture = port_graphics.textures[stage];
 	DWORD const mode = (port_graphics.pixel_shader_program.PSTextureModes >> (5 * stage)) & 31;
 	unsigned state;
-	if (!texture || !port_passed_mode_reads(mode))
+	if (!texture || !port_pixel_mode_reads(mode))
 		return;
 	if (D3D__TextureState[stage][D3DTSS_COLORSIGN] >> 28)
 		port_passed.sign_draws[(texture->Format >> 8) & 0xff]++;
@@ -655,16 +640,28 @@ void port_passed_other(int what)
 		port_passed.constant_modes++;
 }
 
+/* Look up a test counter row, or return NULL before setup or outside the tables. */
+static struct port_passed_row const *port_passed_find_row(int stage, DWORD state)
+{
+	if (!port_passed.ready)
+		return NULL;
+	if (stage < 0)
+		return state < PORT_RENDER_STATE_COUNT ? &port_passed.render[state] : NULL;
+	if (stage >= (int)PORT_TEXTURE_STAGES || state >= PASSED_STAGE_STATES)
+		return NULL;
+	return &port_passed.stage[stage][state];
+}
+
 /* for the tests: the sets of a render state (stage below 0) or a stage
    state by kind, and the draws under a value of the last two kinds */
 void port_passed_counts_of(int stage, DWORD state, unsigned long counts[5])
 {
-	struct port_passed_row const *row;
-	memset(counts, 0, 5 * sizeof counts[0]);
-	if (!port_passed.ready || state >= (stage < 0 ? (DWORD)PORT_RENDER_STATE_COUNT : (DWORD)PASSED_STAGE_STATES) ||
-		stage >= (int)PORT_TEXTURE_STAGES)
+	struct port_passed_row const *row = port_passed_find_row(stage, state);
+	if (!row)
+	{
+		memset(counts, 0, 5 * sizeof counts[0]);
 		return;
-	row = stage < 0 ? &port_passed.render[state] : &port_passed.stage[stage][state];
+	}
 	memcpy(counts, row->sets_by, sizeof row->sets_by);
 	counts[4] = row->draws;
 }
@@ -672,10 +669,8 @@ void port_passed_counts_of(int stage, DWORD state, unsigned long counts[5])
 /* for the tests: the draws that read a state before its first set */
 unsigned long port_passed_unset_of(int stage, DWORD state)
 {
-	if (!port_passed.ready || state >= (stage < 0 ? (DWORD)PORT_RENDER_STATE_COUNT : (DWORD)PASSED_STAGE_STATES) ||
-		stage >= (int)PORT_TEXTURE_STAGES)
-		return 0;
-	return stage < 0 ? port_passed.render[state].unset_draws : port_passed.stage[stage][state].unset_draws;
+	struct port_passed_row const *row = port_passed_find_row(stage, state);
+	return row ? row->unset_draws : 0;
 }
 
 /* for the tests: draws, clears, draws with no pixel
@@ -855,6 +850,7 @@ static void port_passed_undrawn_write(FILE *file)
 	fprintf(file, "passed over\tprimitives not drawn (no target the device works on, nothing to draw); stream draws not "
 		"drawn (an attribute type not read)\t%lu; %lu\n", port_target_counts.undrawn, undrawn);
 	fprintf(file, "passed over\tvertex program operations not known\t%lu\n", faults);
+	/* The texture counters below count stages. A single draw can contribute several times. */
 	fprintf(file, "passed over\tdraws with a texture of a format not read, with a stage in a texture mode not run"
 		"\t%lu, %lu\n", port_pixel_counts.formats_unknown, port_pixel_counts.texture_modes_unknown);
 	for (i = 0; i < 256; i++)

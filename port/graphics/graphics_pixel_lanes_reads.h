@@ -1,23 +1,26 @@
 /* port/graphics/graphics_pixel_lanes_reads.h: fetch and filter texels for a
-   span of pixels. Each lane can read a different texture level. The texels
-   come from compressed blocks, cached levels, swizzled memory or rows.
-   Filtering runs across a row, between rows and between levels.
-   graphics_pixel_lanes.h includes this file once per vector form. */
+   span of pixels. Each lane can read a different texture level.
+   graphics_pixel_lanes.h includes this file once per vector form.
+
+   Start with PORT_W(sample_of) near the end. It chooses the levels
+   and filters for each lane and blends between levels. PORT_W(level)
+   samples one level per lane. It filters across rows, between rows
+   and, for a volume, between slices.
+
+   The eight-lane helpers at the top read compressed blocks, cached
+   levels, swizzled memory and rows of texels. */
 
 #if PORT_WIDE_LANES == 8
-/* Ensure the tile holds the compressed blocks needed by eight pixels
-   of one level. SPAN gives two block columns and two block rows per
-   lane, before wrapping. Move the window as needed, keeping valid bits
-   where the old and new windows overlap on the same level. Check the
-   remaining blocks against their stored bytes and decode any that differ.
-   Return 0 if the span is too wide or too tall for the window. */
-__attribute__((noinline)) static int PORT_W(tile_have)(struct port_wide_tile *p,
-	struct port_plan_level const *l, int kind, __m256i const span[4])
+struct PORT_W(block_bounds)
 {
-	DWORD across = l->wrap_u >> 2, down = l->wrap_v >> 2, block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	int left, right, top, bottom;
+};
+
+/* Find the rectangle of blocks touched by either column and either row of each lane. */
+PORT_W_INLINE struct PORT_W(block_bounds) PORT_W(find_blocks)(__m256i const span[4])
+{
 	int __attribute__((aligned(16))) bounds[4];
-	int left, right, top, bottom, row, k;
-	__m256i one = PORT_M(set1_epi32)(1), columns = PORT_M(set1_epi32)(PORT_WIDE_TILE_COLUMNS - 1), bits, all, x[2], y[2];
+	__m256i one = PORT_M(set1_epi32)(1), all, x[2], y[2];
 	/* the least and the largest column and row, the largest as the least of
 	   the numbers turned over (~n) */
 	all = PORT_M(cmpeq_epi32)(one, one);
@@ -30,13 +33,15 @@ __attribute__((noinline)) static int PORT_W(tile_have)(struct port_wide_tile *p,
 	x[0] = PORT_M(min_epi32)(PORT_M(unpacklo_epi64)(x[0], y[0]), PORT_M(unpackhi_epi64)(x[0], y[0]));
 	x[0] = PORT_M(min_epi32)(x[0], PORT_M(permute2x128_si256)(x[0], x[0], 1));
 	_mm_store_si128((__m128i *)(void *)bounds, PORT_M(castsi256_si128)(x[0]));
-	left = bounds[0];
-	right = ~bounds[1];
-	top = bounds[2];
-	bottom = ~bounds[3];
-	/* (block coordinates are texel coordinates divided by four, so these differences fit) */
-	if (right - left >= PORT_WIDE_TILE_COLUMNS || bottom - top >= PORT_WIDE_TILE_ROWS)
-		return 0;
+	return (struct PORT_W(block_bounds)){ bounds[0], ~bounds[1], bounds[2], ~bounds[3] };
+}
+
+/* Centre the window on a new level or move just the axes that no longer fit.
+   Only blocks in the overlap on the same level remain valid. */
+PORT_W_INLINE void PORT_W(shift_read_area)(struct port_wide_tile *p, struct port_plan_level const *l,
+	struct PORT_W(block_bounds) box)
+{
+	int left = box.left, right = box.right, top = box.top, bottom = box.bottom, k;
 	if (p->level != l)
 	{
 		p->level = l;
@@ -71,16 +76,27 @@ __attribute__((noinline)) static int PORT_W(tile_have)(struct port_wide_tile *p,
 			p->top = to;
 		}
 	}
+}
+
+/* Check the missing blocks in each requested row and decode any whose bytes or format changed. */
+PORT_W_INLINE void PORT_W(fill_blocks)(struct port_wide_tile *p, struct port_plan_level const *l,
+	int kind, __m256i const span[4], struct PORT_W(block_bounds) box)
+{
+	DWORD across = l->wrap_u >> 2, down = l->wrap_v >> 2, block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
+	__m256i columns = PORT_M(set1_epi32)(PORT_WIDE_TILE_COLUMNS - 1), bits;
+	int row;
 #ifdef PORT_WIDE_HALVES
+	__m256i x[2];
 	x[0] = PORT_M(and_si256)(span[0], columns);
 	x[1] = PORT_M(and_si256)(span[1], columns);
 	bits = port_halves_bothi(_mm_or_si128(port_halves_bit(port_halves_lowi(x[0])), port_halves_bit(port_halves_lowi(x[1]))),
 		_mm_or_si128(port_halves_bit(port_halves_highi(x[0])), port_halves_bit(port_halves_highi(x[1]))));
 #else
+	__m256i one = PORT_M(set1_epi32)(1);
 	bits = PORT_M(or_si256)(PORT_M(sllv_epi32)(one, PORT_M(and_si256)(span[0], columns)),
 		PORT_M(sllv_epi32)(one, PORT_M(and_si256)(span[1], columns)));
 #endif
-	for (row = top; row <= bottom; row++)
+	for (row = box.top; row <= box.bottom; row++)
 	{
 		__m256i at = PORT_M(set1_epi32)(row);
 		__m256i here = PORT_M(and_si256)(bits, PORT_M(or_si256)(PORT_M(cmpeq_epi32)(span[2], at), PORT_M(cmpeq_epi32)(span[3], at)));
@@ -101,6 +117,23 @@ __attribute__((noinline)) static int PORT_W(tile_have)(struct port_wide_tile *p,
 		}
 		p->valid[place] |= need;
 	}
+}
+
+/* Ensure the tile holds the compressed blocks needed by eight pixels
+   of one level. SPAN gives two block columns and two block rows per
+   lane, before wrapping. Move the window as needed, keeping valid bits
+   where the old and new windows overlap on the same level. Check the
+   remaining blocks against their stored bytes and decode any that differ.
+   Return 0 if the span is too wide or too tall for the window. */
+__attribute__((noinline)) static int PORT_W(tile_have)(struct port_wide_tile *p,
+	struct port_plan_level const *l, int kind, __m256i const span[4])
+{
+	struct PORT_W(block_bounds) box = PORT_W(find_blocks)(span);
+	/* Block coordinates are texel coordinates divided by four, so these differences fit. */
+	if (box.right - box.left >= PORT_WIDE_TILE_COLUMNS || box.bottom - box.top >= PORT_WIDE_TILE_ROWS)
+		return 0;
+	PORT_W(shift_read_area)(p, l, box);
+	PORT_W(fill_blocks)(p, l, kind, span, box);
 	return 1;
 }
 
@@ -115,6 +148,26 @@ static inline __attribute__((always_inline)) __m128i PORT_W(row_picks)(__m128i a
 }
 #endif
 
+/* Load the two adjacent texels at each offset and group them by corner.
+   Keep both rows of offsets in memory so the compiler loads each offset
+   directly instead of extracting it from a vector in two steps. */
+PORT_W_INLINE void PORT_W(load_pairs)(uint32_t const *texels, int (*offsets)[2][8], __m256 words[4])
+{
+	int row;
+	__asm__ volatile("" : "+m"(*offsets));
+	for (row = 0; row < 2; row++)
+	{
+		int const *f = (*offsets)[row];
+#define PORT_WIDE_PAIRS(a, b) _mm_shuffle_ps(_mm_loadu_ps((float const *)(void const *)(texels + f[a])), \
+	_mm_loadu_ps((float const *)(void const *)(texels + f[b] - 2)), _MM_SHUFFLE(3, 2, 1, 0))
+		__m256 first = PORT_M(insertf128_ps)(PORT_M(castps128_ps256)(PORT_WIDE_PAIRS(0, 1)), PORT_WIDE_PAIRS(4, 5), 1);
+		__m256 second = PORT_M(insertf128_ps)(PORT_M(castps128_ps256)(PORT_WIDE_PAIRS(2, 3)), PORT_WIDE_PAIRS(6, 7), 1);
+#undef PORT_WIDE_PAIRS
+		words[2 * row] = PORT_M(shuffle_ps)(first, second, 0x88);
+		words[2 * row + 1] = PORT_M(shuffle_ps)(first, second, 0xdd);
+	}
+}
+
 /* the texels eight pixels of one level weigh, a corner a vector (WORDS: x0
    y0, x1 y0, x0 y1, x1 y1): X0 and X1 their columns, Y0 and Y1 their rows,
    counted on past the level's side where it wraps. A column and the next
@@ -125,19 +178,19 @@ static inline __attribute__((always_inline)) __m128i PORT_W(row_picks)(__m128i a
 static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct port_plan_level const *l,
 	int kind, struct port_wide_tile *p, __m256i x0, __m256i x1, __m256i y0, __m256i y1, __m256 words[4])
 {
-	__m256i span[4], valid, away, column, one = PORT_M(set1_epi32)(1), columns = PORT_M(set1_epi32)(PORT_WIDE_TILE_COLUMNS - 1);
+	__m256i span[4], valid, away, row_offsets, one = PORT_M(set1_epi32)(1);
+	__m256i column, row_mask, row_length, columns = PORT_M(set1_epi32)(PORT_WIDE_TILE_COLUMNS - 1);
 	int __attribute__((aligned(32))) from[2][8];
 	uint32_t const *texels = p->texels[0];
-	int row;
 	span[0] = PORT_M(srai_epi32)(x0, 2);
 	span[1] = PORT_M(srai_epi32)(x1, 2);
 	span[2] = PORT_M(srai_epi32)(y0, 2);
 	span[3] = PORT_M(srai_epi32)(y1, 2);
 	away = PORT_M(set1_epi32)(p->left);
 	away = PORT_M(andnot_si256)(columns, PORT_M(or_si256)(PORT_M(sub_epi32)(span[0], away), PORT_M(sub_epi32)(span[1], away)));
-	column = PORT_M(set1_epi32)(p->top);
-	column = PORT_M(or_si256)(PORT_M(sub_epi32)(span[2], column), PORT_M(sub_epi32)(span[3], column));
-	away = PORT_M(or_si256)(away, PORT_M(andnot_si256)(PORT_M(set1_epi32)(PORT_WIDE_TILE_ROWS - 1), column));
+	row_offsets = PORT_M(set1_epi32)(p->top);
+	row_offsets = PORT_M(or_si256)(PORT_M(sub_epi32)(span[2], row_offsets), PORT_M(sub_epi32)(span[3], row_offsets));
+	away = PORT_M(or_si256)(away, PORT_M(andnot_si256)(PORT_M(set1_epi32)(PORT_WIDE_TILE_ROWS - 1), row_offsets));
 	/* the bits of each pixel's blocks: its two rows' words, at its two
 	   columns (the permute reads its row's two low bits) */
 #ifdef PORT_WIDE_HALVES
@@ -147,6 +200,7 @@ static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct po
 		__m128i const held = _mm_load_si128((__m128i const *)(void const *)p->valid);
 		__m128i const both[2] = { port_halves_lowi(columns), port_halves_highi(columns) };
 		__m128i lost[2];
+		int row;
 		for (row = 0; row < 2; row++)
 		{
 			__m128i const bits = _mm_or_si128(port_halves_bit(_mm_and_si128(((__m128i const *)&span[0])[row], both[row])),
@@ -172,33 +226,22 @@ static inline __attribute__((always_inline)) int PORT_W(blocks_beside)(struct po
 #undef PORT_WIDE_HELD
 	(void)one;
 	column = PORT_M(and_si256)(x0, PORT_M(set1_epi32)(4 * PORT_WIDE_TILE_COLUMNS - 1));
-	away = PORT_M(set1_epi32)(4 * PORT_WIDE_TILE_ROWS - 1);
-	valid = PORT_M(set1_epi32)(PORT_WIDE_TILE_ROW);
-	/* Find each pair's first texel. Here AWAY masks the tile row
-	   and VALID holds the row length in texels. */
+	row_mask = PORT_M(set1_epi32)(4 * PORT_WIDE_TILE_ROWS - 1);
+	row_length = PORT_M(set1_epi32)(PORT_WIDE_TILE_ROW);
+	/* Find each pair's first texel from its column and its row
+	   within the tile. */
 	PORT_M(store_si256)((__m256i *)(void *)from[0],
-		PORT_M(add_epi32)(PORT_M(mullo_epi16)(PORT_M(and_si256)(y0, away), valid), column));
+		PORT_M(add_epi32)(PORT_M(mullo_epi16)(PORT_M(and_si256)(y0, row_mask), row_length), column));
 	PORT_M(store_si256)((__m256i *)(void *)from[1],
-		PORT_M(add_epi32)(PORT_M(mullo_epi16)(PORT_M(and_si256)(y1, away), valid), column));
-	/* (the compiler would take the places out of the vectors again, two
-	   steps each, where a load is one) */
-	__asm__ volatile("" : "+m"(from));
-	for (row = 0; row < 2; row++)
-	{
-		int const *f = from[row];
-#define PORT_WIDE_PAIRS(a, b) _mm_shuffle_ps(_mm_loadu_ps((float const *)(void const *)(texels + f[a])), \
-	_mm_loadu_ps((float const *)(void const *)(texels + f[b] - 2)), _MM_SHUFFLE(3, 2, 1, 0))
-		__m256 first = PORT_M(insertf128_ps)(PORT_M(castps128_ps256)(PORT_WIDE_PAIRS(0, 1)), PORT_WIDE_PAIRS(4, 5), 1);
-		__m256 second = PORT_M(insertf128_ps)(PORT_M(castps128_ps256)(PORT_WIDE_PAIRS(2, 3)), PORT_WIDE_PAIRS(6, 7), 1);
-#undef PORT_WIDE_PAIRS
-		words[2 * row] = PORT_M(shuffle_ps)(first, second, 0x88);
-		words[2 * row + 1] = PORT_M(shuffle_ps)(first, second, 0xdd);
-	}
+		PORT_M(add_epi32)(PORT_M(mullo_epi16)(PORT_M(and_si256)(y1, row_mask), row_length), column));
+	PORT_W(load_pairs)(texels, &from, words);
 	return 1;
 }
 
-/* port_wide_spread of eight coordinates' low bits (four bits at a time by
-   a table of sixteen), and their other bits above */
+/* Form the column or row part of eight swizzled texel addresses.
+   Put the low column bits in even bit positions and the low row bits
+   in odd positions. As in port_wide_spread, a table of 16 entries
+   spreads four bits at a time. Put the remaining bits above them. */
 static inline __attribute__((always_inline)) __m256i PORT_W(spread_places)(__m256i v, __m256i mask,
 	__m128i common, int down)
 {
@@ -263,6 +306,7 @@ static inline __attribute__((always_inline)) void PORT_W(fetch_swizzled)(
 		case PORT_TEXEL_A8Y8:
 			four = _mm_shuffle_epi8(four, _mm_setr_epi8(0, 0, 0, 1, 4, 4, 4, 5, 8, 8, 8, 9, 12, 12, 12, 13));
 			break;
+		case PORT_TEXEL_PAIR: four = _mm_or_si128(four, _mm_slli_epi32(four, 16)); break;
 		default: break;
 		}
 		_mm_store_si128((__m128i *)(void *)t[lane], four);
@@ -278,22 +322,10 @@ static inline __attribute__((always_inline)) void PORT_W(kept_beside)(struct por
 	int __attribute__((aligned(32))) from[2][8];
 	uint32_t const *texels = k->texels;
 	__m256i by = PORT_M(set1_epi32)((int)k->row);
-	int row;
 	/* (a row's number and a row's length fit 16 bits with their signs) */
 	PORT_M(store_si256)((__m256i *)(void *)from[0], PORT_M(add_epi32)(PORT_M(madd_epi16)(y0, by), x0));
 	PORT_M(store_si256)((__m256i *)(void *)from[1], PORT_M(add_epi32)(PORT_M(madd_epi16)(y1, by), x0));
-	__asm__ volatile("" : "+m"(from));
-	for (row = 0; row < 2; row++)
-	{
-		int const *f = from[row];
-#define PORT_WIDE_PAIRS(a, b) _mm_shuffle_ps(_mm_loadu_ps((float const *)(void const *)(texels + f[a])), \
-	_mm_loadu_ps((float const *)(void const *)(texels + f[b] - 2)), _MM_SHUFFLE(3, 2, 1, 0))
-		__m256 first = PORT_M(insertf128_ps)(PORT_M(castps128_ps256)(PORT_WIDE_PAIRS(0, 1)), PORT_WIDE_PAIRS(4, 5), 1);
-		__m256 second = PORT_M(insertf128_ps)(PORT_M(castps128_ps256)(PORT_WIDE_PAIRS(2, 3)), PORT_WIDE_PAIRS(6, 7), 1);
-#undef PORT_WIDE_PAIRS
-		words[2 * row] = PORT_M(shuffle_ps)(first, second, 0x88);
-		words[2 * row + 1] = PORT_M(shuffle_ps)(first, second, 0xdd);
-	}
+	PORT_W(load_pairs)(texels, &from, words);
 }
 
 /* Read a cached level when all lanes share Y0 and share Y1, and their
@@ -323,7 +355,8 @@ static inline __attribute__((always_inline)) int PORT_W(kept_rows)(struct port_k
 	return 1;
 }
 
-/* the texel each of eight pixels reads of it alone */
+/* Return one texel per lane from a cached level at the eight
+   pairs of coordinates X and Y. */
 static inline __attribute__((always_inline)) __m256 PORT_W(kept_one)(struct port_kept_level const *k,
 	__m256i x, __m256i y)
 {
@@ -335,10 +368,10 @@ static inline __attribute__((always_inline)) __m256 PORT_W(kept_one)(struct port
 		(int)t[f[2]], (int)t[f[3]])), _mm_setr_epi32((int)t[f[4]], (int)t[f[5]], (int)t[f[6]], (int)t[f[7]]), 1));
 }
 
-/* eight texels at the places AT (counted in texels) of a swizzled level,
-   as words: 32-bit ones, a palette's or a grey */
+/* eight texels at PLACES (counted in texels) of a swizzled level, as words: 32-bit ones, a palette's or a
+   grey, or, where the caller's level is one of them (PAIRS), pairs */
 static inline __attribute__((always_inline)) __m256 PORT_W(texels_at)(struct port_sampler const *s,
-	int kind, __m256i places)
+	int pairs, __m256i places)
 {
 	int __attribute__((aligned(32))) at[8];
 	BYTE const *bits = s->bits;
@@ -350,7 +383,10 @@ static inline __attribute__((always_inline)) __m256 PORT_W(texels_at)(struct por
 #define PORT_WIDE_WORD_AT(lane) (((uint32_t const *)(void const *)bits)[at[lane]])
 #define PORT_WIDE_INDEX_AT(lane) (s->palette[bits[at[lane]]])
 #define PORT_WIDE_BYTE_AT(lane) (bits[at[lane]])
-	switch (kind)
+#define PORT_WIDE_PAIR_AT(lane) port_wide_word(s, PORT_TEXEL_PAIR, bits + 2 * (size_t)at[lane])
+	if (pairs)
+		return PORT_M(castsi256_ps)(PORT_WIDE_EACH(PORT_WIDE_PAIR_AT));
+	switch (s->kind)
 	{
 	case PORT_TEXEL_P8: words = PORT_WIDE_EACH(PORT_WIDE_INDEX_AT); break;
 	case PORT_TEXEL_Y8:
@@ -364,6 +400,7 @@ static inline __attribute__((always_inline)) __m256 PORT_W(texels_at)(struct por
 #undef PORT_WIDE_WORD_AT
 #undef PORT_WIDE_INDEX_AT
 #undef PORT_WIDE_BYTE_AT
+#undef PORT_WIDE_PAIR_AT
 	return PORT_M(castsi256_ps)(words);
 }
 
@@ -387,12 +424,13 @@ PORT_WIDE_SWIZZLED_EIGHT(ay8, PORT_TEXEL_AY8)
 PORT_WIDE_SWIZZLED_EIGHT(a8, PORT_TEXEL_A8)
 PORT_WIDE_SWIZZLED_EIGHT(a8y8, PORT_TEXEL_A8Y8)
 PORT_WIDE_SWIZZLED_EIGHT(p8, PORT_TEXEL_P8)
+PORT_WIDE_SWIZZLED_EIGHT(pair, PORT_TEXEL_PAIR)
 
 static port_wide_fetch PORT_W(fetch_of)(int read, int kind)
 {
 	if (read != PORT_PLAN_READ_SWIZZLED)
 		return NULL;
-	switch (kind)
+	switch (port_wide_kind(kind))
 	{
 	case PORT_TEXEL_ARGB8888: return PORT_W(swizzled_argb8888);
 	case PORT_TEXEL_XRGB8888: return PORT_W(swizzled_xrgb8888);
@@ -402,6 +440,7 @@ static port_wide_fetch PORT_W(fetch_of)(int read, int kind)
 	case PORT_TEXEL_A8: return PORT_W(swizzled_a8);
 	case PORT_TEXEL_A8Y8: return PORT_W(swizzled_a8y8);
 	case PORT_TEXEL_P8: return PORT_W(swizzled_p8);
+	case PORT_TEXEL_PAIR: return PORT_W(swizzled_pair);
 	default: return NULL;
 	}
 }
@@ -412,10 +451,10 @@ static port_wide_fetch PORT_W(fetch_of)(int read, int kind)
    One load and shuffle per corner gives WORDS in lane order. POINT
    needs only the first corner. Return 0 if the span does not fit. */
 static inline __attribute__((always_inline)) int PORT_W(beside)(struct port_plan_level const *l,
-	__m256i x0, __m256i x1, __m256i y0, __m256i y1, int point, int kind, wide_vec words[4])
+	__m256i x0, __m256i x1, __m256i y0, __m256i y1, int point, int rows_words, wide_vec words[4])
 {
-	__m256i base, away, base1, all = PORT_M(set1_epi32)(kind == 2 ? (int)0xff000000u : 0);
-	int last = l->wide_b[0] - 7, from = ((wide_ivec)x0)[0], to = ((wide_ivec)x0)[7], from1 = 0;
+	__m256i base, away, base1, all = PORT_M(set1_epi32)(rows_words == PORT_ROWS_OPAQUE ? (int)0xff000000u : 0);
+	int last = l->limits_and_wrap_w[0] - 7, from = ((wide_ivec)x0)[0], to = ((wide_ivec)x0)[7], from1 = 0;
 	BYTE const *row = l->s.bits + (DWORD)((wide_ivec)y0)[0] * l->s.pitch, *below = row;
 	if (last < 0)
 		return 0;
@@ -472,35 +511,35 @@ PORT_W_INLINE void PORT_W(in_texels)(struct port_plan_level const *const levels[
 	struct port_plan_level const *l = levels[0];
 	if (same)
 	{
-		spot->at[0] *= port_w_splat(l->wide_a[0]);
-		spot->at[1] *= port_w_splat(l->wide_a[1]);
+		spot->at[0] *= port_w_splat(l->scale_and_wrap[0]);
+		spot->at[1] *= port_w_splat(l->scale_and_wrap[1]);
 		spot->wrap[0] = port_w_splati(l->wrap_u);
 		spot->wrap[1] = port_w_splati(l->wrap_v);
-		spot->last[0] = port_w_splati(l->wide_b[0]);
-		spot->last[1] = port_w_splati(l->wide_b[1]);
+		spot->last[0] = port_w_splati(l->limits_and_wrap_w[0]);
+		spot->last[1] = port_w_splati(l->limits_and_wrap_w[1]);
 		if (volume)
 		{
-			spot->at[2] *= port_w_splat(l->wide_c[0]);
-			spot->last[2] = port_w_splati(l->wide_b[2]);
-			spot->wrap[2] = port_w_splati(l->wide_b[3]);
+			spot->at[2] *= port_w_splat(l->depth_scale[0]);
+			spot->last[2] = port_w_splati(l->limits_and_wrap_w[2]);
+			spot->wrap[2] = port_w_splati(l->limits_and_wrap_w[3]);
 		}
 	}
 	else
 	{
 		wide_vec n[4];
-		PORT_W(turn)(levels, offsetof(struct port_plan_level, wide_a), n);
+		PORT_W(turn)(levels, offsetof(struct port_plan_level, scale_and_wrap), n);
 		spot->at[0] *= n[0];
 		spot->at[1] *= n[1];
 		spot->wrap[0] = (wide_ivec)n[2];
 		spot->wrap[1] = (wide_ivec)n[3];
-		PORT_W(turn)(levels, offsetof(struct port_plan_level, wide_b), n);
+		PORT_W(turn)(levels, offsetof(struct port_plan_level, limits_and_wrap_w), n);
 		spot->last[0] = (wide_ivec)n[0];
 		spot->last[1] = (wide_ivec)n[1];
 		if (volume)
 		{
 			spot->last[2] = (wide_ivec)n[2];
 			spot->wrap[2] = (wide_ivec)n[3];
-			PORT_W(turn)(levels, offsetof(struct port_plan_level, wide_c), n);
+			PORT_W(turn)(levels, offsetof(struct port_plan_level, depth_scale), n);
 			spot->at[2] *= n[0];
 		}
 	}
@@ -583,8 +622,12 @@ PORT_W_INLINE int PORT_W(places_bordered)(struct PORT_W(spots) const *spot, int 
 	return port_w_bits(any);
 }
 
-/* The same for mirrored or non-power-of-two wrapping. Only lanes that reach an edge need the full address calculation
-   (port_wide_edges, whose answer this returns). The others keep their places. */
+/* Find texel positions for mirrored wrapping or a size that is not
+   a power of two. Only lanes that reach an edge need the full address
+   calculation. The others keep their positions. port_wide_edges gives
+   ODD lanes position 0 because they are read separately.
+   Return eight bits per lane, one for each corner that takes the border
+   color. The first four bits cover the first slice. */
 PORT_W_INLINE unsigned long long PORT_W(places_by_lane)(struct port_plan_level const *const levels[],
 	struct PORT_W(spots) const *spot, int volume, int odd, struct port_wide_places *at)
 {
@@ -637,12 +680,22 @@ PORT_W_INLINE void PORT_W(border_in)(wide_vec words[4], wide_ivec const corner_m
 			(port_w_splati((int)border) & corner_mask[part]));
 }
 
-/* Split one word per lane into its four parts. */
-PORT_W_INLINE void PORT_W(parts_of)(wide_ivec word, wide_vec out[4])
+/* Split one word per lane into its four parts. SIGNS marks the signed ones. */
+PORT_W_INLINE void PORT_W(parts_of)(wide_ivec word, int signs, wide_vec out[4])
 {
 	int part;
 	for (part = 0; part < 4; part++)
-		out[part] = PORT_W(part)(PORT_W(byte_of)(word, part));
+		out[part] = PORT_W(part_of)(word, part, signs);
+}
+
+/* The lanes' values from their corners' WORDS: all four weighed, or the first one's when no lane filters. */
+PORT_W_INLINE void PORT_W(values_of)(struct port_plan_texture const *t, wide_vec const words[4],
+	struct PORT_W(spots) const *spot, int weighs_any, int signs, wide_vec out[4])
+{
+	if (weighs_any)
+		PORT_W(weigh)(t, words, spot->past[0], spot->past[1], signs, out);
+	else
+		PORT_W(parts_of)((wide_ivec)words[0], signs, out);
 }
 
 /* Read the lanes of ODD, each by itself. */
@@ -715,23 +768,24 @@ PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_p
 	/* Skip the fetch if every corner we need is border. Blending
 	   identical border colors gives that same color. */
 	if (border_lanes && (nothing | odd) == PORT_W_ALL)
-		PORT_W(parts_of)(port_w_splati((int)border_word), out);
+		PORT_W(parts_of)(port_w_splati((int)border_word), 0, out);
 	else
 	{
 		PORT_W(words_of)(t, levels, same, volume, &at, weighs_any, border, band, stage, texels, words);
 		if (border_lanes)
 			PORT_W(border_in)(words, corner_mask, border_word);
-		if (!weighs_any)
-			PORT_W(parts_of)((wide_ivec)words[0], out);
+		/* (asked once here, not at every part: hardly a texture has signed parts) */
+		if (__builtin_expect(t->signs, 0))
+			PORT_W(values_of)(t, (wide_vec const *)words, &spot, weighs_any, t->signs, out);
 		else
-			PORT_W(weigh)(t, (wide_vec const *)words, spot.past[0], spot.past[1], out);
+			PORT_W(values_of)(t, (wide_vec const *)words, &spot, weighs_any, 0, out);
 		if (volume && weighs_any)
 		{
 			/* Filter the second slice too and blend the two by the depth's weight. */
 			PORT_W(turn_texels)((uint32_t const (*)[4])texels + PORT_WIDE_MOST_LANES, words);
 			if (border_lanes)
 				PORT_W(border_in)(words, corner_mask + 4, border_word);
-			PORT_W(weigh)(t, (wide_vec const *)words, spot.past[0], spot.past[1], next);
+			PORT_W(weigh)(t, (wide_vec const *)words, spot.past[0], spot.past[1], 0, next);
 			for (part = 0; part < 4; part++)
 				if ((t->own >> part) & 1)
 					out[part] = out[part] + (next[part] - out[part]) * spot.past[2];
@@ -745,46 +799,72 @@ PORT_W_INLINE int PORT_W(level)(struct port_plan_texture const *t, struct port_p
 	return odd;
 }
 
+struct PORT_W(level_filter)
+{
+	wide_ivec linear, first;
+	wide_vec rest;
+	int linear_bits;
+};
+
+/* Choose the filter, first level and weight of the next level for each lane.
+   Return 0 when every lane magnifies and the caller can use level 0 directly. */
+PORT_W_INLINE int PORT_W(choose_filter)(struct port_sampler const *s, wide_vec lod, struct PORT_W(level_filter) *f)
+{
+	wide_ivec minified = lod > port_w_splat(0.0f), none = port_w_splati(0), last;
+	int bits = port_w_bits(minified), mag = s->mag_filter == D3DTEXF_LINEAR, min = s->min_filter == D3DTEXF_LINEAR;
+	if (!bits)
+	{
+		f->linear = mag ? port_w_splati(-1) : none;
+		f->linear_bits = mag ? PORT_W_ALL : 0;
+		return 0;
+	}
+	f->linear = (min ? minified : none) | (mag ? ~minified : none);
+	f->linear_bits = (min ? bits : 0) | (mag ? ~bits & PORT_W_ALL : 0);
+	lod = (wide_vec)((wide_ivec)lod & minified);
+	f->first = port_w_whole(lod);
+	last = port_w_splati(s->mip_levels - 1);
+	/* The last level has no successor. */
+	f->rest = s->mip_filter == D3DTEXF_LINEAR ?
+		(wide_vec)((wide_ivec)(lod - port_w_float(f->first)) & (f->first < last)) : port_w_splat(0.0f);
+#if PORT_WIDE_LANES == 8
+	f->first = (wide_ivec)PORT_M(min_epi32)((__m256i)f->first, (__m256i)last);
+#else
+	f->first = (f->first & (f->first < last)) | (last & ~(f->first < last));
+#endif
+	return 1;
+}
+
 /* Select each lane's filter and mip levels from LOD. BASE points to
    level 0 of each lane's texture or cube face. Blend the next level
-   where the mip filter calls for it. Only LIVE lanes count towards
-   the statistics. Return a bit for each lane read separately at either
-   level. A flat read ignores W, so PORT_W(sample) passes V twice. */
+   where the mip filter calls for it. Only LIVE lanes count toward
+   the statistics. Return a bit for each lane whose coordinates fall
+   outside the vector reader's range at either level. Reading all lanes
+   separately because the texture has no vector reader does not itself
+   set these bits. A flat read ignores W, so PORT_W(sample) passes V twice. */
 PORT_W_INLINE int PORT_W(sample_of)(struct port_pixel_state const *state, struct port_plan_texture const *t,
 	struct port_sampler const *s, struct port_plan_level const *const base[], wide_vec u, wide_vec v, wide_vec w,
 	wide_vec lod, int live, unsigned band, DWORD stage, wide_vec out[4], int volume)
 {
-	wide_ivec minified = lod > port_w_splat(0.0f), all = port_w_splati(-1), first, last, linear;
-	int bits = port_w_bits(minified), mag = s->mag_filter == D3DTEXF_LINEAR;
-	int min = s->min_filter == D3DTEXF_LINEAR, linear_bits, weighed, part, lane, odd;
+	struct PORT_W(level_filter) filter;
+	int weighed, part, lane, odd;
 	struct port_plan_level const *levels[PORT_WIDE_LANES];
 	int __attribute__((aligned(32))) at[PORT_WIDE_LANES];
-	wide_vec rest;
-	if (!bits)
-		return PORT_W(level)(t, base, u, v, w, mag ? all : all ^ all, mag ? PORT_W_ALL : 0, band, stage, out, volume);
-	linear = (min ? minified : all ^ all) | (mag ? ~minified : all ^ all);
-	linear_bits = (min ? bits : 0) | (mag ? ~bits & PORT_W_ALL : 0);
-	lod = (wide_vec)((wide_ivec)lod & minified);
-	first = port_w_whole(lod);
-	rest = lod - port_w_float(first);
-	last = port_w_splati(s->mip_levels - 1);
-	/* past the last level, the last; no second level from the last one */
-	rest = s->mip_filter == D3DTEXF_LINEAR ? (wide_vec)((wide_ivec)rest & (first < last)) : port_w_splat(0.0f);
-	first = (first & (first < last)) | (last & ~(first < last));
-	*(wide_ivec *)at = first;
+	if (!PORT_W(choose_filter)(s, lod, &filter))
+		return PORT_W(level)(t, base, u, v, w, filter.linear, filter.linear_bits, band, stage, out, volume);
+	*(wide_ivec *)at = filter.first;
 	for (lane = 0; lane < PORT_WIDE_LANES; lane++)
 		levels[lane] = base[lane] + at[lane];
-	odd = PORT_W(level)(t, levels, u, v, w, linear, linear_bits, band, stage, out, volume);
-	weighed = port_w_bits(rest > port_w_splat(0.0f));
+	odd = PORT_W(level)(t, levels, u, v, w, filter.linear, filter.linear_bits, band, stage, out, volume);
+	weighed = port_w_bits(filter.rest > port_w_splat(0.0f));
 	if (weighed)
 	{
 		wide_vec next[4];
 		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
 			levels[lane] += (weighed >> lane) & 1;
-		odd |= PORT_W(level)(t, levels, u, v, w, linear, linear_bits, band, stage, next, volume);
+		odd |= PORT_W(level)(t, levels, u, v, w, filter.linear, filter.linear_bits, band, stage, next, volume);
 		for (part = 0; part < 4; part++)
 			if ((t->held >> part) & 1)
-				out[part] = out[part] + (next[part] - out[part]) * rest;
+				out[part] = out[part] + (next[part] - out[part]) * filter.rest;
 		state->counts->mip_weighed += (unsigned long)__builtin_popcount((unsigned)(weighed & live));
 	}
 	return odd;

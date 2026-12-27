@@ -36,7 +36,7 @@ sys.path.insert(0, str(ROOT / "port" / "window"))
 from demo_cards import CARD_SETTING, device_taken, graphics_devices, graphics_said, print_cards  # noqa: E402
 from demo_drives import (
     KEPT_DRIVES, drives_said, drives_shown, drives_summary, drives_text, games_on, hold_drives, processes_text)  # noqa: E402
-from demo_library import SILENT_DRIVERS, WINDOW_LIBRARY_ADVICE, library_said, window_library  # noqa: E402
+from demo_library import SILENT_DRIVERS, WINDOW_LIBRARY_ADVICE, library_said, opengl_note, window_library  # noqa: E402
 from demo_log import print_frames  # noqa: E402
 from demo_run import (
     NO_WINDOW_STATUS, WINDOWS_DESKTOP_OPTION, WINDOWS_RUN_OPTION, WINDOW_STATE_FILE, WINDOW_STATE_SETTING,
@@ -621,6 +621,9 @@ def build_and_run(args):
     if windows_seconds is not None:
         print("  what runs: " + programs_said(windows_seconds, linux_seconds))
     print("  the window library: " + library_said(library, library_why))
+    without_opengl = opengl_note(env) if linux_runs else None
+    if without_opengl:
+        print("  note: " + without_opengl)
     print("  the window's state: written by the game at its first frame to %s; demo.py prints it at once, and ends the "
           "run there if the window could not open" % state)
     print("  the console's drives: " + drives_said(args, drives, before))

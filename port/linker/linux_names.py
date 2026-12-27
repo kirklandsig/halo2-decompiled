@@ -25,15 +25,24 @@ import shutil
 
 from .common import ROOT, from_root, plural, run, say, stem_of, write_table
 from .compiler_errors import ERROR_RE, first_error
-from .names import MS_DATA_QUAL_RE, demangle_all, linux_key, name_parts, other_variant, strip_params
-from .objects import STRONG_TYPES, UNDEF_TYPES, read_symbols
+from .link_copies import assemble_command
+from .names import MS_DATA_RE, decorated_c_name, demangle_all, linux_key, name_parts, other_variant, strip_params
+from .objects import STACK_NOTE, STRONG_TYPES, UNDEF_TYPES, read_symbols
 from .runtime_calls import GAME_RUNTIME_PREFIX
 
 LINUX_NAMES_ARITY = 24      # the most parameters a checked declaration may have
 
-C_MS_NAME_RE = re.compile(r"^([_@])([A-Za-z_]\w*)@(\d+)$")
 CC_NAMES = {1: "__cdecl", 2: "__stdcall", 3: "__fastcall", 4: "a member call", 5: "data"}
+CC_NUMBER = {name: number for number, name in CC_NAMES.items()}
 MS_TABLE_RE = re.compile(r"^\?\?_7([A-Za-z_]\w*)@@6B@$")     # a plain class's table of virtual functions
+
+
+def abi_parameters(count, implicit_sizes=()):
+    """Build template parameters, argument types and their total size, including any implicit arguments."""
+    types = ["A%d" % i for i in range(count)]
+    params = "".join(", class " + name for name in types)
+    sizes = list(implicit_sizes) + ["slot<%s>::size" % name for name in types]
+    return params, ", ".join(types), " + ".join(sizes) or "0"
 
 
 def abi_check_templates():
@@ -47,9 +56,7 @@ def abi_check_templates():
            "template <class T> struct of { enum { port_cc = 0, port_bytes = -1, port_aggregate = 0 }; };"]
     # a member with no convention of its own (4: the link's member call), its bytes with the object's
     for n in range(LINUX_NAMES_ARITY + 1):
-        ps = "".join(", class A%d" % i for i in range(n))
-        args = ", ".join("A%d" % i for i in range(n))
-        size = " + ".join(["4"] + ["slot<A%d>::size" % i for i in range(n)])
+        ps, args, size = abi_parameters(n, ("4",))  # The object pointer occupies four bytes.
         for const in ("", " const"):
             out.append("template <class R, class C%s> struct of<R (C::*)(%s)%s> { enum { port_cc = 4, "
                        "port_bytes = %s, port_aggregate = __is_class(R) || __is_union(R) }; };" % (
@@ -59,9 +66,7 @@ def abi_check_templates():
     for num, attr in ((1, " __attribute__((cdecl))"), (2, " __attribute__((stdcall))"),
                       (3, " __attribute__((fastcall))")):
         for n in range(LINUX_NAMES_ARITY + 1):
-            ps = "".join(", class A%d" % i for i in range(n))
-            args = ", ".join("A%d" % i for i in range(n))
-            size = " + ".join("slot<A%d>::size" % i for i in range(n)) or "0"
+            ps, args, size = abi_parameters(n)
             out.append("template <class R%s> struct of<R%s (%s)> { enum { port_cc = %d, port_bytes = %s, "
                        "port_aggregate = __is_class(R) || __is_union(R) }; };" % (ps, attr, args, num, size))
     out.append("}")
@@ -182,9 +187,10 @@ class Bridge:
                 if kind not in STRONG_TYPES:
                     continue
                 self.size.setdefault(name, size)
-                m = C_MS_NAME_RE.match(name)
-                if m and kind == "T":
-                    self.c_forms[m.group(2)].append((name, 2 if m.group(1) == "_" else 3, int(m.group(3))))
+                decorated = decorated_c_name(name)
+                if decorated and kind == "T":
+                    identifier, convention, count = decorated
+                    self.c_forms[identifier].append((name, CC_NUMBER[convention], int(count)))
                 elif name.startswith("?"):
                     (self.port_functions if kind == "T" else self.port_data).append(name)
         lacked = sorted(n for n in self.game_refs if n not in self.defined)
@@ -246,7 +252,7 @@ class Bridge:
             elif not convention:
                 self.refuse(c, "no calling convention in the Microsoft name")
             else:
-                c.convention = {"cdecl": 1, "stdcall": 2, "fastcall": 3}[convention.group(1)]
+                c.convention = CC_NUMBER[convention.group(0)]
                 to_check.append(c)
         self.jumps += variants + members
         return to_check
@@ -460,8 +466,11 @@ class Bridge:
     def find_data_back(self):
         """A global of the game's that the port's code names by its Microsoft name takes the game's plain one, where exactly one
         game object defines it, unless the Microsoft name's type is a number of another size."""
-        wanted = dict((name, MS_DATA_QUAL_RE.match(name).group(1)) for name in self.port_lacks
-                      if MS_DATA_QUAL_RE.match(name) and "@" not in MS_DATA_QUAL_RE.match(name).group(1))
+        wanted = {}
+        for name in self.port_lacks:
+            match = MS_DATA_RE.match(name)
+            if match and "@" not in match.group(1):
+                wanted[name] = match.group(1)
         if not wanted:
             return
         defined = collections.defaultdict(list)
@@ -503,15 +512,14 @@ class Bridge:
         for name, to in self.jumps:
             lines += ['\t.globl\t"%s"' % name, '\t.type\t"%s", @function' % name, "\t.p2align\t2",
                       '"%s":' % name, '\tjmp\t"%s"' % to, '\t.size\t"%s", .-"%s"' % (name, name)]
-        return "\n".join(lines + ['\t.section\t.note.GNU-stack,"",@progbits']) + "\n"
+        return "\n".join(lines) + "\n" + STACK_NOTE
 
     def assemble(self):
         """Assemble the bridge object. On failure, discard the jumps, keep port definitions visible
         and mark successful rows as refused. The data rename map is separate and stays intact."""
         source, made = self.folder / "linux-names.s", self.folder / "linux-names.o"
         source.write_text(self.assembly())
-        command = (["gcc", "-m32"] if self.args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + \
-            ["-c", "-o", from_root(made), from_root(source)]
+        command = assemble_command(self, source)
         p = run(command)
         (self.folder / "linux-names.log").write_text(" ".join(command) + "\n" + p.stderr)
         if p.returncode == 0:

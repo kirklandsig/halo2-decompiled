@@ -16,9 +16,8 @@ struct corner_of { float x, y, w, sets[4][4]; DWORD color; };
 
 static void corner(corner_of const &c)
 {
-	static int const registers[4] = { 8, 10, 11, 12 };
 	for (int i = 0; i < 4; i++)
-		D3DDevice_SetVertexData4f(registers[i], c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
+		D3DDevice_SetVertexData4f(textures_program[i].from, c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
 	D3DDevice_SetVertexDataColor(9, c.color);
 	/* Undo the vertex program's window transform so the corner lands at (c.x, c.y). */
 	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f,
@@ -105,10 +104,8 @@ static DWORD outputs(bool color)
 static void random_program(void)
 {
 	static D3DPIXELSHADERDEF program;
-	unsigned char *bytes = (unsigned char *)&program;
 	DWORD const stages = 1 + next() % 4;
-	for (unsigned i = 0; i < sizeof(program); i++)
-		bytes[i] = 0;
+	memset(&program, 0, sizeof(program));
 	/* All four texture stages read 2D textures, however many combiner stages follow. */
 	for (DWORD stage = 0; stage < 4; stage++)
 		program.PSTextureModes |= 1u << (5 * stage);
@@ -160,14 +157,15 @@ static void random_draw(void)
 	for (int i = 0; i < 4; i++)
 	{
 		corner_of &c = corners[i];
-		c.x = i == 1 || i == 2 ? x1 : x0;
-		c.y = i < 2 ? y0 : y1;
+		bool const right = i == 1 || i == 2, low = i >= 2;
+		c.x = right ? x1 : x0;
+		c.y = low ? y1 : y0;
 		c.w = between(500.0f, 1500.0f);
 		c.color = next();
 		for (int set = 0; set < 4; set++)
 		{
-			c.sets[set][0] = (i == 1 || i == 2 ? 0.4f : 0.0f) + between(0.0f, 0.3f);
-			c.sets[set][1] = (i < 2 ? 0.0f : 0.4f) + between(0.0f, 0.3f);
+			c.sets[set][0] = (right ? 0.4f : 0.0f) + between(0.0f, 0.3f);
+			c.sets[set][1] = (low ? 0.4f : 0.0f) + between(0.0f, 0.3f);
 			c.sets[set][2] = 0.0f;
 			c.sets[set][3] = 1.0f;
 		}
@@ -178,7 +176,6 @@ static void random_draw(void)
 int main()
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
-	D3DVIEWPORT8 viewport = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
@@ -198,7 +195,7 @@ int main()
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
-	D3DDevice_SetViewport(&viewport);
+	set_viewport(0, 0, WIDTH, HEIGHT);
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
 	for (int frame = 0; frame < FRAMES; frame++)

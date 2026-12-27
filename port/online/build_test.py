@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
-"""port/online/build_test.py: build the offline stand-ins
-(online_offline.cpp) and their test (online_offline_test.cpp) as game files
-are built, link them with the host's C library, run the test, and list the
-names the stand-ins define. With --native, build the native networking too
-(NATIVE_GAME_SIDE as game files, and the host side's files; all with
-PORT_ONLINE_NATIVE), and run the
-tests: the offline one checks that every family not yet native still
-answers offline, online_native_test.cpp drives the native families on
-the loopback interface, menu_pad_test.c checks the scripted gamepads, and
-network_cards_test.c that the game goes on while the system takes its time over
-its network cards. The native programs link the runtime's file with
-the fault calls too (RUNTIME_FAULTS: the sound headset's threads ask it
-for their alternate signal stack), and the native test is then run twice
-more, each time with one of the headset's two threads made to run its
-stack out (the test's stand-in for the sound library does it): the run
-must write the runtime's line for a stack overflow on a thread that is not
-the main one, and then end by the fault itself. That is a POSIX host's
-part: a Windows program has the call from the runtime's host layer, whose
-thread start keeps the room for the start-up's crash report.
+"""Build and test the port's offline services and optional native networking.
+Start at main(). It calls this_host() for the local build or
+build_test_windows.windows() for a Windows build.
+
+The default build compiles online_offline.cpp and online_offline_test.cpp
+as game files. It links them with the host's C library, runs the test and
+lists the names the stand-ins define.
+
+With --native, compile NATIVE_GAME_SIDE as game files and build the host
+files too. Both sides use PORT_ONLINE_NATIVE. The offline test checks that
+services without native support still answer offline. online_native_test.cpp
+tests native networking over the loopback interface. menu_pad_test.c checks
+the scripted gamepads. network_cards_test.c checks that the game keeps
+running while the system takes its time listing network cards.
+
+On a POSIX host, the native programs also link RUNTIME_FAULTS. The headset
+threads use it to get alternate signal stacks. The native test runs twice
+more. On each run the stand-in sound library overflows a different headset
+thread's stack. The runtime must report a stack overflow outside the main
+thread. The fault itself must then end the process.
+
+On Windows the runtime's host layer supplies the call. Its thread startup
+code reserves space for the crash report from the program's startup code.
 
 Use port/probe.py's command() to compile the game-side files with the game's
 compiler layer and platform headers. Build objects at -O1 in place of the
@@ -42,7 +46,7 @@ and any native game-side objects. With --native, native-defined.txt lists
 just the native definitions. Exit status 0 means every step and check passes.
 
 With --windows, build_test_windows.py uses clang to build the offline,
-native and Windows-specific tests under <tag>/windows/. Add --wine to run them.
+native, Windows-specific and network card tests under <tag>/windows/. Add --wine to run them.
 
     python3 port/online/build_test.py --windows           # build and link
     python3 port/online/build_test.py --windows --wine    # and run the tests under Wine
@@ -72,12 +76,13 @@ NATIVE_GAME_SIDE = ("online_native.cpp", "online_machines.cpp", "online_sockets.
                     "online_accounts.cpp", "voice_engine.cpp")
 NATIVE_SOURCES = ("online_offline.cpp",) + NATIVE_GAME_SIDE + ("online_offline_test.cpp", "online_native_test.cpp")
 # Both platforms compile the POSIX and Windows files. The other platform's files produce empty objects.
-# The tests use a stand-in for the sound device's voice source. Only the native test needs the last file.
-HOST_SOURCES = ("online_host.c", "online_host_cards.c", "online_host_lag.c", "online_host_trace.c",
-                "online_host_posix.c", "online_host_windows.c",
-                "voice_headset.c", "voice_codec.c", "voice_sound.c", "voice_sound_posix.c", "voice_sound_windows.c",
-                "voice_speakers_test_stand_in.c", "online_native_test_host.c")
-PORT_HOST_SOURCES = HOST_SOURCES[:-1]
+# The tests use a stand-in for the sound device's voice source.
+PORT_HOST_SOURCES = ("online_host.c", "online_host_cards.c", "online_host_lag.c", "online_host_trace.c",
+                     "online_host_posix.c", "online_host_windows.c",
+                     "voice_headset.c", "voice_codec.c", "voice_sound.c", "voice_sound_posix.c", "voice_sound_windows.c",
+                     "voice_speakers_test_stand_in.c")
+NATIVE_TEST_HOST = "online_native_test_host.c"
+HOST_SOURCES = PORT_HOST_SOURCES + (NATIVE_TEST_HOST,)
 # the sound headset's test runs with this library in front of the host's
 SERVER_SOURCE = "online_native_test_server.c"
 SERVER_LIBRARY = "libpulse.so.0"
@@ -101,6 +106,7 @@ OVERFLOW_SETTING = "PORT_TEST_SERVER_OVERFLOW"
 OVERFLOW_KINDS = (("recording", "the microphone's thread"), ("playing", "the earpiece's thread"))
 # the two sound files such a run leaves (it ends before it deletes them)
 OVERFLOW_FILES = ("voice-overflow-spoken.wav", "voice-overflow-played.raw")
+MAX_FAULT_DISTANCE_BYTES = 64 * 1024
 OVERFLOW_LINE_RE = re.compile(
     r"^port runtime: stack overflow on thread \d+ \(not the main thread\): at 0x[0-9a-f]{8}, "
     r"address 0x[0-9a-f]{8}, stack pointer 0x[0-9a-f]{8}; the thread's stack 0x[0-9a-f]{8} to 0x[0-9a-f]{8} "
@@ -182,7 +188,8 @@ class Build:
         return p
 
     def step(self, name, cmd, cwd=None, env=None):
-        """The same, and says how it ended and what it wrote: true when it succeeded."""
+        """Run and log the command. Return True if its exit status is zero.
+        Print the status and up to the last 4,000 characters of the combined output."""
         p = self.quiet(cmd, cwd, env)
         text = (p.stdout + p.stderr).strip()
         print("%s: exit %d" % (name, p.returncode))
@@ -278,7 +285,7 @@ def link_and_run(build, built, env):
     programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
     if build.args.native:
         programs.append(("online_native_test", ["-Wl,--wrap=" + TEST_CLOCK] + port +
-                         [built["online_native_test_host.c"], built["online_native_test.cpp"]]))
+                         [built[NATIVE_TEST_HOST], built["online_native_test.cpp"]]))
     for name, objects in programs:
         exe = os.path.join(build.out, name)
         if not (build.step("link " + name, link + objects + ["-o", exe]) and
@@ -296,8 +303,9 @@ def pad_test(build, host_cc, env):
 
 
 def cards_runs(start):
-    """The runs of network_cards_test.c: whether each passes its checks, and the log tells once of a system that does not
-    answer. START(words, settings) runs it: its exit status and all it wrote."""
+    """Run the network card tests and return True if every run passes and logs the expected number of delays.
+    The default run must report an unresponsive system once. The late and alone runs must report none.
+    START(words, settings) runs the test and returns its exit status and all its output."""
     good = True
     for words, told in CARDS_RUNS:
         code, text = start(words, {"PORT_ONLINE_PORT_BASE": "30000"})
@@ -322,9 +330,9 @@ def cards_test(build, built, host_cc, env):
 
 
 def overflow_runs(build, env):
-    """A stack overflow on each of the sound headset's threads: the runtime's
-    line (the thread has its alternate signal stack), then the fault's own end
-    of the process."""
+    """Test a stack overflow on each headset thread using its alternate signal stack.
+    Return True if each run produces exactly one matching runtime report and ends
+    with SIGSEGV. The reported fault address must be less than 64 KiB below the stack."""
     exe, all_good = os.path.join(build.out, "online_native_test"), True
     for kind, whose in OVERFLOW_KINDS:
         p = build.quiet([exe], cwd=build.out, env=dict(env, **{OVERFLOW_SETTING: kind}))
@@ -332,7 +340,7 @@ def overflow_runs(build, env):
             if os.path.exists(os.path.join(build.out, left)):
                 os.remove(os.path.join(build.out, left))
         lines = OVERFLOW_LINE_RE.findall(p.stderr)
-        good = p.returncode == -signal.SIGSEGV and len(lines) == 1 and int(lines[0][1]) < 0x10000
+        good = p.returncode == -signal.SIGSEGV and len(lines) == 1 and int(lines[0][1]) < MAX_FAULT_DISTANCE_BYTES
         print("a stack overflow on %s: %s (exit %d, %d report line%s%s)" % (
             whose, "reported, then the process ends by the fault" if good else "FAIL", p.returncode,
             len(lines), "" if len(lines) == 1 else "s",
@@ -417,10 +425,10 @@ def options():
                     help="build the native families too (PORT_ONLINE_NATIVE) and run "
                          "online_native_test.cpp as well")
     ap.add_argument("--windows", action="store_true",
-                    help="build the native families and the three tests as Windows programs (clang, "
+                    help="build the native families and the Windows tests (clang, "
                          "the probe's msvc target) and link them with lld-link")
     ap.add_argument("--wine", action="store_true",
-                    help="with --windows: run the three tests under Wine")
+                    help="with --windows: run the Windows tests under Wine")
     ap.add_argument("--windows-library", default="msvcrt", metavar="NAME",
                     help="with --windows: the Windows C library DLL, msvcrt or ucrtbase "
                          "(default: msvcrt)")

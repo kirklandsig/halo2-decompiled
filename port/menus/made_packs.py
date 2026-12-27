@@ -1,11 +1,11 @@
 """Makes map packs for the tests of the game's own map packs, from the player's own files.
 
 A pack with one map is what the game reads (src/multiplayer_map_packages.cpp): a folder with a file `patch.lvl`, which
-says what the map is called and shows its picture, and the map's own file. A pack with several maps is what a player
-told us of real ones: a `patch_v3.lvl` with as many bytes as a `patch.lvl` for each map, and a `patch.lvl` for a map
-that is not there. That such a file holds just those, one behind the other, is a guess (port/docs/map_packs.md, "Map
-packs"). The maps are copies of the player's own multiplayer maps under made-up names, so a match on them can be played;
-the other files are made up as a whole. Nothing of the game's is printed or kept: whoever makes a pack makes it in a
+says what the map is called and shows its picture, and the map's own file. For several maps, write_several puts
+one record per map in `patch_v3.lvl` and names an absent map in `patch.lvl`. The size of a real `patch_v3.lvl`
+suggests that it holds consecutive `patch.lvl` records, but the layout is unconfirmed (port/docs/map_packs.md).
+The maps are copies of the player's own multiplayer maps under made-up names, so a match on them can be played.
+The other files are made up as a whole. Nothing of the game's is printed or kept: whoever makes a pack makes it in a
 folder of its own and deletes that at the end (packs.py)."""
 import binascii
 import os
@@ -17,6 +17,7 @@ PATCH_BYTES, LANGUAGES = 0x2d3fc, 9
 SUM_AT, KIND_AT, PATH_AT, ID_AT = 0x4, 0x8, 0xc, 0x10c
 NAMES_AT, NAME_BYTES, TEXTS_AT, TEXT_BYTES = 0x114, 0x40, 0x354, 0x100
 ORDER_AT, FLAGS_AT, TEAMS_AT, PICTURE_AT = 0xc54, 0xc58, 0xc5c, 0xc6c
+MAX_TEAMS, TEAM_LIMIT_COUNT = 8, 16         # one limit per game type
 NOBODYS_ID = 79999                          # the map that a pack with several maps names in its patch.lvl
 HIDDEN = 1                                  # the flag of a map that the menu hides until the campaign's last level
 PICTURE_ROW, PICTURE_ROWS = 0x370, 207      # 220 points of 4 bytes, and the rows
@@ -59,9 +60,10 @@ def patch(map_id, file_name, name, order, flags=0, colour=0xff3060c0, kind=NEW_M
             data[at + language * room:at + language * room + len(text)] = text
     struct.pack_into("<i", data, ORDER_AT, order)
     data[FLAGS_AT] = flags
-    data[TEAMS_AT:TEAMS_AT + 16] = bytes([8]) * 16
+    data[TEAMS_AT:TEAMS_AT + TEAM_LIMIT_COUNT] = bytes([MAX_TEAMS]) * TEAM_LIMIT_COUNT
     data[PICTURE_AT:] = struct.pack("<I", colour) * (PICTURE_ROW // 4 * PICTURE_ROWS)
-    # the game's sum: a CRC-32 that is not turned round at its end, over the file with 0 in the sum's own place
+    # The game computes CRC-32 over the file with the checksum field set to zero.
+    # Undo the final bit inversion that binascii.crc32 applies.
     total = binascii.crc32(data) ^ 0xffffffff
     struct.pack_into("<I", data, SUM_AT, total if good_sum else total ^ 1)
     return bytes(data)

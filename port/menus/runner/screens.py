@@ -11,6 +11,8 @@ WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0
            ("4", 0x450), ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c),
            ("other", 0x34)]
 SCREEN_ID = 0x70                                        # c_ui_screen::screen_id
+# The group clock and step driver use these screen IDs to follow a game from sign-in through the results.
+MAIN_MENU, TITLE_SCREEN, GAMES_LIST, SESSION_LOBBY, POSTGAME_RESULTS, SIGN_IN = 0x6, 0x9, 0xd, 0xe, 0x10, 0x1e
 # A dialog's own number (c_dialog_screen::dialog_id), the windows it can open in (a controller's reconnect dialog opens
 # in channel 0: controller_reconnect_dialog_update) and the screens that are dialogs
 DIALOG_ID = 0x610
@@ -27,6 +29,7 @@ GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign loading", 0xb: "level
 # Scrolling changes which record each visible item shows. Find the item's datum_index among the pool's
 # used records to get its row in the full list. For buttons, count siblings of the same type.
 WINDOW_FOCUS = 0x2c                                     # past the window's screen
+NO_SCREEN_IN_FRONT = (None, None, None, None)                   # window, screen ID, row, row count (read_focus)
 WIDGET_TYPE, WIDGET_PARENT, WIDGET_CHILD, WIDGET_NEXT = 0x4, 0x10, 0x14, 0x18
 WIDGET_ITEM, WIDGET_BUTTON = 2, 3                       # the types of a list's item and of a button
 WIDGET_DEPTH, WIDGETS_MAX = 16, 256                     # how deep and how long a chain of widgets is followed
@@ -58,15 +61,22 @@ def top_screen(screens):
     return None
 
 
-def state_at(watch, second):
-    """The newest watch row at or before SECOND (None before the first)."""
+def state_at(rows, second):
+    """Return the last row at or before SECOND, or None before the first. Rows start with the time in run order."""
     found = None
-    for row in watch:
+    for row in rows:
         if row[0] <= second:
             found = row
         else:
             break
     return found
+
+
+def focus_on_screen(reading, screen):
+    """Return [row, row count] only if the timestamped focus reading belongs to this screen."""
+    if not reading or screen is None or reading[2] != screen:
+        return None
+    return list(reading[3:5])
 
 
 def row_words(row, rows):

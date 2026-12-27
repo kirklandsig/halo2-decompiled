@@ -68,16 +68,21 @@ static void *end_beside(void *end)
 	return NULL;
 }
 
-/* END called on a thread of its own: at once, or with INSIDE once another thread is inside the driver, for which it
-   waits 20 seconds at the most. 0 when there is no thread to be had */
+/* Starts a thread that calls end. Returns 1 if the thread starts and 0 otherwise.
+   If inside is zero, the thread calls end immediately. Otherwise it waits for the
+   watch to report a thread creating a pipeline or requesting memory.
+   It requests up to 10,000 sleeps of 2 ms each, then calls end even if the watch
+   reports no such thread. */
 int test_end_beside(void (*end)(void), int inside)
 {
 	looks_most = inside ? 10000 : 0;
 	return pthread_create(&beside, NULL, end_beside, (void *)end) == 0;
 }
 
-/* Waits for that thread, then gives how many milliseconds END took, and how many threads were still inside the driver
-   when it came back (-1: none was seen there before END was called, or none was looked for) */
+/* Waits for the thread and puts the duration of end in milliseconds in answers[0].
+   answers[1] gives the watch's count of threads creating pipelines or requesting
+   memory after end returns. It is -1 if the test skips the wait, uses all its
+   retries or cannot reach the watch. */
 void test_end_answers(long answers[2])
 {
 	pthread_join(beside, NULL);

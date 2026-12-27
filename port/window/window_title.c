@@ -44,7 +44,7 @@ static struct
 	unsigned dark_frames;
 	double dark_at;
 	int closing;    /* the close's words are given */
-	char text[128]; /* the title as last set, apart from the close's words */
+	char text[128]; /* the last title the backend accepts, including any closing message */
 } port_window_title;
 
 void port_window_title_ask(void)
@@ -99,13 +99,18 @@ static int port_window_title_closing(void)
 	return words != NULL;
 }
 
-/* The title says that the game loads after PORT_WINDOW_LOADS seconds with no frame, or with
-   black ones that come slowly. It says so until a picture comes soon after the frame before
-   it (PORT_WINDOW_FLOWS). Black frames at the game's own pace are the game's picture.
+/* Show or clear the loading message in the title. Show it after
+   PORT_WINDOW_LOADS seconds without a frame or with a run of black
+   frames below PORT_WINDOW_SLOW frames per second.
+   Black frames at the game's own pace are part of the game's picture.
+   They do not start the message or clear one already shown.
+   Clear it when a nonblack frame follows the previous frame within
+   PORT_WINDOW_FLOWS seconds.
 
-   While a level is played the title never says so, however slowly the PC draws. A level's
-   time runs from its first frames on, though, which a slow PC still makes ready, so the
-   level counts as played from PORT_WINDOW_YOUNG updates on */
+   Also clear the message while a level is in play, however slowly the
+   PC draws. A level's clock starts while a slow PC may still be preparing
+   its first frames. Count the level as in play from PORT_WINDOW_YOUNG
+   updates on. */
 static void port_window_title_loading(int source)
 {
 	const double now = port_window_clock(), since = now - port_window_title.frame_at;
@@ -144,8 +149,8 @@ static void port_window_title_loading(int source)
 
    The system is not asked when the title reads the same already. Its call is the slowest
    part of the events under Wine's own desktop, tens of milliseconds on a busy machine
-   (docs/scripts_and_counts.md, "Where the events' time goes"). A window whose title cannot be
-   set gets no more rates; the backend's note says why */
+   (docs/scripts_and_counts.md, "Where the events' time goes").
+   Stop updating the frame rate if the backend rejects the title. */
 static void port_window_title_give_rate(int source)
 {
 	const unsigned long handed = port_window_title_handed(source);

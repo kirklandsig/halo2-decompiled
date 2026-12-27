@@ -46,12 +46,17 @@ shows where the game was. The whole table is in `frames.tsv` beside the log.
 
 The port is a 32-bit program, so its window needs the 32-bit form of the
 open-source SDL library, version 2 (`libSDL2-2.0.so.0` for 32-bit x86), which many
-64-bit desktops lack.
+64-bit desktops lack. On a Wayland desktop SDL draws by OpenGL, whose 32-bit form is a
+package of its own: `libegl1:i386` on Debian and Ubuntu. Without that the window is the X server's,
+where the mouse can stop turning the view after full screen
+([A player's first hour](desktops.md#a-players-first-hour)).
 
 - **Before the build** `demo.py` looks for it as the system's loader would, reads
   each file's kind, and refuses the run (exit 2) where there is none, with the line
   that installs it on Debian, Ubuntu and Fedora. `HALO2_PORT_WINDOW_LIBRARY`
   names a file of your own.
+- On a Wayland desktop it also looks for OpenGL's 32-bit form. Where there is none it says so,
+  with the line that installs it, and goes on.
 - **While the game runs** the window writes one line to the file named by
   `HALO2_PORT_WINDOW_STATE_FILE` at the game's first frame: `open: ` and the
   opening line, or `none: ` and the reason. `demo.py` reads it, says `the window

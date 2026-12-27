@@ -1,4 +1,7 @@
-"""port/winplay/driver_rules/last_fight.py: escape from under the hall's walkway and fight the last opponent.
+"""Guide the unit out from under the hall's walkway and through the fight with the last opponent.
+
+Start with LastFight.later_walk for movement. It calls climb to escape the walkway and keep_away to move
+on the round floor. Start with fight for the decision to fire.
 
 The driver waits for the guards and jumps from the ledge onto the round floor. The level's scripts count down
 short windows when the opponent can take damage. Between windows it can kill the unit in one or two blows.
@@ -35,6 +38,15 @@ PILLARS = (14.0, 3.6, 7.6, 1.1)
 BLOCK_PAST = 9.0
 BLOCKS = (BLOCK_PAST, 9.0, 10.5, 0.6)
 JUMP_LAST, JUMP_FIRST = 3.0, 13.0       # so many degrees before a block's middle the unit jumps, for it is 0.7 high
+
+# Jump deadlines too far ahead can belong to a previous life after a checkpoint reset.
+JUMP_LIMIT = 200                # exclusive upper bound on ticks left in a jump
+CLIMB_TICKS = 55                # jump out from under the walkway
+LEAP_TICKS = 42                 # jump on the ring
+STUCK_TICKS = 18                # wait this long without moving before trying a jump
+RING_EXPIRES = 90               # discard a reading of the unit's position this many ticks old
+RING_JUMPS = 2                  # failed jumps before reversing direction
+REVERSE_TICKS = 90              # ticks to walk the other way
 
 # The fight on it
 SHOT = 14.0                     # the opponent is fired at from no farther off
@@ -146,7 +158,7 @@ class LastFight(Rule):
         if goal in (GUARDS, DOOR) and self.climb(tick, pos, fw):
             return
         if goal == HALL and on_floor(self, pos) and (
-                0 < self.s.get("leap_until", 0) - tick < 200 or self.keep_away(seconds, tick, reads, pos, fw)):
+                0 < self.s.get("leap_until", 0) - tick < JUMP_LIMIT or self.keep_away(seconds, tick, reads, pos, fw)):
             return
         super().later_walk(seconds, tick, reads, pos, fw, goal)
 
@@ -156,7 +168,7 @@ class LastFight(Rule):
         """Out of the space under the hall's walkway: to its opening place by place, and a jump up. False outside it
         once the jump is over."""
         s = self.s
-        if 0 < s.get("climb_until", 0) - tick < 200:
+        if 0 < s.get("climb_until", 0) - tick < JUMP_LIMIT:
             return True                         # (the jump goes on to its end)
         for (x0, x1, y0, y1, top), places, to in CRAWLS:
             if x0 <= pos[0] <= x1 and y0 <= pos[1] <= y1 and pos[2] < top:
@@ -169,14 +181,15 @@ class LastFight(Rule):
             c = s["climbing"] = {"places": places, "at": min(range(len(places)), key=lambda k: flat(pos, places[k]))}
             self.log("t%d under the walkway at %s: to its opening" % (tick, self.where(pos)))
         at = places[c["at"]]
-        if flat(pos, at) > 0.3:
-            self.push(pos, fw, at + (pos[2],), max(4, min(12, int(flat(pos, at) / 0.046))), tick, "later", pace=0.7)
+        away = flat(pos, at)
+        if away > 0.3:
+            self.push(pos, fw, at + (pos[2],), max(4, min(12, int(away / 0.046))), tick, "later", pace=0.7)
             s.pop("pending", None)
         elif c["at"] + 1 < len(places):
             c["at"] += 1
         else:
             self.push(pos, fw, to + (pos[2],), 36, tick, "later", jump="crouched")
-            s["climb_until"] = tick + 55
+            s["climb_until"] = tick + CLIMB_TICKS
         s["later_moves"] = True
         return True
 
@@ -235,10 +248,11 @@ class LastFight(Rule):
             since, place = tick, foe
         self.s["no_way_said"] = (since, place)
         to = foe if tick - since > STILL else post(pos, foe)
-        if flat(pos, to) < 0.6:
+        away = flat(pos, to)
+        if away < 0.6:
             return None, False
         step, _, over = round_to(pos, to, False)
-        return step if over or flat(pos, to) > 5.0 else to, over      # (a block may stand between even when it is near)
+        return step if over or away > 5.0 else to, over      # (a block may stand between even when it is near)
 
     def past_crates(self, tick, pos, to, over):
         """The place to go to and whether to jump, for a unit that may be held: crates lie on the ring, which the level's
@@ -246,17 +260,18 @@ class LastFight(Rule):
         if need be."""
         s = self.s
         since, place, jumps = s.get("ring_at") or (None, None, 0)
-        if since is None or not 0 <= tick - since < 90 or flat(pos, place) > 0.3:
+        if since is None or not 0 <= tick - since < RING_EXPIRES or flat(pos, place) > 0.3:
             s["ring_at"] = (tick, pos, 0)
-        elif tick - since >= 18 and not over:
+        elif tick - since >= STUCK_TICKS and not over:
             s["ring_at"] = (tick, pos, jumps + 1)
-            self.log("t%d held at %s on the ring: %s" % (tick, self.where(pos), "a jump" if jumps < 2 else "the other way round"))
-            if jumps < 2:
+            jump = jumps < RING_JUMPS
+            self.log("t%d held at %s on the ring: %s" % (tick, self.where(pos), "a jump" if jump else "the other way round"))
+            if jump:
                 (to, _, _), over = round_to(pos, to, False), True
             else:
-                s["ring_at"], s["other_way"] = None, (tick + 90, -(s.get("way_round") or 1.0))
+                s["ring_at"], s["other_way"] = None, (tick + REVERSE_TICKS, -(s.get("way_round") or 1.0))
         until, way = s.get("other_way") or (0, 0.0)
-        if 0 < until - tick <= 90:
+        if 0 < until - tick <= REVERSE_TICKS:
             s["way_round"] = way
             to, _, over = round_to(pos, ring_place(angle_of(pos) + way * 60.0), False)
         return to, over
@@ -266,7 +281,7 @@ class LastFight(Rule):
         self.send(["+0 drop"])                  # (what the last push still has to come, its stop above all)
         if over:
             self.push(pos, fw, to, 40, tick, "later", jump=True)
-            s["leap_until"] = tick + 42
+            s["leap_until"] = tick + LEAP_TICKS
         else:
             self.push(pos, fw, to, max(10, min(24, int(flat(pos, to) / 0.066))), tick, "later")
             s.pop("pending", None)

@@ -28,12 +28,11 @@ def level_bound():
     if not runs:
         return
     # cases, cases at the bound, cases where scaling further changes the level, pixels, wrong
-    ok, bad = right(runs[:1], "40000 cases, ")
-    check(what + ": level 0 at every pixel, each case at the bound's edge",
-          ok and runs[0].numbers[1] > 30000 and runs[0].numbers[2] > 25000, bad or runs[0].line)
-    ok, bad = right(runs[1:2], "40000 cases, ")
-    check(what + ": a cube map's stage, each case at the bound's edge",
-          ok and runs[1].numbers[1] > 30000 and runs[1].numbers[2] > 2500, bad or runs[1].line)
+    for run, description, minimum_changed in ((runs[0], "level 0 at every pixel", 25000),
+                                              (runs[1], "a cube map's stage", 2500)):
+        ok, bad = right([run], "40000 cases, ")
+        check(what + ": " + description + ", each case at the bound's edge",
+              ok and run.numbers[1] > 30000 and run.numbers[2] > minimum_changed, bad or run.line)
     check(what + ": the same with the eight done by halves", *right(runs[2:], "40000 cases, "))
 
 
@@ -50,16 +49,16 @@ def wide_reads(halves=False):
     lines = [r.line for r in runs]
     here = lines[0] != "wide_reads: no eight lanes here"
     # Totals across four runs, in output order:
-    # draws, spans, blocks, swizzled, rows, cube maps, cached levels, rebuilt levels, stale levels,
+    # draws, spans, blocks, swizzled, rows, pairs, cube maps, cached levels, rebuilt levels, stale levels,
     # volume spans, pixels past a border, wrong
     sums = [sum(x) for x in zip(*(r.numbers for r in runs))]
     check(what + ": the same bits and counts as the reads that take any lanes",
           all(r.code == 0 for r in runs) and (not here or (sums[0] == 20000 and sums[-1] == 0)), lines)
-    check(what + ": blocks, swizzled texels, rows and cube maps each taken often", not here or min(sums[2:6]) > 3000, sums)
+    check(what + ": blocks, swizzled texels, rows, pairs and cube maps each taken often", not here or min(sums[2:7]) > 3000, sums)
     check(what + ": volumes in every address mode, many of their pixels past a border",
-          not here or (len(sums) == 12 and sums[9] > 100000 and sums[10] > 500000), sums)
+          not here or (len(sums) == 13 and sums[10] > 100000 and sums[11] > 500000), sums)
     check("the kept levels" + how + ": read often, worked out again when their bytes changed, never stale",
-          not here or (sums[6] > 50000 and sums[7] > 200 and sums[8] == 0), sums)
+          not here or (sums[7] > 50000 and sums[8] > 200 and sums[9] == 0), sums)
 
 
 def wide_reads_by_halves():
@@ -84,7 +83,7 @@ def row_reads():
         eight = "sse4_1" in f.read().split()
     # draws, by rows, of these larger or smaller, off the grid, with a moved read, of one colour, far away, pixels, wrong
     numbers = [r.numbers for r in runs]
-    wide = [n for n in (numbers[0], numbers[1], numbers[3])] if eight else []
+    wide = (numbers[0], numbers[1], numbers[3]) if eight else ()
     check(what + ": each way taken often, and none where it is turned off",
           all(n[1] > 150 and n[2] > 100 and n[3] > 150 and n[4] > 70 for n in wide) and
           all(n[5] > 150 for n in numbers[:4]) and all(n[6] > 100 for n in numbers[:2]) and
@@ -112,19 +111,23 @@ def several_reads():
 
 
 def water():
-    """Check water texture mode 6 and byte-pair textures against a double-precision calculation.
-    Each queued draw must retain its original stage settings."""
+    """Check water texture mode 6 and byte-pair textures, also as a color, against a double-precision calculation, on every
+    way that a processor draws. Each queued draw must retain its original stage settings."""
     what = "the water"
     runs = host_test(what, "water_test.c", [(300, form) for form in (
-        "eight or four columns at a time", "four", "eight by halves", "one", "each band both ways", "one thread", "no queue")])
+        "eight or four columns at a time", "four", "eight by halves", "one", "each band both ways", "one thread", "no queue",
+        ("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}))])
     if not runs:
         return
-    check(what + ": texture mode 6 and the pairs of bytes, every pixel by the rule, in seven forms",
+    check(what + ": texture mode 6 and the pairs of bytes, every pixel by the rule, in eight forms",
           *right(runs, "300 draws, "))
-    # draws, pixels, skipped pixels, pixels from signed pairs, pixels fed by a mode 6 stage, pixels left out, wrong
+    # The parser also counts the 6 in "mode 6" as a separate number.
+    # In order the fields are draws, pixels, skipped pixels, pixels of signed pairs, pixels that give one's own parts,
+    # pixels fed by a mode 6 stage, the literal 6, pixels left out and wrong pixels.
     numbers = runs[0].numbers
-    check(what + ": signed pairs, stages fed by one of the same mode, and pixels left out by an alpha of 0, all many",
-          len(numbers) == 8 and min(numbers[3:5]) > 300000 and numbers[6] > 100000, runs[0].line)
+    check(what + ": signed pairs, their own parts as a color, stages fed by one of the same mode, and pixels left out by "
+          "an alpha of 0, all many", len(numbers) == 9 and numbers[3] > 300000 and min(numbers[4:6]) > 150000 and
+          numbers[7] > 50000, runs[0].line)
 
 
 def shadow_maps():

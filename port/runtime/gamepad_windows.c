@@ -1,10 +1,15 @@
-/* port/runtime/gamepad_windows.c: the host input backend for gamepads on
-   Windows: it asks the system's gamepad library which gamepads are plugged
-   in, puts each into a free port of the runtime's four (input.c), turns
-   the library's state into the state the game reads with XInputGetState,
-   and sends the motor speeds the game asks for with XInputSetState. Built
-   only for Windows; on Linux gamepad_evdev.c does this work on the
-   kernel's event devices.
+/* port/runtime/gamepad_windows.c finds and reads gamepads on Windows
+   and sends motor speeds to them. It assigns each pad a free port
+   among the four in input.c. It translates the library's state for
+   the game's XInputGetState and sends the speeds the game requests
+   with XInputSetState.
+
+   Start at port_windows_gamepads_start. It starts port_winpad_thread,
+   which searches for pads and sends motor speeds. That thread starts
+   port_winpad_read_thread to poll the pads it finds.
+
+   This file builds only on Windows. On Linux gamepad_evdev.c does
+   this work through the kernel's event devices.
 
    The library. Windows numbers up to four gamepads from 0 to 3.
    The backend tries xinput1_4.dll, xinput1_3.dll and xinput9_1_0.dll
@@ -78,7 +83,8 @@
 
 #ifdef _WIN32
 
-#include "host_windows.h"
+#include "host_windows_calls.h"
+#include "monotonic.h"
 
 #include "runtime.h"
 #include "gamepad_windows.h"
@@ -86,12 +92,7 @@
 
 /* ---- the host's calls (kernel32.dll; names the game does not use) ---- */
 
-#define PORT_IMPORT __declspec(dllimport)
-
-typedef void (__stdcall *port_library_call)(void);
-PORT_IMPORT void *__stdcall LoadLibraryA(const char *name);
 PORT_IMPORT void *__stdcall LoadLibraryExA(const char *name, void *file, unsigned long flags);
-PORT_IMPORT port_library_call __stdcall GetProcAddress(void *library, const char *name);
 PORT_IMPORT int __stdcall FreeLibrary(void *library);
 
 /* LoadLibraryExA: look for the library in the system folder only, so a
@@ -264,13 +265,6 @@ static void port_winpad_found(int number, const struct port_winpad_state *state)
 
 /* ---- reading ---- */
 
-static long long port_winpad_milliseconds(void)
-{
-	struct timespec now;
-	clock_gettime(CLOCK_MONOTONIC, &now);
-	return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
-}
-
 /* reads a plugged-in gamepad: its state goes to its port when it changed,
    and the gamepad comes out of its port when the library or the joystick
    calls can no longer read it; called with the table's lock */
@@ -278,7 +272,7 @@ static void port_winpad_read(int number)
 {
 	struct port_winpad *pad = &port_winpads[number];
 	struct port_winpad_state state;
-	const long long now = port_winpad_milliseconds();
+	const long long now = port_monotonic_ms();
 	memset(&state, 0, sizeof(state));
 	if (number < PORT_WINPAD_COUNT ?
 		port_winpad_get((unsigned long)number, &state) != 0 :
@@ -411,12 +405,26 @@ static void port_winpad_search(int lost_only)
 		}
 		pthread_mutex_lock(&port_winpad_lock);
 		port_winpad_found(number, &state);
-		port_winpad_newest = port_winpad_milliseconds();
+		port_winpad_newest = port_monotonic_ms();
 		playing = pad->port >= 0;
 		pthread_mutex_unlock(&port_winpad_lock);
 		if (playing)
 			port_report_pads_beside(1, port_winpad_newest);
 	}
+}
+
+/* Rank a slot for this joystick, with zero for an occupied slot and higher scores for better matches. */
+static int port_winpad_slot_score(const struct port_winpad *pad, const struct port_joypad *joypad)
+{
+	if (pad->port >= 0 || pad->waits)
+		return 0;
+	if (pad->last_port < 0)
+		return 2;
+	if (pad->joypad.model != joypad->model)
+		return 1;
+	if (pad->joypad.id != joypad->id)
+		return 3;
+	return 4;
 }
 
 /* Finds a free table slot for a mapped pad, or returns -1. Among slots that had
@@ -428,9 +436,7 @@ static int port_winpad_place(const struct port_joypad *joypad)
 	int number, free_one = -1, best = 0;
 	for (number = PORT_WINPAD_COUNT; number < PORT_WINPAD_ALL; number++)
 	{
-		const struct port_winpad *pad = &port_winpads[number];
-		const int fits = pad->port >= 0 || pad->waits ? 0 : pad->last_port < 0 ? 2 :
-			pad->joypad.model != joypad->model ? 1 : pad->joypad.id != joypad->id ? 3 : 4;
+		const int fits = port_winpad_slot_score(&port_winpads[number], joypad);
 		if (fits > best)
 		{
 			best = fits;
@@ -493,24 +499,29 @@ static void port_winpad_search_others(const unsigned long *models, int count)
 
 #define PORT_WINPAD_ALIKE 8192 /* a quarter of the way: a copy may have a dead zone of its own */
 
-/* Find a library pad with a press at or after SINCE and similar stick
-   positions. Return its number or -1. With STICK NULL, SINCE is the
-   number of a pad already matched. In either case a match gives the
-   last press time in milliseconds and the total press count. */
-int port_windows_gamepad_like(const short stick[4], long long since, long long *when, unsigned *presses)
+/* Find the first playing library pad with similar sticks and a press at or after SINCE.
+   Return -1 if none matches. The caller holds the table lock. */
+static int port_winpad_find_press(const short stick[4], long long since)
 {
-	int number, found = -1;
-	pthread_mutex_lock(&port_winpad_lock);
-	if (!stick)
-		found = (int)since;
-	for (number = 0; number < PORT_WINPAD_COUNT && found < 0; number++)
+	int number;
+	for (number = 0; number < PORT_WINPAD_COUNT; number++)
 	{
 		const struct port_winpad *pad = &port_winpads[number];
 		if (pad->port >= 0 && pad->pressed && pad->pressed >= since &&
 			abs(pad->last.left_x - stick[0]) < PORT_WINPAD_ALIKE && abs(pad->last.left_y - stick[1]) < PORT_WINPAD_ALIKE &&
 			abs(pad->last.right_x - stick[2]) < PORT_WINPAD_ALIKE && abs(pad->last.right_y - stick[3]) < PORT_WINPAD_ALIKE)
-			found = number;
+			return number;
 	}
+	return -1;
+}
+
+/* Read the last press time and total count of a matching pad. A caller
+   that already knows its number can skip the search by passing NULL for STICK. */
+int port_windows_gamepad_like(const short stick[4], long long since_or_number, long long *when, unsigned *presses)
+{
+	int found;
+	pthread_mutex_lock(&port_winpad_lock);
+	found = stick ? port_winpad_find_press(stick, since_or_number) : (int)since_or_number;
 	if (found >= 0)
 	{
 		*when = port_winpads[found].pressed;
@@ -620,27 +631,34 @@ static void *port_winpad_read_thread(void *unused)
 	return NULL;
 }
 
+/* Return 1 if the worker started and will release its own thread resources on exit. */
+static int port_winpad_start_detached(void *(*routine)(void *))
+{
+	pthread_t thread;
+	pthread_attr_t attributes;
+	int started;
+	if (pthread_attr_init(&attributes) != 0)
+		return 0;
+	started = pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) == 0 &&
+		pthread_create(&thread, &attributes, routine, NULL) == 0;
+	pthread_attr_destroy(&attributes);
+	return started;
+}
+
 /* the thread for the rest: the search and the motors */
 static void *port_winpad_thread(void *unused)
 {
 	long long searched = -PORT_WINPAD_SEARCH_MS, returned = 0;
-	int reads_apart = 0;
-	pthread_t reader;
-	pthread_attr_t attributes;
+	int reads_apart;
 	(void)unused;
 	__atomic_store_n(&port_winpad_set, (port_winpad_set_call)GetProcAddress(port_winpad_library,
 		"XInputSetState"), __ATOMIC_RELEASE);
 	port_gamepad_backend_calls(NULL, port_winpad_finish);
 	/* Start the optional reader only once its search thread exists. */
-	if (pthread_attr_init(&attributes) == 0)
-	{
-		if (pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) == 0)
-			reads_apart = pthread_create(&reader, &attributes, port_winpad_read_thread, NULL) == 0;
-		pthread_attr_destroy(&attributes);
-	}
+	reads_apart = port_winpad_start_detached(port_winpad_read_thread);
 	for (;;)
 	{
-		long long now = port_winpad_milliseconds();
+		long long now = port_monotonic_ms();
 		if (now - searched >= PORT_WINPAD_SEARCH_MS || now - returned >= PORT_WINPAD_RETURN_MS)
 		{
 			const int all = now - searched >= PORT_WINPAD_SEARCH_MS;
@@ -687,8 +705,6 @@ static void port_winpad_start_once(void)
 	static const char *const system_names[] = {"xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll"};
 	const char *enabled = port_setting("HALO2_PORT_GAMEPADS");
 	const char *named = port_setting("HALO2_PORT_GAMEPAD_LIBRARY");
-	pthread_t thread;
-	pthread_attr_t attributes;
 	size_t i;
 	for (i = 0; i < PORT_WINPAD_ALL; i++)
 		port_winpads[i].port = port_winpads[i].last_port = -1;
@@ -715,14 +731,8 @@ static void port_winpad_start_once(void)
 			return;
 		}
 	}
-	if (pthread_attr_init(&attributes) == 0)
-	{
-		int started = pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED) == 0 &&
-			pthread_create(&thread, &attributes, port_winpad_thread, NULL) == 0;
-		pthread_attr_destroy(&attributes);
-		if (started)
-			return;
-	}
+	if (port_winpad_start_detached(port_winpad_thread))
+		return;
 	fprintf(stderr, "port runtime: gamepads: no thread for %s; no gamepads\n", port_winpad_library_name);
 	FreeLibrary(port_winpad_library);
 	port_winpad_library = NULL;

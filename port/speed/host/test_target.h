@@ -30,9 +30,11 @@ static void test_depth_in(struct port_pixel_state *p, DWORD *words, unsigned wid
 	p->depth_height = height;
 }
 
-/* the levels of a sampler whose sizes, bytes a texel (0: compressed blocks)
-   and number of levels are set, one after another in its memory, a texel or a
-   block UNIT bytes; the bytes of them all */
+/* Lays out the sampler's levels consecutively and returns their total size
+   in bytes. Set the dimensions, bytes per texel and level count first.
+   For compressed blocks set bytes per texel to zero. UNIT is the size in
+   bytes of one texel or one compressed block. The sampler's own pitch,
+   slice and size describe the first level. */
 static DWORD test_levels_in_memory(struct port_sampler *s, unsigned unit)
 {
 	DWORD width = s->width, height = s->height, depth = s->depth, offset = 0;

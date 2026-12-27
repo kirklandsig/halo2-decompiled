@@ -1,6 +1,7 @@
 /* Stand in for the game while Test.java exercises the JNI bridge.
    Check incoming settings and pad state, and supply a fixed run and log. */
 #include "app.h"
+#include "../../../runtime/host_waits.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -8,9 +9,22 @@
 static struct port_progress status;
 static int connected, film;
 
+/* The player's choice for tilting, which Test.java sends along: zoomed, at a speed of 2.5, up and down swapped. */
+static void check_tilt_settings(const struct port_setting_pair *settings)
+{
+	static const struct port_setting_pair wanted[] = {
+		{"HALO2_PORT_TILT_AIM", "zoomed"}, {"HALO2_PORT_TILT_AIM_SPEED", "2.5"},
+		{"HALO2_PORT_TILT_AIM_INVERT_HORIZONTAL", "0"}, {"HALO2_PORT_TILT_AIM_INVERT_VERTICAL", "1"}};
+	for (int i = 0; i < 4; i++)
+		assert(!strcmp(settings[i].name, wanted[i].name) && !strcmp(settings[i].value, wanted[i].value));
+}
+
 int port_start(const struct port_setting_pair *files, size_t count)
 {
-	assert(count == 3);
+	static int starts;
+	assert(count == (starts++ ? 7u : 3u));
+	if (count == 7)
+		check_tilt_settings(files + 3);
 	assert(!strcmp(files[0].name, "HALO2_PORT_DRIVE_D") && !strcmp(files[0].value, "/game/🎮"));
 	assert(!strcmp(files[1].name, "HALO2_PORT_ROOT") && !strcmp(files[1].value, "/saves"));
 	assert(!strcmp(files[2].value, "off"));
@@ -19,7 +33,9 @@ int port_start(const struct port_setting_pair *files, size_t count)
 		.pictures = {.menus = {3, 51000000}, .levels = {2, 67000000}, .programs = 5, .waiting_since = 1000000000,
 			.game = 32000000, .vertex = 7000000, .draw = 35000000, .wait = 15000000,
 			.driver = 22000000, .show = 6000000, .pace = 1000000, .still = 11000000, .held = 14,
-			.files = {8000000, 3000000, 9000000, 4000000, 1000000, 2000000}}};
+			.files = {[PORT_WORK_NONE] = 8000000, [PORT_WORK_CHECKPOINT] = 3000000,
+				[PORT_WORK_LEVEL] = 9000000, [PORT_WORK_COPY] = 4000000,
+				[PORT_WORK_SAVE] = 1000000, [PORT_WORK_FILE] = 2000000}}};
 	return 0;
 }
 
@@ -72,6 +88,13 @@ void port_pad(unsigned slot, const struct port_pad_state *pad)
 	}
 }
 
+/* Takes a turn while the game runs and knows the one that Test.java sends. */
+int port_tilt(float right, float down)
+{
+	assert((!right && !down) || (right == .25f && down == -.5f));
+	return status.state == PORT_RUNNING;
+}
+
 struct port_motors port_rumble(unsigned slot)
 {
 	assert(slot == 2);
@@ -83,5 +106,6 @@ void port_last(char *text, size_t size)
 {
 	snprintf(text, size, "Private user\nport link: game data: /Private user/maps\ngraphics: /Private/file\n"
 		"sound: Private" "\x40" "example.org\nport app: no room for fixed place 0x1+2 (/Private file)\n"
-		"low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)\nport app: ended with status 2\n");
+		"low map (hex start+bytes) 123+abc 1000000+2000000(free list - test)\nport app: ended with status 2\n"
+		"port app: tilting aims always, speed 1\n");
 }

@@ -146,8 +146,9 @@ final class Touch {
         dx = dy = 0;
     }
 
-    // Keep the timer running until the last drag has returned to neutral
-    // and every short tap has expired. Times are in milliseconds.
+    // Return true if the timer needs another sample. Keep it running while
+    // a finger holds Look or either trigger, until the last drag returns
+    // to neutral and until every short tap expires. Times are in milliseconds.
     boolean needsSample(long now) {
         if (places[LOOK].owner >= 0 || places[FIRE].owner >= 0 || places[GRENADE].owner >= 0)
             return true;
@@ -159,6 +160,7 @@ final class Touch {
         return false;
     }
 
+    // Return the current pad state with short taps held until their deadlines.
     // The next snapshot overwrites the returned array.
     int[] snapshot(long now) {
         for (int i = 0; i < MOVE; i++) {

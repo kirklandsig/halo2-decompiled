@@ -4,7 +4,7 @@
 typedef unsigned int size_t;
 typedef unsigned short wide;
 
-static int fold(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+static int fold(int c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; }
 
 size_t strlen(const char *s)
 {

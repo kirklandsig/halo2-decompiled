@@ -42,6 +42,16 @@
     <string name="pack_packed">%1$s: a file in this folder is still packed, such as a ZIP. If it is a map pack, unpack it into a folder of its own.</string>
     <string name="pack_no_list">%1$s: this folder has maps but no patch.lvl. Copy the pack again, with all its files.</string>
     <string name="pack_no_map">%1$s: this pack has no map in it. Copy the pack again, with all its files.</string>
+    <string name="settings">Settings</string>
+    <string name="tilt">Aim by tilting the phone</string>
+    <string name="tilt_about">The view turns as you turn the phone, together with your thumb or a gamepad. The gyroscope runs only while you play a level. A change counts from the next start of the game.</string>
+    <string name="tilt_missing">This phone has no gyroscope, so the game cannot tell how you turn it.</string>
+    <string name="tilt_off">Off</string>
+    <string name="tilt_always">Always</string>
+    <string name="tilt_zoomed">Only while zoomed in</string>
+    <string name="tilt_speed">Speed: %1$s\n(at 1.0 the view turns as far as the phone)</string>
+    <string name="tilt_invert_horizontal">Swap left and right</string>
+    <string name="tilt_invert_vertical">Swap up and down</string>
     <string name="delete">Delete game files</string>
     <string name="confirm">Delete this app’s game files, including map packs, any files copied by cable and any unfinished copy? Your saves will stay.</string>
     <string name="cancel">Cancel</string>

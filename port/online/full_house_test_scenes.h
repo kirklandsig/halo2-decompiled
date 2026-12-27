@@ -1,6 +1,9 @@
-/* port: who comes, leaves, sleeps or is booted in the full house: the lobby fills,
-   the scenes of PORT_TEST_SCENE are played, and the others go on.
-   full_house_test.cpp includes this file and nothing else does. */
+/* port: Tests how a full house fills its lobby and keeps playing when a
+   machine leaves, goes to sleep or gets booted.
+   Start at full_house in full_house_test.cpp, the only file that includes
+   this one. PORT_TEST_SCENE selects the scene. only_joins runs the repeated
+   joins. For a game, follow fill_the_lobby, lobby_to_the_map and then
+   somebody_leaves. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_SCENES_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_SCENES_H
 
@@ -43,8 +46,10 @@ static void sleep_and_wake(const char *directory)
 	}
 }
 
-/* waits until the machines from to to - 1 (the host is 0) have written
-   their file of that name, or returns silently at the time limit */
+/* Waits for each machine to write its file for the event named by what.
+   Start at machine from and stop before machine to. The host is machine 0.
+   All machines share one time limit in milliseconds. Return silently
+   when it expires. */
 static void wait_for_files(const char *directory, const char *what, long from, long to, unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds();
@@ -68,6 +73,13 @@ struct s_house_size
 	long members;
 	long players;
 };
+
+/* Subtract one departing machine and all its local players from the expected counts. */
+static void remove_member(s_house_size *size)
+{
+	size->members--;
+	size->players -= locals;
+}
 
 /* the host makes the session and leaves its identifier for the others */
 static void open_the_house(const char *directory)
@@ -111,8 +123,10 @@ static bool fill_the_lobby(const char *directory, const s_house_size *size)
 	return full;
 }
 
-/* the host leaves, in the lobby or in the game; the others run frames until
-   their session has another leader. False on the host, which is done */
+/* Makes the host leave the lobby or game. Returns false on the host,
+   which is done. The other copies adjust the expected counts and run
+   frames for up to a minute while the session settles under a new leader.
+   They return true even if time runs out. The caller checks the session. */
 static bool the_leader_leaves(bool hosting, s_house_size *size, const char *what)
 {
 	if (hosting)
@@ -121,8 +135,7 @@ static bool the_leader_leaves(bool hosting, s_house_size *size, const char *what
 		frames(5000, NULL);
 		return false;
 	}
-	size->members--;
-	size->players -= locals;
+	remove_member(size);
 	unsigned int start = port_link_test_milliseconds();
 	while (!(session()->member_count == size->members &&
 		(session()->state == _network_session_state_hosting || session()->state == _network_session_state_established)) &&
@@ -169,7 +182,7 @@ static void put_out_as_a_betrayer(const char *directory)
 	step("this copy's player is put out of the game");
 	tell(directory, client_file("booted"));
 	while (port_link_test_milliseconds() - start < 60000 &&
-		!(session()->state == 0 && g_session_lifecycle_state.state != _session_manager_state_in_game && menu_is_loaded()))
+		!(session()->state == _network_session_state_none && g_session_lifecycle_state.state != _session_manager_state_in_game && menu_is_loaded()))
 	{
 		told = told || window_manager_window_has_dialog(_window_channel_dialog, k_window_channel_shared_window, BOOTED_DIALOG);
 		port_gamepad_set_state(0, 0, told && port_link_test_milliseconds() % 1000 < 200 ? a_button : none, 0, 0, 0, 0);
@@ -180,7 +193,7 @@ static void put_out_as_a_betrayer(const char *directory)
 	printf("%sout of the session and at the main menu after %u ms; session state %ld, owner state %ld\n", who,
 		port_link_test_milliseconds() - start, session()->state, g_session_lifecycle_state.state);
 	check(told, "a dialog tells the betrayer that it was booted");
-	check(session()->state == 0 && menu_is_loaded(), "and is at its main menu once A is pressed");
+	check(session()->state == _network_session_state_none && menu_is_loaded(), "and is at its main menu once A is pressed");
 	frames(3000, NULL);
 	if (join_the_house())
 		check(leave_the_house(), "it joins again, and leaves");
@@ -293,8 +306,7 @@ static bool somebody_leaves(const char *directory, bool hosting, bool last, long
 			put_out_as_a_betrayer(directory);
 			return false;
 		}
-		size->members--;
-		size->players -= locals;
+		remove_member(size);
 		check(house_is(size->members, size->players), "the betrayer's machine is out of the game, and the others are in it");
 	}
 	else

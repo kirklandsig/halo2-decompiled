@@ -6,18 +6,19 @@
 #include <string.h>
 #include "check.h"
 
-/* The comparison and logical operators set only the low byte on the console. The port clears the other three.
-   All three pass the word to hs_thread_return_value, which looks up the result width in the script type table. */
+/* Greater than, equality and AND each pass a word to hs_thread_return_value.
+   On the console these operators set only the low byte. The port clears the other three bytes.
+   hs_thread_return_value looks up the result width in the script type table. */
 enum { k_equal = 13, k_test_function = 900 };
 static s_record_pool port_threads, port_nodes;
 s_record_pool *g_hs_expression_nodes = &port_nodes;
-static byte port_scenario[sizeof(s_loaded_scenario)];
-s_loaded_scenario *g_scenario = (s_loaded_scenario *)port_scenario;
+static s_loaded_scenario port_scenario;
+s_loaded_scenario *g_scenario = &port_scenario;
 static s_hs_script port_script;
 static s_hs_builtin_signature port_definition;
-static byte port_thread_memory[sizeof(s_hs_thread)];
+static s_hs_thread port_thread;
 static s_hs_expression_node port_node_memory[4];
-static script_value port_values[2];
+static script_value port_values[k_hs_comparison_operands];
 static long port_stored;
 
 /* the two arguments of a comparison, worked out already */
@@ -32,7 +33,7 @@ __attribute__((noinline)) static void port_soil_stack(void)
 {
 	byte volatile soil[512];
 
-	for (int i = 0; i < 512; i++)
+	for (int i = 0; i < NUMBEROF(soil); i++)
 		soil[i] = 0xa5;
 }
 
@@ -40,11 +41,11 @@ __attribute__((noinline)) static void port_soil_stack(void)
    The expression nodes describe the call, its name and the first argument. */
 static s_hs_frame *port_call(short which, short wanted, byte flags, short argument)
 {
-	s_hs_thread *thread = (s_hs_thread *)port_thread_memory;
-	s_hs_frame *caller = &thread->stack;
-	s_hs_frame *frame = (s_hs_frame *)((byte *)caller + 0x40);
+	long const caller_reserved_bytes = 0x40; /* Includes room for locals after the frame. */
+	s_hs_frame *caller = &port_thread.stack;
+	s_hs_frame *frame = (s_hs_frame *)((byte *)caller + caller_reserved_bytes);
 
-	memset(port_thread_memory, 0, sizeof(port_thread_memory));
+	memset(&port_thread, 0, sizeof(port_thread));
 	memset(port_node_memory, 0, sizeof(port_node_memory));
 	port_node_memory[0].function_index = which;
 	port_node_memory[0].type = wanted;
@@ -55,29 +56,23 @@ static s_hs_frame *port_call(short which, short wanted, byte flags, short argume
 	caller->result = &port_stored;
 	frame->next = caller;
 	frame->expression_node_index = 0;
-	thread->frame = frame;
+	port_thread.frame = frame;
 	port_stored = 0x7fffffff;
 	return frame;
 }
 
-static void port_test(void)
+/* Check that the three Boolean operators return a whole word for both false and true. */
+static void port_check_truth_values(void)
 {
-	int wrong = 0, calls = 0, shorter = 0, types = 0;
+	int wrong = 0, calls = 0;
 
-	port_threads.data = port_thread_memory;
-	g_hs_threads = &port_threads;
-	port_nodes.data = (byte *)port_node_memory;
-	*(s_hs_script **)(port_scenario + offsetof(s_loaded_scenario, scripts)) = &port_script;
-
-	/* the three functions, each for a false and a true result */
 	for (int truth = 0; truth < 2; truth++)
 	{
-		real numbers[2] = { 1.0f, truth ? 0.5f : 2.0f };
-		long *slots;
+		real numbers[k_hs_comparison_operands] = { 1.0f, truth ? 0.5f : 2.0f };
 
 		/* (> 1 0.5) and (> 1 2) */
 		port_call(_hs_function_greater, _hs_type_boolean, 0, _hs_type_real);
-		memcpy(port_values, numbers, 8);
+		memcpy(port_values, numbers, sizeof(numbers));
 		port_soil_stack();
 		hs_evaluate_numeric_comparison(_hs_function_greater, 0, false);
 		wrong += port_stored != truth;
@@ -88,8 +83,11 @@ static void port_test(void)
 		port_soil_stack();
 		hs_evaluate_compare_typed_values(k_equal, 0, false);
 		wrong += port_stored != truth;
-		/* (and true TRUTH): no expression is left to work out, TRUTH came back last */
-		slots = (long *)((byte *)port_call(_hs_function_and, _hs_type_boolean, 0, _hs_type_boolean) + offsetof(s_hs_frame, data));
+		/* Resume (and true TRUTH) after the last operand. Slot 0 says no expression remains.
+		   Slot 1 holds TRUTH, the last operand. The first byte of slot 2 holds the running
+		   result, which is true before AND combines it with TRUTH. */
+		s_hs_frame *frame = port_call(_hs_function_and, _hs_type_boolean, 0, _hs_type_boolean);
+		long *slots = (long *)((byte *)frame + offsetof(s_hs_frame, data));
 		slots[0] = NONE;
 		slots[1] = truth;
 		*(bool *)&slots[2] = true;
@@ -101,17 +99,23 @@ static void port_test(void)
 	printf("%d of %d truth values stored with bytes nobody set (the last word 0x%lx)\n", wrong, calls,
 		(unsigned long)port_stored);
 	port_check(!wrong, "a script's truth value is stored as a whole word");
+}
 
-	/* the storing function alone, for a function of each type and a script of each: a word with every byte set */
-	wrong = 0;
+/* Check how each type stores a function result and how a script passes the stored word on. */
+static void port_check_result_widths(void)
+{
+	static long const words[] = { (long)0xd6a5ff80, (long)0xd6a51234 };
+	int const word_count = NUMBEROF(words);
+	int const calls_per_word = 2; /* One function and one script. */
+	int wrong = 0, shorter = 0, types = 0;
+
 	g_hs_functions_table[k_test_function] = &port_definition;
 	for (short type = 0; type < k_hs_type_count; type++)
 	{
-		static const long words[2] = { (long)0xd6a5ff80, (long)0xd6a51234 };
-
-		for (int i = 0; i < 2; i++)
+		short const size = g_hs_type_size_table[type];
+		for (int i = 0; i < word_count; i++)
 		{
-			long expected = g_hs_type_size_table[type] == 1 ? (byte)words[i] : g_hs_type_size_table[type] == 2 ? (short)words[i] : words[i];
+			long expected = size == 1 ? (byte)words[i] : size == 2 ? (short)words[i] : words[i];
 
 			port_definition.return_type = type;
 			port_call(k_test_function, type, 0, 0);
@@ -124,9 +128,21 @@ static void port_test(void)
 			hs_thread_return_value(0, words[i]);
 			wrong += port_stored != words[i];
 		}
-		types += g_hs_type_size_table[type] == 1 || g_hs_type_size_table[type] == 2;
+		types += size == 1 || size == 2;
 	}
-	printf("%d of 248 words stored otherwise than by their type's size; %d of 62 types have one or two bytes, "
-		"and %d words were stored without the bytes above them\n", wrong, types, shorter);
-	port_check(!wrong && shorter == 2 * types, "a function's result is stored by the size of its type");
+	printf("%d of %d words stored otherwise than by their type's size; %d of %d types have one or two bytes, "
+		"and %d words were stored without the bytes above them\n",
+		wrong, k_hs_type_count * word_count * calls_per_word, types, k_hs_type_count, shorter);
+	port_check(!wrong && shorter == word_count * types, "a function's result is stored by the size of its type");
+}
+
+static void port_test(void)
+{
+	port_threads.data = (byte *)&port_thread;
+	g_hs_threads = &port_threads;
+	port_nodes.data = (byte *)port_node_memory;
+	port_scenario.scripts = &port_script;
+
+	port_check_truth_values();
+	port_check_result_widths();
 }

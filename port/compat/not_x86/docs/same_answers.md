@@ -23,13 +23,13 @@ can be compared to count as having an answer. Here is one run.
 
 | | 32-bit ARM | 64-bit ARM, 4-byte addresses |
 | --- | --- | --- |
-| functions with an answer | 5,466 | 5,466 |
-| every answer is the PC's | 5,292 | 5,284 |
-| all that differs is the sign or the bits of a NaN | 85 | 75 |
+| functions with an answer | 5,452 | 5,451 |
+| every answer is the PC's | 5,292 | 5,297 |
+| all that differs is the sign or the bits of a NaN | 81 | 73 |
 | a float in its last places | 0 | 0 |
 | a division by zero: a PC stops, ARM's answer is 0 | 0 | 7 |
-| made up: two PC programs differ on the call as well | 23 | 21 |
-| the rest | 66 | 79 |
+| made up: two PC programs differ on the call as well | 19 | 18 |
+| the rest | 60 | 56 |
 
 **What the zero in the float row means.** In this run no function's only differences
 were in the last places of a float. Both sides [round as the console

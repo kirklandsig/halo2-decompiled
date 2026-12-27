@@ -18,7 +18,7 @@ char const swaps_at[offsetof(__typeof__(port_graphics), swaps) + 1] = { 0 };
 
 
 def read_file(path, mode="r"):
-    """A file's contents, or None where it is not there or gone."""
+    """Return the file's contents, or None if the operating system reports an error opening or reading it."""
     try:
         with open(path, mode, errors=None if "b" in mode else "replace") as f:
             return f.read()

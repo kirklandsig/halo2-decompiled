@@ -1,5 +1,5 @@
-"""Map packs: the places in a pack's files as made_packs.py writes them and port/runtime/map_packs.c reads them, held to
-the source, and the sum of a made patch.lvl."""
+"""Map packs: the places in a pack's files as made_packs.py writes them and port/runtime/map_pack_records.c reads them,
+held to the source, and the sum of a made patch.lvl."""
 import os
 import re
 import struct
@@ -28,7 +28,7 @@ def map_pack_places():
 
 @check
 def map_pack_places_in_the_runtime():
-    text = read_file(os.path.join(ROOT, "port", "runtime", "map_packs.c"))
+    text = read_file(os.path.join(ROOT, "port", "runtime", "map_pack_records.c"))
     number = {name: int(value, 0) for name, value in re.findall(r"^\t((?:PATCH|MAP)_\w+) = (\w+),", text, re.M)}
     hold_places(SOURCES, [
         ("sizeof(s_map_package)", number["PATCH_BYTES"]), (PACKAGE % "header.checksum", number["PATCH_SUM"]),

@@ -14,8 +14,12 @@ No test touches the player's own folders. Each starts with none of the port's se
 show that. And while the tests run, every setting that names a folder names a stand-in, which has to be as it was at the
 end (test_tools.StandIns).
 
-The tests need test_tools.py for what they share. output_checks.py has what each has to say and leave behind,
-player_checks.py and saves_test.py their own runs. The settings file's runs need settings_test.py."""
+Start at main. It sends Windows tests to windows_tests.run_all and Linux tests to run_linux.
+On Linux, run_family builds and runs one family's test. A full Linux run also calls check_port to check the
+settings and their documentation, the probe's list of stubs, and the log messages other programs look for.
+
+The tests share helpers in test_tools.py. output_checks.py describes what each test must print and leave behind.
+player_checks.py and saves_test.py run their own tests. settings_test.py supplies the settings file tests."""
 
 import argparse
 import concurrent.futures
@@ -26,6 +30,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import map_pack_checks  # noqa: E402
 import output_checks  # noqa: E402
 import player_checks  # noqa: E402
 import saves_test  # noqa: E402
@@ -45,10 +50,12 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
 # runtime's files for Windows and for both systems.
 WINDOWS_HOST_LAYER = ["host_windows.c", "host_windows_files.c", "host_windows_threads.c"]
 WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "file_search.c", "map_copies.c",
-                   "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c", "map_packs.c",
-                   "saves.c", "save_full_disk.c", "save_folders.c", "save_contents.c", "save_renames.c", "save_names.c",
-                   "save_search.c", "save_signatures.c", "input.c", "gamepad_script.c", "gamepad_windows.c", "gamepad_windows_maps.c",
-                   "gamepad_reports.c", "gamepad_playstation.c", "gamepad_nintendo.c", "places_windows.c",
+                   "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c",
+                   "map_packs.c", "map_pack_records.c", "saves.c", "save_full_disk.c", "save_folders.c", "save_contents.c",
+                   "save_renames.c", "save_names.c", "save_search.c", "save_signatures.c", "input.c", "gamepad_script.c",
+                   "gamepad_windows.c", "gamepad_windows_maps.c", "gamepad_reports.c", "gamepad_reports_send.c",
+                   "gamepad_reports_halves.c", "gamepad_reports_twice.c", "gamepad_playstation.c", "gamepad_nintendo.c",
+                   "places_windows.c",
                    "player.c", "log_limit.c", "sse_fixup.c", "settings.c", "launch_windows.c"] + WINDOWS_HOST_LAYER
 WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
@@ -105,6 +112,7 @@ FAMILIES = [
     ("clock and threads", "clock_threads_test.cpp"),
     ("the processor's time stamp counter", "time_stamp_test.cpp"),
     ("files", "files_test.cpp"),
+    ("the copies of the maps", "map_copies_test.cpp"),
     ("the drives' folders", "drives_test.cpp"),
     ("saves at the program's end", "finish_test.cpp"),
     ("a save cut off", "saves_test.cpp"),
@@ -172,7 +180,7 @@ LINUX_TEST_RUNS = {
         ("a step that never comes", {"HALO2_PORT_TEST_MODE": "never"}),
     ],
     "drives_test.cpp": output_checks.DRIVES_RUNS,
-    "map_packs_test.cpp": output_checks.PACK_RUNS,
+    "map_packs_test.cpp": map_pack_checks.PACK_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "places_test.cpp": output_checks.PLACES_RUNS_LINUX,
     "log_test.cpp": output_checks.LOG_RUNS_LINUX,
@@ -187,13 +195,14 @@ LINUX_TEST_WRAPS = {"gamepad_script_test.cpp": CLOCK_WRAPS,
                     "log_test.cpp": ["ftruncate64"],
                     "drives_test.cpp": ["unlink", "port_player_say_end"],
                     "settings_file_test.cpp": ["fsync", "close", "ftruncate64"],
+                    "files_test.cpp": ["readdir64", "opendir"],
                     # (the clock's name with 32 and with 64 bits)
-                    "files_test.cpp": ["write", "readdir64", "fsync", "ftruncate64", "opendir", "__clock_gettime64", "clock_gettime"],
+                    "map_copies_test.cpp": ["write", "fsync", "ftruncate64", "__clock_gettime64", "clock_gettime"],
                     "gamepad_kinds_test.cpp": ["dlopen", "dl_iterate_phdr"], "saves_test.cpp": saves_test.LINUX_WRAPS}
 
 
 def compile_object(command, source, obj, log):
-    """a warning stops the test like an error"""
+    """Compile one source file and return the path to its object file. A warning stops the test like an error."""
     p = tools.run([*command, "-c", source, "-o", obj], log)
     if p.returncode or p.stderr.strip():
         raise tools.BuildFailed("%s %s:\n%s" % (source, "does not compile" if p.returncode else "has warnings",
@@ -289,8 +298,7 @@ def run_once(test, program, data, env, shows, extra, outcome, log):
     (data / "input").mkdir(parents=True)   # an empty one, so that no test sees the PC's own gamepads
     tools.make_kept_times(data, program.name)
     output_checks.make_drives_folders(data, program.name)
-    if mode == "look":
-        output_checks.make_pack_folder(data, program.name)
+    program = map_pack_checks.make_pack_folder(program, data, mode)
     settings_run = output_checks.SettingsRun(extra, data) if test == output_checks.SETTINGS_TEST else None
     room = output_checks.PLACES_STACK.get(mode) if test == "places_test.cpp" else None
     before = (lambda: tools.stack_limit(room)) if room else settings_run.limit if settings_run else None
@@ -386,10 +394,10 @@ def screen_exports(runtime, log):
 
 
 def probe_survey_check():
-    """port/probe.py's only_stubs over a small tree of its own: a function
-    with a stub alone is told, also where a comment or a test names it; one
-    that a port file has, by either of its names, and one without a stub
-    are not. Returns the faults."""
+    """Test port/probe.py's only_stubs on a small source tree and return any failures.
+    It should report a function that has only a stub, even if a comment or a test names it.
+    It should skip functions without stubs and functions the port supplies under either
+    their source name or their linker symbol."""
     tree = tools.OUT / "survey"
     shutil.rmtree(tree, ignore_errors=True)
     files = {
@@ -407,6 +415,10 @@ def probe_survey_check():
     told = load_probe().only_stubs(names, tree)
     shutil.rmtree(tree, ignore_errors=True)
     return [] if told == ["function_10", "function_40"] else ["port/probe.py, only_stubs: told %s" % told]
+
+
+# Fewer fragments suggest that the patterns below missed part of a reader.
+MIN_LOG_FRAGMENTS = 9
 
 
 def log_words_faults():
@@ -429,7 +441,7 @@ def log_words_faults():
                if path.name not in readers and "_test" not in path.name]
     said = "".join(re.sub(r'"\s*\n\s*"', "", path.read_text())
                    for path in sources + [tools.ROOT / "port/link/start.cpp"]).replace('\\"', '"')
-    lacking = [name for name, looked_for in words.items() if len(looked_for) < 9]
+    lacking = [name for name, looked_for in words.items() if len(looked_for) < MIN_LOG_FRAGMENTS]
     if lacking:
         return ["%s: the words it looks for are not found any more" % name for name in lacking]
     # (llvmpipe is the driver's own name for itself)
@@ -457,7 +469,7 @@ def run_linux(args):
     report.say("  not used by the game's source: %s" % (", ".join(unused) or "none"), bool(unused))
     report.say("  symbol not what a game object references: %s" % (", ".join(mismatched) or "none"), bool(mismatched))
     run_families(chosen, runtime, report, log)
-    report_calls(exports, runtime, report)
+    report_calls(exports, report)
     if not args.family:
         check_host_calls(runtime, report)
         check_port(report)
@@ -469,7 +481,8 @@ def run_linux(args):
 
 
 def run_families(chosen, runtime, report, log):
-    """eight at a time, since a test mostly waits; reported in their order"""
+    """Run the selected families and record their results in the order given.
+    Run up to eight at once because a test spends most of its time waiting."""
     logs = [[] for _ in chosen]
     with concurrent.futures.ThreadPoolExecutor(8) as pool:
         outcomes = list(pool.map(lambda one, own_log: run_family(*one, runtime, own_log), chosen, logs))
@@ -485,7 +498,7 @@ def run_families(chosen, runtime, report, log):
         report.count(outcome.results, not outcome.fine(), name)
 
 
-def report_calls(exports, runtime, report):
+def report_calls(exports, report):
     passing = report.good - report.bad
     left = [name for name in RANKED if name not in passing or name not in exports]
     report.say("ranked list: %d of %d implemented and passing; left: %s"

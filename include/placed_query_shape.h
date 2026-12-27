@@ -215,8 +215,7 @@ public:
 	virtual ~c_contact_query_transform_volume();
 	CONTACT_VOLUME_SLOTS
 
-	REFERENCED_NEW_WITH_RELEASE(k_havok_volume_allocation_tag,
-		s_havok_block_header, havok_query_volume_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_volume_allocation_tag)
 
 	s_havok_volume_pointer_array bodies;
 };

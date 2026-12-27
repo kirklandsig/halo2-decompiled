@@ -10,15 +10,24 @@
 
 extern int port_frame_left_out;     /* the current frame is skipped */
 extern int port_frames_fewer;       /* frame skipping is enabled, even on a drawn frame */
-/* D3DDevice_Swap, once a frame is counted: whether the next is drawn */
+/* Sets port_frame_left_out for the next frame. D3DDevice_Swap calls
+   this after it counts the frame it just presented. */
 void port_frames_next(void);
 /* Whether to wait for a pending visibility count. HALO2_PORT_VISIBILITY_WAIT
    selects 1 to wait or 0 to use the slot's last known count if still pending.
    By default, wait only when frame skipping is disabled. */
 int port_frames_visibility_waits(void);
-/* Count an operation in a skipped frame. port_target_passed passes
-   0 for a skipped draw, 1 for a skipped clear and 2 for either operation
-   performed because a later frame may read its target. */
-void port_frames_passed(int what);
+/* The selected capture must be drawn even when the drawing interval would skip it. */
+unsigned long port_frame_requested_number(void);
+
+enum port_frame_operation
+{
+	PORT_FRAME_SKIPPED_DRAW,
+	PORT_FRAME_SKIPPED_CLEAR,
+	PORT_FRAME_KEPT_OPERATION     /* a later frame may read the target */
+};
+
+/* Count one draw or clear in a skipped frame, including those we keep. */
+void port_frames_count_operation(enum port_frame_operation operation);
 
 #endif

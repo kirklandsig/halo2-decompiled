@@ -73,7 +73,7 @@ def expand_files(patterns):
     for pat in patterns:
         hits = sorted(glob.glob(pat if os.path.isabs(pat) else str(ROOT / pat)))
         for h in hits:
-            rel = os.path.relpath(h, ROOT)
+            rel = from_root(h)
             if rel not in files:
                 files.append(rel)
     return files
@@ -102,9 +102,14 @@ def gnu_ld():
 
 def find_tool(name):
     """A tool by name, or its newest versioned LLVM name (name-18 and so on)."""
-    return shutil.which(name) or next(
-        (shutil.which("%s-%d" % (name, v)) for v in range(30, 10, -1)
-         if shutil.which("%s-%d" % (name, v))), None)
+    path = shutil.which(name)
+    if path:
+        return path
+    for version in range(30, 10, -1):
+        path = shutil.which("%s-%d" % (name, version))
+        if path:
+            return path
+    return None
 
 
 # Exit statuses and the options that allow a link to continue. When several failures apply, report.finish and

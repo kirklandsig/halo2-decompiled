@@ -30,26 +30,46 @@ def instructions(program):
 class Console:
     """The console's program: its functions by address, their code, and its variables."""
 
-    def __init__(self, program, names):
-        data = program.read_bytes()
-        head, = struct.unpack_from("<I", data, 0x3c)
-        count, = struct.unpack_from("<H", data, head + 6)
-        size, = struct.unpack_from("<H", data, head + 20)
-        self.base, self.size = (struct.unpack_from("<I", data, head + 24 + at)[0] for at in (28, 56))
+    def read_sections(self, data):
+        """Read the 32-bit Portable Executable (PE) headers for the image bounds and writable ranges."""
+        # Byte offsets in the DOS header, PE header, optional header and section record, respectively.
+        PE_HEADER_POINTER = 0x3c
+        SECTION_COUNT, OPTIONAL_HEADER_SIZE, OPTIONAL_HEADER_START = 6, 20, 24
+        IMAGE_BASE, IMAGE_SIZE = 28, 56
+        VIRTUAL_SIZE, CHARACTERISTICS = 8, 36
+        SECTION_RECORD_SIZE = 40
+        SECTION_WRITABLE_BIT = 31
+
+        pe_header, = struct.unpack_from("<I", data, PE_HEADER_POINTER)
+        section_count, = struct.unpack_from("<H", data, pe_header + SECTION_COUNT)
+        optional_header_size, = struct.unpack_from("<H", data, pe_header + OPTIONAL_HEADER_SIZE)
+        optional_header = pe_header + OPTIONAL_HEADER_START
+        self.base, = struct.unpack_from("<I", data, optional_header + IMAGE_BASE)
+        self.size, = struct.unpack_from("<I", data, optional_header + IMAGE_SIZE)
+        section_table = optional_header + optional_header_size
+
         # Each part gives its load address, file offset, byte count and writable flag.
         # Variables can also occupy the space beyond the file data in a writable part.
         self.parts, self.variables = [], []
-        for i in range(count):
-            room, at, length, place = struct.unpack_from("<4I", data, head + 24 + size + 40 * i + 8)
-            flags, = struct.unpack_from("<I", data, head + 24 + size + 40 * i + 36)
-            self.parts.append((self.base + at, place, min(room, length), flags >> 31))
-            if flags >> 31:
-                self.variables.append(range(self.base + at, self.base + at + room))
+        for i in range(section_count):
+            section = section_table + i * SECTION_RECORD_SIZE
+            virtual_size, relative_address, file_size, file_offset = struct.unpack_from(
+                "<4I", data, section + VIRTUAL_SIZE)
+            flags, = struct.unpack_from("<I", data, section + CHARACTERISTICS)
+            address = self.base + relative_address
+            writable = flags >> SECTION_WRITABLE_BIT
+            self.parts.append((address, file_offset, min(virtual_size, file_size), writable))
+            if writable:
+                self.variables.append(range(address, address + virtual_size))
+
+    def __init__(self, program, names):
+        self.read_sections(program.read_bytes())
         self.name, functions = {}, set()
-        for name, address, function in SYMBOL.findall(program.with_suffix(".map").read_text(errors="replace")):
-            self.name.setdefault(int(address, 16), same_code.plain(names.decorated(name)))
+        for name, address_text, function in SYMBOL.findall(program.with_suffix(".map").read_text(errors="replace")):
+            address = int(address_text, 16)
+            self.name.setdefault(address, same_code.plain(names.decorated(name)))
             if function:
-                functions.add(int(address, 16))
+                functions.add(address)
         self.starts, self.named = sorted(functions), sorted(self.name)
         self.code = self.read_code(program)
         self.registers = Registers(self.code)
@@ -64,8 +84,10 @@ class Console:
                 continue
             code[function].append((address, word, operands))
             table = word == "jmp" and TABLE.search(operands)
-            if table and self.function_at(int(table.group(1), 16)) == function:
-                tables[function] = min(int(table.group(1), 16), tables.get(function, self.base + self.size))
+            if table:
+                table_address = int(table.group(1), 16)
+                if self.function_at(table_address) == function:
+                    tables[function] = min(table_address, tables.get(function, self.base + self.size))
         return code
 
     def function_at(self, address):
@@ -91,16 +113,19 @@ class Console:
             target = word[0] in "cj" and re.fullmatch(r"0x([0-9a-f]+)", operands)       # (a call or a jump)
             if word == "ret":
                 ends.add(int(operands or "0", 16) // 4)
-            if NOT_ALONE.fullmatch(word) or word == "call" and not target or "fs:" in operands or \
-                    word == "jmp" and not target and "*4" not in operands:
+            if (NOT_ALONE.fullmatch(word) or "fs:" in operands or
+                    (word == "call" and not target) or
+                    (word == "jmp" and not target and "*4" not in operands)):
                 calls = None
-            elif target and calls is not None and (word == "call" or
-                                                   self.function_at(int(target.group(1), 16)) != start):
-                calls.add(int(target.group(1), 16))
-            if calls is None:
                 break
-            variables.update(self.variable_at(int(a, 16)) for a in ADDRESS.findall(operands)
-                             if any(int(a, 16) in part for part in self.variables))
+            if target:
+                destination = int(target.group(1), 16)
+                if word == "call" or self.function_at(destination) != start:
+                    calls.add(destination)
+            for candidate in ADDRESS.findall(operands):
+                address = int(candidate, 16)
+                if any(address in part for part in self.variables):
+                    variables.add(self.variable_at(address))
         return calls, variables, steps, ends.pop() if len(ends) == 1 else None
 
     def works_on(self, start):

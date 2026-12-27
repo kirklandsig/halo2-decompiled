@@ -1,6 +1,10 @@
-/* The mixer fills a bounded queue without waiting for the device. One
-   thread opens the host, feeds it and tries again after a loss. It waits
-   between outputs to avoid a thread exit racing process exit under Wine. */
+/* Passes sound from the mixer to the host through a bounded queue.
+   Start at queue_write for the mixer, which never waits for the device.
+   On the writer thread, feed handles calls and starts serve for each
+   output. serve sends frames and retries after a loss.
+   See sound_host_call for an open that takes too long.
+   The thread waits between outputs to avoid a thread exit racing
+   process exit under Wine. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include "clock_follow.h"
@@ -25,6 +29,8 @@ enum { hold_check_us = 10000 };
 /* A queue that waited for a whole period this much longer than the host's
    reserve lasts (in microseconds) has let the host run dry. */
 enum { idle_margin_us = 10000 };
+/* Leave room to add the queue duration even with a 32-bit unsigned long. */
+enum { max_frame_age_us = 1000000000 };
 /* So many writes after the oldest frames gave way the host has long been full
    again, and says rightly what it holds. */
 enum { catch_up_writes = 20 };
@@ -119,7 +125,7 @@ static int wait_for(const int *done, unsigned long us, unsigned long poll_us)
 static unsigned long oldest_age_us(void)
 {
     uint64_t since = port_monotonic_us() - newest_us;
-    return (since > 1000000000u ? 1000000000ul : (unsigned long)since) + frames_us(count);
+    return (since > max_frame_age_us ? max_frame_age_us : (unsigned long)since) + frames_us(count);
 }
 
 /* The oldest queued frames give way (under the lock). */
@@ -170,12 +176,13 @@ void sound_host_underrun(void)
     pthread_mutex_unlock(&lock);
 }
 
-/* After a write, with what the host then held (under the lock): the frame
-   that is heard now was the mixer's newest as long ago as it takes to play
-   what is queued and what the host holds, and as the newest frame is old. A
-   newest frame older than the whole queue is long tells of a program that was
-   stopped, or of a PC that slept (Windows's clock counts the sleep), and
-   nothing of the host. */
+/* Updates the average playback delay after a write, under the lock.
+   Add the frames in the queue, the frames the host holds and the age
+   of the newest frame in frames. Together they estimate how long ago
+   the mixer produced the frame heard now.
+   Ignore an age longer than the whole queue. It can mean the program
+   stopped or the PC slept. The Windows clock counts sleep, so such
+   a delay tells us nothing about the host. */
 static void look_behind(unsigned host_has)
 {
     uint64_t age_us = port_monotonic_us() - newest_us;
@@ -217,8 +224,9 @@ static int reopen(const struct sound_host *output)
     return opened;
 }
 
-/* A burst still coming from the mixer can fill the lead before the wait
-   ends. Recheck its age after at most hold_check_us. */
+/* Returns 1 when the oldest queued frame is at least LEAD_US old.
+   Otherwise sleep for at most hold_check_us and return 0 so the caller
+   checks again. A burst from the mixer can fill the lead sooner. */
 static int lead_ready(unsigned long lead_us)
 {
     unsigned long age = oldest_age_us();
@@ -241,8 +249,12 @@ static unsigned prepare_chunk(struct clock_follow *follow, int16_t *chunk)
 
 enum silence_notice { no_loss, silent, recovered };
 
-/* Keep the lock off the host calls. Report the first loss and recovery,
-   including a device that opens after the game stops waiting for it. */
+/* Writes CHUNK to the host and returns 1 if the host takes every frame.
+   HOST_HAS receives the host's count of frames still to play, which may
+   be sound_host_unknown. It receives 0 if the write fails or the host
+   has no counting function. Release the lock for the host calls.
+   Report the first loss and recovery, including a device that opens
+   after the game stops waiting for it. */
 static int write_chunk(const struct sound_host *output, const int16_t *chunk, unsigned frames,
                        enum silence_notice *silence, unsigned *host_has)
 {
@@ -278,8 +290,10 @@ struct serving {
     struct clock_follow follow;
 };
 
-/* The new device holds nothing, so of what came meanwhile the usual lead
-   stays, and no more. */
+/* Tries to reopen the output and returns 1 if it opens.
+   Update the host and reset the checks for dropped frames.
+   Keep at most the usual lead from the frames that arrive meanwhile,
+   since a new device holds nothing. */
 static int reopen_served(struct serving *now)
 {
     int open = reopen(now->output);
@@ -447,7 +461,9 @@ static int thread_runs(void)
     return thread_started;
 }
 
-/* Accept only decimal digits. Stop accumulating once the value exceeds
+/* Returns the queue length in milliseconds. Use the default for a
+   missing or invalid setting. Limit a valid number to the allowed range.
+   Accept only decimal digits. Stop accumulating once the value exceeds
    the maximum, but check every remaining character. */
 static long queue_setting(void)
 {

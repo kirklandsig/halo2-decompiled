@@ -1,8 +1,11 @@
-"""The fourth level of the campaign, 132 trigger volumes: its goals, the ways to them, its road for a vehicle,
-and what its fights need.
+"""Define the walking routes, vehicle route, fights and waits for the fourth campaign level.
+The level has 132 trigger volumes.
 
-A numeric goal is THOUSAND plus the volume number. Levels 4 and 5 share START as their origin and use the world's
-axes. The routes follow the collision mesh from ways.py."""
+Start with GOALS for the order of play. WAYS gives the walking routes. ROAD gives the vehicle route
+and supplies the last walking routes through road_way. Level4.goal4 handles the yard and gate.
+
+A numeric goal is THOUSAND plus the volume number. Levels 4 and 5 share START as their origin and use
+the world's axes. The routes follow the collision mesh from ways.py."""
 import math
 
 from driver.geometry import box_at, flat
@@ -26,9 +29,10 @@ WATCHED_SCRIPTS = (404, 405, 402, 399, 377, 374, 372, 362, 342, 330, 312, 297, 2
 GATE = (21.08, 17.96, -0.79)
 YARD = (10.45, 15.2, -1.57)                 # the stand between the waves: in volumes 67 and 79, not in 11 or 68
 # The ways to them, as the third level's.
+TO_YARD = [(9.05, 4.05, -0.32), (9.85, 4.05, -0.33), (10.45, 4.65, -0.36), (10.45, 11.45, -1.57), YARD]
 WAYS = {
-    1079: [(9.05, 4.05, -0.32), (9.85, 4.05, -0.33), (10.45, 4.65, -0.36), (10.45, 11.45, -1.57), YARD],
-    "yard": [(9.05, 4.05, -0.32), (9.85, 4.05, -0.33), (10.45, 4.65, -0.36), (10.45, 11.45, -1.57), YARD],
+    1079: TO_YARD,
+    "yard": TO_YARD,
     1016: [(10.45, 16.65, -1.57), (19.45, 18.0, -1.6), (22.25, 17.65, -1.5), (27.0, 17.6, -1.5), (32.65, 17.45, -2.0)],
     1017: [(32.65, 17.45, -2.0), (33.45, 11.85, -1.57), (35.65, 11.25, -1.72), (40.05, 11.05, -2.57)],
     1018: [(40.05, 11.05, -2.57), (47.05, 11.05, -2.57), (52.85, 9.25, -1.57), (53.85, 7.65, -1.57)],
@@ -77,21 +81,17 @@ WAYS = {
     1061: [(-15.75, 506.85, -12.47), (-8.35, 514.25, -9.6)],
     1060: [(-8.35, 514.25, -9.6), (3.45, 526.05, -9.44), (14.25, 537.85, -8.82), (15.25, 538.85, -9.34)],
     1098: [(15.25, 538.85, -9.34), (27.05, 550.65, -9.44), (32.45, 556.05, -9.44)],
-    1063: [(32.45, 556.05, -9.44), (32.45, 564.45, -9.16), (31.85, 565.05, -8.24, "jump"), (34.05, 576.85, -8.24),
-           (34.05, 588.65, -8.24), (33.25, 590.05, -8.24), (31.25, 595.25, -9.18), (31.25, 607.05, -9.44),
-           (29.65, 618.85, -9.44), (24.85, 630.65, -9.44), (19.85, 642.45, -9.44), (15.65, 654.05, -9.44),
-           (14.85, 662.45, -9.44), (18.05, 666.05, -9.47)],
 }
 # other ways onto a known way, as the third level's: out of the nook under the yard's west walkway, shut to the east at
 # x 12.3, and down from that walkway
 NOOK = [(10.65, 26.05, -1.57), (10.85, 24.45, -1.57)]
+WEST_WALK = [(9.05, 27.05, -1.57), (7.45, 28.45, -1.36), (7.65, 31.05, -0.06), (9.25, 32.25, 0.13)]
 LEADS = {1016: [([(12.05, 32.05, -1.57), (12.05, 29.05, -1.57)] + NOOK, 0),
-               ([(9.25, 32.25, 0.13), (7.65, 31.05, -0.06), (7.45, 28.45, -1.36), (9.05, 27.05, -1.57)] + NOOK, 0)]}
+               (WEST_WALK[::-1] + NOOK, 0)]}
 # ways to where the yard's enemies stand off, above the unit or behind a wall: the side room by its east ramp, from the
 # yard and from the nook under it; the west walkway; the start's own floor; and, by two ways, the yard's floor
 # behind the wall in the north
 SIDE_ROOM = [(20.45, 28.65, -1.57), (24.85, 28.65, -0.43), (25.25, 29.05, -0.43), (25.25, 30.45, -0.43)]
-WEST_WALK = [(9.05, 27.05, -1.57), (7.45, 28.45, -1.36), (7.65, 31.05, -0.06), (9.25, 32.25, 0.13)]
 HUNTS = ([(12.85, 20.65, -1.57)] + SIDE_ROOM,
          [(22.05, 29.45, -1.47), (21.85, 30.25, -1.37), (21.45, 30.65, -1.37), (20.45, 30.65, -1.55),
           (19.85, 30.05, -1.57), (20.05, 29.05, -1.57)] + SIDE_ROOM,
@@ -155,9 +155,9 @@ def road_way(first, last):
     return list(ROAD[i:j + 1])
 
 
-# Use stretches of ROAD as walking routes for these goals, replacing the route to 1063 above.
-WAYS.update({1084: road_way((27.2, 553.2, -9.4), (13.6, 658.1, -9.4)),
-             1063: road_way((13.6, 658.1, -9.4), (20.6, 678.1, -9.4)),
+# Use stretches of ROAD as walking routes for the last six volume goals.
+WAYS.update({1063: road_way((13.6, 658.1, -9.4), (20.6, 678.1, -9.4)),
+             1084: road_way((27.2, 553.2, -9.4), (13.6, 658.1, -9.4)),
              1069: road_way((20.6, 678.1, -9.4), (-4.6, 761.7, -9.4)),
              1062: road_way((-4.6, 761.7, -9.4), (-154.4, 947.7, -17.4)),
              1064: road_way((-154.4, 947.7, -17.4), (-28.8, 878.9, -17.4)),
@@ -188,7 +188,7 @@ ARMS_88 = ((((57.9, 240.7, -5.02),), (54.6, 58.6, 239.6, 244.4)),
            (((55.85, 241.45, -5.02),), (54.6, 58.6, 239.6, 244.4)))
 ARMS_52 = ((((23.45, 264.05, -7.87),), (20.0, 27.0, 261.0, 266.0)),)
 # The yard has one weapon route on the floor and two up the west ramp.
-YARD_RAMP = ((9.05, 27.05, -1.57), (7.45, 28.45, -1.36), (7.65, 31.05, -0.06))
+YARD_RAMP = tuple(WEST_WALK[:3])
 ARMS_YARD = ((((8.45, 23.85, -1.57), (6.85, 24.05, -1.57)), (10.0, 17.0, 12.9, 27.0)),
               (YARD_RAMP + ((9.45, 32.25, 0.13), (9.45, 32.85, 0.13), (7.85, 33.85, 0.13)), (8.5, 11.5, 14.5, 28.0)),
               (YARD_RAMP + ((8.25, 31.45, 0.13), (11.05, 31.25, 0.13), (12.45, 29.45, 0.13), (13.85, 28.85, 0.13),
@@ -202,7 +202,9 @@ ARMS = {"waves4": ARMS_YARD, "gate4": ARMS_YARD, 1016: ARMS_YARD,
 RUSH_DRY = (1052, 1053, 1002, 1055, 1056, 1057, 1096, 1058, 1097, 1054, 1061, 1060, 1098, 1084, 1063, 1069,
             1062, 1064, 1065)
 RUSH = dict.fromkeys(RUSH_DRY[1:], 60.0)
-RUSH.update({1052: 24.0, 1065: 110.0})
+# (from 1019 to 1029 marksmen stand round a crossing and in the passage behind it: a unit that stops there to fight loses
+# its shield to one shot)
+RUSH.update({1052: 24.0, 1065: 110.0, 1019: 5.0, 1023: 9.0, 1027: 7.0, 1021: 18.0, 1029: 13.0})
 # and those run for with rounds left too, once turned back three times
 TURNED_BACK = RUSH_DRY[RUSH_DRY.index(1098):]
 # (past this y, getting out of the vehicle starts a run toward volume 65)
@@ -231,7 +233,8 @@ class Level4:
                                                       else 2400) <= last_tick < tick < 9000 else None
 
     def goal4(self, seconds, tick, reads, pos, fw, goal):
-        """The goals of this level that are no walk into a volume."""
+        """Handle the first waves in the yard and the opening of the gate.
+        Return True for either goal, including while the unit waits. Return False for other goals."""
         s = self.s
         if goal == "waves4":
             if self.script_global(43):

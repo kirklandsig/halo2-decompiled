@@ -1,7 +1,7 @@
-/* port: the system link game test: players who fire from a vehicle: the plan of
-   a cycle, what a copy keeps of each, and the game's collision ray, by which the
-   tests find the ground and what stands in a shot's way. full_house_test.cpp
-   includes it too. */
+/* The system link game test schedules vehicle fire and records the results.
+   Start with the cycle below and s_fire_cycle. The gamepad follows this
+   plan in pad_fire in system_link_game_test_fire_pad.h. full_house_test.cpp
+   also uses FIRE_AIM and unit_vitality here. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_H
 
@@ -24,6 +24,7 @@
    own to the clients, in the file host-fire of the shared folder. ---- */
 enum
 {
+	FIRST_FIRE_TRY = 1000,	/* first try number reserved for vehicle fire */
 	FIRE_CYCLE = 30000,	/* milliseconds of game time */
 	FIRE_SEAT_TO = 9000,
 	FIRE_FROM = 10000,
@@ -101,62 +102,6 @@ static bool fire_hurt(const s_fire_cycle *cycle, long i)
 		return false;
 	return cycle->killed[i] || cycle->shield_least[i] < cycle->shield_start[i] - 0.01f ||
 		cycle->body_least[i] < cycle->body_start[i] - 0.01f;
-}
-
-/* what a collision ray stops at: what the game's probe for a biped's footsteps
-   does, or what a projectile does (projectile_path_has_collision 0xfc030), which
-   hits things that the first passes through, such as the edge of a turret's
-   platform */
-static const long FOOTSTEP_RAY = 0x84000d;
-static const long SHOT_RAY = 0x2480000f;
-enum { HIT_AN_OBJECT = 4 };	/* of the kinds of hit; 1 is the level */
-
-struct s_ray_hit
-{
-	long type;		/* the kind of hit */
-	real t;			/* how far along the ray, 0 to 1 */
-	real point[3];
-	long object_index;	/* what was hit, or NONE for the level */
-};
-
-/* the game's collision ray from a point along a vector, past one object and one
-   unit (or NONE): whether it hits something, and then how high that is (hit_z)
-   and what (what), for who asks */
-static bool collision_ray(long flags, const point3f *from, const vector3f *along, long ignore_object, long ignore_unit, real *hit_z,
-	s_ray_hit *what = NULL)
-{
-	union
-	{
-		byte bytes[0x100];
-		struct { long type; real t; real point[3]; byte unknown14[0x40 - 0x14]; long object_index; } hit;
-	} result;
-	memset(&result, 0, sizeof(result));
-	bool hit = collision_trace_line(flags, from, along, ignore_object, ignore_unit, (s_collision_test_result *)&result);
-	if (hit && hit_z)
-		*hit_z = result.hit.point[2];
-	if (hit && what)
-	{
-		what->type = result.hit.type;
-		what->t = result.hit.t;
-		memcpy(what->point, result.hit.point, sizeof(what->point));
-		what->object_index = result.hit.type == HIT_AN_OBJECT ? result.hit.object_index : NONE;
-	}
-	return hit;
-}
-
-/* how high the ground under a place is, from 1 above the place to 4 below it;
-   false when there is none */
-static bool ground_at(real x, real y, real z, real *ground_z)
-{
-	point3f from;
-	vector3f down;
-	from.x = x;
-	from.y = y;
-	from.z = z + 1.0f;
-	down.i = 0.0f;
-	down.j = 0.0f;
-	down.k = -5.0f;
-	return collision_ray(FOOTSTEP_RAY, &from, &down, NONE, NONE, ground_z);
 }
 
 #endif

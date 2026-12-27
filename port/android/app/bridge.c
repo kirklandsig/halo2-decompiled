@@ -1,3 +1,5 @@
+/* Pass Bridge.java's calls through the Java Native Interface (JNI) to app.h.
+   launch starts a run and last joins the log with its picture statistics. */
 #include <jni.h>
 #include <string.h>
 #include <stdio.h>
@@ -11,24 +13,33 @@
 #define METHOD(type, name) JNIEXPORT type JNICALL Java_io_github_kirklandsig_halo2port_Bridge_##name
 #define CLASS JNIEnv *env __attribute__((unused)), jclass cls __attribute__((unused))
 
-METHOD(jint, launch)(CLASS, jbyteArray game, jbyteArray saves)
+enum { MOST_SETTINGS = 16 };
+
+/* Starts the game with settings that stand one after another, each a name and a value with a zero behind them. */
+METHOD(jint, launch)(CLASS, jbyteArray settings)
 {
-	jbyte *drive = (*env)->GetByteArrayElements(env, game, NULL);
-	if (!drive)
+	jsize size = (*env)->GetArrayLength(env, settings);
+	jbyte *text = (*env)->GetByteArrayElements(env, settings, NULL);
+	if (!text)
 		return -1;
-	jbyte *root = (*env)->GetByteArrayElements(env, saves, NULL);
-	int result = -1;
-	if (root)
+	struct port_setting_pair pairs[MOST_SETTINGS];
+	size_t count = 0;
+	const char *at = (const char *)text, *end = at + size;
+	while (at < end && count < MOST_SETTINGS)
 	{
-		struct port_setting_pair files[] = {
-			{"HALO2_PORT_DRIVE_D", (const char *)drive},
-			{"HALO2_PORT_ROOT", (const char *)root},
-			{"PORT_ONLINE_ADDRESS", "off"}
-		};
-		result = port_start(files, sizeof(files) / sizeof(files[0]));
-		(*env)->ReleaseByteArrayElements(env, saves, root, JNI_ABORT);
+		const char *next = memchr(at, 0, (size_t)(end - at));
+		if (!next || next + 1 >= end)
+			break;
+		pairs[count].name = at;
+		at = next + 1;
+		next = memchr(at, 0, (size_t)(end - at));
+		if (!next)
+			break;
+		pairs[count++].value = at;
+		at = next + 1;
 	}
-	(*env)->ReleaseByteArrayElements(env, game, drive, JNI_ABORT);
+	int result = at == end ? port_start(pairs, count) : -1;
+	(*env)->ReleaseByteArrayElements(env, settings, text, JNI_ABORT);
 	return result;
 }
 
@@ -41,11 +52,14 @@ METHOD(jboolean, stoppingOrEnded)(CLASS)
 	enum port_app_state state = port_status().state;
 	return state == PORT_STOPPING || state == PORT_ENDED;
 }
+
+enum { PREPARATION_DELAY_NS = 2000000000 };
+
 METHOD(jboolean, preparing)(CLASS)
 {
 	struct port_progress status = port_status();
 	uint64_t since = status.pictures.waiting_since;
-	return status.state == PORT_RUNNING && since && status.nanoseconds >= since + 2000000000 && !port_film(0);
+	return status.state == PORT_RUNNING && since && status.nanoseconds >= since + PREPARATION_DELAY_NS && !port_film(0);
 }
 
 METHOD(jint, result)(CLASS) { return port_status().result; }
@@ -112,6 +126,14 @@ METHOD(void, window)(CLASS, jobject surface)
 }
 #endif
 
+/* Word offsets in Pad.snapshot(), including the final touch flag. */
+enum
+{
+	PAD_BUTTONS = 0, PAD_PRESSURES = 1, PAD_PRESSURE_COUNT = 8,
+	PAD_LEFT_X = PAD_PRESSURES + PAD_PRESSURE_COUNT, PAD_LEFT_Y, PAD_RIGHT_X, PAD_RIGHT_Y, PAD_TOUCH,
+	PAD_WORDS
+};
+
 METHOD(void, pad)(CLASS, jint slot, jintArray state)
 {
 	if (!state)
@@ -119,14 +141,15 @@ METHOD(void, pad)(CLASS, jint slot, jintArray state)
 		port_pad(slot, NULL);
 		return;
 	}
-	jint words[14];
-	(*env)->GetIntArrayRegion(env, state, 0, 14, words);
+	jint words[PAD_WORDS];
+	(*env)->GetIntArrayRegion(env, state, 0, PAD_WORDS, words);
 	if ((*env)->ExceptionCheck(env))
 		return;
-	struct port_pad_state pad = {.buttons = words[0], .left_x = words[9], .left_y = words[10],
-		.right_x = words[11], .right_y = words[12], .touch = words[13]};
-	for (int i = 0; i < 8; i++)
-		pad.analog[i] = words[i + 1];
+	struct port_pad_state pad = {.buttons = words[PAD_BUTTONS],
+		.left_x = words[PAD_LEFT_X], .left_y = words[PAD_LEFT_Y],
+		.right_x = words[PAD_RIGHT_X], .right_y = words[PAD_RIGHT_Y], .touch = words[PAD_TOUCH]};
+	for (int i = 0; i < PAD_PRESSURE_COUNT; i++)
+		pad.analog[i] = words[PAD_PRESSURES + i];
 	port_pad(slot, &pad);
 }
 
@@ -135,3 +158,5 @@ METHOD(jint, rumble)(CLASS, jint slot)
 	struct port_motors motors = port_rumble(slot);
 	return motors.left > motors.right ? motors.left : motors.right;
 }
+
+METHOD(jboolean, tilt)(CLASS, jfloat right, jfloat down) { return port_tilt(right, down); }

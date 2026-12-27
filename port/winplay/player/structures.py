@@ -13,14 +13,15 @@ STRUCTURE_COUNT = "g_scenario->0x130:i32"       # the table's rows
 STRUCTURE_ROWS = "g_scenario->0x134->0x%x:u16"    # a field of a row
 STRUCTURE_ROW = 14                              # bytes a row
 STRUCTURE_FIELDS = (("volume", 0), ("from", 2), ("to", 4))
+STRUCTURE_COUNT_MAX = 0x1000                    # reject the entire table above this count
 STRUCTURE_MOST = 64                             # rows read at most
 STRUCTURE_INSIDE = 30.0                         # seconds in a volume that changes nothing: that row is left alone
 CHANGES_KEPT, ROWS_TOLD = 40, 24                # the changes the report keeps, the rows of a table it shows
 
 
 def structure_specs():
-    """Returns the level player's watch specifications for the current structure index, the structure table's row count
-    and the player's team alliances."""
+    """Return watch specifications for the current structure index, the number of rows in the structure table
+    and the alliances of team 1."""
     return [STRUCTURE_NOW, STRUCTURE_COUNT, TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2)]
 
 
@@ -64,7 +65,7 @@ class Structures:
     def structure_rows(self):
         """The level's table of structure changes: [{row, volume, from, to}]."""
         count = self.watch_value(STRUCTURE_COUNT)
-        if count is None or not 0 < count <= 0x1000:
+        if count is None or not 0 < count <= STRUCTURE_COUNT_MAX:
             return []
         rows = []
         for k in range(min(count, STRUCTURE_MOST)):
@@ -129,7 +130,8 @@ class Structures:
         return [(script, r["volume"], r, not late) for r in sorted(rows, key=lambda r: (r["away"], r["row"]))]
 
     def begin_change(self, c, second):
-        """The change of a chosen row (choosing.Choice) is gone for."""
+        """Start tracking the structure change selected by C (choosing.Choice).
+        Record its row and both structure indices on the current walk."""
         row = c.row
         self.change = {"script": c.script, "row": row["row"], "volume": c.volume, "from": row["from"], "to": row["to"],
                        "wanted": row.get("wanted"), "run second": round(second, 1), "done at": None, "became": None,

@@ -1,4 +1,6 @@
-"""Where a Windows program's threads are, asked of its start-up while it runs."""
+"""Read the thread locations that the Windows startup code reports.
+Start at WindowsPlaceRequests to ask for a sample during a run.
+Start at windows_thread_places for the report at a crash or the time limit."""
 
 import itertools
 import re
@@ -27,9 +29,10 @@ def windows_exception_words(code):
 
 
 def fuller_stack(words, callers):
-    """The list that shows more of the crashed thread's stack: words, the thread's stack words in the list of threads, or
-    callers, the return addresses in the crash's own line. Both begin at the stack pointer and end after so many, but the
-    callers may come from further out."""
+    """Return words if it contains every address in callers in order, with gaps allowed. Otherwise return callers.
+    words holds the crashed thread's stack words from the thread list. callers holds the return addresses
+    from the crash line. Both searches start at the stack pointer and have limits. The crash line can
+    include callers farther up the stack."""
     left = iter(words)
     return words if all(caller in left for caller in callers) else callers
 
@@ -59,17 +62,26 @@ WINDOWS_PLACES_FILE_SETTING = "HALO2_PORT_WINDOWS_PLACES_FILE"
 WINDOWS_REQUEST_HEAD_RE = re.compile(r"^port windows: the threads at request (\d+): (\d+) .*?up to (\d+) stack words "
                                      r"each.*$", re.M)
 WINDOWS_REQUEST_FAILED_RE = re.compile(r"^port windows: the threads on request: .*$", re.M)
+WINDOWS_REQUEST_POLL_SECONDS = 0.005
 WINDOWS_REQUEST_WAIT = 2.0
 WINDOWS_REQUEST_LONGEST = 10.0
 WINDOWS_REQUEST_TRIES = 3
 
 
 def windows_request_lists(text, mark=None):
-    """The lists of threads' places a Windows run wrote on request, and the text without them: ([{number, said (the count its
-    first line gives), words (the stack words a thread), places (WINDOWS_PLACE_RE's matches), lines (the thread lines, in that
-    form or not), ended (the count its last line gives, or None)}], the rest). A list ends at its last line, or where the next
-    one begins; a line another thread wrote meanwhile stays in the rest. mark: a function of a list's dict whose line stands
-    in the rest where the list began."""
+    """Return the thread lists written on request and the text that remains after removing them.
+
+    Each list is a dictionary with these fields.
+        number    The request number.
+        said      The thread count in the first line.
+        words     The maximum number of stack words per thread.
+        places    The matches for WINDOWS_PLACE_RE.
+        lines     The number of thread lines, including those that do not match.
+        ended     The count in the last line, or None if that line is missing.
+
+    A list ends at its closing line or where the next list begins. Messages from other threads
+    stay in the remaining text. If supplied, mark takes a list's dictionary and returns a line
+    to put in the remaining text where that list began."""
     heads = list(WINDOWS_REQUEST_HEAD_RE.finditer(text))
     if not heads:
         return [], text
@@ -79,18 +91,23 @@ def windows_request_lists(text, mark=None):
         stop = next((a for a in starts if a > h.start()), len(text))
         e = WINDOWS_PLACES_END_RE.search(text, h.end(), stop)
         last = e.start() if e else stop
-        own, at = [], h.end()
+        own, places = [], []
+        at = h.end()
         while at < last:
             nl = text.find("\n", at, last)
             nl = last if nl < 0 else nl
             if text.startswith("port windows: thread ", at):
                 own.append((at, nl))
+                match = WINDOWS_PLACE_RE.match(text, at, nl)
+                if match:
+                    places.append(match)
             at = nl + 1
-        places = [m for a, b in own for m in [WINDOWS_PLACE_RE.match(text, a, b)] if m]
         lists.append({"number": int(h.group(1)), "said": int(h.group(2)), "words": int(h.group(3)),
                       "places": places, "lines": len(own), "ended": int(e.group(1)) if e else None})
         cuts.append((h.start(), h.end(), mark(lists[-1]) if mark else None))
-        cuts += [(a, b, None) for a, b in own + ([(e.start(), e.end())] if e else [])]
+        cuts.extend((a, b, None) for a, b in own)
+        if e:
+            cuts.append((e.start(), e.end(), None))
     rest, at = [], 0
     for a, b, line in sorted(cuts, key=lambda c: c[0]):
         rest.append(text[at:a])
@@ -251,7 +268,7 @@ class WindowsPlaceRequests:
             got = self.answer()
             if got is not None:
                 return got or None
-            time.sleep(0.005)
+            time.sleep(WINDOWS_REQUEST_POLL_SECONDS)
 
     def words(self):
         """The requests in a few words, for the samples' note."""

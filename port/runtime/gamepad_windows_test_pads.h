@@ -50,7 +50,7 @@ struct fake_joypad
 	volatile unsigned long axis[6]; /* X, Y, Z, R, U, V, from 0 to 65535 */
 	volatile unsigned long buttons;
 	volatile unsigned long direction;
-	volatile long checking; /* pause the search while another pad goes */
+	volatile long checking; /* 1 requests a pause while another pad disconnects, 2 means the search is waiting, 0 lets it resume */
 	volatile long state_calls;
 };
 
@@ -88,6 +88,13 @@ enum
 	FAKE_SWITCH_PADS
 };
 
+/* Switch command codes. The charging grip test rejects the first device query. */
+enum
+{
+	FAKE_DEVICE_INFO = 0x02, FAKE_INPUT_MODE = 0x03, FAKE_READ_CALIBRATION = 0x10,
+	FAKE_SET_LAMPS = 0x30, FAKE_ENABLE_MOTORS = 0x48
+};
+
 struct fake_switch_pad
 {
 	/* set by the test */
@@ -110,6 +117,7 @@ struct fake_switch_pad
 	   count of accepted requests to return to short reports. */
 	volatile long greeted, line, stays, asked, motors_on, shortened;
 	volatile long opened, closed, reads, out_opened, out_closed, writes, wrong, motor_reports;
+	volatile long stop_reports;       /* motor reports with both speeds zero since the last rumble */
 	volatile long left_step, right_step; /* the motors: 0 to 100, or -1 for a bad encoding */
 	volatile long lamps, lamp_orders;    /* lit lamp bits (0 while blinking) and number of lamp orders */
 

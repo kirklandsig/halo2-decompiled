@@ -7,6 +7,12 @@
    PORT_ONLINE_NATIVE the port stays offline and online_offline.cpp answers
    every call.
 
+   Start with "failures and sockets" for a network call. For the address
+   and ports a copy uses, start with "the settings, and this machine",
+   then see "broadcasts". The test settings for delay, loss and tracing
+   follow. For voice, start with "the headset (voice)" and then see
+   "the speakers".
+
    What the two sides keep to:
    - Neither includes the other's headers. The console's socket names and the
      host's are the same words with different values, so the game's side
@@ -197,10 +203,11 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
      the one the system sends to far hosts from (port_net_interface_worth,
      online_host_system.h); with no such interface there is no address. On Android,
      where the app has no network play, it is "off" when it is not set.
-   - PORT_ONLINE_PORT_BASE: the port base (0 to PORT_NET_PORT_BASE_MOST).
-     Without it, or with a value that is no base, the first of the bases
-     above whose ports nobody has. The copy holds port 1003 plus the base across
-     starts of the transport.
+   - PORT_ONLINE_PORT_BASE sets the port base (0 to PORT_NET_PORT_BASE_MOST).
+     With a valid setting the copy uses that base without reserving it.
+     With no setting or an invalid one, it chooses the first of the bases
+     above whose ports are free. It holds port 1003 plus that base across
+     starts of the transport to reserve the set.
 
    port_net_title gives the address (4 bytes, network order) and the base:
    0 with an address, -1 without one (the base is filled either way).
@@ -209,8 +216,11 @@ unsigned int PORT_NET_CALL port_net_milliseconds(void);
    Without PORT_ONLINE_ADDRESS the port checks its choice of address once
    a second. The machine's title address, which other machines know this one
    by, has the host's inside, so that changes only for a reason:
-   - It stays while an interface holds it, and PORT_NET_ADDRESS_WAIT seconds
-     longer, unless there is a better one or a new address to tell the others of.
+   - With port_net_keep off, the port keeps the address while an interface
+     holds it unless it finds a better one or a new address to tell the
+     other machines about. If no interface holds it, the port waits
+     PORT_NET_ADDRESS_WAIT seconds from the first check that misses it
+     before giving it up.
    - While port_net_keep is on, no better one does, and it stays as long as
      any other card is up: the others find this machine by where its datagrams
      come from. With no card up the wait is PORT_NET_ADDRESS_WAIT_KEPT, so a
@@ -302,8 +312,10 @@ int PORT_NET_CALL port_online_account(int index, char *name);
      broadcast reaches as well, a list of numbers separated by commas.
    At each address a broadcast is for this copy's own base, since a console
    hears its own broadcasts, and, from a base the port chose, for the default
-   one. With PORT_ONLINE_BROADCAST it goes to the named addresses alone, so this
-   PC hears its own only when one of them is its own.
+   one. If PORT_ONLINE_BROADCAST supplies at least one valid address,
+   the broadcast goes only to the valid addresses in the list. This PC
+   then hears its own broadcast only when one of them is its own.
+   With no valid address the usual broadcast rules apply.
    port_net_broadcast gives each address (4 bytes, network order) with
    each base, this copy's own first, at most room of them; it returns how
    many it gave, or -1 when there is no host address (the link is down). */

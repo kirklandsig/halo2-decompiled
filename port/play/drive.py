@@ -52,6 +52,8 @@ from driver.levels.level6 import Level6  # noqa: E402
 from driver.levels.level7 import Level7  # noqa: E402
 from driver.levels.level7_top import Top  # noqa: E402
 
+MIN_PLAY_VOLUMES = 41  # Trigger volume count at which the driver starts following level goals.
+
 
 class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
              Walk, Search, View, Enemies, Swarms, Fight, Steps, Aim, Shooting, Weapons, BothHands, Retreat, Runs,
@@ -101,9 +103,9 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
 
     def send(self, lines):
         """Appends the lines to the followed script; the last line number, or None if send_lines gives none."""
-        if any("right-trigger" in l for l in lines):
+        if any("right-trigger" in line for line in lines):
             self.s["trigger_line_at"] = self.s.get("newest_tick") or 0
-        if self.s.get("trigger") and "+0 drop" in lines and not any("right-trigger" in l for l in lines):
+        elif self.s.get("trigger") and "+0 drop" in lines:
             # (the drop takes the release of a held trigger with it)
             i = lines.index("+0 drop") + 1
             lines = list(lines[:i]) + ["+0 " + line for _, line in self.let_go()] + list(lines[i:])
@@ -120,9 +122,11 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         return ["now mark"] + list(lines) if lines and lines[0].startswith("+") else lines
 
     def steps_made(self, seconds, steps):
-        """The script's lines the runtime made since the last sample, as (line, its seconds since the game's input
-        start-up): kept in the run's seconds. The two clocks' difference is the least a sample shows after a step, but
-        for the twentieth part (a line can be made while the sample is taken)."""
+        """Record when the runtime executes each script line, in seconds from the start of the run.
+        Each step gives a line number and seconds since the game's input starts.
+        Each sample gives one estimate of the clock offset from its latest step.
+        Sort the last 200 estimates and take the first after the lowest twentieth.
+        A step can run during sampling and give an unusually low estimate."""
         if not steps:
             return
         s = self.s
@@ -148,8 +152,9 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         return rounds(reads, blade)
 
     def sample(self, seconds, tick, reads, scripts=None):
-        """One look at the run: its second, the game's tick (or None), {watch place: value} and link.py's script threads
-        ((game time, threads) or None)."""
+        """Update the driver and decide what to press for this sample.
+        The inputs are seconds since the run starts, the game tick or None, a dictionary of watched
+        locations and their values, and link.py's script information as (game time, threads) or None."""
         s, reads = self.s, self.with_volumes(reads)
         self.sample_rate(tick)
         pos, fw = triple(reads.get(watches.PLACE)), triple(reads.get(watches.FACING))
@@ -167,11 +172,11 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         prev_tick, s["newest_tick"] = s.get("newest_tick"), tick
         if s.get("saving") and self.saving(seconds, tick, prev_tick, count, pos):
             return
-        if not isinstance(count, int) or count <= 40:
+        if not isinstance(count, int) or count < MIN_PLAY_VOLUMES:
             self.no_level(seconds, count)
             return
         s["no_level_looks"] = 0
-        if "play" in s and self.goals[s["goal"]] == "boss7" and count not in (0, level7.VOLUMES):
+        if "play" in s and self.goals[s["goal"]] == "boss7" and count != level7.VOLUMES:
             self.passed(seconds, tick or 0, pos or (0.0, 0.0, 0.0), "the seventh level is over: another one is loaded")
         if count in later.LEVELS:
             self.later_sample(seconds, tick, reads, scripts, pos, fw)
@@ -183,10 +188,10 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
         elif tick is None:
             return
         elif "play" not in s:
-            if self.o["resume"] != -1:
-                self.begin_from_save(seconds, tick, prev_tick, count, reads, pos)
-            else:
+            if self.through_opening():
                 self.begin_after_scene(seconds, tick, prev_tick, count, reads)
+            else:
+                self.begin_from_save(seconds, tick, prev_tick, count, reads, pos)
         else:
             s["facing"] = fw
             self.play(seconds, tick, reads, scripts, pos, fw)

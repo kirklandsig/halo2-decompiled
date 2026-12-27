@@ -1,10 +1,13 @@
-"""What a finished run reached and where it stopped, from the files that link.py and the driver leave."""
+"""Read the files that link.py and the driver leave after a run.
+Start with summarise for the run's progress, stop and gamepad steps. held_frames estimates how many frames
+each press lasts. The log readers at the end check for port failures and report the driver's progress."""
 import os
 import re
 
 from harness import ROOT
 from harness.script_copy import DIFFICULTIES
 
+MAX_MAIN_STACK_FRAMES = 16
 PLACE_RE = re.compile(r"^(?P<function>.+?)\+0x(?P<offset>[0-9a-f]+)(?: \((?P<source>[^()]*)\))?$")
 # The runtime logs the script time and line, sometimes the read number or the tick and level.
 # Pads other than the first carry a number. link.py adds the run time when it has one.
@@ -118,8 +121,8 @@ def stop_of(note, rows):
         stop["time limit"] = True
         main = next((t for t in threads if "(main)" in t["thread"]), None)
         if main:
-            stop["main thread"], stop["main stack"] = main["doing"], \
-                    [place(x) for x in main["stack"].split(" <- ") if x][:16]
+            stop["main thread"] = main["doing"]
+            stop["main stack"] = [place(x) for x in main["stack"].split(" <- ") if x][:MAX_MAIN_STACK_FRAMES]
     if chain:
         stop["chain"] = chain
     if not stop and ended:

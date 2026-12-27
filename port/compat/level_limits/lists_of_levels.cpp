@@ -19,7 +19,7 @@ long __fastcall binary_search_4byte(long, const long *, long, t_search_4byte_com
 static s_campaign_path_table levels;
 static s_multiplayer_level_table maps;
 
-/* The number of levels in the campaign's list when the menu names so many. */
+/* Returns how many campaign levels the game sends to the sorter when the menu supplies count entries. */
 static long campaign_levels(long count)
 {
 	levels.count = count;
@@ -27,7 +27,7 @@ static long campaign_levels(long count)
 	return sorted;
 }
 
-/* The same for the maps. */
+/* Returns how many map records the game asks for when the menu supplies count entries. */
 static long multiplayer_maps(long count)
 {
 	maps.count = count;

@@ -6,7 +6,8 @@
 extern "C" void *__cdecl limit_memory_before_a_wall(unsigned int size) PORT_C_LABEL("limit_memory_before_a_wall");
 extern "C" void __cdecl limit_flush(void) PORT_C_LABEL("limit_flush");
 
-/* Ends the program after so many seconds of work: where the port's part is missing the game's loop has no end. */
+/* Limits how many seconds of CPU time the program can use. Without the port's code, a game loop can run
+   forever. On Windows this call does nothing. Under Wine the caller handles the timeout. */
 extern "C" void __cdecl limit_seconds(unsigned int seconds) PORT_C_LABEL("limit_seconds");
 
 /* A cleared block of memory whose last byte is the last one that may be touched. */

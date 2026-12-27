@@ -5,6 +5,8 @@
 #define PORT_GRAPHICS_TEST_DRAWING_H
 
 #include "test.h"
+#include "graphics_draw_internal.h"
+#include "graphics_visibility.h"
 
 /* like render_device_configure's block for a display of this size, but with discard and immediate presentation */
 static inline D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
@@ -21,6 +23,39 @@ static inline D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height
 	parameters.BackBufferHeight = height;
 	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
 	return parameters;
+}
+
+/* The high nibble counts components. A float attribute with no components leaves the register alone. */
+enum
+{
+	ATTRIBUTE_EMPTY = PORT_ATTRIBUTE_FLOATS,
+	ATTRIBUTE_FLOAT4 = (4 << 4) | PORT_ATTRIBUTE_FLOATS,
+	ATTRIBUTE_PACKED_COLOR = (4 << 4) | PORT_ATTRIBUTE_COLOR
+};
+
+static D3DFORMAT const LINEAR_ARGB = (D3DFORMAT)0x12;   /* 32-bit pixels in rows */
+
+/* Write the game's two consecutive visibility commands under one push header. */
+static inline void write_visibility_commands(DWORD volatile *push)
+{
+	enum { CLEAR_REPORT = 1, ENABLE_PIXEL_COUNT = 1 };
+	push[0] = D3DPUSH_ENCODE(PORT_PUSH_REPORT_CLEAR, 2);
+	push[1] = CLEAR_REPORT;
+	push[2] = ENABLE_PIXEL_COUNT;
+}
+
+/* Start counting pixels through the device's push pointer, as visibility_slots_draw does. */
+static inline void begin_pixel_count(void *device)
+{
+	struct port_device_words *words = (struct port_device_words *)device;
+	DWORD volatile *push = PORT_LOAD(DWORD *, words->push);
+	if (push >= PORT_LOAD(DWORD *, words->push_limit))
+	{
+		DWORD const full_size = D3D::CDevice::m_PushSegmentSize;
+		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
+	}
+	write_visibility_commands(push);
+	words->push = PORT_STORE((DWORD *)(push + 3));
 }
 
 /* ---- a vertex program of the test's own ----
@@ -59,10 +94,10 @@ static inline void own_program_move(DWORD *words, DWORD from, DWORD to)
 	words[3] = (0xfu << 12) | (1u << 11) | (to << 3);
 }
 
-/* the last four, 16 words: the corner's colour (v9 to output 3), then the place */
-static inline void own_program_tail(DWORD *words)
+/* Write the last four instructions (16 words). Copy the corner's colour to output 3, then set its position. */
+static inline void own_program_tail(DWORD *words, DWORD color_register = 9)
 {
-	own_program_move(words, 9, 3);
+	own_program_move(words, color_register, 3);
 	own_program_end(words + 4);
 }
 
@@ -70,11 +105,14 @@ static inline void own_program_tail(DWORD *words)
    Outputs 9 to 12 hold texture coordinates, 7 the back colour, 5 fog and 6 point size. */
 struct own_move { DWORD from, to; };
 
+enum { MAX_OWN_MOVES = 8 };
+
 /* Loads and selects a vertex program with the requested moves followed by the color and position instructions.
+   Supply at most MAX_OWN_MOVES moves. The buffer reserves four more instructions for color and position.
    The program header holds the instruction count. */
 static inline void load_own_program(own_move const *moves, DWORD count)
 {
-	static DWORD own[1 + 4 * (8 + 4)];
+	static DWORD own[1 + 4 * (MAX_OWN_MOVES + 4)];
 	DWORD *words = own + 1;
 	own[0] = (count + 4) << 16;
 	for (DWORD i = 0; i < count; i++, words += 4)

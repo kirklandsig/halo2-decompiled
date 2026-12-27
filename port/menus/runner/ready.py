@@ -17,6 +17,7 @@ READY_FAILS = 2
 # a run ends so many seconds after the last step of its group: on the screen its path ends on, or on whatever is there
 READY_END, READY_END_MOST = 12.0, 60.0
 READY_ROOM = 900.0                          # more seconds for the time limit, since the runner ends the run
+MIN_REPORTED_WAIT_SECONDS = 0.05
 # {program stops} in a step's comment: the program ends there, without a word
 PROGRAM_STOPS = "program stops"
 READY_COMMENT = "# made by port/menus/run.py when the game is ready for it: "
@@ -39,35 +40,41 @@ def ready_steps(play, path):
         words = s["words"][:1] if press else s["words"]
         pad = s.get("pad", 1)
         screen = expected_screen(s["note"]) if press else None
+        probe = probe_name(s["note"])
         out.append({"line": s["line"], "level": level, "press": press, "pad": pad - 1,
                     "button": words[0] if press else None, "screen": screen if isinstance(screen, int) else None,
-                    "row": expected_row(s["note"]) if press else None, "probe": probe_name(s["note"]),
-                    "stops": probe_name(s["note"]) == PROGRAM_STOPS,
+                    "row": expected_row(s["note"]) if press else None, "probe": probe, "stops": probe == PROGRAM_STOPS,
                     "text": "level mark" if level else " ".join(
                         ["+0"] + (["pad %d" % pad] if pad != 1 else []) + ["tap" if press else s["action"]] + words)})
     return out, problems
 
 
 def ready_times(play, group, pace=1.0):
-    """The second of each step of a group's scripts on one clock, one {line: second} for each path of GROUP: the first
-    pads' own seconds up to a game's start, and from there the place group_clocks gives each copy's level, so a step
-    made in one copy's level comes in the scripts' order with the other copies'. A copy's steps never go back in time.
-    PACE is the factor for every one of them."""
+    """Return one {line: second} mapping for each path in GROUP, in group order.
+    Use the script's times before the level starts. The first timed step common to the script clock and the
+    group clock tells us where the group's first level starts in script seconds. Add the offset from group_clocks
+    for each copy's level so steps in different copies keep their order. If the clocks have no such step in
+    common, use the previous step's time for the level mark.
+
+    A step never comes before the previous step in its copy. Multiply all the resulting times by PACE."""
     scripts = []
     for path in group:
         offsets, mark = level_offsets(path)
         scripts.append({"steps": read_steps(play, path)[0], "offsets": offsets, "mark": mark})
     clocks = group_clocks(scripts)
-    zero = [s["time"] - clock[s["line"]] for x, (_, clock) in zip(scripts, clocks) for s in x["steps"]
-            if s["time"] is not None and s["line"] in clock and s["line"] not in x["offsets"]]
+    group_start_in_script_seconds = next((
+        step["time"] - clock[step["line"]]
+        for script, (_, clock) in zip(scripts, clocks) for step in script["steps"]
+        if step["time"] is not None and step["line"] in clock and step["line"] not in script["offsets"]
+    ), None)
     out = []
-    for x, (level, clock) in zip(scripts, clocks):
+    for x, (level, _) in zip(scripts, clocks):
         times, last = {}, 0.0
         start = None
         for s in x["steps"]:
             n = s["line"]
             if n == x["mark"]:
-                at = start = zero[0] + level if zero else last
+                at = start = last if group_start_in_script_seconds is None else group_start_in_script_seconds + level
             elif n in x["offsets"]:
                 at = (start if start is not None else last) + x["offsets"][n]
             else:
@@ -154,7 +161,7 @@ class ReadyClock:
 def ready_words(ready):
     """The table's line on --ready's waits."""
     made = ready["made"]
-    late = [m for m in made if m[2] >= 0.05]
+    late = [m for m in made if m[2] >= MIN_REPORTED_WAIT_SECONDS]
     text = "steps made by the runner, each once its screen and row were up (--ready): %d, of which %d waited, %.1f s " \
            "in all" % (len(made), len(late), sum(m[2] for m in late))
     if late:

@@ -30,8 +30,10 @@ enum
 {
 	WIDTH = 640, HEIGHT = 480,
 	CELLS_ACROSS = 8, CELLS_DOWN = 4, CELL_WIDTH = WIDTH / CELLS_ACROSS, CELL_HEIGHT = HEIGHT / CELLS_DOWN,
-	CELLS = CELLS_ACROSS * CELLS_DOWN
+	CELLS = CELLS_ACROSS * CELLS_DOWN,
+	RED_WIDTH = 64, RED_HEIGHT = 54
 };
+static unsigned long const RED_PIXELS = CELLS * RED_WIDTH * RED_HEIGHT;
 static DWORD const WHITE = 0xffffffffu, RED = 0xffff0000u, BLUE = 0xff0000ffu, GROUND = 0xff203040u;
 
 /* what the depth test compares (D3DRS_ZENABLE): z over w, or w itself */
@@ -195,16 +197,20 @@ static DWORD const cell_words[CELLS] = {
 	0x0e1234, 0x012345, 0x01c000, 0x0000c0, 0x000007, 0x000003, 0x000002, 0x000001
 };
 
-static void cell_rectangles(void)
+/* Draw red at each cell's depth and blue two steps away. Neither draw writes depth. */
+static void draw_equal_cells(void)
 {
+	equal_pass(ON_Z);
 	for (int i = 0; i < CELLS; i++)
 	{
-		float const left = (float)(i % CELLS_ACROSS * CELL_WIDTH), top = (float)(i / CELLS_ACROSS * CELL_HEIGHT);
-		float const z = (float)cell_words[i], apart = cell_words[i] >= 0x800000 ? -2.0f : 2.0f;
-		corner const at[4] = { { left + 6.0f, top + 6.0f, z, 1 }, { left + 70.0f, top + 6.0f, z, 1 },
-			{ left + 70.0f, top + 60.0f, z, 1 }, { left + 6.0f, top + 60.0f, z, 1 } };
-		corner const away[4] = { { left + 6.0f, top + 66.0f, z + apart, 1 }, { left + 70.0f, top + 66.0f, z + apart, 1 },
-			{ left + 70.0f, top + 110.0f, z + apart, 1 }, { left + 6.0f, top + 110.0f, z + apart, 1 } };
+		float const left = (float)(i % CELLS_ACROSS * CELL_WIDTH) + 6.0f, right = left + RED_WIDTH;
+		float const top = (float)(i / CELLS_ACROSS * CELL_HEIGHT) + 6.0f, bottom = top + RED_HEIGHT;
+		float const blue_top = bottom + 6.0f, blue_bottom = blue_top + 44.0f;
+		float const z = (float)cell_words[i], other_z = z + (cell_words[i] >= 0x800000 ? -2.0f : 2.0f);
+		corner const at[4] = { { left, top, z, 1 }, { right, top, z, 1 },
+			{ right, bottom, z, 1 }, { left, bottom, z, 1 } };
+		corner const away[4] = { { left, blue_top, other_z, 1 }, { right, blue_top, other_z, 1 },
+			{ right, blue_bottom, other_z, 1 }, { left, blue_bottom, other_z, 1 } };
 		rectangle(at, RED);
 		rectangle(away, BLUE);
 	}
@@ -261,46 +267,42 @@ static void drawn_then_equal(DWORD mode)
 		alone.white > 150000 && both.white == 0 && both.red == alone.white);
 }
 
+/* Read back the cells and check that every red rectangle and no blue one passed. */
+static void check_cell_colors(D3DSurface *back, char const *source, char const *check)
+{
+	counts const c = end_frame(back);
+	printf("depth %s: %lu red of %lu, %lu blue\n", source, c.red, RED_PIXELS, c.blue);
+	TEST_CHECK("depth", check, c.red == RED_PIXELS && c.blue == 0);
+}
+
 /* cleared, then equal */
 static void cleared_then_equal(void)
 {
-	D3DSurface *back;
-	counts c;
-	back = begin_frame(g_depth);
+	D3DSurface *back = begin_frame(g_depth);
 	for (int i = 0; i < CELLS; i++)
 	{
 		set_viewport(i % CELLS_ACROSS * CELL_WIDTH, i / CELLS_ACROSS * CELL_HEIGHT, CELL_WIDTH, CELL_HEIGHT);
-		D3DDevice_Clear(0, NULL, 1, 0, (float)((double)cell_words[i] / 16777215.0), 0);
+		D3DDevice_Clear(0, NULL, 1, 0, (float)((double)cell_words[i] / DEPTH_STEPS), 0);
 	}
 	set_viewport(0, 0, WIDTH, HEIGHT);
-	equal_pass(ON_Z);
-	cell_rectangles();
+	draw_equal_cells();
 	printf("depth cleared words %08lx\n", (unsigned long)checksum(g_depth, WIDTH, HEIGHT));
-	c = end_frame(back);
-	printf("depth cleared: %lu red of %lu, %lu blue\n", c.red, (unsigned long)CELLS * 64 * 54, c.blue);
-	TEST_CHECK("depth", "cleared, then equal: every cell's own word drawn, none two steps away",
-		c.red == (unsigned long)CELLS * 64 * 54 && c.blue == 0);
+	check_cell_colors(back, "cleared", "cleared, then equal: every cell's own word drawn, none two steps away");
 }
 
 /* from the memory, then equal */
 static void written_then_equal(void)
 {
-	D3DSurface *back;
-	counts c;
+	D3DSurface *back = begin_frame(g_depth);
 	D3DLOCKED_RECT locked;
-	back = begin_frame(g_depth);
 	D3DSurface_LockRect(g_depth, &locked, NULL, 0);
 	for (int y = 0; y < HEIGHT; y++)
 		for (int x = 0; x < WIDTH; x++)
 			*(DWORD *)((BYTE *)locked.pBits + y * locked.Pitch + 4 * x) =
 				cell_words[y / CELL_HEIGHT * CELLS_ACROSS + x / CELL_WIDTH] << 8 | 0x5a;
 	D3DSurface_UnlockRect(g_depth);
-	equal_pass(ON_Z);
-	cell_rectangles();
-	c = end_frame(back);
-	printf("depth from the memory: %lu red of %lu, %lu blue\n", c.red, (unsigned long)CELLS * 64 * 54, c.blue);
-	TEST_CHECK("depth", "from the memory, then equal: every cell's own word drawn, none two steps away",
-		c.red == (unsigned long)CELLS * 64 * 54 && c.blue == 0);
+	draw_equal_cells();
+	check_cell_colors(back, "from the memory", "from the memory, then equal: every cell's own word drawn, none two steps away");
 }
 
 /* moved by the offset on w, with no pixel program or with one that shows the corners' colour, as the game's draws have

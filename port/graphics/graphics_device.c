@@ -1,9 +1,11 @@
-/* port/graphics/graphics_device.c: the graphics device itself: creating,
-   resetting and releasing it, its frame buffers (back, front, depth), the
-   render target, the viewport, the presentation calls and settings, and
-   the vertical blank, which a thread of the device's own gives at the
-   requested rate. The presentation layer shows frames when the window
-   is on (graphics_present.c). */
+/* port/graphics/graphics_device.c: creates, resets and releases the graphics
+   device and handles its drawing targets and presentation settings.
+   Start at port_Direct3D_CreateDevice to see how the device gets its back,
+   front and depth buffers. Follow port_D3DDevice_Swap to see how a frame
+   reaches the presentation layer (graphics_present.c) and when the buffers
+   change places. The presentation layer shows frames when the window is on.
+   The first section runs the device's vertical blank thread at the requested
+   rate. The last section handles surfaces, targets, the viewport and clears. */
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -71,7 +73,7 @@ int port_vblank_fault_stack(void)
    call every blank is given, however long the frame. The device's own count
    (port_blanks, D3DDevice_Swap's pace) goes on by the clock. */
 static int port_stop_depth;                  /* calls of the device the game is in now */
-static unsigned long port_stop_given;        /* blanks given inside them since the last present */
+static unsigned long port_stop_given;        /* blanks inside these calls since the last present, including those held back */
 static struct port_stop_counts port_stop_counted;
 
 /* the sound goes on meanwhile (port/sound/waits.h); the tests of this
@@ -255,11 +257,14 @@ void WINAPI port_D3DDevice_SetVerticalBlankCallback(port_d3dvblankcallback callb
 
 /* ---- the frame buffers ---- */
 
-/* the memory of frame buffers a reset gave another size or format, each in a header of its own. The
-   game's views may still point at it, so it is not given back then. It goes when a frame buffer of
-   its size is made again, and with the device: a reset between two sizes, back and forth, takes no
-   more after the first (the game makes its views again after a reset, frame_buffers_create). Past
-   the room it stays */
+/* Keep a frame buffer's old memory when a reset changes its size or format.
+   The game's views may still point at it. Each saved block gets its own header.
+   Creating a buffer with the same size word frees one matching block.
+   Releasing the device frees all the saved blocks. Switching back and forth
+   between two sizes therefore takes no more memory after the first switch.
+   The game rebuilds its views after a reset (frame_buffers_create).
+   If all eight slots are full or a header cannot be allocated, the old
+   memory stays allocated without an entry here to free it. */
 #define PORT_KEPT_FRAMES 8
 static struct port_resource *port_kept_frames[PORT_KEPT_FRAMES];
 
@@ -286,11 +291,12 @@ static void port_kept_frame(struct port_resource const *r)
    6 in g_texture_hardware_format_table) of the device's own; its reference belongs to the device */
 static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD height)
 {
-	DWORD pitch = (width * (DWORD)port_format_bits(format) / 8 + 63) & ~63u;
+	DWORD const pitch = (width * (DWORD)port_format_bits(format) / 8 + 63) & ~63u;
+	DWORD const size = port_linear_size_word(width, height, pitch);
 	struct port_resource *r;
 	int i;
 	for (i = 0; i < PORT_KEPT_FRAMES; i++)
-		if (port_kept_frames[i] && port_kept_frames[i]->header.surface.Size == port_linear_size_word(width, height, pitch))
+		if (port_kept_frames[i] && port_kept_frames[i]->header.surface.Size == size)
 		{
 			port_resource_free(port_kept_frames[i]);
 			port_kept_frames[i] = NULL;
@@ -300,7 +306,7 @@ static struct port_resource *port_frame_buffer(DWORD format, DWORD width, DWORD 
 	if (!r)
 		return NULL;
 	r->header.surface.Format = (format << 8) | 0x10029;
-	r->header.surface.Size = port_linear_size_word(width, height, pitch);
+	r->header.surface.Size = size;
 	r->header.surface.Parent = PORT_STORE(NULL);
 	return r;
 }
@@ -320,10 +326,13 @@ static void port_frame_buffers_free(void)
 	port_graphics.render_target = port_graphics.depth_target = NULL;
 }
 
-/* the frame buffers the presentation block asks for: render_device_create_basic asks
-   for 640 x 480 (format 6, depth 0x2a), render_device_configure for the size of the
-   game's display rectangle (g_render_display_setup.screen_rectangles) and depth 0x2a or 0x2b; an empty
-   size is taken as 640 x 480, render_device_create_basic's */
+/* Create the back and front buffers and the requested depth buffer.
+   Return 1 when the back buffer and any depth buffer are selected as targets
+   and the viewport covers the back buffer. Return 0 on failure.
+   render_device_create_basic asks for 640 x 480 (format 6, depth 0x2a).
+   render_device_configure uses the game's display rectangle
+   (g_render_display_setup.screen_rectangles) and depth 0x2a or 0x2b.
+   A zero width defaults to 640 and a zero height to 480. */
 static int port_frame_buffers_create(D3DPRESENT_PARAMETERS const *parameters)
 {
 	DWORD width = parameters->BackBufferWidth ? parameters->BackBufferWidth : 640;
@@ -411,14 +420,15 @@ void WINAPI port_Direct3D_CreateDevice(UINT adapter, port_d3ddevtype type, void 
 	port_vblank_start();
 }
 
-/* D3DDevice_Reset(parameters): render_device_configure when the device exists,
-   with a new presentation block (size, depth format, swap effect,
-   interval). The game keeps the frame buffer surfaces it got and the
-   views it made of their data (frame_buffers_create), so the surfaces stay the
-   same objects: when the size and formats are unchanged nothing moves;
-   otherwise each gets new memory in place, and the old memory is kept for
-   the views that may still point at it, until a frame buffer of its size
-   is made again (port_kept_frames). */
+/* D3DDevice_Reset applies new presentation settings to an existing device.
+   render_device_configure supplies the size, depth format, swap effect and
+   interval. The game keeps its frame buffer surfaces and the views it makes
+   of their data (frame_buffers_create).
+   Each buffer present before and after the reset keeps its surface object.
+   If its size and format match, it also keeps its memory. Otherwise the
+   surface gets new memory. The old memory stays allocated for views that
+   may still point at it (see port_kept_frames for when it is freed).
+   A buffer no longer requested is released. */
 PORT_GFX_CALL(D3DDevice_Reset);
 void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
 {
@@ -585,8 +595,7 @@ static void port_flip(void)
    (back_buffer_swap calls screen_overlay_draw, which writes into it, right before this
    call): the target layer brings the drawing backend's image up to date with it and
    writes the frame file when one is asked for (graphics_present.c). Then the back and
-   front buffers exchange their memory, as the console's flip does (port_flip above;
-   before, the back buffer stayed the same memory). */
+   front buffers exchange their memory, as the console's flip does (port_flip above). */
 PORT_GFX_CALL(D3DDevice_Swap);
 void WINAPI port_D3DDevice_Swap(DWORD flags)
 {
@@ -682,6 +691,16 @@ static struct port_resource *port_frame_buffer_at(int index)
 	return NULL;
 }
 
+/* Store the surface or NULL and add a reference only for a surface returned to the caller. */
+static void port_give_surface(struct port_resource *r, PORT_ADDRESS(struct D3DSurface *) *out)
+{
+	if (!out)
+		return;
+	*out = PORT_STORE(r ? &r->header.surface : NULL);
+	if (r)
+		r->header.surface.Common++;
+}
+
 /* D3DDevice_GetBackBuffer(index, type, out): frame_buffers_create asks for 0
    and -1 into g_frame_buffer_surfaces[0] and [1], tests both for null, reads their data
    words and copies the back buffer's six words; back_buffer_swap reads the
@@ -692,11 +711,7 @@ void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(str
 {
 	struct port_resource *r = port_frame_buffer_at(index);
 	(void)type;
-	if (!out)
-		return;
-	*out = PORT_STORE(r ? &r->header.surface : NULL);
-	if (r)
-		r->header.surface.Common++;
+	port_give_surface(r, out);
 }
 
 /* D3DDevice_GetBackBuffer2(index): screen_overlay_draw asks for 0, reads its
@@ -716,11 +731,7 @@ PORT_GFX_CALL(D3DDevice_GetDepthStencilSurface);
 void WINAPI port_D3DDevice_GetDepthStencilSurface(PORT_ADDRESS(struct D3DSurface *) *out)
 {
 	struct port_resource *r = port_graphics.exists ? port_graphics.depth_buffer : NULL;
-	if (!out)
-		return;
-	*out = PORT_STORE(r ? &r->header.surface : NULL);
-	if (r)
-		r->header.surface.Common++;
+	port_give_surface(r, out);
 }
 
 /* D3DDevice_SetRenderTarget(target, depth) and its fast form (flags 0):

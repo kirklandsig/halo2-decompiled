@@ -1,6 +1,8 @@
-/* port/graphics/vulkan/target_images.h: the image of a target (a colour target, or the depth buffer): made, filled from
-   the game's memory, brought back to it. The pixels go through a buffer of the image's own that the processor sees. Which
-   image is a target's, and what becomes of one when another target comes over its memory, is in shared_memory.h.
+/* port/graphics/vulkan/target_images.h: Creates color and depth target images and moves pixels between them
+   and the game's memory. Start at port_vk_bring_memory for uploads and port_vk_download_memory for reads.
+   Each image has a transfer buffer that the processor can access. An upload can also take pixels directly
+   from the carry buffer. See port_vk_depth_kind for the choice of depth encoding.
+   shared_memory.h chooses the image for a target and handles other targets that share its memory.
    Part of graphics_vulkan.c. */
 
 static void port_vk_textures_forget(struct port_vulkan_image const *image);
@@ -140,28 +142,16 @@ static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t fo
    depth buffer's depths, then its stencils (port_vk_copy_regions) */
 static int port_vk_image_staging(struct port_vulkan_image *image)
 {
-	VkBufferCreateInfo info;
-	VkMemoryRequirements requirements;
-	void *mapped = NULL;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	info.size = image->depth ? (VkDeviceSize)image->width * image->height * 5 : (VkDeviceSize)image->pitch * image->height;
-	info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-	info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	if (vkCreateBuffer(port_vk_device, &info, NULL, &image->staging) != VK_SUCCESS)
-		return 0;
-	vkGetBufferMemoryRequirements(port_vk_device, image->staging, &requirements);
-	if (!port_vk_allocate_read(&requirements, 1, &image->staging_memory) ||
-		vkBindBufferMemory(port_vk_device, image->staging, image->staging_memory, 0) != VK_SUCCESS ||
-		vkMapMemory(port_vk_device, image->staging_memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS || !mapped)
-		return 0;
-	image->staging_bytes = mapped;
-	return 1;
+	VkDeviceSize const size = image->depth ? (VkDeviceSize)image->width * image->height * (sizeof(uint32_t) + 1) :
+		(VkDeviceSize)image->pitch * image->height;
+	return port_vk_host_buffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+		PORT_VK_FOR_PROCESSOR, &image->staging, &image->staging_memory, &image->staging_bytes);
 }
 
-/* A target's image, not filled yet; with the check also room for the copy of the
-   game's pixels that it is compared with (shadow). 0 where there is no memory for all
-   of it: the caller then destroys what was made */
+/* Creates an empty target image and returns 1 on success. In check mode it also
+   allocates a copy of the game's pixels for comparison (shadow).
+   Returns 0 if the format is unavailable or any creation or allocation fails.
+   The caller then destroys whatever was made. */
 static int port_vk_image_create(struct port_vulkan_image *image, struct port_target const *target)
 {
 	uint32_t const format = target->depth ? port_vk_depth_format : VK_FORMAT_B8G8R8A8_UNORM;
@@ -381,7 +371,7 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	/* over carried bytes: filled from the carry buffer, on the card, where the
 	   image can be; else those bytes come to the memory first */
 	if (port_vk_carried.count &&
-		port_vk_ranges_touch(&port_vk_carried, image->physical, image->physical + image->pitch * image->height))
+		port_vk_ranges_overlap(&port_vk_carried, image->physical, image->physical + image->pitch * image->height))
 	{
 		if (port_vk_carriable(image) && port_vk_carry_state > 0)
 			return port_vk_upload_carried(image);
@@ -512,7 +502,7 @@ static int port_vk_bring_memory(struct port_vulkan_image *image)
 	if (!image->memory_newer && !image->shadow)
 		return 1;
 	port_time_enter(PORT_TIME_MEMORY);
-	done = image->memory_newer ? port_vk_upload(image) : image->shadow ? port_vk_upload_changes(image) : 1;
+	done = image->memory_newer ? port_vk_upload(image) : port_vk_upload_changes(image);
 	port_time_leave();
 	return done;
 }

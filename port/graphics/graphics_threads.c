@@ -225,8 +225,11 @@ static void port_pipe_set_active(unsigned next)
 		port_pipe_follow_most = next;
 }
 
-/* a look at what the host gave the drawing threads, and the count at work set by
-   it: at every sixteenth draw, where the last look is PORT_PIPE_FOLLOW_NS back */
+/* Adjusts the number of active drawing threads as the queue hands over a draw.
+   In automatic mode, check every sixteenth draw if at least PORT_PIPE_FOLLOW_NS
+   has passed and more workers exist than the minimum. Use the time the workers
+   spend waiting for a processor to choose the count. The shake test steps
+   through its cycle on every draw. A fixed count stays unchanged. */
 void port_pipe_follow_look(unsigned long number)
 {
 	unsigned long long now, span, awake = 0, waited = 0;

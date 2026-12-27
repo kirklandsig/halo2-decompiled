@@ -29,12 +29,22 @@ enum e_convex_search_restricted_side
 enum
 {
 	k_triangle_corner_cycle_count = 5,
+	k_triangle_edge_mask_count = 8,
 	k_tetrahedron_apex_face_count = 3,
 	k_tetrahedron_apex_index = 3,
 	k_no_separating_face = -1,
 	k_search_vertex_id_lane = 3,
 	k_search_distance_lane = 3
 };
+
+// What to do with a triangle, by the mask of the edges that the point lies inside of. Bit i stands for the edge
+// opposite corner i.
+// One bit: the point is outside the two edges that meet at corner i. The entry is that corner, and further tests
+// choose between it and the two edges.
+// Two bits: the point is outside one edge only. The entry plus eight is the corner opposite, which is dropped.
+// No bit: the entry plus eight is no corner, and the search drops corner 1.
+// All three bits: the search keeps the triangle without consulting this table.
+static const signed char search_corner[k_triangle_edge_mask_count] = { -1, 0, 1, -6, 2, -7, -8, -1 };
 
 static const signed char g_havok_triangle_corner_cycle[k_triangle_corner_cycle_count] = {2, 0, 1, 2, 0};
 
@@ -203,9 +213,6 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 
 #include "convex_search_internal.h"
 
-// Comparisons with the second shape's third vertex use a separate magnitude mask.
-static __declspec(align(16)) const unsigned long vertex_difference_mask[4] = {k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask};
-
 // Returns true when the two vertices have the same x, y and z coordinates without a tolerance.
 // The vertex ID in the fourth lane can differ.
 inline bool search_same_position(__m128 const &first, __m128 const &second, __m128 const &mask)
@@ -335,6 +342,8 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		__m128 const &last = s.a[--s.first_vertex_count];
 		_mm_store_ps(s.a[0].m128_f32, last);
 	}
+	// Comparisons with the second shape's third vertex use a separate magnitude mask.
+	static __declspec(align(16)) const unsigned long vertex_difference_mask[4] = {k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask};
 	if (search_same_position(s.source_b[1], s.source_b[2], *(__m128 const *)vertex_difference_mask))
 	{
 		--s.second_vertex_count;

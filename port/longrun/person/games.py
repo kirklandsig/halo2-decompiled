@@ -2,9 +2,13 @@
 
 import os
 
+from pads import FULL_STICK
 from person import screens
 from person.hands import GaveUp
-from person.reading import CAMPAIGN, MENU, SHARED
+from person.reading import CAMPAIGN, MENU, SHARED, player_window
+
+STICK_TOLERANCE = 6000       # Maximum error per axis, exclusive.
+MIN_STICK_TICKS = 10         # Below this the game may not have read the sticks yet.
 
 
 class Games:
@@ -13,16 +17,17 @@ class Games:
         With fire=False the players still jump but do not shoot."""
         end, turn = self.now + seconds, 0
         moves = [(0, 1, 0, 0), (0, 1, .6, 0), (.7, .7, -.4, .1), (0, -1, 0, 0), (-1, 0, .8, -.1), (0, 1, 0, .1)]
+        actions = (None, "right-trigger 1" if fire else None, "a-button 0.4")
         while self.now < end and self.game.state != MENU:
+            action = actions[turn % len(actions)]
             # Delays are relative to the previous line. Set all sticks at once, then delay only the first press.
             sticks, presses = [], []
             for pad in pads:
                 x, y, u, v = moves[(turn + pad) % len(moves)]
-                word = "pad %d " % pad if pad > 1 else ""
-                sticks += ["+0 %sstick left %s %s" % (word, x, y), "+0 %sstick right %s %s" % (word, u, v)]
-                if turn % 3 and (fire or turn % 3 == 2):
-                    presses.append("+%d %spress %s" % (
-                        not presses, word, "right-trigger 1" if turn % 3 == 1 else "a-button 0.4"))
+                prefix = self.pad_prefix(pad)
+                sticks += ["+0 %sstick left %s %s" % (prefix, x, y), "+0 %sstick right %s %s" % (prefix, u, v)]
+                if action:
+                    presses.append("+%d %spress %s" % (not presses, prefix, action))
             self.say(*(sticks + presses))
             yield from self.wait(1)
             tick = self.game.tick
@@ -31,14 +36,15 @@ class Games:
                 x, y, _, _ = moves[(turn + pad) % len(moves)]
                 got = self.game.sticks(pad - 1)
                 if self.game.pads[pad - 1] and got and not (
-                        abs(got[0] - x * 32767) < 6000 and abs(got[1] - y * 32767) < 6000):
-                    if (self.game.tick or 0) - (tick or 0) < 10:
+                        abs(got[0] - x * FULL_STICK) < STICK_TOLERANCE and
+                        abs(got[1] - y * FULL_STICK) < STICK_TOLERANCE):
+                    if (self.game.tick or 0) - (tick or 0) < MIN_STICK_TICKS:
                         self.note("STILL: hardly a game tick for 2 seconds, so the sticks are not read either")
                     else:
                         self.fault("gamepad %d's stick reads %s where it is at %s %s" % (pad, got[:2], x, y))
             yield from self.wait(1)
             turn += 1
-        self.say(*["+0 %srelease" % ("pad %d " % pad if pad > 1 else "") for pad in pads])
+        self.say(*["+0 %srelease" % self.pad_prefix(pad) for pad in pads])
         yield from self.wait(1)
 
     def shared_begins(self):
@@ -50,14 +56,18 @@ class Games:
         if not (yield from self.until(lambda: self.game.state == SHARED and (self.game.tick or 0) > 90, 300)):
             raise GaveUp("the split screen game did not start")
 
-    def shared_game(self, pads, seconds, place):
-        """The lobby's start, SECONDS of walking, the game's end by the first player and the way back to the lobby."""
-        if not (yield from self.until(lambda: self.shows(screens.LOBBY), 10)):
-            raise GaveUp("not in the lobby")
+    def record_shared_start(self, pads, place):
+        """Start a split screen game, log its players and map, then take the first measurements."""
         yield from self.shared_begins()
         self.note("GAME with players %s on map %s" % (pads, self.game.map))
         yield from self.wait(12)
         self.stop(place + " start")
+
+    def shared_game(self, pads, seconds, place):
+        """The lobby's start, SECONDS of walking, the game's end by the first player and the way back to the lobby."""
+        if not (yield from self.until(lambda: self.shows(screens.LOBBY), 10)):
+            raise GaveUp("not in the lobby")
+        yield from self.record_shared_start(pads, place)
         yield from self.walk(seconds, pads)
         self.check_settings("in the split screen game")
         self.stop(place + " end")
@@ -67,7 +77,7 @@ class Games:
 
     def own_pause(self, pad, measured):
         """A player's own pause screen in a split screen game, opened and left; MEASURED: the place it is written down as."""
-        window = "5.%d" % (pad - 1)
+        window = player_window(pad)
         self.tap("start-button", pad)
         if (yield from self.answered(lambda: self.game.screens.get(window) == screens.SHARED_PAUSE, 8)):
             yield from self.wait(1.5)
@@ -90,7 +100,7 @@ class Games:
             yield from self.until(lambda: self.game.state != state, seconds)
 
     def to_statistics(self):
-        """A split screen game ended by its first player."""
+        """Have the first player end the split screen game. Wait for the statistics screen or the lobby."""
         for _ in range(4):
             if self.game.state != SHARED:
                 break
@@ -167,10 +177,6 @@ class Games:
         """What a later session on the same drives must find: plan "again" reads it."""
         with open(os.path.join(self.folder, "kept.tsv"), "w") as f:
             f.write("%s\t%s\t%s\n" % (self.words_of(self.game.slots[0]), self.game.map_key, self.game.tick))
-
-    @staticmethod
-    def words_of(slot):
-        return "/".join(str(v) for v in slot) if slot else "-"
 
     def quit_campaign(self):
         """Save and quit from the pause screen, behind which the level must stand still."""

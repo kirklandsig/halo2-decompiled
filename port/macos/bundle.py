@@ -209,10 +209,9 @@ def main():
         shutil.copyfile(image, resources / "game.elf")
         shutil.copyfile(APP / "launch.sh", resources / "launch.sh")
         minimum = lowest_system(libraries + [loader])
-        run("xcrun", "clang", "-arch", "arm64", "-mmacosx-version-min=" + minimum, "-O2", "-Wall", "-Werror",
-            APP / "stub.c", "-o", macos / NAME)
-        run("xcrun", "clang", "-arch", "arm64", "-mmacosx-version-min=" + minimum, "-O2", "-Wall", "-Werror",
-            APP / "xiso.c", "-o", macos / "xiso")
+        for source, executable in (("stub.c", NAME), ("xiso.c", "xiso")):
+            run("xcrun", "clang", "-arch", "arm64", "-mmacosx-version-min=" + minimum, "-O2", "-Wall", "-Werror",
+                APP / source, "-o", macos / executable)
         icon(resources / "icon.icns", work)
         with open(app / "Contents/Info.plist", "wb") as destination:
             plistlib.dump(information(minimum), destination)

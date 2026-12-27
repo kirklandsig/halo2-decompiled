@@ -117,6 +117,19 @@ static void port_level_shape(DWORD bits, int compressed, DWORD width, DWORD heig
 	out->size = out->slice * depth;
 }
 
+/* A zero level count still includes the full-size image. */
+static inline __attribute__((always_inline)) DWORD port_container_levels(DWORD format)
+{
+	DWORD const levels = (format >> 16) & 0xf;
+	return levels ? levels : 1;
+}
+
+/* Only cube maps have a separate chain of levels for each of six faces. */
+static inline __attribute__((always_inline)) DWORD port_container_faces(DWORD format)
+{
+	return (format & PORT_FORMAT_CUBEMAP) ? 6 : 1;
+}
+
 /* Find a face's level in the device's layout. The byte offset is relative
    to the start of the container's data. Return 0 for a missing container,
    face or level. */
@@ -142,13 +155,11 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 		out->size = out->slice;
 		return 1;
 	}
-	levels = (container->Format >> 16) & 0xf;
+	levels = port_container_levels(container->Format);
 	width = 1u << ((container->Format >> 20) & 0xf);
 	height = 1u << ((container->Format >> 24) & 0xf);
 	depth = 1u << ((container->Format >> 28) & 0xf);
-	if (levels == 0)
-		levels = 1;
-	if (level >= levels || face >= ((container->Format & PORT_FORMAT_CUBEMAP) ? 6u : 1u))
+	if (level >= levels || face >= port_container_faces(container->Format))
 		return 0;
 	/* For face 0, stop at the requested level. For later faces, visit
 	   every level to find the byte distance between faces.
@@ -180,12 +191,10 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 DWORD port_container_bytes(struct D3DPixelContainer const *container)
 {
 	struct port_level level;
-	DWORD faces = (container->Format & PORT_FORMAT_CUBEMAP) ? 6 : 1;
-	DWORD levels = (container->Format >> 16) & 0xf, last;
+	DWORD faces = port_container_faces(container->Format);
+	DWORD levels = port_container_levels(container->Format), last;
 	if (container->Size)
 		return port_container_level(container, 0, 0, &level) ? level.size : 0;
-	if (levels == 0)
-		levels = 1;
 	if (!port_container_level(container, faces - 1, levels - 1, &level))
 		return 0;
 	last = level.offset + level.size;

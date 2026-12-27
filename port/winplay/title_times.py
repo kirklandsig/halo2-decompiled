@@ -3,6 +3,7 @@
 Use the slowest of the most recent starts with the same graphics backend and file trace setting.
 Delay the script enough to leave time between the title screen and the first press."""
 
+import math
 import os
 import time
 
@@ -65,5 +66,9 @@ def auto_delay(first, measured, margin=TITLE_MARGIN):
     why = "auto: the title's first frame came at %.1f to %.1f s in the %d runs measured last here" % (
         min(measured), latest, len(measured)) if measured else \
         "auto: no title time measured here yet, so %.1f s is taken" % latest
-    delay = float(max(0, -int(-(latest + margin - first) // 1)))
+    gap = latest + margin - first
+    # Reject all nonfinite times with the same ValueError, even if a measurement reads as infinity.
+    if not math.isfinite(gap):
+        gap = math.nan
+    delay = float(max(0, math.ceil(gap)))
     return delay, why + "; the first press, at script second %g, begins %.1f s after that" % (first, delay + first - latest)

@@ -102,29 +102,19 @@ public:
 		return object; \
 	}
 
-/* Ordinary deletion uses the saved size and the tag supplied to this macro. */
+/* Deletion uses the saved size and the tag supplied to this macro. */
 #define REFERENCED_SIZED_DELETE(tag) \
-	static void operator delete(void *object) \
+	static void __cdecl operator delete(void *object) \
 	{ \
 		g_havok_block_allocator->release_block(object, \
 			((c_havok_referenced_object *)object)->size_and_flags, tag); \
 	}
 
+/* Defines allocation and deletion operators for objects with this allocation tag. If construction fails,
+   the compiler's cleanup code calls operator delete as well. In the original the linker kept one copy of
+   the operators that are the same. Those copies are the release functions, such as havok_shape_block_free. */
 #define HAVOK_REFERENCED_NEW(tag) \
-	static void *operator new(unsigned int size) REFERENCED_ALLOCATION_BODY(tag) \
-	REFERENCED_SIZED_DELETE(tag)
-
-/* Defines allocation and deletion operators for objects with this allocation tag.
-   Ordinary deletion uses the size stored in the object.
-   If construction fails, the shared release function for this tag returns the block. */
-#define REFERENCED_NEW_WITH_RELEASE(tag, block_type, release_function) \
-	enum allocation_category { block_category = tag }; \
-	static void *operator new(unsigned int size, allocation_category category = block_category) \
-		REFERENCED_ALLOCATION_BODY(category) \
-	static void __cdecl operator delete(void *block, allocation_category) \
-	{ \
-		release_function((block_type *)block); \
-	} \
+	static __forceinline void *operator new(unsigned int size) REFERENCED_ALLOCATION_BODY(tag) \
 	REFERENCED_SIZED_DELETE(tag)
 
 #endif

@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Headless checks of an AArch64 link's own objects, without any game data.
+"""Tests an AArch64 build without game data, a graphics driver, a window system or sound output.
 
     python3 port/compat/not_x86/family_test.py [--tag arm64] [FAMILY ...]
     python3 port/compat/not_x86/family_test.py --loader
     python3 port/compat/not_x86/family_test.py --app
 
-Each C++ fixture is a game object. Use the objects of the AArch64 link
-for the port. No graphics driver, window system or sound output is needed.
+Start at main for test selection and FamilyTests.check for one test.
+Each C++ test is built as game code and uses the port objects from the link.
+The link tests start the game on an empty drive and check its error screen.
+--loader checks startup at the preferred address and after relocation.
+--app checks parts of the runtime and compares the library's picture on
+both page sizes with the picture from the fixed link.
 """
 
 import argparse
@@ -39,7 +43,7 @@ GIVE_UP, STOPPED = 1200, 124
 ENDS = {"window": "done 0", "library": "DONE", "sound": "DONE", "graphics": "done 0 failures"}
 # --app's small programs, each by app_NAME_test.c with these files of the runtime, built as the app has them
 APP_PARTS = {
-    "files": ("files", "map_copies", "game_waits", "handles", "saves", "errors"),
+    "files": ("files", "map_copies", "game_waits", "handles", "saves", "save_full_disk", "errors"),
     "protect": ("memory", "errors"),
     "evdev": (),
     "faults": ("arm_faults",),
@@ -47,8 +51,12 @@ APP_PARTS = {
 
 
 class Program:
-    """What a test program is made of beside the C library, the functions that the linker puts the test's in front of,
-    and its runs: the settings of all, and the words of each."""
+    """Describes how to link and run one test program.
+
+    objects lists the object files. wraps names the functions whose calls
+    the linker redirects to test wrappers. settings applies to every run.
+    Each entry in cases gives the command arguments for one run.
+    """
 
     def __init__(self, objects, wraps=(), settings=(), cases=((),)):
         self.objects, self.wraps, self.settings, self.cases = list(objects), list(wraps), list(settings), cases
@@ -93,8 +101,7 @@ class FamilyTests:
         """a test, or a game file it needs, as an object with the names of the link's"""
         obj = self.out / (Path(source).stem + ".o")
         if source.endswith(".cpp"):
-            settings = argparse.Namespace(compiler="clang", target=self.target, std="gnu++11", cc="cdecl", compat="port/compat",
-                                          platform="port/platform", host_dirs=[], game_build=True, no_game_build=False)
+            settings = self.probe.settings(target=self.target, cc="cdecl", game_build=True)
             words = [w for w in self.probe.command(settings, source, self.out) if w != "-fsyntax-only"]
             cmd = words[:-1] + ["-Isrc", "-I" + str(self.out), "-ffunction-sections", "-O1"] + list(defines) + [words[-1]]
             done = self.probe.arm_object(cmd, obj, self.env)
@@ -274,7 +281,7 @@ class FamilyTests:
             raise RuntimeError("unexpected exports\n" + exports)
         return driver
 
-    def play(self, test, app, root, frame):
+    def play(self, test, use_app_driver, root, frame):
         """starts the game on an empty drive below root: (what it printed, its exit status)"""
         settings = dict(self.env, HOME=str(root), HALO2_PORT_ROOT=str(root), HALO2_PORT_DRIVE_D=str(root / "d"),
                         HALO2_PORT_INPUT_DIR=str(root / "input"), HALO2_PORT_FRAME_FILE=str(frame))
@@ -285,7 +292,7 @@ class FamilyTests:
         if test == "moved":
             settings["HALO2_PORT_TEST_OCCUPY"] = "1"
             command += ["-p", "16384"]
-        if app:
+        if use_app_driver:
             settings.update(HALO2_PORT_FRAME_FILE_SECONDS="0.15", HALO2_PORT_SOUND_WAV=str(root / "silence.wav"))
             command += [self.app_driver(), self.base / "libgame.so"] + [k + "=" + v for k, v in settings.items()]
             settings = dict(PATH=os.environ["PATH"], LC_ALL="C")
@@ -302,8 +309,11 @@ class FamilyTests:
 
     @staticmethod
     def play_until(command, root, settings, shown):
-        """starts a program that does not end by itself, and stops it once SHOWN(what it printed), or after GIVE_UP: (what
-        it printed, STOPPED or the status it ended with before that)"""
+        """Runs a program until shown returns true for its output or GIVE_UP seconds pass.
+        The program normally keeps running, so stop it at either limit.
+        Return the output and STOPPED if this function kills the program.
+        If the program exits on its own, return its output and exit status.
+        """
         printed = root / "printed.txt"
         with open(printed, "wb") as out:
             game = subprocess.Popen(command, cwd=root, env=settings, stdout=out, stderr=subprocess.STDOUT)
@@ -320,27 +330,27 @@ class FamilyTests:
     def start_game(self, test):
         """the whole game on an empty drive, so that the player's files make no difference: it says which maps are
         missing and draws its error screen"""
-        app = self.args.app and test != "plain"
+        use_app_driver = self.args.app and test != "plain"
         with tempfile.TemporaryDirectory(dir=self.out) as folder:
             root = Path(folder)
             (root / "d").mkdir()
             (root / "input").mkdir()
             frame, notes = root / "frame.bmp", root / "frame.bmp.txt"
-            text, status = self.play(test, app, root, frame)
+            text, status = self.play(test, use_app_driver, root, frame)
             # The error picture can precede the last background map
             # request. Compare the pixels themselves on the short runs.
-            for name in MISSING_MAPS[:1] if app else MISSING_MAPS:
+            for name in MISSING_MAPS[:1] if use_app_driver else MISSING_MAPS:
                 if "there is no %s.map " % name not in text:
                     raise RuntimeError(text + "missing request for %s.map" % name)
-            if status != (0 if app else STOPPED) or "the game crashed" in text or not frame.is_file():
+            if status != (0 if use_app_driver else STOPPED) or "the game crashed" in text or not frame.is_file():
                 raise RuntimeError(text + "missing frame, crash or unexpected status")
             if not notes.is_file() or "backend\theadless" not in notes.read_text():
                 raise RuntimeError(text + "missing headless frame notes")
-            if self.args.loader or app:
+            if self.args.loader or use_app_driver:
                 slide = re.search(r"port loader: .* slide (0x[0-9a-f]+|0),", text)
                 if not slide or (test == "moved" and int(slide[1], 0) == 0):
                     raise RuntimeError(text + "missing loader handoff or relocation")
-            if app:
+            if use_app_driver:
                 if frame.read_bytes() != (self.out / "link-plain.bmp").read_bytes():
                     raise RuntimeError(text + "different from the fixed link's picture")
                 text += "PASS same BMP sha256 " + hashlib.sha256(frame.read_bytes()).hexdigest() + "\n"
@@ -351,13 +361,19 @@ class FamilyTests:
     # ---- the tests, one after another ----
 
     def check(self, folder, test):
-        """makes one test and says how it went: whether well"""
+        """Builds and runs one test, prints the result and saves the output in its log.
+        Return true if the test passes and false if it fails or times out.
+        """
         name = folder + "-" + test
         try:
             if folder != "link":
                 text = self.test_program(folder, test)
+            elif test in APP_PARTS:
+                text = self.app_part(test)
+            elif test == "memory":
+                text = self.app_memory()
             else:
-                text = self.app_part(test) if test in APP_PARTS else self.app_memory() if test == "memory" else self.start_game(test)
+                text = self.start_game(test)
             passed = re.search(r"(\d+) of (\d+) checks pass", text)
             count = len(re.findall(r"^PASS ", text, re.M))
             if folder in ("online", "qos") and passed and passed[1] == passed[2]:

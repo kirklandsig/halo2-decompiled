@@ -1,5 +1,9 @@
-"""The second thread for the drawing (graphics_second.h): second_test.cpp with it off and on. The game's side writes
-over a call's words. The pictures must match however late the second thread comes, except as SECOND_ROUNDED allows."""
+"""Test the second drawing thread in graphics_second.h and check for data races.
+run_second_test compares pictures from second_test.cpp with the thread off and on.
+The game reuses the memory it passes to each call. The pictures must match even when
+the thread runs late, except as SECOND_ROUNDED allows. A separate run deliberately
+overwrites vertices to check that the memory check catches it.
+run_race_test runs second_test.cpp and merge_test.cpp under ThreadSanitizer."""
 
 import concurrent.futures
 import os

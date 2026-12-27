@@ -1,9 +1,11 @@
 /* port/graphics/graphics_shader_light.c builds the lighter Vulkan shaders for small graphics chips
    (docs/shaders.md, "The lighter way").
+   Start at port_shader_light_vertex for the shared vertex shader or port_light_fragment for the
+   fragment shader built for each draw's shape.
 
-   The card interpolates colours and coordinates, blends pixels and usually handles filtering and early
+   The card interpolates colors and coordinates, blends pixels and usually handles filtering and early
    depth tests. Both paths use the same code to generate the game's pixel program.
-   A colour channel can differ from the exact shader's result by a step or two out of 255. */
+   A color channel can differ from the exact shader's result by a step or two out of 255. */
 
 #define _GNU_SOURCE
 #include <string.h>
@@ -28,7 +30,7 @@ uint32_t *port_shader_light_vertex(size_t *count)
 {
 	struct port_spirv s;
 	uint32_t outputs[PORT_LIGHT_PARTS + 1], interface[PORT_LIGHT_PARTS + 2], function, n = 0, first;
-	uint32_t t_corners, t_block, p_block, p_vector, p_in_int, corners, vertex;
+	uint32_t p_vector, corners, vertex;
 	int i;
 	port_spirv_start(&s);
 	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
@@ -39,25 +41,8 @@ uint32_t *port_shader_light_vertex(size_t *count)
 	}
 	PORT_OP(&s, &s.notes, OP_DECORATE, outputs[0], DECORATION_BUILT_IN, BUILT_IN_POSITION);
 	PORT_OP(&s, &s.notes, OP_DECORATE, outputs[0], DECORATION_INVARIANT);
-	p_in_int = port_new_id(&s);
-	PORT_OP(&s, &s.globals, OP_POINTER, p_in_int, STORAGE_INPUT, s.t_int);
-	vertex = interface[n++] = port_declare(&s, p_in_int, STORAGE_INPUT);
-	PORT_OP(&s, &s.notes, OP_DECORATE, vertex, DECORATION_BUILT_IN, BUILT_IN_VERTEX_INDEX);
-	t_corners = port_new_id(&s);
-	t_block = port_new_id(&s);
-	p_block = port_new_id(&s);
-	p_vector = port_new_id(&s);
-	PORT_OP(&s, &s.globals, OP_RUNTIME_ARRAY, t_corners, s.t_vec4);
-	PORT_OP(&s, &s.notes, OP_DECORATE, t_corners, DECORATION_ARRAY_STRIDE, 16);
-	PORT_OP(&s, &s.globals, OP_STRUCT, t_block, t_corners);
-	PORT_OP(&s, &s.notes, OP_DECORATE, t_block, DECORATION_BUFFER_BLOCK);
-	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, t_block, 0, DECORATION_OFFSET, 0);
-	PORT_OP(&s, &s.notes, OP_MEMBER_DECORATE, t_block, 0, DECORATION_NON_WRITABLE);
-	PORT_OP(&s, &s.globals, OP_POINTER, p_block, STORAGE_UNIFORM, t_block);
-	PORT_OP(&s, &s.globals, OP_POINTER, p_vector, STORAGE_UNIFORM, s.t_vec4);
-	corners = port_declare(&s, p_block, STORAGE_UNIFORM);
-	PORT_OP(&s, &s.notes, OP_DECORATE, corners, DECORATION_SET, 0);
-	PORT_OP(&s, &s.notes, OP_DECORATE, corners, DECORATION_BINDING, 5);
+	vertex = interface[n++] = port_vertex_index(&s);
+	corners = port_declare_corners(&s, s.t_vec4, 16, &p_vector);
 	function = port_new_id(&s);
 	port_spirv_head(&s, SHADER_VERTEX, function, interface, (int)n);
 	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);
@@ -242,16 +227,7 @@ static int port_light_interface(struct port_fragment *f, uint32_t interface[PORT
 		if (i < 2 && f->colours_relaxed)
 			port_light_relax(s, f->inputs[i]);
 	}
-	f->output = interface[n++] = port_declare(s, s->p_out_vec4, STORAGE_OUTPUT);
-	PORT_OP(s, &s->notes, OP_DECORATE, f->output, DECORATION_LOCATION, 0);
-	f->frag_coord = interface[n++] = port_declare(s, s->p_in_vec4, STORAGE_INPUT);
-	PORT_OP(s, &s->notes, OP_DECORATE, f->frag_coord, DECORATION_BUILT_IN, BUILT_IN_FRAG_COORD);
-	if (f->key->depth)
-	{
-		f->depth_output = interface[n++] = port_declare(s, s->p_out_float, STORAGE_OUTPUT);
-		PORT_OP(s, &s->notes, OP_DECORATE, f->depth_output, DECORATION_BUILT_IN, BUILT_IN_FRAG_DEPTH);
-	}
-	return n;
+	return n + port_fragment_outputs(f, interface + n);
 }
 
 /* Put the inputs in the layout the shared pixel program expects. Fog moves from input 6 to slot 9.
@@ -264,7 +240,7 @@ static void port_light_loads(struct port_fragment *f)
 	for (i = 0; i < PORT_LIGHT_PARTS; i++)
 	{
 		uint32_t vector = f->inputs[i] ? port_load(s, s->t_vec4, f->inputs[i]) : 0;
-		uint32_t *to = f->loaded[i == PORT_LIGHT_FOG ? 9 : i];
+		uint32_t *to = f->loaded[i == PORT_LIGHT_FOG ? PORT_SHADER_FOG_INPUT : i];
 		for (c = 0; c < 4; c++)
 			to[c] = vector ? port_extract(s, vector, c) : zero;
 	}
@@ -330,7 +306,7 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	struct port_fragment fragment;
 	struct port_fragment *f = &fragment;
 	struct port_spirv *s = &f->s;
-	uint32_t interface[PORT_LIGHT_PARTS + 3], out[4], function, vector, nudge;
+	uint32_t interface[PORT_LIGHT_PARTS + 3], out[4], function, vector;
 	int n;
 	memset(f, 0, sizeof(*f));
 	f->key = key;
@@ -362,11 +338,7 @@ uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 	/* Subtract PORT_RASTER_NUDGE as the exact shader does, so that a value halfway between two steps goes down. Half
 	   precision would lose so small a step, so neither the difference nor the shader's output is marked for it. A
 	   program that has to give such values exactly is worked out in full before it comes here (port_light_averages). */
-	nudge = port_const_f(s, PORT_RASTER_NUDGE);
-	for (n = 0; n < 4; n++)
-		out[n] = port_sub(s, out[n], nudge);
-	vector = port_new_id(s);
-	PORT_OP(s, &s->code, OP_CONSTRUCT, s->t_vec4, vector, out[0], out[1], out[2], out[3]);
+	vector = port_shader_colour(s, out);
 	if (key->stipple)
 		port_shader_stipple(f, f->frag_coord);
 	if (key->depth)

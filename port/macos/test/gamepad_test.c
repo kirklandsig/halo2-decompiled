@@ -1,5 +1,6 @@
-/* port/macos/test/gamepad_test.c: port/macos/host/gamepad_mac.c under port/runtime/input.c, asked through the game's own
-   XInput calls, with SDL's virtual joystick as the gamepad. No window, no sound, no real pad (a DualSense is ignored).
+/* Test port/macos/host/gamepad_mac.c through the game's XInput calls in port/runtime/input.c.
+   Start at main() for the checks in order. They use SDL's virtual joystick and need no window, sound or real pad.
+   The virtual test ignores a DualSense. real_pad() reads a connected pad and tries its motors.
 
        sh port/macos/test/gamepad.sh            the test
        sh port/macos/test/gamepad.sh real       the real pad: its name and idle state, then one 0.3 s rumble */
@@ -41,12 +42,10 @@ static void expect(int ok, const char *what)
 }
 
 static unsigned short rumble_left, rumble_right;
-static int rumble_calls;
 static int SDLCALL rumble(void *data, Uint16 low, Uint16 high)
 {
     (void)data;
     rumble_left = low, rumble_right = high;
-    ++rumble_calls;
     return 1; /* sdl2-compat hands this to SDL 3 as its yes or no: 0 there is a failure, and SDL then forgets the speeds */
 }
 
@@ -211,7 +210,7 @@ static void check_triggers_scale_independently(SDL_Joystick *joystick, HANDLE de
 {
     for (int side = 0; side < 2; ++side) {
         static const struct { int raw, value; } trigger[] = {{32767, 255}, {0, 127}, {-32768, 0}};
-        for (int i = 0; i < 3; ++i) {
+        for (size_t i = 0; i < sizeof(trigger) / sizeof(trigger[0]); ++i) {
             SDL_JoystickSetVirtualAxis(joystick, SDL_CONTROLLER_AXIS_TRIGGERLEFT + side, (Sint16)trigger[i].raw);
             struct port_input_gamepad pad = read_pad(device);
             expect(pad.bAnalogButtons[6 + side] == trigger[i].value && !pad.bAnalogButtons[7 - side], "trigger");
@@ -225,7 +224,7 @@ static void check_only_vertical_stick_axes_are_inverted(SDL_Joystick *joystick, 
 {
     for (int axis = 0; axis < 4; ++axis) {
         static const int raw[] = {32767, -32768, 0};
-        for (int i = 0; i < 3; ++i) {
+        for (size_t i = 0; i < sizeof(raw) / sizeof(raw[0]); ++i) {
             SDL_JoystickSetVirtualAxis(joystick, axis, (Sint16)raw[i]);
             struct port_input_gamepad pad = read_pad(device);
             const short got[4] = {pad.sThumbLX, pad.sThumbLY, pad.sThumbRX, pad.sThumbRY};
@@ -249,13 +248,12 @@ static void check_left_speed_drives_low_motor(HANDLE device)
     expect(rumble_left == 30000 && rumble_right == 10000, "rumble: left is the low motor");
 }
 
-/* Check that the requested speed lasts beyond one SDL rumble interval. */
+/* Check the last speed reported after one SDL rumble interval. SDL may suppress repeats. */
 static void check_long_rumble_continues(void)
 {
-    int calls = rumble_calls;
     frames();
     frames();
-    expect(rumble_left == 30000 && rumble_calls >= calls, "a long rumble goes on");
+    expect(rumble_left == 30000, "a long rumble goes on");
 }
 
 /* Check that both motors stop before the next frame when the player leaves. */

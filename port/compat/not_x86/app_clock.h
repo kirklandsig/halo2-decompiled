@@ -141,7 +141,7 @@ void port_app_frame(void)
 	if (session->pause && !session->stop)
 	{
 		pthread_mutex_unlock(&session->lock);
-		/* A save goes on while the drawing is waited for, so both have the same end. */
+		/* Saves can continue while drawing finishes. Set the deadline now so both waits share one time limit. */
 		int64_t until = port_monotonic_ms() + PORT_APP_PAUSE_MS;
 		port_app_drain();
 		wait_for_saves(until);

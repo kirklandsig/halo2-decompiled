@@ -1,11 +1,16 @@
-/* port/runtime/windows/pc_check_devices.c: the parts of check-pc.exe on what is connected to the PC and on its windows: the
-   text window, the graphics card, sound, music and microphone, gamepads, keyboards and displays. */
+/* port/runtime/windows/pc_check_devices.c checks the PC's devices and windows for check-pc.exe.
+   Start with the part_ function for the check you want. The parts table in pc_check.c
+   lists them in report order. They cover the console window, graphics card, sound,
+   music, microphone, gamepads, keyboards and displays. */
 
 #include "pc_check.h"
 #include "../host_input.h" /* PORT_MAP_DIGITS */
 #include "../gamepad_windows.h"
 #include "../host_wave.h"
 #include "../../graphics/vulkan_api.h"
+
+/* Items in port/docs/windows_by_hand.md, also printed in the headings in pc_check.c. */
+enum { ITEM_GAMEPAD = 9, ITEM_TWO_DISPLAYS = 17, ITEM_REMOTE_DESKTOP = 21, ITEM_OTHER_KEYBOARDS = 22 };
 
 /* ---- the text window ---- */
 
@@ -366,12 +371,13 @@ static void look_at_other_pads(void *library, unsigned long found)
 	listed = listed < PORT_HOST_PADS ? listed : PORT_HOST_PADS;
 	for (k = 0; k < listed; k++)
 	{
+		int report_kind;
 		/* (a line of the player's goes before the pad's own reports, as in the game: gamepad_windows.c) */
 		if (port_joypad_mapped(pads[k].model))
 			mapped = mapped ? mapped : pads[k].model;
-		else if (port_host_report_pad(pads[k].model))
+		else if ((report_kind = port_host_report_pad(pads[k].model)) != 0)
 		{
-			known[port_host_report_pad(pads[k].model)]++;
+			known[report_kind]++;
 			by_reports++;
 		}
 		else
@@ -397,13 +403,13 @@ static void look_at_other_pads(void *library, unsigned long found)
 			"cannot use it as it is. Play with the keyboard and the mouse or with an Xbox pad, or start a program that shows this pad "
 			"to Windows as an Xbox pad, or give the game " MAP_LINE, model >> 16, model & 0xffff,
 			PORT_MAP_DIGITS_OF(model >> 16, model & 0xffff));
-		needless(9);
+		needless(ITEM_GAMEPAD);
 	}
 	else if (!found && !mapped && !by_reports)
 	{
 		result(NOT_CHECKED, "No gamepad is plugged in or switched on. The keyboard and the mouse play too. To have a gamepad looked "
 			"at, plug it in and start this again.");
-		needless(9);
+		needless(ITEM_GAMEPAD);
 	}
 }
 
@@ -480,7 +486,7 @@ void part_keyboards(void)
 	if (!layouts_with_signs && !written)
 	{
 		result(PASSED, "The keyboard layouts have no key that means two things to the game.");
-		needless(22);
+		needless(ITEM_OTHER_KEYBOARDS);
 	}
 }
 
@@ -503,7 +509,9 @@ static long (__stdcall *display_scale)(void *display, int kind, unsigned int *ac
 static unsigned int scales[MOST_SCALES];
 static unsigned int displays; /* how many there are */
 
-/* Windows calls this for each display */
+/* Counts each display Windows lists. Records the scale of the first MOST_SCALES displays
+   and reports the size and scale of the first SHOWN_DISPLAYS.
+   Returns 1 so Windows continues to the next display. */
 static int __stdcall one_display(void *display, void *unused, long *edges, intptr_t word)
 {
 	struct port_display information;
@@ -555,9 +563,9 @@ void part_displays(void)
 	if (differ)
 		result(TO_KNOW, "The displays have different scales: please try item 17 of the list for you.");
 	else if (displays == 1)
-		needless(17);
+		needless(ITEM_TWO_DISPLAYS);
 	if (metric(REMOTE_DESKTOP) || stands_in("remote"))
 		result(TO_KNOW, "This is a remote desktop: please try item 21 of the list for you.");
 	else
-		needless(21);
+		needless(ITEM_REMOTE_DESKTOP);
 }

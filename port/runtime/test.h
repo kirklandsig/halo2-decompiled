@@ -55,9 +55,20 @@ static inline void test_copy(char *destination, const char *source)
 		;
 }
 
-/* on Linux the process's own limit of open files set to a number a test can
-   reach (its first word is the current limit, the second the most it may
-   be; 7: open files); Windows's C library has a table of a fixed length */
+/* The platform header names only the seek methods the game uses. */
+enum { FROM_CURRENT_POSITION = 1 };
+
+/* Opens a console path with the game's own call and leaves out what no test changes. */
+static inline HANDLE test_open(const char *path, DWORD access_mode, DWORD disposition, DWORD flags = FILE_ATTRIBUTE_NORMAL)
+{
+	return CreateFileA(path, access_mode, 0, NULL, disposition, flags, NULL);
+}
+
+/* On Linux, call test_few_files(true) to save the current open file limit
+   and set it to 64 so the test can reach it. Call test_few_files(false)
+   afterward to restore it. Resource 7 is the open file limit. The first
+   word is the current limit and the second is the maximum allowed.
+   On Windows this does nothing. The C library has a fixed number of slots. */
 #ifdef __ELF__
 #ifdef PORT_ARM64_32
 typedef unsigned long long host_limit;

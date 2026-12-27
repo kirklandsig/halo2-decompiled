@@ -22,7 +22,12 @@
 
 #define MOST 32
 
-static struct { uint32_t type; char name[256]; } made_up[MOST];
+struct made_up_device
+{
+	uint32_t type;
+	char name[256];
+};
+static struct made_up_device made_up[MOST];
 
 static uint32_t read_devices(void)
 {
@@ -68,14 +73,14 @@ VkResult PORT_VKAPI vkEnumeratePhysicalDevices(VkInstance instance, uint32_t *co
 	for (i = 0; i < there && i < *count; i++)
 		devices[i] = (VkPhysicalDevice)&made_up[i];
 	if (*count < there)
-		return 5;       /* the specification's word for a list cut short */
+		return VK_INCOMPLETE;
 	*count = there;
 	return VK_SUCCESS;
 }
 
 void PORT_VKAPI vkGetPhysicalDeviceProperties(VkPhysicalDevice device, port_vk_physical_device_properties *properties)
 {
-	uint32_t at = (uint32_t)(((char *)device - (char *)made_up) / (long)sizeof(made_up[0]));
-	properties->deviceType = made_up[at].type;
-	memcpy(properties->deviceName, made_up[at].name, sizeof(made_up[at].name));
+	const struct made_up_device *record = (const struct made_up_device *)device;
+	properties->deviceType = record->type;
+	memcpy(properties->deviceName, record->name, sizeof(record->name));
 }

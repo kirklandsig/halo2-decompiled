@@ -1,6 +1,8 @@
-/* The two rooms' echo (docs/mixing.md, "Rooms"). Each room gives a group of
-   early reflections and a late field that decays, one for the two speakers in
-   front and another for the two behind. */
+/* Renders the echo of the two rooms (docs/mixing.md, "Rooms"). Each room
+   gives the front and rear speaker pairs their own early reflections and
+   a late field that fades away. Start at sound_room_set for the settings.
+   For playback, sound_room_mix calls room_block to spread the input over
+   time, feed the delay lines and mix the reflections. */
 #include "state.h"
 #include <float.h>
 #include <math.h>
@@ -64,7 +66,7 @@ struct sound_reverb {
     uint32_t quiet;
     unsigned late_delay, tap[outputs][taps];
     double level, rolloff, early, late, diffusion;
-    double even; /* the gain that keeps the late field at its level, by the four lines an output takes */
+    double late_normalization; /* the gain that keeps the late field at its level, by the four lines an output takes */
     float pre[pre_size];    /* the input behind the all-passes, whose own lines are SCATTER */
     float scatter[diffusers][diffuser_size];
     struct line line[lines];
@@ -96,10 +98,10 @@ void sound_room_reset(struct sound_image *image)
    rooms. A room at silence is emptied. */
 void sound_room_set(struct sound_image *image, DWORD effect)
 {
-    /* The game gives its first room to effect 9 and its second to effect 8. */
-    if (effect != 9 && effect != 8)
+    enum { first_room_effect = 9, second_room_effect = 8 };
+    if (effect != first_room_effect && effect != second_room_effect)
         return;
-    struct sound_reverb **slot = &image->rooms[9 - effect];
+    struct sound_reverb **slot = &image->rooms[first_room_effect - effect];
     const DSFX_HIGH_LEVEL_EFFECT_DESCRIPTION *d = &image->settings[effect];
     const port_dsi3dl2reverb *p = &d->I3DL2Reverb;
     if (d->effectType != DSFX_EFFECT_TYPE_I3DL2REVERB || p->lRoom <= sound_silent) {
@@ -133,12 +135,12 @@ void sound_room_set(struct sound_image *image, DWORD effect)
     double reference = p->flHFReference > 0 ? bound(p->flHFReference, 30, 20000) : 5000;
     sound_bands_set(&r->input, 1, sound_level(p->lRoomHF), reference);
 
-    /* the late field's lines: shorter ones in a less dense room, each with the loss that its length takes of the
-       decay time */
+    /* Higher density shortens the late field's delay lines. Each line loses
+       the share of the sound that decays during one trip through it. */
     double spacing = 1 - .45 * bound(p->flDensity, 0, 100) / 100;
     double decay = bound(p->flDecayTime, .05, 30);
     double hf_decay = decay * bound(p->flDecayHFRatio, .1, 4);
-    double kept[lines], all = 0;
+    double all = 0;
     for (unsigned k = 0; k < lines; ++k) {
         struct line *l = &r->line[k];
         l->length = (unsigned)lrint(line_length[k] * spacing);
@@ -146,14 +148,15 @@ void sound_room_set(struct sound_image *image, DWORD effect)
             l->place[row] = (unsigned)lrint(l->length * line_place[row][k]);
         double seconds = (double)l->length / sound_output_rate;
         sound_bands_set(&l->gain, pow(.001, seconds / decay), pow(.001, seconds / hf_decay), reference);
-        kept[k] = l->gain.low * l->gain.low;
-        all += kept[k];
+        /* Round the product before adding it, including on hosts with fused multiply-add. */
+        double power = l->gain.low * l->gain.low;
+        all += power;
     }
     /* The game's late level is that of the whole late field, however long it decays. A line takes in the input,
        whose power is 1 here, and an eighth of what comes out of all the ends. So the power in a line is
        THROUGH = 1 + THROUGH * ALL / 8, and each output, which takes four lines, is turned down by that. */
     double through = 1 + all / lines / (1 - all / lines);
-    r->even = 1 / sqrt(lines / 2 * through);
+    r->late_normalization = 1 / sqrt(lines / 2 * through);
 }
 
 /* How fast a source fades in the room as it goes away. The room must be there. */
@@ -290,7 +293,7 @@ static void mix_reflections(struct sound_reverb *r, struct sound_pair *wet, stru
             add_line(out, r->pre, pre_size, start - r->tap[o][k], r->level * r->early * tap_sign[k], frames);
         for (unsigned k = bank * lines / 2; k < (bank + 1) * lines / 2; ++k)
             add_line(out, r->line[k].past, line_size, start - r->line[k].place[row],
-                     r->level * r->late * r->even * line_sign[k], frames);
+                     r->level * r->late * r->late_normalization * line_sign[k], frames);
         struct sound_pair *to = row == behind ? wet_behind : wet;
         for (unsigned i = 0; i < frames; ++i) {
             if (out[i] != 0)

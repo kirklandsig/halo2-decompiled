@@ -1,0 +1,129 @@
+"""Check compiler options, test environments and Android packaging without starting a game."""
+
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def tool_imports(monkeypatch):
+    """Make the port importable under either pytest launcher and restore the tools' import settings."""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]))
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+
+
+def test_probe_includes():
+    from port import probe
+
+    tail = ["-Iinclude", "-Ibuild/port/shim"]
+    assert probe.includes(probe.settings()) == probe.INCLUDES == [
+        "-include", "port/compat/msvc.h", "-Iport/compat", "-Iport/platform", *tail]
+    args = probe.settings(compat="compiler", platform="headers")
+    assert probe.includes(args) == ["-include", "compiler/msvc.h", "-Icompiler", "-Iheaders", *tail]
+    del args.platform
+    assert probe.includes(args)[3] == "-Iport/platform"
+
+
+@pytest.mark.parametrize("options, expected", [
+    ([], "gcc cdecl"),
+    (["--strip-asm", "--game-build"], "gcc cdecl --strip-asm GAME_BUILD=1"),
+    (["--compiler", "clang", "--no-game-build"], "clang msvc gnu++11 fastcall"),
+    (["--compiler", "clang", "--objects", "--opt", "0", "--platform", "custom"],
+     "clang msvc gnu++11 fastcall GAME_BUILD=1 -O0 platform custom"),
+])
+def test_probe_mode(monkeypatch, options, expected):
+    from port import probe
+
+    monkeypatch.setattr(sys, "argv", ["probe.py", *options])
+    assert probe.mode_name(probe.options()) == expected
+
+
+def test_arm_float_options(monkeypatch):
+    from port import probe
+
+    monkeypatch.delenv("HALO2_PORT_TYPE_CHECKS", raising=False)
+    args = probe.settings(target="arm64-32", as_written=True, cc="cdecl")
+    assert "-DPORT_PLAIN_FLOATS" not in probe.command(args, "file.cpp", None)
+    args.plain_floats = True
+    assert probe.command(args, "file.cpp", None).count("-DPORT_PLAIN_FLOATS") == 1
+    cast = probe.pc_casts("%i = fptosi float %f to i32")
+    assert "fcmp olt float %f, 0x41E0000000000000" in cast
+
+
+def test_fresh_overrides(monkeypatch):
+    from port import test_settings
+
+    monkeypatch.setenv("HALO2_PORT_ROOT", "test")
+    monkeypatch.setenv("HALO2_PORT_WINDOW", "1")
+    assert "HALO2_PORT_WINDOW" not in test_settings.fresh()
+    assert test_settings.fresh(windows=True)["HALO2_PORT_ROOT"] == "Z:test"
+    env = test_settings.fresh(windows=True, HALO2_PORT_ROOT="", HALO2_PORT_WINDOW="0")
+    assert env["HALO2_PORT_ROOT"] == "" and env["HALO2_PORT_WINDOW"] == "0"
+
+
+def test_program_headers(tmp_path, monkeypatch):
+    from port import test_settings
+
+    monkeypatch.setattr(test_settings, "BUILD", tmp_path)
+    file = tmp_path / "candidate"
+    for kind in (1, 2, 3, 4):
+        file.write_bytes(b"\x7fELF" + bytes(12) + bytes([kind, 0]))
+        assert test_settings.program([file]) == (file if kind in (2, 3) else None)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Wine uses Unix symlinks with drive letters")
+def test_prefix_replaces_only_destination(tmp_path):
+    from port import test_wine_folder
+
+    source, destination = tmp_path / "original", tmp_path / "copy"
+    (source / "drive_c").mkdir(parents=True)
+    destination.mkdir()
+    (destination / "old").touch()
+    names = ("system.reg", "user.reg", "userdef.reg", ".update-timestamp")
+    for name in names:
+        (source / name).write_text(name)
+    assert test_wine_folder.own_prefix(source, destination) == destination
+    assert not (destination / "old").exists()
+    assert (destination / "dosdevices/c:").resolve() == source / "drive_c"
+    for name in names:
+        assert (destination / name).read_text() == (source / name).read_text() == name
+
+
+def test_apk_alignment(monkeypatch, tmp_path):
+    from port.android import link
+
+    monkeypatch.setitem(sys.modules, "link", link)
+    from port.android import build_app
+
+    commands = []
+
+    def run(tool, *args):
+        if tool.name == "zipalign":
+            commands.append(args)
+
+    tools = SimpleNamespace(bin=tmp_path)
+    args = SimpleNamespace(key=tmp_path / "key", password=None)
+    base, apk = tmp_path / "base.apk", tmp_path / "game.apk"
+    build_app.align_and_sign(run, tools, args, base, apk)
+    build_app.verify_apk(run, tools, apk)
+    assert commands == [("-P", "16", "4", base, tmp_path / "aligned.apk"), ("-c", "-P", "16", "4", apk)]
+
+
+def test_android_test_selection(monkeypatch, tmp_path):
+    from port.android import test as android
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(android, "ROOT", tmp_path)
+    monkeypatch.setattr(android, "load", lambda name, path: None)
+    steps = []
+    for step in ("run_device_tests", "run_surface_test", "check_exports", "compare_bionic_pictures"):
+        monkeypatch.setattr(android, step, lambda *args, step=step: steps.append(step))
+    monkeypatch.setattr(sys, "argv", ["test.py", "ndk", "--devices"])
+    android.main()
+    assert steps == ["run_device_tests", "run_surface_test"]
+    steps.clear()
+    sys.argv.pop()
+    android.main()
+    assert steps == ["run_device_tests", "run_surface_test", "check_exports", "compare_bionic_pictures"]

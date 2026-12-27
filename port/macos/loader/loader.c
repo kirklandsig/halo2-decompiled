@@ -1,6 +1,7 @@
-/* port/macos/loader/loader.c: puts the game's image (port/macos/link_game.py) into the window at GUEST_BIAS, runs its
-   static constructors and its start, and on a stop says where: the stand-in's name, or the function and the address.
-   It trusts the image, which the same checkout built. */
+/* port/macos/loader/loader.c loads the game's image (port/macos/link_game.py) into the window at GUEST_BIAS and
+   runs its static constructors and entry point. It trusts the image, which comes from the same checkout.
+   Start at main for the order of operations. stopped reports the missing function's name or the function and fault
+   address. With --explore it returns zero from a missing function so the game can continue. */
 #include <execinfo.h>
 #include <libkern/OSCacheControl.h>
 #include <pthread.h>
@@ -99,7 +100,7 @@ static void stopped(int signal, siginfo_t *info, void *context)
         size_t i = 0;
         while (i < seen_count && seen[i] != pc)
             ++i;
-        if (i == seen_count && seen_count < 2048) {
+        if (i == seen_count && seen_count < sizeof(seen) / sizeof(seen[0])) {
             seen[seen_count++] = pc;
             printf("missing: %s (from %s)\n", here, caller);
             fflush(stdout);
@@ -117,7 +118,7 @@ static void stopped(int signal, siginfo_t *info, void *context)
     fflush(stdout);
     if (signal != SIGTRAP) {
         void *frames[32];
-        backtrace_symbols_fd(frames, backtrace(frames, 32), 1);
+        backtrace_symbols_fd(frames, backtrace(frames, sizeof(frames) / sizeof(frames[0])), 1);
     }
     _exit(3);
 }
@@ -165,11 +166,13 @@ static void load(const char *path)
             symbol_count = sections[i].size / sizeof(symbol);
             names = (const char *)image + sections[sections[i].link].offset;
         }
+    static const char slot_prefix[] = "port_mac_slot.";
+    const size_t prefix_length = sizeof(slot_prefix) - 1;
     for (size_t i = 0; i < symbol_count; ++i) {
         const char *name = names + symbols[i].name;
-        if (!strncmp(name, "port_mac_slot.", 14))
+        if (!strncmp(name, slot_prefix, prefix_length))
             for (const struct host_function *f = host_functions; f->name; ++f)
-                if (!strcmp(f->name, name + 14))
+                if (!strcmp(f->name, name + prefix_length))
                     *(void **)at(symbols[i].value) = f->function;
         if (!strcmp(name, "__start_game_starts"))
             constructors = symbols[i].value;
@@ -197,10 +200,11 @@ static void *run(void *unused)
         (*c)();
     for (ctor *c = port_start; c < port_end; ++c)
         (*c)();
-    uint32_t count = (constructors_end - constructors) / 4;
+    const uint32_t *guest_ctors = at(constructors);
+    uint32_t count = (constructors_end - constructors) / sizeof(*guest_ctors);
     printf("%u constructors\n", count);
     for (uint32_t i = 0; i < count; ++i)
-        ((void (*)(void))at(((uint32_t *)at(constructors))[i]))();
+        ((ctor)at(guest_ctors[i]))();
     printf("constructors done\n");
     if (!start) {
         printf("no start in the image\n");
@@ -244,7 +248,7 @@ int main(int argc, char **argv)
     action.sa_sigaction = stopped;
     action.sa_flags = SA_SIGINFO | SA_ONSTACK;
     int caught[] = {SIGTRAP, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};
-    for (int i = 0; i < 6; ++i)
+    for (size_t i = 0; i < sizeof(caught) / sizeof(caught[0]); ++i)
         sigaction(caught[i], &action, NULL);
 
     /* the game runs on the program's first thread, where alone macOS lets a window be, on a stack in the window */

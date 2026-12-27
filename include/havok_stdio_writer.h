@@ -13,7 +13,7 @@ typedef c_havok_file_stream_factory c_havok_stdio_factory;
 class c_havok_stdio_writer : public c_havok_stream_writer
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(k_havok_stream_memory_class, void, havok_stream_free_block)
+	HAVOK_REFERENCED_NEW(k_havok_stream_memory_class)
 	FILE *file;
 	c_havok_writer_ownership_flag owns_file;
 

@@ -1,27 +1,27 @@
-"""The fifth level: its play begun, its waits, the way to the platform that walks, and the fight on it."""
+"""Check how the driver plays level 5 and boards the walking platform.
+
+Start with fifth_level_ways for the routes before the platform. The next checks cover the start
+of play, waits, shelter, running and weapons. Aboard simulates the platform for the checks
+of the jump from the ledge, movement on deck and fights with the crew.
+"""
 import math
 import struct
 
-from driver import geometry, levels, runs, watches
+from driver import geometry, levels, objects, runs, watches
 from driver.enemies import Actor
 from driver.levels import level3, level4, level5
 from driver.levels.level5_platform import CALL_QUIET, CALLS, DECK_DOWN, DECK_FRONT, OFF_ROOF, QUIET, ROOF, SLOPE_HEAD
 from driver.watches import Vitality
 from tests.common import AHEAD, ORIGIN, a_driver, check, load_drive
+from tests.driver_levels import at4, level_reads
 
-
-def at4(x, y, z):
-    """A place of the start's frame, which is the fourth level's, in the world."""
-    return tuple(a + b for a, b in zip(level4.START, (x, y, z)))
-
-
+CREW_SQUAD = 84
 LEDGE = at4(*level5.LEDGE)
 FRONT, IN_85, HEAD = DECK_FRONT[-1], DECK_DOWN[-1], SLOPE_HEAD[-1]
 
 
 def world(place, count=level5.VOLUMES):
-    return {watches.VOLUMES: count, watches.PLACE: struct.pack("<3f", *at4(*place)),
-            watches.FACING: struct.pack("<3f", *AHEAD)}
+    return level_reads(at4(*place), count)
 
 
 def on_level5(goal, **more):
@@ -44,8 +44,14 @@ class Aboard:
     requests without walking them. The platform is the level's first machine type, facing a quarter turn left."""
     PLACE, BODY = (1070.0, 620.0, -22.0), (1074.5, 629.0, -11.5)
     POOL, TYPES, OBJECT, TYPE = 0x1000, 0x9000, 0x5000, 0xe1230045
+    POOL_ENTRY = struct.Struct("<HBBII")
+    SLOT, ACTIVE, MACHINE = 7, 1, 7
+    RECORD_SIZE, BODY_OFFSET_FIELD, BODY_OFFSET = 0x118, 0x116, 0x400
+    FIRST_MACHINE_TYPE_OFFSET = 4
+    FORWARD, LEFT, UP = (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0), (0.0, 0.0, 1.0)
 
     def __init__(self):
+        # Keep each batch of commands together so the jump check can inspect the first push.
         self.sent, self.logs, self.asked, self.held = [], [], [], {}
         d = self.d = load_drive().Driver(self.sent.append, lambda: "", self.logs.append)
         d.begin_level(1.0, 9000, at4(*levels.WAYS[2066][-1]), "aboard5", "a check")
@@ -55,13 +61,15 @@ class Aboard:
         d.approach = self.approach
         d.look_at = lambda *_, **__: False
         self.reads = {watches.POOL: self.POOL, watches.MACHINE_TYPES: self.TYPES}
-        record, pool = bytearray(0x118), bytearray(12 * watches.POOL_SIZE)
+        record, pool = bytearray(self.RECORD_SIZE), bytearray(self.POOL_ENTRY.size * watches.POOL_SIZE)
         struct.pack_into("<I", record, 0, self.TYPE)
-        struct.pack_into("<9f", record, 0x64, *at4(*self.PLACE), 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
-        struct.pack_into("<h", record, 0x116, 0x400)
-        struct.pack_into("<HBBII", pool, 12 * 7, 0xe001, 1, 7, 0, self.OBJECT)
-        self.held.update({self.POOL: bytes(pool), self.TYPES + 4: struct.pack("<I", self.TYPE),
-                          self.OBJECT: bytes(record)})
+        struct.pack_into("<9f", record, objects.PLACE, *at4(*self.PLACE), *self.FORWARD, *self.UP)
+        struct.pack_into("<h", record, self.BODY_OFFSET_FIELD, self.BODY_OFFSET)
+        slot = self.POOL_ENTRY.size * self.SLOT
+        self.POOL_ENTRY.pack_into(pool, slot, 0xe001, self.ACTIVE, self.MACHINE, 0, self.OBJECT)
+        self.held[self.POOL] = bytes(pool)
+        self.held[self.TYPES + self.FIRST_MACHINE_TYPE_OFFSET] = struct.pack("<I", self.TYPE)
+        self.held[self.OBJECT] = bytes(record)
         self.stands_at(self.BODY)
         self.sent.clear()
 
@@ -71,14 +79,19 @@ class Aboard:
 
     def stands_at(self, place):
         """The platform's body is there."""
-        self.held[self.OBJECT + 0x400] = struct.pack("<13f", 1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                                                     *at4(*place))
+        self.held[self.OBJECT + self.BODY_OFFSET] = struct.pack(
+            "<13f", 1.0, *self.FORWARD, *self.LEFT, *self.UP, *at4(*place))
 
-    def jump(self):
-        """Onto it, once it has stood."""
+    def boarding_samples(self):
+        """Yield each tick and the driver's boarding decision as the platform stands by the ledge."""
         for tick in (10000, 10060, 10119, 10180):
             self.d.platform(tick, self.reads, LEDGE)
-            self.d.aboard(100.0, tick, LEDGE, AHEAD)
+            yield tick, self.d.aboard(100.0, tick, LEDGE, AHEAD)
+
+    def jump(self):
+        """Run all four samples to prepare for a check that starts after the jump."""
+        for _ in self.boarding_samples():
+            pass
 
     def on_board(self, **more):
         """Prepare the driver for a sample after the jump. The caller supplies the position and any deck state."""
@@ -106,9 +119,9 @@ class Aboard:
         up to the end of the shorter route."""
         return all(math.dist(a, self.d.frame(self.d.on_platform(b))) < 1e-6 for a, b in zip(self.asked[-1][2], way))
 
-    def foe(self, q, sight=3, squad=84):
+    def foe(self, q, sight=3):
         """One of the crew at a place of that frame."""
-        return Actor(3, squad, 3, self.d.on_platform(q), sight, 1.0)
+        return Actor(3, CREW_SQUAD, 3, self.d.on_platform(q), sight, 1.0)
 
     def pressed(self, button):
         """How often a button was pressed since sent was cleared."""
@@ -213,6 +226,22 @@ def shelter_of_the_fifth_level():
 
 
 @check
+def run_down_to_the_yard():
+    """The way to volume 23, on which marksmen look down, is run with rounds in hand too, but not with the shield low. The
+    run ends there: the yard before volume 24 has cover and a weapon, and is run through with nothing left alone."""
+    at, box = at4(825.6, 836.1, -14.5), geometry.level_box(at4(826.5, 783.0, -20.0), (6.0, 8.0, 4.0))
+    for shield, begins in ((1.0, True), (0.4, False)):
+        d = on_level5(2023, vitality=Vitality(1, 1, 1.0, shield), actors=[], rounds=(150, 150))
+        assert bool(d.rush(1.0, 8000, at, 2023, box)) == begins, shield
+    at, box = at4(*levels.WAYS[2023][-1]), geometry.level_box(at4(*levels.WAYS[2024][-1]), (3.0, 3.0, 3.0))
+    for rounds, goes_on in (((150, 150), False), ((0, 0), True)):
+        d = on_level5(2023, vitality=Vitality(1, 1, 1.0, 1.0), actors=[], rounds=rounds, rush=8000, passed=[])
+        d.passed(1.0, 8200, at, "a check")
+        assert d.goal == 2024 and d.on_last_stretch(at, 2024, box)
+        assert bool(d.rush(1.1, 8210, at, 2024, box)) == goes_on, rounds
+
+
+@check
 def run_through_the_hall():
     """The hall before volume 29 is run with any shield, for 1,800 ticks, and there is no way back for the shield's
     sake."""
@@ -272,7 +301,7 @@ def stand_before_the_platform():
         walked.clear()
         d.sample(20.0 + 2 * i, 9100 + 60 * i, dict(world(place), **{watches.global_spec(18): set_}))
         if want in (None, "rest"):
-            assert walked[-1:] == [want] * (want is not None), (i, walked)
+            assert walked[-1:] == ([] if want is None else [want]), (i, walked)
         else:
             assert walked[-1][0] == want[0] and geometry.flat(walked[-1][1], want[1]) < 0.1, (i, walked)
 
@@ -309,6 +338,13 @@ def platform_is_found():
     d.platform(10700, {}, level4.START)
     assert d.s["platform"]["place"] is None and d.on_platform(ORIGIN) is None
     assert not d.aboard(107.0, 10700, LEDGE, AHEAD)
+    del p.held[p.OBJECT + 0x400]
+    assert d.find_platform(p.reads) == (got["place"], None)
+    pool = bytearray(p.held[p.POOL])
+    for active, sort in ((0, 7), (1, 6)):
+        struct.pack_into("<HBBII", pool, 12 * 7, 0xe001, active, sort, 0, p.OBJECT)
+        p.held[p.POOL] = bytes(pool)
+        assert d.find_platform(p.reads) is None
 
 
 @check
@@ -317,9 +353,8 @@ def jump_onto_the_platform():
     with no jump."""
     p = Aboard()
     d = p.d
-    for tick in (10000, 10060, 10119, 10180):
-        d.platform(tick, p.reads, LEDGE)
-        assert d.aboard(100.0, tick, LEDGE, AHEAD) == (tick == 10180) == bool(p.sent), (tick, p.sent)
+    for tick, aboard in p.boarding_samples():
+        assert aboard == (tick == 10180) == bool(p.sent), (tick, p.sent)
     assert any("a-button" in l for l in p.sent[0]) and "across to the platform" in p.logs[-1], (p.sent, p.logs[-1])
     x, y = (float(v) for v in p.sent[0][0].split()[3:])
     assert abs(x) < 0.45 and y > 0.0 or x > 0.9, p.sent[0]              # (the platform is to the unit's right: south)
@@ -370,6 +405,7 @@ def stands_on_board():
     assert p.put(103.5, 12100, FRONT) and not p.asked and d.s["fronts"] == 1
     assert p.put(104.0, 12100 + QUIET - 60, FRONT) and not p.asked
     d.s["fight"]["ended"] = 12500                                       # (a fight: the stand begins again)
+    assert d.fought(12499) == 0 and d.fought(12500) == 12500
     assert p.put(104.1, 12100 + QUIET + 60, FRONT) and not p.asked
     assert p.put(104.2, 12500 + QUIET, FRONT) and p.goes("deck5") and p.by(DECK_DOWN), p.asked
     assert p.put(105.0, 13500, IN_85) and d.s["lower_visit_at"] == 13500
@@ -416,6 +452,20 @@ def crew_called_up():
     assert p.put(108.5, 21300 + QUIET, FRONT) and p.goes("deck5"), p.asked
     d.s["actors"] = []
     assert p.put(108.6, 23000, FRONT) and p.goes("deck5")               # (nobody there, the quiet wait over)
+
+
+@check
+def one_attempt_down_the_slope():
+    """Stop after one shot without grenades, after the last grenade, or after one grenade on a later call."""
+    for held, last, button in ((0, None, "right-trigger"), (1, None, "left-trigger"), (3, 20000, "left-trigger")):
+        p = Aboard()
+        d = p.on_board(on_deck=20000, fronts=1, fronts_due=1, grenades=(held, 0), last_call_at=last)
+        d.look_to = lambda *_: False
+        d.call_up(110.0, 21000, d.on_platform(HEAD), AHEAD)
+        assert p.pressed(button) == 1
+        d.s["grenades"] = (max(0, held - 1), 0)
+        d.call_up(113.0, 21080, d.on_platform(HEAD), AHEAD)
+        assert d.s["call"] is None and p.pressed("left-trigger") + p.pressed("right-trigger") == 1
 
 
 @check
@@ -472,11 +522,11 @@ def crew_that_is_fought():
     for on, up, rounds, far, fights in ((1, -1.8, (8, 144), 3.0, False), (1, 0.0, (8, 144), 3.0, True),
                                         (None, -1.7, (8, 144), 6.0, True), (None, -3.7, (8, 144), 5.0, False),
                                         (1, 0.0, (0, 0), 3.0, False), (1, 0.0, (0, 0), 1.4, True)):
-        _, fight = in_a_fight(ORIGIN, Actor(3, 84, 3, (far, 0.0, up), 3, 1.0), on_deck=on, rounds=rounds)
+        _, fight = in_a_fight(ORIGIN, Actor(3, CREW_SQUAD, 3, (far, 0.0, up), 3, 1.0), on_deck=on, rounds=rounds)
         assert bool(fight.get("on")) == fights, (on, up, rounds, far)
 
     def foe(n, far, left):
-        return Actor(n, 84, 3, (LEDGE[0] + far, LEDGE[1], LEDGE[2] - 1.8), 0, left)
+        return Actor(n, CREW_SQUAD, 3, (LEDGE[0] + far, LEDGE[1], LEDGE[2] - 1.8), 0, left)
     for foes, target in (((foe(3, 5.0, 2.0), foe(4, 7.0, 0.5)), 4), ((foe(3, 5.0, 2.0), foe(4, 7.2, 1.5)), 3),
                          ((foe(3, 4.0, 2.0), foe(4, 7.0, 0.5)), 3), ((foe(3, 7.0, 2.0),), 3)):
         d, fight = in_a_fight(LEDGE, *foes, on_deck=None, rounds=(144, 8))
@@ -515,7 +565,7 @@ def bursting_weapon_on_board():
                                               (9000, 5, (144, 8), 9400, False), (9000, 7, (8, 0), 9500, False)):
         d.s.update(on_deck=on, weapon=weapon, bursting=7, rounds=rounds)
         assert (d.other_weapon({"at_it": 0}, tick) is not None) == changes, (on, weapon, rounds, tick)
-    strong = Actor(3, 84, 3, (3.3, 0.0, 0.0), 3, 2.0)
+    strong = Actor(3, CREW_SQUAD, 3, (3.3, 0.0, 0.0), 3, 2.0)
     d.s.update(weapon=5, bursting=7, rounds=(144, 8))
     for on in (9000, None):
         d.s["on_deck"] = on

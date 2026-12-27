@@ -3,7 +3,10 @@
    the time stamp counter go forward at their rates. A thread runs, and
    async.cpp's pattern (two mutexes, a semaphore counting queued tasks, a worker
    thread waiting with INFINITE) finishes every task once. Each thread has a last
-   error of its own. */
+   error of its own.
+
+   Start at main for the order of the checks. For the queue, read fill_queue
+   to see how the main thread posts tasks and worker to see how it takes them. */
 
 #include "test.h"
 #include "test_root.h"
@@ -15,17 +18,30 @@ extern "C" void __stdcall OutputDebugStringA(char const *text);
 
 /* ---- async.cpp's queue, in small ---- */
 
+enum { task_count = 100, semaphore_maximum = 150, counter_increments = 100000 };
+
 static HANDLE g_list_mutex;
 static HANDLE g_count_mutex;
 static HANDLE g_work_semaphore;
 static HANDLE g_worker;
-static volatile long g_queued[200];
+static volatile long g_queued[task_count];
 static volatile long g_queue_head;
 static volatile long g_queue_tail;
 static volatile long g_done_sum;
 static volatile long g_done_count;
 static volatile long g_shared_counter;
 static volatile DWORD g_worker_thread_id;
+
+/* Both threads take the same mutex for each increment so neither can lose an update. */
+static void increment_shared_counter()
+{
+	for (long i = 0; i < counter_increments; i++)
+	{
+		WaitForSingleObject(g_count_mutex, INFINITE);
+		g_shared_counter = g_shared_counter + 1;
+		ReleaseMutex(g_count_mutex);
+	}
+}
 
 static unsigned long __stdcall worker(void *parameter)
 {
@@ -49,13 +65,7 @@ static unsigned long __stdcall worker(void *parameter)
 		if (g_done_count == stop_after)
 			break;
 	}
-	/* the mutex keeps the two threads' increments apart */
-	for (long i = 0; i < 100000; i++)
-	{
-		WaitForSingleObject(g_count_mutex, INFINITE);
-		g_shared_counter = g_shared_counter + 1;
-		ReleaseMutex(g_count_mutex);
-	}
+	increment_shared_counter();
 	return 7;
 }
 
@@ -207,12 +217,12 @@ static void test_calls_that_return()
 	TEST_CHECK("OutputDebugStringA", "returns", true);
 }
 
-/* a hundred tasks for the worker: the sum of their numbers */
+/* Queue the tasks and return the sum the worker should report. */
 static long fill_queue(HANDLE thread)
 {
 	long expected = 0;
 	bool counts_right = true;
-	for (long i = 0; i < 100; i++)
+	for (long i = 0; i < task_count; i++)
 	{
 		LONG previous_count = -1;
 		WaitForSingleObject(g_list_mutex, INFINITE);
@@ -225,7 +235,7 @@ static long fill_queue(HANDLE thread)
 			SetThreadPriority(thread, 1);
 			TEST_CHECK("SetThreadPriority", "both threads may set the worker's priority", GetLastError() == 0);
 		}
-		if (previous_count < 0 || previous_count > 150)
+		if (previous_count < 0 || previous_count > semaphore_maximum)
 			counts_right = false;
 		expected += i + 1;
 	}
@@ -244,15 +254,16 @@ static void wait_for_queue(long expected)
 		done = g_done_count;
 		sum = g_done_sum;
 		ReleaseMutex(g_count_mutex);
-		if (done == 100)
+		if (done == task_count)
 			break;
 		SwitchToThread();
 	} while (GetTickCount() - start < 10000);
-	TEST_CHECK("WaitForSingleObject", "a semaphore wait takes each task once", done == 100 && sum == expected);
-	TEST_CHECK("ReleaseSemaphore", "wakes the waiting thread", done == 100);
+	TEST_CHECK("WaitForSingleObject", "a semaphore wait takes each task once", done == task_count && sum == expected);
+	TEST_CHECK("ReleaseSemaphore", "wakes the waiting thread", done == task_count);
 }
 
-/* a semaphore past its maximum stays at it; a mutex is given back by its owner alone */
+/* Check the previous count reported for a release when the semaphore is full.
+   Check that a thread gets an error if it releases a mutex it does not own. */
 static void test_refused_releases(HANDLE small)
 {
 	LONG previous_count = -1;
@@ -273,24 +284,19 @@ static void test_queue()
 
 	g_list_mutex = CreateMutexA(NULL, FALSE, NULL);
 	g_count_mutex = CreateMutexA(NULL, FALSE, NULL);
-	g_work_semaphore = CreateSemaphoreA(NULL, 0, 150, NULL);
+	g_work_semaphore = CreateSemaphoreA(NULL, 0, semaphore_maximum, NULL);
 	TEST_CHECK("CreateMutexA", "gives a handle", g_list_mutex != NULL && g_list_mutex != INVALID_HANDLE_VALUE && g_count_mutex != NULL);
 	TEST_CHECK("CreateSemaphoreA", "gives a handle", g_work_semaphore != NULL && g_work_semaphore != INVALID_HANDLE_VALUE);
 
-	HANDLE thread = CreateThread(NULL, 0x4000, worker, (void *)100, 0, NULL);
+	HANDLE thread = CreateThread(NULL, 0x4000, worker, (void *)task_count, 0, NULL);
 	TEST_CHECK("CreateThread", "gives a handle", thread != NULL && thread != INVALID_HANDLE_VALUE);
 	g_worker = thread;
 	wait_for_queue(fill_queue(thread));
-	for (long i = 0; i < 100000; i++)
-	{
-		WaitForSingleObject(g_count_mutex, INFINITE);
-		g_shared_counter = g_shared_counter + 1;
-		ReleaseMutex(g_count_mutex);
-	}
+	increment_shared_counter();
 	WaitForSingleObject(thread, INFINITE);
 	TEST_CHECK("WaitForSingleObject", "a thread wait returns when it ends", true);
-	TEST_CHECK("ReleaseMutex", "the mutex keeps two threads apart", g_shared_counter == 200000);
-	TEST_CHECK("CreateThread", "runs the routine with its parameter", g_done_count == 100);
+	TEST_CHECK("ReleaseMutex", "the mutex keeps two threads apart", g_shared_counter == 2 * counter_increments);
+	TEST_CHECK("CreateThread", "runs the routine with its parameter", g_done_count == task_count);
 	TEST_CHECK("GetCurrentThreadId", "differs between threads", g_worker_thread_id != 0 && g_worker_thread_id != main_id);
 	HANDLE small = CreateSemaphoreA(NULL, 1, 1, NULL);
 	test_refused_releases(small);

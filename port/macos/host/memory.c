@@ -10,6 +10,7 @@
 
 typedef uint32_t DWORD;
 #define PHYSICAL 0x80000000u
+#define CONSOLE_PAGE_MASK (4096u - 1) /* XPhysicalProtect reports 4 KB pages even on a Mac with 16 KB pages. */
 #define ZEROED_BIT 30 /* of XMemAlloc's attributes */
 
 /* ---- pages ---- */
@@ -42,8 +43,9 @@ void port_host_physical_protect_call(handed_on call) { __atomic_store_n(&handed_
 void host_XPhysicalProtect(void *address, DWORD size, DWORD protection)
 {
     handed_on call = __atomic_load_n(&handed_on_call, __ATOMIC_ACQUIRE);
-    uint32_t start = (uint32_t)(uintptr_t)address & ~0xfffu;
-    uint32_t end = ((uint32_t)(uintptr_t)address + size + 0xfffu) & ~0xfffu;
+    uint32_t at = (uint32_t)(uintptr_t)address;
+    uint32_t start = at & ~CONSOLE_PAGE_MASK;
+    uint32_t end = (at + size + CONSOLE_PAGE_MASK) & ~CONSOLE_PAGE_MASK;
     if (call && size)
         call((void *)(GUEST_BIAS | start), end - start, protection);
 }

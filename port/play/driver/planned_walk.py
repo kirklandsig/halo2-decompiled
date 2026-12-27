@@ -1,4 +1,8 @@
-"""The walk of the later levels: along ways that the planner makes while the game runs."""
+"""Plan and follow routes through the later levels while the game runs.
+
+Start at later_go. It asks for a route, checks for the answer and follows the route one sample at a time.
+later_blocked handles a route the unit cannot follow. later_ground and later_footing check for falls
+before the unit jumps, steps aside or moves in a fight."""
 import collections
 import math
 import os
@@ -58,7 +62,7 @@ class PlannedWalk:
         if w["end"] == "no floor":
             self.no_floor(seconds, tick, reads, pos, w)
         elif w.get("until") is None or not w["until"] - 80 < tick < w["until"]:         # (a jump goes on to its end)
-            self.later_follow(seconds, tick, reads, pos, fw, key, w)
+            self.later_follow(seconds, tick, pos, fw, key, w)
 
     def ask_way(self, seconds, tick, reads, pos, key, to, structure):
         """Asks the planner for a route from the unit to its goal. Passing near people normally costs more.
@@ -148,7 +152,7 @@ class PlannedWalk:
 
     # ---- along it
 
-    def later_follow(self, seconds, tick, reads, pos, fw, key, w):
+    def later_follow(self, seconds, tick, pos, fw, key, w):
         """One sample of the walk along the way."""
         s, way = self.s, w["way"]
         self.pass_places(pos, w)
@@ -306,6 +310,7 @@ class PlannedWalk:
         if w["end"] == "near" and not foe and w["aim"] and times > 1 and not w.get("hop") and tick - w["shut"] >= 20:
             w["hop"] = True
             self.hop_off(tick, pos, fw, w["aim"], times)
+        # The log says ten, but no_way_out can also trigger after six nearby or eight recent failures.
         if not foe and tick == w["shut"] and self.no_way_out(tick, pos, key, w) and \
                 self.sent_back(seconds, tick, pos, key, "ten times without a way on"):
             s["later_blocks"][key] = 0
@@ -383,9 +388,11 @@ class PlannedWalk:
             s["ground_asked"] = s["planner"].ask(ground=[round(v, 2) for v in pos], structure=structure & 0xffff)
 
     def later_footing(self, pos, way, reach):
-        """Whether a step along way ends well: no fall within 0.4 of its line up to 0.5 past its end, or a wall before
-        it. While the planner has not told the floor there yet, only one toward where the unit has stood; and on a car,
-        whose ends no floor tells, only one straight back to its middle line."""
+        """Return True if the unit can try a step in direction way without walking into a fall.
+        Check for falls within 0.4 of the line up to 0.5 past its end. A wall across the line stops the
+        check because it blocks the step. Without a current floor map, allow only a step toward a place
+        where the unit has stood. On a car, allow only a step straight back toward its centerline.
+        The floor map does not show where the car ends."""
         if self.middle_line():
             back = self.back_to_middle(pos)
             return flat(pos, back) >= reach / 2 and math.cos(way - heading(pos, back)) > 0.95

@@ -1,6 +1,8 @@
-"""The play of the eighth to the fifteenth level: from goal to goal, by the volumes and the waits of
-driver/levels/later.py."""
+"""Play levels eight through fifteen using the goals in driver/levels/later.py.
+Start with LaterPlay.later_sample for each reading of the game. LaterPlay.later_walk handles numbered
+trigger volumes and sends named waits to LaterPlay.one_step."""
 import math
+from itertools import chain
 
 from driver import watches
 from driver.conditions import At, StepKey, device_value, global_place
@@ -66,15 +68,15 @@ class LaterPlay:
         """Sets up the extra reads the driver needs for the level's waits, including the globals, devices,
         moving objects and parked vehicles."""
         want, devices = [], set()
-        for step in (step for steps in level["waits"].values() for step in steps):
-            what, about, *_ = step_parts(step)
+        for step in chain.from_iterable(level["waits"].values()):
+            what, about, _, _, conditions = step_parts(step)
             if what == "use" and isinstance(about[0], int):
                 want += [x for n in about for x in watches.middle_specs(n)]
             elif what == "aboard":
                 want += watches.middle_specs(about[0])
             elif what == "take":
                 want += [x for n in about for x in watches.parked_specs(n)] + [OFFER]
-            for name, *numbers in step_parts(step)[-1]:
+            for name, *numbers in conditions:
                 if name in ("global", "clear"):
                     want.append(global_place(numbers[0]))
                 elif name == "device":
@@ -259,8 +261,12 @@ class LaterPlay:
         """Whether one of the step's conditions holds: on to the next step, to the first one again, or past the goal."""
         s, steps = self.s, self.later_level()["waits"][goal]
         n, _ = s["later_step"][goal]
-        name, why = next(((c[0], why) for c, why in ((c, self.holds(c, at)) for c in conditions) if why), (None, None))
-        if why is None:
+        for condition in conditions:
+            why = self.holds(condition, at)
+            if why:
+                name = condition[0]
+                break
+        else:
             return False
         self.log("%.1f s t%d: %s, step %d: %s" % (seconds, tick, goal, n + 1, why))
         self.later_stop()
@@ -279,9 +285,9 @@ class LaterPlay:
         return True
 
     def carried_up(self, seconds, tick, pos):
-        """Whether the piston of the shaft gone down last has brought the unit up again: it may come to stand on that
-        one's top, 2.4 under the hole's edge, as it is about to go back. The shaft is gone down once more then. Its
-        floor is 3.4 down and more."""
+        """Return True if the driver rolls back to the last shaft goal to try the descent again.
+        The unit can land on the piston 2.4 below the rim as the piston starts back up. The floor is at
+        least 3.4 below the rim. Retry when the unit is back near the rim and its height is steady."""
         s, shaft = self.s, self.s.get("later_shaft")
         if shaft is None:
             return False

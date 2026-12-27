@@ -1,10 +1,13 @@
-/* port/graphics/graphics_target.c: the device's colour targets and its depth and stencil buffer: which of the game's
-   surfaces it can work on, where their pixels are, and the clear.
+/* port/graphics/graphics_target.c describes and clears the device's color targets and depth and stencil buffers.
+   Start at port_target_clear for a clear. port_target_describe, port_depth_describe and port_swizzled_describe
+   say which surfaces the device can use and where their pixels are.
 
-   The software path clears in the target's own memory. The drawing backend (graphics_vulkan.c) clears an image of its
-   own, and this file keeps that image and the memory in step: the image's pixels come to the memory before the game
-   reads or writes it, and the memory's go to the image before the backend works on it again. With
-   HALO2_PORT_GRAPHICS_CHECK the clear is done both ways. */
+   The software path clears the target's own memory. The drawing backend (graphics_vulkan.c) clears its own image.
+   Before the game reads or writes the memory, it gets the image's newer pixels. Before the backend uses the image
+   again, it gets any changes from memory. With HALO2_PORT_GRAPHICS_CHECK the clear runs both ways.
+
+   Start at port_raster_wait for queued draws and port_memory_changes for texture comparisons after a write.
+   port_target_passed decides which draws and clears to keep in a skipped frame. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -47,51 +50,56 @@ static int port_target_memory(DWORD physical, size_t bytes)
 	return physical >= 0x61000u && physical < PORT_VIDEO_PHYSICAL_START && bytes <= PORT_VIDEO_PHYSICAL_START - physical;
 }
 
-int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out)
+/* what the kinds of target below have in common: the surface's first level, its rows PITCH bytes apart */
+static void port_target_describe_as(struct D3DPixelContainer const *surface, struct port_level const *level, DWORD pitch,
+	DWORD format, struct port_target *out)
 {
-	struct port_level level;
-	DWORD format;
-	if (!surface || !surface->Size || !surface->Data)
-		return 0;
-	format = (surface->Format >> 8) & 0xff;
-	if (!port_target_format(format) || !port_container_level(surface, 0, 0, &level))
-		return 0;
-	if (level.pitch < level.width * 4 || (level.pitch & 3) ||
-		!port_target_memory(surface->Data, (size_t)level.pitch * level.height))
-		return 0;
 	out->physical = surface->Data;
 	out->bits = (BYTE *)port_video_pointer(surface->Data);
-	out->width = level.width;
-	out->height = level.height;
-	out->pitch = level.pitch;
+	out->width = level->width;
+	out->height = level->height;
+	out->pitch = pitch;
 	out->format = format;
 	out->depth = 0;
 	out->swizzled = 0;
+}
+
+/* Return the format of a surface in rows, or zero if the header lacks a size or data.
+   Neither colour nor depth targets in rows use format zero. */
+static inline __attribute__((always_inline)) DWORD port_row_target_format(struct D3DPixelContainer const *surface)
+{
+	if (!surface || !surface->Size || !surface->Data)
+		return 0;
+	return (surface->Format >> 8) & 0xff;
+}
+
+/* Describe a 32-bit target only if its rows fit the pitch and the whole image fits in memory. */
+static inline __attribute__((always_inline)) int port_describe_rows(struct D3DPixelContainer const *surface,
+	DWORD format, struct port_target *out)
+{
+	struct port_level level;
+	if (!port_container_level(surface, 0, 0, &level) || level.pitch < level.width * 4 || (level.pitch & 3) ||
+		!port_target_memory(surface->Data, (size_t)level.pitch * level.height))
+		return 0;
+	port_target_describe_as(surface, &level, level.pitch, format, out);
 	return 1;
+}
+
+int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out)
+{
+	DWORD const format = port_row_target_format(surface);
+	return port_target_format(format) && port_describe_rows(surface, format, out);
 }
 
 int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out)
 {
-	struct port_level level;
-	DWORD format;
-	if (!surface || !surface->Size || !surface->Data)
+	DWORD const format = port_row_target_format(surface);
+	/* The game's shadow map lives in its own physical memory but uses the same word as the depth buffer. */
+	if (format != PORT_DEPTH_FORMAT && format != PORT_SHADOW_FORMAT)
 		return 0;
-	/* the depth buffer's format, and that of the game's own depth surface, the shadow map, whose word is the same */
-	format = (surface->Format >> 8) & 0xff;
-	if ((format != PORT_DEPTH_FORMAT && format != PORT_SHADOW_FORMAT) || !port_container_level(surface, 0, 0, &level))
+	if (!port_describe_rows(surface, PORT_DEPTH_FORMAT, out))
 		return 0;
-	/* (the shadow map lies in the game's physical memory, as its colour targets do) */
-	if (level.pitch < level.width * 4 || (level.pitch & 3) ||
-		!port_target_memory(surface->Data, (size_t)level.pitch * level.height))
-		return 0;
-	out->physical = surface->Data;
-	out->bits = (BYTE *)port_video_pointer(surface->Data);
-	out->width = level.width;
-	out->height = level.height;
-	out->pitch = level.pitch;
-	out->format = PORT_DEPTH_FORMAT;
 	out->depth = 1;
-	out->swizzled = 0;
 	return 1;
 }
 
@@ -114,13 +122,7 @@ int port_swizzled_describe(struct D3DPixelContainer const *surface, struct port_
 		!port_container_level(surface, 0, 0, &level) || level.depth > 1 ||
 		!port_target_memory(surface->Data, (size_t)level.width * level.height * 4))
 		return 0;
-	out->physical = surface->Data;
-	out->bits = (BYTE *)port_video_pointer(surface->Data);
-	out->width = level.width;
-	out->height = level.height;
-	out->pitch = level.width * 4;
-	out->format = linear;
-	out->depth = 0;
+	port_target_describe_as(surface, &level, level.width * 4, linear, out);
 	out->swizzled = 1;
 	return 1;
 }
@@ -228,9 +230,7 @@ static void port_swizzled_compare(struct port_target const *swizzled, BYTE const
 int port_swizzled_open(struct port_target const *swizzled, struct port_target *rows)
 {
 	size_t bytes = (size_t)swizzled->width * swizzled->height * 4;
-	DWORD x, y;
-	DWORD const *memory = (DWORD const *)swizzled->bits;
-	DWORD *linear;
+	DWORD y;
 	if (!port_vulkan_on() && port_swizzled_queue() && port_raster_swizzled_open(swizzled, rows))
 	{
 		port_target_counts.swizzled_queued++;
@@ -251,21 +251,19 @@ int port_swizzled_open(struct port_target const *swizzled, struct port_target *r
 	/* the backend's image of the target may be newer than the memory */
 	if (port_vulkan_on())
 		port_vulkan_memory_range(swizzled->physical, swizzled->width * swizzled->height * 4, PORT_DOWNLOAD_SWIZZLED, 1);
-	linear = (DWORD *)port_swizzled_rows;
 	for (y = 0; y < swizzled->height; y++)
-		for (x = 0; x < swizzled->width; x++)
-			linear[(size_t)y * swizzled->width + x] = memory[port_swizzle(x, y, swizzled->width, swizzled->height)];
+		port_swizzled_row((DWORD *)swizzled->bits, y, swizzled->width, swizzled->height,
+			(DWORD *)port_swizzled_rows + (size_t)y * swizzled->width, 0);
 	*rows = *swizzled;
 	rows->bits = port_swizzled_rows;
 	return 1;
 }
 
-/* ROWS: what port_swizzled_open gave (the device's copy, or the queue's) */
+/* Copies the rows back to the target in swizzled order. Pass the rows that port_swizzled_open returns,
+   whether they belong to the device or the queue. */
 void port_swizzled_close(struct port_target const *swizzled, struct port_target const *rows)
 {
-	DWORD x, y;
-	DWORD *memory = (DWORD *)swizzled->bits;
-	DWORD const *linear = (DWORD const *)rows->bits;
+	DWORD y;
 	/* the queue's rows go back in its order too, after the draws queued on them. Where it does not take the copy, the
 	   wait below has those draws drawn and the device copies the rows itself */
 	if (rows->bits != port_swizzled_rows && port_swizzled_queue_mode != PORT_SWIZZLED_OPEN &&
@@ -278,8 +276,8 @@ void port_swizzled_close(struct port_target const *swizzled, struct port_target 
 	}
 	port_raster_wait(PORT_STEP_SWIZZLED);
 	for (y = 0; y < swizzled->height; y++)
-		for (x = 0; x < swizzled->width; x++)
-			memory[port_swizzle(x, y, swizzled->width, swizzled->height)] = linear[(size_t)y * swizzled->width + x];
+		port_swizzled_row((DWORD *)swizzled->bits, y, swizzled->width, swizzled->height,
+			(DWORD *)rows->bits + (size_t)y * swizzled->width, 1);
 	port_memory_changes();
 }
 
@@ -329,7 +327,7 @@ static struct port_late_target
 	unsigned long drawn;    /* the last drawn frame that drew into it, by the count of drawn frames; 0 none */
 	int swizzled;
 	unsigned long asked;    /* the last frame that asked for it, drawn or left out, by its present; 0 none */
-	unsigned row;           /* earlier requests in this run, counting once per frame and allowing a one-frame gap */
+	unsigned previous_request_frames;  /* in this run, allowing a one-frame gap */
 	int made;               /* whether that frame makes it if it is left out */
 } port_late_targets[PORT_LATE_TARGETS];
 static unsigned port_late_count;
@@ -364,9 +362,12 @@ static int port_late_target_asked(struct port_target const *target, unsigned lon
 	unsigned long const now = port_graphics.swaps + 1;
 	if (late->asked != now)
 	{
-		late->row = late->asked && now - late->asked <= 2 ? late->row + 1 : 0;
-		late->made = late->swizzled ? late->row < PORT_LATE_SWIZZLED_LIMIT :
-			(!late->drawn || drawn - late->drawn > 1) && !late->row;
+		if (late->asked && now - late->asked <= 2)
+			late->previous_request_frames++;
+		else
+			late->previous_request_frames = 0;
+		late->made = late->swizzled ? late->previous_request_frames < PORT_LATE_SWIZZLED_LIMIT :
+			(!late->drawn || drawn - late->drawn > 1) && !late->previous_request_frames;
 		late->asked = now;
 	}
 	if (!port_frame_left_out)
@@ -394,7 +395,8 @@ int port_target_passed(int clear)
 		port_late_target_asked(&target, frames.drawn);
 	if (!port_frame_left_out)
 		return 0;
-	port_frames_passed(kept ? 2 : clear != 0);
+	port_frames_count_operation(kept ? PORT_FRAME_KEPT_OPERATION :
+		clear ? PORT_FRAME_SKIPPED_CLEAR : PORT_FRAME_SKIPPED_DRAW);
 	return !kept;
 }
 
@@ -417,8 +419,10 @@ static DWORD port_clear_mask(DWORD flags)
 		((flags & 0x40) ? 0x000000ffu : 0) | ((flags & 0x80) ? 0xff000000u : 0);
 }
 
-/* every depth clear uses 1.0 but render_target_clear, which passes on its caller's. The public register descriptions
-   have the depth in a word as a fraction of the largest 24-bit number */
+/* Converts a clear value to the nearest 24-bit depth. Values at or below 0 and NaN give 0.
+   Values at or above 1 give PORT_DEPTH_MAX. The public register descriptions express depth as a fraction
+   of the largest 24-bit number. Every depth clear uses 1.0 except render_target_clear, which passes along
+   its caller's value. */
 DWORD port_depth_of(float z)
 {
 	if (!(z > 0.0f))
@@ -634,7 +638,9 @@ void port_queued_copy_counts(unsigned long counts[4])
 	counts[3] = port_target_counts.swizzled_queue_different;
 }
 
-/* Tests whether the surface header describes a usable depth target or a color target in rows, without reading pixels. */
+/* Returns a mask of the targets the surface header describes without reading pixels.
+   Bit 1 (value 2) means a usable color target in rows. Bit 0 (value 1) means a usable depth target.
+   Zero means neither. */
 int port_surface_taken(void const *surface)
 {
 	struct port_target target;
@@ -642,7 +648,8 @@ int port_surface_taken(void const *surface)
 		(port_target_describe((struct D3DPixelContainer const *)surface, &target) ? 2 : 0);
 }
 
-/* (these three with every queued draw in them) */
+/* The next three functions report depth counts, draw counts and backend counts.
+   Each waits for all queued draws to finish before reading the counts. */
 void port_backend_depth_counts(unsigned long counts[5])
 {
 	port_raster_wait(PORT_STEP_CHECK);

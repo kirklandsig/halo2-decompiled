@@ -1,11 +1,16 @@
 /* port/window/window_system_place.c: sizes and positions the Windows window.
-   Requested sizes describe the inside of the window in display pixels.
+   Start at port_system_make_window for the initial size and position.
+   port_system_resize_here requests a new inside size in display pixels.
    Under Wine, display readings can briefly fail and the window can come
    out too small. We keep the requested size for a retry.
 
+   port_system_fullscreen_here switches between the two window styles.
    Full screen removes the frame and covers the current display without
    changing its mode. On leaving full screen, restore the window's frame,
-   size and position on an available display. */
+   size and position on an available display.
+
+   After the messages, port_system_place_turn retries a size request or
+   fits the full-screen window to a change in its display. */
 
 #ifdef _WIN32
 
@@ -116,7 +121,7 @@ static int port_system_display(struct port_system_rect *whole)
 	return 1;
 }
 
-static int port_system_same(const struct port_system_rect *a, const struct port_system_rect *b)
+int port_system_same(const struct port_system_rect *a, const struct port_system_rect *b)
 {
 	return a->left == b->left && a->top == b->top && a->right == b->right && a->bottom == b->bottom;
 }
@@ -171,9 +176,10 @@ static void port_system_ask(unsigned width, unsigned height)
 	port_system_sizes.tries = 0;
 }
 
-/* Our own resizes are checked by the caller after placement.
-   Treat other size changes as the player's choice while the main display
-   can be measured. Otherwise keep the previous size and check for a retry. */
+/* Remember a change in the window's inside size as the player's choice
+   when we can measure the main display. Otherwise keep the previous size
+   and check for a retry. Ignore changes while minimized or in full screen.
+   The caller checks our own size requests after placing the window. */
 void port_system_size_came(uintptr_t kind)
 {
 	struct port_system_rect inside, display;
@@ -239,6 +245,13 @@ void port_system_size(unsigned *width, unsigned *height)
 	}
 }
 
+/* Centre one dimension, keeping the left or top edge in reach if the window is too large. */
+static int32_t port_system_centred(int32_t start, int32_t end, int32_t size)
+{
+	const int32_t spare = end - start - size;
+	return spare > 0 ? start + spare / 2 : start;
+}
+
 /* Creates and shows the window at its initial size, centered in the main display's work area when it fits. */
 int port_system_make_window(void)
 {
@@ -260,10 +273,8 @@ int port_system_make_window(void)
 	   so the title bar stays in reach. Let Windows choose if the area is unknown. */
 	if (work.right > work.left && work.bottom > work.top)
 	{
-		x = work.left + ((work.right - work.left) - (outer.right - outer.left)) / 2;
-		y = work.top + ((work.bottom - work.top) - (outer.bottom - outer.top)) / 2;
-		x = x < work.left ? work.left : x;
-		y = y < work.top ? work.top : y;
+		x = port_system_centred(work.left, work.right, outer.right - outer.left);
+		y = port_system_centred(work.top, work.bottom, outer.bottom - outer.top);
 	}
 	port_system_ask(width, height);
 	port_system_sizes.asking = 1;
@@ -393,10 +404,8 @@ static int port_system_bring_in(struct port_system_rect *at, const struct port_s
 	const int32_t width = at->right - at->left, height = at->bottom - at->top;
 	if (at->left >= work->left && at->top >= work->top && at->right <= work->right && at->bottom <= work->bottom)
 		return 0;
-	at->left = work->left + (work->right - work->left - width) / 2;
-	at->top = work->top + (work->bottom - work->top - height) / 2;
-	at->left = at->left < work->left ? work->left : at->left;
-	at->top = at->top < work->top ? work->top : at->top;
+	at->left = port_system_centred(work->left, work->right, width);
+	at->top = port_system_centred(work->top, work->bottom, height);
 	at->right = at->left + width;
 	at->bottom = at->top + height;
 	return 1;
@@ -417,11 +426,10 @@ static void port_system_find_place(void)
 		return; /* the display it had: the place is the player's */
 	/* the restore button's place is counted from the corner of the work area, which a task
 	   bar at the left or at the top moves, and not from the display's */
-	room = monitor.work;
-	room.left -= monitor.work.left - monitor.whole.left;
-	room.right -= monitor.work.left - monitor.whole.left;
-	room.top -= monitor.work.top - monitor.whole.top;
-	room.bottom -= monitor.work.top - monitor.whole.top;
+	room.left = monitor.whole.left;
+	room.top = monitor.whole.top;
+	room.right = room.left + (monitor.work.right - monitor.work.left);
+	room.bottom = room.top + (monitor.work.bottom - monitor.work.top);
 	if (port_system_full.was_maximised && port_system_bring_in(&port_system_full.placement.normal, &room))
 		port_system.set_placement(port_system_window, &port_system_full.placement);
 	if (!(seen && port_system_full.was_maximised) && port_system_bring_in(&at, &monitor.work))

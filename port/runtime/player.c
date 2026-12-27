@@ -1,7 +1,10 @@
 /* Route messages to the player and record the active settings.
-   On Linux, keep early messages in memory if nobody reads standard error.
-   When the game starts or fails, move them to a log and show errors on
-   the desktop. The watcher in log_limit.c shares the lock for that move. */
+   On Linux, start at port_player_start. It keeps early messages in memory
+   if nobody reads standard error. When the game starts or fails,
+   port_player_keep moves them to a log. The watcher in log_limit.c shares
+   the lock for that move.
+   On both systems, start at port_player_say to see how a message reaches
+   the log and the player's screen. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -30,6 +33,13 @@
 #include "host_settings.h"
 #include "host_player.h"
 #include "log_limit.h"
+
+/* Capitalize an initial ASCII letter in the window text, leaving the log unchanged. */
+static void port_player_capitalize(char *message)
+{
+	if (message[0] >= 'a' && message[0] <= 'z')
+		message[0] = (char)(message[0] - 'a' + 'A');
+}
 
 #ifndef _WIN32
 
@@ -63,10 +73,10 @@ int port_log_own(void)
 
 /* ---- the message window ---- */
 
-/* The programs the desktops have for it: the one of the player's desktop
-   first. The shell starts it behind itself and is gone at once, so the
-   game waits for nothing and has no child left. $1 the title, $2 the text,
-   $3 the desktop's name. */
+/* Start a message program in the background. Try the one for the player's
+   desktop first. The game waits for the shell to exit so it has no child
+   left. It does not wait for the player to close the window.
+   $1 is the title, $2 the text and $3 the desktop's name. */
 static const char port_player_script[] =
 	"(case \"$3\" in *KDE*) order='kdialog zenity xmessage';; *) order='zenity kdialog xmessage';; esac\n"
 	"for program in $order; do\n"
@@ -285,13 +295,10 @@ static int port_player_report;
 
 static void port_player_report_look(void)
 {
-	char path[PORT_PLAYER_PATH + 32], *slash;
-	const ssize_t length = readlink("/proc/self/exe", path, PORT_PLAYER_PATH);
-	if (length <= 0 || length >= PORT_PLAYER_PATH)
+	char path[PORT_PLAYER_PATH + 32];
+	if (port_host_program_folder(path, PORT_PLAYER_PATH) != 0)
 		return;
-	path[length] = 0;
-	slash = strrchr(path, '/');
-	strcpy(slash ? slash + 1 : path, "make-report.sh");
+	strcat(path, "/make-report.sh");
 	port_player_report = access(path, R_OK) == 0;
 }
 
@@ -398,8 +405,7 @@ static void port_player_message(char *message, size_t size, const char *text)
 			message[length++] = *part++;
 	}
 	message[length] = 0;
-	if (message[0] >= 'a' && message[0] <= 'z')
-		message[0] = (char)(message[0] - 'a' + 'A');
+	port_player_capitalize(message);
 }
 
 /* what the player is to send, by the script START that makes it. The log itself has names of the player's folders */
@@ -410,7 +416,7 @@ void port_player_crashed(void)
 {
 	static char message[PORT_PLAYER_PATH + 384];
 	static int said;
-	if (__atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) == PORT_LINES_READ || __atomic_exchange_n(&said, 1, __ATOMIC_ACQ_REL))
+	if (!port_log_own() || __atomic_exchange_n(&said, 1, __ATOMIC_ACQ_REL))
 		return;
 	port_player_keep();
 	port_player_message(message, sizeof(message), port_player_report ?
@@ -497,7 +503,7 @@ static int port_player_message_on(void)
 #endif
 
 /* how long a program that ends waits for its message window to be closed */
-#define PORT_PLAYER_WAIT 600
+#define PORT_PLAYER_WAIT_SECONDS 600
 
 /* the line, and the window for it; the program ends after it, or goes on */
 static void port_player_say(const char *prefix, const char *text, int ends)
@@ -509,15 +515,14 @@ static void port_player_say(const char *prefix, const char *text, int ends)
 		char *message = strdup(text);
 		if (message)
 		{
-			if (message[0] >= 'a' && message[0] <= 'z')
-				message[0] = (char)(message[0] - 'a' + 'A');
-			port_host_message(message, ends ? PORT_PLAYER_WAIT : 0);
+			port_player_capitalize(message);
+			port_host_message(message, ends ? PORT_PLAYER_WAIT_SECONDS : 0);
 			free(message);
 		}
 	}
 #else
 	(void)ends; /* the desktop's program stays when this one ends */
-	if (__atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) != PORT_LINES_READ)
+	if (port_log_own())
 	{
 		const size_t most = strlen(text) + PORT_PLAYER_PATH + 64;
 		char *message = (char *)malloc(most);
@@ -568,7 +573,7 @@ int PORT_HOST_CALL port_host_player_unread(void)
 #ifdef _WIN32
 	return 0;
 #else
-	return __atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) != PORT_LINES_READ;
+	return port_log_own();
 #endif
 }
 

@@ -1,12 +1,16 @@
-/* The game's side of check_members (../linux_names.py), for a link with Linux names. Two
-   kinds of objects need the link's help there:
-   - one whose table of functions the game builds by hand from standard calls, as
-     src/virtual_memory.cpp does (port/link/member_tables.cpp);
-   - one of a class that the port's C code implements under Microsoft names, as
-     port/library's page allocator is. The game has a table of its own for such a class, a
-     weak and shorter one, and calls the later slots all the same.
-   The program prints the six results, and "same" behind them, or "DIFF" where the stack
-   pointer moved across a call. */
+/* This is the game's side of check_members (../linux_names.py). It tests how a link
+   with Linux names handles these objects and class members:
+   - The game builds a function table by hand from __stdcall functions, as
+     src/virtual_memory.cpp does. The port replaces the object (port/link/member_tables.cpp).
+   - The port's C code implements a class under Microsoft names, as it does for
+     port/library's page allocator. The game has a shorter, weak table of its own
+     but calls the later slots in the port's table.
+   - The game calls port_test_device::scale and reads the static member count.
+     The port defines both under Microsoft names.
+   The bridge must leave port_test_counted's table alone because the two layouts
+   give its virtual destructor different numbers of slots.
+   The program prints six results followed by "same", or "DIFF" if the stack
+   pointer moves across the calls it checks. */
 extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
 #define PORT_TEST_SP(v) __asm__ __volatile__("movl %%esp, %0" : "=r"(v))
 inline void *operator new(__SIZE_TYPE__, void *where) { return where; }

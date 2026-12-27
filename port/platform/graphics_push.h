@@ -124,7 +124,11 @@ typedef struct port_d3dstream_input D3DSTREAM_INPUT;
 extern "C" {
 #endif
 
-/* out of line in the game's build (argument counts as there) */
+/* MakeSpace returns room for at least one segment of push buffer words.
+   BeginPush returns room for count words. Write the words there and
+   pass EndPush the pointer just past the last word written.
+   The game compiles these four calls out of line with the argument
+   counts shown here. */
 DWORD *WINAPI D3DDevice_MakeSpace(void);
 DWORD *WINAPI D3DDevice_BeginPush(DWORD count);
 void WINAPI D3DDevice_SetRenderState_Simple(DWORD method, DWORD value);

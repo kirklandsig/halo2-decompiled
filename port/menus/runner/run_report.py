@@ -120,11 +120,16 @@ def press_button(p):
     return (report_pad(p)[1].split() or [""])[0]
 
 
+def normalized_line_map(line_map):
+    """Return script line mappings with integer keys. JSON turns the live map's keys into strings."""
+    return {int(line): original for line, original in (line_map or {}).items()}
+
+
 def pad_presses(report, line_map=None):
     """Return button downs and taps with their script line, gamepad index (0 to 3) and button name.
     LINE_MAP maps lines in the followed copy to original script lines, or None for the runner's own moves.
     Keep the pad prefix in the displayed step for pads 2 to 4."""
-    line_map = dict((int(k), v) for k, v in (line_map or {}).items())
+    line_map = normalized_line_map(line_map)
     out = []
     for p in report.get("summary", {}).get("gamepad", []):
         if "line" not in p:
@@ -152,7 +157,7 @@ def tap_releases(report, line_map=None):
     """Group tap release times in run seconds by (script line, button).
     The runtime releases a tap once the game reads it. Its release confirms a tap
     even when the entire press falls between two polls."""
-    line_map = dict((int(k), v) for k, v in (line_map or {}).items())
+    line_map = normalized_line_map(line_map)
     out = {}
     for p in report.get("summary", {}).get("gamepad", []):
         m = TAP_UP_RE.match(report_pad(p)[1])

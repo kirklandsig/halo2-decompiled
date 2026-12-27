@@ -77,24 +77,8 @@ public:
 	void *body_b;
 	void *owner;
 	long priority;
-	enum allocation_category { block_category = 0x27 };
-	/* Allocates storage for the constraint and saves its size in size_and_flags for operator delete. */
-	static void *operator new(unsigned int size, allocation_category category = block_category)
-	{
-		c_havok_constraint *object = (c_havok_constraint *)g_havok_block_allocator->allocate_block(size,
-			category);
-		object->size_and_flags = (unsigned short)size;
-		return object;
-	}
-	static void __cdecl operator delete(void *object, allocation_category)
-	{
-		havok_constraint_free_storage(object);
-	}
-	static void __cdecl operator delete(void *object)
-	{
-		g_havok_block_allocator->release_block(object,
-			((c_havok_constraint *)object)->size_and_flags, block_category);
-	}
+	enum { block_category = 0x27 };
+	HAVOK_REFERENCED_NEW(block_category)
 
 	/* Exports both bodies and priority. Import changes only priority. */
 	void export_base(s_havok_constraint_description *description) const;

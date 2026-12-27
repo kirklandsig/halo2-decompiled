@@ -25,56 +25,58 @@ import collections
 import concurrent.futures
 import struct
 
+import inside
+import whole
+
 Place = collections.namedtuple("Place", "object section name size at")
 
 ABSOLUTE, RELATIVE, BASED = 1, 2, 9          # the relocations that name a place in memory: by its address, from
                                              # the instruction, from the global offset table (a Linux object's)
-ALLOCATED, CODE = 2, 4                       # a section the program has in memory; one it runs
 
 
 def read(data):
     """Read a 32-bit ELF object from bytes and return (sizes, references).
     sizes maps externally visible variable names to their sizes in bytes.
     Each reference gives (section, symbol name, signed byte offset, is code)."""
-    if data[:7] != b"\x7fELF\x01\x01\x01":
-        raise ValueError("not a 32-bit ELF object")
-    shoff, = struct.unpack_from("<I", data, 32)
-    width, count, strings = struct.unpack_from("<HHH", data, 46)
-    if width != 40 or not count:
-        raise ValueError("no section table this can read")
-    heads = [struct.unpack_from("<10I", data, shoff + 40 * i) for i in range(count)]
+    _, strings, heads = inside.read_elf_sections(data)
 
     def text(table, at):
-        at += heads[table][4]
+        at += heads[table].start
         return data[at:data.index(b"\0", at)].decode("latin-1")
-    table = next((h for h in heads if h[1] == 2), None)
+
+    table = next((h for h in heads if h.kind == whole.ELF_SYMBOLS), None)
     if table is None:
         return {}, []
-    symbols = list(struct.iter_unpack("<IIIBBH", data[table[4]:table[4] + table[5]]))
+    symbols = list(inside.read_elf_symbols(data, table))
 
     # Collect sizes from definitions. A reference can name a variable
     # whose definition is in another object.
     sizes, places = {}, []
     for name, value, size, info, other, section in symbols:
-        if info & 15 == 1 and info >> 4 and section and size:
-            sizes[text(table[6], name)] = size
+        if info & inside.ELF_TYPE_MASK == inside.ELF_OBJECT and info >> 4 and section and size:
+            sizes[text(table.link, name)] = size
 
-    # For each relocation section, h[7] identifies the section to patch.
-    # Its bytes hold the offset to add to the symbol's address.
+    # Each relocation points into the section to patch. The four bytes
+    # there hold the offset to add to the symbol's address.
     for h in heads:
-        if h[1] != 9 or not heads[h[7]][2] & ALLOCATED or heads[h[7]][1] == 8:
+        if h.kind != whole.ELF_REFERENCES:
+            continue
+        target = heads[h.of]
+        if not target.flags & whole.ELF_IN_PROGRAM or target.kind == whole.ELF_NO_BYTES:
             continue
         where = None
-        for at, info in struct.iter_unpack("<II", data[h[4]:h[4] + h[5]]):
+        for at, info in struct.iter_unpack("<II", data[h.start:h.start + h.length]):
             kind, symbol = info & 255, symbols[info >> 8]
-            if kind not in (ABSOLUTE, RELATIVE, BASED) or symbol[3] & 15 in (2, 3) or not symbol[3] >> 4:
+            if kind not in (ABSOLUTE, RELATIVE, BASED) or not symbol[3] >> 4:
                 continue
-            distance, = struct.unpack_from("<i", data, heads[h[7]][4] + at)
+            if symbol[3] & inside.ELF_TYPE_MASK in (inside.ELF_FUNCTION, whole.ELF_SECTION):
+                continue
+            distance, = struct.unpack_from("<i", data, target.start + at)
             if kind == RELATIVE:
                 distance += 4                # from the end of the four bytes, as a call has it
             if where is None:
-                where = text(strings, heads[h[7]][0])
-            places.append((where, text(table[6], symbol[0]), distance, bool(heads[h[7]][2] & CODE)))
+                where = text(strings, target.title)
+            places.append((where, text(table.link, symbol[0]), distance, bool(target.flags & whole.ELF_CODE)))
     return sizes, places
 
 

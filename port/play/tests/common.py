@@ -142,9 +142,7 @@ def a_driver(opts=()):
 
 def fighter(actors, **opts):
     """A driver in the third level's first goal with these actors read, what it sends, and its log."""
-    drive, sent, log = load_drive(), [], []
-    d = drive.Driver(sent.extend, lambda: "", log.append, [],
-                     drive.parse_opts(["%s=%s" % option for option in opts.items()]))
+    d, sent, log = a_driver("%s=%s" % option for option in opts.items())
     d.s.update(origin=ORIGIN, start_facing=0.0, team=1, actors=actors, goal=0)
     return d, sent, log
 
@@ -177,11 +175,12 @@ def kept_save_reads():
     translation) so the test can check the start frame the driver recovers."""
     turn, shift = 0.7, (31.0, -12.0, 5.0)
     rs = {watches.VOLUMES: 52, watches.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}
+    volumes = {}
     for n, (mx, my, mz) in level3.FRAME_BY:
         wx = shift[0] + mx * math.cos(turn) - my * math.sin(turn)
         wy = shift[1] + mx * math.sin(turn) + my * math.cos(turn)
-        for field, v in zip(watches.BOX_FIELDS, ((1, 0, 0), (0, 0, 1), (wx - 1, wy - 1, shift[2] + mz - 1), (2, 2, 2))):
-            rs[watches.box_spec(n, field)] = struct.pack("<3f", *v)
+        volumes[n] = (wx - 1, wy - 1, shift[2] + mz - 1), (2, 2, 2)
+    rs.update(box_reads(volumes))
     return rs, turn, shift
 
 

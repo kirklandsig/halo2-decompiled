@@ -1,4 +1,5 @@
-/* Stop with two unfinished saves, one still held after CloseHandle. */
+/* Tests that shutdown closes two unfinished saves without replacing either old file.
+   One save still has an open handle. The other still has a reference after CloseHandle. */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <errno.h>
@@ -16,7 +17,11 @@ void port_app_files_close(void);
 static int committed;
 int port_parent_exists(const char *path) { return 1; }
 void port_save_file_done(const char *path) { committed++; }
-int port_save_file_whole(const char *path) { return 1; }
+void port_save_folder_flush(const char *folder) {}
+int port_save_file_signed(const char *path) { return 1; }
+char *port_folder_names(const char *folder) { return calloc(1, 1); }
+void port_save_say(const char *folder, const char *what) { abort(); }
+void port_save_not_made_forget(void) {}
 void port_drive_fault(char drive, int e, enum port_drive_use use) { abort(); }
 char port_path_drive(const char *path) { return 'u'; }
 int port_host_path(const char *path, char *out, size_t size)
@@ -24,7 +29,7 @@ int port_host_path(const char *path, char *out, size_t size)
 	return snprintf(out, size, "./1234ABCD/%s", path) >= size;
 }
 
-static int replace(const char *name, int held)
+static int begin_unfinished_save(const char *name, int keep_reference_after_close)
 {
 	char path[128];
 	CHECK(!port_host_path(name, path, sizeof(path)));
@@ -35,7 +40,7 @@ static int replace(const char *name, int held)
 	CHECK(file && file->side_target);
 	int fd = file->descriptor;
 	CHECK(write(fd, "part", 4) == 4);
-	if (held)
+	if (keep_reference_after_close)
 		CHECK(CloseHandle(handle));
 	else
 		port_handle_drop(handle);
@@ -56,8 +61,8 @@ int main(void)
 {
 	CHECK(!mkdir("1234ABCD", 0700));
 	CHECK(!close(creat("1234ABCD/savename.port", 0600)));
-	int first = replace("first", 0);
-	int second = replace("second", 1);
+	int first = begin_unfinished_save("first", 0);
+	int second = begin_unfinished_save("second", 1);
 	port_app_files_close();
 	check_old("first", first);
 	check_old("second", second);

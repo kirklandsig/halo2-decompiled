@@ -10,12 +10,13 @@ on 64-bit ARM. It needs a Vulkan driver and your own copy of the game. The APK c
 The game, a 32-bit program, is built as 64-bit ARM code whose addresses have 4 bytes
 ([how](../compat/not_x86/docs/arm64.md)), and linked with the port into one library, `libgame.so`. The app loads that
 library in a separate process. Six [calls](docs/app_calls.md) start, pause, resume and stop the game, read its
-status and fetch the last lines of its log. Android adds four more for the window, gamepads, rumble and films.
+status and fetch the last lines of its log. Android adds five more for the window, gamepads, rumble, films and
+turns of the phone.
 The library finds room below 4 GB for the game's memory.
 
 Around it the app does what a phone needs: it copies the player's files, draws the touch controls over the picture,
-reads gamepads, hands over the surface that Vulkan draws on, pauses when the app goes to the background, and keeps a
-report of the last run that a player can share.
+reads gamepads and, if the player asks for it, the gyroscope, hands over the surface that Vulkan draws on, pauses when
+the app goes to the background, and keeps a report of the last run that a player can share.
 
 ## Build
 
@@ -43,6 +44,8 @@ See [Building the app](docs/building.md) for signing and debugging.
 | `app/java/Main.java`, `Copy.java`, `Documents.java`, `GameFiles.java` | the first page: choosing and copying the player's files |
 | `app/java/Play.java`, `Bridge.java`, `app/bridge.c` | the game's process: its surface, its life, the calls into the library |
 | `app/java/Overlay.java`, `Touch.java`, `Pad.java`, `Pads.java`, `Slots.java` | the touch controls and the gamepads |
+| `app/java/Tilt.java`, `host/tilt.c`, `tilt.h` | aiming by tilting the phone: the gyroscope, and the turn on its way into the game ([how](docs/app_calls.md#the-phones-turn)) |
+| `app/java/SettingsPage.java`, `TiltChoice.java` | the app's settings, and how the game gets them |
 | `app/java/Sound.java` | audio focus, headphones pulled out |
 | `app/java/Report.java`, `LastRun.java` | the report of the last run |
 | `app/driver.c`, `host/requirements.h` | the check of the phone's graphics driver |
@@ -76,7 +79,8 @@ and the bridge against a stand-in game. Look for `PASS` lines.
     sh port/android/app/test/run.sh
 
 With `ANDROID_HOME` exported and `platforms/android-35/android.jar` installed,
-the same suite tests pausing with controllers. When platform 35 includes
+the same suite tests pausing with controllers, and aiming by tilting with
+made-up events of the gyroscope. When platform 35 includes
 `data/api-versions.xml`, it also uses Build Tools 35.0.1 and asks the Java
 compiler to resolve the app's methods and constants. It checks them against
 the manifest minimum and direct SDK version guards, including constants
@@ -94,7 +98,7 @@ uses the pictures saved by `family_test.py`.
     python3 port/android/test.py "$NDK"
 
 The last command runs the device stand-ins under AArch64 Linux and checks
-the ten exports of `libgame.so`. It links a static test with Android's C
+the eleven exports of `libgame.so`. It links a static test with Android's C
 library (Bionic), the game, its import table and the loader. Under
 `qemu-aarch64` it starts with an empty drive and tests a restart with only
 the game and save folders set. For each page size, 4 KB and 16 KB, it
@@ -112,10 +116,10 @@ reports a skip without the driver or `vulkaninfo`.
 The tests cover surface ownership and fitting, a driver that does not
 answer as the app pauses or gives up its surface, sound loss and reopening,
 touch layout, simultaneous fingers, drags at 30 and 60 reads per second,
-a tap during a film, four pad slots and rumble. They check saved reports,
-black and delayed frames and whether a fresh driver gets the programs
+a tap during a film, four pad slots, rumble and each setting for tilting.
+They check saved reports, black and delayed frames and whether a fresh driver gets the programs
 saved during preparation, at pause and on exit. A phone is still needed
-for touch feel, the system linker, runtime address layout, page permissions,
+for touch feel, the gyroscope, the system linker, runtime address layout, page permissions,
 graphics driver and display, film sync, sound routing, real controllers,
 backgrounding and sustained level play.
 

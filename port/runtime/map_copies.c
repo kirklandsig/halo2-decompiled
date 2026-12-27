@@ -89,14 +89,22 @@ static void port_copy_empty(const char *host_path)
 		unlink(host_path); /* one that may not be written to */
 }
 
-/* the header of a map or of a copy, by its console path: 1, or 0 where there
-   is none to read */
+/* The map header starts with the four bytes of "head" in little-endian order. */
+static int port_copy_has_signature(const void *header)
+{
+	static const char signature[] = "daeh";
+	return memcmp(header, signature, sizeof(signature) - 1) == 0;
+}
+
+/* Resolves a map or copy's console path into host_path and reads its
+   header into header. Returns 1 only if the full header is read and
+   begins with "daeh". Otherwise returns 0. */
 static int port_copy_header(const char *path, char *host_path, char *header)
 {
 	int file, good;
 	if (port_host_path(path, host_path, PORT_PATH_SIZE) != 0 || (file = open(host_path, O_RDONLY | O_CLOEXEC)) < 0)
 		return 0;
-	good = read(file, header, PORT_COPY_HEADER) == PORT_COPY_HEADER && memcmp(header, "daeh", 4) == 0;
+	good = read(file, header, PORT_COPY_HEADER) == PORT_COPY_HEADER && port_copy_has_signature(header);
 	close(file);
 	return good;
 }
@@ -190,17 +198,20 @@ static int port_length_costs(int descriptor, off_t size)
 #endif
 }
 
-/* the length of a map's copy that an earlier start left shorter: the game
-   would take it for a wrong file, and empty it and delete every copy after
-   it. One that is shorter than its own header says was cut short by something
-   else: that one the game is to make anew */
+/* Records the expected length of a short map copy from an earlier run.
+   Otherwise the game treats the length as an error, empties this file
+   and deletes every copy after it.
+
+   Leave the actual length visible if the first three header words cannot
+   be read or if a recognized header says the map exceeds the file's size.
+   The game must make an incomplete copy again. */
 void port_copy_promise(struct port_file *file)
 {
 	int32_t header[3]; /* s_cache_header (map_tags_and_load_progress.h): its mark, its version, its map's size */
 	struct stat status;
 	if (fstat(file->descriptor, &status) == 0 && status.st_size < file->copy_length &&
 		pread(file->descriptor, header, sizeof(header), 0) == (ssize_t)sizeof(header) &&
-		(header[0] != 0x68656164 || header[2] <= status.st_size))
+		(!port_copy_has_signature(header) || header[2] <= status.st_size))
 		file->promised = file->copy_length;
 }
 
@@ -262,13 +273,17 @@ static HANDLE port_flusher_handle;
 static int port_flusher_discard; /* a write of this copy already failed */
 static int port_flusher_state; /* 0 not begun, 1 runs, -1 the host gave no thread */
 
-/* a flush of an unbuffered file failed. The game does not ask how a flush
-   went. On the console the write of the lost piece would have failed; here the
-   next write does (port_WriteFile), so the game copies the map again. */
-static void port_flush_failed(struct port_file *file, int e, int beside)
+/* Reports a flush failure to the drive and saves the error for the next
+   write. If a write has already failed and the copy is abandoned, report
+   the background flush error without saving it for the next copy.
+
+   The game ignores the result of a flush. On the console the write of the
+   lost piece fails. Here port_WriteFile fails the next write so the game
+   copies the map again. */
+static void port_flush_failed(struct port_file *file, int e, int background_flush)
 {
 	pthread_mutex_lock(&port_flusher_lock);
-	if (!beside || !port_flusher_discard)
+	if (!background_flush || !port_flusher_discard)
 		file->owed = e;
 	pthread_mutex_unlock(&port_flusher_lock);
 	port_drive_fault(file->drive, e, PORT_DRIVE_WRITE);
@@ -346,7 +361,7 @@ static int port_flusher_wait(struct port_file *file, int ms)
 /* Counts bytes written to an unbuffered file and requests a flush when enough have accumulated. */
 void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 {
-	int here = 0;
+	int flush_in_caller = 0;
 	pthread_mutex_lock(&port_flusher_lock);
 	file->behind += size;
 	if (file->behind >= PORT_BEHIND_MANY)
@@ -369,10 +384,10 @@ void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 	{
 		/* no background flush available for this file */
 		file->behind = 0;
-		here = 1;
+		flush_in_caller = 1;
 	}
 	pthread_mutex_unlock(&port_flusher_lock);
-	if (here)
+	if (flush_in_caller)
 	{
 		const int e = port_file_flush(file->descriptor);
 		if (e)

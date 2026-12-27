@@ -13,23 +13,19 @@ void unit_apply_control_state(long, void *control)
 	port_facing = ((s_unit_control_input *)control)->target_direction;
 }
 
+/* Apply one action and return the direction captured by unit_apply_control_state. */
+static void port_direct(vector3f *out, real const *given)
+{
+	s_player_action input = {};
+
+	input.facing_yaw = given[0];
+	input.facing_pitch = given[1];
+	player_apply_unit_controls(0, 0, &input);
+	*out = port_facing;
+}
+
 static void port_test(void)
 {
-	s_player_action input;
-	int wrong = 0;
-
-	port_players.data = port_player;
-	port_objects.data = port_header;
-	*(byte **)(port_header + 8) = port_unit;
-	((s_player_datum *)port_player)->unit_index = NONE; /* Skip the seat's transformation of the facing vector. */
-
-	for (int i = 0; i < 6; i++)
-	{
-		memset(&input, 0, sizeof(input));
-		memcpy(&input.facing_yaw, port_aims[i], 8);
-		player_apply_unit_controls(0, 0, &input);
-		wrong += memcmp(&port_facing, &port_aims[i][2], 12) != 0;
-	}
-	printf("%d of 6 directions otherwise than the console's\n", wrong);
-	port_check(!wrong, "the direction a player faces");
+	port_make_player(NONE); /* Skip the seat's transformation of the facing vector. */
+	port_check_directions(port_direct, NULL, "the direction a player faces");
 }

@@ -42,8 +42,7 @@ public:
 	enum { _havok_memory_tag_volume = 0x2c, _havok_query_volume_box = 0, k_havok_bounds_corner_count = 2 };
 
 	c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
-	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_volume, s_havok_block_header,
-		havok_query_volume_free_block)
+	HAVOK_REFERENCED_NEW(_havok_memory_tag_volume)
 	virtual ~c_contact_query_bounds_volume();
 
 	/* copy_name copies the registered name into the buffer and returns its full length.

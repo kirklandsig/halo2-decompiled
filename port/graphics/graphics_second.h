@@ -30,12 +30,14 @@ int port_second_mode(void);
 /* the thread, started if need be; 0 where the setting is off, the game has only one processor to run on,
    or the host gives no thread */
 int port_second_ready(void);
-/* room for BYTES a call needs, which RUN gets on the second thread when its turn comes; NULL where they
-   are more than the queue takes. Waits while the queue is full. Filled before the next call is asked for */
+/* Reserves BYTES in the queue and returns a pointer to them. Returns NULL if the call
+   is too large. Waits for room if the queue is full. The game's thread must fill
+   the bytes before it requests another call, lets calls run or waits for them.
+   The second thread passes the bytes to RUN when the call's turn comes. */
 void *port_second_call(void (*run)(void const *call), size_t bytes);
-/* the calls queued so far may run, except under late */
+/* Lets the second thread run the calls queued so far. Does nothing in late mode. */
 void port_second_go(void);
-/* and have all run */
+/* Lets all calls queued so far run and waits for them to finish, even in late mode. */
 void port_second_wait(void);
 /* the thread ends, its queue empty */
 void port_second_end(void);

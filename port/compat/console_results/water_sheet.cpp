@@ -1,7 +1,8 @@
-// port/compat/console_results/water_sheet.cpp: how far to its sides a level's sheet of water reaches in each window of
-// one to four players, in the 4:3 and in the wide picture (water_update_transform in src/render_queue.cpp). The console
-// widens the sheet by the shape of the window without the margins that a television hid. A PC's display shows them, so
-// where a window is wide and short the sea ended before its edges.
+// Check that the water reaches both sides of every player's window and that the port preserves the console's
+// width where the 4:3 test requires it. Test water_update_transform in src/render_queue.cpp with one to four
+// players in both 4:3 and widescreen.
+// The console widens the sheet to fit the window without the margins a television hides. A PC shows those
+// margins, so the console's width can leave gaps at the edges of a wide, short window.
 // @with src/render_queue.cpp src/shader_pass_parameters.cpp
 //
 // The windows and their cameras are made as render_view_initialize makes them. The sheets are made up: they reach from
@@ -29,7 +30,8 @@ void water_update_transform(s_water_plane_view const *state);
    Converts the horizontal field of view of a 4:3 picture to a vertical field of view. */
 static void look_through(long window, long windows, double degrees)
 {
-	long layout = windows == 1 ? 0 : render_is_widescreen() ? 2 : 1;
+	long layout = windows == 1 ? _split_screen_none :
+		render_is_widescreen() ? _split_screen_columns : _split_screen_rows;
 	s_view_grid_point grid, span, place;
 	split_screen_choose_grid(windows, layout, &grid);
 	split_screen_place_view(window, &grid, &span, windows, layout, &place);
@@ -50,7 +52,9 @@ static void look_through(long window, long windows, double degrees)
 	g_render_view_storage.camera.forward = player.forward;
 }
 
-/* how far the sheet reaches to each side for a step ahead, at one of its far corners */
+/* Returns the sheet's sideways reach after the game adjusts its width. own_reach is the starting reach.
+   Both measure the half-width at the far edge divided by the distance from the camera to that edge's midpoint.
+   The camera sits one unit above the water. */
 static real sheet_reach(real own_reach)
 {
 	s_water_plane_view sheet = {};
@@ -62,11 +66,13 @@ static real sheet_reach(real own_reach)
 	return corner.y / sqrtf(corner.x * corner.x + 1.0f);
 }
 
-/* Checks that the water reaches both sides of every player's window at each field of view. */
+/* Checks that the water reaches both sides of every player's window at each field of view.
+   In 4:3, also checks that the width matches the console's for one player and for any split
+   window where the console's sheet already reaches both sides. */
 static void test_windows(bool wide, long windows, char const *what)
 {
 	static double const cameras[] = { 70.0, 35.0, 7.0 };       // on foot and through two scopes
-	bool reaches = true, is_kept = true;
+	bool reaches = true, keeps_console_width = true;
 
 	printf("%s\n", what);
 	g_video_widescreen_enabled = wide;
@@ -82,16 +88,17 @@ static void test_windows(bool wide, long windows, char const *what)
 				real on_the_console = sheet_reach(own_reach);
 				reaches &= reach >= edge;
 				if (windows == 1 || on_the_console >= edge)
-					is_kept &= reach == on_the_console;
+					keeps_console_width &= reach == on_the_console;
 			}
 	port_check(reaches, "the water reaches both edges of each window");
 	if (!wide)      /* (in the wide picture the port widens some of those too) */
-		port_check(is_kept, "where it did on the console, the sheet is as wide as there");
+		port_check(keeps_console_width, "where it did on the console, the sheet is as wide as there");
 }
 
 static void port_test(void)
 {
-	render_set_screen_bounds(1.0f, 48, 36);
+	long const horizontal_margin = 48, vertical_margin = 36;
+	render_set_screen_bounds(1.0f, horizontal_margin, vertical_margin);
 	test_windows(false, 1, "one player, 4:3");
 	test_windows(false, 2, "two players, 4:3");
 	test_windows(false, 3, "three players, 4:3");

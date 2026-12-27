@@ -7,7 +7,7 @@ import time
 
 from tests.common import HERE, capture, scratch
 
-FAKE_LINK = r'''
+LINK_BODY = r'''
 # Record the launch arguments, environment and initial cache contents in seen.json.
 # Then simulate a run that produces frames and logs and ends with a signal.
 import os, sys, time, struct, json
@@ -35,12 +35,13 @@ if kept_z and os.path.isdir(kept_z):
     for name in ("preferences.dat", "cache001.map"):           # what the game writes on z: as a game starts
         with open(os.path.join(kept_z, name), "w") as f:
             f.write("y")
-time.sleep(0.6)                       # the link
+time.sleep(link_delay)
 os.makedirs(rdir, exist_ok=True)
 root = opt("--port-root")
 for d in ("z", "n"):
     os.makedirs(os.path.join(root, d), exist_ok=True)
 def write_bmp(path, n):
+    # Unlit pixels need all four bytes zero for the frame checksum. tests.common.write_bmp always sets byte four.
     body = b"".join(bytes((y * 40, x * 30, n * 20 % 256, 255)) if x < n % 8 else bytes(4)
                     for y in range(5, -1, -1) for x in range(8))
     head = b"BM" + struct.pack("<IHHI", 54 + len(body), 0, 0, 54) + struct.pack(
@@ -49,12 +50,12 @@ def write_bmp(path, n):
         f.write(head + body)
     os.replace(path + ".tmp", path)
 frame = os.path.join(rdir, "frame.bmp")
-for n in range(1, 13):                # a frame every 0.3 s, its number in the note
+for n in range(1, frame_count + 1):
     write_bmp(frame, n)
     with open(frame + ".txt.tmp", "w") as f:
         f.write("backend\tvulkan\nframe\t%d\nsize\t8 x 6\n" % n)
     os.replace(frame + ".txt.tmp", frame + ".txt")
-    time.sleep(0.3)
+    time.sleep(frame_delay)
 for d in ("z", "n"):
     os.rmdir(os.path.join(root, d))
 with open(os.path.join(out, "run.txt"), "w") as f:
@@ -86,9 +87,16 @@ with open(os.path.join(out, "files.tsv"), "w") as f:
     f.write("u\tprofiles\t1\t0\t1\t\t\tfolder\n")
     f.write("z\tcache000.map\t1\t0\t1\t\t\tfile\n")
 '''
-# the same stand-in for the checks that look at no frame: one frame, not twelve, and a shorter link
-QUICK_LINK = FAKE_LINK.replace("for n in range(1, 13):", "for n in range(1, 2):").replace(
-    "time.sleep(0.6)", "time.sleep(0.05)").replace("time.sleep(0.3)", "time.sleep(0.05)")
+
+
+def link_program(frame_count, link_delay, frame_delay):
+    """Build a stand-in that waits link_delay seconds, then writes frame_count frames frame_delay seconds apart."""
+    settings = "frame_count, link_delay, frame_delay = %d, %r, %r\n" % (frame_count, link_delay, frame_delay)
+    return settings + LINK_BODY
+
+
+FAKE_LINK = link_program(frame_count=12, link_delay=0.6, frame_delay=0.3)
+QUICK_LINK = link_program(frame_count=1, link_delay=0.05, frame_delay=0.05)
 
 HANGING_LINK = r'''
 # Simulate a stalled run. The stand-in and its child both sleep for five minutes.

@@ -37,33 +37,34 @@ static void port_test(void)
 		  { 0x3ece8824, 0xbe07dbf9, 0xbdbc56c6 }, 2 }
 	};
 	enum { count = sizeof(facets) / sizeof(facets[0]) };
+	s_havok_triangle_plane_priority const reuse_saved_plane(false);
+	long const segment_on_first_shape = 1;
 	int wrong = 0;
 
 	for (int i = 0; i < count; i++)
 	{
-		static __m128 port_search[sizeof(c_havok_convex_feature_reducer) / sizeof(__m128) + 1];
-		c_havok_convex_feature_reducer *search = (c_havok_convex_feature_reducer *)port_search;
+		static __attribute__((aligned(16))) c_havok_convex_feature_reducer search;
 		s_havok_search_segment segment;
 		s_havok_triangle_with_sources triangle, before;
-		int ends = 2, corners = 3, dropped = 2;
-		memset(port_search, 0, sizeof(port_search));
+		int ends = k_segment_endpoint_count, corners = k_havok_triangle_corner_count, dropped = corners - 1;
+		memset(&search, 0, sizeof(search));
 		memset(&segment, 0, sizeof(segment));
 		memset(&triangle, 0, sizeof(triangle));
-		for (int j = 0; j < 3; j++)
-			memcpy(&triangle.corners[j], &facets[i].given[3 * j], 12);
-		for (int j = 0; j < 2; j++)
-			memcpy(&segment.ends[j], &facets[i].given[9 + 3 * j], 12);
-		memcpy(&search->edge_dots, facets[i].kept, 12);
+		for (int j = 0; j < corners; j++)
+			memcpy(&triangle.corners[j], &facets[i].given[3 * j], 3 * sizeof(float));
+		for (int j = 0; j < ends; j++)
+			memcpy(&segment.ends[j], &facets[i].given[3 * (corners + j)], 3 * sizeof(float));
+		memcpy(&search.edge_dots, facets[i].kept, sizeof(facets[i].kept));
 		before = triangle;
-		search->havok_convex_reduce_segment_triangle(&segment, &triangle, &ends, &corners,
-			s_havok_triangle_plane_priority(false), 1);
+		search.havok_convex_reduce_segment_triangle(&segment, &triangle, &ends, &corners,
+			reuse_saved_plane, segment_on_first_shape);
 
 		/* If neither remaining slot holds the old last corner, that corner itself was dropped. */
 		for (int j = 1; j >= 0; j--)
-			if (memcmp(&triangle.corners[j], &before.corners[2], 12) == 0)
+			if (memcmp(&triangle.corners[j], &before.corners[2], 3 * sizeof(float)) == 0)
 				dropped = j;
 		wrong += corners != 2 || dropped != facets[i].dropped;
 	}
-	printf("%d of 6 triangles lose another corner than on the console\n", wrong);
+	printf("%d of %d triangles lose another corner than on the console\n", wrong, count);
 	port_check(!wrong, "the corner a triangle loses to an edge");
 }

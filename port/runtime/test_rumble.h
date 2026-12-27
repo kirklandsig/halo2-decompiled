@@ -14,10 +14,7 @@
 #include "test_event.h"
 
 /* the host's own calls (Linux values) */
-extern "C" int __cdecl socketpair(int domain, int type, int protocol, int fds[2]);
 extern "C" long __cdecl recv(int fd, void *data, unsigned long size, int flags);
-#define HOST_AF_UNIX 1
-#define HOST_SOCK_STREAM 1
 #define HOST_MSG_DONTWAIT 0x40
 
 /* the kernel's force-feedback effect on a 32-bit host, as far as a rumble
@@ -60,6 +57,12 @@ static struct
 	int other_uploads;       /* EVIOCSFF on any other stream (none may take rumble) */
 	host_ff_effect last;     /* the last effect uploaded, as the backend gave it */
 } g_device = {-1, -1, -1, 0, false, false, 0, 3, 0, 0, 0};
+
+/* Connects the backend and the test to opposite ends of the rumble device. */
+static void open_rumble_device()
+{
+	g_device.fd = open_event_stream(&g_device.other);
+}
 
 #ifdef HOST_IOCTL
 #define TEST_PASTE2(a, b) a##b
@@ -112,9 +115,11 @@ extern "C" int __cdecl TEST_PASTE(__wrap_, HOST_IOCTL)(int fd, unsigned long req
 }
 #endif
 
-/* the next EV_FF event the backend wrote to the device, within two
-   seconds (wait false: only one already there): its code (the effect)
-   and value (1 play, 0 stop), or false */
+/* Read the next event from the backend and return true if it is EV_FF.
+   For a complete event, store its code and value even if the type differs.
+   For EV_FF the code identifies the effect and the value is 1 for play
+   or 0 for stop. Return false if the event is incomplete.
+   With wait false, try once. Otherwise retry for about two seconds. */
 static bool device_event(bool wait, unsigned short *code, long *value)
 {
 	host_input_event event;

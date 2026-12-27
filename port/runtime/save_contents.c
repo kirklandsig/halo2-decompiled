@@ -1,6 +1,9 @@
-/* port/runtime/save_contents.c: what a save's folder holds: its display name,
-   the files that are the player's, and whether it is a save at all or only
-   what a program left that ended while it made one. */
+/* Inspect a save's folder to decide whether to list it or remove it.
+   Start at port_save_name for the display name and the test that hides
+   unfinished saves. port_save_has_files checks for player data.
+   port_save_is_bare decides whether cleanup can remove a folder left
+   by a program that stopped while making a save.
+   All files about the saves read a folder by port_folder_names. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -13,13 +16,84 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
 
 #include "runtime.h"
+#include "host_player.h"
 #include "monotonic.h"
 #include "save_folders.h"
+
+/* ---- a folder's names, and what the log says of a save ---- */
+
+/* Reads all of a folder's names, or gives none. */
+char *port_folder_names(const char *folder)
+{
+	DIR *directory = opendir(folder);
+	size_t length = 0, room = 1024;
+	char *names = directory ? (char *)malloc(room) : NULL;
+	struct dirent *entry = NULL;
+	int fault;
+	if (!directory)
+		return NULL;
+	while (errno = 0, names && (entry = readdir(directory)) != NULL)
+	{
+		/* (a name that Windows cannot give in this program's letters is there all the same) */
+		const char *name = *entry->d_name ? entry->d_name : "?";
+		const size_t size = strlen(name) + 1;
+		if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+			continue;
+		if (length + size + 1 > room)
+		{
+			char *grown = (char *)realloc(names, room = room * 2 + size);
+			if (!grown)
+				free(names);
+			names = grown;
+		}
+		if (names)
+			memcpy(names + length, name, size);
+		length += size;
+	}
+	fault = names ? errno : ENOMEM;
+	closedir(directory);
+	if (fault)
+	{
+		free(names);
+		errno = fault;
+		return NULL;
+	}
+	names[length] = 0;
+	return names;
+}
+
+/* Writes a line about a save's folder, unless it is in the log already: the game asks for its saves again and again. When
+   that many lines are written there are no more. */
+void port_save_say(const char *folder, const char *what)
+{
+	enum { MOST = 64 };
+	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+	static struct { char folder[32]; const char *what; } said[MOST];
+	static int count;
+	const char *name = strrchr(folder, '/') + 1;
+	char line[1024];
+	int i, is_new;
+	pthread_mutex_lock(&lock);
+	for (i = 0; i < count && (said[i].what != what || strncmp(said[i].folder, name, sizeof(said[i].folder) - 1) != 0);)
+		i++;
+	is_new = i == count && count < MOST;
+	if (is_new)
+	{
+		snprintf(said[count].folder, sizeof(said[count].folder), "%s", name);
+		said[count++].what = what;
+	}
+	pthread_mutex_unlock(&lock);
+	if (!is_new)
+		return;
+	snprintf(line, sizeof(line), "the save in the folder %s %s", name, what);
+	port_host_player_note("port runtime: saves: ", line);
+}
 
 /* ---- the files ---- */
 
@@ -31,9 +105,11 @@
 
 enum port_save_entry { PORT_SAVE_ENTRY_NONE, PORT_SAVE_ENTRY_CAMPAIGN, PORT_SAVE_ENTRY_OWN };
 
+/* Whether a file's name begins with these words, in capitals too: an old disk or program may have made it so, and the
+   game opens it all the same. */
 static int port_name_begins(const char *name, const char *with)
 {
-	return strncmp(name, with, strlen(with)) == 0;
+	return strncasecmp(name, with, strlen(with)) == 0;
 }
 
 static enum port_save_entry port_save_entry_of(const char *name)
@@ -43,8 +119,9 @@ static enum port_save_entry port_save_entry_of(const char *name)
 	return port_name_begins(name, PORT_SAVE_CAMPAIGN_FILE) ? PORT_SAVE_ENTRY_CAMPAIGN : PORT_SAVE_ENTRY_OWN;
 }
 
-/* A rename starts with a full-length file of zeros. Return 0 only if the
-   file is empty or every byte is zero. Treat an unreadable file as data. */
+/* Return 1 if the file may contain a nonzero byte. Treat an unreadable
+   file as data. Return 0 only if the file is empty or every byte is zero.
+   A rename starts with a full-length file of zeros. */
 static int port_file_may_have_nonzero_bytes(const char *path)
 {
 	char bytes[0x1000];
@@ -63,80 +140,80 @@ static int port_file_may_have_nonzero_bytes(const char *path)
 }
 
 /* the size and the last bytes of a save's campaign, which are the signature
-   of the rest: 1, or 0 when it has none */
-static int port_save_campaign_mark(const char *folder, long long *size, unsigned char mark[20])
+   of the rest: 1, 0 when it has none, or -1 where it cannot be read just now */
+static int port_save_campaign_mark(const char *folder, long long *size, unsigned char mark[PORT_SAVE_SIGNATURE])
 {
-	char path[PORT_PATH_SIZE + 128];
-	struct stat status;
-	int file, good;
 	/* (its second name first: a whole file that is still to take its own) */
-	snprintf(path, sizeof(path), "%s/%s" PORT_SAVE_WHOLE, folder, PORT_SAVE_CAMPAIGN_FILE);
-	file = open(path, O_RDONLY | O_CLOEXEC);
-	if (file < 0)
+	static const char *const files[] = {PORT_SAVE_CAMPAIGN_FILE PORT_SAVE_WHOLE, PORT_SAVE_CAMPAIGN_FILE};
+	char path[PORT_PATH_SIZE + 288];
+	struct stat status;
+	int i, file = -1, there = 0;
+	ssize_t got;
+	for (i = 0; i < 2 && !there; i++)
 	{
-		snprintf(path, sizeof(path), "%s/%s", folder, PORT_SAVE_CAMPAIGN_FILE);
+		snprintf(path, sizeof(path), "%s/%s", folder, files[i]);
 		file = open(path, O_RDONLY | O_CLOEXEC);
+		there = port_is_there(file);
 	}
-	if (file < 0)
-		return 0;
-	good = fstat(file, &status) == 0 && status.st_size > 20 && lseek(file, status.st_size - 20, SEEK_SET) >= 0 &&
-		read(file, mark, 20) == 20;
-	if (good)
-		*size = status.st_size;
+	if (there <= 0)
+		return there;
+	if (fstat(file, &status) != 0)
+		got = -1;
+	else if (status.st_size <= PORT_SAVE_SIGNATURE)
+		got = 0;
+	else
+		got = lseek(file, status.st_size - PORT_SAVE_SIGNATURE, SEEK_SET) < 0 ? -1 : read(file, mark, PORT_SAVE_SIGNATURE);
+	*size = status.st_size;
 	close(file);
-	return good;
+	return got < 0 ? -1 : got == PORT_SAVE_SIGNATURE;
 }
 
-/* whether another save has the same campaign: a new name for a save begins
-   with a copy of it */
+/* Whether the campaign is known to be a copy of another save's: a new name for a save begins with one. What cannot be read
+   just now is known to be none. */
 static int port_save_campaign_is_a_copy(const char *folder)
 {
-	char other[PORT_PATH_SIZE + 64];
-	const char *own = strrchr(folder, '/') + 1;
-	unsigned char mark[20], other_mark[20];
+	const char *const own = strrchr(folder, '/') + 1, *name;
+	unsigned char mark[PORT_SAVE_SIGNATURE], other_mark[PORT_SAVE_SIGNATURE];
+	char other[PORT_PATH_SIZE + 256], *names;
 	long long size, other_size;
-	struct dirent *entry;
-	DIR *directory;
 	int found = 0;
-	if (!port_save_campaign_mark(folder, &size, mark))
+	if (port_save_campaign_mark(folder, &size, mark) <= 0)
 		return 0;
 	snprintf(other, sizeof(other), "%.*s", (int)(own - 1 - folder), folder);
-	directory = opendir(other);
-	while (directory && !found && (entry = readdir(directory)) != NULL)
+	names = port_folder_names(other);
+	for (name = names; names && *name && !found; name = port_next_name(name))
 	{
-		if (!port_save_folder_named(entry->d_name) || strcmp(entry->d_name, own) == 0)
+		if (name[0] == '.' || strcmp(name, own) == 0)
 			continue;
-		snprintf(other, sizeof(other), "%.*s%.8s", (int)(own - folder), folder, entry->d_name);
-		found = port_save_campaign_mark(other, &other_size, other_mark) &&
-			other_size == size && memcmp(mark, other_mark, 20) == 0;
+		snprintf(other, sizeof(other), "%.*s%s", (int)(own - folder), folder, name);
+		found = port_save_campaign_mark(other, &other_size, other_mark) > 0 &&
+			other_size == size && memcmp(mark, other_mark, sizeof(mark)) == 0;
 	}
-	if (directory)
-		closedir(directory);
+	free(names);
 	return found;
 }
 
 /* Checks whether the save's folder holds player data, apart from its name and picture.
    A nonempty campaign outside a .port-new- file counts even on its own. Beside an empty or zero-filled main file,
-   it counts unless another save has a campaign of the same size with the same last 20 bytes. */
+   it counts unless another save has a campaign of the same size with the same last 20 bytes.
+   What cannot be read just now counts as player data. */
 int port_save_has_files(const char *folder)
 {
 	char path[PORT_PATH_SIZE + 256];
 	struct stat status;
-	struct dirent *entry;
-	DIR *directory = opendir(folder);
-	int found = 0, own = 0, campaign = 0;
-	if (!directory)
-		return 1;
-	while (!found && (entry = readdir(directory)) != NULL)
+	char *const names = port_folder_names(folder);
+	const char *name;
+	int found = !names, own = 0, campaign = 0;
+	for (name = names; !found && *name; name = port_next_name(name))
 	{
-		const enum port_save_entry kind = port_save_entry_of(entry->d_name);
+		const enum port_save_entry kind = port_save_entry_of(name);
 		if (kind == PORT_SAVE_ENTRY_NONE)
 			continue;
-		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
+		snprintf(path, sizeof(path), "%s/%s", folder, name);
 		/* A first profile may still be waiting beside its empty file.
 		   A campaign alone can be a copy made during a rename. */
-		if (strstr(entry->d_name, PORT_SAVE_SIDE))
-			found = kind == PORT_SAVE_ENTRY_OWN && port_save_file_whole(path);
+		if (strstr(name, PORT_SAVE_SIDE))
+			found = kind == PORT_SAVE_ENTRY_OWN && port_save_file_signed(path) != 0;
 		else if (stat(path, &status) != 0)
 			found = 1;
 		else if (!S_ISREG(status.st_mode))
@@ -149,60 +226,39 @@ int port_save_has_files(const char *folder)
 			found = status.st_size > 0 && port_file_may_have_nonzero_bytes(path);
 		}
 	}
-	closedir(directory);
+	free(names);
 	return found || (campaign && (!own || !port_save_campaign_is_a_copy(folder)));
 }
 
 /* Checks the save's main file for a valid signature or a file of zeros awaiting the final write of a rename. */
 int port_save_state(const char *folder)
 {
-	DIR *directory = opendir(folder);
-	struct dirent *entry;
-	int state = 0;
-	while (directory && state != 2 && (entry = readdir(directory)) != NULL)
+	char *const names = port_folder_names(folder);
+	const char *name;
+	int state = PORT_SAVE_MAIN_UNRECOGNIZED, unread = 0;
+	if (!names)
+		return port_is_there(-1) < 0 ? PORT_SAVE_MAIN_UNREAD : PORT_SAVE_MAIN_UNRECOGNIZED;
+	for (name = names; state != PORT_SAVE_MAIN_SIGNED && *name; name = port_next_name(name))
 	{
 		char path[PORT_PATH_SIZE + 320];
 		struct stat status;
-		if (port_save_entry_of(entry->d_name) != PORT_SAVE_ENTRY_OWN || strstr(entry->d_name, PORT_SAVE_SIDE))
+		int is_signed, there;
+		if (port_save_entry_of(name) != PORT_SAVE_ENTRY_OWN || strstr(name, PORT_SAVE_SIDE))
 			continue;
-		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
-		if (port_save_file_whole(path))
-			state = 2;
-		else if (stat(path, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 0 &&
-			!port_file_may_have_nonzero_bytes(path))
-			state = 1;
+		snprintf(path, sizeof(path), "%s/%s", folder, name);
+		is_signed = port_save_file_signed(path);
+		there = port_is_there(stat(path, &status));
+		if (is_signed > 0)
+			state = PORT_SAVE_MAIN_SIGNED;
+		else if (!there || (there > 0 && !S_ISREG(status.st_mode)))
+			continue;
+		else if (is_signed < 0 || there < 0)
+			unread = 1;
+		else if (status.st_size > 0 && !port_file_may_have_nonzero_bytes(path))
+			state = PORT_SAVE_MAIN_ZERO_FILLED;
 	}
-	if (directory)
-		closedir(directory);
-	return state;
-}
-
-/* Finds the save's own file by its signature, among whatever else lies in the folder. A new file of the game's that still
-   waits for its last name counts as newer than the one that has it. */
-int port_save_own_file(const char *folder, char *path, size_t size)
-{
-	DIR *directory = opendir(folder);
-	struct dirent *entry;
-	int found = 0;
-	while (directory && found >= 0 && (entry = readdir(directory)) != NULL)
-	{
-		char one[PORT_PATH_SIZE + 320];
-		struct stat status;
-		int is_signed;
-		if (port_save_entry_of(entry->d_name) != PORT_SAVE_ENTRY_OWN || strstr(entry->d_name, PORT_SAVE_SIDE))
-			continue;
-		snprintf(one, sizeof(one), "%s/%s", folder, entry->d_name);
-		if (stat(one, &status) == 0 && !S_ISREG(status.st_mode))
-			continue;
-		is_signed = port_save_file_signed(one);
-		if (is_signed < 0 || strstr(entry->d_name, PORT_SAVE_WHOLE))
-			found = -1;
-		else if (is_signed && !found && snprintf(path, size, "%s", one) < (int)size)
-			found = 1;
-	}
-	if (directory)
-		closedir(directory);
-	return found;
+	free(names);
+	return state != PORT_SAVE_MAIN_SIGNED && unread ? PORT_SAVE_MAIN_UNREAD : state;
 }
 
 /* Return 0 if this entry alone rules out cleanup. Keep the folder for
@@ -231,26 +287,19 @@ static int port_save_entry_is_bare(const char *folder, const char *name)
 /* Checks whether the folder is old enough to remove and holds nothing that needs to be kept. */
 int port_save_is_bare(const char *folder)
 {
-	DIR *directory;
-	struct dirent *entry;
+	char *names;
+	const char *name;
 	struct stat status;
 	int bare = 1;
 	if (lstat(folder, &status) != 0 || !S_ISDIR(status.st_mode) ||
 		port_wall_time().tv_sec - status.st_mtim.tv_sec < PORT_SAVE_BARE_SECONDS)
 		return 0;
-	directory = opendir(folder);
-	if (!directory)
+	names = port_folder_names(folder);
+	if (!names)
 		return 0;
-	errno = 0;
-	while (bare && (entry = readdir(directory)) != NULL)
-	{
-		if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0)
-			bare = port_save_entry_is_bare(folder, entry->d_name);
-		errno = 0;
-	}
-	if (errno)
-		bare = 0; /* the list may have ended early */
-	closedir(directory);
+	for (name = names; bare && *name; name = port_next_name(name))
+		bare = port_save_entry_is_bare(folder, name);
+	free(names);
 	return bare && !port_save_has_files(folder);
 }
 
@@ -317,15 +366,21 @@ int port_save_name(const char *folder, WCHAR *name, size_t count)
 {
 	char path[PORT_PATH_SIZE + 32];
 	struct stat status;
-	int file, e;
+	int file, there, e;
 	ssize_t got;
 	snprintf(path, sizeof(path), "%s/%s", folder, PORT_SAVE_NAME_FILE);
 	file = open(path, O_RDONLY | O_CLOEXEC);
 	if (file < 0)
 	{
+		if (!port_is_there(file))
+			return 0;
 		e = errno;
+		there = port_is_there(stat(path, &status));
 		/* (Windows opens no folder, with the word it has for a held file) */
-		if (e == ENOENT || e == ENOTDIR || (stat(path, &status) == 0 && S_ISDIR(status.st_mode)))
+		if (!there || (there > 0 && S_ISDIR(status.st_mode)))
+			return 0;
+		/* a folder that nobody may look into and that has no save's name is the disk's own ("lost+found") */
+		if (there < 0 && !port_save_folder_named(strrchr(folder, '/') + 1))
 			return 0;
 		errno = e;
 		return -1;

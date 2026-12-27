@@ -1,9 +1,11 @@
-/* port/compat/not_x86/app.c: starts, pauses and stops the game inside an app (app.h has
-   the calls). A thread, the monitor, loads the game below 4 GB, runs it and unloads it.
-   It owns the game's image from load to unload. Whoever reads the status or the log uses
-   the session alone, which is still there when the image is gone. */
+/* Starts, pauses and stops the game inside an app. app.h declares the calls.
+   Start with port_start, then follow start_monitor to run_game. The monitor thread loads
+   the game below 4 GB, runs it and unloads it. It owns the game's image from load to unload.
+   Status and log readers use only the session, which stays alive after the image is gone.
+   The Android calls at the end handle gamepads, taps during films and controller vibration. */
 #define _GNU_SOURCE
 #include "app_internal.h"
+#include <math.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,8 +37,8 @@ _Noreturn void port_load_failed(const char *why)
 }
 
 #ifdef __ANDROID__
-/* A permanent presentation failure would otherwise leave a game playing
-   behind a black screen. End at the normal frame boundary. */
+/* Records a display error and asks the game to stop at the normal frame boundary.
+   Otherwise a permanent display failure leaves the game running behind a black screen. */
 void port_surface_error(const char *what, int code)
 {
 	pthread_mutex_lock(&app.lock);
@@ -47,7 +49,7 @@ void port_surface_error(const char *what, int code)
 	if (length > keep)
 		memmove(app.last, app.last + length - keep, keep + 1);
 	strcat(app.last, line);
-	app.progress.result = 126;
+	app.progress.result = PORT_APP_DISPLAY_FAILURE;
 	app.stop = 1;
 	pthread_cond_broadcast(&app.changed);
 	pthread_mutex_unlock(&app.lock);
@@ -68,7 +70,7 @@ static int launch(void)
 	port_init *starts;
 	size_t count;
 	if (setjmp(failed))
-		return 125;
+		return PORT_APP_FAILURE;
 	port_entry run = port_load(&starts, &count);
 	return run(&app, starts, count);
 }
@@ -133,7 +135,7 @@ int port_start(const struct port_setting_pair *settings, size_t count)
 	{
 		clear_settings();
 		snprintf(app.last, sizeof(app.last), "port app: invalid settings or no room for a start");
-		app.progress = (struct port_progress){.state = PORT_ENDED, .result = 125};
+		app.progress = (struct port_progress){.state = PORT_ENDED, .result = PORT_APP_FAILURE};
 	}
 #ifdef __ANDROID__
 	if (result)
@@ -153,11 +155,26 @@ struct port_progress port_status(void)
 	return progress;
 }
 
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+/* Forgets the phone's turn, so that none from before a pause or in it moves the view afterwards.
+   The game asks for the next one itself. */
+static void forget_tilt(void)
+{
+	pthread_mutex_lock(&app.input);
+	app.tilt = (struct port_tilt_turn){0};
+	pthread_mutex_unlock(&app.input);
+}
+#endif
+
 /* Requests a pause or a resume and waits for the game to acknowledge it,
    a stop request or the end of the game.
    The game acknowledges a pause at a frame boundary. The host serializes control calls. */
 static int set_paused(int pause)
 {
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	if (!pause)
+		forget_tilt();
+#endif
 	pthread_mutex_lock(&app.lock);
 	if (!started || app.stop || app.progress.state == PORT_ENDED)
 	{
@@ -170,6 +187,10 @@ static int set_paused(int pause)
 		pthread_cond_wait(&app.changed, &app.lock);
 	int result = app.stop || app.progress.state == PORT_ENDED ? -1 : 0;
 	pthread_mutex_unlock(&app.lock);
+#if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
+	if (pause)
+		forget_tilt();
+#endif
 	return result;
 }
 
@@ -203,6 +224,7 @@ int port_stop(void)
 			return -1;
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 		port_window(NULL);
+		forget_tilt();
 		pthread_mutex_lock(&app.input);
 		memset(app.pads, 0, sizeof(app.pads));
 		app.film = app.tap = 0;
@@ -221,12 +243,14 @@ void port_last(char *text, size_t size)
 	{
 		size_t skip = strlen(app.kept) + strlen(app.last);
 		skip = skip < size ? 0 : skip - size + 1;
-		for (int i = 0; i < 2; i++)
+		for (size_t i = 0; i < sizeof(parts) / sizeof(*parts); i++)
 		{
-			size_t length = strlen(parts[i]), out = skip < length ? skip : length;
-			memcpy(text, parts[i] + out, length - out);
-			text += length - out;
-			skip -= out;
+			size_t length = strlen(parts[i]);
+			size_t bytes_to_skip_in_part = skip < length ? skip : length;
+			size_t copied = length - bytes_to_skip_in_part;
+			memcpy(text, parts[i] + bytes_to_skip_in_part, copied);
+			text += copied;
+			skip -= bytes_to_skip_in_part;
 		}
 		*text = 0;
 	}
@@ -257,6 +281,27 @@ int port_film(int tap)
 		app.tap = 1;
 	pthread_mutex_unlock(&app.input);
 	return film;
+}
+
+/* The game stopped asking for the phone's turn when it has not done so for this long: it shows a menu or a film,
+   or loads a level. */
+#define TILT_WANTED_NS 500000000u
+
+int port_tilt(float right, float down)
+{
+	uint64_t now = port_monotonic_ns();
+	pthread_mutex_lock(&app.input);
+	if (app.tilt.asked)
+		app.tilt.asked_at = now;
+	app.tilt.asked = 0;
+	int wanted = app.tilt.asked_at && now - app.tilt.asked_at <= TILT_WANTED_NS;
+	if (wanted && isfinite(right) && isfinite(down))
+	{
+		app.tilt.right += right;
+		app.tilt.down += down;
+	}
+	pthread_mutex_unlock(&app.input);
+	return wanted;
 }
 
 struct port_motors port_rumble(unsigned slot)

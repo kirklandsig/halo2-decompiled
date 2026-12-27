@@ -3,13 +3,14 @@ the player's profile."""
 import struct
 
 from measures.layout import (
-    AXES, GAMEPAD_PREFERENCES, LANGUAGE, LOOKS_SIZE, MAP_GLOBALS, MAP_LANGUAGE, PLAYERS, PLAYERS_MOST,
+    AXES, GAMEPAD_PREFERENCES, LANGUAGE, LOOKS_SIZE, MAP_GLOBALS, PLAYERS, PLAYERS_MOST,
     PLAYER_LOOKS, PLAYER_SIZE, PLAYER_UNIT, PREFERENCES_SIZE, PROBE_MOST, PROFILE, PROFILE_SIZE, SCENARIO, TRIED,
     VOICE, VOICE_ENGINE)
 from measures.level_things import level_census
-from measures.profile import read_preferences, read_profile, view_speed, wanted_preferences
+from measures.profile import (
+    ACTION_COUNT, FIRE, read_preferences, read_profile, spoken_language, view_speed, want_subtitles, wanted_preferences)
 from measures.variant import VARIANT_AT, VARIANT_SIZE
-from runner.facts import GAME_OPTIONS, SESSION_VARIANT
+from runner.facts import GAME_OPTIONS, SESSION_VARIANT, VARIANT_ENGINE
 from runner.gamepads import BUTTONS, INPUT
 from runner.memory import read_block, read_word
 from runner.screens import POOL_DATA
@@ -23,7 +24,6 @@ VOICE_PORTS, VOICE_READY = 0x130, 0x140
 # The map's look settings (player_control_read_gamepad) hold the stick response curve's count and address.
 # The yaw and pitch ramps each give the time to reach full speed and the speed multiplier.
 MAP_LOOK, LOOK_CURVE, LOOK_HOLDS = 0xf4, 0x74, (0x4c, 0x54)
-FIRE = 7                                                # the action that fires the weapon
 AXIS_STEPS = (("left", 1, 0), ("left", 0, 1), ("right", 1, 0), ("right", 0, 1))
 
 
@@ -66,12 +66,10 @@ def read_without_hands(probe, got, profile):
         "output": struct.unpack_from("<i", raw, probe.pad * 4)[0], "ready": bool(raw[VOICE_READY - VOICE_PORTS]),
         "engine": engine is not None}
     language = read_word(probe.mem, probe.at(LANGUAGE))
-    spoken = 0
-    if read_word(probe.mem, probe.at(SCENARIO)):
-        raw = read_word(probe.mem, (read_word(probe.mem, probe.at(MAP_GLOBALS)) or 0) + MAP_LANGUAGE)
-        spoken = raw if raw is not None and raw < 9 else 0
-    got["subtitles"] = profile["subtitles"] == 1 or (profile["subtitles"] == 0 and language != spoken)
-    got["same language"] = language == spoken
+    spoken = spoken_language(probe) if read_word(probe.mem, probe.at(SCENARIO)) else 0
+    same_language = language == spoken
+    got["subtitles"] = want_subtitles([profile["subtitles"]], same_language)
+    got["same language"] = same_language
     pool = read_word(probe.mem, probe.at(PLAYERS))
     data = read_word(probe.mem, pool + POOL_DATA) if pool else None
     unit = (probe.control() or (-1,))[0]
@@ -86,7 +84,8 @@ def read_without_hands(probe, got, profile):
     got["variant"] = raw.hex() if raw else None
     session = probe.session(probe.mem)
     kept = read_block(probe.mem, session and session + SESSION_VARIANT, VARIANT_SIZE)
-    got["variant as the session's"] = None if raw is None or kept is None else raw[0x44:] == kept[0x44:]
+    got["variant as the session's"] = (
+        None if raw is None or kept is None else raw[VARIANT_ENGINE:] == kept[VARIANT_ENGINE:])
 
 
 def sweep_axis(probe, axis, drives, look, likely):
@@ -125,17 +124,20 @@ def sweep_axis(probe, axis, drives, look, likely):
 def walk_ahead(probe, stick, look):
     """A look up, then a walk with no hand on the look: whether the view levels itself."""
     yield from aim_view(probe, look, 30.0)
-    before, levelled = probe.pitch(), []
+    before, levelled = probe.pitch(), False
     probe.pad_line("stick %s 0 1" % stick)
 
     def walked():
-        levelled.append((probe.control() or [False])[-1])
+        nonlocal levelled
+        control = probe.control()
+        if control and control[-1]:
+            levelled = True
         return abs(probe.pitch()) < abs(before) / 2
     yield probe.until(walked, 200)
     probe.pad_line("stick %s 0 0" % stick)
     after = probe.pitch()
     yield probe.ticks(10)
-    return {"pitch before": round(before, 1), "pitch after": round(after, 1), "levelling seen": any(levelled)}
+    return {"pitch before": round(before, 1), "pitch after": round(after, 1), "levelling seen": levelled}
 
 
 def try_button(probe, button):
@@ -146,26 +148,32 @@ def try_button(probe, button):
     def held():
         raw = probe.mapped()
         if raw:
-            pressed.update(i for i in range(16) if raw[i])
+            pressed.update(i for i in range(ACTION_COUNT) if raw[i])
         return pressed
     # (the game reads the gamepad once a frame, and a slow frame is many ticks)
     yield probe.until(held, 30)
     yield probe.ticks(3, held)
     probe.pad_line("up %s" % button)
     actions = sorted(pressed)
-    yield probe.until(lambda: not any((probe.mapped() or b"")[:16]), 30)
+    yield probe.until(lambda: not any((probe.mapped() or b"")[:ACTION_COUNT]), 30)
     yield probe.ticks(3)
     return actions
 
 
 def fire_weapon(probe, button):
     """The weapon fired with BUTTON: the quickest its motors went."""
-    felt = [0]
+    fastest = 0
+
+    def sample():
+        """Keep the highest speed either motor reaches during the shot."""
+        nonlocal fastest
+        fastest = max(fastest, motor_speed(probe))
+
     probe.pad_line("down %s" % button)
-    yield probe.ticks(45, lambda: felt.append(motor_speed(probe)))
+    yield probe.ticks(45, sample)
     probe.pad_line("up %s" % button)
     yield probe.ticks(20)
-    return max(felt)
+    return fastest
 
 
 def profile_measurement(probe):

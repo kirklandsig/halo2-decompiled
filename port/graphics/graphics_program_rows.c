@@ -1,4 +1,8 @@
-/* port/graphics/graphics_program_rows.c: a block of vertices through the selected vertex program, in rows.
+/* port/graphics/graphics_program_rows.c: runs a block of vertices through the selected vertex program in rows.
+
+   Start at port_program_run_rows. It calls port_rows_ready when the program needs preparation,
+   initializes the rows, fills the inputs, runs port_rows_steps and collects each group's
+   vertices with port_rows_results.
 
    Each part of each register is a row (graphics_program_internal.h): a host register for each group of four vertices,
    one vertex a lane, so that each step's operand fetch, test and switch are paid once for a block. Each step of the
@@ -37,15 +41,18 @@ static DWORD port_rows_start;
    exponents alone, port_row_exponent) and lane by lane (the others), a count for each group */
 static unsigned long port_row_plans, port_row_wide_steps, port_row_lane_steps;
 
-/* the outputs that a vertex's result takes whole, and where each goes in it; the last two only for lighting on two sides.
-   A colour's parts are kept within 0 to 1 */
-static struct { int output, colour; size_t place; } const port_row_results[] =
+/* Outputs read by the plan and its check, in register parts. The four-part
+   results go straight to PLACE, with colours clamped to [0, 1]. The last
+   two colours are for two-sided lighting. Fog and point size use one part each. */
+static struct { int output, parts, colour; size_t place; } const port_row_results[] =
 {
-	{ 0, 0, offsetof(struct port_vertex_out, x) },
-	{ 3, 1, offsetof(struct port_vertex_out, color) }, { 4, 1, offsetof(struct port_vertex_out, specular) },
-	{ 9, 0, offsetof(struct port_vertex_out, texture[0]) }, { 10, 0, offsetof(struct port_vertex_out, texture[1]) },
-	{ 11, 0, offsetof(struct port_vertex_out, texture[2]) }, { 12, 0, offsetof(struct port_vertex_out, texture[3]) },
-	{ 7, 1, offsetof(struct port_vertex_out, back[0]) }, { 8, 1, offsetof(struct port_vertex_out, back[1]) }
+	{ 0, 4, 0, offsetof(struct port_vertex_out, x) },
+	{ 3, 4, 1, offsetof(struct port_vertex_out, color) }, { 4, 4, 1, offsetof(struct port_vertex_out, specular) },
+	{ 9, 4, 0, offsetof(struct port_vertex_out, texture[0]) }, { 10, 4, 0, offsetof(struct port_vertex_out, texture[1]) },
+	{ 11, 4, 0, offsetof(struct port_vertex_out, texture[2]) }, { 12, 4, 0, offsetof(struct port_vertex_out, texture[3]) },
+	{ 7, 4, 1, offsetof(struct port_vertex_out, back[0]) }, { 8, 4, 1, offsetof(struct port_vertex_out, back[1]) },
+	{ PORT_OUTPUT_FOG, 1, 0, offsetof(struct port_vertex_out, fog) },
+	{ PORT_OUTPUT_POINT_SIZE, 1, 0, offsetof(struct port_vertex_out, point_size) }
 };
 #define PORT_ROW_RESULTS (int)(sizeof(port_row_results) / sizeof(port_row_results[0]))
 /* (each four floats in a row) */
@@ -188,11 +195,7 @@ void port_program_plan_rows(void)
 	/* and what a vertex's result reads at the end */
 	for (k = 0; k < PORT_ROW_RESULTS; k++)
 		if (port_row_takes(k))
-			port_row_read(PORT_ROW_OUTPUT + 4 * port_row_results[k].output, 4);
-	if (port_row_writes(PORT_OUTPUT_FOG))
-		port_row_read(PORT_ROW_OUTPUT + 4 * PORT_OUTPUT_FOG, 1);
-	if (port_row_writes(PORT_OUTPUT_POINT_SIZE))
-		port_row_read(PORT_ROW_OUTPUT + 4 * PORT_OUTPUT_POINT_SIZE, 1);
+			port_row_read(PORT_ROW_OUTPUT + 4 * port_row_results[k].output, port_row_results[k].parts);
 	port_row_planned = 1;
 	port_row_plans++;
 }
@@ -507,8 +510,9 @@ static int port_rows_differ(port_row *rows, port_row *others, int output, int pa
 	return different;
 }
 
-/* HALO2_PORT_VERTEX_CODE=check: the block by the program's code and by the loops, their result rows compared
-   where the code accepts the block */
+/* Runs the block both ways and compares the output rows for HALO2_PORT_VERTEX_CODE=check.
+   If the machine code rejects the block, the loops supply the results before the comparison.
+   That block therefore counts as a match. */
 static void port_rows_check(port_row *rows, int groups)
 {
 	static port_row again[PORT_ROWS];
@@ -519,11 +523,7 @@ static void port_rows_check(port_row *rows, int groups)
 		memcpy(rows, again, sizeof(again));
 	for (k = 0; k < PORT_ROW_RESULTS; k++)
 		if (port_row_takes(k))
-			different |= port_rows_differ(rows, again, port_row_results[k].output, 4, groups);
-	if (port_row_writes(PORT_OUTPUT_FOG))
-		different |= port_rows_differ(rows, again, PORT_OUTPUT_FOG, 1, groups);
-	if (port_row_writes(PORT_OUTPUT_POINT_SIZE))
-		different |= port_rows_differ(rows, again, PORT_OUTPUT_POINT_SIZE, 1, groups);
+			different |= port_rows_differ(rows, again, port_row_results[k].output, port_row_results[k].parts, groups);
 	port_row_code_compared(different);
 }
 
@@ -544,7 +544,8 @@ static void port_rows_steps(port_row *rows, int groups)
 	port_row_lane_steps += (unsigned long)(port_row_shape.lane_steps * groups);
 }
 
-/* a fog output that is no finite number brought to an end in each lane (port_fog_end) */
+/* Keeps finite fog values in each lane, as in port_fog_end.
+   Positive infinity becomes 1. Negative infinity and NaN become 0. */
 static inline __m128 port_fog_ends(__m128 fog)
 {
 	__m128 zero = _mm_setzero_ps(), finite = _mm_cmpeq_ps(_mm_sub_ps(fog, fog), zero);
@@ -582,7 +583,9 @@ static void port_rows_results(port_row *rows, int g, struct port_vertex_out *con
 	{
 		port_row const *part = (port_row const *)rows + PORT_ROW_OUTPUT + 4 * port_row_results[k].output;
 		__m128 x, y, z, w;
-		if (k == PORT_ROW_RESULTS - 2 && !port_two_sided())
+		if (port_row_results[k].parts == 1)
+			break;
+		if (port_row_results[k].place == offsetof(struct port_vertex_out, back) && !port_two_sided())
 			break;
 		if (!port_row_takes(k))
 		{

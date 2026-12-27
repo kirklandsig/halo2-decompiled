@@ -25,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TAP = 0.9
 STEP = 0.2              # on the direction pad: the game takes a longer one for two steps in a list
 LONGEST = 5             # and no longer than this past its time for a game that does not read it
+FULL_STICK = 32767
 
 
 class Pads:
@@ -73,15 +74,17 @@ class Pads:
                 pad = 1
                 if words[0] == "pad":
                     pad, words = int(words[1]), words[2:]
-                steps = [(at, words)]
-                if words[0] == "press":
+                if words[0] not in ("press", "tap"):
+                    self.later(at, pad, words)
+                    continue
+                button = words[1]
+                if words[0] == "tap":
+                    hold = STEP if button.startswith("dpad") else TAP
+                else:
                     hold = float(words[2]) if len(words) > 2 else 0.5
-                    steps = [(at, ["down", words[1]]), (at + hold, ["up", words[1], at + hold + LONGEST])]
-                elif words[0] == "tap":
-                    hold = STEP if words[1].startswith("dpad") else TAP
-                    steps = [(at, ["down", words[1]]), (at + hold, ["up", words[1], at + hold + LONGEST])]
-                for when, what in steps:
-                    self.later(when, pad, what)
+                release = at + hold
+                self.later(at, pad, ["down", button])
+                self.later(release, pad, ["up", button, release + LONGEST])
             self.wake.notify()
 
     def later(self, when, pad, what):
@@ -165,7 +168,7 @@ class LinuxPads(Pads):
 
     def stick(self, pad, side, x, y):
         across, along = self.STICKS[side]
-        self.send(pad, (self.AXIS, across, int(x * 32767)), (self.AXIS, along, int(-y * 32767)))
+        self.send(pad, (self.AXIS, across, int(x * FULL_STICK)), (self.AXIS, along, int(-y * FULL_STICK)))
 
     def release(self, pad):
         self.send(pad, *([(self.KEY, code, 0) for code in self.KEYS.values()] +
@@ -198,7 +201,7 @@ class WindowsPads(Pads):
         state, raw = self.near.get(pad), bytes(self.PLACE.size)
         if state:
             state.changes += 1
-            sticks = [int(way * 32767) for side in ("left", "right") for way in state.sticks[side]]
+            sticks = [int(way * FULL_STICK) for side in ("left", "right") for way in state.sticks[side]]
             raw = self.PLACE.pack(1, state.changes, sum(self.BITS.get(name, 0) for name in state.down),
                                   *(255 * (name in state.down) for name in self.TRIGGERS), *sticks)
         os.pwrite(self.file.fileno(), raw, (pad - 1) * self.PLACE.size)

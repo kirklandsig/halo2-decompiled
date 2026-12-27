@@ -1,4 +1,6 @@
-// The text about the last run that a player can share, without paths or names.
+// Build a report of the last run that the player can share without paths
+// or folder names. Prepare a separate list of map pack faults with folder
+// names for the player's own screen.
 package io.github.kirklandsig.halo2port;
 
 final class Report {
@@ -27,6 +29,7 @@ final class Report {
                 // The name of the player's folder, if present, is at its end.
                 text.append(line.split(" The folder: ")[0]).append('\n');
             } else if (line.startsWith("port app: heap ") || line.startsWith("port app: ended ") ||
+                    line.startsWith("port app: tilting aims ") ||
                     line.startsWith("port app: no room for ") || line.startsWith("port app: abort ") ||
                     line.startsWith("port loader:") || line.startsWith("sound: AAudio") ||
                     line.startsWith("graphics: drawing in software") || line.startsWith("graphics: a slow frame") ||

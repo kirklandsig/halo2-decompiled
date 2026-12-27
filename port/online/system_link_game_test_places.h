@@ -1,6 +1,9 @@
-/* port: the system link game test: where the host may put a player, and
-   where not, and the places beside a vehicle, from which a player can get into
-   it. full_house_test.cpp includes it too. */
+/* port: The system link game test uses these rules to find safe places for
+   players beside vehicles and in front of them. Start at put_beside_vehicle
+   to see how the host looks for a place from which a player can get in.
+   place_by_free_vehicles in system_link_game_test_seats.h chooses vehicles
+   for seat tries. place_by_vehicles here chooses them for vehicle fire.
+   full_house_test.cpp includes this file too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_PLACES_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_PLACES_H
 
@@ -21,7 +24,6 @@ enum
 	PLACE_SEAT_TEST,	/* the seat tries only: the game would offer no seat of the vehicle there */
 	PLACE_REASONS
 };
-static bool ground_at(real x, real y, real z, real *ground_z);
 
 /* whether a place on the ground keeps the rules: PLACE_TAKEN, or why not.
    moving: by player, who is put somewhere in this go, and so does not count
@@ -79,26 +81,30 @@ static void place_rules_report(void)
 			refused_first[1], refused_first[2], refused_volume);
 }
 
-/* the host, while the gamepads ask for a seat: at the start of each try
-   every player whose unit rides in nothing is put beside a vehicle, facing
-   it, the way the game's own teleporters move a unit (teleporters.cpp:
-   0xb9a50, then 0xb75a0 with the world's up vector). A player's tries go
-   round the map's vehicles, player i starting at vehicle i, and each time
-   round takes the next place of the table: a side (eighths of a turn from
-   the vehicle's left) and a distance from its origin, the places that got
-   a seat most often first. A try at another vehicle is a long
-   way off, which matters for a client's player: the host keeps no short move
-   of one (docs/system_link_game.md, "The host's moves of a client's player").
-   A place of the table that breaks the rules (place_refused) is passed
-   over for the next one; when all 24 do, the player is not put in this
-   try. placed_try is the last try that dealt with the player, put or not */
+/* The host puts players beside vehicles and turns them to face the vehicles.
+   It moves a unit as the game's teleporters do (teleporters.cpp, 0xb9a50,
+   then 0xb75a0 with the world's up vector).
+
+   For seat tries, place_by_free_vehicles rotates the order of the waiting
+   players and assigns one player per available vehicle. Each player's search
+   starts one place farther along the table after each successful move.
+   For vehicle fire, player i starts at vehicle i and advances one place in
+   the table each time around the vehicles. Changing vehicles makes a long
+   move possible. This matters because the host keeps no short move of a
+   client's player (docs/system_link_game.md, "The host's moves of a client's player").
+
+   The table gives a side in eighths of a turn from the vehicle's left and
+   a distance from its origin. The places that get a seat most often come
+   first. The search skips places that fail place_refused or the requested
+   seat test. If all 24 fail, the player stays put for this try.
+   placed_try records the last try that deals with the player, whether the
+   player moves or stays put. */
 static long placed_try[SAMPLED_PLAYERS];	/* by player: the last try that dealt with it, put or not */
 static long placed_count[SAMPLED_PLAYERS];	/* how often it was put */
 static real placed_where[SAMPLED_PLAYERS][3];	/* and where the last time */
 static long vehicles_seen;		/* the most vehicles found at once in this game */
 
-/* a side, in eighths of a turn from the vehicle's left, and a distance from its
-   origin; the places that get a seat most often come first */
+static const double EIGHTH_TURN = 0.7853982;
 static const struct { byte side; real distance; } BESIDE_PLACES[] =
 {
 	{0, 0.9f}, {1, 1.3f}, {4, 0.9f}, {2, 1.3f}, {0, 1.3f}, {7, 1.3f}, {3, 1.3f}, {4, 1.3f},
@@ -113,7 +119,7 @@ enum { BESIDE_PLACE_COUNT = sizeof(BESIDE_PLACES) / sizeof(BESIDE_PLACES[0]) };
 static double beside_place(const point3f *centre, const real *vehicle_forward, long n, real *ground)
 {
 	double angle = atan2((double)vehicle_forward[1], (double)vehicle_forward[0]) + 1.5707963 +
-		(double)BESIDE_PLACES[n].side * 0.7853982;
+		(double)BESIDE_PLACES[n].side * EIGHTH_TURN;
 	ground[0] = centre->x + BESIDE_PLACES[n].distance * (real)cos(angle);
 	ground[1] = centre->y + BESIDE_PLACES[n].distance * (real)sin(angle);
 	if (!ground_at(ground[0], ground[1], centre->z, &ground[2]))
@@ -204,12 +210,15 @@ static void tell_beside_search(long i, long vehicle, long this_try, const s_besi
 			search->first_killing[1], search->first_killing[2], search->first_volume);
 }
 
-/* puts player i's unit beside a vehicle, facing it, at place k of the table or
-   the first after it that keeps the rules, as the game's teleporters move a
-   unit. Returns whether it was put.
-   moving, given, given_count: as for place_refused; the place is added to them.
-   seat_test: the game must also offer a seat there (seat_test_at_place).
-   slot, count: which of how many vehicles it is, for the line it prints */
+/* Moves player i's unit beside a vehicle and turns it to face the vehicle
+   as the game's teleporters do. Returns true if the unit moves.
+   The search starts at table entry k and takes the first place that passes
+   the rules. If seat_test is true, the place must also pass seat_test_at_place.
+   moving identifies the players whose current positions the search ignores.
+   On success the function appends the ground point to given and increments
+   *given_count. It puts the unit at that point's x and y, 0.3 above the
+   vehicle's origin. slot and count give the vehicle's number and the total
+   number of vehicles for the printed report. */
 static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, long this_try, long slot, long count,
 	const bool *moving, real given[][3], long *given_count, bool seat_test = false)
 {
@@ -218,8 +227,7 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 		return false;
 	real now[3], off = 0.0f;	/* how far it had come from its last place */
 	if (placed_count[i] && placed_try[i] == this_try - 1 && player_unit_position(i, now))
-		off = (real)sqrt((double)((now[0] - placed_where[i][0]) * (now[0] - placed_where[i][0]) +
-			(now[1] - placed_where[i][1]) * (now[1] - placed_where[i][1])));
+		off = horizontal_step(now, placed_where[i]);
 	placed_try[i] = this_try;
 	point3f centre;
 	s_beside_search search;
@@ -247,38 +255,35 @@ static bool put_beside_vehicle(long i, long unit_index, long vehicle, long k, lo
 	return true;
 }
 
-/* the host, in the vehicle fire: the player "only" (or everybody, with NONE)
-   whose unit sits in nothing is put beside a vehicle, once a try. Its tries go
-   round the map's vehicles, player i beginning at vehicle i, and each time round
-   takes the next place of the table. So each move of it is a long one, which a
-   client's player needs: the host keeps no short move of it
-   (docs/system_link_game.md, "The host's moves of a client's player") */
-static void place_by_vehicles(long this_try, long only, bool armed)
+/* Lists the shooter's vehicles and records the largest choice seen this game. */
+static long armed_vehicles_for_fire(long *vehicles)
 {
-	long vehicles[MAXIMUM_VEHICLES];
-	long count = find_vehicles(vehicles, armed);
+	long count = find_vehicles(vehicles, true);
 	if (count > vehicles_seen)
 		vehicles_seen = count;
+	return count;
+}
+
+/* Once per try the host puts the shooter beside an armed vehicle if still
+   on foot. Each trip around the vehicles advances one place in the table. */
+static void place_by_vehicles(long this_try, long shooter)
+{
+	long vehicles[MAXIMUM_VEHICLES];
+	long count = armed_vehicles_for_fire(vehicles);
 	if (!count)
 		return;
-	bool moving[SAMPLED_PLAYERS];
-	long units[SAMPLED_PLAYERS];
-	real given[SAMPLED_PLAYERS][3];
+	long parent = NONE;
+	long unit = player_unit(shooter, &parent);
+	if (unit == NONE || parent != NONE || placed_try[shooter] == this_try)
+		return;
+
+	bool moving[SAMPLED_PLAYERS] = {};
+	moving[shooter] = true;
+	real given[1][3];
 	long given_count = 0;
-	for (long i = 0; i < SAMPLED_PLAYERS; i++)
-	{
-		long parent = NONE;
-		units[i] = player_unit(i, &parent);
-		moving[i] = units[i] != NONE && parent == NONE && placed_try[i] != this_try && (only == NONE || i == only);
-	}
-	for (long i = 0; i < SAMPLED_PLAYERS; i++)
-	{
-		if (!moving[i])
-			continue;
-		long k = placed_count[i];
-		put_beside_vehicle(i, units[i], vehicles[(i + k) % count], k / count, this_try, (i + k) % count, count, moving, given,
-			&given_count);
-	}
+	long k = placed_count[shooter];
+	long slot = (shooter + k) % count;
+	put_beside_vehicle(shooter, unit, vehicles[slot], k / count, this_try, slot, count, moving, given, &given_count);
 }
 
 #endif

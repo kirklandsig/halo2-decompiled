@@ -48,10 +48,9 @@ static float place(float low, float size)
 static void scene(DWORD number)
 {
 	seed = 0x9e3779b9u + number * 7919u;
-	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f }, part = { LEFT, TOP, ACROSS, DOWN, 0.0f, 1.0f };
-	D3DDevice_SetViewport(&whole);
+	set_viewport(0, 0, WIDTH, HEIGHT);
 	D3DDevice_Clear(0, NULL, 0xf3, 0, 1.0f, 0);
-	D3DDevice_SetViewport(&part);
+	set_viewport(LEFT, TOP, ACROSS, DOWN);
 	load_own_program(NULL, 0);
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	for (int d = 0; d < DRAWS; d++)

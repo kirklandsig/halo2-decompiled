@@ -2,6 +2,13 @@
    readback. */
 #include "checks.h"
 
+/* The voice properties start with a count and up to eight bin and volume pairs.
+   Check the last word too, beyond the part the game reads. */
+enum {
+    pair_count_word, first_bin, first_volume, second_bin, second_volume, third_bin, third_volume,
+    last_unused_word = sizeof(DSVOICEPROPS) / sizeof(DWORD) - 1
+};
+
 /* A buffer of 1,000 bytes with a bin of its own, whose list and format the
    caller may change afterwards. NULL when there is none. */
 static LPDIRECTSOUNDBUFFER make_buffer(LPDIRECTSOUND sound)
@@ -21,8 +28,8 @@ static LPDIRECTSOUNDBUFFER make_buffer(LPDIRECTSOUND sound)
     DSVOICEPROPS properties;
     pair.lVolume = -1;
     b->GetVoiceProperties(&properties);
-    CHECK(IDirectSound_CreateSoundBuffer, properties.port_unknown00[1] == 14 &&
-          (LONG)properties.port_unknown00[2] == -40);
+    CHECK(IDirectSound_CreateSoundBuffer, properties.port_unknown00[first_bin] == 14 &&
+          (LONG)properties.port_unknown00[first_volume] == -40);
     wave.nAvgBytesPerSec = 10;  /* the buffer has a copy of its own */
     return b;
 }
@@ -64,7 +71,7 @@ static void play_on_the_clock(LPDIRECTSOUNDBUFFER b)
     CHECK(IDirectSoundBuffer_Pause, buffer_status(b) == DSBSTATUS_PLAYING && test_cursor(b) == 998);
     test_advance(1);
     CHECK(IDirectSoundBuffer_Play, !buffer_status(b) && test_cursor(b) == 1000);
-    b->Play(0, 0, 1);
+    b->Play(0, 0, play_looping);
     test_advance(1600);
     CHECK(IDirectSoundBuffer_Play, buffer_status(b) == DSBSTATUS_PLAYING && test_cursor(b) == 200);
     IDirectSoundBuffer_SetCurrentPosition(b, 948);
@@ -87,7 +94,7 @@ static void play_game_memory(LPDIRECTSOUNDBUFFER b, const BYTE *owned, BYTE (&ga
     memset(head, 0x81, first);
     CHECK(IDirectSoundBuffer_SetBufferData, game_memory[1000] == 0x81 && game_memory[1001] == 0 &&
           game_memory[0] == 0 && owned[1] == 1);
-    b->Play(0, 0, 1);
+    b->Play(0, 0, play_looping);
     IDirectSoundBuffer_SetBufferData(b, NULL, 0);
     CHECK(IDirectSoundBuffer_SetBufferData, !buffer_status(b) && owned[999] == (BYTE)999);
 }
@@ -100,17 +107,18 @@ static void set_voice(LPDIRECTSOUNDBUFFER b)
     b->SetMixBins(&bins);
     pairs[0].dwMixBin = 0;
     b->GetVoiceProperties(&properties);
-    CHECK(IDirectSoundBuffer_SetMixBins, properties.port_unknown00[0] == 3 &&
-          properties.port_unknown00[1] == 6 && properties.port_unknown00[5] == 6);
+    CHECK(IDirectSoundBuffer_SetMixBins, properties.port_unknown00[pair_count_word] == 3 &&
+          properties.port_unknown00[first_bin] == 6 && properties.port_unknown00[third_bin] == 6);
     DSMIXBINVOLUMEPAIR pair = {6, -321};
     bins = (DSMIXBINS){1, &pair};
     IDirectSoundBuffer_SetMixBinVolumes(b, &bins);
     memset(&properties, 0xff, sizeof(properties));
     b->GetVoiceProperties(&properties);
-    CHECK(IDirectSoundBuffer_SetMixBinVolumes, (LONG)properties.port_unknown00[2] == -321 &&
-          (LONG)properties.port_unknown00[6] == -321 && (LONG)properties.port_unknown00[4] == -500);
-    CHECK(IDirectSoundBuffer_GetVoiceProperties, properties.port_unknown00[0] == 3 &&
-          properties.port_unknown00[3] == 7 && properties.port_unknown00[22] == 0);
+    CHECK(IDirectSoundBuffer_SetMixBinVolumes, (LONG)properties.port_unknown00[first_volume] == -321 &&
+          (LONG)properties.port_unknown00[third_volume] == -321 &&
+          (LONG)properties.port_unknown00[second_volume] == -500);
+    CHECK(IDirectSoundBuffer_GetVoiceProperties, properties.port_unknown00[pair_count_word] == 3 &&
+          properties.port_unknown00[second_bin] == 7 && properties.port_unknown00[last_unused_word] == 0);
     b->SetVolume(-10000);
     CHECK(IDirectSoundBuffer_SetVolume, test_buffer_voice(b)->volume == -10000);
     IDirectSoundBuffer_SetHeadroom(b, 3);

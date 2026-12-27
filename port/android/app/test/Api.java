@@ -3,11 +3,13 @@
 import com.sun.source.tree.*;
 import com.sun.source.util.*;
 import java.util.*;
+import java.util.regex.*;
 import javax.lang.model.element.*;
 import javax.lang.model.type.*;
 import javax.tools.*;
 
 public class Api extends TreePathScanner<Void, Integer> {
+    private static final Pattern SDK_GUARD = Pattern.compile("\\(Build\\.VERSION\\.SDK_INT >= ([0-9]+)\\)");
     private final JavacTask task;
     private final Trees trees;
 
@@ -59,10 +61,10 @@ public class Api extends TreePathScanner<Void, Integer> {
     // only inside the true branch. Keep any stronger outer guard.
     public Void visitIf(IfTree tree, Integer minimum) {
         scan(tree.getCondition(), minimum);
-        String test = tree.getCondition().toString();
+        Matcher guard = SDK_GUARD.matcher(tree.getCondition().toString());
         int level = minimum;
-        if (test.matches("\\(Build\\.VERSION\\.SDK_INT >= [0-9]+\\)"))
-            level = Math.max(level, Integer.parseInt(test.substring(test.lastIndexOf(' ') + 1, test.length() - 1)));
+        if (guard.matches())
+            level = Math.max(level, Integer.parseInt(guard.group(1)));
         scan(tree.getThenStatement(), level);
         scan(tree.getElseStatement(), minimum);
         return null;

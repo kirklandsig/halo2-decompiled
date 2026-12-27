@@ -6,8 +6,8 @@
 
 static void port_turn(c_havok_sphere_motion *motion, unsigned long const *speed)
 {
-	memcpy(&motion->saved_angular, speed, 12);
-	motion->c_havok_sphere_motion::interpolate(1.0f, 1.0f / 30.0f);
+	memcpy(&motion->saved_angular, speed, 3 * sizeof(real));
+	motion->c_havok_sphere_motion::interpolate(1.0f, port_seconds_per_step);
 }
 
 /* The sphere multiplies angular speed by radius first. The other tests multiply radius by time first. */

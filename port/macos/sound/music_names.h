@@ -12,7 +12,7 @@ static inline void *port_music_dlopen(const char *name, int mode)
         return dlopen(name, mode);
     static const char *const folders[] = {"/opt/homebrew/opt/ffmpeg/lib/", ""};
     void *found = NULL;
-    for (unsigned i = 0; !found && i < 2; ++i) {
+    for (unsigned i = 0; !found && i < sizeof(folders) / sizeof(folders[0]); ++i) {
         char path[256];
         snprintf(path, sizeof(path), "%slibavcodec.%s.dylib", folders[i], name + sizeof(linux_name) - 1);
         found = dlopen(path, mode);

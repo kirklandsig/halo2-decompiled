@@ -1,6 +1,11 @@
-/* port/window/window_test_library_calls.h: part of window_test_library.c.
-   Checks logging, long-running counters, drawing and loading failures, and
-   concurrent window calls with a simulated clock and a simulated SDL 2 ("the library"). */
+/* port/window/window_test_library_calls.h checks how the window handles
+   missing and failing SDL 2 calls. It uses the simulated library and clock
+   of window_test_library.c.
+
+   Start at every() to see how each call is tested with both ways of
+   drawing. every_run() checks one case. The individual tests above cover
+   logging, long-running counters, drawing and loading failures.
+   Start at threads() for calls from three threads at once. */
 
 /* Send more distinct notes than the window remembers (32 in window.c).
    A repeated note must still appear just once. */
@@ -103,7 +108,7 @@ static void part_sharp_half(void)
 	present();
 	library.width = 160; /* the player's size: 2.5 times the frame */
 	library.height = 120;
-	push_window(6);
+	push_window(SIZE_CHANGED);
 	shown_of(10);
 	whole = library.drawn;
 	check("picture", "the sharp filter draws the frame over the window's 160 x 120", whole.width == 160 &&
@@ -157,9 +162,14 @@ static void part_system(void)
 /* Try each library call in four ways, with both the renderer and the
    surface. Each combination runs in a fresh child process. */
 
+enum { CALL_MISSING, FAIL_FROM_START, FAIL_AFTER_DELAY, FAIL_TEMPORARILY, FAILURE_MODES };
 static int every_call, every_way, every_surface;
-static const char *const every_ways[] = {"missing", "failing from the start", "failing from its 13th use",
-	"failing 40 times from its 13th use"};
+static const char *const every_ways[] = {
+	[CALL_MISSING] = "missing",
+	[FAIL_FROM_START] = "failing from the start",
+	[FAIL_AFTER_DELAY] = "failing from its 13th use",
+	[FAIL_TEMPORARILY] = "failing 40 times from its 13th use"
+};
 enum
 {
 	EVERY_NO_WINDOW = 1, EVERY_SILENT = 2, EVERY_KEY = 4, EVERY_CLOSE = 8
@@ -170,16 +180,17 @@ enum
    exit status. The delayed failures start after 12 calls pass through. */
 static int every_run(void)
 {
-	const int needed = calls[every_call].needed, no_events = strcmp(calls[every_call].name, "SDL_PollEvent") == 0;
+	const char *call_name = calls[every_call].name;
+	const int poll_fails = every_way != CALL_MISSING && strcmp(call_name, "SDL_PollEvent") == 0;
 	struct port_window_status status;
 	int wrong = 0, late;
-	if (every_way == 0)
-		library.lacks = calls[every_call].name;
+	if (every_way == CALL_MISSING)
+		library.lacks = call_name;
 	else
 	{
-		library.fails = calls[every_call].name;
-		library.fails_after = every_way == 1 ? 0 : 12;
-		library.fails_for = every_way == 3 ? 40 : -1;
+		library.fails = call_name;
+		library.fails_after = every_way == FAIL_FROM_START ? 0 : 12;
+		library.fails_for = every_way == FAIL_TEMPORARILY ? 40 : -1;
 	}
 	if (every_surface)
 		setenv("HALO2_PORT_WINDOW_RENDERER", "surface", 1);
@@ -189,38 +200,34 @@ static int every_run(void)
 	present();
 	library.width = 160;
 	library.height = 120;
-	push_window(6);
+	push_window(SIZE_CHANGED);
 	shown_of(400);
 	late = shown_of(30);
 	port_window_read_status(&status);
-	if (every_way == 0 && needed == 1)      /* no window, and the reason names the call */
-		return status.state != PORT_WINDOW_OPEN && said("no window (") == 1 && said(calls[every_call].name) == 1 ? 0 :
+	/* A missing required call must prevent opening and be named in the reason. */
+	if (every_way == CALL_MISSING && calls[every_call].required_to_open)
+		return status.state != PORT_WINDOW_OPEN && said("no window (") == 1 && said(call_name) == 1 ? 0 :
 			EVERY_NO_WINDOW;
 	if (status.state != PORT_WINDOW_OPEN)
-		return every_way == 1 && said("no window (") == 1 && said("no reason given") == 0 ? 0 : EVERY_NO_WINDOW;
+		return every_way == FAIL_FROM_START && said("no window (") == 1 && said("no reason given") == 0 ?
+			0 : EVERY_NO_WINDOW;
 	/* If any of the last 30 frames fails to reach the display, expect a
 	   warning. SDL_RenderPresent returns no result to report a failure. */
-	if (late != 30 && said("shows none until it does") == 0 && strcmp(calls[every_call].name, "SDL_RenderPresent") != 0)
+	if (late != 30 && said("shows none until it does") == 0 && strcmp(call_name, "SDL_RenderPresent") != 0)
 		wrong |= EVERY_SILENT;
 
 	/* Check that input and close events still arrive. A failing
 	   SDL_PollEvent can prevent the window from seeing either event. */
 	push_key(KEY_D, 1);
 	read_pad();
-	if (pad.left_x != 32767 && !(no_events && every_way))
+	if (pad.left_x != 32767 && !poll_fails)
 		wrong |= EVERY_KEY;
-	push_window(14);
+	push_window(WINDOW_CLOSE);
 	present();
 	port_window_read_status(&status);
-	if ((status.state != PORT_WINDOW_CLOSED || interrupts != 1) && !(no_events && every_way))
+	if ((status.state != PORT_WINDOW_CLOSED || interrupts != 1) && !poll_fails)
 		wrong |= EVERY_CLOSE;
 	return wrong;
-}
-
-/* End the child process with every_run's result. */
-static void part_every(void)
-{
-	_exit(every_run());
 }
 
 static void every(void)
@@ -228,19 +235,15 @@ static void every(void)
 	char list[1200] = "";
 	int runs = 0, wrong_runs = 0;
 	for (every_surface = 0; every_surface < 2; every_surface++)
-		for (every_way = 0; every_way < 4; every_way++)
+		for (every_way = CALL_MISSING; every_way < FAILURE_MODES; every_way++)
 			for (every_call = 0; every_call < (int)CALLS; every_call++)
 			{
 				int status = 0;
 				pid_t child = fork();
 				if (child == 0)
 				{
-					char name[] = "/tmp/window-test-XXXXXX";
-					said_file = mkstemp(name);
-					unlink(name);
-					dup2(said_file, 2);
-					setenv("HALO2_PORT_WINDOW", "1", 1);
-					part_every();
+					prepare_child();
+					_exit(every_run());
 				}
 				runs++;
 				if (child > 0)
@@ -264,7 +267,7 @@ static void every(void)
 			"the surface (%d runs): the program lives, a window that does not open gives its reason and names a missing "
 			"call, a picture that stays away is said, a key arrives and the close ends the run (%d wrong%s)",
 			(unsigned)CALLS, runs, wrong_runs, list);
-		check("every-call", line, runs == (int)CALLS * 8 && wrong_runs == 0);
+		check("every-call", line, runs == (int)CALLS * FAILURE_MODES * 2 && wrong_runs == 0);
 	}
 }
 
@@ -332,7 +335,7 @@ static int threads(void)
 				push_focus(rand_r(&seed) & 1);
 				break;
 			default:
-				push_window((int)(rand_r(&seed) % 14));
+				push_window((int)(rand_r(&seed) % WINDOW_CLOSE));
 				break;
 			}
 	}

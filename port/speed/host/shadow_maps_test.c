@@ -2,14 +2,21 @@
    the software path (port_sample_shadow in graphics_texel_reads.c, PORT_W(shadow)
    in graphics_pixel_lanes_levels.h), a host C test of port/speed/test.py's.
 
+   Start at test_one. It builds the maps, calls test_expected for the
+   ordinary draws and submits the rectangle. main checks the finished
+   pixels and computes the checksum.
+
    Each draw is a rectangle whose first three stages each read a depth map of
    random depths, of any size from 1 by 1 to 64 by 64, in rows (now and then in
    the swizzled order), through one of the eight compares, with random filters
-   and address modes, a border of one colour or of four different parts, and
+   and address modes, and a border with equal or different channel values.
 
-   double: the texels around the place each compared with the third coordinate,
-   and the answers weighed. A pixel too near a texel's edge, a compare's turn
-   or a rounding step is passed over and counted.
+   The test calculates the expected pixel in double precision. One stage
+   supplies the color and one supplies the alpha. They can be the same
+   stage. The test compares each sampled depth with the third coordinate
+   after division by the fourth. For linear filtering it weights the four
+   answers. It skips and counts pixels too close to a point sample's texel
+   edge, a change in the comparison result or a rounding step.
 
    Every fourth draw is a wild one: places without number or without end, very
    far ones, a fourth coordinate that goes through 0, different filters near
@@ -39,6 +46,8 @@
 #define TEST_HEIGHT 64
 #define TEST_NEAR 0.004   /* of a texel: as near an edge as the pixel stage's single precision can stand from the double here */
 
+enum { TEST_CMP_NEVER = 0x200, TEST_CMP_LESS = 0x201, TEST_ADDRESS_MIRROR = 2 };
+
 struct test_draw
 {
 	DWORD target[TEST_WIDTH * TEST_HEIGHT];
@@ -63,9 +72,9 @@ static int test_place(unsigned mode, int at, int size)
 	int round = ((at % size) + size) % size, twice = ((at % (2 * size)) + 2 * size) % (2 * size);
 	switch (mode)
 	{
-	case 1: return round;
-	case 2: return twice < size ? twice : 2 * size - 1 - twice;
-	case 4: return at < 0 || at >= size ? -1 : at;
+	case D3DTADDRESS_WRAP: return round;
+	case TEST_ADDRESS_MIRROR: return twice < size ? twice : 2 * size - 1 - twice;
+	case D3DTADDRESS_BORDER: return at < 0 || at >= size ? -1 : at;
 	default: return at < 0 ? 0 : at >= size ? size - 1 : at;
 	}
 }
@@ -87,10 +96,12 @@ static int test_answer(struct test_map const *map, int column, int row, double r
 	memcpy(&word, map->memory + (!map->swizzled ? (unsigned)y * map->pitch + 4 * (unsigned)x :
 		4 * test_swizzled((unsigned)x, (unsigned)y, (unsigned)__builtin_ctz(map->wide), (unsigned)__builtin_ctz(map->high))), 4);
 	depth = word >> 8;
-	if (fabs(depth - reference) < 8.0 && map->function != 0x200 && map->function != 0x207)
+	if (fabs(depth - reference) < 8.0 && map->function != TEST_CMP_NEVER && map->function != D3DCMP_ALWAYS)
 		return 0;
-	if (map->function == 0x207 || (map->function == 0x205) || ((map->function == 0x201 || map->function == 0x203) &&
-		depth < reference) || ((map->function == 0x204 || map->function == 0x206) && depth > reference))
+	/* Only NEVER and ALWAYS can still have equal depths here. */
+	if (map->function == D3DCMP_ALWAYS || map->function == D3DCMP_NOTEQUAL ||
+		((map->function == TEST_CMP_LESS || map->function == D3DCMP_LESSEQUAL) && depth < reference) ||
+		((map->function == D3DCMP_GREATER || map->function == D3DCMP_GREATEREQUAL) && depth > reference))
 		answer = 1.0;
 	for (k = 0; k < 4; k++)
 		out[k] = answer;
@@ -101,7 +112,7 @@ static int test_read(struct test_map const *map, double u, double v, double refe
 {
 	double x, y, part[4][4];
 	int k, c;
-	if (map->filter != 2)
+	if (map->filter != D3DTEXF_LINEAR)
 	{
 		if (fabs(u - floor(u + 0.5)) < TEST_NEAR || fabs(v - floor(v + 0.5)) < TEST_NEAR)
 			return 0;
@@ -139,11 +150,11 @@ static void test_random_map(struct test_map *map, int beside)
 	for (c = 0; c < 2; c++)
 	{
 		unsigned size = c ? map->high : map->wide;
-		map->address[c] = 1 + test_next(4);
-		if (beside && (map->address[c] == 2 || (map->address[c] == 1 && (size & (size - 1)))))
-			map->address[c] = 3 + test_next(2);
+		map->address[c] = D3DTADDRESS_WRAP + test_next(4);
+		if (beside && (map->address[c] == TEST_ADDRESS_MIRROR || (map->address[c] == D3DTADDRESS_WRAP && (size & (size - 1)))))
+			map->address[c] = D3DTADDRESS_CLAMP + test_next(2);
 	}
-	map->filter = test_next(4) ? 2 : 1;
+	map->filter = test_next(4) ? D3DTEXF_LINEAR : D3DTEXF_POINT;
 	map->border = test_next(3) == 0 ? 0xffffffffu : test_next(3) == 0 ? 0xff000000u : test_next(4) == 0 ? 0 :
 		test_next(2) ? test_next(256) * 0x010101u | test_next(256) << 24 : test_word();
 	for (k = 0; k < TEST_MAP; k += 4)
@@ -161,7 +172,7 @@ static void test_give(struct test_map const *map, unsigned stage, struct D3DPixe
 	DWORD *state = D3D__TextureState[stage];
 	memset(t, 0, sizeof(*t));
 	t->Data = TEST_PHYSICAL + (DWORD)(map->memory - test_memory);
-	t->Format = 0x2eu << 8 | 2u << 4 | 1u << 16;
+	t->Format = PORT_SHADOW_FORMAT << 8 | 2u << 4 | 1u << 16;
 	if (map->swizzled)
 		t->Format |= (DWORD)__builtin_ctz(map->wide) << 20 | (DWORD)__builtin_ctz(map->high) << 24;
 	else
@@ -171,10 +182,12 @@ static void test_give(struct test_map const *map, unsigned stage, struct D3DPixe
 	state[D3DTSS_ADDRESSV] = map->address[1];
 	state[D3DTSS_BORDERCOLOR] = map->border;
 	state[D3DTSS_MAGFILTER] = map->filter;
-	state[D3DTSS_MINFILTER] = wild ? 1 + test_next(2) : map->filter;
+	state[D3DTSS_MINFILTER] = wild ? D3DTEXF_POINT + test_next(2) : map->filter;
 }
 
-/* any places over the map, at most STEPS texels from one pixel to the next */
+/* Sets the four coordinate planes for a map. Before division by the fourth
+   coordinate, each of the first two changes by at most STEPS texels per
+   pixel across or down. */
 static void test_random_places(struct test_map *map, double steps)
 {
 	struct test_plane *p = map->place;
@@ -216,8 +229,8 @@ static void test_program(struct port_pixel_state *pixel, unsigned modes, unsigne
    other, and its map summed): its bytes */
 static size_t test_own_depth(struct port_pixel_state *pixel, struct test_map const *map, DWORD physical)
 {
-	pixel->depth = 2;
-	pixel->depth_function = 0x201 + test_next(7);
+	pixel->depth = D3DZB_USEW;
+	pixel->depth_function = TEST_CMP_LESS + test_next(7);
 	pixel->writes_depth = test_next(3) == 0;
 	pixel->depth_bits = map->memory;
 	pixel->depth_physical = physical;
@@ -295,7 +308,7 @@ static void test_one(struct test_draw *d)
 	struct port_target target = test_target_of(d->target, TEST_WIDTH, TEST_HEIGHT);
 	unsigned stage, k, modes = 0, colour = test_next(3), alpha = test_next(3), odd = d->wild ? test_next(8) : 0;
 	int const beside = test_next(3) != 0;
-	DWORD function = test_next(8) ? 0x201 + test_next(6) : test_next(2) ? 0x200 : 0x207;
+	DWORD function = test_next(8) ? TEST_CMP_LESS + test_next(6) : test_next(2) ? TEST_CMP_NEVER : D3DCMP_ALWAYS;
 	struct test_map const *of[2] = { &maps[colour], &maps[alpha] };
 	port_pixel_kept_moved();
 	memset(D3D__TextureState, 0, sizeof(D3D__TextureState));
@@ -326,7 +339,7 @@ static void test_one(struct test_draw *d)
 	}
 	port_raster(&target, triangles, 2, 0, 0, TEST_WIDTH, TEST_HEIGHT, 0xffffffffu, &pixel);
 	/* and at once another compare, for a draw to come */
-	D3D__RenderState[D3DRS_SHADOWFUNC] = 0x200 + test_next(8);
+	D3D__RenderState[D3DRS_SHADOWFUNC] = TEST_CMP_NEVER + test_next(8);
 }
 
 int main(int argc, char **argv)

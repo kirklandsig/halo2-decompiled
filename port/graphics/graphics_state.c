@@ -1,11 +1,16 @@
-/* port/graphics/graphics_state.c: the headless device's state: the render
-   and texture-stage state tables the game also reads and writes by name,
-   the simple render states' method words, the shaders and their
-   constants, the textures, palettes and indices set on the stages, the
-   scissors, the stipple and the depth clip planes. A state set is kept,
-   and read back where the game reads it.
+/* port/graphics/graphics_state.c keeps the graphics device's state and
+   returns the values the game reads back.
 
-   Each call says above it what its callers rely on. */
+   Start at port_render_state_set. It runs pending commands with the old
+   state before it changes the render state table. Some state changes also
+   update the constants that the next draw takes from the pixel program.
+
+   The game also reads and writes the render and texture stage tables by
+   name. This file supplies the method words for simple render states and
+   handles shaders, their constants, vertex streams, textures, palettes,
+   indices, scissors, stipple patterns and depth clip planes.
+
+   The comments above the calls describe what their callers rely on. */
 
 #define _GNU_SOURCE
 #include <string.h>
@@ -23,7 +28,7 @@ DWORD D3D__RenderState[PORT_RENDER_STATE_COUNT];
 /* the texture state table: 32 dwords per stage, four stages
    (on the console sprite_set_default_states clears stage 0's D3DTSS_COLORSIGN
    itself) */
-DWORD D3D__TextureState[PORT_TEXTURE_STAGES][32];
+DWORD D3D__TextureState[PORT_TEXTURE_STAGES][PORT_TEXTURE_STATE_COUNT];
 
 /* the dirty flags (on the console sprite_set_default_states sets bit 0 itself, as
    it changes stage 0's texture state) */
@@ -34,7 +39,7 @@ DWORD D3D__DirtyFlags;
    D3DDevice_SetRenderState_Simple). The game shows that one entry; the
    others are the port's own: one word each (count 1 << 18), the method
    moving 4 bytes per state from that one, so that each names its state */
-#define PORT_SIMPLE_METHOD(state) (0x300u + 4u * (DWORD)(state) - 4u * 0x3cu)
+#define PORT_SIMPLE_METHOD(state) (0x300u + 4u * (DWORD)(state) - 4u * D3DRS_ALPHATESTENABLE)
 #define PORT_SIMPLE_ENTRY(state) D3DPUSH_ENCODE(PORT_SIMPLE_METHOD(state), 1)
 #define PORT_SIMPLE_ROW(s) PORT_SIMPLE_ENTRY(s), PORT_SIMPLE_ENTRY(s + 1), PORT_SIMPLE_ENTRY(s + 2), \
 	PORT_SIMPLE_ENTRY(s + 3), PORT_SIMPLE_ENTRY(s + 4), PORT_SIMPLE_ENTRY(s + 5), PORT_SIMPLE_ENTRY(s + 6), \
@@ -139,7 +144,7 @@ PORT_GFX_CALL(D3DDevice_SetTextureStageState);
 void WINAPI port_D3DDevice_SetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE state, DWORD value)
 {
 	port_push_run();
-	if (stage < PORT_TEXTURE_STAGES && (DWORD)state < 32)
+	if (stage < PORT_TEXTURE_STAGES && (DWORD)state < PORT_TEXTURE_STATE_COUNT)
 		D3D__TextureState[stage][state] = value;
 	if (port_passed_asked())
 		port_passed_stage_state(stage, (DWORD)state, value);
@@ -149,27 +154,24 @@ PORT_GFX_CALL(D3DDevice_GetTextureStageState);
 void WINAPI port_D3DDevice_GetTextureStageState(DWORD stage, D3DTEXTURESTAGESTATETYPE state, DWORD *value)
 {
 	if (value)
-		*value = stage < PORT_TEXTURE_STAGES && (DWORD)state < 32 ? D3D__TextureState[stage][state] : 0;
+		*value = stage < PORT_TEXTURE_STAGES && (DWORD)state < PORT_TEXTURE_STATE_COUNT ? D3D__TextureState[stage][state] : 0;
 }
 
 /* D3DDevice_SetShaderConstantMode(mode): render_device_initialize, once, 0x11. */
 PORT_GFX_CALL(D3DDevice_SetShaderConstantMode);
 void WINAPI port_D3DDevice_SetShaderConstantMode(DWORD mode)
 {
-	port_graphics.shader_constant_mode = mode;
 	if (mode != 0x11 && port_passed_asked())
 		port_passed_other(PORT_PASSED_CONSTANT_MODE);
 }
 
 /* D3DDevice_SetPixelShader(handle): render_device_unbind_resources clears the
    pixel shader with 0 (the game's shaders go through
-   D3DDevice_SetPixelShaderProgram). Kept, and 0 is no pixel program from here on,
-   once the words written so far are read. */
+   D3DDevice_SetPixelShaderProgram). Run pending commands before clearing the program. */
 PORT_GFX_CALL(D3DDevice_SetPixelShader);
 void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
 {
 	port_push_run();
-	port_graphics.pixel_shader = handle;
 	if (!handle)
 		port_graphics.has_pixel_shader_program = 0;
 }
@@ -267,9 +269,10 @@ void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *
 	port_inline_attributes(attributes);
 	if (streams && stream_count)
 	{
-		if (stream_count > 16)
-			stream_count = 16;
-		memcpy(port_graphics.streams, streams, (size_t)stream_count * 12);
+		UINT const room = sizeof(port_graphics.streams) / sizeof(port_graphics.streams[0]);
+		if (stream_count > room)
+			stream_count = room;
+		memcpy(port_graphics.streams, streams, (size_t)stream_count * sizeof(port_graphics.streams[0]));
 		port_graphics.stream_count = stream_count;
 	}
 }
@@ -283,13 +286,12 @@ void WINAPI port_D3DDevice_SetStipple(DWORD *pattern)
 }
 
 /* D3DDevice_SetScissors(count, exclusive, rectangles): every game caller
-   clears them (0, FALSE, null). Only the count and exclusive flag are kept. */
+   clears them (0, FALSE, null). Report requests for nonempty scissors. */
 PORT_GFX_CALL(D3DDevice_SetScissors);
 void WINAPI port_D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *rectangles)
 {
 	(void)rectangles;
-	port_graphics.scissor_count = count;
-	port_graphics.scissor_exclusive = exclusive;
+	(void)exclusive;
 	if (count && port_passed_asked())
 		port_passed_other(PORT_PASSED_SCISSORS);
 }
@@ -348,6 +350,6 @@ void WINAPI port_D3DDevice_SetPalette(DWORD stage, struct D3DPalette *palette)
 PORT_GFX_CALL(D3DDevice_SetIndices);
 void WINAPI port_D3DDevice_SetIndices(struct D3DResource *indices, UINT base)
 {
-	port_graphics.indices = indices;
+	(void)indices;
 	port_graphics.index_base = base;
 }

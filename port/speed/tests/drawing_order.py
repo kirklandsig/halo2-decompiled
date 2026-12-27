@@ -7,8 +7,9 @@ NO_PIXELS = ["graphics_pixel.c", "graphics_samplers.c"]
 
 
 def named_corners():
-    """A draw made from its different vertices against the device's whole way with the list written out, and three faults
-    put in on purpose."""
+    """Compare draws that refer to vertices by index with draws that list every vertex in full.
+    Check that both produce the same triangles, clipping results, counts and order.
+    Verify that the test detects three deliberate faults."""
     what = "the different vertices"
     runs = host_test(what, "named_corners_test.c", [
         (200000, fault, ("fault %d" % fault if fault else "as set", {})) for fault in range(4)], without=NO_PIXELS)
@@ -63,7 +64,9 @@ def waiting_bands():
     what = "the bands that wait"
 
     def threads(count, **more):
-        return dict({"HALO2_PORT_RASTER_THREADS": str(count)}, **{"HALO2_PORT_RASTER_" + k: v for k, v in more.items()})
+        return {"HALO2_PORT_RASTER_THREADS": str(count),
+                **{"HALO2_PORT_RASTER_" + key: value for key, value in more.items()}}
+
     forms = [(20, form) for form in (
         "one thread", ("what is not copied filled with a pattern", threads(4, KEEP="check")), ("two threads", threads(2)),
         ("three, asleep at once", threads(3, PIPE_SPIN="0")), ("four threads", threads(4)),

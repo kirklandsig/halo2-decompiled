@@ -84,7 +84,8 @@ class Trouble(command.Case):
         self.tell_all(run, "%-18s " % name)
 
     def trouble(self, steps):
-        """A case of one start."""
+        """Run the player's steps once and check how the game ends.
+        For the sound card case, also check the card changes against the game's log."""
         run = self.start(Troubled, lambda player: steps(player, self.kept), 1500)
         self.judge_end(run, "level" if self.name == "card" else "")
         if self.name == "card":

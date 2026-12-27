@@ -1,7 +1,13 @@
 /* port/runtime/gamepad_halves_test.cpp tests how the Linux backend pairs
    Joy-Con halves and reads them as one gamepad (gamepad_evdev_halves.c).
    Stand-ins (test_stand_in_pads.h) supply the events that the kernel's
-   hid-nintendo driver would send. No real pad was available. */
+   hid-nintendo driver would send. No real pad is available for this test.
+
+   Start at main for the order of the checks. check_pair leaves its halves
+   connected for check_leaving. check_copy tests how the backend recognizes
+   a second copy of the pair that another program presents as one gamepad.
+   check_search checks that the device search pairs the halves and ignores
+   a motion sensor and a touch pad. */
 
 #include "test.h"
 #include "test_root.h"
@@ -140,7 +146,9 @@ static void check_pair(void)
 	XInputClose(game);
 }
 
-/* (the two of check_pair play in the first port) */
+/* Checks how a pair loses and regains a port when one half leaves.
+   The pair from check_pair starts in the first port. The remaining half
+   must leave that port free and can pair with a replacement half. */
 static void check_leaving(void)
 {
 	pull_out(&g_pads[1]);
@@ -167,16 +175,20 @@ static void check_leaving(void)
 	ports(0);
 }
 
-/* Two players' gamepads, the halves of the first in stand-ins 4 and 5, of the
-   second in 6 and 7: none of them has played before */
+/* Checks that two players get their own pairs and ports back, and that
+   holding both bumpers lets them form a new pair. Stand-ins 4 and 5
+   represent the first player's halves and 6 and 7 the second player's.
+   All four halves are new to the backend. Stand-in 4 now represents a
+   left half instead of the right half in a grip from check_leaving. */
 static void check_two_players(void)
 {
 	plug_in(&g_pads[4], &g_left);
 	const int first = plug_in(&g_pads[5], &g_right);
 	plug_in(&g_pads[6], &g_left);
 	const int second = plug_in(&g_pads[7], &g_right);
-	const DWORD one = 1u << first, both = one | 1u << second;
-	TEST_CHECK(g_call, "two gamepads of two halves each play in two ports", first >= 0 && second >= 0 && first != second && ports_stay(both));
+	const DWORD one = first >= 0 && first < 4 ? 1u << first : 0;
+	const DWORD both = second >= 0 && second < 4 ? one | (1u << second) : 0;
+	TEST_CHECK(g_call, "two gamepads of two halves each play in two ports", one && both && first != second && ports_stay(both));
 	out(&g_pads[7], one);
 	out(&g_pads[4], 0);
 	TEST_CHECK(g_call, "what is left of the two is no gamepad", ports_stay(0));
@@ -226,6 +238,15 @@ static void check_no_halves(void)
 	ports(0);
 }
 
+/* Returns the only occupied port, or -1 for an empty or invalid mask. */
+static int single_port_number(DWORD mask)
+{
+	for (int port = 0; port < 4; port++)
+		if (mask == (1u << port))
+			return port;
+	return -1;
+}
+
 /* A program shows the two halves as one gamepad, which plays before they come. Its
    presses are now the left half's and now the right half's */
 static void check_copy(void)
@@ -238,14 +259,15 @@ static void check_copy(void)
 	DWORD there = 0;
 	for (int i = 0; i < 300 && !there; i++) /* (it has a port once its press was looked at) */
 		there = ports(~0u, 10);
-	const int shown = there == 1 ? 0 : there == 2 ? 1 : there == 4 ? 2 : 3;
+	const int shown = single_port_number(there);
 	plug_in(&g_pads[6], &g_left);
 	const int two = plug_in(&g_pads[7], &g_right);
-	const DWORD own = 1u << shown, both = own | 1u << two;
+	const bool separate = shown >= 0 && two >= 0 && two < 4 && two != shown;
+	const DWORD both = separate ? there | (1u << two) : 0;
 	TEST_CHECK(g_call, "two halves beside a gamepad that a program shows and that has played have a port of their own",
-		there && two >= 0 && ports(both) == both);
+		separate && ports(both) == both);
 	/* (a press each 200 ms: two closer ones could both be the copy's) */
-	for (int i = 0; i < 40 && ports(own, 200) != own; i++)
+	for (int i = 0; i < 40 && ports(there, 200) != there; i++)
 	{
 		const int code = i % 2 ? BTN_DPAD_UP : BTN_A;
 		for (int down = 1; down >= 0; down--)
@@ -255,10 +277,11 @@ static void check_copy(void)
 			ports(~0u, 10);
 		}
 	}
-	HANDLE game = XInputOpen(XDEVICE_TYPE_GAMEPAD, shown, XDEVICE_NO_SLOT, NULL);
+	HANDLE game = shown >= 0 ? XInputOpen(XDEVICE_TYPE_GAMEPAD, shown, XDEVICE_NO_SLOT, NULL) : NULL;
 	report(&g_pads[6], EV_KEY, BTN_DPAD_UP, 1);
-	TEST_CHECK(g_call, "once it is known as their copy they play in its port", ports(own) == own && has(game, &g_left.acts[0]));
-	XInputClose(game);
+	TEST_CHECK(g_call, "once it is known as their copy they play in its port", shown >= 0 && ports(there) == there && has(game, &g_left.acts[0]));
+	if (game)
+		XInputClose(game);
 	pull_out(&g_pads[2]);
 	pull_out(&g_pads[6]);
 	pull_out(&g_pads[7]);
@@ -267,14 +290,15 @@ static void check_copy(void)
 
 static void check_full(void)
 {
+	const DWORD all_ports = (1u << 4) - 1;
 	for (int i = 0; i < 4; i++)
 		plug_in(&g_pads[i], &g_whole);
 	TEST_CHECK(g_call, "two halves beside four gamepads wait",
-		ports(15) == 15 && plug_in(&g_pads[4], &g_left) == WAITS && plug_in(&g_pads[5], &g_right) == WAITS);
-	out(&g_pads[2], 11);
+		ports(all_ports) == all_ports && plug_in(&g_pads[4], &g_left) == WAITS && plug_in(&g_pads[5], &g_right) == WAITS);
+	out(&g_pads[2], all_ports & ~(1u << 2));
 	report(&g_pads[4], EV_KEY, BTN_TL, 1);
 	report(&g_pads[4], EV_KEY, BTN_TL, 0);
-	TEST_CHECK(g_call, "and take a port that is free again by a press", ports_stay(15));
+	TEST_CHECK(g_call, "and take a port that is free again by a press", ports_stay(all_ports));
 	for (int i = 0; i < 6; i++)
 		if (i != 2)
 			pull_out(&g_pads[i]);

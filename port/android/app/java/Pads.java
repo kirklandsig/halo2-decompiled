@@ -35,6 +35,7 @@ final class Pads implements InputManager.InputDeviceListener {
                 device.supportsSource(InputDevice.SOURCE_JOYSTICK) && device.getMotionRange(AXIS_X) != null;
     }
 
+    // Start watching for controller changes and assign connected pads to slots.
     // Recheck assigned slots first. Devices can disappear while the
     // listener is unregistered, and surviving pads keep their slots.
     void listen() {
@@ -108,6 +109,8 @@ final class Pads implements InputManager.InputDeviceListener {
 
     public void onInputDeviceAdded(int id) { refresh(); }
 
+    // Reconnect a changed controller in its current slot. Otherwise,
+    // remove any old assignment and check the connected devices again.
     // A change of axes or buttons must not move player two into
     // player one's place while the touch controls are in use.
     public void onInputDeviceChanged(int id) {

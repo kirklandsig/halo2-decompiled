@@ -1,6 +1,7 @@
-/* port/runtime/launch_windows.h: the game started by a player
-   (launch_windows.c), for the start-up (windows/start.c), which asks it first,
-   and what play.cmd and it have between them. */
+/* port/runtime/launch_windows.h: declares the Windows launcher in launch_windows.c.
+   windows/start.c calls port_launch first. If it returns PORT_LAUNCH_NOT,
+   startup continues in the same process. The settings below pass the build
+   name and any dropped files from play.cmd to the launcher. */
 #ifndef PORT_LAUNCH_WINDOWS_H
 #define PORT_LAUNCH_WINDOWS_H
 

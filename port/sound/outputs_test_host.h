@@ -1,9 +1,12 @@
-/* What the stand-ins for the hosts' sound libraries have in common, for
-   test.py: outputs_test_alsa.c, outputs_test_pulse.c and, for Windows,
-   outputs_test_wave.c. With them no test needs a sound card or a server.
+/* Simulates playback and device failures for test.py without a sound card
+   or a server. The three libraries share this code: outputs_test_alsa.c,
+   outputs_test_pulse.c and, for Windows, outputs_test_wave.c.
 
-   Each plays at the pace of a real device on the PC's clock and tells how
-   much it holds that has not played yet. The settings, in the environment:
+   Start with setup, which reads the settings and resets the playback clock.
+   Each write calls take to set the time when the last frame finishes.
+   ahead uses that time and the PC's clock to count the frames still to play.
+
+   The settings come from the environment.
 
    SOUND_STAND_IN_RECORD=FILE   the frames taken go there as raw 16-bit words,
        the calls to FILE.calls, one a line, and the steps of the question for
@@ -265,6 +268,7 @@ static void finish(const char *what)
 /* SOUND_STAND_IN_LOSE (above): what is lost and how, whether it has been,
    until when the device is lost. */
 enum { lose_none, lose_write, lose_stuck, lose_absent };
+enum { deadline_digits = 20 };
 static int lose_how, lose_read, lose_taken, lose_halfway, lose_shape, gone, stuck;
 static unsigned long lose_after, lose_ms, lose_writes;
 static uint64_t gone_until;
@@ -272,7 +276,7 @@ static uint64_t gone_until;
 static char *lost_place(void)
 {
     char *place = getenv("SOUND_STAND_IN_LOST");
-    return place && strlen(place) == 20 ? place : NULL;
+    return place && strlen(place) == deadline_digits ? place : NULL;
 }
 
 /* until when the device is lost, as an earlier load of this library kept it;
@@ -286,6 +290,15 @@ static uint64_t lost_before(void)
     return time;
 }
 
+/* Save the device's return time so a reload can resume the same wait. */
+static void save_loss_deadline(void)
+{
+    gone_until = port_monotonic_us() + (uint64_t)lose_ms * 1000;
+    char *place = lost_place();
+    if (place)
+        snprintf(place, deadline_digits + 1, "%0*llu", deadline_digits, (unsigned long long)gone_until);
+}
+
 static void lose_setting(void)
 {
     const char *setting = getenv("SOUND_STAND_IN_LOSE");
@@ -293,10 +306,9 @@ static void lose_setting(void)
     if (lose_read)
         return;
     lose_read = 1;
-    if (lost_before()) { /* before this library was loaded again */
+    gone_until = lost_before();
+    if (gone_until)
         gone = 1;
-        gone_until = lost_before();
-    }
     if (!setting || !*setting)
         return;
     lose_after = strtoul(setting, &end, 10);
@@ -309,22 +321,20 @@ static void lose_setting(void)
     lose_how = !strcmp(end + 1, "write") || lose_shape ? lose_write : !strcmp(end + 1, "stuck") ? lose_stuck : lose_absent;
     if (lose_how == lose_absent && !gone) {
         gone = 1;
-        gone_until = port_monotonic_us() + (uint64_t)lose_ms * 1000;
-        if (lost_place())
-            snprintf(lost_place(), 21, "%020llu", (unsigned long long)gone_until);
+        save_loss_deadline();
     }
 }
 
-/* One write to the device; 1 when it is gone by now. */
+/* Counts writes until the device fails and returns 1 if it is lost.
+   The device stays lost here even after the deadline. On the next
+   attempt to open or configure it, still_gone checks the deadline. */
 static int lost_now(void)
 {
     if (!gone && (lose_how == lose_write || lose_how == lose_stuck) && !gone_until && lose_writes++ >= lose_after) {
         char line[64];
         gone = 1;
         stuck = lose_how == lose_stuck;
-        gone_until = port_monotonic_us() + (uint64_t)lose_ms * 1000;
-        if (lost_place())
-            snprintf(lost_place(), 21, "%020llu", (unsigned long long)gone_until);
+        save_loss_deadline();
         snprintf(line, sizeof(line), "gone %lu", taken);
         note(line);
     }
@@ -344,7 +354,8 @@ static int still_gone(void)
 static unsigned long ahead(void)
 {
     uint64_t now = port_monotonic_us();
-    unsigned long left = play_end > now + 60000000u ? 60000000u : play_end > now ? (unsigned long)(play_end - now) : 0;
+    enum { minute_us = 60 * 1000000 };
+    unsigned long left = play_end > now + minute_us ? minute_us : play_end > now ? (unsigned long)(play_end - now) : 0;
     if (ppm)
         return (unsigned long)(left * (rate * (1 + ppm * 1e-6)) / 1e6 / slow);
     return left / slow * (rate / 1000) / 1000;
@@ -357,7 +368,9 @@ static inline unsigned long headset_ms(void)
     return setting ? strtoul(setting, NULL, 10) : 0;
 }
 
-/* How long a number of frames plays, in microseconds. */
+/* Returns the playback time of these frames in whole microseconds.
+   Carries the fraction into the next call and adds the frames and
+   whole microseconds to the totals reported at close. */
 static unsigned long play_us(unsigned long frames)
 {
     double us = frames * 1e6 * slow / (rate * (1 + ppm * 1e-6)) + carry_us;

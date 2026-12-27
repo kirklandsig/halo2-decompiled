@@ -12,10 +12,11 @@ static void port_test(void)
 	static s_damage_report report;
 
 	port_make_object();
-	((s_damage_object *)port_object)->type = 5; /* Skip the unit reaction and creature death callbacks. */
+	/* Skip the unit reaction and creature death callbacks. */
+	((s_damage_object *)port_object)->type = _object_kind_projectile;
 	for (int kind = 0; kind < 256; kind++)
 	{
-		*(byte *)&data.attack_category = (byte)kind;
+		data.attack_category = (byte)kind;
 		damage_build_object_report(&data, &accumulator, &report, 0);
 		port_arrived(kind, report.damage_kind);
 	}

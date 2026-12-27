@@ -5,6 +5,7 @@ import shutil
 import subprocess
 
 from .common import environment
+from .objects import STRONG_TYPES, WEAK_TYPES
 
 
 # The 32-bit files a link with the PC's libraries needs: the C library's and the compiler's start-up objects, and the C, math,
@@ -27,6 +28,10 @@ def host_file(name):
                        text=True, env=environment())
     out = p.stdout.strip()
     return out if out and out != name and os.path.exists(out) else None
+
+
+HOST_CODE_TYPES = "TWi"  # nm letters for text, weak functions and indirect functions
+HOST_DEFINITION_TYPES = STRONG_TYPES | WEAK_TYPES
 
 
 class Host:
@@ -53,7 +58,7 @@ class Host:
                 if len(parts) >= 3:
                     sym = parts[2].split("@")[0]
                     self.runtime.setdefault(sym, name)
-                    if parts[1] in "TWi":
+                    if parts[1] in HOST_CODE_TYPES:
                         self.code.add(sym)
         for name in self.STATIC:
             path = host_file(name)
@@ -63,8 +68,8 @@ class Host:
                                text=True, env=environment())
             for line in p.stdout.splitlines():
                 parts = line.split()
-                if len(parts) >= 3 and parts[1] in "TDBRWVGSCiu":
+                if len(parts) >= 3 and parts[1] in HOST_DEFINITION_TYPES:
                     self.helper.setdefault(parts[2], name)
-                    if parts[1] in "TWi":
+                    if parts[1] in HOST_CODE_TYPES:
                         self.code.add(parts[2])
         self.runtime_names = set(s for s in self.runtime if not s.startswith("_Z"))

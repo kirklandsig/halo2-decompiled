@@ -2,9 +2,10 @@
 
    The host can take seconds over its list: while any program of the PC makes or
    changes a network, everybody who asks waits. The game must not stand still
-   for that, or its friends' lists drop it. So a thread of this file's asks,
-   once a second while the game looks, and the game goes on with the list it
-   has. It takes the new one at its first look after the answer, a frame later.
+   for that, or its friends' lists drop it. A worker thread asks the host
+   at most once a second while the game checks the list. The game keeps
+   using the old list while the request is pending. It takes the new list
+   on the first call to port_net_newest_cards after the worker answers.
 
    Only the first list is asked for on the game's own thread, because without
    one there is no address to begin with. Where the thread does not start, each

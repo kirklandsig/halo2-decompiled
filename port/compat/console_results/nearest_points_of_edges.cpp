@@ -1,6 +1,7 @@
 // Checks the closest points on two line segments against the console's results.
 // Compares the endpoint flags, the x component of the offset and the squared distance.
 
+#include "base_definitions.h"
 #include "../../../src/havok_segment_closest_points.cpp"
 #include <string.h>
 #include "check.h"
@@ -25,19 +26,20 @@ static void port_test(void)
 		{ { 0x3f5dc4f6, 0x3ea5cdc0, 0x3f1922b0, 0xbf16f54e, 0x3f08f5d6, 0xbf0b5944,
 		  0x3e5fea28, 0x3f2f6ea8, 0x3d81f490, 0x3f1b2bb0, 0x3b8bd100, 0x3f4cbdcc }, 0, 0x3d94b4f8, 0x3c1198db }
 	};
+	int const pair_count = NUMBEROF(pairs);
 	int wrong = 0;
 
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < pair_count; i++)
 	{
 		__m128 given[4];
 		s_havok_segment_closest_points closest;
 		memset(given, 0, sizeof(given));
-		for (int j = 0; j < 4; j++)
-			memcpy(&given[j], &pairs[i].given[3 * j], 12);
+		for (int j = 0; j < NUMBEROF(given); j++)
+			memcpy(&given[j], &pairs[i].given[3 * j], 3 * sizeof(float));
 		int flags = havok_segments_find_closest_points(&given[0], &given[1], &given[2], &given[3], &closest);
-		wrong += flags != pairs[i].flags || memcmp(&closest.offset, &pairs[i].offset, 4) != 0 ||
-			memcmp(&closest.distance_squared, &pairs[i].distance_squared, 4) != 0;
+		wrong += flags != pairs[i].flags || memcmp(&closest.offset, &pairs[i].offset, sizeof(pairs[i].offset)) != 0 ||
+			memcmp(&closest.distance_squared, &pairs[i].distance_squared, sizeof(pairs[i].distance_squared)) != 0;
 	}
-	printf("%d of 6 pairs otherwise than the console's\n", wrong);
+	printf("%d of %d pairs otherwise than the console's\n", wrong, pair_count);
 	port_check(!wrong, "the nearest points of two edges");
 }

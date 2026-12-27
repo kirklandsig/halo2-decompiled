@@ -164,7 +164,7 @@ enum { PORT_LIGHT_FLAT, PORT_LIGHT_CUBE, PORT_LIGHT_VOLUME };
 #define PORT_PIXEL_TRIANGLE_FLOATS (PORT_PIXEL_RECORD + PORT_PIXEL_RECORD_FLOATS)
 #define PORT_PIXEL_RECORD_LODS 0        /* 4: its level of detail on each stage */
 #define PORT_PIXEL_RECORD_PLANE 4       /* 5: its depth plane or its plane of 1/w (port_triangle_depth_plane) */
-#define PORT_PIXEL_RECORD_FIRST 9       /* the number of its first float in the buffer */
+#define PORT_PIXEL_RECORD_FIRST 9       /* offset of the triangle's first corner from the buffer start, in floats */
 #define PORT_PIXEL_RECORD_THROUGH_W 10  /* 1: it is weighed through 1/w */
 #define PORT_PIXEL_RECORD_OVER_AREA 11  /* one over what its weighing divides by: through 1/w its area in steps, with the
                                            area's sign; else its planes' denominator (graphics_planes.c) */
@@ -226,7 +226,7 @@ uint32_t *port_shader_fill_fragment(size_t *count);
 #define PORT_SHADER_WORDS_GROUP 64    /* words a group of either works on */
 #define PORT_WORDS_FLOAT 1            /* the depths are floats, not whole numbers of 24 bits */
 #define PORT_WORDS_RAW 2              /* the result is the depth alone, as a float */
-#define PORT_WORDS_OVER 4             /* the floats are one over the word (port_vulkan_depth_over) */
+#define PORT_WORDS_OVER 4             /* reciprocal depth (port_vulkan_depth_over). Zero maps to 1 and PORT_DEPTH_MAX maps to 0. */
 uint32_t *port_shader_depth_words(size_t *count);
 #define PORT_SHADER_SIDE_BITS 12      /* of a swizzled target's side: 4,096 pixels at most */
 uint32_t *port_shader_pixel_order(size_t *count);

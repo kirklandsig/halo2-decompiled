@@ -2,9 +2,10 @@
 
 import os
 
-from winplay import paths, player_report, session
+from winplay import paths, session
 from winplay.player import saves, view, way_files
 from winplay.tests.support import HERE, check, put_back, scratch_folder
+from winplay.tests.worlds import TICKS_PER_SECOND, level_report_text
 from winplay.tests.level_worlds import LevelWorld, SaveWorld, answer_of, level_world_run
 
 
@@ -48,9 +49,9 @@ def level_saves():
     assert [p[0] for p in w.passed] == [9, 12] and w.quits == 1 and copies == [12] and not s["set back"] and \
         len(s["saves"]) == 1 and made["kept as"] == "stand-in-12" and made["files"] == 2 and \
         made["to"] < made["game time"] and made["why"] is None, (w.passed, copies, s["saves"])
-    text = "\n".join(player_report.level_text(dict(s, rows=a.level.rows)))
+    text = level_report_text(s, a.level.rows)
     assert "The game was saved and quit at" in text and "kept as stand-in-12 (2 files)" in text, text
-    w2, a2, copies = save_run(deaf=9)
+    w2, a2, copies = save_run(deaf=saves.SAVE_TRIES)
     left = a2.level.summary()["saves"][0]
     assert [p[0] for p in w2.passed] == [9, 12] and w2.quits == saves.SAVE_TRIES and "not left" in left["why"] and \
         not copies, (w2.passed, w2.quits, left)
@@ -75,7 +76,8 @@ def level_save_fresh():
         lv.scripts.game_time = lambda: now
         return lv.save_due(volume)
     old = 1000 + saves.SAVE_AGE
-    told = [due(1000, old + 30, 20), due(1000, old + 30, 33), due(1000, old + 60, 53),
+    told = [due(1000, old + TICKS_PER_SECOND, 20), due(1000, old + TICKS_PER_SECOND, 33),
+            due(1000, old + 2 * TICKS_PER_SECOND, 53),
             due(5000, 5100, 37), due(5000, 5100, 38)]
     assert told == [False, False, False, True, False] and any(
         "the save before volume 33 waits: the game's newest checkpoint is 31 s old" in r["what"] for r in lv.rows), told

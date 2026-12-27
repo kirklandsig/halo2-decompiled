@@ -41,12 +41,19 @@ extern "C" void *__cdecl mmap(void *address, unsigned long length, int protectio
 extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 
+#define HOST_PROT_READ 1
+#define HOST_MAP_PRIVATE 0x02
+#define HOST_MAP_FIXED_NOREPLACE 0x100000
+#define HOST_PERSONALITY_QUERY 0xfffffffful
+#define HOST_ADDR_NO_RANDOMIZE 0x0040000
+
 /* Map 64 KB of the executable privately so the mapping has a name.
    NULL lets the system choose the address. Return NULL on failure. */
 #define OWN_MEMORY "places_test"
 static void *own_memory(void *address)
 {
-	void *got = mmap(address, 0x10000, 1, 0x02 | (address ? 0x100000 : 0), open("/proc/self/exe", 0), 0);
+	void *got = mmap(address, 0x10000, HOST_PROT_READ, HOST_MAP_PRIVATE | (address ? HOST_MAP_FIXED_NOREPLACE : 0),
+		open("/proc/self/exe", 0), 0);
 	return got == (void *)-1 ? NULL : got;
 }
 
@@ -84,9 +91,9 @@ __attribute__((section(".preinit_array"), used)) static void (__cdecl *const g_f
 extern "C" int __cdecl __real_personality(unsigned long persona);
 extern "C" int __cdecl __wrap_personality(unsigned long persona)
 {
-	if (persona != 0xffffffff && getenv("PORT_TEST_FIXED_LAYOUT"))
-		persona |= 0x0040000;
-	return persona != 0xffffffff && getenv("PORT_TEST_NO_PERSONALITY") ? -1 : __real_personality(persona);
+	if (persona != HOST_PERSONALITY_QUERY && getenv("PORT_TEST_FIXED_LAYOUT"))
+		persona |= HOST_ADDR_NO_RANDOMIZE;
+	return persona != HOST_PERSONALITY_QUERY && getenv("PORT_TEST_NO_PERSONALITY") ? -1 : __real_personality(persona);
 }
 /* and one that refuses the program a new start */
 extern "C" int __cdecl __real_execve(const char *path, char *const *words, char *const *settings);
@@ -106,17 +113,19 @@ extern "C" int __cdecl __wrap_memfd_create(const char *name, unsigned int flags)
 	return -1;
 }
 extern "C" int __cdecl prctl(int option, ...);
-static bool randomised() { return !(__real_personality(0xffffffff) & 0x0040000); }
+static bool randomised() { return !(__real_personality(HOST_PERSONALITY_QUERY) & HOST_ADDR_NO_RANDOMIZE); }
 #else
 extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
 extern "C" __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *address, unsigned long size,
 	unsigned long type, unsigned long protection);
+enum { HOST_MEM_RESERVE = 0x2000, HOST_PAGE_NOACCESS = 1 };
+
 /* 64 KB of the test's own at an address, or anywhere for a null one, reserved without access; a null pointer where
    something else is there */
 #define OWN_MEMORY "other memory of the program"
 static void *own_memory(void *address)
 {
-	return VirtualAllocEx(GetCurrentProcess(), address, 0x10000, 0x2000, 1);
+	return VirtualAllocEx(GetCurrentProcess(), address, 0x10000, HOST_MEM_RESERVE, HOST_PAGE_NOACCESS);
 }
 
 extern "C" int __cdecl _write(int file, const void *data, unsigned int size);
@@ -197,15 +206,8 @@ void (__stdcall *const port_test_sits_first)(void *, unsigned long, void *) = si
 static bool says_who(const char *text)
 {
 	static const char end[] = " sits there";
-	int length = 0, i = 0;
-	while (text[length])
-		length++;
-	length -= sizeof(end) - 1;
-	if (length <= 0)
-		return false;
-	while (end[i] && text[length + i] == end[i])
-		i++;
-	return !end[i];
+	const unsigned long length = test_length(text), suffix = sizeof(end) - 1;
+	return length > suffix && test_same(text + (length - suffix), end);
 }
 
 /* the graphics memory's two places */
@@ -347,7 +349,7 @@ static void check_long_holder()
 		mkdir(path, 0755);
 	}
 	test_copy(path + test_length(path), "/a library.so");
-	void *there = mmap(NULL, 0x10000, 1, 0x02, open(path, 0x42 /* made, to read and write */, 0644), 0);
+	void *there = mmap(NULL, 0x10000, HOST_PROT_READ, HOST_MAP_PRIVATE, open(path, 0x42 /* made, to read and write */, 0644), 0);
 	port_host_place_holder(there, 0x10000, words, sizeof(words));
 	TEST_CHECK("port_host_place_holder", "names the file, however long its folders' names are",
 		there != (void *)-1 && test_same(words, "a library.so sits there"));

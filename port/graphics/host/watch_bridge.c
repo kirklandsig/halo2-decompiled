@@ -12,7 +12,9 @@ static void *watch_call(char const *name)
 	return library ? dlsym(library, name) : NULL;
 }
 
-/* "rest" waits for the host's device to finish its work. */
+/* Returns the watch's answer to a named request, or -1 if the watch is absent or the
+   request is unknown. watch_ask in vulkan_watch.c lists the requests. "rest" waits
+   for the host's device to finish its work. */
 long test_ask(char const *what)
 {
 	long (*ask)(char const *) = (long (*)(char const *))watch_call("watch_ask");

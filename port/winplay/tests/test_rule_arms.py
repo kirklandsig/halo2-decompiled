@@ -13,7 +13,8 @@ from winplay.tests.arms_worlds import (
 
 @check
 def arms_join():
-    """The rule fits a driver that has what it goes by, once."""
+    """Check that the driver gets the Arms rule only when the required weapon readers are available.
+    Applying the rule again returns the same driver class."""
     field = Field()
     unit = type(field.unit())
     assert with_rules(Driver, SimpleNamespace(), (Arms,)) is Driver and issubclass(unit, Arms) and \
@@ -43,7 +44,9 @@ def arms_loose():
     assert len(d.said) == 1 and "5 weapons lie about: one with 60" in d.said[0], d.said
     assert not d.fight(0.0, 101, HERE, HERE) and d.calls == ["sample"], "it fought with nothing, a weapon 3.0 away"
     assert d.take(102, HERE, HERE) and not d.fight(0.0, 103, HERE, HERE), d.s
-    assert d.fight(0.0, 102 + 301, HERE, HERE), "it never fights again"
+    fetch_until = 102 + 2 * arms.FIRST_TICKS
+    assert not d.fight(0.0, fetch_until, HERE, HERE), "it stopped waiting for the weapon too soon"
+    assert d.fight(0.0, fetch_until + 1, HERE, HERE), "it never fights again"
     # the one gone to is left out; then a full one behind a hole, over a way; then the farther one, for which no fight waits,
     # over a way too; none left; and later the first again
     field.lay_behind_hole()
@@ -104,8 +107,11 @@ def arms_given_up():
 
 @check
 def arms_choice():
-    """Between two the unit stays with the one it chose, until the other is nearer by more than a step; it goes up to one and
-    not down to it, and not for as much again as it has. An enemy that a car carries is where its body is."""
+    """Check which weapon the unit chooses and how it locates an enemy riding in a vehicle.
+    The current choice gets a distance advantage of KEEP_CHOICE. The unit can climb farther
+    than it can safely descend. A weapon must offer at least WORTH_MORE extra rounds.
+    With 50 rounds available, 38 rounds in hand qualify and 39 do not.
+    For a rider whose body is far from its recorded position, the driver uses the body's position."""
     two = [arms.Weapon(1, (2.0, 0.0, 0.0), 50), arms.Weapon(2, (-2.5, 0.0, 0.0), 50)]
     assert [arms.choice(two, (x, 0.0, 0.0), {}, 10, last).handle for x, last in (
         (0.0, None), (-0.5, 1), (-1.5, 1), (0.2, 2), (1.0, 2))] == [1, 1, 2, 2, 1]
@@ -123,15 +129,20 @@ def arms_few_rounds():
     before the fight goes on where one lies close by, for so long at most; not while it is hit, one a way off. What is
     left is fired from close by only, and it does not stand at a checkpoint for more than its shield."""
     field = Field()
-    for rounds, hit, x, spare in (((7, 4), False, 1.0, True), ((4, 7), False, 1.0, False), ((7, 4), True, 1.0, True),
-                                  ((7, 4), True, 4.2, None), ((7, 4), False, 4.2, True), ((40, 4), False, 1.0, None)):
+    # None means no pickup begins. Otherwise switch to the poorer weapon first only if needed.
+    for rounds, hit, x, expected_switch in (
+            ((7, 4), False, 1.0, True), ((4, 7), False, 1.0, False), ((7, 4), True, 1.0, True),
+            ((7, 4), True, 4.2, None), ((7, 4), False, 4.2, True), ((40, 4), False, 1.0, None)):
         c = field.unit(rounds=rounds, hit=hit, loose=arms.Weapon(9, (x, 0.0, 0.0), 85), weapons_lying=[], loose_went={})
         fights = [bool(c.fight(0.0, 99, HERE, HERE))]
         c.take(100, HERE, HERE)
         c.s["take"] = begun = c.s.get("took")
         fights += [bool(c.fight(0.0, tick, HERE, HERE)) for tick in (101, 101 + arms.FIRST_TICKS)]
-        assert (begun or {}).get("spare") is spare and fights == [x > arms.FIRST_NEAR or spare is None, spare is None, True], (
-            rounds, hit, x, fights)
+        skipped = expected_switch is None
+        assert (begun is None) == skipped, (rounds, hit, x, begun)
+        if not skipped:
+            assert begun["spare"] is expected_switch, (rounds, hit, x, begun)
+        assert fights == [x > arms.FIRST_NEAR or skipped, skipped, True], (rounds, hit, x, fights)
         few = sum(rounds) <= arms.ROUNDS_FETCH
         assert (c.fought["fight_range"], c.fought.get("charge")) == ((arms.FEW_RANGE, 1) if few else (9.0, None)), (rounds, c.fought)
         assert c.o is Driver.o, "the rule outlived the fight's step"
@@ -160,7 +171,9 @@ def arms_held_still():
     assert d.shield(0.0, 8990, HERE, HERE) is True, "it goes back anywhere else"
     f.go(8990)
     d.s["later_step"], d.s["trail"], d.s["retreat"] = {"there": (1, 0)}, [HERE], 8990
+    d.s["trail_healed"], d.s["return"] = [True], [HERE]
     assert d.shield(0.0, 8995, HERE, HERE) is False and "trail" not in d.s and "retreat" not in d.s, "back, where all moves"
+    assert "trail_healed" not in d.s and "return" not in d.s
     f.go(9000)
     d.s["rounds"] = (9, 0)
     f.go(9010)

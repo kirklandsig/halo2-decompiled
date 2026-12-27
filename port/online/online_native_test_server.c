@@ -155,8 +155,10 @@ static int stand_in_all_wait(int streams)
 	return waiting == streams;
 }
 
-/* moves the test's clock on, and waits until so many streams are open and each has
-   handled what is due: 0, or -1 when they have not after a minute */
+/* Advances the test clock by milliseconds. Returns 0 when exactly the
+   requested number of streams report that they have handled everything due.
+   Other open streams may still be working. Returns -1 after a minute if
+   the count never matches. */
 int stand_in_go_on(int milliseconds, int streams)
 {
 	const struct timespec moment = { 0, 300000 };
